@@ -49,6 +49,7 @@ export class VanSalesDriverFieldSlice {
       notes?: string;
       receiptPhotoUrl?: string;
       supervisorOverridePin?: string;
+      clientTxId: string;
     },
   ) {
     const driver = await this.verifyDriver(authHeader);
@@ -70,7 +71,14 @@ export class VanSalesDriverFieldSlice {
   async recordPackagingMovement(
     authHeader: string,
     tripId: number,
-    body: { customerId?: number; packageType: string; deliveredQty: number; returnedQty: number; notes?: string },
+    body: {
+      customerId?: number;
+      packageType: string;
+      deliveredQty: number;
+      returnedQty: number;
+      notes?: string;
+      clientTxId: string;
+    },
   ) {
     const driver = await this.verifyDriver(authHeader);
     return this.vanSalesService.recordPackagingMovement(driver.repId, driver.tenantId, driver.accountId, {

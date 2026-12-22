@@ -185,7 +185,7 @@ async function makeServiceDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE product_offers (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, offer_type text,
       value numeric, min_qty numeric, start_date date, end_date date, bogo_buy_qty numeric,
       bogo_get_qty numeric, bogo_discount_percent numeric, is_active boolean);
-    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text,
+    CREATE TABLE sales_orders (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text,
       customer_id bigint, customer_name text, customer_phone text, customer_address text, branch_id bigint,
       warehouse_location_id bigint, rep_id bigint, order_source text, payment_terms text,
       subtotal numeric DEFAULT 0, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0,
@@ -720,6 +720,7 @@ async function main(): Promise<void> {
       const slice = new CreatePreSalesOrderSlice(db, async () => 1);
 
       const created = await slice.createPreSalesOrder(7, TENANT, ACCOUNT, {
+        clientTxId: 'p7-van-pack3-units-quaranti-1',
         customerName: 'عميل اختبار',
         paymentMethod: 'cash',
         warehouseLocationId: 1,
@@ -737,6 +738,7 @@ async function main(): Promise<void> {
       await expectCode(
         () =>
           slice.createPreSalesOrder(7, TENANT, ACCOUNT, {
+            clientTxId: 'p7-van-pack3-units-quaranti-2',
             customerName: 'عميل اختبار',
             paymentMethod: 'cash',
             warehouseLocationId: 1,
@@ -747,6 +749,7 @@ async function main(): Promise<void> {
       await expectCode(
         () =>
           slice.createPreSalesOrder(7, TENANT, ACCOUNT, {
+            clientTxId: 'p7-van-pack3-units-quaranti-3',
             customerName: 'عميل اختبار',
             paymentMethod: 'cash',
             warehouseLocationId: 1,

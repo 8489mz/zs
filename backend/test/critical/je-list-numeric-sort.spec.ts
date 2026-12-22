@@ -79,7 +79,7 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
     CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
     CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
     CREATE TABLE van_damaged_swaps (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
-    CREATE TABLE van_rep_financial_settlements (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+    CREATE TABLE van_rep_financial_settlements (client_tx_id text, id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
     CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, delivery_rep_id bigint);
     CREATE TABLE cost_centers (id bigint PRIMARY KEY, tenant_id text, name text);
     INSERT INTO users VALUES (1, 't1', 'tester');

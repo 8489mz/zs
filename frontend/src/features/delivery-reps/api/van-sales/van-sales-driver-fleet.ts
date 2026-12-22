@@ -123,7 +123,7 @@ export const vanDriverFleetApi = {
     return http('/api/driver-portal/van-sales/transfers', {
       method: 'POST',
       headers: getDriverAuthHeaders(),
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, clientTxId: (payload as any).clientTxId || crypto.randomUUID() }),
     });
   },
 

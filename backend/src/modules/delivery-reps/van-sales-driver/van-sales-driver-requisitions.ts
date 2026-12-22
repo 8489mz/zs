@@ -162,6 +162,7 @@ export class VanSalesDriverRequisitionsSlice {
       toTripId?: number;
       items: { productId: number; qty: number }[];
       notes?: string;
+      clientTxId: string;
     },
   ) {
     const driver = await this.verifyDriver(authHeader);

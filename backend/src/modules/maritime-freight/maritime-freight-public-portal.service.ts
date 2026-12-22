@@ -2,6 +2,7 @@ import { NotFoundException, BadRequestException, Injectable } from '@nestjs/comm
 import { sql, type Kysely } from '../../database/kysely';
 import { type Database } from '../../database/database.types';
 import { DCSA_STANDARD_MILESTONES } from './maritime-freight.types';
+import { hashCarrierToken, stripBidSecrets } from './maritime-rfq-carrier-token.helper';
 import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 
 /**
@@ -161,37 +162,40 @@ export class MaritimeFreightPublicPortalService {
   // --------------------------------------------------------------------------
   // `id` is a sequential, tenant-shared BIGINT — never trust it alone on a public
   // route. Every public quote/bid link must also carry the per-RFQ secret token.
-  private assertValidPublicQuoteToken<T extends { public_quote_token: string | null }>(
-    rfq: T | undefined,
-    token?: string,
-  ): asserts rfq is T {
-    const cleanToken = String(token || '').trim();
-    if (!rfq || !rfq.public_quote_token || !cleanToken || rfq.public_quote_token !== cleanToken) {
-      throw new NotFoundException('RFQ not found or invalid link');
-    }
+
+  /** X10: resolve the per-carrier token; identity comes from the
+   * token row, never from a caller-named carrier. */
+  private async resolveCarrierToken(rfqId: string, token: string) {
+    const rows = await runWithoutTenantScope('public-portal:rfq-carrier-token-lookup', () =>
+      sql<{ tenant_id: string; shipping_line_id: number }>`
+        SELECT tenant_id, shipping_line_id FROM maritime_rfq_carrier_tokens
+         WHERE rfq_id = ${Number(rfqId)} AND token_hash = ${hashCarrierToken(token)}
+         LIMIT 1
+      `.execute(this.db),
+    ).catch(() => ({ rows: [] as any[] }));
+    const binding = rows.rows?.[0];
+    if (!binding) throw new NotFoundException('RFQ not found or invalid link');
+    const rfq = await this.db
+      .selectFrom('maritime_rfqs')
+      .selectAll()
+      .where('id', '=', rfqId)
+      .where('tenant_id', '=', binding.tenant_id)
+      .executeTakeFirst();
+    if (!rfq) throw new NotFoundException('RFQ not found or invalid link');
+    const carrier = await this.db
+      .selectFrom('shipping_lines')
+      .selectAll()
+      .where('tenant_id', '=', binding.tenant_id)
+      .where('id', '=', String(binding.shipping_line_id))
+      .executeTakeFirst();
+    if (!carrier) throw new NotFoundException('RFQ not found or invalid link');
+    return { rfq, carrier };
   }
 
   async getPublicRfqForQuote(rfqId: string, token: string, carrierCode?: string) {
-    // Pre-tenant magic-link lookup, bound by id + secret token in SQL.
-    const rfq = await runWithoutTenantScope('public-portal:rfq-token-lookup', () =>
-      this.db
-        .selectFrom('maritime_rfqs')
-        .selectAll()
-        .where('id', '=', rfqId)
-        .where('public_quote_token', '=', String(token || '').trim())
-        .executeTakeFirst(),
-    );
-
-    this.assertValidPublicQuoteToken(rfq, token);
-
-    let carrier: any = null;
-    if (carrierCode) {
-      carrier = await this.db
-        .selectFrom('shipping_lines')
-        .selectAll()
-        .where('tenant_id', '=', rfq.tenant_id)
-        .where('code', '=', carrierCode)
-        .executeTakeFirst();
+    const { rfq, carrier } = await this.resolveCarrierToken(rfqId, token);
+    if (carrierCode && carrier.code !== carrierCode) {
+      throw new NotFoundException('RFQ not found or invalid link');
     }
 
     // Get company/tenant branding
@@ -249,16 +253,16 @@ export class MaritimeFreightPublicPortalService {
   }
 
   async submitPublicCarrierBid(rfqId: string, dto: any) {
-    const rfq = await runWithoutTenantScope('public-portal:rfq-token-lookup', () =>
-      this.db
-        .selectFrom('maritime_rfqs')
-        .selectAll()
-        .where('id', '=', rfqId)
-        .where('public_quote_token', '=', String(dto?.token || '').trim())
-        .executeTakeFirst(),
-    );
-
-    this.assertValidPublicQuoteToken(rfq, dto?.token);
+    const { rfq, carrier } = await this.resolveCarrierToken(rfqId, String(dto?.token || ''));
+    // X10: one bid per carrier; identity is the token's carrier.
+    const dupe = await this.db
+      .selectFrom('maritime_rfq_bids')
+      .select('id')
+      .where('tenant_id', '=', rfq.tenant_id)
+      .where('rfq_id', '=', String(rfq.id))
+      .where('shipping_line_id', '=', String(carrier.id))
+      .executeTakeFirst();
+    if (dupe) throw new BadRequestException('هذا الخط الملاحي قدّم عرضاً بالفعل على طلب الأسعار هذا');
 
     if (['awarded', 'closed', 'cancelled'].includes(rfq.status)) {
       throw new BadRequestException('طلب عروض الأسعار مغلق أو تم ترسيته بالفعل ولا يمكن تقديم عروض إضافية');
@@ -276,8 +280,8 @@ export class MaritimeFreightPublicPortalService {
       .values({
         tenant_id: rfq.tenant_id,
         rfq_id: String(rfq.id),
-        shipping_line_id: dto.shippingLineId ? String(dto.shippingLineId) : null,
-        shipping_line_name: dto.shippingLineName || dto.lineName || 'Online Carrier Bid',
+        shipping_line_id: String(carrier.id),
+        shipping_line_name: carrier.name_en || carrier.name_ar || 'Online Carrier Bid',
         ocean_freight: oceanFreight,
         currency: dto.currency || 'USD',
         thc_origin: thcOrigin,
@@ -289,7 +293,7 @@ export class MaritimeFreightPublicPortalService {
         free_days: dto.freeDays || rfq.target_free_days || 14,
         validity_date: dto.validityDate || null,
         submission_channel: 'carrier_portal',
-        raw_bid_data: JSON.stringify(dto),
+        raw_bid_data: JSON.stringify(stripBidSecrets(dto)),
         notes: dto.notes || null,
       })
       .returningAll()

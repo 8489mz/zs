@@ -68,11 +68,17 @@ async function fetchReturnsByStatus(
     .where('r.tenant_id', '=', ctx.tenantId)
     .where('r.status', '=', status);
   if (status === 'approved') {
-    // Approved returns count in the period they were approved (the
-    // posting date), never by the offline creation instant.
-    query = query.where('r.approved_at', '>=', ctx.range.from).where('r.approved_at', '<=', ctx.range.to);
+    // Return-tax/date basis unified with the general reports helper:
+    // coalesce(approved_at, created_at) on both surfaces.
+    query = query
+      .where(sql<boolean>`coalesce(r.approved_at, r.created_at) >= ${ctx.range.from}`)
+      .where(sql<boolean>`coalesce(r.approved_at, r.created_at) <= ${ctx.range.to}`);
+  } else {
+    // Pending returns share the tab cohort everywhere (overview +
+    // tab + export): created inside the period, never all-time.
+    query = query.where('r.created_at', '>=', ctx.range.from).where('r.created_at', '<=', ctx.range.to);
   }
-  const rows = await query.orderBy('r.created_at', 'desc').execute();
+  const rows = await query.orderBy('r.created_at', 'desc').limit(5000).execute();
   return rows.map((row) => ({
     id: Number(row.id),
     createdAt: row.createdAt,
@@ -101,8 +107,7 @@ export const fetchPendingReturns = (db: Kysely<Database>, ctx: VanReportContext)
 /** Returns tab rows: approved + pending in the period (by creation for pending). */
 export async function fetchReturnsTabRows(db: Kysely<Database>, ctx: VanReportContext): Promise<ReturnDocRow[]> {
   const [approved, pending] = await Promise.all([fetchApprovedReturns(db, ctx), fetchPendingReturns(db, ctx)]);
-  const pendingInPeriod = pending.filter((row) => row.createdAt >= ctx.range.from && row.createdAt <= ctx.range.to);
-  return [...approved, ...pendingInPeriod].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  return [...approved, ...pending].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
 export interface TripDocRow extends TripDims {
@@ -187,6 +192,7 @@ export async function fetchPeriodTrips(db: Kysely<Database>, ctx: VanReportConte
 
 export interface SettlementDocRow extends TripDims {
   id: number;
+  repName: string;
   tripId: number;
   entryType: string;
   amount: number;
@@ -211,9 +217,13 @@ export async function fetchSettledShortageOverage(
     .leftJoin('stock_locations as vl', (join) =>
       join.onRef('vl.id', '=', 't.van_location_id').onRef('vl.tenant_id', '=', 's.tenant_id'),
     )
+    .leftJoin('delivery_representatives as dr', (join) =>
+      join.onRef('dr.id', '=', 's.rep_id').onRef('dr.tenant_id', '=', 's.tenant_id'),
+    )
     .select([
       's.id',
       's.rep_id as repId',
+      'dr.name as repName',
       's.trip_id as tripId',
       's.entry_type as entryType',
       's.amount',
@@ -224,13 +234,17 @@ export async function fetchSettledShortageOverage(
     ])
     .where('s.tenant_id', '=', ctx.tenantId)
     .where('t.status', '=', 'settled')
-    .where('t.closed_at', '>=', ctx.range.from)
-    .where('t.closed_at', '<=', ctx.range.to)
+    // Cohort unified with overview/trips tab: the trip business_day,
+    // never closed_at (a trip closed after midnight belongs to its
+    // business day on every surface).
+    .where('t.business_day', '>=', ctx.range.fromDate)
+    .where('t.business_day', '<=', ctx.range.toDate)
     .where('s.entry_type', 'in', ['cash_shortage', 'cash_overage'])
     .execute();
   return rows.map((row) => ({
     id: Number(row.id),
     repId: num(row.repId),
+    repName: row.repName || '',
     tripId: Number(row.tripId),
     entryType: row.entryType,
     amount: num(row.amount),

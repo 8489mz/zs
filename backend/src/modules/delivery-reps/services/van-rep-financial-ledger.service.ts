@@ -153,6 +153,7 @@ export class VanRepFinancialLedgerService {
       entryType: 'bonus' | 'commission';
       amount: number;
       notes: string;
+      clientTxId: string;
     },
     authContext: AuthContext,
   ) {

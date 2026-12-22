@@ -1417,3 +1417,4 @@
 
 
 <!-- migrated:cap-197:end -->
+- Prompt 7 (2026-12-22): extract post-journal requires approval, locked transactional approval, creation idempotency, aggregate/BOQ validation, retention cap+journal, payment-hold gate, guarantee reactivation block + confiscation journal. Pinned by prompt7-contracting-extracts.spec.ts.

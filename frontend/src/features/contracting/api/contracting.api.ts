@@ -136,7 +136,7 @@ export const contractingApi = {
   createInvoice: (projectId: string, data: any) =>
     http<ContractingInvoice>(`/api/contracting/projects/${projectId}/invoices`, {
       method: 'POST',
-      body: JSON.stringify(data),
+      body: JSON.stringify({ ...data, requestKey: data?.requestKey || crypto.randomUUID() }),
     }),
 
   approveInvoice: (id: string) =>

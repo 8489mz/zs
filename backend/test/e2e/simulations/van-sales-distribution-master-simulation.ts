@@ -260,6 +260,7 @@ export async function runVanSalesDistributionMasterSimulation(): Promise<void> {
     // -------------------------------------------------------------------------
     console.log('\n--- 4. [جديد] طلبيات الجملة المسبقة وحجز المخزون الآلي بالمستودع ---');
     const preSalesOrderRes = await vanPreSalesService.createPreSalesOrder(repId, testTenantId, testAccountId, {
+      clientTxId: 'p7-van-sales-distribution-m-4',
       customerId: fieldCustomerId,
       warehouseLocationId: mainWarehouseId,
       paymentMethod: 'cash',
@@ -467,6 +468,7 @@ export async function runVanSalesDistributionMasterSimulation(): Promise<void> {
     console.log('\n--- 9. حركة ذمة الفوارغ والصناديق البلاستيكية المستردة ---');
     // تسليم 10 أقفاص بلاستيك واسترجاع 4 فارغ من العميل أ
     await vanSalesService.recordPackagingMovement(repId, testTenantId, testAccountId, {
+      clientTxId: 'p7-van-sales-distribution-m-3',
       tripId,
       customerId: customerAId,
       packageType: 'crate_plastic',
@@ -483,6 +485,7 @@ export async function runVanSalesDistributionMasterSimulation(): Promise<void> {
     // -------------------------------------------------------------------------
     console.log('\n--- 10. تسجيل مصروفات تشغيلية ميدانية للرحلة (وقود وبوابات) ---');
     await vanSalesService.recordTripExpense(repId, testTenantId, testAccountId, {
+      clientTxId: 'p7-van-sales-distribution-m-1',
       tripId,
       expenseType: 'fuel',
       amount: 150.0,
@@ -490,6 +493,7 @@ export async function runVanSalesDistributionMasterSimulation(): Promise<void> {
     });
 
     await vanSalesService.recordTripExpense(repId, testTenantId, testAccountId, {
+      clientTxId: 'p7-van-sales-distribution-m-2',
       tripId,
       expenseType: 'toll',
       amount: 30.0,

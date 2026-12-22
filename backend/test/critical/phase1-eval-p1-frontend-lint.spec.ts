@@ -321,8 +321,8 @@ function main(): void {
     .filter((part) => part.endsWith('.spec.ts'));
   assert.equal(specs.length, chain.length);
   assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
-  assert.equal(specs[specs.length - 1], 'test/critical/prompt6-catalog-serials-pricing.spec.ts');
-  assert.equal(chain[chain.length - 1], 'test/critical/prompt6-catalog-serials-pricing.spec.ts');
+  assert.equal(specs[specs.length - 1], 'test/critical/prompt7-rfq-portal-security.spec.ts');
+  assert.equal(chain[chain.length - 1], 'test/critical/prompt7-rfq-portal-security.spec.ts');
   for (const [label, specPath] of [
     ['B1', B1_SPEC],
     ['B2', B2_SPEC],
@@ -363,7 +363,7 @@ function main(): void {
       `${label} spec wiring must derive the wiring count`,
     );
     assert.ok(
-      src.includes("specs[specs.length - 1], 'test/critical/prompt6-catalog-serials-pricing.spec.ts'"),
+      src.includes("specs[specs.length - 1], 'test/critical/prompt7-rfq-portal-security.spec.ts'"),
       `${label} spec last-entry must re-pin to the P1 spec`,
     );
   }

@@ -7,6 +7,7 @@ import { SubmitMaritimeBidDto } from './dto/submit-bid.dto';
 import { formatLocalCalendarDay } from '../../common/utils/tenant-timezone.util';
 import { type MaritimeMailService } from './maritime-mail.service';
 import nodemailer from 'nodemailer';
+import { mintCarrierToken, stripBidSecrets } from './maritime-rfq-carrier-token.helper';
 
 /**
  * MaritimeFreightRfqBidsService — slice S2 of the maritime-freight split.
@@ -219,7 +220,15 @@ export class MaritimeFreightRfqBidsService {
         }
       }
 
-      const magicLinkUrl = `${process.env.APP_PUBLIC_URL || 'https://app.zsystemai.com'}/portal/carrier-quote/${rfq.id}?carrier=${encodeURIComponent(carrier.code)}&token=${encodeURIComponent(rfq.public_quote_token || '')}`;
+      // X10: per-carrier token bound to this shipping line only.
+      const carrierToken = mintCarrierToken();
+      await sql`
+        INSERT INTO maritime_rfq_carrier_tokens (tenant_id, rfq_id, shipping_line_id, token_hash)
+        VALUES (${tenantId}, ${Number(rfq.id)}, ${Number(carrier.id)}, ${carrierToken.hash})
+        ON CONFLICT (tenant_id, rfq_id, shipping_line_id)
+        DO UPDATE SET token_hash = EXCLUDED.token_hash
+      `.execute(this.db);
+      const magicLinkUrl = `${process.env.APP_PUBLIC_URL || 'https://app.zsystemai.com'}/portal/carrier-quote/${rfq.id}?carrier=${encodeURIComponent(carrier.code)}&token=${encodeURIComponent(carrierToken.raw)}`;
 
       const introHtml = customMailConfig?.emailIntroTemplate?.trim()
         ? `<p>${replacePlaceholders(customMailConfig.emailIntroTemplate, carrier.name_en || carrier.name_ar || 'Carrier').replace(/\n/g, '<br>')}</p>`
@@ -347,6 +356,16 @@ export class MaritimeFreightRfqBidsService {
     }
 
     const totalFreightCost = oceanFreight + thcOrigin + thcDestination + bafCharges + otherCharges;
+    if (dto.shippingLineId != null && String(dto.shippingLineId).trim()) {
+      const dupe = await this.db
+        .selectFrom('maritime_rfq_bids')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('rfq_id', '=', dto.rfqId)
+        .where('shipping_line_id', '=', String(dto.shippingLineId))
+        .executeTakeFirst();
+      if (dupe) throw new BadRequestException('هذا الخط الملاحي قدّم عرضاً بالفعل على طلب الأسعار هذا');
+    }
 
     const [bid] = await this.db
       .insertInto('maritime_rfq_bids')
@@ -366,7 +385,7 @@ export class MaritimeFreightRfqBidsService {
         free_days: dto.freeDays || 14,
         validity_date: dto.validityDate || null,
         submission_channel: dto.submissionChannel || 'manual',
-        raw_bid_data: dto.rawBidData ? JSON.stringify(dto.rawBidData) : null,
+        raw_bid_data: dto.rawBidData ? JSON.stringify(stripBidSecrets(dto.rawBidData)) : null,
         notes: dto.notes || null,
       })
       .returningAll()

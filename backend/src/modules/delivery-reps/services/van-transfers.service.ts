@@ -18,6 +18,7 @@ import {
   resolveRepLinkedUserId,
 } from './van-common.util';
 import { moveVanInventoryBatches, moveVanPharmacyBatchesHelper } from './van-inventory-batches.helper';
+import { findByClientTxId, requireClientTxId } from '../../../common/utils/client-tx-idempotency.helper';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
 
 @Injectable()
@@ -134,8 +135,13 @@ export class VanTransfersService {
       toTripId?: number;
       items: { productId: number; qty: number }[];
       notes?: string;
+      clientTxId: string;
     },
   ) {
+    const clientTxId = requireClientTxId(payload, 'التحويل بين السيارتين');
+    const replay = await findByClientTxId(this.anyDb, 'van_stock_transfers', tenantId, clientTxId);
+    if (replay)
+      return { ok: true, transferId: Number(replay.id), transferNo: replay.transfer_no, status: replay.status };
     if (!payload.toRepId || payload.toRepId === fromRepId) {
       throw new AppError('يرجى اختيار مندوب مستلم مختلف عن المندوب المحوّل', 'INVALID_TARGET_REP', 400);
     }
@@ -243,6 +249,7 @@ export class VanTransfersService {
           total_items_count: payload.items.length,
           total_qty: totalQty,
           notes: payload.notes || null,
+          client_tx_id: clientTxId,
           created_at: sql`NOW()`,
           updated_at: sql`NOW()`,
         })

@@ -82,7 +82,7 @@ async function main() {
   // any slice runs), with the same code.
   const preSales = new VanPreSalesService(fakeSettingsDb([]) as any);
   await assert.rejects(
-    () => preSales.createPreSalesOrder(1, 't1', 'a1', {} as any),
+    () => preSales.createPreSalesOrder(1, 't1', 'a1', { clientTxId: 'p7-van-week1-feature-lock-s-1' } as any),
     (err: any) => err.code === 'VAN_FEATURE_DISABLED',
   );
   await assert.rejects(

@@ -1,4 +1,5 @@
 import { sql } from '../../../../database/kysely';
+import { findByClientTxId, requireClientTxId } from '../../../../common/utils/client-tx-idempotency.helper';
 import { AppError } from '../../../../common/errors/app-error';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import {
@@ -27,9 +28,18 @@ export class AddRepBonusOrCommissionSlice {
       entryType: 'bonus' | 'commission';
       amount: number;
       notes: string;
+      clientTxId: string;
     },
     authContext: AuthContext,
   ) {
+    const clientTxId = requireClientTxId(payload, 'المكافأة أو العمولة');
+    const replay = await findByClientTxId(this.anyDb, 'van_rep_financial_settlements', tenantId, clientTxId);
+    if (replay)
+      return {
+        ok: true,
+        settlement: { id: replay.id, amount: replay.amount, entryType: replay.entry_type, status: replay.status },
+        repName: '',
+      };
     const rep = await this.anyDb
       .selectFrom('delivery_representatives')
       .select(['id', 'name'])
@@ -56,6 +66,7 @@ export class AddRepBonusOrCommissionSlice {
         amount,
         status: 'pending',
         notes: payload.notes || (payload.entryType === 'bonus' ? 'مكافأة تميز ميداني' : 'عمولة مبيعات'),
+        client_tx_id: clientTxId,
         created_at: sql`NOW()`,
         updated_at: sql`NOW()`,
       })

@@ -89,6 +89,9 @@ export class PushRepShortagesToPayrollDto {
 }
 
 export class AddRepBonusOrCommissionDto {
+  @IsString()
+  clientTxId!: string;
+
   @IsInt()
   @Min(1)
   repId!: number;

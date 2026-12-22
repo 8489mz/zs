@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/shared/components/page-header';
@@ -36,6 +36,8 @@ export default function VanReportsPage() {
   const canView = useHasAnyPermission(['deliveryRepsAdmin', 'reports']);
   const [query, setQuery] = useState<VanReportQuery>({ preset: 'today' });
   const [activeTab, setActiveTab] = useState<VanReportTabKey>('sales');
+  const [tabFilters, setTabFilters] = useState<Record<string, string>>({});
+  const handleTabFilters = useCallback((f: Record<string, string>) => setTabFilters(f), []);
   const [isExporting, setIsExporting] = useState(false);
 
   const customIncomplete = query.preset === 'custom' && (!query.fromDate || !query.toDate);
@@ -60,7 +62,7 @@ export default function VanReportsPage() {
   const handleExport = async () => {
     setIsExporting(true);
     try {
-      const data = await vanReportsApi.exportData(query, activeTab);
+      const data = await vanReportsApi.exportData({ ...query, ...tabFilters }, activeTab);
       const tabLabel = TAB_OPTIONS.find((option) => option.value === activeTab)?.label || activeTab;
       await downloadVanReportsExcel(data, tabLabel);
       toast.success(t('delivery_reps.van_reports.export_success', 'تم تصدير ملف Excel بنجاح'));
@@ -184,7 +186,7 @@ export default function VanReportsPage() {
             selectedRepId={query.repId}
             onSelectRep={(repId) => setQuery((current) => ({ ...current, repId }))}
           />
-          <ReportsTabs meta={metaQuery.data} query={query} timezone={timezone} activeTab={activeTab} onTabChange={setActiveTab} />
+          <ReportsTabs meta={metaQuery.data} query={query} timezone={timezone} activeTab={activeTab} onTabChange={setActiveTab} onFiltersChange={handleTabFilters} />
         </>
       )}
     </div>

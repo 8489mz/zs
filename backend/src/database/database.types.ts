@@ -906,6 +906,7 @@ export interface VanFieldReturnTable {
 }
 
 export interface VanTripExpenseTable {
+  client_tx_id?: string | null;
   id: Generated<number>;
   tenant_id: ColumnType<string, string | undefined, string | undefined>;
   account_id: ColumnType<string, string | undefined, string | undefined>;
@@ -920,6 +921,7 @@ export interface VanTripExpenseTable {
 }
 
 export interface VanTripPackagingMovementTable {
+  client_tx_id?: string | null;
   id: Generated<number>;
   tenant_id: ColumnType<string, string | undefined, string | undefined>;
   account_id: ColumnType<string, string | undefined, string | undefined>;
@@ -946,6 +948,7 @@ export interface DeliveryRepTargetTable {
 }
 
 export interface VanRepFinancialSettlementTable {
+  client_tx_id?: string | null;
   id: Generated<number>;
   tenant_id: ColumnType<string, string | undefined, string | undefined>;
   account_id: ColumnType<string, string | undefined, string | undefined>;
@@ -3735,6 +3738,7 @@ export interface WithholdingTaxTransactionTable {
 }
 
 export interface SalesOrderTable {
+  client_tx_id?: string | null;
   id: Generated<number>;
   tenant_id: string;
   account_id: string;
@@ -4795,6 +4799,7 @@ export interface MaritimeJobDocumentTable {
 }
 
 export interface MaritimeAgentSettlementTable {
+  journal_entry_id?: number | null;
   id: Generated<string>;
   tenant_id: string;
   agent_id: string | null;
@@ -4996,6 +5001,7 @@ export interface ContractingChangeOrderTable {
 }
 
 export interface ContractingInvoiceTable {
+  request_key?: string | null;
   id: Generated<string>;
   tenant_id: string;
   project_id: string;
@@ -5153,6 +5159,7 @@ export interface ContractingSubcontractorTable {
 }
 
 export interface ContractingRetentionRecordTable {
+  journal_entry_id?: number | null;
   id: Generated<number>;
   tenant_id: string;
   project_id: string;
@@ -5276,6 +5283,8 @@ export interface ContractingMaterialRequisitionTable {
 }
 
 export interface ContractingGuaranteeTable {
+  journal_entry_id?: number | null;
+  invoked_amount?: number | null;
   id: Generated<string>;
   tenant_id: string;
   project_id: string;

@@ -95,6 +95,13 @@ export class ContractingPostingService {
         throw new NotFoundException(`المستخلص برقم ${invoiceId} غير موجود`);
       }
 
+      // X1: posting never auto-approves. Only an actually approved
+      // (or paid) extract may post; draft/rejected/cancelled refuse.
+      if (!invoice.journal_entry_id && !['approved', 'paid'].includes(String(invoice.status))) {
+        throw new BadRequestException(
+          `لا يمكن ترحيل مستخلص غير معتمد (الحالة: ${invoice.status})؛ الاعتماد خطوة مستقلة قبل الترحيل`,
+        );
+      }
       if (invoice.journal_entry_id) {
         const existingJe = await trx
           .selectFrom('journal_entries')
@@ -533,9 +540,6 @@ export class ContractingPostingService {
           .updateTable('contracting_invoices')
           .set({
             journal_entry_id: journalEntryId,
-            status: 'approved',
-            approved_by: invoice.approved_by || auth.username || 'المعتمد',
-            approved_at: invoice.approved_at || new Date(),
             updated_at: new Date(),
           })
           .where('tenant_id', '=', tenantId)
@@ -730,6 +734,25 @@ export class ContractingPostingService {
         });
       }
 
+      // X4: an unreleased payment hold on this project/subcontract
+      // blocks subcontractor payment until released.
+      const holdRow = await trx
+        .selectFrom('contracting_payment_holds')
+        .select(sql<number>`coalesce(sum(hold_amount), 0)::numeric`.as('total'))
+        .where('tenant_id', '=', tenantId)
+        .where('is_released', '=', false)
+        .where((eb: any) =>
+          eb.or([
+            ...(dto.subcontractId ? [eb('subcontract_id', '=', String(dto.subcontractId))] : []),
+            ...(projectId ? [eb('project_id', '=', String(projectId))] : []),
+          ]),
+        )
+        .executeTakeFirst();
+      if (Number(holdRow?.total || 0) > 0) {
+        throw new BadRequestException(
+          `يوجد حجز دفع غير مُفرج عنه بقيمة ${Number(holdRow.total)} على هذا المشروع/العقد؛ أفرج عن الحجز قبل السداد`,
+        );
+      }
       const finalPaymentCategory = isSubstantivelyAdvance
         ? 'advance'
         : dto.paymentCategory || (dto.invoiceId ? 'progress' : 'progress');

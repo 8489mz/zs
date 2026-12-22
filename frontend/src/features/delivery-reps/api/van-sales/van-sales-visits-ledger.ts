@@ -147,7 +147,7 @@ export const vanVisitsLedgerApi = {
   }): Promise<{ ok: boolean; repName: string; settlement: any }> => {
     return http('/api/van-sales/admin/financial-ledger/bonus', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, clientTxId: (payload as any).clientTxId || crypto.randomUUID() }),
     });
   },
 

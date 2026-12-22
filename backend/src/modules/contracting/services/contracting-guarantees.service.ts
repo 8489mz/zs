@@ -16,6 +16,7 @@ import {
   CreateIndirectExpenseDto,
   CreateAllocationBatchDto,
 } from '../dto/contracting.dto';
+import { postContractingPrompt7Journal } from './contracting-prompt7-journal.helper';
 import { evaluateGuaranteeExpiryAlerts, BankGuarantee } from '../guarantee-gateway.engine';
 import {
   computeBatchAllocation,
@@ -324,6 +325,10 @@ export class ContractingGuaranteesService {
   async extendGuarantee(auth: AuthContext, id: string, dto: ExtendGuaranteeDto) {
     const { tenantId } = requireTenantScope(auth);
     const existing = await this.getGuaranteeById(auth, id);
+    // X5: a released/confiscated/cancelled letter is never reactivated.
+    if (!['active', 'expired'].includes(String(existing.status))) {
+      throw new BadRequestException(`لا يمكن تمديد خطاب ضمان بحالة (${existing.status})`);
+    }
 
     if (dto.newExpiryDate <= existing.issueDate) {
       throw new BadRequestException('تاريخ التمديد يجب أن يكون بعد تاريخ إصدار خطاب الضمان');
@@ -353,6 +358,9 @@ export class ContractingGuaranteesService {
   async releaseGuarantee(auth: AuthContext, id: string, dto: ReleaseGuaranteeDto) {
     const { tenantId } = requireTenantScope(auth);
     const existing = await this.getGuaranteeById(auth, id);
+    if (!['active', 'expired'].includes(String(existing.status))) {
+      throw new BadRequestException(`لا يمكن الإفراج عن خطاب ضمان بحالة (${existing.status})`);
+    }
 
     const noteAppend = dto.notes
       ? ` | إفراج بتاريخ ${dto.releaseDate}: ${dto.notes}`
@@ -375,26 +383,49 @@ export class ContractingGuaranteesService {
 
   async invokeGuarantee(auth: AuthContext, id: string, dto: InvokeGuaranteeDto) {
     const { tenantId } = requireTenantScope(auth);
-    const existing = await this.getGuaranteeById(auth, id);
-
-    if (existing.status !== 'active') {
-      throw new BadRequestException(`لا يمكن تسييل أو مصادرة خطاب ضمان بحالة (${existing.status})`);
-    }
-
-    const noteAppend = ` | تسييل/مصادرة بتاريخ ${dto.invocationDate} بمبلغ (${dto.invokedAmount || existing.amount} ${existing.currency}). السبب: ${dto.reason}`;
-    const combinedNotes = existing.notes ? `${existing.notes}${noteAppend}` : noteAppend.replace(/^ \| /, '');
-
-    await this.db
-      .updateTable('contracting_guarantees')
-      .set({
-        status: 'confiscated_invoked',
-        notes: combinedNotes,
-        updated_at: new Date(),
-      })
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', id)
-      .execute();
-
+    // X5: confiscation is capped at the letter amount, locked, and
+    // tied to a real collection journal (Dr bank 1120 / Cr other
+    // income 4200) in the same transaction.
+    await this.db.transaction().execute(async (trx: any) => {
+      const existing = await trx
+        .selectFrom('contracting_guarantees')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!existing) throw new NotFoundException(`خطاب الضمان برقم ${id} غير موجود`);
+      if (existing.status !== 'active') {
+        throw new BadRequestException(`لا يمكن تسييل أو مصادرة خطاب ضمان بحالة (${existing.status})`);
+      }
+      const amount = Number(dto.invokedAmount || existing.amount);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > Number(existing.amount) + 0.000001) {
+        throw new BadRequestException(`مبلغ المصادرة (${amount}) يتجاوز قيمة خطاب الضمان (${existing.amount})`);
+      }
+      const journalEntryId = await postContractingPrompt7Journal(trx, {
+        tenantId,
+        sourceType: 'contracting_guarantee_confiscation',
+        sourceId: Number(existing.id),
+        description: `تسييل/مصادرة خطاب ضمان ${existing.guarantee_number || id} - ${dto.reason}`,
+        amount,
+        debitCode: '1120',
+        creditCode: '4200',
+        createdBy: auth.userId ?? null,
+      });
+      const noteAppend = ` | تسييل/مصادرة بتاريخ ${dto.invocationDate} بمبلغ (${amount} ${existing.currency}). السبب: ${dto.reason}`;
+      await trx
+        .updateTable('contracting_guarantees')
+        .set({
+          status: 'confiscated_invoked',
+          invoked_amount: amount,
+          journal_entry_id: journalEntryId,
+          notes: existing.notes ? `${existing.notes}${noteAppend}` : noteAppend.replace(/^ \| /, ''),
+          updated_at: new Date(),
+        })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .execute();
+    });
     return this.getGuaranteeById(auth, id);
   }
 

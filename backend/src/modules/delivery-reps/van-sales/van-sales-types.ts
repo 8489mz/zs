@@ -512,6 +512,7 @@ export type CreateInterVanTransferPayload = {
   toTripId?: number;
   items: { productId: number; qty: number }[];
   notes?: string;
+  clientTxId: string;
 };
 
 export type RecordFieldVisitPayload = {
@@ -562,6 +563,7 @@ export type RecordTripExpensePayload = {
   notes?: string;
   receiptPhotoUrl?: string;
   supervisorOverridePin?: string;
+  clientTxId: string;
 };
 
 export type RecordPackagingMovementPayload = {
@@ -571,6 +573,7 @@ export type RecordPackagingMovementPayload = {
   deliveredQty: number;
   returnedQty: number;
   notes?: string;
+  clientTxId: string;
 };
 
 export type CreateDriverCustomerBody = {
@@ -608,4 +611,5 @@ export type AddRepBonusOrCommissionPayload = {
   entryType: 'bonus' | 'commission';
   amount: number;
   notes: string;
+  clientTxId: string;
 };

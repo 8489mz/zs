@@ -113,7 +113,7 @@ const NEW_INV = 'INV-REP-PRODUCT-EDIT-GATE-F12';
 // packages stacked after F12 re-pin this spec's guard assertion
 // to the newest tail INV; the invariants-file assertion still pins
 // F12 (its line stays in ARCHITECTURE_INVARIANTS.md exactly once).
-const NEW_SPEC = 'prompt6-catalog-serials-pricing.spec.ts';
+const NEW_SPEC = 'prompt7-rfq-portal-security.spec.ts';
 
 // Earlier chain specs (wiring loop §4): the R1 list plus the R1–R4,
 // HR1 and HR2 specs, whose wiring assertions the re-pin sweep moves
@@ -679,7 +679,7 @@ async function main(): Promise<void> {
         CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, payment_channel text, van_trip_id bigint, rep_id bigint, created_at timestamptz DEFAULT NOW());
         CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
         CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint);
-        CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, notes text, order_number text, customer_phone text, customer_address text, payment_terms text, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0);
+        CREATE TABLE sales_orders (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, notes text, order_number text, customer_phone text, customer_address text, payment_terms text, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0);
         CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, customer_id bigint, status text, refund_method text, total_amount numeric DEFAULT 0);
         CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, customer_id bigint, customer_name text, customer_phone text, customer_address text, payment_type text, payment_channel text, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, total numeric DEFAULT 0, paid_amount numeric DEFAULT 0, tendered_amount numeric DEFAULT 0, change_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, status text DEFAULT 'posted', collection_status text, delivery_status text, note text, table_number text, order_type text, branch_id bigint, location_id bigint, created_by bigint, delivery_rep_id bigint, van_trip_id bigint, created_at timestamptz DEFAULT NOW());
         CREATE TABLE sale_items (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, product_id bigint, product_name text, product_name_en text, qty numeric, unit_price numeric, line_total numeric, line_discount numeric, net_line_total numeric, allocated_tax numeric, unit_name text, unit_multiplier numeric, cost_price numeric, price_type text, modifiers jsonb, serials jsonb);

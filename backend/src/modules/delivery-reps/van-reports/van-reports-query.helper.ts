@@ -72,6 +72,7 @@ export async function fetchVanSales(db: Kysely<Database>, ctx: VanReportContext)
     .where('s.created_at', '>=', ctx.range.from)
     .where('s.created_at', '<=', ctx.range.to)
     .orderBy('s.created_at', 'desc')
+    .limit(10000)
     .execute();
   return rows.map((row) => ({
     id: Number(row.id),
@@ -176,6 +177,7 @@ export async function fetchCollections(db: Kysely<Database>, ctx: VanReportConte
     .where('p.created_at', '>=', ctx.range.from)
     .where('p.created_at', '<=', ctx.range.to)
     .orderBy('p.created_at', 'desc')
+    .limit(10000)
     .execute();
   return rows.map((row) => ({
     id: Number(row.id),

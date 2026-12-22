@@ -5,6 +5,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { getDailyDocumentPrefix } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import { postContractingPrompt7Journal } from './contracting-prompt7-journal.helper';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import {
   CreateRetentionRecordDto,
@@ -106,37 +107,53 @@ export class ContractingMoneyOperationsService {
 
   async releaseRetentionRecord(auth: AuthContext, id: string, dto: ReleaseRetentionDto) {
     const { tenantId } = requireTenantScope(auth);
-    const record = await this.db
-      .selectFrom('contracting_retention_records')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', id)
-      .executeTakeFirst();
-
-    if (!record) {
-      throw new NotFoundException(`سجل ضمان الأعمال برقم ${id} غير موجود`);
-    }
-
-    const currentReleased = Number(record.released_amount || 0);
-    const newReleased = currentReleased + Number(dto.releaseAmount);
-    const totalHeld = Number(record.held_amount || 0);
-
-    const newStatus = newReleased >= totalHeld ? 'fully_released' : 'partially_released';
-
-    const [updated] = await this.db
-      .updateTable('contracting_retention_records')
-      .set({
-        released_amount: newReleased,
-        status: newStatus,
-        notes: dto.notes ? `${record.notes || ''} [فك دفعة: ${dto.notes}]` : record.notes,
-        updated_at: new Date(),
-      })
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', id)
-      .returningAll()
-      .execute();
-
-    return updated;
+    // X4: release is capped at the actually-retained balance, locked
+    // and journalled in the same transaction (previously uncapped
+    // status flip with no accounting/payment entry).
+    return this.db.transaction().execute(async (trx: any) => {
+      const record = await trx
+        .selectFrom('contracting_retention_records')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!record) throw new NotFoundException(`سجل ضمان الأعمال برقم ${id} غير موجود`);
+      const amount = Number(dto.releaseAmount);
+      const retained = Number(record.held_amount || 0) - Number(record.released_amount || 0);
+      if (!Number.isFinite(amount) || amount <= 0) throw new BadRequestException('مبلغ الفك يجب أن يكون أكبر من صفر');
+      if (amount > retained + 0.000001) {
+        throw new BadRequestException(`مبلغ الفك (${amount}) يتجاوز الرصيد المحتجز فعلياً (${retained})`);
+      }
+      const isClient = record.party_type === 'client';
+      const journalEntryId = await postContractingPrompt7Journal(trx, {
+        tenantId,
+        sourceType: 'contracting_retention_release',
+        sourceId: Number(record.id),
+        description: `فك ضمان أعمال محتجز - ${record.party_name || ''}`,
+        amount,
+        // Subcontractor: Dr retention liability 2160 / Cr AP 2110.
+        // Client: Dr AR 1130 / Cr retention receivable 1135.
+        debitCode: isClient ? '1130' : '2160',
+        creditCode: isClient ? '1135' : '2110',
+        createdBy: auth.userId ?? null,
+      });
+      const newReleased = Number(record.released_amount || 0) + amount;
+      const [updated] = await trx
+        .updateTable('contracting_retention_records')
+        .set({
+          released_amount: newReleased,
+          status: newReleased >= Number(record.held_amount || 0) ? 'fully_released' : 'partially_released',
+          journal_entry_id: journalEntryId,
+          notes: dto.notes ? `${record.notes || ''} [فك دفعة: ${dto.notes}]` : record.notes,
+          updated_at: new Date(),
+        })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .returningAll()
+        .execute();
+      return updated;
+    });
   }
 
   async getPaymentHolds(auth: AuthContext, query?: { projectId?: string; isReleased?: boolean }) {

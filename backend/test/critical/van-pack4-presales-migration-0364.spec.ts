@@ -34,7 +34,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, is_active boolean DEFAULT true, branch_id bigint, rep_type text, phone text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false);
     CREATE TABLE van_load_requisitions (id bigint PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, status text);
     CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, created_at timestamptz);
-    CREATE TABLE sales_orders (
+    CREATE TABLE sales_orders (client_tx_id text, 
       id bigint PRIMARY KEY, tenant_id text, account_id text, order_number text,
       rep_id bigint, order_source text, payment_terms text, status text,
       sale_id bigint, total_amount numeric DEFAULT 0, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, notes text, customer_phone text, customer_address text, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0);

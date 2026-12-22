@@ -123,10 +123,36 @@ export class MaritimeFreightInvoicingService {
   async issueJobSalesInvoice(
     auth: AuthContext,
     jobId: string,
-    dto?: { amount?: number; notes?: string; exchangeRate?: number; currency?: string },
+    dto?: { amount?: number; notes?: string; exchangeRate?: number; currency?: string; requestKey?: string },
   ) {
     const { tenantId } = requireTenantScope(auth);
+    // X6: mandatory idempotency key — a retry returns the original
+    // journal instead of invoicing the shipment twice.
+    if (!dto?.requestKey || !/^[A-Za-z0-9_-]{8,128}$/.test(dto.requestKey)) {
+      throw new BadRequestException('يلزم مفتاح طلب ثابت (requestKey) لمنع تكرار فاتورة الشحنة');
+    }
+    const prior = await sql<{ journal_entry_id: number | null; job_id: number }>`
+      SELECT journal_entry_id, job_id FROM maritime_invoice_idempotency
+       WHERE tenant_id = ${tenantId} AND request_key = ${dto.requestKey} LIMIT 1
+    `
+      .execute(this.db)
+      .catch(() => ({ rows: [] as any[] }));
+    if (prior.rows?.[0]?.journal_entry_id) {
+      const priorJob = await this.getJobById(auth, String(prior.rows[0].job_id));
+      return {
+        success: true,
+        job: priorJob,
+        journalEntryId: Number(prior.rows[0].journal_entry_id),
+        entryNo: null,
+        amount: dto.amount ?? 0,
+        message: 'تم إصدار هذه الفاتورة مسبقاً بنفس مفتاح الطلب',
+      };
+    }
     let job = await this.getJobById(auth, jobId);
+    // X6: shipment-state check.
+    if (String(job.status) === 'cancelled') {
+      throw new BadRequestException('لا يمكن إصدار فاتورة لشحنة ملغاة');
+    }
 
     // 1. Ensure cost center exists
     let costCenterId = job.cost_center_id ? Number(job.cost_center_id) : null;
@@ -173,6 +199,29 @@ export class MaritimeFreightInvoicingService {
     // already comes from the shared resolver above.
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
     const baseInvoiceAmount = convertFxAmount(invoiceAmount, exchangeRate, digits);
+    // X6: line/quote ceiling — cumulative invoiced may not exceed
+    // the job charge lines' sell total (or the quotation total when
+    // no charge lines exist); a free amount with no ceiling refuses.
+    const ceilingRow = await sql<{ ceiling: number }>`
+      SELECT COALESCE((SELECT SUM(sell_amount) FROM maritime_job_charges
+                        WHERE tenant_id = ${tenantId} AND job_id::text = ${String(job.id)}), 0)
+           + COALESCE((SELECT final_total_local FROM maritime_quotations
+                        WHERE tenant_id = ${tenantId} AND id::text = ${String(job.quotation_id || '')}
+                          AND NOT EXISTS (SELECT 1 FROM maritime_job_charges
+                                           WHERE tenant_id = ${tenantId} AND job_id::text = ${String(job.id)})), 0)
+             AS ceiling
+    `
+      .execute(this.db)
+      .catch(() => ({ rows: [{ ceiling: 0 }] as any[] }));
+    const ceiling = Number(ceilingRow.rows?.[0]?.ceiling || 0);
+    if (ceiling <= 0) {
+      throw new BadRequestException('لا توجد بنود رسوم أو عرض سعر لهذه الشحنة؛ لا يمكن إصدار فاتورة بمبلغ حر');
+    }
+    if (Number(job.client_invoiced_total || 0) + baseInvoiceAmount > ceiling + 0.01) {
+      throw new BadRequestException(
+        `مبلغ الفاتورة يتجاوز سقف بنود الشحنة/عرض السعر (${ceiling}) بعد احتساب المفوتر سابقاً (${Number(job.client_invoiced_total || 0)})`,
+      );
+    }
 
     // Resolve accounts: Customer Receivable (1130), Service Revenue (4200 or 4100).
     // Previously "if (customerAccId && revenueAccId)" silently skipped the journal when either
@@ -282,6 +331,10 @@ export class MaritimeFreightInvoicingService {
       // central sync already moved customers.balance and wrote
       // the one customer_ledger row for this journal above.
 
+      await sql`
+        INSERT INTO maritime_invoice_idempotency (tenant_id, request_key, job_id, journal_entry_id, amount)
+        VALUES (${tenantId}, ${dto!.requestKey}, ${Number(job.id)}, ${newEntryId}, ${baseInvoiceAmount})
+      `.execute(trx);
       return { updatedJob: updated, entryId: newEntryId, entryNo: newEntryNo };
     });
 
@@ -599,6 +652,29 @@ export class MaritimeFreightInvoicingService {
       const amount = dto?.amount == null ? remaining : Number(dto.amount);
       if (!Number.isFinite(amount) || amount < 0 || amount > remaining + 0.001)
         throw new BadRequestException('مبلغ المطابقة يتجاوز المتبقي على الشحنة.');
+      // X7: the credit actually allocates/deducts. Unallocated credit
+      // = customer credit minus every prior allocation, inside the
+      // customer row lock — the same advance cannot settle two
+      // shipments beyond its remainder.
+      const allocRow = await sql<{ total: number }>`
+        SELECT coalesce(sum(amount), 0) AS total FROM maritime_credit_allocations
+         WHERE tenant_id = ${tenantId} AND customer_id = ${Number(customer.id)}
+      `.execute(trx);
+      const unallocatedCredit = roundMoney(
+        Math.max(0, -Number(customer.balance)) - Number(allocRow.rows?.[0]?.total || 0),
+        digits,
+      );
+      if (amount > unallocatedCredit + 0.001) {
+        throw new BadRequestException(
+          `مبلغ المطابقة (${amount}) يتجاوز رصيد العميل الدائن غير المخصص (${unallocatedCredit})`,
+        );
+      }
+      if (amount > 0) {
+        await sql`
+          INSERT INTO maritime_credit_allocations (tenant_id, customer_id, job_id, amount)
+          VALUES (${tenantId}, ${Number(customer.id)}, ${Number(job.id)}, ${amount})
+        `.execute(trx);
+      }
       const newPaid = roundMoney(paid + amount, digits);
       const full = newPaid >= invoiced - 0.01;
       const updated = await trx
@@ -634,7 +710,7 @@ export class MaritimeFreightInvoicingService {
         settledAmount: amount,
         remainingUnpaid: Math.max(0, invoiced - newPaid),
         customerBalanceAfter: Number(customer.balance),
-        customerAvailableCreditAfter: Math.max(0, -Number(customer.balance)),
+        customerAvailableCreditAfter: Math.max(0, unallocatedCredit - amount),
         message: 'تمت مطابقة سداد الشحنة دون تكرار حركة رصيد العميل.',
       };
     });

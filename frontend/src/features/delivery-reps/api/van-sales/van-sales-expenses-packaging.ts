@@ -22,6 +22,7 @@ export const vanExpensesPackagingApi = {
         notes: extraPayload?.notes || extraPayload?.description,
         receiptPhotoUrl: extraPayload?.receiptPhotoUrl || extraPayload?.receiptPhoto,
         supervisorOverridePin: extraPayload?.supervisorOverridePin,
+        clientTxId: (extraPayload as any)?.clientTxId || crypto.randomUUID(),
       };
     } else {
       tripId = payloadOrTripId.tripId;
@@ -32,6 +33,7 @@ export const vanExpensesPackagingApi = {
         notes: payloadOrTripId.notes || payloadOrTripId.description,
         receiptPhotoUrl: payloadOrTripId.receiptPhotoUrl || payloadOrTripId.receiptPhoto,
         supervisorOverridePin: payloadOrTripId.supervisorOverridePin,
+        clientTxId: (payloadOrTripId as any).clientTxId || crypto.randomUUID(),
       };
     }
     return http(`/api/driver-portal/van-sales/trips/${tripId}/expenses`, {
@@ -75,6 +77,7 @@ export const vanExpensesPackagingApi = {
       deliveredQty: p.deliveredQty ?? p.qtyOut ?? 0,
       returnedQty: p.returnedQty ?? p.qtyIn ?? 0,
       notes: p.notes,
+      clientTxId: p.clientTxId || crypto.randomUUID(),
     };
     return http(`/api/driver-portal/van-sales/trips/${tripId}/packaging`, {
       method: 'POST',

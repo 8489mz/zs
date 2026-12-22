@@ -110,6 +110,17 @@ export class ContractingIpcInvoicesService {
 
   async createInvoice(auth: AuthContext, projectId: string, dto: CreateIpcInvoiceDto) {
     const { tenantId } = requireTenantScope(auth);
+    // X3: mandatory idempotency key; a retry returns the original.
+    if (!dto.requestKey || !/^[A-Za-z0-9_-]{8,128}$/.test(dto.requestKey)) {
+      throw new BadRequestException('يلزم مفتاح طلب ثابت (requestKey) لمنع تكرار إنشاء المستخلص');
+    }
+    const replay = await (this.db as any)
+      .selectFrom('contracting_invoices')
+      .select(['id'])
+      .where('tenant_id', '=', tenantId)
+      .where(sql<boolean>`to_jsonb(contracting_invoices) ->> 'request_key' = ${dto.requestKey}`)
+      .executeTakeFirst();
+    if (replay) return this.getInvoiceById(auth, replay.id);
 
     const project = await this.db
       .selectFrom('contracting_projects')
@@ -120,6 +131,39 @@ export class ContractingIpcInvoicesService {
 
     if (!project) {
       throw new NotFoundException(`المشروع برقم ${projectId} غير موجود`);
+    }
+    // X3: BOQ limits + project dependency. A line naming a BOQ item
+    // must name one of THIS project, and cumulative qty may not
+    // exceed the (revised) contract qty.
+    for (const item of dto.items || []) {
+      if (!item.boqItemId) continue;
+      const boq = await this.db
+        .selectFrom('contracting_boq_items')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', String(item.boqItemId))
+        .executeTakeFirst();
+      if (!boq || String(boq.project_id) !== String(projectId)) {
+        throw new BadRequestException('بند المقايسة لا يتبع هذا المشروع');
+      }
+      const limit = Number(boq.revised_qty || 0) > 0 ? Number(boq.revised_qty) : Number(boq.contract_qty || 0);
+      const cumulative = Number(item.previousQty || 0) + Number(item.currentQty || 0);
+      if (limit > 0 && cumulative > limit + 0.000001) {
+        throw new BadRequestException(
+          `الكمية التراكمية (${cumulative}) تتجاوز كمية المقايسة (${limit}) للبند ${boq.item_code || boq.id}`,
+        );
+      }
+    }
+    if (dto.subcontractId) {
+      const sub = await this.db
+        .selectFrom('contracting_subcontracts')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', String(dto.subcontractId))
+        .executeTakeFirst();
+      if (!sub || String(sub.project_id) !== String(projectId)) {
+        throw new BadRequestException('عقد الباطن لا يتبع هذا المشروع');
+      }
     }
 
     // Determine sequence order & IPC number
@@ -221,7 +265,10 @@ export class ContractingIpcInvoicesService {
       ])
       .where('tenant_id', '=', tenantId)
       .where('project_id', '=', projectId)
-      .where('ipc_type', '=', ipcType);
+      .where('ipc_type', '=', ipcType)
+      // X3: draft/cancelled/rejected extracts never enter cumulative
+      // aggregates (they previously inflated previous totals).
+      .where('status', 'not in', ['draft', 'cancelled', 'rejected']);
 
     if (subcontractId) {
       prevInvoicesQuery = prevInvoicesQuery.where('subcontract_id', '=', subcontractId as any);
@@ -243,6 +290,7 @@ export class ContractingIpcInvoicesService {
         .where('tenant_id', '=', tenantId)
         .where('project_id', '=', projectId)
         .where('ipc_type', '=', ipcType)
+        .where('status', 'not in', ['draft', 'cancelled', 'rejected'])
         .orderBy('created_at', 'desc')
         .limit(1);
 
@@ -410,8 +458,9 @@ export class ContractingIpcInvoicesService {
         },
         net_payable: ipcResult.netPayable,
         status: 'draft',
+        request_key: dto.requestKey,
         notes: dto.notes || null,
-      })
+      } as any)
       .returningAll()
       .execute();
 
@@ -463,16 +512,13 @@ export class ContractingIpcInvoicesService {
       .where('tenant_id', '=', tenantId)
       .where('id', '=', id)
       .executeTakeFirst();
-
-    if (!invoice) {
-      throw new NotFoundException(`المستخلص برقم ${id} غير موجود`);
+    if (!invoice) throw new NotFoundException(`المستخلص برقم ${id} غير موجود`);
+    if (invoice.status === 'approved' || invoice.status === 'paid') return this.getInvoiceById(auth, id);
+    // X2: only draft/under_review may transition to approved.
+    if (!['draft', 'under_review'].includes(String(invoice.status))) {
+      throw new BadRequestException(`لا يمكن اعتماد مستخلص بحالة (${invoice.status})`);
     }
-
-    if (invoice.status === 'approved' || invoice.status === 'paid') {
-      return this.getInvoiceById(auth, id);
-    }
-
-    // IPC GUARANTEE INTERLOCKING ENFORCEMENT:
+    // Guarantee interlocking (pool read before the tx opens).
     if (invoice.ipc_type === 'subcontractor' && invoice.subcontract_id) {
       const subcontract = await this.db
         .selectFrom('contracting_subcontracts')
@@ -480,10 +526,9 @@ export class ContractingIpcInvoicesService {
         .where('tenant_id', '=', tenantId)
         .where('id', '=', invoice.subcontract_id)
         .executeTakeFirst();
-
       if (subcontract) {
         const advTotal = Number(subcontract.advance_amount || 0);
-        const priorRecoveredRow = await this.db
+        const priorRow = await this.db
           .selectFrom('contracting_invoices')
           .select(sql<number>`COALESCE(SUM(advance_recovery_amount), 0)::numeric`.as('recovered'))
           .where('tenant_id', '=', tenantId)
@@ -491,9 +536,8 @@ export class ContractingIpcInvoicesService {
           .where('status', 'in', ['approved', 'paid'])
           .where('id', '!=', invoice.id)
           .executeTakeFirst();
-        const priorRecovered = Number(priorRecoveredRow?.recovered || 0);
-        const unrecBalance = Math.max(0, advTotal - priorRecovered);
-        if (unrecBalance > 0) {
+        const unrec = Math.max(0, advTotal - Number(priorRow?.recovered || 0));
+        if (unrec > 0) {
           const activeGuarantees = await this.getGuaranteesRaw(tenantId, {
             subcontractId: String(invoice.subcontract_id),
             projectId: String(invoice.project_id),
@@ -501,7 +545,7 @@ export class ContractingIpcInvoicesService {
           const interlocking = checkIpcGuaranteeInterlocking({
             subcontractId: String(invoice.subcontract_id),
             projectId: String(invoice.project_id),
-            unrecoveredAdvanceBalance: unrecBalance,
+            unrecoveredAdvanceBalance: unrec,
             invoiceDate: invoice.period_end
               ? typeof invoice.period_end === 'string'
                 ? invoice.period_end
@@ -509,74 +553,77 @@ export class ContractingIpcInvoicesService {
               : await resolveBusinessDateKey(this.db, tenantId, new Date()),
             activeGuarantees,
           });
-          if (interlocking.isBlocked) {
-            throw new BadRequestException(interlocking.blockReason);
-          }
+          if (interlocking.isBlocked) throw new BadRequestException(interlocking.blockReason);
         }
       }
     }
-
-    // 1. Mark as approved
-    const [approved] = await this.db
-      .updateTable('contracting_invoices')
-      .set({
-        status: 'approved',
-        approved_by: auth.username || 'المعتمد',
-        approved_at: new Date(),
-        updated_at: new Date(),
-      })
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', id)
-      .returningAll()
-      .execute();
-
-    // 2. Update BOQ items executed_qty
-    const items = await this.db
-      .selectFrom('contracting_invoice_items')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('invoice_id', '=', id)
-      .execute();
-
-    for (const item of items) {
-      if (item.boq_item_id) {
-        await this.db
-          .updateTable('contracting_boq_items')
-          .set({
-            executed_qty: item.cumulative_qty,
-            updated_at: new Date(),
-          })
-          .where('tenant_id', '=', tenantId)
-          .where('id', '=', item.boq_item_id)
-          .execute();
+    // X2: row lock + transaction + state re-check on the locked row;
+    // BOQ executed_qty and project cumulative move atomically with
+    // the approval (previously three separate pool writes).
+    await this.db.transaction().execute(async (trx) => {
+      const locked = await trx
+        .selectFrom('contracting_invoices')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!locked) throw new NotFoundException(`المستخلص برقم ${id} غير موجود`);
+      if (locked.status === 'approved' || locked.status === 'paid') return;
+      if (!['draft', 'under_review'].includes(String(locked.status))) {
+        throw new BadRequestException(`لا يمكن اعتماد مستخلص بحالة (${locked.status})`);
       }
-    }
-
-    // 3. Update Project cumulative retentions and recovered down payments
-    const project = await this.db
-      .selectFrom('contracting_projects')
-      .selectAll()
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', invoice.project_id)
-      .executeTakeFirst();
-
-    if (project && invoice.ipc_type === 'client') {
-      const totalRetention = Number(project.retention_total_held) + Number(invoice.retention_held_amount);
-      const totalRecovered = Number(project.down_payment_recovered) + Number(invoice.advance_recovery_amount);
-
-      await this.db
-        .updateTable('contracting_projects')
+      await trx
+        .updateTable('contracting_invoices')
         .set({
-          retention_total_held: totalRetention,
-          down_payment_recovered: totalRecovered,
-          status: project.status === 'planning' ? 'active' : project.status,
+          status: 'approved',
+          approved_by: auth.username || 'المعتمد',
+          approved_at: new Date(),
           updated_at: new Date(),
         })
         .where('tenant_id', '=', tenantId)
-        .where('id', '=', invoice.project_id)
+        .where('id', '=', id)
         .execute();
-    }
-
+      const items = await trx
+        .selectFrom('contracting_invoice_items')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('invoice_id', '=', id)
+        .execute();
+      for (const item of items) {
+        if (item.boq_item_id) {
+          await trx
+            .updateTable('contracting_boq_items')
+            .set({ executed_qty: item.cumulative_qty, updated_at: new Date() })
+            .where('tenant_id', '=', tenantId)
+            .where('id', '=', item.boq_item_id)
+            .where('tenant_id', '=', tenantId)
+            .execute();
+        }
+      }
+      if (locked.ipc_type === 'client') {
+        const project = await trx
+          .selectFrom('contracting_projects')
+          .selectAll()
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', locked.project_id)
+          .forUpdate()
+          .executeTakeFirst();
+        if (project) {
+          await trx
+            .updateTable('contracting_projects')
+            .set({
+              retention_total_held: Number(project.retention_total_held) + Number(locked.retention_held_amount),
+              down_payment_recovered: Number(project.down_payment_recovered) + Number(locked.advance_recovery_amount),
+              status: project.status === 'planning' ? 'active' : project.status,
+              updated_at: new Date(),
+            })
+            .where('tenant_id', '=', tenantId)
+            .where('id', '=', locked.project_id)
+            .execute();
+        }
+      }
+    });
     return this.getInvoiceById(auth, id);
   }
 }

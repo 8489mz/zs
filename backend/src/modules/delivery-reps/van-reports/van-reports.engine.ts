@@ -96,8 +96,17 @@ export function resolveVanReportRange(input: {
     case 'custom': {
       fromDate = String(input.fromDate || '').trim();
       toDate = String(input.toDate || '').trim();
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
-        throw new AppError('الفترة المخصصة تحتاج تاريخ بداية ونهاية', 'INVALID_DATE_RANGE', 400);
+      const validDay = (d: string) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+        const [y, m, day] = d.split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, day));
+        return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === day;
+      };
+      if (!validDay(fromDate) || !validDay(toDate)) {
+        throw new AppError('تاريخ الفترة غير صالح (يوم غير موجود في التقويم)', 'INVALID_DATE_RANGE', 400);
+      }
+      if (fromDate > toDate) {
+        throw new AppError('تاريخ بداية الفترة بعد تاريخ نهايتها', 'INVALID_DATE_RANGE', 400);
       }
       break;
     }

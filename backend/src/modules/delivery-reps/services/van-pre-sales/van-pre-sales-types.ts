@@ -106,6 +106,9 @@ export class PreSalesOrderItemDto {
 }
 
 export class CreatePreSalesOrderDto {
+  @IsString()
+  clientTxId!: string;
+
   @IsOptional()
   @IsInt()
   @Min(1)

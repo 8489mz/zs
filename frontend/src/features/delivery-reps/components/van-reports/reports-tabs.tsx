@@ -27,6 +27,7 @@ export interface ReportsTabsProps {
   timezone: string;
   activeTab: VanReportTabKey;
   onTabChange: (tab: VanReportTabKey) => void;
+  onFiltersChange?: (filters: InnerFilters) => void;
 }
 
 const PAGE_SIZE = 25;
@@ -63,7 +64,7 @@ const EMPTY_FILTERS: InnerFilters = {
   reason: '',
 };
 
-export function ReportsTabs({ meta, query, timezone, activeTab, onTabChange }: ReportsTabsProps) {
+export function ReportsTabs({ meta, query, timezone, activeTab, onTabChange, onFiltersChange }: ReportsTabsProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const idempotency = useStableIdempotencyKey();
@@ -72,6 +73,10 @@ export function ReportsTabs({ meta, query, timezone, activeTab, onTabChange }: R
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [rejectRow, setRejectRow] = useState<VanReportReturnRow | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+
+  useEffect(() => {
+    onFiltersChange?.({ ...filters, search: debouncedSearch });
+  }, [filters, debouncedSearch, onFiltersChange]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(filters.search.trim()), 350);

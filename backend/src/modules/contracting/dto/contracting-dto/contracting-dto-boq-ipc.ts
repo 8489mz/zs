@@ -185,6 +185,9 @@ export class IpcItemInputDto {
 
 export class CreateIpcInvoiceDto {
   @IsString()
+  requestKey!: string;
+
+  @IsString()
   @IsOptional()
   @IsIn(['client', 'subcontractor'])
   ipcType?: 'client' | 'subcontractor';

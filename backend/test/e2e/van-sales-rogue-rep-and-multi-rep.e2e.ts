@@ -323,7 +323,7 @@ async function bootstrapPgliteSchema(db: Kysely<Database>): Promise<void> {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
-    CREATE TABLE IF NOT EXISTS van_trip_expenses (
+    CREATE TABLE IF NOT EXISTS van_trip_expenses (client_tx_id text, 
       id SERIAL PRIMARY KEY,
       tenant_id TEXT NOT NULL,
       account_id TEXT NOT NULL,
@@ -336,7 +336,7 @@ async function bootstrapPgliteSchema(db: Kysely<Database>): Promise<void> {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
-    CREATE TABLE IF NOT EXISTS van_trip_packaging_movements (
+    CREATE TABLE IF NOT EXISTS van_trip_packaging_movements (client_tx_id text, 
       id SERIAL PRIMARY KEY,
       tenant_id TEXT NOT NULL,
       account_id TEXT NOT NULL,
@@ -365,7 +365,7 @@ async function bootstrapPgliteSchema(db: Kysely<Database>): Promise<void> {
       visited_at TIMESTAMPTZ DEFAULT NOW(),
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
-    CREATE TABLE IF NOT EXISTS van_stock_transfers (
+    CREATE TABLE IF NOT EXISTS van_stock_transfers (client_tx_id text, 
       id SERIAL PRIMARY KEY,
       tenant_id TEXT NOT NULL,
       account_id TEXT NOT NULL,
@@ -1422,6 +1422,7 @@ async function main(): Promise<void> {
     await assert.rejects(
       () =>
         vanSales.recordTripExpense(rep1Id, TENANT, ACCOUNT, {
+          clientTxId: 'p7-van-sales-rogue-rep-and--1',
           tripId: trip1.tripId,
           expenseType: 'fuel',
           amount: 300,

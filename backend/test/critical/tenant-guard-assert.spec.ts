@@ -658,6 +658,7 @@ async function main(): Promise<void> {
         stock_reserved boolean DEFAULT false, stock_reserved_at timestamptz, created_at timestamptz DEFAULT now(),
         items_json text, coupon_code text, reserved_branch_id bigint, reserved_location_id bigint,
         branch_id bigint, customer_notes text, updated_at timestamptz);
+      CREATE TABLE maritime_rfq_carrier_tokens (id bigserial PRIMARY KEY, tenant_id text, rfq_id bigint, shipping_line_id bigint, token_hash text);
       CREATE TABLE shipping_lines (id bigserial PRIMARY KEY, tenant_id text NOT NULL, code text,
         name_ar text, name_en text, carrier_type text);
     `);
@@ -680,6 +681,10 @@ async function main(): Promise<void> {
     await pg.query(
       `INSERT INTO maritime_rfqs (tenant_id, status, auto_awarded, public_quote_token, rfq_number)
        VALUES ('t1','sent',false,'tok-secret-123','RFQ-1'), ('t2','sent',false,'tok-other','RFQ-2')`,
+    );
+    await pg.query(`INSERT INTO shipping_lines (tenant_id, code, name_en) VALUES ('t1','MSK','Maersk')`);
+    await pg.query(
+      `INSERT INTO maritime_rfq_carrier_tokens (tenant_id, rfq_id, shipping_line_id, token_hash) VALUES ('t1', 1, 1, 'fb51e9a6dff0ce829fccf4fc184dc4ad8e307c3193f546e9aaa616bf0f8f7bb2')`,
     );
     await pg.query(
       `INSERT INTO online_orders (tenant_id, account_id, order_number, status, payment_status, stock_reserved, created_at)

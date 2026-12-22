@@ -663,6 +663,10 @@
     "test/critical/prompt6-purchases-liabilities.spec.ts",
     "test/critical/prompt6-purchase-cycle-credit.spec.ts",
     "test/critical/prompt6-inventory-writer-transfer.spec.ts",
-    "test/critical/prompt6-catalog-serials-pricing.spec.ts"
+    "test/critical/prompt6-catalog-serials-pricing.spec.ts",
+    "test/critical/prompt7-van-idempotency-reports.spec.ts",
+    "test/critical/prompt7-contracting-extracts.spec.ts",
+    "test/critical/prompt7-maritime-invoicing-settlements.spec.ts",
+    "test/critical/prompt7-rfq-portal-security.spec.ts"
   ]
 }

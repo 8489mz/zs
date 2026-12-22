@@ -1,5 +1,6 @@
 import { Kysely, sql } from '../../../../database/kysely';
 import type { Database } from '../../../../database/database.types';
+import { findByClientTxId, requireClientTxId } from '../../../../common/utils/client-tx-idempotency.helper';
 import { AppError } from '../../../../common/errors/app-error';
 import { formatDailyDocumentNumber } from '../../../../common/utils/document-number.util';
 import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
@@ -52,6 +53,23 @@ export class CreatePreSalesOrderSlice {
     accountId: string,
     payload: CreatePreSalesOrderDto,
   ): Promise<CreatePreSalesOrderResult> {
+    const clientTxId = requireClientTxId(payload, 'طلب الحجز المسبق');
+    const replay = await findByClientTxId(this.anyDb, 'sales_orders', tenantId, clientTxId);
+    if (replay) {
+      const items = await this.anyDb
+        .selectFrom('sales_order_items')
+        .select(sql<number>`count(*)::int`.as('c'))
+        .where('tenant_id', '=', tenantId)
+        .where('sales_order_id', '=', replay.id)
+        .executeTakeFirst();
+      return {
+        ok: true,
+        orderId: Number(replay.id),
+        orderNumber: replay.order_number,
+        totalAmount: Number(replay.total_amount || 0),
+        itemsCount: Number(items?.c || 0),
+      };
+    }
     if (!payload.items || !payload.items.length) {
       throw new AppError('يجب تحديد صنف واحد على الأقل لحجز الطلبية', 'EMPTY_PRESALE_ITEMS', 400);
     }
@@ -427,6 +445,7 @@ export class CreatePreSalesOrderSlice {
           total_amount: roundMoney(totalAmount, moneyDigits),
           status: 'pending_approval',
           notes: payload.notes || null,
+          client_tx_id: clientTxId,
           delivery_date: payload.deliveryDate ? new Date(payload.deliveryDate) : null,
           created_by: null,
           created_at: sql`NOW()`,

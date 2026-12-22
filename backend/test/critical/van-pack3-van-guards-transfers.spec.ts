@@ -109,7 +109,7 @@ async function makeDb(): Promise<Kysely<Database>> {
   };
   await pg.exec(`
     CREATE TABLE tenants (id text PRIMARY KEY);
-    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_name text, warehouse_location_id bigint, order_source text, status text, load_requisition_id bigint, assigned_rep_id bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(), delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, notes text, order_number text, customer_phone text, customer_address text, payment_terms text, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0);
+    CREATE TABLE sales_orders (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_name text, warehouse_location_id bigint, order_source text, status text, load_requisition_id bigint, assigned_rep_id bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(), delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, notes text, order_number text, customer_phone text, customer_address text, payment_terms text, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0);
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text, default_branch_id bigint, role text, is_active boolean DEFAULT true);
     CREATE TABLE user_branches (id bigserial PRIMARY KEY, tenant_id text, user_id bigint, branch_id bigint);
     CREATE TABLE settings (tenant_id text, key text, value text);
@@ -134,7 +134,7 @@ async function makeDb(): Promise<Kysely<Database>> {
     CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, assigned_rep_id bigint, van_location_id bigint, current_odometer numeric, plate_number text);
     CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, start_odometer numeric, end_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, business_day date, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, cash_refunds numeric DEFAULT 0, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, variance numeric DEFAULT 0, stock_variance_amount numeric DEFAULT 0, stock_variance_details text, night_stock_approved boolean, night_stock_approved_by bigint, night_stock_notes text, distance_km numeric, notes text, opened_at timestamptz, submitted_at timestamptz, closed_at timestamptz, settled_by bigint, supervisor_id bigint, updated_at timestamptz);
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, rep_id bigint, source_warehouse_id bigint, status text, requested_items text, approved_items text, notes text, rejection_reason text, trip_id bigint, reviewed_by bigint, reviewed_at timestamptz, client_tx_id text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
-    CREATE TABLE van_stock_transfers (id bigserial PRIMARY KEY, tenant_id text, account_id text, transfer_no text, from_rep_id bigint, from_trip_id bigint, from_van_location_id bigint, to_rep_id bigint, to_trip_id bigint, to_van_location_id bigint, status text, total_items_count int, total_qty numeric, notes text, accepted_at timestamptz, rejected_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE van_stock_transfers (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, account_id text, transfer_no text, from_rep_id bigint, from_trip_id bigint, from_van_location_id bigint, to_rep_id bigint, to_trip_id bigint, to_van_location_id bigint, status text, total_items_count int, total_qty numeric, notes text, accepted_at timestamptz, rejected_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE van_stock_transfer_items (id bigserial PRIMARY KEY, transfer_id bigint, tenant_id text, product_id bigint, qty numeric, unit_cost numeric, unit_price numeric);
     CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, drug_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
     CREATE TABLE inventory_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
@@ -592,6 +592,7 @@ async function main(): Promise<void> {
     // each pass alone but aggregate to 4... use 3+3 to exceed.
     await expectCode(
       transfers.createInterVanTransfer(TENANT, ACCOUNT, REP_A, {
+        clientTxId: 'p7-van-pack3-van-guards-tra-1',
         toRepId: REP_B,
         items: [
           { productId: P1, qty: 3 },
@@ -603,6 +604,7 @@ async function main(): Promise<void> {
     );
     await expectCode(
       transfers.createInterVanTransfer(TENANT, ACCOUNT, REP_A, {
+        clientTxId: 'p7-van-pack3-van-guards-tra-2',
         toRepId: REP_B,
         items: [
           { productId: P1, qty: 1 },
@@ -622,6 +624,7 @@ async function main(): Promise<void> {
     await anyDb.updateTable('van_sales_trips').set({ loaded_amount: 30 }).where('id', '=', tripA).execute();
     await anyDb.updateTable('van_sales_trips').set({ loaded_amount: 5 }).where('id', '=', tripB).execute();
     const created = await transfers.createInterVanTransfer(TENANT, ACCOUNT, REP_A, {
+      clientTxId: 'p7-van-pack3-van-guards-tra-3',
       toRepId: REP_B,
       items: [{ productId: P1, qty: 2 }],
     });
@@ -671,6 +674,7 @@ async function main(): Promise<void> {
 
     // ---- Settled trips lock acceptance on BOTH sides ----
     const settledGuardTransfer = await transfers.createInterVanTransfer(TENANT, ACCOUNT, REP_A, {
+      clientTxId: 'p7-van-pack3-van-guards-tra-4',
       toRepId: REP_B,
       items: [{ productId: P1, qty: 1 }],
     });
@@ -697,6 +701,7 @@ async function main(): Promise<void> {
     // Creation naming a settled trip explicitly is refused too.
     await expectCode(
       transfers.createInterVanTransfer(TENANT, ACCOUNT, REP_A, {
+        clientTxId: 'p7-van-pack3-van-guards-tra-5',
         toRepId: REP_B,
         toTripId: tripB,
         items: [{ productId: P1, qty: 1 }],
@@ -755,6 +760,7 @@ async function main(): Promise<void> {
 
     // ---- Reject is conditional / fail-closed ----
     const rejectTransfer = await transfers.createInterVanTransfer(TENANT, ACCOUNT, REP_A, {
+      clientTxId: 'p7-van-pack3-van-guards-tra-6',
       toRepId: REP_B,
       items: [{ productId: P1, qty: 1 }],
     });

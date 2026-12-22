@@ -1,7 +1,8 @@
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import { convertFxAmount } from '../accounting/engines/fx-conversion.engine';
 import { currencyMoneyDigits } from '../accounting/engines/money-minor-units.engine';
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { postMaritimePrompt7Journal } from './maritime-prompt7-journal.helper';
 import { sql, type Kysely } from '../../database/kysely';
 import { type Database } from '../../database/database.types';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
@@ -165,19 +166,56 @@ export class MaritimeFreightAgentSettlementsService {
 
   async updateAgentSettlementStatus(auth: AuthContext, id: string | number, dto: UpdateAgentSettlementStatusDto) {
     const { tenantId } = requireTenantScope(auth);
-    const [updated] = await this.db
-      .updateTable('maritime_agent_settlements')
-      .set({
-        status: dto.status,
-        notes: dto.notes !== undefined ? dto.notes : undefined,
-        updated_at: sql`NOW()`,
-      })
-      .where('tenant_id', '=', tenantId)
-      .where('id', '=', String(id))
-      .returningAll()
-      .execute();
-
-    return updated;
+    // X8: legal transitions only, tenant-scoped row lock, and
+    // approval posts the journal/treasury entry atomically.
+    const LEGAL: Record<string, string[]> = {
+      pending: ['approved', 'disputed'],
+      approved: ['cleared', 'disputed'],
+      disputed: ['pending'],
+      cleared: [],
+    };
+    return this.db.transaction().execute(async (trx: any) => {
+      const row = await trx
+        .selectFrom('maritime_agent_settlements')
+        .selectAll()
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', String(id))
+        .forUpdate()
+        .executeTakeFirst();
+      if (!row) throw new NotFoundException('تسوية الوكيل غير موجودة في هذه المنشأة');
+      if (row.status === dto.status) return row;
+      if (!(LEGAL[String(row.status)] || []).includes(dto.status)) {
+        throw new BadRequestException(`انتقال حالة غير مسموح لتسوية الوكيل: ${row.status} ← ${dto.status}`);
+      }
+      let journalEntryId: number | null = row.journal_entry_id ? Number(row.journal_entry_id) : null;
+      if (dto.status === 'approved' && !journalEntryId) {
+        const amount = Number(row.local_equivalent_amount || row.amount || 0);
+        const debitNote = row.settlement_type === 'debit_note' || row.settlement_type === 'profit_share';
+        journalEntryId = await postMaritimePrompt7Journal(trx, {
+          tenantId,
+          sourceType: 'maritime_agent_settlement',
+          sourceId: Number(row.id),
+          description: `تسوية وكيل خارجي ${row.reference_number || row.id} - ${row.agent_name || ''}`,
+          amount,
+          debitCode: debitNote ? '1130' : '5200',
+          creditCode: debitNote ? '4200' : '2110',
+          createdBy: auth.userId ?? null,
+        });
+      }
+      const [updated] = await trx
+        .updateTable('maritime_agent_settlements')
+        .set({
+          status: dto.status,
+          journal_entry_id: journalEntryId,
+          notes: dto.notes !== undefined ? dto.notes : row.notes,
+          updated_at: sql`NOW()`,
+        })
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', String(id))
+        .returningAll()
+        .execute();
+      return updated;
+    });
   }
 
   async getAgentStatementOfAccount(auth: AuthContext, agentId: string | number) {
@@ -194,6 +232,9 @@ export class MaritimeFreightAgentSettlementsService {
     let totalCredit = 0;
 
     for (const item of settlements) {
+      // X8: unapproved pending/disputed rows never enter the net
+      // statement balance (they stay listed for visibility).
+      if (!['approved', 'cleared'].includes(String(item.status))) continue;
       const amt = Number(item.amount || 0);
       if (item.settlement_type === 'debit_note' || item.settlement_type === 'profit_share') {
         totalDebit += amt;

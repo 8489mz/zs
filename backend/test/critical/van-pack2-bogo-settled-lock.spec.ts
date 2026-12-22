@@ -130,7 +130,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   
     CREATE TABLE price_lists (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, code text, currency text, type text, default_discount_percent numeric DEFAULT 0, is_default boolean DEFAULT false, is_active boolean DEFAULT true, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
     CREATE TABLE price_list_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, price_list_id bigint, product_id bigint, product_name text, category_id bigint, min_quantity numeric DEFAULT 1, fixed_price numeric, discount_percent numeric, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE van_trip_expenses (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, expense_type text, amount numeric, notes text, receipt_photo_url text, created_by_user_id bigint, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE van_trip_expenses (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, expense_type text, amount numeric, notes text, receipt_photo_url text, created_by_user_id bigint, created_at timestamptz DEFAULT NOW());
 `);
   return { pg, db };
 }
@@ -746,6 +746,7 @@ async function main(): Promise<void> {
       await seedFoundation(db);
       const van = buildVanService(db);
       const recorded: any = await van.recordTripExpense(1, TENANT, ACCOUNT, {
+        clientTxId: 'p7-van-pack2-bogo-settled-l-1',
         tripId: 1,
         expenseType: 'fuel',
         amount: 50,
@@ -758,6 +759,7 @@ async function main(): Promise<void> {
       suspicionEvents.length = 0;
       await expectCode(
         van.recordTripExpense(1, TENANT, ACCOUNT, {
+          clientTxId: 'p7-van-pack2-bogo-settled-l-2',
           tripId: 1,
           expenseType: 'meals',
           amount: 50,
@@ -776,6 +778,7 @@ async function main(): Promise<void> {
         .execute();
       await expectCode(
         van.recordTripExpense(1, TENANT, ACCOUNT, {
+          clientTxId: 'p7-van-pack2-bogo-settled-l-3',
           tripId: 1,
           expenseType: 'fuel',
           amount: 50,

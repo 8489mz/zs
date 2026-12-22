@@ -400,6 +400,7 @@ async function runVanDistributionCompleteSuite(): Promise<void> {
     process.stdout.write('  5. حركة ذمة الفوارغ والصناديق والبالتات المستردة:\n');
     // Movement 1: 10 plastic crates delivered, 4 returned for Customer A
     const pkg1 = await vanSales.recordPackagingMovement(repId, TENANT, ACCOUNT, {
+      clientTxId: 'p7-van-distribution-compreh-3',
       tripId: loadResult.tripId,
       customerId: Number(customerA.id),
       packageType: 'crate_plastic',
@@ -423,6 +424,7 @@ async function runVanDistributionCompleteSuite(): Promise<void> {
     // --- STEP 6: Field Trip Operational Expenses -------------------------------------------
     process.stdout.write('  6. تسجيل مصروفات تشغيلية ميدانية للرحلة (وقود وكارتات):\n');
     const exp1 = await vanSales.recordTripExpense(repId, TENANT, ACCOUNT, {
+      clientTxId: 'p7-van-distribution-compreh-1',
       tripId: loadResult.tripId,
       expenseType: 'fuel',
       amount: 150,
@@ -432,6 +434,7 @@ async function runVanDistributionCompleteSuite(): Promise<void> {
     assert.equal(exp1.totalTripExpenses, 150);
 
     const exp2 = await vanSales.recordTripExpense(repId, TENANT, ACCOUNT, {
+      clientTxId: 'p7-van-distribution-compreh-2',
       tripId: loadResult.tripId,
       expenseType: 'toll',
       amount: 30,

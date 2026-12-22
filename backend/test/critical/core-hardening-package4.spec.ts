@@ -434,7 +434,7 @@ async function testOperationalSellableStock(): Promise<void> {
         bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric,
         happy_hour_start text, happy_hour_end text, days_of_week text, is_active boolean DEFAULT true
       );
-      CREATE TABLE sales_orders (
+      CREATE TABLE sales_orders (client_tx_id text, 
         id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text,
         customer_id bigint, customer_name text, customer_phone text, customer_address text,
         branch_id bigint, warehouse_location_id bigint, rep_id bigint, order_source text,
@@ -561,6 +561,7 @@ async function testOperationalSellableStock(): Promise<void> {
     await assert.rejects(
       () =>
         preSales.createPreSalesOrder(1, 't1', 't1:main', {
+          clientTxId: 'p7-core-hardening-package4--1',
           customerName: 'Retail Shop',
           paymentMethod: 'cash',
           warehouseLocationId: 10,
@@ -572,6 +573,7 @@ async function testOperationalSellableStock(): Promise<void> {
     await assert.rejects(
       () =>
         preSales.createPreSalesOrder(1, 't1', 't1:main', {
+          clientTxId: 'p7-core-hardening-package4--2',
           customerName: 'Retail Shop',
           paymentMethod: 'cash',
           warehouseLocationId: 11,
@@ -581,6 +583,7 @@ async function testOperationalSellableStock(): Promise<void> {
       'Pre-Sales must reject booking directly from a damaged warehouse',
     );
     const booked = await preSales.createPreSalesOrder(1, 't1', 't1:main', {
+      clientTxId: 'p7-core-hardening-package4--3',
       customerName: 'Retail Shop',
       paymentMethod: 'cash',
       warehouseLocationId: 10,

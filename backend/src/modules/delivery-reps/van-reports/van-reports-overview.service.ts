@@ -247,6 +247,7 @@ export class VanReportsOverviewService {
       strip: {
         unsettledTrips: { total: scopedOpen.length, submitted, runningToday, overdue },
         pendingReturns: {
+          cohort: 'pending_created_in_period',
           count: scopedPending.length,
           amount: roundMoney(
             scopedPending.reduce((acc, row) => acc + row.totalAmount, 0),

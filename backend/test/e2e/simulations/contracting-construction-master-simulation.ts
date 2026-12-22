@@ -367,6 +367,7 @@ export async function runContractingConstructionMasterSimulation(): Promise<void
     console.log('[STEP 7] Processing Client IPC Invoice #1 (Progress Work Done)...');
     // Progress: BOQ 1 (500 m3 = 100,000 EGP) + BOQ 2 (100 m3 = 200,000 EGP) = 300,000 EGP (30% progress)
     const ipc1 = await contractingService.createInvoice(auth, String(project.id), {
+      requestKey: 'p7-contracting-construction-1',
       ipcType: 'client',
       periodStart: '2026-01-01',
       periodEnd: '2026-02-28',
@@ -456,6 +457,7 @@ export async function runContractingConstructionMasterSimulation(): Promise<void
     // Progress: BOQ 2 (150 m3 = 300,000 EGP) + BOQ 3 (200 m2 = 60,000 EGP) = 360,000 EGP GWD
     // Cumulative GWD = 300,000 + 360,000 = 660,000 EGP (66% progress)
     const ipc2 = await contractingService.createInvoice(auth, String(project.id), {
+      requestKey: 'p7-contracting-construction-2',
       ipcType: 'client',
       periodStart: '2026-03-01',
       periodEnd: '2026-04-30',

@@ -113,6 +113,11 @@ async function main(): Promise<void> {
       CREATE TABLE accounting_fiscal_periods (id bigserial PRIMARY KEY, tenant_id text, fiscal_year_id bigint, name text, period_number int, start_date date, end_date date, status text, closed_at timestamptz, closed_by bigint, closing_notes text, updated_at timestamptz);
       CREATE TABLE cost_centers (id bigserial PRIMARY KEY, tenant_id text, code text, name text, dimension text, is_active boolean, description text);
       CREATE TABLE maritime_jobs (id bigint PRIMARY KEY, tenant_id text, job_number text, customer_name text, customer_id bigint, status text, cost_center_id text, client_invoiced_total numeric, client_paid_total numeric, carrier_cost_total numeric, other_costs_total numeric, net_profit numeric, payment_status text, paid_at timestamptz, updated_at timestamptz);
+      CREATE TABLE maritime_job_charges (id bigserial PRIMARY KEY, tenant_id text, job_id text, sell_amount numeric);
+      CREATE TABLE maritime_quotations (id bigint PRIMARY KEY, tenant_id text, final_total_local numeric);
+      CREATE TABLE maritime_invoice_idempotency (id bigserial PRIMARY KEY, tenant_id text, request_key text, job_id bigint, journal_entry_id bigint, amount numeric);
+      CREATE TABLE maritime_credit_allocations (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, job_id bigint, amount numeric);
+      INSERT INTO maritime_job_charges (tenant_id, job_id, sell_amount) VALUES ('t1','1',20000),('t1','2',20000),('t1','3',20000);
       CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, entry_no text, dedup_key text, entry_date date, description text, source_type text, source_id bigint, status text, cash_flow_category text, branch_id bigint, location_id bigint, created_by bigint, posted_by bigint, posted_at timestamptz, reversal_of_entry_id bigint, reversed_by_entry_id bigint, updated_at timestamptz);
       CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, journal_entry_id bigint, account_id bigint, cost_center_id bigint, description text, debit numeric, credit numeric, partner_type text, partner_id bigint, branch_id bigint, location_id bigint);
       CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, balance numeric, updated_at timestamptz, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
@@ -137,7 +142,11 @@ async function main(): Promise<void> {
     `);
 
     // 1. First invoice: ONE journal, balance and ONE ledger row agree.
-    const first = await service.issueJobSalesInvoice(auth, '1', { amount: 100.125, currency: 'USD' });
+    const first = await service.issueJobSalesInvoice(auth, '1', {
+      requestKey: 'p7-maritime-customer-ledger-1',
+      amount: 100.125,
+      currency: 'USD',
+    });
     assert.equal(await journalCount(), 1, 'exactly one GL entry');
     assert.equal(await customerBalance(), 4856.063, 'balance moved once, not double');
     assert.deepEqual(await ledgerRows(), [
@@ -153,7 +162,11 @@ async function main(): Promise<void> {
     assert.equal(Number((first.job as { client_invoiced_total: number }).client_invoiced_total), 4856.063);
 
     // 2. Second invoice accumulates; GL, ledger and balance stay equal.
-    await service.issueJobSalesInvoice(auth, '1', { amount: 100.125, currency: 'USD' });
+    await service.issueJobSalesInvoice(auth, '1', {
+      requestKey: 'p7-maritime-customer-ledger-2',
+      amount: 100.125,
+      currency: 'USD',
+    });
     assert.equal(await journalCount(), 2);
     assert.equal(await customerBalance(), 9712.126);
     const rows2 = await ledgerRows();
@@ -166,14 +179,27 @@ async function main(): Promise<void> {
     assert.equal(await glPartnerSum(), await customerBalance());
 
     // 3. No linked customer: fails closed, posts nothing.
-    await assert.rejects(service.issueJobSalesInvoice(auth, '2', { amount: 50, currency: 'USD' }), /غير مرتبطة بعميل/);
+    await assert.rejects(
+      service.issueJobSalesInvoice(auth, '2', {
+        requestKey: 'p7-maritime-customer-ledger-3',
+        amount: 50,
+        currency: 'USD',
+      }),
+      /غير مرتبطة بعميل/,
+    );
     assert.equal(await journalCount(), 2);
     assert.equal((await ledgerRows()).length, 2);
     assert.equal(await customerBalance(), 9712.126);
 
     // 4. Linked customer that does not exist: rejected, no journal
     //    survives, job totals untouched.
-    await assert.rejects(service.issueJobSalesInvoice(auth, '3', { amount: 50, currency: 'USD' }));
+    await assert.rejects(
+      service.issueJobSalesInvoice(auth, '3', {
+        requestKey: 'p7-maritime-customer-ledger-4',
+        amount: 50,
+        currency: 'USD',
+      }),
+    );
     assert.equal(await journalCount(), 2);
     const ghost = (await (db as any)
       .selectFrom('maritime_jobs')

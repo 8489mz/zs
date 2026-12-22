@@ -159,7 +159,7 @@ async function createDb() {
     CREATE TABLE journal_entries (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE journal_entry_lines (id bigint PRIMARY KEY, tenant_id text);
     CREATE TABLE services (id bigint PRIMARY KEY, tenant_id text);
-    CREATE TABLE van_rep_financial_settlements (
+    CREATE TABLE van_rep_financial_settlements (client_tx_id text, 
       id integer PRIMARY KEY,
       tenant_id text NOT NULL,
       rep_id bigint REFERENCES delivery_representatives(id) ON DELETE CASCADE,

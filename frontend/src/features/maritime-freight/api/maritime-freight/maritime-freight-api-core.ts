@@ -263,12 +263,12 @@ export const maritimeApi = {
     ),
 
   // Financial Ledger & Accounting Posting
-  issueJobSalesInvoice: (id: string, payload?: { amount?: number; notes?: string }) =>
+  issueJobSalesInvoice: (id: string, payload?: { amount?: number; notes?: string; requestKey?: string }) =>
     http<{ success: boolean; job: MaritimeJob; journalEntryId: number; entryNo: string; amount: number; message: string }>(
       `/api/maritime-freight/jobs/${id}/issue-invoice`,
       {
         method: 'POST',
-        body: JSON.stringify(payload || {}),
+        body: JSON.stringify({ ...(payload || {}), requestKey: payload?.requestKey || crypto.randomUUID() }),
       },
     ),
   recordJobExpenseVoucher: (

@@ -29,6 +29,11 @@ import {
   normalizeCustomerCode,
   resolveVanMoneyAuditActor,
 } from './van-common.util';
+import {
+  findByClientTxId,
+  replayTripExpense,
+  requireClientTxId,
+} from '../../../common/utils/client-tx-idempotency.helper';
 import { extractAssignedRepIds, loadRepPermissions, resolveIsolatedRepCustomerBalance } from '../rep-target.engine';
 import { DAY_KEY_TO_ARABIC, normalizeDayKey } from '../van-routes-schedule.util';
 import { type RecordVanSuspicionParams } from './van-fraud-radar.service';
@@ -112,9 +117,11 @@ export class VanExpensesPackagingCustomersService {
       notes?: string;
       receiptPhotoUrl?: string;
       supervisorOverridePin?: string;
+      clientTxId: string;
     },
     authContext?: AuthContext,
   ): Promise<{ ok: boolean; expenseId: number; totalTripExpenses: number }> {
+    const clientTxId = requireClientTxId(payload, 'مصروف الرحلة');
     if (!payload.amount || Number(payload.amount) <= 0) {
       throw new AppError('مبلغ المصروف يجب أن يكون أكبر من الصفر', 'INVALID_EXPENSE_AMOUNT', 400);
     }
@@ -142,6 +149,8 @@ export class VanExpensesPackagingCustomersService {
         };
     const outcome: ExpenseOutcome = await this.db.transaction().execute(async (trx): Promise<ExpenseOutcome> => {
       const trxAny = trx as any;
+      const replayed = await replayTripExpense(trxAny, tenantId, clientTxId);
+      if (replayed) return replayed;
       const trip = await trxAny
         .selectFrom('van_sales_trips')
         .select(['id', 'status'])
@@ -219,6 +228,7 @@ export class VanExpensesPackagingCustomersService {
           notes: finalNotes,
           receipt_photo_url: payload.receiptPhotoUrl || null,
           created_by_user_id: createdByUserId,
+          client_tx_id: clientTxId,
         })
         .returning(['id'])
         .execute();
@@ -365,6 +375,7 @@ export class VanExpensesPackagingCustomersService {
       deliveredQty: number;
       returnedQty: number;
       notes?: string;
+      clientTxId: string;
     },
   ): Promise<{ ok: boolean; movementId: number }> {
     // INV-REP-DRIVER-WRITES-OWNERSHIP (M16/D7): the trip must be the
@@ -372,12 +383,11 @@ export class VanExpensesPackagingCustomersService {
     // was never used, while the read side (getTripPackagingMovements)
     // already gated on it. No rep_id column is added: trip_id already
     // determines ownership deterministically (van_sales_trips.rep_id),
-    // and the read side gates on the same trip — a redundant column
-    // would duplicate that fact and need a backfill. The customerId
-    // rides inside the owned trip; the customer-balance read stays
-    // gated by assertRepServedCustomer, so a stray customerId cannot
-    // leak another rep's customer data.
+    // (read side gates on the same trip; see assertRepServedCustomer.)
+    const clientTxId = requireClientTxId(payload, 'حركة العبوات');
     await this.assertTripOwnedByRep(tenantId, payload.tripId, repId);
+    const replay = await findByClientTxId(this.anyDb, 'van_trip_packaging_movements', tenantId, clientTxId);
+    if (replay) return { ok: true, movementId: Number(replay.id) };
 
     const delivered = Math.max(0, Number(payload.deliveredQty || 0));
     const returned = Math.max(0, Number(payload.returnedQty || 0));
@@ -397,14 +407,12 @@ export class VanExpensesPackagingCustomersService {
         delivered_qty: delivered,
         returned_qty: returned,
         notes: payload.notes || null,
+        client_tx_id: clientTxId,
       })
       .returning(['id'])
       .execute();
 
-    return {
-      ok: true,
-      movementId: Number(inserted.id),
-    };
+    return { ok: true, movementId: Number(inserted.id) };
   }
 
   async getTripPackagingMovements(tripId: number, tenantId: string, repId?: number) {

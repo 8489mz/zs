@@ -620,6 +620,7 @@ async function runChaosSabotage() {
     // Attack 2.4: Negative Sales Invoice Issuance (-50,000 EGP)
     try {
       await service.issueJobSalesInvoice(authT1, String(legitJobT1.id), {
+        requestKey: 'p7-chaos-logistics-adversar-1',
         amount: -50000,
         currency: 'EGP',
         notes: 'Negative invoice attack',

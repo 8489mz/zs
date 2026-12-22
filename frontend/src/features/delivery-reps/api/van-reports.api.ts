@@ -333,9 +333,18 @@ export const vanReportsApi = {
     };
   },
 
-  exportData: async (query: VanReportQuery, tab: VanReportTabKey): Promise<VanReportExport> => {
+  exportData: async (query: VanReportQuery & Partial<VanReportTabQuery>, tab: VanReportTabKey): Promise<VanReportExport> => {
     const params = buildParams(query);
     params.set('tab', tab);
+    // Tab filters travel to the export summary + tab sheet alike.
+    if (query.route) params.set('route', query.route);
+    if (query.search) params.set('search', query.search);
+    if (query.paymentType) params.set('paymentType', query.paymentType);
+    if (query.paymentChannel) params.set('paymentChannel', query.paymentChannel);
+    if (query.status) params.set('status', query.status);
+    if (query.refundMethod) params.set('refundMethod', query.refundMethod);
+    if (query.result) params.set('result', query.result);
+    if (query.reason) params.set('reason', query.reason);
     const wire = await http<VanReportExportWire>(`/api/van-sales/reports/export?${params.toString()}`);
     const summary = Array.isArray(wire.summary) ? wire.summary : wire.summary?.reps || [];
     const totals = Array.isArray(wire.summary) ? undefined : wire.summary?.totals;

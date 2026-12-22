@@ -131,7 +131,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE expenses (id bigserial PRIMARY KEY, tenant_id text, created_by bigint, expense_date timestamptz, created_at timestamptz DEFAULT NOW(), branch_id bigint, location_id bigint, amount numeric, title text, note text);
 
     CREATE TABLE product_categories (id bigint PRIMARY KEY, tenant_id text, name text);
-    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, customer_address text, branch_id bigint, warehouse_location_id bigint, rep_id bigint, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, order_source text, payment_terms text, subtotal numeric DEFAULT 0, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0, total_amount numeric DEFAULT 0, status text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, notes text, delivery_date timestamptz, created_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE sales_orders (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, customer_address text, branch_id bigint, warehouse_location_id bigint, rep_id bigint, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, order_source text, payment_terms text, subtotal numeric DEFAULT 0, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0, total_amount numeric DEFAULT 0, status text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, notes text, delivery_date timestamptz, created_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, sales_order_id bigint, product_id bigint, product_name text, unit_name text, unit_multiplier numeric DEFAULT 1, quantity numeric, reserved_quantity numeric DEFAULT 0, delivered_quantity numeric DEFAULT 0, rejected_quantity numeric DEFAULT 0, unit_price numeric DEFAULT 0, consumer_price numeric, pricing_tier_type text, unit_offer_savings numeric, discount numeric DEFAULT 0, total numeric DEFAULT 0, created_at timestamptz DEFAULT NOW());
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, rep_id bigint, source_warehouse_id bigint, status text, requested_items text, approved_items text, notes text, rejection_reason text, trip_id bigint, reviewed_by bigint, reviewed_at timestamptz, client_tx_id text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
   `);
@@ -496,6 +496,7 @@ async function main(): Promise<void> {
       const service = new VanPreSalesService(db as any);
       // Client claims unitPrice 1; server: cash 100, offer 10% -> 90.
       const created = await service.createPreSalesOrder(REP, TENANT, ACCOUNT, {
+        clientTxId: 'p7-van-pack4-presales-lifec-1',
         customerId: 201,
         paymentMethod: 'cash',
         warehouseLocationId: WH_A,
@@ -512,6 +513,7 @@ async function main(): Promise<void> {
       await expectCode(
         () =>
           service.createPreSalesOrder(REP, TENANT, ACCOUNT, {
+            clientTxId: 'p7-van-pack4-presales-lifec-2',
             customerId: 201,
             paymentMethod: 'cash',
             warehouseLocationId: WH_A,
@@ -539,6 +541,7 @@ async function main(): Promise<void> {
       await expectCode(
         () =>
           service.createPreSalesOrder(REP, TENANT, ACCOUNT, {
+            clientTxId: 'p7-van-pack4-presales-lifec-3',
             customerId: 201,
             paymentMethod: 'cash',
             warehouseLocationId: WH_B,
@@ -550,6 +553,7 @@ async function main(): Promise<void> {
       // Failed booking (insufficient stock) leaves no orphan customer.
       await assert.rejects(() =>
         service.createPreSalesOrder(REP, TENANT, ACCOUNT, {
+          clientTxId: 'p7-van-pack4-presales-lifec-4',
           customerName: 'Orphan Shop',
           paymentMethod: 'cash',
           warehouseLocationId: WH_A,
@@ -600,6 +604,7 @@ async function main(): Promise<void> {
       await seedFoundation(db);
       const service = new VanPreSalesService(db as any);
       const created = await service.createPreSalesOrder(REP, TENANT, ACCOUNT, {
+        clientTxId: 'p7-van-pack4-presales-lifec-5',
         customerId: 201,
         paymentMethod: 'cash',
         warehouseLocationId: WH_A,

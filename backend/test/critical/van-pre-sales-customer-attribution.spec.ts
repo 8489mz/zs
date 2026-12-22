@@ -60,7 +60,7 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
     CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint);
     CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, delivery_rep_id integer);
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, source_warehouse_id bigint, status text);
-    CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, customer_address text, branch_id bigint, warehouse_location_id bigint, rep_id bigint, order_source text, payment_terms text, subtotal numeric, discount_amount numeric, tax_amount numeric, total_amount numeric, status text, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, notes text, delivery_date timestamptz, created_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE sales_orders (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, customer_address text, branch_id bigint, warehouse_location_id bigint, rep_id bigint, order_source text, payment_terms text, subtotal numeric, discount_amount numeric, tax_amount numeric, total_amount numeric, status text, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, notes text, delivery_date timestamptz, created_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, sales_order_id bigint, product_id bigint, product_name text, unit_name text, unit_multiplier numeric, quantity numeric, reserved_quantity numeric, delivered_quantity numeric, rejected_quantity numeric DEFAULT 0, unit_price numeric, consumer_price numeric, pricing_tier_type text, unit_offer_savings numeric, discount numeric, total numeric, created_at timestamptz DEFAULT NOW());
   `);
   return { pg, db };
@@ -165,6 +165,7 @@ async function main(): Promise<void> {
       await seedWorld(db);
       const service = new VanPreSalesService(db as any);
       const created = await service.createPreSalesOrder(38, 't1', 'a1', {
+        clientTxId: 'p7-van-pre-sales-customer-a-1',
         customerId: 3060,
         paymentMethod: 'cash',
         warehouseLocationId: 1,
@@ -193,6 +194,7 @@ async function main(): Promise<void> {
       await seedWorld(db);
       const service = new VanPreSalesService(db as any);
       const created = await service.createPreSalesOrder(38, 't1', 'a1', {
+        clientTxId: 'p7-van-pre-sales-customer-a-2',
         customerId: 3060,
         paymentMethod: 'cash',
         warehouseLocationId: 1,
@@ -217,6 +219,7 @@ async function main(): Promise<void> {
       await seedWorld(db);
       const service = new VanPreSalesService(db as any);
       const created = await service.createPreSalesOrder(38, 't1', 'a1', {
+        clientTxId: 'p7-van-pre-sales-customer-a-3',
         customerName: 'عميل جديد',
         customerPhone: '01000000000',
         paymentMethod: 'cash',

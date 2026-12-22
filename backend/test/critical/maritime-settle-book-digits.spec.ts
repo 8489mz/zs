@@ -66,6 +66,7 @@ async function setupDb(pg: InstanceType<typeof PGlite>): Promise<void> {
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
+    CREATE TABLE maritime_credit_allocations (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, job_id bigint, amount numeric);
     CREATE TABLE maritime_jobs (id text PRIMARY KEY, tenant_id text, customer_id bigint, client_invoiced_total numeric, client_paid_total numeric, payment_status text, paid_at timestamptz, updated_at timestamptz);
     CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, balance numeric, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);
     CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, status text);
@@ -97,6 +98,7 @@ async function seedJob(
   // the posted-ledger balance to match the customer balance, and the
   // ledger sum is global per customer, so prior cases must not leak in.
   await db.deleteFrom('journal_entry_lines' as never).execute();
+  await db.deleteFrom('maritime_credit_allocations' as never).execute();
   await db.deleteFrom('customers' as never).execute();
   await db
     .insertInto('maritime_jobs' as never)

@@ -138,14 +138,14 @@ async function main(): Promise<void> {
       CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, full_name text, name text, phone text, vehicle_plate text, pin_hash text, pin_salt text, is_van_rep boolean DEFAULT false, van_location_id bigint, permissions text, metadata jsonb NOT NULL DEFAULT '{}', is_active boolean DEFAULT true, branch_id bigint, rep_type text);
       CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_active boolean DEFAULT true, metadata text, address text, customer_type text);
       CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, total numeric DEFAULT 0, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, paid_amount numeric DEFAULT 0, status text, payment_type text, customer_id bigint, delivery_rep_id bigint, van_trip_id bigint, created_at timestamptz DEFAULT NOW());
-      CREATE TABLE sales_orders (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, rep_id bigint, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, notes text, order_number text, customer_phone text, customer_address text, payment_terms text, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0);
+      CREATE TABLE sales_orders (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, rep_id bigint, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, notes text, order_number text, customer_phone text, customer_address text, payment_terms text, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0);
       CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, payment_channel text, van_trip_id bigint, rep_id bigint, client_tx_id text, created_at timestamptz DEFAULT NOW());
       CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, van_location_id bigint, status text, settlement_status text, opened_at timestamptz, closed_at timestamptz, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, variance numeric DEFAULT 0, start_odometer numeric DEFAULT 0, end_odometer numeric DEFAULT 0);
       CREATE TABLE van_store_visits (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, customer_name text, check_in_at timestamptz, check_out_at timestamptz, dwell_time_seconds numeric, check_in_lat numeric, check_in_lng numeric, is_geofence_valid boolean, geofence_distance_meters numeric, has_sale boolean DEFAULT false, sale_id bigint, sale_amount numeric DEFAULT 0, has_collection boolean DEFAULT false, collection_amount numeric DEFAULT 0, no_sale_reason text, no_sale_notes text, store_inventory text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
       CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, visit_type text, sale_id bigint, created_at timestamptz DEFAULT NOW());
       CREATE TABLE van_trade_marketing_surveys (id bigserial PRIMARY KEY, tenant_id text, account_id text, visit_id bigint, trip_id bigint, rep_id bigint, customer_id bigint, survey_type text, asset_id text, asset_name text, asset_condition text, is_pure_company_products boolean, temperature_celsius numeric, cleanliness_rating int, photo_url text, competitor_name text, competitor_product text, competitor_price numeric, competitor_offer_details text, notes text, metadata text, created_at timestamptz DEFAULT NOW());
       CREATE TABLE van_rep_live_breadcrumbs (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, latitude numeric, longitude numeric, speed_kmh numeric, battery_level numeric, recorded_at timestamptz, created_at timestamptz DEFAULT NOW());
-      CREATE TABLE van_trip_packaging_movements (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, customer_id bigint, package_type text, delivered_qty numeric DEFAULT 0, returned_qty numeric DEFAULT 0, notes text, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE van_trip_packaging_movements (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, customer_id bigint, package_type text, delivered_qty numeric DEFAULT 0, returned_qty numeric DEFAULT 0, notes text, created_at timestamptz DEFAULT NOW());
       CREATE TABLE fleet_vehicles (id bigserial PRIMARY KEY, tenant_id text, account_id text, plate_number text, model_name text, vehicle_type text, current_odometer numeric DEFAULT 0, fuel_type text, license_expires_at timestamptz, status text, assigned_rep_id bigint, van_location_id bigint, updated_at timestamptz DEFAULT NOW());
       CREATE TABLE fleet_vehicle_drivers (id bigserial PRIMARY KEY, tenant_id text, account_id text, vehicle_id bigint, rep_id bigint, shift_name text, is_active boolean DEFAULT true, created_at timestamptz DEFAULT NOW());
       CREATE TABLE fleet_fuel_logs (id bigserial PRIMARY KEY, tenant_id text, account_id text, vehicle_id bigint, trip_id bigint, rep_id bigint, odometer numeric, liters numeric, price_per_liter numeric, total_cost numeric, station_name text, km_since_last_fuel numeric, consumption_rate numeric, notes text, created_at timestamptz DEFAULT NOW());
@@ -600,6 +600,7 @@ async function main(): Promise<void> {
     {
       await expectCode(
         vanService.recordPackagingMovement(REP_B, TENANT, ACCOUNT, {
+          clientTxId: 'p7-rep-driver-writes-owners-1',
           tripId: TRIP_A,
           customerId: CUST_A,
           packageType: 'crate_plastic',
@@ -615,6 +616,7 @@ async function main(): Promise<void> {
         'no packaging row was written for the refused trip',
       );
       const ok = await vanService.recordPackagingMovement(REP_A, TENANT, ACCOUNT, {
+        clientTxId: 'p7-rep-driver-writes-owners-2',
         tripId: TRIP_A,
         customerId: CUST_A,
         packageType: 'crate_plastic',
@@ -838,6 +840,7 @@ async function main(): Promise<void> {
       );
       await expectCode(
         controller.recordPackagingMovement(loginDefault.token, TRIP_DEFAULT, {
+          clientTxId: 'p7-rep-driver-writes-owners-3',
           customerId: CUST_A,
           packageType: 'crate_plastic',
           deliveredQty: 1,

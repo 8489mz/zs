@@ -126,6 +126,9 @@ export class TransferItemDto {
 }
 
 export class CreateTransferDto {
+  @IsString()
+  clientTxId!: string;
+
   @IsInt()
   @Min(1)
   toRepId!: number;
@@ -152,6 +155,9 @@ export class CreateTransferDto {
 }
 
 export class RecordTripExpenseDto {
+  @IsString()
+  clientTxId!: string;
+
   @IsOptional()
   @IsInt()
   @Min(1)
@@ -178,6 +184,9 @@ export class RecordTripExpenseDto {
 }
 
 export class RecordPackagingMovementDto {
+  @IsString()
+  clientTxId!: string;
+
   @IsOptional()
   @IsInt()
   @Min(1)

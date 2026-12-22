@@ -96,7 +96,20 @@ export class VanReportsTabsService {
     ]);
     return {
       summary,
-      tab: { name: tab, rows: built.rows, ...(tab === 'trips' ? { custody: built.custody } : {}) },
+      // Tab filters travel with the export so the summary sheet and
+      // the tab sheet describe the same filtered cohort; rows capped.
+      tabFilters: {
+        search: query.search || null,
+        status: query.status || null,
+        route: query.route || null,
+        paymentType: query.paymentType || null,
+        paymentChannel: query.paymentChannel || null,
+        refundMethod: query.refundMethod || null,
+        result: query.result || null,
+        reason: query.reason || null,
+      },
+      truncated: built.rows.length > 5000,
+      tab: { name: tab, rows: built.rows.slice(0, 5000), ...(tab === 'trips' ? { custody: built.custody } : {}) },
       tabName: VAN_REPORT_TAB_NAMES[tab],
       range: summary.range,
     };
@@ -180,6 +193,8 @@ export class VanReportsTabsService {
           customerName: row.customerName,
           repName: row.repName,
           status: row.status,
+          isPending: row.status === 'pending_approval',
+          cohort: row.status === 'pending_approval' ? 'pending_created' : 'approved_coalesce',
           refundMethod: row.refundMethod,
           reason: row.reason,
           totalAmount: row.totalAmount,

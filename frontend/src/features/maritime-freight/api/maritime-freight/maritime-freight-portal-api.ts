@@ -8,9 +8,9 @@ export const freightCustomerPortalApi = {
       body: JSON.stringify(payload),
       skipUnauthorizedInterceptor: true,
     });
-    if (res.token) {
-      freightCustomerPortalApi.setStoredSession(res);
-    }
+    // F4: session cookie is HttpOnly (set by the server); only the
+    // customer profile is kept locally, never the token.
+    freightCustomerPortalApi.setStoredSession(res);
     return res;
   },
 
@@ -20,17 +20,15 @@ export const freightCustomerPortalApi = {
       body: JSON.stringify({ token }),
       skipUnauthorizedInterceptor: true,
     });
-    if (res.token) {
-      freightCustomerPortalApi.setStoredSession(res);
-    }
+    freightCustomerPortalApi.setStoredSession(res);
     return res;
   },
 
   getStoredSession: (): FreightPortalSession | null => {
     try {
-      const token = localStorage.getItem('zs_freight_portal_token');
+      localStorage.removeItem('zs_freight_portal_token');
       const customer = localStorage.getItem('zs_freight_portal_customer');
-      if (token && customer) return { token, customer: JSON.parse(customer) };
+      if (customer) return { token: '', customer: JSON.parse(customer) };
       return null;
     } catch {
       return null;
@@ -39,7 +37,7 @@ export const freightCustomerPortalApi = {
 
   setStoredSession: (session: FreightPortalSession) => {
     try {
-      localStorage.setItem('zs_freight_portal_token', session.token);
+      localStorage.removeItem('zs_freight_portal_token');
       localStorage.setItem('zs_freight_portal_customer', JSON.stringify(session.customer));
     } catch {
       // ignore
@@ -51,10 +49,9 @@ export const freightCustomerPortalApi = {
     localStorage.removeItem('zs_freight_portal_customer');
   },
 
-  getAuthHeader: () => {
-    const session = freightCustomerPortalApi.getStoredSession();
-    return { Authorization: `Bearer ${session?.token || ''}` };
-  },
+  // F4: auth rides the HttpOnly cookie (http sends credentials:
+  // 'include'); no Authorization header is built from stored state.
+  getAuthHeader: () => ({} as Record<string, string>),
 
   getDashboard: async (): Promise<FreightPortalDashboard> => {
     return http<FreightPortalDashboard>('/api/freight-portal/dashboard', {

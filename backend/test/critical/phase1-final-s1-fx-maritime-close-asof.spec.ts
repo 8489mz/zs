@@ -299,6 +299,8 @@ async function main(): Promise<void> {
       CREATE TABLE maritime_inland_trucking_trips (id bigserial PRIMARY KEY, tenant_id text, job_id text);
       CREATE TABLE maritime_rate_cards (id bigint PRIMARY KEY, tenant_id text, pol_code text, pod_code text, status text, currency text, valid_from date, valid_until date, shipping_line_id bigint, container_type text, total_freight_cost numeric);
       CREATE TABLE maritime_carrier_invoices (id bigserial PRIMARY KEY, tenant_id text, job_id bigint, shipping_line_id bigint, carrier_name text, invoice_number text, invoice_date date, currency text, total_invoiced_amount numeric, ocean_freight numeric, thc_charges numeric, baf_charges numeric, detention_demurrage numeric, other_charges numeric, rate_card_id bigint, contracted_amount numeric, variance_amount numeric, variance_pct numeric, audit_status text, override_approved_by bigint, override_approved_at timestamptz, override_reason text, journal_entry_id bigint, payment_status text, notes text, created_by bigint, updated_at timestamptz);
+      CREATE TABLE maritime_quotations (id bigint PRIMARY KEY, tenant_id text, final_total_local numeric);
+      CREATE TABLE maritime_invoice_idempotency (id bigserial PRIMARY KEY, tenant_id text, request_key text, job_id bigint, journal_entry_id bigint, amount numeric);
       CREATE TABLE maritime_job_charges (id bigserial PRIMARY KEY, tenant_id text, job_id text, charge_code text, charge_name_en text, sell_amount numeric, cost_amount numeric, currency text, is_invoiced boolean);
       CREATE TABLE shipping_lines (id bigint PRIMARY KEY, tenant_id text);
       CREATE TABLE suppliers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric, notes text, is_active boolean);
@@ -524,8 +526,15 @@ async function main(): Promise<void> {
     await pg.exec(
       `UPDATE currency_exchange_rates SET exchange_rate = 60 WHERE tenant_id = 't5' AND currency_code = 'USD'`,
     );
+    await pg.exec(
+      `INSERT INTO maritime_job_charges (tenant_id, job_id, charge_code, charge_name_en, sell_amount, cost_amount, currency, is_invoiced) VALUES ('t5','5','OCEAN','Ocean freight',20000,0,'EGP',false)`,
+    );
     const callsBeforeInvoice = calls.length;
-    const invoice = await service.issueJobSalesInvoice(authFor('t5'), '5', { amount: 100.125, currency: 'USD' });
+    const invoice = await service.issueJobSalesInvoice(authFor('t5'), '5', {
+      requestKey: 'p7-phase1-final-s1-fx-marit-1',
+      amount: 100.125,
+      currency: 'USD',
+    });
     assert.equal(calls.length, callsBeforeInvoice + 1);
     assert.equal(
       Number(calls[calls.length - 1].lines[0].debit),
@@ -677,8 +686,8 @@ async function main(): Promise<void> {
       .filter((part) => part.endsWith('.spec.ts'));
     assert.equal(specs.length, chain.length);
     assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
-    assert.equal(specs[specs.length - 1], 'test/critical/prompt6-catalog-serials-pricing.spec.ts');
-    assert.equal(chain[chain.length - 1], 'test/critical/prompt6-catalog-serials-pricing.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/prompt7-rfq-portal-security.spec.ts');
+    assert.equal(chain[chain.length - 1], 'test/critical/prompt7-rfq-portal-security.spec.ts');
     for (const [label, specPath] of [
       ['B1', B1_SPEC],
       ['B2', B2_SPEC],
@@ -723,7 +732,7 @@ async function main(): Promise<void> {
         `${label} spec wiring must derive the wiring count`,
       );
       assert.ok(
-        src.includes("specs[specs.length - 1], 'test/critical/prompt6-catalog-serials-pricing.spec.ts'"),
+        src.includes("specs[specs.length - 1], 'test/critical/prompt7-rfq-portal-security.spec.ts'"),
         `${label} spec last-entry must re-pin to the new spec`,
       );
     }
