@@ -240,6 +240,12 @@ export class UpsertSaleDto {
   @IsString()
   terminalCode?: string;
 
+  /** S3 closure: server-issued registered-device token proving an offline claim. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  offlineDeviceToken?: string;
+
   @Type(() => Number)
   @IsOptional()
   @IsNumber()

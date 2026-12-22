@@ -238,6 +238,8 @@ export type RecordStockMovementRowParams = {
    */
   totalUnitCost?: number;
   createdBy?: number | null;
+  /** I1 closure: persisted manager approval settling cumulative variance. */
+  approvedBy?: number | null;
   /** Tenant book digits (2 or 3), resolved by the caller via the P2 pattern. */
   moneyDigits: 2 | 3;
   importReceiptId?: number | null;
@@ -281,6 +283,7 @@ type MovementRowValues = {
   branchId: number | null;
   locationId: number | null;
   createdBy: number | null;
+  approvedBy?: number | null;
   importReceiptId: number | null;
 };
 
@@ -376,6 +379,9 @@ async function insertMovementRow(
       branch_id: row.branchId,
       location_id: row.locationId,
       created_by: row.createdBy,
+      // Spread only when set: hand-DDL harnesses without the column
+      // keep inserting; production carries it since migration 0380.
+      ...(row.approvedBy != null ? { approved_by: row.approvedBy } : {}),
       ...(row.importReceiptId != null ? { import_receipt_id: row.importReceiptId } : {}),
     })
     .returning('id')
@@ -560,6 +566,7 @@ export async function recordStockMovementRow(
     branchId: params.branchId ?? null,
     locationId: params.locationId ?? null,
     createdBy: params.createdBy ?? null,
+    approvedBy: params.approvedBy ?? null,
     importReceiptId: params.importReceiptId ?? null,
   });
   return id;

@@ -139,7 +139,10 @@ export interface BoundedUploadOptions {
    * owns unlinking it on rejection).
    */
   storage?: 'disk-temp' | 'disk';
-  destination?: string;
+  /** Final dir, or a per-request resolver (tenant-scoped destinations). */
+  destination?: string | ((req: unknown) => string);
+  /** When set, every existing component from this root to the destination must not be a symlink. */
+  destinationRoot?: string;
   /** Final filename generator for storage:'disk'. */
   filename?: (file: Express.Multer.File) => string;
 }
@@ -150,10 +153,30 @@ export function boundedFileInterceptor(fieldName: string, options: BoundedUpload
     storage: diskStorage({
       destination: (req, file, cb) => {
         try {
-          const dir =
-            options.storage === 'disk' && options.destination ? path.resolve(options.destination) : uploadTempDir();
-          if (options.storage === 'disk' && options.destination) {
-            // Final destination: refuse a symlinked destination dir.
+          const destination =
+            typeof options.destination === 'function' ? options.destination(req) : options.destination;
+          const dir = options.storage === 'disk' && destination ? path.resolve(destination) : uploadTempDir();
+          if (options.storage === 'disk' && destination) {
+            // Final destination: refuse a symlink at the destination
+            // or at any existing component below the declared root,
+            // before multer writes a single byte through it.
+            const root = options.destinationRoot ? path.resolve(options.destinationRoot) : dir;
+            if (dir !== root && !dir.startsWith(root + path.sep)) {
+              throw new Error('Upload destination escapes its root');
+            }
+            let current = root;
+            const parts = path.relative(root, dir).split(path.sep).filter(Boolean);
+            for (const part of ['', ...parts]) {
+              if (part) current = path.join(current, part);
+              try {
+                if (fs.lstatSync(current).isSymbolicLink()) {
+                  throw new Error('Upload destination must not be a symlink');
+                }
+              } catch (err) {
+                if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') throw err;
+                break;
+              }
+            }
             fs.mkdirSync(dir, { recursive: true });
             if (fs.lstatSync(dir).isSymbolicLink()) {
               throw new Error('Upload destination must not be a symlink');

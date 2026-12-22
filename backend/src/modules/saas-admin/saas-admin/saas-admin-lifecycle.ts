@@ -7,8 +7,8 @@ import { createPasswordRecord } from '../../../core/auth/utils/password-hasher';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { orderTablesForTenantDelete, type TableFkEdge } from './tenant-delete-order.helper';
 import { writeTenantSnapshot } from './tenant-snapshot.helper';
-import { promises as fs } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
+import { unlinkTenantPurchaseFiles } from '../../../core/uploads/tenant-purchase-files';
 import type {
   ActivateTenantDto,
   ExtendTrialDto,
@@ -511,7 +511,8 @@ export class SaasAdminLifecycle {
     }
 
     // INV-CORE4-TENANT-LIFECYCLE-CLEANUP: purchase attachment files
-    // live on disk under uploads/purchases/<file_url>. Collect this
+    // live on disk under uploads/<tenantFolder>/purchases/<file_url>
+    // (legacy shared copies may remain). Collect this
     // tenant's basenames before the purge; unlink only after the
     // purge commits (a rollback must not lose files), and only when
     // no other tenant row still references the same file.
@@ -731,8 +732,10 @@ export class SaasAdminLifecycle {
           .where('file_url', '=', fileName)
           .where('tenant_id', '<>', tenant.id)
           .executeTakeFirst();
-        if (stillReferenced) continue;
-        await fs.unlink(join(process.cwd(), 'uploads', 'purchases', fileName));
+        // SA3 closure: the tenant-folder copy always goes; the legacy
+        // shared copy goes only when no other tenant references it.
+        // Symlinked components are refused, never followed.
+        await unlinkTenantPurchaseFiles(tenant.id, fileName, !stillReferenced);
       } catch (error: any) {
         if (error?.code !== 'ENOENT') {
           this.logger.warn(`deleteTenant: attachment unlink failed for ${fileName}: ${String(error)}`);

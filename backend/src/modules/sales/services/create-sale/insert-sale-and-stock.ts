@@ -92,7 +92,8 @@ export class InsertSaleAndStockService {
         saleNote = saleNote ? `${saleNote} | ${tag}` : tag;
       }
     }
-    const effectiveAllowNegativeStock = allowNegativeStockSales || Boolean(ctx.isOfflineSyncSale);
+    // S3 closure: offline sync carries no negative-stock allowance.
+    const effectiveAllowNegativeStock = allowNegativeStockSales;
 
     // F7 (POS-to-trip attribution): the pre-transaction candidate
     // is re-checked inside this transaction — the trip row is
@@ -173,23 +174,12 @@ export class InsertSaleAndStockService {
         card_scheme: normalized.cardScheme || null,
         card_last_four: normalized.cardLastFour || null,
         pager_number: normalized.pagerNumber || null,
-        // INV-REST-SHIFT-CLOSE-CONTROL (I24/I26) + Wave 3 #14 (offline
-        // sale actual business date): for an offline sync sale with a
-        // validated offlineCreatedAt (bounded by validateOfflineCreatedAt),
-        // created_at records the actual offline sale timestamp (clamped
-        // <= serverSyncAt so a future device clock never pushes a sale
-        // forward), matching van portal execute-field-sale-internal.ts.
-        // received_at and all audit/accounting/shift/offer decisions stay
-        // strictly on serverSyncAt. An online sale carries neither stamp.
+        // S3 closure: created_at and the document date are the
+        // server sync instant — no backdating to the client-claimed
+        // offline time (kept as audit evidence only). received_at
+        // is the same server instant.
         pos_terminal_code: posTerminalCode,
-        ...offlineSaleTimestamps(
-          ctx.isOfflineSyncSale
-            ? offlineCreatedAt && offlineCreatedAt.getTime() <= serverSyncAt.getTime()
-              ? offlineCreatedAt
-              : serverSyncAt
-            : null,
-          serverSyncAt,
-        ),
+        ...offlineSaleTimestamps(ctx.isOfflineSyncSale ? serverSyncAt : null, serverSyncAt),
         tenant_id: scope.tenantId,
         account_id: scope.accountId,
       } as any)
@@ -208,14 +198,8 @@ export class InsertSaleAndStockService {
         .executeTakeFirst();
       if (!linkedReturn) throw new AppError('تعذر ربط طرفَي الاستبدال', 'EXCHANGE_LINK_FAILED', 409);
     }
-    // Wave 3 #14: date the offline sale document number on the clamped
-    // actual offline sale day (never in the future) so daily sales
-    // lists, targets and trip reconciliation group the invoice under
-    // the day it was actually sold while received_at preserves sync time.
-    const docDate =
-      ctx.isOfflineSyncSale && offlineCreatedAt && offlineCreatedAt.getTime() <= serverSyncAt.getTime()
-        ? offlineCreatedAt
-        : serverSyncAt;
+    // S3 closure: the document number dates on the server sync day.
+    const docDate = serverSyncAt;
     const docNo = await this.generateSaleDocNo(trx, id, scope.tenantId, docDate);
     await trx
       .updateTable('sales')

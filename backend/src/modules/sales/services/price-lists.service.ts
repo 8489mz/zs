@@ -23,6 +23,12 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { resolveListEffectivePrice, resolvePriceListContext } from '../engines/price-list-resolution.engine';
+import {
+  evaluatePriceListDiscount,
+  resolvePriceListDiscountCap,
+  type PriceListCapProduct,
+} from '../engines/price-list-discount-cap.engine';
+import { authorizeManagerSecret } from '../../../common/utils/manager-approval';
 
 /*
  * D5 sales — UpsertPriceListDto converted from an interface to
@@ -110,6 +116,11 @@ export class UpsertPriceListDto {
   @ValidateNested({ each: true })
   @Type(() => PriceListItemDto)
   items?: PriceListItemDto[];
+
+  /** S2 closure: server manager PIN when the effective discount exceeds the settings cap or the selling floor. */
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
 }
 
 export class UpdatePriceListDto {
@@ -153,6 +164,11 @@ export class UpdatePriceListDto {
   @ValidateNested({ each: true })
   @Type(() => PriceListItemDto)
   items?: PriceListItemDto[];
+
+  /** S2 closure: server manager PIN when the effective discount exceeds the settings cap or the selling floor. */
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
 }
 
 @Injectable()
@@ -253,6 +269,7 @@ export class PriceListsService {
       dto.type || 'percentage',
       dto.default_discount_percent || 0,
       dto.items || [],
+      dto.managerPin,
     );
 
     const code = (dto.code || dto.name).trim().toUpperCase().replace(/\s+/g, '_');
@@ -288,6 +305,8 @@ export class PriceListsService {
           is_default: Boolean(dto.is_default),
           is_active: dto.is_active !== undefined ? Boolean(dto.is_active) : true,
           notes: dto.notes || null,
+          created_by: auth.userId ?? null,
+          updated_by: auth.userId ?? null,
         })
         .returningAll()
         .executeTakeFirstOrThrow();
@@ -356,6 +375,7 @@ export class PriceListsService {
         ? dto.default_discount_percent
         : Number(existing.default_discount_percent || 0),
       effectiveItems as PriceListItemDto[],
+      dto.managerPin,
     );
 
     return await this.db.transaction().execute(async (trx) => {
@@ -382,6 +402,7 @@ export class PriceListsService {
           is_default: dto.is_default !== undefined ? Boolean(dto.is_default) : existing.is_default,
           is_active: dto.is_active !== undefined ? Boolean(dto.is_active) : existing.is_active,
           notes: dto.notes !== undefined ? dto.notes : existing.notes,
+          updated_by: auth.userId ?? null,
           updated_at: sql`now()`,
         })
         .where('tenant_id', '=', tenantId)
@@ -456,6 +477,7 @@ export class PriceListsService {
     type: string,
     defaultPercent: number,
     items: PriceListItemDto[],
+    managerPin?: string,
   ): Promise<void> {
     const percentCap = type === 'markup_cost' ? 1000 : 90;
     const bad = (msg: string) => {
@@ -484,36 +506,74 @@ export class PriceListsService {
         );
       }
     }
-    const productIds = [...new Set(items.map((i) => Number(i.product_id || 0)).filter((id) => id > 0))];
-    if (!productIds.length || type === 'markup_cost') return;
-    const products = await this.db
-      .selectFrom('products')
-      .select(['id', 'retail_price', 'cost_price'])
-      .where('tenant_id', '=', tenantId)
-      .where('id', 'in', productIds)
-      .execute();
-    const byId = new Map(products.map((row) => [Number(row.id), row]));
-    const perms = auth.permissions || [];
-    const approved =
-      ['admin', 'super_admin'].includes(String(auth.role || '')) ||
-      perms.includes('*') ||
-      perms.includes('pricingCenterManage');
+    // S2 closure: the WHOLE effective discount is judged — default,
+    // category, product, fixed-vs-tier-base, markup fallthrough and
+    // min-selling floor — against the settings discount cap. Above
+    // the cap or below the floor, a server manager PIN is required;
+    // role/permission self-approval is gone.
+    const productRows = await sql<Record<string, string | null>>`
+      select id::text as id,
+        to_jsonb(products)->>'category_id' as category_id,
+        to_jsonb(products)->>'cost_price' as cost_price,
+        to_jsonb(products)->>'min_selling_price' as min_selling_price,
+        to_jsonb(products)->>'retail_price' as retail_price,
+        to_jsonb(products)->>'wholesale_price' as wholesale_price,
+        to_jsonb(products)->>'half_wholesale_price' as half_wholesale_price,
+        to_jsonb(products)->>'credit_price' as credit_price
+      from products
+      where tenant_id = ${tenantId}
+    `.execute(this.db);
+    const products: PriceListCapProduct[] = productRows.rows.map((row) => ({
+      id: Number(row.id),
+      categoryId: row.category_id != null ? Number(row.category_id) : null,
+      costPrice: Number(row.cost_price || 0),
+      minSellingPrice: Number(row.min_selling_price || 0),
+      tierBases: [row.retail_price, row.wholesale_price, row.half_wholesale_price, row.credit_price]
+        .map((value) => Number(value || 0))
+        .filter((value) => value > 0),
+    }));
+    const knownIds = new Set(products.map((product) => product.id));
     for (const item of items) {
-      const product = byId.get(Number(item.product_id || 0));
-      if (!product) continue;
-      const cost = Number(product.cost_price || 0);
-      if (!(cost > 0)) continue;
-      const effective =
-        item.fixed_price != null
-          ? Number(item.fixed_price)
-          : item.discount_percent != null
-            ? Number(product.retail_price || 0) * (1 - Number(item.discount_percent) / 100)
-            : null;
-      if (effective !== null && effective < cost - 0.0001 && !approved) {
+      if (item.product_id != null && Number(item.product_id) > 0 && !knownIds.has(Number(item.product_id))) {
         throw new BadRequestException(
-          'PRICE_LIST_BELOW_COST_APPROVAL_REQUIRED: سعر قائمة الأسعار أقل من التكلفة ويحتاج صلاحية إدارة التسعير',
+          'PRICE_LIST_PRODUCT_NOT_IN_TENANT: بند قائمة الأسعار يشير إلى صنف غير موجود في المنشأة',
         );
       }
+    }
+    const settingRows = await this.db
+      .selectFrom('settings')
+      .select(['key', 'value'])
+      .where('tenant_id', '=', tenantId)
+      .where('key', 'in', [
+        'posMaxDiscountThresholdEnabled',
+        'posMaxDiscountThresholdType',
+        'posMaxDiscountThresholdValue',
+      ])
+      .execute()
+      .catch(() => []);
+    const settings = new Map<string, unknown>();
+    for (const row of settingRows) {
+      let value: unknown = row.value;
+      if (typeof value === 'string') {
+        try {
+          value = JSON.parse(value);
+        } catch {
+          value = row.value;
+        }
+      }
+      settings.set(String(row.key), value);
+    }
+    const cap = resolvePriceListDiscountCap(settings);
+    const verdict = evaluatePriceListDiscount({
+      type,
+      defaultPercent: Number(defaultPercent || 0),
+      items,
+      products,
+      capPercent: cap.capPercent,
+      fixedCapAmount: cap.fixedCapAmount,
+    });
+    if (verdict.needsManagerPin) {
+      await authorizeManagerSecret(this.db, auth, String(managerPin || '').trim());
     }
   }
 

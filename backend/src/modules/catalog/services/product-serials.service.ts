@@ -8,6 +8,12 @@ import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
 import { branchRowVisible, isUnrestrictedBranchActor } from '../../../common/utils/branch-scope-predicate.util';
+import {
+  assertSerialLocationBalance,
+  countActiveSerialsAtLocation,
+  lockSerialLocationBalance,
+  requireSerialLocationId,
+} from '../../../common/utils/serial-location-balance.helper';
 
 export interface ProductSerialItemInput {
   serialNumber: string;
@@ -361,6 +367,8 @@ export class ProductSerialsService {
     const branchIds = await this.actorBranchIds(db, actor);
     const resolvedBranchIds: Array<number | null> = [];
     for (const item of items) {
+      // I11 closure: location is mandatory for every catalog serial.
+      item.locationId = requireSerialLocationId(item.locationId);
       let itemBranchId = item.branchId || null;
       if (item.locationId) {
         const loc = await db
@@ -420,34 +428,27 @@ export class ProductSerialsService {
     // item exists (hand-DDL harnesses may not seed that table).
     const locatedCounts = new Map<number, number>();
     for (const item of items) {
-      if (item.locationId)
-        locatedCounts.set(Number(item.locationId), (locatedCounts.get(Number(item.locationId)) || 0) + 1);
+      const locationId = requireSerialLocationId(item.locationId);
+      locatedCounts.set(locationId, (locatedCounts.get(locationId) || 0) + 1);
     }
     for (const locationId of Array.from(locatedCounts.keys()).sort((a, b) => a - b)) {
-      const locationRows = await db
-        .selectFrom('product_location_stock')
-        .select(['qty'])
-        .where('tenant_id', '=', scope.tenantId)
-        .where('product_id', '=', productId)
-        .where('location_id', '=', locationId)
-        .forUpdate()
-        .execute();
-      const locationUnits = Math.floor(locationRows.reduce((sum, row) => sum + Number(row.qty || 0), 0) + 1e-9);
-      const existingAtLocation = await db
-        .selectFrom('product_serials')
-        .select(sql<number>`count(*)::int`.as('n'))
-        .where('tenant_id', '=', scope.tenantId)
-        .where('product_id', '=', productId)
-        .where('status', '=', 'in_stock')
-        .where('location_id', '=', locationId)
-        .executeTakeFirst();
-      if (Number(existingAtLocation?.n || 0) + (locatedCounts.get(locationId) || 0) > locationUnits) {
-        throw new AppError(
-          'Serial count exceeds the stock balance at this location; receive the stock there first',
-          'SERIAL_COUNT_EXCEEDS_LOCATION_STOCK',
-          422,
-        );
-      }
+      const balance = await lockSerialLocationBalance(db, {
+        tenantId: scope.tenantId,
+        productId,
+        locationId,
+      });
+      const existingAtLocation = await countActiveSerialsAtLocation(db, {
+        tenantId: scope.tenantId,
+        productId,
+        locationId,
+      });
+      assertSerialLocationBalance({
+        mode: 'catalog',
+        existingActive: existingAtLocation,
+        newCount: locatedCounts.get(locationId) || 0,
+        balance,
+        errorCode: 'SERIAL_COUNT_EXCEEDS_LOCATION_STOCK',
+      });
     }
     const movementEvidence = await db
       .selectFrom('stock_movements')
@@ -475,7 +476,7 @@ export class ProductSerialsService {
       imei_2: item.imei2?.trim() || null,
       status: 'in_stock' as const,
       branch_id: resolvedBranchIds[index] ?? item.branchId ?? null,
-      location_id: item.locationId || null,
+      location_id: requireSerialLocationId(item.locationId),
       cost_price: Number(item.costPrice || 0) > 0 ? Number(item.costPrice) : Number(product.cost_price || 0),
       purchase_id: item.purchaseId || null,
       purchase_item_id: item.purchaseItemId || null,
@@ -516,17 +517,39 @@ export class ProductSerialsService {
     return result;
   }
 
-  async markSerialsReturned(returnItemId: number, serialNumbers: string[], actor: AuthContext, trx?: Kysely<Database>) {
+  async markSerialsReturned(
+    returnItemId: number,
+    serialNumbers: string[],
+    actor: AuthContext,
+    trx?: Kysely<Database>,
+    locationId?: number | null,
+  ) {
     if (!serialNumbers || serialNumbers.length === 0) return;
     const db = trx || this.db;
     const cleanSerials = serialNumbers.map((s) => s.trim().toLowerCase());
 
+    // I11 closure: returned serials re-enter at a concrete location;
+    // a serial whose stored location is null cannot re-enter without
+    // one being named.
+    const rows = await db
+      .selectFrom('product_serials')
+      .select(['id', 'location_id'])
+      .where(this.tenantPredicate(actor))
+      .where(sql<boolean>`LOWER(serial_number) in (${sql.join(cleanSerials)})`)
+      .execute();
+    const resolvedLocationId =
+      locationId != null && Number(locationId) > 0
+        ? requireSerialLocationId(locationId)
+        : rows.length > 0 && rows.every((row) => row.location_id != null)
+          ? null
+          : requireSerialLocationId(locationId);
     const result = await db
       .updateTable('product_serials')
       .set({
         status: 'in_stock',
         sale_id: null,
         sale_item_id: null,
+        ...(resolvedLocationId != null ? { location_id: resolvedLocationId } : {}),
         updated_at: sql`NOW()`,
       })
       .where(this.tenantPredicate(actor))

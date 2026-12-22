@@ -10,6 +10,7 @@ import { type TenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../common/errors/app-error';
 import { ensureReturnQtyWithinLimit } from '../../common/utils/financial-integrity';
 import { lockStockProducts } from '../../common/utils/location-stock-ledger';
+import { resolveSerialReentryLocationId } from '../../common/utils/serial-location-balance.helper';
 import { recordStockMovement } from '../../common/utils/stock-movement-writer';
 import { buildSaleReturnLine, calculateReturnDocumentTotal } from './helpers/returns-write.helper';
 import { computeCustodyCashRefund, resolveVanFieldCashLeg, syncVanTripReturnCounters } from './helpers/van-custody-return.helper';
@@ -417,7 +418,7 @@ export class ReturnsSaleReturnService {
           throw new AppError('كمية المرتجع التسلسلي يجب أن تكون عدداً صحيحاً', 'RETURN_SERIAL_QUANTITY_INVALID', 400);
         }
         const soldSerials = await trx.selectFrom('product_serials')
-          .select(['id', 'serial_number', 'imei_2'])
+          .select(['id', 'serial_number', 'imei_2', 'location_id'])
           .where('tenant_id', '=', scope.tenantId)
           .where('product_id', '=', requestItem.productId)
           .where('sale_id', '=', Number(sale.id)).where('sale_item_id', '=', saleLineId)
@@ -434,8 +435,22 @@ export class ReturnsSaleReturnService {
             (requestedSerials.length > 0 && (requestedSerials.length !== chosen.length || new Set(requestedSerials).size !== requestedSerials.length))) {
           throw new AppError('السيريال غير مباع في سطر الفاتورة أو تم إرجاعه سابقاً', 'RETURN_SERIAL_NOT_SOLD', 409);
         }
+        const reentryLocationId = await resolveSerialReentryLocationId(
+          trx,
+          scope.tenantId,
+          chosen.map((row) => row.location_id),
+          Number(sale.id),
+        );
         await trx.updateTable('product_serials')
-          .set({ status: 'in_stock', sale_id: null, sale_item_id: null, updated_at: sql`NOW()` })
+          .set({
+            status: 'in_stock',
+            sale_id: null,
+            sale_item_id: null,
+            ...(reentryLocationId != null
+              ? { location_id: sql`coalesce(location_id, ${reentryLocationId})` }
+              : {}),
+            updated_at: sql`NOW()`,
+          })
           .where('tenant_id', '=', scope.tenantId)
           .where('id', 'in', chosen.map((row) => row.id)).execute();
       } else if (requestItem.serials?.length) {

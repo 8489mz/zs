@@ -1,4 +1,4 @@
-import type { Kysely, Transaction } from 'kysely';
+import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from '../../../database/database.types';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
@@ -31,6 +31,9 @@ export type PriceListContext = {
   defaultDiscountPercent: number;
   name: string;
   type?: 'percentage' | 'fixed_override' | 'markup_cost' | string | null;
+  /** S2 closure: list author/editor for the own-list POS floor. */
+  createdBy?: number | null;
+  updatedBy?: number | null;
 } | null;
 
 export type PriceListItemSnapshot = {
@@ -94,7 +97,14 @@ export async function resolvePriceListContext(
   if (priceListId) {
     const assigned = await queryable
       .selectFrom('price_lists')
-      .select(['id', 'default_discount_percent', 'name', 'type'])
+      .select([
+        'id',
+        'default_discount_percent',
+        'name',
+        'type',
+        sql<string | null>`to_jsonb(price_lists)->>'created_by'`.as('created_by'),
+        sql<string | null>`to_jsonb(price_lists)->>'updated_by'`.as('updated_by'),
+      ])
       .where('tenant_id', '=', tenantId)
       .where('id', '=', priceListId)
       .where('is_active', '=', true)
@@ -105,6 +115,12 @@ export async function resolvePriceListContext(
         defaultDiscountPercent: Number(assigned.default_discount_percent || 0),
         name: String(assigned.name || ''),
         type: (assigned as { type?: string | null }).type ?? 'percentage',
+        createdBy: (assigned as { created_by?: string | null }).created_by
+          ? Number((assigned as { created_by?: string | null }).created_by)
+          : null,
+        updatedBy: (assigned as { updated_by?: string | null }).updated_by
+          ? Number((assigned as { updated_by?: string | null }).updated_by)
+          : null,
       };
     }
     priceListId = null;
@@ -112,7 +128,14 @@ export async function resolvePriceListContext(
 
   const defaultList = await queryable
     .selectFrom('price_lists')
-    .select(['id', 'default_discount_percent', 'name', 'type'])
+    .select([
+        'id',
+        'default_discount_percent',
+        'name',
+        'type',
+        sql<string | null>`to_jsonb(price_lists)->>'created_by'`.as('created_by'),
+        sql<string | null>`to_jsonb(price_lists)->>'updated_by'`.as('updated_by'),
+      ])
     .where('tenant_id', '=', tenantId)
     .where('is_default', '=', true)
     .where('is_active', '=', true)
@@ -123,6 +146,12 @@ export async function resolvePriceListContext(
       defaultDiscountPercent: Number(defaultList.default_discount_percent || 0),
       name: String(defaultList.name || ''),
       type: (defaultList as { type?: string | null }).type ?? 'percentage',
+      createdBy: (defaultList as { created_by?: string | null }).created_by
+        ? Number((defaultList as { created_by?: string | null }).created_by)
+        : null,
+      updatedBy: (defaultList as { updated_by?: string | null }).updated_by
+        ? Number((defaultList as { updated_by?: string | null }).updated_by)
+        : null,
     };
   }
   return null;

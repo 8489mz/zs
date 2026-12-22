@@ -120,7 +120,7 @@ async function main(): Promise<void> {
     );
     await assert.rejects(
       () => service.updateUser(2, payload('admin-two', 'admin', ['canManageUsers']), admin),
-      /PERMISSION_DOWNGRADE_TARGET_RANK_FORBIDDEN/,
+      /PERMISSION_CHANGE_TARGET_RANK_FORBIDDEN/,
     );
     assert.equal((await read(2)).role, 'admin');
     // Bulk sync peer demotion refused and rolled back.

@@ -7,8 +7,9 @@ P3a cash purchases are never supplier-allocation candidates, open
 P3b payInstallment moves purchases.paid_amount in the same
     transaction; readers stop subtracting schedule sums; migration
     0378 folds schedule history into paid_amount capped at total.
-I1  quick-audit approval also fires on zero unit cost and on any
-    prior bin-audit adjustment in the last 24h (anti-slicing).
+I1  quick-audit approval fires on zero unit cost and on cumulative
+    unapproved variance (all locations, no window) reaching the
+    threshold since the last manager-approved movement.
 A1  recovery cancellation resolves returns / payroll / cheques.
 X7  maritime settle capacity = unpaid-job remainder sum - balance.
 X6  maritime invoice rechecks cancelled + ceiling under the lock.
@@ -215,37 +216,49 @@ async function testQuickAuditApproval(): Promise<void> {
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
       CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, location_id bigint,
-        reference_type text, movement_type text, qty numeric, unit_cost numeric, created_at timestamptz DEFAULT NOW());
+        reference_type text, movement_type text, qty numeric, unit_cost numeric, created_by bigint,
+        approved_by bigint, created_at timestamptz DEFAULT NOW());
     `);
     const cashier = { ...auth, userId: 2, role: 'cashier' } as unknown as AuthContext;
     const ask = (over: Record<string, unknown>) =>
-      assertQuickAuditVarianceApproval(db, {
-        tenantId: 't1',
-        auth: cashier,
-        variance: -1,
-        unitCost: 10,
-        productId: 1,
-        locationId: 1,
-        ...over,
-      } as never);
+      db.transaction().execute((trx) =>
+        assertQuickAuditVarianceApproval(trx, {
+          tenantId: 't1',
+          auth: cashier,
+          variance: -1,
+          unitCost: 10,
+          productId: 1,
+          locationId: 1,
+          ...over,
+        } as never),
+      );
 
     assert.equal((await ask({ variance: 0, unitCost: 0 })).approvedById, null, 'zero variance never needs approval');
     assert.equal((await ask({})).approvedById, null, 'small first audit under threshold passes');
     await assert.rejects(ask({ unitCost: 0 }), (e: any) => e.code === 'BIN_AUDIT_MANAGER_APPROVAL_REQUIRED');
+    await assert.rejects(
+      ask({ auth: { ...cashier, userId: null } }),
+      (e: any) => e.code === 'BIN_AUDIT_ACTOR_REQUIRED',
+      'null user fails closed',
+    );
 
+    // Cumulative: a 490-value unapproved prior at ANOTHER location,
+    // 25 hours old, plus this 10 reaches the 500 threshold and gates.
     await pg.exec(`
-      INSERT INTO stock_movements (tenant_id,product_id,location_id,reference_type,movement_type,qty,unit_cost)
-        VALUES ('t1',1,1,'bin_audit','adjust',-2,10);
+      INSERT INTO stock_movements (tenant_id,product_id,location_id,reference_type,movement_type,qty,unit_cost,created_by,created_at)
+        VALUES ('t1',1,9,'bin_audit','adjust',-49,10,2,NOW() - INTERVAL '25 hours');
     `);
     await assert.rejects(ask({}), (e: any) => e.code === 'BIN_AUDIT_MANAGER_APPROVAL_REQUIRED');
     assert.equal((await ask({ auth })).approvedById, 1, 'admin acting directly is the approval');
-    // A prior audit older than 24h, or at another location, does not gate.
+    // Another user's accumulation is a different key; another product too.
+    assert.equal((await ask({ auth: { ...cashier, userId: 3 } })).approvedById, null);
     assert.equal((await ask({ productId: 2, locationId: 2 })).approvedById, null);
+    // A manager-approved movement settles the accumulation.
     await pg.exec(`
-      INSERT INTO stock_movements (tenant_id,product_id,location_id,reference_type,movement_type,qty,unit_cost,created_at)
-        VALUES ('t1',3,3,'bin_audit','adjust',-49,10,NOW() - INTERVAL '25 hours');
+      INSERT INTO stock_movements (tenant_id,product_id,location_id,reference_type,movement_type,qty,unit_cost,created_by,approved_by)
+        VALUES ('t1',1,1,'bin_audit','adjust',-1,10,2,1);
     `);
-    assert.equal((await ask({ productId: 3, locationId: 3 })).approvedById, null, 'stale prior audit does not gate');
+    assert.equal((await ask({})).approvedById, null, 'approved movement settles prior unapproved sum');
   } finally {
     await db.destroy();
   }
@@ -464,7 +477,11 @@ async function testSerialLocationBalance(): Promise<void> {
       svc.addSerials(1, [{ serialNumber: 'S4', locationId: 1 }], auth),
       (e: any) => e.code === 'SERIAL_COUNT_EXCEEDS_LOCATION_STOCK',
     );
-    assert.equal((await svc.addSerials(1, [{ serialNumber: 'S5' }], auth)).count, 1, 'unlocated keeps global check');
+    await assert.rejects(
+      svc.addSerials(1, [{ serialNumber: 'S5' }], auth),
+      (e: any) => e.code === 'SERIAL_LOCATION_REQUIRED',
+      'unlocated serial registration rejects',
+    );
     assert.equal(auditCalls, 2, 'audit log runs once per successful intake, outside the transaction');
   } finally {
     await db.destroy();

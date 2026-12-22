@@ -5,6 +5,13 @@ import { AppError } from '../../../common/errors/app-error';
 import { formatLocalCalendarDay } from '../../../common/utils/tenant-timezone.util';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { resolveBatchLedger } from './inventory-tracked-stock.helper';
+import {
+  assertSerialLocationBalance,
+  countActiveSerialsAtLocation,
+  lockSerialLocationBalance,
+  resolveSerialLocationId,
+} from '../../../common/utils/serial-location-balance.helper';
+
 
 export type TrackedIncreaseBatchAllocation = {
   batchId?: number;
@@ -87,6 +94,8 @@ export async function recordTrackedStockIncrease(
   branchId: number | null,
 ): Promise<void> {
   const productId = Number(input.productId);
+  // I11 closure: the increase lands at a concrete location.
+  locationId = await resolveSerialLocationId(trx, scope.tenantId, locationId, branchId);
   const qty = preciseQty(input.qty);
   if (qty <= 0) throw new AppError('كمية الزيادة يجب أن تكون موجبة', 'ADJUSTMENT_TRACE_QTY_INVALID', 400);
 
@@ -148,6 +157,13 @@ export async function recordTrackedStockIncrease(
         );
       }
     }
+    const balance = await lockSerialLocationBalance(trx, { tenantId: scope.tenantId, productId, locationId });
+    assertSerialLocationBalance({
+      mode: 'post-movement',
+      existingActive: await countActiveSerialsAtLocation(trx, { tenantId: scope.tenantId, productId, locationId }),
+      newCount: serials.length,
+      balance: balance == null ? null : balance + qty,
+    });
     await trx
       .insertInto('product_serials')
       .values(

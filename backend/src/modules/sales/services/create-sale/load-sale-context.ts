@@ -11,6 +11,7 @@ import {
 } from '../../../../common/engines/branch-sellable-locations.engine';
 import { assertProductsNot86ed } from '../restaurant-advanced-fnb.service';
 import { resolvePosOfflineSyncIdentity } from '../../engines/pos-offline-sale.engine';
+import { assertPosOfflineDeviceProof } from '../pos-offline-device.service';
 import type { ExchangeReturnContext } from '../../../../common/utils/exchange-return.port';
 import {
   assertOfflineSaleUniqueAndAllowed,
@@ -45,6 +46,15 @@ export class LoadSaleContextService {
       if (normalized.source !== 'pos') {
         throw new AppError('مزامنة البيع دون اتصال تكون من نقطة البيع فقط', 'OFFLINE_SOURCE_NOT_POS', 403);
       }
+      // S3 closure: two client strings prove nothing — the sync must
+      // present the server-issued token of a registered device bound
+      // to this tenant, user and terminal.
+      await assertPosOfflineDeviceProof(
+        trx,
+        auth,
+        offlineIdentity.posTerminalCode,
+        (payload as { offlineDeviceToken?: unknown }).offlineDeviceToken,
+      );
       await assertOfflineSaleUniqueAndAllowed(trx, scope.tenantId, offlineIdentity.offlineDocNo);
     } else if (offlineIdentity.offlineDocNo) {
       throw new AppError('بيانات إيصال البيع دون اتصال ناقصة', 'OFFLINE_IDENTITY_INCOMPLETE', 400);

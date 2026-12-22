@@ -59,6 +59,12 @@ import { ReceivePurchaseGoodsDto } from './dto/receive-purchase-goods.dto';
 import { PurchaseLandedCostsService } from './services/purchase-landed-costs.service';
 import { ApplyPurchaseLandedCostsDto } from './dto/purchase-landed-cost.dto';
 import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
+import {
+  resolveTenantPurchaseFile,
+  tenantPurchasesDir,
+  uploadsRootDir,
+} from '../../core/uploads/tenant-purchase-files';
+import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
@@ -381,7 +387,11 @@ export class PurchasesController {
       maxBytes: PURCHASE_ATTACHMENT_MAX_BYTES,
       extensions: PURCHASE_ATTACHMENT_EXTENSIONS,
       storage: 'disk',
-      destination: './uploads/purchases',
+      // SA3 closure: the caller's tenant folder only, under the one
+      // uploads root (Z_DATA_DIR on desktop, cwd otherwise).
+      destination: (req: unknown) =>
+        tenantPurchasesDir(requireTenantScope((req as RequestWithAuth).authContext!).tenantId),
+      destinationRoot: uploadsRootDir(),
       // Server-generated random name; extension is re-derived from the
       // sniffed content kind in the handler, never trusted from client.
       filename: () => randomUUID(),
@@ -445,14 +455,14 @@ export class PurchasesController {
       req.authContext!,
     );
     const fileUrl = String((attachment as Record<string, unknown>).file_url || '').trim();
-
-    // Safety check against path traversal stored in DB
-    if (!fileUrl || fileUrl.includes('..') || fileUrl.includes('/') || fileUrl.includes('\\')) {
-      throw new BadRequestException('مسار الملف غير صالح');
+    // SA3 closure: tenant folder first; the legacy shared folder is a
+    // read-only fallback for this tenant's own row only. A symlink at
+    // any component refuses instead of being followed.
+    const resolved = await resolveTenantPurchaseFile(requireTenantScope(req.authContext!).tenantId, fileUrl);
+    if (!resolved) {
+      throw new BadRequestException('ملف المرفق غير موجود');
     }
-
-    const filePath = join(process.cwd(), 'uploads/purchases', fileUrl);
-    res.sendFile(filePath);
+    res.sendFile(resolved.filePath);
   }
 
   @Get(['purchases/:id/landed-costs', 'v1/purchases/:id/landed-costs'])

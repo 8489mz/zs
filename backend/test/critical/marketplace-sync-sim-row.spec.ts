@@ -306,7 +306,7 @@ async function main(): Promise<void> {
       assert.equal(specs.length, chain.length);
       assert.deepEqual(chain, specs);
       assert.ok(specs.includes('test/critical/marketplace-sync-sim-row.spec.ts'));
-      assert.equal(specs[specs.length - 1], 'test/critical/liquidation-prompt2-money-tax-tracked.spec.ts');
+      assert.equal(specs[specs.length - 1], 'test/critical/closure-batch1-i11-serial-location.spec.ts');
       console.log('  5. evidence spec wired into both critical lists (identical order), passed');
     }
 

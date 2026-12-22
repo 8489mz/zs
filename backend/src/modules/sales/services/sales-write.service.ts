@@ -20,6 +20,7 @@ import { executeLogPosAuditEvent, executeRecordReceiptReprint } from './sales-po
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { KYSELY_DB } from '../../../database/database.constants';
+import { registerPosOfflineDevice, revokePosOfflineDevice } from './pos-offline-device.service';
 import { Database } from '../../../database/database.types';
 import { TransactionHelper } from '../../../database/helpers/transaction.helper';
 import { AdjustSalePaymentsDto } from '../dto/adjust-sale-payments.dto';
@@ -644,6 +645,16 @@ export class SalesWriteService {
     removeAllocations: boolean,
   ): Promise<void> {
     return this.getRestaurantSerials().restoreSaleInventoryBatches(trx, saleId, items, scope, removeAllocations);
+  }
+
+  async registerOfflineDevice(terminalCode: string, auth: AuthContext): Promise<Record<string, unknown>> {
+    const result = await registerPosOfflineDevice(this.db, auth, terminalCode);
+    return { ok: true, ...result };
+  }
+
+  async revokeOfflineDevice(terminalCode: string, auth: AuthContext): Promise<Record<string, unknown>> {
+    const result = await revokePosOfflineDevice(this.db, auth, terminalCode);
+    return { ok: true, ...result };
   }
 
   async authorizeDiscountOverride(secret: string, auth: AuthContext): Promise<Record<string, unknown>> {

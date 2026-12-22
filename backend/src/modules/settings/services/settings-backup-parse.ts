@@ -3,6 +3,7 @@ import AdmZip from 'adm-zip';
 import { AppError } from '../../../common/errors/app-error';
 import { PLATFORM_TENANT_TABLES } from '../../../core/tenant-transfer/tenant-package';
 import type { BackupManifest } from './settings-backup-export';
+import { validateBackupPurchaseEntries } from '../../../core/uploads/tenant-purchase-files';
 
 export type BackupTableName = string;
 export interface BackupEnvelope {
@@ -149,33 +150,36 @@ export async function parseAndVerifyBackupPayload(
 
     rawEnvelope = JSON.parse(dbContent);
     const envelope = normalizeBackupEnvelope(rawEnvelope);
-    const files = zip
-      .getEntries()
-      .filter(
-        (entry) =>
-          !entry.isDirectory && (entry.entryName.startsWith('uploads/') || entry.entryName.startsWith('diagnostics/')),
-      )
-      .map((entry) => ({ name: entry.entryName, data: entry.getData() }));
-    // SA3: uploads entries may name only the backup tenant's own
-    // folder (or the legacy shared purchases folder, whose files the
-    // restore writer still matches against referenced attachments).
-    // An entry naming another tenant's folder escapes the tenant root
-    // and refuses the restore before any row or file is written. The
-    // envelope tenant is authoritative here because restoreBackup
-    // already refuses an envelope whose tenant differs from the actor.
-    const tenantFolder = backupTenantFolder(String(envelope.meta.tenantId || ''));
-    for (const file of files) {
-      if (!file.name.startsWith('uploads/')) continue;
-      const relative = file.name.slice('uploads/'.length);
-      if (relative.startsWith('purchases/')) continue;
-      if (!tenantFolder || !relative.startsWith(`${tenantFolder}/`)) {
+    // SA3 closure: every archive entry is accounted for. Besides the
+    // manifest and database, the only entries a restore accepts are
+    // flat purchase files referenced by the envelope's own
+    // purchase_attachments rows, under the tenant purchases folder
+    // (or the legacy shared purchases folder, mapped into the tenant
+    // folder on write). Unknown, nested, duplicate, unreferenced,
+    // other-tenant and diagnostics entries reject the whole restore
+    // here, before any row or file is written.
+    const files: { name: string; data: Buffer }[] = [];
+    for (const entry of zip.getEntries()) {
+      if (entry.entryName === 'backup-manifest.json' || entry.entryName === 'database.json') continue;
+      if (entry.isDirectory) {
         throw new AppError(
-          `Backup archive entry escapes the tenant uploads folder and the restore is refused: ${file.name}`,
+          `Backup archive entry is not a referenced tenant purchase file and the restore is refused: ${entry.entryName}`,
           'BACKUP_UNSAFE_ENTRY_PATH',
           400,
         );
       }
+      files.push({ name: entry.entryName, data: entry.getData() });
     }
+    const referenced = new Set<string>();
+    const attachmentRows = Array.isArray(envelope.tables.purchase_attachments)
+      ? envelope.tables.purchase_attachments
+      : [];
+    for (const row of attachmentRows) {
+      if (!isObjectRecord(row)) continue;
+      const fileUrl = String(row.file_url || '').trim();
+      if (fileUrl && !fileUrl.includes('/') && !fileUrl.includes('\\')) referenced.add(fileUrl);
+    }
+    validateBackupPurchaseEntries(files, String(envelope.meta.tenantId || ''), referenced);
     return { envelope, manifest, files };
   } else {
     const payloadStr = typeof fileOrPayload === 'string' ? fileOrPayload : JSON.stringify(fileOrPayload);

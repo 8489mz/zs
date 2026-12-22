@@ -151,6 +151,19 @@ export const PriceListModal: React.FC<PriceListModalProps> = ({
           </div>
         </div>
 
+        <div style={{ marginBottom: '16px' }}>
+          <label style={{ display: 'block', fontSize: 'var(--font-table-head)', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
+            رمز اعتماد المدير (مطلوب فقط إذا تجاوز الخصم الحد المسموح أو نزل السعر تحت التكلفة)
+          </label>
+          <input
+            type="password"
+            autoComplete="off"
+            value={formData.managerPin || ''}
+            onChange={(e) => setFormData({ ...formData, managerPin: e.target.value })}
+            style={{ width: '100%', height: '38px', padding: '0 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: 'var(--font-body)', boxSizing: 'border-box' }}
+          />
+        </div>
+
         {/* Volume Tiers & Specific Item Rules */}
         <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '16px', marginTop: '16px', marginBottom: '16px' }}>
           <h4 style={{ fontSize: 'var(--font-section-title)', fontWeight: 700, color: '#0f172a', margin: '0 0 4px 0' }}>

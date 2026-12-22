@@ -22,7 +22,7 @@ import { HeldSaleDto } from './dto/held-sale.dto';
 import { PosAuditEventDto } from './dto/pos-audit-event.dto';
 import { UpsertSaleDto } from './dto/upsert-sale.dto';
 import { AdjustSalePaymentsDto } from './dto/adjust-sale-payments.dto';
-import { AuthorizeDiscountOverrideDto, CancelSaleDto } from './dto/sales-misc.dto';
+import { AuthorizeDiscountOverrideDto, CancelSaleDto, OfflineDeviceDto } from './dto/sales-misc.dto';
 import { SalesService } from './sales.service';
 import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
 import { assertDashboardSourceAllowed } from './helpers/prompt4-sale-gates.helper';
@@ -70,6 +70,26 @@ export class SalesController {
     @Req() req: RequestWithAuth,
   ): Promise<Record<string, unknown>> {
     return this.salesService.authorizeDiscountOverride(String(body?.secret || ''), req.authContext!);
+  }
+
+  // S3 closure: authenticated terminal registration issuing the
+  // server token offline sync must later prove.
+  @Post(['sales/offline-device/register', 'v1/sales/offline-device/register'])
+  @RequirePermissions('sales')
+  registerOfflineDevice(
+    @Body() body: OfflineDeviceDto,
+    @Req() req: RequestWithAuth,
+  ): Promise<Record<string, unknown>> {
+    return this.salesService.registerOfflineDevice(String(body?.terminalCode || ''), req.authContext!);
+  }
+
+  @Post(['sales/offline-device/revoke', 'v1/sales/offline-device/revoke'])
+  @RequirePermissions('sales')
+  revokeOfflineDevice(
+    @Body() body: OfflineDeviceDto,
+    @Req() req: RequestWithAuth,
+  ): Promise<Record<string, unknown>> {
+    return this.salesService.revokeOfflineDevice(String(body?.terminalCode || ''), req.authContext!);
   }
 
   @Post(['sales/pos-audit-event', 'v1/sales/pos-audit-event'])

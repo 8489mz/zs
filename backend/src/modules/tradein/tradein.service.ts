@@ -8,6 +8,13 @@ import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { TransactionHelper } from '../../database/helpers/transaction.helper';
 import { recordStockMovement } from '../../common/utils/stock-movement-writer';
+import {
+  assertSerialLocationBalance,
+  countActiveSerialsAtLocation,
+  lockSerialLocationBalance,
+  resolveSerialLocationId,
+} from '../../common/utils/serial-location-balance.helper';
+
 import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
 import { formatDailyDocumentNumber } from '../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
@@ -397,6 +404,11 @@ export class TradeInService {
         }
       }
       let tradeInCogsVariance = 0;
+      // I11 closure: a traded-in device enters stock at a concrete
+      // location (explicit, or the single active default; else reject).
+      const serialLocationId = targetProductId
+        ? await resolveSerialLocationId(trx, scope.tenantId, payload.locationId, payload.branchId)
+        : null;
       if (targetProductId) {
         // A serial currently active in inventory cannot be acquired again while in stock.
         // If it was previously sold, re-purchasing the used device is permitted.
@@ -435,7 +447,7 @@ export class TradeInService {
           productId: Number(targetProductId),
           delta: 1,
           branchId: payload.branchId ?? null,
-          locationId: payload.locationId ?? null,
+          locationId: serialLocationId,
           tenantId: scope.tenantId,
           accountId: scope.accountId,
           allowNegative: false,
@@ -468,6 +480,21 @@ export class TradeInService {
       // If a product ID was linked or auto-created, automatically register the IMEI in product_serials
       if (targetProductId) {
         {
+          const balance = await lockSerialLocationBalance(trx, {
+            tenantId: scope.tenantId,
+            productId: Number(targetProductId),
+            locationId: serialLocationId as number,
+          });
+          assertSerialLocationBalance({
+            mode: 'post-movement',
+            existingActive: await countActiveSerialsAtLocation(trx, {
+              tenantId: scope.tenantId,
+              productId: Number(targetProductId),
+              locationId: serialLocationId as number,
+            }),
+            newCount: 1,
+            balance,
+          });
           await trx
             .insertInto('product_serials')
             .values({
@@ -479,7 +506,7 @@ export class TradeInService {
               status: 'in_stock',
               cost_price: payload.agreedPurchasePrice,
               branch_id: payload.branchId ?? null,
-              location_id: payload.locationId ?? null,
+              location_id: serialLocationId,
               notes: `شراء مستعمل إيصال رقم ${docNo} من ${payload.sellerName}`,
             })
             .execute();

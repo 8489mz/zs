@@ -4,6 +4,13 @@ import { AppError } from '../../../common/errors/app-error';
 import { insertBatchRow, updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { getTenantTimezone, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
 import { roundQty } from '../../../common/utils/financial-integrity';
+import {
+  assertSerialLocationBalance,
+  countActiveSerialsAtLocation,
+  lockSerialLocationBalance,
+  resolveSerialLocationId,
+} from '../../../common/utils/serial-location-balance.helper';
+
 
 type Trx = Kysely<Database> | Transaction<Database>;
 export interface ManufacturingScope {
@@ -124,6 +131,9 @@ export async function consumeTrackedStock(
   const qty = roundQty(Number(input.qty));
   if (qty <= 0) return;
   if (await serialTracked(trx, scope.tenantId, input.productId)) {
+    // I11 closure: produced serials need a destination location
+    // (explicit, or the single active default; else reject).
+    input.locationId = await resolveSerialLocationId(trx, scope.tenantId, input.locationId);
     if (!Number.isSafeInteger(qty)) {
       throw new AppError('Serial-tracked stock moves in whole units only', 'MANUFACTURING_SERIAL_QTY_INVALID', 400);
     }
@@ -224,6 +234,9 @@ export async function produceTrackedStock(
   const qty = roundQty(Number(input.qty));
   if (qty <= 0) return;
   if (await serialTracked(trx, scope.tenantId, input.productId)) {
+    // I11 closure: produced serials need a destination location
+    // (explicit, or the single active default; else reject).
+    input.locationId = await resolveSerialLocationId(trx, scope.tenantId, input.locationId);
     if (!Number.isSafeInteger(qty)) {
       throw new AppError('Serial-tracked stock moves in whole units only', 'MANUFACTURING_SERIAL_QTY_INVALID', 400);
     }
@@ -262,6 +275,21 @@ export async function produceTrackedStock(
               where tenant_id = ${scope.tenantId} and id = ${input.locationId}
             `.execute(trx)
           ).rows[0]?.branch_id ?? null);
+    const balance = await lockSerialLocationBalance(trx, {
+      tenantId: scope.tenantId,
+      productId: input.productId,
+      locationId: input.locationId,
+    });
+    assertSerialLocationBalance({
+      mode: 'post-movement',
+      existingActive: await countActiveSerialsAtLocation(trx, {
+        tenantId: scope.tenantId,
+        productId: input.productId,
+        locationId: input.locationId,
+      }),
+      newCount: serials.length,
+      balance: balance == null ? null : balance + qty,
+    });
     await trx
       .insertInto('product_serials')
       .values(

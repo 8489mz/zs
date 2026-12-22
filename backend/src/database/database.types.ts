@@ -686,6 +686,7 @@ export interface StockMovementTable {
   reference_type: string | null;
   reference_id: number | null;
   created_by: number | null;
+  approved_by?: ColumnType<number | null, number | null | undefined, number | null>;
   branch_id: number | null;
   location_id: number | null;
   unit_cost: number | null;
@@ -3124,6 +3125,7 @@ export interface Database {
   purchase_order_items: PurchaseOrderItemTable;
   manufacturing_unbuild_orders: ManufacturingUnbuildOrderTable;
   price_lists: PriceListTable;
+  pos_offline_devices: PosOfflineDeviceTable;
   price_list_items: PriceListItemTable;
   purchase_rfqs: PurchaseRfqTable;
   purchase_rfq_items: PurchaseRfqItemTable;
@@ -3922,6 +3924,21 @@ export interface PriceListTable {
   is_default: ColumnType<boolean, boolean | undefined, boolean | undefined>;
   is_active: ColumnType<boolean, boolean | undefined, boolean | undefined>;
   notes: string | null;
+  created_by?: ColumnType<number | null, number | null | undefined, number | null>;
+  updated_by?: ColumnType<number | null, number | null | undefined, number | null>;
+  created_at: ColumnType<Date, string | Date | undefined, never>;
+  updated_at: ColumnType<Date, string | Date | undefined, string | Date | undefined>;
+}
+
+export interface PosOfflineDeviceTable {
+  id: Generated<number>;
+  tenant_id: string;
+  account_id: string;
+  user_id: number;
+  terminal_code: string;
+  token_hash: string;
+  revoked_at: ColumnType<Date | null, string | Date | null | undefined, string | Date | null>;
+  last_seen_at: ColumnType<Date | null, string | Date | null | undefined, string | Date | null>;
   created_at: ColumnType<Date, string | Date | undefined, never>;
   updated_at: ColumnType<Date, string | Date | undefined, string | Date | undefined>;
 }

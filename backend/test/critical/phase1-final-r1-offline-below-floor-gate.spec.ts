@@ -283,6 +283,11 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
     CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text, is_active boolean DEFAULT true, default_stock_location_id bigint, sales_stock_mode text, allow_external_sales_stock boolean DEFAULT false);
+    CREATE TABLE pos_offline_devices (id bigserial PRIMARY KEY, tenant_id text, account_id text, user_id bigint,
+      terminal_code text, token_hash text, revoked_at timestamptz, last_seen_at timestamptz,
+      created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    INSERT INTO pos_offline_devices (tenant_id, account_id, user_id, terminal_code, token_hash)
+      VALUES ('t1','a1',3,'TERM-1','156b6085c6aa42b4737d112cef79ede96f5fb30b1a17235d75c359c2ad4e91b4'),('t1','a1',1,'TERM-1','156b6085c6aa42b4737d112cef79ede96f5fb30b1a17235d75c359c2ad4e91b4');
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, branch_id bigint, name text, code text, is_active boolean DEFAULT true, location_type text);
     CREATE TABLE user_branches (tenant_id text, user_id bigint, branch_id bigint);
     CREATE TABLE accounting_settings (id bigint PRIMARY KEY, tenant_id text, account_id text, cash_account_id bigint, bank_account_id bigint, customer_receivable_account_id bigint, supplier_payable_account_id bigint, inventory_account_id bigint, sales_revenue_account_id bigint, sales_discount_account_id bigint, cogs_account_id bigint, sales_tax_account_id bigint, purchase_tax_account_id bigint, purchase_account_id bigint, expenses_account_id bigint, manufacturing_overhead_account_id bigint, lock_date_all date, lock_date_non_adviser date, lock_date_tax date);
@@ -554,6 +559,8 @@ function offlinePayload(managerPin?: string): any {
   return belowFloorPayload({
     offlineDocNo: 'INV-TERMINAL-260101-0001',
     offlineCreatedAt: new Date().toISOString(),
+    terminalCode: 'TERM-1',
+    offlineDeviceToken: 'spec-device-token',
     ...(managerPin !== undefined ? { managerPin } : {}),
   });
 }
@@ -730,8 +737,8 @@ async function main(): Promise<void> {
       .filter((part) => part.endsWith('.spec.ts'));
     assert.equal(specs.length, chain.length);
     assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
-    assert.equal(specs[specs.length - 1], 'test/critical/liquidation-prompt2-money-tax-tracked.spec.ts');
-    assert.equal(chain[chain.length - 1], 'test/critical/liquidation-prompt2-money-tax-tracked.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/closure-batch1-i11-serial-location.spec.ts');
+    assert.equal(chain[chain.length - 1], 'test/critical/closure-batch1-i11-serial-location.spec.ts');
     for (const [label, specPath] of EARLIER_WIRING) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
@@ -739,7 +746,7 @@ async function main(): Promise<void> {
         `${label} spec wiring must derive the wiring count`,
       );
       assert.ok(
-        src.includes("specs[specs.length - 1], 'test/critical/liquidation-prompt2-money-tax-tracked.spec.ts'"),
+        src.includes("specs[specs.length - 1], 'test/critical/closure-batch1-i11-serial-location.spec.ts'"),
         `${label} spec last-entry must re-pin to the new spec`,
       );
     }

@@ -1,6 +1,13 @@
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import {
+  assertSerialLocationBalance,
+  countActiveSerialsAtLocation,
+  lockSerialLocationBalance,
+  resolveSerialLocationId,
+} from '../../../common/utils/serial-location-balance.helper';
+
 
 /**
  * Prompt 6 [P10] — serial/IMEI validation on goods receipt.
@@ -114,6 +121,24 @@ export async function insertValidatedPurchaseSerials(
     seenAcrossReceipt: params.seenAcrossReceipt,
   });
   if (serials.length === 0) return;
+  // I11 closure: receipt serials land at a concrete location
+  // (explicit, or the single active default; else reject).
+  const locationId = await resolveSerialLocationId(trx, params.tenantId, params.locationId, params.branchId);
+  const balance = await lockSerialLocationBalance(trx, {
+    tenantId: params.tenantId,
+    productId: params.productId,
+    locationId,
+  });
+  assertSerialLocationBalance({
+    mode: 'post-movement',
+    existingActive: await countActiveSerialsAtLocation(trx, {
+      tenantId: params.tenantId,
+      productId: params.productId,
+      locationId,
+    }),
+    newCount: serials.length,
+    balance: balance == null ? null : balance + params.baseQty,
+  });
   await trx
     .insertInto('product_serials')
     .values(
@@ -125,7 +150,7 @@ export async function insertValidatedPurchaseSerials(
         imei_2: serial.imei2,
         status: 'in_stock' as const,
         branch_id: params.branchId,
-        location_id: params.locationId,
+        location_id: locationId,
         cost_price: params.costPrice,
         purchase_id: params.purchaseId,
         purchase_item_id: params.purchaseItemId,

@@ -4,6 +4,10 @@ import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { resolveBatchLedger } from './inventory-tracked-stock.helper';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
+import {
+  lockSerialLocationBalance,
+  requireSerialLocationId,
+} from '../../../common/utils/serial-location-balance.helper';
 
 export type StockCountBatchCount = {
   batchId?: number;
@@ -42,6 +46,8 @@ export async function reconcileStockCountTrace(
     batchCounts: unknown;
   },
 ): Promise<void> {
+  // I11 closure: a count always names its location.
+  input.locationId = requireSerialLocationId(input.locationId);
   const serialNumbers = parseArray<string>(input.countedSerials ?? []);
   const batchCounts = parseArray<StockCountBatchCount>(input.batchCounts ?? []);
   const product = await trx
@@ -162,6 +168,11 @@ export async function reconcileStockCountTrace(
         )
         .execute();
     if (newSerials.length) {
+      await lockSerialLocationBalance(trx, {
+        tenantId: scope.tenantId,
+        productId: input.productId,
+        locationId: input.locationId,
+      });
       await trx
         .insertInto('product_serials')
         .values(

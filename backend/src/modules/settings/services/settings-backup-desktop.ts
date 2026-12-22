@@ -4,7 +4,14 @@ import { Kysely } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
-import { assertSafeBackupEntryName, backupTenantFolder } from './settings-backup-parse';
+import { assertSafeBackupEntryName } from './settings-backup-parse';
+import {
+  resolveTenantPurchaseFile,
+  tenantUploadFolder,
+  uploadsRootDir,
+  validateBackupPurchaseEntries,
+  writeTenantPurchaseFile,
+} from '../../../core/uploads/tenant-purchase-files';
 
 /**
  * Desktop backup helpers split out of SettingsBackupService (file-size cap):
@@ -38,7 +45,7 @@ export async function findUnattendedBackupActor(db: Kysely<Database>): Promise<A
 }
 
 export function backupUploadsDir(): string {
-  return process.env.Z_DATA_DIR ? path.join(process.env.Z_DATA_DIR, 'uploads') : path.join(process.cwd(), 'uploads');
+  return uploadsRootDir();
 }
 
 export interface BackupFilePath {
@@ -47,77 +54,49 @@ export interface BackupFilePath {
   size: number;
 }
 
-const safeTenantFolder = backupTenantFolder;
-
 /**
- * Tenant-folder isolation for backup files (Prompt 2, SA3/SA7):
- * a backup may read ONLY the tenant's own uploads folder
- * (uploads/<tenantId>/**), purchase attachments proven to belong to
- * the tenant by its own purchase_attachments rows (referenced
- * basenames under the legacy shared uploads/purchases folder), and
- * the tenant's own log folder (logs/<tenantId>/*.log). Legacy global
- * logs ride along only on desktop, where the install serves exactly
- * one tenant. Another tenant's files are never read.
+ * SA3 closure: a backup carries ONLY the tenant's referenced purchase
+ * attachments, read from uploads/<tenantFolder>/purchases (legacy
+ * shared copy as the documented read-compat fallback for a row-owned
+ * basename) and archived under the tenant purchases entry name. No
+ * general tenant-folder walk, no diagnostics logs, no other tenant's
+ * files. A symlink at any component refuses the export instead of
+ * being followed or silently skipped; a referenced file that exists
+ * nowhere is simply absent (the row restores without bytes, as
+ * before), but an oversize referenced set fails closed rather than
+ * silently truncating.
  */
 export async function listBackupFilePaths(
   tenantId: string,
   referencedPurchaseFiles: ReadonlySet<string>,
   allowLegacyLogs: boolean,
 ): Promise<BackupFilePath[]> {
+  void allowLegacyLogs;
   const entries: BackupFilePath[] = [];
   const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
   const MAX_FILES = 10_000;
   let total = 0;
-  const add = (name: string, filePath: string, size: number): void => {
-    if (entries.length >= MAX_FILES || total + size > MAX_TOTAL_BYTES) return;
-    total += size;
-    entries.push({ name, filePath, size });
-  };
-  const tenantFolder = safeTenantFolder(tenantId);
-  const walk = async (dir: string, prefix: string): Promise<void> => {
-    let items: import('fs').Dirent[];
-    try {
-      items = await fs.readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
+  const tenantFolder = tenantUploadFolder(tenantId);
+  for (const fileName of [...referencedPurchaseFiles].sort()) {
+    const resolved = await resolveTenantPurchaseFile(tenantId, fileName);
+    if (!resolved) continue;
+    const stat = await fs.lstat(resolved.filePath);
+    if (!stat.isFile() || stat.isSymbolicLink()) {
+      throw new AppError('مسار الملف غير صالح', 'PURCHASE_FILE_SYMLINK_REFUSED', 400);
     }
-    for (const item of items) {
-      if (item.isSymbolicLink()) continue;
-      const full = path.join(dir, item.name);
-      const entryName = `${prefix}/${item.name}`;
-      if (item.isDirectory()) {
-        await walk(full, entryName);
-      } else if (item.isFile()) {
-        const stat = await fs.stat(full).catch(() => null);
-        if (stat) add(entryName, full, stat.size);
-      }
+    if (entries.length >= MAX_FILES || total + stat.size > MAX_TOTAL_BYTES) {
+      throw new AppError(
+        'Referenced purchase attachments exceed the backup file cap; refusing a truncated backup',
+        'BACKUP_TOO_LARGE',
+        400,
+      );
     }
-  };
-  await walk(path.join(backupUploadsDir(), tenantFolder), `uploads/${tenantFolder}`);
-  for (const fileName of referencedPurchaseFiles) {
-    const base = path.basename(fileName);
-    if (!base || base !== fileName) continue;
-    const full = path.join(backupUploadsDir(), 'purchases', base);
-    const stat = await fs.stat(full).catch(() => null);
-    if (stat?.isFile()) add(`uploads/purchases/${base}`, full, stat.size);
-  }
-  const logsDir =
-    process.env.ZS_LOGS_DIR || (process.env.Z_DATA_DIR ? path.resolve(process.env.Z_DATA_DIR, '..', 'logs') : '');
-  if (logsDir) {
-    const collectLogs = async (dir: string, prefix: string): Promise<void> => {
-      try {
-        for (const name of await fs.readdir(dir)) {
-          if (!name.endsWith('.log')) continue;
-          const full = path.join(dir, name);
-          const stat = await fs.stat(full).catch(() => null);
-          if (stat?.isFile() && stat.size <= 5 * 1024 * 1024) add(`${prefix}/${name}`, full, stat.size);
-        }
-      } catch {
-        // No logs dir yet; diagnostics are best-effort.
-      }
-    };
-    await collectLogs(path.join(logsDir, tenantFolder), `diagnostics/${tenantFolder}`);
-    if (allowLegacyLogs) await collectLogs(logsDir, 'diagnostics');
+    total += stat.size;
+    entries.push({
+      name: `uploads/${tenantFolder}/purchases/${fileName}`,
+      filePath: resolved.filePath,
+      size: stat.size,
+    });
   }
   return entries;
 }
@@ -137,61 +116,38 @@ export async function collectBackupFiles(
 }
 
 /**
- * Restore uploads entries into the tenant's own folder only: the
- * tenant-folder subtree, plus referenced purchase attachments back
- * into the legacy purchases folder. Zip-Slip gate (liquidation SA3):
- * EVERY entry is validated before ANY file is written — a `..`,
- * absolute, backslash or other-tenant path throws
- * BACKUP_UNSAFE_ENTRY_PATH and refuses the file restore outright
- * instead of silently skipping the crafted entry. The resolved
- * target must stay inside the tenant root (or, for a referenced
- * purchase attachment, inside the legacy purchases folder).
- * Diagnostics entries stay evidence-only and are never written; an
- * unreferenced purchases entry is skipped, never written.
+ * Pre-write gate for restore: validate every file entry against the
+ * tenant's referenced purchase files BEFORE the database transaction
+ * opens. Unknown, nested, duplicate, unreferenced, other-tenant or
+ * diagnostics entries reject the whole restore here.
+ */
+export function validateBackupFilesBeforeRestore(
+  files: { name: string; data: Buffer }[],
+  tenantId: string,
+  referencedPurchaseFiles: ReadonlySet<string>,
+): void {
+  for (const file of files) assertSafeBackupEntryName(file.name);
+  validateBackupPurchaseEntries(files, tenantId, referencedPurchaseFiles);
+}
+
+/**
+ * Restore purchase files into the tenant purchases folder only
+ * (legacy shared entries map into it). Validation of the whole set
+ * runs before the first write; symlink components refuse; a write
+ * failure propagates — the caller must fail the restore response,
+ * never swallow it.
  */
 export async function restoreBackupFiles(
   files: { name: string; data: Buffer }[],
   tenantId: string,
   referencedPurchaseFiles: ReadonlySet<string>,
 ): Promise<number> {
-  const uploadsRoot = path.resolve(backupUploadsDir());
-  const tenantFolder = safeTenantFolder(tenantId);
-  const tenantRoot = path.resolve(uploadsRoot, tenantFolder);
-  const purchasesRoot = path.resolve(uploadsRoot, 'purchases');
-  const planned: { target: string; data: Buffer }[] = [];
-  for (const file of files) {
-    assertSafeBackupEntryName(file.name);
-    if (!file.name.startsWith('uploads/')) continue; // diagnostics stay evidence-only
-    const relative = file.name.slice('uploads/'.length);
-    const isTenantFolder = relative.startsWith(`${tenantFolder}/`);
-    const purchaseBase = relative.startsWith('purchases/') ? relative.slice('purchases/'.length) : null;
-    const isReferencedPurchase =
-      purchaseBase !== null &&
-      purchaseBase === path.basename(purchaseBase) &&
-      referencedPurchaseFiles.has(purchaseBase);
-    if (purchaseBase !== null && !isReferencedPurchase) continue;
-    if (!isTenantFolder && !isReferencedPurchase) {
-      throw new AppError(
-        `Backup archive entry escapes the tenant uploads folder and the restore is refused: ${file.name}`,
-        'BACKUP_UNSAFE_ENTRY_PATH',
-        400,
-      );
-    }
-    const allowedRoot = isTenantFolder ? tenantRoot : purchasesRoot;
-    const target = path.resolve(uploadsRoot, relative);
-    if (!target.startsWith(allowedRoot + path.sep)) {
-      throw new AppError(
-        `Backup archive entry escapes the tenant uploads folder and the restore is refused: ${file.name}`,
-        'BACKUP_UNSAFE_ENTRY_PATH',
-        400,
-      );
-    }
-    planned.push({ target, data: file.data });
-  }
+  validateBackupFilesBeforeRestore(files, tenantId, referencedPurchaseFiles);
+  const planned = validateBackupPurchaseEntries(files, tenantId, referencedPurchaseFiles);
+  const byEntry = new Map(files.map((file) => [file.name, file.data]));
   let restored = 0;
   for (const entry of planned) {
-    await fs.mkdir(path.dirname(entry.target), { recursive: true });
-    await fs.writeFile(entry.target, entry.data);
+    await writeTenantPurchaseFile(tenantId, entry.base, byEntry.get(entry.entryName) as Buffer);
     restored += 1;
   }
   return restored;

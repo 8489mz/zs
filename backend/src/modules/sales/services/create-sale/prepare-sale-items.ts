@@ -21,6 +21,7 @@ import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../../co
 import type { ManualPriceReductionLine } from '../../../../common/utils/owner-alert.port';
 import { buildManualPriceReductionLine } from '../../helpers/sales-owner-alert.helper';
 import { approvedUnitPriceKey, type CreateSaleContext, type CreateSaleDeps } from './create-sale-types';
+import { priceListIsOwn, resolvePriceListDiscountCap } from '../../engines/price-list-discount-cap.engine';
 
 export class PrepareSaleItemsService {
   constructor(
@@ -165,6 +166,35 @@ export class PrepareSaleItemsService {
     const offlinePriceDrifts: OfflinePriceDriftItem[] = [];
     const manualPriceReductions: ManualPriceReductionLine[] = [];
     const isOfflineSyncSale = Boolean(ctx.isOfflineSyncSale);
+    // S3 closure: offline drift is bounded by the normal authorised
+    // discount cap from settings (default 10%), read once per sync.
+    let offlineDriftCapPercent = 10;
+    if (isOfflineSyncSale) {
+      const capRows = await trx
+        .selectFrom('settings')
+        .select(['key', 'value'])
+        .where('tenant_id', '=', scope.tenantId)
+        .where('key', 'in', [
+          'posMaxDiscountThresholdEnabled',
+          'posMaxDiscountThresholdType',
+          'posMaxDiscountThresholdValue',
+        ])
+        .execute()
+        .catch(() => []);
+      const capSettings = new Map<string, unknown>();
+      for (const row of capRows) {
+        let value: unknown = row.value;
+        if (typeof value === 'string') {
+          try {
+            value = JSON.parse(value);
+          } catch {
+            value = row.value;
+          }
+        }
+        capSettings.set(String(row.key), value);
+      }
+      offlineDriftCapPercent = resolvePriceListDiscountCap(capSettings).capPercent;
+    }
     for (const item of normalized.items) {
       if (Number(item.price || 0) <= 0) {
         throw new AppError('Sale item price must be greater than zero', 'INVALID_SALE_PRICE', 400);
@@ -311,6 +341,7 @@ export class PrepareSaleItemsService {
             source: normalized.source,
             costPrice: Number(product.cost_price || 0),
             minSellingPrice: Number(product.min_selling_price || 0),
+            maxDriftPercent: offlineDriftCapPercent,
           });
           if (!driftDecision.acceptWithAudit) {
             throw priceErr;
@@ -329,8 +360,31 @@ export class PrepareSaleItemsService {
         });
         if (priceReduction) manualPriceReductions.push(priceReduction);
       }
+      // S2 closure: a list this seller created or last edited never
+      // lowers their own POS floor — the floor's approved-terms price
+      // falls back to the system terms (tier + offers, no list), so
+      // the floor stays max(cost, min_selling) unless a manager PIN
+      // approves below it. Another user's list (or a legacy list with
+      // no recorded author) remains approved terms as before.
+      const ownListApplies = listApplies && priceListIsOwn(priceListContext, auth.userId);
+      const systemAllowedUnitPrice = ownListApplies
+        ? calculateAllowedSaleUnitPrice({
+            retailPrice: product.retail_price,
+            wholesalePrice: product.wholesale_price,
+            halfWholesalePrice: product.half_wholesale_price,
+            creditPrice: product.credit_price,
+            priceType: derivedPriceType,
+            listEffectivePrice: null,
+            offers: activeOffers,
+            qty: item.qty,
+            unitMultiplier: item.unitMultiplier,
+            now: ctx.serverSyncAt,
+            businessTimezone,
+            moneyDigits,
+          })
+        : allowedUnitPrice;
       const effectiveAllowedUnitPrice =
-        isApprovedPrice && approvedUnitPrice !== undefined ? Number(approvedUnitPrice) : allowedUnitPrice;
+        isApprovedPrice && approvedUnitPrice !== undefined ? Number(approvedUnitPrice) : systemAllowedUnitPrice;
 
       let availableStockQty = 0;
       const productStockRows = stockRowsByProductId.get(item.productId) || [];

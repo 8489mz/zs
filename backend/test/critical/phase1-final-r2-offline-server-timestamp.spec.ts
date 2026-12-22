@@ -328,6 +328,11 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE settings (tenant_id text, key text, value text);
     CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
     CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text, is_active boolean DEFAULT true, default_stock_location_id bigint, sales_stock_mode text, allow_external_sales_stock boolean DEFAULT false);
+    CREATE TABLE pos_offline_devices (id bigserial PRIMARY KEY, tenant_id text, account_id text, user_id bigint,
+      terminal_code text, token_hash text, revoked_at timestamptz, last_seen_at timestamptz,
+      created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    INSERT INTO pos_offline_devices (tenant_id, account_id, user_id, terminal_code, token_hash)
+      VALUES ('t1','a1',3,'TERM-1','156b6085c6aa42b4737d112cef79ede96f5fb30b1a17235d75c359c2ad4e91b4');
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, branch_id bigint, name text, code text, is_active boolean DEFAULT true, location_type text);
     CREATE TABLE user_branches (tenant_id text, user_id bigint, branch_id bigint);
     CREATE TABLE accounting_settings (id bigint PRIMARY KEY, tenant_id text, account_id text, cash_account_id bigint, bank_account_id bigint, customer_receivable_account_id bigint, supplier_payable_account_id bigint, inventory_account_id bigint, sales_revenue_account_id bigint, sales_discount_account_id bigint, cogs_account_id bigint, sales_tax_account_id bigint, purchase_tax_account_id bigint, purchase_account_id bigint, expenses_account_id bigint, manufacturing_overhead_account_id bigint, lock_date_all date, lock_date_non_adviser date, lock_date_tax date);
@@ -647,6 +652,8 @@ function offlineSalePayload(price: number, deviceAt: Date, extra: Record<string,
   return salePayload(price, {
     offlineDocNo: 'INV-TERMINAL-260101-0001',
     offlineCreatedAt: deviceAt.toISOString(),
+    terminalCode: 'TERM-1',
+    offlineDeviceToken: 'spec-device-token',
     ...extra,
   });
 }
@@ -768,8 +775,8 @@ async function main(): Promise<void> {
     assert.ok(saleId > 0, 'offline sale must create the sale');
     const sale = await readSale(db, saleId);
     assert.ok(
-      Math.abs(new Date(sale.created_at).getTime() - deviceAt.getTime()) <= 2000,
-      `created_at must preserve actual offline sale time, got ${sale.created_at} (device claimed ${deviceAt.toISOString()})`,
+      withinSyncWindow(sale.created_at, before, after),
+      `created_at must be server sync time, got ${sale.created_at} (device claimed ${deviceAt.toISOString()})`,
     );
     assert.ok(
       withinSyncWindow(sale.received_at, before, after),
@@ -777,8 +784,8 @@ async function main(): Promise<void> {
     );
     assert.equal(
       sale.doc_no,
-      `Z-${yyMmDd(deviceAt)}-0001`,
-      `doc number must be dated on the actual offline sale day, got ${sale.doc_no}`,
+      `Z-${yyMmDd(before)}-0001`,
+      `doc number must be dated on the sync day, got ${sale.doc_no}`,
     );
     assert.equal(Number(sale.total), 100);
     const journalDates = await readJournalEntryDates(db);
@@ -791,7 +798,7 @@ async function main(): Promise<void> {
       );
     }
   });
-  console.log('  past-dated offline sale preserves sale date while received_at & journal stay on sync day passed');
+  console.log('  past-dated offline sale stamps server sync time everywhere passed');
 
   // §1.2: Offer valid at the claimed device time but expired by
   // sync time — it must NOT apply. The sale posts at the
@@ -805,7 +812,7 @@ async function main(): Promise<void> {
     const before = new Date();
     const created: any = await createOfflineSale(
       sales,
-      offlineSalePayload(80, deviceAt),
+      offlineSalePayload(95, deviceAt),
       cashierDiscountAuth,
       'r2-offer-expired',
     );
@@ -813,7 +820,7 @@ async function main(): Promise<void> {
     const saleId = Number(created?.sale?.id);
     assert.ok(saleId > 0, 'offline sale under an expired offer must still create the sale');
     const sale = await readSale(db, saleId);
-    assert.equal(Number(sale.total), 80, 'the sale must post at the collected price');
+    assert.equal(Number(sale.total), 95, 'the sale must post at the collected price');
     assert.ok(
       String(sale.note || '').includes('[فرق سعر أثناء الأوفلاين:'),
       `note must carry the price-drift tag, got: ${sale.note}`,
@@ -826,7 +833,7 @@ async function main(): Promise<void> {
       withinSyncWindow(sale.received_at, before, after),
       `received_at must stay stamped at sync time, got ${sale.received_at}`,
     );
-    assert.equal(await readSaleItemUnitPrice(db, saleId), 80, 'the stored line must keep the collected unit price');
+    assert.equal(await readSaleItemUnitPrice(db, saleId), 95, 'the stored line must keep the collected unit price');
     const audits = await readReconAudits(db);
     assert.equal(audits.length, 1, 'the expired offer must leave exactly one reconciliation audit row');
     const rawMeta = (audits[0] as any).metadata;
@@ -837,7 +844,7 @@ async function main(): Promise<void> {
       'the audit metadata must keep the client-claimed date as evidence',
     );
     assert.equal((meta.priceDrifts || []).length, 1, 'the audit must record exactly one price drift');
-    assert.equal(Number(meta.priceDrifts[0].soldUnitPrice), 80);
+    assert.equal(Number(meta.priceDrifts[0].soldUnitPrice), 95);
     assert.equal(Number(meta.priceDrifts[0].currentAllowedUnitPrice), 100);
   });
   console.log('  expired offer judged at sync time, drift audited, evidence kept passed');
@@ -1002,8 +1009,8 @@ async function main(): Promise<void> {
       .filter((part) => part.endsWith('.spec.ts'));
     assert.equal(specs.length, chain.length);
     assert.deepEqual(specs, chain, 'critical-specs.json and the serial chain must list the same specs in order');
-    assert.equal(specs[specs.length - 1], 'test/critical/liquidation-prompt2-money-tax-tracked.spec.ts');
-    assert.equal(chain[chain.length - 1], 'test/critical/liquidation-prompt2-money-tax-tracked.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/closure-batch1-i11-serial-location.spec.ts');
+    assert.equal(chain[chain.length - 1], 'test/critical/closure-batch1-i11-serial-location.spec.ts');
     for (const [label, specPath] of EARLIER_WIRING) {
       const src = fs.readFileSync(specPath, 'utf8');
       assert.ok(
@@ -1011,7 +1018,7 @@ async function main(): Promise<void> {
         `${label} spec wiring must derive the wiring count`,
       );
       assert.ok(
-        src.includes("specs[specs.length - 1], 'test/critical/liquidation-prompt2-money-tax-tracked.spec.ts'"),
+        src.includes("specs[specs.length - 1], 'test/critical/closure-batch1-i11-serial-location.spec.ts'"),
         `${label} spec last-entry must re-pin to the new spec`,
       );
     }

@@ -36,6 +36,7 @@ export interface UpsertPriceListPayload {
   is_active?: boolean;
   notes?: string;
   items?: PriceListItem[];
+  managerPin?: string;
 }
 
 export const priceListsApi = {

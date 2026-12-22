@@ -26,6 +26,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { invalidateSalesDomain } from '@/app/query-invalidation';
 import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 import { useAuthStore } from '@/stores/auth-store';
+import { ensureOfflineDeviceRegistered, getStoredOfflineDeviceToken } from '@/features/pos/lib/pos-offline-device';
 
 let isSyncInProgress = false;
 let retryCount = 0;
@@ -301,6 +302,12 @@ export function usePosOfflineSync() {
   }, []);
 
   useEffect(() => {
+    // S3 closure: register this terminal while authenticated/online
+    // so a later offline sync can prove the claim. Best-effort here;
+    // sync retries registration before sending.
+    if (activeUserId && !isCloudBrowserWanOffline()) {
+      void ensureOfflineDeviceRegistered().catch(() => undefined);
+    }
     refreshQueue();
     void hydrateOfflineQueueFromVault().then(() => refreshQueue());
     window.addEventListener('pos-offline-queue-updated', refreshQueue);
@@ -393,10 +400,15 @@ export function usePosOfflineSync() {
             const offlineDocNo = (input as unknown as { docNo?: string; offlineDocNo?: string }).docNo
               || (input as unknown as { offlineDocNo?: string }).offlineDocNo
               || sale.id;
+            const terminalCode = input.terminalCode || getPosTerminalCode();
+            const offlineDeviceToken =
+              getStoredOfflineDeviceToken(terminalCode) ||
+              (await ensureOfflineDeviceRegistered(terminalCode).catch(() => ''));
             const offlineSyncFields = {
               offlineDocNo,
               offlineCreatedAt: sale.savedAt,
-              terminalCode: input.terminalCode || getPosTerminalCode(),
+              terminalCode,
+              offlineDeviceToken,
             };
             const payload = { ...buildPosSalePayload(input), ...offlineSyncFields };
             const legacyPayload = { ...buildLegacyPosSalePayload(input), ...offlineSyncFields };

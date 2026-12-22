@@ -210,6 +210,7 @@ export class WarehouseBinsService {
       locationId: number | null;
       unitCost: number;
       createdBy: number | null;
+      approvedBy?: number | null;
       note?: string;
     },
   ): Promise<number> {
@@ -230,6 +231,7 @@ export class WarehouseBinsService {
       note: args.note || '',
       unitCost: args.unitCost,
       createdBy: args.createdBy,
+      approvedBy: args.approvedBy ?? null,
       moneyDigits,
     });
   }
@@ -933,6 +935,7 @@ export class WarehouseBinsService {
             locationId,
             unitCost: Number(product.cost_price || 0),
             createdBy: auth.userId ?? null,
+            approvedBy: approval.approvedById,
             note: auditNote,
           });
           const posting = await this.accountingPosting.postInventoryAdjustment(trx, movementId, auth);

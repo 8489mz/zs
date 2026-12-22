@@ -24,6 +24,7 @@ import {
 } from '../../src/core/tenant-transfer/transfer-package-codec';
 import { findForeignSoftReferences } from '../../src/core/tenant-transfer/transfer-soft-ref-gate';
 import { listBackupFilePaths, restoreBackupFiles } from '../../src/modules/settings/services/settings-backup-desktop';
+import { tenantUploadFolder } from '../../src/core/uploads/tenant-purchase-files';
 import { writeZipFile } from '../../src/modules/settings/services/settings-backup-stream';
 
 const read = (relative: string) => readFileSync(join(__dirname, '..', '..', 'src', relative), 'utf8');
@@ -78,36 +79,34 @@ async function main(): Promise<void> {
   writeFileSync(join(root, 'logs', 'global.log'), 'g');
   const listed = await listBackupFilePaths('tenant-a', new Set(['ref.pdf']), false);
   const names = listed.map((e) => e.name).sort();
-  assert.deepEqual(names, ['diagnostics/tenant-a/app.log', 'uploads/purchases/ref.pdf', 'uploads/tenant-a/mine.txt']);
-  // Liquidation SA3: an entry naming another tenant's folder now
-  // REFUSES the file restore with an explicit error (it used to be
-  // silently skipped), and nothing is written before the refusal.
-  await assert.rejects(
-    () =>
-      restoreBackupFiles(
-        [
-          { name: 'uploads/tenant-a/back.txt', data: Buffer.from('x') },
-          { name: 'uploads/tenant-b/evil.txt', data: Buffer.from('x') },
-        ],
-        'tenant-a',
-        new Set(['ref.pdf']),
-      ),
-    /BACKUP_UNSAFE_ENTRY_PATH/,
-  );
+  // Closure SA3: only referenced purchase files are exported, under
+  // the tenant purchases folder; no general tenant files, no logs.
+  assert.deepEqual(names, [`uploads/${tenantUploadFolder('tenant-a')}/purchases/ref.pdf`]);
+  // Any entry outside the tenant purchases dir, unreferenced, or a
+  // diagnostics entry refuses the whole restore before any write.
+  for (const bad of [
+    { name: 'uploads/tenant-b/evil.txt', data: Buffer.from('x') },
+    { name: 'uploads/purchases/unref.pdf', data: Buffer.from('x') },
+    { name: 'diagnostics/tenant-a/app.log', data: Buffer.from('x') },
+    { name: `uploads/${tenantUploadFolder('tenant-a')}/purchases/nested/ref.pdf`, data: Buffer.from('x') },
+  ]) {
+    await assert.rejects(
+      () => restoreBackupFiles([{ name: 'uploads/purchases/ref.pdf', data: Buffer.from('x') }, bad], 'tenant-a', new Set(['ref.pdf'])),
+      /BACKUP_UNSAFE_ENTRY_PATH/,
+    );
+  }
   assert.equal(existsSync(join(root, 'uploads', 'tenant-b', 'evil.txt')), false);
-  assert.equal(existsSync(join(root, 'uploads', 'tenant-a', 'back.txt')), false, 'no partial write before refusal');
+  // Legacy shared entry for a referenced file maps into the tenant dir.
   const restored = await restoreBackupFiles(
-    [
-      { name: 'uploads/tenant-a/back.txt', data: Buffer.from('x') },
-      { name: 'uploads/purchases/ref.pdf', data: Buffer.from('x') },
-      { name: 'uploads/purchases/unref.pdf', data: Buffer.from('x') },
-      { name: 'diagnostics/tenant-a/app.log', data: Buffer.from('x') },
-    ],
+    [{ name: 'uploads/purchases/ref.pdf', data: Buffer.from('x') }],
     'tenant-a',
     new Set(['ref.pdf']),
   );
-  assert.equal(restored, 2);
-  assert.equal(existsSync(join(root, 'uploads', 'tenant-a', 'back.txt')), true);
+  assert.equal(restored, 1);
+  assert.equal(
+    existsSync(join(root, 'uploads', tenantUploadFolder('tenant-a'), 'purchases', 'ref.pdf')),
+    true,
+  );
 
   // Streaming ZIP writer round-trips through AdmZip (restore reader).
   const zipPath = join(root, 'out.zip');

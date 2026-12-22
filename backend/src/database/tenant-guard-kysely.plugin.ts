@@ -244,6 +244,7 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'pos_kitchen_printers',
   'pos_modifier_groups',
   'pos_modifier_options',
+  'pos_offline_devices',
   'price_change_items',
   'price_change_runs',
   'price_list_items',

@@ -60,12 +60,13 @@ export function resolvePosOfflineSyncIdentity(
 }
 
 /**
- * Fact-of-Sale Stock Gate for POS Offline Sync:
- * When a sale occurred offline (`isOfflineSyncSale === true`), the customer already paid
- * cash/card and physically left the store with the goods hours ago. Rejecting the sync with
- * `INSUFFICIENT_STOCK` hides collected cash from the drawer and deadlocks shift closing.
- * Instead, an offline synced sale permits negative stock deduction and emits a structured
- * shortfall record for manager inventory reconciliation and `pos_audit_events`.
+ * S3 closure: a verified offline sale gets NO negative-stock
+ * allowance. The fact-of-sale argument no longer mints stock: if
+ * the balance cannot cover the line, the sync is refused like an
+ * online sale (a tenant that explicitly enabled negative-stock
+ * sales in settings keeps that authorised setting; BOM/service
+ * lines keep theirs). The shortfall record is gone with the
+ * allowance.
  */
 export function decideOfflineSaleStockGate(params: {
   isOfflineSyncSale: boolean;
@@ -81,6 +82,7 @@ export function decideOfflineSaleStockGate(params: {
   allowNegativeMovement: boolean;
   shortfall: OfflineStockShortfallItem | null;
 } {
+  void params.isOfflineSyncSale;
   const baseAllowsNegative = Boolean(params.allowNegativeStockSales || params.hasBom || params.isService);
   if (baseAllowsNegative || params.availableStockQty >= params.requiredQty) {
     return {
@@ -89,22 +91,6 @@ export function decideOfflineSaleStockGate(params: {
       shortfall: null,
     };
   }
-
-  if (params.isOfflineSyncSale) {
-    const deficitQty = Number((params.requiredQty - params.availableStockQty).toFixed(3));
-    return {
-      allowSale: true,
-      allowNegativeMovement: true,
-      shortfall: {
-        productId: params.productId,
-        productName: params.productName,
-        availableQty: params.availableStockQty,
-        requiredQty: params.requiredQty,
-        deficitQty,
-      },
-    };
-  }
-
   return {
     allowSale: false,
     allowNegativeMovement: false,
@@ -113,9 +99,12 @@ export function decideOfflineSaleStockGate(params: {
 }
 
 /**
- * Evaluates whether a positive unit price sold on an offline POS receipt that drifted
- * from current server truth (e.g. HQ updated retail price during a branch internet outage)
- * should post at the collected receipt price with an explicit manager audit record.
+ * S3 closure: offline price drift is bounded by the normal
+ * authorised discount cap (the tenant POS threshold, default 10%),
+ * never a blanket 50% swallow. A collected price further below the
+ * current allowed price than the cap refuses the sync; within the
+ * cap it posts at the collected price with an audit record. The
+ * selling-floor gate still applies separately.
  */
 export function decideOfflineSalePriceDrift(params: {
   isOfflineSyncSale: boolean;
@@ -126,6 +115,7 @@ export function decideOfflineSalePriceDrift(params: {
   source?: string;
   costPrice?: number;
   minSellingPrice?: number;
+  maxDriftPercent?: number;
 }): {
   acceptWithAudit: boolean;
   drift: OfflinePriceDriftItem | null;
@@ -138,17 +128,13 @@ export function decideOfflineSalePriceDrift(params: {
   if (params.source === 'dashboard') {
     return { acceptWithAudit: false, drift: null };
   }
-  // Prevent forging an offline sync to sell for pennies (0.01 on
-  // 1,000): the 50%-of-allowed bound binds every offline drift, with
-  // or without a cost floor (below-floor still needs the manager PIN).
-  if (allowed > 0 && provided < allowed * 0.5) {
+  const capPercent = Math.min(90, Math.max(0, Number(params.maxDriftPercent ?? 10)));
+  if (allowed > 0 && provided < allowed * (1 - capPercent / 100) - 0.0001) {
     return { acceptWithAudit: false, drift: null };
   }
-
   if (Math.abs(provided - allowed) <= 0.0001) {
     return { acceptWithAudit: true, drift: null };
   }
-
   return {
     acceptWithAudit: true,
     drift: {

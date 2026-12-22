@@ -44,7 +44,7 @@ async function runTests() {
     );
   }
 
-  // 2. Fact-of-sale stock gate: online blocks, offline sync allows with shortfall audit
+  // 2. Stock gate: offline sync no longer allows negative stock (closure S3)
   {
     const onlineBlocked = decideOfflineSaleStockGate({
       isOfflineSyncSale: false,
@@ -69,15 +69,9 @@ async function runTests() {
       productId: 55,
       productName: 'لبن جهينة 1 لتر',
     });
-    assert.equal(offlineAllowed.allowSale, true);
-    assert.equal(offlineAllowed.allowNegativeMovement, true);
-    assert.deepEqual(offlineAllowed.shortfall, {
-      productId: 55,
-      productName: 'لبن جهينة 1 لتر',
-      availableQty: 1,
-      requiredQty: 3,
-      deficitQty: 2,
-    });
+    assert.equal(offlineAllowed.allowSale, false);
+    assert.equal(offlineAllowed.allowNegativeMovement, false);
+    assert.equal(offlineAllowed.shortfall, null);
   }
 
   // 3. Offer window evaluated at offlineCreatedAt rather than late sync time

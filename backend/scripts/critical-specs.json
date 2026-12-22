@@ -681,6 +681,12 @@
     "test/critical/seasonal-theme-tenant-guard.spec.ts",
     "test/critical/tenant-guard-route-sweep.spec.ts",
     "test/critical/liquidation-prompt1-security-pos.spec.ts",
-    "test/critical/liquidation-prompt2-money-tax-tracked.spec.ts"
+    "test/critical/liquidation-prompt2-money-tax-tracked.spec.ts",
+    "test/critical/closure-batch1-sa3-tenant-purchase-files.spec.ts",
+    "test/critical/closure-batch1-5-2-peer-user-guard.spec.ts",
+    "test/critical/closure-batch1-s2-price-list-cap.spec.ts",
+    "test/critical/closure-batch1-s3-offline-device.spec.ts",
+    "test/critical/closure-batch1-i1-cumulative-audit-approval.spec.ts",
+    "test/critical/closure-batch1-i11-serial-location.spec.ts"
   ]
 }

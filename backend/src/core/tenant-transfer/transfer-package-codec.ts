@@ -49,6 +49,14 @@ export interface PackageTableMeta {
   sha256?: string;
 }
 
+export const PURCHASE_FILES_CHUNK_TABLE = '__purchase_files__';
+
+export interface PackagePurchaseFileMeta {
+  name: string;
+  bytes: number;
+  sha256: string;
+}
+
 export interface PackageManifest {
   format: string;
   createdAt: string;
@@ -74,6 +82,8 @@ export interface PackageManifest {
   offlineIdBlock: OfflineIdBlock | null;
   tables: Record<string, PackageTableMeta>;
   packageSha256?: string;
+  /** SA3 closure: referenced purchase attachment files carried in the package. */
+  purchaseFiles?: PackagePurchaseFileMeta[];
 }
 
 export interface PackageChunk {
@@ -209,6 +219,30 @@ export function validateManifest(format: string, manifestJson: string): PackageM
       throw new TenantPackageError('PACKAGE_INVALID', 'Invalid table inventory: ' + table);
     }
   }
+  if (manifest.purchaseFiles !== undefined) {
+    if (!Array.isArray(manifest.purchaseFiles) || manifest.purchaseFiles.length > 10_000) {
+      throw new TenantPackageError('PACKAGE_INVALID', 'Invalid purchase file inventory');
+    }
+    const seen = new Set<string>();
+    for (const file of manifest.purchaseFiles) {
+      if (
+        !file ||
+        typeof file.name !== 'string' ||
+        !file.name ||
+        file.name.includes('/') ||
+        file.name.includes('\\') ||
+        file.name.includes('..') ||
+        seen.has(file.name) ||
+        !Number.isSafeInteger(file.bytes) ||
+        file.bytes < 0 ||
+        file.bytes > 64 * 1024 * 1024 ||
+        !/^[0-9a-f]{64}$/.test(String(file.sha256 || ''))
+      ) {
+        throw new TenantPackageError('PACKAGE_INVALID', 'Invalid purchase file inventory');
+      }
+      seen.add(file.name);
+    }
+  }
   return manifest;
 }
 
@@ -258,10 +292,12 @@ export async function streamPackage(
     if (!table || !json) {
       throw new TenantPackageError('PACKAGE_INVALID', 'Corrupt tenant package line');
     }
-    if (!manifest || !Object.prototype.hasOwnProperty.call(manifest.tables, table)) {
+    const isPurchaseFileChunk =
+      table === PURCHASE_FILES_CHUNK_TABLE && (manifest?.purchaseFiles?.length ?? 0) > 0;
+    if (!manifest || (!isPurchaseFileChunk && !Object.prototype.hasOwnProperty.call(manifest.tables, table))) {
       throw new TenantPackageError('PACKAGE_INVALID', 'Undeclared package table: ' + table);
     }
-    tablesWithChunks.add(table);
+    if (!isPurchaseFileChunk) tablesWithChunks.add(table);
     if (!handlers.skipChecksumVerification && manifest.format === PACKAGE_FORMAT_V2) {
       let tableHasher = tableHashers.get(table);
       if (!tableHasher) {
@@ -440,10 +476,12 @@ export function readPackage(
     }
     const [table, json] = splitOnce(line);
     if (!table || !json) throw new TenantPackageError('PACKAGE_INVALID', 'Corrupt tenant package line');
-    if (!Object.prototype.hasOwnProperty.call(manifest.tables, table)) {
+    const isPurchaseFileChunk =
+      table === PURCHASE_FILES_CHUNK_TABLE && (manifest.purchaseFiles?.length ?? 0) > 0;
+    if (!isPurchaseFileChunk && !Object.prototype.hasOwnProperty.call(manifest.tables, table)) {
       throw new TenantPackageError('PACKAGE_INVALID', 'Undeclared package table: ' + table);
     }
-    tablesWithChunks.add(table);
+    if (!isPurchaseFileChunk) tablesWithChunks.add(table);
     if (manifest.format === PACKAGE_FORMAT_V2) {
       let tableHasher = tableHashers.get(table);
       if (!tableHasher) {

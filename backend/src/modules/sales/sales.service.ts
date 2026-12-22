@@ -35,6 +35,14 @@ export class SalesService {
     return this.write.authorizeDiscountOverride(secret, auth);
   }
 
+  async registerOfflineDevice(terminalCode: string, auth: AuthContext): Promise<Record<string, unknown>> {
+    return this.write.registerOfflineDevice(terminalCode, auth);
+  }
+
+  async revokeOfflineDevice(terminalCode: string, auth: AuthContext): Promise<Record<string, unknown>> {
+    return this.write.revokeOfflineDevice(terminalCode, auth);
+  }
+
   async cancelSale(
     saleId: number,
     reason: string,

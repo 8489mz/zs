@@ -31,6 +31,7 @@ import {
   resolveAutomatedBackupFolder,
   restoreBackupFiles,
   rotateOldBackups,
+  validateBackupFilesBeforeRestore,
 } from './settings-backup-desktop';
 import { backupTempPath, removeQuietly } from './settings-backup-stream';
 import {
@@ -38,6 +39,11 @@ import {
   referencedPurchaseFilesFromRows,
   type BackupManifest,
 } from './settings-backup-export';
+import {
+  assertNoSymlinkComponents,
+  tenantPurchasesDir,
+  uploadsRootDir,
+} from '../../../core/uploads/tenant-purchase-files';
 import {
   isTenantBackupDataTable,
   parseAndVerifyBackupPayload,
@@ -595,6 +601,20 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
       );
     }
     const verification = await this.verifyBackup(payload);
+    // SA3 closure: the whole file set is validated (referenced tenant
+    // purchase files only; symlink components refused) BEFORE the
+    // database transaction opens, so a hostile or broken file half
+    // can never ride along with a committed database half.
+    const referencedBeforeRestore = referencedPurchaseFilesFromRows(
+      Array.isArray(envelope.tables.purchase_attachments) ? envelope.tables.purchase_attachments : [],
+    );
+    validateBackupFilesBeforeRestore(backupFiles, scope.tenantId, referencedBeforeRestore);
+    for (const fileName of referencedBeforeRestore) {
+      await assertNoSymlinkComponents(
+        uploadsRootDir(),
+        path.join(tenantPurchasesDir(scope.tenantId), fileName),
+      );
+    }
     if (dryRun) return { ok: true, dryRun: true, summary: verification.summary, manifest, scope };
     // Mandatory pre-restore safety backup on desktop: fail closed, never wipe
     // the only copy of current data without a recoverable snapshot first.
@@ -959,10 +979,9 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
         auditActor = { ...actor, userId: matchingUser ?? (null as any) };
       }
     }
-    const referenced = referencedPurchaseFilesFromRows(
-      Array.isArray(envelope.tables.purchase_attachments) ? envelope.tables.purchase_attachments : [],
-    );
-    const restoredFiles = await restoreBackupFiles(backupFiles, scope.tenantId, referenced).catch(() => 0);
+    // SA3 closure: a file-restore failure fails the response. The set
+    // was prevalidated before the transaction; nothing is swallowed.
+    const restoredFiles = await restoreBackupFiles(backupFiles, scope.tenantId, referencedBeforeRestore);
     await this.audit.log('استعادة نسخة احتياطية', `تمت استعادة نسخة احتياطية بواسطة ${actor.username}`, auditActor).catch(() => undefined);
     return { ok: true, restoredAt: new Date().toISOString(), restoredTables: BACKUP_TABLES.length, restoredFiles, summary: verification.summary, scope };
   }

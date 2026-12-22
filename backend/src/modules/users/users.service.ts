@@ -304,7 +304,18 @@ export class UsersService {
       .executeTakeFirst();
     const actorRole = actorRow ? String(actorRow.role) : actor.role;
     const actorPermissions = actorRow ? parseStoredPermissions(actorRow.permissions_json) : (actor.permissions ?? []);
-    const writtenPermissions = payload.permissions ?? [];
+    // Closure 5-2: omitted permissions preserve the target's stored
+    // set on update (never wiped to []); on create they default [].
+    let writtenPermissions = payload.permissions ?? [];
+    if (payload.permissions === undefined && targetUserId) {
+      const targetRow = await trx
+        .selectFrom('users')
+        .select(['permissions_json'])
+        .where('id', '=', targetUserId)
+        .where(this.tenantPredicate(actor))
+        .executeTakeFirst();
+      writtenPermissions = parseStoredPermissions(targetRow?.permissions_json);
+    }
     if (writtenPermissions.includes('*') && !isPlatformTenant) {
       throw new AppError('Only the platform tenant may grant the all-permissions grant', 'GRANT_STAR_FORBIDDEN', 403);
     }
@@ -348,6 +359,9 @@ export class UsersService {
     await this.assertGrantWithinActorScope(trx, payload, actor);
     if (!payload.password) {
       throw new AppError('Password is required', 'PASSWORD_REQUIRED', 400);
+    }
+    if (!payload.username?.trim() || !payload.role) {
+      throw new AppError('Username and role are required', 'USER_IDENTITY_REQUIRED', 400);
     }
 
     await this.ensureUniqueUsername(payload.username, actor, undefined, trx);
@@ -443,7 +457,7 @@ export class UsersService {
     // single update and the bulk sync). The comparison runs against the
     // values the update WOULD store: the effective role (after the
     // super_admin demotion below) and the permission set the payload
-    // would write (an omitted permissions array writes []). Any
+    // would write (an omitted permissions array preserves the stored set). Any
     // self-edit that repeats the stored role and permissions is
     // unaffected; grants to other users are governed by
     // INV-USER-GRANT-SUBSET below. Checked first, before
@@ -451,11 +465,11 @@ export class UsersService {
     if (id === actor.userId) {
       const guardScope = this.scope(actor);
       const guardRole = payload.role === 'super_admin' && !isPlatformTenantId(guardScope.tenantId) ? 'admin' : payload.role;
-      if (guardRole !== existing.role) {
+      if (guardRole !== undefined && guardRole !== existing.role) {
         throw new AppError('You cannot change your own role', 'SELF_PROMOTION_FORBIDDEN', 403);
       }
       const storedPermissions = parseStoredPermissions(existing.permissions_json);
-      const writtenPermissions = payload.permissions ?? [];
+      const writtenPermissions = payload.permissions ?? storedPermissions;
       if (!samePermissionSet(storedPermissions, writtenPermissions)) {
         throw new AppError('You cannot change your own permissions', 'SELF_PROMOTION_FORBIDDEN', 403);
       }
@@ -487,11 +501,11 @@ export class UsersService {
       await assertNotLastActiveManager(
         trx,
         existing,
-        { role: lmRole ?? String(existing.role), isActive: payload.isActive !== false },
+        { role: lmRole ?? String(existing.role), isActive: payload.isActive ?? (existing.is_active !== false && (existing.is_active as unknown) !== 0) },
         lmScope.tenantId,
       );
     }
-    await this.ensureUniqueUsername(payload.username, actor, id, trx);
+    if (payload.username !== undefined) await this.ensureUniqueUsername(payload.username, actor, id, trx);
     let updatedPhone: string | null | undefined = undefined;
     if (payload.phone !== undefined) {
       if (!payload.phone || !String(payload.phone).trim()) {
@@ -505,19 +519,21 @@ export class UsersService {
     const isPlatformTenant = isPlatformTenantId(scope.tenantId);
 
     // INV-CORE4-TENANT-QUOTA-CONCURRENCY: reactivating an inactive
-    // user (including by omitting isActive, which writes true)
-    // consumes a plan slot exactly like creating one.
+    // user consumes a plan slot exactly like creating one. Omitting
+    // isActive preserves the stored state (closure 5-2), so only an
+    // explicit true reactivates.
     const wasActive = existing.is_active !== false && (existing.is_active as unknown) !== 0;
-    if (!isPlatformTenant && !wasActive && payload.isActive !== false) {
+    if (!isPlatformTenant && !wasActive && payload.isActive === true) {
       await this.quotaEnforcer.assertCanAddUser(trx, scope.tenantId);
     }
 
-    if (!isPlatformTenant && payload.username.trim().toLowerCase() === 'zs') {
+    const effectiveUsername = payload.username?.trim() || existing.username;
+    if (!isPlatformTenant && effectiveUsername.toLowerCase() === 'zs') {
       throw new AppError('اسم المستخدم "zs" محجوز حصرياً لإدارة المنصة المركزية ولا يمكن استخدامه داخل الشركات المستضافة.', 'RESERVED_PLATFORM_USERNAME', 400);
     }
 
     if (existing.username.toLowerCase() === 'zs' && isPlatformTenant) {
-      if (payload.username.trim().toLowerCase() !== 'zs') {
+      if (effectiveUsername.toLowerCase() !== 'zs') {
         throw new AppError('لا يمكن تغيير اسم مستخدم السوبر أدمن الرئيسي للمنظومة.', 'CANNOT_RENAME_PLATFORM_SUPER_ADMIN', 400);
       }
       if (payload.role && payload.role !== 'super_admin') {
@@ -533,13 +549,20 @@ export class UsersService {
       effectiveRole = 'admin';
     }
 
+    // Closure 5-2: every unsent field preserves its stored value,
+    // for every actor — permissions, active state,
+    // must_change_password, display name, role and username alike.
     const updates: Record<string, unknown> = {
-      username: payload.username.trim(),
-      role: effectiveRole,
-      is_active: payload.isActive !== false,
-      permissions_json: JSON.stringify(payload.permissions ?? []),
-      display_name: payload.name?.trim() || payload.username.trim(),
-      must_change_password: payload.mustChangePassword === true,
+      username: effectiveUsername,
+      role: effectiveRole ?? existing.role,
+      is_active: payload.isActive ?? wasActive,
+      permissions_json:
+        payload.permissions !== undefined ? JSON.stringify(payload.permissions) : existing.permissions_json,
+      display_name: payload.name?.trim() || existing.display_name || effectiveUsername,
+      must_change_password:
+        payload.mustChangePassword !== undefined
+          ? payload.mustChangePassword === true
+          : existing.must_change_password === true || (existing.must_change_password as unknown) === 1,
     };
 
     if (payload.defaultBranchId !== undefined) {

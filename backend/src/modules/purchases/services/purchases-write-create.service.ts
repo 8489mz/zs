@@ -8,6 +8,7 @@ import { AppError } from '../../../common/errors/app-error';
 import { upsertInventoryBatchFromReceipt } from '../helpers/inventory-batch-receipt.helper';
 import { validatePurchaseCreateDiscipline } from '../helpers/purchase-create-validation.helper';
 import { insertValidatedPurchaseSerials } from '../helpers/receive-goods-serials.helper';
+import { assertTenantPurchaseFileClaimable } from '../../../core/uploads/tenant-purchase-files';
 import { computeInvoiceTotals } from '../../../common/utils/invoice-totals';
 import { allocateLandedCosts } from '../engines/landed-cost-allocation.engine';
 import { valueStockReceipt } from '../../accounting/inventory-valuation';
@@ -830,13 +831,20 @@ export class PurchasesWriteCreateService {
         }
 
         if (payload.attachments && payload.attachments.length > 0) {
+          // SA3 closure: a client-supplied fileUrl is a claim, not a
+          // fact — it must name a real file already inside the caller
+          // tenant's purchases folder (put there by the upload route).
+          const claimedFileUrls: string[] = [];
+          for (const attachment of payload.attachments) {
+            claimedFileUrls.push(await assertTenantPurchaseFileClaimable(scope.tenantId, attachment.fileUrl));
+          }
           await trx
             .insertInto('purchase_attachments')
             .values(
-              payload.attachments.map((attachment) => ({
+              payload.attachments.map((attachment, attachmentIndex) => ({
                 purchase_id: id,
                 file_name: attachment.fileName,
-                file_url: attachment.fileUrl,
+                file_url: claimedFileUrls[attachmentIndex],
                 file_size: attachment.fileSize,
                 file_type: attachment.fileType,
                 tenant_id: scope.tenantId,

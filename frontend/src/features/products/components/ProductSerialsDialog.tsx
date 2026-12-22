@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { AppIcons } from '@/shared/components/icons/AppIcons';
 import { productSerialsApi, type ProductSerialItem } from '../api/product-serials.api';
 import type { Product } from '@/types/domain';
+import { http } from '@/lib/http';
 
 interface ProductSerialsDialogProps {
   open: boolean;
@@ -20,6 +21,19 @@ export function ProductSerialsDialog({ open, product, onClose }: ProductSerialsD
   const [bulkInput, setBulkInput] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [locationId, setLocationId] = useState<number | null>(null);
+  const { data: locations = [] } = useQuery<Array<{ id: number; name: string }>>({
+    queryKey: ['stock-locations-for-serials'],
+    queryFn: async () => {
+      const res = await http<{ locations?: Array<{ id: number; name: string }> } | Array<{ id: number; name: string }>>('/api/locations');
+      return Array.isArray(res) ? res : res?.locations || [];
+    },
+    enabled: Boolean(open),
+  });
+  // I11 closure: default to the single location when unambiguous.
+  useEffect(() => {
+    if (open && locationId == null && locations.length === 1) setLocationId(Number(locations[0].id));
+  }, [open, locations, locationId]);
 
   const { data: serials = [], isLoading, refetch } = useQuery<ProductSerialItem[]>({
     queryKey: ['product-serials', product?.id, filterStatus],
@@ -30,9 +44,11 @@ export function ProductSerialsDialog({ open, product, onClose }: ProductSerialsD
   const addMutation = useMutation({
     mutationFn: async (serialNumbers: string[]) => {
       if (!product?.id) return;
+      if (!locationId) throw new Error('اختر موقع المخزون قبل تسجيل السيريالات');
       const serialRows = serialNumbers.map((s) => ({
         serialNumber: s,
         costPrice: Number(product.costPrice || 0),
+        locationId,
       }));
       return productSerialsApi.addSerials(product.id, serialRows);
     },
@@ -129,6 +145,20 @@ export function ProductSerialsDialog({ open, product, onClose }: ProductSerialsD
               <label style={{ display: 'block', fontWeight: 600, color: '#334155', fontSize: '0.8rem', marginBottom: '6px' }}>
                 {t('products.product_serials_dialog.s9', "أدخل أرقام الـ IMEI / السيريال (رقم في كل سطر أو مفصولة بفواصل):")}
               </label>
+              <label style={{ display: 'block', fontWeight: 600, color: '#334155', fontSize: '0.8rem', marginBottom: '6px' }}>
+                موقع المخزون (إلزامي):
+              </label>
+              <select
+                value={locationId ?? ''}
+                onChange={(e) => setLocationId(e.target.value ? Number(e.target.value) : null)}
+                style={{ width: '100%', padding: '8px 10px', paddingLeft: '36px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem', marginBottom: '10px', textOverflow: 'ellipsis', whiteSpace: 'nowrap', overflow: 'hidden' }}
+                disabled={addMutation.isPending}
+              >
+                <option value="">اختر الموقع</option>
+                {locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>{loc.name}</option>
+                ))}
+              </select>
               <textarea
                 dir="ltr"
                 rows={3}
@@ -142,7 +172,7 @@ export function ProductSerialsDialog({ open, product, onClose }: ProductSerialsD
                 <Button
                   variant="primary"
                   onClick={handleAddSerials}
-                  disabled={addMutation.isPending || !bulkInput.trim()}
+                  disabled={addMutation.isPending || !bulkInput.trim() || !locationId}
                 >
                   {addMutation.isPending ? t('products.product_serials_dialog.s10', "جارٍ الإضافة...") : t('products.product_serials_dialog.s11', "حفظ السيريالات المدخلة")}
                 </Button>

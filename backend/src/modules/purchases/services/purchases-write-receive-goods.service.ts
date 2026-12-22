@@ -23,6 +23,13 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { normalizeReceiptSerials, validateReceiptSerials } from '../helpers/receive-goods-serials.helper';
 import { upsertInventoryBatchFromReceipt } from '../helpers/inventory-batch-receipt.helper';
+import {
+  assertSerialLocationBalance,
+  countActiveSerialsAtLocation,
+  lockSerialLocationBalance,
+  resolveSerialLocationId,
+} from '../../../common/utils/serial-location-balance.helper';
+
 
 export interface PurchasesWriteReceiveGoodsDeps {
   db: Kysely<Database>;
@@ -225,6 +232,29 @@ export class PurchasesWriteReceiveGoodsService {
           seenAcrossReceipt: seenSerials,
         });
         if (serials.length > 0) {
+          // I11 closure: legacy receipt resolves a concrete location
+          // (line, purchase header, single active default) or rejects.
+          const serialLocationId = await resolveSerialLocationId(
+            trx,
+            scope.tenantId,
+            item.location_id ?? purchase.location_id,
+            purchase.branch_id ?? null,
+          );
+          const balance = await lockSerialLocationBalance(trx, {
+            tenantId: scope.tenantId,
+            productId: Number(item.product_id),
+            locationId: serialLocationId,
+          });
+          assertSerialLocationBalance({
+            mode: 'post-movement',
+            existingActive: await countActiveSerialsAtLocation(trx, {
+              tenantId: scope.tenantId,
+              productId: Number(item.product_id),
+              locationId: serialLocationId,
+            }),
+            newCount: serials.length,
+            balance: balance == null ? null : balance + baseQty,
+          });
           await trx
             .insertInto('product_serials')
             .values(
@@ -235,7 +265,7 @@ export class PurchasesWriteReceiveGoodsService {
                 serial_number: serial.serialNumber,
                 imei_2: serial.imei2,
                 branch_id: purchase.branch_id ?? null,
-                location_id: item.location_id ?? purchase.location_id,
+                location_id: serialLocationId,
                 status: 'in_stock' as const,
                 cost_price: Number(effectiveUnitCost.toFixed(6)),
                 purchase_id: purchaseId,

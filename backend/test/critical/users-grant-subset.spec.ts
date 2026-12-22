@@ -27,7 +27,7 @@ WHAT THIS PINS, driving the REAL UsersService on PGlite:
    admin granting 'super_admin' -> 403 GRANT_ROLE_ABOVE_ACTOR.
 8. Creation: a delegated holder creating a user with a permission they
    lack -> 403, no row created; creating within their holdings succeeds.
-9. Omitted permissions keep their current meaning (writes []) — pinned
+9. Omitted permissions preserve the stored set (closure 5-2) — pinned
    on a lower-rank target. Prompt 1 peer guard: the same omitted-
    permissions payload demoting a PEER admin (clerk, promoted in case
    6) is refused with ROLE_CHANGE_TARGET_RANK_FORBIDDEN and the peer
@@ -261,14 +261,15 @@ async function main(): Promise<void> {
     assert.equal((await readUser(2)).role, 'admin');
     assert.equal((await readUser(2)).permissions_json, JSON.stringify(['canManageUsers']));
 
-    // Case 9b: omitted permissions keep their current meaning (writes
-    // []) — same payload shape on the lower-rank clerk2, whose stored
-    // permissions are non-empty so the [] write is proven, not assumed.
+    // Case 9b: omitted permissions PRESERVE the stored set (closure
+    // 5-2 supersedes the old writes-[] meaning) — same payload shape
+    // on the lower-rank clerk2, whose stored permissions are
+    // non-empty so preservation is proven, not assumed.
     assert.equal((await readUser(5)).permissions_json, JSON.stringify(['canManageUsers']));
     const ok9 = await service.updateUser(5, payload('clerk2', 'cashier'), boss, 'sess-spec');
     assert.equal((ok9 as any).ok, true);
     assert.equal((await readUser(5)).role, 'cashier');
-    assert.equal((await readUser(5)).permissions_json, JSON.stringify([]));
+    assert.equal((await readUser(5)).permissions_json, JSON.stringify(['canManageUsers']));
 
     // Case 10: self-edits are still governed by SELF_PROMOTION_FORBIDDEN,
     // which takes precedence over the grant codes.
@@ -279,7 +280,7 @@ async function main(): Promise<void> {
     assert.equal((await readUser(1)).role, 'cashier');
 
     // Case 11: the bulk sync path rejects an over-broad grant atomically.
-    // Target is clerk2 (cashier, [] after case 9b): clerk is a peer-or-
+    // Target is clerk2 (cashier, preserved set after case 9b): clerk is a peer-or-
     // higher admin now, so the manager may not touch clerk at all and
     // the peer guard would mask the grant-subset refusal pinned here.
     await assert.rejects(
@@ -294,7 +295,7 @@ async function main(): Promise<void> {
       (err: any) => err && err.code === 'GRANT_EXCEEDS_ACTOR_PERMISSIONS' && err.statusCode === 403,
     );
     // The first entry's write was rolled back with the rejected batch.
-    assert.equal((await readUser(5)).permissions_json, JSON.stringify([]));
+    assert.equal((await readUser(5)).permissions_json, JSON.stringify(['canManageUsers']));
     // And the peer admin was never touched by the batch either.
     assert.equal((await readUser(2)).role, 'admin');
     assert.equal((await readUser(2)).permissions_json, JSON.stringify(['canManageUsers']));

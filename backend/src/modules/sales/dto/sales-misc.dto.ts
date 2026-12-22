@@ -29,3 +29,9 @@ export class CancelSaleDto {
   @IsString()
   managerPin?: string;
 }
+
+export class OfflineDeviceDto {
+  @IsOptional()
+  @IsString()
+  terminalCode?: string;
+}

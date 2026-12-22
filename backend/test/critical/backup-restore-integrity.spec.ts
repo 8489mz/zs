@@ -167,7 +167,7 @@ function testDesktopBackupFilesAndPreRestore(): void {
     'collectBackupFiles',
     'restoreBackupFiles',
     'uploads/',
-    'diagnostics/',
+    'validateBackupFilesBeforeRestore',
     'manufacturing_boms',
     'pre-restore',
     'savePreMutationBackup(actor',
