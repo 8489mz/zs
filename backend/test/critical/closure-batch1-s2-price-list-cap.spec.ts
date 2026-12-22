@@ -40,6 +40,9 @@ function main(): void {
   );
 
   assert.equal(judge({ defaultPercent: 5 }).needsManagerPin, false);
+  // Cross-tier guard: 5% off the 90 base is a 5% discount, never
+  // re-judged as 14.5% off the 100 retail base.
+  assert.equal(judge({ defaultPercent: 5 }).maxDiscountPercent, 5);
   assert.equal(judge({ defaultPercent: 50 }).needsManagerPin, true, 'default-only deep discount');
   assert.equal(judge({ items: [{ category_id: 7, discount_percent: 50 }] }).needsManagerPin, true, 'category rule');
   assert.equal(

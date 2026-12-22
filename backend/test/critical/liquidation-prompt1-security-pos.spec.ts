@@ -44,6 +44,7 @@ import {
   type ModifierPriceTruth,
 } from '../../src/modules/sales/helpers/restaurant-modifier-contract.helper';
 import { SalesWriteService, approvedUnitPriceKey } from '../../src/modules/sales/services/sales-write.service';
+import { tenantUploadFolder } from '../../src/core/uploads/tenant-purchase-files';
 
 const ROOT = resolve(__dirname, '../../..');
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
@@ -52,7 +53,12 @@ const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 function backupZip(entryNames: string[]): Buffer {
   const database = JSON.stringify({
     meta: { version: '1', exportedAt: '2026-12-22', source: 'spec', tenantId: 'tenant-a', accountId: 'a' },
-    tables: { users: [{ id: 1, tenant_id: 'tenant-a' }] },
+    tables: {
+      users: [{ id: 1, tenant_id: 'tenant-a' }],
+      // Closure SA3: the only legitimate archive file is a purchase
+      // attachment referenced by the envelope's own rows.
+      purchase_attachments: [{ id: 1, tenant_id: 'tenant-a', file_url: 'photo.jpg' }],
+    },
   });
   const manifest = JSON.stringify({
     formatVersion: '1',
@@ -72,8 +78,17 @@ function backupZip(entryNames: string[]): Buffer {
 }
 
 async function testZipSlip(): Promise<void> {
-  const ok = await parseAndVerifyBackupPayload(backupZip(['uploads/tenant-a/photo.jpg']));
-  assert.equal(ok.files.length, 1, 'legit tenant entry parses');
+  const ok = await parseAndVerifyBackupPayload(
+    backupZip([`uploads/${tenantUploadFolder('tenant-a')}/purchases/photo.jpg`]),
+  );
+  assert.equal(ok.files.length, 1, 'legit referenced tenant purchase entry parses');
+  // The pre-closure general tenant-folder entry is no longer legit:
+  // unreferenced / outside the purchases folder refuses whole.
+  await assert.rejects(
+    () => parseAndVerifyBackupPayload(backupZip(['uploads/tenant-a/photo.jpg'])),
+    /BACKUP_UNSAFE_ENTRY_PATH/,
+    'general tenant-folder entry must refuse the restore',
+  );
 
   for (const evil of [
     'uploads/tenant-a/../tenant-b/evil.txt',
@@ -92,29 +107,31 @@ async function testZipSlip(): Promise<void> {
 
   const root = mkdtempSync(join(tmpdir(), 'zs-liq1-'));
   process.env.Z_DATA_DIR = root;
+  const goodEntry = `uploads/${tenantUploadFolder('tenant-a')}/purchases/good.txt`;
+  const goodPath = join(root, 'uploads', tenantUploadFolder('tenant-a'), 'purchases', 'good.txt');
   for (const evil of ['uploads/tenant-a/../tenant-b/evil.txt', 'uploads/tenant-b/evil.txt', '/tmp/evil.txt']) {
     await assert.rejects(
       () =>
         restoreBackupFiles(
           [
-            { name: 'uploads/tenant-a/good.txt', data: Buffer.from('x') },
+            { name: goodEntry, data: Buffer.from('x') },
             { name: evil, data: Buffer.from('x') },
           ],
           'tenant-a',
-          new Set<string>(),
+          new Set<string>(['good.txt']),
         ),
       /BACKUP_UNSAFE_ENTRY_PATH/,
       `restore entry ${evil} must refuse`,
     );
-    assert.equal(existsSync(join(root, 'uploads', 'tenant-a', 'good.txt')), false, 'no partial write before refusal');
+    assert.equal(existsSync(goodPath), false, 'no partial write before refusal');
   }
   const restored = await restoreBackupFiles(
-    [{ name: 'uploads/tenant-a/good.txt', data: Buffer.from('x') }],
+    [{ name: goodEntry, data: Buffer.from('x') }],
     'tenant-a',
-    new Set<string>(),
+    new Set<string>(['good.txt']),
   );
   assert.equal(restored, 1);
-  assert.equal(existsSync(join(root, 'uploads', 'tenant-a', 'good.txt')), true);
+  assert.equal(existsSync(goodPath), true);
 }
 
 /* 2 — SA2 Paymob captured-only */

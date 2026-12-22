@@ -952,9 +952,16 @@ async function main(): Promise<void> {
       'the historical shift window must be gone from the shift gates',
     );
     const insertSource = fs.readFileSync(INSERT, 'utf8');
+    // Closure S3 superseded the clamp: created_at is the server
+    // sync instant itself, never the device-claimed time (past or
+    // future), which survives only as audit evidence.
     assert.ok(
-      insertSource.includes('offlineCreatedAt && offlineCreatedAt.getTime() <= serverSyncAt.getTime()'),
-      'offline sale timestamp must clamp future device clocks to serverSyncAt',
+      insertSource.includes('offlineSaleTimestamps(ctx.isOfflineSyncSale ? serverSyncAt : null, serverSyncAt)'),
+      'offline sale timestamp must be the server sync instant',
+    );
+    assert.ok(
+      !insertSource.includes('offlineCreatedAt.getTime()'),
+      'the device-claimed time must drive no sale timestamp',
     );
     assert.ok(
       insertSource.includes('serverSyncAt,') && insertSource.includes('offlineSaleTimestamps('),

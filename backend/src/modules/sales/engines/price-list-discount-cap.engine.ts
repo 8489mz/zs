@@ -88,7 +88,15 @@ export function evaluatePriceListDiscount(input: {
     for (const base of product.tierBases) {
       if (base > 0) {
         maxDiscountAmount = Math.max(maxDiscountAmount, (base * percent) / 100);
-        judgePrice(product, base * (1 - percent / 100));
+        // Floor-check the price this base yields, but never judge it
+        // against the OTHER tier bases: a percent rule discounts
+        // whichever base applies by exactly that percent, so the
+        // wholesale-derived price is not a deeper discount off
+        // retail (that cross-tier reading made every small percent
+        // list need a PIN whenever wholesale sat below retail).
+        // Fixed prices still judge against every base in judgePrice.
+        const floor = Math.max(product.costPrice, product.minSellingPrice);
+        if (floor > 0 && base * (1 - percent / 100) < floor - 0.0001) belowFloor = true;
       }
     }
   };

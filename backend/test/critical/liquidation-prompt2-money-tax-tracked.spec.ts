@@ -488,6 +488,9 @@ async function testSerialLocationBalance(): Promise<void> {
       (e: any) => e.code === 'SERIAL_LOCATION_REQUIRED',
       'unlocated serial registration rejects',
     );
+    // Second successful intake, at the other location (stock 5):
+    // the rejected intakes above must not have logged.
+    assert.equal((await svc.addSerials(1, [{ serialNumber: 'S6', locationId: 2 }], auth)).count, 1);
     assert.equal(auditCalls, 2, 'audit log runs once per successful intake, outside the transaction');
   } finally {
     await db.destroy();

@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-CLOSURE-I11-SERIAL-LOCATION-MANDATORY';
+export const GUARD_TAIL_INV = 'INV-CLOSURE-BATCH1-SECOND-CI-REPAIR';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;
