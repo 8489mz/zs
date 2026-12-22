@@ -73,7 +73,15 @@ export class PlanFeatureService implements OnModuleInit {
   }
 
   private refreshIfStale(): void {
+    // Never background-refresh before the first explicit load
+    // (onModuleInit / refreshCache): hasFeature runs inside sale
+    // transactions, and an unawaited query on the same connection
+    // can queue behind the open transaction and stall it.
+    if (this.cacheLoadedAt === 0) return;
     if (Date.now() - this.cacheLoadedAt < 60_000 || this.refreshInFlight) return;
+    // Stamp the attempt: a failing refresh (missing table in a
+    // partially-migrated DB) must not re-query on every hasFeature.
+    this.cacheLoadedAt = Date.now();
     this.refreshInFlight = this.refreshCache().finally(() => {
       this.refreshInFlight = null;
     });
@@ -202,6 +210,7 @@ export class PlanFeatureService implements OnModuleInit {
       'import',
       'vanSales',
       'storefront',
+      'deliveryReps',
     ];
     if (CORE_PROFILE_FEATURES.includes(requiredFeature) && profile.defaultFeatures.includes(requiredFeature)) {
       return true;

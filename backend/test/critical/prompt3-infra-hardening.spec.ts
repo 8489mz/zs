@@ -71,9 +71,12 @@ async function testPlanFeature(): Promise<void> {
   const service = new PlanFeatureService(fakeDb as never);
   await service.refreshCache();
 
-  // Plan before profile defaults: basic retail does not get
-  // deliveryReps from the profile; the cashier surface stays open.
-  assert.equal(service.hasFeature('plan_basic', [], 'deliveryReps', 'commerce', 'retail_general'), false);
+  // Plan before profile defaults: basic retail does not get paid
+  // modules (accounting/hr) from the profile; the cashier surface
+  // and the retail deliveryReps self-install module stay open.
+  assert.equal(service.hasFeature('plan_basic', [], 'accounting', 'commerce', 'retail_general'), false);
+  assert.equal(service.hasFeature('plan_basic', [], 'hr', 'commerce', 'retail_general'), false);
+  assert.equal(service.hasFeature('plan_basic', [], 'deliveryReps', 'commerce', 'retail_general'), true);
   assert.equal(service.hasFeature('plan_basic', [], 'pos', 'commerce', 'retail_general'), true);
   assert.equal(service.hasFeature('plan_basic', [], 'sales', 'commerce', 'retail_general'), true);
   // Omnichannel is a feature list, never all features.
@@ -83,17 +86,17 @@ async function testPlanFeature(): Promise<void> {
   // Ultimate storefront hard rule + grandfather override wins.
   assert.equal(service.hasFeature('plan_ultimate', [], 'storefront', 'commerce', 'ecommerce'), false);
   assert.equal(
-    service.hasFeature('plan_basic', [], 'deliveryReps', 'commerce', 'retail_general', { deliveryReps: true }),
+    service.hasFeature('plan_basic', [], 'accounting', 'commerce', 'retail_general', { accounting: true }),
     true,
     'grandfather override grants',
   );
   assert.equal(service.hasFeature(undefined, [], 'pos', 'commerce', 'retail_general'), false, 'no plan, no feature');
 
   // Cache invalidation on package change: fresh rows apply at once.
-  rows = [{ plan_id: 'plan_basic', feature_code: 'deliveryReps' }];
+  rows = [{ plan_id: 'plan_basic', feature_code: 'accounting' }];
   await service.invalidatePlanCache();
   assert.equal(
-    service.hasFeature('plan_basic', [], 'deliveryReps', 'commerce', 'retail_general'),
+    service.hasFeature('plan_basic', [], 'accounting', 'commerce', 'retail_general'),
     true,
     'invalidated cache reads fresh plan rows immediately',
   );

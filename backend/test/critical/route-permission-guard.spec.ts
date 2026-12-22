@@ -95,11 +95,6 @@ function census(): ControllerInfo[] {
  * permission pass; until then no route may be added under the marker.
  */
 const CLASS_ALLOW_AUTH_EXCEPTIONS: Record<string, { maxRoutes: number; reason: string }> = {
-  DeliveryAggregatorsController: {
-    maxRoutes: 6,
-    reason:
-      'pre-existing: aggregator API keys/commission readable by any authenticated user (audit P1); per-route pass owed',
-  },
   PriceListsController: {
     maxRoutes: 6,
     reason: 'pre-existing: markup-cost price lists can reveal catalog cost (audit P1); per-route pass owed',

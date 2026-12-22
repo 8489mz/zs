@@ -251,7 +251,10 @@ function buildCreateSaleService(settingsRows: any[], captured: Array<{ table: st
   // instead of reaching the sales insert. The fixture items carry no
   // modifiers, so the contract is out of scope here — disabled keeps
   // the gate a no-op and the Part D/E flow identical to R4-A.
-  service.planFeatureService = { hasFeature: async () => false, hasFeatureForAuth: () => false };
+  service.planFeatureService = {
+    hasFeature: async () => false,
+    hasFeatureForAuth: (_auth: any, feature: string) => feature === 'pos',
+  };
   service.authz = { hasOpenCashierShift: async () => true, hasOpenCashierShiftForSale: async () => true };
   return service;
 }
