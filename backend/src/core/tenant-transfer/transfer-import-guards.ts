@@ -95,55 +95,43 @@ export async function reconcilePreservedCredentialBranchesToExisting(
   existingUserIds: ReadonlySet<string>,
 ): Promise<void> {
   if (!existingUserIds.size) return;
+  const branches = await sql<{ id: number }>`
+    select id from branches where tenant_id = ${tenantId} order by id
+  `.execute(trx);
+  const branchIds = new Set(branches.rows.map((r) => String(r.id)));
+  const fallback = branches.rows[0]?.id ?? null;
   const userIds = sql.join([...existingUserIds].map((id) => sql`${id}`));
-  const first = await sql<{ id: number }>`
-    select id from branches where tenant_id = ${tenantId} order by id limit 1
+  const users = await sql<{ id: number; default_branch_id: number | null }>`
+    select id, default_branch_id from users
+    where tenant_id = ${tenantId} and id in (${userIds})
   `.execute(trx);
-  const fallback = first.rows[0]?.id ?? null;
-  await sql`
-    update users set default_branch_id = ${fallback}
-    where tenant_id = ${tenantId}
-      and id in (${userIds})
-      and default_branch_id is not null
-      and not exists (
-        select 1 from branches b
-        where b.tenant_id = ${tenantId} and b.id = users.default_branch_id
-      )
-  `.execute(trx);
-  if (fallback == null) {
-    await sql`
-      delete from user_branches
-      where tenant_id = ${tenantId}
-        and user_id in (${userIds})
-        and not exists (
-          select 1 from branches b
-          where b.tenant_id = ${tenantId} and b.id = user_branches.branch_id
-        )
-    `.execute(trx);
-    return;
+  for (const user of users.rows) {
+    if (user.default_branch_id != null && !branchIds.has(String(user.default_branch_id))) {
+      await sql`
+        update users set default_branch_id = ${fallback}
+        where tenant_id = ${tenantId} and id = ${user.id}
+      `.execute(trx);
+    }
   }
-  await sql`
-    delete from user_branches ub
-    where ub.tenant_id = ${tenantId}
-      and ub.user_id in (${userIds})
-      and not exists (
-        select 1 from branches b
-        where b.tenant_id = ${tenantId} and b.id = ub.branch_id
-      )
-      and exists (
-        select 1 from user_branches keep
-        where keep.tenant_id = ${tenantId}
-          and keep.user_id = ub.user_id
-          and keep.branch_id = ${fallback}
-      )
+  const links = await sql<{ id: number; user_id: number; branch_id: number }>`
+    select id, user_id, branch_id from user_branches
+    where tenant_id = ${tenantId} and user_id in (${userIds})
   `.execute(trx);
-  await sql`
-    update user_branches set branch_id = ${fallback}
-    where tenant_id = ${tenantId}
-      and user_id in (${userIds})
-      and not exists (
-        select 1 from branches b
-        where b.tenant_id = ${tenantId} and b.id = user_branches.branch_id
-      )
-  `.execute(trx);
+  const keptFallback = new Set(
+    links.rows.filter((l) => String(l.branch_id) === String(fallback)).map((l) => String(l.user_id)),
+  );
+  for (const link of links.rows) {
+    if (branchIds.has(String(link.branch_id))) continue;
+    if (fallback == null || keptFallback.has(String(link.user_id))) {
+      await sql`
+        delete from user_branches where tenant_id = ${tenantId} and id = ${link.id}
+      `.execute(trx);
+    } else {
+      await sql`
+        update user_branches set branch_id = ${fallback}
+        where tenant_id = ${tenantId} and id = ${link.id}
+      `.execute(trx);
+      keptFallback.add(String(link.user_id));
+    }
+  }
 }
