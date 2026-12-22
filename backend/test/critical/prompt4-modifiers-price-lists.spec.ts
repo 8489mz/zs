@@ -59,7 +59,7 @@ async function main(): Promise<void> {
   ]) {
     assert.throws(
       () => enforceRestaurantModifierContract([{ productId: 1, modifiers: [mod] }], truth, noGroups),
-      undefined,
+      Error,
       `modifier must be rejected: ${JSON.stringify(mod)}`,
     );
   }

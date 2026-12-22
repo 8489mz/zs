@@ -105,7 +105,7 @@ export class ComputeTotalsAndGatesService {
       // the excess stays in the customer's balance.
       const actualPoints = Math.min(
         normalized.loyaltyPointsRedeemed,
-        Math.round((loyaltyDiscount / pointRedeemValue) * 100) / 100,
+        roundSaleResidual(loyaltyDiscount / pointRedeemValue, 2),
       );
       normalized.loyaltyPointsRedeemed = actualPoints;
       pointsAfterRedeem = Math.max(0, Number((availablePoints - actualPoints).toFixed(2)));
@@ -129,7 +129,6 @@ export class ComputeTotalsAndGatesService {
       ),
     );
     const grossDiscountBase = roundSaleResidual(subtotal + lineDiscountTotal, moneyDigits);
-    await this.assertDiscountChangeAllowed(trx, auth, unapprovedDiscount, normalized.managerPin, grossDiscountBase);
     // F1a (INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING): the tenant rep
     // cap binds the COMBINED discount in POS too. The portal path
     // enforces it; POS never did, so a rep posted 8% (4% line + 4%
@@ -292,6 +291,7 @@ export class ComputeTotalsAndGatesService {
         }
       }
     }
+    await this.assertDiscountChangeAllowed(trx, auth, unapprovedDiscount, normalized.managerPin, grossDiscountBase);
     if (effectiveDiscount > subtotal) throw new AppError('Discount cannot exceed subtotal', 'INVALID_DISCOUNT', 400);
     // R4-A (INV-REST-SALE-MONEY-TRUTH): the dine-in service charge
     // is a tenant decision, not a client assertion — same shape as
