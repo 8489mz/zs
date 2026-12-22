@@ -69,14 +69,12 @@ import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interfa
  *   sourceless journal through postDomainJournal; 'manual' has
  *   no dedup lookup, and no lookup keys on source_id for it.
  *
- * BEHAVIOR CHANGE, fail-closed and deliberate: the boundary also
- * runs assertAutomatedJournalPeriodOpen, whose operational-lock
- * check (lock_date_non_adviser) has NO admin exemption, while the
- * old path's assertNotInLockedPeriod exempted admins. An admin
- * posting a manual journal into an operationally locked period
- * is now rejected instead of posted. This is the canonical lock
- * behavior every other automated posting already has; it is
- * pinned below as proof the boundary is actually reached.
+ * BEHAVIOR CHANGE, deliberate (Prompt 5 [A7]): the boundary's
+ * operational-lock check (lock_date_non_adviser) now carries the
+ * same adviser exception assertNotInLockedPeriod always had — an
+ * authorized admin/super_admin manual journal posts into an
+ * operationally locked period, a non-adviser is still rejected,
+ * and lock_date_all still rejects everyone. Pinned below.
  *
  * FLOAT ORDER: roundMoney rounds the binary float product, so an
  * exact decimal half may land on the float side rather than the
@@ -96,8 +94,8 @@ import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interfa
  *   would have plugged now fails closed.
  * - Fail-closed digits: a base-currency/rate mismatch rejects
  *   the post with no stored change.
- * - Boundary lock behavior: an operationally locked period
- *   rejects an admin post (proving the boundary runs).
+ * - Boundary lock behavior: adviser exception for the
+ *   operational lock, non-adviser rejected, hard lock binds all.
  * - Cost-center passthrough + control-account rejection preserved.
  * This is not an end-to-end post on live Postgres.
  */
@@ -371,39 +369,77 @@ async function main(): Promise<void> {
     }
   }
 
-  // Case 7: boundary lock behavior — operationally locked period rejects an admin post.
+  // Case 7: boundary lock behavior (Prompt 5 [A7] adviser
+  // exception): an operationally locked period accepts an admin
+  // (adviser) manual journal, still rejects a non-adviser with
+  // accounting access, and lock_date_all rejects the admin too.
   {
-    const { pg, db } = await makeDb();
-    try {
-      await seedCurrency(db, 'EGP');
+    const lockedDto = {
+      entryDate: '2026-10-01',
+      description: 'manual locked',
+      lines: [
+        { accountId: 10, debit: 100, credit: 0 },
+        { accountId: 20, debit: 0, credit: 100 },
+      ],
+    } as any;
+    const setLock = async (db: Kysely<Database>, column: string) => {
       await (db as any)
         .updateTable('accounting_settings')
-        .set({ lock_date_non_adviser: '2026-10-01' })
+        .set({ [column]: '2026-10-01' })
         .where('tenant_id', '=', 't1')
         .where('id', '=', 1)
         .execute();
-      const svc = makeServices(db);
-      await assert.rejects(
-        svc.createManualJournalEntry(
-          {
-            entryDate: '2026-10-01',
-            description: 'manual locked',
-            lines: [
-              { accountId: 10, debit: 100, credit: 0 },
-              { accountId: 20, debit: 0, credit: 100 },
-            ],
-          } as any,
-          auth,
-        ),
-        (error: unknown) => {
-          const code = (error as { code?: string }).code;
-          const message = error instanceof Error ? error.message : '';
-          return code === 'ACCOUNTING_PERIOD_LOCKED_OPERATIONAL' || /التشغيلية/.test(message);
-        },
-      );
-      assert.equal(await entryCount(db), 0);
-    } finally {
-      await db.destroy();
+    };
+    // 7a: admin adviser posts despite lock_date_non_adviser.
+    {
+      const { db } = await makeDb();
+      try {
+        await seedCurrency(db, 'EGP');
+        await setLock(db, 'lock_date_non_adviser');
+        await makeServices(db).createManualJournalEntry(lockedDto, auth);
+        assert.equal(await entryCount(db), 1, 'adviser manual journal posts into operational lock');
+      } finally {
+        await db.destroy();
+      }
+    }
+    // 7b: non-adviser with accounting access is still rejected.
+    {
+      const { db } = await makeDb();
+      try {
+        await seedCurrency(db, 'EGP');
+        await setLock(db, 'lock_date_non_adviser');
+        const accountant = {
+          tenantId: 't1',
+          accountId: 'a2',
+          role: 'accountant',
+          userId: 2,
+          permissions: ['accounting'],
+        } as unknown as AuthContext;
+        await assert.rejects(
+          makeServices(db).createManualJournalEntry(lockedDto, accountant),
+          /التشغيلية/,
+          'non-adviser still rejected by the operational lock',
+        );
+        assert.equal(await entryCount(db), 0);
+      } finally {
+        await db.destroy();
+      }
+    }
+    // 7c: lock_date_all binds the adviser too.
+    {
+      const { db } = await makeDb();
+      try {
+        await seedCurrency(db, 'EGP');
+        await setLock(db, 'lock_date_all');
+        await assert.rejects(
+          makeServices(db).createManualJournalEntry(lockedDto, auth),
+          /مقفلة نهائياً/,
+          'hard lock rejects the adviser manual journal',
+        );
+        assert.equal(await entryCount(db), 0);
+      } finally {
+        await db.destroy();
+      }
     }
   }
 

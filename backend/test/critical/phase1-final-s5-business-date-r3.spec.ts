@@ -481,7 +481,13 @@ async function main(): Promise<void> {
       'VAT defaults must come from the tenant-day helper',
     );
     assert.ok(!vat.includes('now.getUTCFullYear(), now.getUTCMonth()'), 'the UTC-month defaults must be gone from VAT');
-    assert.ok(vat.includes('from: fromDate.toISOString().split'), 'the VAT from/to rendering stays (it is correct)');
+    // Prompt 5 [A5] deliberately replaced the UTC-midnight rendering:
+    // bounds are tenant-local midnights and the period renders the
+    // tenant day keys themselves.
+    assert.ok(vat.includes('tenantDayStartInstant(fromDayKey, timeZone)'), 'VAT from bound is tenant-local midnight');
+    assert.ok(vat.includes('tenantDayStartInstant(toDayKey, timeZone)'), 'VAT to bound is tenant-local midnight');
+    assert.ok(vat.includes('from: fromDayKey,'), 'the VAT period renders the tenant from-day key');
+    assert.ok(!vat.includes('from: fromDate.toISOString().split'), 'the UTC rendering of the VAT period is gone');
 
     const gcc = fs.readFileSync(GCC_SERVICE, 'utf8');
     assert.ok(

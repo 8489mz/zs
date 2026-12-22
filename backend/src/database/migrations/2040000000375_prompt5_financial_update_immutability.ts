@@ -67,10 +67,10 @@ export async function up(db: Kysely<any>): Promise<void> {
         allowed := ARRAY['entry_no', 'updated_at'];
         -- Reversal links may be stamped exactly once, from NULL.
         IF OLD.reversed_by_entry_id IS NULL THEN
-          allowed := allowed || 'reversed_by_entry_id';
+          allowed := array_append(allowed, 'reversed_by_entry_id');
         END IF;
         IF OLD.reversal_of_entry_id IS NULL THEN
-          allowed := allowed || 'reversal_of_entry_id';
+          allowed := array_append(allowed, 'reversal_of_entry_id');
         END IF;
       ELSIF TG_TABLE_NAME = 'journal_entry_lines' THEN
         allowed := ARRAY['is_reconciled', 'reconciled_at', 'updated_at'];

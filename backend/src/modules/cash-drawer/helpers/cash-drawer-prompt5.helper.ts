@@ -2,7 +2,6 @@ import { sql, type Kysely } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { applyCashierShiftPostCloseCorrection } from '../../../common/utils/cashier-shift-writer';
-import type { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 
 /**
  * INV-PROMPT5-IDEMPOTENCY-FINGERPRINT: for a safe transfer the
@@ -51,7 +50,7 @@ export async function applyShiftReviewCorrectionIfChanged(
     expectedCash: number;
     variance: number;
     closeNote: string;
-    moneyDigits: MoneyDigits;
+    moneyDigits: 2 | 3;
   },
 ): Promise<void> {
   if (params.expectedCash === params.storedExpected && params.variance === params.storedVariance) return;

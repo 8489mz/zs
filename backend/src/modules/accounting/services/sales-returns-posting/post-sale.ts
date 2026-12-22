@@ -199,7 +199,7 @@ export class PostSaleService {
         'payment_type',
         'collection_status',
         'status',
-        'cancelled_at',
+        sql<string | null>`to_jsonb(sales)->>'cancelled_at'`.as('cancelled_at'),
         sql<string | null>`to_jsonb(sales)->>'received_at'`.as('received_at'),
         sql<string | null>`to_jsonb(sales)->>'van_trip_id'`.as('van_trip_id'),
       ])

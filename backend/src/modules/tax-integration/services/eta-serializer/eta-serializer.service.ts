@@ -144,8 +144,8 @@ export class EtaSerializerService {
     // them. The header discount is the sum of the line discounts
     // already netted in netTotal — never counted a second time.
     const deliveryFee = roundMoney(Number(sale.delivery_fee || 0), 2);
-    const serviceCharge = roundMoney(Number((sale as any).service_charge || 0), 2);
-    const tipAmount = roundMoney(Number((sale as any).tip_amount || 0), 2);
+    const serviceCharge = roundMoney(Number(sale.service_charge || 0), 2);
+    const tipAmount = roundMoney(Number(sale.tip_amount || 0), 2);
     const serviceTax = roundMoney(Number(sale.tax_amount || 0) - documentTax.vatTotal, 2);
     const chargeLine = (description: string, code: string, amount: number, tax: number) => ({
       description,

@@ -272,12 +272,12 @@ export class VatDeclarationService {
     const salesStandardBase = this.roundCurrency(Number(salesStats?.standard_rated_base || 0), bookDigits);
     const salesStandardTax = this.roundCurrency(Number(salesStats?.standard_rated_tax || 0), bookDigits);
     const salesZeroBase = this.roundCurrency(Number(salesStats?.zero_rated_base || 0), bookDigits);
-    const salesExemptBase = this.roundCurrency(Number((salesStats as any)?.exempt_base || 0), bookDigits);
+    const salesExemptBase = this.roundCurrency(Number(salesStats?.exempt_base || 0), bookDigits);
 
     const purchasesStandardBase = this.roundCurrency(Number(purchaseStats?.standard_rated_base || 0), bookDigits);
     const purchasesStandardTax = this.roundCurrency(Number(purchaseStats?.standard_rated_tax || 0), bookDigits);
     const purchasesZeroBase = this.roundCurrency(Number(purchaseStats?.zero_rated_base || 0), bookDigits);
-    const purchasesExemptBase = this.roundCurrency(Number((purchaseStats as any)?.exempt_base || 0), bookDigits);
+    const purchasesExemptBase = this.roundCurrency(Number(purchaseStats?.exempt_base || 0), bookDigits);
 
     const totalOutputVat = this.roundCurrency(salesStandardTax - salesReturnsTax, bookDigits);
     const totalInputVat = this.roundCurrency(purchasesStandardTax - purchaseReturnsTax, bookDigits);

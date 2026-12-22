@@ -145,10 +145,18 @@ async function testTenantIsolation(): Promise<void> {
       'utf8',
     );
     const updateBlocks = recoverySrc.match(/UPDATE accounting_posting_failures[\s\S]*?WHERE[\s\S]*?`/g) || [];
+    // Prompt 5 [A1] added the two permanent cancelled-document
+    // resolutions (pre-check + handler refusal): 3 -> 5, every one
+    // still tenant-guarded by the loop below.
     assert.equal(
       updateBlocks.length,
-      3,
-      'accounting-recovery.service.ts must have 3 UPDATE accounting_posting_failures',
+      5,
+      'accounting-recovery.service.ts must have 5 UPDATE accounting_posting_failures',
+    );
+    assert.equal(
+      recoverySrc.split('Cancelled document: recovery skipped permanently').length - 1,
+      2,
+      'both cancelled-document resolutions are permanent',
     );
     for (const block of updateBlocks) {
       assert.ok(block.includes('AND tenant_id ='), `Missing tenant_id guard in UPDATE block: ${block}`);
