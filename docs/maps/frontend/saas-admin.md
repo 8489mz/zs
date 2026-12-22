@@ -6,7 +6,7 @@
 - **BE Counterparts:** [saas-admin](../backend/saas-admin.md), [tenant-subscription](../backend/tenant-subscription.md)
 
 ## Key Files & Public Door
-- **Public `index.ts` (4):** `SaasSeasonalThemesPage`, `SaasTenantsPage`, `saasAdminApi`, `saasAdminRouteModule`
+- **Public `index.ts` (3):** `SaasTenantsPage`, `saasAdminApi`, `saasAdminRouteModule`
 - **Pages (4):** `pages/SaasDiagnosticsPage.tsx`, `pages/SaasPlansPage.tsx`, `pages/SaasSeasonalThemesPage.tsx`, `pages/SaasTenantsPage.tsx`
 - **API Clients (1):** `api/saas-admin.api.ts`
 - **Top Hooks (2):** `hooks/useSaasSeasonalTheme.ts`, `hooks/useSaasTenants.ts`
