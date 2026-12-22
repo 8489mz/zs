@@ -76,21 +76,188 @@ stop_backend_verified() {
   echo "::error::backend pid $pid still alive after pm2 stop - refusing to continue while a writer is active" >&2
   return 1
 }
+# Deploy 696: a leftover preflight from an earlier deploy still
+# held the loopback port, so the deploy migrated, refused at the
+# preflight gate, and rolled the migration back. The listener is
+# now identified before any refusal: a verified stale preflight
+# (node running this app's staged/live dist/main build) is
+# terminated and the port proven free; anything else on the port
+# is unknown and still refuses fail-closed - a foreign process on
+# this multi-project server is never killed on a guess. Only pids
+# are logged, never a foreign cmdline (it may carry secrets).
+preflight_pid_alive() {
+  local pid="$1" state=""
+  kill -0 "$pid" 2>/dev/null || return 1
+  # A zombie is dead: kill -0 still succeeds until its parent reaps
+  # it, and polling that would burn the whole grace window.
+  if [ -r "/proc/$pid/status" ]; then
+    state=$(awk '/^State:/ { print $2; exit }' "/proc/$pid/status" 2>/dev/null || true)
+    if [ "$state" = "Z" ]; then return 1; fi
+  fi
+  return 0
+}
+preflight_listener_pids() {
+  local pids=""
+  if command -v ss > /dev/null 2>&1; then
+    pids=$(ss -ltnp "sport = :$PREFLIGHT_PORT" 2>/dev/null | grep -o 'pid=[0-9][0-9]*' | cut -d= -f2 | sort -u || true)
+    # fuser is only a fallback for a listener ss can see but
+    # whose pid it cannot: on a free port fuser could name a mere
+    # client socket, which must never be mistaken for a listener.
+    if [ -n "$pids" ] || ! preflight_port_listening; then
+      if [ -n "$pids" ]; then printf '%s\n' "$pids"; fi
+      return 0
+    fi
+  fi
+  if command -v fuser > /dev/null 2>&1; then
+    pids=$(fuser -n tcp "$PREFLIGHT_PORT" 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+$' | sort -u || true)
+  fi
+  if [ -n "$pids" ]; then printf '%s\n' "$pids"; fi
+  return 0
+}
+preflight_port_listening() {
+  # True when a socket listens on the port, even if its pid is not
+  # visible to this user (ss without pid=): that listener is
+  # unknown and must refuse, never be assumed free.
+  if command -v ss > /dev/null 2>&1; then
+    ss -ltn "sport = :$PREFLIGHT_PORT" 2>/dev/null | grep -q 'LISTEN'
+    return $?
+  fi
+  [ -n "$(preflight_listener_pids)" ]
+}
+preflight_port_answers() {
+  curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$PREFLIGHT_PORT/api/health/live"
+}
+preflight_port_free() {
+  ! preflight_port_listening && [ -z "$(preflight_listener_pids)" ] && ! preflight_port_answers
+}
+wait_preflight_port_free() {
+  local attempt
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if preflight_port_free; then return 0; fi
+    sleep 1
+  done
+  preflight_port_free
+}
+is_stale_preflight_pid() {
+  local pid="$1" cmdline="" cwd="" exe=""
+  if [ "$pid" = "$$" ]; then return 1; fi
+  if [ ! -r "/proc/$pid/cmdline" ]; then return 1; fi
+  cmdline=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)
+  if [ -z "$cmdline" ]; then return 1; fi
+  exe=$(readlink "/proc/$pid/exe" 2>/dev/null || true)
+  exe=${exe% (deleted)}
+  if [ -n "$exe" ]; then
+    if [ "${exe##*/}" != "node" ]; then return 1; fi
+  else
+    # exe unreadable (permissions): fall back to argv[0].
+    case "$cmdline" in
+      node\ *|*/node\ *) ;;
+      *) return 1 ;;
+    esac
+  fi
+  # Our preflight launches the staged build by absolute path (an
+  # earlier deploy's stage dir is this same fixed path).
+  case "$cmdline" in
+    *"$STAGE_DIR/backend/dist/main.js"*|*"$STAGE_DIR/backend/dist/main "*|\
+    *"$TARGET_DIR/backend/dist/main.js"*|*"$TARGET_DIR/backend/dist/main "*)
+      return 0
+      ;;
+  esac
+  # A relative dist/main counts only when its working directory
+  # is this app's backend/stage, so another project's node app
+  # holding the same port stays unknown and is never killed.
+  cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null || true)
+  cwd=${cwd% (deleted)}
+  case "$cmdline" in
+    *" dist/main.js "*|*" dist/main "*|*" ./dist/main.js "*|*" ./dist/main "*)
+      case "$cwd" in
+        "$TARGET_DIR/backend"|"$STAGE_DIR/backend") return 0 ;;
+      esac
+      ;;
+  esac
+  return 1
+}
+kill_preflight_pid_verified() {
+  # $1 pid; $2 = 1 re-verifies identity before each signal (a
+  # stale pid is not our child: it can die and be reused between
+  # identification and kill, and the reused pid must never be
+  # signalled). Our own preflight child cannot be reused while
+  # unreaped, so stop_preflight passes 0. TERM first, KILL only
+  # after the grace window; returns 0 only once the pid is dead
+  # (or its identity changed, meaning the stale process is gone -
+  # the caller's port-free proof then decides).
+  local pid="$1" verify="${2:-1}" attempt
+  if ! preflight_pid_alive "$pid"; then return 0; fi
+  if [ "$verify" = "1" ] && ! is_stale_preflight_pid "$pid"; then return 0; fi
+  kill -TERM "$pid" 2>/dev/null || true
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if ! preflight_pid_alive "$pid"; then return 0; fi
+    sleep 1
+  done
+  if [ "$verify" = "1" ] && ! is_stale_preflight_pid "$pid"; then return 0; fi
+  kill -KILL "$pid" 2>/dev/null || true
+  for attempt in 1 2 3 4 5; do
+    if ! preflight_pid_alive "$pid"; then return 0; fi
+    sleep 1
+  done
+  ! preflight_pid_alive "$pid"
+}
+clear_stale_preflight_port() {
+  # Returns 0 only when the preflight port is proven free: no
+  # listener at all, or every listener was a verified stale
+  # preflight that is now dead with the port free. An unknown or
+  # unidentifiable listener returns 1 and is never signalled.
+  local pids pid
+  pids=$(preflight_listener_pids)
+  if [ -z "$pids" ]; then
+    if preflight_port_listening || preflight_port_answers; then
+      echo "::error::preflight port $PREFLIGHT_PORT already answers but its listener pid cannot be identified - refusing to preflight against an unknown process" >&2
+      return 1
+    fi
+    return 0
+  fi
+  # Verify every listener before signalling any of them, so an
+  # unknown co-listener refuses with nothing killed.
+  for pid in $pids; do
+    # A listener pid that just died is a closing socket, not an
+    # unknown process; the port-free proof below decides.
+    if preflight_pid_alive "$pid" && ! is_stale_preflight_pid "$pid"; then
+      echo "::error::preflight port $PREFLIGHT_PORT is held by unknown process pid $pid (not a stale zs preflight) - refusing to kill it or preflight against it" >&2
+      return 1
+    fi
+  done
+  for pid in $pids; do
+    echo "Stale preflight process pid $pid from an earlier deploy still holds port $PREFLIGHT_PORT - terminating it verified"
+    if ! kill_preflight_pid_verified "$pid" 1; then
+      echo "::error::stale preflight pid $pid did not die after TERM/KILL - refusing to continue" >&2
+      return 1
+    fi
+  done
+  if ! wait_preflight_port_free; then
+    echo "::error::preflight port $PREFLIGHT_PORT still occupied after terminating the stale preflight - refusing to continue" >&2
+    return 1
+  fi
+  echo "Preflight port $PREFLIGHT_PORT is free"
+  return 0
+}
 # The preflight instance (new build on a loopback-only port, before
 # external traffic opens) must never outlive this script.
 stop_preflight() {
+  # Always kills and waits (TERM, grace, KILL, reap), and always
+  # returns 0: it runs inside the EXIT trap and rollback, where a
+  # non-zero return under set -e could abort the rollback itself.
+  # Callers that must not proceed under a live preflight check
+  # PREFLIGHT_PID / the port explicitly after calling this; the
+  # pid stays set when the kill could not be verified, so the
+  # next stop_preflight (trap/rollback retry) tries again.
   if [ -n "$PREFLIGHT_PID" ]; then
-    kill "$PREFLIGHT_PID" 2>/dev/null || true
-    local attempt
-    for attempt in 1 2 3 4 5 6 7 8 9 10; do
-      kill -0 "$PREFLIGHT_PID" 2>/dev/null || break
-      sleep 1
-    done
-    if kill -0 "$PREFLIGHT_PID" 2>/dev/null; then
-      kill -9 "$PREFLIGHT_PID" 2>/dev/null || true
+    local pid="$PREFLIGHT_PID"
+    if kill_preflight_pid_verified "$pid" 0; then
+      wait "$pid" 2>/dev/null || true
+      PREFLIGHT_PID=""
+    else
+      echo "::error::preflight pid $pid did not die after TERM/KILL - it may still be writing" >&2
     fi
-    wait "$PREFLIGHT_PID" 2>/dev/null || true
-    PREFLIGHT_PID=""
   fi
   # Drop the preflight dependency symlink (see stage 5b) as soon
   # as the preflight is dead, so no later rm -rf of the stage dir
@@ -99,6 +266,7 @@ stop_preflight() {
   if [ -L "$STAGE_DIR/backend/node_modules" ]; then
     rm -f "$STAGE_DIR/backend/node_modules"
   fi
+  return 0
 }
 maintenance_restart_previous() {
   if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
@@ -180,6 +348,15 @@ else
   echo "Backend not running under PM2 and nothing answers on port 3000; nothing to stop"
 fi
 MAINTENANCE_ACTIVE=1
+# Deploy 696: clear a leftover preflight writer NOW, before the
+# backup/migrations it would otherwise keep writing through, and
+# learn about an unknown listener before migrating instead of
+# after. Failure exits through the trap, which restarts the
+# previous build (nothing swapped, no migrations started yet).
+if ! clear_stale_preflight_port; then
+  echo "::error::preflight port $PREFLIGHT_PORT is not free - aborting before backup/migrations; previous build will be restarted"
+  exit 1
+fi
 stage "4-pre-migration-backup"
 echo "=== 4. Encrypted pre-migration backup ==="
 if [ ! -s /etc/zsystems/backup-passphrase ]; then
@@ -378,6 +555,10 @@ restore_db_to_pre_deploy() {
     return 1
   fi
   stop_preflight
+  if [ -n "$PREFLIGHT_PID" ]; then
+    echo "::error::preflight writer could not be verified stopped - NOT reverting the database under an active writer; manual recovery needed (docs/DISASTER_RECOVERY.md)" >&2
+    return 1
+  fi
   local rc=0
   revert_migrations_to_pre_deploy || rc=$?
   if [ "$rc" -eq 0 ]; then return 0; fi
@@ -461,7 +642,10 @@ echo "=== 5b. Preflight: new build health on loopback port $PREFLIGHT_PORT befor
 # Only a healthy preflight earns the swap + pm2 reload that opens
 # traffic. The old build is already stopped, so the preflight is
 # the only writer and it is killed before the reload.
-if curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$PREFLIGHT_PORT/api/health/live"; then
+# Deploy 696: a verified stale preflight holding the port is
+# terminated and the port proven free instead of refusing after
+# the migrations already ran; an unknown listener still refuses.
+if ! clear_stale_preflight_port; then
   echo "::error::preflight port $PREFLIGHT_PORT already answers - refusing to preflight against an unknown process"
   rollback_to_previous
   exit 1
@@ -495,7 +679,10 @@ if [ ! -d "$STAGE_DIR/backend/node_modules" ]; then
   exit 1
 fi
 PREFLIGHT_LOG="/tmp/zsystems-preflight-$DEPLOY_SHA.log"
-(unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; HOST=127.0.0.1 PORT="$PREFLIGHT_PORT" APP_PORT="$PREFLIGHT_PORT" node --env-file="$APP_ENV_FILE" "$STAGE_DIR/backend/dist/main.js" > "$PREFLIGHT_LOG" 2>&1) &
+# Deploy 696: exec replaces the subshell, so PREFLIGHT_PID is the
+# node process itself - killing a wrapper subshell can orphan the
+# node listener, which is how a preflight outlived its deploy.
+(unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; exec env HOST=127.0.0.1 PORT="$PREFLIGHT_PORT" APP_PORT="$PREFLIGHT_PORT" node --env-file="$APP_ENV_FILE" "$STAGE_DIR/backend/dist/main.js" > "$PREFLIGHT_LOG" 2>&1) &
 PREFLIGHT_PID=$!
 if ! check_health "$PREFLIGHT_PORT"; then
   echo "New build failed its local preflight health check - external traffic was never opened; rolling back"
@@ -504,6 +691,11 @@ if ! check_health "$PREFLIGHT_PORT"; then
   exit 1
 fi
 stop_preflight
+if [ -n "$PREFLIGHT_PID" ] || ! wait_preflight_port_free; then
+  echo "::error::preflight did not stop verified - refusing to open external traffic beside a second writer; rolling back"
+  rollback_to_previous
+  exit 1
+fi
 echo "Preflight healthy on loopback; opening external traffic via swap + reload"
 stage "6-swap"
 echo "=== 6. Swap in the new build ==="

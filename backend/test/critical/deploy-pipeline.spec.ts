@@ -150,6 +150,85 @@ function testMigrationOrderAndRollback(): void {
     ) && /DEPLOY_ROLLBACK_DONE" != "1"/.test(remote),
     'exit trap must leave a rollback-restarted previous build running, not stop/reload it again',
   );
+  // Deploy 696: a leftover preflight held port 3100, so the deploy
+  // migrated, refused at the preflight gate, and rolled back. The
+  // listener is identified (ss, fuser fallback) and only a verified
+  // stale zs preflight (node running the staged/live dist/main, or
+  // a relative dist/main from this app's backend cwd) is terminated
+  // TERM-then-KILL with the port proven free; an unknown listener
+  // is never signalled and still refuses fail-closed. Clearing runs
+  // at the maintenance window (before backup/migrations, so the
+  // stale writer cannot write through them) and again at 5b.
+  const clearCalls = remote.match(/if ! clear_stale_preflight_port; then/g) || [];
+  assert.equal(clearCalls.length, 2, 'stale-preflight clearing must run at maintenance and at the preflight gate');
+  assert.ok(
+    remote.indexOf('if ! clear_stale_preflight_port; then') < backupAt,
+    'the first stale-preflight clear must precede the pre-migration backup',
+  );
+  assert.ok(
+    remote.lastIndexOf('if ! clear_stale_preflight_port; then') > preflightAt &&
+      remote.lastIndexOf('if ! clear_stale_preflight_port; then') < preflightLaunchAt,
+    'the preflight gate must clear/identify the port listener before launching',
+  );
+  assert.ok(/ss -ltnp "sport = :\$PREFLIGHT_PORT"/.test(remote), 'the port listener must be identified via ss');
+  assert.ok(/fuser -n tcp "\$PREFLIGHT_PORT"/.test(remote), 'fuser must remain the listener-identification fallback');
+  const clearBody = remote.match(/\nclear_stale_preflight_port\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(clearBody, 'clear_stale_preflight_port must exist');
+  assert.ok(
+    clearBody[1].indexOf('is_stale_preflight_pid "$pid"') > -1 &&
+      clearBody[1].indexOf('is_stale_preflight_pid "$pid"') <
+        clearBody[1].indexOf('kill_preflight_pid_verified "$pid" 1') &&
+      /not a stale zs preflight/.test(clearBody[1]) &&
+      /wait_preflight_port_free/.test(clearBody[1]),
+    'every listener must be identity-verified before any kill, unknown listeners refuse, and the port must be proven free',
+  );
+  assert.ok(
+    /\$STAGE_DIR\/backend\/dist\/main\.js/.test(remote) &&
+      /\$TARGET_DIR\/backend\/dist\/main\.js/.test(remote) &&
+      /"\$TARGET_DIR\/backend"\|"\$STAGE_DIR\/backend"/.test(remote),
+    'stale identity must be this app staged/live dist/main, or relative dist/main from this app backend cwd only',
+  );
+  const killBody = remote.match(/\nkill_preflight_pid_verified\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(killBody, 'kill_preflight_pid_verified must exist');
+  assert.ok(
+    killBody[1].indexOf('kill -TERM "$pid"') > -1 &&
+      killBody[1].indexOf('kill -TERM "$pid"') < killBody[1].indexOf('kill -KILL "$pid"'),
+    'a stale preflight must get TERM and a grace window before KILL',
+  );
+  // The preflight pid must be the node process itself (exec), not a
+  // wrapper subshell whose death can orphan the listener, and
+  // stop_preflight must always kill, wait/reap, and return 0 so the
+  // EXIT trap/rollback can never abort on it; a preflight that did
+  // not stop verified blocks both the DB revert and the swap.
+  assert.ok(
+    remote.includes('exec env HOST=127.0.0.1 PORT="$PREFLIGHT_PORT"'),
+    'preflight must exec node so PREFLIGHT_PID is the node process itself',
+  );
+  const stopBody = remote.match(/\nstop_preflight\(\) \{([\s\S]*?)\n\}/);
+  assert.ok(stopBody, 'stop_preflight must exist');
+  assert.ok(
+    /kill_preflight_pid_verified "\$pid" 0/.test(stopBody[1]) &&
+      /wait "\$pid"/.test(stopBody[1]) &&
+      /return 0/.test(stopBody[1]),
+    'stop_preflight must kill verified, wait/reap, and always return 0 for trap/rollback safety',
+  );
+  assert.ok(
+    /restore_db_to_pre_deploy\(\) \{[\s\S]*?stop_preflight[\s\S]*?\[ -n "\$PREFLIGHT_PID" \][\s\S]*?NOT reverting the database under an active writer/.test(
+      remote,
+    ),
+    'the DB revert must refuse while the preflight writer is not verified stopped',
+  );
+  assert.ok(
+    /stop_preflight\nif \[ -n "\$PREFLIGHT_PID" \] \|\| ! wait_preflight_port_free; then[\s\S]*?rollback_to_previous/.test(
+      remote,
+    ),
+    'external traffic must not open beside a preflight that did not stop verified',
+  );
+  assert.equal(
+    invariants.split('INV-DEPLOY-STALE-PREFLIGHT-PORT').length - 1,
+    1,
+    'the stale-preflight invariant entry must exist exactly once',
+  );
   assert.ok(!/pm2 stop[^\n]*\|\| true/.test(remote), 'no unverified pm2 stop may remain');
   assert.ok(
     /stop_backend_verified\(\) \{[\s\S]*?pm2 pid/.test(remote),
