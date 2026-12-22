@@ -173,9 +173,7 @@ export async function assertPeerAdminActionAllowed(
       .execute()
       .catch(() => []);
     const stored = new Set(storedRows.map((row) => Number(row.branch_id)));
-    const written = new Set(
-      payload.branchIds.map((branchId) => Number(branchId)).filter((branchId) => branchId > 0),
-    );
+    const written = new Set(payload.branchIds.map((branchId) => Number(branchId)).filter((branchId) => branchId > 0));
     isBranchChange = stored.size !== written.size || [...written].some((branchId) => !stored.has(branchId));
   }
 
@@ -186,15 +184,9 @@ export async function assertPeerAdminActionAllowed(
       : isRoleChange
         ? ['You cannot change the role of a user at your rank or above', 'ROLE_CHANGE_TARGET_RANK_FORBIDDEN']
         : isPermissionChange
-          ? [
-              'You cannot change permissions of a user at your rank or above',
-              'PERMISSION_CHANGE_TARGET_RANK_FORBIDDEN',
-            ]
+          ? ['You cannot change permissions of a user at your rank or above', 'PERMISSION_CHANGE_TARGET_RANK_FORBIDDEN']
           : isBranchChange || isDefaultBranchChange
-            ? [
-                'You cannot change branches of a user at your rank or above',
-                'BRANCH_CHANGE_TARGET_RANK_FORBIDDEN',
-              ]
+            ? ['You cannot change branches of a user at your rank or above', 'BRANCH_CHANGE_TARGET_RANK_FORBIDDEN']
             : isMustChangePasswordChange
               ? [
                   'You cannot change the password-change flag of a user at your rank or above',

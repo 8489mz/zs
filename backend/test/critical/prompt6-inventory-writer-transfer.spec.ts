@@ -34,10 +34,12 @@ function main(): void {
     'productId: dto.productId',
     'I1 cumulative wired',
   );
+  // Closure I1 supersedes the 24h window: cumulative unapproved
+  // variance since the last manager-approved movement, no window.
   has(
     '../../src/modules/inventory/helpers/quick-audit-approval.helper.ts',
-    "INTERVAL '24 hours'",
-    'I1 24h prior-audit gate',
+    "(to_jsonb(stock_movements)->>'approved_by') is null",
+    'I1 cumulative unapproved prior gate',
   );
   // I2 stocktake branch scope
   has('../../src/modules/inventory/services/inventory-count.service.ts', 'assertSessionBranchScope', 'I2 scope');

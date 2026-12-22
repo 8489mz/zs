@@ -249,6 +249,12 @@ async function testQuickAuditApproval(): Promise<void> {
         VALUES ('t1',1,9,'bin_audit','adjust',-49,10,2,NOW() - INTERVAL '25 hours');
     `);
     await assert.rejects(ask({}), (e: any) => e.code === 'BIN_AUDIT_MANAGER_APPROVAL_REQUIRED');
+    // Per-user accumulation: the admin's own prior gates the admin,
+    // and acting directly is the approval.
+    await pg.exec(`
+      INSERT INTO stock_movements (tenant_id,product_id,location_id,reference_type,movement_type,qty,unit_cost,created_by,created_at)
+        VALUES ('t1',1,9,'bin_audit','adjust',-49,10,1,NOW() - INTERVAL '25 hours');
+    `);
     assert.equal((await ask({ auth })).approvedById, 1, 'admin acting directly is the approval');
     // Another user's accumulation is a different key; another product too.
     assert.equal((await ask({ auth: { ...cashier, userId: 3 } })).approvedById, null);

@@ -7,7 +7,7 @@
  * to the originals.
  */
 import { valueStockReceipt } from '../../accounting/inventory-valuation';
-import { resolveSerialReentryLocationId } from '../../../common/utils/serial-location-balance.helper';
+import { releaseSaleSerialsToStock } from '../../../common/utils/serial-location-balance.helper';
 import { updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
@@ -406,37 +406,7 @@ export class SalesRestaurantAndSerialsHelper {
     return rows.map((row) => row.serial_number);
   }
   async releaseSaleSerials(trx: Kysely<Database>, saleId: number, tenantId: string): Promise<void> {
-    // I11 closure: released serials re-enter at a concrete location
-    // (stored, else the sale's, else the single active default).
-    const stored = await trx
-      .selectFrom('product_serials')
-      .select(['location_id'])
-      .where('tenant_id', '=', tenantId)
-      .where('sale_id', '=', saleId)
-      .where('status', '=', 'sold')
-      .forUpdate()
-      .execute();
-    const reentryLocationId = await resolveSerialReentryLocationId(
-      trx,
-      tenantId,
-      stored.map((row) => row.location_id),
-      saleId,
-    );
-    await trx
-      .updateTable('product_serials')
-      .set({
-        status: 'in_stock',
-        sale_id: null,
-        sale_item_id: null,
-        ...(reentryLocationId != null
-          ? { location_id: sql`coalesce(location_id, ${reentryLocationId})` }
-          : {}),
-        updated_at: sql`NOW()`,
-      })
-      .where('tenant_id', '=', tenantId)
-      .where('sale_id', '=', saleId)
-      .where('status', '=', 'sold')
-      .execute();
+    await releaseSaleSerialsToStock(trx, saleId, tenantId);
   }
   async autoProduceShortfall(
     trx: Kysely<Database> | Transaction<Database>,

@@ -29,9 +29,7 @@ import { AppError } from '../../common/errors/app-error';
  */
 
 export function uploadsRootDir(): string {
-  return process.env.Z_DATA_DIR
-    ? path.join(process.env.Z_DATA_DIR, 'uploads')
-    : path.join(process.cwd(), 'uploads');
+  return process.env.Z_DATA_DIR ? path.join(process.env.Z_DATA_DIR, 'uploads') : path.join(process.cwd(), 'uploads');
 }
 
 export function tenantUploadFolder(tenantId: string): string {
@@ -167,11 +165,7 @@ export async function assertTenantPurchaseFileClaimable(tenantId: string, fileUr
 }
 
 /** Write one restored/packaged file into the tenant folder only. */
-export async function writeTenantPurchaseFile(
-  tenantId: string,
-  fileUrl: unknown,
-  data: Buffer,
-): Promise<string> {
+export async function writeTenantPurchaseFile(tenantId: string, fileUrl: unknown, data: Buffer): Promise<string> {
   const base = assertPurchaseFileBasename(fileUrl);
   const dir = await ensureTenantPurchasesDir(tenantId);
   const target = path.join(dir, base);

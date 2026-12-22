@@ -91,7 +91,12 @@ async function main(): Promise<void> {
     { name: `uploads/${tenantUploadFolder('tenant-a')}/purchases/nested/ref.pdf`, data: Buffer.from('x') },
   ]) {
     await assert.rejects(
-      () => restoreBackupFiles([{ name: 'uploads/purchases/ref.pdf', data: Buffer.from('x') }, bad], 'tenant-a', new Set(['ref.pdf'])),
+      () =>
+        restoreBackupFiles(
+          [{ name: 'uploads/purchases/ref.pdf', data: Buffer.from('x') }, bad],
+          'tenant-a',
+          new Set(['ref.pdf']),
+        ),
       /BACKUP_UNSAFE_ENTRY_PATH/,
     );
   }
@@ -103,10 +108,7 @@ async function main(): Promise<void> {
     new Set(['ref.pdf']),
   );
   assert.equal(restored, 1);
-  assert.equal(
-    existsSync(join(root, 'uploads', tenantUploadFolder('tenant-a'), 'purchases', 'ref.pdf')),
-    true,
-  );
+  assert.equal(existsSync(join(root, 'uploads', tenantUploadFolder('tenant-a'), 'purchases', 'ref.pdf')), true);
 
   // Streaming ZIP writer round-trips through AdmZip (restore reader).
   const zipPath = join(root, 'out.zip');

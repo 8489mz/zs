@@ -8,7 +8,6 @@ import {
   resolveSerialLocationId,
 } from '../../../common/utils/serial-location-balance.helper';
 
-
 /**
  * Prompt 6 [P10] — serial/IMEI validation on goods receipt.
  * Normalised trim/upper; empty, in-receipt duplicates and serials

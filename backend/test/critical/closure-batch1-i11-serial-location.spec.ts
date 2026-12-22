@@ -35,8 +35,14 @@ async function main(): Promise<void> {
       INSERT INTO sales VALUES (9,'t1',2);
     `);
 
-    assert.throws(() => requireSerialLocationId(null), (e: any) => e.code === 'SERIAL_LOCATION_REQUIRED');
-    assert.throws(() => requireSerialLocationId(0), (e: any) => e.code === 'SERIAL_LOCATION_REQUIRED');
+    assert.throws(
+      () => requireSerialLocationId(null),
+      (e: any) => e.code === 'SERIAL_LOCATION_REQUIRED',
+    );
+    assert.throws(
+      () => requireSerialLocationId(0),
+      (e: any) => e.code === 'SERIAL_LOCATION_REQUIRED',
+    );
     assert.equal(requireSerialLocationId(3), 3);
     // Two active locations: no unambiguous default, explicit reject.
     await assert.rejects(
@@ -80,7 +86,10 @@ async function main(): Promise<void> {
           purchaseItemId: 1,
         }),
       );
-    await assert.rejects(() => receipt(null, 'SN-1'), (e: any) => e.code === 'SERIAL_LOCATION_REQUIRED');
+    await assert.rejects(
+      () => receipt(null, 'SN-1'),
+      (e: any) => e.code === 'SERIAL_LOCATION_REQUIRED',
+    );
     await receipt(1, 'SN-1');
     const rows = await pg.query(`SELECT location_id FROM product_serials WHERE serial_number='SN-1'`);
     assert.equal(Number((rows.rows[0] as any).location_id), 1);

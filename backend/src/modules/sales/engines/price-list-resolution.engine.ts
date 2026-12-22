@@ -129,13 +129,13 @@ export async function resolvePriceListContext(
   const defaultList = await queryable
     .selectFrom('price_lists')
     .select([
-        'id',
-        'default_discount_percent',
-        'name',
-        'type',
-        sql<string | null>`to_jsonb(price_lists)->>'created_by'`.as('created_by'),
-        sql<string | null>`to_jsonb(price_lists)->>'updated_by'`.as('updated_by'),
-      ])
+      'id',
+      'default_discount_percent',
+      'name',
+      'type',
+      sql<string | null>`to_jsonb(price_lists)->>'created_by'`.as('created_by'),
+      sql<string | null>`to_jsonb(price_lists)->>'updated_by'`.as('updated_by'),
+    ])
     .where('tenant_id', '=', tenantId)
     .where('is_default', '=', true)
     .where('is_active', '=', true)

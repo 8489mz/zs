@@ -144,6 +144,7 @@ async function main(): Promise<void> {
       CREATE TABLE purchases (id integer PRIMARY KEY, tenant_id text, status text);
       CREATE TABLE purchase_items (id integer PRIMARY KEY, tenant_id text);
       CREATE TABLE stock_movements (id serial PRIMARY KEY, tenant_id text, product_id integer, qty numeric);
+      INSERT INTO stock_locations (id, tenant_id, branch_id) VALUES (1, 't1', NULL);
       INSERT INTO products (id, tenant_id, stock_qty, cost_price) VALUES (7, 't1', 10, 100), (8, 't1', 10, 100), (9, 't1', 10, 100), (10, 't1', 10, 100);
       INSERT INTO stock_movements (tenant_id, product_id, qty) VALUES ('t1', 7, 10), ('t1', 8, 10), ('t1', 9, 10), ('t1', 10, 10);
     `);

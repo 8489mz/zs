@@ -30,7 +30,6 @@ import {
   resolveSerialLocationId,
 } from '../../../common/utils/serial-location-balance.helper';
 
-
 export interface PurchasesWriteReceiveGoodsDeps {
   db: Kysely<Database>;
   financeService: PurchasesFinanceService;

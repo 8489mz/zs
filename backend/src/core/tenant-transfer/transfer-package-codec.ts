@@ -292,8 +292,7 @@ export async function streamPackage(
     if (!table || !json) {
       throw new TenantPackageError('PACKAGE_INVALID', 'Corrupt tenant package line');
     }
-    const isPurchaseFileChunk =
-      table === PURCHASE_FILES_CHUNK_TABLE && (manifest?.purchaseFiles?.length ?? 0) > 0;
+    const isPurchaseFileChunk = table === PURCHASE_FILES_CHUNK_TABLE && (manifest?.purchaseFiles?.length ?? 0) > 0;
     if (!manifest || (!isPurchaseFileChunk && !Object.prototype.hasOwnProperty.call(manifest.tables, table))) {
       throw new TenantPackageError('PACKAGE_INVALID', 'Undeclared package table: ' + table);
     }
@@ -476,8 +475,7 @@ export function readPackage(
     }
     const [table, json] = splitOnce(line);
     if (!table || !json) throw new TenantPackageError('PACKAGE_INVALID', 'Corrupt tenant package line');
-    const isPurchaseFileChunk =
-      table === PURCHASE_FILES_CHUNK_TABLE && (manifest.purchaseFiles?.length ?? 0) > 0;
+    const isPurchaseFileChunk = table === PURCHASE_FILES_CHUNK_TABLE && (manifest.purchaseFiles?.length ?? 0) > 0;
     if (!isPurchaseFileChunk && !Object.prototype.hasOwnProperty.call(manifest.tables, table)) {
       throw new TenantPackageError('PACKAGE_INVALID', 'Undeclared package table: ' + table);
     }

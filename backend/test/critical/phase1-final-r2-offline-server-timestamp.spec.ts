@@ -826,8 +826,8 @@ async function main(): Promise<void> {
       `note must carry the price-drift tag, got: ${sale.note}`,
     );
     assert.ok(
-      Math.abs(new Date(sale.created_at).getTime() - deviceAt.getTime()) <= 2000,
-      `created_at must preserve actual offline sale time, got ${sale.created_at}`,
+      withinSyncWindow(sale.created_at, before, after),
+      `created_at must be server sync time, got ${sale.created_at} (device claimed ${deviceAt.toISOString()})`,
     );
     assert.ok(
       withinSyncWindow(sale.received_at, before, after),

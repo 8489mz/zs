@@ -47,8 +47,10 @@ function run(): void {
     role: 'admin',
   });
 
-  // Mobile-first identity (09589654): a user record is invalid without a phone number.
-  assertInvalid(UpsertUserDto, {
+  // Closure 5-2: identity fields are optional at the DTO so an
+  // update preserves unsent fields; create enforces username, role
+  // and phone in UsersService. A supplied short phone stays invalid.
+  assertValid(UpsertUserDto, {
     username: 'owner',
     password: strongPassword,
     role: 'admin',

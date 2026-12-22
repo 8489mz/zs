@@ -12,7 +12,6 @@ import {
   resolveSerialLocationId,
 } from '../../../common/utils/serial-location-balance.helper';
 
-
 export type TrackedIncreaseBatchAllocation = {
   batchId?: number;
   batchNumber?: string;

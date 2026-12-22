@@ -160,6 +160,8 @@ const FIXTURE_DDL = `
     store_credit_used NUMERIC(14, 3) NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+  CREATE TABLE stock_locations (id INTEGER PRIMARY KEY, tenant_id TEXT, branch_id INTEGER, is_active BOOLEAN DEFAULT TRUE);
+  INSERT INTO stock_locations VALUES (1, 't1', NULL, TRUE);
   CREATE TABLE settings (
     tenant_id TEXT NOT NULL,
     key TEXT NOT NULL,

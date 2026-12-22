@@ -41,11 +41,7 @@ function main(): void {
 
   assert.equal(judge({ defaultPercent: 5 }).needsManagerPin, false);
   assert.equal(judge({ defaultPercent: 50 }).needsManagerPin, true, 'default-only deep discount');
-  assert.equal(
-    judge({ items: [{ category_id: 7, discount_percent: 50 }] }).needsManagerPin,
-    true,
-    'category rule',
-  );
+  assert.equal(judge({ items: [{ category_id: 7, discount_percent: 50 }] }).needsManagerPin, true, 'category rule');
   assert.equal(
     judge({ items: [{ product_id: 1, fixed_price: 50 }] }).needsManagerPin,
     true,

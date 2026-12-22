@@ -19,7 +19,9 @@ import { AppError } from '../../../common/errors/app-error';
 type DbOrTx = Kysely<Database> | Transaction<Database>;
 
 export function hashPosOfflineDeviceToken(token: string): string {
-  return createHash('sha256').update(String(token || ''), 'utf8').digest('hex');
+  return createHash('sha256')
+    .update(String(token || ''), 'utf8')
+    .digest('hex');
 }
 
 function normalizeTerminalCode(terminalCode: unknown): string {

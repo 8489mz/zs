@@ -11,7 +11,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 41 (21) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 25 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 7 | 31 (21) | 6 | 20 | 216 (112) |
+| `sales` | 7 | 31 (21) | 6 | 20 | 217 (113) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 65 (35) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 199 (77) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 71 (37) |
@@ -178,6 +178,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `common/utils` | `backend/src/common/utils/rep-linked-user.util.ts` | 1 | select |
 | `common/utils` | `backend/src/common/utils/rep-route-gate.ts` | 1 | select |
 | `common/utils` | `backend/src/common/utils/sales-discount-filter.helper.ts` | 1 | raw-sql |
+| `common/utils` | `backend/src/common/utils/serial-location-balance.helper.ts` | 1 | raw-sql |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-queries.service.ts` | 5 | raw-sql |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-report-queries.service.ts` | 8 | raw-sql |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-stock-queries.service.ts` | 1 | raw-sql |

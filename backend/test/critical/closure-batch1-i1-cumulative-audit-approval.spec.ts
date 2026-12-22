@@ -65,10 +65,16 @@ async function main(): Promise<void> {
       VALUES ('t1',1,5,'bin_audit','adjust',-20,10,2,NOW() - INTERVAL '30 days'),
              ('t1',1,6,'bin_audit','adjust',-29,10,2,NOW() - INTERVAL '2 days');
     `);
+    await assert.rejects(ask(), (e: any) => e.code === 'BIN_AUDIT_MANAGER_APPROVAL_REQUIRED');
+    // Accumulation is per user: the admin's own sliced audits gate
+    // the admin too, and acting directly is the settling approval.
+    await pg.exec(`
+      INSERT INTO stock_movements (tenant_id,product_id,location_id,reference_type,movement_type,qty,unit_cost,created_by,created_at)
+      VALUES ('t1',1,7,'bin_audit','adjust',-49,10,1,NOW() - INTERVAL '3 days');
+    `);
     const gated = await ask({ auth: admin });
     assert.equal(gated.priorUnapprovedValue, 490);
     assert.equal(gated.approvedById, 1, 'admin approval is the settling stamp');
-    await assert.rejects(ask(), (e: any) => e.code === 'BIN_AUDIT_MANAGER_APPROVAL_REQUIRED');
     // Persisting that approval settles the accumulation.
     await pg.exec(`
       INSERT INTO stock_movements (tenant_id,product_id,location_id,reference_type,movement_type,qty,unit_cost,created_by,approved_by)

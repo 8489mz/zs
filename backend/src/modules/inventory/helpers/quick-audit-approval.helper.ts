@@ -41,18 +41,10 @@ export async function assertQuickAuditVarianceApproval(
   if (!params.variance) return { approvedById: null, varianceValue: 0, priorUnapprovedValue: 0 };
   const userId = Number(params.auth.userId || 0);
   if (!(userId > 0) || params.productId == null) {
-    throw new AppError(
-      'فروق جرد الرف تتطلب مستخدماً محدداً وصنفاً محدداً لاعتمادها',
-      'BIN_AUDIT_ACTOR_REQUIRED',
-      403,
-    );
+    throw new AppError('فروق جرد الرف تتطلب مستخدماً محدداً وصنفاً محدداً لاعتمادها', 'BIN_AUDIT_ACTOR_REQUIRED', 403);
   }
   if ((trx as { isTransaction?: boolean }).isTransaction !== true) {
-    throw new AppError(
-      'اعتماد فروق جرد الرف يجب أن يعمل داخل معاملة',
-      'BIN_AUDIT_TRANSACTION_REQUIRED',
-      500,
-    );
+    throw new AppError('اعتماد فروق جرد الرف يجب أن يعمل داخل معاملة', 'BIN_AUDIT_TRANSACTION_REQUIRED', 500);
   }
   await sql`select pg_advisory_xact_lock(hashtext(${`bin_audit:${params.tenantId}:${params.productId}:${userId}`}))`.execute(
     trx,
@@ -61,7 +53,7 @@ export async function assertQuickAuditVarianceApproval(
   const prior = await sql<{ prior_value: string | number | null }>`
     select coalesce(sum(abs(qty * coalesce(unit_cost, 0))), 0) as prior_value
     from stock_movements
-    where tenant_id = ${params.tenantId}
+    where stock_movements.tenant_id = ${params.tenantId}
       and product_id = ${params.productId}
       and created_by = ${userId}
       and reference_type = 'bin_audit'
@@ -70,7 +62,7 @@ export async function assertQuickAuditVarianceApproval(
       and (to_jsonb(stock_movements)->>'approved_by') is null
       and id > coalesce((
         select max(id) from stock_movements
-        where tenant_id = ${params.tenantId}
+        where stock_movements.tenant_id = ${params.tenantId}
           and product_id = ${params.productId}
           and created_by = ${userId}
           and reference_type = 'bin_audit'

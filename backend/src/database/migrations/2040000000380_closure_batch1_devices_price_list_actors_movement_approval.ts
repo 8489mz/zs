@@ -25,16 +25,27 @@ export async function up(db: Kysely<any>): Promise<void> {
       revoked_at TIMESTAMPTZ NULL,
       last_seen_at TIMESTAMPTZ NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CONSTRAINT pos_offline_devices_tenant_user_terminal_uq
+        UNIQUE (tenant_id, user_id, terminal_code)
     )
   `.execute(db);
+  // The unique constraint above also serves tenant lookups (tenant_id
+  // leads it), so no separate index build is needed on the new table.
+  // If the table pre-exists without the constraint (partial local
+  // run), add it idempotently instead of building an index.
   await sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS pos_offline_devices_tenant_user_terminal_uq
-      ON pos_offline_devices (tenant_id, user_id, terminal_code)
-  `.execute(db);
-  await sql`
-    CREATE INDEX IF NOT EXISTS pos_offline_devices_tenant_idx
-      ON pos_offline_devices (tenant_id)
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'pos_offline_devices_tenant_user_terminal_uq'
+      ) THEN
+        ALTER TABLE pos_offline_devices
+          ADD CONSTRAINT pos_offline_devices_tenant_user_terminal_uq
+          UNIQUE (tenant_id, user_id, terminal_code);
+      END IF;
+    END $$
   `.execute(db);
   await sql`ALTER TABLE price_lists ADD COLUMN IF NOT EXISTS created_by BIGINT NULL`.execute(db);
   await sql`ALTER TABLE price_lists ADD COLUMN IF NOT EXISTS updated_by BIGINT NULL`.execute(db);

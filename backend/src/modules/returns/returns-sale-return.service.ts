@@ -10,7 +10,7 @@ import { type TenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../common/errors/app-error';
 import { ensureReturnQtyWithinLimit } from '../../common/utils/financial-integrity';
 import { lockStockProducts } from '../../common/utils/location-stock-ledger';
-import { resolveSerialReentryLocationId } from '../../common/utils/serial-location-balance.helper';
+import { restoreReturnedSerials } from './helpers/returns-serial-reentry.helper';
 import { recordStockMovement } from '../../common/utils/stock-movement-writer';
 import { buildSaleReturnLine, calculateReturnDocumentTotal } from './helpers/returns-write.helper';
 import { computeCustodyCashRefund, resolveVanFieldCashLeg, syncVanTripReturnCounters } from './helpers/van-custody-return.helper';
@@ -414,45 +414,14 @@ export class ReturnsSaleReturnService {
         ? JSON.parse(saleItem.serials || '[]') as unknown : saleItem.serials;
       const hasSerials = product.track_serials === true || (Array.isArray(originalSerials) && originalSerials.length > 0);
       if (hasSerials) {
-        if (!Number.isInteger(preparedLine.stockDelta)) {
-          throw new AppError('كمية المرتجع التسلسلي يجب أن تكون عدداً صحيحاً', 'RETURN_SERIAL_QUANTITY_INVALID', 400);
-        }
-        const soldSerials = await trx.selectFrom('product_serials')
-          .select(['id', 'serial_number', 'imei_2', 'location_id'])
-          .where('tenant_id', '=', scope.tenantId)
-          .where('product_id', '=', requestItem.productId)
-          .where('sale_id', '=', Number(sale.id)).where('sale_item_id', '=', saleLineId)
-          .where('status', '=', 'sold').orderBy('id', 'asc').forUpdate().execute();
-        const requestedSerials = (requestItem.serials || []).map((serial) => serial.trim().toLowerCase());
-        if (requestedSerials.length === 0 && soldSerials.length !== preparedLine.stockDelta) {
-          throw new AppError('حدد سيريالات القطع المراد إرجاعها جزئياً', 'RETURN_SERIALS_REQUIRED', 400);
-        }
-        const chosen = requestedSerials.length === 0
-          ? soldSerials
-          : soldSerials.filter((row) => requestedSerials.includes(row.serial_number.toLowerCase()) ||
-            (row.imei_2 && requestedSerials.includes(row.imei_2.toLowerCase())));
-        if (chosen.length !== preparedLine.stockDelta ||
-            (requestedSerials.length > 0 && (requestedSerials.length !== chosen.length || new Set(requestedSerials).size !== requestedSerials.length))) {
-          throw new AppError('السيريال غير مباع في سطر الفاتورة أو تم إرجاعه سابقاً', 'RETURN_SERIAL_NOT_SOLD', 409);
-        }
-        const reentryLocationId = await resolveSerialReentryLocationId(
-          trx,
-          scope.tenantId,
-          chosen.map((row) => row.location_id),
-          Number(sale.id),
-        );
-        await trx.updateTable('product_serials')
-          .set({
-            status: 'in_stock',
-            sale_id: null,
-            sale_item_id: null,
-            ...(reentryLocationId != null
-              ? { location_id: sql`coalesce(location_id, ${reentryLocationId})` }
-              : {}),
-            updated_at: sql`NOW()`,
-          })
-          .where('tenant_id', '=', scope.tenantId)
-          .where('id', 'in', chosen.map((row) => row.id)).execute();
+        await restoreReturnedSerials(trx, {
+          tenantId: scope.tenantId,
+          productId: requestItem.productId,
+          saleId: Number(sale.id),
+          saleLineId,
+          stockDelta: preparedLine.stockDelta,
+          requestedSerials: requestItem.serials,
+        });
       } else if (requestItem.serials?.length) {
         throw new AppError('سطر الفاتورة لا يحتوي على سيريالات', 'RETURN_SERIAL_NOT_SOLD', 400);
       }

@@ -312,6 +312,7 @@ export class UsersService {
         .selectFrom('users')
         .select(['permissions_json'])
         .where('id', '=', targetUserId)
+        .where('tenant_id', '=', this.scope(actor).tenantId)
         .where(this.tenantPredicate(actor))
         .executeTakeFirst();
       writtenPermissions = parseStoredPermissions(targetRow?.permissions_json);

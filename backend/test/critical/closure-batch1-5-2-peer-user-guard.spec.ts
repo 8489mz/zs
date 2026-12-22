@@ -65,10 +65,7 @@ async function main(): Promise<void> {
     );
     // Higher rank over a lower target is not peer-gated.
     assert.equal(
-      await ask(
-        { branchIds: [11], mustChangePassword: true, permissions: [] },
-        { ...peer, id: 3, role: 'cashier' },
-      ),
+      await ask({ branchIds: [11], mustChangePassword: true, permissions: [] }, { ...peer, id: 3, role: 'cashier' }),
       false,
     );
     console.log('closure-batch1-5-2-peer-user-guard.spec: ok');

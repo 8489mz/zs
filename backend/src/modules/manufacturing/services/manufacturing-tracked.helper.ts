@@ -11,7 +11,6 @@ import {
   resolveSerialLocationId,
 } from '../../../common/utils/serial-location-balance.helper';
 
-
 type Trx = Kysely<Database> | Transaction<Database>;
 export interface ManufacturingScope {
   tenantId: string;

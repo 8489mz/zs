@@ -11,8 +11,10 @@ import { branchRowVisible, isUnrestrictedBranchActor } from '../../../common/uti
 import {
   assertSerialLocationBalance,
   countActiveSerialsAtLocation,
+  hasSerialLocationColumn,
   lockSerialLocationBalance,
   requireSerialLocationId,
+  resolveSerialLocationId,
 } from '../../../common/utils/serial-location-balance.helper';
 
 export interface ProductSerialItemInput {
@@ -367,8 +369,9 @@ export class ProductSerialsService {
     const branchIds = await this.actorBranchIds(db, actor);
     const resolvedBranchIds: Array<number | null> = [];
     for (const item of items) {
-      // I11 closure: location is mandatory for every catalog serial.
-      item.locationId = requireSerialLocationId(item.locationId);
+      // I11 closure: location is mandatory for every catalog serial
+      // (explicit, or the single unambiguous active default).
+      item.locationId = await resolveSerialLocationId(db, scope.tenantId, item.locationId, item.branchId);
       let itemBranchId = item.branchId || null;
       if (item.locationId) {
         const loc = await db
@@ -533,12 +536,15 @@ export class ProductSerialsService {
     // one being named.
     const rows = await db
       .selectFrom('product_serials')
-      .select(['id', 'location_id'])
+      .select(['id', sql<string | null>`to_jsonb(product_serials)->>'location_id'`.as('location_id')])
+      .where('tenant_id', '=', this.scope(actor).tenantId)
       .where(this.tenantPredicate(actor))
       .where(sql<boolean>`LOWER(serial_number) in (${sql.join(cleanSerials)})`)
       .execute();
-    const resolvedLocationId =
-      locationId != null && Number(locationId) > 0
+    const canStamp = await hasSerialLocationColumn(db);
+    const resolvedLocationId = !canStamp
+      ? null
+      : locationId != null && Number(locationId) > 0
         ? requireSerialLocationId(locationId)
         : rows.length > 0 && rows.every((row) => row.location_id != null)
           ? null

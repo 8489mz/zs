@@ -76,19 +76,13 @@ export class SalesController {
   // server token offline sync must later prove.
   @Post(['sales/offline-device/register', 'v1/sales/offline-device/register'])
   @RequirePermissions('sales')
-  registerOfflineDevice(
-    @Body() body: OfflineDeviceDto,
-    @Req() req: RequestWithAuth,
-  ): Promise<Record<string, unknown>> {
+  registerOfflineDevice(@Body() body: OfflineDeviceDto, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
     return this.salesService.registerOfflineDevice(String(body?.terminalCode || ''), req.authContext!);
   }
 
   @Post(['sales/offline-device/revoke', 'v1/sales/offline-device/revoke'])
   @RequirePermissions('sales')
-  revokeOfflineDevice(
-    @Body() body: OfflineDeviceDto,
-    @Req() req: RequestWithAuth,
-  ): Promise<Record<string, unknown>> {
+  revokeOfflineDevice(@Body() body: OfflineDeviceDto, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
     return this.salesService.revokeOfflineDevice(String(body?.terminalCode || ''), req.authContext!);
   }
 

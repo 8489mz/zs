@@ -51,6 +51,8 @@ export const USER_ACTOR_COLUMN_NAMES = new Set<string>([
  * `transfer-schema.ts`, and `USER_ACTOR_COLUMN_NAMES` which default to `users.id`).
  */
 export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
+  // Closure S3: offline device registration belongs to its user.
+  'pos_offline_devices.user_id': { mode: 'remap', targetTable: 'users' },
   // Subscription payment orders (Prompt 2): gateway identifiers are
   // external references, plan_id points at the platform plan catalog.
   'subscription_payment_orders.merchant_order_id': {

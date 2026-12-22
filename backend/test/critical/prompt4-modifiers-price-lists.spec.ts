@@ -152,7 +152,11 @@ async function main(): Promise<void> {
     );
   }
   const service = read('../../src/modules/sales/services/price-lists.service.ts');
-  assert.ok(service.includes('PRICE_LIST_BELOW_COST_APPROVAL_REQUIRED'), 'below-cost approval gate present');
+  // Closure S2 supersedes the below-cost role approval: the whole
+  // effective discount is judged against the settings cap/floor and
+  // a server manager PIN is required above it.
+  assert.ok(service.includes('evaluatePriceListDiscount'), 'price-list cap/floor gate present');
+  assert.ok(service.includes('authorizeManagerSecret'), 'price-list manager PIN gate present');
   assert.ok(service.includes('assertPriceListInputAllowed'), 'price-list input validation present');
   console.log('prompt4-modifiers-price-lists.spec: ok');
 }
