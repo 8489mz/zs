@@ -457,8 +457,14 @@ export class ZatcaPhase2Service {
         .where('tenant_id', '=', tenantId)
         .execute();
 
-      // 5. Save ZATCA audit details on the sale record
-      await trx
+      // 5. Save ZATCA audit details on the sale record. The not-in
+      // guard is defence in depth: building a package stamps
+      // 'generated', which must never flip an approved
+      // cleared/reported/warning invoice back to pending (the
+      // saved-package reuse above normally returns first; a cleared
+      // row without a saved package is corrupt and refuses, rolling
+      // back the ICV advance with the transaction).
+      const stamped = await trx
         .updateTable('sales')
         .set({
           zatca_uuid: invoiceUuid,
@@ -477,7 +483,13 @@ export class ZatcaPhase2Service {
         })
         .where('id', '=', sale.id)
         .where('tenant_id', '=', tenantId)
-        .execute();
+        .where((eb) =>
+          eb.or([eb('zatca_status', 'is', null), eb('zatca_status', 'not in', ['cleared', 'reported', 'warning'])]),
+        )
+        .executeTakeFirst();
+      if (Number(stamped.numUpdatedRows || 0) !== 1) {
+        throw new BadRequestException('الفاتورة معتمدة/مُبلَّغة بالفعل لدى هيئة الزكاة ولا تُبنى من جديد');
+      }
 
       return {
         ublXml,

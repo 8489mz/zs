@@ -352,7 +352,7 @@ const BASELINE: Record<string, number> = {
   'src/modules/reports/helpers/reports-summary.helper.ts:unscoped': 8,
   'src/modules/reports/reports.service.ts:unscoped': 26,
   'src/modules/reports/services/reports-summary.service.ts:unscoped': 2,
-  'src/modules/returns/returns-purchase-return.service.ts:unscoped': 6,
+  'src/modules/returns/returns-purchase-return.service.ts:unscoped': 5,
   'src/modules/returns/returns-reads.service.ts:unscoped': 1,
   'src/modules/returns/returns-relief.service.ts:unscoped': 3,
   'src/modules/returns/returns-sale-return.service.ts:unscoped': 16,

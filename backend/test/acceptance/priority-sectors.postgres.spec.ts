@@ -545,11 +545,54 @@ async function main(): Promise<void> {
 
     // RESTAURANT: the real sale service must deduct a costed modifier from raw
     // ingredient stock and POST that identical amount to COGS (not spoofed costPrice).
+    // The cheese is a merchant-configured FREE option (price 0, component
+    // cheese, consumption 0.2 kg) — included in the meal price. A bare
+    // product modifier at client price 0 is no longer free: liquidation
+    // S1 derives its price from the DB retail (60 here), so the old
+    // fixture invoiced 72 against 60 paid.
     const rest = await shop('restaurant', ['restaurant']);
     const meal = await product(rest, 'Bistro meal', 'MEAL');
     const cheese = await product(rest, 'Cheese ingredient / kg', 'CHEESE');
     await receive(rest, meal, 2, 4);
     await receive(rest, cheese, 2, 10);
+    const cheeseGroup = await db
+      .insertInto('pos_modifier_groups')
+      .values({
+        tenant_id: rest.auth.tenantId!,
+        account_id: rest.auth.accountId!,
+        name: 'Included extras',
+        name_en: null,
+        selection_type: 'single',
+        is_mandatory: false,
+        min_selections: 0,
+        max_selections: 1,
+        display_order: 1,
+        is_active: true,
+        is_splittable_in_half: false,
+      } as any)
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const cheeseOption = await db
+      .insertInto('pos_modifier_options')
+      .values({
+        tenant_id: rest.auth.tenantId!,
+        account_id: rest.auth.accountId!,
+        group_id: Number(cheeseGroup.id),
+        name: 'Cheese',
+        name_en: null,
+        price: 0,
+        cost_price: 0,
+        component_product_id: cheese,
+        consumption_qty: 0.2,
+        unit_name: null,
+        portion_allowed: 'full',
+        is_default: false,
+        is_active: true,
+        display_order: 1,
+        preparation_time_minutes: 0,
+      } as any)
+      .returning('id')
+      .executeTakeFirstOrThrow();
     const rSale = await checkout(
       rest,
       [
@@ -559,7 +602,9 @@ async function main(): Promise<void> {
           qty: 1,
           price: 60,
           unitMultiplier: 1,
-          modifiers: [{ productId: cheese, name: 'Cheese', qty: 0.2, price: 0, costPrice: 500 }],
+          modifiers: [
+            { optionId: Number(cheeseOption.id), productId: cheese, name: 'Cheese', qty: 1, price: 0, costPrice: 500 },
+          ],
         },
       ],
       { tableNumber: 'T-4', orderType: 'dine_in', guestCount: 2 },
@@ -578,7 +623,10 @@ async function main(): Promise<void> {
     );
     const recordedMods =
       typeof restaurantLine.modifiers === 'string' ? JSON.parse(restaurantLine.modifiers) : restaurantLine.modifiers;
-    assert.equal(Number(recordedMods[0].costPrice), 10, 'persist authoritative ingredient WAC');
+    // Per-option cost = consumption 0.2 kg x ingredient WAC 10 = 2;
+    // the configured free price stays 0 (never the DB retail).
+    assert.equal(Number(recordedMods[0].costPrice), 2, 'persist authoritative ingredient WAC x consumption');
+    assert.equal(Number(recordedMods[0].price), 0, 'configured free option stays free');
     const ingredient = await db
       .selectFrom('products')
       .select('stock_qty')

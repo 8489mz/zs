@@ -124,7 +124,15 @@ export class ZatcaSubmissionService {
       .updateTable('sales')
       .set(set)
       .where('tenant_id', '=', tenantId)
-      .where('id', '=', saleId);
+      .where('id', '=', saleId)
+      // Defence in depth beside the claim CAS (same class as the ETA
+      // final-status guard): claim, final and restore writes never
+      // flip an approved cleared/reported/warning invoice. The
+      // null arm keeps a never-submitted invoice claimable — a bare
+      // NOT IN is NULL, not true, on a null status.
+      .where((eb) =>
+        eb.or([eb('zatca_status', 'is', null), eb('zatca_status', 'not in', ['cleared', 'reported', 'warning'])]),
+      );
     query =
       condition === 'submitting'
         ? query.where('zatca_status', '=', 'submitting')

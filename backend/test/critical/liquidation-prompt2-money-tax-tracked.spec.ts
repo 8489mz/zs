@@ -374,11 +374,14 @@ async function testMaritimeSettleAndCeiling(): Promise<void> {
       assertMaritimeJournalPeriodOpen: async () => undefined,
     });
 
-    // X7: capacity = (100 + 150) - (-50) = 300; the old allocation-
-    // subtracting cap (50 - 80) stranded this real advance.
+    // X7: S sums the unpaid remainder over ALL the customer's
+    // non-cancelled jobs — job1 100 + job2 150 + job5 950 (seeded
+    // for the X6 ceiling below) = 1200; capacity = 1200 - (-50) =
+    // 1250, so 1150 stays available after settling 100. The old
+    // allocation-subtracting cap (50 - 80) stranded this advance.
     const settled = await svc.settleJobFromCustomerBalance(auth, '1', { amount: 100 });
     assert.equal(settled.settledAmount, 100);
-    assert.equal(settled.customerAvailableCreditAfter, 200);
+    assert.equal(settled.customerAvailableCreditAfter, 1150);
     const job1 = await pg.query<{ client_paid_total: string }>(
       `SELECT client_paid_total FROM maritime_jobs WHERE id='1'`,
     );
@@ -723,6 +726,17 @@ async function testZatcaAtomicClaim(): Promise<void> {
     const reclaimed = await svc.submitInvoice('t1', 4);
     assert.equal(reclaimed.status, 'reported');
     assert.equal((await statusOf(4)).zatca_status, 'reported');
+
+    // Approved is final: a reported invoice is never re-claimed or
+    // flipped by a duplicate submit, and a cleared invoice likewise
+    // — both refuse before build/network, status untouched.
+    await pg.exec(`UPDATE sales SET zatca_status='cleared' WHERE id=1`);
+    const approvedCalls = fetchCalls;
+    await assert.rejects(svc.submitInvoice('t1', 2), /معتمدة\/مُبلَّغة بالفعل/);
+    assert.equal((await statusOf(2)).zatca_status, 'reported', 'reported never flipped by a duplicate submit');
+    await assert.rejects(svc.submitInvoice('t1', 1), /معتمدة\/مُبلَّغة بالفعل/);
+    assert.equal((await statusOf(1)).zatca_status, 'cleared', 'cleared never flipped by a duplicate submit');
+    assert.equal(fetchCalls, approvedCalls, 'approved invoices refuse pre-network');
   } finally {
     globalThis.fetch = realFetch;
     await db.destroy();
