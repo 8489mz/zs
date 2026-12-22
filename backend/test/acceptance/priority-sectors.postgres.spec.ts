@@ -162,10 +162,16 @@ async function main(): Promise<void> {
         address: '',
         balance: 0,
         store_credit_balance: 0,
+        // Prompt 6 [P16]: credit_limit 0 is no longer unlimited; this
+        // fixture customer is created after migration 0376's backfill,
+        // so unlimited credit (the sale helpers sell on credit) must be
+        // opted into explicitly.
+        credit_unlimited: true,
         is_active: true,
       } as any)
-      .returning('id')
+      .returning(['id', 'credit_unlimited'])
       .executeTakeFirstOrThrow();
+    assert.equal(customer.credit_unlimited, true, 'fixture customer explicitly opted into unlimited credit (P16)');
     await db
       .insertInto('settings')
       .values({ tenant_id: tenantId, account_id: tenantId, key: 'currency', value: '"EGP"' } as any)
