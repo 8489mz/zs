@@ -427,7 +427,7 @@ async function run(): Promise<void> {
         hasAnyPermission: (granted: string[], required: string[]) =>
           required.some((permission) => granted.includes(permission)),
       } as any,
-      { hasFeature: () => true } as any,
+      { hasFeature: () => true, hasFeatureForAuth: () => true } as any,
       {} as any,
     );
     assert.equal(

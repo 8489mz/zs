@@ -190,8 +190,20 @@ export const requestValidationPipe = new ValidationPipe({
   },
   exceptionFactory: (errors: ValidationError[] = []) => {
     const messages = flattenValidationErrors(errors);
-    console.error('VALIDATION ERRORS:', JSON.stringify(errors, null, 2));
-    console.error('FLATTENED MESSAGES:', messages);
+    // Prompt 3 [C12]: never log the raw ValidationError objects —
+    // class-validator embeds the submitted value in each error, so a
+    // failed password/PIN change wrote the secret to the log. Field
+    // paths + translated messages only.
+    const fieldPaths: string[] = [];
+    const collect = (list: ValidationError[], parent = ''): void => {
+      for (const e of list) {
+        const path = parent ? `${parent}.${e.property}` : e.property;
+        if (e.constraints) fieldPaths.push(path);
+        if (e.children?.length) collect(e.children, path);
+      }
+    };
+    collect(errors);
+    console.error('VALIDATION ERRORS:', JSON.stringify({ fields: fieldPaths, messages }));
     const message = messages[0] || 'البيانات المرسلة غير صحيحة.';
 
     return new BadRequestException({

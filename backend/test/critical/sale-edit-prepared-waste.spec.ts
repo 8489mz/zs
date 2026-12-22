@@ -287,7 +287,10 @@ function buildService(db: Kysely<Database>): SalesWriteService {
   const idempotency = new IdempotencyService(db);
   const tx = new TransactionHelper();
   const audit = new AuditService(db);
-  const planFeatures = { hasFeature: (_planId: unknown, _extra: unknown, feature: string) => feature === 'restaurant' };
+  const planFeatures = {
+    hasFeature: (_planId: any, _extra: any, feature: string) => feature === 'restaurant',
+    hasFeatureForAuth: (_auth: any, feature: string) => feature === 'restaurant',
+  };
   const returnsStub = {};
   return new SalesWriteService(
     db,

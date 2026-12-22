@@ -42,10 +42,90 @@ export const BACKUP_UPLOAD_EXTENSIONS = ['.zip', '.json'] as const;
 export const ZIP_UPLOAD_EXTENSIONS = ['.zip'] as const;
 export const PURCHASE_ATTACHMENT_EXTENSIONS = ['.pdf', '.png', '.jpg', '.jpeg', '.webp'] as const;
 
+/**
+ * Prompt 3 [C17]: the temp dir is a per-process mkdtemp directory
+ * with mode 0700 — never the predictable shared os.tmpdir()/zs-uploads
+ * path, where another local user could pre-plant a symlink and
+ * redirect uploaded bundles. The created dir is lstat-verified
+ * (real directory, not a symlink, owner-only) on every use; a
+ * tampered dir is abandoned for a fresh one.
+ */
+let cachedUploadTempDir: string | null = null;
+
 export function uploadTempDir(): string {
-  const dir = path.join(os.tmpdir(), 'zs-uploads');
-  fs.mkdirSync(dir, { recursive: true });
+  if (cachedUploadTempDir) {
+    try {
+      const stat = fs.lstatSync(cachedUploadTempDir);
+      if (stat.isDirectory() && !stat.isSymbolicLink()) {
+        if ((stat.mode & 0o777) !== 0o700) fs.chmodSync(cachedUploadTempDir, 0o700);
+        return cachedUploadTempDir;
+      }
+    } catch {
+      // fall through and create a fresh private dir
+    }
+    cachedUploadTempDir = null;
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zs-uploads-'));
+  fs.chmodSync(dir, 0o700);
+  const stat = fs.lstatSync(dir);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) {
+    throw new Error('Upload temp directory failed symlink verification');
+  }
+  cachedUploadTempDir = dir;
   return dir;
+}
+
+/**
+ * Prompt 3 [C17]: concurrency + total-space caps. Each in-flight
+ * upload reserves its maxBytes against a process-wide budget, so N
+ * parallel 500 MB bundles cannot fill the disk (or the RAM of the
+ * buffer-based handlers) at once; free-space is checked before
+ * reception starts. Slots release on discard/consume and, as a
+ * backstop, when the response closes.
+ */
+export const UPLOAD_MAX_CONCURRENT = 4;
+export const UPLOAD_TOTAL_RESERVED_MAX_BYTES = 1536 * 1024 * 1024;
+let activeUploads = 0;
+let reservedUploadBytes = 0;
+
+export function uploadSlotSnapshot(): { active: number; reservedBytes: number } {
+  return { active: activeUploads, reservedBytes: reservedUploadBytes };
+}
+
+export function acquireUploadSlot(maxBytes: number, dir: string): () => void {
+  if (activeUploads >= UPLOAD_MAX_CONCURRENT) {
+    throw new BadRequestException('يوجد عدد كبير من عمليات الرفع الجارية، يرجى المحاولة بعد قليل');
+  }
+  if (reservedUploadBytes + maxBytes > UPLOAD_TOTAL_RESERVED_MAX_BYTES) {
+    throw new BadRequestException('مساحة الرفع المؤقتة ممتلئة حالياً، يرجى المحاولة بعد قليل');
+  }
+  try {
+    const stats = fs.statfsSync(dir);
+    const freeBytes = Number(stats.bavail) * Number(stats.bsize);
+    if (freeBytes < maxBytes + 64 * 1024 * 1024) {
+      throw new BadRequestException('لا توجد مساحة كافية على القرص لاستقبال الملف');
+    }
+  } catch (err) {
+    if (err instanceof BadRequestException) throw err;
+    // statfs unavailable on this platform: the reserved-bytes cap
+    // above still bounds total in-flight space.
+  }
+  activeUploads += 1;
+  reservedUploadBytes += maxBytes;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeUploads = Math.max(0, activeUploads - 1);
+    reservedUploadBytes = Math.max(0, reservedUploadBytes - maxBytes);
+  };
+}
+
+const UPLOAD_RELEASE = Symbol.for('zs.uploadRelease');
+
+export function releaseUploadSlot(file: Express.Multer.File | undefined | null): void {
+  const release = (file as unknown as Record<symbol, unknown> | null)?.[UPLOAD_RELEASE];
+  if (typeof release === 'function') (release as () => void)();
 }
 
 export interface BoundedUploadOptions {
@@ -68,11 +148,21 @@ export function boundedFileInterceptor(fieldName: string, options: BoundedUpload
   const extensions = options.extensions?.map((e) => e.toLowerCase());
   return FileInterceptor(fieldName, {
     storage: diskStorage({
-      destination: (_req, _file, cb) => {
+      destination: (req, file, cb) => {
         try {
           const dir =
             options.storage === 'disk' && options.destination ? path.resolve(options.destination) : uploadTempDir();
-          fs.mkdirSync(dir, { recursive: true });
+          if (options.storage === 'disk' && options.destination) {
+            // Final destination: refuse a symlinked destination dir.
+            fs.mkdirSync(dir, { recursive: true });
+            if (fs.lstatSync(dir).isSymbolicLink()) {
+              throw new Error('Upload destination must not be a symlink');
+            }
+          }
+          const release = acquireUploadSlot(options.maxBytes, dir);
+          (file as unknown as Record<symbol, unknown>)[UPLOAD_RELEASE] = release;
+          const res = (req as { res?: { once?: (event: string, fn: () => void) => void } }).res;
+          res?.once?.('close', release);
           cb(null, dir);
         } catch (err) {
           cb(err as Error, '');
@@ -109,8 +199,12 @@ export function boundedFileInterceptor(fieldName: string, options: BoundedUpload
 
 /** Unlink an uploaded temp/final file if present; never throws. */
 export async function discardUploadedFile(file: Express.Multer.File | undefined | null): Promise<void> {
-  if (file?.path) {
-    await fs.promises.unlink(file.path).catch(() => undefined);
+  try {
+    if (file?.path) {
+      await fs.promises.unlink(file.path).catch(() => undefined);
+    }
+  } finally {
+    releaseUploadSlot(file);
   }
 }
 

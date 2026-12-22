@@ -295,7 +295,20 @@ export class DeliveryAggregatorsService {
       rows = rows.filter((r) => !['cari', 'deliveroo', 'elmenus', 'noon_food'].includes(r.code));
     }
 
-    return rows;
+    // Prompt 3 [S8]: api_key / webhook_secret never leave in a list
+    // response — only whether each is configured. The dedicated
+    // update path accepts new values; nothing reads them back.
+    return rows.map((row) => {
+      const { api_key, webhook_secret, ...rest } = row as typeof row & {
+        api_key?: string | null;
+        webhook_secret?: string | null;
+      };
+      return {
+        ...rest,
+        has_api_key: Boolean(api_key),
+        has_webhook_secret: Boolean(webhook_secret),
+      };
+    });
   }
 
   /**

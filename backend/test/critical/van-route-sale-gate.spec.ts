@@ -676,7 +676,10 @@ function buildPosServices(db: Kysely<Database>): { sales: SalesWriteService } {
   // 'pos' as available — the discount-cap harness this builder copies
   // uses hasFeature: () => false with source 'dashboard', which never
   // reaches the gate; these cases sell through source 'pos'.
-  const planFeatures = { hasFeature: (_planId: any, _extra: any, feature: string) => feature === 'pos' };
+  const planFeatures = {
+    hasFeature: (_planId: any, _extra: any, feature: string) => feature === 'pos',
+    hasFeatureForAuth: (_auth: any, feature: string) => feature === 'pos',
+  };
   const returnsStub = {};
   const sales = new SalesWriteService(
     db,

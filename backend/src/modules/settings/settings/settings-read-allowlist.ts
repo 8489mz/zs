@@ -317,6 +317,16 @@ export const SECRET_SETTING_KEYS: ReadonlySet<string> = new Set([
   // maritime mail config embeds SMTP/IMAP passwords and is managed
   // only through its dedicated mail-settings endpoint.
   'maritime_mail_config',
+  // Prompt 3 [SA6]: credential blobs whose key name carries no
+  // secret marker — cloudBackupConfig embeds the S3 secretAccessKey
+  // and the marketplace_*_config blobs embed marketplace API keys.
+  // Both are managed only through dedicated masked endpoints, so the
+  // generic settings read must never return them to any role.
+  'cloudBackupConfig',
+  'marketplace_amazon_config',
+  'marketplace_noon_config',
+  'marketplace_jumia_config',
+  'marketplace_trendyol_config',
 ]);
 
 /**
@@ -328,7 +338,7 @@ export const SECRET_SETTING_KEYS: ReadonlySet<string> = new Set([
  * match: the pattern requires a credential noun, not a gate verb.
  */
 export const SECRET_SETTING_KEY_PATTERN =
-  /(secret|token|passkey|api[_-]?key|private[_-]?key|credential|hmac|encryption[_-]?key)|(^|_)(password|passwd)(_|$)|((password|passwd)(hash)?)$/i;
+  /(secret|token|passkey|api[_-]?key|private[_-]?key|credential|hmac|encryption[_-]?key)|(^|_)(password|passwd)(_|$)|((password|passwd)(hash)?)$|^marketplace_.+_config$|^cloudBackup(Config|Secret)$/i;
 
 export function isSecretSettingKey(key: string): boolean {
   return SECRET_SETTING_KEYS.has(key) || SECRET_SETTING_KEY_PATTERN.test(key);

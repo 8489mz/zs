@@ -60,7 +60,7 @@ import { DeliveryRepsService } from '../../src/modules/delivery-reps/delivery-re
 import { DeliveryRepsController } from '../../src/modules/delivery-reps/delivery-reps.controller';
 import { DriverPortalController } from '../../src/modules/delivery-reps/driver-portal.controller';
 import { createPasswordRecord } from '../../src/core/auth/utils/password-hasher';
-import { signPortalToken, PORTAL_TOKEN_TTL_MS } from '../../src/core/auth/utils/portal-token';
+import { signPortalToken, PORTAL_TOKEN_KINDS, PORTAL_TOKEN_TTL_MS } from '../../src/core/auth/utils/portal-token';
 import { AppError } from '../../src/common/errors/app-error';
 import type { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
@@ -213,6 +213,7 @@ async function main(): Promise<void> {
     const legacyToken = signPortalToken(
       { repId: 3, tenantId: 't1', accountId: 'a1', name: 'Rep Three', phone: '01000000003' },
       PORTAL_TOKEN_TTL_MS,
+      PORTAL_TOKEN_KINDS.driver,
     );
     const legacyDriver = await service.verifyDriverToken(legacyToken);
     check(legacyDriver.repId === 3, 'legacy token without a version claim verifies at version 0');

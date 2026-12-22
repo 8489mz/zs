@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-PROMPT2-OFFLINE-RELEASE-REGISTRY-SHA';
+export const GUARD_TAIL_INV = 'INV-PROMPT3-INFRA-HARDENING';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;
@@ -32,5 +32,5 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * tail (last) migration name equal these literals. Adding a migration
  * = bump both here in the same package.
  */
-export const MIGRATION_COUNT = 472;
-export const MIGRATION_TAIL = '2040000000373_prompt2_payment_orders_release_sha';
+export const MIGRATION_COUNT = 473;
+export const MIGRATION_TAIL = '2040000000374_prompt3_plan_before_profile_defaults';

@@ -564,7 +564,10 @@ function buildFullServices(
   const idempotency = new IdempotencyService(db);
   const tx = new TransactionHelper();
   const audit = new AuditService(db);
-  const planFeatures = { hasFeature: (_planId: any, _extra: any, feature: string) => feature === 'pos' };
+  const planFeatures = {
+    hasFeature: (_planId: any, _extra: any, feature: string) => feature === 'pos',
+    hasFeatureForAuth: (_auth: any, feature: string) => feature === 'pos',
+  };
   const returnsStub = {};
   const drawer = drawerOnly(db);
   // The drawer MUST arrive as the 13th constructor argument: the edit

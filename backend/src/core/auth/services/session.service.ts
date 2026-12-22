@@ -9,7 +9,12 @@ import { AuditService } from '../../audit/audit.service';
 import { AppError } from '../../../common/errors/app-error';
 import { createPasswordRecord, verifyPassword } from '../utils/password-hasher';
 import { assertStrongPassword } from '../utils/password-policy';
-import { signPortalToken, verifyPortalToken, type PortalTokenErrorSpec } from '../utils/portal-token';
+import {
+  PORTAL_TOKEN_KINDS,
+  signPortalToken,
+  verifyPortalToken,
+  type PortalTokenErrorSpec,
+} from '../utils/portal-token';
 import { verifyTotpCode } from '../utils/totp';
 import { decryptMfaSecret, hashRecoveryCode } from '../utils/mfa-secret-cipher';
 import { resolveTenantContext } from '../utils/tenant-context';
@@ -21,6 +26,9 @@ import { assertTenantLoginAllowed as assertTenantLoginAllowedHelper } from './te
 import { getIndustryProfile, resolvePillarScopedFeatures } from '../../tenant/industry-profiles';
 import { getFallbackPlanFeatures } from '../../tenant/plan-tier.util';
 import { runWithoutTenantScope } from '../../tenant/tenant-scope.storage';
+
+/** Prompt 3 [5-9/X9/X20]: strict cap on login candidate rows. */
+export const LOGIN_CANDIDATE_LIMIT = 10;
 
 function safeJsonArray(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
@@ -393,8 +401,10 @@ export class SessionService {
 
       if (resolvedTenantId) query = query.where('u.tenant_id', '=', resolvedTenantId);
       const matchedByEmail = resolvedTenantId
-        ? await query.orderBy('u.id', 'asc').execute()
-        : await runWithoutTenantScope('login:email-lookup', () => query.orderBy('u.id', 'asc').execute());
+        ? await query.orderBy('u.id', 'asc').limit(LOGIN_CANDIDATE_LIMIT + 1).execute()
+        : await runWithoutTenantScope('login:email-lookup', () =>
+            query.orderBy('u.id', 'asc').limit(LOGIN_CANDIDATE_LIMIT + 1).execute(),
+          );
 
       if (matchedByEmail.length > 1) {
         throw new UnauthorizedException('تم العثور على أكثر من حساب بهذا البريد. يرجى تسجيل الدخول برقم الهاتف أو اسم المستخدم.');
@@ -429,7 +439,9 @@ export class SessionService {
           .where('phone', 'in', variants);
 
         if (resolvedTenantId) phoneQuery = phoneQuery.where('tenant_id', '=', resolvedTenantId);
-        candidates = resolvedTenantId ? await phoneQuery.execute() : await runWithoutTenantScope('login:phone-lookup', () => phoneQuery.execute());
+        candidates = resolvedTenantId
+          ? await phoneQuery.limit(LOGIN_CANDIDATE_LIMIT + 1).execute()
+          : await runWithoutTenantScope('login:phone-lookup', () => phoneQuery.limit(LOGIN_CANDIDATE_LIMIT + 1).execute());
 
         if (candidates.length === 0 && isDesktop && resolvedTenantId) {
           candidates = await this.db
@@ -451,6 +463,7 @@ export class SessionService {
             .where('is_active', '=', true)
             .where('phone', 'in', variants)
             .where('tenant_id', '!=', 'zs')
+            .limit(LOGIN_CANDIDATE_LIMIT + 1)
             .execute();
         }
       }
@@ -477,7 +490,9 @@ export class SessionService {
           .where('is_active', '=', true);
 
         if (resolvedTenantId) userQuery = userQuery.where('tenant_id', '=', resolvedTenantId);
-        candidates = resolvedTenantId ? await userQuery.execute() : await runWithoutTenantScope('login:username-lookup', () => userQuery.execute());
+        candidates = resolvedTenantId
+          ? await userQuery.limit(LOGIN_CANDIDATE_LIMIT + 1).execute()
+          : await runWithoutTenantScope('login:username-lookup', () => userQuery.limit(LOGIN_CANDIDATE_LIMIT + 1).execute());
 
         if (candidates.length === 0 && isDesktop && resolvedTenantId) {
           candidates = await this.db
@@ -499,8 +514,20 @@ export class SessionService {
             .where(sql<boolean>`LOWER(username) = LOWER(${normalized})`)
             .where('is_active', '=', true)
             .where('tenant_id', '!=', 'zs')
+            .limit(LOGIN_CANDIDATE_LIMIT + 1)
             .execute();
         }
+      }
+
+      if (candidates.length > LOGIN_CANDIDATE_LIMIT) {
+        // Too many accounts share this identifier to disambiguate
+        // safely (and bcrypt-verifying an unbounded list is a DoS):
+        // the caller must name the company explicitly.
+        throw new UnauthorizedException({
+          message: 'بيانات الدخول مسجلة لدى أكثر من منشأة. يرجى تحديد كود المنشأة لتسجيل الدخول.',
+          code: 'MULTIPLE_TENANTS',
+          tenants: [],
+        });
       }
 
       if (candidates.length === 1) {
@@ -562,8 +589,11 @@ export class SessionService {
             );
           }
         } else {
-          // None matched the password, pick first to trigger audit failed login below
-          user = candidates[0];
+          // Prompt 3 [X20]: none matched — never count this failure
+          // against candidates[0], an account in a random other
+          // tenant that the caller may not even belong to. The
+          // per-IP login limiter still throttles the attempt.
+          return null;
         }
       }
     }
@@ -635,6 +665,7 @@ export class SessionService {
             passwordVerifier: createHash('sha256').update(user.password_hash).digest('hex'),
           },
           MFA_CHALLENGE_TTL_MS,
+          PORTAL_TOKEN_KINDS.mfaChallenge,
         ),
         username: user.username,
       };
@@ -733,6 +764,7 @@ export class SessionService {
     const payload = verifyPortalToken<{ kind?: string; userId?: number; tenantId?: string; passwordVerifier?: string }>(
       `Bearer ${String(mfaToken || '')}`,
       MFA_CHALLENGE_ERRORS,
+      PORTAL_TOKEN_KINDS.mfaChallenge,
     );
     if (payload.kind !== MFA_CHALLENGE_KIND) {
       throw new AppError('انتهت جلسة التحقق. أعد تسجيل الدخول.', 'MFA_CHALLENGE_INVALID', 401);

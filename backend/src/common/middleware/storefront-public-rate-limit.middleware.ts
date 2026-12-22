@@ -85,8 +85,41 @@ export function classifyStorefrontPublicRequest(
   return null;
 }
 
-function isProxyAddress(ip: string): boolean {
+/**
+ * Prompt 3 [C26/SA10]: documented proxy allowlist for X-Real-IP.
+ * Default: loopback + RFC1918/ULA private peers (the nginx on this
+ * host and the docker bridge). Operators can narrow it to exact
+ * proxy addresses with ZS_TRUSTED_PROXY_IPS (comma-separated IPs or
+ * IPv4 CIDRs); when set, ONLY those peers may speak for a client.
+ */
+export function trustedProxyAllowlist(env: NodeJS.ProcessEnv = process.env): string[] {
+  return String(env.ZS_TRUSTED_PROXY_IPS || '')
+    .split(',')
+    .map((entry) => entry.trim().replace(/^::ffff:/, ''))
+    .filter(Boolean);
+}
+
+function ipv4InCidr(ip: string, cidr: string): boolean {
+  const [base, prefixRaw] = cidr.split('/');
+  const prefix = Number(prefixRaw);
+  const toInt = (value: string): number | null => {
+    const parts = value.split('.');
+    if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part) || Number(part) > 255)) return null;
+    return parts.reduce((acc, part) => acc * 256 + Number(part), 0) >>> 0;
+  };
+  const ipInt = toInt(ip);
+  const baseInt = toInt(base);
+  if (ipInt === null || baseInt === null || !Number.isInteger(prefix) || prefix < 0 || prefix > 32) return false;
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  return (ipInt & mask) === (baseInt & mask);
+}
+
+export function isTrustedProxyAddress(ip: string, env: NodeJS.ProcessEnv = process.env): boolean {
   const v = ip.replace(/^::ffff:/, '');
+  const allowlist = trustedProxyAllowlist(env);
+  if (allowlist.length > 0) {
+    return allowlist.some((entry) => (entry.includes('/') ? ipv4InCidr(v, entry) : entry === v));
+  }
   return (
     v === '127.0.0.1' ||
     v === '::1' ||
@@ -97,11 +130,16 @@ function isProxyAddress(ip: string): boolean {
   );
 }
 
+function isProxyAddress(ip: string): boolean {
+  return isTrustedProxyAddress(ip);
+}
+
 /**
  * The app runs behind nginx (deploy/nginx/gateway.conf sets `X-Real-IP $remote_addr`), and Express is
  * not configured with `trust proxy`, so `req.ip` is nginx's own address for every customer — one bucket
  * for a whole store. X-Real-IP is trusted ONLY when the direct peer is a loopback/private address
- * (i.e. the proxy); a client talking to the app directly cannot forge its way past its own IP.
+ * (the documented proxy allowlist above; ZS_TRUSTED_PROXY_IPS narrows it to exact proxies);
+ * a client talking to the app directly cannot forge its way past its own IP.
  */
 export function resolveClientIp(directIp: string | undefined, realIpHeader: string | string[] | undefined): string {
   const peer = String(directIp || '').trim() || 'unknown';

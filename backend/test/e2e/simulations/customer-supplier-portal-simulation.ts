@@ -4,7 +4,12 @@ import { Kysely, PostgresDialect, sql } from 'kysely';
 import { Database } from '../../../src/database/database.types';
 import { EmployeePortalService } from '../../../src/modules/hr/employee-portal.service';
 import { createPasswordRecord } from '../../../src/core/auth/utils/password-hasher';
-import { signPortalToken, verifyPortalToken, PORTAL_TOKEN_TTL_MS } from '../../../src/core/auth/utils/portal-token';
+import {
+  signPortalToken,
+  verifyPortalToken,
+  PORTAL_TOKEN_KINDS,
+  PORTAL_TOKEN_TTL_MS,
+} from '../../../src/core/auth/utils/portal-token';
 import { AccountingTenantFoundationService } from '../../../src/modules/accounting/accounting-tenant-foundation.service';
 import { AuthContext } from '../../../src/core/auth/interfaces/auth-context.interface';
 
@@ -176,6 +181,7 @@ async function runCustomerSupplierPortalSimulation() {
         role: 'customer',
       },
       PORTAL_TOKEN_TTL_MS,
+      PORTAL_TOKEN_KINDS.maritimeCustomer,
     );
 
     console.log(`[OK] تم توليد رمز دخول آمن لبوابة العميل #${customerId}.`);
@@ -251,6 +257,7 @@ async function runCustomerSupplierPortalSimulation() {
           role: 'employee',
         },
         PORTAL_TOKEN_TTL_MS,
+        PORTAL_TOKEN_KINDS.employee,
       );
 
       await employeePortalService.verifyToken(`Bearer ${fakeTokenTenantB}`);

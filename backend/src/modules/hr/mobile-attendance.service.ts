@@ -10,6 +10,7 @@ import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/pass
 import { assertSecurePasscode } from '../../core/auth/utils/password-policy';
 import { getTenantTimezone, todayTenantDate, formatTimeInTimezone } from '../../common/utils/tenant-timezone.util';
 import {
+  PORTAL_TOKEN_KINDS,
   PORTAL_TOKEN_TTL_MS,
   signPortalToken,
   verifyPortalToken,
@@ -293,6 +294,7 @@ export class MobileAttendanceService {
         geofenceRadiusMeters: user.geofenceRadiusMeters,
       },
       PORTAL_TOKEN_TTL_MS,
+      PORTAL_TOKEN_KINDS.mobileAttendance,
     );
   }
 
@@ -304,7 +306,11 @@ export class MobileAttendanceService {
    * هذا المستأجر فعلاً (وإلا صار الـgeofence قابلاً للاختيار من داخل الرمز).
    */
   async verifyToken(authHeader?: string): Promise<MobileAttendanceUser> {
-    const payload = verifyPortalToken<Record<string, any>>(authHeader, MOBILE_TOKEN_ERRORS);
+    const payload = verifyPortalToken<Record<string, any>>(
+      authHeader,
+      MOBILE_TOKEN_ERRORS,
+      PORTAL_TOKEN_KINDS.mobileAttendance,
+    );
 
     const employeeId = Number(payload.employeeId || 0);
     const tenantId = String(payload.tenantId || '').trim();

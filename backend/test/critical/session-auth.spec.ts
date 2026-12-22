@@ -141,6 +141,11 @@ class UsersSelectBuilder {
   forUpdate() {
     return this;
   }
+  private limitCount?: number;
+  limit(count: number) {
+    this.limitCount = count;
+    return this;
+  }
   where(column: string | unknown, _op?: string, value?: any) {
     if (column === 'username') this.username = String(value);
     if (column === 'phone') {
@@ -181,7 +186,7 @@ class UsersSelectBuilder {
     } else if (this.id != null) {
       rows = rows.filter((row) => row.id === this.id);
     }
-    return rows;
+    return this.limitCount != null ? rows.slice(0, this.limitCount) : rows;
   }
   async executeTakeFirst() {
     const list = await this.execute();

@@ -427,7 +427,10 @@ function buildServices(db: Kysely<Database>): {
   // The POS createSale gate (source-scoped 'pos' feature) needs a
   // true answer for 'pos'; restaurant stays off, as the harness
   // never seeds it.
-  const planFeatures = { hasFeature: (_planId: unknown, _extra: unknown, feature: string) => feature === 'pos' };
+  const planFeatures = {
+    hasFeature: (_planId: any, _extra: any, feature: string) => feature === 'pos',
+    hasFeatureForAuth: (_auth: any, feature: string) => feature === 'pos',
+  };
   const returnsStub = {};
   const drawer = new CashDrawerService(db, new TransactionHelper(), posting);
   const sales = new SalesWriteService(

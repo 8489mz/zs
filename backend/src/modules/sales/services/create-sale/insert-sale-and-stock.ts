@@ -315,7 +315,7 @@ export class InsertSaleAndStockService {
       trx,
       preparedItems,
       scope.tenantId,
-      this.planFeatureService.hasFeature(auth.planId, auth.extraFeatures, 'restaurant'),
+      this.planFeatureService.hasFeatureForAuth(auth, 'restaurant'),
       // SF-3 D-SF-03: an online order costs its frozen modifiers the
       // same way it prices them; a walk-in sale passes none.
       effectiveTerms?.approvedModifierPrices,
@@ -621,7 +621,7 @@ export class InsertSaleAndStockService {
       if (
         item.modifiers &&
         Array.isArray(item.modifiers) &&
-        this.planFeatureService.hasFeature(auth.planId, auth.extraFeatures, 'restaurant')
+        this.planFeatureService.hasFeatureForAuth(auth, 'restaurant')
       ) {
         for (const mod of item.modifiers) {
           const rawModProductId = Number(mod.productId || 0);

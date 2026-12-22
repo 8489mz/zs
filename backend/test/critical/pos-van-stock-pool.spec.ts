@@ -471,7 +471,10 @@ function buildSalesService(db: Kysely<Database>): SalesWriteService {
   const audit = new AuditService(db);
   // The POS feature gate must pass (the F7 stub shape): only 'pos'
   // is granted; every other feature stays refused.
-  const planFeatures = { hasFeature: (_planId: any, _extra: any, feature: string) => feature === 'pos' };
+  const planFeatures = {
+    hasFeature: (_planId: any, _extra: any, feature: string) => feature === 'pos',
+    hasFeatureForAuth: (_auth: any, feature: string) => feature === 'pos',
+  };
   const returnsStub = {};
   return new SalesWriteService(
     db,

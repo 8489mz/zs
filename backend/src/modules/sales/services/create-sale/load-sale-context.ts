@@ -48,7 +48,7 @@ export class LoadSaleContextService {
       trx,
       normalized.items,
       scope.tenantId,
-      this.planFeatureService.hasFeature(auth.planId, auth.extraFeatures, 'restaurant'),
+      this.planFeatureService.hasFeatureForAuth(auth, 'restaurant'),
       // SF-3 D-SF-03: an online order converts at its frozen modifier
       // prices (resolveOnlineOrderTerms above); a walk-in sale passes
       // none and keeps re-pricing from current truth.
@@ -228,16 +228,7 @@ export class LoadSaleContextService {
       // it even where the mode default blocks POS. The sales controller
       // deliberately carries NO @RequireFeature('pos'): /sales invoicing
       // must stay open for wholesale_van.
-      if (
-        !this.planFeatureService.hasFeature(
-          auth.planId,
-          auth.extraFeatures,
-          'pos',
-          auth.pillar,
-          auth.activityType,
-          auth.featureOverrides,
-        )
-      ) {
+      if (!this.planFeatureService.hasFeatureForAuth(auth, 'pos')) {
         throw new AppError('نقطة البيع غير متاحة لهذه المنشأة.', 'POS_FEATURE_NOT_AVAILABLE', 403);
       }
       if (!normalized.branchId) {

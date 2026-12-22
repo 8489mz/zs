@@ -43,7 +43,7 @@ import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
 import { createPasswordRecord } from '../../src/core/auth/utils/password-hasher';
-import { PORTAL_TOKEN_TTL_MS, signPortalToken } from '../../src/core/auth/utils/portal-token';
+import { PORTAL_TOKEN_KINDS, PORTAL_TOKEN_TTL_MS, signPortalToken } from '../../src/core/auth/utils/portal-token';
 import { DeliveryRepsService } from '../../src/modules/delivery-reps/delivery-reps.service';
 import { EmployeePortalService } from '../../src/modules/hr/employee-portal.service';
 import { MobileAttendanceService } from '../../src/modules/hr/mobile-attendance.service';
@@ -76,7 +76,7 @@ async function main(): Promise<void> {
     await pg.exec(`
       CREATE TABLE tenants (id text PRIMARY KEY, slug text, custom_domain text, business_name text, status text, trial_ends_at timestamptz, plan_id text, extra_features jsonb, activity_type text);
       CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, status text, created_at timestamptz DEFAULT NOW(), ends_at timestamptz, grace_ends_at timestamptz, updated_at timestamptz DEFAULT NOW());
-      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, is_active boolean DEFAULT true, pin_hash text, pin_salt text, metadata jsonb NOT NULL DEFAULT '{}', branch_id bigint, rep_type text, permissions jsonb, is_van_rep boolean DEFAULT false);
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, full_name text, phone text, vehicle_plate text, van_location_id bigint, is_active boolean DEFAULT true, pin_hash text, pin_salt text, metadata jsonb NOT NULL DEFAULT '{}', branch_id bigint, rep_type text, permissions jsonb, is_van_rep boolean DEFAULT false);
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text, latitude numeric, longitude numeric, geofence_radius_meters numeric);
       CREATE TABLE hr_departments (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE hr_positions (id bigint PRIMARY KEY, tenant_id text, name text);
@@ -253,20 +253,39 @@ async function main(): Promise<void> {
     const freightMagicService = new MaritimeCustomerPortalService(db, auditStub as never, {} as never);
 
     function driverToken(n: number, tenantId: string): string {
-      return signPortalToken({ repId: n, tenantId, accountId: ACCOUNT }, PORTAL_TOKEN_TTL_MS);
+      return signPortalToken(
+        { repId: n, tenantId, accountId: ACCOUNT },
+        PORTAL_TOKEN_TTL_MS,
+        PORTAL_TOKEN_KINDS.driver,
+      );
     }
     function employeeToken(n: number, tenantId: string): string {
-      return signPortalToken({ employeeId: n, tenantId, accountId: ACCOUNT }, PORTAL_TOKEN_TTL_MS);
+      return signPortalToken(
+        { employeeId: n, tenantId, accountId: ACCOUNT },
+        PORTAL_TOKEN_TTL_MS,
+        PORTAL_TOKEN_KINDS.employee,
+      );
+    }
+    function mobileToken(n: number, tenantId: string): string {
+      return signPortalToken(
+        { employeeId: n, tenantId, accountId: ACCOUNT },
+        PORTAL_TOKEN_TTL_MS,
+        PORTAL_TOKEN_KINDS.mobileAttendance,
+      );
     }
     function freightToken(n: number, tenantId: string): string {
-      return signPortalToken({ customerId: n, tenantId, accountId: ACCOUNT }, PORTAL_TOKEN_TTL_MS);
+      return signPortalToken(
+        { customerId: n, tenantId, accountId: ACCOUNT },
+        PORTAL_TOKEN_TTL_MS,
+        PORTAL_TOKEN_KINDS.maritimeCustomer,
+      );
     }
     const codeIs = (code: string) => (err: any) => err && err.code === code && err.statusCode === 401;
 
     // 1. Suspended tenant: every verifier rejects.
     await assert.rejects(driverService.verifyDriverToken(driverToken(2, T.suspended)), codeIs('TENANT_SUSPENDED'));
     await assert.rejects(employeeService.verifyToken(employeeToken(2, T.suspended)), codeIs('TENANT_SUSPENDED'));
-    await assert.rejects(mobileService.verifyToken(employeeToken(2, T.suspended)), codeIs('TENANT_SUSPENDED'));
+    await assert.rejects(mobileService.verifyToken(mobileToken(2, T.suspended)), codeIs('TENANT_SUSPENDED'));
     await assert.rejects(freightService.verifyCustomerToken(freightToken(2, T.suspended)), codeIs('TENANT_SUSPENDED'));
 
     // 2. Suspended tenant: every fresh login rejects, including the magic link.
@@ -305,7 +324,7 @@ async function main(): Promise<void> {
     const okDriver = await driverService.verifyDriverToken(driverToken(1, T.active));
     assert.equal(okDriver.repId, 1);
     await employeeService.verifyToken(employeeToken(1, T.active));
-    await mobileService.verifyToken(employeeToken(1, T.active));
+    await mobileService.verifyToken(mobileToken(1, T.active));
     await freightService.verifyCustomerToken(freightToken(1, T.active));
     await driverService.verifyDriverToken(driverToken(5, T.trialOk));
     await driverService.verifyDriverToken(driverToken(7, T.grace));

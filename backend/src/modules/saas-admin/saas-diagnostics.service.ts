@@ -14,6 +14,7 @@ import * as path from 'path';
 import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
 import AdmZip from 'adm-zip';
+import { createHash } from 'node:crypto';
 import { safeFetch } from '../../common/utils/safe-fetch.util';
 
 /** O36: everything the public upload may keep on disk, across all clients. */
@@ -65,9 +66,18 @@ export class SaasDiagnosticsService {
 
   constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
 
-  async saveUploadedDiagnosticBundle(file: Express.Multer.File, meta: UploadDiagnosticDto) {
+  async saveUploadedDiagnosticBundle(file: Express.Multer.File, meta: UploadDiagnosticDto, sourceIp?: string) {
     const clientName = (meta.clientName || 'عميل غير محدد').trim();
     const clientIdentifier = (meta.clientIdentifier || 'unknown-client').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+    // Prompt 3 [SA10]: the public upload's clientIdentifier is
+    // self-claimed, so pruning must never delete another client's
+    // bundles on an impersonator's say-so. Each bundle records a
+    // one-way fingerprint of its source IP; prune only ever removes
+    // bundles from the same source. Legacy bundles (no fingerprint)
+    // are never pruned by the public path.
+    const sourceFingerprint = createHash('sha256')
+      .update(`diagnostics-source:${String(sourceIp || 'unknown')}`)
+      .digest('hex');
     const appVersion = (meta.appVersion || '1.0.0').trim();
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
@@ -152,14 +162,14 @@ export class SaasDiagnosticsService {
         app_version: appVersion,
         log_period: logPeriod,
         error_count_500: errorCount500,
-        error_summary: JSON.stringify({ samples: errorSamples, totalDetected: errorCount500 }),
+        error_summary: JSON.stringify({ samples: errorSamples, totalDetected: errorCount500, sourceFingerprint }),
         file_path: targetFilePath,
         file_size_bytes: file.size,
       })
       .returning(['id', 'client_name', 'log_period', 'error_count_500'])
       .executeTakeFirstOrThrow();
 
-    await this.pruneOldBundles(clientIdentifier);
+    await this.pruneOldBundles(clientIdentifier, sourceFingerprint);
 
     // 4. Send webhook alert if errorCount500 > 0
     if (errorCount500 > 0) {
@@ -182,16 +192,28 @@ export class SaasDiagnosticsService {
     };
   }
 
-  /** O36: keep the newest bundles per client so one identifier cannot pile up files. */
-  private async pruneOldBundles(clientIdentifier: string): Promise<void> {
-    const stale = await this.db
+  /**
+   * O36 + Prompt 3 [SA10]: keep the newest bundles per client AND
+   * source fingerprint, so impersonating a clientIdentifier from a
+   * different source can never delete the real client's bundles.
+   */
+  private async pruneOldBundles(clientIdentifier: string, sourceFingerprint: string): Promise<void> {
+    const rows = await this.db
       .selectFrom('saas_client_diagnostics')
-      .select(['id', 'file_path'])
+      .select(['id', 'file_path', 'error_summary'])
       .where('client_identifier', '=', clientIdentifier)
       .orderBy('id', 'desc')
-      .offset(DIAGNOSTICS_KEEP_PER_CLIENT)
       .limit(1000)
       .execute();
+    const sameSource = rows.filter((row) => {
+      try {
+        const summary = typeof row.error_summary === 'string' ? JSON.parse(row.error_summary) : row.error_summary;
+        return summary?.sourceFingerprint === sourceFingerprint;
+      } catch {
+        return false;
+      }
+    });
+    const stale = sameSource.slice(DIAGNOSTICS_KEEP_PER_CLIENT);
     if (!stale.length) return;
     for (const row of stale) {
       if (row.file_path) await fs.unlink(row.file_path).catch(() => undefined);
@@ -233,7 +255,14 @@ export class SaasDiagnosticsService {
         appVersion: r.app_version,
         logPeriod: r.log_period,
         errorCount500: Number(r.error_count_500 || 0),
-        errorSummary: typeof r.error_summary === 'string' ? JSON.parse(r.error_summary) : r.error_summary,
+        errorSummary: (() => {
+          const parsed = typeof r.error_summary === 'string' ? JSON.parse(r.error_summary) : r.error_summary;
+          if (parsed && typeof parsed === 'object') {
+            const { sourceFingerprint: _hidden, ...rest } = parsed;
+            return rest;
+          }
+          return parsed;
+        })(),
         fileSizeBytes: Number(r.file_size_bytes || 0),
         uploadedAt: r.uploaded_at,
       })),

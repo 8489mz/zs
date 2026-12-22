@@ -9,6 +9,9 @@ export class SaasAdminSync {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly settingsService: SettingsService,
+    // Prompt 3 [C23]: refresh the PlanFeatureService cache on every
+    // package change (this sync runs on all of them).
+    private readonly refreshPlanFeatureCache?: () => Promise<void>,
   ) {}
 
   public async syncTenantModuleSettingsForPlan(
@@ -16,6 +19,7 @@ export class SaasAdminSync {
     planId?: string | null,
     extraFeatures?: string[],
   ): Promise<void> {
+    await this.refreshPlanFeatureCache?.().catch(() => undefined);
     try {
       const userRow = await this.db
         .selectFrom('users')

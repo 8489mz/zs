@@ -11,6 +11,7 @@ import {
   UploadedFile,
   ParseIntPipe,
   BadRequestException,
+  Req,
   Res,
   StreamableFile,
 } from '@nestjs/common';
@@ -26,6 +27,7 @@ import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { SuperAdminRoleGuard } from '../../core/auth/guards/super-admin-role.guard';
 import { SaasDiagnosticsService, UploadDiagnosticDto } from './saas-diagnostics.service';
 import { DiagnosticsUploadRateLimitGuard } from './diagnostics-upload-rate-limit.guard';
+import { resolveClientIp } from '../../common/middleware/storefront-public-rate-limit.middleware';
 
 @Controller(['api/saas-admin/diagnostics', 'api/v1/saas-admin/diagnostics'])
 export class SaasDiagnosticsController {
@@ -51,13 +53,21 @@ export class SaasDiagnosticsController {
   @UseInterceptors(
     boundedFileInterceptor('file', { maxBytes: DIAGNOSTICS_UPLOAD_MAX_BYTES, extensions: ZIP_UPLOAD_EXTENSIONS }),
   )
-  async uploadDiagnosticBundle(@UploadedFile() file: Express.Multer.File, @Body() body: UploadDiagnosticDto) {
+  async uploadDiagnosticBundle(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() body: UploadDiagnosticDto,
+    @Req() req: any,
+  ) {
     if (!file) {
       throw new BadRequestException('ملف التقرير التشخيصي (file) مطلوب');
     }
 
     return withUploadedFileBuffer(file, (buffer) =>
-      this.diagnosticsService.saveUploadedDiagnosticBundle({ ...file, buffer }, body),
+      this.diagnosticsService.saveUploadedDiagnosticBundle(
+        { ...file, buffer },
+        body,
+        resolveClientIp(req?.ip || req?.socket?.remoteAddress, req?.headers?.['x-real-ip']),
+      ),
     );
   }
 

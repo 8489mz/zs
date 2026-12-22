@@ -115,7 +115,7 @@ function makeService(): any {
   };
   const orderCreate = new StorefrontOrderCreateService({
     db: fakeDb,
-    planFeatureService: { hasFeature: () => true } as any,
+    planFeatureService: { hasFeature: () => true, hasFeatureForAuth: () => true } as any,
     getTenantBySlug: async () => tenant,
     getTenantSettingsMap: async () => settings,
     claimCouponUse: async () => undefined,

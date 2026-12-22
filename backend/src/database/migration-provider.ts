@@ -6,8 +6,14 @@ export class FileMigrationProvider implements KyselyMigrationProvider {
   constructor(private readonly migrationsPath: string) {}
 
   async getMigrations(): Promise<Record<string, Migration>> {
+    // Prompt 3 [F11]: fail closed. A missing/empty migrations path
+    // used to return {} silently, so a broken deploy package looked
+    // like "no migrations pending" and shipped code against an old
+    // schema. Throwing stops the deploy instead.
     if (!this.migrationsPath || !existsSync(this.migrationsPath)) {
-      return {};
+      throw new Error(
+        `Migrations path is missing or does not exist: ${this.migrationsPath || '(empty)'} — refusing to continue with an unknown schema`,
+      );
     }
 
     const isTsRuntime = __filename.endsWith('.ts');
@@ -20,6 +26,12 @@ export class FileMigrationProvider implements KyselyMigrationProvider {
           (isTsRuntime ? name.endsWith('.ts') || name.endsWith('.js') : name.endsWith('.js')),
       )
       .sort();
+
+    if (files.length === 0) {
+      throw new Error(
+        `Migrations path contains no migration files: ${this.migrationsPath} — refusing to continue with an unknown schema`,
+      );
+    }
 
     const migrations: Record<string, Migration> = {};
 
@@ -35,15 +47,22 @@ export class FileMigrationProvider implements KyselyMigrationProvider {
           down?: Migration['down'];
         };
         const key = fileName.replace(/\.(ts|js)$/, '');
-        if (migrationModule.migration) {
+        if (migrationModule.migration && typeof migrationModule.migration.up === 'function') {
           migrations[key] = migrationModule.migration;
-        } else if (migrationModule.default) {
+        } else if (migrationModule.default && typeof migrationModule.default.up === 'function') {
           migrations[key] = migrationModule.default;
         } else if (typeof migrationModule.up === 'function') {
           migrations[key] = {
             up: migrationModule.up,
             down: migrationModule.down,
           };
+        } else {
+          // Runtime-invalid migration file (no up/migration/default
+          // export): fail closed instead of silently skipping it,
+          // which would leave the schema behind the code.
+          throw new Error(
+            `Migration file ${fullPath} does not export a valid migration (expected migration, default, or up) — refusing to continue`,
+          );
         }
       } catch (err) {
         // If a file is being written or missing during hot reload, throw clear error

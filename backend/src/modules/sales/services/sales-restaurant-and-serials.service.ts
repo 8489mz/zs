@@ -435,8 +435,8 @@ export class SalesRestaurantAndSerialsHelper {
     // even without the unrelated Manufacturing feature. Otherwise hasBOM lets a
     // sale bypass stock checks while no recipe is actually produced.
     if (
-      !this.planFeatureService.hasFeature(auth.planId, auth.extraFeatures, 'manufacturing') &&
-      !this.planFeatureService.hasFeature(auth.planId, auth.extraFeatures, 'restaurant')
+      !this.planFeatureService.hasFeatureForAuth(auth, 'manufacturing') &&
+      !this.planFeatureService.hasFeatureForAuth(auth, 'restaurant')
     ) {
       return;
     }

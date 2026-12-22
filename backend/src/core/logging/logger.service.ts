@@ -14,7 +14,12 @@ import { resolveLogsDir } from './logs-dir';
  */
 const REDACTED_FIELDS = [
   'password',
+  'oldPassword',
+  'newPassword',
+  'currentPassword',
+  'managerPin',
   'pin',
+  'sessionId',
   'secret',
   'secretAccessKey',
   'webhookSecret',
@@ -37,6 +42,60 @@ export const LOG_REDACT_PATHS: string[] = [
 ];
 
 export const LOG_REDACTION = { paths: LOG_REDACT_PATHS, censor: '[REDACTED]' } as const;
+
+/**
+ * Prompt 3 [C13]: pino redact paths only reach two wildcard levels,
+ * so a secret nested deeper (context[0].a.b.password) or embedded in
+ * a string ("Bearer …", "password=…", JSON text) still leaked.
+ * Every payload and message passes through this deep recursive
+ * redaction first; the pino paths stay as a second line of defence.
+ */
+const SECRET_KEY_PATTERN =
+  /(password|passwd|secret|token|api[_-]?key|authorization|cookie|session[_-]?id|credential|private[_-]?key|hmac|(^|[_-])pin($|[_-])|Pin$|^pin$)/i;
+const SECRET_STRING_PATTERNS: Array<[RegExp, string]> = [
+  [/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]'],
+  [
+    /("(?:[^"]*(?:password|passwd|pin|secret|token|api[_-]?key|authorization|cookie|session[_-]?id)[^"]*)"\s*:\s*")[^"]*(")/gi,
+    '$1[REDACTED]$2',
+  ],
+  [
+    /\b([A-Za-z0-9_-]*(?:password|passwd|pin|secret|token|api[_-]?key|authorization|cookie|session[_-]?id)[A-Za-z0-9_-]*\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}&]+)/gi,
+    '$1[REDACTED]',
+  ],
+  [/([a-z][a-z0-9+.-]*:\/\/[^:\s/@]+:)[^@\s/]+(@)/gi, '$1[REDACTED]$2'],
+];
+
+export function redactSecretsInString(value: string): string {
+  let out = value;
+  for (const [pattern, replacement] of SECRET_STRING_PATTERNS) out = out.replace(pattern, replacement);
+  return out;
+}
+
+export function deepRedactForLog(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
+  if (typeof value === 'string') return redactSecretsInString(value);
+  if (value === null || typeof value !== 'object') return value;
+  if (value instanceof Date) return value;
+  if (seen.has(value)) return '[Circular]';
+  if (depth >= 12) return '[Truncated]';
+  seen.add(value);
+  try {
+    if (Array.isArray(value)) return value.map((item) => deepRedactForLog(item, depth + 1, seen));
+    if (value instanceof Error) {
+      return {
+        name: value.name,
+        message: redactSecretsInString(value.message),
+        stack: value.stack ? redactSecretsInString(value.stack) : undefined,
+      };
+    }
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      out[key] = SECRET_KEY_PATTERN.test(key) ? '[REDACTED]' : deepRedactForLog(entry, depth + 1, seen);
+    }
+    return out;
+  } finally {
+    seen.delete(value);
+  }
+}
 
 @Injectable()
 export class LoggerService implements NestLoggerService {
@@ -84,7 +143,7 @@ export class LoggerService implements NestLoggerService {
   }
 
   log(message: string, ...optionalParams: unknown[]): void {
-    this.logger.info({ context: optionalParams }, message);
+    this.logger.info(deepRedactForLog({ context: optionalParams }) as object, redactSecretsInString(message));
   }
 
   error(message: unknown, ...optionalParams: unknown[]): void {
@@ -109,19 +168,19 @@ export class LoggerService implements NestLoggerService {
       if (strParam) logMsg = strParam as string;
     }
 
-    this.logger.error(payload, logMsg);
+    this.logger.error(deepRedactForLog(payload) as object, redactSecretsInString(logMsg));
   }
 
   warn(message: string, ...optionalParams: unknown[]): void {
-    this.logger.warn({ context: optionalParams }, message);
+    this.logger.warn(deepRedactForLog({ context: optionalParams }) as object, redactSecretsInString(message));
   }
 
   debug(message: string, ...optionalParams: unknown[]): void {
-    this.logger.debug({ context: optionalParams }, message);
+    this.logger.debug(deepRedactForLog({ context: optionalParams }) as object, redactSecretsInString(message));
   }
 
   verbose(message: string, ...optionalParams: unknown[]): void {
-    this.logger.trace({ context: optionalParams }, message);
+    this.logger.trace(deepRedactForLog({ context: optionalParams }) as object, redactSecretsInString(message));
   }
 
   getPino(): Logger {

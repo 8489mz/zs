@@ -71,10 +71,14 @@ function safeEquals(expected: string, provided: string): boolean {
 /**
  * يوقّع حمولة رمز بوابة. `iat`/`exp` تُضافان هنا حصراً حتى لا يختلف عمر الرمز بين بوابة وأخرى.
  */
-export function signPortalToken(payload: Record<string, unknown>, ttlMs: number): string {
+export function signPortalToken(payload: Record<string, unknown>, ttlMs: number, kind: string): string {
   const secret = resolvePortalTokenSecret();
   const now = Date.now();
-  const body = { ...payload, iat: now, exp: now + ttlMs };
+  // Prompt 3 [C25]: kind/audience are stamped here, never trusted
+  // from the caller payload, so a token minted for one portal can
+  // never be replayed against another (employee vs mobile-attendance
+  // payloads are otherwise identical in shape).
+  const body = { ...payload, kind, aud: kind, iat: now, exp: now + ttlMs };
   const encoded = Buffer.from(JSON.stringify(body)).toString('base64url');
   const signature = createHmac('sha256', secret).update(encoded).digest('base64url');
   return `${encoded}.${signature}`;
@@ -86,6 +90,7 @@ export function signPortalToken(payload: Record<string, unknown>, ttlMs: number)
 export function verifyPortalToken<T extends Record<string, unknown>>(
   rawToken: string | undefined,
   errors: PortalTokenErrorSpec,
+  expectedKind: string,
 ): T {
   const raw = String(rawToken || '').trim();
   if (!raw) fail(errors.missing);
@@ -108,11 +113,27 @@ export function verifyPortalToken<T extends Record<string, unknown>>(
 
   if (!payload || typeof payload !== 'object') fail(errors.invalid);
 
+  // Prompt 3 [C25]: a token without a valid exp never expires —
+  // reject it instead of accepting it forever. Kind/audience must
+  // match the portal being entered; pre-kind tokens are refused and
+  // their holders simply sign in again.
   const exp = Number((payload as Record<string, unknown>).exp || 0);
-  if (exp && Date.now() > exp) fail(errors.expired);
+  if (!Number.isFinite(exp) || exp <= 0) fail(errors.invalid);
+  if (Date.now() > exp) fail(errors.expired);
+  const record = payload as Record<string, unknown>;
+  if (record.kind !== expectedKind || record.aud !== expectedKind) fail(errors.invalid);
 
   return payload;
 }
+
+/** Portal token kinds/audiences — one per portal, enforced in the utility. */
+export const PORTAL_TOKEN_KINDS = {
+  driver: 'driver-portal',
+  employee: 'employee-portal',
+  mobileAttendance: 'mobile-attendance',
+  maritimeCustomer: 'maritime-customer-portal',
+  mfaChallenge: 'mfa-challenge',
+} as const;
 
 /** عمر رمز البوابة الموحّد (30 يوماً) — كان مكرراً في ثلاث خدمات. */
 export const PORTAL_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;

@@ -154,7 +154,7 @@ function buildSales(db: Kysely<Database>): { sales: SalesWriteService; posting: 
     new SalesQueryService(db, authz),
     posting,
     new IdempotencyService(db),
-    { hasFeature: () => false } as never,
+    { hasFeature: () => false, hasFeatureForAuth: () => false } as never,
     {} as never,
   );
   return { sales, posting };

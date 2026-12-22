@@ -12,6 +12,7 @@ import { LoginAttemptLimiter } from '../../common/utils/login-attempt-limiter';
 import { formatDailyDocumentNumber } from '../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import {
+  PORTAL_TOKEN_KINDS,
   PORTAL_TOKEN_TTL_MS,
   signPortalToken,
   verifyPortalToken,
@@ -19,9 +20,12 @@ import {
 } from '../../core/auth/utils/portal-token';
 import { MaritimeFreightService } from './maritime-freight.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
-import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/password-hasher';
+import { createPasswordRecord } from '../../core/auth/utils/password-hasher';
 import { assertSecurePasscode } from '../../core/auth/utils/password-policy';
 import * as crypto from 'crypto';
+import { resolveMaritimeCustomerLogin } from './maritime-customer-login';
+
+export { CUSTOMER_LOGIN_CANDIDATE_LIMIT } from './maritime-customer-login';
 const CUSTOMER_PORTAL_TOKEN_ERRORS: PortalTokenErrorSpec = {
   missing: { message: 'غير مصرح - يرجى تسجيل الدخول إلى بوابة عملاء الشحن', code: 'UNAUTHORIZED_CUSTOMER' },
   invalid: { message: 'رمز الدخول للبوابة غير صالح أو منتهي', code: 'INVALID_CUSTOMER_TOKEN' },
@@ -150,78 +154,7 @@ export class MaritimeCustomerPortalService {
     this.customerLoginLimiter.assertNotLocked(rateLimitKey);
 
     try {
-      const cleanDigits = rawPhone.replace(/\D/g, '');
-      const cleanNoCountry = cleanDigits.startsWith('20')
-        ? cleanDigits.slice(2)
-        : cleanDigits.startsWith('0')
-          ? cleanDigits.slice(1)
-          : cleanDigits;
-
-      const tenantFilter = companyScope ? String(companyScope).trim() : undefined;
-
-      // Query customer matching phone
-      let query = this.db
-        .selectFrom('customers')
-        .select([
-          'id',
-          'name',
-          'phone',
-          'company_name',
-          'address',
-          'balance',
-          'credit_limit',
-          'is_active',
-          'tenant_id',
-          'account_id',
-          'portal_pin_hash',
-          'portal_pin_salt',
-          'portal_token',
-        ])
-        .where('is_active', '=', true);
-
-      if (tenantFilter) {
-        query = query.where('tenant_id', '=', tenantFilter);
-      }
-
-      const matchingCustomers = await query.execute();
-
-      // Find matching customer by flexible phone match
-      const matched = matchingCustomers.find((c) => {
-        const cPhone = String(c.phone || '').replace(/\D/g, '');
-        const cPhoneNoCountry = cPhone.startsWith('20')
-          ? cPhone.slice(2)
-          : cPhone.startsWith('0')
-            ? cPhone.slice(1)
-            : cPhone;
-        return cPhone === cleanDigits || cPhoneNoCountry === cleanNoCountry || c.phone === rawPhone;
-      });
-
-      if (!matched) {
-        throw new AppError('لم يتم العثور على حساب عميل مسجل بهذا الرقم', 'UNAUTHORIZED_CUSTOMER', 401);
-      }
-
-      // INV-FREIGHT-PORTAL-PIN-HASHED: PINs are verified only against the
-      // stored bcrypt hash (the same createPasswordRecord/verifyPassword
-      // helper as driver/employee PINs). There is no default PIN and no
-      // plaintext fallback: '1234' works only if staff set exactly that
-      // value as the hash input, which assertSecurePasscode forbids at
-      // set time. A customer with no hash set fails closed and must
-      // obtain a PIN through the staff reset channel.
-      if (!matched.portal_pin_hash) {
-        throw new AppError(
-          'لم يتم تعيين رمز دخول لهذا الحساب بعد، يرجى التواصل مع الإدارة لتعيين رمز جديد',
-          'PORTAL_PIN_NOT_SET',
-          401,
-        );
-      }
-      const pinCheck = await verifyPassword(
-        pinCode,
-        String(matched.portal_pin_hash),
-        String(matched.portal_pin_salt || ''),
-      );
-      if (!pinCheck.valid) {
-        throw new AppError('رمز الدخول السري (PIN) غير صحيح', 'UNAUTHORIZED_CUSTOMER', 401);
-      }
+      const matched = await resolveMaritimeCustomerLogin(this.db, rawPhone, pinCode, companyScope);
 
       // INV-PORTAL-TENANT-STATUS-ENFORCED: no fresh login for a
       // suspended / expired / trial-expired tenant, even with a valid PIN.
@@ -246,6 +179,7 @@ export class MaritimeCustomerPortalService {
           phone: matched.phone,
         },
         PORTAL_TOKEN_TTL_MS,
+        PORTAL_TOKEN_KINDS.maritimeCustomer,
       );
 
       return {
@@ -357,6 +291,7 @@ export class MaritimeCustomerPortalService {
         phone: matched.phone,
       },
       PORTAL_TOKEN_TTL_MS,
+      PORTAL_TOKEN_KINDS.maritimeCustomer,
     );
 
     return {
@@ -380,7 +315,11 @@ export class MaritimeCustomerPortalService {
    * Verify Authorization Header & extract customer context
    */
   async verifyCustomerToken(authHeader: string | undefined): Promise<CustomerPortalContext> {
-    const payload = verifyPortalToken<Record<string, any>>(authHeader, CUSTOMER_PORTAL_TOKEN_ERRORS);
+    const payload = verifyPortalToken<Record<string, any>>(
+      authHeader,
+      CUSTOMER_PORTAL_TOKEN_ERRORS,
+      PORTAL_TOKEN_KINDS.maritimeCustomer,
+    );
 
     const customerId = Number(payload.customerId || 0);
     const tenantId = String(payload.tenantId || '').trim();

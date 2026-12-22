@@ -31,6 +31,7 @@ import { decryptMfaSecret, encryptMfaSecret } from '../../src/core/auth/utils/mf
 import {
   PORTAL_TOKEN_TTL_MS,
   resolvePortalTokenSecret,
+  PORTAL_TOKEN_KINDS,
   signPortalToken,
   verifyPortalToken,
   type PortalTokenErrorSpec,
@@ -129,8 +130,12 @@ function run(): void {
           'zs-desktop-offline-portal-token-secret',
           'the desktop portal secret must never be the retired public literal',
         );
-        const token = signPortalToken({ employeeId: 7, tenantId: 'default' }, PORTAL_TOKEN_TTL_MS);
-        assert.equal(verifyPortalToken<any>(`Bearer ${token}`, ERRORS).employeeId, 7);
+        const token = signPortalToken(
+          { employeeId: 7, tenantId: 'default' },
+          PORTAL_TOKEN_TTL_MS,
+          PORTAL_TOKEN_KINDS.employee,
+        );
+        assert.equal(verifyPortalToken<any>(`Bearer ${token}`, ERRORS, PORTAL_TOKEN_KINDS.employee).employeeId, 7);
 
         // 3. A token forged with the old public literal is rejected.
         const encoded = Buffer.from(
@@ -139,7 +144,9 @@ function run(): void {
         const forged = createHmac('sha256', 'zs-desktop-offline-portal-token-secret')
           .update(encoded)
           .digest('base64url');
-        expectAppError('BAD_SIGNATURE', () => verifyPortalToken(`${encoded}.${forged}`, ERRORS));
+        expectAppError('BAD_SIGNATURE', () =>
+          verifyPortalToken(`${encoded}.${forged}`, ERRORS, PORTAL_TOKEN_KINDS.employee),
+        );
       },
     );
   });

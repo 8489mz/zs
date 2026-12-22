@@ -18,6 +18,7 @@ import { LoginAttemptLimiter } from '../../common/utils/login-attempt-limiter';
 import { RequestAdvanceDto } from './dto/employee-portal-write.dto';
 import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/password-hasher';
 import {
+  PORTAL_TOKEN_KINDS,
   PORTAL_TOKEN_TTL_MS,
   signPortalToken,
   verifyPortalToken,
@@ -53,9 +54,7 @@ export class EmployeePortalService {
   private get anyDb(): any {
     return this.db;
   }
-  /**
-   * Generates a tamper-proof session token for the employee portal
-   */
+  /** Generates a tamper-proof session token for the employee portal. */
   generateToken(user: PortalEmployeeUser): string {
     return signPortalToken(
       {
@@ -68,18 +67,16 @@ export class EmployeePortalService {
         role: 'employee',
       },
       PORTAL_TOKEN_TTL_MS,
+      PORTAL_TOKEN_KINDS.employee,
     );
   }
 
   /**
-   * Verifies employee portal token from Authorization header.
-   *
-   * التوقيع وحده لا يكفي: الرمز بلا حالة وعمره 30 يوماً، فلا بد من التأكد على كل طلب
-   * أن الموظف ما زال موجوداً ونشطاً **داخل نفس المستأجر المذكور في الرمز**. بدون هذا
-   * الفحص يظل موظف مفصول (أو مستأجر موقوف) قادراً على قراءة الرواتب والسلف لمدة شهر.
+   * Verifies employee portal token. التوقيع وحده لا يكفي: يُعاد التأكد على كل طلب أن
+   * الموظف ما زال نشطاً داخل نفس المستأجر، وإلا ظل المفصول يقرأ الرواتب شهراً كاملاً.
    */
   async verifyToken(authHeader?: string): Promise<PortalEmployeeUser & { mustChangePin: boolean }> {
-    const payload = verifyPortalToken<Record<string, any>>(authHeader, PORTAL_TOKEN_ERRORS);
+    const payload = verifyPortalToken(authHeader, PORTAL_TOKEN_ERRORS, PORTAL_TOKEN_KINDS.employee);
 
     const employeeId = Number(payload.employeeId || 0);
     const tenantId = String(payload.tenantId || '').trim();

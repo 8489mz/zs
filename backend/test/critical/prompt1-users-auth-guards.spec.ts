@@ -195,7 +195,7 @@ async function main(): Promise<void> {
         hasAllPermissions: (g: string[], r: string[]) => r.every((x) => g.includes(x)),
         hasAnyPermission: (g: string[], r: string[]) => r.some((x) => g.includes(x)),
       } as any,
-      { hasFeature: () => true } as any,
+      { hasFeature: () => true, hasFeatureForAuth: () => true } as any,
       { get: () => undefined } as any,
     );
     const superAuth = actor(99, 'zs', 'super_admin', ['*']);

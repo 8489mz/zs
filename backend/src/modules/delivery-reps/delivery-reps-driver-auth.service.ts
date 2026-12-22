@@ -25,6 +25,7 @@ import { LoginAttemptLimiter, normalizePhoneForRateLimit } from '../../common/ut
 import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/password-hasher';
 import { assertSecurePasscode } from '../../core/auth/utils/password-policy';
 import {
+  PORTAL_TOKEN_KINDS,
   PORTAL_TOKEN_PIN_VERSION_CLAIM,
   PORTAL_TOKEN_TTL_MS,
   portalTokenPinVersion,
@@ -33,6 +34,10 @@ import {
 } from '../../core/auth/utils/portal-token';
 import { DRIVER_TOKEN_ERRORS, repPinVersion, withPinVersion } from './delivery-reps.helpers';
 import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
+import { generatePhoneSearchVariants } from '../../core/utils/phone-utils';
+
+/** Prompt 3 [5-9/X9/X20]: strict cap on driver-login candidate rows. */
+export const DRIVER_LOGIN_CANDIDATE_LIMIT = 10;
 
 export interface DeliveryRepsDriverAuthDeps {
   db: Kysely<Database>;
@@ -109,7 +114,30 @@ export class DeliveryRepsDriverAuthService {
       }
     }
 
-    let repsQuery = this.db.selectFrom('delivery_representatives').selectAll().where('is_active', '=', true);
+    // Prompt 3 [5-9/X9/X20]: indexed phone-variant filtered query
+    // with a strict limit — never load every rep in every tenant
+    // (with PIN hashes) into memory to filter in JS.
+    const phoneVariants = generatePhoneSearchVariants(rawPhone);
+    let repsQuery = this.db
+      .selectFrom('delivery_representatives')
+      .select([
+        'id',
+        'name',
+        'full_name',
+        'phone',
+        'vehicle_plate',
+        'tenant_id',
+        'account_id',
+        'pin_hash',
+        'pin_salt',
+        'is_van_rep',
+        'van_location_id',
+        'permissions',
+        'metadata',
+      ])
+      .where('is_active', '=', true)
+      .where('phone', 'in', phoneVariants)
+      .limit(DRIVER_LOGIN_CANDIDATE_LIMIT + 1);
 
     if (resolvedTenantId) {
       repsQuery = repsQuery.where('tenant_id', '=', resolvedTenantId);
@@ -118,6 +146,15 @@ export class DeliveryRepsDriverAuthService {
     const reps = resolvedTenantId
       ? await repsQuery.execute()
       : await runWithoutTenantScope('driver-login:phone-lookup', () => repsQuery.execute());
+
+    if (reps.length > DRIVER_LOGIN_CANDIDATE_LIMIT) {
+      throw new AppError(
+        'رقم هاتف المندوب مسجل لدى أكثر من منشأة. يرجى تحديد كود المنشأة لتسجيل الدخول.',
+        'MULTIPLE_TENANTS',
+        401,
+        { tenants: [] },
+      );
+    }
 
     // الهاتف يُرشَّح أولاً (مقارنة نصية رخيصة)، ثم يُتحقق من الـPIN بالتجزئة على
     // المرشحين الباقين فقط — bcrypt مكلف ولا يصح تشغيله على كل المناديب.
@@ -216,6 +253,7 @@ export class DeliveryRepsDriverAuthService {
         [PORTAL_TOKEN_PIN_VERSION_CLAIM]: repPinVersion(matchedRep.metadata),
       },
       PORTAL_TOKEN_TTL_MS,
+      PORTAL_TOKEN_KINDS.driver,
     );
     this.driverLoginLimiter.recordSuccess(rateLimitKey);
 
@@ -331,6 +369,7 @@ export class DeliveryRepsDriverAuthService {
         [PORTAL_TOKEN_PIN_VERSION_CLAIM]: nextPinVersion,
       },
       PORTAL_TOKEN_TTL_MS,
+      PORTAL_TOKEN_KINDS.driver,
     );
 
     return {
@@ -401,7 +440,7 @@ export class DeliveryRepsDriverAuthService {
     phone: string;
     tenantSuspended: boolean;
   }> {
-    const payload = verifyPortalToken<Record<string, any>>(token, DRIVER_TOKEN_ERRORS);
+    const payload = verifyPortalToken<Record<string, any>>(token, DRIVER_TOKEN_ERRORS, PORTAL_TOKEN_KINDS.driver);
 
     const repId = Number(payload.repId || 0);
     const tenantId = String(payload.tenantId || '').trim();

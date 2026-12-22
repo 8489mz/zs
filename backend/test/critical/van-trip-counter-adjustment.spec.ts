@@ -216,7 +216,7 @@ function buildCancelService(opts: { sale: any; tripStatus: string; captured: any
   service.db = db;
   service.tx = { runInTransaction: async (_db: any, cb: any) => cb(trx) };
   service.authz = { authorizeDiscountOverride: async () => undefined };
-  service.planFeatureService = { hasFeature: () => false };
+  service.planFeatureService = { hasFeature: () => false, hasFeatureForAuth: () => false };
   return service;
 }
 
@@ -291,7 +291,7 @@ function buildUpdateService(opts: { sale: any; counters: any }) {
   service.db = db;
   service.tx = { runInTransaction: async (_db: any, cb: any) => cb(trx) };
   service.authz = { authorizeDiscountOverride: async () => undefined };
-  service.planFeatureService = { hasFeature: () => false };
+  service.planFeatureService = { hasFeature: () => false, hasFeatureForAuth: () => false };
   return service;
 }
 

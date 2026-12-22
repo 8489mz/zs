@@ -648,6 +648,10 @@
     "test/critical/prompt2-tenant-guard-value.spec.ts",
     "test/critical/prompt2-backup-transfer-isolation.spec.ts",
     "test/critical/prompt2-subscriptions-paymob-developer.spec.ts",
-    "test/critical/prompt2-offline-releases-registry.spec.ts"
+    "test/critical/prompt2-offline-releases-registry.spec.ts",
+    "test/critical/prompt3-deploy-migration-safety.spec.ts",
+    "test/critical/prompt3-secret-leak-closure.spec.ts",
+    "test/critical/prompt3-login-candidate-scope.spec.ts",
+    "test/critical/prompt3-infra-hardening.spec.ts"
   ]
 }

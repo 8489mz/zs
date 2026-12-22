@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { AppError } from '../../src/common/errors/app-error';
 import {
+  PORTAL_TOKEN_KINDS,
   PORTAL_TOKEN_TTL_MS,
   resolvePortalTokenSecret,
   signPortalToken,
@@ -76,14 +77,20 @@ function run(): void {
   //    (عكس هذا هو النمط F12 — قيمة افتراضية تجعل التحقق يمر.)
   withEnv(CLOUD_ENV, () => {
     expectAppError('PORTAL_TOKEN_SECRET_MISSING', () => resolvePortalTokenSecret());
-    expectAppError('PORTAL_TOKEN_SECRET_MISSING', () => signPortalToken({ employeeId: 1 }, PORTAL_TOKEN_TTL_MS));
+    expectAppError('PORTAL_TOKEN_SECRET_MISSING', () =>
+      signPortalToken({ employeeId: 1 }, PORTAL_TOKEN_TTL_MS, PORTAL_TOKEN_KINDS.employee),
+    );
   });
 
   // 1-b. استخدام SESSION_CSRF_SECRET كبديل آمن عند غياب SESSION_SECRET
   withEnv({ ...CLOUD_ENV, SESSION_CSRF_SECRET: REAL_SECRET }, () => {
     assert.equal(resolvePortalTokenSecret(), REAL_SECRET);
-    const token = signPortalToken({ employeeId: 10, tenantId: 'tenant-x' }, PORTAL_TOKEN_TTL_MS);
-    const payload = verifyPortalToken<any>(`Bearer ${token}`, ERRORS);
+    const token = signPortalToken(
+      { employeeId: 10, tenantId: 'tenant-x' },
+      PORTAL_TOKEN_TTL_MS,
+      PORTAL_TOKEN_KINDS.employee,
+    );
+    const payload = verifyPortalToken<any>(`Bearer ${token}`, ERRORS, PORTAL_TOKEN_KINDS.employee);
     assert.equal(payload.employeeId, 10);
   });
 
@@ -109,8 +116,12 @@ function run(): void {
           OLD_DESKTOP_LITERAL,
           'the resolved desktop secret must never be the retired public literal',
         );
-        const token = signPortalToken({ employeeId: 7, tenantId: 'default' }, PORTAL_TOKEN_TTL_MS);
-        const payload = verifyPortalToken<any>(`Bearer ${token}`, ERRORS);
+        const token = signPortalToken(
+          { employeeId: 7, tenantId: 'default' },
+          PORTAL_TOKEN_TTL_MS,
+          PORTAL_TOKEN_KINDS.employee,
+        );
+        const payload = verifyPortalToken<any>(`Bearer ${token}`, ERRORS, PORTAL_TOKEN_KINDS.employee);
         assert.equal(payload.employeeId, 7);
         const stored = fs.readFileSync(secretPath, 'utf8').trim();
         assert.match(stored, /^[0-9a-f]{64}$/, 'the install secret file must hold 64 hex chars');
@@ -130,8 +141,12 @@ function run(): void {
       },
       () => {
         assert.notEqual(resolvePortalTokenSecret(), OLD_DESKTOP_LITERAL);
-        const token = signPortalToken({ employeeId: 9, tenantId: 'default' }, PORTAL_TOKEN_TTL_MS);
-        const payload = verifyPortalToken<any>(`Bearer ${token}`, ERRORS);
+        const token = signPortalToken(
+          { employeeId: 9, tenantId: 'default' },
+          PORTAL_TOKEN_TTL_MS,
+          PORTAL_TOKEN_KINDS.employee,
+        );
+        const payload = verifyPortalToken<any>(`Bearer ${token}`, ERRORS, PORTAL_TOKEN_KINDS.employee);
         assert.equal(payload.employeeId, 9);
       },
     );
@@ -139,21 +154,27 @@ function run(): void {
 
   withEnv({ APP_MODE: 'CLOUD_SAAS', SESSION_SECRET: REAL_SECRET }, () => {
     // 4. الدورة الكاملة: توقيع ثم تحقق يعيد نفس الحمولة، ويضيف iat/exp.
-    const token = signPortalToken({ employeeId: 42, tenantId: 'tenant-a' }, PORTAL_TOKEN_TTL_MS);
-    const payload = verifyPortalToken<any>(`Bearer ${token}`, ERRORS);
+    const token = signPortalToken(
+      { employeeId: 42, tenantId: 'tenant-a' },
+      PORTAL_TOKEN_TTL_MS,
+      PORTAL_TOKEN_KINDS.employee,
+    );
+    const payload = verifyPortalToken<any>(`Bearer ${token}`, ERRORS, PORTAL_TOKEN_KINDS.employee);
     assert.equal(payload.employeeId, 42);
     assert.equal(payload.tenantId, 'tenant-a');
     assert.ok(payload.exp > Date.now());
 
     // يقبل الرمز الخام بلا بادئة Bearer أيضاً.
-    assert.equal(verifyPortalToken<any>(token, ERRORS).tenantId, 'tenant-a');
+    assert.equal(verifyPortalToken<any>(token, ERRORS, PORTAL_TOKEN_KINDS.employee).tenantId, 'tenant-a');
 
     // 5. تبديل المستأجر داخل الحمولة يكسر التوقيع — لا عبور بين المستأجرين.
     const forgedPayload = Buffer.from(
       JSON.stringify({ employeeId: 42, tenantId: 'tenant-b', exp: Date.now() + 60_000 }),
     ).toString('base64url');
     const stolenSignature = token.split('.')[1];
-    expectAppError('BAD_SIGNATURE', () => verifyPortalToken(`${forgedPayload}.${stolenSignature}`, ERRORS));
+    expectAppError('BAD_SIGNATURE', () =>
+      verifyPortalToken(`${forgedPayload}.${stolenSignature}`, ERRORS, PORTAL_TOKEN_KINDS.employee),
+    );
 
     // 6. رمز موقّع بأي سر افتراضي قديم مسرَّب يُرفض بعد ضبط سر حقيقي.
     for (const legacySecret of LEAKED_LEGACY_SECRETS) {
@@ -161,21 +182,25 @@ function run(): void {
         JSON.stringify({ employeeId: 999, tenantId: 'victim-tenant', exp: Date.now() + 60_000 }),
       ).toString('base64url');
       const legacySignature = createHmac('sha256', legacySecret).update(encoded).digest('base64url');
-      expectAppError('BAD_SIGNATURE', () => verifyPortalToken(`${encoded}.${legacySignature}`, ERRORS));
+      expectAppError('BAD_SIGNATURE', () =>
+        verifyPortalToken(`${encoded}.${legacySignature}`, ERRORS, PORTAL_TOKEN_KINDS.employee),
+      );
     }
 
     // 7. الرموز المنتهية والمشوّهة والغائبة.
-    const expired = signPortalToken({ employeeId: 1 }, -1000);
-    expectAppError('EXPIRED', () => verifyPortalToken(expired, ERRORS));
-    expectAppError('MISSING', () => verifyPortalToken('', ERRORS));
-    expectAppError('MISSING', () => verifyPortalToken(undefined, ERRORS));
-    expectAppError('INVALID', () => verifyPortalToken('no-dot-separator', ERRORS));
-    expectAppError('INVALID', () => verifyPortalToken('a.b.c', ERRORS));
+    const expired = signPortalToken({ employeeId: 1 }, -1000, PORTAL_TOKEN_KINDS.employee);
+    expectAppError('EXPIRED', () => verifyPortalToken(expired, ERRORS, PORTAL_TOKEN_KINDS.employee));
+    expectAppError('MISSING', () => verifyPortalToken('', ERRORS, PORTAL_TOKEN_KINDS.employee));
+    expectAppError('MISSING', () => verifyPortalToken(undefined, ERRORS, PORTAL_TOKEN_KINDS.employee));
+    expectAppError('INVALID', () => verifyPortalToken('no-dot-separator', ERRORS, PORTAL_TOKEN_KINDS.employee));
+    expectAppError('INVALID', () => verifyPortalToken('a.b.c', ERRORS, PORTAL_TOKEN_KINDS.employee));
 
     // 8. حمولة ليست JSON صالحاً لكنها موقّعة بشكل سليم → INVALID لا انهيار.
     const badBody = Buffer.from('not-json').toString('base64url');
     const badSignature = createHmac('sha256', REAL_SECRET).update(badBody).digest('base64url');
-    expectAppError('INVALID', () => verifyPortalToken(`${badBody}.${badSignature}`, ERRORS));
+    expectAppError('INVALID', () =>
+      verifyPortalToken(`${badBody}.${badSignature}`, ERRORS, PORTAL_TOKEN_KINDS.employee),
+    );
   });
 
   // 9. تدوير سر التثبيت يُبطل الرموز الصادرة بالسر القديم — بلا توافق خلفي،
@@ -193,7 +218,11 @@ function run(): void {
           ZS_INSTALL_SECRET_PATH: path.join(dirA, 'install-secret'),
         },
         () => {
-          token = signPortalToken({ employeeId: 7, tenantId: 'default' }, PORTAL_TOKEN_TTL_MS);
+          token = signPortalToken(
+            { employeeId: 7, tenantId: 'default' },
+            PORTAL_TOKEN_TTL_MS,
+            PORTAL_TOKEN_KINDS.employee,
+          );
         },
       );
       withEnv(
@@ -204,7 +233,7 @@ function run(): void {
           ZS_INSTALL_SECRET_PATH: path.join(dirB, 'install-secret'),
         },
         () => {
-          expectAppError('BAD_SIGNATURE', () => verifyPortalToken(token, ERRORS));
+          expectAppError('BAD_SIGNATURE', () => verifyPortalToken(token, ERRORS, PORTAL_TOKEN_KINDS.employee));
         },
       );
     } finally {

@@ -499,7 +499,14 @@ export async function runPreMigrationBackupIfNeeded(db: Kysely<Database>): Promi
 
 export async function runMigrationCommand(command: MigrationCommand): Promise<void> {
   const db = createDb();
-  await reconcileRenamedMigrations(db);
+  // Prompt 3 [F10]: migration:list is 100% read-only. The reconcile
+  // step DELETEs/UPDATEs rows in kysely_migration, so it must never
+  // run during inspection — the deploy script lists migrations to
+  // learn the pre-deploy schema, and that read must not mutate it.
+  // Reconciliation still runs before up/down, where it belongs.
+  if (command !== 'list') {
+    await reconcileRenamedMigrations(db);
+  }
   const migrator = new Migrator({
     db,
     provider: new FileMigrationProvider(getMigrationsPath()),

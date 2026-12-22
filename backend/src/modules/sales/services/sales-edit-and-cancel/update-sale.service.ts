@@ -106,7 +106,7 @@ export class UpdateSaleService {
       // as 422 instead of the lock's 404 PRODUCT_NOT_FOUND.
       await this.enforceRestaurantModifierContract(
         trx, normalized.items, scope.tenantId,
-        this.planFeatureService.hasFeature(auth.planId, auth.extraFeatures, 'restaurant'),
+        this.planFeatureService.hasFeatureForAuth(auth, 'restaurant'),
       );
 
       // A field sale's trip counters were raised at creation time and
@@ -357,7 +357,7 @@ export class UpdateSaleService {
       const wasteRestoredByProduct = new Map<number, number>();
       const restoredBaseBySaleItemId = new Map<number, number>();
       if (isPreparedWaste) {
-        const restaurantOn = await this.planFeatureService.hasFeature(auth.planId, auth.extraFeatures, 'restaurant');
+        const restaurantOn = await this.planFeatureService.hasFeatureForAuth(auth, 'restaurant');
         const optionIds = new Set<number>();
         for (const payloadItem of normalized.items || []) {
           for (const mod of payloadItem.modifiers || []) {
@@ -950,7 +950,7 @@ export class UpdateSaleService {
       await this.lockSaleStockRows(trx, scope, preparedItems);
       await this.autoProduceShortfall(trx, autoProduceItems, saleId, normalized.branchId, normalized.locationId, scope, auth);
       await this.resolveSaleModifierCosts(trx, preparedItems, scope.tenantId,
-        this.planFeatureService.hasFeature(auth.planId, auth.extraFeatures, 'restaurant'));
+        this.planFeatureService.hasFeatureForAuth(auth, 'restaurant'));
 
       // INV-SALE-EDIT-FROZEN-COST: resolveSaleModifierCosts just re-costed
       // every rebuilt line at the CURRENT product WAC. Restore the original
@@ -1171,7 +1171,7 @@ export class UpdateSaleService {
           await this.recordImportLotShortfalls(trx, scope, saleId, saleLineId, lotAllocation, auth);
         }
 
-        if (item.modifiers && Array.isArray(item.modifiers) && this.planFeatureService.hasFeature(auth.planId, auth.extraFeatures, 'restaurant')) {
+        if (item.modifiers && Array.isArray(item.modifiers) && this.planFeatureService.hasFeatureForAuth(auth, 'restaurant')) {
           for (const mod of item.modifiers) {
             // R8-A: flat addons have no stock to deduct (see createSale).
             const isFlatAddon = Number(mod.productId || 0) > 0

@@ -311,7 +311,10 @@ function buildServices(db: Kysely<Database>): { storefront: StorefrontService; s
   // hasFeature(planId, extraFeatures, requiredFeature, ...) — the
   // feature name is the THIRD argument; a 1-arg stub never matches and
   // the contract silently never runs (case (d) caught exactly that).
-  const planFeatures = { hasFeature: (_planId: unknown, _extra: unknown, feature: string) => feature === 'restaurant' };
+  const planFeatures = {
+    hasFeature: (_planId: any, _extra: any, feature: string) => feature === 'restaurant',
+    hasFeatureForAuth: (_auth: any, feature: string) => feature === 'restaurant',
+  };
   const returnsStub = {};
   const salesWrite = new SalesWriteService(
     db,

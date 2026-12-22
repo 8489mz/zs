@@ -290,7 +290,7 @@ function buildServices(db: Kysely<Database>): { storefront: StorefrontService; s
   const idempotency = new IdempotencyService(db);
   const tx = new TransactionHelper();
   const audit = new AuditService(db);
-  const planFeatures = { hasFeature: () => false };
+  const planFeatures = { hasFeature: () => false, hasFeatureForAuth: () => false };
   const returnsStub = {};
   const salesWrite = new SalesWriteService(
     db,

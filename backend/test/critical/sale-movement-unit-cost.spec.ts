@@ -329,6 +329,7 @@ function buildServices(
   const audit = new AuditService(db);
   const planFeatures = {
     hasFeature: (_planId: unknown, _extra: unknown, feature: string) => restaurantOn && feature === 'restaurant',
+    hasFeatureForAuth: (_auth: unknown, feature: string) => restaurantOn && feature === 'restaurant',
   };
   const returnsStub = {};
   const sales = new SalesWriteService(

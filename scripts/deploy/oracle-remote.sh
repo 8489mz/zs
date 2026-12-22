@@ -23,6 +23,47 @@ TARGET_DIR="/var/www/zsystems/app"
 RELEASE_TGZ="/tmp/zsystems-release-$DEPLOY_SHA.tgz"
 STAGE_DIR="/var/www/zsystems/.deploy-stage"
 cd "$TARGET_DIR"
+# --- Prompt 3 [F8]: maintenance window + data-loss prevention ---
+# The app is stopped BEFORE the pre-migration backup, migrations and
+# swap, so no client write can land between the backup and a
+# possible restore (previously the app kept serving and a restore
+# silently lost everything written after the backup). Any failure
+# exit while maintenance is active swaps the old build back (only
+# if this run swapped), restores the DB to the pre-deploy schema
+# (only if migrations started and were not already handled), and
+# restarts the previous build. The live database is never dropped:
+# a restore renames it to a preserved snapshot first.
+BACKEND_PM2_NAME="zsystems-backend"
+MAINTENANCE_ACTIVE=0
+DEPLOY_SWAPPED=0
+DEPLOY_HEALTH_OK=0
+MIGRATIONS_STARTED=0
+DB_HANDLED=0
+maintenance_restart_previous() {
+  if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
+    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload "$BACKEND_PM2_NAME" --update-env || pm2 restart "$BACKEND_PM2_NAME" --update-env || true)
+  elif [ -f "$TARGET_DIR/backend/.env" ]; then
+    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" --node-args="--env-file=$TARGET_DIR/backend/.env" || true)
+  else
+    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" || true)
+  fi
+}
+deploy_exit_trap() {
+  local rc=$?
+  if [ "$rc" -ne 0 ] && [ "$MAINTENANCE_ACTIVE" = "1" ] && [ "$DEPLOY_HEALTH_OK" != "1" ]; then
+    echo "::error::deploy failed during maintenance (stage=$DEPLOY_STAGE rc=$rc) - restoring previous build and restarting it" >&2
+    if [ "$DEPLOY_SWAPPED" = "1" ]; then
+      if [ -d "$TARGET_DIR/backend/dist.prev" ]; then rm -rf "$TARGET_DIR/backend/dist"; mv "$TARGET_DIR/backend/dist.prev" "$TARGET_DIR/backend/dist"; fi
+      if [ -d "$TARGET_DIR/frontend/dist.prev" ]; then rm -rf "$TARGET_DIR/frontend/dist"; mv "$TARGET_DIR/frontend/dist.prev" "$TARGET_DIR/frontend/dist"; fi
+    fi
+    if [ "$MIGRATIONS_STARTED" = "1" ] && [ "$DB_HANDLED" != "1" ] && type restore_db_to_pre_deploy > /dev/null 2>&1; then
+      restore_db_to_pre_deploy || echo "::error::database could not be brought back to the pre-deploy schema - manual recovery needed (docs/DISASTER_RECOVERY.md); any preserved snapshot was NOT deleted" >&2
+    fi
+    maintenance_restart_previous
+  fi
+  exit "$rc"
+}
+trap deploy_exit_trap EXIT
 stage "1-source-update"
 echo "=== 1. Source update (needed for migrations) ==="
 git config --global --add safe.directory "$TARGET_DIR" 2>/dev/null || true
@@ -55,6 +96,15 @@ tar -xzf "$RELEASE_TGZ" -C "$STAGE_DIR"
 if [ ! -f "$STAGE_DIR/backend/dist/main.js" ] || [ ! -f "$STAGE_DIR/frontend/dist/index.html" ]; then
   echo "::error::release tarball $RELEASE_TGZ is missing backend/dist/main.js or frontend/dist/index.html; refusing to deploy"
   exit 1
+fi
+stage "3b-maintenance-window"
+echo "=== 3b. Maintenance window: stop the app before backup/migrations/swap (write-block) ==="
+MAINTENANCE_ACTIVE=1
+if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
+  pm2 stop "$BACKEND_PM2_NAME" || true
+  echo "Backend stopped for maintenance; client writes are blocked until the new build passes health or the previous build is restarted"
+else
+  echo "Backend not running under PM2; maintenance flag set, nothing to stop"
 fi
 stage "4-pre-migration-backup"
 echo "=== 4. Encrypted pre-migration backup ==="
@@ -114,7 +164,6 @@ echo "Restore source if the schema cannot be reverted: $HOURLY_BACKUP"
 # literally (they use $BACKEND_PM2_NAME): the deploy guard pins the
 # step-6 reload to its position after the folder swap, and a second
 # literal occurrence would move that pin.
-BACKEND_PM2_NAME="zsystems-backend"
 applied_migration_count() {
   # Prints the applied count, or nothing when the list cannot be read
   # (callers must treat "no number" as "state unknown", never as 0:
@@ -175,10 +224,12 @@ revert_migrations_to_pre_deploy() {
   return 1
 }
 restore_database_from_hourly_backup() {
-  # LAST RESORT ONLY: drops the live database and restores the step-4
-  # hourly dump. Everything written after the backup is lost (hourly
-  # RPO: up to one hour of data), so this runs only when the revert
-  # loop demonstrably cannot restore the pre-deploy list.
+  # LAST RESORT ONLY: preserves the live database by renaming it to
+  # a snapshot, then restores the step-4 backup into a fresh
+  # database. Maintenance stopped the app before that backup, so no
+  # client write can be lost by the restore; the preserved snapshot
+  # is kept for manual verification either way. This still runs only
+  # when the revert loop demonstrably cannot restore the list.
   # zsystems-restore.sh cannot do this: it only restores daily
   # bundles, and its `full` mode refuses a non-empty database. The
   # decrypt + verify + restore steps below are the recipe proven by
@@ -201,8 +252,21 @@ restore_database_from_hourly_backup() {
     return 1
   fi
   pm2 stop "$BACKEND_PM2_NAME" || true
-  sudo docker exec zsystems-postgres psql -U postgres -d postgres -q -c "DROP DATABASE IF EXISTS zsystems_db WITH (FORCE)" || { echo "Failed to drop the live database - manual recovery needed"; restart_backend; rm -rf "$work_dir"; return 1; }
-  sudo docker exec zsystems-postgres psql -U postgres -d postgres -q -c "CREATE DATABASE zsystems_db" || { echo "Failed to recreate the live database - manual recovery needed"; restart_backend; rm -rf "$work_dir"; return 1; }
+  # Prompt 3 [F8]: NEVER drop a live database that may have received
+  # writes. Rename it to a preserved snapshot (kept until a human
+  # deletes it after verifying recovery), then create a fresh
+  # database for the backup restore.
+  local preserved_db="zsystems_db_preserved_$(date +%Y%m%d%H%M%S)_$(printf '%s' "$DEPLOY_SHA" | cut -c1-8)"
+  sudo docker exec zsystems-postgres psql -U postgres -d postgres -q -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'zsystems_db' AND pid <> pg_backend_pid()" > /dev/null 2>&1 || true
+  if ! sudo docker exec zsystems-postgres psql -U postgres -d postgres -q -c "ALTER DATABASE zsystems_db RENAME TO $preserved_db"; then
+    echo "::error::Failed to preserve the live database as $preserved_db - refusing to restore over it; manual recovery needed (docs/DISASTER_RECOVERY.md)"
+    restart_backend; rm -rf "$work_dir"; return 1
+  fi
+  echo "Live database preserved as snapshot $preserved_db (never auto-deleted; verify recovery, then drop it manually)"
+  if ! sudo docker exec zsystems-postgres psql -U postgres -d postgres -q -c "CREATE DATABASE zsystems_db"; then
+    echo "::error::Failed to recreate the live database; preserved snapshot $preserved_db holds the pre-restore data - manual recovery needed"
+    restart_backend; rm -rf "$work_dir"; return 1
+  fi
   gzip -cd "$sql_gz" | sudo docker exec -i zsystems-postgres psql -U postgres -d zsystems_db -q > "$restore_log" 2>&1 || true
   errors=$(grep -c "^ERROR" "$restore_log" 2>/dev/null || true)
   if [ "${errors:-0}" -gt 0 ]; then
@@ -237,8 +301,10 @@ restore_db_to_pre_deploy() {
 }
 stage "5-migrations"
 echo "=== 5. Database migrations (before the new code goes live) ==="
+MIGRATIONS_STARTED=1
 if ! npm run migration:run; then
   echo "Migration failed - restoring the database to the pre-deploy schema"
+  DB_HANDLED=1
   if ! restore_db_to_pre_deploy; then
     echo "WARNING: the database could not be brought back to the pre-deploy schema - manual recovery needed (docs/DISASTER_RECOVERY.md)"
   fi
@@ -258,6 +324,7 @@ swap_back() {
 }
 swap_in "$TARGET_DIR/backend/dist" "$STAGE_DIR/backend/dist"
 swap_in "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist"
+DEPLOY_SWAPPED=1
 stage "6-reload-backend"
 echo "=== 6. Reload backend ==="
 ENV_FILE="$APP_ENV_FILE"
@@ -288,13 +355,18 @@ if ! check_health; then
   # Folder-only rollback is not enough: the migrations already ran,
   # so the old build would run against the new schema. Bring the
   # database back to the pre-deploy list first, then re-check.
+  DB_HANDLED=1
   if ! restore_db_to_pre_deploy; then
-    echo "WARNING: the database could not be brought back to the pre-deploy schema - the old build is running against the new schema; manual recovery needed (docs/DISASTER_RECOVERY.md)"
+    echo "::error::the database could not be brought back to the pre-deploy schema - the old build is running against the new schema; manual recovery needed (docs/DISASTER_RECOVERY.md); any preserved snapshot was NOT deleted"
   fi
   restart_backend
   check_health || echo "WARNING: previous build is not healthy either"
   exit 1
 fi
+# New build healthy: maintenance ends. Later failures (nginx) must
+# not roll back a healthy deploy.
+DEPLOY_HEALTH_OK=1
+MAINTENANCE_ACTIVE=0
 stage "8-cleanup-nginx"
 pm2 save || true
 rm -rf "$STAGE_DIR" "$RELEASE_TGZ"

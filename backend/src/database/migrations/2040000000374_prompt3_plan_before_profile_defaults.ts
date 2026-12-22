@@ -1,0 +1,189 @@
+import { Kysely, sql } from 'kysely';
+
+/**
+ * 0374 — Prompt 3 [C23]: plan checked before profile defaultFeatures.
+ *
+ * PlanFeatureService used to grant every profile defaultFeature
+ * (deliveryReps, pharmacy, restaurant, storefront, accounting…)
+ * whatever plan the tenant bought. The companion code checks the
+ * tenant plan first and only core operational defaults survive
+ * without a plan grant. So no live screen closes, every pre-existing
+ * active/trial tenant receives a grandfather grant override for each
+ * non-core default feature of its own activity profile — the same
+ * pattern as 0369 — except where a super-admin override already
+ * exists (a hide stays hidden) or extra_features carries '-code'.
+ * New tenants get no grandfather rows and are governed by their
+ * plan alone. Forward-only.
+ */
+
+const CORE_PROFILE_FEATURES = new Set([
+  'catalog',
+  'products',
+  'customers',
+  'suppliers',
+  'sales',
+  'sessions',
+  'cashDrawer',
+  'pos',
+]);
+
+/** Frozen copy of industry-profiles defaultFeatures at 2026-12-22. */
+const PROFILE_DEFAULT_FEATURES: Record<string, string[]> = {
+  contracting: [
+    'contracting',
+    'purchases',
+    'inventory',
+    'catalog',
+    'products',
+    'suppliers',
+    'customers',
+    'crm',
+    'sales',
+    'pricing',
+    'accounting',
+    'treasury',
+    'hr',
+    'fixed_assets',
+    'vat_declaration',
+    'taxIntegration',
+    'reports',
+    'approvals',
+  ],
+  maritime_freight: [
+    'maritime_freight',
+    'purchases',
+    'suppliers',
+    'customers',
+    'crm',
+    'sales',
+    'pricing',
+    'accounting',
+    'treasury',
+    'hr',
+    'fixed_assets',
+    'vat_declaration',
+    'taxIntegration',
+    'reports',
+    'approvals',
+  ],
+  retail_general: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'pos', 'deliveryReps'],
+  pharmacy: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'pos', 'pharmacy', 'deliveryReps'],
+  restaurant: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'pos', 'restaurant', 'deliveryReps'],
+  manufacturing: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'manufacturing'],
+  maintenance: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'pos', 'maintenance', 'deliveryReps'],
+  import_export: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'import'],
+  auto_parts: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'pos', 'deliveryReps'],
+  clothing: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'pos', 'clothing', 'deliveryReps'],
+  wholesale_van: [
+    'catalog',
+    'products',
+    'sales',
+    'inventory',
+    'purchases',
+    'suppliers',
+    'customers',
+    'deliveryReps',
+    'vanSales',
+    'pricing',
+    'treasury',
+    'reports',
+  ],
+  warehousing: [
+    'catalog',
+    'products',
+    'inventory',
+    'purchases',
+    'suppliers',
+    'customers',
+    'sales',
+    'pricing',
+    'treasury',
+    'reports',
+  ],
+  services: ['catalog', 'sales', 'customers', 'treasury', 'accounting', 'reports'],
+  ecommerce: ['catalog', 'products', 'sales', 'pos', 'storefront', 'inventory', 'deliveryReps'],
+  supermarket: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'pos', 'inventory', 'deliveryReps'],
+  appliances_installments: [
+    'catalog',
+    'products',
+    'sales',
+    'sessions',
+    'cashDrawer',
+    'pos',
+    'installments',
+    'deliveryReps',
+  ],
+  spices: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'pos', 'deliveryReps'],
+  perfumes: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'pos', 'deliveryReps'],
+};
+
+function profileKeyFor(activityType: unknown): string {
+  const raw = String(activityType || '')
+    .trim()
+    .toLowerCase();
+  if (PROFILE_DEFAULT_FEATURES[raw]) return raw;
+  if (raw.includes('wholesale') || raw.includes('distribution') || raw.includes('فان') || raw.includes('جملة')) {
+    return 'wholesale_van';
+  }
+  if (raw.includes('warehouse') || raw.includes('مخازن') || raw.includes('مستودع')) return 'warehousing';
+  if (raw.includes('maritime') || raw.includes('freight') || raw.includes('شحن')) return 'maritime_freight';
+  if (raw.includes('contract') || raw.includes('مقاولات')) return 'contracting';
+  if (raw.includes('pharmacy') || raw.includes('صيدل')) return 'pharmacy';
+  if (raw.includes('restaurant') || raw.includes('مطعم')) return 'restaurant';
+  if (raw.includes('manufactur') || raw.includes('تصنيع')) return 'manufacturing';
+  if (raw.includes('cloth') || raw.includes('ملابس')) return 'clothing';
+  if (raw.includes('ecommerce') || raw.includes('storefront')) return 'ecommerce';
+  if (raw.includes('supermarket') || raw.includes('سوبر')) return 'supermarket';
+  return 'retail_general';
+}
+
+export const GRANDFATHER_REASON_0374 = 'prompt3 grandfather: profile default was open before plan-first feature check';
+
+export const migration = {
+  async up(db: Kysely<any>): Promise<void> {
+    await sql`CREATE TABLE IF NOT EXISTS tenant_feature_overrides (
+      id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+      tenant_id TEXT NOT NULL,
+      feature_code VARCHAR(100) NOT NULL,
+      granted BOOLEAN NOT NULL,
+      granted_by BIGINT,
+      granted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      reason TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CONSTRAINT uq_tenant_feature_overrides_tenant_feature UNIQUE (tenant_id, feature_code)
+    )`.execute(db);
+
+    const tenants = await sql<{ id: string; activity_type: string | null }>`
+      SELECT id, activity_type FROM tenants WHERE status IN ('active', 'trial')
+    `.execute(db);
+
+    for (const tenant of tenants.rows) {
+      const defaults = PROFILE_DEFAULT_FEATURES[profileKeyFor(tenant.activity_type)] || [];
+      for (const code of defaults) {
+        if (CORE_PROFILE_FEATURES.has(code)) continue;
+        await sql`
+          INSERT INTO tenant_feature_overrides (tenant_id, feature_code, granted, reason)
+          SELECT ${tenant.id}, ${code}, TRUE, ${GRANDFATHER_REASON_0374}
+          WHERE EXISTS (SELECT 1 FROM tenants t WHERE t.id = ${tenant.id})
+            AND NOT EXISTS (
+              SELECT 1 FROM tenant_feature_overrides o
+              WHERE o.tenant_id = ${tenant.id} AND o.feature_code = ${code}
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM tenants t
+              WHERE t.id = ${tenant.id}
+                AND COALESCE(t.extra_features, '[]'::jsonb) @> to_jsonb(${'-' + code}::text)
+            )
+          ON CONFLICT (tenant_id, feature_code) DO NOTHING
+        `.execute(db);
+      }
+    }
+  },
+
+  async down(_db: Kysely<any>): Promise<void> {
+    // Forward-only: removing grandfather grants would close live
+    // tenant screens. A super-admin removes individual overrides
+    // through the plan modal instead.
+  },
+};

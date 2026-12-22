@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Patch, Param, Body, Query, Req, UseGuards, ParseIntPipe } from '@nestjs/common';
 import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
-import { AllowAuthenticated } from '../../../core/auth/decorators/permissions.decorator';
+import { RequireAnyPermission } from '../../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { DeliveryAggregatorsService, IngestOrderDto } from '../services/delivery-aggregators.service';
 import { UpdateAggregatorChannelDto } from '../dto/delivery-aggregators.dto';
@@ -15,7 +15,12 @@ import { RequireFeature } from '../../../core/auth/decorators/feature.decorator'
   'api/v1/sales/aggregators',
 ])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
-@AllowAuthenticated()
+// Prompt 3 [S8]: no AllowAuthenticated — every route names its
+// permission. Operational reads/orders stay on 'sales' so the
+// cashier's daily aggregator work is never blocked; channel
+// management (commission + api_key/webhook_secret writes) requires
+// settings management.
+@RequireAnyPermission('sales', 'settings', 'canManageSettings')
 @RequireFeature('deliveryReps')
 export class DeliveryAggregatorsController {
   constructor(private readonly service: DeliveryAggregatorsService) {}
@@ -26,6 +31,7 @@ export class DeliveryAggregatorsController {
   }
 
   @Patch(':id')
+  @RequireAnyPermission('settings', 'canManageSettings')
   async updateAggregator(
     @Req() req: RequestWithAuth,
     @Param('id', ParseIntPipe) id: number,

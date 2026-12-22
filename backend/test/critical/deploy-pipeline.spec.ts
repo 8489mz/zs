@@ -160,9 +160,22 @@ function testMigrationAutoRevert(): void {
     /openssl enc -d -aes-256-cbc -pbkdf2/.test(remote),
     'the hourly backup must be decrypted with the drill recipe',
   );
+  // Prompt 3 [F8]: the live database is NEVER dropped — it is
+  // renamed to a preserved snapshot before the dump is restored
+  // into a fresh database, and maintenance stops the app before
+  // the backup so no write can be lost by a restore.
   assert.ok(
-    /DROP DATABASE IF EXISTS zsystems_db WITH \(FORCE\)/.test(remote),
-    'the live database must be dropped before the dump is restored into it',
+    !/DROP DATABASE[^\n]*zsystems_db/.test(remote),
+    'the live database must never be dropped by a deploy restore',
+  );
+  assert.ok(
+    /ALTER DATABASE zsystems_db RENAME TO \$preserved_db/.test(remote),
+    'the live database must be preserved by rename before the dump is restored',
+  );
+  const maintenanceAt = remote.indexOf('3b-maintenance-window');
+  assert.ok(
+    maintenanceAt > -1 && maintenanceAt < remote.indexOf('zsystems-backup.sh" hourly'),
+    'the maintenance write-block must start before the pre-migration backup',
   );
   assert.ok(
     /CREATE DATABASE zsystems_db/.test(remote),

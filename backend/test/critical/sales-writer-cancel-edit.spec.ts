@@ -325,6 +325,7 @@ function buildService(db: Kysely<Database>): SalesWriteService {
   const audit = new AuditService(db);
   const planFeatures = {
     hasFeature: (_planId: unknown, _extra: unknown, feature: string) => feature === 'restaurant',
+    hasFeatureForAuth: (_auth: unknown, feature: string) => feature === 'restaurant',
   };
   const returnsStub = {};
   return new SalesWriteService(

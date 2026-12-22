@@ -584,6 +584,7 @@ function buildServices(db: Kysely<Database>) {
   const query = new SalesQueryService(db, authz);
   const planFeatures = {
     hasFeature: (_planId: unknown, _extra: unknown, feature: string) => feature === 'pos',
+    hasFeatureForAuth: (_auth: unknown, feature: string) => feature === 'pos',
   };
 
   const returnsService = new ReturnsService(

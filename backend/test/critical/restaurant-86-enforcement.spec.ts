@@ -260,6 +260,7 @@ function buildCreateSaleService(
       _activityType?: any,
       _featureOverrides?: any,
     ) => hasFeature(feature),
+    hasFeatureForAuth: (_auth: any, feature: string) => hasFeature(feature),
   };
   return service;
 }

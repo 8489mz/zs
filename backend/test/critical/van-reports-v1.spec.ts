@@ -193,7 +193,7 @@ function main(): void {
     const guard = new PermissionsGuard(
       new Reflector(),
       new PermissionService(),
-      { hasFeature: () => true } as never,
+      { hasFeature: () => true, hasFeatureForAuth: () => true } as never,
       {} as never,
     );
     const auth = {

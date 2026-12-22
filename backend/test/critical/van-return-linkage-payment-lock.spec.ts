@@ -687,7 +687,7 @@ function buildEdit(db: Kysely<Database>): { service: SalesEditAndCancelService; 
     finance,
     query,
     accountingPosting: posting,
-    planFeatureService: { hasFeature: async () => false } as never,
+    planFeatureService: { hasFeature: async () => false, hasFeatureForAuth: () => false } as never,
     logger: { log: () => {}, warn: () => {}, error: () => {}, debug: () => {}, verbose: () => {} } as never,
     assertDiscountChangeAllowed: async () => {},
     assertUnitPriceChangeAllowed: async () => {},

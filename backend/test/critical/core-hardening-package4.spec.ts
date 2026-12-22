@@ -584,7 +584,7 @@ async function testOperationalSellableStock(): Promise<void> {
     const tenantRow = await db.selectFrom('tenants').selectAll().where('id', '=', 't1').executeTakeFirstOrThrow();
     const storefrontCreate = new StorefrontOrderCreateService({
       db,
-      planFeatureService: { hasFeature: () => true } as never,
+      planFeatureService: { hasFeature: () => true, hasFeatureForAuth: () => true } as never,
       getTenantBySlug: async () => tenantRow,
       getTenantSettingsMap: async () => new Map<string, string>([['storefront_enabled', 'true']]),
       claimCouponUse: async () => undefined,

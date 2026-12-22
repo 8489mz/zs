@@ -32,6 +32,7 @@ import {
 import { TrialTenantProvisioningService } from './trial-tenant-provisioning.service';
 import { verifyPassword } from '../../core/auth/utils/password-hasher';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
+import { PlanFeatureService } from '../../core/auth/services/plan-feature.service';
 import { SettingsDemoDataService } from '../settings/services/settings-demo-data.service';
 import { SettingsService } from '../settings/settings.service';
 import { isPlatformTenantId } from '../../core/auth/utils/tenant-boundary';
@@ -70,6 +71,7 @@ export class SaasAdminService {
     private readonly authCache: AuthCacheService,
     @Optional() private readonly accountingIntegrity?: AccountingIntegrityPort,
     @Optional() private readonly ownerAlertSettingsCache?: OwnerAlertSettingsCacheService,
+    @Optional() private readonly planFeatureService?: PlanFeatureService,
   ) {}
 
   private readonly CACHE_TTL_MS = 5 * 60 * 1000;
@@ -118,6 +120,7 @@ export class SaasAdminService {
         this.settingsService.invalidateBranchesCache(tenantId);
         this.settingsService.invalidateLocationsCache(tenantId);
         this.settingsService.invalidatePlanFeaturesCache(tenantId);
+        void this.planFeatureService?.invalidatePlanCache();
         if (slug) StorefrontCatalogService.invalidateGlobalCatalogCache(slug);
         // Settings-cache invalidation also drops owner-alert query
         // caches through its onInvalidate listener.
@@ -162,7 +165,9 @@ export class SaasAdminService {
 
   private syncInstance?: SaasAdminSync;
   private get sync(): SaasAdminSync {
-    return (this.syncInstance ??= new SaasAdminSync(this.db, this.settingsService));
+    return (this.syncInstance ??= new SaasAdminSync(this.db, this.settingsService, async () => {
+      await this.planFeatureService?.invalidatePlanCache();
+    }));
   }
 
   private sessionInstance?: SaasAdminSession;
@@ -195,6 +200,7 @@ export class SaasAdminService {
           this.settingsService.invalidateSettingsCache(tenantId);
           this.settingsService.invalidateBranchesCache(tenantId);
           this.settingsService.invalidatePlanFeaturesCache(tenantId);
+          void this.planFeatureService?.invalidatePlanCache();
         },
       },
       this.accountingIntegrity,

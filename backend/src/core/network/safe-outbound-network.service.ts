@@ -44,7 +44,24 @@ export interface SafeOutboundOptions {
   appMode?: unknown;
   /** Explicit LAN allowance; defaults to desktop/local runtime modes. */
   allowLan?: boolean;
+  /** Prompt 3 [C24]: per-request timeout. Default 30s. */
+  timeoutMs?: number;
+  /** Prompt 3 [C24]: max response body bytes. Default 10 MiB. */
+  maxResponseBytes?: number;
 }
+
+export const SAFE_OUTBOUND_DEFAULT_TIMEOUT_MS = 30_000;
+export const SAFE_OUTBOUND_DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+/** Headers stripped when a redirect crosses origins. */
+export const SAFE_OUTBOUND_SECRET_HEADERS = [
+  'authorization',
+  'cookie',
+  'x-api-key',
+  'api-key',
+  'x-auth-token',
+  'x-access-token',
+  'proxy-authorization',
+] as const;
 
 export class SafeOutboundError extends Error {
   readonly code = 'OUTBOUND_URL_BLOCKED';
@@ -328,7 +345,16 @@ export class SafeOutboundNetworkService {
         },
         (res) => {
           const chunks: Buffer[] = [];
-          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          let received = 0;
+          const maxBytes = options?.maxResponseBytes ?? SAFE_OUTBOUND_DEFAULT_MAX_RESPONSE_BYTES;
+          res.on('data', (chunk: Buffer) => {
+            received += chunk.length;
+            if (received > maxBytes) {
+              req.destroy(new SafeOutboundError(`Outbound response exceeded ${maxBytes} bytes`));
+              return;
+            }
+            chunks.push(chunk);
+          });
           res.on('end', () => {
             const responseHeaders = new Headers();
             for (const [key, value] of Object.entries(res.headers)) {
@@ -347,7 +373,17 @@ export class SafeOutboundNetworkService {
           });
         },
       );
-      req.on('error', reject);
+      const timeoutMs = options?.timeoutMs ?? SAFE_OUTBOUND_DEFAULT_TIMEOUT_MS;
+      const timer = setTimeout(
+        () => req.destroy(new SafeOutboundError(`Outbound request timed out after ${timeoutMs}ms`)),
+        timeoutMs,
+      );
+      timer.unref?.();
+      req.on('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+      req.on('close', () => clearTimeout(timer));
       if (init.signal) {
         if (init.signal.aborted) {
           req.destroy(new Error('Outbound request aborted'));
@@ -380,15 +416,24 @@ export class SafeOutboundNetworkService {
       const next = new URL(location, url);
       await this.assertSafeOutboundUrl(next.toString(), options);
       const headers = new Headers(currentInit.headers);
-      if (next.origin !== url.origin) headers.delete('authorization');
-      const method = String(currentInit.method || 'GET').toUpperCase();
-      if ([301, 302, 303].includes(res.status) && method !== 'GET' && method !== 'HEAD') {
-        headers.delete('content-type');
-        headers.delete('content-length');
-        currentInit = { ...currentInit, method: 'GET', body: undefined, headers };
-      } else {
-        currentInit = { ...currentInit, headers };
+      // Prompt 3 [C24]: cross-origin redirects strip every
+      // cookie/secret header, not just Authorization.
+      if (next.origin !== url.origin) {
+        for (const header of SAFE_OUTBOUND_SECRET_HEADERS) headers.delete(header);
       }
+      // Prompt 3 [C24]: the request body is never resent on any
+      // redirect (307/308 included) — a tenant endpoint must not be
+      // able to bounce a credential-bearing payload to a second
+      // destination. Redirects continue as bodyless GET/HEAD.
+      const method = String(currentInit.method || 'GET').toUpperCase();
+      headers.delete('content-type');
+      headers.delete('content-length');
+      currentInit = {
+        ...currentInit,
+        method: method === 'HEAD' ? 'HEAD' : 'GET',
+        body: undefined,
+        headers,
+      };
       url = next;
     }
     throw new SafeOutboundError('Outbound URL redirected too many times');

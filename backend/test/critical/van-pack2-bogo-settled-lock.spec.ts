@@ -331,7 +331,10 @@ function buildSalesService(db: Kysely<Database>): SalesWriteService {
   const authz = new SalesAuthorizationService(db);
   const finance = new SalesFinanceService(db);
   const query = new SalesQueryService(db, authz);
-  const planFeatures = { hasFeature: (_p: unknown, _e: unknown, feature: string) => feature === 'pos' };
+  const planFeatures = {
+    hasFeature: (_p: unknown, _e: unknown, feature: string) => feature === 'pos',
+    hasFeatureForAuth: (_auth: any, feature: string) => feature === 'pos',
+  };
   const drawer = new CashDrawerService(db, new TransactionHelper(), posting);
   return new SalesWriteService(
     db,

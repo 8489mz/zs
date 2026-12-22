@@ -29,7 +29,7 @@ async function run(): Promise<void> {
   const guard = new PermissionsGuard(
     reflector as any,
     { hasAllPermissions: () => false, hasAnyPermission: () => false } as any,
-    { hasFeature: () => false } as any,
+    { hasFeature: () => false, hasFeatureForAuth: () => false } as any,
     {} as any,
   );
   assert.throws(() => guard.canActivate(context()), ForbiddenException);
