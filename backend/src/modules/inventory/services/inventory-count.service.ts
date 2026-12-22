@@ -65,15 +65,15 @@ export class InventoryCountService {
     private readonly accountingPosting: AccountingPostingService,
     @Optional() private readonly whatsappService?: WhatsAppAlertPort, @Optional() private readonly ownerAlerts?: OwnerAlertPort,
   ) {}
-
   private isManagerRole(auth: AuthContext): boolean { return auth.role === 'admin' || auth.role === 'super_admin'; }
   /** Prompt 6 [I2]: recount/delete/post are branch-scoped like create/list. */
   private async assertSessionBranchScope(session: { branch_id?: unknown; location_id?: unknown }, auth: AuthContext, executor: Kysely<Database>): Promise<void> {
-    if (session.location_id) { await this.scope.assertLocationScope(Number(session.location_id), auth, true, 'write', executor); return; }
+    // Branch visibility only: the manager-approval gate, not
+    // canManageBranchStock, controls who may post a variance.
+    const loc = session.location_id ? await executor.selectFrom('stock_locations').select('branch_id').where('id', '=', Number(session.location_id)).where('tenant_id', '=', this.tenantScope(auth).tenantId).executeTakeFirst() : null;
     const ids = await this.scope.branchScope(auth, executor);
-    if (!this.scope.branchVisible(auth, ids, session.branch_id as number | null)) throw new AppError('Stock count session is outside assigned branches', 'LOCATION_SCOPE_FORBIDDEN', 403);
+    if (!this.scope.branchVisible(auth, ids, (loc?.branch_id ?? session.branch_id) as number | null)) throw new AppError('Stock count session is outside assigned branches', 'LOCATION_SCOPE_FORBIDDEN', 403);
   }
-
   private tenantScope(auth: AuthContext) { return requireTenantScope(auth); }
   private tenantPredicate(auth: AuthContext, alias?: string) { const tenantId = this.tenantScope(auth).tenantId; return alias ? sql<boolean>`${sql.ref(`${alias}.tenant_id`)} = ${tenantId}` : sql<boolean>`tenant_id = ${tenantId}`; }
   private tenantFields(auth: AuthContext) { const scope = this.tenantScope(auth); return { tenant_id: scope.tenantId, account_id: scope.accountId }; }

@@ -89,7 +89,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE product_location_stock (id bigint PRIMARY KEY, tenant_id text, account_id text, product_id bigint, location_id bigint, quantity numeric DEFAULT 0);
     CREATE TABLE treasury_transactions (id bigserial PRIMARY KEY, tenant_id text, account_id text, txn_type text, amount numeric, note text, reference_type text, reference_id bigint, created_by bigint, branch_id bigint, location_id bigint, payment_channel text, return_document_id bigint, created_at timestamptz DEFAULT NOW());
     CREATE TABLE audit_logs (id bigserial PRIMARY KEY, action text, details text, event_code text, target_tenant_id text, created_by bigint, impersonated_by bigint, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE operation_executions (id bigserial PRIMARY KEY, tenant_id text, account_id text, idempotency_key text, operation_type text, status text, document_id text, response_payload text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+    CREATE TABLE operation_executions (id bigserial PRIMARY KEY, tenant_id text, account_id text, idempotency_key text, operation_type text, status text, document_id text, response_payload text, request_hash text, created_by_user_id bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE cashier_shifts (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, opened_by bigint, status text, branch_id bigint, location_id bigint, opening_cash numeric, opening_note text, expected_cash numeric, counted_cash numeric, variance numeric, close_note text, closed_by bigint, created_at timestamptz DEFAULT NOW(), closed_at timestamptz);
   `);
   return { pg, db };
@@ -277,7 +277,11 @@ async function main(): Promise<void> {
         })
         .execute();
       const { bills } = buildServices(db);
-      const result = await bills.createSupplierBill({ supplierId: 1, lines: THREE_LINES } as any, ADMIN, 'prompt6-bill-key-1');
+      const result = await bills.createSupplierBill(
+        { supplierId: 1, lines: THREE_LINES } as any,
+        ADMIN,
+        'prompt6-bill-key-1',
+      );
       assert.equal((result as any).ok, true);
       const bill = (result as any).bill;
       assert.equal(Number(bill.total), 10000);

@@ -299,6 +299,12 @@ export function assertMovementRowConsistent(delta: number, beforeQty: number, af
 }
 
 const ZERO_COST_APPROVED_RE = /bonus|sample|free/i;
+// Canonical paired/reversal legs (transfer transit/receive, cancel,
+// edit reversal/restore, pool assign, food waste) are deliberate 0/0
+// rows: their cost already sits on the original leg / journal, so
+// resolving them to WAC would double-count movement valuation.
+const ZERO_COST_CANONICAL_TYPE_RE = /^(transfer_|purchase_edit_|sale_edit$|stock_assign$)|(_cancel|_reversal)$/;
+const ZERO_COST_CANONICAL_REASON_RE = /food_waste/;
 
 /** Prompt 6 [3-2]: absent/unapproved-zero cost resolves to product WAC. */
 async function resolveUnitCost(
@@ -312,7 +318,14 @@ async function resolveUnitCost(
 ): Promise<number> {
   const given = unitCost == null ? null : Number(unitCost);
   if (given != null && Number.isFinite(given) && given > 0) return given;
-  if (given === 0 && (zeroCostApproved || ZERO_COST_APPROVED_RE.test(`${movementType} ${reason ?? ''}`))) return 0;
+  if (
+    (given === 0 || given == null) &&
+    (zeroCostApproved ||
+      ZERO_COST_APPROVED_RE.test(`${movementType} ${reason ?? ''}`) ||
+      ZERO_COST_CANONICAL_TYPE_RE.test(movementType) ||
+      ZERO_COST_CANONICAL_REASON_RE.test(reason ?? ''))
+  )
+    return 0;
   if (!tenantId || !productId) return 0;
   const product = await trx
     .selectFrom('products')

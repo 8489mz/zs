@@ -227,7 +227,12 @@ export class PurchasesWriteCreateService {
     idempotencyKey?: string,
   ): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
-    await validatePurchaseCreateDiscipline(this.db, scope.tenantId, payload);
+    await validatePurchaseCreateDiscipline(
+      this.db,
+      scope.tenantId,
+      payload,
+      await tenantBaseCurrency(this.db, scope.tenantId),
+    );
 
     // Bound the client-supplied requested delivery date to the P6
     // sales-order delivery window [today, today+365] in the tenant zone.

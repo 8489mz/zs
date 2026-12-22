@@ -8,7 +8,7 @@
  *   - treasury_transactions ( 1 business site  /  1 file  / treasury-transaction-writer ONLY)
  *   - customer_ledger       ( 1 business site  /  1 file  / partner-ledger-writer ONLY)
  *   - supplier_ledger       ( 1 business site  /  1 file  / partner-ledger-writer ONLY)
- *   - sales                 (32 business sites / 20 files /  6 modules)
+ *   - sales                 (33 business sites / 21 files /  7 modules)
  *   - cashier_shifts        (10 business sites /  1 file  / cashier-shift-writer ONLY)
  *   - journal_entries       (16 business sites /  6 files / accounting ONLY)
  *   - journal_entry_lines   ( 5 business sites /  3 files / accounting ONLY)
@@ -103,6 +103,9 @@ const PINNED_BUSINESS_WRITES: Record<TableName, Record<string, number>> = {
     'backend/src/modules/tax-integration/services/eta-submission/eta-submission.service.ts': 3,
     'backend/src/modules/tax-integration/services/zatca/zatca-phase2.service.ts': 1,
     'backend/src/modules/tax-integration/services/zatca/zatca-submission.service.ts': 1,
+    // Prompt 6 [P4]: valued exchange advances sales.paid_amount in the
+    // same transaction as its Dr inventory / Cr receivable journal.
+    'backend/src/modules/tradein/tradein.service.ts': 1,
   },
   cashier_shifts: {
     'backend/src/common/utils/cashier-shift-writer.ts': 10,

@@ -798,14 +798,14 @@ export class CatalogProductWriteService {
     let offersChanged = false;
     if (payload.offers !== undefined) {
       const existingOffers = await this.db.selectFrom('product_offers').selectAll()
-        .where('product_id', '=', id).where(this.tenantPredicate(actor)).execute().catch(() => []);
+        .where('product_id', '=', id).where('tenant_id', '=', this.tenantId(actor)).execute().catch(() => []);
       offersChanged = offersSignature(existingOffers as Array<Record<string, unknown>>)
         !== offersSignature(normalized.offers as unknown as Array<Record<string, unknown>>);
     }
     let customerPricesChanged = false;
     if (payload.customerPrices !== undefined) {
       const existingPrices = await this.db.selectFrom('product_customer_prices').select(['customer_id', 'price'])
-        .where('product_id', '=', id).where(this.tenantPredicate(actor)).execute().catch(() => []);
+        .where('product_id', '=', id).where('tenant_id', '=', this.tenantId(actor)).execute().catch(() => []);
       customerPricesChanged = customerPricesSignature(existingPrices) !== customerPricesSignature(normalized.customerPrices);
     }
     const priceChanged = Number(normalized.costPrice || 0) !== Number(existing.cost_price || 0)

@@ -16,7 +16,7 @@
 - `catalog.controller.ts` (21): `GET /api/catalog/pos-products`, `GET /api/catalog/pos-products/version`, `GET /api/catalog/serials/lookup`, `GET /api/categories`, `GET /api/products`, `GET /api/products/:id`, `GET /api/products/:id/serials`, `GET /api/products/next-style-code`, `POST /api/categories`, `POST /api/categories/:id/transfer` *(+11 more)*
 
 ## Kysely / SQL Table Footprint
-- **Writes (9):** `inventory_batches`, `pharmacy_batches`, `product_categories`, `product_customer_prices`, `product_offers`, `product_serials`, `product_units`, `products`, `style_code_counters`
+- **Writes (7):** `product_categories`, `product_customer_prices`, `product_offers`, `product_serials`, `product_units`, `products`, `style_code_counters`
 - **Reads (24):** `sales`[FIN], `accounting_accounts`, `branches`, `customers`, `import_shipment_items`, `manufacturing_bom_lines`, `manufacturing_boms`, `product_categories`, `product_customer_prices`, `product_location_stock`, `product_offers`, `product_serials`, `product_units`, `products`, `purchase_items`, `purchases`, `sale_items`, `settings`, `stock_locations`, `stock_movements`, `style_code_counters`, `suppliers`, `user_branches`, `users`
 
 ## Module Neighbors

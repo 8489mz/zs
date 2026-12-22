@@ -196,7 +196,7 @@ export class PurchasesWriteCustomerPaymentsService {
         // payment is governed by the job's own invoiced/paid totals, not
         // by the customer balance (see the gate below). The block is
         // unchanged, only moved up.
-        let targetJobId: number | null = payload.jobId ? Number(payload.jobId) : null;
+        const targetJobId: number | null = payload.jobId ? Number(payload.jobId) : null;
 
         // Explicit payment-to-job linkage must be verified before the receipt or ledger is posted,
         // under the job row lock, so concurrent receipts cannot

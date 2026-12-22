@@ -49,7 +49,9 @@ function main(): void {
     { productId: '1', productName: 'A', locationId: '1', locationName: 'L', cause: 'damaged', qty: 2, cost: 20 },
     { productId: '1', productName: 'A', locationId: '1', locationName: 'L', cause: 'count_shortage', qty: 2, cost: 20 },
   ]);
-  assert.equal(heat[0].totalQtyLost, 2, 'I5 no double count');
+  assert.equal(heat.totalLossQty, 2, 'I5 no double count');
+  assert.equal(heat.totalIncidents, 1, 'I5 one incident');
+  assert.equal(heat.topProducts[0]?.totalQtyLost, 2, 'I5 product qty once');
   // I7 transfer loss type
   has(
     '../../src/modules/inventory/services/loss-prevention-inventory.service.ts',

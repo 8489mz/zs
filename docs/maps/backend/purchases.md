@@ -23,7 +23,7 @@
 - **Reads (46):** `cashier_shifts`[FIN], `journal_entries`[FIN], `sales`[FIN], `accounting_accounts`, `accounting_settings`, `branches`, `currency_exchange_rates`, `customers`, `goods_receipt_lines`, `goods_receipt_notes`, `import_projects`, `inventory_batches`, `maritime_jobs`, `payment_allocations`, `pharmacy_batches`, `pharmacy_drugs`, `product_categories`, `product_location_stock`, `product_serials`, `product_units`, `products`, `purchase_attachments`, `purchase_items`, `purchase_landed_costs` *(+22 more)*
 
 ## Module Neighbors
-- **Outbound (6):** `accounting` (70), `approvals` (2), `delivery-reps` (1), `inventory` (3), `sales` (1), `settings` (2)
+- **Outbound (6):** `accounting` (69), `approvals` (2), `delivery-reps` (1), `inventory` (3), `sales` (1), `settings` (2)
 - **Inbound (1):** `pharmacy` (3)
 
 ## Linked Critical Tests (58)

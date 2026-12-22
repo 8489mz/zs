@@ -375,7 +375,7 @@ export class ProductSerialsService {
     const inStock = await db
       .selectFrom('product_serials')
       .select(sql<number>`count(*)::int`.as('n'))
-      .where(this.tenantPredicate(actor))
+      .where('tenant_id', '=', scope.tenantId)
       .where('product_id', '=', productId)
       .where('status', '=', 'in_stock')
       .executeTakeFirst();

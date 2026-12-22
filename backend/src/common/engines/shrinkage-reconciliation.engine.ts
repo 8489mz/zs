@@ -174,13 +174,13 @@ export function buildShrinkageHeatmap(
   const countShortageKeys = new Set(
     events
       .filter((e) => e.cause === 'count_shortage')
-      .map((e) => `${e.productId}|${e.locationId}|${Number(e.qty || 0).toFixed(3)}|${Number(e.cost || 0).toFixed(2)}`),
+      .map((e) => `${e.productId}|${e.locationId}|${Number(e.qty || 0).toFixed(3)}|${roundMoney(Number(e.cost || 0))}`),
   );
   const dedupedEvents = events.filter(
     (e) =>
       e.cause !== 'damaged' ||
       !countShortageKeys.has(
-        `${e.productId}|${e.locationId}|${Number(e.qty || 0).toFixed(3)}|${Number(e.cost || 0).toFixed(2)}`,
+        `${e.productId}|${e.locationId}|${Number(e.qty || 0).toFixed(3)}|${roundMoney(Number(e.cost || 0))}`,
       ),
   );
   for (const event of dedupedEvents) {

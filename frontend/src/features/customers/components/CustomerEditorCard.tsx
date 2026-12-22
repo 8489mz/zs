@@ -34,14 +34,12 @@ import {
   CheckCircleIcon,
   SlidersIcon,
 } from '@/shared/components/icons/AppIcons';
-
 export interface CustomerEditorCardProps {
   customer?: Customer;
   onSaved?: () => void;
   onDeleteCustomer?: () => void;
   deleteLabel?: string;
 }
-
 interface RepScheduleItem {
   repId: number;
   repName: string;
@@ -503,9 +501,7 @@ export function CustomerEditorCard({
               style={{ height: '36px', fontSize: '13px', fontWeight: 700 }}
             />
           </Field>
-          <Field label={__t('customers.customer_editor_card.s60', "ائتمان غير محدود (بدون سقف)")} hint={__t('customers.customer_editor_card.s61', "بدون تفعيلها: سقف صفر يعني لا ائتمان")}>
-            <input type="checkbox" {...form.register('creditUnlimited')} disabled={mutation.isPending} />
-          </Field>
+          <Field label={__t('customers.customer_editor_card.s60', "ائتمان غير محدود (بدون سقف)")} hint={__t('customers.customer_editor_card.s61', "بدون تفعيلها: سقف صفر يعني لا ائتمان")}><input type="checkbox" {...form.register('creditUnlimited')} disabled={mutation.isPending} /></Field>
         </div>
 
         {/* Rep Isolated Balances Breakdown */}

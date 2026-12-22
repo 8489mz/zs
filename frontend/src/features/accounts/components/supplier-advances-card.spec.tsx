@@ -13,7 +13,8 @@
  *   applied advance and an ordinary settlement;
  * - applying posts POST /api/supplier-payments/<id>/apply-advance
  *   with the amount (defaulting to min(remaining, payable balance))
- *   and shows the success text;
+ *   and the required posted purchase-bill id (Prompt 6 P12), and
+ *   shows the success text;
  * - with no payable balance the apply button is disabled and the
  *   card explains why (apply needs an outstanding bill).
  */
@@ -92,11 +93,12 @@ describe('SupplierAdvancesCard', () => {
     });
     renderCard(300);
     await waitFor(() => expect(screen.getByText('ZPV-261114-000001')).toBeTruthy());
+    fireEvent.change(screen.getByPlaceholderText(/رقم فاتورة شراء مرحلة/), { target: { value: '42' } });
     fireEvent.click(screen.getByRole('button', { name: /تطبيق على المستحقات/ }));
     await waitFor(() =>
       expect(httpMock).toHaveBeenCalledWith(
         '/api/supplier-payments/7/apply-advance',
-        expect.objectContaining({ method: 'POST', body: JSON.stringify({ amount: 200 }) }),
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ amount: 200, purchaseId: 42 }) }),
       ),
     );
     await waitFor(() => expect(screen.getByText(/تم تطبيق الدفعة المقدمة/)).toBeTruthy());

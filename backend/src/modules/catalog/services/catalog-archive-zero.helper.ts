@@ -1,11 +1,13 @@
 import { sql, type Kysely } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
+import { updateBatchRowsByIds, type BatchLedgerTable } from '../../../common/utils/batch-ledger-writer';
 
 /**
  * Prompt 6 [I15] — zeroStock archive also zeroes batch rows and
  * retires in-stock serials, so an archived product cannot keep
  * sellable batch/serial traces after its balance hits zero.
- * Hand-DDL harnesses may lack a table: to_regclass guards each one.
+ * Batch writes go through the central batch-ledger writer;
+ * hand-DDL harnesses may lack a table: to_regclass guards each one.
  */
 export async function zeroProductBatchesAndSerials(
   trx: Kysely<Database>,
@@ -20,28 +22,27 @@ export async function zeroProductBatchesAndSerials(
     return Boolean(row?.reg);
   };
   const anyTrx = trx as unknown as Kysely<Record<string, Record<string, unknown>>>;
-  if (await exists('inventory_batches')) {
-    await anyTrx
-      .updateTable('inventory_batches')
-      .set({ quantity: 0, status: 'depleted', updated_at: sql`NOW()` })
+  for (const table of ['inventory_batches', 'pharmacy_batches'] as BatchLedgerTable[]) {
+    if (!(await exists(table))) continue;
+    const rows = await anyTrx
+      .selectFrom(table)
+      .select('id')
       .where('tenant_id', '=', tenantId)
       .where('product_id', '=', productId)
       .where('quantity', '!=', 0)
       .execute();
-  }
-  if (await exists('pharmacy_batches')) {
-    await anyTrx
-      .updateTable('pharmacy_batches')
-      .set({ quantity: 0, status: 'depleted', updated_at: sql`NOW()` })
-      .where('tenant_id', '=', tenantId)
-      .where('product_id', '=', productId)
-      .where('quantity', '!=', 0)
-      .execute();
+    await updateBatchRowsByIds(
+      trx,
+      table,
+      tenantId,
+      rows.map((row) => Number(row.id)),
+      { quantity: 0, status: 'depleted' },
+    );
   }
   if (await exists('product_serials')) {
     await trx
       .updateTable('product_serials')
-      .set({ status: 'scrapped', updated_at: sql`NOW()` })
+      .set({ status: 'scrapped' })
       .where('tenant_id', '=', tenantId)
       .where('product_id', '=', productId)
       .where('status', '=', 'in_stock')

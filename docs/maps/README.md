@@ -15,7 +15,7 @@
 | [`approvals`](backend/approvals.md) | Primary (Tier 1) | DAG | 4 | 9 | 4/4 | approvals |
 | [`bosta`](backend/bosta.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
 | [`cash-drawer`](backend/cash-drawer.md) | Primary (Tier 1) | DAG | 23 | 8 | 0/22 | cash-drawer |
-| [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 25 | 21 | 9/24 | products |
+| [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 25 | 21 | 7/24 | products |
 | [`contracting`](backend/contracting.md) | Tier-2 Quarantine | DAG | 54 | 148 | 48/51 | contracting |
 | [`crm`](backend/crm.md) | Secondary | DAG | 4 | 9 | 3/4 | crm |
 | [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 173 | 144 | 38/64 | delivery-reps |

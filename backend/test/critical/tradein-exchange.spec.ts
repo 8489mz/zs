@@ -23,6 +23,11 @@ THE FIX (tradein module only — service + DTO):
   delete-block once posted) and stores payment_method 'exchange'.
 - The exchange posts NO cash payout (no treasury row) and never
   calls postTradeInCashPurchase.
+- Prompt 6 [P4] supersedes D-M3-P10-1 below: a valued exchange now
+  requires a customer on the linked sale, is capped at its remaining
+  receivable, advances sales.paid_amount by the agreed value and
+  posts Dr inventory / Cr customer receivable (partner-tagged)
+  through postDomainJournal in the same transaction.
 
 POSTING DECISION D-M3-P10-1 (recorded, see package report): the
 exchange posts NO journal in this package. The accounts exist and
@@ -54,8 +59,9 @@ receivable through postDomainJournal.
 WHAT THIS PINS, driving the REAL service on PGlite (Part A):
 - Exchange happy path: accepted, linked to the posted sale, intake
   stocked (+1, WAC = agreed), serial registered in_stock, ZERO
-  treasury rows, posting stub never called, payment_method
-  'exchange'; the linked sale row itself is untouched.
+  treasury rows, cash posting stub never called, payment_method
+  'exchange'; sales.paid_amount advances by the agreed value and
+  exactly one partner-tagged exchange journal is posted.
 - Missing / other-tenant / non-posted sale rejected with the named
   codes above; valued exchange without a product rejected.
 - Cash path unchanged: cash_purchase still writes its treasury
@@ -221,20 +227,40 @@ const FIXTURE_DDL = `
     exchange_rate NUMERIC NOT NULL,
     is_base BOOLEAN NOT NULL DEFAULT FALSE
   );
+  CREATE TABLE accounting_settings (
+    id INTEGER, tenant_id TEXT, inventory_account_id INTEGER,
+    customer_receivable_account_id INTEGER
+  );
+  INSERT INTO accounting_settings VALUES (1, 't1', 1140, 1130);
+  CREATE TABLE accounting_accounts (
+    id INTEGER PRIMARY KEY, tenant_id TEXT, code TEXT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE, is_receivable BOOLEAN DEFAULT FALSE
+  );
+  INSERT INTO accounting_accounts VALUES
+    (1140, 't1', '1140', TRUE, FALSE), (1130, 't1', '1130', TRUE, TRUE);
 `;
 
 type PostingStub = {
   calls: number;
+  journals: Array<Record<string, any>>;
   postTradeInCashPurchase: (...args: unknown[]) => Promise<number>;
+  postDomainJournal: (trx: unknown, params: Record<string, any>) => Promise<number>;
+  postNegativeStockCogsVariance: (...args: unknown[]) => Promise<void>;
 };
 
 function buildService(db: Kysely<Database>): { service: TradeInService; posting: PostingStub } {
   const posting: PostingStub = {
     calls: 0,
+    journals: [],
     postTradeInCashPurchase: async () => {
       posting.calls += 1;
       return 1;
     },
+    postDomainJournal: async (_trx, params) => {
+      posting.journals.push(params);
+      return posting.journals.length;
+    },
+    postNegativeStockCogsVariance: async () => undefined,
   };
   const service = new TradeInService(
     db as any,
@@ -277,8 +303,8 @@ async function insertSale(
   status: string,
 ): Promise<number> {
   const res = await exec(
-    `INSERT INTO sales (tenant_id, account_id, status, doc_no, total, paid_amount)
-     VALUES ($1, 'a1', $2, 'INV-1', 2000, 0) RETURNING id`,
+    `INSERT INTO sales (tenant_id, account_id, status, doc_no, customer_id, total, paid_amount)
+     VALUES ($1, 'a1', $2, 'INV-1', 7, 2000, 0) RETURNING id`,
     [tenantId, status],
   );
   return Number(res.rows[0].id);
@@ -346,15 +372,26 @@ async function runPartA(): Promise<void> {
       .execute();
     assert.equal(treasuryRows.length, 0, 'exchange must not write a treasury payout');
     assert.equal(posting.calls, 0, 'exchange must not call postTradeInCashPurchase');
+    assert.equal(posting.journals.length, 1, 'valued exchange posts exactly one journal');
+    assert.equal(posting.journals[0].sourceType, 'trade_in_exchange');
+    assert.equal(posting.journals[0].partnerSubledger?.entryType, 'trade_in_exchange');
+    assert.deepEqual(
+      posting.journals[0].lines.map((line: any) => [line.accountId, line.debit, line.credit, line.partnerId]),
+      [
+        [1140, 500, 0, null],
+        [1130, 0, 500, 7],
+      ],
+      'Dr inventory / Cr customer receivable, partner-tagged',
+    );
 
-    // The linked sale row itself is untouched (no paid_amount bump:
-    // a trade-in credit is not cash collected).
+    // Prompt 6 [P4]: paid_amount advances by the agreed value so the
+    // sale stops showing it collectible.
     const saleAfter = await db
       .selectFrom('sales')
       .select(['paid_amount', 'status'])
       .where('id', '=', postedSaleId)
       .executeTakeFirstOrThrow();
-    assert.equal(Number(saleAfter.paid_amount), 0);
+    assert.equal(Number(saleAfter.paid_amount), 500);
     assert.equal(saleAfter.status, 'posted');
 
     // getTransaction exposes the link.
@@ -405,6 +442,7 @@ async function runPartA(): Promise<void> {
     );
     assert.equal(zero.ok, true);
     assert.equal(posting.calls, 0, 'zero-value exchange still posts nothing');
+    assert.equal(posting.journals.length, 1, 'zero-value exchange posts no journal');
 
     // Cash path unchanged: treasury expense + one posting call.
     const cash = await service.createTransaction(

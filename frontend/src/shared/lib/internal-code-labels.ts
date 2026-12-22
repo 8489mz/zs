@@ -178,6 +178,7 @@ export const INTERNAL_CODE_LABELS: Record<string, InternalCodeLabel> = {
   supplier_payment_schedule_settlement: { ar: 'سداد مورد مجدول', en: 'Supplier Payment Schedule Settlement' },
   supplier_return: { ar: 'مرتجع مشتريات', en: 'Supplier Return' },
   trade_in: { ar: 'استبدال بضاعة', en: 'Trade In' },
+  trade_in_exchange: { ar: 'استبدال جهاز مستعمل', en: 'Trade-In Exchange' },
   transfer_final_issue: { ar: 'صرف نهائي', en: 'Final Issue' },
   transfer_final_issue_reversal: { ar: 'عكس صرف نهائي', en: 'Final Issue Reversal' },
   transfer_in: { ar: 'تحويل وارد', en: 'Transfer In' },

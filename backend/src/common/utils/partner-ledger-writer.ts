@@ -479,7 +479,7 @@ export async function applyCustomerSubledgerEntry(
       // Prompt 6 [P16]: unlimited only via explicit credit_unlimited
       // (absent column = legacy harness, old behaviour).
       sql<boolean>`(${base.amount}::numeric <= 0 OR (NOT COALESCE(is_credit_blocked, FALSE)
-        AND (NOT (to_jsonb(customers) ? 'credit_unlimited')
+        AND ((NOT (to_jsonb(customers) ? 'credit_unlimited') AND COALESCE(credit_limit, 0) <= 0)
           OR COALESCE((to_jsonb(customers)->>'credit_unlimited')::boolean, FALSE)
           OR COALESCE(balance, 0) + ${base.amount} <= COALESCE(credit_limit, 0) + 0.001)))`,
     );

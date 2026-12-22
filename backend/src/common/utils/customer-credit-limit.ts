@@ -7,12 +7,12 @@
  * behaviour is preserved; new customers default to false).
  *
  * Legacy hand-DDL harnesses without the column select the flag via
- * to_jsonb and get null — treated as the old unlimited behaviour so
- * old fixtures keep meaning what they meant. A real migrated row
- * always carries true/false.
+ * to_jsonb and get null — treated as the OLD behaviour exactly:
+ * unlimited only when credit_limit <= 0, capped at a positive limit.
+ * A real migrated row always carries true/false.
  */
-export function isCreditUnlimited(flag: boolean | string | null | undefined): boolean {
-  if (flag == null) return true; // column absent (legacy harness)
+export function isCreditUnlimited(flag: boolean | string | null | undefined, creditLimit?: number): boolean {
+  if (flag == null) return Number(creditLimit || 0) <= 0; // column absent (legacy harness)
   return flag === true || flag === 'true' || flag === 't';
 }
 
@@ -22,6 +22,6 @@ export function exceedsCreditLimit(
   creditLimit: number,
   creditUnlimited: boolean | string | null | undefined,
 ): boolean {
-  if (isCreditUnlimited(creditUnlimited)) return false;
+  if (isCreditUnlimited(creditUnlimited, creditLimit)) return false;
   return nextBalance > Number(creditLimit || 0) + 0.001;
 }

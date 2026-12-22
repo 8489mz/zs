@@ -82,7 +82,9 @@ function main(): void {
     'P15 read perm',
   );
   // P16 explicit unlimited (pure helper proof)
-  assert.equal(isCreditUnlimited(undefined), true, 'P16 legacy absent = unlimited');
+  assert.equal(isCreditUnlimited(undefined), true, 'P16 legacy absent + zero limit = unlimited');
+  assert.equal(isCreditUnlimited(undefined, 100), false, 'P16 legacy absent + positive limit stays capped');
+  assert.equal(exceedsCreditLimit(150, 100, undefined), true, 'P16 legacy positive limit blocks overage');
   assert.equal(isCreditUnlimited(false), false, 'P16 explicit false');
   assert.equal(exceedsCreditLimit(100, 0, false), true, 'P16 zero limit blocks');
   assert.equal(exceedsCreditLimit(100, 0, true), false, 'P16 unlimited allows');

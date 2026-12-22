@@ -163,6 +163,7 @@ export class CustomerAddressesPosSlice {
         'customer_type',
         'price_list_id',
         'loyalty_points',
+        sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('credit_unlimited'),
       ])
       .where('id', '=', id)
       .where('is_active', '=', true)
@@ -205,8 +206,8 @@ export class CustomerAddressesPosSlice {
       customerId: String(customer.id),
       balance,
       creditLimit,
-      creditUnlimited: Boolean(customer.credit_unlimited),
-      remainingCredit: customer.credit_unlimited ? null : roundMoney(creditLimit - balance, moneyDigits),
+      creditUnlimited: customer.credit_unlimited === 'true',
+      remainingCredit: customer.credit_unlimited === 'true' ? null : roundMoney(creditLimit - balance, moneyDigits),
       storeCreditBalance: Number(customer.store_credit_balance || 0),
       loyaltyPoints: Number(customer.loyalty_points || 0),
       customerType: customer.customer_type || 'cash',

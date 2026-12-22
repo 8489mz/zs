@@ -1,7 +1,6 @@
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
-import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 
 /**
  * Prompt 6 [P11] — purchase creation discipline: lifecycle status is
@@ -15,6 +14,7 @@ export async function validatePurchaseCreateDiscipline(
   db: Kysely<Database>,
   tenantId: string,
   payload: { lifecycleStatus?: string; taxRate?: number; currency?: string },
+  baseCurrency: string,
 ): Promise<void> {
   const lifecycle = String(payload.lifecycleStatus || '').trim();
   if (!ALLOWED_LIFECYCLE.has(lifecycle)) {
@@ -39,7 +39,7 @@ export async function validatePurchaseCreateDiscipline(
         422,
       );
     }
-    const base = String(await tenantBaseCurrency(db, tenantId)).toUpperCase();
+    const base = String(baseCurrency || '').toUpperCase();
     if (currency !== base) {
       const reg = await sql<{ reg: string | null }>`SELECT to_regclass('currency_exchange_rates')::text AS reg`.execute(
         db,

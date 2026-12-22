@@ -28,6 +28,7 @@ assert.deepEqual(normalized, {
   unitMultiplier: 3,
   total: 15,
   isService: false,
+  trackSerials: false,
   categoryId: null,
   locationId: null,
   batchNumber: null,
