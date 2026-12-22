@@ -23,5 +23,5 @@
 - **Outbound (1):** `storefront` (2)
 - **Inbound (1):** `public` (2)
 
-## Linked Critical Tests (11)
-- `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `dto-tail-rest.spec.ts`, `p0a-cloud-header-paymob-webhook.spec.ts`, `p0a-shipping-label-html-escape.spec.ts`, `phase12-billing-security-hardening.spec.ts`, `prompt2-subscriptions-paymob-developer.spec.ts`, `sandbox-checkout-render.spec.ts`, `subscription-grant-idempotency.spec.ts`, `subscription-read-only.spec.ts`, `subscription-sandbox-boundary.spec.ts`
+## Linked Critical Tests (12)
+- `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `dto-tail-rest.spec.ts`, `liquidation-prompt1-security-pos.spec.ts`, `p0a-cloud-header-paymob-webhook.spec.ts`, `p0a-shipping-label-html-escape.spec.ts`, `phase12-billing-security-hardening.spec.ts`, `prompt2-subscriptions-paymob-developer.spec.ts`, `sandbox-checkout-render.spec.ts`, `subscription-grant-idempotency.spec.ts`, `subscription-read-only.spec.ts`, `subscription-sandbox-boundary.spec.ts`

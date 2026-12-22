@@ -22,6 +22,7 @@ import { TenantQuotaEnforcerService } from '../../core/tenant/tenant-quota-enfor
 import { assertBranchGrantWithinActorScope, assertNoSelfBranchGrant, assertValidDefaultBranch } from './users-branch-grant.helper';
 import {
   actorRoleRank,
+  assertPeerAdminActionAllowed,
   assertNotLastActiveManager,
   parseStoredPermissions,
   roleRank,
@@ -342,49 +343,6 @@ export class UsersService {
     });
   }
 
-  // INV-USER-PEER-ADMIN-ACTIONS: an actor may reset the password of, or
-  // change the active state of, only a user whose stored role ranks
-  // strictly BELOW their own. A peer-or-higher target fails closed
-  // (403), so a delegated admin can neither take over a fellow admin's
-  // account nor disable/enable one. The check fires only on a real
-  // password reset or a real active-state change: an omitted isActive
-  // writes true, so re-enabling a disabled peer by omitting the field
-  // is a status change too. Role demotion is deliberately NOT covered
-  // here — downward grants stay governed by INV-USER-GRANT-SUBSET.
-  private async assertPeerAdminActionAllowed(
-    trx: Kysely<Database>,
-    existing: { role: unknown; is_active: unknown; permissions_json?: unknown },
-    payload: UpsertUserDto,
-    actor: AuthContext,
-  ): Promise<void> {
-    const isPasswordReset = Boolean(payload.password);
-    const writtenActive = payload.isActive !== false;
-    const storedActive = existing.is_active !== false && existing.is_active !== 0;
-    const isStatusChange = writtenActive !== storedActive;
-    const scope = this.scope(actor);
-    const effectiveRole =
-      payload.role === 'super_admin' && !isPlatformTenantId(scope.tenantId) ? 'admin' : payload.role;
-    const isRoleChange = Boolean(effectiveRole) && effectiveRole !== existing.role;
-    const writtenPermissions = new Set(payload.permissions ?? []);
-    const isPermissionDowngrade = parseStoredPermissions(existing.permissions_json).some(
-      (permission) => !writtenPermissions.has(permission),
-    );
-    if (!isPasswordReset && !isStatusChange && !isRoleChange && !isPermissionDowngrade) return;
-    if (roleRank(existing.role) >= (await actorRoleRank(trx, actor, scope.tenantId))) {
-      const [message, code] = isPasswordReset
-        ? ['You cannot reset the password of a user at your rank or above', 'PASSWORD_RESET_TARGET_RANK_FORBIDDEN']
-        : isStatusChange
-          ? ['You cannot change the active state of a user at your rank or above', 'STATUS_CHANGE_TARGET_RANK_FORBIDDEN']
-          : isRoleChange
-            ? ['You cannot change the role of a user at your rank or above', 'ROLE_CHANGE_TARGET_RANK_FORBIDDEN']
-            : [
-                'You cannot remove permissions from a user at your rank or above',
-                'PERMISSION_DOWNGRADE_TARGET_RANK_FORBIDDEN',
-              ];
-      throw new AppError(message, code, 403);
-    }
-  }
-
   private async executeUserCreate(trx: Kysely<Database>, payload: UpsertUserDto, actor: AuthContext): Promise<number> {
     const scope = this.scope(actor);
     await this.assertGrantWithinActorScope(trx, payload, actor);
@@ -514,12 +472,13 @@ export class UsersService {
     // INV-USER-GRANT-SUBSET: grants to OTHER users must stay within the
     // actor's own holdings (checked before any uniqueness work, so a
     // forbidden grant fails fast like the self-guard above).
+    let targetPeerOrHigher = false;
     if (id !== actor.userId) {
       await this.assertGrantWithinActorScope(trx, payload, actor, id);
-      // INV-USER-PEER-ADMIN-ACTIONS: password resets and active-state
-      // changes on peer-or-higher targets fail closed here too, before
-      // any uniqueness work.
-      await this.assertPeerAdminActionAllowed(trx, existing, payload, actor);
+      // INV-USER-PEER-ADMIN-ACTIONS: password resets, active-state and
+      // login-identity changes on peer-or-higher targets fail closed
+      // here too, before any uniqueness work.
+      targetPeerOrHigher = await assertPeerAdminActionAllowed(trx, existing, payload, actor, this.scope(actor).tenantId);
     }
 
     {
@@ -608,21 +567,29 @@ export class UsersService {
     await this.replaceUserBranches(id, payload.branchIds, actor, trx);
 
     // Guaranteed Session Revocation (CORE-005):
-    // Demoted, disabled, or password-reset users must lose unauthorized sessions immediately
+    // Demoted, disabled, or password-reset users must lose unauthorized sessions immediately.
+    // Liquidation 5-2: a peer-or-higher target's sessions are never
+    // revoked by this update — the guard above already refused every
+    // security-relevant change (password/status/role/permission
+    // downgrade/login identity), so what remains is a neutral edit and
+    // it must not kick a fellow admin out. Self edits and strictly
+    // higher-rank actors keep the full revocation.
     const isDemoted = existing.role !== effectiveRole && (existing.role === 'super_admin' || existing.role === 'admin') && effectiveRole !== existing.role;
     const isDisabled = payload.isActive === false;
     const isPasswordReset = Boolean(payload.password);
     const shouldRevokeAll = isDisabled || isDemoted || (isPasswordReset && !keepSessionId);
 
-    let sessionCleanup = trx
-      .deleteFrom('sessions')
-      .where('user_id', '=', id)
-      .where(sql<boolean>`tenant_id = ${scope.tenantId}`);
+    if (!targetPeerOrHigher) {
+      let sessionCleanup = trx
+        .deleteFrom('sessions')
+        .where('user_id', '=', id)
+        .where(sql<boolean>`tenant_id = ${scope.tenantId}`);
 
-    if (keepSessionId && !shouldRevokeAll) {
-      sessionCleanup = sessionCleanup.where('id', '!=', keepSessionId);
+      if (keepSessionId && !shouldRevokeAll) {
+        sessionCleanup = sessionCleanup.where('id', '!=', keepSessionId);
+      }
+      await sessionCleanup.execute();
     }
-    await sessionCleanup.execute();
 
     return await trx.selectFrom('users').selectAll().where('id', '=', id).where(this.tenantPredicate(actor)).executeTakeFirstOrThrow();
   }

@@ -292,7 +292,8 @@ export class DeliverPreSalesOrderSlice {
     let docNo: string | null = null;
     try {
       if (deliveredOutcomes.length > 0) {
-        const approvedUnitPrices: Record<number, number> = {};
+        // S4: keyed by product AND sale unit (approvedUnitPriceKey).
+        const approvedUnitPrices: Record<string, number> = {};
         const approvedLineUnitPrices: Record<string, number> = {};
         const mergedByKey = new Map<string, any>();
         for (const o of sortItemsByProductId(
@@ -303,7 +304,8 @@ export class DeliverPreSalesOrderSlice {
           const unitMultiplier = Math.max(0.0001, Number(o.item.unit_multiplier || 1));
           const key = `${pid}:${unitMultiplier}:${unitPrice}`;
           approvedLineUnitPrices[key] = unitPrice;
-          if (!(pid in approvedUnitPrices)) approvedUnitPrices[pid] = unitPrice;
+          const unitKey = `${pid}:${unitMultiplier}`;
+          if (!(unitKey in approvedUnitPrices)) approvedUnitPrices[unitKey] = unitPrice;
           const existing = mergedByKey.get(key);
           if (existing) {
             existing.qty = Number((existing.qty + o.deliveredQty).toFixed(4));

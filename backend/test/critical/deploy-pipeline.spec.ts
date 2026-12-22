@@ -116,8 +116,27 @@ function testMigrationOrderAndRollback(): void {
     'order must be: encrypted backup -> migrate -> swap -> reload',
   );
   assert.ok(
-    /if ! check_health; then[\s\S]*?swap_back "\$TARGET_DIR\/backend\/dist"[\s\S]*?exit 1/.test(remote),
-    'an unhealthy deploy must swap the previous build back and fail the job',
+    /rollback_to_previous\(\) \{[\s\S]*?stop_backend_verified[\s\S]*?swap_back "\$TARGET_DIR\/backend\/dist"[\s\S]*?restore_db_to_pre_deploy[\s\S]*?restart_backend[\s\S]*?check_health/.test(
+      remote,
+    ),
+    'rollback must verify the writer stopped, swap the previous build back, restore the DB, restart and re-check',
+  );
+  assert.ok(
+    /if ! check_health; then[\s\S]*?rollback_to_previous[\s\S]*?exit 1/.test(remote),
+    'an unhealthy deploy must roll back to the previous build and fail the job',
+  );
+  // Liquidation F8: the new build proves health on a loopback-only
+  // preflight port BEFORE the swap/reload opens external traffic,
+  // and every pm2 stop is verified (no unverified stop remains).
+  const preflightAt = remote.indexOf('5b-preflight-health');
+  assert.ok(
+    preflightAt > -1 && preflightAt < swapAt && /check_health "\$PREFLIGHT_PORT"/.test(remote),
+    'local preflight health must pass before the swap opens external traffic',
+  );
+  assert.ok(!/pm2 stop[^\n]*\|\| true/.test(remote), 'no unverified pm2 stop may remain');
+  assert.ok(
+    /stop_backend_verified\(\) \{[\s\S]*?pm2 pid/.test(remote),
+    'the stop verification must confirm no live backend pid remains',
   );
   assert.ok(/set -euo pipefail/.test(remote), 'the server step must stop on the first error');
 }
@@ -184,10 +203,15 @@ function testMigrationAutoRevert(): void {
   assert.ok(/grep -c "\^ERROR"/.test(remote), 'errors during the restore must be counted, not ignored');
   // Health-check failure applies the same DB decision instead of folder-only rollback, then re-checks.
   assert.ok(
-    /if ! check_health; then[\s\S]*?swap_back "\$TARGET_DIR\/backend\/dist"[\s\S]*?restore_db_to_pre_deploy[\s\S]*?check_health[\s\S]*?exit 1/.test(
+    /rollback_to_previous\(\) \{[\s\S]*?swap_back "\$TARGET_DIR\/backend\/dist"[\s\S]*?restore_db_to_pre_deploy[\s\S]*?check_health/.test(
       remote,
-    ),
+    ) && /if ! check_health; then[\s\S]*?rollback_to_previous[\s\S]*?exit 1/.test(remote),
     'an unhealthy deploy must restore the database to the pre-deploy schema, re-check health, and fail the job',
+  );
+  // F8: the DB decision itself refuses to run under an active writer.
+  assert.ok(
+    /restore_db_to_pre_deploy\(\) \{[\s\S]*?stop_backend_verified[\s\S]*?revert_migrations_to_pre_deploy/.test(remote),
+    'restore_db_to_pre_deploy must verify the writer stopped before any revert/restore',
   );
   // The failure alert still fires: the Telegram step runs on job failure.
   assert.ok(

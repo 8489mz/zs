@@ -23,14 +23,15 @@
  *   catalog product sold at retail: its price is products.retail_price.
  * - A flat legacy addon (no optionId, productId is an addons row, not a
  *   products row) is priced from addons.price.
- * - A bare product mod (no optionId, productId is a real product) is a
- *   bundled ingredient portion: it keeps its client price when that
- *   price is finite and >= 0. It is NOT re-priced to the product's
- *   retail price — retail is the standalone price, not a configured
- *   modifier price, and the pinned restaurant case (meal 60 with a
- *   cheese portion bundled at 0) posts the meal at 60 exactly. A
- *   negative client price on such a mod is a discount bypass with no
- *   configured price to fall back to, so it is rejected (422).
+ * - A bare product mod (no optionId, productId is a real product)
+ *   consumes that product's stock, so its price is derived from the
+ *   database (products.retail_price) like every other modifier kind —
+ *   the client price is never honoured (liquidation S1: a client-sent
+ *   0-price bare mod used to take a normal product's stock for free).
+ *   A merchant who wants a free or portion-priced extra configures a
+ *   modifier option with that price; an unpriced product (retail <= 0)
+ *   has no server price truth and is rejected (422). A frozen online
+ *   approved price still wins above.
  * - Anything else (no optionId, productId in neither table, or a
  *   name-only mod such as the old hardcoded combo deltas) has no
  *   server price truth and is rejected with
@@ -143,15 +144,14 @@ export function resolveModifierPrice(
     return retail;
   }
   if (productId > 0 && truth.products.has(productId)) {
-    // Bundled ingredient portion: keep the client price when it is a
-    // sane (finite, non-negative) amount; see the header note.
-    const clientPrice = Number(mod.price || 0);
+    // S1: bare product mod — price derived from the DB, never the
+    // client. An unpriced product (retail <= 0) is rejected instead
+    // of consuming stock for free; see the header note.
     const retail = Number(truth.products.get(productId));
-    if (!Number.isFinite(clientPrice) || clientPrice < 0 || !Number.isFinite(retail) || retail < 0) {
+    if (!Number.isFinite(retail) || retail <= 0) {
       throw unverifiedPrice(String(mod.name || ''));
     }
-    if (clientPrice > retail + 0.0001) throw corruptPrice();
-    return clientPrice;
+    return retail;
   }
   if (productId > 0 && truth.addons.has(productId)) {
     const addonPrice = Number(truth.addons.get(productId));

@@ -167,8 +167,13 @@ async function main(): Promise<void> {
   assert.ok(usersService.includes('SELF_PROMOTION_FORBIDDEN'));
   assert.ok(usersService.includes('GRANT_STAR_FORBIDDEN'));
   assert.ok(usersService.includes('GRANT_ROLE_ABOVE_ACTOR'));
-  assert.ok(usersService.includes('PASSWORD_RESET_TARGET_RANK_FORBIDDEN'));
-  assert.ok(usersService.includes('STATUS_CHANGE_TARGET_RANK_FORBIDDEN'));
+  // Liquidation 5-2: the peer guard body lives in the rank-guard
+  // helper (file-size split); the codes are pinned there, including
+  // the login-identity code.
+  const usersRankGuard = readFile('backend/src/modules/users/users-rank-guard.helper.ts');
+  assert.ok(usersRankGuard.includes('PASSWORD_RESET_TARGET_RANK_FORBIDDEN'));
+  assert.ok(usersRankGuard.includes('STATUS_CHANGE_TARGET_RANK_FORBIDDEN'));
+  assert.ok(usersRankGuard.includes('LOGIN_IDENTITY_CHANGE_TARGET_RANK_FORBIDDEN'));
 
   // 7. Repo-wide money-math scan (INV-GUARD-REPO-WIDE-MONEY-SCAN).
   // NO file under backend/src may format money with toFixed(2) or

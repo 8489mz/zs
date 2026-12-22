@@ -23,5 +23,5 @@
 - **Outbound (0):** none
 - **Inbound (0):** none
 
-## Linked Critical Tests (15)
-- `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `core-integrity-audit.spec.ts`, `dto-tail-rest.spec.ts`, `permissions-cache-invalidation.spec.ts`, `prompt1-users-auth-guards.spec.ts`, `returns-services-users-sql-pagination.spec.ts`, `user-plan-limit.spec.ts`, `users-grant-error-names-permission.spec.ts`, `users-grant-subset.spec.ts`, `users-peer-admin-actions.spec.ts`, `users-self-promotion.spec.ts` *(+3 more)*
+## Linked Critical Tests (16)
+- `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `core-integrity-audit.spec.ts`, `dto-tail-rest.spec.ts`, `liquidation-prompt1-security-pos.spec.ts`, `permissions-cache-invalidation.spec.ts`, `prompt1-users-auth-guards.spec.ts`, `returns-services-users-sql-pagination.spec.ts`, `user-plan-limit.spec.ts`, `users-grant-error-names-permission.spec.ts`, `users-grant-subset.spec.ts`, `users-peer-admin-actions.spec.ts` *(+4 more)*

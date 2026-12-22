@@ -176,7 +176,8 @@ export class ConvertPreSalesOrderSlice {
     // and each is approved by its exact line key, because a
     // product-keyed approved price would let the second line's price
     // overwrite the first's approval.
-    const approvedUnitPrices: Record<number, number> = {};
+    // S4: keyed by product AND sale unit (approvedUnitPriceKey).
+    const approvedUnitPrices: Record<string, number> = {};
     const approvedLineUnitPrices: Record<string, number> = {};
     const mergedByKey = new Map<string, any>();
     for (const item of items) {
@@ -185,7 +186,8 @@ export class ConvertPreSalesOrderSlice {
       const unitMultiplier = Math.max(0.0001, Number(item.unit_multiplier || 1));
       const key = `${pid}:${unitMultiplier}:${unitPrice}`;
       approvedLineUnitPrices[key] = unitPrice;
-      if (!(pid in approvedUnitPrices)) approvedUnitPrices[pid] = unitPrice;
+      const unitKey = `${pid}:${unitMultiplier}`;
+      if (!(unitKey in approvedUnitPrices)) approvedUnitPrices[unitKey] = unitPrice;
       const existing = mergedByKey.get(key);
       if (existing) {
         existing.qty = Number((existing.qty + Number(item.quantity)).toFixed(4));

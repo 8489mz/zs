@@ -20,7 +20,7 @@ import {
 import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../../common/utils/sale-unit-multiplier.engine';
 import type { ManualPriceReductionLine } from '../../../../common/utils/owner-alert.port';
 import { buildManualPriceReductionLine } from '../../helpers/sales-owner-alert.helper';
-import type { CreateSaleContext, CreateSaleDeps } from './create-sale-types';
+import { approvedUnitPriceKey, type CreateSaleContext, type CreateSaleDeps } from './create-sale-types';
 
 export class PrepareSaleItemsService {
   constructor(
@@ -268,10 +268,12 @@ export class PrepareSaleItemsService {
         effectiveTerms?.approvedLineUnitPrices?.[
           `${item.productId}:${Math.max(0.0001, Number(item.unitMultiplier || 1))}:${Number(item.price || 0)}`
         ];
+      // S4: the approved price binds to product AND verified sale
+      // unit — a piece approval never approves a carton line.
       const approvedUnitPrice =
         approvedLineUnitPrice !== undefined
           ? approvedLineUnitPrice
-          : effectiveTerms?.approvedUnitPrices?.[item.productId];
+          : effectiveTerms?.approvedUnitPrices?.[approvedUnitPriceKey(item.productId, item.unitMultiplier)];
       const isApprovedPrice =
         approvedUnitPrice !== undefined && Math.abs(Number(item.price || 0) - Number(approvedUnitPrice)) <= 0.0001;
       // Wave 2 #8: when a customer's price list applies and the caller sent

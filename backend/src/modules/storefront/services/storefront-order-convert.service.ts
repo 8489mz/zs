@@ -408,8 +408,10 @@ export class StorefrontOrderConvertService {
 
       // Terms fixed by the server at checkout (coupon + catalog prices, SF-4) are pre-approved; anything
       // beyond them still goes through the normal cashier gates.
-      const approvedUnitPrices: Record<number, number> = {};
-      for (const line of lines) approvedUnitPrices[line.productId] = line.unitPrice;
+      // S4: keyed by product AND sale unit (approvedUnitPriceKey);
+      // converted storefront lines are base pieces (multiplier 1).
+      const approvedUnitPrices: Record<string, number> = {};
+      for (const line of lines) approvedUnitPrices[`${line.productId}:1`] = line.unitPrice;
       let saleResult: any;
       try {
         saleResult = await this.salesService.createSale(salePayload, actor, {

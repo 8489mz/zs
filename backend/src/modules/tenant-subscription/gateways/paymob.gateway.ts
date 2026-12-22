@@ -192,7 +192,21 @@ export class PaymobGatewayService implements IPaymentGateway {
       this.logger.warn('Paymob webhook rejected: PAYMOB_HMAC_SECRET is not configured or hmac query param missing.');
     }
 
-    const isSuccessful = obj.success === true && obj.pending === false;
+    // Liquidation SA2: success+not-pending is NOT proof of captured
+    // money — Paymob sends the same shape for an authorization hold,
+    // a void and a refund. Subscription activation/renewal accepts
+    // only a captured transaction (a capture of a prior authorization
+    // or a standalone one-step sale) that is not an auth hold, not
+    // refunded, not voided and not pending. Anything else is
+    // unsuccessful and the manager grants nothing.
+    const isCaptured = obj.is_capture === true || obj.is_standalone_payment === true;
+    const isSuccessful =
+      obj.success === true &&
+      obj.pending === false &&
+      isCaptured &&
+      obj.is_auth !== true &&
+      obj.is_refunded !== true &&
+      obj.is_voided !== true;
     const merchantOrderId = String(obj?.order?.merchant_order_id || '');
 
     return {

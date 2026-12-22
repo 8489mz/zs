@@ -36,7 +36,11 @@ const ORDER = {
 async function testOrderTermsComeFromTheStoredOrder(): Promise<void> {
   const terms = await serviceWith(ORDER).resolveOnlineOrderTerms(41, 'acme');
   assert.equal(terms.approvedDiscount, 25, "the order's own coupon discount is pre-approved");
-  assert.deepEqual(terms.approvedUnitPrices, { 7: 90, 9: 45 }, 'each line price the server fixed is pre-approved');
+  assert.deepEqual(
+    terms.approvedUnitPrices,
+    { '7:1': 90, '9:1': 45 },
+    'each line price is pre-approved for its sale unit only (S4)',
+  );
 }
 
 async function testAClosedOrderApprovesNothing(): Promise<void> {
@@ -50,10 +54,10 @@ async function testCallerTermsAreKeptAndNeverShrunk(): Promise<void> {
   // convertToSale already passes its own terms; the two are merged, taking the larger discount.
   const terms = await serviceWith(ORDER).resolveOnlineOrderTerms(41, 'acme', {
     approvedDiscount: 40,
-    approvedUnitPrices: { 3: 10 },
+    approvedUnitPrices: { '3:1': 10 },
   });
   assert.equal(terms.approvedDiscount, 40);
-  assert.deepEqual(terms.approvedUnitPrices, { 3: 10, 7: 90, 9: 45 });
+  assert.deepEqual(terms.approvedUnitPrices, { '3:1': 10, '7:1': 90, '9:1': 45 });
 }
 
 (async () => {

@@ -7,7 +7,6 @@
     "src/core/auth/services/session.service.ts": 1051,
     "src/modules/hr/employee-portal.service.ts": 1070,
     "src/modules/inventory/services/inventory-transfer.service.ts": 1183,
-    "src/modules/users/users.service.ts": 1017,
     "src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts": 1345,
     "src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts": 1460,
     "src/modules/catalog/services/catalog-product-list.service.ts": 1003,

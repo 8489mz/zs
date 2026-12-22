@@ -45,6 +45,9 @@ import { SalesRestaurantAndSerialsHelper } from './sales-restaurant-and-serials.
 import { SalesEditAndCancelService } from './sales-edit-and-cancel.service';
 import { HeldSalesService } from './sales-held.service';
 import { CreateSaleService } from './create-sale.service';
+import { approvedUnitPriceKey } from './create-sale/create-sale-types';
+
+export { approvedUnitPriceKey };
 
 /**
  * Pre-approved commercial terms for a sale created by the system on behalf of a merchant user
@@ -59,8 +62,12 @@ import { CreateSaleService } from './create-sale.service';
 export interface SystemApprovedSaleTerms {
   /** Discount amount already approved; only the excess (if any) goes through the discount gate. */
   approvedDiscount?: number;
-  /** productId -> approved unit price; a line at exactly this price skips the price-edit gate. */
-  approvedUnitPrices?: Record<number, number>;
+  /**
+   * approvedUnitPriceKey(productId, unitMultiplier) -> approved unit
+   * price; a line at exactly this price AND this unit skips the
+   * price-edit gate.
+   */
+  approvedUnitPrices?: Record<string, number>;
   /**
    * SF-2 D-SF-11: the storefront placement promise for this order —
    * isOutOfStockOrderingAllowed already let the store take it, so the
@@ -694,11 +701,17 @@ export class SalesWriteService {
       items = [];
     }
 
-    const approvedUnitPrices: Record<number, number> = { ...(existing?.approvedUnitPrices || {}) };
+    const approvedUnitPrices: Record<string, number> = { ...(existing?.approvedUnitPrices || {}) };
     for (const item of items) {
       const productId = Number(item.productId);
       const unitPrice = Number(item.unitPrice ?? item.price);
-      if (productId > 0 && Number.isFinite(unitPrice) && unitPrice >= 0) approvedUnitPrices[productId] = unitPrice;
+      // S4: key by product AND sale unit. Stored online lines carry
+      // no unit (base piece, multiplier 1); a line that does carry a
+      // multiplier approves only that unit at that price.
+      const unitMultiplier = Number(item.unitMultiplier ?? item.unit_multiplier ?? 1);
+      if (productId > 0 && Number.isFinite(unitPrice) && unitPrice >= 0) {
+        approvedUnitPrices[approvedUnitPriceKey(productId, unitMultiplier)] = unitPrice;
+      }
     }
 
     // SF-3 D-SF-03: the stored modifiers were validated + re-priced by the

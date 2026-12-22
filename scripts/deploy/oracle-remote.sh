@@ -39,6 +39,50 @@ DEPLOY_SWAPPED=0
 DEPLOY_HEALTH_OK=0
 MIGRATIONS_STARTED=0
 DB_HANDLED=0
+PREFLIGHT_PID=""
+PREFLIGHT_PORT=3100
+# Liquidation F8: stopping the writer is verified, never assumed.
+# An unverified pm2 stop used to let backup/migrations/DB-revert run
+# while the old (or new) build might still be accepting writes.
+# Returns 0 only when pm2 reports no live pid for the backend (or
+# the backend is not pm2-managed at all); 1 when the stop failed or
+# a pid is still alive after the grace window.
+stop_backend_verified() {
+  if ! pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
+    return 0
+  fi
+  if ! pm2 stop "$BACKEND_PM2_NAME"; then
+    echo "::error::pm2 stop $BACKEND_PM2_NAME failed - refusing to continue while a writer may be active" >&2
+    return 1
+  fi
+  local pid attempt
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    pid=$(pm2 pid "$BACKEND_PM2_NAME" 2>/dev/null || true)
+    if [ -z "$pid" ] || [ "$pid" = "0" ]; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "::error::backend pid $pid still alive after pm2 stop - refusing to continue while a writer is active" >&2
+  return 1
+}
+# The preflight instance (new build on a loopback-only port, before
+# external traffic opens) must never outlive this script.
+stop_preflight() {
+  if [ -n "$PREFLIGHT_PID" ]; then
+    kill "$PREFLIGHT_PID" 2>/dev/null || true
+    local attempt
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+      kill -0 "$PREFLIGHT_PID" 2>/dev/null || break
+      sleep 1
+    done
+    if kill -0 "$PREFLIGHT_PID" 2>/dev/null; then
+      kill -9 "$PREFLIGHT_PID" 2>/dev/null || true
+    fi
+    wait "$PREFLIGHT_PID" 2>/dev/null || true
+    PREFLIGHT_PID=""
+  fi
+}
 maintenance_restart_previous() {
   if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
     (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload "$BACKEND_PM2_NAME" --update-env || pm2 restart "$BACKEND_PM2_NAME" --update-env || true)
@@ -50,8 +94,11 @@ maintenance_restart_previous() {
 }
 deploy_exit_trap() {
   local rc=$?
+  stop_preflight
   if [ "$rc" -ne 0 ] && [ "$MAINTENANCE_ACTIVE" = "1" ] && [ "$DEPLOY_HEALTH_OK" != "1" ]; then
     echo "::error::deploy failed during maintenance (stage=$DEPLOY_STAGE rc=$rc) - restoring previous build and restarting it" >&2
+    # F8: no folder swap and no DB revert while a writer is active.
+    stop_backend_verified || echo "::error::could not verify the backend stopped during trap rollback - DB revert will refuse if a writer is still active" >&2
     if [ "$DEPLOY_SWAPPED" = "1" ]; then
       if [ -d "$TARGET_DIR/backend/dist.prev" ]; then rm -rf "$TARGET_DIR/backend/dist"; mv "$TARGET_DIR/backend/dist.prev" "$TARGET_DIR/backend/dist"; fi
       if [ -d "$TARGET_DIR/frontend/dist.prev" ]; then rm -rf "$TARGET_DIR/frontend/dist"; mv "$TARGET_DIR/frontend/dist.prev" "$TARGET_DIR/frontend/dist"; fi
@@ -99,13 +146,23 @@ if [ ! -f "$STAGE_DIR/backend/dist/main.js" ] || [ ! -f "$STAGE_DIR/frontend/dis
 fi
 stage "3b-maintenance-window"
 echo "=== 3b. Maintenance window: stop the app before backup/migrations/swap (write-block) ==="
-MAINTENANCE_ACTIVE=1
+# F8: the stop is verified (exit code + no live pid) BEFORE the
+# backup and migrations. If it cannot be verified the deploy aborts
+# here with the previous build still serving — maintenance never
+# starts, so the trap must not restart or roll anything back.
 if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
-  pm2 stop "$BACKEND_PM2_NAME" || true
-  echo "Backend stopped for maintenance; client writes are blocked until the new build passes health or the previous build is restarted"
+  if ! stop_backend_verified; then
+    echo "::error::could not verify the backend stopped - aborting before backup/migrations; previous build left as-is"
+    exit 1
+  fi
+  echo "Backend stopped and verified for maintenance; client writes are blocked until the new build passes health or the previous build is restarted"
+elif curl -s -o /dev/null --max-time 3 http://127.0.0.1:3000/api/health/live; then
+  echo "::error::a backend answers on port 3000 but is not pm2-managed ($BACKEND_PM2_NAME) - refusing to migrate under an unmanaged writer"
+  exit 1
 else
-  echo "Backend not running under PM2; maintenance flag set, nothing to stop"
+  echo "Backend not running under PM2 and nothing answers on port 3000; nothing to stop"
 fi
+MAINTENANCE_ACTIVE=1
 stage "4-pre-migration-backup"
 echo "=== 4. Encrypted pre-migration backup ==="
 if [ ! -s /etc/zsystems/backup-passphrase ]; then
@@ -251,7 +308,13 @@ restore_database_from_hourly_backup() {
     rm -rf "$work_dir"
     return 1
   fi
-  pm2 stop "$BACKEND_PM2_NAME" || true
+  # F8: verified stop before the database is renamed/restored —
+  # never revert or restore under an active writer.
+  if ! stop_backend_verified; then
+    echo "::error::backend writer could not be verified stopped - refusing to restore the database under it; manual recovery needed (docs/DISASTER_RECOVERY.md)"
+    rm -rf "$work_dir"
+    return 1
+  fi
   # Prompt 3 [F8]: NEVER drop a live database that may have received
   # writes. Rename it to a preserved snapshot (kept until a human
   # deletes it after verifying recovery), then create a fresh
@@ -290,6 +353,14 @@ restore_db_to_pre_deploy() {
   # One decision for both failure modes (failed migrate, failed
   # health check): revert first, restore only when revert cannot.
   # Returns 0 when the schema is back at the pre-deploy list.
+  # F8: the writer is stopped and verified first — a migration
+  # revert or backup restore NEVER runs while a backend process may
+  # still write. Callers restart the previous build afterwards.
+  if ! stop_backend_verified; then
+    echo "::error::backend writer could not be verified stopped - NOT reverting the database under an active writer; manual recovery needed (docs/DISASTER_RECOVERY.md)" >&2
+    return 1
+  fi
+  stop_preflight
   local rc=0
   revert_migrations_to_pre_deploy || rc=$?
   if [ "$rc" -eq 0 ]; then return 0; fi
@@ -310,8 +381,17 @@ if ! npm run migration:run; then
   fi
   exit 1
 fi
-stage "6-swap"
-echo "=== 6. Swap in the new build ==="
+check_health() {
+  local port="${1:-3000}"
+  for i in $(seq 1 20); do
+    sleep 3
+    LIVE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$port/api/health/live" || true)
+    READY=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$port/api/health/ready" || true)
+    echo "Probe #$i (port $port) -> live: $LIVE, ready: $READY"
+    if [ "$LIVE" = "200" ] && [ "$READY" = "200" ]; then return 0; fi
+  done
+  return 1
+}
 swap_in() {
   local live="$1" fresh="$2"
   rm -rf "$live.prev"
@@ -322,6 +402,54 @@ swap_back() {
   local live="$1"
   if [ -d "$live.prev" ]; then rm -rf "$live"; mv "$live.prev" "$live"; fi
 }
+# One rollback for both health gates (preflight and final): stop
+# every writer and verify it, swap the folders back (only if this
+# run swapped), bring the database back to the pre-deploy list
+# (restore_db_to_pre_deploy re-verifies the stop itself), restart
+# the previous build and re-check its health. Folder-only rollback
+# is not enough: the migrations already ran, so the old build would
+# run against the new schema.
+rollback_to_previous() {
+  stop_preflight
+  stop_backend_verified || echo "::error::could not verify the backend stopped during rollback - DB revert will refuse if a writer is still active" >&2
+  if [ "$DEPLOY_SWAPPED" = "1" ]; then
+    swap_back "$TARGET_DIR/backend/dist"
+    swap_back "$TARGET_DIR/frontend/dist"
+  fi
+  DB_HANDLED=1
+  if ! restore_db_to_pre_deploy; then
+    echo "::error::the database could not be brought back to the pre-deploy schema - the old build is running against the new schema; manual recovery needed (docs/DISASTER_RECOVERY.md); any preserved snapshot was NOT deleted"
+  fi
+  restart_backend
+  check_health || echo "WARNING: previous build is not healthy either"
+}
+stage "5b-preflight-health"
+echo "=== 5b. Preflight: new build health on loopback port $PREFLIGHT_PORT before external traffic opens ==="
+# F8: the new version must not receive external write traffic during
+# its health window. It first proves itself locally, bound to
+# 127.0.0.1 on a non-public port, from the staged build — nginx
+# still proxies the public port to the stopped maintenance backend.
+# Only a healthy preflight earns the swap + pm2 reload that opens
+# traffic. The old build is already stopped, so the preflight is
+# the only writer and it is killed before the reload.
+if curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$PREFLIGHT_PORT/api/health/live"; then
+  echo "::error::preflight port $PREFLIGHT_PORT already answers - refusing to preflight against an unknown process"
+  rollback_to_previous
+  exit 1
+fi
+PREFLIGHT_LOG="/tmp/zsystems-preflight-$DEPLOY_SHA.log"
+(unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; HOST=127.0.0.1 PORT="$PREFLIGHT_PORT" APP_PORT="$PREFLIGHT_PORT" node --env-file="$APP_ENV_FILE" "$STAGE_DIR/backend/dist/main.js" > "$PREFLIGHT_LOG" 2>&1) &
+PREFLIGHT_PID=$!
+if ! check_health "$PREFLIGHT_PORT"; then
+  echo "New build failed its local preflight health check - external traffic was never opened; rolling back"
+  tail -n 50 "$PREFLIGHT_LOG" || true
+  rollback_to_previous
+  exit 1
+fi
+stop_preflight
+echo "Preflight healthy on loopback; opening external traffic via swap + reload"
+stage "6-swap"
+echo "=== 6. Swap in the new build ==="
 swap_in "$TARGET_DIR/backend/dist" "$STAGE_DIR/backend/dist"
 swap_in "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist"
 DEPLOY_SWAPPED=1
@@ -336,31 +464,11 @@ else
   (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend")
 fi
 stage "7-health-check"
-echo "=== 7. Health check ==="
-check_health() {
-  for i in $(seq 1 20); do
-    sleep 3
-    LIVE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health/live || true)
-    READY=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/api/health/ready || true)
-    echo "Probe #$i -> live: $LIVE, ready: $READY"
-    if [ "$LIVE" = "200" ] && [ "$READY" = "200" ]; then return 0; fi
-  done
-  return 1
-}
+echo "=== 7. Health check (public port, after local preflight passed) ==="
 if ! check_health; then
-  echo "New build is unhealthy - rolling back to the previous build"
+  echo "New build is unhealthy on the public port - rolling back to the previous build"
   pm2 logs zsystems-backend --nostream --lines 50 || true
-  swap_back "$TARGET_DIR/backend/dist"
-  swap_back "$TARGET_DIR/frontend/dist"
-  # Folder-only rollback is not enough: the migrations already ran,
-  # so the old build would run against the new schema. Bring the
-  # database back to the pre-deploy list first, then re-check.
-  DB_HANDLED=1
-  if ! restore_db_to_pre_deploy; then
-    echo "::error::the database could not be brought back to the pre-deploy schema - the old build is running against the new schema; manual recovery needed (docs/DISASTER_RECOVERY.md); any preserved snapshot was NOT deleted"
-  fi
-  restart_backend
-  check_health || echo "WARNING: previous build is not healthy either"
+  rollback_to_previous
   exit 1
 fi
 # New build healthy: maintenance ends. Later failures (nginx) must

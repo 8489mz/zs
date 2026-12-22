@@ -5,16 +5,19 @@
  *
  * WHAT THIS PINS:
  * - An option mod is re-priced to its configured option price, whatever
- *   the client sent (0 -> 10, -5 -> 10); a missing option is 422
+ *   the client sent (0 -> 10); a negative client price is 422
+ *   PRICE_UNVERIFIED; a missing option is 422
  *   RESTAURANT_MODIFIER_OPTION_INVALID; a negative configured price is
  *   a 500 data-corruption failure, never a silent discount.
  * - A combo-component mod is priced from the product retail price;
  *   a combo mod for an unknown product is 422 PRICE_UNVERIFIED.
  * - A flat legacy addon (productId is an addon id, not a product id)
  *   is priced from addons.price; products win on id collision.
- * - A bare product mod keeps a sane client price (bundled ingredient
- *   portion at 0 stays 0); a negative client price is 422, and a mod
- *   with no truth at all (unknown product, name-only) is 422.
+ * - A bare product mod is priced from the DB retail price, never the
+ *   client price (liquidation S1: client 0 no longer takes stock
+ *   free); a negative client price is 422, an unpriced product is
+ *   422, and a mod with no truth at all (unknown product, name-only)
+ *   is 422.
  * - Group rules resolve the group from the DB option, never the
  *   client-sent groupId: mandatory with zero selections is 422, min 2
  *   with 1 selection is 422, 3 selections with max 2 is 422, a
@@ -83,16 +86,21 @@ const singleGroup: ModifierGroupRule = {
     [
       {
         productId: 100,
-        modifiers: [
-          { optionId: 11, productId: 0, name: 'Extra cheese', qty: 1, price: 0 },
-          { optionId: 11, productId: 0, name: 'Extra cheese', qty: 1, price: -5 },
-        ],
+        modifiers: [{ optionId: 11, productId: 0, name: 'Extra cheese', qty: 1, price: 0 }],
       },
     ],
     truth,
   );
   assert.equal(repriced[0].modifiers![0].price, 10);
-  assert.equal(repriced[0].modifiers![1].price, 10);
+  // A negative client price is a discount bypass: 422, never re-priced.
+  assert.throws(
+    () =>
+      rewriteModifierPrices(
+        [{ productId: 100, modifiers: [{ optionId: 11, productId: 0, name: 'Extra cheese', qty: 1, price: -5 }] }],
+        truth,
+      ),
+    (e: any) => e.code === 'RESTAURANT_MODIFIER_PRICE_UNVERIFIED' && e.statusCode === 422,
+  );
 
   // Missing option: 422, never a silent pass-through.
   assert.throws(
@@ -148,8 +156,9 @@ const singleGroup: ModifierGroupRule = {
     truth,
   );
   assert.equal(addon[0].modifiers![0].price, 15);
-  // Bare product mod keeps a sane client price (bundled ingredient at 0).
-  assert.equal(addon[0].modifiers![1].price, 0);
+  // S1: bare product mod at client price 0 is re-priced to the DB
+  // retail price (60) — stock is never consumed for free.
+  assert.equal(addon[0].modifiers![1].price, 60);
 
   // Negative client price on a bare product mod: no configured modifier
   // price to fall back to, so it is rejected, not re-priced to retail.

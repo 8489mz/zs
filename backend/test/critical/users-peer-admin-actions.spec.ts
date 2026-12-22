@@ -36,8 +36,9 @@ role):
 9. Prompt 1: an admin demoting a peer admin to cashier is now refused
    (ROLE_CHANGE_TARGET_RANK_FORBIDDEN) — role change on a peer-or-higher
    target joined password/status under this guard.
-10. A status-neutral edit of a peer admin (same active state, no
-    password) is not blocked by this guard.
+10. Liquidation 5-2: renaming a peer admin (login identity) is
+    refused; a truly neutral edit (same username/phone/state, no
+    password) succeeds and does NOT revoke the peer's sessions.
 
 Deliberately NOT driven here: user deletion (own-password
 re-authentication), unlock,
@@ -244,19 +245,35 @@ async function main(): Promise<void> {
     );
     assert.equal((await readUser(2)).role, 'admin');
 
-    // 10. Status-neutral edit of a peer admin is not blocked by this guard.
+    // 10. Liquidation 5-2: a peer admin's login identity is guarded
+    // like their password — renaming them is refused, username and
+    // sessions untouched.
     await anyDb
       .updateTable('users')
       .set({ role: 'admin' } as any)
       .where('id', '=', 2)
       .execute();
+    await assert.rejects(
+      () =>
+        service.updateUser(
+          2,
+          payload('admin-two-renamed', 'admin', ['canManageUsers'], { isActive: true }),
+          adminActor,
+        ),
+      /LOGIN_IDENTITY_CHANGE_TARGET_RANK_FORBIDDEN/,
+    );
+    assert.equal((await readUser(2)).username, 'admin-two');
+    assert.equal(await sessionCount(2), 1, 'peer session survives the refused rename');
+    // A truly neutral edit (same username, same stored phone, same
+    // state) succeeds and must not kick the peer either.
     const neutral = await service.updateUser(
       2,
-      payload('admin-two-renamed', 'admin', ['canManageUsers'], { isActive: true }),
+      payload('admin-two', 'admin', ['canManageUsers'], { isActive: true, phone: '01000000002' }),
       adminActor,
     );
     assert.equal((neutral as any).ok, true);
-    assert.equal((await readUser(2)).username, 'admin-two-renamed');
+    assert.equal((await readUser(2)).username, 'admin-two');
+    assert.equal(await sessionCount(2), 1, 'neutral peer edit does not revoke peer sessions');
 
     console.log('users peer admin actions checks passed');
   } finally {

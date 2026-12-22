@@ -41,7 +41,6 @@ export class ComputeTotalsAndGatesService {
       exchange,
       moneyDigits,
       effectiveTerms,
-      approvedTerms,
     } = ctx;
     // Fetch loyalty and cashier settings from high-speed in-memory cache
     const settingsMap = await this.getTenantSettingsMap(trx, scope.tenantId);
@@ -57,7 +56,7 @@ export class ComputeTotalsAndGatesService {
       auth,
       normalized.taxRate,
       settingsMap.get('taxRate') ?? settingsMap.get('tax_rate'),
-      Boolean(effectiveTerms || approvedTerms),
+      Boolean(effectiveTerms),
       normalized.managerPin,
     );
     normalized.taxRate = resolveSaleTaxRate(
@@ -120,10 +119,18 @@ export class ComputeTotalsAndGatesService {
       normalized.items.reduce((sum, item) => sum + Number((item as { lineDiscount?: number }).lineDiscount || 0), 0),
       moneyDigits,
     );
+    // Liquidation POS online coupon: the gated amount is net of the
+    // EFFECTIVE terms — the terms resolved server-side from the
+    // stored online order (resolveOnlineOrderTerms), not only terms
+    // an internal caller passed in. The POS path passes no caller
+    // terms, so reading the raw caller terms here ran an approved
+    // online coupon above the manual cap through the cashier discount
+    // gate. The strict order/items/qty match in load-sale-context
+    // still binds the approval to exactly that order.
     const unapprovedDiscount = Math.max(
       0,
       roundSaleResidual(
-        roundSaleResidual(normalized.discount - Number(approvedTerms?.approvedDiscount || 0), moneyDigits) +
+        roundSaleResidual(normalized.discount - Number(effectiveTerms?.approvedDiscount || 0), moneyDigits) +
           lineDiscountTotal,
         moneyDigits,
       ),
@@ -232,7 +239,7 @@ export class ComputeTotalsAndGatesService {
           if (parsedPerms) {
             const unapprovedInvoiceDiscount = Math.max(
               0,
-              roundSaleResidual(normalized.discount - Number(approvedTerms?.approvedDiscount || 0), moneyDigits),
+              roundSaleResidual(normalized.discount - Number(effectiveTerms?.approvedDiscount || 0), moneyDigits),
             );
             if (unapprovedInvoiceDiscount > 0.0001 && parsedPerms.can_give_invoice_discount === false) {
               throw new AppError(
@@ -304,7 +311,7 @@ export class ComputeTotalsAndGatesService {
     // allocation and postSale all consume the recomputed truth.
     const recomputedServiceCharge = resolveSaleServiceCharge({
       orderType: normalized.orderType,
-      source: normalized.source === 'dashboard' && !effectiveTerms && !approvedTerms ? 'pos' : normalized.source,
+      source: normalized.source === 'dashboard' && !effectiveTerms ? 'pos' : normalized.source,
       enabled:
         settingsMap.get('restaurantServiceChargeEnabled') ?? settingsMap.get('restaurant_service_charge_enabled'),
       percent: settingsMap.get('restaurantServiceChargePercent') ?? settingsMap.get('restaurant_service_charge_rate'),
@@ -341,7 +348,7 @@ export class ComputeTotalsAndGatesService {
         ? fallbackChannel === 'cash'
         : declaredLegs.every((entry) => entry.paymentChannel === 'cash'));
     const tenantCashDiscountPercent =
-      isImmediateCashSale && approvedTerms?.suppressSystemCashDiscount !== true
+      isImmediateCashSale && effectiveTerms?.suppressSystemCashDiscount !== true
         ? await getCashDiscountPercent(trx, scope.tenantId)
         : 0;
 
@@ -588,7 +595,7 @@ export class ComputeTotalsAndGatesService {
     ctx.systemCashDiscountAmount = systemCashDiscountAmount;
     ctx.manualHeaderDiscount = Math.max(
       0,
-      roundSaleResidual(normalized.discount - Number(approvedTerms?.approvedDiscount || 0), moneyDigits),
+      roundSaleResidual(normalized.discount - Number(effectiveTerms?.approvedDiscount || 0), moneyDigits),
     );
     ctx.lineDiscountTotal = lineDiscountTotal;
   }

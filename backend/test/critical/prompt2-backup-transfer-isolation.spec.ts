@@ -79,10 +79,26 @@ async function main(): Promise<void> {
   const listed = await listBackupFilePaths('tenant-a', new Set(['ref.pdf']), false);
   const names = listed.map((e) => e.name).sort();
   assert.deepEqual(names, ['diagnostics/tenant-a/app.log', 'uploads/purchases/ref.pdf', 'uploads/tenant-a/mine.txt']);
+  // Liquidation SA3: an entry naming another tenant's folder now
+  // REFUSES the file restore with an explicit error (it used to be
+  // silently skipped), and nothing is written before the refusal.
+  await assert.rejects(
+    () =>
+      restoreBackupFiles(
+        [
+          { name: 'uploads/tenant-a/back.txt', data: Buffer.from('x') },
+          { name: 'uploads/tenant-b/evil.txt', data: Buffer.from('x') },
+        ],
+        'tenant-a',
+        new Set(['ref.pdf']),
+      ),
+    /BACKUP_UNSAFE_ENTRY_PATH/,
+  );
+  assert.equal(existsSync(join(root, 'uploads', 'tenant-b', 'evil.txt')), false);
+  assert.equal(existsSync(join(root, 'uploads', 'tenant-a', 'back.txt')), false, 'no partial write before refusal');
   const restored = await restoreBackupFiles(
     [
       { name: 'uploads/tenant-a/back.txt', data: Buffer.from('x') },
-      { name: 'uploads/tenant-b/evil.txt', data: Buffer.from('x') },
       { name: 'uploads/purchases/ref.pdf', data: Buffer.from('x') },
       { name: 'uploads/purchases/unref.pdf', data: Buffer.from('x') },
       { name: 'diagnostics/tenant-a/app.log', data: Buffer.from('x') },
@@ -91,7 +107,6 @@ async function main(): Promise<void> {
     new Set(['ref.pdf']),
   );
   assert.equal(restored, 2);
-  assert.equal(existsSync(join(root, 'uploads', 'tenant-b', 'evil.txt')), false);
   assert.equal(existsSync(join(root, 'uploads', 'tenant-a', 'back.txt')), true);
 
   // Streaming ZIP writer round-trips through AdmZip (restore reader).

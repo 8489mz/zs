@@ -29,6 +29,19 @@ import type { SystemApprovedSaleTerms } from '../sales-write.service';
 import type { PosTripAttribution } from './resolve-pos-trip-attribution';
 import type { OfflinePriceDriftItem, OfflineStockShortfallItem } from '../../engines/pos-offline-sale.engine';
 
+/**
+ * Liquidation S4: an approved unit price is approved for ONE sale
+ * unit of a product, keyed `${productId}:${unitMultiplier}` — never
+ * by product alone. A piece price approved by an online order must
+ * not approve a carton line at the piece price (the strict order
+ * match aggregates base quantity, so 12 pieces and 1 carton x12 look
+ * identical there). Builders and the prepare-items lookup share this
+ * key so the two sides can never drift.
+ */
+export function approvedUnitPriceKey(productId: number, unitMultiplier: unknown): string {
+  return `${Number(productId)}:${Math.max(0.0001, Number(unitMultiplier || 1))}`;
+}
+
 export type CreateSaleDeps = {
   db: Kysely<Database>;
   tx: TransactionHelper;

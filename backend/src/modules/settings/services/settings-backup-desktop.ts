@@ -4,6 +4,7 @@ import { Kysely } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import { assertSafeBackupEntryName, backupTenantFolder } from './settings-backup-parse';
 
 /**
  * Desktop backup helpers split out of SettingsBackupService (file-size cap):
@@ -46,9 +47,7 @@ export interface BackupFilePath {
   size: number;
 }
 
-function safeTenantFolder(tenantId: string): string {
-  return String(tenantId || '').replace(/[^A-Za-z0-9_-]/g, '-');
-}
+const safeTenantFolder = backupTenantFolder;
 
 /**
  * Tenant-folder isolation for backup files (Prompt 2, SA3/SA7):
@@ -140,8 +139,15 @@ export async function collectBackupFiles(
 /**
  * Restore uploads entries into the tenant's own folder only: the
  * tenant-folder subtree, plus referenced purchase attachments back
- * into the legacy purchases folder. Entries naming another tenant's
- * folder (or any other uploads path) are refused, never written.
+ * into the legacy purchases folder. Zip-Slip gate (liquidation SA3):
+ * EVERY entry is validated before ANY file is written — a `..`,
+ * absolute, backslash or other-tenant path throws
+ * BACKUP_UNSAFE_ENTRY_PATH and refuses the file restore outright
+ * instead of silently skipping the crafted entry. The resolved
+ * target must stay inside the tenant root (or, for a referenced
+ * purchase attachment, inside the legacy purchases folder).
+ * Diagnostics entries stay evidence-only and are never written; an
+ * unreferenced purchases entry is skipped, never written.
  */
 export async function restoreBackupFiles(
   files: { name: string; data: Buffer }[],
@@ -150,8 +156,11 @@ export async function restoreBackupFiles(
 ): Promise<number> {
   const uploadsRoot = path.resolve(backupUploadsDir());
   const tenantFolder = safeTenantFolder(tenantId);
-  let restored = 0;
+  const tenantRoot = path.resolve(uploadsRoot, tenantFolder);
+  const purchasesRoot = path.resolve(uploadsRoot, 'purchases');
+  const planned: { target: string; data: Buffer }[] = [];
   for (const file of files) {
+    assertSafeBackupEntryName(file.name);
     if (!file.name.startsWith('uploads/')) continue; // diagnostics stay evidence-only
     const relative = file.name.slice('uploads/'.length);
     const isTenantFolder = relative.startsWith(`${tenantFolder}/`);
@@ -160,11 +169,29 @@ export async function restoreBackupFiles(
       purchaseBase !== null &&
       purchaseBase === path.basename(purchaseBase) &&
       referencedPurchaseFiles.has(purchaseBase);
-    if (!isTenantFolder && !isReferencedPurchase) continue;
+    if (purchaseBase !== null && !isReferencedPurchase) continue;
+    if (!isTenantFolder && !isReferencedPurchase) {
+      throw new AppError(
+        `Backup archive entry escapes the tenant uploads folder and the restore is refused: ${file.name}`,
+        'BACKUP_UNSAFE_ENTRY_PATH',
+        400,
+      );
+    }
+    const allowedRoot = isTenantFolder ? tenantRoot : purchasesRoot;
     const target = path.resolve(uploadsRoot, relative);
-    if (target !== uploadsRoot && !target.startsWith(uploadsRoot + path.sep)) continue;
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(target, file.data);
+    if (!target.startsWith(allowedRoot + path.sep)) {
+      throw new AppError(
+        `Backup archive entry escapes the tenant uploads folder and the restore is refused: ${file.name}`,
+        'BACKUP_UNSAFE_ENTRY_PATH',
+        400,
+      );
+    }
+    planned.push({ target, data: file.data });
+  }
+  let restored = 0;
+  for (const entry of planned) {
+    await fs.mkdir(path.dirname(entry.target), { recursive: true });
+    await fs.writeFile(entry.target, entry.data);
     restored += 1;
   }
   return restored;

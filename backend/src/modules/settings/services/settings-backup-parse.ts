@@ -21,6 +21,38 @@ export function isTenantBackupDataTable(name: string): boolean {
   return name !== 'tenants' && !PLATFORM_TENANT_TABLES.has(name);
 }
 
+/** Tenant folder name inside a backup archive (single source; the
+ * desktop restore writer imports this so both sides agree). */
+export function backupTenantFolder(tenantId: string): string {
+  return String(tenantId || '').replace(/[^A-Za-z0-9_-]/g, '-');
+}
+
+/**
+ * Zip-Slip gate (liquidation SA3): an archive entry name is data, never
+ * a path the restore may follow. Absolute paths, drive letters,
+ * backslashes (Windows separators), NUL bytes, empty/dot segments and
+ * any `..` segment refuse the WHOLE restore with an explicit error —
+ * silently skipping a crafted entry would let the database half of a
+ * hostile archive restore while its file half was quietly dropped.
+ */
+export function assertSafeBackupEntryName(entryName: string): void {
+  const name = String(entryName || '');
+  const unsafe =
+    !name ||
+    name.includes('\\') ||
+    name.includes('\0') ||
+    name.startsWith('/') ||
+    /^[A-Za-z]:/.test(name) ||
+    name.split('/').some((segment) => segment === '' || segment === '.' || segment === '..');
+  if (unsafe) {
+    throw new AppError(
+      `Backup archive entry path is unsafe and the restore is refused: ${name || '(empty)'}`,
+      'BACKUP_UNSAFE_ENTRY_PATH',
+      400,
+    );
+  }
+}
+
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -86,6 +118,9 @@ export async function parseAndVerifyBackupPayload(
     }
     let totalUncompressed = 0;
     for (const entry of entries) {
+      // Zip-Slip gate before any entry is inflated (SA3): a crafted
+      // path refuses the restore here, before the database is touched.
+      assertSafeBackupEntryName(entry.entryName.replace(/\/$/, ''));
       const size = Number((entry as any).header?.size ?? 0);
       if (!Number.isFinite(size) || size < 0 || size > BACKUP_MAX_ENTRY_BYTES) {
         throw new AppError('Backup archive entry exceeds the safety cap', 'BACKUP_TOO_LARGE', 400);
@@ -113,6 +148,7 @@ export async function parseAndVerifyBackupPayload(
     }
 
     rawEnvelope = JSON.parse(dbContent);
+    const envelope = normalizeBackupEnvelope(rawEnvelope);
     const files = zip
       .getEntries()
       .filter(
@@ -120,7 +156,27 @@ export async function parseAndVerifyBackupPayload(
           !entry.isDirectory && (entry.entryName.startsWith('uploads/') || entry.entryName.startsWith('diagnostics/')),
       )
       .map((entry) => ({ name: entry.entryName, data: entry.getData() }));
-    return { envelope: normalizeBackupEnvelope(rawEnvelope), manifest, files };
+    // SA3: uploads entries may name only the backup tenant's own
+    // folder (or the legacy shared purchases folder, whose files the
+    // restore writer still matches against referenced attachments).
+    // An entry naming another tenant's folder escapes the tenant root
+    // and refuses the restore before any row or file is written. The
+    // envelope tenant is authoritative here because restoreBackup
+    // already refuses an envelope whose tenant differs from the actor.
+    const tenantFolder = backupTenantFolder(String(envelope.meta.tenantId || ''));
+    for (const file of files) {
+      if (!file.name.startsWith('uploads/')) continue;
+      const relative = file.name.slice('uploads/'.length);
+      if (relative.startsWith('purchases/')) continue;
+      if (!tenantFolder || !relative.startsWith(`${tenantFolder}/`)) {
+        throw new AppError(
+          `Backup archive entry escapes the tenant uploads folder and the restore is refused: ${file.name}`,
+          'BACKUP_UNSAFE_ENTRY_PATH',
+          400,
+        );
+      }
+    }
+    return { envelope, manifest, files };
   } else {
     const payloadStr = typeof fileOrPayload === 'string' ? fileOrPayload : JSON.stringify(fileOrPayload);
     try {
