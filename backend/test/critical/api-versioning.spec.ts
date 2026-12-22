@@ -343,7 +343,10 @@ const CONTROLLERS = [
 // Repinned 2026-12-21 van reports V1: VanReportsController GET routes
 // under api/van-sales/reports added — deliberate route-set change,
 // 1763 legacy routes.
-const LEGACY_SHA256 = '66fbcf2d55449b1382bb7b40b714c9299b8e812435a878ffcb9621e509b41462';
+// Repinned 2026-12-22 prompt1: POST sessions/dismiss-password-change
+// removed deliberately (must_change_password cannot be dismissed
+// without a real change) — 1762 legacy routes.
+const LEGACY_SHA256 = 'e6957d671927cf6cb02307696bb03178456b1dce11040825138b31499bc97bb7';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

@@ -382,7 +382,7 @@ const BASELINE: Record<string, number> = {
   'src/modules/storefront/storefront-media.service.ts:unscoped': 1,
   'src/modules/storefront/storefront-payment-webhooks.service.ts:unscoped': 1,
   'src/modules/tax-integration/services/vat-declaration/vat-declaration.service.ts:unscoped': 2,
-  'src/modules/users/users.service.ts:unscoped': 22,
+  'src/modules/users/users.service.ts:unscoped': 20,
 };
 
 function main(): void {

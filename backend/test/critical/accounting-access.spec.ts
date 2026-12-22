@@ -38,7 +38,12 @@ function testGuardRule(): void {
   const guard = new AccountingAccessGuard();
 
   // مسموح: نفس من كانت الخدمة تسمح لهم — فلا يُمنع أحد كان يعمل.
-  assert.equal(guard.canActivate(contextFor({ role: 'super_admin', permissions: [] })), true);
+  assert.equal(guard.canActivate(contextFor({ role: 'super_admin', tenantId: 'zs', permissions: [] })), true);
+  assert.throws(
+    () => guard.canActivate(contextFor({ role: 'super_admin', tenantId: 'tenant-a', permissions: [] })),
+    ForbiddenException,
+    'super_admin outside the platform tenant has no accounting bypass',
+  );
   assert.equal(
     guard.canActivate(contextFor({ role: 'admin', permissions: [] })),
     true,
