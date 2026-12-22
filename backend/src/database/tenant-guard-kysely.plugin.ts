@@ -40,9 +40,15 @@ import { findTenantGuardViolationsIn, type TenantGuardViolation } from './tenant
  */
 
 // Tenant-owned tables, generated from database.types.ts interfaces that
-// carry tenant_id (297 tables at generation time). Regenerate when the
-// schema gains a tenant table; tenant-guard-tables.spec.ts pins this set
-// to an exact match with database.types.ts (zero fragments, zero drift).
+// carry tenant_id (297 tables at generation time), PLUS the raw-only
+// tenant tables that have no database.types.ts entry and are only ever
+// touched through raw SQL / anyDb (accounting_installment_interest,
+// accounting_supplier_links, fleet_vehicle_drivers,
+// van_rep_commission_claims — census 2026-12-22; every query site on
+// them is tenant-scoped or inside an explicit bypass). Regenerate when
+// the schema gains a tenant table; tenant-guard-tables.spec.ts pins
+// this set to database.types.ts plus exactly those four (zero
+// fragments, zero drift).
 // One literal per table: never re-pack into chunked strings joined with a
 // separator — the chunks split table names mid-word and join(' ') turned
 // 57 real tables (sale_items, suppliers, ...) into unmatchable fragments.
@@ -51,8 +57,10 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'accounting_cheques',
   'accounting_fiscal_periods',
   'accounting_fiscal_years',
+  'accounting_installment_interest',
   'accounting_posting_failures',
   'accounting_settings',
+  'accounting_supplier_links',
   'addons',
   'ai_chat_messages',
   'ai_chat_sessions',
@@ -113,6 +121,7 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'delivery_representatives',
   'expenses',
   'fixed_assets',
+  'fleet_vehicle_drivers',
   'fleet_vehicles',
   'fmcg_promotions',
   'forex_revaluation_lines',
@@ -337,6 +346,7 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'van_field_returns',
   'van_field_visits',
   'van_load_requisitions',
+  'van_rep_commission_claims',
   'van_rep_financial_settlements',
   'van_rep_live_breadcrumbs',
   'van_sales_trips',

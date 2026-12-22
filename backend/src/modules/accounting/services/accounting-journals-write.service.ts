@@ -716,13 +716,13 @@ export class AccountingJournalsWriteService {
 
   async validateBalancedLines(
     lines: DraftJournalLineInput[],
-    auth?: AuthContext,
+    auth: AuthContext,
   ): Promise<{ ok: true; lines: Array<Required<DraftJournalLineInput>> } | { ok: false; message: string }> {
-    // Book digits from the tenant when scoped; without a tenant there is
-    // no book to read, so the previous 2dp shaping is kept as fallback.
-    const digits: MoneyDigits = auth
-      ? currencyMoneyDigits(await tenantBaseCurrency(this.db, requireTenantScope(auth).tenantId))
-      : 2;
+    // Tenant scope is mandatory: the account lookup below must never
+    // resolve another tenant's accounts by id alone.
+    const digits: MoneyDigits = currencyMoneyDigits(
+      await tenantBaseCurrency(this.db, requireTenantScope(auth).tenantId),
+    );
     const unit = 10 ** -digits;
     if (!Array.isArray(lines) || lines.length < 2) {
       return { ok: false, message: 'Journal entry must include at least two lines.' };
@@ -756,19 +756,16 @@ export class AccountingJournalsWriteService {
         return { ok: false, message: 'Each line must have debit or credit amount.' };
     }
 
-    let accountsQuery = this.db
+    const accounts = await this.db
       .selectFrom('accounting_accounts')
       .select(['id', 'is_active'])
       .where(
         'id',
         'in',
         normalized.map((line) => line.accountId),
-      );
-    if (auth) {
-      const scope = requireTenantScope(auth);
-      accountsQuery = accountsQuery.where('tenant_id', '=', scope.tenantId);
-    }
-    const accounts = await accountsQuery.execute();
+      )
+      .where('tenant_id', '=', requireTenantScope(auth).tenantId)
+      .execute();
 
     const activeMap = new Map(accounts.map((row) => [Number(row.id), Boolean(row.is_active)]));
     for (const line of normalized) {
@@ -791,7 +788,6 @@ export class AccountingJournalsWriteService {
     }
 
     if (Math.abs(difference) >= unit) {
-      if (!auth) return { ok: false, message: 'Tenant scope is required to resolve the rounding account.' };
       const scope = requireTenantScope(auth);
       const roundingAccount = await this.db
         .selectFrom('accounting_accounts')

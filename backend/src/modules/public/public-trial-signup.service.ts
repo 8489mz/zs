@@ -7,6 +7,7 @@ import { TrialTenantProvisioningService } from '../saas-admin/trial-tenant-provi
 import { DEFAULT_TRIAL_DAYS } from '../saas-admin/trial.constants';
 import { PublicTrialSignupDto } from './dto/public-trial-signup.dto';
 import { TrialSignupMailService } from './trial-signup-mail.service';
+import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 
 @Injectable()
 export class PublicTrialSignupService {
@@ -128,23 +129,29 @@ export class PublicTrialSignupService {
       await this.guardRateLimit(ip, email, phone);
       this.logger.log(`rate limit ok | email=${maskedEmail} | phone=${maskedPhone}`);
 
-      phase = 'duplicate-check';
-      await this.assertNotDuplicateRecent(email, phone);
-      this.logger.log(`duplicate check ok | email=${maskedEmail} | phone=${maskedPhone}`);
-
-      phase = 'provisioning';
-      this.logger.log(`provisioning start | email=${maskedEmail} | phone=${maskedPhone}`);
-      const provisioned = await this.provisioning.createTrialTenant(
-        {
-          businessName: String(payload.businessName || '').trim(),
-          ownerName,
-          ownerPhone: phone,
-          ownerEmail: email,
-          days: DEFAULT_TRIAL_DAYS,
-          source: 'public-trial-signup',
-        },
-        { enforceStrongProvidedPassword: false },
-      );
+      // Pre-tenant public path: the duplicate check is global
+      // (email/phone/username uniqueness across tenants) and
+      // provisioning creates the new tenant, so both run in one
+      // explicit bypass scope. Nothing here reads an existing
+      // tenant's business data.
+      const provisioned = await runWithoutTenantScope('public-trial-signup:provisioning', async () => {
+        phase = 'duplicate-check';
+        await this.assertNotDuplicateRecent(email, phone);
+        this.logger.log(`duplicate check ok | email=${maskedEmail} | phone=${maskedPhone}`);
+        phase = 'provisioning';
+        this.logger.log(`provisioning start | email=${maskedEmail} | phone=${maskedPhone}`);
+        return this.provisioning.createTrialTenant(
+          {
+            businessName: String(payload.businessName || '').trim(),
+            ownerName,
+            ownerPhone: phone,
+            ownerEmail: email,
+            days: DEFAULT_TRIAL_DAYS,
+            source: 'public-trial-signup',
+          },
+          { enforceStrongProvidedPassword: false },
+        );
+      });
       this.logger.log(`provisioning ok | tenantId=${provisioned.tenant.id} | slug=${provisioned.tenant.slug}`);
 
       const isProduction = String(process.env.NODE_ENV || '').trim() === 'production';

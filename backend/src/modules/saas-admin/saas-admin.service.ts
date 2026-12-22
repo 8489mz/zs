@@ -209,7 +209,7 @@ export class SaasAdminService {
   }
 
   private assertPlatformAccess(auth: AuthContext): void {
-    if (auth.role !== 'super_admin') {
+    if (!auth || auth.role !== 'super_admin') {
       throw new ForbiddenException('غير مسموح: هذه الشاشة مخصصة لمسؤول المنصة فقط.');
     }
     const tenantId = String(auth.tenantId || '').trim();
@@ -406,8 +406,9 @@ export class SaasAdminService {
   ): Promise<{ ok: boolean; message: string }> {
     const platformAuth =
       maybeAuth ?? (typeof superAdminPasswordOrAuth === 'object' ? superAdminPasswordOrAuth : undefined);
-    if (!platformAuth) return this.lifecycle.deleteTenant(id, superAdminPasswordOrAuth, maybeAuth);
-    return this.platformCrossTenant(platformAuth, () =>
+    // No auth = no purge: platformCrossTenant asserts platform
+    // access before entering the cross-tenant scope.
+    return this.platformCrossTenant(platformAuth as AuthContext, () =>
       this.lifecycle.deleteTenant(id, superAdminPasswordOrAuth, maybeAuth),
     );
   }

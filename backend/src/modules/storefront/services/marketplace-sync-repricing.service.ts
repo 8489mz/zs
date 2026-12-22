@@ -30,6 +30,7 @@ import { Kysely } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
 import { AuditService } from '../../../core/audit/audit.service';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
@@ -95,11 +96,15 @@ export class MarketplaceSyncRepricingService {
 
   private async runBackgroundScheduledRepricing(): Promise<void> {
     try {
-      const rows = await this.db
-        .selectFrom('settings')
-        .select(['tenant_id', 'value'])
-        .where('key', '=', 'marketplace_sku_mappings')
-        .execute();
+      // All-tenant candidate fetch only; each tenant's repricing run
+      // below is bound to that tenant's own auth scope.
+      const rows = await runWithoutTenantScope('cron:marketplace-repricing:due-tenants', () =>
+        this.db
+          .selectFrom('settings')
+          .select(['tenant_id', 'value'])
+          .where('key', '=', 'marketplace_sku_mappings')
+          .execute(),
+      );
 
       for (const row of rows) {
         if (!row.value) continue;

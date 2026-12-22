@@ -7,6 +7,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { Database } from '../../../database/database.types';
 import { TransactionHelper } from '../../../database/helpers/transaction.helper';
+import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
 import { DecideAttendanceExceptionDto } from '../dto/hr.dto';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { calculateAttendancePenalty } from '../engines/attendance-penalty.engine';
@@ -126,6 +127,20 @@ export class HrAttendanceExceptionsService {
     const tenantId = empTenant.rows[0]?.tenant_id || '';
     const accountId = empTenant.rows[0]?.account_id || '';
     const tenantTimezone = await getTenantTimezone(db, tenantId);
+    // Legacy pre-tenant rows carry tenant_id = '' and can never match
+    // a tenant equality; the employee was just proven to belong to
+    // this tenant, so clearing only that employee's '' rows is the
+    // explicit, narrow bypass. Tenant rows use plain equality.
+    const deleteExceptions = async (): Promise<void> => {
+      await sql`DELETE FROM hr_attendance_exceptions WHERE employee_id = ${employeeId} AND work_date = ${workDate}::date AND tenant_id = ${tenantId}`.execute(
+        db,
+      );
+      await runWithoutTenantScope('hr:legacy-attendance-exceptions-cleanup', () =>
+        sql`DELETE FROM hr_attendance_exceptions WHERE employee_id = ${employeeId} AND work_date = ${workDate}::date AND tenant_id = ''`.execute(
+          db,
+        ),
+      );
+    };
 
     const result = await sql<Record<string, unknown>>`
       SELECT
@@ -147,9 +162,7 @@ export class HrAttendanceExceptionsService {
     `.execute(db);
     const row = result.rows[0];
     if (!row) {
-      await sql`DELETE FROM hr_attendance_exceptions WHERE employee_id = ${employeeId} AND work_date = ${workDate}::date AND (tenant_id = ${tenantId} OR tenant_id = '')`.execute(
-        db,
-      );
+      await deleteExceptions();
       return;
     }
 
@@ -194,9 +207,7 @@ export class HrAttendanceExceptionsService {
 
     if (isHolidayOrWeekend) {
       if (!checkInActualTime && !checkOutActualTime) {
-        await sql`DELETE FROM hr_attendance_exceptions WHERE employee_id = ${employeeId} AND work_date = ${workDate}::date AND (tenant_id = ${tenantId} OR tenant_id = '')`.execute(
-          db,
-        );
+        await deleteExceptions();
         return;
       }
       let actualDuration = 0;
@@ -398,20 +409,25 @@ export class HrAttendanceExceptionsService {
       }
     }
 
-    const existingExceptions = await sql<{
+    type ExistingException = {
       exception_type: string;
       status: string;
       note: string;
       approved_duration_minutes: number | null;
-    }>`
+    };
+    const existingTenant = await sql<ExistingException>`
       SELECT exception_type, status, note, approved_duration_minutes FROM hr_attendance_exceptions
-      WHERE employee_id = ${employeeId} AND work_date = ${workDate}::date AND (tenant_id = ${tenantId} OR tenant_id = '')
+      WHERE employee_id = ${employeeId} AND work_date = ${workDate}::date AND tenant_id = ${tenantId}
     `.execute(db);
-    const existingMap = new Map(existingExceptions.rows.map((r) => [r.exception_type, r]));
-
-    await sql`DELETE FROM hr_attendance_exceptions WHERE employee_id = ${employeeId} AND work_date = ${workDate}::date AND (tenant_id = ${tenantId} OR tenant_id = '')`.execute(
-      db,
+    const existingLegacy = await runWithoutTenantScope('hr:legacy-attendance-exceptions-cleanup', () =>
+      sql<ExistingException>`
+        SELECT exception_type, status, note, approved_duration_minutes FROM hr_attendance_exceptions
+        WHERE employee_id = ${employeeId} AND work_date = ${workDate}::date AND tenant_id = ''
+      `.execute(db),
     );
+    const existingMap = new Map([...existingLegacy.rows, ...existingTenant.rows].map((r) => [r.exception_type, r]));
+
+    await deleteExceptions();
     for (const entry of entries) {
       if (!entry) continue;
       const existing = existingMap.get(entry.exceptionType);

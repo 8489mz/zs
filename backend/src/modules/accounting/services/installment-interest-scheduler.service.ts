@@ -4,6 +4,7 @@ import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AccountingPostingService } from '../accounting-posting.service';
 import { resolveBusinessDateKey } from '../engines/accounting-date.engine';
+import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
 
 @Injectable()
 export class InstallmentInterestSchedulerService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -40,8 +41,12 @@ export class InstallmentInterestSchedulerService implements OnApplicationBootstr
       // below is each tenant's own local business day, never this horizon.
       const horizonDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
       const horizon = `${horizonDate.getUTCFullYear()}-${String(horizonDate.getUTCMonth() + 1).padStart(2, '0')}-${String(horizonDate.getUTCDate()).padStart(2, '0')}`;
-      const tenants = await sql<{ tenant_id: string }>`select distinct tenant_id from accounting_installment_interest
-        where journal_entry_id is null and recognition_date <= ${horizon}::date`.execute(this.db);
+      // All-tenant candidate fetch only; per-tenant accrual below is
+      // tenant-bound inside recognizeInstallmentInterest.
+      const tenants = await runWithoutTenantScope('cron:installment-interest:due-tenants', () =>
+        sql<{ tenant_id: string }>`select distinct tenant_id from accounting_installment_interest
+        where journal_entry_id is null and recognition_date <= ${horizon}::date`.execute(this.db),
+      );
       for (const row of tenants.rows) {
         try {
           const today = await resolveBusinessDateKey(this.db, row.tenant_id, new Date());

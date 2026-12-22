@@ -369,7 +369,7 @@ export class AccountingService {
 
   async validateBalancedLines(
     lines: DraftJournalLineInput[],
-    auth?: AuthContext,
+    auth: AuthContext,
   ): Promise<{ ok: true; lines: Array<Required<DraftJournalLineInput>> } | { ok: false; message: string }> {
     return this.journalsWriteService.validateBalancedLines(lines, auth);
   }

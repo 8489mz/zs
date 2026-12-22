@@ -277,7 +277,7 @@ export async function discoverSaleEditDiscrepancies(
         )
         .select(['l.account_id', 'l.debit', 'l.credit'])
         .where('l.journal_entry_id', '=', journalId)
-        .where(sql<boolean>`(NULLIF(to_jsonb(l)->>'tenant_id', '') IS NULL OR to_jsonb(l)->>'tenant_id' = ${tenantId})`)
+        .where('l.tenant_id', '=', tenantId)
         .execute();
 
       const totals = zeroTotals();

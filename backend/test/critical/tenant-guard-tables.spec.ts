@@ -12,10 +12,13 @@
  *  1. TENANT_TABLES exactly equals the tenant_id tables derived from
  *     database.types.ts (Database entries whose table interface —
  *     directly, via extends, via a type alias, or inline — carries
- *     tenant_id). No missing table, no extra entry, zero fragments.
+ *     tenant_id) PLUS the four raw-only tenant tables with no
+ *     database.types.ts entry (census 2026-12-22). No missing table,
+ *     no other extra entry, zero fragments.
  *  2. Unscoped sale_items and suppliers queries throw in assert mode
- *     (the two tables the fragment bug unguarded); tenant-scoped
- *     queries and the warn default are unchanged.
+ *     (the two tables the fragment bug unguarded), as do unscoped
+ *     queries on each raw-only table; tenant-scoped queries and the
+ *     warn default are unchanged.
  */
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
@@ -119,12 +122,34 @@ const expected = tenantTablesFromTypes(typesSource);
 assert.ok(expected.size > 250, `parser sanity: expected 250+ tenant tables, got ${expected.size}`);
 assert.ok(expected.has('sale_items') && expected.has('suppliers'), 'parser must find sale_items and suppliers');
 
+// Raw-only tenant tables: real tenant_id columns, no database.types.ts
+// entry, touched only via raw SQL / anyDb. Exact list — a fifth
+// raw-only table must be added here deliberately, with its query
+// sites proven scoped.
+const RAW_ONLY_TENANT_TABLES = [
+  'accounting_installment_interest',
+  'accounting_supplier_links',
+  'fleet_vehicle_drivers',
+  'van_rep_commission_claims',
+];
+for (const table of RAW_ONLY_TENANT_TABLES) {
+  assert.ok(!expected.has(table), `${table} gained a database.types.ts entry; drop it from the raw-only list`);
+}
+
 // 1. Exact match, both directions: zero missing, zero fragments/extras.
 const missing = [...expected].filter((table) => !TENANT_TABLES.has(table)).sort();
 const extra = [...TENANT_TABLES].filter((table) => !expected.has(table)).sort();
 assert.deepEqual(missing, [], `TENANT_TABLES is missing tenant tables from database.types.ts: ${missing.join(', ')}`);
-assert.deepEqual(extra, [], `TENANT_TABLES carries fragments/extras not in database.types.ts: ${extra.join(', ')}`);
-assert.equal(TENANT_TABLES.size, expected.size, 'TENANT_TABLES size must equal the database.types.ts tenant set');
+assert.deepEqual(
+  extra,
+  [...RAW_ONLY_TENANT_TABLES].sort(),
+  `TENANT_TABLES extras must be exactly the raw-only tenant tables: ${extra.join(', ')}`,
+);
+assert.equal(
+  TENANT_TABLES.size,
+  expected.size + RAW_ONLY_TENANT_TABLES.length,
+  'TENANT_TABLES size must equal the database.types.ts tenant set plus the raw-only tables',
+);
 for (const table of TENANT_TABLES) {
   assert.match(table, /^[a-z][a-z0-9_]*$/, `fragment-shaped entry in TENANT_TABLES: "${table}"`);
 }
@@ -173,7 +198,7 @@ function selectNode(table: string, withPredicate: boolean): never {
 
 assert.equal(resolveTenantGuardMode(''), 'warn', 'warn stays the default mode (blank env, assert-gate safe)');
 const assertPlugin = new TenantGuardKyselyPlugin('assert');
-for (const table of ['sale_items', 'suppliers']) {
+for (const table of ['sale_items', 'suppliers', ...RAW_ONLY_TENANT_TABLES]) {
   assert.deepEqual(
     findTenantGuardViolations(selectNode(table, false)),
     [{ kind: 'SelectQueryNode', table }],
@@ -190,4 +215,6 @@ for (const table of ['sale_items', 'suppliers']) {
   runWithTenantScope({ tenantId: 't1' }, () => assertPlugin.transformQuery({ node: selectNode(table, true) } as never));
 }
 
-console.log(`tenant-guard-tables.spec.ts OK (${TENANT_TABLES.size} tenant tables, exact database.types.ts match)`);
+console.log(
+  `tenant-guard-tables.spec.ts OK (${TENANT_TABLES.size} tenant tables, database.types.ts + 4 raw-only exact match)`,
+);
