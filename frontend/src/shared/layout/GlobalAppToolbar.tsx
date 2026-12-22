@@ -10,6 +10,7 @@ import { AiRobotIcon } from '@/shared/ui/AiRobotIcon';
 import { useTranslation } from 'react-i18next';
 import { ArrowRightIcon, KeyboardIcon } from '@/shared/components/icons/AppIcons';
 import { LanguageSwitcherMenu } from '@/shared/layout/LanguageSwitcherMenu';
+import { SeasonalTopbarGreeting } from '@/shared/components/seasonal-theme/SeasonalTopbarGreeting';
 import { useTabsStore } from '@/stores/tabs-store';
 import { resolveRouteMetadata } from '@/shared/layout/tab-route-metadata';
 import { translateUiText } from '@/lib/auto-translator';
@@ -297,6 +298,7 @@ export function GlobalAppToolbar() {
         )}
 
         <div className="purchase-prototype-toolbar-actions">
+          <SeasonalTopbarGreeting />
           {updateInfo?.updateAvailable && updateInfo.latestVersion && (
             <button
               type="button"

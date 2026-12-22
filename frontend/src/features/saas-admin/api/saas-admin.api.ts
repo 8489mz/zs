@@ -1,5 +1,6 @@
 import { ApiError, getElectronSessionFallback, http, resolveRequestUrl } from '@/lib/http';
 import type { TenantImportReport, TenantPackagePreviewReport } from '@/shared/api/settings.api';
+import type { RemoteSeasonalThemeValue, SeasonalThemeRemoteConfig } from '@/lib/seasonal-theme';
 
 // Long-running tenant lifecycle mutations (deleteTenant / wipeTenantData / seedTenantDemo)
 // match the backend transaction-scoped statement_timeout of 180s so large tenants never trip
@@ -193,6 +194,20 @@ export const saasAdminApi = {
   getTenantTimeline: (id: string) => http<{ events: TenantTimelineEvent[] }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/timeline`),
   impersonateTenant: (id: string) => http<{ ok: boolean; loginPayload: Record<string, unknown> }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/impersonate`, { method: 'POST' }),
   exitImpersonation: () => http<{ ok: boolean; loginPayload: Record<string, unknown> }>('/api/saas-admin/exit-impersonation', { method: 'POST', body: JSON.stringify({}) }),
+
+  // ─── Seasonal Executive Themes Remote Config ─────────────────────────────
+  getSeasonalTheme: () => http<SeasonalThemeRemoteConfig>('/api/saas-admin/seasonal-theme'),
+  updateSeasonalTheme: (payload: {
+    activeTheme: RemoteSeasonalThemeValue;
+    startsAt?: string;
+    endsAt?: string;
+    customGreetingAr?: string;
+    customGreetingEn?: string;
+  }) =>
+    http<SeasonalThemeRemoteConfig>('/api/saas-admin/seasonal-theme', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
 
   // ─── Client Diagnostics ──────────────────────────────────────────────────
   listDiagnostics: (params?: { page?: number; limit?: number; search?: string }) => {

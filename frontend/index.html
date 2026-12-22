@@ -17,6 +17,48 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700;800;900&family=Cairo:wght@300;400;500;600;700;800;900&family=Tajawal:wght@300;400;500;700;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+    <script>
+      (function () {
+        try {
+          var root = document.documentElement;
+          var valid = { ramadan: 1, eid_fitr: 1, eid_adha: 1, hijri_new_year: 1, new_year: 1 };
+          if (localStorage.getItem('zs_seasonal_theme_use_original_v1') === '1') {
+            root.removeAttribute('data-seasonal-theme');
+            return;
+          }
+          var preview = (localStorage.getItem('zs_seasonal_theme_preview_v1') || '').trim().toLowerCase();
+          if (preview === 'default') {
+            root.removeAttribute('data-seasonal-theme');
+            return;
+          }
+          if (valid[preview]) {
+            root.setAttribute('data-seasonal-theme', preview);
+            return;
+          }
+          var rawRemote = localStorage.getItem('zs_seasonal_theme_remote_cache_v1');
+          if (rawRemote) {
+            var cfg = JSON.parse(rawRemote);
+            var active = cfg && typeof cfg.activeTheme === 'string' ? cfg.activeTheme.trim().toLowerCase() : '';
+            if (valid[active]) {
+              var now = Date.now();
+              var ok = true;
+              if (cfg.startsAt) {
+                var s = /^\d{4}-\d{2}-\d{2}$/.test(cfg.startsAt) ? Date.parse(cfg.startsAt + 'T00:00:00') : Date.parse(cfg.startsAt);
+                if (!isNaN(s) && now < s) ok = false;
+              }
+              if (cfg.endsAt) {
+                var e = /^\d{4}-\d{2}-\d{2}$/.test(cfg.endsAt) ? Date.parse(cfg.endsAt + 'T23:59:59.999') : Date.parse(cfg.endsAt);
+                if (!isNaN(e) && now > e) ok = false;
+              }
+              if (ok) {
+                root.setAttribute('data-seasonal-theme', active);
+                return;
+              }
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body style="margin:0;padding:0;background:#f8fafc;">
     <div id="root"></div>

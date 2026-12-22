@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -51,11 +52,26 @@ import {
   SaasImportNewTenantPackageDto,
   SaasPreviewPackageDto,
 } from './dto/saas-admin-transfer.dto';
+import { UpdateSeasonalThemeDto } from './dto/seasonal-theme.dto';
+import { SeasonalThemeConfigService } from '../../common/seasonal-theme/seasonal-theme-config.service';
 
 @Controller(['api/saas-admin', 'api/v1/saas-admin'])
 @UseGuards(SessionAuthGuard, SuperAdminRoleGuard)
 export class SaasAdminController {
-  constructor(private readonly service: SaasAdminService) {}
+  constructor(
+    private readonly service: SaasAdminService,
+    private readonly seasonalThemes: SeasonalThemeConfigService,
+  ) {}
+
+  @Get('seasonal-theme')
+  getSeasonalTheme(@Req() req: RequestWithAuth) {
+    return this.seasonalThemes.getAdminConfig(req.authContext!);
+  }
+
+  @Put('seasonal-theme')
+  updateSeasonalTheme(@Body() body: UpdateSeasonalThemeDto, @Req() req: RequestWithAuth) {
+    return this.seasonalThemes.updateAdminConfig(body, req.authContext!);
+  }
 
   @Get('plans')
   listPlans(@Req() req: RequestWithAuth) {

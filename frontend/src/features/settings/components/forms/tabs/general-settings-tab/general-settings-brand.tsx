@@ -3,6 +3,7 @@ import { BrandAvatarAndTitlePreview } from './brand-avatar-and-title-preview';
 import { readFileAsDataUrl, RequiredField } from '@/features/settings/components/forms/settings-forms.shared';
 import { MonitorIcon, RotateCcwIcon, ShieldCheckIcon } from '@/shared/components/icons/AppIcons';
 import { DisplaySurfaceThemeGrid } from '@/shared/components/DisplaySurfaceThemeSwatch';
+import { SeasonalThemePreviewSection } from '@/shared/components/seasonal-theme/SeasonalThemePreviewSection';
 import {
   DEFAULT_DISPLAY_SURFACE_THEME,
   getDisplaySurfaceThemePreset,
@@ -442,6 +443,7 @@ export function GeneralSettingsBrand({ t, form, accentColor, logoData, disabled,
         </div>
       </div>
     </div>
+    <SeasonalThemePreviewSection isEn={isEn} compact />
     </>
   );
 }

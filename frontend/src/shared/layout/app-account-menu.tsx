@@ -6,6 +6,8 @@ import { authApi } from '@/shared/api/auth';
 import { resetAuthenticatedClient } from '@/lib/query-client-session';
 import { clearLocalSessionFallback } from '@/lib/http';
 import { useAuthStore } from '@/stores/auth-store';
+import { useSeasonalTheme } from '@/shared/hooks/use-seasonal-theme';
+import { RotateCcwIcon } from '@/shared/components/icons/AppIcons';
 
 function UserIcon() {
   return (
@@ -82,6 +84,7 @@ export function AppAccountMenu() {
   const user = useAuthStore((state) => state.user);
   const appTheme = useAuthStore((state) => state.theme);
   const clearSession = useAuthStore((state) => state.clearSession);
+  const { state: seasonalState, setUseOriginal: setSeasonalUseOriginal } = useSeasonalTheme();
   const [isOpen, setIsOpen] = useState(false);
   const [isPrototypeDark, setIsPrototypeDark] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -214,6 +217,27 @@ export function AppAccountMenu() {
               <span className="app-account-menu-item-icon" aria-hidden="true"><SlidersIcon /></span>
               <span>{t('shared.layout.app_account_menu.s4', "الإعدادات")}</span>
             </Link>
+
+            {(seasonalState.effectiveTheme !== 'default' || seasonalState.hasActiveSeason) ? (
+              <button
+                type="button"
+                className="app-account-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  setSeasonalUseOriginal(!seasonalState.useOriginalTheme);
+                  setIsOpen(false);
+                }}
+              >
+                <span className="app-account-menu-item-icon" aria-hidden="true">
+                  <RotateCcwIcon size={16} />
+                </span>
+                <span>
+                  {seasonalState.useOriginalTheme
+                    ? t('shared.layout.app_account_menu.enable_seasonal', 'تفعيل الثيم الموسمي')
+                    : t('shared.layout.app_account_menu.restore_original', 'الرجوع للثيم الأصلي')}
+                </span>
+              </button>
+            ) : null}
 
             <button
               type="button"

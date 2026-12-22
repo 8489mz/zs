@@ -176,6 +176,7 @@ export function useVisibleNavigationItems({
       settings: t('sidebar.settings', 'الإعدادات العامة'),
       'saas-admin-tenants': t('sidebar.saas-admin-tenants', 'إدارة المشتركين'),
       'saas-admin-plans': t('sidebar.saas-admin-plans', 'باقات الاشتراكات'),
+      'saas-admin-seasonal-theme': t('sidebar.saas-admin-seasonal-theme', 'الثيمات الموسمية'),
     };
     if (isMaritimeVertical) {
       labelOverrides['customers'] = t('sidebar.maritime-customers', 'الشاحنون والمستوردون');

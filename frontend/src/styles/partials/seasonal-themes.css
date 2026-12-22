@@ -1,0 +1,333 @@
+/* ============================================================================
+   Z-Systems Executive Seasonal Themes (Light & Dark, WCAG AA, POS/Print-Safe)
+   Active ONLY when html[data-seasonal-theme] is set to one of the 5 seasons:
+     - ramadan        : Deep Midnight Navy + Warm Gold
+     - eid_fitr       : Calm Deep Emerald + Soft Gold
+     - eid_adha       : Royal Burgundy-Navy + Burnished Copper Gold
+     - hijri_new_year : Deep Teal-Olive + Quiet Gold
+     - new_year       : Executive Luxury Charcoal-Navy + Champagne Gold & Silver
+
+   IMMUNITY INVARIANTS:
+   - Zero changes to POS workspace layout, buttons, grid, or numeric contrast.
+   - Zero changes to thermal (58mm/80mm) or A4 print templates.
+   - Zero Canvas / zero external images / respects prefers-reduced-motion.
+   ============================================================================ */
+
+/* ── 1. Ramadan ── */
+html[data-seasonal-theme="ramadan"] {
+  --seasonal-accent: #151c47;
+  --seasonal-accent-strong: #0b102d;
+  --seasonal-metallic: #c79a3b;
+  --seasonal-topbar-line: linear-gradient(90deg, #151c47 0%, #d4a84f 50%, #151c47 100%);
+  --seasonal-topbar-bg: linear-gradient(180deg, rgba(251, 247, 236, 0.94) 0%, rgba(255, 255, 255, 0.98) 100%);
+  --seasonal-pill-bg: #fbf7ec;
+  --seasonal-pill-border: #dec180;
+  --seasonal-pill-text: #1b1d4a;
+  --seasonal-pill-action-bg: #ffffff;
+  --seasonal-pill-action-text: #1b1d4a;
+  --seasonal-login-bg: radial-gradient(circle at 80% 10%, rgba(212, 168, 79, 0.11) 0%, #f8fafc 46%, #f1f5f9 100%);
+  --seasonal-login-card-border: rgba(199, 154, 59, 0.36);
+  --seasonal-login-card-shadow: 0 14px 36px rgba(15, 23, 66, 0.08), 0 0 0 1px rgba(212, 168, 79, 0.14);
+  --seasonal-pattern-color: #151c47;
+}
+
+html.dark[data-seasonal-theme="ramadan"],
+html[data-theme="dark"][data-seasonal-theme="ramadan"] {
+  --seasonal-topbar-bg: linear-gradient(180deg, rgba(21, 28, 71, 0.96) 0%, rgba(15, 23, 42, 0.98) 100%);
+  --seasonal-pill-bg: rgba(212, 168, 79, 0.14);
+  --seasonal-pill-border: rgba(212, 168, 79, 0.38);
+  --seasonal-pill-text: #f5dca0;
+  --seasonal-pill-action-bg: rgba(15, 23, 42, 0.72);
+  --seasonal-pill-action-text: #f8fafc;
+  --seasonal-login-bg: radial-gradient(circle at 75% 12%, #192254 0%, #0d132b 58%, #070b18 100%);
+  --seasonal-pattern-color: #d4a84f;
+}
+
+/* ── 2. Eid Al-Fitr ── */
+html[data-seasonal-theme="eid_fitr"] {
+  --seasonal-accent: #0f4c3d;
+  --seasonal-accent-strong: #093329;
+  --seasonal-metallic: #c7a24e;
+  --seasonal-topbar-line: linear-gradient(90deg, #0f4c3d 0%, #d6b25e 50%, #0f4c3d 100%);
+  --seasonal-topbar-bg: linear-gradient(180deg, rgba(238, 248, 244, 0.94) 0%, rgba(255, 255, 255, 0.98) 100%);
+  --seasonal-pill-bg: #eef8f4;
+  --seasonal-pill-border: #a8d7c6;
+  --seasonal-pill-text: #0b3d31;
+  --seasonal-pill-action-bg: #ffffff;
+  --seasonal-pill-action-text: #0b3d31;
+  --seasonal-login-bg: radial-gradient(circle at 80% 10%, rgba(15, 76, 61, 0.09) 0%, #f8fafc 46%, #f0f6f4 100%);
+  --seasonal-login-card-border: rgba(15, 76, 61, 0.22);
+  --seasonal-login-card-shadow: 0 14px 36px rgba(9, 51, 41, 0.08), 0 0 0 1px rgba(214, 178, 94, 0.16);
+  --seasonal-pattern-color: #0f4c3d;
+}
+
+html.dark[data-seasonal-theme="eid_fitr"],
+html[data-theme="dark"][data-seasonal-theme="eid_fitr"] {
+  --seasonal-topbar-bg: linear-gradient(180deg, rgba(11, 51, 41, 0.96) 0%, rgba(15, 23, 42, 0.98) 100%);
+  --seasonal-pill-bg: rgba(16, 185, 129, 0.14);
+  --seasonal-pill-border: rgba(214, 178, 94, 0.4);
+  --seasonal-pill-text: #a7f3d0;
+  --seasonal-pill-action-bg: rgba(9, 39, 32, 0.78);
+  --seasonal-pill-action-text: #f8fafc;
+  --seasonal-login-bg: radial-gradient(circle at 75% 12%, #114b3c 0%, #092922 58%, #061814 100%);
+  --seasonal-pattern-color: #d6b25e;
+}
+
+/* ── 3. Eid Al-Adha ── */
+html[data-seasonal-theme="eid_adha"] {
+  --seasonal-accent: #4a1832;
+  --seasonal-accent-strong: #2c0d1e;
+  --seasonal-metallic: #c28343;
+  --seasonal-topbar-line: linear-gradient(90deg, #2d1022 0%, #c98a4b 50%, #1d1638 100%);
+  --seasonal-topbar-bg: linear-gradient(180deg, rgba(252, 244, 246, 0.95) 0%, rgba(255, 255, 255, 0.98) 100%);
+  --seasonal-pill-bg: #fcf4f6;
+  --seasonal-pill-border: #dfb8c4;
+  --seasonal-pill-text: #4a1630;
+  --seasonal-pill-action-bg: #ffffff;
+  --seasonal-pill-action-text: #4a1630;
+  --seasonal-login-bg: radial-gradient(circle at 80% 10%, rgba(74, 24, 50, 0.08) 0%, #faf8f9 48%, #f1f5f9 100%);
+  --seasonal-login-card-border: rgba(201, 138, 75, 0.34);
+  --seasonal-login-card-shadow: 0 14px 36px rgba(44, 13, 30, 0.08), 0 0 0 1px rgba(201, 138, 75, 0.14);
+  --seasonal-pattern-color: #4a1832;
+}
+
+html.dark[data-seasonal-theme="eid_adha"],
+html[data-theme="dark"][data-seasonal-theme="eid_adha"] {
+  --seasonal-topbar-bg: linear-gradient(180deg, rgba(45, 16, 34, 0.96) 0%, rgba(17, 20, 38, 0.98) 100%);
+  --seasonal-pill-bg: rgba(201, 138, 75, 0.16);
+  --seasonal-pill-border: rgba(201, 138, 75, 0.42);
+  --seasonal-pill-text: #f4c79c;
+  --seasonal-pill-action-bg: rgba(37, 16, 35, 0.78);
+  --seasonal-pill-action-text: #f8fafc;
+  --seasonal-login-bg: radial-gradient(circle at 75% 12%, #3d152d 0%, #1d1024 58%, #0e0814 100%);
+  --seasonal-pattern-color: #c98a4b;
+}
+
+/* ── 4. Hijri New Year ── */
+html[data-seasonal-theme="hijri_new_year"] {
+  --seasonal-accent: #13464b;
+  --seasonal-accent-strong: #0b2d31;
+  --seasonal-metallic: #c2a55e;
+  --seasonal-topbar-line: linear-gradient(90deg, #13464b 0%, #ccb06a 50%, #1c423c 100%);
+  --seasonal-topbar-bg: linear-gradient(180deg, rgba(238, 247, 247, 0.95) 0%, rgba(255, 255, 255, 0.98) 100%);
+  --seasonal-pill-bg: #eef7f7;
+  --seasonal-pill-border: #a8cfd2;
+  --seasonal-pill-text: #0e3c40;
+  --seasonal-pill-action-bg: #ffffff;
+  --seasonal-pill-action-text: #0e3c40;
+  --seasonal-login-bg: radial-gradient(circle at 80% 10%, rgba(19, 70, 75, 0.09) 0%, #f8fafc 48%, #f1f6f6 100%);
+  --seasonal-login-card-border: rgba(19, 70, 75, 0.24);
+  --seasonal-login-card-shadow: 0 14px 36px rgba(11, 45, 49, 0.08), 0 0 0 1px rgba(204, 176, 106, 0.16);
+  --seasonal-pattern-color: #13464b;
+}
+
+html.dark[data-seasonal-theme="hijri_new_year"],
+html[data-theme="dark"][data-seasonal-theme="hijri_new_year"] {
+  --seasonal-topbar-bg: linear-gradient(180deg, rgba(14, 52, 56, 0.96) 0%, rgba(15, 23, 42, 0.98) 100%);
+  --seasonal-pill-bg: rgba(45, 212, 191, 0.12);
+  --seasonal-pill-border: rgba(204, 176, 106, 0.38);
+  --seasonal-pill-text: #c5ebe8;
+  --seasonal-pill-action-bg: rgba(11, 38, 42, 0.78);
+  --seasonal-pill-action-text: #f8fafc;
+  --seasonal-login-bg: radial-gradient(circle at 75% 12%, #14494e 0%, #0b2b2f 58%, #07191c 100%);
+  --seasonal-pattern-color: #ccb06a;
+}
+
+/* ── 5. New Year (Executive Luxury — Strictly Zero Christmas) ── */
+html[data-seasonal-theme="new_year"] {
+  --seasonal-accent: #1e2538;
+  --seasonal-accent-strong: #0f172a;
+  --seasonal-metallic: #c7aa68;
+  --seasonal-topbar-line: linear-gradient(90deg, #0f172a 0%, #94a3b8 32%, #d5b97b 55%, #0f172a 100%);
+  --seasonal-topbar-bg: linear-gradient(180deg, rgba(246, 245, 240, 0.95) 0%, rgba(255, 255, 255, 0.98) 100%);
+  --seasonal-pill-bg: #f6f5f0;
+  --seasonal-pill-border: #d8ccb0;
+  --seasonal-pill-text: #1e293b;
+  --seasonal-pill-action-bg: #ffffff;
+  --seasonal-pill-action-text: #1e293b;
+  --seasonal-login-bg: radial-gradient(circle at 80% 10%, rgba(213, 185, 123, 0.12) 0%, #f8fafc 48%, #f1f5f9 100%);
+  --seasonal-login-card-border: rgba(213, 185, 123, 0.42);
+  --seasonal-login-card-shadow: 0 14px 36px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(213, 185, 123, 0.18);
+  --seasonal-pattern-color: #1e293b;
+}
+
+html.dark[data-seasonal-theme="new_year"],
+html[data-theme="dark"][data-seasonal-theme="new_year"] {
+  --seasonal-topbar-bg: linear-gradient(180deg, rgba(24, 30, 48, 0.96) 0%, rgba(15, 23, 42, 0.98) 100%);
+  --seasonal-pill-bg: rgba(213, 185, 123, 0.14);
+  --seasonal-pill-border: rgba(203, 213, 225, 0.34);
+  --seasonal-pill-text: #ebe0c5;
+  --seasonal-pill-action-bg: rgba(15, 23, 42, 0.78);
+  --seasonal-pill-action-text: #f8fafc;
+  --seasonal-login-bg: radial-gradient(circle at 75% 12%, #1f2840 0%, #101626 58%, #070b14 100%);
+  --seasonal-pattern-color: #d5b97b;
+}
+
+/* ============================================================================
+   Scoped Shell Accents (Topbar + Login + Subtle Sidebar Active Touch ONLY)
+   POS workspace and print media are strictly untouched.
+   ============================================================================ */
+
+html[data-seasonal-theme] .purchase-prototype-workspace-toolbar {
+  position: relative;
+  background: var(--seasonal-topbar-bg) !important;
+  border-bottom-color: var(--seasonal-pill-border) !important;
+}
+
+html[data-seasonal-theme] .purchase-prototype-workspace-toolbar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background: var(--seasonal-topbar-line);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Subtle executive sidebar active indicator accent (non-POS) */
+html[data-seasonal-theme] .sidebar-fixed .sidebar-link.active {
+  border-inline-start: 3px solid var(--seasonal-metallic) !important;
+}
+
+/* Login Screen Seasonal Executive Frame */
+html[data-seasonal-theme] .login-screen-split {
+  background: var(--seasonal-login-bg) !important;
+}
+
+html[data-seasonal-theme] .login-screen-split::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--seasonal-topbar-line);
+  z-index: 30;
+  pointer-events: none;
+}
+
+html[data-seasonal-theme] .login-card-pro {
+  border-color: var(--seasonal-login-card-border) !important;
+  box-shadow: var(--seasonal-login-card-shadow) !important;
+}
+
+html[data-seasonal-theme] .login-brand-name .text-pro,
+html[data-seasonal-theme] .login-brand-title .title-part2 {
+  color: var(--seasonal-accent) !important;
+}
+
+html.dark[data-seasonal-theme] .login-brand-name,
+html.dark[data-seasonal-theme] .login-brand-title .title-part1,
+html[data-theme="dark"][data-seasonal-theme] .login-brand-name,
+html[data-theme="dark"][data-seasonal-theme] .login-brand-title .title-part1 {
+  color: #f8fafc !important;
+}
+
+html.dark[data-seasonal-theme] .login-brand-name .text-pro,
+html.dark[data-seasonal-theme] .login-brand-title .title-part2,
+html[data-theme="dark"][data-seasonal-theme] .login-brand-name .text-pro,
+html[data-theme="dark"][data-seasonal-theme] .login-brand-title .title-part2 {
+  color: var(--seasonal-metallic) !important;
+}
+
+html.dark[data-seasonal-theme] .login-brand-subtitle,
+html.dark[data-seasonal-theme] .login-feature-desc,
+html[data-theme="dark"][data-seasonal-theme] .login-brand-subtitle,
+html[data-theme="dark"][data-seasonal-theme] .login-feature-desc {
+  color: #cbd5e1 !important;
+}
+
+html.dark[data-seasonal-theme] .login-feature-title,
+html[data-theme="dark"][data-seasonal-theme] .login-feature-title {
+  color: #f1f5f9 !important;
+}
+
+/* Calm executive ambient sheen for New Year & seasonal splash cards */
+@keyframes seasonalExecutiveSheen {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+.seasonal-sheen-line {
+  animation: seasonalExecutiveSheen 4.2s ease-in-out infinite;
+}
+
+.seasonal-topbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--seasonal-pill-bg);
+  border: 1px solid var(--seasonal-pill-border);
+  color: var(--seasonal-pill-text);
+  font-size: 11.5px;
+  font-weight: 700;
+  max-width: 310px;
+  flex-shrink: 1;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.seasonal-topbar-greeting-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.seasonal-topbar-restore-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--seasonal-pill-action-bg);
+  border: 1px solid var(--seasonal-pill-border);
+  color: var(--seasonal-pill-action-text);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.seasonal-topbar-restore-btn:hover {
+  border-color: var(--seasonal-metallic);
+}
+
+@media (max-width: 1180px) {
+  .seasonal-topbar-greeting-text {
+    max-width: 120px;
+  }
+}
+
+@media (max-width: 960px) {
+  .seasonal-topbar-pill {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-sheen-line {
+    animation: none !important;
+    opacity: 0.75;
+  }
+}
+
+/* Strict Print Immunity: never print seasonal decorative layers or pills */
+@media print {
+  .seasonal-topbar-pill,
+  .seasonal-pattern-layer,
+  .seasonal-login-greeting {
+    display: none !important;
+  }
+}

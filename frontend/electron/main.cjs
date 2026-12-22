@@ -20,6 +20,7 @@ if (!gotTheLock) {
 }
 
 const RuntimeConfig = require('./runtime-config.cjs');
+const { SeasonalThemeStore } = require('./seasonal-theme-store.cjs');
 const {
   printThermalLabelsOnWindows,
   printThermalReceiptOnWindows,
@@ -29,6 +30,7 @@ const {
 let sharedChromiumPrintWin = null;
 let chromiumPrintQueue = Promise.resolve();
 let runtimeConfigInstance = null;
+let seasonalThemeStore = null;
 let currentConfig = null;
 
 function getAppDisplayVersion() {
@@ -196,16 +198,20 @@ const getDisplayDimensions = () => {
 
 const createLoadingWindow = () => {
   const { width, height } = getDisplayDimensions();
+  const splashCtx = seasonalThemeStore
+    ? seasonalThemeStore.resolveSplashContext()
+    : { effectiveTheme: 'default', windowBg: '#f8fafc', greetingAr: '' };
 
   loadingWindow = new BrowserWindow({
     width,
     height,
-    backgroundColor: '#f8fafc',
+    backgroundColor: splashCtx.windowBg || '#f8fafc',
     icon: path.join(__dirname, '../public/logo_cropped.png'),
     autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false,
-      contextIsolation: true
+      contextIsolation: true,
+      sandbox: true
     },
     show: false
   });
@@ -213,7 +219,14 @@ const createLoadingWindow = () => {
   loadingWindow.setMenuBarVisibility(false);
   loadingWindow.maximize();
   loadingWindow.show();
-  loadingWindow.loadFile(getLoadingHtmlPath(), { query: { v: packageVersion } });
+  const query = { v: packageVersion };
+  if (splashCtx.effectiveTheme && splashCtx.effectiveTheme !== 'default') {
+    query.theme = splashCtx.effectiveTheme;
+    if (splashCtx.greetingAr) {
+      query.greeting = splashCtx.greetingAr;
+    }
+  }
+  loadingWindow.loadFile(getLoadingHtmlPath(), { query });
 };
 
 const updateLoadingProgress = (pct, text, state = 'loading') => {
@@ -462,6 +475,7 @@ app.on('second-instance', () => {
 
 app.whenReady().then(async () => {
   runtimeConfigInstance = new RuntimeConfig(app.getPath('userData'));
+  seasonalThemeStore = new SeasonalThemeStore(app.getPath('userData'));
   currentConfig = runtimeConfigInstance.getConfig();
   cleanupDesktopLogs();
 
@@ -627,6 +641,23 @@ app.whenReady().then(async () => {
     }
   });
 
+  ipcMain.handle('seasonal-theme:get-state', () => {
+    return seasonalThemeStore ? seasonalThemeStore.getState() : null;
+  });
+
+  ipcMain.handle('seasonal-theme:update-state', (_event, patch) => {
+    if (!seasonalThemeStore) return null;
+    const updated = seasonalThemeStore.updateState(patch);
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        try {
+          win.webContents.send('seasonal-theme-updated', updated);
+        } catch {}
+      }
+    }
+    return updated;
+  });
+
   ipcMain.handle('open-new-window', (event, routePath) => {
     try {
       const { width, height } = getDisplayDimensions();
@@ -659,6 +690,26 @@ app.whenReady().then(async () => {
 
   // Show loading window with progress immediately
   createLoadingWindow();
+
+  // Background seasonal theme remote sync (short timeout, never blocks boot)
+  setTimeout(() => {
+    if (!seasonalThemeStore) return;
+    const { net: electronNet } = require('electron');
+    const fetchFn = electronNet && typeof electronNet.fetch === 'function' ? electronNet.fetch.bind(electronNet) : undefined;
+    seasonalThemeStore
+      .syncFromRemote({ fetchFn, timeoutMs: 2500 })
+      .then((result) => {
+        if (!result || !result.synced) return;
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) {
+            try {
+              win.webContents.send('seasonal-theme-updated', result.state);
+            } catch {}
+          }
+        }
+      })
+      .catch(() => {});
+  }, 400);
 
   // Create main window structure silently in advance so Chromium initializes
   createMainWindow(null, false);

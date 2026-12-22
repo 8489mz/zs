@@ -5,8 +5,50 @@
   <title>ZSystems Loading</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
+    :root {
+      --bg-grad: radial-gradient(circle at 50% 40%, #1e1b4b 0%, #0f172a 70%, #020617 100%);
+      --ring-accent: #6366f1;
+      --ring-accent-2: #3b82f6;
+      --greet-color: #cbd5e1;
+      --border-color: rgba(255, 255, 255, 0.08);
+    }
+    html[data-seasonal-theme="ramadan"] {
+      --bg-grad: radial-gradient(circle at 50% 35%, #1a2356 0%, #0e1435 65%, #070b1e 100%);
+      --ring-accent: #d4a84f;
+      --ring-accent-2: #e4be6a;
+      --greet-color: #f5dca0;
+      --border-color: rgba(212, 168, 79, 0.34);
+    }
+    html[data-seasonal-theme="eid_fitr"] {
+      --bg-grad: radial-gradient(circle at 50% 35%, #125645 0%, #0a372c 65%, #051e18 100%);
+      --ring-accent: #10b981;
+      --ring-accent-2: #d6b25e;
+      --greet-color: #f3dc9b;
+      --border-color: rgba(214, 178, 94, 0.36);
+    }
+    html[data-seasonal-theme="eid_adha"] {
+      --bg-grad: radial-gradient(circle at 50% 35%, #451933 0%, #24122b 65%, #130918 100%);
+      --ring-accent: #c98a4b;
+      --ring-accent-2: #dfb074;
+      --greet-color: #f4c79c;
+      --border-color: rgba(201, 138, 75, 0.36);
+    }
+    html[data-seasonal-theme="hijri_new_year"] {
+      --bg-grad: radial-gradient(circle at 50% 35%, #164e52 0%, #0d3336 65%, #071e21 100%);
+      --ring-accent: #1f7a7c;
+      --ring-accent-2: #ccb06a;
+      --greet-color: #e8d59e;
+      --border-color: rgba(204, 176, 106, 0.34);
+    }
+    html[data-seasonal-theme="new_year"] {
+      --bg-grad: radial-gradient(circle at 50% 35%, #1f2840 0%, #111827 65%, #070b14 100%);
+      --ring-accent: #94a3b8;
+      --ring-accent-2: #d5b97b;
+      --greet-color: #ebe0c5;
+      --border-color: rgba(213, 185, 123, 0.32);
+    }
     body {
-      background: radial-gradient(circle at 50% 40%, #1e1b4b 0%, #0f172a 70%, #020617 100%);
+      background: var(--bg-grad);
       color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Tahoma, sans-serif;
       display: flex;
@@ -16,40 +58,28 @@
       height: 100vh;
       overflow: hidden;
       border-radius: 16px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border-color);
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
       user-select: none;
+      padding: 16px;
+      text-align: center;
     }
-    .logo-wrap {
-      margin-bottom: 18px;
-    }
-    .logo-img {
-      width: 64px;
-      height: 64px;
-      object-fit: contain;
-      filter: drop-shadow(0 6px 16px rgba(99, 102, 241, 0.4));
-    }
+    .logo-wrap { margin-bottom: 16px; }
+    .logo-img { width: 64px; height: 64px; object-fit: contain; }
     .loader {
       border: 3px solid rgba(255, 255, 255, 0.08);
-      border-top: 3px solid #6366f1;
-      border-right: 3px solid #3b82f6;
+      border-top: 3px solid var(--ring-accent);
+      border-right: 3px solid var(--ring-accent-2);
       border-radius: 50%;
       width: 32px;
       height: 32px;
       animation: spin 0.8s linear infinite;
-      box-shadow: 0 0 16px rgba(99, 102, 241, 0.3);
     }
-    .text {
-      margin-top: 14px;
-      font-size: 0.9rem;
-      font-weight: 600;
-      letter-spacing: 0.02em;
-      color: #94a3b8;
-    }
-    @keyframes spin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
-    }
+    .text { margin-top: 14px; font-size: 0.9rem; font-weight: 600; color: #cbd5e1; }
+    .greeting { margin-top: 8px; font-size: 0.78rem; font-weight: 700; color: var(--greet-color); display: none; }
+    .greeting.visible { display: block; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .loader { animation: none; } }
   </style>
 </head>
 <body>
@@ -58,5 +88,19 @@
   </div>
   <div class="loader"></div>
   <div class="text">جاري تشغيل النظام...</div>
+  <div class="greeting" id="greeting"></div>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const theme = String(params.get('theme') || '').trim().toLowerCase();
+    const valid = ['ramadan', 'eid_fitr', 'eid_adha', 'hijri_new_year', 'new_year'];
+    if (valid.includes(theme)) {
+      document.documentElement.setAttribute('data-seasonal-theme', theme);
+      const greeting = String(params.get('greeting') || '').trim().slice(0, 140);
+      if (greeting) {
+        const el = document.getElementById('greeting');
+        if (el) { el.textContent = greeting; el.classList.add('visible'); }
+      }
+    }
+  </script>
 </body>
 </html>

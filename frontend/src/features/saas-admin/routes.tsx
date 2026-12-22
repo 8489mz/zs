@@ -19,6 +19,10 @@ export const saasAdminRouteModule: FeatureRouteModule = {
       path: 'saas-admin/diagnostics',
       element: createLazyRoute(() => import('@/features/saas-admin/pages/SaasDiagnosticsPage').then((module) => ({ default: module.SaasDiagnosticsPage }))),
     },
+    {
+      path: 'saas-admin/seasonal-theme',
+      element: createLazyRoute(() => import('@/features/saas-admin/pages/SaasSeasonalThemesPage').then((module) => ({ default: module.SaasSeasonalThemesPage }))),
+    },
   ],
   navigation: [
     {
@@ -43,6 +47,12 @@ export const saasAdminRouteModule: FeatureRouteModule = {
       key: 'saas-admin-diagnostics',
       label: 'سجلات التشخيص',
       to: '/saas-admin/diagnostics',
+      platformOnly: true,
+    },
+    {
+      key: 'saas-admin-seasonal-theme',
+      label: 'الثيمات الموسمية',
+      to: '/saas-admin/seasonal-theme',
       platformOnly: true,
     },
   ],

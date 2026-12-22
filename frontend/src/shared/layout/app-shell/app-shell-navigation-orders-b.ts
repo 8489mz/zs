@@ -53,6 +53,7 @@ export const manufacturingOrder = [
       'settings',
       'saas-admin-tenants',
       'saas-admin-plans',
+      'saas-admin-seasonal-theme',
 ];
 
 export const importOrder = [
@@ -125,6 +126,7 @@ export const importOrder = [
       'settings',
       'saas-admin-tenants',
       'saas-admin-plans',
+      'saas-admin-seasonal-theme',
 ];
 
 export const servicesOrder = [
@@ -166,6 +168,7 @@ export const servicesOrder = [
       'settings',
       'saas-admin-tenants',
       'saas-admin-plans',
+      'saas-admin-seasonal-theme',
 ];
 
 export const standardOrder = [
@@ -286,4 +289,5 @@ export const standardOrder = [
       'settings',
       'saas-admin-tenants',
       'saas-admin-plans',
+      'saas-admin-seasonal-theme',
 ];

@@ -349,7 +349,11 @@ const CONTROLLERS = [
 // Repinned 2026-12-22 prompt9 SA13: GET storefront/:slug/tables-qr
 // moved deliberately to the staff-only GET storefront/admin/tables-qr
 // (the QR list carries signed bill tokens) — still 1762 legacy routes.
-const LEGACY_SHA256 = '2ddc79bfe672245da7a04f90ea9faaccd4aa46a86e18ee1f776f24c5559236ce';
+// Repinned 2026-12-22 seasonal-themes: added 3 dual-served routes —
+// GET /api/public/seasonal-theme, GET /api/saas-admin/seasonal-theme,
+// PUT /api/saas-admin/seasonal-theme (+ automatic /api/v1/... twins);
+// additions only, zero routes removed/renamed — 1765 legacy routes.
+const LEGACY_SHA256 = 'b020d18c4d8ad4a5f67d35fb682949558bcd420853c1c0f4a785c19f6d9008e6';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

@@ -12,6 +12,11 @@
 
 ## التحديثات الحالية
 
+<a id="saas-seasonal-theme-remote-config-20261222"></a>
+### التحكم المركزي بالثيمات الموسمية عبر الساس (22 ديسمبر 2026)
+- **السلوك الحالي والحدود:** إضافة نقطة عامة مخزّنة في الكاش (`GET /api/public/seasonal-theme` ونسخة `/api/v1/...`) ونقطتي إدارة محميتين بـ `SuperAdminRoleGuard` (`GET/PUT /api/saas-admin/seasonal-theme`) لتفعيل وتوقيت الثيمات الموسمية الخمسة مع تهنئة اختيارية دون بناء إصدار جديد، مع عزل صارم متوافق مع `TenantGuard` بوضع `assert` (`settings.tenant_id = platformTenantId`).
+- **التفاصيل الكاملة ومصادر التنفيذ والاختبارات:** [قدرات الواجهة والتنقل والتوطين — نظام الثيمات الموسمية الفاخرة وشاشة الفتح الموحدة](UI_CAPABILITIES.md#ui-seasonal-executive-themes-20261222).
+
 <a id="saas-trial-accounting-foundation-seed"></a>
 ### تهيئة شجرة الحسابات تلقائياً عند إنشاء النسخ التجريبية (2 December 2026)
 - **السلوك الحالي والحدود:** زرع شجرة الحسابات القياسية و`accounting_settings` تلقائياً داخل معاملة إنشاء النسخة التجريبية (`TrialTenantProvisioningService.createTrialTenant`) عبر المنفذ المشترك `TenantAccountingFoundationPort` دون انتظار فتح شاشة المحاسبة أولاً.

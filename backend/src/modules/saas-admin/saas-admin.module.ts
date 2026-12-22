@@ -1,4 +1,5 @@
 import { InMemoryRateLimitService } from '../../common/security/in-memory-rate-limit.service';
+import { SeasonalThemeCoreModule } from '../../common/seasonal-theme/seasonal-theme-core.module';
 import { DiagnosticsUploadRateLimitGuard } from './diagnostics-upload-rate-limit.guard';
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../database/database.module';
@@ -13,7 +14,7 @@ import { TrialTenantProvisioningService } from './trial-tenant-provisioning.serv
 import { SaasDiagnosticsService } from './saas-diagnostics.service';
 
 @Module({
-  imports: [DatabaseModule, AuthFoundationModule, AuditModule, SettingsModule],
+  imports: [DatabaseModule, AuthFoundationModule, AuditModule, SettingsModule, SeasonalThemeCoreModule],
   controllers: [SaasAdminController, DeveloperController, SaasDiagnosticsController],
   providers: [
     SaasAdminService,

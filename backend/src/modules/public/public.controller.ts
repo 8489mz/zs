@@ -1,9 +1,14 @@
-import { Body, Controller, Get, Header, Logger, NotFoundException, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Header, Logger, NotFoundException, Optional, Post, Query, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { PublicTrialSignupDto } from './dto/public-trial-signup.dto';
 import { PublicTrialSignupService } from './public-trial-signup.service';
 import { PricingCatalogService } from '../tenant-subscription/pricing/pricing-catalog.service';
 import { resolveClientIp } from '../../common/middleware/storefront-public-rate-limit.middleware';
+import { SeasonalThemeConfigService } from '../../common/seasonal-theme/seasonal-theme-config.service';
+import {
+  createEmptySeasonalThemeConfig,
+  toPublicSeasonalThemeResponse,
+} from '../../common/seasonal-theme/seasonal-theme.types';
 
 @Controller(['api/public', 'api/v1/public'])
 export class PublicController {
@@ -12,6 +17,7 @@ export class PublicController {
   constructor(
     private readonly service: PublicTrialSignupService,
     private readonly pricing: PricingCatalogService,
+    @Optional() private readonly seasonalThemes?: SeasonalThemeConfigService,
   ) {}
 
   private maskEmail(value: unknown): string {
@@ -115,5 +121,18 @@ export class PublicController {
       countries,
       catalog,
     };
+  }
+
+  /**
+   * Public lightweight cached seasonal theme config for Cloud SaaS login/shell
+   * and online Electron desktop sync. Returns zero tenant data or secrets.
+   */
+  @Get('seasonal-theme')
+  @Header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
+  seasonalTheme() {
+    if (!this.seasonalThemes) {
+      return toPublicSeasonalThemeResponse(createEmptySeasonalThemeConfig());
+    }
+    return this.seasonalThemes.getPublicConfig();
   }
 }

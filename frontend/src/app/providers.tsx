@@ -18,6 +18,12 @@ import {
   DISPLAY_SURFACE_THEME_STORAGE_KEY,
   resolveEffectiveDisplaySurfaceTheme,
 } from '@/lib/theme';
+import {
+  applyElectronSnapshotToLocal,
+  fetchAndSyncRemoteSeasonalTheme,
+  initSeasonalThemeEarly,
+  type ElectronSeasonalThemeBridge,
+} from '@/lib/seasonal-theme';
 import { setGlobalSystemCurrency } from '@/lib/currencies';
 import { usePosExitTrace } from './pos-exit-trace';
 
@@ -67,6 +73,20 @@ function ThemeProvider({ children }: PropsWithChildren) {
       setGlobalSystemCurrency(settings.currency);
     }
   }, [settings?.currency]);
+
+  useEffect(() => {
+    initSeasonalThemeEarly();
+    void fetchAndSyncRemoteSeasonalTheme();
+    const bridge = (
+      window as unknown as { electronSeasonalTheme?: ElectronSeasonalThemeBridge }
+    ).electronSeasonalTheme;
+    if (bridge && typeof bridge.onStateUpdated === 'function') {
+      return bridge.onStateUpdated((snapshot) => {
+        applyElectronSnapshotToLocal(snapshot);
+      });
+    }
+    return undefined;
+  }, []);
 
   return <>{children}</>;
 }

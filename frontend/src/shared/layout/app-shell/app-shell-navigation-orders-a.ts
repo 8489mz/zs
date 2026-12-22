@@ -44,6 +44,7 @@ export const warehousingOrder = [
   'settings',
   'saas-admin-tenants',
   'saas-admin-plans',
+  'saas-admin-seasonal-theme',
 ];
 
 export const wholesaleVanOrder = [
@@ -94,6 +95,7 @@ export const wholesaleVanOrder = [
   'settings',
   'saas-admin-tenants',
   'saas-admin-plans',
+  'saas-admin-seasonal-theme',
 ];
 
 export const contractingOrder = [
@@ -157,6 +159,7 @@ export const contractingOrder = [
   'settings',
   'saas-admin-tenants',
   'saas-admin-plans',
+  'saas-admin-seasonal-theme',
 ];
 
 export const maritimeOrder = [
@@ -210,4 +213,5 @@ export const maritimeOrder = [
   'settings',
   'saas-admin-tenants',
   'saas-admin-plans',
+  'saas-admin-seasonal-theme',
 ];

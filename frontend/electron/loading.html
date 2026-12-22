@@ -6,13 +6,199 @@
   <title>Z-ERP Enterprise</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    
+
+    :root {
+      --sp-bg-color: #f8fafc;
+      --sp-bg-grad: radial-gradient(at 50% 0%, #ffffff 0%, #f1f5f9 65%, #e2e8f0 100%);
+      --sp-top-bar: linear-gradient(90deg, #170e5e 0%, #2563eb 50%, #170e5e 100%);
+      --sp-card-bg: #ffffff;
+      --sp-card-border: #e2e8f0;
+      --sp-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 12px 32px -6px rgba(15, 23, 42, 0.09);
+      --sp-logo-bg: #f8fafc;
+      --sp-logo-border: #e2e8f0;
+      --sp-title: #0f172a;
+      --sp-muted: #64748b;
+      --sp-label: #475569;
+      --sp-pct-bg: #f1f5f9;
+      --sp-pct-border: #e2e8f0;
+      --sp-pct-color: #170e5e;
+      --sp-track-bg: #f1f5f9;
+      --sp-track-border: #e2e8f0;
+      --sp-fill: linear-gradient(90deg, #170e5e 0%, #2563eb 100%);
+      --sp-footer-border: #f1f5f9;
+      --sp-badge-bg: #f8fafc;
+      --sp-badge-border: #e2e8f0;
+      --sp-badge-text: #475569;
+      --sp-brand-strong: #170e5e;
+      --sp-accent-gold: #170e5e;
+      --sp-greet-bg: rgba(23, 14, 94, 0.06);
+      --sp-greet-border: rgba(23, 14, 94, 0.16);
+      --sp-greet-text: #170e5e;
+      --sp-pattern-color: #170e5e;
+      --sp-pattern-opacity: 0;
+    }
+
+    html[data-seasonal-theme="ramadan"] {
+      --sp-bg-color: #0b1028;
+      --sp-bg-grad: radial-gradient(circle at 50% 18%, #1a2356 0%, #0e1435 55%, #070b1e 100%);
+      --sp-top-bar: linear-gradient(90deg, #151c47 0%, #e4be6a 50%, #151c47 100%);
+      --sp-card-bg: rgba(17, 24, 58, 0.92);
+      --sp-card-border: rgba(212, 168, 79, 0.34);
+      --sp-card-shadow: 0 24px 60px rgba(3, 6, 20, 0.65), 0 0 0 1px rgba(212, 168, 79, 0.12);
+      --sp-logo-bg: rgba(11, 16, 40, 0.85);
+      --sp-logo-border: rgba(212, 168, 79, 0.38);
+      --sp-title: #f8fafc;
+      --sp-muted: #cbd5e1;
+      --sp-label: #e2e8f0;
+      --sp-pct-bg: rgba(212, 168, 79, 0.14);
+      --sp-pct-border: rgba(212, 168, 79, 0.34);
+      --sp-pct-color: #f5dca0;
+      --sp-track-bg: rgba(255, 255, 255, 0.08);
+      --sp-track-border: rgba(212, 168, 79, 0.24);
+      --sp-fill: linear-gradient(90deg, #b8892d 0%, #e4be6a 55%, #d4a84f 100%);
+      --sp-footer-border: rgba(212, 168, 79, 0.16);
+      --sp-badge-bg: rgba(255, 255, 255, 0.06);
+      --sp-badge-border: rgba(212, 168, 79, 0.24);
+      --sp-badge-text: #e2e8f0;
+      --sp-brand-strong: #f5dca0;
+      --sp-accent-gold: #e4be6a;
+      --sp-greet-bg: rgba(212, 168, 79, 0.12);
+      --sp-greet-border: rgba(212, 168, 79, 0.36);
+      --sp-greet-text: #f5dca0;
+      --sp-pattern-color: #e4be6a;
+      --sp-pattern-opacity: 0.07;
+    }
+
+    html[data-seasonal-theme="eid_fitr"] {
+      --sp-bg-color: #072720;
+      --sp-bg-grad: radial-gradient(circle at 50% 15%, #125645 0%, #0a372c 55%, #051e18 100%);
+      --sp-top-bar: linear-gradient(90deg, #0f4c3d 0%, #d6b25e 50%, #0f4c3d 100%);
+      --sp-card-bg: rgba(10, 48, 39, 0.92);
+      --sp-card-border: rgba(214, 178, 94, 0.38);
+      --sp-card-shadow: 0 24px 60px rgba(2, 18, 14, 0.65), 0 0 0 1px rgba(214, 178, 94, 0.14);
+      --sp-logo-bg: rgba(7, 36, 29, 0.88);
+      --sp-logo-border: rgba(214, 178, 94, 0.38);
+      --sp-title: #f8fafc;
+      --sp-muted: #cbd5e1;
+      --sp-label: #e2e8f0;
+      --sp-pct-bg: rgba(214, 178, 94, 0.14);
+      --sp-pct-border: rgba(214, 178, 94, 0.35);
+      --sp-pct-color: #f3dc9b;
+      --sp-track-bg: rgba(255, 255, 255, 0.08);
+      --sp-track-border: rgba(214, 178, 94, 0.24);
+      --sp-fill: linear-gradient(90deg, #10b981 0%, #d6b25e 100%);
+      --sp-footer-border: rgba(214, 178, 94, 0.18);
+      --sp-badge-bg: rgba(255, 255, 255, 0.06);
+      --sp-badge-border: rgba(214, 178, 94, 0.24);
+      --sp-badge-text: #e2e8f0;
+      --sp-brand-strong: #f3dc9b;
+      --sp-accent-gold: #e6c677;
+      --sp-greet-bg: rgba(214, 178, 94, 0.13);
+      --sp-greet-border: rgba(214, 178, 94, 0.38);
+      --sp-greet-text: #f3dc9b;
+      --sp-pattern-color: #e6c677;
+      --sp-pattern-opacity: 0.075;
+    }
+
+    html[data-seasonal-theme="eid_adha"] {
+      --sp-bg-color: #1c0c1b;
+      --sp-bg-grad: radial-gradient(circle at 50% 16%, #451933 0%, #24122b 56%, #130918 100%);
+      --sp-top-bar: linear-gradient(90deg, #2d1022 0%, #dfb074 50%, #1d1638 100%);
+      --sp-card-bg: rgba(37, 16, 35, 0.92);
+      --sp-card-border: rgba(201, 138, 75, 0.38);
+      --sp-card-shadow: 0 24px 60px rgba(10, 4, 14, 0.68), 0 0 0 1px rgba(201, 138, 75, 0.14);
+      --sp-logo-bg: rgba(26, 11, 25, 0.88);
+      --sp-logo-border: rgba(201, 138, 75, 0.38);
+      --sp-title: #f8fafc;
+      --sp-muted: #e2d7de;
+      --sp-label: #f1e8ee;
+      --sp-pct-bg: rgba(201, 138, 75, 0.16);
+      --sp-pct-border: rgba(201, 138, 75, 0.36);
+      --sp-pct-color: #f4c79c;
+      --sp-track-bg: rgba(255, 255, 255, 0.08);
+      --sp-track-border: rgba(201, 138, 75, 0.24);
+      --sp-fill: linear-gradient(90deg, #a86434 0%, #dfb074 55%, #c98a4b 100%);
+      --sp-footer-border: rgba(201, 138, 75, 0.18);
+      --sp-badge-bg: rgba(255, 255, 255, 0.06);
+      --sp-badge-border: rgba(201, 138, 75, 0.24);
+      --sp-badge-text: #f1e8ee;
+      --sp-brand-strong: #f4c79c;
+      --sp-accent-gold: #dfb074;
+      --sp-greet-bg: rgba(201, 138, 75, 0.14);
+      --sp-greet-border: rgba(201, 138, 75, 0.38);
+      --sp-greet-text: #f4c79c;
+      --sp-pattern-color: #dfb074;
+      --sp-pattern-opacity: 0.068;
+    }
+
+    html[data-seasonal-theme="hijri_new_year"] {
+      --sp-bg-color: #092428;
+      --sp-bg-grad: radial-gradient(circle at 50% 16%, #164e52 0%, #0d3336 55%, #071e21 100%);
+      --sp-top-bar: linear-gradient(90deg, #13464b 0%, #ccb06a 50%, #1c423c 100%);
+      --sp-card-bg: rgba(13, 44, 48, 0.92);
+      --sp-card-border: rgba(204, 176, 106, 0.36);
+      --sp-card-shadow: 0 24px 60px rgba(3, 18, 20, 0.66), 0 0 0 1px rgba(204, 176, 106, 0.14);
+      --sp-logo-bg: rgba(9, 32, 36, 0.88);
+      --sp-logo-border: rgba(204, 176, 106, 0.36);
+      --sp-title: #f8fafc;
+      --sp-muted: #cbd5e1;
+      --sp-label: #e2e8f0;
+      --sp-pct-bg: rgba(204, 176, 106, 0.14);
+      --sp-pct-border: rgba(204, 176, 106, 0.34);
+      --sp-pct-color: #e8d59e;
+      --sp-track-bg: rgba(255, 255, 255, 0.08);
+      --sp-track-border: rgba(204, 176, 106, 0.24);
+      --sp-fill: linear-gradient(90deg, #1f7a7c 0%, #ccb06a 100%);
+      --sp-footer-border: rgba(204, 176, 106, 0.18);
+      --sp-badge-bg: rgba(255, 255, 255, 0.06);
+      --sp-badge-border: rgba(204, 176, 106, 0.24);
+      --sp-badge-text: #e2e8f0;
+      --sp-brand-strong: #e8d59e;
+      --sp-accent-gold: #ccb06a;
+      --sp-greet-bg: rgba(204, 176, 106, 0.13);
+      --sp-greet-border: rgba(204, 176, 106, 0.36);
+      --sp-greet-text: #e8d59e;
+      --sp-pattern-color: #ccb06a;
+      --sp-pattern-opacity: 0.07;
+    }
+
+    html[data-seasonal-theme="new_year"] {
+      --sp-bg-color: #0b101b;
+      --sp-bg-grad: radial-gradient(circle at 50% 14%, #1f2840 0%, #111827 56%, #070b14 100%);
+      --sp-top-bar: linear-gradient(90deg, #0f172a 0%, #cbd5e1 30%, #d5b97b 56%, #0f172a 100%);
+      --sp-card-bg: rgba(17, 24, 39, 0.93);
+      --sp-card-border: rgba(213, 185, 123, 0.34);
+      --sp-card-shadow: 0 24px 60px rgba(2, 6, 18, 0.7), 0 0 0 1px rgba(203, 213, 225, 0.12);
+      --sp-logo-bg: rgba(11, 16, 28, 0.88);
+      --sp-logo-border: rgba(213, 185, 123, 0.36);
+      --sp-title: #f8fafc;
+      --sp-muted: #cbd5e1;
+      --sp-label: #e2e8f0;
+      --sp-pct-bg: rgba(213, 185, 123, 0.14);
+      --sp-pct-border: rgba(203, 213, 225, 0.3);
+      --sp-pct-color: #ebe0c5;
+      --sp-track-bg: rgba(255, 255, 255, 0.08);
+      --sp-track-border: rgba(203, 213, 225, 0.22);
+      --sp-fill: linear-gradient(90deg, #94a3b8 0%, #d5b97b 55%, #e5cfa0 100%);
+      --sp-footer-border: rgba(203, 213, 225, 0.15);
+      --sp-badge-bg: rgba(255, 255, 255, 0.06);
+      --sp-badge-border: rgba(203, 213, 225, 0.22);
+      --sp-badge-text: #e2e8f0;
+      --sp-brand-strong: #ebe0c5;
+      --sp-accent-gold: #d5b97b;
+      --sp-greet-bg: rgba(213, 185, 123, 0.12);
+      --sp-greet-border: rgba(203, 213, 225, 0.32);
+      --sp-greet-text: #ebe0c5;
+      --sp-pattern-color: #d5b97b;
+      --sp-pattern-opacity: 0.065;
+    }
+
     html, body {
       height: 100%;
       width: 100%;
       overflow: hidden;
-      background-color: #f8fafc;
-      background-image: radial-gradient(at 50% 0%, #ffffff 0%, #f1f5f9 65%, #e2e8f0 100%);
+      background-color: var(--sp-bg-color);
+      background-image: var(--sp-bg-grad);
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans Arabic', 'Cairo', sans-serif;
       display: flex;
       flex-direction: column;
@@ -23,87 +209,112 @@
       position: relative;
     }
 
-    /* Subtle Top Enterprise Accent Bar */
+    .pattern-layer {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      color: var(--sp-pattern-color);
+      opacity: var(--sp-pattern-opacity);
+      z-index: 1;
+    }
+
     .top-accent-bar {
       position: fixed;
       top: 0;
       left: 0;
       right: 0;
       height: 3px;
-      background: linear-gradient(90deg, #170e5e 0%, #2563eb 50%, #170e5e 100%);
+      background: var(--sp-top-bar);
       z-index: 20;
     }
 
-    /* Crisp Enterprise Card */
     .card {
       position: relative;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
+      background: var(--sp-card-bg);
+      border: 1px solid var(--sp-card-border);
       border-radius: 20px;
-      padding: 42px 44px 34px;
+      padding: 36px 42px 30px;
       text-align: center;
-      box-shadow: 
-        0 1px 3px 0 rgba(15, 23, 42, 0.04),
-        0 10px 30px -5px rgba(15, 23, 42, 0.08),
-        0 0 0 1px rgba(15, 23, 42, 0.02);
-      width: 480px;
+      box-shadow: var(--sp-card-shadow);
+      width: 496px;
       max-width: 92vw;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      animation: cardFadeIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      animation: cardFadeIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
       z-index: 10;
     }
 
     @keyframes cardFadeIn {
-      from { opacity: 0; transform: translateY(12px) scale(0.99); }
+      from { opacity: 0; transform: translateY(10px) scale(0.99); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
-    /* Enterprise Logo Badge */
-    .logo-container {
-      margin-bottom: 20px;
+    .greeting-pill {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 6px 14px;
+      margin-bottom: 18px;
+      border-radius: 999px;
+      background: var(--sp-greet-bg);
+      border: 1px solid var(--sp-greet-border);
+      color: var(--sp-greet-text);
+      font-size: 0.78rem;
+      font-weight: 700;
+      line-height: 1.4;
+      max-width: 100%;
     }
 
+    .greeting-pill.visible {
+      display: inline-flex;
+    }
+
+    .greeting-emblem {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--sp-accent-gold);
+    }
+
+    .logo-container { margin-bottom: 16px; }
+
     .logo-box {
-      width: 78px;
-      height: 78px;
+      width: 76px;
+      height: 76px;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #f8fafc;
-      border: 1.5px solid #e2e8f0;
+      background: var(--sp-logo-bg);
+      border: 1.5px solid var(--sp-logo-border);
       border-radius: 18px;
-      box-shadow: 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+      box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.16);
     }
 
-    .logo-svg {
-      width: 46px;
-      height: 46px;
-    }
+    .logo-svg { width: 44px; height: 44px; }
 
     .title {
-      font-size: 1.6rem;
+      font-size: 1.55rem;
       font-weight: 800;
       letter-spacing: -0.02em;
-      color: #0f172a;
+      color: var(--sp-title);
       margin-bottom: 6px;
     }
 
     .subtitle {
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       font-weight: 500;
-      color: #64748b;
-      margin-bottom: 28px;
-      line-height: 1.4;
+      color: var(--sp-muted);
+      margin-bottom: 24px;
+      line-height: 1.45;
     }
 
-    /* Progress Section */
-    .progress-section {
-      width: 100%;
-      margin-bottom: 16px;
-    }
+    .progress-section { width: 100%; margin-bottom: 14px; }
 
     .progress-header {
       display: flex;
@@ -113,37 +324,33 @@
       padding: 0 2px;
     }
 
-    .progress-label {
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: #475569;
-    }
+    .progress-label { font-size: 0.8rem; font-weight: 600; color: var(--sp-label); }
 
     .progress-percent {
       font-size: 0.8rem;
       font-weight: 700;
-      color: #170e5e;
+      color: var(--sp-pct-color);
       font-family: 'JetBrains Mono', monospace, -apple-system, sans-serif;
-      background: #f1f5f9;
+      background: var(--sp-pct-bg);
       padding: 2px 9px;
       border-radius: 6px;
-      border: 1px solid #e2e8f0;
+      border: 1px solid var(--sp-pct-border);
     }
 
     .progress-track {
       width: 100%;
       height: 7px;
-      background: #f1f5f9;
+      background: var(--sp-track-bg);
       border-radius: 999px;
       overflow: hidden;
       position: relative;
-      border: 1px solid #e2e8f0;
+      border: 1px solid var(--sp-track-border);
     }
 
     .progress-fill {
       height: 100%;
       width: 15%;
-      background: linear-gradient(90deg, #170e5e 0%, #2563eb 100%);
+      background: var(--sp-fill);
       border-radius: 999px;
       transition: width 0.45s cubic-bezier(0.4, 0, 0.2, 1);
       position: relative;
@@ -152,9 +359,9 @@
     .progress-fill::after {
       content: '';
       position: absolute;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
-      animation: shimmer 1.8s infinite ease-in-out;
+      inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+      animation: shimmer 2.1s infinite ease-in-out;
     }
 
     @keyframes shimmer {
@@ -173,7 +380,7 @@
 
     .status-text {
       font-size: 0.8125rem;
-      color: #64748b;
+      color: var(--sp-muted);
       font-weight: 500;
       white-space: nowrap;
       text-overflow: ellipsis;
@@ -181,31 +388,16 @@
       transition: opacity 0.2s ease, color 0.2s ease;
     }
 
-    .status-text.done {
-      color: #059669;
-      font-weight: 600;
-    }
+    .status-text.done { color: #10b981; font-weight: 600; }
+    .status-text.error { color: #f87171; font-weight: 600; }
+    .progress-fill.error { background: linear-gradient(90deg, #dc2626 0%, #ef4444 100%); }
+    .version-dot.error { background: #ef4444; animation: none; }
 
-    .status-text.error {
-      color: #dc2626;
-      font-weight: 600;
-    }
-
-    .progress-fill.error {
-      background: linear-gradient(90deg, #dc2626 0%, #ef4444 100%);
-    }
-
-    .version-dot.error {
-      background: #ef4444;
-      animation: none;
-    }
-
-    /* Card Footer Partition */
     .card-footer {
       width: 100%;
-      border-top: 1px solid #f1f5f9;
-      margin-top: 22px;
-      padding-top: 18px;
+      border-top: 1px solid var(--sp-footer-border);
+      margin-top: 20px;
+      padding-top: 16px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -214,7 +406,7 @@
     .footer-brand {
       font-size: 0.72rem;
       font-weight: 600;
-      color: #94a3b8;
+      color: var(--sp-muted);
       display: flex;
       align-items: center;
       gap: 6px;
@@ -222,17 +414,14 @@
       unicode-bidi: isolate;
     }
 
-    .footer-brand span {
-      color: #170e5e;
-      font-weight: 700;
-    }
+    .footer-brand span { color: var(--sp-brand-strong); font-weight: 700; }
 
     .version-badge {
       font-size: 0.72rem;
       font-weight: 600;
-      color: #475569;
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
+      color: var(--sp-badge-text);
+      background: var(--sp-badge-bg);
+      border: 1px solid var(--sp-badge-border);
       padding: 3px 10px;
       border-radius: 999px;
       display: inline-flex;
@@ -254,29 +443,82 @@
       50% { opacity: 0.45; transform: scale(0.92); }
     }
 
-    /* Screen Bottom Credit */
     .screen-credit {
       position: fixed;
       bottom: 18px;
       font-size: 0.72rem;
       font-weight: 500;
-      color: #94a3b8;
+      color: var(--sp-muted);
       letter-spacing: 0.02em;
+      z-index: 10;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .card, .progress-fill::after, .version-dot {
+        animation: none !important;
+      }
+      .progress-fill { transition: none !important; }
     }
   </style>
 </head>
 <body>
   <div class="top-accent-bar"></div>
 
+  <!-- Built-in offline geometric inline SVG patterns (zero external images, zero Canvas) -->
+  <svg id="seasonalPatternSvg" class="pattern-layer" aria-hidden="true" width="100%" height="100%">
+    <defs>
+      <pattern id="pat-ramadan" width="64" height="64" patternUnits="userSpaceOnUse">
+        <path d="M32 4 L40 24 L60 32 L40 40 L32 60 L24 40 L4 32 L24 24 Z" fill="none" stroke="currentColor" stroke-width="0.9"/>
+        <polygon points="32,14 44.7,19.3 50,32 44.7,44.7 32,50 19.3,44.7 14,32 19.3,19.3" fill="none" stroke="currentColor" stroke-width="0.7"/>
+        <circle cx="32" cy="32" r="5" fill="none" stroke="currentColor" stroke-width="0.7"/>
+      </pattern>
+      <pattern id="pat-eid_fitr" width="56" height="56" patternUnits="userSpaceOnUse">
+        <rect x="16" y="16" width="24" height="24" fill="none" stroke="currentColor" stroke-width="0.8"/>
+        <rect x="16" y="16" width="24" height="24" transform="rotate(45 28 28)" fill="none" stroke="currentColor" stroke-width="0.8"/>
+        <circle cx="28" cy="28" r="18" fill="none" stroke="currentColor" stroke-width="0.55"/>
+        <circle cx="28" cy="28" r="3.5" fill="none" stroke="currentColor" stroke-width="0.75"/>
+      </pattern>
+      <pattern id="pat-eid_adha" width="60" height="60" patternUnits="userSpaceOnUse">
+        <path d="M30 2 L58 30 L30 58 L2 30 Z" fill="none" stroke="currentColor" stroke-width="0.8"/>
+        <path d="M15 15 H45 V45 H15 Z" fill="none" stroke="currentColor" stroke-width="0.7"/>
+        <path d="M30 12 L42 30 L30 48 L18 30 Z" fill="none" stroke="currentColor" stroke-width="0.7"/>
+        <circle cx="30" cy="30" r="4" fill="none" stroke="currentColor" stroke-width="0.75"/>
+      </pattern>
+      <pattern id="pat-hijri_new_year" width="64" height="64" patternUnits="userSpaceOnUse">
+        <polygon points="32,6 50.4,13.6 58,32 50.4,50.4 32,58 13.6,50.4 6,32 13.6,13.6" fill="none" stroke="currentColor" stroke-width="0.8"/>
+        <circle cx="32" cy="32" r="16" fill="none" stroke="currentColor" stroke-width="0.65"/>
+        <circle cx="32" cy="32" r="8" fill="none" stroke="currentColor" stroke-width="0.65"/>
+      </pattern>
+      <pattern id="pat-new_year" width="64" height="64" patternUnits="userSpaceOnUse">
+        <line x1="0" y1="64" x2="64" y2="0" stroke="currentColor" stroke-width="0.7"/>
+        <line x1="0" y1="32" x2="32" y2="0" stroke="currentColor" stroke-width="0.5"/>
+        <line x1="32" y1="64" x2="64" y2="32" stroke="currentColor" stroke-width="0.5"/>
+        <rect x="22" y="22" width="20" height="20" transform="rotate(45 32 32)" fill="none" stroke="currentColor" stroke-width="0.6"/>
+      </pattern>
+    </defs>
+    <rect id="seasonalPatternRect" width="100%" height="100%" fill="none"/>
+  </svg>
+
   <div class="card">
+    <div id="greetingPill" class="greeting-pill">
+      <span class="greeting-emblem" aria-hidden="true">
+        <svg id="emblem-ramadan" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12.2 3.5a7.5 7.5 0 1 0 7.6 10.6 5.9 5.9 0 0 1-7.6-10.6Z"/><line x1="17.5" y1="3" x2="17.5" y2="5.2"/><path d="M15.4 7.4h4.2l.8 4.1-2.9 2.2-2.9-2.2.8-4.1Z"/></svg>
+        <svg id="emblem-eid_fitr" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="6" y="6" width="12" height="12"/><rect x="6" y="6" width="12" height="12" transform="rotate(45 12 12)"/><circle cx="12" cy="12" r="2.2"/></svg>
+        <svg id="emblem-eid_adha" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 20V11.5C4.5 7.2 8 4.4 12 2.8c4 1.6 7.5 4.4 7.5 8.7V20"/><line x1="3" y1="20" x2="21" y2="20"/><polygon points="12,7.8 15.2,12 12,16.2 8.8,12"/></svg>
+        <svg id="emblem-hijri_new_year" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="12,2.5 18.7,5.3 21.5,12 18.7,18.7 12,21.5 5.3,18.7 2.5,12 5.3,5.3"/><path d="M13.5 7.5a4.8 4.8 0 1 0 3.2 7.5 3.8 3.8 0 0 1-3.2-7.5Z"/></svg>
+        <svg id="emblem-new_year" style="display:none" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="12,3 21,12 12,21 3,12"/><polygon points="12,7.2 16.8,12 12,16.8 7.2,12"/><line x1="12" y1="3" x2="12" y2="7.2"/><line x1="12" y1="16.8" x2="12" y2="21"/></svg>
+      </span>
+      <span id="greetingText"></span>
+    </div>
+
     <div class="logo-container">
       <div class="logo-box">
         <svg class="logo-svg" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id="zEmblemGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#170e5e"/>
-              <stop offset="65%" stop-color="#1e1b4b"/>
-              <stop offset="100%" stop-color="#2563eb"/>
+              <stop id="zGradStart" offset="0%" stop-color="#170e5e"/>
+              <stop id="zGradMid" offset="65%" stop-color="#1e1b4b"/>
+              <stop id="zGradEnd" offset="100%" stop-color="#2563eb"/>
             </linearGradient>
           </defs>
           <path d="M 22 22 H 78 L 46 72 H 78 V 84 H 22 L 54 34 H 22 Z" fill="url(#zEmblemGrad)" />
@@ -304,7 +546,7 @@
     <div class="card-footer">
       <div class="version-badge" id="versionBadge">
         <span class="version-dot"></span>
-        <span id="versionText">نظام مؤمن • v1.1.31</span>
+        <span id="versionText">نظام مؤمن • v1.1.42</span>
       </div>
       <div class="footer-brand" dir="ltr">
         Powered by <span>Z-Systems</span>
@@ -318,6 +560,49 @@
 
   <script>
     const urlParams = new URLSearchParams(window.location.search);
+    const ALLOWED_THEMES = {
+      ramadan: { greeting: 'رمضان كريم — تقبّل الله طاعاتكم', stops: ['#b8892d', '#d4a84f', '#f5dca0'] },
+      eid_fitr: { greeting: 'عيد فطر مبارك — كل عام وأنتم بخير', stops: ['#10b981', '#d6b25e', '#f3dc9b'] },
+      eid_adha: { greeting: 'عيد أضحى مبارك — عساكم من عواده', stops: ['#a86434', '#c98a4b', '#f4c79c'] },
+      hijri_new_year: { greeting: 'عام هجري سعيد — عام خير وبركة', stops: ['#1f7a7c', '#ccb06a', '#e8d59e'] },
+      new_year: { greeting: 'عام جديد سعيد — نتمنى لكم عاماً حافلاً بالنجاح والنمو', stops: ['#94a3b8', '#d5b97b', '#ebe0c5'] },
+    };
+
+    function applySplashSeasonalTheme(themeId, customGreeting) {
+      const normalized = String(themeId || '').trim().toLowerCase();
+      const meta = ALLOWED_THEMES[normalized];
+      const root = document.documentElement;
+      const patRect = document.getElementById('seasonalPatternRect');
+      const pill = document.getElementById('greetingPill');
+      const greetEl = document.getElementById('greetingText');
+      Object.keys(ALLOWED_THEMES).forEach((k) => {
+        const el = document.getElementById('emblem-' + k);
+        if (el) el.style.display = k === normalized ? 'block' : 'none';
+      });
+      if (!meta) {
+        root.removeAttribute('data-seasonal-theme');
+        if (patRect) patRect.setAttribute('fill', 'none');
+        if (pill) pill.classList.remove('visible');
+        return;
+      }
+      root.setAttribute('data-seasonal-theme', normalized);
+      if (patRect) patRect.setAttribute('fill', 'url(#pat-' + normalized + ')');
+      const safeGreeting = typeof customGreeting === 'string' && customGreeting.trim()
+        ? customGreeting.trim().slice(0, 140)
+        : meta.greeting;
+      if (greetEl) greetEl.textContent = safeGreeting;
+      if (pill) pill.classList.add('visible');
+      const s0 = document.getElementById('zGradStart');
+      const s1 = document.getElementById('zGradMid');
+      const s2 = document.getElementById('zGradEnd');
+      if (s0) s0.setAttribute('stop-color', meta.stops[0]);
+      if (s1) s1.setAttribute('stop-color', meta.stops[1]);
+      if (s2) s2.setAttribute('stop-color', meta.stops[2]);
+    }
+
+    applySplashSeasonalTheme(urlParams.get('theme'), urlParams.get('greeting'));
+    window.__zsSetSeasonalTheme = applySplashSeasonalTheme;
+
     let ver = urlParams.get('v');
     try {
       const cached = localStorage.getItem('zs.app_display_version');
@@ -344,7 +629,7 @@
     updateVersionFromBackend();
     const verInterval = setInterval(updateVersionFromBackend, 600);
     setTimeout(() => clearInterval(verInterval), 8000);
-    
+
     const bar = document.getElementById('progressBar');
     const percentEl = document.getElementById('progressPercent');
     const statusText = document.getElementById('statusText');
@@ -422,7 +707,7 @@
       applyBootProgress(numericPct, text, state);
     };
 
-    steps.forEach(s => {
+    steps.forEach((s) => {
       const id = setTimeout(() => {
         if (lockedFinalState) return;
         const targetPct = Math.min(s.pct, maxAllowedAutoPct);

@@ -66,3 +66,13 @@ contextBridge.exposeInMainWorld('electronPrinter', {
   printHtmlSilent: (opts) => ipcRenderer.invoke('print-html-silent', opts),
   kickCashDrawer: (opts) => ipcRenderer.invoke('kick-cash-drawer', typeof opts === 'string' ? { deviceName: opts } : opts)
 });
+
+contextBridge.exposeInMainWorld('electronSeasonalTheme', {
+  getState: () => ipcRenderer.invoke('seasonal-theme:get-state'),
+  updateState: (patch) => ipcRenderer.invoke('seasonal-theme:update-state', patch),
+  onStateUpdated: (callback) => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('seasonal-theme-updated', handler);
+    return () => ipcRenderer.removeListener('seasonal-theme-updated', handler);
+  }
+});

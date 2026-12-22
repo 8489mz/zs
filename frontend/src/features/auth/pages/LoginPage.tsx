@@ -4,6 +4,10 @@ import { Link } from 'react-router-dom';
 import { useLoginForm } from '@/features/auth/hooks/useLoginForm';
 import { SystemStatusBanner } from '@/shared/system/system-status-banner';
 import { UserIcon, LockIcon } from '@/shared/components/icons/AppIcons';
+import {
+  SeasonalLoginBackdrop,
+  SeasonalLoginGreetingBanner,
+} from '@/shared/components/seasonal-theme/SeasonalLoginDecoration';
 
 function CheckIcon() {
   return (
@@ -125,11 +129,13 @@ export function LoginPage() {
     <div className="login-screen-split" dir="rtl">
       {/* Background Pattern */}
       <div className="login-pattern-overlay"></div>
+      <SeasonalLoginBackdrop />
 
       <div className="login-split-container">
         
         {/* Right Side: Branding */}
         <div className="login-branding-side">
+          <SeasonalLoginGreetingBanner />
           <div className="login-brand-logo-wrap">
             <img src="./brand/z-erp-approved-icon.png" alt="Z Systems" className="login-brand-logo-img" />
             <span className="login-brand-name">Z Systems <span className="text-pro">Pro</span></span>

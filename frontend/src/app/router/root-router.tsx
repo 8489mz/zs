@@ -16,6 +16,7 @@ import { getStoredDriverSession } from '@/shared/api/driver-session-storage';
 import { clearLocalSessionFallback } from '@/lib/http';
 import { clearDashboardOverviewCache } from '@/lib/dashboard-overview-cache';
 import { isVanRepShell } from '@/lib/van-rep-shell';
+import { SeasonalBootSplash } from '@/shared/components/seasonal-theme/SeasonalBootSplash';
 
 const ActivationPage = lazy(() => import('@/features/activation/pages/ActivationPage').then(m => ({ default: m.ActivationPage })));
 const FirstRunSetupPage = lazy(() => import('@/features/activation/pages/FirstRunSetupPage').then(m => ({ default: m.FirstRunSetupPage })));
@@ -109,47 +110,7 @@ function NoWorkspaceAccess() {
 }
 
 function AppSplashLoading() {
-  return (
-    <div
-      id="app-preloader-root"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: '#f8fafc',
-        direction: 'rtl',
-        userSelect: 'none',
-        zIndex: 99999,
-      }}
-    >
-      <div
-        className="app-preloader-card"
-        style={{
-          width: '60px',
-          height: '60px',
-          borderRadius: '16px',
-          background: '#ffffff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          boxShadow: '0 4px 16px rgba(15, 23, 42, 0.06)',
-          border: '1px solid #e2e8f0',
-        }}
-      >
-        <img
-          src="/logo.png"
-          alt="Z-ERP"
-          className="app-preloader-img"
-          style={{ width: '40px', height: '40px', objectFit: 'contain', borderRadius: '10px' }}
-          onError={(e) => {
-            (e.currentTarget as HTMLElement).style.display = 'none';
-          }}
-        />
-      </div>
-    </div>
-  );
+  return <SeasonalBootSplash />;
 }
 
 function AppGateGuard({ expected, children }: { expected: 'activation' | 'setup' | 'login'; children: ReactNode }) {
