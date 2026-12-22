@@ -300,7 +300,7 @@ const BASELINE: Record<string, number> = {
   'src/modules/accounting/services/accounting-accounts.service.ts:unscoped': 1,
   'src/modules/accounting/services/accounting-bank-statements.service.ts:unscoped': 10,
   'src/modules/accounting/services/accounting-journals-read.service.ts:unscoped': 2,
-  'src/modules/accounting/services/accounting-journals-write.service.ts:unscoped': 2,
+  'src/modules/accounting/services/accounting-journals-write.service.ts:unscoped': 1,
   'src/modules/accounting/services/accounting-reports.service.ts:unscoped': 8,
   'src/modules/accounting/services/ar-collections.service.ts:unscoped': 1,
   'src/modules/accounting/services/forex-revaluation.service.ts:unscoped': 1,

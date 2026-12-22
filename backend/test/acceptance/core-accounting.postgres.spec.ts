@@ -3110,28 +3110,41 @@ async function main() {
       .execute();
     assert.equal(clinicalReceipt.length, 1);
     assert.equal(Number(clinicalReceipt[0].amount), 0.001);
-    const rxRecord = await pharmacy.upsertPrescription(pharmacyCash.auth, {
-      customerName: 'Acceptance patient',
-      totalAmount: 0.002,
-      patientAmount: 0.002,
-      status: 'dispensed',
-      items: [],
-    });
+    // Prompt 8: a dispensed prescription with a charge never posts
+    // cash/treasury revenue in the prescription log (empty items do
+    // not bypass); medicines bill through the linked inventory sale.
+    await assert.rejects(
+      pharmacy.upsertPrescription(pharmacyCash.auth, {
+        customerName: 'Acceptance patient',
+        totalAmount: 0.002,
+        patientAmount: 0.002,
+        status: 'dispensed',
+        items: [],
+      }),
+      (err: any) => err.code === 'PHARMACY_PRESCRIPTION_SALE_REQUIRED',
+    );
     const copayReceipt = await db
       .selectFrom('treasury_transactions')
       .select('amount')
       .where('tenant_id', '=', pharmacyCash.auth.tenantId!)
       .where('reference_type', '=', 'pharmacy_prescription')
-      .where('reference_id', '=', Number(rxRecord.id))
       .execute();
-    assert.equal(copayReceipt.length, 1);
-    assert.equal(Number(copayReceipt[0].amount), 0.002);
+    assert.equal(copayReceipt.length, 0, 'rejected dispensed charge collects no cash');
+    // A zero-charge dispensed log row is allowed, but editing it
+    // still requires the formal reversal path.
+    const rxRecord = await pharmacy.upsertPrescription(pharmacyCash.auth, {
+      customerName: 'Acceptance patient',
+      totalAmount: 0,
+      patientAmount: 0,
+      status: 'dispensed',
+      items: [],
+    });
     await assert.rejects(
       pharmacy.upsertPrescription(pharmacyCash.auth, {
         id: Number(rxRecord.id),
         customerName: 'Changed prescription',
-        totalAmount: 0.003,
-        patientAmount: 0.003,
+        totalAmount: 0,
+        patientAmount: 0,
         status: 'dispensed',
         items: [],
       }),
@@ -3163,15 +3176,15 @@ async function main() {
         and j.source_type in ('pharmacy_clinical_service','pharmacy_prescription_cash')
       group by a.code`.execute(db);
     const phLedger = new Map(pharmacyJournalAmounts.rows.map((row) => [row.code, Number(row.amount)]));
-    assert.equal(phLedger.get('1110'), 0.003);
-    assert.equal(phLedger.get('4200'), -0.003);
+    assert.equal(phLedger.get('1110'), 0.001);
+    assert.equal(phLedger.get('4200'), -0.001);
     const phEntries = await db
       .selectFrom('journal_entries')
       .select(['id', 'source_type'])
       .where('tenant_id', '=', pharmacyCash.auth.tenantId!)
       .where('source_type', 'in', ['pharmacy_clinical_service', 'pharmacy_prescription_cash'])
       .execute();
-    assert.equal(phEntries.length, 2, 'One source-backed immutable GL per collection');
+    assert.equal(phEntries.length, 1, 'One source-backed immutable GL per collection');
     await db
       .updateTable('accounting_settings')
       .set({ lock_date_all: '2099-12-31' })
@@ -3201,10 +3214,11 @@ async function main() {
       .where('tenant_id', '=', pharmacyCash.auth.tenantId!)
       .execute();
     pass(
-      'pharmacy clinical fee and patient copay preserve KWD fils, post GL once, reject unsafe edits and roll back on posting failure',
+      'pharmacy clinical fee preserves KWD fils and posts GL once; dispensed charge collects no cash, unsafe edits reject, posting failure rolls back',
     );
 
-    // Named prescription receipts must survive a retry/concurrent replay without duplicate cash/GL.
+    // A named charged prescription fails closed on every replay:
+    // no row, no cash, no journal is invented for dispensed medicines.
     const duplicateRx = {
       prescriptionNo: `PH-RX-${tag}-CONC`,
       customerName: 'Concurrent payer',
@@ -3217,11 +3231,11 @@ async function main() {
       pharmacy.upsertPrescription(pharmacyCash.auth, duplicateRx),
       pharmacy.upsertPrescription(pharmacyCash.auth, { ...duplicateRx }),
     ]);
-    assert.equal(rxRace.filter((x) => x.status === 'fulfilled').length, 1);
+    assert.equal(rxRace.filter((x) => x.status === 'fulfilled').length, 0);
     assert.equal(
-      rxRace.filter((x) => x.status === 'rejected' && (x.reason as any).code === 'PHARMACY_DUPLICATE_PRESCRIPTION')
+      rxRace.filter((x) => x.status === 'rejected' && (x.reason as any).code === 'PHARMACY_PRESCRIPTION_SALE_REQUIRED')
         .length,
-      1,
+      2,
     );
     const matchedRx = await db
       .selectFrom('pharmacy_prescriptions')
@@ -3229,24 +3243,21 @@ async function main() {
       .where('tenant_id', '=', pharmacyCash.auth.tenantId!)
       .where('prescription_no', '=', duplicateRx.prescriptionNo)
       .execute();
-    assert.equal(matchedRx.length, 1);
-    const namedId = Number(matchedRx[0].id);
+    assert.equal(matchedRx.length, 0);
     const duplicateCash = await db
       .selectFrom('treasury_transactions')
       .select('id')
       .where('tenant_id', '=', pharmacyCash.auth.tenantId!)
       .where('reference_type', '=', 'pharmacy_prescription')
-      .where('reference_id', '=', namedId)
       .execute();
-    assert.equal(duplicateCash.length, 1);
+    assert.equal(duplicateCash.length, 0);
     const duplicateGl = await db
       .selectFrom('journal_entries')
       .select('id')
       .where('tenant_id', '=', pharmacyCash.auth.tenantId!)
       .where('source_type', '=', 'pharmacy_prescription_cash')
-      .where('source_id', '=', namedId)
       .execute();
-    assert.equal(duplicateGl.length, 1);
+    assert.equal(duplicateGl.length, 0);
     await assert.rejects(
       pharmacy.upsertPrescription(pharmacyCash.auth, {
         customerName: 'Unlinked medicine',
@@ -3257,9 +3268,7 @@ async function main() {
       }),
       (err: any) => err.code === 'PHARMACY_PRESCRIPTION_SALE_REQUIRED',
     );
-    pass(
-      'concurrent duplicate prescription number cannot double-collect cash or journal; unlinked drug billing fails closed',
-    );
+    pass('concurrent charged prescription replays collect no cash or journal; unlinked drug billing fails closed');
 
     // The shared cross-sector partner posting helper must never round a 0.001
     // KWD payable away while its posted GL still holds the liability.

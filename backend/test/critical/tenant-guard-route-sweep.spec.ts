@@ -43,6 +43,10 @@ process.env.TENANT_GUARD_MODE = 'assert';
 process.env.NODE_ENV = 'test';
 process.env.GLOBAL_RATE_LIMIT_MAX = '100000';
 process.env.ENABLE_BOOTSTRAP_ADMIN = 'false';
+// CI sets zs_cloud_* cookie names; the sweep sends session_id/csrf_token,
+// so pin the names it uses instead of inheriting the runner's.
+process.env.SESSION_COOKIE_NAME = 'session_id';
+process.env.SESSION_CSRF_COOKIE_NAME = 'csrf_token';
 process.env.SESSION_CSRF_SECRET = 'sweep-secret-0123456789';
 process.env.SMTP_HOST = '';
 process.env.DATABASE_HOST = '127.0.0.1';
