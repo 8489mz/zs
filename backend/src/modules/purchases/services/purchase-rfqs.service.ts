@@ -426,6 +426,19 @@ export class PurchaseRfqsService {
       .execute();
 
     return await this.db.transaction().execute(async (trx) => {
+      // Prompt 6 [P17]: lock the RFQ and refuse a second conversion —
+      // one winner, one confirmed PO.
+      const lockedRfq = await trx
+        .selectFrom('purchase_rfqs')
+        .select(['id', 'status', 'converted_po_id'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', '=', rfqId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!lockedRfq) throw new NotFoundException('طلب عرض السعر غير موجود');
+      if (lockedRfq.converted_po_id != null || String(lockedRfq.status) === 'converted_to_po') {
+        throw new BadRequestException('طلب عرض السعر محول بالفعل إلى أمر شراء؛ لا يجوز إنشاء أمر ثانٍ');
+      }
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
       // 1. Mark winning bids
       await trx

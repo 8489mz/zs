@@ -534,7 +534,7 @@ export class PurchaseLandedCostsService {
           payableAccountId > 0
             ? await trx
                 .selectFrom('accounting_accounts')
-                .select('id')
+                .select(['id', 'code', 'is_payable'])
                 .where('tenant_id', '=', scope.tenantId)
                 .where('id', '=', payableAccountId)
                 .where('is_active', '=', true)
@@ -543,12 +543,29 @@ export class PurchaseLandedCostsService {
 
         // Never skip the journal silently: products.cost_price has already been changed above, so
         // a skipped entry leaves the perpetual cost and the general ledger permanently divergent.
+        // Prompt 6 [P6]: the central partner sync moves supplier
+        // balance + subledger only for a flagged payable / 2110
+        // control account — a custom unflagged payable would post
+        // the journal and silently skip the subledger. Refuse.
+        if (payableAccount && !payableAccount.is_payable && String(payableAccount.code) !== '2110') {
+          throw new BadRequestException(
+            'حساب الموردين المضبوط ليس حساب رقابة مستحقات؛ فعّل علامة المستحقات عليه قبل إثبات التكاليف الإضافية.',
+          );
+        }
         if (!invAccount || !payableAccount || !cogsAccount) {
           throw new BadRequestException(
             'تعذر إثبات التكاليف الإضافية: حساب المخزون (1140) أو حساب الموردين غير مهيأ في شجرة الحسابات.',
           );
         }
 
+        // Prompt 6 [P6]: vendor totals computed once — journal credit
+        // legs and supplier subledger moves share the same numbers.
+        const vendorTotals = dto.costs.reduce((vendors, cost) => {
+          const vendorId = Number(cost.vendorId || purchase.supplier_id || 0);
+          if (!vendorId) throw new BadRequestException('يجب تحديد مورد كل تكلفة إضافية.');
+          vendors.set(vendorId, (vendors.get(vendorId) || 0) + toMinorUnits(cost.amount, minorUnits));
+          return vendors;
+        }, new Map<number, number>());
         const capitalised = roundMoney(totalCapitalisedLandedCost, minorUnits);
         const toCogs = fromMinorUnits(totalMinor - toMinorUnits(capitalised, minorUnits), minorUnits);
         await this.accountingPosting.postDomainJournal(trx, {
@@ -559,6 +576,12 @@ export class PurchaseLandedCostsService {
           entryDate: new Date(),
           description: `إثبات تكاليف إضافية لفاتورة شراء ${purchase.doc_no || purchaseId}`,
           createdBy: auth.userId,
+          partnerSubledger: {
+            entryType: 'purchase_landed_cost',
+            referenceType: 'purchase',
+            referenceId: purchaseId,
+            note: `تكاليف إضافية لفاتورة شراء ${purchase.doc_no || purchaseId}`,
+          },
           lines: [
             ...(capitalised > 0
               ? [
@@ -588,24 +611,16 @@ export class PurchaseLandedCostsService {
                   },
                 ]
               : []),
-            ...Array.from(
-              dto.costs.reduce((vendors, cost) => {
-                const vendorId = Number(cost.vendorId || purchase.supplier_id || 0);
-                if (!vendorId) throw new BadRequestException('يجب تحديد مورد كل تكلفة إضافية.');
-                vendors.set(vendorId, (vendors.get(vendorId) || 0) + toMinorUnits(cost.amount, minorUnits));
-                return vendors;
-              }, new Map<number, number>()),
-              ([vendorId, amount]) => ({
-                accountId: payableAccountId,
-                debit: 0,
-                credit: fromMinorUnits(amount, minorUnits),
-                description: 'استحقاق تكاليف الشحن والجمارك',
-                partnerType: 'supplier' as const,
-                partnerId: vendorId,
-                branchId: null,
-                locationId: null,
-              }),
-            ),
+            ...Array.from(vendorTotals, ([vendorId, amount]) => ({
+              accountId: payableAccountId,
+              debit: 0,
+              credit: fromMinorUnits(amount, minorUnits),
+              description: 'استحقاق تكاليف الشحن والجمارك',
+              partnerType: 'supplier' as const,
+              partnerId: vendorId,
+              branchId: null,
+              locationId: null,
+            })),
           ],
         });
       }

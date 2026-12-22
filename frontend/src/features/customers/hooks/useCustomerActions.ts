@@ -32,6 +32,7 @@ export function buildCustomerPayload(values: CustomerFormOutput) {
     balance: Number(values.balance || 0),
     type: values.type,
     creditLimit: Number(values.creditLimit || 0),
+    creditUnlimited: Boolean(values.creditUnlimited),
     storeCreditBalance,
     ...(values.priceListId !== undefined ? { priceListId: values.priceListId } : {}),
     ...(values.metadata && Object.keys(values.metadata).length > 0 ? { metadata: values.metadata } : {})

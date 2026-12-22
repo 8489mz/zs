@@ -266,7 +266,7 @@ export class InventoryTransferService {
 
         const isFinalIssue = effectiveIssueMode === 'final_issue';
         const isFinalIssueToLocation = finalIssueDest !== null;
-        const trace = await dispatchTrackedStock(trx, scope, item, from.id, from.branchId, finalIssueDest ? finalIssueDest.id : inTransitLocationId, id);
+        const trace = await dispatchTrackedStock(trx, scope, item, from.id, from.branchId, finalIssueDest ? finalIssueDest.id : inTransitLocationId, id, { finalDestination: Boolean(finalIssueDest) });
         await trx.insertInto('stock_transfer_items').values({
           transfer_id: id, product_id: item.productId, product_name: product.name || '', qty: item.qty,
           // PostgreSQL NUMERIC values are returned as strings. A default

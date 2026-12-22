@@ -13,6 +13,8 @@ interface BinBarcodeAuditPanelProps {
   auditInputs: Record<number, number>;
   onAuditInputChange: (productId: number, val: number) => void;
   onSaveAuditItem: (productId: number) => void;
+  managerPin: string;
+  onManagerPinChange: (value: string) => void;
 }
 
 export const BinBarcodeAuditPanel: React.FC<BinBarcodeAuditPanelProps> = ({
@@ -25,6 +27,8 @@ export const BinBarcodeAuditPanel: React.FC<BinBarcodeAuditPanelProps> = ({
   auditInputs,
   onAuditInputChange,
   onSaveAuditItem,
+  managerPin,
+  onManagerPinChange,
 }) => {
   const { t } = useTranslation();
   return (
@@ -86,6 +90,13 @@ export const BinBarcodeAuditPanel: React.FC<BinBarcodeAuditPanelProps> = ({
           </div>
         </form>
 
+        <input
+          type="password"
+          value={managerPin}
+          onChange={(e) => onManagerPinChange(e.target.value)}
+          placeholder={t('inventory.bins.bin_barcode_audit_panel.s20', "كلمة مرور المدير لاعتماد فروق الجرد (عند الحاجة)")}
+          style={{ width: '100%', marginTop: '12px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+        />
         {auditFeedback && (
           <div
             style={{

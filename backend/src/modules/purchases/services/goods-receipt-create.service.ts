@@ -183,14 +183,9 @@ export class GoodsReceiptCreateService {
       if (!order || Number(order.supplier_id) !== Number(dto.supplierId)) {
         throw new BadRequestException('أمر الشراء لا يتبع المورد المحدد في المنشأة.');
       }
-      // INV-SPIRIT-GRN-PENDING-REVIEW: a draft (unapproved) order may
-      // receive as a pending-review receipt — the draft is recorded at
-      // post time and billing stays blocked until the order is
-      // approved. Only a cancelled order (a deliberate stop) still
-      // blocks receipt creation.
-      if (
-        !['draft', 'confirmed', 'partially_received', 'received', 'converted_to_bill'].includes(String(order.status))
-      ) {
+      // Prompt 6 [P7]: no GRN on a draft PO. Receiving requires an
+      // approved order (supersedes the pending-review spirit rule).
+      if (!['confirmed', 'partially_received', 'received', 'converted_to_bill'].includes(String(order.status))) {
         throw new BadRequestException('لا يجوز الاستلام على أمر شراء ملغي أو غير معتمد');
       }
       const orderItemIds = [

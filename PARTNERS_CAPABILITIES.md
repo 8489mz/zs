@@ -126,3 +126,6 @@
 
 
 <!-- migrated:cap-212:end -->
+
+### 2026-12-22 — Prompt 6 partners/credit
+- Customer financial reads and address edits require customers/sales/pos authority (delete: customers/sales); credit limit zero means no credit unless explicit `credit_unlimited` flag (migration 0376, existing zero-limit customers backfilled unlimited); customer collections link to maritime jobs only on explicit job id. Evidence: `prompt6-purchase-cycle-credit.spec.ts`; CI pending coordinator review.

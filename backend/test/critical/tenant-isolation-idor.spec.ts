@@ -63,7 +63,8 @@ async function main(): Promise<void> {
     CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text);
     CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, account_id text, name text);
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, name text);
-    CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text);
+    CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, stock_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0);
+    CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, qty numeric);
     CREATE TABLE purchases (id bigint PRIMARY KEY, tenant_id text, account_id text);
     CREATE TABLE purchase_items (id bigint PRIMARY KEY, tenant_id text, account_id text);
     CREATE TABLE crm_deals (
@@ -92,7 +93,8 @@ async function main(): Promise<void> {
     INSERT INTO users VALUES (1,'t-a','t-a','a'),(2,'t-b','t-b','b');
     INSERT INTO customers VALUES (10,'t-a','t-a','A cust'),(20,'t-b','t-b','B cust');
     INSERT INTO branches VALUES (100,'t-a','t-a','A branch'),(200,'t-b','t-b','B branch');
-    INSERT INTO products VALUES (1000,'t-a','t-a','A product'),(2000,'t-b','t-b','B product');
+    INSERT INTO products VALUES (1000,'t-a','t-a','A product',5,10),(2000,'t-b','t-b','B product',0,0);
+    INSERT INTO stock_movements (tenant_id, product_id, qty) VALUES ('t-a',1000,5);
   `);
 
   // 1) assertTenantOwnsIds

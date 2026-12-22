@@ -41,6 +41,14 @@ export class CreateSupplierBillDto {
   @MaxLength(500)
   note?: string;
 
+  /* Prompt 6 [P1]: the supplier's own invoice number. Optional, but
+   * when supplied the same number cannot be entered twice for one
+   * supplier (normalised trim/upper, non-cancelled bills). */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  supplierInvoiceNo?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CreateSupplierBillLineDto)

@@ -219,6 +219,7 @@ export class LoadSaleContextService {
             'name',
             'balance',
             'credit_limit',
+            sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('credit_unlimited'),
             'store_credit_balance',
             'loyalty_points',
             'is_credit_blocked',

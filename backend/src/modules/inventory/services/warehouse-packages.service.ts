@@ -83,6 +83,10 @@ export class WarehousePackagesService {
         throw new NotFoundException('Parent package not found');
       }
 
+      // Prompt 6 [I4]: dependency — only a sealed parent accepts children.
+      if (String(parentPkg.status) !== 'sealed') {
+        throw new BadRequestException('Parent package is not sealed');
+      }
       const hierarchyCheck = validatePackageHierarchy(parentPkg.package_type, dto.packageType);
       if (!hierarchyCheck.valid) {
         throw new BadRequestException(hierarchyCheck.reason);
@@ -125,6 +129,9 @@ export class WarehousePackagesService {
       reserveByProduct.set(item.productId, this.round3((reserveByProduct.get(item.productId) || 0) + item.quantity));
     }
     const reserveItems = Array.from(reserveByProduct.entries()).map(([productId, qty]) => ({ productId, qty }));
+    if (reserveItems.length > 0 && !locationId) {
+      throw new BadRequestException('Package with items requires a location to reserve stock at');
+    }
 
     // Execute in transaction
     await this.db.transaction().execute(async (trx: any) => {
@@ -140,6 +147,16 @@ export class WarehousePackagesService {
       // sealed in the parent is never re-reserved here, so a nested
       // pack cannot double-count the same units.
       if (reserveItems.length > 0) {
+        const productIds = reserveItems.map((item) => item.productId);
+        const found = await trx
+          .selectFrom('products')
+          .select('id')
+          .where('tenant_id', '=', tenantId)
+          .where('id', 'in', productIds)
+          .execute();
+        if (found.length !== productIds.length) {
+          throw new BadRequestException('Package item product does not belong to this tenant');
+        }
         const branchId = await this.resolveBranchId(trx, tenantId, locationId);
         await reserveLocationStock(trx, {
           tenantId,
@@ -384,6 +401,21 @@ export class WarehousePackagesService {
     }
 
     await this.db.transaction().execute(async (trx: any) => {
+      // Prompt 6 [I4]: lock the package row so two concurrent unpacks
+      // cannot both release the same reservation.
+      const lockedPkg = await trx
+        .selectFrom('warehouse_packages')
+        .select(['id', 'status'])
+        .where('id', '=', id)
+        .where('tenant_id', '=', tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!lockedPkg) throw new NotFoundException('Package not found');
+      const lockedCheck = validateUnpackAction(lockedPkg.status, dto.action);
+      if (!lockedCheck.allowed) throw new BadRequestException(lockedCheck.reason);
+      if (dto.action === 'unpack_all' && String(lockedPkg.status) === 'opened') {
+        throw new BadRequestException('Package is already opened');
+      }
       // INV-WAREHOUSE-PACKAGE-STOCK-MOVEMENT: every release below runs
       // at the package's own location — the same location the pack
       // reserved at — in the same transaction as the item-row write,
@@ -522,14 +554,50 @@ export class WarehousePackagesService {
   async updateStatus(auth: AuthContext, id: string, dto: UpdatePackageStatusDto): Promise<any> {
     this.assertAccess(auth);
     const scope = requireTenantScope(auth);
-
-    await this.db
-      .updateTable('warehouse_packages')
-      .set({ status: dto.status, updated_at: new Date() })
-      .where('id', '=', id)
-      .where('tenant_id', '=', scope.tenantId)
-      .execute();
-
+    // Prompt 6 [I4]: status moves cannot bypass reserve/release —
+    // opening goes through unpack (which releases), consumed needs an
+    // empty package with no children, shipped only from sealed.
+    await this.db.transaction().execute(async (trx: any) => {
+      const pkg = await trx
+        .selectFrom('warehouse_packages')
+        .select(['id', 'status'])
+        .where('id', '=', id)
+        .where('tenant_id', '=', scope.tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!pkg) throw new NotFoundException('Package not found');
+      const from = String(pkg.status);
+      const to = String(dto.status);
+      if (from === to) return;
+      if (to === 'opened')
+        throw new BadRequestException('Open a package through unpack so its reservation is released');
+      if (to === 'sealed' && from !== 'opened')
+        throw new BadRequestException(`Package cannot move from ${from} to sealed`);
+      if (to === 'shipped' && from !== 'sealed') throw new BadRequestException('Only a sealed package can ship');
+      if (to === 'consumed') {
+        const items = await trx
+          .selectFrom('warehouse_package_items')
+          .select('id')
+          .where('package_id', '=', id)
+          .where('tenant_id', '=', scope.tenantId)
+          .limit(1)
+          .executeTakeFirst();
+        const child = await trx
+          .selectFrom('warehouse_packages')
+          .select('id')
+          .where('parent_package_id', '=', id)
+          .where('tenant_id', '=', scope.tenantId)
+          .limit(1)
+          .executeTakeFirst();
+        if (items || child) throw new BadRequestException('Package still holds items or child packages');
+      }
+      await trx
+        .updateTable('warehouse_packages')
+        .set({ status: dto.status, updated_at: new Date() })
+        .where('id', '=', id)
+        .where('tenant_id', '=', scope.tenantId)
+        .execute();
+    });
     return { success: true };
   }
 }

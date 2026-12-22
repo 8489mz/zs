@@ -21,6 +21,8 @@ import { AccountingPostingService } from '../../accounting/accounting-posting.se
 import { PurchasesFinanceService } from './purchases-finance.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { normalizeReceiptSerials, validateReceiptSerials } from '../helpers/receive-goods-serials.helper';
+import { upsertInventoryBatchFromReceipt } from '../helpers/inventory-batch-receipt.helper';
 
 export interface PurchasesWriteReceiveGoodsDeps {
   db: Kysely<Database>;
@@ -154,6 +156,19 @@ export class PurchasesWriteReceiveGoodsService {
         ...scope,
         productIds: receivedItems.map((rec) => Number(itemsMap.get(rec.itemId)?.product_id)),
       });
+      // Prompt 6 [P9/P10]: product kind + serial tracking per line.
+      const productRows = await trx
+        .selectFrom('products')
+        .select([
+          'id',
+          sql<string | null>`to_jsonb(products)->>'item_type'`.as('item_type'),
+          sql<boolean>`COALESCE(NULLIF(to_jsonb(products)->>'track_serials', '')::boolean, false)`.as('track_serials'),
+        ])
+        .where('tenant_id', '=', scope.tenantId)
+        .where('id', 'in', [...new Set(receivedItems.map((rec) => Number(itemsMap.get(rec.itemId)?.product_id)))])
+        .execute();
+      const productById = new Map(productRows.map((row) => [Number(row.id), row]));
+      const seenSerials = new Set<string>();
 
       const negativeStockVariances: Array<{
         productId: number;
@@ -190,18 +205,35 @@ export class PurchasesWriteReceiveGoodsService {
 
         item.received_qty = newReceivedQty;
 
-        const itemSerials = Array.isArray(rec.serials) ? rec.serials : [];
-        if (itemSerials.length > 0) {
-          const serialRows = itemSerials
-            .map((s: any) => {
-              const serialNumber = typeof s === 'string' ? s.trim() : (s?.serialNumber || s?.serial || '').trim();
-              const imei2 = typeof s === 'object' ? s?.imei2 || null : null;
-              return {
+        const product = productById.get(Number(item.product_id));
+        const isService = String(product?.item_type || '') === 'service';
+        const serials = normalizeReceiptSerials(rec.serials);
+        const { increasedQty: baseQty } = calculatePurchaseStockIncrease(qtyToReceive, unitMultiplier, 0);
+        if (isService) {
+          // Prompt 6 [P9]: services never touch stock, serials or batches.
+          if (serials.length > 0 || String(item.batch_number || '').trim()) {
+            throw new AppError('Service lines cannot carry serials or batches', 'RECEIPT_SERVICE_STOCK_DATA', 400);
+          }
+          continue;
+        }
+        await validateReceiptSerials(trx, {
+          tenantId: scope.tenantId,
+          productId: Number(item.product_id),
+          trackSerials: Boolean(product?.track_serials),
+          baseQty,
+          serials,
+          seenAcrossReceipt: seenSerials,
+        });
+        if (serials.length > 0) {
+          await trx
+            .insertInto('product_serials')
+            .values(
+              serials.map((serial) => ({
                 tenant_id: scope.tenantId,
                 account_id: scope.accountId,
                 product_id: item.product_id,
-                serial_number: serialNumber,
-                imei_2: imei2,
+                serial_number: serial.serialNumber,
+                imei_2: serial.imei2,
                 branch_id: purchase.branch_id ?? null,
                 location_id: item.location_id ?? purchase.location_id,
                 status: 'in_stock' as const,
@@ -210,12 +242,29 @@ export class PurchasesWriteReceiveGoodsService {
                 purchase_item_id: item.id,
                 warranty_end_date: null,
                 notes: null,
-              };
-            })
-            .filter((r) => r.serial_number);
-
-          if (serialRows.length > 0) {
-            await trx.insertInto('product_serials').values(serialRows).execute();
+              })),
+            )
+            .execute();
+        }
+        // Prompt 6 [P9]: batch lines update the generic batch ledger.
+        const batchNumber = String(item.batch_number || '').trim();
+        if (batchNumber) {
+          const reg = await sql<{ reg: string | null }>`SELECT to_regclass('inventory_batches')::text AS reg`.execute(
+            trx,
+          );
+          if (reg.rows[0]?.reg) {
+            await upsertInventoryBatchFromReceipt(trx, {
+              tenantId: scope.tenantId,
+              accountId: scope.accountId,
+              productId: Number(item.product_id),
+              batchNumber,
+              expiryDate: '',
+              qty: baseQty,
+              unitCost: Number(effectiveUnitCost.toFixed(6)),
+              locationId: item.location_id ?? purchase.location_id ?? null,
+              supplierName: null,
+              notes: `استلام فاتورة شراء PUR-${purchaseId}`,
+            });
           }
         }
 

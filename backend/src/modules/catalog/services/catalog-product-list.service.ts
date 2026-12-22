@@ -381,7 +381,7 @@ export class CatalogProductListService {
     const offerCapabilities = await this.getProductOfferColumnCapabilities();
     const scopedLocation =
       requestedLocationId > 0 && actor
-        ? await this.inventoryScope.assertLocationScope(requestedLocationId, actor).catch(() => null)
+        ? await this.inventoryScope.assertLocationScope(requestedLocationId, actor) // Prompt 6 [I17]: scope errors surface, never swallowed
         : null;
 
     // Sorting order determination (moved up: the fast-path decision needs it):

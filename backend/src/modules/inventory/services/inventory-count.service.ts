@@ -57,20 +57,21 @@ const ARABIC_SEARCH_KEEP =
 @Injectable()
 export class InventoryCountService {
   private readonly logger = new Logger(InventoryCountService.name);
-
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly tx: TransactionHelper,
     private readonly audit: AuditService,
-    private readonly scope: InventoryScopeService,
-    private readonly idempotency: IdempotencyService,
+    private readonly scope: InventoryScopeService, private readonly idempotency: IdempotencyService,
     private readonly accountingPosting: AccountingPostingService,
-    @Optional() private readonly whatsappService?: WhatsAppAlertPort,
-    @Optional() private readonly ownerAlerts?: OwnerAlertPort,
+    @Optional() private readonly whatsappService?: WhatsAppAlertPort, @Optional() private readonly ownerAlerts?: OwnerAlertPort,
   ) {}
 
-  private isManagerRole(auth: AuthContext): boolean {
-    return auth.role === 'admin' || auth.role === 'super_admin';
+  private isManagerRole(auth: AuthContext): boolean { return auth.role === 'admin' || auth.role === 'super_admin'; }
+  /** Prompt 6 [I2]: recount/delete/post are branch-scoped like create/list. */
+  private async assertSessionBranchScope(session: { branch_id?: unknown; location_id?: unknown }, auth: AuthContext, executor: Kysely<Database>): Promise<void> {
+    if (session.location_id) { await this.scope.assertLocationScope(Number(session.location_id), auth, true, 'write', executor); return; }
+    const ids = await this.scope.branchScope(auth, executor);
+    if (!this.scope.branchVisible(auth, ids, session.branch_id as number | null)) throw new AppError('Stock count session is outside assigned branches', 'LOCATION_SCOPE_FORBIDDEN', 403);
   }
 
   private tenantScope(auth: AuthContext) { return requireTenantScope(auth); }
@@ -359,9 +360,8 @@ export class InventoryCountService {
     return this.tx.runInTransaction(this.db, async (trx) => {
       const session = await trx.selectFrom('stock_count_sessions').selectAll()
         .where('id', '=', sessionId).where(this.tenantPredicate(auth)).forUpdate().executeTakeFirst();
-      if (!session || !['draft', 'posting'].includes(session.status)) {
-        throw new AppError('Stock count session cannot be recounted', 'SESSION_STATUS_INVALID', 409);
-      }
+      if (!session || !['draft', 'posting'].includes(session.status)) throw new AppError('Stock count session cannot be recounted', 'SESSION_STATUS_INVALID', 409);
+      await this.assertSessionBranchScope(session, auth, trx);
       const item = await trx.selectFrom('stock_count_items').select(['id', 'product_id'])
         .where('id', '=', itemId).where('session_id', '=', sessionId)
         .where('posted_at', 'is', null).where(this.tenantPredicate(auth)).forUpdate().executeTakeFirst();
@@ -404,9 +404,8 @@ export class InventoryCountService {
     return this.tx.runInTransaction(this.db, async (trx) => {
       const session = await trx.selectFrom('stock_count_sessions').selectAll()
         .where('id', '=', sessionId).where(this.tenantPredicate(auth)).forUpdate().executeTakeFirst();
-      if (!session) {
-        throw new AppError('جلسة الجرد غير موجودة', 'SESSION_NOT_FOUND', 404);
-      }
+      if (!session) throw new AppError('جلسة الجرد غير موجودة', 'SESSION_NOT_FOUND', 404);
+      await this.assertSessionBranchScope(session, auth, trx);
       // 'posting' already means some chunks have been committed to the stock and
       // general ledgers. Deleting the session would orphan those financial entries.
       if (session.status !== 'draft') {
@@ -535,6 +534,7 @@ export class InventoryCountService {
     let approvedBy: number | null = null;
     const approvalSession = await this.db.selectFrom('stock_count_sessions').select(['id', 'branch_id', 'location_id', 'status', 'counted_by'])
       .where('id', '=', sessionId).where(this.tenantPredicate(auth)).executeTakeFirst();
+    if (approvalSession) await this.assertSessionBranchScope(approvalSession, auth, this.db);
     if (approvalSession && (approvalSession.status === 'draft' || approvalSession.status === 'posting')) {
       // P1-19: signed-correction approval gate (see helper); the
       // in-transaction gate below stays authoritative against races.

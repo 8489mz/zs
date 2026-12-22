@@ -21,6 +21,9 @@ import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interfa
  * the order, and any quantity over the ordered amount had no recorded
  * variance anywhere.
  *
+ * Prompt 6 [P7/P8] supersedes the draft leg: no GRN on a draft PO
+ * (create and post both refuse), and over-receipt posting needs an
+ * admin approver. The pending-review flag now records over-receipt.
  * THE FIX: a draft order may receive as a pending-review receipt. Stock,
  * WAC and the GRNI journal (Dr 1140 / Cr 2125) post exactly as before —
  * money stays strict — the receipt is flagged pending_review with a
@@ -324,7 +327,7 @@ async function readState(db: Kysely<Database>, grnId: number): Promise<any> {
 }
 
 async function main(): Promise<void> {
-  // Case 1: receipt against a draft (unapproved) order posts as pending-review.
+  // Case 1 (Prompt 6 P7): a draft PO refuses GRN creation and posting.
   {
     const { pg, db } = await makeDb();
     try {
@@ -332,42 +335,39 @@ async function main(): Promise<void> {
       await seedBase(db);
       await seedPo(db, 'draft', 10);
       const grn = makeGrnService(db);
-      const created = await grn.createGoodsReceipt(
-        {
-          supplierId: 9,
-          locationId: 1,
-          purchaseOrderId: 7,
-          lines: [
+      await assert.rejects(
+        () =>
+          grn.createGoodsReceipt(
             {
-              productId: 10,
-              purchaseOrderItemId: 1,
-              orderedQty: 10,
-              receivedQty: 10,
-              acceptedQty: 10,
-              rejectedQty: 0,
-              unitCost: 10,
-            },
-          ],
-        } as any,
-        auth,
+              supplierId: 9,
+              locationId: 1,
+              purchaseOrderId: 7,
+              lines: [
+                {
+                  productId: 10,
+                  purchaseOrderItemId: 1,
+                  orderedQty: 10,
+                  receivedQty: 10,
+                  acceptedQty: 10,
+                  rejectedQty: 0,
+                  unitCost: 10,
+                },
+              ],
+            } as any,
+            auth,
+          ),
+        /ملغي أو غير معتمد/,
+        'GRN creation on a draft PO is rejected',
       );
-      assert.equal(created.status, 'draft', 'draft receipt creation succeeds against a draft order');
-      const result = await grn.postGoodsReceipt(Number(created.id), auth);
-      assert.equal(result.status, 'posted');
-      assert.equal(result.pendingReview, true, 'draft-order receipt is flagged pending review');
-      assert.match(String(result.pendingReviewReason || ''), /غير معتمد/);
-      const state = await readState(db, Number(created.id));
-      assert.equal(state.stock, 10, 'goods enter stock');
-      assert.equal(state.poStatus, 'draft', 'receiving does not approve the order');
-      assert.equal(state.poReceived, 10, 'received quantity still advances');
-      assert.equal(state.pendingReview, true);
-      assert.equal(state.overReceived, 0);
-      assert.ok(state.grniEntryId, 'GRNI journal posted');
-      assert.equal(state.journalCount, 1, 'exactly one GRNI journal entry');
-      const invLine = state.journalLines.find((l: any) => Number(l.account_id) === 1140);
-      const grniLine = state.journalLines.find((l: any) => Number(l.account_id) === 2125);
-      assert.equal(Number(invLine.debit), 100);
-      assert.equal(Number(grniLine.credit), 100);
+      await seedGrn(db, 1, 10);
+      await assert.rejects(
+        () => grn.postGoodsReceipt(1, auth),
+        /غير معتمد أو ملغي/,
+        'pre-existing GRN on a draft PO cannot post',
+      );
+      const state = await readState(db, 1);
+      assert.equal(state.stock, 0, 'nothing entered stock');
+      assert.equal(state.journalCount, 0, 'no GRNI journal');
     } finally {
       await db.destroy();
     }
@@ -382,6 +382,12 @@ async function main(): Promise<void> {
       await seedPo(db, 'confirmed', 10);
       await seedGrn(db, 1, 14);
       const grn = makeGrnService(db);
+      const clerk = { ...auth, role: 'cashier' } as unknown as AuthContext;
+      await assert.rejects(
+        () => grn.postGoodsReceipt(1, clerk),
+        /اعتماد مدير/,
+        'Prompt 6 P8: non-admin over-receipt posting is refused',
+      );
       const result = await grn.postGoodsReceipt(1, auth);
       assert.equal(result.status, 'posted');
       assert.equal(result.pendingReview, true, 'over-receipt is flagged pending review');
@@ -405,7 +411,6 @@ async function main(): Promise<void> {
       await seedPo(db, 'draft', 10);
       await seedGrn(db, 1, 10);
       const grn = makeGrnService(db);
-      await grn.postGoodsReceipt(1, auth);
       await assert.rejects(
         () =>
           grn.createBillFromReceipts(

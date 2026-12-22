@@ -7,6 +7,7 @@ import { AppError } from '../../../common/errors/app-error';
 import { KYSELY_DB } from '../../../database/database.constants';
 import { Database } from '../../../database/database.types';
 import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
+import { branchRowVisible, isUnrestrictedBranchActor } from '../../../common/utils/branch-scope-predicate.util';
 
 export interface ProductSerialItemInput {
   serialNumber: string;
@@ -36,6 +37,36 @@ export class ProductSerialsService {
     return alias
       ? sql<boolean>`${sql.ref(`${alias}.tenant_id`)} = ${tenantId} AND (${sql.ref(`${alias}.account_id`)} = ${accountId} OR ${sql.ref(`${alias}.account_id`)} = ${tenantId} OR ${sql.ref(`${alias}.account_id`)} IS NULL)`
       : sql<boolean>`tenant_id = ${tenantId} AND (account_id = ${accountId} OR account_id = ${tenantId} OR account_id IS NULL)`;
+  }
+
+  /** Prompt 6 [I12]: cost/supplier/customer serial data is permission-gated. */
+  private canViewSensitive(actor: AuthContext): boolean {
+    if (['owner', 'admin', 'super_admin'].includes(actor.role)) return true;
+    const perms = actor.permissions || [];
+    return ['*', 'canViewProfit', 'canViewCost', 'purchases', 'inventory'].some((k) => perms.includes(k));
+  }
+
+  private async actorBranchIds(db: Kysely<Database>, actor: AuthContext): Promise<number[]> {
+    if (isUnrestrictedBranchActor(actor)) return [];
+    const scope = this.scope(actor);
+    const ids = new Set<number>();
+    const user = await db
+      .selectFrom('users')
+      .select(['default_branch_id'])
+      .where('id', '=', actor.userId)
+      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+      .executeTakeFirst()
+      .catch(() => null);
+    if (user?.default_branch_id) ids.add(Number(user.default_branch_id));
+    const rows = await db
+      .selectFrom('user_branches')
+      .select(['branch_id'])
+      .where('user_id', '=', actor.userId)
+      .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+      .execute()
+      .catch(() => [] as Array<{ branch_id: number }>);
+    for (const row of rows) if (Number(row.branch_id) > 0) ids.add(Number(row.branch_id));
+    return Array.from(ids);
   }
 
   async listSerials(
@@ -98,6 +129,7 @@ export class ProductSerialsService {
     }
 
     const rows = await q.orderBy('ps.id', 'desc').execute();
+    const sensitive = this.canViewSensitive(actor);
 
     return {
       serials: rows.map((r) => ({
@@ -110,9 +142,9 @@ export class ProductSerialsService {
         branchName: r.branch_name || '',
         locationId: r.location_id ? String(r.location_id) : null,
         locationName: r.location_name || '',
-        costPrice: Number(r.cost_price || 0),
-        purchaseId: r.purchase_id ? String(r.purchase_id) : null,
-        saleId: r.sale_id ? String(r.sale_id) : null,
+        costPrice: sensitive ? Number(r.cost_price || 0) : null,
+        purchaseId: sensitive && r.purchase_id ? String(r.purchase_id) : null,
+        saleId: sensitive && r.sale_id ? String(r.sale_id) : null,
         warrantyEndDate: r.warranty_end_date || null,
         notes: r.notes || '',
         createdAt: r.created_at,
@@ -200,6 +232,7 @@ export class ProductSerialsService {
     if (!row) {
       return { found: false, item: null };
     }
+    const sensitive = this.canViewSensitive(actor);
 
     return {
       found: true,
@@ -214,7 +247,7 @@ export class ProductSerialsService {
         productName: row.product_name,
         productBarcode: row.product_barcode || '',
         productRetailPrice: Number(row.product_retail_price || 0),
-        productWholesalePrice: Number(row.product_wholesale_price || 0),
+        productWholesalePrice: sensitive ? Number(row.product_wholesale_price || 0) : null,
         serialNumber: row.serial_number,
         imei2: row.imei_2 || '',
         status: row.status,
@@ -222,7 +255,7 @@ export class ProductSerialsService {
         branchName: row.branch_name || '',
         locationId: row.location_id ? String(row.location_id) : null,
         locationName: row.location_name || '',
-        costPrice: Number(row.cost_price || 0),
+        costPrice: sensitive ? Number(row.cost_price || 0) : null,
         warrantyEndDate: row.warranty_end_date || null,
         notes: row.notes || '',
         // R2-A: sale/purchase document details for the IMEI header
@@ -234,13 +267,13 @@ export class ProductSerialsService {
         // fallback for a sale whose doc_no is null mirrors
         // sales-query.service.ts: `docNo: sale.doc_no || \`Z-${sale.id}\``
         // — derived from the real sale row, never invented.
-        saleId: row.sale_id ? String(row.sale_id) : null,
-        saleDocNo: row.sale_doc_no || (row.sale_id ? `Z-${row.sale_id}` : null),
-        purchaseId: row.purchase_id ? String(row.purchase_id) : null,
-        purchaseDocNo: row.purchase_doc_no || null,
-        customerName: row.sale_customer_name || row.customer_name_ref || null,
-        customerPhone: row.sale_customer_phone || row.customer_phone_ref || null,
-        supplierName: row.supplier_name || null,
+        saleId: sensitive && row.sale_id ? String(row.sale_id) : null,
+        saleDocNo: sensitive ? row.sale_doc_no || (row.sale_id ? `Z-${row.sale_id}` : null) : null,
+        purchaseId: sensitive && row.purchase_id ? String(row.purchase_id) : null,
+        purchaseDocNo: sensitive ? row.purchase_doc_no || null : null,
+        customerName: sensitive ? row.sale_customer_name || row.customer_name_ref || null : null,
+        customerPhone: sensitive ? row.sale_customer_phone || row.customer_phone_ref || null : null,
+        supplierName: sensitive ? row.supplier_name || null : null,
       },
     };
   }
@@ -289,6 +322,89 @@ export class ProductSerialsService {
       );
     }
 
+    // Prompt 6 [I11]: in_stock serials may only label stock that
+    // already exists — balance match, branch scope, and a stock
+    // movement (or posted purchase receipt) behind the units. This
+    // dialog never creates stock or a journal by itself.
+    const product = await db
+      .selectFrom('products')
+      .select([
+        'id',
+        sql<string | null>`to_jsonb(products)->>'stock_qty'`.as('stock_qty'),
+        sql<string | null>`to_jsonb(products)->>'cost_price'`.as('cost_price'),
+      ])
+      .where('tenant_id', '=', scope.tenantId)
+      .where('id', '=', productId)
+      .forUpdate()
+      .executeTakeFirst();
+    if (!product) throw new AppError('Product not found', 'PRODUCT_NOT_FOUND', 404);
+    const branchIds = await this.actorBranchIds(db, actor);
+    for (const item of items) {
+      let itemBranchId = item.branchId || null;
+      if (item.locationId) {
+        const loc = await db
+          .selectFrom('stock_locations')
+          .select(['branch_id'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('id', '=', item.locationId)
+          .executeTakeFirst();
+        if (itemBranchId && loc?.branch_id && Number(loc.branch_id) !== Number(itemBranchId)) {
+          throw new AppError(
+            'Serial branch does not match its location branch',
+            'SERIAL_BRANCH_LOCATION_MISMATCH',
+            422,
+          );
+        }
+        itemBranchId = itemBranchId || (loc?.branch_id ? Number(loc.branch_id) : null);
+      }
+      if (!branchRowVisible(actor, branchIds, itemBranchId)) {
+        throw new AppError('Serial branch is outside assigned branches', 'SERIAL_BRANCH_SCOPE_FORBIDDEN', 403);
+      }
+      if (item.purchaseId) {
+        const purchase = await db
+          .selectFrom('purchases')
+          .select(['id', 'status'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('id', '=', item.purchaseId)
+          .executeTakeFirst();
+        if (!purchase || String(purchase.status) !== 'posted') {
+          throw new AppError('Serial purchase must be a posted invoice', 'SERIAL_PURCHASE_NOT_POSTED', 422);
+        }
+      }
+    }
+    const inStock = await db
+      .selectFrom('product_serials')
+      .select(sql<number>`count(*)::int`.as('n'))
+      .where(this.tenantPredicate(actor))
+      .where('product_id', '=', productId)
+      .where('status', '=', 'in_stock')
+      .executeTakeFirst();
+    const availableUnits = Math.floor(Number(product.stock_qty || 0) + 1e-9);
+    if (Number(inStock?.n || 0) + items.length > availableUnits) {
+      throw new AppError(
+        'Serial count exceeds the stock balance; receive the stock first',
+        'SERIAL_COUNT_EXCEEDS_STOCK',
+        422,
+      );
+    }
+    const movementEvidence = await db
+      .selectFrom('stock_movements')
+      .select('id')
+      .where('tenant_id', '=', scope.tenantId)
+      .where('product_id', '=', productId)
+      .where('qty', '>', 0)
+      .limit(1)
+      .executeTakeFirst()
+      .catch(() => null);
+    const hasPostedPurchase = items.some((item) => item.purchaseId);
+    if (!movementEvidence && !hasPostedPurchase) {
+      throw new AppError(
+        'No stock movement behind these units; receive stock before adding serials',
+        'SERIAL_NO_STOCK_MOVEMENT',
+        422,
+      );
+    }
+
     const rowsToInsert = items.map((item) => ({
       tenant_id: scope.tenantId,
       account_id: scope.accountId,
@@ -298,7 +414,7 @@ export class ProductSerialsService {
       status: 'in_stock' as const,
       branch_id: item.branchId || null,
       location_id: item.locationId || null,
-      cost_price: Number(item.costPrice || 0),
+      cost_price: Number(item.costPrice || 0) > 0 ? Number(item.costPrice) : Number(product.cost_price || 0),
       purchase_id: item.purchaseId || null,
       purchase_item_id: item.purchaseItemId || null,
       warranty_end_date: item.warrantyEndDate || null,

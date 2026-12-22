@@ -476,8 +476,12 @@ export async function applyCustomerSubledgerEntry(
     .where('id', '=', base.partnerId);
   if (params.requireCreditHeadroom) {
     balanceUpdate = balanceUpdate.where(
+      // Prompt 6 [P16]: unlimited only via explicit credit_unlimited
+      // (absent column = legacy harness, old behaviour).
       sql<boolean>`(${base.amount}::numeric <= 0 OR (NOT COALESCE(is_credit_blocked, FALSE)
-        AND (COALESCE(credit_limit, 0) <= 0 OR COALESCE(balance, 0) + ${base.amount} <= credit_limit + 0.001)))`,
+        AND (NOT (to_jsonb(customers) ? 'credit_unlimited')
+          OR COALESCE((to_jsonb(customers)->>'credit_unlimited')::boolean, FALSE)
+          OR COALESCE(balance, 0) + ${base.amount} <= COALESCE(credit_limit, 0) + 0.001)))`,
     );
   }
   const updated = await balanceUpdate.returning('balance').executeTakeFirst();

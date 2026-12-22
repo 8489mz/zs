@@ -71,6 +71,7 @@ import { findInvertedBaseUnit } from '../../../common/utils/product-unit-size.ut
 import { assertIntegerMultipliersForDiscrete } from '../../../common/utils/packaging-units.util';
 import { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { ProductOfferColumnCapabilities, ProductWriteExecutor } from './catalog-product-types';
+import { customerPricesSignature, offersSignature, tierChanged } from './catalog-price-change.helper';
 
 /**
  * INV-PRODUCT-ZERO-PRICE-WARN: the four sale tiers that price a sale —
@@ -135,7 +136,6 @@ export interface CatalogProductWriteDeps {
   ) => Promise<void>;
   getProduct: (id: number, actor: AuthContext) => Promise<Record<string, unknown>>;
 }
-
 @Injectable()
 export class CatalogProductWriteService {
   private readonly db: Kysely<Database>;
@@ -170,7 +170,6 @@ export class CatalogProductWriteService {
     drafts?: Pick<NormalizedUpsertProduct, 'color' | 'size'>[],
   ) => Promise<void>;
   private readonly getProduct: (id: number, actor: AuthContext) => Promise<Record<string, unknown>>;
-
   constructor(deps: CatalogProductWriteDeps) {
     this.db = deps.db;
     this.audit = deps.audit;
@@ -192,7 +191,6 @@ export class CatalogProductWriteService {
     this.ensureStyleCodeAvailable = deps.ensureStyleCodeAvailable;
     this.getProduct = deps.getProduct;
   }
-
   // F12 (user decision 2026-12-02): a van rep must NEVER edit any price
   // of any product. The gate is REP IDENTITY, not a permission trim:
   // the cashier default keeps 'products' + 'canEditPrice', so a
@@ -207,12 +205,10 @@ export class CatalogProductWriteService {
       throw new AppError('المندوب لا يمكنه إضافة أو تعديل الأصناف أو أسعارها.', 'REP_PRODUCT_EDIT_FORBIDDEN', 403);
     }
   }
-
   normalizeProductPayload(payload: UpsertProductDto): NormalizedUpsertProduct {
     const units = payload.units?.length
       ? payload.units
       : [{ name: 'قطعة', multiplier: 1, barcode: payload.barcode || '', isBaseUnit: true, isSaleUnit: true, isPurchaseUnit: true }];
-
     const normalizedUnits = units.map((unit, index) => ({
       name: this.normalizeUnitName(unit.name) || (index === 0 ? 'قطعة' : 'وحدة'),
       multiplier: Number(unit.multiplier || 1),
@@ -221,16 +217,13 @@ export class CatalogProductWriteService {
       isSaleUnit: Boolean(unit.isSaleUnit),
       isPurchaseUnit: Boolean(unit.isPurchaseUnit),
     }));
-
     if (!normalizedUnits.some((unit) => unit.isBaseUnit)) {
       normalizedUnits[0].isBaseUnit = true;
       normalizedUnits[0].multiplier = 1;
     }
-
     const baseUnits = normalizedUnits.filter((unit) => unit.isBaseUnit);
     if (baseUnits.length !== 1) throw new AppError('Product must have exactly one base unit', 'INVALID_UNITS', 400);
     baseUnits[0].multiplier = 1;
-
     for (const unit of normalizedUnits) {
       if (!unit.isBaseUnit && Number(unit.multiplier || 0) <= 1) {
         throw new AppError(`مضاعف الوحدة "${unit.name}" يجب أن يكون أكبر من 1 مقارنة بالوحدة الأساسية`, 'INVALID_UNITS', 400);
@@ -257,7 +250,6 @@ export class CatalogProductWriteService {
     if (!normalizedUnits.some((unit) => unit.isPurchaseUnit)) baseUnits[0].isPurchaseUnit = true;
     if (normalizedUnits.filter((unit) => unit.isSaleUnit).length !== 1) throw new AppError('Choose exactly one default sale unit', 'INVALID_UNITS', 400);
     if (normalizedUnits.filter((unit) => unit.isPurchaseUnit).length !== 1) throw new AppError('Choose exactly one default purchase unit', 'INVALID_UNITS', 400);
-
     const seenNames = new Set<string>();
     const seenBarcodes = new Set<string>();
     for (const unit of normalizedUnits) {
@@ -270,7 +262,6 @@ export class CatalogProductWriteService {
         seenBarcodes.add(unit.barcode);
       }
     }
-
     const offers: NormalizedProductOffer[] = (payload.offers || [])
       .map((offer): NormalizedProductOffer => ({
         type: offer.type === 'bogo'
@@ -294,11 +285,9 @@ export class CatalogProductWriteService {
         daysOfWeek: (offer).daysOfWeek || (offer as any).days_of_week || null,
       }))
       .filter((offer) => offer.value > 0 || offer.type === 'bogo');
-
     const customerPrices = (payload.customerPrices || [])
       .map((entry) => ({ customerId: Number(entry.customerId || 0), price: Number(entry.price || 0) }))
       .filter((entry) => entry.customerId > 0);
-
     const fashionVariants: NormalizedFashionVariant[] =
       (payload.fashionVariants || [])
         .map((entry) => ({
@@ -320,7 +309,6 @@ export class CatalogProductWriteService {
       if (seenVariants.has(key)) throw new AppError('يوجد لون ومقاس مكرر في المجموعة', 'VARIANT_DUPLICATE', 400);
       seenVariants.add(key);
     }
-
     const rawName = normalizeArabicInput(payload.name);
     // INV-PRODUCTS-WORKSPACE-SAVE: keep nameEn undefined when the caller
     // omits the key, so updateProduct's preserve branch can tell "leave it"
@@ -340,7 +328,8 @@ export class CatalogProductWriteService {
       color: normalizeArabicInput(payload.color),
       size: normalizeArabicInput(payload.size),
       binLocation: String(payload.binLocation || '').trim(),
-      trackSerials: Boolean(payload.trackSerials),
+      // Prompt 6 [I14]: absent trackSerials stays undefined (preserve), never flips to false.
+      trackSerials: payload.trackSerials === undefined ? undefined : Boolean(payload.trackSerials),
       categoryId: payload.categoryId ? Number(payload.categoryId) : null,
       supplierId: payload.supplierId ? Number(payload.supplierId) : null,
       costPrice: Number(payload.costPrice || 0),
@@ -375,14 +364,12 @@ export class CatalogProductWriteService {
       confirmZeroPrice: payload.confirmZeroPrice === undefined ? undefined : Boolean(payload.confirmZeroPrice),
     };
   }
-
   private buildVariantLabel(variant: Pick<NormalizedFashionVariant, 'color' | 'size'>): string {
     const color = String(variant.color || '').trim();
     const size = String(variant.size || '').trim();
     if (color && size) return `${color} / ${size}`;
     return color || size;
   }
-
   private async ensureProductIdentityAvailable(payload: NormalizedUpsertProduct, actor: AuthContext, productId?: number): Promise<void> {
     if (payload.name) {
       let query = this.db.selectFrom('products').select('id').where(sql`LOWER(name)`, '=', payload.name.toLowerCase()).where('is_active', '=', true).where(this.tenantPredicate(actor));
@@ -390,7 +377,6 @@ export class CatalogProductWriteService {
       const existing = await query.executeTakeFirst();
       if (existing) throw new AppError('يوجد صنف مسجل بالفعل بنفس هذا الاسم.', 'PRODUCT_EXISTS', 400);
     }
-
     // Product and unit barcodes share one logical scanner namespace. The two tables
     // have separate unique indexes, so check both for *every* proposed unit barcode.
     const proposedBarcodes = [...new Set([payload.barcode, ...payload.units.map((u) => u.barcode)]
@@ -411,7 +397,6 @@ export class CatalogProductWriteService {
       if (await query.executeTakeFirst()) throw new AppError('رمز SKU مستخدم بالفعل لصنف آخر.', 'SKU_EXISTS', 400);
     }
   }
-
   async ensureCategoryAndSupplierInTenant(payload: NormalizedUpsertProduct, actor: AuthContext): Promise<void> {
     const tenantId = this.tenantId(actor);
     if (payload.itemType === 'service' && !payload.categoryId) {
@@ -421,7 +406,6 @@ export class CatalogProductWriteService {
         .where(sql`LOWER(TRIM(name))`, '=', 'خدمات')
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst();
-
       if (existingCategory) {
         if (!existingCategory.is_active) {
           await this.db
@@ -444,7 +428,6 @@ export class CatalogProductWriteService {
             })
             .returning('id')
             .executeTakeFirst();
-
           if (createdCategory) {
             payload.categoryId = Number(createdCategory.id);
           }
@@ -470,7 +453,6 @@ export class CatalogProductWriteService {
         .executeTakeFirst();
       if (!category) throw new AppError('القسم المحدد غير موجود أو تم حذفه.', 'CATEGORY_NOT_FOUND', 404);
     }
-
     if (payload.supplierId) {
       const supplier = await this.db
         .selectFrom('suppliers')
@@ -482,7 +464,6 @@ export class CatalogProductWriteService {
       if (!supplier) throw new AppError('المورد المحدد غير موجود أو غير مسجل.', 'SUPPLIER_NOT_FOUND', 404);
     }
   }
-
   async ensureCustomerPricesInTenant(payload: NormalizedUpsertProduct, actor: AuthContext): Promise<void> {
     if (!payload.customerPrices.length) return;
     const uniqueCustomerIds = [...new Set(payload.customerPrices.map((entry) => Number(entry.customerId || 0)).filter((id) => id > 0))];
@@ -490,7 +471,6 @@ export class CatalogProductWriteService {
     if (duplicateCustomerIds) {
       throw new AppError('Customer price duplicates are not allowed', 'CUSTOMER_PRICE_DUPLICATE', 400);
     }
-
     const rows = await this.db
       .selectFrom('customers')
       .select(['id'])
@@ -498,16 +478,13 @@ export class CatalogProductWriteService {
       .where('is_active', '=', true)
       .where(this.tenantPredicate(actor))
       .execute();
-
     if (rows.length !== uniqueCustomerIds.length) {
       throw new AppError('Customer not found', 'CUSTOMER_NOT_FOUND', 404);
     }
   }
-
   async replaceProductRelations(db: ProductWriteExecutor, productId: number, payload: NormalizedUpsertProduct, actor: AuthContext): Promise<void> {
     const offerCapabilities = await this.getProductOfferColumnCapabilities();
     this.ensureAdvancedOffersSupported(payload, offerCapabilities);
-
     await db.deleteFrom('product_units').where('product_id', '=', productId).where(this.tenantPredicate(actor)).execute();
     await db.deleteFrom('product_offers').where('product_id', '=', productId).where(this.tenantPredicate(actor)).execute();
     await db.deleteFrom('product_customer_prices').where('product_id', '=', productId).where(this.tenantPredicate(actor)).execute();
@@ -817,11 +794,28 @@ export class CatalogProductWriteService {
     await this.ensureCustomerPricesInTenant(normalized, actor);
     if (normalized.warehouseId) await this.inventoryScope.assertLocationScope(normalized.warehouseId, actor, false, 'write');
 
+    // Prompt 6 [I13]: every tier + offers + customer prices count.
+    let offersChanged = false;
+    if (payload.offers !== undefined) {
+      const existingOffers = await this.db.selectFrom('product_offers').selectAll()
+        .where('product_id', '=', id).where(this.tenantPredicate(actor)).execute().catch(() => []);
+      offersChanged = offersSignature(existingOffers as Array<Record<string, unknown>>)
+        !== offersSignature(normalized.offers as unknown as Array<Record<string, unknown>>);
+    }
+    let customerPricesChanged = false;
+    if (payload.customerPrices !== undefined) {
+      const existingPrices = await this.db.selectFrom('product_customer_prices').select(['customer_id', 'price'])
+        .where('product_id', '=', id).where(this.tenantPredicate(actor)).execute().catch(() => []);
+      customerPricesChanged = customerPricesSignature(existingPrices) !== customerPricesSignature(normalized.customerPrices);
+    }
     const priceChanged = Number(normalized.costPrice || 0) !== Number(existing.cost_price || 0)
       || Number(normalized.retailPrice || 0) !== Number(existing.retail_price || 0)
       || Number(normalized.wholesalePrice || 0) !== Number(existing.wholesale_price || 0)
-      || (normalized.minSellingPrice !== undefined
-        && normalized.minSellingPrice !== (existing.min_selling_price == null ? null : Number(existing.min_selling_price)));
+      || tierChanged(normalized.halfWholesalePrice, existing.half_wholesale_price)
+      || tierChanged(normalized.creditPrice, existing.credit_price)
+      || tierChanged(normalized.consumerPrice, existing.consumer_price)
+      || tierChanged(normalized.minSellingPrice, existing.min_selling_price)
+      || offersChanged || customerPricesChanged;
     if (priceChanged && !this.hasPermission(actor, 'canEditPrice')) {
       throw new AppError('Price changes require canEditPrice permission', 'PRICE_CHANGE_FORBIDDEN', 403);
     }

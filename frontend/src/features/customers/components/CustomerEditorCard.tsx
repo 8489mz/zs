@@ -128,7 +128,7 @@ export function CustomerEditorCard({
 
   const form = useForm<CustomerFormInput, undefined, CustomerFormOutput>({
     resolver: zodResolver(customerEditSchema),
-    defaultValues: { name: '', phone: '', address: '', balance: 0, type: 'cash', creditLimit: 0 },
+    defaultValues: { name: '', phone: '', address: '', balance: 0, type: 'cash', creditLimit: 0, creditUnlimited: false },
   });
 
   // INV-CUSTOMER-EDIT-ROUTE-PERSISTS: staged Distribution values for
@@ -225,6 +225,7 @@ export function CustomerEditorCard({
       // reopen and the next save would detach the list.
       priceListId: (customer as any).priceListId != null ? Number((customer as any).priceListId) : null,
       creditLimit: Number(customer.creditLimit || 0),
+      creditUnlimited: Boolean(customer.creditUnlimited),
       metadata: {
         ...meta,
         visit_days: visitDays,
@@ -501,6 +502,9 @@ export function CustomerEditorCard({
               placeholder="0.00"
               style={{ height: '36px', fontSize: '13px', fontWeight: 700 }}
             />
+          </Field>
+          <Field label={__t('customers.customer_editor_card.s60', "ائتمان غير محدود (بدون سقف)")} hint={__t('customers.customer_editor_card.s61', "بدون تفعيلها: سقف صفر يعني لا ائتمان")}>
+            <input type="checkbox" {...form.register('creditUnlimited')} disabled={mutation.isPending} />
           </Field>
         </div>
 

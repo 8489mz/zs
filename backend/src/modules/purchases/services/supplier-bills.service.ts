@@ -53,6 +53,12 @@ export class SupplierBillsService {
   ): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
     const operationType = 'supplier_bill_create';
+    // Prompt 6 [P1]: the idempotency key is mandatory — a retried bill
+    // must never post twice. Direct service callers are held to the
+    // same rule as the HTTP route.
+    if (!String(idempotencyKey || '').trim()) {
+      throw new AppError('Idempotency key is required', 'IDEMPOTENCY_KEY_REQUIRED', 400);
+    }
     if (idempotencyKey) {
       const existing = await this.idempotency.reserveOperation({
         tenantId: scope.tenantId,
@@ -86,6 +92,33 @@ export class SupplierBillsService {
           .forUpdate()
           .executeTakeFirst();
         if (!supplier) throw new AppError('Supplier not found', 'SUPPLIER_NOT_FOUND', 404);
+        // Prompt 6 [P1]: duplicate supplier invoice number for the same
+        // supplier is refused under the supplier row lock. The column
+        // is read via to_jsonb so hand-DDL harnesses without it (and
+        // calls without a number) never touch it.
+        const supplierInvoiceNo =
+          String(payload.supplierInvoiceNo || '')
+            .trim()
+            .toUpperCase() || null;
+        if (supplierInvoiceNo) {
+          const duplicate = await trx
+            .selectFrom('supplier_bills')
+            .select(['id', 'doc_no'])
+            .where('tenant_id', '=', scope.tenantId)
+            .where('supplier_id', '=', supplier.id)
+            .where('status', '!=', 'cancelled')
+            .where(
+              sql<boolean>`UPPER(TRIM(COALESCE(to_jsonb(supplier_bills)->>'supplier_invoice_no', ''))) = ${supplierInvoiceNo}`,
+            )
+            .executeTakeFirst();
+          if (duplicate) {
+            throw new AppError(
+              `Supplier invoice ${supplierInvoiceNo} already recorded as ${duplicate.doc_no}`,
+              'SUPPLIER_BILL_DUPLICATE_INVOICE_NO',
+              409,
+            );
+          }
+        }
         // Canonical lock order (Core Pack 4 Axis 2): supplier, then
         // supplier_payments ascending, then journal accounts last.
         // The bill's auto-apply advances are locked HERE, before the
@@ -166,6 +199,7 @@ export class SupplierBillsService {
             total,
             note,
             status: 'posted',
+            ...(supplierInvoiceNo ? { supplier_invoice_no: supplierInvoiceNo } : {}),
             created_by: auth.userId,
             tenant_id: scope.tenantId,
             account_id: scope.accountId,
@@ -313,7 +347,17 @@ export class SupplierBillsService {
     const scope = requireTenantScope(auth);
     const bills = await this.db
       .selectFrom('supplier_bills')
-      .select(['id', 'supplier_id', 'doc_no', 'bill_date', 'total', 'note', 'status', 'created_at'])
+      .select([
+        'id',
+        'supplier_id',
+        'doc_no',
+        'bill_date',
+        'total',
+        'note',
+        'status',
+        'created_at',
+        sql<string | null>`to_jsonb(supplier_bills)->>'supplier_invoice_no'`.as('supplier_invoice_no'),
+      ])
       .where('tenant_id', '=', scope.tenantId)
       .where('supplier_id', '=', supplierId)
       .orderBy('bill_date', 'desc')
@@ -347,6 +391,7 @@ export class SupplierBillsService {
         billDate: row.bill_date instanceof Date ? formatLocalCalendarDay(row.bill_date) : String(row.bill_date),
         total: Number(row.total),
         note: row.note || '',
+        supplierInvoiceNo: row.supplier_invoice_no || null,
         status: row.status,
         createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at || ''),
         lines: linesByBill.get(Number(row.id)) || [],
@@ -358,7 +403,17 @@ export class SupplierBillsService {
     const scope = requireTenantScope(auth);
     const bill = await this.db
       .selectFrom('supplier_bills')
-      .select(['id', 'supplier_id', 'doc_no', 'bill_date', 'total', 'note', 'status', 'created_at'])
+      .select([
+        'id',
+        'supplier_id',
+        'doc_no',
+        'bill_date',
+        'total',
+        'note',
+        'status',
+        'created_at',
+        sql<string | null>`to_jsonb(supplier_bills)->>'supplier_invoice_no'`.as('supplier_invoice_no'),
+      ])
       .where('id', '=', billId)
       .where('tenant_id', '=', scope.tenantId)
       .executeTakeFirstOrThrow();
@@ -376,6 +431,7 @@ export class SupplierBillsService {
       billDate: bill.bill_date instanceof Date ? formatLocalCalendarDay(bill.bill_date) : String(bill.bill_date),
       total: Number(bill.total),
       note: bill.note || '',
+      supplierInvoiceNo: bill.supplier_invoice_no || null,
       status: bill.status,
       createdAt: bill.created_at instanceof Date ? bill.created_at.toISOString() : String(bill.created_at || ''),
       lines: billLines.map((row) => ({

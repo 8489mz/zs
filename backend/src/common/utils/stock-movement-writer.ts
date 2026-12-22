@@ -64,8 +64,12 @@ import {
  * - total_cost = roundMoney(|delta| * (totalUnitCost ?? unitCost),
  *   moneyDigits) + freightShare, the book rounding (A10: the bare unit
  *   defaults to the stored unitCost; the freight share defaults to 0).
- *   unitCost is taken as given (default 0); the writer never looks up
- *   product.cost_price. moneyDigits is a caller-supplied param (P2 pattern,
+ *   unitCost is taken as given when positive. Prompt 6 [3-2]: an absent
+ *   or unapproved zero unitCost resolves to the product WAC
+ *   (products.cost_price) instead of silently valuing at 0; an explicit
+ *   zero survives only for approved bonus/sample/free rows
+ *   (zeroCostApproved, or a bonus/sample/free movement type/reason).
+ *   moneyDigits is a caller-supplied param (P2 pattern,
  *   like the trial-balance engine): the writer never queries settings or
  *   exchange rates per row. Rounding unification across call sites is A10.
  * - reason defaults to movementType; note defaults to ''; createdBy defaults
@@ -123,6 +127,8 @@ export type RecordStockMovementParams = StockDeltaParams & {
   reason?: string;
   note?: string;
   unitCost?: number;
+  /** Prompt 6 [3-2]: explicit zero cost is approved (bonus/sample/free). */
+  zeroCostApproved?: boolean;
   /**
    * Phase 1 A10: the unit the TOTAL is computed from, when it differs from
    * the stored unitCost (receive-goods' full-precision effective unit;
@@ -165,6 +171,8 @@ export type RecordStockMovementSetParams = StockSetParams & {
   reason?: string;
   note?: string;
   unitCost?: number;
+  /** Prompt 6 [3-2]: explicit zero cost is approved (bonus/sample/free). */
+  zeroCostApproved?: boolean;
   createdBy?: number | null;
   /** Tenant book digits (2 or 3), resolved by the caller via the P2 pattern. */
   moneyDigits: 2 | 3;
@@ -190,6 +198,8 @@ export type RecordStockRelocationParams = StockTransferParams & {
   reason?: string;
   note?: string;
   unitCost?: number;
+  /** Prompt 6 [3-2]: explicit zero cost is approved (bonus/sample/free). */
+  zeroCostApproved?: boolean;
   createdBy?: number | null;
   /** Tenant book digits (2 or 3), resolved by the caller via the P2 pattern. */
   moneyDigits: 2 | 3;
@@ -218,6 +228,8 @@ export type RecordStockMovementRowParams = {
   reason?: string;
   note?: string;
   unitCost?: number;
+  /** Prompt 6 [3-2]: explicit zero cost is approved (bonus/sample/free). */
+  zeroCostApproved?: boolean;
   /**
    * Phase 1 A10: the unit the TOTAL is computed from, when it differs
    * from the stored unitCost. Only the row mode takes it besides the
@@ -272,6 +284,46 @@ type MovementRowValues = {
   importReceiptId: number | null;
 };
 
+/** Prompt 6 [3-1]: a movement row must reconcile before + delta = after. */
+export function assertMovementRowConsistent(delta: number, beforeQty: number, afterQty: number): void {
+  const d = Number(delta);
+  const b = Number(beforeQty);
+  const a = Number(afterQty);
+  if (![d, b, a].every(Number.isFinite) || Math.abs(roundQty3dp(b + d) - roundQty3dp(a)) > 0.0005) {
+    throw new AppError(
+      `Stock movement row inconsistent: before ${beforeQty} + delta ${delta} != after ${afterQty}`,
+      'STOCK_MOVEMENT_ROW_INCONSISTENT',
+      409,
+    );
+  }
+}
+
+const ZERO_COST_APPROVED_RE = /bonus|sample|free/i;
+
+/** Prompt 6 [3-2]: absent/unapproved-zero cost resolves to product WAC. */
+async function resolveUnitCost(
+  trx: Kysely<Database>,
+  tenantId: string,
+  productId: number,
+  unitCost: number | undefined,
+  zeroCostApproved: boolean | undefined,
+  movementType: string,
+  reason: string | undefined,
+): Promise<number> {
+  const given = unitCost == null ? null : Number(unitCost);
+  if (given != null && Number.isFinite(given) && given > 0) return given;
+  if (given === 0 && (zeroCostApproved || ZERO_COST_APPROVED_RE.test(`${movementType} ${reason ?? ''}`))) return 0;
+  if (!tenantId || !productId) return 0;
+  const product = await trx
+    .selectFrom('products')
+    .select(['cost_price'])
+    .where('id', '=', productId)
+    .where('tenant_id', '=', tenantId)
+    .executeTakeFirst();
+  const wac = Number(product?.cost_price || 0);
+  return Number.isFinite(wac) && wac > 0 ? wac : 0;
+}
+
 /**
  * The ONE direct write in this file (A0 spec pins exactly one insertInto).
  * Every mode funnels its row(s) through here so the total_cost computation
@@ -286,6 +338,7 @@ async function insertMovementRow(
   // added WITHOUT re-rounding (the old `stockMovementTotal(...) + freight`
   // expression). signedTotal composes with totalUnitCost (the row mode's
   // signed site passes both).
+  assertMovementRowConsistent(row.delta, row.beforeQty, row.afterQty);
   const totalUnit = row.totalUnitCost ?? row.unitCost;
   const totalCost = row.omitTotalCost
     ? null
@@ -324,8 +377,17 @@ export async function recordStockMovement(
   trx: Kysely<Database>,
   params: RecordStockMovementParams,
 ): Promise<RecordStockMovementResult> {
+  const unitCost = await resolveUnitCost(
+    trx,
+    params.tenantId ?? '',
+    params.productId,
+    params.unitCost,
+    params.zeroCostApproved,
+    params.movementType,
+    params.reason,
+  );
   const change = await applyStockDelta(trx, params);
-  const unitCost = Number(params.unitCost ?? 0);
+  const actualDelta = roundQty3dp(change.scopeAfter - change.scopeBefore);
   // applyStockDelta already threw unless tenant/account scope is present, so
   // these are non-empty strings here; the fallback only satisfies the type.
   const { id: movementId, totalCost } = await insertMovementRow(trx, {
@@ -333,11 +395,11 @@ export async function recordStockMovement(
     accountId: params.accountId ?? '',
     productId: params.productId,
     movementType: params.movementType,
-    delta: params.delta,
+    delta: actualDelta,
     beforeQty: change.scopeBefore,
     afterQty: change.scopeAfter,
     unitCost,
-    totalUnitCost: params.totalUnitCost,
+    totalUnitCost: params.totalUnitCost != null && Number(params.totalUnitCost) > 0 ? params.totalUnitCost : undefined,
     freightShare: params.freightShare,
     moneyDigits: params.moneyDigits,
     reason: params.reason ?? params.movementType,
@@ -357,9 +419,17 @@ export async function recordStockMovementSet(
   trx: Kysely<Database>,
   params: RecordStockMovementSetParams,
 ): Promise<RecordStockMovementSetResult> {
+  const unitCost = await resolveUnitCost(
+    trx,
+    params.tenantId ?? '',
+    params.productId,
+    params.unitCost,
+    params.zeroCostApproved,
+    params.movementType,
+    params.reason,
+  );
   const change = await setScopedStockQty(trx, params);
   const actualDelta = roundQty3dp(change.scopeAfter - change.scopeBefore);
-  const unitCost = Number(params.unitCost ?? 0);
   // setScopedStockQty already threw unless tenant/account scope is present.
   const { id: movementId } = await insertMovementRow(trx, {
     tenantId: params.tenantId ?? '',
@@ -388,8 +458,16 @@ export async function recordStockRelocation(
   trx: Kysely<Database>,
   params: RecordStockRelocationParams,
 ): Promise<RecordStockRelocationResult> {
+  const unitCost = await resolveUnitCost(
+    trx,
+    params.tenantId ?? '',
+    params.productId,
+    params.unitCost,
+    params.zeroCostApproved,
+    params.sendMovementType ?? 'transfer_send',
+    params.reason,
+  );
   const moved = await relocateStockBetweenLocations(trx, params);
-  const unitCost = Number(params.unitCost ?? 0);
   const qty = roundQty3dp(params.qty);
   const sendMovementType = params.sendMovementType ?? 'transfer_send';
   const receiveMovementType = params.receiveMovementType ?? 'transfer_receive';
@@ -400,7 +478,7 @@ export async function recordStockRelocation(
     accountId: params.accountId ?? '',
     productId: params.productId,
     movementType: sendMovementType,
-    delta: -qty,
+    delta: roundQty3dp(moved.sourceAfter - moved.sourceBefore),
     beforeQty: moved.sourceBefore,
     afterQty: moved.sourceAfter,
     unitCost,
@@ -419,7 +497,7 @@ export async function recordStockRelocation(
     accountId: params.accountId ?? '',
     productId: params.productId,
     movementType: receiveMovementType,
-    delta: qty,
+    delta: roundQty3dp(moved.targetAfter - moved.targetBefore),
     beforeQty: moved.targetBefore,
     afterQty: moved.targetAfter,
     unitCost,
@@ -440,7 +518,15 @@ export async function recordStockMovementRow(
   trx: Kysely<Database>,
   params: RecordStockMovementRowParams,
 ): Promise<number> {
-  const unitCost = Number(params.unitCost ?? 0);
+  const unitCost = await resolveUnitCost(
+    trx,
+    params.tenantId,
+    params.productId,
+    params.unitCost,
+    params.zeroCostApproved,
+    params.movementType,
+    params.reason,
+  );
   const { id } = await insertMovementRow(trx, {
     tenantId: params.tenantId,
     accountId: params.accountId,
@@ -450,7 +536,7 @@ export async function recordStockMovementRow(
     beforeQty: params.beforeQty,
     afterQty: params.afterQty,
     unitCost,
-    totalUnitCost: params.totalUnitCost,
+    totalUnitCost: params.totalUnitCost != null && Number(params.totalUnitCost) > 0 ? params.totalUnitCost : undefined,
     moneyDigits: params.moneyDigits,
     signedTotal: params.signedTotal,
     omitTotalCost: params.omitTotalCost,

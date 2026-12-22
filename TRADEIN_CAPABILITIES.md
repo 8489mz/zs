@@ -46,3 +46,6 @@
 ### P0-C default-bank trade-in acquisition (2026-10-26, review branch)
 
 `backend/src/modules/tradein/tradein.service.ts` permits an immediate `paymentMethod: bank` acquisition with a registered physical stock receipt and a matching `treasury_transactions.payment_channel`. `AccountingPostingService.postTradeInCashPurchase` now selects the tenant-configured/default 1120 bank account (instead of 1110 cash) and verifies channel, exact tenant minor-unit amount, stock value and idempotent source before booking Dr 1140 / Cr bank. `CreateTradeInModal` offers cash/default-bank and uses currency-aware price steps. The PostgreSQL acceptance includes one-fil KWD bank payout/source/stock/GL and rejects unsupported rails; green final-head CI is required. The bank GL is an aggregate/default configured ledger, not confirmation that an external transfer occurred. Exchange, per-bank statement matching and reversal remain blocked.
+
+### 2026-12-22 — Prompt 6 trade-in exchange
+- Valued exchange against a linked sale posts Dr inventory / Cr customer receivable capped at the unpaid remainder, moves sale `paid_amount` and customer subledger in the same transaction as the device enters stock; anonymous or over-remainder exchange is refused. Evidence: `prompt6-purchases-liabilities.spec.ts`; CI pending coordinator review.

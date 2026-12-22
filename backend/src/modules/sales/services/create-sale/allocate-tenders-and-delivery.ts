@@ -2,6 +2,7 @@ import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import { roundMoney } from '../../../accounting/engines/money-minor-units.engine';
 import { formatCreditLimitExceededMessage } from '../credit-limit-message';
+import { exceedsCreditLimit } from '../../../../common/utils/customer-credit-limit';
 import {
   allocateSaleTenders,
   shouldSuppressTenderFallback,
@@ -193,7 +194,7 @@ export class AllocateTendersAndDeliveryService {
         );
       }
       const nextBalance = Number(customer.balance || 0) + remainingDebt;
-      if (Number(customer.credit_limit || 0) > 0 && nextBalance > Number(customer.credit_limit || 0) + 0.001) {
+      if (exceedsCreditLimit(nextBalance, Number(customer.credit_limit || 0), customer.credit_unlimited)) {
         throw new AppError(
           formatCreditLimitExceededMessage({
             creditLimit: Number(customer.credit_limit || 0),

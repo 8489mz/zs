@@ -634,7 +634,7 @@ async function main(): Promise<void> {
       assert.equal(treasury.length, 1);
       assert.equal(Number(treasury[0].amount), -200);
 
-      const second = await write.applySupplierAdvance(advanceId, { amount: 49.45 } as any, ADMIN);
+      const second = await write.applySupplierAdvance(advanceId, { amount: 49.45, purchaseId: 11 } as any, ADMIN);
       assert.equal((second as any).ok, true);
       assert.equal(Number((second as any).remainingAdvance), 0);
       assert.equal(await supplierBalance(db, 1), 100);

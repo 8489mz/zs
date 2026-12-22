@@ -135,6 +135,7 @@ export interface CreditLimitEvaluationParams {
   customerName: string;
   currentBalance: number;
   creditLimit: number;
+  creditUnlimited?: boolean | null;
   isCreditBlocked: boolean;
   creditBlockReason?: string | null;
   customerType?: string | null;

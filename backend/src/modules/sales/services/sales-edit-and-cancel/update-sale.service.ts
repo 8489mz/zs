@@ -23,6 +23,7 @@ import { recordStockMovement } from '../../../../common/utils/stock-movement-wri
 import { posSellsFromAllOperationalLocations } from '../../../../common/engines/branch-sellable-locations.engine';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { formatCreditLimitExceededMessage } from '../credit-limit-message';
+import { exceedsCreditLimit } from '../../../../common/utils/customer-credit-limit';
 import { type SalesEditAndCancelDeps, applyTripCounterDelta, assertVanTripNotSettled, lockVanTripRow, resolveSalePriorCustomerDebtAndRepCash } from './sales-edit-and-cancel-types';
 import { buildManualPriceReductionLine, emitSaleOwnerAlertsInTrx, recordSalePostCommitVelocity, type SaleOwnerAlertVelocityMeta } from '../../helpers/sales-owner-alert.helper';
 import type { ManualPriceReductionLine } from '../../../../common/utils/owner-alert.port';
@@ -650,7 +651,7 @@ export class UpdateSaleService {
       await trx.deleteFrom('sale_items').where('sale_id', '=', saleId).where(sql<boolean>`tenant_id = ${scope.tenantId}`).execute();
 
       const customer = normalized.customerId
-        ? await trx.selectFrom('customers').select(['id', 'name', 'balance', 'credit_limit', 'store_credit_balance', 'is_credit_blocked', 'customer_type']).where('id', '=', normalized.customerId).where(sql<boolean>`tenant_id = ${scope.tenantId}`).where('is_active', '=', true).forUpdate().executeTakeFirst()
+        ? await trx.selectFrom('customers').select(['id', 'name', 'balance', 'credit_limit', 'store_credit_balance', 'is_credit_blocked', 'customer_type', sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('credit_unlimited')]).where('id', '=', normalized.customerId).where(sql<boolean>`tenant_id = ${scope.tenantId}`).where('is_active', '=', true).forUpdate().executeTakeFirst()
         : null;
       if (normalized.customerId && !customer) throw new AppError('Customer not found', 'CUSTOMER_NOT_FOUND', 404);
       if (normalized.paymentType === 'credit' && !customer) throw new AppError('Credit sale requires a customer', 'CUSTOMER_REQUIRED_FOR_CREDIT', 400);
@@ -869,8 +870,7 @@ export class UpdateSaleService {
       });
       if (newDebt > 0) {
         if (!customer) throw new AppError('Credit sale requires a customer', 'CUSTOMER_REQUIRED_FOR_CREDIT', 400);
-        if (Number(customer.balance || 0) + newDebt > Number(customer.credit_limit || 0) + 0.001
-          && Number(customer.credit_limit || 0) > 0) {
+        if (exceedsCreditLimit(Number(customer.balance || 0) + newDebt, Number(customer.credit_limit || 0), customer.credit_unlimited)) {
           throw new AppError(
             formatCreditLimitExceededMessage({
               creditLimit: Number(customer.credit_limit || 0),

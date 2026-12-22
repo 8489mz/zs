@@ -138,7 +138,7 @@ export const accountsApi = {
     );
     return { supplierPayments: Array.isArray(payload.supplierPayments) ? payload.supplierPayments : [], total: Number(payload.total || 0) };
   },
-  applySupplierAdvance: (id: string, payload: { amount: number; purchaseId?: number }, idempotencyKey?: string) =>
+  applySupplierAdvance: (id: string, payload: { amount: number; purchaseId: number }, idempotencyKey?: string) =>
     http<{ ok: boolean; appliedAmount?: number; remainingAdvance?: number }>(
       `/api/supplier-payments/${id}/apply-advance`,
       { method: 'POST', body: JSON.stringify(payload), headers: buildIdempotencyHeaders(idempotencyKey) },

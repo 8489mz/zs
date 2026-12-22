@@ -499,3 +499,6 @@ emoveDraftRow):**
   4. في الواجهة: `deliveryRepsApi.linkedMe()` + خطاف `useLinkedRep()` في نقطة البيع، و`canEditProduct = products && !isLinkedRep`، و`onOpenNewProduct` غير معرّف للمندوب (يختفي زر الإضافة ولا يعمل `Ctrl+Alt+N`).
   5. الكاشير غير المندوب يضيف ويعدّل الأصناف كما هو اليوم تماماً، بما في ذلك تغيير الأسعار؛ صلاحيات الكاشير الافتراضية (`INV-CASHIER-DEFAULT-MAXIMAL`) لم تتغير.
 - **أدلة الاختبار:** `backend/test/critical/rep-product-edit-gate-f12.spec.ts` يقود `CatalogProductService` الحقيقي على PGlite (رفض إنشاء وتعديل المندوب 403 مع عدم كتابة شيء، ورفض الاسم فقط، ورفض الربط باسم المستخدم، ونجاح إنشاء وتعديل الكاشير غير المندوب مع تغيير الأسعار، وعدم الحظر عبر المستأجرين) + `frontend/src/features/pos/components/PosWorkspace.rep-product-edit-gate.spec.tsx` لبوابة الواجهة (يثبتها CI). لم يُختبر حياً بعد على `test10k`.
+
+### 2026-12-22 — Prompt 6 catalog serials/pricing
+- In-stock serials require balance, branch scope and movement/posted-purchase evidence; serial cost/supplier/customer data masked without cost-view authority. Price-change authority covers all tiers, offers and customer prices (edit + fashion); absent track-serials preserved; zero-stock archive zeroes batches and retires serials; fashion cost change posts revaluation for pre-existing units. Evidence: `prompt6-catalog-serials-pricing.spec.ts`; CI pending coordinator review.

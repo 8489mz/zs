@@ -46,6 +46,7 @@ export const WarehouseBinsPage: FC = () => {
   const [auditResult, setAuditResult] = useState<ScanAuditResponse | null>(null);
   const [auditInputs, setAuditInputs] = useState<Record<number, number>>({});
   const [auditFeedback, setAuditFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const [auditManagerPin, setAuditManagerPin] = useState('');
 
   useEffect(() => {
     loadLocations();
@@ -205,6 +206,7 @@ export const WarehouseBinsPage: FC = () => {
         binId: auditResult.bin.id,
         productId,
         countedQty: counted,
+        managerPin: auditManagerPin || undefined,
       });
       setAuditFeedback({ text: res.message });
       handleScanSubmit();
@@ -344,6 +346,8 @@ export const WarehouseBinsPage: FC = () => {
             auditInputs={auditInputs}
             onAuditInputChange={(pId, val) => setAuditInputs((prev) => ({ ...prev, [pId]: val }))}
             onSaveAuditItem={handleSaveAuditItem}
+            managerPin={auditManagerPin}
+            onManagerPinChange={setAuditManagerPin}
           />
         )}
 

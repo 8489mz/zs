@@ -20,7 +20,7 @@ import { priceListsApi } from '@/features/sales';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { CustomerVisitDaysPicker } from './CustomerVisitDaysPicker';
 
-const DEFAULT_VALUES = { name: '', phone: '', address: '', balance: 0, type: 'cash' as const, creditLimit: 0, metadata: { currency: 'EGP' } };
+const DEFAULT_VALUES = { name: '', phone: '', address: '', balance: 0, type: 'cash' as const, creditLimit: 0, creditUnlimited: false, metadata: { currency: 'EGP' } };
 
 /**
  * INV-VAN-CUSTOMER-CODE-HONORED: the route-schedule write after create
@@ -228,6 +228,10 @@ export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         />
       </Field>
       
+      <Field label={__t('customers.customer_form.s30', "ائتمان غير محدود (بدون سقف)")} hint={__t('customers.customer_form.s31', "بدون تفعيلها: سقف صفر يعني لا ائتمان")}>
+        <input type="checkbox" {...form.register('creditUnlimited')} disabled={mutation.isPending} />
+      </Field>
+
       {profile.id === 'distribution' && (
         <fieldset style={{ padding: '12px 16px', border: '1px solid #bfdbfe', borderRadius: '10px', background: '#eff6ff', gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <legend style={{ padding: '0 8px', fontWeight: 800, color: '#1e40af', fontSize: '0.84rem' }}>{__t('customers.customer_form.s2', "بيانات التوزيع وخطوط السير (Distribution & Route)")}</legend>

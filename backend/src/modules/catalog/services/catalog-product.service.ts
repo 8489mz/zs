@@ -149,6 +149,7 @@ export class CatalogProductService {
       replaceProductRelations: this.writeService.replaceProductRelations.bind(this.writeService),
       ensureCategoryAndSupplierInTenant: this.writeService.ensureCategoryAndSupplierInTenant.bind(this.writeService),
       ensureCustomerPricesInTenant: this.writeService.ensureCustomerPricesInTenant.bind(this.writeService),
+      postCostRevaluation: this.postingService.postCostRevaluation.bind(this.postingService),
     });
   }
 

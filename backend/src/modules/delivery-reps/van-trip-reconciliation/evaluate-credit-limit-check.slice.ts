@@ -14,8 +14,14 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
   // to return exceededAmount 0, so a supervisor PIN for overdue also
   // silently waived the credit limit and bypassed the rep's
   // can_sell_over_credit_limit flag gate in the field sale.
+  // Prompt 6 [P16]: limit 0 is no credit unless creditUnlimited is
+  // explicitly true (absent flag = legacy harness, unlimited).
+  const unlimited =
+    params.creditUnlimited === undefined || params.creditUnlimited === null
+      ? creditLimit <= 0
+      : Boolean(params.creditUnlimited);
   const exceededAmount =
-    creditLimit > 0 && projectedBalance > creditLimit
+    !unlimited && projectedBalance > creditLimit
       ? roundBookMoney(projectedBalance - creditLimit, params.moneyDigits)
       : 0;
 
@@ -100,8 +106,9 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
   // customer_type / credit_limit fields stay on the record (terms
   // and reporting), but they no longer gate credit — the engine
   // receives customerType and simply does not refuse on it. A
-  // customer with a limit of 0 has no limit to exceed, so the
-  // limit check below never fires for him.
+  // Prompt 6: existing limit-0 customers were backfilled
+  // credit_unlimited=true, so wholesale credit keeps flowing;
+  // a new limit-0 customer without the flag has no credit.
   if (exceededAmount > 0) {
     if (params.supervisorOverride?.approved) {
       return {

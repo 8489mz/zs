@@ -11,7 +11,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 41 (21) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 25 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 6 | 32 (20) | 6 | 20 | 215 (112) |
+| `sales` | 7 | 33 (21) | 6 | 20 | 215 (112) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 65 (35) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 199 (77) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 71 (37) |
@@ -133,7 +133,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 ## `sales`
 
-- **Business writer modules (6):** `modules/accounting`, `modules/delivery-reps`, `modules/import-sales`, `modules/sales`, `modules/storefront`, `modules/tax-integration`
+- **Business writer modules (7):** `modules/accounting`, `modules/delivery-reps`, `modules/import-sales`, `modules/sales`, `modules/storefront`, `modules/tax-integration`, `modules/tradein`
 - **Business reader modules (20):** `common/utils`, `core/owner-alerts`, `modules/accounting`, `modules/ai-copilot`, `modules/cash-drawer`, `modules/catalog`, `modules/delivery-reps`, `modules/import-sales`, `modules/inventory`, `modules/manager-actions`, `modules/partners`, `modules/purchases`, `modules/reports`, `modules/returns`, `modules/sales`, `modules/settings`, `modules/storefront`, `modules/tax-integration`, `modules/tenant-subscription`, `modules/tradein`
 
 ### Business Writers
@@ -160,6 +160,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/eta-submission/eta-submission.service.ts` | 3 | update |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-phase2.service.ts` | 1 | update |
 | `modules/tax-integration` | `backend/src/modules/tax-integration/services/zatca/zatca-submission.service.ts` | 1 | update |
+| `modules/tradein` | `backend/src/modules/tradein/tradein.service.ts` | 1 | update |
 
 ### Admin / Demo-Wipe Writers
 

@@ -83,13 +83,9 @@ export class GoodsReceiptPostService {
           .where('tenant_id', '=', scope.tenantId)
           .forUpdate()
           .executeTakeFirstOrThrow();
-        // INV-SPIRIT-GRN-PENDING-REVIEW: a draft order posts as a
-        // pending-review receipt (flagged below); only a cancelled
-        // order blocks posting.
+        // Prompt 6 [P7]: a pre-existing GRN on a draft PO cannot post.
         if (
-          !['draft', 'confirmed', 'partially_received', 'received', 'converted_to_bill'].includes(
-            String(lockedOrder.status),
-          )
+          !['confirmed', 'partially_received', 'received', 'converted_to_bill'].includes(String(lockedOrder.status))
         ) {
           throw new BadRequestException('تم رفض ترحيل الاستلام: أمر الشراء غير معتمد أو ملغي');
         }
@@ -136,6 +132,41 @@ export class GoodsReceiptPostService {
 
       const grn = await this.getGoodsReceipt(id, auth, trx);
       await lockStockProducts(trx, { ...scope, productIds: grn.lines.map((line: any) => Number(line.productId)) });
+
+      // Prompt 6 [P8]: over-receiving past the ordered remainder needs
+      // manager approval — an admin/super_admin posting IS the approval
+      // (the excess still flags pending review below); anyone else is
+      // refused before any stock or GRNI value is written, so excess
+      // never silently becomes payable at full cost.
+      if (grn.purchaseOrderId) {
+        const poItems = await trx
+          .selectFrom('purchase_order_items')
+          .select(['id', 'quantity', 'received_quantity'])
+          .where('purchase_order_id', '=', Number(grn.purchaseOrderId))
+          .where('tenant_id', '=', scope.tenantId)
+          .execute();
+        const remainingByItem = new Map<number, number>(
+          poItems.map((item: any) => [
+            Number(item.id),
+            Math.max(0, Number(item.quantity || 0) - Number(item.received_quantity || 0)),
+          ]),
+        );
+        let totalExcess = 0;
+        for (const line of grn.lines) {
+          const poItemId = line.purchaseOrderItemId ? Number(line.purchaseOrderItemId) : 0;
+          const acceptedQty = Number(line.acceptedQty || 0);
+          if (poItemId > 0 && acceptedQty > 0 && remainingByItem.has(poItemId)) {
+            const remaining = remainingByItem.get(poItemId) || 0;
+            totalExcess += Math.max(0, Number((acceptedQty - remaining).toFixed(3)));
+            remainingByItem.set(poItemId, Math.max(0, Number((remaining - acceptedQty).toFixed(3))));
+          }
+        }
+        if (totalExcess > 0 && auth.role !== 'admin' && auth.role !== 'super_admin') {
+          throw new BadRequestException(
+            'الكمية المستلمة زائدة عن المطلوب في أمر الشراء؛ ترحيل الزيادة يتطلب اعتماد مدير',
+          );
+        }
+      }
 
       // INV-SHIPPING-ALLOCATION: freight on the receipt is allocated
       // to item cost at posting time by the same canonical allocator
@@ -434,7 +465,7 @@ export class GoodsReceiptPostService {
           .where('id', '=', Number(grn.purchaseOrderId))
           .where('tenant_id', '=', scope.tenantId)
           .executeTakeFirst();
-        const poUnapproved = String(poRow?.status || '') === 'draft';
+        const poUnapproved = false; // Prompt 6 [P7]: draft PO receipts no longer post
         const poItemStates = await trx
           .selectFrom('purchase_order_items')
           .select(['id', 'quantity', 'received_quantity'])

@@ -28,6 +28,7 @@ import { PurchasesQueryService } from './purchases-query.service';
 import { IdempotencyService } from '../../../core/idempotency/idempotency.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { allocateSupplierPaymentToInvoices } from '../helpers/supplier-payment-allocation.helper';
 import {
   assertCashDrawerSufficientForPayout,
   resolveSupplierCashSource,
@@ -344,6 +345,18 @@ export class PurchasesWriteSupplierPaymentsService {
         const posting = await this.accountingPosting.postSupplierPayment(trx, id, auth);
         if (!posting.journalEntryId)
           throw new AppError(`Supplier payment ${id} has no journal entry`, 'LEDGER_POSTING_MISSING', 500);
+        // Prompt 6 [P3]: a settled payment allocates to posted purchase
+        // invoices (oldest first) and moves paid_amount atomically.
+        if (!isAdvance) {
+          await allocateSupplierPaymentToInvoices(trx, {
+            tenantId: scope.tenantId,
+            accountId: scope.accountId,
+            supplierId: Number(supplier.id),
+            paymentId: id,
+            amount,
+            userId: auth.userId ?? null,
+          });
+        }
         await this.audit.logWithExecutor(
           trx,
           isAdvance ? 'دفعة مقدمة لمورد' : 'دفع لمورد',
@@ -469,27 +482,41 @@ export class PurchasesWriteSupplierPaymentsService {
           400,
         );
       }
-      let purchaseId: number | null = null;
-      if (payload.purchaseId != null) {
-        const purchase = await trx
-          .selectFrom('purchases')
-          .select(['id', 'supplier_id', 'status'])
-          .where('id', '=', Number(payload.purchaseId))
-          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-          .executeTakeFirst();
-        if (
-          !purchase ||
-          Number(purchase.supplier_id) !== Number(payment.supplier_id) ||
-          purchase.status === 'cancelled'
-        ) {
-          throw new AppError(
-            'Advance can only be applied to an open bill of the same supplier',
-            'SUPPLIER_ADVANCE_PURCHASE_MISMATCH',
-            400,
-          );
-        }
-        purchaseId = Number(purchase.id);
+      // Prompt 6 [P12]: advance application requires a POSTED purchase
+      // invoice of the same supplier, capped at its remainder. The
+      // outstanding/payable/not-advance checks above keep their order.
+      if (payload.purchaseId == null) {
+        throw new AppError(
+          'Advance application requires a posted purchase invoice',
+          'SUPPLIER_ADVANCE_PURCHASE_REQUIRED',
+          400,
+        );
       }
+      const purchase = await trx
+        .selectFrom('purchases')
+        .select(['id', 'supplier_id', 'status'])
+        .where('id', '=', Number(payload.purchaseId))
+        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!purchase || Number(purchase.supplier_id) !== Number(payment.supplier_id) || purchase.status !== 'posted') {
+        throw new AppError(
+          'Advance can only be applied to a posted invoice of the same supplier',
+          'SUPPLIER_ADVANCE_PURCHASE_MISMATCH',
+          400,
+        );
+      }
+      const purchaseId: number = Number(purchase.id);
+      await allocateSupplierPaymentToInvoices(trx, {
+        tenantId: scope.tenantId,
+        accountId: scope.accountId,
+        supplierId: Number(supplier.id),
+        paymentId: advancePaymentId,
+        amount,
+        userId: auth.userId ?? null,
+        onlyPurchaseId: purchaseId,
+        requireFullAllocation: true,
+      });
       const posting = await this.accountingPosting.postSupplierAdvanceApplication(
         trx,
         advancePaymentId,

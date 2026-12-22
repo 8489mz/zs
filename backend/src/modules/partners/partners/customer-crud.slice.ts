@@ -271,6 +271,7 @@ export class CustomerCrudSlice {
     if (
       requestedCustomerType === 'credit' ||
       Number(payload.creditLimit || 0) > 0 ||
+      payload.creditUnlimited === true ||
       createMeta.credit_days !== undefined ||
       createMeta.credit_terms_days !== undefined
     ) {
@@ -315,6 +316,7 @@ export class CustomerCrudSlice {
           customer_type: requestedCustomerType,
           price_list_id: priceListId,
           credit_limit: Number(payload.creditLimit || 0),
+          ...(payload.creditUnlimited !== undefined ? { credit_unlimited: Boolean(payload.creditUnlimited) } : {}),
           // Opening wallet is NOT seeded here: it lands through
           // addCustomerOpeningStoreCredit below so the wallet and
           // its 2150 GL leg commit together.
@@ -557,6 +559,8 @@ export class CustomerCrudSlice {
       clampCreditDays(existingMetaObj.credit_days ?? existingMetaObj.credit_terms_days) !==
       clampCreditDays(metaToSave?.credit_days ?? metaToSave?.credit_terms_days);
     if (
+      (payload.creditUnlimited !== undefined &&
+        Boolean(payload.creditUnlimited) !== Boolean((existing as { credit_unlimited?: unknown }).credit_unlimited)) ||
       Math.abs(Number(payload.creditLimit || 0) - existingCreditLimit) > 0.0001 ||
       (nextCustomerType === 'credit' && String(existing.customer_type || 'cash') !== 'credit') ||
       creditDaysChanged
@@ -577,6 +581,7 @@ export class CustomerCrudSlice {
         customer_type: nextCustomerType,
         ...(priceListId !== undefined ? { price_list_id: priceListId } : {}),
         credit_limit: Number(payload.creditLimit || 0),
+        ...(payload.creditUnlimited !== undefined ? { credit_unlimited: Boolean(payload.creditUnlimited) } : {}),
         company_name: String(payload.companyName || '').trim(),
         tax_number: String(payload.taxNumber || '').trim(),
         metadata: metaToSave ? JSON.stringify(metaToSave) : null,

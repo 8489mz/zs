@@ -659,6 +659,10 @@
     "test/critical/prompt4-loyalty-pricing.spec.ts",
     "test/critical/prompt5-accounting-immutability.spec.ts",
     "test/critical/prompt5-tax-eta-zatca-vat.spec.ts",
-    "test/critical/prompt5-treasury-shift-fiscal.spec.ts"
+    "test/critical/prompt5-treasury-shift-fiscal.spec.ts",
+    "test/critical/prompt6-purchases-liabilities.spec.ts",
+    "test/critical/prompt6-purchase-cycle-credit.spec.ts",
+    "test/critical/prompt6-inventory-writer-transfer.spec.ts",
+    "test/critical/prompt6-catalog-serials-pricing.spec.ts"
   ]
 }

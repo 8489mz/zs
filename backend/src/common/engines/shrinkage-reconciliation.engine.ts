@@ -168,7 +168,22 @@ export function buildShrinkageHeatmap(
   let totalLossCost = 0;
   let totalIncidents = 0;
 
-  for (const event of events) {
+  // Prompt 6 [I5]: a count shortage with reason 'damage' writes BOTH
+  // a damaged_stock_record and a stock_count_loss movement for the
+  // same units — count it once (the movement), never twice.
+  const countShortageKeys = new Set(
+    events
+      .filter((e) => e.cause === 'count_shortage')
+      .map((e) => `${e.productId}|${e.locationId}|${Number(e.qty || 0).toFixed(3)}|${Number(e.cost || 0).toFixed(2)}`),
+  );
+  const dedupedEvents = events.filter(
+    (e) =>
+      e.cause !== 'damaged' ||
+      !countShortageKeys.has(
+        `${e.productId}|${e.locationId}|${Number(e.qty || 0).toFixed(3)}|${Number(e.cost || 0).toFixed(2)}`,
+      ),
+  );
+  for (const event of dedupedEvents) {
     const qty = Math.max(0, Number(event.qty || 0));
     const cost = Math.max(0, Number(event.cost || 0));
     if (qty <= 0 && cost <= 0) continue;

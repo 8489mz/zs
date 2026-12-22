@@ -188,7 +188,13 @@ export class LossPreventionInventoryService {
       .where('m.tenant_id', '=', scope.tenantId)
       .where('m.created_at', '>=', startDate)
       .where('m.qty', '<', 0)
-      .where('m.movement_type', 'in', ['deduct', 'adjust', 'stock_count_loss', 'transfer_shortage']);
+      .where('m.movement_type', 'in', [
+        'deduct',
+        'adjust',
+        'stock_count_loss',
+        'transfer_shortage',
+        'transfer_transit_loss',
+      ]);
     if (locId) movQuery = movQuery.where('m.location_id', '=', locId);
 
     const [damagedRows, movementRows] = await Promise.all([dmgQuery.execute(), movQuery.execute()]);
@@ -215,7 +221,7 @@ export class LossPreventionInventoryService {
       const mType = String(row.movement_type || '');
       let cause: ShrinkageLossEvent['cause'] = 'negative_adjustment';
       if (mType === 'stock_count_loss') cause = 'count_shortage';
-      else if (mType === 'transfer_shortage') cause = 'transfer_shortage';
+      else if (mType === 'transfer_shortage' || mType === 'transfer_transit_loss') cause = 'transfer_shortage';
       events.push({
         productId: String(row.product_id),
         productName: String(row.product_name || `#${row.product_id}`),

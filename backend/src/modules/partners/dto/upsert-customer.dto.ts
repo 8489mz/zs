@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsNumber, IsOptional, IsString, MaxLength, Min, IsObject } from 'class-validator';
+import { IsBoolean, IsIn, IsNumber, IsOptional, IsString, MaxLength, Min, IsObject } from 'class-validator';
 
 export class UpsertCustomerDto {
   @IsString()
@@ -40,6 +40,12 @@ export class UpsertCustomerDto {
   @IsNumber()
   @Min(0)
   creditLimit!: number;
+
+  /* Prompt 6 [P16]: explicit unlimited credit. Absent/false with a
+   * zero limit means NO credit, never silent unlimited. */
+  @IsOptional()
+  @IsBoolean()
+  creditUnlimited?: boolean;
 
   @IsOptional()
   @Type(() => Number)

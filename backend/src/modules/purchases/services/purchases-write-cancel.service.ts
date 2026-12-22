@@ -17,6 +17,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { AppError } from '../../../common/errors/app-error';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { reversePurchaseTrackedStock } from '../helpers/purchase-cancellation-trace.helper';
+import { assertPurchaseHasNoSettledAllocations } from '../helpers/supplier-payment-allocation.helper';
 import { buildPurchaseReferenceNote, calculatePurchaseStockDecrease } from '../helpers/purchases-write.helper';
 import { purchaseReceiptBaseUnitCost } from '../engines/purchase-receipt-cost.engine';
 import { revalueStockReturn } from '../../accounting/inventory-valuation';
@@ -149,6 +150,7 @@ export class PurchasesWriteCancelService {
           422,
         );
       }
+      await assertPurchaseHasNoSettledAllocations(trx, scope.tenantId, Number(purchase.id));
       const scheduledSettlements = await trx
         .selectFrom('supplier_payment_schedules')
         .select([

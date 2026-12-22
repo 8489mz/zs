@@ -154,7 +154,7 @@ export class CatalogProductPosService {
     const offerCapabilities = await this.getProductOfferColumnCapabilities();
     const scopedLocation =
       requestedLocationId > 0
-        ? await this.inventoryScope.assertLocationScope(requestedLocationId, actor).catch(() => null)
+        ? await this.inventoryScope.assertLocationScope(requestedLocationId, actor) // Prompt 6 [I17]: scope errors surface, never swallowed
         : null;
     let productRows: PosProductLookupRow[];
     if (barcode) {

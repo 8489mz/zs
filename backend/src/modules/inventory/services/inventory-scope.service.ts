@@ -231,12 +231,18 @@ export class InventoryScopeService {
     filters?: { status?: string; q?: string; page?: number; pageSize?: number },
   ): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
+    // Prompt 6 [I10]: batch list is branch-scoped via its location.
+    const branchIds = await this.branchScope(auth);
     let query = this.db
       .selectFrom('inventory_batches as ib')
       .leftJoin('products as p', (join: any) =>
         join.onRef('p.id', '=', 'ib.product_id').onRef('p.tenant_id', '=', 'ib.tenant_id'),
       )
-      .where(sql<boolean>`ib.tenant_id = ${scope.tenantId}`);
+      .leftJoin('stock_locations as sl', (join: any) =>
+        join.onRef('sl.id', '=', 'ib.location_id').onRef('sl.tenant_id', '=', 'ib.tenant_id'),
+      )
+      .where(sql<boolean>`ib.tenant_id = ${scope.tenantId}`)
+      .where(this.branchPredicate(auth, branchIds, 'sl.branch_id'));
 
     if (filters?.status && filters.status !== 'all') {
       query = query.where('ib.status', '=', filters.status);

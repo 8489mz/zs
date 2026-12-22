@@ -28,6 +28,7 @@ import {
   assertCanAdjustInventory,
   validateBinCapacity,
 } from '../helpers/warehouse-bins-validation.helper';
+import { assertQuickAuditVarianceApproval } from '../helpers/quick-audit-approval.helper';
 
 // INV-DTO-PILOT-PURCHASES-INVENTORY (D2 pilot): the four bin DTOs were
 // interfaces — the global validation pipe does nothing for an interface,
@@ -78,87 +79,71 @@ export class UpdateBinDto {
   @IsOptional()
   @IsString()
   code?: string;
-
   @IsOptional()
   @IsString()
   barcode?: string;
-
   @IsOptional()
   @IsString()
   aisle?: string;
-
   @IsOptional()
   @IsString()
   rack?: string;
-
   @IsOptional()
   @IsString()
   shelf?: string;
-
   @IsOptional()
   @IsString()
   bin?: string;
-
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
   capacity?: number;
-
   @IsOptional()
   @Type(() => Boolean)
   @IsBoolean()
   isActive?: boolean;
-
   @IsOptional()
   @IsString()
   notes?: string;
 }
-
 export class QuickReassignDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
   binId!: number;
-
   @Type(() => Number)
   @IsInt()
   @Min(1)
   productId!: number;
-
   @Type(() => Number)
   @IsNumber()
   @Min(0)
   quantity!: number;
-
   @IsOptional()
   @Type(() => Boolean)
   @IsBoolean()
   isPrimary?: boolean;
 }
-
 export class QuickAuditUpdateDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
   binId!: number;
-
   @Type(() => Number)
   @IsInt()
   @Min(1)
   productId!: number;
-
   @Type(() => Number)
   @IsNumber()
   @Min(0)
   countedQty!: number;
-
   @IsOptional()
   @IsString()
   @MaxLength(1000)
   notes?: string;
+  @IsOptional() @IsString() @MaxLength(200) managerPin?: string;
 }
-
 @Injectable()
 export class WarehouseBinsService {
   constructor(
@@ -637,15 +622,20 @@ export class WarehouseBinsService {
         ])
         .where('pba.product_id', '=', Number(product.id))
         .where('pba.tenant_id', '=', scope.tenantId)
+        // Prompt 6 [I9]: product-barcode path is branch-scoped too.
+        .where(this.scope().branchPredicate(auth, await this.scope().branchScope(auth), 'sl.branch_id'))
         .execute();
 
+      const scopedStockQty = this.scope().isUnrestrictedBranchScope(auth)
+        ? Number(product.stock_qty || 0)
+        : bins.reduce((sum, b) => sum + Number(b.quantity || 0), 0);
       return {
         type: 'product',
         product: {
           id: Number(product.id),
           name: product.name,
           barcode: product.barcode || '',
-          stockQty: Number(product.stock_qty || 0),
+          stockQty: scopedStockQty,
           binLocation: product.bin_location || '',
           primaryBinId: product.primary_bin_id ? Number(product.primary_bin_id) : null,
         },
@@ -873,6 +863,13 @@ export class WarehouseBinsService {
 
       const prevQty = this.round3(allocation?.quantity ?? 0);
       const variance = this.round3(countedQty - prevQty);
+      const approval = await assertQuickAuditVarianceApproval(trx, {
+        tenantId: scope.tenantId,
+        auth,
+        variance,
+        unitCost: Number(product.cost_price || 0),
+        managerPin: dto.managerPin,
+      });
 
       const locationStock = await trx
         .selectFrom('product_location_stock')
@@ -982,6 +979,7 @@ export class WarehouseBinsService {
         locationAfter,
         movementId,
         journalEntryId,
+        approvedById: approval.approvedById,
         notes: auditNote,
         message:
           variance === 0

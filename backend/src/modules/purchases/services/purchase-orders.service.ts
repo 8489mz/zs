@@ -15,6 +15,7 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { calculatePurchaseOrderTotals } from '../engines/purchase-order-totals.engine';
 import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings.util';
+import { AppError } from '../../../common/errors/app-error';
 
 @Injectable()
 export class PurchaseOrdersService {
@@ -62,6 +63,48 @@ export class PurchaseOrdersService {
         .length !== ids.length
     ) {
       throw new BadRequestException('أحد أصناف أمر الشراء لا يتبع المنشأة.');
+    }
+  }
+
+  /** Prompt 6 [P7]: a PO with a GRN or a linked invoice is frozen —
+   * no line edit, no cancel, no delete. Table-existence guarded for
+   * hand-DDL harnesses. */
+  private async assertNoGrnOrInvoice(
+    trx: Kysely<Database>,
+    tenantId: string,
+    orderId: number,
+    convertedPurchaseId: unknown,
+  ): Promise<void> {
+    const reg = await sql<{ grn: string | null; purchases: string | null }>`
+      SELECT to_regclass('goods_receipt_notes')::text AS grn,
+             to_regclass('purchases')::text AS purchases`.execute(trx);
+    if (reg.rows[0]?.grn) {
+      const grn = await trx
+        .selectFrom('goods_receipt_notes')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('purchase_order_id', '=', orderId)
+        .where('status', '!=', 'cancelled')
+        .executeTakeFirst();
+      if (grn)
+        throw new AppError(
+          'Purchase order has a goods receipt and cannot be edited, cancelled or deleted',
+          'PO_HAS_GRN',
+          409,
+        );
+    }
+    if (convertedPurchaseId != null) {
+      throw new AppError('Purchase order is already invoiced', 'PO_ALREADY_INVOICED', 409);
+    }
+    if (reg.rows[0]?.purchases) {
+      const invoice = await trx
+        .selectFrom('purchases')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('po_id', '=', orderId)
+        .where('status', '!=', 'cancelled')
+        .executeTakeFirst();
+      if (invoice) throw new AppError('Purchase order is already invoiced', 'PO_ALREADY_INVOICED', 409);
     }
   }
 
@@ -339,6 +382,7 @@ export class PurchaseOrdersService {
       if (order.status !== 'draft') {
         throw new BadRequestException('يمكن تعديل أمر الشراء في حالة المسودة فقط');
       }
+      if (payload.items) await this.assertNoGrnOrInvoice(trx, scope.tenantId, id, order.converted_purchase_id);
       if (payload.status && payload.status !== 'draft')
         throw new BadRequestException('تغيير حالة أمر الشراء يتم عبر مسار الاعتماد فقط');
       if (payload.items && !payload.items.length)
@@ -560,6 +604,8 @@ export class PurchaseOrdersService {
     // Call purchasesWrite service to create formal purchase bill
     const purchasePayload = {
       supplierId: order.supplier_id,
+      // Prompt 6 [P2]: receiving location + unit multiplier survive conversion.
+      locationId: order.warehouse_id ? Number(order.warehouse_id) : undefined,
       supplierInvoiceNo: `INV-${order.order_number}`,
       paymentType: 'credit' as const,
       lifecycleStatus: 'purchase_order',
@@ -570,6 +616,8 @@ export class PurchaseOrdersService {
         qty: Number(item.quantity),
         cost: Number(item.unit_cost),
         unitName: item.unit_name || 'قطعة',
+        unitMultiplier: Number(item.unit_multiplier || 1),
+        locationId: order.warehouse_id ? Number(order.warehouse_id) : undefined,
       })),
       note: `فاتورة محولة تلقائياً من أمر الشراء #${order.order_number}`,
     };
@@ -739,6 +787,7 @@ export class PurchaseOrdersService {
     if (!['draft', 'confirmed'].includes(order.status)) {
       throw new BadRequestException('لا يمكن إلغاء أمر شراء في حالته الحالية');
     }
+    await this.assertNoGrnOrInvoice(this.db, scope.tenantId, id, order.converted_purchase_id);
 
     const updated = await this.db
       .updateTable('purchase_orders')
@@ -783,6 +832,7 @@ export class PurchaseOrdersService {
       if (!locked || !['draft', 'cancelled'].includes(locked.status)) {
         throw new BadRequestException('حالة أمر الشراء تغيرت؛ لا يمكن حذفه');
       }
+      await this.assertNoGrnOrInvoice(trx, scope.tenantId, id, order.converted_purchase_id);
       await trx
         .deleteFrom('purchase_order_items')
         .where('purchase_order_id', '=', id)

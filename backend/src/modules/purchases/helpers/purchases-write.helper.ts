@@ -16,6 +16,7 @@ export type PurchaseProductRow = {
   name?: string | null;
   stock_qty?: number | string | null;
   item_type?: string | null;
+  track_serials?: boolean | null;
 };
 
 export type NormalizedPurchaseItem = {
@@ -30,6 +31,7 @@ export type NormalizedPurchaseItem = {
   // INV-SERVICE-ITEM-QUICK-CREATE: a service line carries no stock and
   // its amount is expensed, never capitalised as inventory.
   isService: boolean;
+  trackSerials?: boolean;
   categoryId?: number | null;
   locationId?: number | null;
   serials?: any;
@@ -92,6 +94,7 @@ export function buildNormalizedPurchaseItem(
     unitMultiplier,
     total: roundCurrency(qty * cost, digits),
     isService: product?.item_type === 'service',
+    trackSerials: Boolean(product?.track_serials),
     categoryId: item.categoryId ? Number(item.categoryId) : null,
     locationId: item.locationId ? Number(item.locationId) : null,
     ...(item.serials !== undefined ? { serials: item.serials } : {}),

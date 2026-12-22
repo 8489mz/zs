@@ -12,7 +12,7 @@
  * advances (isAdvance, remainingAdvance > 0, fetched server-side by
  * supplier) with the remaining amount per advance, and offers an apply
  * form per advance: amount (defaulting to min(remaining, payable
- * balance)) + an optional purchase-bill id. Applying posts Dr 2110 /
+ * balance)) + a required posted purchase-bill id (Prompt 6 P12). Applying posts Dr 2110 /
  * Cr 1185 and reduces both the payable and the outstanding advance;
  * no cash moves at apply time. The card refreshes the advances list,
  * the supplier statement and the supplier balances on success.
@@ -52,9 +52,10 @@ function ApplyAdvanceRow({
       if (!(value > 0)) throw new Error('أدخل مبلغ التطبيق أولًا');
       if (value > remaining + 0.0001) throw new Error('المبلغ أكبر من المتبقي من الدفعة المقدمة.');
       const billId = Number(purchaseId || 0);
+      if (!(billId > 0)) throw new Error('أدخل رقم فاتورة الشراء المرحلة أولًا');
       const payload = {
         amount: value,
-        purchaseId: billId > 0 ? billId : undefined,
+        purchaseId: billId,
       };
       return idempotency.run((key) => accountsApi.applySupplierAdvance(row.id, payload, key), {
         scope: `supplier-advance:apply:${row.id}`,
@@ -67,7 +68,7 @@ function ApplyAdvanceRow({
       onApplied();
     },
   });
-  const canApply = !disabled && supplierBalance > 0 && Number(amount || 0) > 0 && !mutation.isPending;
+  const canApply = !disabled && supplierBalance > 0 && Number(amount || 0) > 0 && Number(purchaseId || 0) > 0 && !mutation.isPending;
 
   return (
     <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '12px', marginTop: '12px' }}>
@@ -100,14 +101,14 @@ function ApplyAdvanceRow({
               disabled={mutation.isPending || disabled}
             />
           </Field>
-          <Field label={t('accounts.supplier_advances_card.s1', "رقم فاتورة الشراء (اختياري)")}>
+          <Field label={t('accounts.supplier_advances_card.s1', "رقم فاتورة الشراء المرحلة")}>
             <input
               type="number"
               min="1"
               step="1"
               value={purchaseId}
               onChange={(event) => setPurchaseId(event.target.value)}
-              placeholder={t('accounts.supplier_advances_card.s2', "اتركه فارغًا للتطبيق على الرصيد العام")}
+              placeholder={t('accounts.supplier_advances_card.s2', "رقم فاتورة شراء مرحلة لهذا المورد")}
               disabled={mutation.isPending || disabled}
             />
           </Field>

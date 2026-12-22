@@ -6,6 +6,8 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
 import { upsertInventoryBatchFromReceipt } from '../helpers/inventory-batch-receipt.helper';
+import { validatePurchaseCreateDiscipline } from '../helpers/purchase-create-validation.helper';
+import { insertValidatedPurchaseSerials } from '../helpers/receive-goods-serials.helper';
 import { computeInvoiceTotals } from '../../../common/utils/invoice-totals';
 import { allocateLandedCosts } from '../engines/landed-cost-allocation.engine';
 import { valueStockReceipt } from '../../accounting/inventory-valuation';
@@ -225,6 +227,7 @@ export class PurchasesWriteCreateService {
     idempotencyKey?: string,
   ): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
+    await validatePurchaseCreateDiscipline(this.db, scope.tenantId, payload);
 
     // Bound the client-supplied requested delivery date to the P6
     // sales-order delivery window [today, today+365] in the tenant zone.
@@ -355,6 +358,9 @@ export class PurchasesWriteCreateService {
               'retail_price',
               'wholesale_price',
               'default_location_id',
+              sql<boolean>`COALESCE(NULLIF(to_jsonb(products)->>'track_serials', '')::boolean, false)`.as(
+                'track_serials',
+              ),
             ])
             .where('id', '=', item.productId)
             .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
@@ -577,6 +583,7 @@ export class PurchasesWriteCreateService {
           ? this.allocateAtReceiptLandedCosts(sortedAllocatedItems, atReceiptLanded, moneyDigits)
           : new Map<number, number>();
         const negativeStockVariances: PurchaseNegativeStockVarianceItem[] = [];
+        const seenCreateSerials = new Set<string>();
         for (const [sortedIndex, item] of sortedAllocatedItems.entries()) {
           const itemSerials = Array.isArray(item.serials) ? item.serials : [];
           // Recoverable input VAT is a separate asset, not inventory/COGS cost.
@@ -623,32 +630,21 @@ export class PurchasesWriteCreateService {
           const itemLocationId = item.locationId!;
           const isPurchaseOrderOnly = payload.lifecycleStatus === 'purchase_order';
           // INV-SERVICE-ITEM-QUICK-CREATE: services have no serials and no stock.
-          if (itemSerials.length > 0 && !isPurchaseOrderOnly && !item.isService) {
-            const serialRows = itemSerials
-              .map((s: any) => {
-                const serialNumber = typeof s === 'string' ? s.trim() : (s?.serialNumber || s?.serial || '').trim();
-                const imei2 = typeof s === 'object' ? s?.imei2 || null : null;
-                return {
-                  tenant_id: scope.tenantId,
-                  account_id: scope.accountId,
-                  product_id: item.productId,
-                  serial_number: serialNumber,
-                  imei_2: imei2,
-                  status: 'in_stock' as const,
-                  branch_id: branchId || null,
-                  location_id: itemLocationId || null,
-                  cost_price: netPurchaseUnitCost / item.unitMultiplier,
-                  purchase_id: id,
-                  purchase_item_id: insertedItem ? Number(insertedItem.id) : null,
-                  warranty_end_date: null,
-                  notes: null,
-                };
-              })
-              .filter((r) => r.serial_number);
-
-            if (serialRows.length > 0) {
-              await trx.insertInto('product_serials').values(serialRows).execute();
-            }
+          if (!isPurchaseOrderOnly && !item.isService) {
+            await insertValidatedPurchaseSerials(trx, {
+              tenantId: scope.tenantId,
+              accountId: scope.accountId,
+              productId: item.productId,
+              trackSerials: Boolean(item.trackSerials),
+              baseQty: calculatePurchaseStockIncrease(item.qty, item.unitMultiplier, 0).increasedQty,
+              rawSerials: itemSerials,
+              seenAcrossReceipt: seenCreateSerials,
+              branchId: branchId || null,
+              locationId: itemLocationId || null,
+              costPrice: netPurchaseUnitCost / item.unitMultiplier,
+              purchaseId: id,
+              purchaseItemId: insertedItem ? Number(insertedItem.id) : null,
+            });
           }
 
           // INV-SERVICE-ITEM-QUICK-CREATE: a service line posts no stock at

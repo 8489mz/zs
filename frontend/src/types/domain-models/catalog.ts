@@ -128,6 +128,7 @@ export interface Customer {
   balance: number;
   type: string;
   creditLimit: number;
+  creditUnlimited?: boolean;
   storeCreditBalance: number;
   metadata?: any;
   repBalances?: Array<{

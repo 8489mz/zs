@@ -7,6 +7,8 @@ export const customerFormSchema = z.object({
   balance: z.coerce.number().min(0),
   type: z.enum(['cash', 'vip', 'credit', 'wholesale', 'half_wholesale']),
   creditLimit: z.coerce.number().min(0),
+  // Prompt 6 [P16]: unlimited credit is explicit; limit 0 alone = no credit.
+  creditUnlimited: z.boolean().optional(),
   // INV-VAN-PRICE-LIST-WIRING: the price list assigned to this
   // customer (null = none). An unknown id is refused server-side
   // (PRICE_LIST_NOT_FOUND); an inactive list may be assigned and is

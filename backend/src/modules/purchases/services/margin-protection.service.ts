@@ -7,6 +7,7 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AuditService } from '../../../core/audit/audit.service';
+import { AppError } from '../../../common/errors/app-error';
 import { WhatsAppGatewayService } from '../../settings/services/whatsapp-gateway.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
@@ -219,9 +220,37 @@ export class MarginProtectionService {
     auth: AuthContext,
   ): Promise<{ ok: boolean; updatedCount: number; message: string }> {
     const scope = requireTenantScope(auth);
+    // Prompt 6 [P18]: repricing is a pricing act tied to a real
+    // posted invoice — permission + invoice link are both required,
+    // and every repriced product must be on that invoice.
+    const canReprice =
+      auth.role === 'admin' ||
+      auth.role === 'super_admin' ||
+      auth.permissions.includes('pricingCenterManage') ||
+      auth.permissions.includes('canManageSettings');
+    if (!canReprice) {
+      throw new AppError('Repricing requires pricing permission', 'REPRICING_FORBIDDEN', 403);
+    }
+    const purchase = await this.db
+      .selectFrom('purchases')
+      .select(['id', 'status'])
+      .where('id', '=', purchaseId)
+      .where('tenant_id', '=', scope.tenantId)
+      .executeTakeFirst();
+    if (!purchase) throw new AppError('Purchase invoice not found', 'PURCHASE_NOT_FOUND', 404);
+    if (purchase.status !== 'posted') {
+      throw new AppError('Repricing requires a posted purchase invoice', 'REPRICING_INVOICE_NOT_POSTED', 422);
+    }
     if (!payload.items || !payload.items.length) {
       return { ok: true, updatedCount: 0, message: 'لم يتم تحديد أصناف لتحديث أسعارها' };
     }
+    const invoiceItems = await this.db
+      .selectFrom('purchase_items')
+      .select(['product_id'])
+      .where('purchase_id', '=', purchaseId)
+      .where('tenant_id', '=', scope.tenantId)
+      .execute();
+    const invoiceProductIds = new Set(invoiceItems.map((row) => Number(row.product_id)));
 
     const updatedProductNames: string[] = [];
 
@@ -229,7 +258,16 @@ export class MarginProtectionService {
       for (const it of payload.items) {
         const pid = Number(it.productId);
         const newRetail = Number(it.newRetailPrice);
-        if (!pid || newRetail <= 0) continue;
+        if (!pid || !Number.isFinite(newRetail) || newRetail <= 0) {
+          throw new AppError('Repricing price must be positive', 'REPRICING_PRICE_INVALID', 422);
+        }
+        if (!invoiceProductIds.has(pid)) {
+          throw new AppError(
+            `Product ${pid} is not on purchase invoice ${purchaseId}`,
+            'REPRICING_PRODUCT_NOT_ON_INVOICE',
+            422,
+          );
+        }
 
         const updateObj: Record<string, any> = {
           retail_price: newRetail,

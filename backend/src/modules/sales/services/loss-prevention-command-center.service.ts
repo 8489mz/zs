@@ -206,7 +206,13 @@ export class LossPreventionCommandCenterService {
         .where('m.tenant_id', '=', scope.tenantId)
         .where('m.created_at', '>=', startDate)
         .where('m.qty', '<', 0)
-        .where('m.movement_type', 'in', ['deduct', 'adjust', 'stock_count_loss', 'transfer_shortage'])
+        .where('m.movement_type', 'in', [
+          'deduct',
+          'adjust',
+          'stock_count_loss',
+          'transfer_shortage',
+          'transfer_transit_loss',
+        ])
         .execute(),
       this.db
         .selectFrom('products')
@@ -340,7 +346,7 @@ export class LossPreventionCommandCenterService {
       const cause: ShrinkageLossEvent['cause'] =
         mt === 'stock_count_loss'
           ? 'count_shortage'
-          : mt === 'transfer_shortage'
+          : mt === 'transfer_shortage' || mt === 'transfer_transit_loss'
             ? 'transfer_shortage'
             : 'negative_adjustment';
       lossEvents.push({

@@ -171,6 +171,22 @@ export class SupplierCrudSlice {
     if (await this.supplierNameExists(name, actor))
       throw new AppError('Supplier already exists', 'SUPPLIER_EXISTS', 400);
     const { supplierType, overdraftLimit } = await this.validateSupplierTypeAndLimit(payload, actor);
+    // Prompt 6 [P5]: a non-zero opening balance on a NEW supplier is an
+    // accounting act — management/accounting authority required.
+    if (Math.abs(Number(payload.balance || 0)) > 0.0001) {
+      const allowed =
+        actor.role === 'admin' ||
+        actor.role === 'super_admin' ||
+        actor.permissions.includes('accounting') ||
+        actor.permissions.includes('accounts');
+      if (!allowed) {
+        throw new AppError(
+          'Supplier opening balance requires management or accounting permission',
+          'SUPPLIER_OPENING_BALANCE_FORBIDDEN',
+          403,
+        );
+      }
+    }
 
     const inserted = await this.db.transaction().execute(async (trx) => {
       const inserted = await trx

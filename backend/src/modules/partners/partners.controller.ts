@@ -1,9 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
-import {
-  AllowAuthenticated,
-  RequirePermissions,
-  RequireAnyPermission,
-} from '../../core/auth/decorators/permissions.decorator';
+import { RequirePermissions, RequireAnyPermission } from '../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
@@ -38,7 +34,7 @@ export class PartnersController {
   }
 
   @Get(['customers/delivery-lookup', 'v1/customers/delivery-lookup'])
-  @AllowAuthenticated()
+  @RequireAnyPermission('customers', 'sales', 'pos')
   lookupCustomerDeliveryProfile(
     @Query('phone') phone: string,
     @Req() req: RequestWithAuth,
@@ -95,13 +91,13 @@ export class PartnersController {
   }
 
   @Get(['customers/:id/addresses', 'v1/customers/:id/addresses'])
-  @AllowAuthenticated()
+  @RequireAnyPermission('customers', 'sales', 'pos')
   getCustomerAddresses(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth): Promise<string[]> {
     return this.partnersService.getCustomerAddresses(id, req.authContext!);
   }
 
   @Post(['customers/:id/addresses', 'v1/customers/:id/addresses'])
-  @AllowAuthenticated()
+  @RequireAnyPermission('customers', 'sales', 'pos')
   addCustomerAddress(
     @Param('id', ParseIntPipe) id: number,
     @Body() payload: CustomerAddressDto,
@@ -111,7 +107,7 @@ export class PartnersController {
   }
 
   @Delete(['customers/:id/addresses', 'v1/customers/:id/addresses'])
-  @AllowAuthenticated()
+  @RequireAnyPermission('customers', 'sales')
   deleteCustomerAddress(
     @Param('id', ParseIntPipe) id: number,
     @Body() payload: CustomerAddressDto,
@@ -121,7 +117,7 @@ export class PartnersController {
   }
 
   @Get(['customers/:id/delivery-profile', 'v1/customers/:id/delivery-profile'])
-  @AllowAuthenticated()
+  @RequireAnyPermission('customers', 'sales', 'pos')
   getCustomerDeliveryProfile(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: RequestWithAuth,

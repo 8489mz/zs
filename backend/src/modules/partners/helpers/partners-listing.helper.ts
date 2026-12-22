@@ -65,6 +65,7 @@ export function mapCustomerRow(
     // reopen — and the next save would detach the list).
     priceListId: row.price_list_id != null ? Number(row.price_list_id) : null,
     creditLimit: Number(row.credit_limit || 0),
+    creditUnlimited: Boolean(row.credit_unlimited),
     storeCreditBalance: Number(row.store_credit_balance || 0),
     companyName: row.company_name || '',
     taxNumber: row.tax_number || '',

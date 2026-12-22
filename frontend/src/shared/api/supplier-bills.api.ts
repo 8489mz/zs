@@ -1,4 +1,5 @@
 import { http } from '@/lib/http';
+import { buildIdempotencyHeaders, newIdempotencyKey } from '@/lib/idempotency';
 import { buildQueryString } from '@/lib/query-string';
 
 export interface SupplierBillLineInput {
@@ -20,6 +21,7 @@ export interface SupplierBill {
   billDate: string;
   total: number;
   note: string;
+  supplierInvoiceNo?: string | null;
   status: string;
   createdAt: string;
   lines: SupplierBillLine[];
@@ -30,6 +32,7 @@ export interface CreateSupplierBillPayload {
   lines: SupplierBillLine[];
   note?: string;
   billDate?: string;
+  supplierInvoiceNo?: string;
 }
 
 /* INV-SUPPLIER-BILL-PLAIN-KIND: a bill line asks "what is this?" in plain
@@ -116,6 +119,7 @@ export function buildSupplierBillPayload(
   supplierId: string,
   lines: SupplierBillLineInput[],
   note?: string,
+  supplierInvoiceNo?: string,
 ): CreateSupplierBillPayload {
   if (!Array.isArray(lines) || lines.length === 0) {
     throw new Error('أضف بندًا واحدًا على الأقل');
@@ -130,10 +134,12 @@ export function buildSupplierBillPayload(
     return { description, accountId, amount };
   });
   const trimmedNote = String(note || '').trim();
+  const trimmedInvoiceNo = String(supplierInvoiceNo || '').trim();
   return {
     supplierId,
     lines: cleanLines,
     ...(trimmedNote ? { note: trimmedNote } : {}),
+    ...(trimmedInvoiceNo ? { supplierInvoiceNo: trimmedInvoiceNo } : {}),
   };
 }
 
@@ -143,6 +149,6 @@ export const supplierBillsApi = {
   create: (payload: CreateSupplierBillPayload) =>
     http<{ ok: boolean; bill: SupplierBill; appliedAdvances?: Array<{ paymentId: number; amount: number }> }>(
       '/api/supplier-bills',
-      { method: 'POST', body: JSON.stringify(payload) },
+      { method: 'POST', body: JSON.stringify(payload), headers: buildIdempotencyHeaders(newIdempotencyKey()) },
     ),
 };

@@ -62,6 +62,7 @@ import { normalizeArabicSearch } from '../../../common/utils/arabic-search.util'
 import { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { NormalizedUpsertProduct, SaveFashionGroupDto, UpsertProductDto } from '../dto/upsert-product.dto';
 import { ProductOfferColumnCapabilities, ProductWriteExecutor } from './catalog-product-types';
+import { tierChanged } from './catalog-price-change.helper';
 
 export interface CatalogProductFashionDeps {
   db: Kysely<Database>;
@@ -98,6 +99,18 @@ export interface CatalogProductFashionDeps {
   ) => Promise<void>;
   ensureCategoryAndSupplierInTenant: (payload: NormalizedUpsertProduct, actor: AuthContext) => Promise<void>;
   ensureCustomerPricesInTenant: (payload: NormalizedUpsertProduct, actor: AuthContext) => Promise<void>;
+  postCostRevaluation?: (
+    trx: ProductWriteExecutor,
+    params: {
+      productId: number;
+      productName?: string | null;
+      stockQty: number;
+      oldCost: number;
+      newCost: number;
+      locationId?: number | null;
+    },
+    actor: AuthContext,
+  ) => Promise<void>;
 }
 
 @Injectable()
@@ -142,6 +155,7 @@ export class CatalogProductFashionService {
     payload: NormalizedUpsertProduct,
     actor: AuthContext,
   ) => Promise<void>;
+  private readonly postCostRevaluation?: CatalogProductFashionDeps['postCostRevaluation'];
 
   constructor(deps: CatalogProductFashionDeps) {
     this.db = deps.db;
@@ -163,6 +177,7 @@ export class CatalogProductFashionService {
     this.replaceProductRelations = deps.replaceProductRelations;
     this.ensureCategoryAndSupplierInTenant = deps.ensureCategoryAndSupplierInTenant;
     this.ensureCustomerPricesInTenant = deps.ensureCustomerPricesInTenant;
+    this.postCostRevaluation = deps.postCostRevaluation;
   }
 
   /**
@@ -645,7 +660,11 @@ export class CatalogProductFashionService {
           const priceChanged =
             Number(prior.cost_price) !== value.costPrice ||
             Number(prior.retail_price) !== value.retailPrice ||
-            Number(prior.wholesale_price) !== value.wholesalePrice;
+            Number(prior.wholesale_price) !== value.wholesalePrice ||
+            tierChanged(value.halfWholesalePrice, prior.half_wholesale_price) ||
+            tierChanged(value.creditPrice, prior.credit_price) ||
+            tierChanged(value.consumerPrice, prior.consumer_price) ||
+            tierChanged(value.minSellingPrice, prior.min_selling_price);
           if (priceChanged && !this.hasPermission(actor, 'canEditPrice')) {
             throw new AppError('Price changes require canEditPrice permission', 'PRICE_CHANGE_FORBIDDEN', 403);
           }
@@ -748,6 +767,13 @@ export class CatalogProductFashionService {
               cost_price: value.costPrice,
               retail_price: value.retailPrice,
               wholesale_price: value.wholesalePrice,
+              half_wholesale_price:
+                value.halfWholesalePrice === undefined
+                  ? prior.half_wholesale_price
+                  : (value.halfWholesalePrice ?? null),
+              credit_price: value.creditPrice === undefined ? prior.credit_price : (value.creditPrice ?? null),
+              consumer_price: value.consumerPrice === undefined ? prior.consumer_price : (value.consumerPrice ?? null),
+              min_selling_price: value.minSellingPrice === undefined ? prior.min_selling_price : value.minSellingPrice,
               min_stock_qty: value.minStock,
               notes: value.notes,
               default_location_id: value.warehouseId || prior.default_location_id,
@@ -765,6 +791,31 @@ export class CatalogProductFashionService {
             .where('is_base_unit', '=', true)
             .where(this.tenantPredicate(actor))
             .execute();
+          // Prompt 6 [I16]: cost change on stocked variant posts the
+          // revaluation journal for the pre-existing units (the stock
+          // delta above is already valued at the new cost).
+          const revalueQty =
+            value.stock !== undefined && value.stock !== null
+              ? Math.min(Number(prior.stock_qty || 0), Math.max(0, Number(value.stock)))
+              : Number(prior.stock_qty || 0);
+          if (
+            Math.abs(revalueQty) > 0.00001 &&
+            Math.abs(value.costPrice - Number(prior.cost_price || 0)) > 0.0001 &&
+            this.postCostRevaluation
+          ) {
+            await this.postCostRevaluation(
+              trx,
+              {
+                productId: id,
+                productName: value.name,
+                stockQty: revalueQty,
+                oldCost: Number(prior.cost_price || 0),
+                newCost: value.costPrice,
+                locationId: value.warehouseId || (prior.default_location_id ? Number(prior.default_location_id) : null),
+              },
+              actor,
+            );
+          }
           updated++;
         } else {
           const stock = Number(value.stock || 0);

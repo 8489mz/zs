@@ -20,6 +20,7 @@ import {
   resolvePostedSalePaymentChannel,
 } from '../../helpers/sales-write.helper';
 import { formatCreditLimitExceededMessage } from '../credit-limit-message';
+import { exceedsCreditLimit } from '../../../../common/utils/customer-credit-limit';
 import {
   assertVanTripNotSettled,
   lockVanTripRow,
@@ -252,7 +253,14 @@ export class AdjustSalePaymentsService {
       const customer = sale.customer_id
         ? await trx
             .selectFrom('customers')
-            .select(['id', 'name', 'balance', 'credit_limit', 'is_credit_blocked'])
+            .select([
+              'id',
+              'name',
+              'balance',
+              'credit_limit',
+              'is_credit_blocked',
+              sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('credit_unlimited'),
+            ])
             .where('id', '=', Number(sale.customer_id))
             .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
             .forUpdate()
@@ -280,8 +288,11 @@ export class AdjustSalePaymentsService {
       if (remainingReceivable > 0 && customer) {
         const balanceAfterReversal = roundMoney(Math.max(0, Number(customer.balance || 0) - oldDebt), moneyDigits);
         if (
-          balanceAfterReversal + remainingReceivable > Number(customer.credit_limit || 0) + 0.001 &&
-          Number(customer.credit_limit || 0) > 0
+          exceedsCreditLimit(
+            balanceAfterReversal + remainingReceivable,
+            Number(customer.credit_limit || 0),
+            customer.credit_unlimited,
+          )
         ) {
           throw new AppError(
             formatCreditLimitExceededMessage({

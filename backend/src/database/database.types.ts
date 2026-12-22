@@ -401,6 +401,7 @@ export interface CustomerTable {
   balance: number;
   customer_type: 'cash' | 'vip' | 'credit' | 'wholesale' | 'half_wholesale';
   credit_limit: number;
+  credit_unlimited?: boolean;
   store_credit_balance: number;
   company_name: string;
   tax_number: string;
@@ -1878,6 +1879,7 @@ export interface SupplierBillTable {
   total: number;
   note: string;
   status: string;
+  supplier_invoice_no?: string | null;
   created_by: number | null;
   created_at: ColumnType<Date, string | undefined, never>;
 }

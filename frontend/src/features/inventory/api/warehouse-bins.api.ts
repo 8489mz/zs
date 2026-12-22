@@ -138,7 +138,7 @@ export const warehouseBinsApi = {
     return res;
   },
 
-  quickAuditUpdate: async (data: { binId: number; productId: number; countedQty: number; notes?: string }): Promise<{
+  quickAuditUpdate: async (data: { binId: number; productId: number; countedQty: number; notes?: string; managerPin?: string }): Promise<{
     success: boolean;
     previousQty: number;
     countedQty: number;

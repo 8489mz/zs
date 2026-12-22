@@ -10,6 +10,7 @@ import { recordTreasuryTransaction } from '../../../common/utils/treasury-transa
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { formatCreditLimitExceededMessage } from './credit-limit-message';
+import { exceedsCreditLimit } from '../../../common/utils/customer-credit-limit';
 
 type DbOrTx = Transaction<Database>;
 
@@ -37,7 +38,13 @@ export class SalesFinanceService {
     if (!Number.isFinite(amount)) throw new AppError('Invalid customer ledger amount', 'INVALID_AMOUNT', 400);
     const customer = await queryable
       .selectFrom('customers')
-      .select(['id', 'balance', 'credit_limit', 'is_credit_blocked'])
+      .select([
+        'id',
+        'balance',
+        'credit_limit',
+        'is_credit_blocked',
+        sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('credit_unlimited'),
+      ])
       .where('id', '=', customerId)
       .where(this.tenantPredicate(auth))
       .forUpdate()
@@ -50,8 +57,11 @@ export class SalesFinanceService {
     if (amount > 0) {
       if (customer.is_credit_blocked) throw new AppError('Customer credit is blocked', 'CUSTOMER_CREDIT_BLOCKED', 400);
       if (
-        Number(customer.credit_limit || 0) > 0 &&
-        Number(customer.balance || 0) + amount > Number(customer.credit_limit) + 0.001
+        exceedsCreditLimit(
+          Number(customer.balance || 0) + amount,
+          Number(customer.credit_limit || 0),
+          customer.credit_unlimited,
+        )
       ) {
         throw new AppError(
           formatCreditLimitExceededMessage({

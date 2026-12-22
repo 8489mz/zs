@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-PROMPT5-FISCAL-REOPEN-CONSISTENCY';
+export const GUARD_TAIL_INV = 'INV-PROMPT6-CATALOG-SERIALS-PRICING-SCOPE';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;
@@ -32,5 +32,5 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * tail (last) migration name equal these literals. Adding a migration
  * = bump both here in the same package.
  */
-export const MIGRATION_COUNT = 474;
-export const MIGRATION_TAIL = '2040000000375_prompt5_financial_update_immutability';
+export const MIGRATION_COUNT = 475;
+export const MIGRATION_TAIL = '2040000000376_prompt6_supplier_bill_invoice_no_credit_unlimited';

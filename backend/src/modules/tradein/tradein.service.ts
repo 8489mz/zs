@@ -204,6 +204,7 @@ export class TradeInService {
         throw new AppError('Trade-in transaction type is not supported', 'TRADEIN_TYPE_UNSUPPORTED', 422);
       }
       const isExchange = transactionType === 'exchange_trade_in';
+      let exchangeCustomerId: number | null = null;
       if (isExchange) {
         // An exchange settles the used device against the new-device
         // sale it links: the sale must exist, belong to this tenant
@@ -217,12 +218,44 @@ export class TradeInService {
         }
         const linkedSale = await trx
           .selectFrom('sales')
-          .select(['id', 'status'])
+          .select([
+            'id',
+            'status',
+            'customer_id',
+            'total',
+            'paid_amount',
+            sql<number>`COALESCE(NULLIF(to_jsonb(sales)->>'store_credit_used', '')::numeric, 0)`.as(
+              'store_credit_used',
+            ),
+          ])
           .where('tenant_id', '=', scope.tenantId)
           .where('id', '=', payload.saleId)
           .forUpdate()
           .executeTakeFirst();
         assertExchangeSaleLink(linkedSale);
+        // Prompt 6 [P4]: the exchange credit is capped at the sale's
+        // remaining receivable and needs a customer to credit.
+        if (agreed > 0) {
+          if (!linkedSale?.customer_id) {
+            throw new AppError(
+              'A valued exchange needs a sale with a customer to credit',
+              'TRADEIN_EXCHANGE_CUSTOMER_REQUIRED',
+              422,
+            );
+          }
+          const receivable =
+            Number(linkedSale.total || 0) -
+            Number(linkedSale.paid_amount || 0) -
+            Number(linkedSale.store_credit_used || 0);
+          if (agreed > receivable + 0.0005) {
+            throw new AppError(
+              `Trade-in value ${agreed} exceeds the sale remaining receivable ${receivable}`,
+              'TRADEIN_EXCHANGE_EXCEEDS_RECEIVABLE',
+              422,
+            );
+          }
+          exchangeCustomerId = Number(linkedSale.customer_id);
+        }
         if (agreed > 0 && !payload.createdProductId && !payload.autoAddToInventory) {
           throw new AppError(
             'A valued exchange must stock the used device (link a product or auto-add it to inventory)',
@@ -474,19 +507,121 @@ export class TradeInService {
       }
 
       // Receipt, cash transfer and posted journal commit or roll back as one unit.
-      // Exchange (D-M3-P10-1): NO journal and NO cash payout here. The
-      // used device is stocked above, but its value is NOT yet credited
-      // against the linked sale: the sale flow derives what a customer
-      // still owes from sales.paid_amount / store_credit_used / returns
-      // only, so a GL-only Dr 1140 / Cr 1130 credit would leave the
-      // sale showing the full amount still collectible (double
-      // collection), and the remaining-receivable cap has no clean
-      // source inside this package (PaymentAllocationService's
-      // reversal sum is private). Posting that journal would be a
-      // wrong journal; the missing journal is the recorded open
-      // question for the follow-up package (see the package report),
-      // which must teach the allocation readers to absorb the credit
-      // before any journal is posted.
+      // Prompt 6 [P4]: a valued exchange posts Dr inventory / Cr
+      // customer receivable, advances sales.paid_amount by the agreed
+      // value (so the sale stops showing it collectible) and lets the
+      // central partner sync move the customer balance + ledger — all
+      // in this transaction with the device entering stock.
+      if (isExchange && agreed > 0) {
+        const settings = await trx
+          .selectFrom('accounting_settings')
+          .select(['inventory_account_id', 'customer_receivable_account_id'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('id', '=', 1)
+          .executeTakeFirst();
+        const resolveAccount = async (settingId: unknown, code: string) => {
+          const bySetting = Number(settingId || 0);
+          if (bySetting > 0) {
+            const row = await trx
+              .selectFrom('accounting_accounts')
+              .select(['id', 'code', 'is_receivable'])
+              .where('tenant_id', '=', scope.tenantId)
+              .where('id', '=', bySetting)
+              .where('is_active', '=', true)
+              .executeTakeFirst();
+            if (row) return row;
+          }
+          return trx
+            .selectFrom('accounting_accounts')
+            .select(['id', 'code', 'is_receivable'])
+            .where('tenant_id', '=', scope.tenantId)
+            .where('code', '=', code)
+            .where('is_active', '=', true)
+            .executeTakeFirst();
+        };
+        const inventoryAccount = await resolveAccount(settings?.inventory_account_id, '1140');
+        const receivableAccount = await resolveAccount(settings?.customer_receivable_account_id, '1130');
+        if (!inventoryAccount || !receivableAccount) {
+          throw new AppError(
+            'Inventory or customer receivable account is not configured for the exchange journal',
+            'TRADEIN_EXCHANGE_ACCOUNT_MISSING',
+            422,
+          );
+        }
+        if (!receivableAccount.is_receivable && String(receivableAccount.code) !== '1130') {
+          throw new AppError(
+            'Customer receivable account is not a flagged receivable control account',
+            'TRADEIN_EXCHANGE_ACCOUNT_NOT_CONTROL',
+            422,
+          );
+        }
+        await trx
+          .updateTable('sales')
+          .set({ paid_amount: sql<number>`COALESCE(paid_amount, 0) + ${agreed}` })
+          .where('tenant_id', '=', scope.tenantId)
+          .where('id', '=', Number(payload.saleId))
+          .execute();
+        await this.accountingPosting.postDomainJournal(trx, {
+          sourceType: 'trade_in_exchange',
+          sourceId: txnId,
+          tenantId: scope.tenantId,
+          accountId: scope.accountId,
+          entryDate: new Date(),
+          description: `استبدال جهاز مستعمل ${docNo} مقابل فاتورة بيع #${payload.saleId}`,
+          branchId: payload.branchId ?? null,
+          locationId: payload.locationId ?? null,
+          createdBy: auth.userId ? Number(auth.userId) : null,
+          partnerSubledger: {
+            entryType: 'trade_in_exchange',
+            referenceType: 'trade_in',
+            referenceId: txnId,
+            note: `استبدال جهاز مستعمل ${docNo}`,
+          },
+          lines: [
+            {
+              accountId: Number(inventoryAccount.id),
+              debit: agreed,
+              credit: 0,
+              description: 'جهاز مستعمل دخل المخزون بالاستبدال',
+              partnerType: 'none' as const,
+              partnerId: null,
+              branchId: payload.branchId ?? null,
+              locationId: payload.locationId ?? null,
+            },
+            {
+              accountId: Number(receivableAccount.id),
+              debit: 0,
+              credit: agreed,
+              description: 'تخفيض مديونية العميل بقيمة الجهاز المستعمل',
+              partnerType: 'customer' as const,
+              partnerId: exchangeCustomerId,
+              branchId: payload.branchId ?? null,
+              locationId: payload.locationId ?? null,
+            },
+          ],
+        });
+        if (tradeInCogsVariance !== 0 && targetProductId) {
+          await this.accountingPosting.postNegativeStockCogsVariance(
+            trx,
+            {
+              sourceType: 'trade_in',
+              sourceId: txnId,
+              docLabel: docNo,
+              items: [
+                {
+                  productId: Number(targetProductId),
+                  cogsVariance: tradeInCogsVariance,
+                  branchId: payload.branchId ?? null,
+                  locationId: payload.locationId ?? null,
+                },
+              ],
+              branchId: payload.branchId ?? null,
+              locationId: payload.locationId ?? null,
+            },
+            auth,
+          );
+        }
+      }
       if (!isExchange) {
         await this.accountingPosting.postTradeInCashPurchase(trx, txnId, auth);
         if (tradeInCogsVariance !== 0 && targetProductId) {

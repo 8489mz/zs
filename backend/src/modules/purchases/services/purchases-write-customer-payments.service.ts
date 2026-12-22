@@ -198,8 +198,8 @@ export class PurchasesWriteCustomerPaymentsService {
         // unchanged, only moved up.
         let targetJobId: number | null = payload.jobId ? Number(payload.jobId) : null;
 
-        // Explicit payment-to-job linkage must be verified before the receipt or ledger is posted.
-        // Auto-match jobs are also checked under the same lock, so concurrent receipts cannot
+        // Explicit payment-to-job linkage must be verified before the receipt or ledger is posted,
+        // under the job row lock, so concurrent receipts cannot
         // overwrite client_paid_total using a stale snapshot.
         let verifiedJob: {
           job_number: string | null;
@@ -207,25 +207,8 @@ export class PurchasesWriteCustomerPaymentsService {
           client_paid_total: number | string | null;
         } | null = null;
 
-        // Smart Auto-Match: If no explicit job specified, check if customer has exactly ONE active maritime job needing payment
-        if (!targetJobId) {
-          try {
-            const activeJobs = await trx
-              .selectFrom('maritime_jobs')
-              .select(['id', 'job_number', 'client_invoiced_total', 'client_paid_total', 'payment_status'])
-              .where('tenant_id', '=', scope.tenantId)
-              .where('customer_id', '=', customer.id)
-              .where('status', '=', 'active')
-              .where('payment_status', '!=', 'paid')
-              .execute();
-
-            if (activeJobs.length === 1) {
-              targetJobId = Number(activeJobs[0].id);
-            }
-          } catch {
-            // Ignore if table not ready
-          }
-        }
+        // Prompt 6 [P14]: no maritime auto-match — a collection links
+        // to a job only when jobId is passed explicitly.
 
         if (targetJobId) {
           const job = await trx

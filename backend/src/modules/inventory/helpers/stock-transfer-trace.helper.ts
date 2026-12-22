@@ -78,7 +78,7 @@ export async function dispatchTrackedStock(
   fromBranchId: number | null,
   transitLocationId: number | null,
   transferId: number,
-  options?: { allowExpiredExplicit?: boolean },
+  options?: { allowExpiredExplicit?: boolean; finalDestination?: boolean },
 ): Promise<{ serialTracking: TransferSerialTrace[]; batchTracking: TransferBatchTrace[]; tracked: boolean }> {
   // Damaged/write-off only: an explicitly named expired lot may be
   // written off (that is the point of the write-off). The FEFO auto
@@ -233,7 +233,8 @@ export async function dispatchTrackedStock(
             unit_cost: batch.unit_cost,
             location_id: transitLocationId,
             supplier_name: batch.supplier_name,
-            status: 'in_transit',
+            // Prompt 6 [I3]: a final-issue destination batch is active on arrival, never stranded in_transit.
+            status: options?.finalDestination ? 'active' : 'in_transit',
             notes: `تحويل مخزون ${transferId} من تشغيلة ${batch.id}`,
           }),
         };
@@ -314,7 +315,8 @@ export async function dispatchTrackedStock(
             unit_cost: batch.unit_cost,
             location_id: transitLocationId,
             supplier_name: batch.supplier_name,
-            status: 'in_transit',
+            // Prompt 6 [I3]: a final-issue destination batch is active on arrival, never stranded in_transit.
+            status: options?.finalDestination ? 'active' : 'in_transit',
             notes: `تحويل مخزون ${transferId} من تشغيلة ${batch.id}`,
           }),
         };

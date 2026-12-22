@@ -98,6 +98,7 @@ export interface Customer {
   balance: number;
   type: string;
   creditLimit: number;
+  creditUnlimited?: boolean;
   storeCreditBalance: number;
   // INV-VAN-PRICE-LIST-WIRING: the assigned price-list id (null = none).
   priceListId?: number | null;

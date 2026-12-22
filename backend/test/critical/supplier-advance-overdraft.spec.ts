@@ -480,6 +480,7 @@ async function main(): Promise<void> {
       const billResult: any = await bills.createSupplierBill(
         { supplierId: 1, lines: [{ description: 'أتعاب شهر نوفمبر', accountId: 6900, amount: 5000 }] } as any,
         ADMIN,
+        'prompt6-bill-key-1',
       );
       assert.equal(billResult.ok, true);
       assert.equal(Number(billResult.bill.total), 5000);
@@ -563,6 +564,7 @@ async function main(): Promise<void> {
           ],
         } as any,
         ADMIN,
+        'prompt6-bill-key-2',
       );
       const direct = await write.createSupplierPayment(
         { supplierId: 1, amount: 2000, paymentChannel: 'cash' } as any,

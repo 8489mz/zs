@@ -970,7 +970,7 @@ export class ExecuteFieldSaleInternalSlice {
         // refuses credit — see evaluateCreditLimitCheck).
         const custRecord = await trxAny
           .selectFrom('customers')
-          .select(['id', 'name', 'balance', 'credit_limit', 'is_credit_blocked', 'credit_block_reason', 'customer_type', 'metadata'])
+          .select(['id', 'name', 'balance', 'credit_limit', 'is_credit_blocked', 'credit_block_reason', 'customer_type', 'metadata', sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('credit_unlimited')])
           .where('id', '=', resolvedCustomerId)
           .where('tenant_id', '=', tenantId)
           .forUpdate()
@@ -1055,6 +1055,7 @@ export class ExecuteFieldSaleInternalSlice {
             customerName: custRecord.name || customerName,
             currentBalance: Number(custRecord.balance || 0),
             creditLimit: Number(custRecord.credit_limit || 0),
+            creditUnlimited: custRecord.credit_unlimited == null ? null : custRecord.credit_unlimited === 'true' || custRecord.credit_unlimited === true,
             isCreditBlocked: Boolean(custRecord.is_credit_blocked),
             creditBlockReason: custRecord.credit_block_reason,
             customerType: custRecord.customer_type,

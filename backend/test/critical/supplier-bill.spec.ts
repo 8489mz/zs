@@ -277,7 +277,7 @@ async function main(): Promise<void> {
         })
         .execute();
       const { bills } = buildServices(db);
-      const result = await bills.createSupplierBill({ supplierId: 1, lines: THREE_LINES } as any, ADMIN);
+      const result = await bills.createSupplierBill({ supplierId: 1, lines: THREE_LINES } as any, ADMIN, 'prompt6-bill-key-1');
       assert.equal((result as any).ok, true);
       const bill = (result as any).bill;
       assert.equal(Number(bill.total), 10000);
@@ -348,6 +348,7 @@ async function main(): Promise<void> {
         bills.createSupplierBill(
           { supplierId: 1, lines: [{ description: 'نقدية', accountId: 1110, amount: 100 }] } as any,
           ADMIN,
+          'prompt6-bill-key-6',
         ),
         'SUPPLIER_BILL_INVALID_ACCOUNT',
       );
@@ -383,6 +384,7 @@ async function main(): Promise<void> {
         bills.createSupplierBill(
           { supplierId: 1, lines: [{ description: 'بند', accountId: 6900, amount: 333.336 }] } as any,
           ADMIN,
+          'prompt6-bill-key-7',
         ),
         'SUPPLIER_BILL_INVALID_AMOUNT',
       );
@@ -417,6 +419,7 @@ async function main(): Promise<void> {
           ],
         } as any,
         ADMIN,
+        'prompt6-bill-key-5',
       );
       assert.equal((result as any).ok, true);
       assert.equal(Number((result as any).bill.total), 1000.008);
@@ -447,11 +450,11 @@ async function main(): Promise<void> {
         .execute();
       const { bills } = buildServices(db);
       await expectReject(
-        bills.createSupplierBill({ supplierId: 999, lines: THREE_LINES } as any, ADMIN),
+        bills.createSupplierBill({ supplierId: 999, lines: THREE_LINES } as any, ADMIN, 'prompt6-bill-key-2'),
         'SUPPLIER_NOT_FOUND',
       );
       await expectReject(
-        bills.createSupplierBill({ supplierId: 1, lines: [] } as any, ADMIN),
+        bills.createSupplierBill({ supplierId: 1, lines: [] } as any, ADMIN, 'prompt6-bill-key-3'),
         'SUPPLIER_BILL_NO_LINES',
       );
       assert.equal(await supplierBalance(db, 1), 0);
@@ -480,7 +483,7 @@ async function main(): Promise<void> {
         })
         .execute();
       const { bills, write } = buildServices(db);
-      await bills.createSupplierBill({ supplierId: 1, lines: THREE_LINES } as any, ADMIN);
+      await bills.createSupplierBill({ supplierId: 1, lines: THREE_LINES } as any, ADMIN, 'prompt6-bill-key-4');
       const result = await write.createSupplierPayment(
         { supplierId: 1, amount: 2000, paymentChannel: 'cash' } as any,
         ADMIN,

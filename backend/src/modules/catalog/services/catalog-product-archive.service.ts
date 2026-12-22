@@ -21,6 +21,7 @@ import { recordStockMovement, recordStockMovementRow } from '../../../common/uti
 import { assertFashionRemovedStockSafe } from '../engines/fashion-stock-safety.engine';
 import { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { ProductRow, ProductWriteExecutor, ProductOfferColumnCapabilities } from './catalog-product-types';
+import { zeroProductBatchesAndSerials } from './catalog-archive-zero.helper';
 
 export interface CatalogProductArchiveDeps {
   db: Kysely<Database>;
@@ -67,7 +68,6 @@ export interface CatalogProductArchiveDeps {
     },
   ) => Record<string, unknown>[];
 }
-
 @Injectable()
 export class CatalogProductArchiveService {
   private readonly db: Kysely<Database>;
@@ -113,7 +113,6 @@ export class CatalogProductArchiveService {
       productIdsWithMovements?: Set<number>;
     },
   ) => Record<string, unknown>[];
-
   constructor(deps: CatalogProductArchiveDeps) {
     this.db = deps.db;
     this.audit = deps.audit;
@@ -130,7 +129,6 @@ export class CatalogProductArchiveService {
     this.fetchListProductRelations = deps.fetchListProductRelations;
     this.mapListProducts = deps.mapListProducts;
   }
-
   async toggleProductArchive(
     id: number,
     actor: AuthContext,
@@ -153,7 +151,6 @@ export class CatalogProductArchiveService {
       if (!initialProduct) throw new AppError('Product not found', 'PRODUCT_NOT_FOUND', 404);
       const nextActive =
         options?.targetActive !== undefined ? Boolean(options.targetActive) : !initialProduct.is_active;
-
       if (options?.targetActive !== undefined && Boolean(initialProduct.is_active) === nextActive) {
         return {
           alreadyInState: true,
@@ -399,6 +396,8 @@ export class CatalogProductArchiveService {
               productId: Number(product.id),
             });
           }
+          // Prompt 6 [I15]: batches/serials zero even if balance already 0.
+          if (options?.zeroStock) await zeroProductBatchesAndSerials(trx, this.tenantId(actor), Number(product.id));
         }
       } else {
         // Re-activating: check collisions

@@ -73,6 +73,7 @@ export function SupplierBillForm({
   const queryClient = useQueryClient();
   const [lines, setLines] = useState<DraftLine[]>([emptyLine(1)]);
   const [note, setNote] = useState('');
+  const [supplierInvoiceNo, setSupplierInvoiceNo] = useState('');
   const [validationError, setValidationError] = useState('');
   const [appliedInfo, setAppliedInfo] = useState('');
 
@@ -109,12 +110,14 @@ export function SupplierBillForm({
           amount: Number(line.amount || 0),
         })),
         note,
+        supplierInvoiceNo,
       );
       return supplierBillsApi.create(payload);
     },
     onSuccess: async (result) => {
       setLines([emptyLine(1)]);
       setNote('');
+      setSupplierInvoiceNo('');
       const applied = Array.isArray(result.appliedAdvances)
         ? result.appliedAdvances.reduce((sum, entry) => sum + Number(entry.amount || 0), 0)
         : 0;
@@ -150,6 +153,7 @@ export function SupplierBillForm({
           amount: Number(line.amount || 0),
         })),
         note,
+        supplierInvoiceNo,
       );
       setValidationError('');
       mutation.mutate();
@@ -291,6 +295,21 @@ export function SupplierBillForm({
           <span>{t('suppliers.supplier_bill_form.s9', 'إضافة بند')}</span>
         </Button>
 
+        <input
+          value={supplierInvoiceNo}
+          onChange={(event) => setSupplierInvoiceNo(event.target.value)}
+          aria-label={t('suppliers.supplier_bill_form.s16', 'رقم فاتورة المورد')}
+          placeholder={t('suppliers.supplier_bill_form.s17', 'رقم فاتورة المورد (اختياري)')}
+          disabled={mutation.isPending}
+          style={{
+            height: '34px',
+            padding: '0 10px',
+            fontSize: '12.5px',
+            borderRadius: '8px',
+            border: '1px solid #cbd5e1',
+            background: '#ffffff',
+          }}
+        />
         <input
           value={note}
           onChange={(event) => setNote(event.target.value)}

@@ -29,7 +29,7 @@ import {
 } from '../../core/uploads/bounded-upload';
 import { randomUUID } from 'crypto';
 import type { Response } from 'express';
-import { RequirePermissions } from '../../core/auth/decorators/permissions.decorator';
+import { RequireAnyPermission, RequirePermissions } from '../../core/auth/decorators/permissions.decorator';
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
@@ -253,7 +253,7 @@ export class PurchasesController {
   }
 
   @Post(['purchases/:id/apply-repricing', 'v1/purchases/:id/apply-repricing'])
-  @RequirePermissions('purchases')
+  @RequireAnyPermission('pricingCenterManage', 'canManageSettings')
   @UseInterceptors(IdempotencyInterceptor)
   applyPurchaseRepricing(
     @Param('id', ParseIntPipe) id: number,
@@ -340,6 +340,7 @@ export class PurchasesController {
 
   @Post(['supplier-bills', 'v1/supplier-bills'])
   @RequirePermissions('purchases')
+  @RequireIdempotencyKey()
   createSupplierBill(
     @Body() payload: CreateSupplierBillDto,
     @Req() req: RequestWithAuth,
@@ -348,7 +349,11 @@ export class PurchasesController {
     if (!this.supplierBillsService) {
       throw new BadRequestException('Supplier bills service unavailable');
     }
-    return this.supplierBillsService.createSupplierBill(payload, req.authContext!, idempotencyKey);
+    return this.supplierBillsService.createSupplierBill(
+      payload,
+      req.authContext!,
+      assertIdempotencyKeyPresent(idempotencyKey),
+    );
   }
 
   @Post(['customer-payments', 'v1/customer-payments'])
