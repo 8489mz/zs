@@ -80,7 +80,9 @@ async function main(): Promise<void> {
           // Prompt 2: recovery resolves only over an ACTIVE posted
           // journal, so the stub posts one like the real handler.
           const sourceType = prop === 'postSale' ? 'sale' : 'pdc_cheque_payable_bounce';
-          await sql`INSERT INTO journal_entries VALUES (${1000 + sourceId}, 't1', ${sourceType}, ${sourceId}, 'posted', NULL)`.execute(trx);
+          await sql`INSERT INTO journal_entries VALUES (${1000 + sourceId}, 't1', ${sourceType}, ${sourceId}, 'posted', NULL)`.execute(
+            trx,
+          );
           return { posted: true, journalEntryId: 1000 + sourceId };
         },
       },

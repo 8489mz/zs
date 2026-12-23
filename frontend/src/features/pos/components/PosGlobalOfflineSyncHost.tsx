@@ -50,7 +50,7 @@ export function PosGlobalOfflineSyncHost() {
 
   useEffect(() => {
     const onApproval = (event: Event) => {
-      const detail = (event as CustomEvent<OfflineDeviceApprovalRequest>).detail;
+      const detail = (event as CustomEvent<OfflineDeviceApprovalRequest | undefined>).detail;
       if (detail?.resolve) {
         setApprovalPin('');
         setDeviceApproval(detail);

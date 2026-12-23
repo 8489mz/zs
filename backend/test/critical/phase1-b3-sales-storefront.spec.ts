@@ -369,12 +369,12 @@ async function main(): Promise<void> {
   assert.equal(chain[chain.length - 1], 'test/critical/prompt2-pos-offline-drawer-shift.spec.ts');
   assert.ok(b1.includes('assert.equal(specs.length, chain.length);'), 'B1 spec wiring must derive the wiring count');
   assert.ok(
-    b1.includes("specs[specs.length - 1], 'test/critical/van-customer-import-multi-rep.spec.ts'"),
+    b1.includes("specs[specs.length - 1], 'test/critical/prompt2-pos-offline-drawer-shift.spec.ts'"),
     'B1 spec last-entry must re-pin to the B7 spec',
   );
   assert.ok(b2.includes('assert.equal(specs.length, chain.length);'), 'B2 spec wiring must derive the wiring count');
   assert.ok(
-    b2.includes("specs[specs.length - 1], 'test/critical/van-customer-import-multi-rep.spec.ts'"),
+    b2.includes("specs[specs.length - 1], 'test/critical/prompt2-pos-offline-drawer-shift.spec.ts'"),
     'B2 spec last-entry must re-pin to the B7 spec',
   );
 

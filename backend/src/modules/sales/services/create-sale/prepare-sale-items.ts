@@ -362,8 +362,7 @@ export class PrepareSaleItemsService {
             // it stacked with the invoice/line discount, never as a
             // second free allowance under the same cap.
             offlinePriceDriftAmount = roundSaleResidual(
-              offlinePriceDriftAmount +
-                Math.max(0, allowedUnitPrice - Number(item.price || 0)) * Number(item.qty || 0),
+              offlinePriceDriftAmount + Math.max(0, allowedUnitPrice - Number(item.price || 0)) * Number(item.qty || 0),
               moneyDigits,
             );
           }

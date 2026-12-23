@@ -766,16 +766,12 @@ export class CashDrawerWriteService {
       const closeNoteValue = blindCloseMeta ? this.serializeBlindCloseNote({ ...blindCloseMeta, note: stampedNote }) : stampedNote;
 
       await closeCashierShift(trx, { tenantId: scope.tenantId, shiftId, status: closeStatus, expectedCash, countedCash, variance, closeNote: closeNoteValue, closedBy: auth.userId, closedAt: closeNow });
-      // INV-CASHIER-CLOSE-NEVER-SEES-VARIANCE: a cashier closer
-      // learns NOTHING about surplus/shortage from the close
-      // response — no variance amount, no expected cash, and not
-      // even a hasVariance flag (the flag alone tips him off that
-      // the drawer was short or over). The keys are absent, not
-      // nulled. He enters the counted cash and closes normally;
-      // the variance never blocks him and is visible only to the
-      // manager in the shift report/review (and the audit row,
-      // which carries the full figures for the reviewer). A
-      // manager/admin closer keeps the figures.
+      // INV-CASHIER-CLOSE-NEVER-SEES-VARIANCE: a cashier closer learns
+      // NOTHING about surplus/shortage from the close response — no
+      // variance, expected cash, or hasVariance flag; the keys are
+      // absent, not nulled, and variance never blocks his close. The
+      // figures stay manager-only (shift report/review + audit row);
+      // a manager/admin closer keeps them.
       closedShiftResult =
         auth.role === 'cashier'
           ? {

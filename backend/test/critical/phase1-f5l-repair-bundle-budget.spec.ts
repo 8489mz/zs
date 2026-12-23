@@ -382,7 +382,7 @@ async function main(): Promise<void> {
       `${label} spec wiring must derive the wiring count`,
     );
     assert.ok(
-      flat.includes("specs[specs.length - 1], 'test/critical/van-customer-import-multi-rep.spec.ts'"),
+      flat.includes("specs[specs.length - 1], 'test/critical/prompt2-pos-offline-drawer-shift.spec.ts'"),
       `${label} spec last-entry must re-pin to the F5l-REPAIR spec`,
     );
     // B1/B2 never carry a chain-form last-entry (they predate the chain
@@ -390,7 +390,7 @@ async function main(): Promise<void> {
     // the §6 stale-scan); every later spec must re-pin it too.
     if (label !== 'B1' && label !== 'B2') {
       assert.ok(
-        flat.includes("chain[chain.length - 1], 'test/critical/van-customer-import-multi-rep.spec.ts'"),
+        flat.includes("chain[chain.length - 1], 'test/critical/prompt2-pos-offline-drawer-shift.spec.ts'"),
         `${label} spec last-entry must re-pin to the F5l-REPAIR spec (chain form)`,
       );
     }

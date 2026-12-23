@@ -303,7 +303,13 @@ async function testRecoveryCancellation(): Promise<void> {
           // journal, so the stub posts one like the real handler.
           await trx
             .insertInto('journal_entries')
-            .values({ id: 900, tenant_id: 't1', source_type: 'pdc_cheque_receive', source_id: sourceId, status: 'posted' })
+            .values({
+              id: 900,
+              tenant_id: 't1',
+              source_type: 'pdc_cheque_receive',
+              source_id: sourceId,
+              status: 'posted',
+            })
             .execute();
           return { posted: true, journalEntryId: 900 };
         },

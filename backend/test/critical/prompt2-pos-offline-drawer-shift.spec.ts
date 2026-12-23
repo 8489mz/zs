@@ -89,7 +89,7 @@ async function deviceApprovalAndDrift(): Promise<void> {
     CREATE TABLE audit_logs (id bigserial PRIMARY KEY, action text, details text, event_code text,
       target_tenant_id text, created_by bigint, tenant_id text, account_id text,
       created_at timestamptz DEFAULT NOW());
-    INSERT INTO settings VALUES ('t1', 'managerPin', '2468');
+    INSERT INTO settings VALUES ('t1', 'managerPin', '"2468"');
   `);
   try {
     await assert.rejects(
@@ -279,7 +279,13 @@ async function expenseSourceAndSufficiency(): Promise<void> {
 
     await assert.rejects(
       service.createExpense(
-        { title: 'Drawer expense', amount: 100, date: DATE, requestKey: 'p2-drawer-100', cashSource: 'cash_drawer' } as never,
+        {
+          title: 'Drawer expense',
+          amount: 100,
+          date: DATE,
+          requestKey: 'p2-drawer-100',
+          cashSource: 'cash_drawer',
+        } as never,
         ADMIN,
       ),
       (e: any) => e.code === 'CASH_DRAWER_INSUFFICIENT_BALANCE',
@@ -289,14 +295,26 @@ async function expenseSourceAndSufficiency(): Promise<void> {
     assert.equal(Number(rows.rows[0].n), 0, 'refused drawer expense commits nothing');
 
     const ok = await service.createExpense(
-      { title: 'Drawer expense', amount: 40, date: DATE, requestKey: 'p2-drawer-40', cashSource: 'cash_drawer' } as never,
+      {
+        title: 'Drawer expense',
+        amount: 40,
+        date: DATE,
+        requestKey: 'p2-drawer-40',
+        cashSource: 'cash_drawer',
+      } as never,
       ADMIN,
     );
     assert.equal(ok.ok, true, 'drawer expense within expected cash succeeds');
 
     await assert.rejects(
       service.createExpense(
-        { title: 'Safe expense', amount: 10, date: DATE, requestKey: 'p2-safe-10', cashSource: 'main_treasury' } as never,
+        {
+          title: 'Safe expense',
+          amount: 10,
+          date: DATE,
+          requestKey: 'p2-safe-10',
+          cashSource: 'main_treasury',
+        } as never,
         ADMIN,
       ),
       (e: any) => e.code === 'MAIN_TREASURY_ACCOUNT_NOT_FOUND',
@@ -353,8 +371,15 @@ async function recoveryAndReversed(): Promise<void> {
     assert.equal(result.attempted, 3);
     assert.equal(result.recovered, 1, 'only the truly posted failure recovers');
 
-    const failures = await sql<{ source_id: number; resolved_at: string | null; attempts: number; error_message: string }>`
-      SELECT source_id, resolved_at, attempts, error_message FROM accounting_posting_failures ORDER BY source_id`.execute(db);
+    const failures = await sql<{
+      source_id: number;
+      resolved_at: string | null;
+      attempts: number;
+      error_message: string;
+    }>`
+      SELECT source_id, resolved_at, attempts, error_message FROM accounting_posting_failures ORDER BY source_id`.execute(
+      db,
+    );
     const byId = new Map(failures.rows.map((r) => [Number(r.source_id), r]));
     assert.equal(byId.get(11)?.resolved_at, null, 'unposted failure stays open');
     assert.match(String(byId.get(11)?.error_message || ''), /RECOVERY_HANDLER_POSTED_NOTHING/);

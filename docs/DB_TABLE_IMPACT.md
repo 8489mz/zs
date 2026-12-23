@@ -13,7 +13,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
 | `sales` | 7 | 31 (21) | 6 | 20 | 217 (113) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 65 (35) |
-| `journal_entries` | 1 | 16 (6) | 1 | 16 | 199 (77) |
+| `journal_entries` | 1 | 16 (6) | 1 | 16 | 202 (78) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 71 (37) |
 
 ## `treasury_transactions`
@@ -401,6 +401,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-journals-write.service.ts` | 3 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-opening-balances.service.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-recovery-gate.ts` | 1 | select |
+| `modules/accounting` | `backend/src/modules/accounting/services/accounting-recovery.service.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-reports.service.ts` | 3 | join |
 | `modules/accounting` | `backend/src/modules/accounting/services/balance-sheet.service.ts` | 2 | join |
 | `modules/accounting` | `backend/src/modules/accounting/services/cash-flow.service.ts` | 3 | join, raw-sql |
@@ -418,7 +419,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/inventory-manufacturing-cash-posting/post-manufacturing-work-order.slice.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/inventory-manufacturing-cash-posting/post-stock-count.slice.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/inventory-manufacturing-cash-posting/service-posting.slice.ts` | 2 | select |
-| `modules/accounting` | `backend/src/modules/accounting/services/journal-posting-core.service.ts` | 15 | select |
+| `modules/accounting` | `backend/src/modules/accounting/services/journal-posting-core.service.ts` | 17 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/pdc-posting.service.ts` | 10 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/purchases-treasury-posting/post-expense-reversal.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/purchases-treasury-posting/post-opening-balances.ts` | 4 | select |
