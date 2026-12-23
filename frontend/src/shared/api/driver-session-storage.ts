@@ -25,7 +25,7 @@ export interface StoredDriverPortalRep {
   name: string;
   phone?: string | null;
   tenantId: string;
-  tenantName: string;
+  tenantName?: string;
   isVanRep?: boolean;
   vanLocationId?: number | null;
   mustChangePin?: boolean;

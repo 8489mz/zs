@@ -67,9 +67,7 @@ export function splitVisitDays(cell: string): string[] {
  * that form (no "name:" segment), so the caller falls back to the
  * plain unified-days reading.
  */
-export function parsePerRepVisitDays(
-  cell: string,
-): Array<{ repName: string; days: string[] }> | null {
+export function parsePerRepVisitDays(cell: string): Array<{ repName: string; days: string[] }> | null {
   if (!cell.includes(':') && !cell.includes('：')) return null;
   const segments = cell
     .split('|')
@@ -130,7 +128,7 @@ export function parseCustomerRepAssignment(params: {
   }
 
   let visitDays: string[] = [];
-  let repSchedules: ParsedRepAssignment['repSchedules'] = [];
+  const repSchedules: ParsedRepAssignment['repSchedules'] = [];
   const hasVisitDays = Boolean(params.visitDaysCell || params.legacyVisitDayCell);
   if (perRep) {
     const union: string[] = [];

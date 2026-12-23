@@ -10,10 +10,7 @@ import {
   type TenantScope,
 } from './settings-import-shared';
 import type { Database } from '../../../../database/database.types';
-import {
-  parseCustomerRepAssignment,
-  type ImportRepRef,
-} from './customer-rep-assignment';
+import { parseCustomerRepAssignment, type ImportRepRef } from './customer-rep-assignment';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import type { AuditService } from '../../../../core/audit/audit.service';
 
@@ -88,8 +85,14 @@ export class SettingsImportCustomers {
       // Registered active reps of this tenant, loaded once: the reps
       // column may name several reps per row, and a name that matches
       // none of them must warn instead of silently staying unlinked.
+      // Existence check first: a failed query inside the import
+      // transaction would abort it (25P02) even when caught, so a
+      // minimal schema without the reps table must never be queried.
       let registeredReps: ImportRepRef[] = [];
-      try {
+      const repsTable = await sql<{ reg: string | null }>`
+        SELECT to_regclass('public.delivery_representatives')::text AS reg
+      `.execute(trx);
+      if (repsTable.rows[0]?.reg) {
         const repRows = await trx
           .selectFrom('delivery_representatives')
           .select(['id', 'name'])
@@ -97,10 +100,6 @@ export class SettingsImportCustomers {
           .where('is_active', '=', true)
           .execute();
         registeredReps = repRows.map((rep) => ({ id: Number(rep.id), name: String(rep.name || '') }));
-      } catch {
-        // Minimal schemas without the reps table: every named rep is
-        // reported unlinked below, never silently dropped.
-        registeredReps = [];
       }
 
       for (const [rowIndex, rawRow] of rows.entries()) {

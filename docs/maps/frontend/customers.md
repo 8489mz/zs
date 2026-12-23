@@ -10,7 +10,7 @@
 - **Pages (2):** `pages/CustomersPage.tsx`, `pages/customers-page/CustomersRegisterCard.tsx`
 - **API Clients (2):** `api/contracts.ts`, `api/customers.api.ts`
 - **Top Hooks (6):** `hooks/useCreateCustomerMutation.ts`, `hooks/useCustomerActions.ts`, `hooks/useCustomersPage.ts`, `hooks/useCustomersPageActions.ts`, `hooks/useCustomersPageQuery.ts`, `hooks/useSetFreightPortalPinMutation.ts`
-- **Subdirs:** api/ (2), components/ (6), constants/ (1), hooks/ (6), lib/ (2), pages/ (3), schemas/ (1)
+- **Subdirs:** api/ (2), components/ (7), constants/ (1), hooks/ (6), lib/ (2), pages/ (3), schemas/ (1)
 
 ## Feature Neighbors
 - **Outbound (1):** `sales` (2)

@@ -64,7 +64,16 @@ async function main(): Promise<void> {
     });
     const customerByPhone = async (phone: string) => {
       const rows = (
-        await sql<{ id: number; name: string; customer_type: string; credit_limit: string; company_name: string; tax_number: string; address: string; metadata: string }>`
+        await sql<{
+          id: number;
+          name: string;
+          customer_type: string;
+          credit_limit: string;
+          company_name: string;
+          tax_number: string;
+          address: string;
+          metadata: string;
+        }>`
           SELECT id, name, customer_type, credit_limit, company_name, tax_number, address, metadata
           FROM customers WHERE tenant_id = 't1' AND phone = ${phone}
         `.execute(db)

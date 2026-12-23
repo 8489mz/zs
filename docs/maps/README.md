@@ -38,7 +38,7 @@
 | [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 120 | 113 | 48/76 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 16 | 4/4 | auth |
-| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 83 | 80 | 13/33 | apps-store, settings, updates |
+| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 84 | 80 | 13/33 | apps-store, settings, updates |
 | [`storefront`](backend/storefront.md) | Primary (Tier 1) | DAG | 64 | 88 | 14/29 | storefront |
 | [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 22 | 4/13 | tax-integration |
 | [`tenant-subscription`](backend/tenant-subscription.md) | Core (Tier 1) | DAG | 16 | 7 | 5/11 | saas-admin, settings |
@@ -61,7 +61,7 @@
 | [`cash-drawer`](frontend/cash-drawer.md) | DAG | 25 | 1 | 1 | 5 | cash-drawer |
 | [`contracting`](frontend/contracting.md) | DAG | 148 | 35 | 1 | 2 | contracting |
 | [`crm`](frontend/crm.md) | DAG | 10 | 1 | 1 | 1 | crm |
-| [`customers`](frontend/customers.md) | DAG | 23 | 2 | 2 | 5 | partners |
+| [`customers`](frontend/customers.md) | DAG | 24 | 2 | 2 | 5 | partners |
 | [`dashboard`](frontend/dashboard.md) | DAG | 28 | 4 | 3 | 4 | reports |
 | [`delivery-reps`](frontend/delivery-reps.md) | DAG | 251 | 19 | 16 | 42 | delivery-reps |
 | [`hr`](frontend/hr.md) | DAG | 148 | 52 | 7 | 8 | hr |
@@ -83,7 +83,7 @@
 | [`saas-admin`](frontend/saas-admin.md) | DAG | 30 | 4 | 1 | 3 | saas-admin, tenant-subscription |
 | [`sales`](frontend/sales.md) | DAG | 73 | 20 | 9 | 13 | sales |
 | [`services`](frontend/services.md) | DAG | 12 | 1 | 1 | 0 | services |
-| [`settings`](frontend/settings.md) | DAG | 188 | 7 | 6 | 22 | settings, tenant-subscription |
+| [`settings`](frontend/settings.md) | DAG | 189 | 7 | 6 | 23 | settings, tenant-subscription |
 | [`storefront`](frontend/storefront.md) | DAG | 135 | 15 | 4 | 7 | bosta, gcc-shipping, storefront |
 | [`suppliers`](frontend/suppliers.md) | DAG | 22 | 3 | 4 | 4 | partners |
 | [`tax-integration`](frontend/tax-integration.md) | DAG | 3 | 0 | 0 | 0 | tax-integration |
