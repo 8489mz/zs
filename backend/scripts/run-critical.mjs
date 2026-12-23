@@ -57,13 +57,23 @@
  *                                  [--workers N] [--log-dir <dir>]
  *                                  [--results <path>] [--shard i/n]
  *
- * --shard i/n (CI matrix sharding): run only the specs whose index in
- * the list satisfies index % n == i-1 — deterministic round-robin by
- * list order, so the n shards partition the list exactly (no spec in
- * two shards, none dropped) as long as every shard reads the same
- * list. The serial-chain drift check still runs against the FULL
- * list before sharding. The summary job re-asserts the partition by
- * summing every shard's results.json against the list length.
+ * --shard i/n (CI matrix sharding): run only shard i's slice of the
+ * list, partitioned by measured spec duration (weighted greedy LPT
+ * over scripts/spec-timings.json: specs sorted by weight descending,
+ * tie-break by original list index, each assigned to the currently
+ * lightest shard; a spec missing from the timings file gets the
+ * median known weight). Round-robin by list order left the slowest
+ * of 4 shards at 11:55 against 7:11 for the fastest (ci-full run 761,
+ * 2026-12-23) because spec durations span 0.1s to ~114s; weighting by
+ * measured time is what balances the shards. If the timings file is
+ * missing or unparseable the partition falls back to deterministic
+ * round-robin by list order (index % n == i-1) and logs the fallback.
+ * Either way the n shards partition the list exactly (no spec in two
+ * shards, none dropped) as long as every shard reads the same list
+ * and timings file. The serial-chain drift check still runs against
+ * the FULL list before sharding. The summary job re-asserts the
+ * partition by summing every shard's results.json against the list
+ * length.
  */
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -74,6 +84,7 @@ import { fileURLToPath } from 'node:url';
 const BACKEND_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPTS_DIR = path.join(BACKEND_ROOT, 'scripts');
 const DEFAULT_LIST = path.join(SCRIPTS_DIR, 'critical-specs.json');
+const TIMINGS_FILE = path.join(SCRIPTS_DIR, 'spec-timings.json');
 const DEFAULT_LOG_DIR = path.join(BACKEND_ROOT, 'test-runner-logs');
 const PER_SPEC_PEAK_GB = 4.5; // conservative worker budget 2026-12-05: measured worst isolated RSS 3.46 GB, but 3 workers still failed ci-full run 465; reserve headroom for runner/PostgreSQL overhead and contention (design §1.2; re-measure whenever a heavy spec is added)
 const MEMORY_BUDGET_FRACTION = 0.8;
@@ -88,7 +99,7 @@ function usage() {
       '  --workers worker cap; default min(4, cpus), clamped by memory (workers * 4.5 GB < 80% of RAM)\n' +
       '  --log-dir per-spec log directory, default backend/test-runner-logs\n' +
       '  --results results.json path, default <log-dir>/results.json\n' +
-      '  --shard   i/n: run only specs with list index % n == i-1 (deterministic round-robin partition)',
+      '  --shard   i/n: run only shard i of n (weighted partition by scripts/spec-timings.json; round-robin fallback)',
   );
 }
 
@@ -183,6 +194,70 @@ function verifyAgainstSerialChain(specs, listPath) {
         'Regenerate one from the other; never hand-edit either.',
     );
   }
+}
+
+/** Measured per-spec durations (seconds) for weighted shard
+ *  partitioning. Returns null when the file is missing/unparseable or
+ *  carries no usable weight, so the caller falls back to round-robin —
+ *  a stale or absent timings file may cost balance, never coverage. */
+function loadTimings() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(TIMINGS_FILE, 'utf8'));
+    const timings = raw?.timings;
+    if (!timings || typeof timings !== 'object' || Array.isArray(timings)) {
+      throw new Error('expected { "timings": { "<spec>": <seconds>, ... } }');
+    }
+    const weights = Object.values(timings)
+      .filter((w) => typeof w === 'number' && Number.isFinite(w) && w > 0)
+      .sort((a, b) => a - b);
+    if (weights.length === 0) throw new Error('no usable timing weights');
+    const mid = Math.floor(weights.length / 2);
+    const median = weights.length % 2 === 1 ? weights[mid] : (weights[mid - 1] + weights[mid]) / 2;
+    return { timings, median };
+  } catch (err) {
+    console.log(
+      `run-critical: WARNING spec timings unavailable (${err.message}); ` +
+        'falling back to round-robin shard partition by list order',
+    );
+    return null;
+  }
+}
+
+/** Shard i's slice of the full list. Weighted greedy LPT: specs sorted
+ *  by measured weight descending (tie-break: original list index, so
+ *  every shard computes the identical assignment from the same files),
+ *  each assigned to the currently lightest shard (lowest index on a
+ *  tie). Unknown specs weigh the median known duration. The returned
+ *  slice runs heaviest-first (the assignment order above), so the
+ *  long specs start immediately instead of tailing the shard — list
+ *  order simulated up to ~35s slower on the worst shard. Without
+ *  usable timings this is the old deterministic round-robin in list
+ *  order. Either way the n slices are an exact partition of the
+ *  list. */
+function shardSlice(fullList, shard) {
+  const loaded = loadTimings();
+  if (!loaded) return fullList.filter((_, i) => i % shard.count === shard.index - 1);
+  const weightOf = (spec) => {
+    const w = loaded.timings[spec];
+    return typeof w === 'number' && Number.isFinite(w) && w > 0 ? w : loaded.median;
+  };
+  const order = fullList.map((spec, i) => ({ spec, i, w: weightOf(spec) })).sort((a, b) => b.w - a.w || a.i - b.i);
+  const loads = new Array(shard.count).fill(0);
+  const mine = [];
+  for (const entry of order) {
+    let lightest = 0;
+    for (let s = 1; s < shard.count; s++) {
+      if (loads[s] < loads[lightest]) lightest = s;
+    }
+    loads[lightest] += entry.w;
+    if (lightest === shard.index - 1) mine.push(entry);
+  }
+  console.log(
+    `run-critical: weighted shard partition by spec-timings.json ` +
+      `(shard ${shard.index}/${shard.count} estimated ${loads[shard.index - 1].toFixed(0)}s of spec time, ` +
+      `unknown specs weigh the ${loaded.median.toFixed(1)}s median)`,
+  );
+  return mine.map((entry) => entry.spec); // heaviest-first, see above
 }
 
 function logFileName(spec) {
@@ -320,7 +395,7 @@ async function main() {
     // Drift check against the FULL list first: a shard must never hide
     // a list/chain divergence by simply not containing the drifted spec.
     verifyAgainstSerialChain(fullList, args.list);
-    specs = args.shard ? fullList.filter((_, i) => i % args.shard.count === args.shard.index - 1) : fullList;
+    specs = args.shard ? shardSlice(fullList, args.shard) : fullList;
     if (specs.length === 0) {
       throw new Error(`--shard ${args.shard.index}/${args.shard.count} selects no specs from ${fullList.length}`);
     }

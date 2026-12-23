@@ -28,9 +28,9 @@ name: ci-full
 # (bundle + bundle-budget only; typecheck/lint/guards are ci-fast's),
 # backend has NO gates job (build/typecheck/release/lint/format are
 # ci-fast backend-fast's, bound by the deploy gate),
-# a 4-shard matrix for the spec suite, and — backend only — the unchanged
-# e2e job. The jobs named exactly `backend` and `frontend` are the
-# SUMMARY jobs: they need every shard/gates/e2e job, run with always()
+# a shard matrix for the spec suite, and — backend only — the e2e job.
+# The jobs named exactly `backend` and `frontend` are the SUMMARY jobs:
+# they need every shard/gates/e2e job, run with always()
 # so a red shard still gets its failures rendered, download the shard
 # results artifacts, and re-assert the partition (backend: shard results
 # union == critical-specs.json + infra-specs.json exactly, no missing or
@@ -43,6 +43,24 @@ name: ci-full
 # A side path-skipped by `changes` skips its summary too (skipped !=
 # success), so its last-green base does not advance. ci-full success =
 # every non-skipped job green, shards included, via needs.
+#
+# v5 sharding (2026-12-23): the suite outgrew the v4 split — ci-full
+# wall reached 12:48 (run 761) with the 4 round-robin backend shards
+# at 7:11-11:55, so the run waited on the slowest shard. Backend specs
+# now run as 12 shards partitioned by measured per-spec duration
+# (weighted greedy LPT over backend/scripts/spec-timings.json,
+# run-critical --shard; round-robin remains the logged fallback if
+# that file is unreadable; 12 rather than fewer because run-critical
+# is memory-clamped to 2 workers on the runner, so an 8-way split
+# simulates ~250s of spec-step wall -- too tight against the
+# 5-minute target once setup is added -- while 12 simulate ~169s),
+# frontend vitest as 6 shards, and the
+# backend e2e job as a 2-shard matrix (shard 1: pre-server specs +
+# import-safety; shard 2: e2e loop + approvals + SaaS lifecycle; both
+# build and start their own server). Speed comes from distribution
+# only: no test or assertion removed. Summary partition assertions,
+# per-side last-green change detection and the triple deploy gate on
+# the exact SHA are unchanged.
 
 on:
   push:
@@ -156,18 +174,18 @@ jobs:
           fi
 
   frontend-tests:
-    name: frontend-tests shard ${{ matrix.shard }}/4
+    name: frontend-tests shard ${{ matrix.shard }}/6
     needs: changes
     if: ${{ needs.changes.outputs.frontend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
-      # Every shard reports even when a sibling fails: both failures
-      # surface in the same run, and the summary job needs all 4 results
+      # Every shard reports even when a sibling fails: all failures
+      # surface in the same run, and the summary job needs all 6 results
       # files to prove the partition.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       NODE_OPTIONS: '--max-old-space-size=4096'
     steps:
@@ -181,12 +199,12 @@ jobs:
         run: npm ci
         working-directory: frontend
       # Vitest native sharding partitions the collected files across the
-      # 4 matrix jobs. JSON reporter alongside the default one: the
+      # 6 matrix jobs. JSON reporter alongside the default one: the
       # per-shard results file feeds the `frontend` summary job
       # (scripts/ci-summary.mjs --verify: summed suites/tests floors,
       # no file in two shards, failing names + reasons rendered).
-      - name: Frontend regression guards shard ${{ matrix.shard }}/4 (component and route specs)
-        run: node ./node_modules/vitest/vitest.mjs run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=json --outputFile.json=vitest-results-shard-${{ matrix.shard }}.json
+      - name: Frontend regression guards shard ${{ matrix.shard }}/6 (component and route specs)
+        run: node ./node_modules/vitest/vitest.mjs run --shard=${{ matrix.shard }}/6 --reporter=default --reporter=json --outputFile.json=vitest-results-shard-${{ matrix.shard }}.json
         working-directory: frontend
       - name: Upload vitest shard results
         if: ${{ always() }}
@@ -199,7 +217,7 @@ jobs:
 
   # Summary job — the name `frontend` is load-bearing: the per-side
   # last-green lookup (scripts/ci-changes.mjs) matches this exact job
-  # name, and its success must mean gates + all 4 test shards passed
+  # name, and its success must mean gates + all 6 test shards passed
   # with counts that add up.
   frontend:
     needs: [changes, frontend-gates, frontend-tests]
@@ -231,7 +249,7 @@ jobs:
             echo "| Job | Result |"
             echo "| --- | --- |"
             echo "| frontend-gates | $FE_GATES_RESULT |"
-            echo "| frontend-tests (4 shards) | $FE_TESTS_RESULT |"
+            echo "| frontend-tests (6 shards) | $FE_TESTS_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "frontend-gates=$FE_GATES_RESULT"
           echo "frontend-tests=$FE_TESTS_RESULT"
@@ -250,7 +268,7 @@ jobs:
           exit $rc
 
   backend-specs:
-    name: backend-specs shard ${{ matrix.shard }}/4
+    name: backend-specs shard ${{ matrix.shard }}/12
     needs: [changes]
     if: ${{ needs.changes.outputs.backend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
@@ -259,7 +277,7 @@ jobs:
       # Every shard reports even when a sibling fails (see frontend-tests).
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     services:
       postgres:
         image: postgres:16-alpine
@@ -329,24 +347,27 @@ jobs:
       - name: Install backend
         run: npm ci
         working-directory: backend
-      # Deterministic round-robin partition by list order
-      # (run-critical --shard i/4: list index % 4 == i-1) for BOTH lists,
-      # so the 4 shards together run every infra + critical spec exactly
-      # once. The `backend` summary job re-asserts that partition from
-      # the uploaded results JSON; a missing/duplicated spec fails it.
+      # Weighted partition by measured spec duration
+      # (run-critical --shard i/12: greedy LPT over
+      # backend/scripts/spec-timings.json, round-robin fallback if that
+      # file is unreadable) for BOTH lists, so the 12 shards together run
+      # every infra + critical spec exactly once, balanced by time
+      # instead of file count. The `backend` summary job re-asserts that
+      # partition from the uploaded results JSON; a missing/duplicated
+      # spec fails it.
       - name: TenantGuard static sweep (all GET routes + tenant-table touches)
         if: matrix.shard == 1
         run: npm run test:tenant-sweep
         working-directory: backend
-      - name: Backend regression guards shard ${{ matrix.shard }}/4 (invariants + security specs)
+      - name: Backend regression guards shard ${{ matrix.shard }}/12 (invariants + security specs)
         run: |
           rc=0
-          if ! node scripts/run-critical.mjs --list scripts/infra-specs.json --workers 4 --shard ${{ matrix.shard }}/4 --results test-runner-logs/results-infra-shard-${{ matrix.shard }}.json; then
-            echo "FAILED: infra-specs shard ${{ matrix.shard }}/4"
+          if ! node scripts/run-critical.mjs --list scripts/infra-specs.json --workers 4 --shard ${{ matrix.shard }}/12 --results test-runner-logs/results-infra-shard-${{ matrix.shard }}.json; then
+            echo "FAILED: infra-specs shard ${{ matrix.shard }}/12"
             rc=1
           fi
-          if ! node scripts/run-critical.mjs --workers 4 --shard ${{ matrix.shard }}/4 --results test-runner-logs/results-critical-shard-${{ matrix.shard }}.json; then
-            echo "FAILED: critical-specs shard ${{ matrix.shard }}/4"
+          if ! node scripts/run-critical.mjs --workers 4 --shard ${{ matrix.shard }}/12 --results test-runner-logs/results-critical-shard-${{ matrix.shard }}.json; then
+            echo "FAILED: critical-specs shard ${{ matrix.shard }}/12"
             rc=1
           fi
           exit $rc
@@ -369,10 +390,19 @@ jobs:
           retention-days: 7
 
   backend-e2e:
+    name: backend-e2e shard ${{ matrix.shard }}/2
     needs: [changes]
     if: ${{ needs.changes.outputs.backend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      # Both shards report even when the sibling fails. Each shard
+      # builds and starts its own server (the fixed setup cost is paid
+      # twice, in parallel); the test steps split by shard below, so
+      # every step still runs exactly once across the two shards.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     services:
       postgres:
         image: postgres:16-alpine
@@ -448,23 +478,28 @@ jobs:
         working-directory: backend
       # The four spec steps below are not in critical-specs.json; they
       # keep their exact commands and run here, beside the live-server
-      # steps, instead of in one arbitrary matrix shard.
+      # steps, instead of in one arbitrary matrix shard. Shard 1 only:
+      # shard 2 runs the e2e loop, approvals and SaaS lifecycle below.
       - name: Sales return cost regression
+        if: matrix.shard == 1
         id: be_returns_cost
         continue-on-error: true
         run: npm run test:returns-cost
         working-directory: backend
       - name: Purchase order conversion regression
+        if: matrix.shard == 1
         id: be_po_conv
         continue-on-error: true
         run: npx ts-node test/critical/purchase-order-conversion.spec.ts
         working-directory: backend
       - name: ZATCA and encrypted backup safety
+        if: matrix.shard == 1
         id: be_zatca
         continue-on-error: true
         run: npm run test:zatca-safety
         working-directory: backend
       - name: P1 tenant and demo-data safety
+        if: matrix.shard == 1
         id: be_p1
         continue-on-error: true
         run: npm run test:p1-safety
@@ -496,13 +531,13 @@ jobs:
       - name: Import module financial and PostgreSQL regression
         id: be_import
         continue-on-error: true
-        if: ${{ !cancelled() && steps.be_start.outcome == 'success' }}
+        if: ${{ matrix.shard == 1 && !cancelled() && steps.be_start.outcome == 'success' }}
         run: npm run test:import-safety
         working-directory: backend
       - name: Run backend E2E
         id: be_e2e
         continue-on-error: true
-        if: ${{ !cancelled() && steps.be_start.outcome == 'success' }}
+        if: ${{ matrix.shard == 2 && !cancelled() && steps.be_start.outcome == 'success' }}
         run: |
           rc=0
           for cmd in test:e2e:auth test:e2e:catalog test:e2e:flows test:e2e:backup test:e2e:reports test:e2e:van-sales test:e2e:fleet test:e2e:van-returns; do
@@ -517,13 +552,13 @@ jobs:
       - name: Approval workflow integration
         id: be_approvals
         continue-on-error: true
-        if: ${{ !cancelled() && steps.be_start.outcome == 'success' }}
+        if: ${{ matrix.shard == 2 && !cancelled() && steps.be_start.outcome == 'success' }}
         run: npm run test:e2e:approvals
         working-directory: backend
       - name: SaaS onboarding and tenant lifecycle integration
         id: be_saas
         continue-on-error: true
-        if: ${{ !cancelled() && steps.be_start.outcome == 'success' }}
+        if: ${{ matrix.shard == 2 && !cancelled() && steps.be_start.outcome == 'success' }}
         run: npm run test:e2e:saas-lifecycle
         working-directory: backend
       - name: Backend e2e summary gate
@@ -575,7 +610,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-log
+          name: backend-log-shard-${{ matrix.shard }}
           path: /tmp/backend.log
           if-no-files-found: ignore
           retention-days: 7
@@ -610,8 +645,8 @@ jobs:
             echo
             echo "| Job | Result |"
             echo "| --- | --- |"
-            echo "| backend-specs (4 shards) | $BE_SPECS_RESULT |"
-            echo "| backend-e2e | $BE_E2E_RESULT |"
+            echo "| backend-specs (12 shards) | $BE_SPECS_RESULT |"
+            echo "| backend-e2e (2 shards) | $BE_E2E_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "backend-specs=$BE_SPECS_RESULT"
           echo "backend-e2e=$BE_E2E_RESULT"
@@ -619,7 +654,7 @@ jobs:
             echo "One or more backend ci-full jobs did not succeed. See summary above."
             rc=1
           fi
-          # The partition assertion: the 4 shards' results must union to
+          # The partition assertion: the 12 shards' results must union to
           # critical-specs.json and infra-specs.json EXACTLY (total ==
           # list length, no missing, no duplicate, no extra, none
           # failed). A shard that never ran or silently dropped specs

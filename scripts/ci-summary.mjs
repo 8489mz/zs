@@ -31,8 +31,8 @@
  *   --expect-list <specs.json> (repeatable): the union of the
  *     run-critical results for that list must equal the list exactly
  *     — same count, no missing spec, no duplicate across shards, no
- *     extra spec. This is what proves 4 matrix shards ran the whole
- *     critical-specs.json, not 3 shards and a silent skip.
+ *     extra spec. This is what proves every matrix shard ran its slice
+ *     of critical-specs.json, not all-but-one shard and a silent skip.
  *   --min-vitest-suites N --min-vitest-tests N: the summed vitest
  *     numTotalTestSuites / numTotalTests across shards must reach
  *     the floors, and no test file may appear in two shards.
