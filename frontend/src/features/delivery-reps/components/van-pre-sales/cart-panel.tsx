@@ -8,6 +8,8 @@ import { CompactStepper } from './compact-stepper';
 import { roundMoney } from '../../utils/van-money.utils';
 import type { PreSalesCatalogItem } from '../../api/van-sales.api';
 import type { CustomerOption, PreSalesCartLine } from './van-pre-sales-types';
+import { VanCustomerCreditLines } from '../van-customer-credit-lines';
+import { vanCustomerCreditView } from '../../utils/van-customer-credit';
 
 export interface CartPanelProps {
   cart: PreSalesCartLine[];
@@ -323,7 +325,7 @@ export const CartPanel: React.FC<CartPanelProps> = ({
                   <option value="">{t('delivery_reps.van_pre_sales_tab.s60', "-- اضغط هنا لاختيار العميل --")}</option>
                   {customers.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} {c.phone ? `(${c.phone})` : ''} {t('delivery_reps.van_pre_sales_tab.s61', "- رصيد:")} {Number(c.balance || 0).toFixed(0)}
+                      {c.name} {c.phone ? `(${c.phone})` : ''} {t('van.customerCredit.ownShare', 'مديونيته معك')}: {Number(c.balance || 0).toFixed(0)} | {t('van.customerCredit.totalDebt', 'إجمالي مديونية العميل')}: {vanCustomerCreditView(c).totalKnown ? Number(vanCustomerCreditView(c).totalDebt).toFixed(0) : t('van.customerCredit.unconfirmed', 'غير مؤكد')}
                     </option>
                   ))}
                 </select>
@@ -334,8 +336,9 @@ export const CartPanel: React.FC<CartPanelProps> = ({
                       {t('delivery_reps.van_pre_sales_tab.s62', "الرصيد:")} <strong style={{ color: Number(selectedCustomer.balance) > 0 ? '#b91c1c' : '#15803d' }}>{Number(selectedCustomer.balance || 0).toFixed(2)} <CurrencySymbol /></strong>
                     </span>
                     <span>
-                      {t('delivery_reps.van_pre_sales_tab.s63', "سقف الائتمان:")} <strong style={{ color: '#170e5e' }}>{selectedCustomer.creditLimit ? `${Number(selectedCustomer.creditLimit).toFixed(2)}` : t('delivery_reps.van_pre_sales_tab.s64', "غير محدد")}</strong>
+                      {t('delivery_reps.van_pre_sales_tab.s63', "سقف الائتمان:")} <strong style={{ color: '#170e5e' }}>{selectedCustomer.creditUnlimited ? t('van.customerCredit.unlimited', 'ائتمان غير محدود') : `${Number(selectedCustomer.creditLimit || 0).toFixed(2)}`}</strong>
                     </span>
+                    <VanCustomerCreditLines customer={selectedCustomer} />
                   </div>
                 )}
               </div>

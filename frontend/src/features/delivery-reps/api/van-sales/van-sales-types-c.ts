@@ -125,7 +125,9 @@ export interface VanCustomerItineraryItem {
   gpsLat?: number | null;
   gpsLng?: number | null;
   balance: number;
+  totalCompanyBalance?: number;
   creditLimit: number;
+  creditUnlimited?: boolean;
   visitStatus: 'pending' | 'positive' | 'negative';
   todayVisit?: {
     id: number;

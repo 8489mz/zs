@@ -128,6 +128,7 @@ export class VanTripLifecycleService {
       otherRepsBalance?: number;
       totalCompanyBalance?: number;
       creditLimit?: number;
+      creditUnlimited?: boolean;
       customerCode?: string;
       route?: string;
       assignedRepIds?: number[];

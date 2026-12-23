@@ -69,7 +69,7 @@ async function main(): Promise<void> {
       CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, location_id bigint, qty numeric DEFAULT 0, movement_type text);
       CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, batch_number text, expiry_date date, quantity numeric DEFAULT 0);
       CREATE TABLE product_offers (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, offer_type text, value numeric DEFAULT 0, start_date date, end_date date, min_qty numeric, bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric, is_active boolean DEFAULT true);
-      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, customer_type text, is_active boolean DEFAULT true, metadata text);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, credit_unlimited boolean DEFAULT false, customer_type text, is_active boolean DEFAULT true, metadata text);
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, display_name text, username text, is_active boolean DEFAULT true);
       CREATE TABLE sales_orders (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, customer_name text, customer_phone text, customer_address text, rep_id bigint, warehouse_location_id bigint, order_source text, payment_terms text, subtotal numeric DEFAULT 0, discount_amount numeric DEFAULT 0, total_amount numeric DEFAULT 0, status text, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, notes text, delivery_date date, created_at timestamptz DEFAULT NOW(), load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, tax_amount numeric DEFAULT 0);
       CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, van_location_id bigint, source_warehouse_id bigint, vehicle_id bigint, status text, settlement_status text, opened_at timestamptz, closed_at timestamptz, submitted_at timestamptz, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, cash_refunds numeric DEFAULT 0, variance numeric DEFAULT 0, distance_km numeric DEFAULT 0, stock_variance_amount numeric DEFAULT 0, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, night_stock_approved boolean DEFAULT false, notes text, start_odometer numeric DEFAULT 0, end_odometer numeric DEFAULT 0);
@@ -501,6 +501,56 @@ async function main(): Promise<void> {
       fieldExecution.checkInVisit(TENANT, 1, REP_OWN, { customerId: 300 }),
       (err: any) => codes(err) === 'REP_CUSTOMER_NOT_ASSIGNED' && String(err.message || '').includes('غير مسند'),
     );
+
+
+    // Total-debt payload (2026-12-23): customer 900 owes rep OTHER
+    // 100 (ledger on OTHER's trip), limit 100, not unlimited, and is
+    // assigned to both reps. Rep OWN's share is 0 but the payload
+    // must carry totalCompanyBalance 100 + creditUnlimited false in
+    // BOTH the active-trip customers and the itinerary, so OWN sees
+    // 0 available before confirming a credit sale.
+    await anyDb
+      .insertInto('customers')
+      .values({
+        id: 900,
+        tenant_id: TENANT,
+        name: 'Shared Shop',
+        phone: '011900',
+        address: 'Addr 900',
+        balance: 100,
+        credit_limit: 100,
+        credit_unlimited: false,
+        is_active: true,
+        metadata: JSON.stringify({ assigned_rep_ids: [REP_OWN, REP_OTHER] }),
+      })
+      .execute();
+    await anyDb
+      .insertInto('customer_ledger')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        customer_id: 900,
+        entry_type: 'sale_credit',
+        amount: 100,
+        note: 'credit sale by other rep',
+        van_trip_id: 2,
+        reference_id: 70,
+        reference_type: 'sale',
+      })
+      .execute();
+    const activeShared = await vanService.getActiveTrip(REP_OWN, TENANT, ACCOUNT);
+    const shared = (activeShared.customers || []).find((c: any) => Number(c.id) === 900);
+    assert.ok(shared, 'shared customer 900 must be present for rep OWN');
+    assert.equal(Number(shared.balance), 0, 'rep OWN share is 0');
+    assert.equal(Number(shared.totalCompanyBalance), 100, 'total company debt is 100');
+    assert.equal(Number(shared.creditLimit), 100);
+    assert.equal(shared.creditUnlimited, false, 'unlimited flag must ride the payload');
+    const itineraryShared = await vanService.getDriverTodayItinerary(TENANT, REP_OWN);
+    const sharedItinerary = itineraryShared.find((c: any) => Number(c.customerId) === 900);
+    assert.ok(sharedItinerary, 'shared customer 900 must be on rep OWN itinerary');
+    assert.equal(Number(sharedItinerary.balance), 0);
+    assert.equal(Number(sharedItinerary.totalCompanyBalance), 100);
+    assert.equal(sharedItinerary.creditUnlimited, false);
 
     console.log('rep scoped customer reads H7 checks passed');
   } finally {

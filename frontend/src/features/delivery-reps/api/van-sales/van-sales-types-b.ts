@@ -45,7 +45,9 @@ export interface VanActiveTripResponse {
     phone?: string;
     address?: string;
     balance: number;
+    totalCompanyBalance?: number;
     creditLimit?: number;
+    creditUnlimited?: boolean;
     customerCode?: string;
     route?: string;
     locationUrl?: string;

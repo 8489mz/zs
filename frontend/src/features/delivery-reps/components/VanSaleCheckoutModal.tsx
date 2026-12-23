@@ -13,6 +13,7 @@ import { VanCheckoutPaymentBody } from './van-sale-checkout/VanCheckoutPaymentBo
 import { VanCheckoutPinAlert } from './van-sale-checkout/VanCheckoutPinAlert';
 import { VanCheckoutOperationalCard } from './van-sale-checkout/VanCheckoutOperationalCard';
 import { applyVanTax, roundMoney } from '../utils/van-money.utils';
+import { vanCustomerCreditView, vanCustomerWouldExceedCredit } from '../utils/van-customer-credit';
 import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 import { VAN_OFFLINE_SUPERVISOR_PIN_MESSAGE } from '../offline/van-offline-serializers';
 
@@ -42,7 +43,9 @@ export interface VanSaleCheckoutModalProps {
     name: string;
     phone?: string;
     balance: number;
+    totalCompanyBalance?: number;
     creditLimit?: number;
+    creditUnlimited?: boolean;
     customerCode?: string;
     route?: string;
   } | null;
@@ -347,7 +350,10 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   }, [paymentMethod, isActuallySplit, cashPaid, dueAfterRepDiscount]);
 
   const customerBalanceAfter = useMemo(() => {
-    const curBal = Number(customer?.balance || 0);
+    // Judged/displayed against the customer's TOTAL debt (the number
+    // the server checks), falling back to the rep share only when the
+    // total is unconfirmed (old offline snapshot).
+    const curBal = customer ? (vanCustomerCreditView(customer).totalDebt ?? Number(customer.balance || 0)) : 0;
     if (paymentMethod === 'credit') {
       return curBal + dueAfterRepDiscount.total;
     }
@@ -355,17 +361,18 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       return curBal + splitCreditDebt;
     }
     return curBal;
-  }, [customer?.balance, paymentMethod, dueAfterRepDiscount, isActuallySplit, splitCreditDebt]);
+  }, [customer, paymentMethod, dueAfterRepDiscount, isActuallySplit, splitCreditDebt]);
 
   const isCreditOrSplitDebt = useMemo(() => {
     return paymentMethod === 'credit' || isActuallySplit;
   }, [paymentMethod, isActuallySplit]);
 
   const isCreditExceeded = useMemo(() => {
-    if (!isCreditOrSplitDebt) return false;
-    if (!customer?.creditLimit || customer.creditLimit <= 0) return false;
-    return customerBalanceAfter > customer.creditLimit;
-  }, [isCreditOrSplitDebt, customer?.creditLimit, customerBalanceAfter]);
+    if (!isCreditOrSplitDebt || !customer) return false;
+    const additional =
+      paymentMethod === 'credit' ? dueAfterRepDiscount.total : isActuallySplit ? splitCreditDebt : 0;
+    return vanCustomerWouldExceedCredit(customer, additional);
+  }, [isCreditOrSplitDebt, customer, paymentMethod, dueAfterRepDiscount, isActuallySplit, splitCreditDebt]);
 
   const isCardPayment = paymentMethod === 'card';
   const isElectronicWalletPayment = paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash';

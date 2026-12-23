@@ -18,6 +18,7 @@ import {
   isCustomerScheduledForDay,
 } from '../../van-routes-schedule.util';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
+import { isCreditUnlimited } from '../../../../common/utils/customer-credit-limit';
 
 export class VanRoutesVisitsSlice {
   constructor(
@@ -130,6 +131,7 @@ export class VanRoutesVisitsSlice {
         'address',
         sql<number>`cast(coalesce(balance, 0) as numeric)`.as('balance'),
         sql<number>`cast(coalesce(credit_limit, 0) as numeric)`.as('creditLimit'),
+        sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('creditUnlimitedRaw'),
         'metadata',
       ])
       .where('tenant_id', '=', tenantId)
@@ -312,6 +314,7 @@ export class VanRoutesVisitsSlice {
           balance: isolated.repBalance,
           totalCompanyBalance: isolated.totalCustomerBalance,
           creditLimit: Number(c.creditLimit || 0),
+          creditUnlimited: isCreditUnlimited(c.creditUnlimitedRaw, Number(c.creditLimit || 0)),
           visitStatus: status,
           todayVisit: todayVisit || null,
           repeatedNegativesCount: totalNegatives,

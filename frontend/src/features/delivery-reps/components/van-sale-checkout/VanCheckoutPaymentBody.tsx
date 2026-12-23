@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { TFunction } from 'i18next';
 import { CreditCardIcon } from '@/shared/components/icons/AppIcons';
 import { applyVanTax, roundMoney } from '../../utils/van-money.utils';
+import { VanCustomerCreditLines } from '../van-customer-credit-lines';
 
 export interface VanCheckoutPaymentBodyProps {
   paymentMethod: 'cash' | 'credit' | 'card' | 'instapay' | 'vodafone_cash';
@@ -23,7 +24,7 @@ export interface VanCheckoutPaymentBodyProps {
   cartTotal: number;
   setCashDiscountAmount: Dispatch<SetStateAction<number>>;
   hasCustomer: boolean;
-  customer?: { id: number; name: string; phone?: string; balance: number; creditLimit?: number; customerCode?: string; route?: string } | null;
+  customer?: { id: number; name: string; phone?: string; balance: number; totalCompanyBalance?: number; creditLimit?: number; creditUnlimited?: boolean; customerCode?: string; route?: string } | null;
   customerBalanceAfter: number;
   taxRate?: number;
   taxMode?: 'inclusive' | 'exclusive';
@@ -322,10 +323,7 @@ export function VanCheckoutPaymentBody({
               </div>
             ) : (
               <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '6px', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11.5px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: '#166534' }}>{t('delivery_reps.van_sale_checkout_modal.s47', "المديونية السابقة:")}</span>
-                  <strong>{(customer?.balance || 0).toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s48', "ج.م")}</strong>
-                </div>
+                {customer && <VanCustomerCreditLines customer={customer} />}
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed #86efac', paddingTop: '3px' }}>
                   <span style={{ color: '#166534', fontWeight: 800 }}>{t('delivery_reps.van_sale_checkout_modal.s49', "الرصيد بعد إضافة الفاتورة:")}</span>
                   <strong style={{ color: '#b91c1c', fontSize: '12.5px' }}>{customerBalanceAfter.toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s50', "ج.م")}</strong>

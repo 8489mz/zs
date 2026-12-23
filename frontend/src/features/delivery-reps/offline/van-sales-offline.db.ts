@@ -395,7 +395,13 @@ export const vanOfflineDb = {
         const cust = custGetReq.result;
         if (cust) {
           const newBal = Number(cust.balance || 0) + creditAmount;
-          custStore2.put({ ...cust, balance: newBal });
+          custStore2.put({
+            ...cust,
+            balance: newBal,
+            ...(cust.totalCompanyBalance != null
+              ? { totalCompanyBalance: Number(cust.totalCompanyBalance) + creditAmount }
+              : {}),
+          });
         }
       };
     }
@@ -524,7 +530,13 @@ export const vanOfflineDb = {
       const cust = custGetReq.result;
       if (cust) {
         const newBal = Math.max(0, Number(cust.balance || 0) - Number(params.amount || 0));
-        custStore2.put({ ...cust, balance: newBal });
+        custStore2.put({
+          ...cust,
+          balance: newBal,
+          ...(cust.totalCompanyBalance != null
+            ? { totalCompanyBalance: Math.max(0, Number(cust.totalCompanyBalance) - Number(params.amount || 0)) }
+            : {}),
+        });
       }
     };
 

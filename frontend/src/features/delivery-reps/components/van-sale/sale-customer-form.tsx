@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { CustomerOption } from './van-sale-types';
 import { CustomSelect } from '@/shared/ui/custom-select';
+import { vanCustomerCreditView } from '../../utils/van-customer-credit';
 
 export interface SaleCustomerFormProps {
   customers: CustomerOption[];
@@ -30,7 +31,7 @@ export function SaleCustomerForm({
             ...customers.map((c) => ({
               value: String(c.id),
               label: `${c.customerCode ? `[${c.customerCode.replace(/^#/, '')}] ` : ''}${c.name}${c.route ? ` (${c.route})` : ''}`,
-              hint: `مديونية: ${c.balance.toFixed(2)}${c.creditLimit ? ` | سقف: ${c.creditLimit.toFixed(2)}` : ''}`,
+              hint: (() => { const v = vanCustomerCreditView(c); return `مديونيته معك: ${v.ownShare.toFixed(2)} | إجمالي مديونية العميل: ${v.totalKnown ? Number(v.totalDebt).toFixed(2) : 'غير مؤكد'}${v.unlimited ? ' | ائتمان غير محدود' : ` | سقف: ${v.creditLimit.toFixed(2)} | المتاح: ${v.availableCredit === null ? 'غير مؤكد' : v.availableCredit.toFixed(2)}`}`; })(),
             })),
           ]}
           placeholder={t('delivery_reps.van_sale_tab.s21', "اختر المحل / العميل من القائمة")}

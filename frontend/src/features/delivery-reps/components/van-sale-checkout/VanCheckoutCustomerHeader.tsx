@@ -1,10 +1,11 @@
 import type { TFunction } from 'i18next';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
+import { VanCustomerCreditLines } from '../van-customer-credit-lines';
 
 export interface VanCheckoutCustomerHeaderProps {
   t: TFunction;
   customerDisplayName: string;
-  customer?: { id: number; name: string; phone?: string; balance: number; creditLimit?: number; customerCode?: string; route?: string } | null;
+  customer?: { id: number; name: string; phone?: string; balance: number; totalCompanyBalance?: number; creditLimit?: number; creditUnlimited?: boolean; customerCode?: string; route?: string } | null;
   cartTotal: number;
 }
 
@@ -49,6 +50,7 @@ export function VanCheckoutCustomerHeader({
               {customer.creditLimit ? (
                 <span>{t('delivery_reps.van_sale_checkout_modal.s9', "سقف الائتمان:")} <strong>{customer.creditLimit.toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s10', "ج.م")}</strong></span>
               ) : null}
+              <VanCustomerCreditLines customer={customer} />
             </div>
           )}
         </div>

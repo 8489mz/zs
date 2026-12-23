@@ -292,6 +292,7 @@ async function main(): Promise<void> {
   assert.ok(
     pins.includes("GUARD_TAIL_INV = 'INV-JOURNAL-REVERSED-SOURCE-NEVER-SILENT-SUCCESS'"),
     pins.includes("GUARD_TAIL_INV = 'INV-VAN-REPORTS-SETTLE-REFRESH'"),
+    pins.includes("GUARD_TAIL_INV = 'INV-VAN-CUSTOMER-TOTAL-DEBT-VISIBLE'"),
     'guard tail pin moved',
   );
   const specs = (JSON.parse(read('backend/scripts/critical-specs.json')) as { specs: string[] }).specs;

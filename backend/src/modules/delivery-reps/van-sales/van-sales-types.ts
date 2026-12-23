@@ -66,6 +66,7 @@ export type GetActiveTripResult = {
     otherRepsBalance?: number;
     totalCompanyBalance?: number;
     creditLimit?: number;
+    creditUnlimited?: boolean;
     customerCode?: string;
     route?: string;
     assignedRepIds?: number[];

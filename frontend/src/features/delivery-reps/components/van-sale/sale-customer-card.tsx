@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { FileTextIcon, MapPinIcon, PhoneIcon, RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 import type { CustomerOption } from './van-sale-types';
+import { VanCustomerCreditLines } from '../van-customer-credit-lines';
 
 export interface SaleCustomerCardProps {
   selectedCustomer: CustomerOption;
@@ -172,6 +173,8 @@ export function SaleCustomerCard({
           </span>
         ) : null}
       </div>
+
+      <VanCustomerCreditLines customer={selectedCustomer} />
 
       {/* Row 3: Action Buttons */}
       <div style={{ display: 'flex', gap: '6px', borderTop: '1px solid #e2e8f0', paddingTop: '7px', flexWrap: 'wrap' }}>

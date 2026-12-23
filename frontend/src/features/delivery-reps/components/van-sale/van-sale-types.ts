@@ -28,7 +28,9 @@ export interface CustomerOption {
   name: string;
   phone?: string;
   balance: number;
+  totalCompanyBalance?: number;
   creditLimit?: number;
+  creditUnlimited?: boolean;
   customerCode?: string;
   route?: string;
   locationUrl?: string;
