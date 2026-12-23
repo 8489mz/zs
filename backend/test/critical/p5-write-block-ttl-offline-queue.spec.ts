@@ -294,6 +294,7 @@ async function main(): Promise<void> {
     pins.includes("GUARD_TAIL_INV = 'INV-VAN-REPORTS-SETTLE-REFRESH'"),
     pins.includes("GUARD_TAIL_INV = 'INV-VAN-CUSTOMER-TOTAL-DEBT-VISIBLE'"),
     pins.includes("GUARD_TAIL_INV = 'INV-PASSWORD-FIELDS-REAL-PASSWORD-INPUT'"),
+    pins.includes("GUARD_TAIL_INV = 'INV-VAN-ADMIN-SETTLE-OFFLINE-SYNC-CONFIRM'"),
     'guard tail pin moved',
   );
   const specs = (JSON.parse(read('backend/scripts/critical-specs.json')) as { specs: string[] }).specs;

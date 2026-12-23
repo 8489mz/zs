@@ -6,6 +6,7 @@ import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { toast, systemConfirm } from '@/shared/components/system-alert';
 import { PackageIcon, CheckCircleIcon, AlertTriangleIcon } from '@/shared/components/icons/AppIcons';
 import { vanSalesApi, type TripAdminDetails } from '../api/van-sales.api';
+import { AdminSettleOfflineSyncConfirm } from './AdminSettleOfflineSyncConfirm';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface AdminSettleTripModalProps {
@@ -26,6 +27,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
   const [endOdometer, setEndOdometer] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [validationError, setValidationError] = useState<string>('');
+  const [offlineSyncConfirmed, setOfflineSyncConfirmed] = useState<boolean>(false);
 
   const { data: details, isLoading } = useQuery<TripAdminDetails>({
     queryKey: ['van-trip-admin-details', tripId],
@@ -33,6 +35,10 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
     enabled: Boolean(tripId),
     staleTime: 0,
   });
+
+  useEffect(() => {
+    setOfflineSyncConfirmed(false);
+  }, [tripId]);
 
   const activeDays = useMemo(
     () => (details?.dayBuckets || []).filter((d) => d.hasActivity),
@@ -232,6 +238,12 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
 
   const handleConfirmSettle = async () => {
     if (!details) return;
+    if (!offlineSyncConfirmed) {
+      setValidationError(
+        'لا يمكن التسوية قبل التأكيد: ضع علامة على تأكيد أن جهاز المندوب متصل بالإنترنت وتمت مزامنة كل المعاملات غير المتصلة (الأوفلاين)',
+      );
+      return;
+    }
     const parsedCash = Number(countedCash);
     if (countedCash.trim() === '' || !Number.isFinite(parsedCash) || parsedCash < 0) {
       setValidationError('يرجى إدخال قيمة صحيحة للنقدية المستلمة من المندوب');
@@ -385,6 +397,14 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
               <span>{validationError}</span>
             </div>
           )}
+
+          <AdminSettleOfflineSyncConfirm
+            checked={offlineSyncConfirmed}
+            onChange={(checked) => {
+              setOfflineSyncConfirmed(checked);
+              if (checked && validationError) setValidationError('');
+            }}
+          />
 
           {/* Balanced 2-Column Body (Zero Outer Scroll) */}
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.15fr)', gap: '12px', alignItems: 'start' }}>
