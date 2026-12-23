@@ -217,6 +217,8 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
         queryClient.invalidateQueries({ queryKey: ['van-sales-admin-trips'] }),
         queryClient.invalidateQueries({ queryKey: ['van-trip-admin-details', tripId] }),
         queryClient.invalidateQueries({ queryKey: ['van-rep-financial-ledger'] }),
+        queryClient.invalidateQueries({ queryKey: ['van-reports-overview'] }),
+        queryClient.invalidateQueries({ queryKey: ['van-reports-tab'] }),
       ]);
       onSettled?.();
       onClose();

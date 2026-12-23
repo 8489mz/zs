@@ -54,6 +54,8 @@ export default function VanReportsPage() {
     queryKey: ['van-reports-overview', query],
     queryFn: () => vanReportsApi.overview(query),
     enabled: canView && !customIncomplete,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
     placeholderData: (previous) => previous,
   });
 

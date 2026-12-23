@@ -107,6 +107,8 @@ export function ReportsTabs({ meta, query, timezone, activeTab, onTabChange, onF
         result: filters.result || undefined,
         reason: filters.reason || undefined,
       }),
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
     placeholderData: (previous) => previous,
   });
 

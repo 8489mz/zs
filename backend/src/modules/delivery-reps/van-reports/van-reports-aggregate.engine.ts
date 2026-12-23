@@ -119,13 +119,15 @@ export function aggregateVanReports(input: AggregateInput) {
     const rep = repOf(trip.repId);
     const expected = expectedTripCash(trip.cashCollected, trip.expenses, digits);
     rep.tripCount += 1;
+    // A settled trip counts as settled even with zero cash variance
+    // (no shortage/overage row) — status is the source, not variance.
+    if (trip.status === 'settled') rep.hasSettledTrip = true;
     rep.expenses += Number(trip.expenses || 0);
     rep.expectedCashToHandOver += expected.expectedCashToHandOver;
     rep.expenseReimbursementDue += expected.expenseReimbursementDue;
   }
   for (const settlement of input.settlements) {
     const rep = repOf(settlement.repId);
-    rep.hasSettledTrip = true;
     if (settlement.entryType === 'cash_shortage') rep.shortage += Number(settlement.amount || 0);
     if (settlement.entryType === 'cash_overage') rep.overage += Number(settlement.amount || 0);
   }

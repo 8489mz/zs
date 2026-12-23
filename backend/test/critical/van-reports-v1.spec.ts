@@ -364,7 +364,60 @@ async function main(): Promise<void> {
     }
   }
 
-  console.log('van-reports-v1: all 10 acceptance cases passed');
+
+  // 11. Settled status, not variance rows, drives hasSettledTrip
+  // (2026-12-23): an exactly-settled trip (760 counted = 760
+  // expected, no shortage/overage row) is a settled trip; an open
+  // trip is not; a shortage trip stays settled with its shortage;
+  // one rep with an open + a settled trip carries both flags.
+  {
+    const exact = aggregateVanReports(
+      baseInput({ trips: [{ repId: 1, status: 'settled', cashCollected: 760, expenses: 0 }] }),
+    );
+    const exactRep = exact.reps.find((rep) => rep.repId === 1);
+    assert.equal(exactRep?.hasSettledTrip, true, 'zero-variance settled trip must read settled');
+    assert.equal(exactRep?.hasOpenTrip, false);
+    assert.equal(exactRep?.expectedCashToHandOver, 760);
+    assert.equal(exactRep?.shortage, 0);
+    assert.equal(exactRep?.overage, 0);
+    assert.equal(exact.totals.hasSettledTrip, true);
+
+    const open = aggregateVanReports(
+      baseInput({
+        trips: [{ repId: 1, status: 'open', cashCollected: 760, expenses: 0 }],
+        openTripRepIds: new Set([1]),
+      }),
+    );
+    const openRep = open.reps.find((rep) => rep.repId === 1);
+    assert.equal(openRep?.hasSettledTrip, false, 'open trip is not settled');
+    assert.equal(openRep?.hasOpenTrip, true);
+
+    const shortage = aggregateVanReports(
+      baseInput({
+        trips: [{ repId: 1, status: 'settled', cashCollected: 760, expenses: 0 }],
+        settlements: [{ repId: 1, entryType: 'cash_shortage', amount: 40 }],
+      }),
+    );
+    const shortageRep = shortage.reps.find((rep) => rep.repId === 1);
+    assert.equal(shortageRep?.hasSettledTrip, true);
+    assert.equal(shortageRep?.shortage, 40);
+
+    const mixed = aggregateVanReports(
+      baseInput({
+        trips: [
+          { repId: 1, status: 'settled', cashCollected: 760, expenses: 0 },
+          { repId: 1, status: 'open', cashCollected: 100, expenses: 0 },
+        ],
+        openTripRepIds: new Set([1]),
+      }),
+    );
+    const mixedRep = mixed.reps.find((rep) => rep.repId === 1);
+    assert.equal(mixedRep?.hasSettledTrip, true, 'settled trip in period keeps the settled flag');
+    assert.equal(mixedRep?.hasOpenTrip, true, 'open trip in period keeps the open badge');
+    console.log('11. settled status drives hasSettledTrip (exact 760, open, shortage, mixed), passed');
+  }
+
+  console.log('van-reports-v1: all 11 acceptance cases passed');
 }
 
 main().catch((error) => {

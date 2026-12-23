@@ -27,6 +27,7 @@ export interface AggregateReturnRow {
 
 export interface AggregateTripRow {
   repId: number;
+  status?: string;
   cashCollected: number;
   expenses: number;
 }
