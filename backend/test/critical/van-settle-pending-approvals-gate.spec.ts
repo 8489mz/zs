@@ -616,7 +616,7 @@ async function main(): Promise<void> {
     });
     assert.equal(await inventory1140Net(db), 40, '1140 agrees with the 4 units left in the van');
 
-    const seedReturn = async (id: number, tripId: number) => {
+    const seedReturn = async (id: number, tripId: number, saleId = 1) => {
       await anyDb
         .insertInto('van_field_returns')
         .values({
@@ -627,7 +627,7 @@ async function main(): Promise<void> {
           trip_id: tripId,
           rep_id: 4,
           customer_id: 5,
-          sale_id: 1,
+          sale_id: saleId,
           status: 'pending_approval',
           refund_method: 'credit',
           total_amount: 50,
@@ -704,7 +704,10 @@ async function main(): Promise<void> {
     // must not block this trip.
     const rejected = await van.rejectDamagedSwap(TENANT, 1, 'غير مستحق', 1);
     assert.equal(rejected.status, 'rejected');
-    await seedReturn(99, 12);
+    // Another sale id: a pending return against sale 1 would count
+    // toward its already-returned quantity at the late approval
+    // below (sold 2, approved 1 + pending 1 = nothing returnable).
+    await seedReturn(99, 12, 999);
     await anyDb
       .insertInto('van_damaged_swaps')
       .values({
