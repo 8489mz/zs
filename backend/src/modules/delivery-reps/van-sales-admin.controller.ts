@@ -383,6 +383,18 @@ export class VanSalesAdminController {
     return this.adminTargets.listFieldVisits(req, repId, customerId, visitType, dateFrom, dateTo);
   }
 
+  @Get('customers/:id/location')
+  @RequirePermissions('deliveryRepsAdmin')
+  async getCustomerLocation(@Req() req: RequestWithAuth, @Param('id', ParseIntPipe) id: number) {
+    return this.adminTargets.getCustomerLocation(req, id);
+  }
+
+  @Post('customers/:id/location/reset')
+  @RequirePermissions('deliveryRepsAdmin')
+  async resetCustomerLocation(@Req() req: RequestWithAuth, @Param('id', ParseIntPipe) id: number) {
+    return this.adminTargets.resetCustomerLocation(req, id);
+  }
+
   @Post('customers/:id/route-schedule')
   @RequirePermissions('deliveryRepsAdmin')
   async setCustomerRouteSchedule(

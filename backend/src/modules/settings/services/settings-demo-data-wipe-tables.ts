@@ -239,6 +239,12 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
   });
   await withWipeSavepoint(trx, async () => {
     await trx
+      .deleteFrom('van_customer_location_observations')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await withWipeSavepoint(trx, async () => {
+    await trx
       .deleteFrom('van_field_visits')
       .where(sql<boolean>`tenant_id = ${tenantId}`)
       .execute();

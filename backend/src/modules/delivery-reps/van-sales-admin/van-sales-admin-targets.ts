@@ -110,6 +110,16 @@ export class VanSalesAdminTargetsSlice {
     return { ok: true, visits };
   }
 
+  async getCustomerLocation(req: RequestWithAuth, id: number) {
+    const { tenantId } = requireTenantScope(req.authContext!);
+    return this.vanSalesService.getCustomerLocation(tenantId, id);
+  }
+
+  async resetCustomerLocation(req: RequestWithAuth, id: number) {
+    const { tenantId } = requireTenantScope(req.authContext!);
+    return this.vanSalesService.resetCustomerLocation(tenantId, id);
+  }
+
   async setCustomerRouteSchedule(
     req: RequestWithAuth,
     id: number,

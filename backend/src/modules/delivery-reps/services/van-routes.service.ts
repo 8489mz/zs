@@ -8,6 +8,10 @@ import type { RouteOptimizationResult } from '../route-optimization.engine';
 import { VanRoutesVisitsSlice } from './van-routes/van-routes-visits.slice';
 import { VanRoutesSupervisorSlice } from './van-routes/van-routes-supervisor.slice';
 import { VanRoutesOptimizeSlice } from './van-routes/van-routes-optimize.slice';
+import {
+  getCustomerLocationState,
+  resetCustomerLearnedLocation,
+} from './van-customer-location.helper';
 // Note: clock-b5 §E pins this string in this file (the tenant-day filter lives in the visits slice):
 // DATE(vfv.visited_at AT TIME ZONE ${tenantTimezone})
 
@@ -68,6 +72,19 @@ export class VanRoutesService {
 
   async getSupervisorRouteKpis(tenantId: string, dateFrom?: string, dateTo?: string) {
     return this.supervisorSlice.getSupervisorRouteKpis(tenantId, dateFrom, dateTo);
+  }
+
+  /** GPS location learning (2026-12-23): manager view + reset. */
+  async getCustomerLocation(tenantId: string, customerId: number) {
+    const state = await getCustomerLocationState(this.db, tenantId, customerId);
+    if (!state) return { ok: false, error: 'CUSTOMER_NOT_FOUND' };
+    return { ok: true, location: state };
+  }
+
+  async resetCustomerLocation(tenantId: string, customerId: number) {
+    const result = await resetCustomerLearnedLocation(this.db, tenantId, customerId);
+    if (!result.ok) return { ok: false, error: 'CUSTOMER_NOT_FOUND' };
+    return { ok: true, reset: result.reset };
   }
 
   async setCustomerRouteSchedule(

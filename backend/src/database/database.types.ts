@@ -413,6 +413,12 @@ export interface CustomerTable {
   credit_block_reason?: string | null;
   credit_blocked_at?: ColumnType<Date, string | Date | undefined, string | Date | undefined> | null;
   credit_blocked_by?: number | null;
+  // Migration 0382: confirmed shop location learned from rep GPS
+  // observations (source 'gps_learned'); null until confirmed.
+  gps_lat?: number | null;
+  gps_lng?: number | null;
+  gps_location_source?: string | null;
+  gps_location_confirmed_at?: ColumnType<Date, string | Date | undefined, string | Date | null | undefined> | null;
   portal_pin_hash?: string | null;
   portal_pin_salt?: string | null;
   portal_token?: string | null;
@@ -6076,6 +6082,23 @@ export interface VanFieldVisitTable {
   created_at: ColumnType<Date, string | undefined, never>;
 }
 
+export interface VanCustomerLocationObservationTable {
+  id: Generated<number>;
+  tenant_id: string;
+  account_id: ColumnType<number | null, number | null | undefined, number | null | undefined>;
+  customer_id: number;
+  rep_id: ColumnType<number | null, number | null | undefined, number | null | undefined>;
+  trip_id: ColumnType<number | null, number | null | undefined, number | null | undefined>;
+  visit_id: ColumnType<number | null, number | null | undefined, number | null | undefined>;
+  sale_id: ColumnType<number | null, number | null | undefined, number | null | undefined>;
+  source: ColumnType<string, string | undefined, string>;
+  lat: number;
+  lng: number;
+  accuracy_meters: ColumnType<number | null, number | null | undefined, number | null | undefined>;
+  observed_at: ColumnType<Date, string | Date | undefined, string | Date | undefined>;
+  created_at: ColumnType<Date, string | undefined, never>;
+}
+
 export interface VanStoreVisitTable {
   id: Generated<number>;
   tenant_id: string;
@@ -6188,6 +6211,7 @@ export interface Database {
   restaurant_table_layouts: RestaurantTableLayoutTable;
   fmcg_promotions: FmcgPromotionTable;
   van_store_visits: VanStoreVisitTable;
+  van_customer_location_observations: VanCustomerLocationObservationTable;
   van_field_visits: VanFieldVisitTable;
   van_trade_marketing_surveys: VanTradeMarketingSurveyTable;
   van_rep_live_breadcrumbs: VanRepLiveBreadcrumbTable;

@@ -18,6 +18,7 @@ import {
   isCustomerScheduledForDay,
 } from '../../van-routes-schedule.util';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
+import { recordCustomerLocationObservation } from '../van-customer-location.helper';
 import { isCreditUnlimited } from '../../../../common/utils/customer-credit-limit';
 
 export class VanRoutesVisitsSlice {
@@ -474,6 +475,25 @@ export class VanRoutesVisitsSlice {
           },
         });
       }
+    }
+
+    // GPS customer-location learning (2026-12-23): the visit point
+    // is a candidate observation for a customer with no confirmed
+    // location. Best-effort; never fails the visit.
+    try {
+      await recordCustomerLocationObservation(this.anyDb, {
+        tenantId,
+        accountId,
+        customerId: payload.customerId,
+        repId,
+        tripId: payload.tripId,
+        visitId: Number(inserted.id),
+        source: 'visit',
+        lat: payload.gpsLat != null ? Number(payload.gpsLat) : null,
+        lng: payload.gpsLng != null ? Number(payload.gpsLng) : null,
+      });
+    } catch {
+      // Location learning is best-effort.
     }
 
     const lastThreeVisits = await this.anyDb

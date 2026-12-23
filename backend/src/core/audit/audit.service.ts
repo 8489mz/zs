@@ -67,6 +67,10 @@ export const AUDIT_EVENT_CODES = {
   VAN_SUSPICION_UNAUTHORIZED_LOAD_OR_SETTLE: 'VAN_SUSPICION_UNAUTHORIZED_LOAD_OR_SETTLE',
   VAN_SUSPICION_GEOFENCE_VIOLATION: 'VAN_SUSPICION_GEOFENCE_VIOLATION',
   VAN_SUSPICION_SETTLEMENT_SHORTAGE: 'VAN_SUSPICION_SETTLEMENT_SHORTAGE',
+  // GPS customer-location learning (2026-12-23): fake-customer
+  // signals (duplicate phone, first credit sale without GPS, sales
+  // with no consistent learned location). Signal only, never a block.
+  VAN_SUSPICION_FAKE_CUSTOMER: 'VAN_SUSPICION_FAKE_CUSTOMER',
   // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): one audit row per van
   // money action, naming the real actor — the van money actions
   // previously wrote no audit.log row at all.

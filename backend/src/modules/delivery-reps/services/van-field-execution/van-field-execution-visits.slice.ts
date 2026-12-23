@@ -4,6 +4,7 @@ import { AppError } from '../../../../common/errors/app-error';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
 import { FmcgVisitExecutionEngine, GeofenceEvaluationResult } from '../../fmcg-visit-execution.engine';
 import { extractAssignedRepIds, hasGpsCoordinates, loadRepPermissions } from '../../rep-target.engine';
+import { recordCustomerLocationObservation } from '../van-customer-location.helper';
 import {
   CheckInVisitPayload,
   RecordStoreInventoryPayload,
@@ -225,6 +226,25 @@ export class VanFieldExecutionVisitsSlice {
       })
       .returningAll()
       .execute();
+
+    // GPS customer-location learning (2026-12-23): the check-in
+    // point is a candidate observation for a customer with no
+    // confirmed location. Best-effort; never fails the visit.
+    try {
+      await recordCustomerLocationObservation(this.db, {
+        tenantId,
+        accountId,
+        customerId: payload.customerId,
+        repId,
+        tripId: payload.tripId ?? null,
+        visitId: Number(visit.id),
+        source: 'visit',
+        lat: payload.latitude != null ? Number(payload.latitude) : null,
+        lng: payload.longitude != null ? Number(payload.longitude) : null,
+      });
+    } catch {
+      // Location learning is best-effort.
+    }
 
     return {
       ok: true,

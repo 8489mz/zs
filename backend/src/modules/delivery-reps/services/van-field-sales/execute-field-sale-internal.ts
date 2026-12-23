@@ -25,6 +25,10 @@ import type { VanFraudRadarService } from '../van-fraud-radar.service';
 import type { VanFieldSalesDeps } from '../van-field-sales.service';
 import type { ExecuteFieldSaleInternalPayload } from './van-field-sales-types';
 import { VanBonusEntitlementGate } from './van-bonus-entitlement-gate.helper';
+import {
+  evaluateFakeCustomerSignals,
+  recordCustomerLocationObservation,
+} from '../van-customer-location.helper';
 import { findTenantCustomerByPhoneOrName } from '../../../../common/utils/customer-credit-permissions.util';
 import { loadCustomerOverdueFromLedger } from '../../../../common/utils/customer-overdue-ledger.util';
 
@@ -1539,6 +1543,80 @@ export class ExecuteFieldSaleInternalSlice {
         );
       }
     });
+
+    // GPS customer-location learning (owner decision 2026-12-23):
+    // after the sale has posted, record the sale point as a
+    // candidate observation for a customer with no confirmed
+    // location (confirming after consistent repeats), warn+log a
+    // far point against a confirmed location, and surface
+    // fake-customer signals. Signal only: this never blocks the
+    // sale, never asks for a PIN, and a failure here never fails
+    // a posted invoice. An offline queued sale contributes the GPS
+    // payload it already carries, stamped server-side on receipt.
+    if (resolvedCustomerId) {
+      try {
+        const locationResult = await recordCustomerLocationObservation(this.anyDb, {
+          tenantId,
+          accountId,
+          customerId: resolvedCustomerId,
+          repId,
+          tripId: payload.tripId,
+          saleId: createdSaleId,
+          source: 'sale',
+          lat: payload.deliveryGpsLat != null ? Number(payload.deliveryGpsLat) : null,
+          lng: payload.deliveryGpsLng != null ? Number(payload.deliveryGpsLng) : null,
+        });
+        // A far CREDIT sale already raised this alert inside the
+        // transaction (existing geofence warn-and-log); raising it
+        // again here would double-count one sale in the radar.
+        if (locationResult.isFarFromConfirmed && creditOwed <= 0) {
+          await this.vanFraudRadarService.recordSuspicionEvent({
+            tenantId,
+            accountId,
+            repId,
+            tripId: payload.tripId,
+            customerId: resolvedCustomerId,
+            customerName,
+            eventCode: 'VAN_SUSPICION_GEOFENCE_VIOLATION',
+            severity: 'medium',
+            titleAr: 'بيع بعيد عن موقع محل العميل المتأكد بالـ GPS (تحذير مسجل، البيع تم)',
+            detailsAr: `أصدر المندوب الفاتورة ${docNo} للعميل "${customerName}" وهو يبعد مسافة (${locationResult.distanceMeters} متر) عن موقع المحل المتأكد (المسموح 200م). البيع تم والمسافة مسجلة لمراجعة الإدارة.`,
+            attemptedAmount: creditOwed > 0 ? creditOwed : undefined,
+            metadata: {
+              distanceMeters: locationResult.distanceMeters,
+              maxAllowedMeters: 200,
+              confirmedLat: locationResult.confirmedLat,
+              confirmedLng: locationResult.confirmedLng,
+              saleId: createdSaleId,
+              docNo,
+            },
+          });
+        }
+        const signals = await evaluateFakeCustomerSignals(this.anyDb, {
+          tenantId,
+          customerId: resolvedCustomerId,
+          justSoldOnCredit: creditOwed > 0,
+          justSoldWithGps: payload.deliveryGpsLat != null && payload.deliveryGpsLng != null,
+        });
+        for (const signal of signals) {
+          await this.vanFraudRadarService.recordSuspicionEvent({
+            tenantId,
+            accountId,
+            repId,
+            tripId: payload.tripId,
+            customerId: resolvedCustomerId,
+            customerName,
+            eventCode: 'VAN_SUSPICION_FAKE_CUSTOMER',
+            severity: 'medium',
+            titleAr: 'إشارة عميل محتمل الوهمية لمراجعة الإدارة',
+            detailsAr: signal.detailsAr,
+            metadata: { signal: signal.signal, saleId: createdSaleId, docNo, ...signal.metadata },
+          });
+        }
+      } catch {
+        // Location learning is best-effort after posting.
+      }
+    }
 
     return {
       ok: true,
