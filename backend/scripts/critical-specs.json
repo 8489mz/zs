@@ -700,5 +700,6 @@
     "test/critical/van-customer-import-multi-rep.spec.ts",
     "test/critical/prompt2-pos-offline-drawer-shift.spec.ts",
     "test/critical/van-settle-pending-approvals-gate.spec.ts"
+    "test/critical/warehouse-valuation-one-source.spec.ts"
   ]
 }

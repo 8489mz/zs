@@ -10,6 +10,7 @@ import { ClipboardIcon, TruckIcon, PlusCircleIcon, LayersIcon } from '@/shared/c
 import { ProductCardModal } from '@/shared/components/ProductCardModal';
 import { useInventoryActionCatalog } from '@/features/inventory/hooks/useInventoryActionCatalog';
 import { catalogApi } from '@/shared/api/catalog';
+import { inventoryApi } from '@/features/inventory/api/inventory.api';
 import { AssignProductsModal } from '../components/AssignProductsModal';
 import { formatCurrency } from '@/lib/format';
 import type { Product } from '@/types/domain';
@@ -31,6 +32,18 @@ export function WarehouseDetailsPage() {
   const [activeCardProduct, setActiveCardProduct] = useState<Product | null>(null);
 
   const categoriesQuery = useQuery({ queryKey: ['catalogCategories'], queryFn: () => catalogApi.categories() });
+
+  // One server valuation for list and detail: the total below is the
+  // advanced-overview figure for this location, never a browser sum
+  // over capped product/stock reads (which disagreed with the list).
+  const overviewQuery = useQuery({
+    queryKey: ['inventory', 'advanced-overview'],
+    queryFn: inventoryApi.advancedOverview,
+    refetchOnMount: 'always',
+  });
+  const serverTotalValue = overviewQuery.data?.locations?.find(
+    (l: any) => String(l.id) === String(locationId),
+  )?.totalValue;
 
   const rawProducts = useMemo(() => productsQuery.data || [], [productsQuery.data]);
   const stocks = useMemo(() => locationStocksQuery.data || [], [locationStocksQuery.data]);
@@ -57,15 +70,14 @@ export function WarehouseDetailsPage() {
     const assigned = locationProducts.filter((p) => p.isAssignedToThisLocation);
     const inStock = assigned.filter((p) => p.stockQty > 0);
     const totalQty = assigned.reduce((sum, p) => sum + p.stockQty, 0);
-    const totalVal = assigned.reduce((sum, p) => sum + (p.stockQty * (Number(p.costPrice || p.cost || 0))), 0);
 
     return [
       { key: 'total_items', label: 'إجمالي الأصناف المسجلة', value: assigned.length },
       { key: 'in_stock_items', label: 'أصناف بها رصيد', value: inStock.length },
       { key: 'total_units', label: 'إجمالي الوحدات بالمخزن', value: totalQty.toLocaleString() },
-      { key: 'total_value', label: 'إجمالي القيمة التقديرية', value: formatCurrency(totalVal) },
+      { key: 'total_value', label: 'إجمالي القيمة التقديرية', value: serverTotalValue === undefined ? (overviewQuery.isLoading ? '…' : '—') : formatCurrency(serverTotalValue) },
     ] as const;
-  }, [locationProducts]);
+  }, [locationProducts, serverTotalValue, overviewQuery.isLoading]);
 
   const categoryList = useMemo(() => {
     const categoriesMap = new Map<string, { id: string; name: string; count: number }>();

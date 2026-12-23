@@ -71,6 +71,7 @@ export async function invalidateInventoryDomain(
     queryClient.invalidateQueries({ queryKey: queryKeys.damagedStock }),
     queryClient.invalidateQueries({ queryKey: queryKeys.stockMovements }),
     queryClient.invalidateQueries({ queryKey: ['location-stocks'] }),
+    queryClient.invalidateQueries({ queryKey: ['inventory', 'advanced-overview'] }),
     queryClient.invalidateQueries({ queryKey: ['locationCategories'] }),
     queryClient.invalidateQueries({ queryKey: ['locationCategoryProducts'] }),
     invalidateAuditLogs(queryClient),

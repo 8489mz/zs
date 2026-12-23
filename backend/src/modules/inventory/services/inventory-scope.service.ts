@@ -202,7 +202,7 @@ export class InventoryScopeService {
               .select('s.id')
               .whereRef('s.location_id', '=', 'l.id')
               .whereRef('s.tenant_id', '=', 'l.tenant_id')
-              .where('s.qty', '>', 0),
+              .where('s.qty', '<>', 0),
           ),
         ]),
       );
@@ -422,6 +422,64 @@ export class InventoryScopeService {
     };
   }
 
+  /**
+   * INV-WAREHOUSE-VALUE-ONE-SOURCE (2026-12-23): the ONE server-side
+   * valuation per location behind the advanced-overview payload that
+   * BOTH the warehouses list and the warehouse detail read, so the
+   * two screens can never disagree (no second endpoint to drift).
+   * Every non-zero quantity row is valued at qty x cost_price —
+   * negative rows and inactive products included, the same basis the
+   * inventory GL carries — while the product count keeps its rule of
+   * counting only products with positive stock. The account predicate
+   * is the tolerant one the catalog product list uses (account_id =
+   * account, = tenant, or NULL): the old strict equality silently
+   * dropped tenant products whose account_id carries the tenant id,
+   * which the browser-computed detail total did include.
+   */
+  private async locationValuationRows(
+    auth: AuthContext,
+    locationIds: number[],
+  ): Promise<Array<{ location_id: number; category_id: number | null; productCount: number; inventoryValue: number }>> {
+    const { tenantId, accountId } = requireTenantScope(auth);
+    if (locationIds.length === 0) return [];
+    const rows = await this.db
+      .selectFrom('product_location_stock as pls')
+      .innerJoin('products as p', (join: any) =>
+        join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+      )
+      .select([
+        'pls.location_id',
+        'p.category_id',
+        sql<number>`count(distinct case when pls.qty > 0 then p.id end)`.as('productCount'),
+        sql<number>`sum(pls.qty * p.cost_price)`.as('inventoryValue'),
+      ])
+      .where('pls.qty', '<>', 0)
+      .where('pls.location_id', 'in', locationIds)
+      .where('pls.tenant_id', '=', tenantId)
+      .where(sql<boolean>`(pls.account_id = ${accountId} OR pls.account_id = ${tenantId} OR pls.account_id IS NULL)`)
+      .where('p.tenant_id', '=', tenantId)
+      .where(sql<boolean>`(p.account_id = ${accountId} OR p.account_id = ${tenantId} OR p.account_id IS NULL)`)
+      .groupBy(['pls.location_id', 'p.category_id'])
+      .execute();
+    return rows.map((row) => ({
+      location_id: Number(row.location_id),
+      category_id: row.category_id === null ? null : Number(row.category_id),
+      productCount: Number(row.productCount) || 0,
+      inventoryValue: Number(row.inventoryValue) || 0,
+    }));
+  }
+
+  private async categoryNameById(auth: AuthContext): Promise<Map<number, string>> {
+    const { tenantId, accountId } = requireTenantScope(auth);
+    const categories = await this.db
+      .selectFrom('product_categories')
+      .select(['id', 'name'])
+      .where('tenant_id', '=', tenantId)
+      .where('account_id', '=', accountId)
+      .execute();
+    return new Map(categories.map((category) => [Number(category.id), category.name]));
+  }
+
   async getAdvancedOverview(auth: AuthContext): Promise<Record<string, unknown>> {
     const { tenantId, accountId } = requireTenantScope(auth);
     const branchScope = await this.branchScope(auth);
@@ -439,7 +497,7 @@ export class InventoryScopeService {
               .select('s.id')
               .whereRef('s.location_id', '=', 'l.id')
               .whereRef('s.tenant_id', '=', 'l.tenant_id')
-              .where('s.qty', '>', 0),
+              .where('s.qty', '<>', 0),
           ),
         ]),
       )
@@ -458,33 +516,11 @@ export class InventoryScopeService {
         name: l.name + (!l.is_active ? ' (محذوف)' : ''),
       }));
 
-    const categories = await this.db
-      .selectFrom('product_categories')
-      .select(['id', 'name'])
-      .where('tenant_id', '=', tenantId)
-      .where('account_id', '=', accountId)
-      .execute();
+    const [stockCounts, categoryNameById] = await Promise.all([
+      this.locationValuationRows(auth, allowedLocationIds),
+      this.categoryNameById(auth),
+    ]);
 
-    const stockCounts = await this.db
-      .selectFrom('product_location_stock as pls')
-      .innerJoin('products as p', (join: any) =>
-        join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
-      )
-      .select([
-        'pls.location_id',
-        'p.category_id',
-        sql<number>`count(distinct p.id)`.as('productCount'),
-        sql<number>`sum(pls.qty * p.cost_price)`.as('inventoryValue'),
-      ])
-      .where('pls.qty', '>', 0)
-      .where('pls.location_id', 'in', allowedLocationIds)
-      .where('pls.tenant_id', '=', tenantId)
-      .where('p.tenant_id', '=', tenantId)
-      .where('p.account_id', '=', accountId)
-      .groupBy(['pls.location_id', 'p.category_id'])
-      .execute();
-
-    const categoryNameById = new Map(categories.map((category) => [Number(category.id), category.name]));
     const stockByLocation = new Map<number, typeof stockCounts>();
     for (const stock of stockCounts) {
       const locationId = Number(stock.location_id);
@@ -511,7 +547,7 @@ export class InventoryScopeService {
             inventoryValue: value,
           };
         })
-        .filter((c) => c.productCount > 0);
+        .filter((c) => c.productCount > 0 || c.inventoryValue !== 0);
 
       totalGlobalValue += locationTotalValue;
 
@@ -525,6 +561,7 @@ export class InventoryScopeService {
 
     return { locations: overview, totalGlobalValue };
   }
+
   async assignProductsToLocation(
     locationId: number,
     productIds: number[],

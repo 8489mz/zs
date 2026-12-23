@@ -82,6 +82,9 @@ export function WarehousesGridPage() {
   const { data: overviewData, isLoading: isOverviewLoading } = useQuery({
     queryKey: ['inventory', 'advanced-overview'],
     queryFn: inventoryApi.advancedOverview,
+    // Warehouse value is money: never trust the 5-minute cache on
+    // mount, or the list and the detail screen disagree by staleness.
+    refetchOnMount: 'always',
   });
 
   const totalValue = overviewData?.totalGlobalValue || 0;
