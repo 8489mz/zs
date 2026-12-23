@@ -178,6 +178,8 @@ export async function resolveListEffectivePrice(
   appliedRule: string;
   priceListId: number | null;
   priceListName?: string;
+  /** Tier base actually discounted from, after the credit re-base. */
+  basePrice: number;
 }> {
   const digits: MoneyDigits = moneyDigits ?? currencyMoneyDigits(await tenantBaseCurrency(queryable, tenantId));
 
@@ -209,6 +211,7 @@ export async function resolveListEffectivePrice(
       discountPercent: 0,
       appliedRule: 'none',
       priceListId: null,
+      basePrice,
     };
   }
 
@@ -296,6 +299,7 @@ export async function resolveListEffectivePrice(
         appliedRule: matchedByCategory ? 'category_fixed_price' : 'product_fixed_price',
         priceListId: context.priceListId,
         priceListName: context.name,
+        basePrice,
       };
     }
     if (matchedItem.discount_percent != null && Number(matchedItem.discount_percent) > 0) {
@@ -311,6 +315,7 @@ export async function resolveListEffectivePrice(
             appliedRule: matchedByCategory ? 'category_markup_cost' : 'product_markup_cost',
             priceListId: context.priceListId,
             priceListName: context.name,
+            basePrice,
           };
         }
       }
@@ -321,6 +326,7 @@ export async function resolveListEffectivePrice(
         appliedRule: matchedByCategory ? 'category_discount' : 'product_discount',
         priceListId: context.priceListId,
         priceListName: context.name,
+        basePrice,
       };
     }
   }
@@ -339,6 +345,7 @@ export async function resolveListEffectivePrice(
           appliedRule: 'list_default_markup_cost',
           priceListId: context.priceListId,
           priceListName: context.name,
+          basePrice,
         };
       }
     }
@@ -349,6 +356,7 @@ export async function resolveListEffectivePrice(
       appliedRule: 'list_default_discount',
       priceListId: context.priceListId,
       priceListName: context.name,
+      basePrice,
     };
   }
 
@@ -358,5 +366,6 @@ export async function resolveListEffectivePrice(
     appliedRule: 'list_no_discount',
     priceListId: context.priceListId,
     priceListName: context.name,
+    basePrice,
   };
 }

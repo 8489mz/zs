@@ -21,7 +21,11 @@ import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../../co
 import type { ManualPriceReductionLine } from '../../../../common/utils/owner-alert.port';
 import { buildManualPriceReductionLine } from '../../helpers/sales-owner-alert.helper';
 import { approvedUnitPriceKey, type CreateSaleContext, type CreateSaleDeps } from './create-sale-types';
-import { priceListIsOwn, resolvePriceListDiscountCap } from '../../engines/price-list-discount-cap.engine';
+import {
+  evaluateAppliedPriceListLine,
+  priceListIsOwn,
+  resolvePriceListDiscountCap,
+} from '../../engines/price-list-discount-cap.engine';
 
 export class PrepareSaleItemsService {
   constructor(
@@ -168,8 +172,12 @@ export class PrepareSaleItemsService {
     const isOfflineSyncSale = Boolean(ctx.isOfflineSyncSale);
     // S3 closure: offline drift is bounded by the normal authorised
     // discount cap from settings (default 10%), read once per sync.
+    // Van critical P1 item 2: the same cap also judges every applied
+    // price-list line at sale time (legacy lists included), so the
+    // settings read runs whenever a list resolved for this sale too.
     let offlineDriftCapPercent = 10;
-    if (isOfflineSyncSale) {
+    let priceListCap = resolvePriceListDiscountCap(new Map());
+    if (isOfflineSyncSale || priceListContext) {
       const capRows = await trx
         .selectFrom('settings')
         .select(['key', 'value'])
@@ -193,7 +201,8 @@ export class PrepareSaleItemsService {
         }
         capSettings.set(String(row.key), value);
       }
-      offlineDriftCapPercent = resolvePriceListDiscountCap(capSettings).capPercent;
+      priceListCap = resolvePriceListDiscountCap(capSettings);
+      offlineDriftCapPercent = priceListCap.capPercent;
     }
     for (const item of normalized.items) {
       if (Number(item.price || 0) <= 0) {
@@ -364,25 +373,50 @@ export class PrepareSaleItemsService {
       // lowers their own POS floor — the floor's approved-terms price
       // falls back to the system terms (tier + offers, no list), so
       // the floor stays max(cost, min_selling) unless a manager PIN
-      // approves below it. Another user's list (or a legacy list with
-      // no recorded author) remains approved terms as before.
+      // approves below it.
+      // Van critical P1 item 2: that exemption-by-creator is closed.
+      // EVERY applied list line is judged at sale time against the
+      // discount cap and the selling floor, whoever created the list
+      // (own / legacy with no recorded creator / another user): a
+      // line above the cap or below the floor never lowers the floor
+      // and carries priceListNeedsManagerPin into compute-totals,
+      // where a manager PIN is required before the sale posts. The
+      // judged price is the price actually charged per base unit,
+      // capped at the list price — a cashier who manually raises the
+      // price back inside the cap/floor grants no deep discount and
+      // needs no PIN for the list. Approved-terms lines keep their
+      // own authority channel and are not re-judged as list lines.
+      const chargedPerBaseUnit = Number(item.price || 0) / effectiveUnitMultiplier;
+      const listVerdict =
+        listApplies && listPrice.appliedRule !== 'list_no_discount' && !isApprovedPrice
+          ? evaluateAppliedPriceListLine({
+              basePrice: listPrice.basePrice,
+              effectivePrice: Math.min(listPrice.effectivePrice, chargedPerBaseUnit),
+              costPrice: Number(product.cost_price || 0),
+              minSellingPrice: Number(product.min_selling_price || 0),
+              capPercent: priceListCap.capPercent,
+              fixedCapAmount: priceListCap.fixedCapAmount,
+            })
+          : null;
+      const priceListNeedsManagerPin = Boolean(listVerdict?.needsManagerPin);
       const ownListApplies = listApplies && priceListIsOwn(priceListContext, auth.userId);
-      const systemAllowedUnitPrice = ownListApplies
-        ? calculateAllowedSaleUnitPrice({
-            retailPrice: product.retail_price,
-            wholesalePrice: product.wholesale_price,
-            halfWholesalePrice: product.half_wholesale_price,
-            creditPrice: product.credit_price,
-            priceType: derivedPriceType,
-            listEffectivePrice: null,
-            offers: activeOffers,
-            qty: item.qty,
-            unitMultiplier: item.unitMultiplier,
-            now: ctx.serverSyncAt,
-            businessTimezone,
-            moneyDigits,
-          })
-        : allowedUnitPrice;
+      const systemAllowedUnitPrice =
+        ownListApplies || priceListNeedsManagerPin
+          ? calculateAllowedSaleUnitPrice({
+              retailPrice: product.retail_price,
+              wholesalePrice: product.wholesale_price,
+              halfWholesalePrice: product.half_wholesale_price,
+              creditPrice: product.credit_price,
+              priceType: derivedPriceType,
+              listEffectivePrice: null,
+              offers: activeOffers,
+              qty: item.qty,
+              unitMultiplier: item.unitMultiplier,
+              now: ctx.serverSyncAt,
+              businessTimezone,
+              moneyDigits,
+            })
+          : allowedUnitPrice;
       const effectiveAllowedUnitPrice =
         isApprovedPrice && approvedUnitPrice !== undefined ? Number(approvedUnitPrice) : systemAllowedUnitPrice;
 
@@ -462,6 +496,7 @@ export class PrepareSaleItemsService {
         ...preparedItem,
         isService: product.item_type === 'service',
         effectiveAllowedUnitPrice,
+        priceListNeedsManagerPin,
       });
 
       if (hasBOM) {

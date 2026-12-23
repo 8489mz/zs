@@ -693,6 +693,9 @@
     "test/critical/closure-batch2-a3-eta-issuer-settings.spec.ts",
     "test/critical/closure-batch2-p1-supplier-invoice-number.spec.ts",
     "test/critical/closure-batch2-f8-write-block.spec.ts",
-    "test/critical/p5-write-block-ttl-offline-queue.spec.ts"
+    "test/critical/p5-write-block-ttl-offline-queue.spec.ts",
+    "test/critical/van-critical-p1-price-list-floor-rollup.spec.ts",
+    "test/critical/van-critical-p1-supplier-advance-cross-invoice.spec.ts",
+    "test/critical/writeoff-approval-threshold.spec.ts"
   ]
 }

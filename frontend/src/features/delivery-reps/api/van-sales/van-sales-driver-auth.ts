@@ -1,4 +1,6 @@
+import { getStoredDriverToken } from '@/shared/api/driver-session-storage';
+
 export function getDriverAuthHeaders() {
-  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('zs_driver_portal_token') : null;
+  const token = getStoredDriverToken();
   return { Authorization: `Bearer ${token || ''}` };
 }

@@ -49,6 +49,7 @@ import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
 import { assertActorIsNotLinkedRep } from '../../../common/utils/rep-linked-user.util';
+import { assertWriteOffApproval, writeOffUnitValue } from '../../../common/utils/anti-theft-settings.util';
 import { InventoryScopeService } from '../../inventory/services/inventory-scope.service';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { StorefrontMediaService } from '../../storefront/storefront-media.service';
@@ -428,6 +429,58 @@ export class CatalogProductFashionService {
           403,
         );
       }
+      // Size zeroing/reduction is a write-off and passes the one
+      // anti-theft gate on the WHOLE save's loss (removed sizes being
+      // zeroed + kept sizes being reduced), before any stock write.
+      // Consolidation into the exact same color preserves the stock
+      // and is not a loss; a removed size with no same-color target
+      // under zeroRemovedStock is. Zeroing is never blocked by
+      // fashion reconciliation — only by this money gate.
+      let fashionLossValue = 0;
+      let fashionValueKnown = true;
+      let fashionHasLoss = false;
+      if (payload.zeroRemovedStock) {
+        for (const removedProduct of removedWithStock) {
+          const consolidates =
+            Boolean(payload.consolidateStock) &&
+            drafts.some(
+              (d) =>
+                d.id &&
+                d.id !== Number(removedProduct.id) &&
+                normalizeArabicSearch(d.value.color) === normalizeArabicSearch(removedProduct.color || ''),
+            );
+          if (consolidates) continue;
+          const qty = Math.max(0, Number(removedProduct.stock_qty || 0));
+          if (qty <= 0) continue;
+          fashionHasLoss = true;
+          const value = writeOffUnitValue(removedProduct.cost_price, removedProduct.retail_price);
+          if (!value.valueKnown) fashionValueKnown = false;
+          fashionLossValue += qty * value.unitValue;
+        }
+      }
+      for (const draft of drafts) {
+        if (!draft.id || draft.value.stock === undefined || draft.value.stock === null) continue;
+        const prior = byId.get(draft.id)!;
+        const delta = Number((Math.max(0, Number(draft.value.stock)) - Number(prior.stock_qty || 0)).toFixed(3));
+        if (delta >= -0.0001) continue;
+        fashionHasLoss = true;
+        const value = writeOffUnitValue(draft.value.costPrice || prior.cost_price, prior.retail_price);
+        if (!value.valueKnown) fashionValueKnown = false;
+        fashionLossValue += -delta * value.unitValue;
+      }
+      const fashionApproval = await assertWriteOffApproval(trx, {
+        tenantId: this.tenantId(actor),
+        auth: actor,
+        lossValue: fashionLossValue,
+        hasLoss: fashionHasLoss,
+        valueKnown: fashionValueKnown,
+        managerPin: payload.managerPin,
+        requiredMsg: 'تصفير أو تخفيض رصيد مقاس يتطلب اعتماداً بكلمة مرور مدير محدد (درع منع السرقة)',
+        requiredCode: 'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
+        passwordOnlyMsg: 'رمز المدير المشترك لا يكفي؛ اعتماد تصفير المقاس يتطلب كلمة مرور حساب مدير محدد',
+        passwordOnlyCode: 'WRITE_OFF_MANAGER_PASSWORD_REQUIRED',
+      });
+      const fashionApprovedById = fashionApproval.approvedById;
       if (removedWithStock.length) {
         const stillUnresolvedWithStock: typeof removedWithStock = [];
 
@@ -567,6 +620,7 @@ export class CatalogProductFashionService {
                   unitCost: Number(removedProduct.cost_price || 0),
                   moneyDigits: bookDigits,
                   createdBy: actor.userId,
+                  approvedBy: fashionApprovedById,
                 });
 
                 removedProduct.stock_qty = Number(
@@ -722,6 +776,7 @@ export class CatalogProductFashionService {
                 unitCost,
                 moneyDigits: bookDigits,
                 createdBy: actor.userId,
+                approvedBy: stockDelta < 0 ? fashionApprovedById : null,
               });
 
               if (insertedMovement?.movementId && this.accountingPosting) {

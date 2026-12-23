@@ -224,7 +224,7 @@ export class InventoryTransferService {
       await assertTransferPeriodOpen(this.accountingPosting, trx, scope.tenantId);
       // INV-TRANSFER-RECEIPT-PINNED: freeze dispatch cost at book digits on transfer_send.
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
-      const { effectiveIssueMode, carrierEmployeeId, carrierName } = await resolveTransferAntiTheftContext(trx, scope.tenantId, payload, Boolean(to), issueMode, auth);
+      const { effectiveIssueMode, carrierEmployeeId, carrierName, approvedById } = await resolveTransferAntiTheftContext(trx, scope.tenantId, payload, Boolean(to), issueMode, auth);
       const initialStatus = effectiveIssueMode === 'final_issue' ? 'received' : 'sent';
 
       const result = await trx.insertInto('stock_transfers').values({
@@ -301,6 +301,7 @@ export class InventoryTransferService {
           // on final issues: the receipt reads it back to value shrinkage.
           unitCost,
           createdBy: auth.userId,
+          approvedBy: isFinalIssue && !isFinalIssueToLocation ? approvedById : null,
           moneyDigits,
         });
         if (isFinalIssue && !isFinalIssueToLocation) {

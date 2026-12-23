@@ -24,7 +24,8 @@ export class UpsertSupplierDto {
   /* INV-SUPPLIER-ADVANCE-OVERDRAFT-LIMIT: 'freelancer' marks a contractor
    * (ads/marketing) registered on the supplier page instead of as an HR
    * employee. The overdraft limit caps cumulative outstanding advances;
-   * null clears it back to uncapped. */
+   * null means no approved facility, so advances are refused (default
+   * cap zero, van-critical P1 item 4) until a limit is set explicitly. */
   @IsOptional()
   @IsIn(['supplier', 'freelancer'])
   supplierType?: 'supplier' | 'freelancer';

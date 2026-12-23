@@ -17,6 +17,7 @@ import {
 import { type AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { type PurchasesFinanceService } from './purchases-finance.service';
 import { normalizeBillNumber } from '../engines/duplicate-bill-detector.engine';
+import { findSupplierInvoiceDuplicate } from '../helpers/supplier-invoice-uniqueness.helper';
 
 /**
  * GoodsReceiptBillService — slice S3 of the goods-receipt split.
@@ -100,15 +101,15 @@ export class GoodsReceiptBillService {
         .forUpdate()
         .executeTakeFirst();
       if (!supplier) throw new NotFoundException('المورد غير موجود أو غير نشط');
-      const existingInvoices = await trx
-        .selectFrom('purchases')
-        .select(['id', 'supplier_invoice_no'])
-        .where('tenant_id', '=', scope.tenantId)
-        .where('supplier_id', '=', dto.supplierId)
-        .where('status', '!=', 'cancelled')
-        .where('supplier_invoice_no', 'is not', null)
-        .execute();
-      if (existingInvoices.some((bill) => normalizeBillNumber(bill.supplier_invoice_no) === invoiceNo)) {
+      // Van-critical P1 item 5: the GRN bill path uses the same unified
+      // cross-document check (purchases + supplier_bills) as both create
+      // paths; the supplier row lock above serializes it.
+      const duplicateInvoice = await findSupplierInvoiceDuplicate(trx, {
+        tenantId: scope.tenantId,
+        supplierId: dto.supplierId,
+        supplierInvoiceNo: invoiceNo,
+      });
+      if (duplicateInvoice) {
         throw new UnprocessableEntityException('رقم فاتورة المورد مسجل بالفعل لهذا المورد.');
       }
       const directBill = await trx

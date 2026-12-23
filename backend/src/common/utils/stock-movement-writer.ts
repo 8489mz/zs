@@ -156,6 +156,8 @@ export type RecordStockMovementParams = StockDeltaParams & {
    * divergence vector). Default false (the A0 contract).
    */
   omitTotalCost?: boolean;
+  /** Persisted manager approval for a gated write-off (same stamp the row mode carries). */
+  approvedBy?: number | null;
 };
 
 export type RecordStockMovementResult = StockDeltaResult & {
@@ -428,6 +430,7 @@ export async function recordStockMovement(
     branchId: params.branchId ?? null,
     locationId: params.locationId ?? null,
     createdBy: params.createdBy ?? null,
+    approvedBy: params.approvedBy ?? null,
     importReceiptId: params.importReceiptId ?? null,
     omitTotalCost: params.omitTotalCost,
   });

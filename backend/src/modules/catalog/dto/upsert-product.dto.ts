@@ -453,6 +453,11 @@ export class SaveFashionGroupDto {
   @IsOptional()
   @IsBoolean()
   zeroRemovedStock?: boolean;
+
+  /** Manager password approving size zeroing/reduction above the anti-theft threshold. */
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
 }
 
 export type NormalizedUpsertProduct = {

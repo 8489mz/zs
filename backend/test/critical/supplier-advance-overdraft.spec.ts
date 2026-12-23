@@ -14,9 +14,11 @@
  * WHAT THIS PINS, driving the REAL PurchasesWriteService /
  * SupplierBillsService / PartnersService / ReportsSummaryService on PGlite
  * (fresh database per case):
- * - a supplier with NO overdraft limit (NULL) stays uncapped (legacy
- *   behaviour): a 10,000 advance on a zero balance posts Dr 1185 / Cr 1110
- *   and leaves the payable at 0;
+ * - a supplier with NO overdraft limit (NULL) has default cap 0
+ *   (van-critical P1 item 4): a 10,000 advance on a zero balance is
+ *   refused SUPPLIER_ADVANCE_OVER_LIMIT and writes nothing; once the
+ *   owner sets an explicit limit of 10,000 the same advance posts
+ *   Dr 1185 / Cr 1110 and leaves the payable at 0;
  * - a freelancer with limit 5,000 takes advances 1,000 then 500, a further
  *   4,000 is rejected SUPPLIER_ADVANCE_OVER_LIMIT, and exactly 3,500 more
  *   (outstanding 5,000 total) is accepted — the cap is cumulative, not
@@ -287,7 +289,7 @@ async function advance(db: Kysely<Database>, supplierId: number, amount: number)
 }
 
 async function main(): Promise<void> {
-  // 1. No limit (NULL) stays uncapped — legacy behaviour for ordinary suppliers.
+  // 1. No limit (NULL) = default cap 0: refused until the owner sets a limit.
   {
     const { pg, db } = await makeDb();
     try {
@@ -308,6 +310,15 @@ async function main(): Promise<void> {
         })
         .execute();
       const { write } = buildServices(db);
+      await expectReject(
+        write.createSupplierPayment(
+          { supplierId: 1, amount: 10000, isAdvance: true, paymentChannel: 'cash' } as any,
+          ADMIN,
+        ),
+        'SUPPLIER_ADVANCE_OVER_LIMIT',
+      );
+      assert.equal(await outstandingAdvances(db, 1), 0, 'a refused default-cap advance writes nothing');
+      await anyDb.updateTable('suppliers').set({ overdraft_limit: 10000 }).where('id', '=', 1).execute();
       const result = await write.createSupplierPayment(
         { supplierId: 1, amount: 10000, isAdvance: true, paymentChannel: 'cash' } as any,
         ADMIN,
@@ -336,7 +347,9 @@ async function main(): Promise<void> {
     } finally {
       await db.destroy();
     }
-    console.log('  no limit (NULL): 10,000 advance uncapped, Dr 1185, payable 0, marker row passed');
+    console.log(
+      '  no limit (NULL): default cap 0 refuses 10,000; explicit limit 10,000 posts Dr 1185, payable 0, marker row passed',
+    );
   }
 
   // 2. Limit 5,000 is cumulative: 1,000 + 500 OK, a further 4,000 rejected, exactly 3,500 more accepted.
@@ -628,7 +641,7 @@ async function main(): Promise<void> {
       const listedDefault: any = await partners.listSuppliers({}, ADMIN);
       const defaultRow = (listedDefault.suppliers as any[]).find((s) => String(s.id) === '1');
       assert.equal(defaultRow.supplierType, 'supplier', 'a plain supplier lists as supplier');
-      assert.equal(defaultRow.overdraftLimit, null, 'no limit lists as null (uncapped)');
+      assert.equal(defaultRow.overdraftLimit, null, 'no limit lists as null (default cap 0)');
       const updated: any = await partners.updateSupplier(
         1,
         { name: 'فري لانس', supplierType: 'freelancer', overdraftLimit: 5000 } as any,
@@ -669,7 +682,7 @@ async function main(): Promise<void> {
         .select('overdraft_limit')
         .where('id', '=', 1)
         .executeTakeFirstOrThrow();
-      assert.equal((clearedRow as any).overdraft_limit, null, 'null clears the limit back to uncapped');
+      assert.equal((clearedRow as any).overdraft_limit, null, 'null clears the limit back to the default cap 0');
       const listedCleared: any = await partners.listSuppliers({}, ADMIN);
       const clearedListedRow = (listedCleared.suppliers as any[]).find((s) => String(s.id) === '1');
       assert.equal(clearedListedRow.supplierType, 'freelancer', 'clearing the limit keeps the stored type');

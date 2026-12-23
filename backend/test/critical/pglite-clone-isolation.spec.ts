@@ -59,7 +59,7 @@ async function main(): Promise<void> {
   assert.deepEqual(chain, specs);
   const idx = specs.indexOf('test/critical/pglite-clone-isolation.spec.ts');
   assert.ok(idx >= 0, 'pglite-clone-isolation.spec.ts must be wired into critical-specs.json');
-  assert.equal(specs[specs.length - 1], 'test/critical/p5-write-block-ttl-offline-queue.spec.ts');
+  assert.equal(specs[specs.length - 1], 'test/critical/writeoff-approval-threshold.spec.ts');
 
   // An unclosed clone must not hang the process: the helper watchdog
   // auto-closes it at idle (logged to stderr). If this regresses, the

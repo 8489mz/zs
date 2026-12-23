@@ -27,7 +27,6 @@ import { assertSecurePasscode } from '../../core/auth/utils/password-policy';
 import {
   PORTAL_TOKEN_KINDS,
   PORTAL_TOKEN_PIN_VERSION_CLAIM,
-  PORTAL_TOKEN_TTL_MS,
   portalTokenPinVersion,
   signPortalToken,
   verifyPortalToken,
@@ -35,6 +34,15 @@ import {
 import { DRIVER_TOKEN_ERRORS, repPinVersion, withPinVersion } from './delivery-reps.helpers';
 import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { generatePhoneSearchVariants } from '../../core/utils/phone-utils';
+
+/**
+ * Driver-portal token lifetime: 24 hours, deliberately shorter than the
+ * shared 30-day portal TTL (employee / mobile-attendance / maritime
+ * portals keep PORTAL_TOKEN_TTL_MS unchanged). The rep token is a
+ * bearer credential on a field phone; a lost device must not stay
+ * sellable for a month, and the rep signs in daily anyway.
+ */
+export const DRIVER_PORTAL_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Prompt 3 [5-9/X9/X20]: strict cap on driver-login candidate rows. */
 export const DRIVER_LOGIN_CANDIDATE_LIMIT = 10;
@@ -252,7 +260,7 @@ export class DeliveryRepsDriverAuthService {
         // يُبطل هذا الرمز عند التحقق (verifyDriverTokenCore).
         [PORTAL_TOKEN_PIN_VERSION_CLAIM]: repPinVersion(matchedRep.metadata),
       },
-      PORTAL_TOKEN_TTL_MS,
+      DRIVER_PORTAL_TOKEN_TTL_MS,
       PORTAL_TOKEN_KINDS.driver,
     );
     this.driverLoginLimiter.recordSuccess(rateLimitKey);
@@ -368,7 +376,7 @@ export class DeliveryRepsDriverAuthService {
         // M14: الرمز الجديد يحمل النسخة الجديدة بعد رفعها.
         [PORTAL_TOKEN_PIN_VERSION_CLAIM]: nextPinVersion,
       },
-      PORTAL_TOKEN_TTL_MS,
+      DRIVER_PORTAL_TOKEN_TTL_MS,
       PORTAL_TOKEN_KINDS.driver,
     );
 
@@ -387,6 +395,65 @@ export class DeliveryRepsDriverAuthService {
         vanLocationId: rep.van_location_id || null,
         permissions: rep.permissions || {},
       },
+    };
+  }
+
+  /**
+   * Current rep snapshot for GET /api/driver-portal/profile — the same
+   * rep shape the login returns (including permissions), read live
+   * from the rep row scoped by tenant_id. The portal refreshes its
+   * stored permissions with the current token through this; the PIN
+   * is never stored on the device, so it can never be replayed for a
+   * refresh. Identity comes from the verified token, never the body.
+   */
+  async driverProfile(driver: { repId: number; tenantId: string }): Promise<Record<string, unknown>> {
+    const rep = await this.db
+      .selectFrom('delivery_representatives')
+      .select([
+        'id',
+        'name',
+        'full_name',
+        'phone',
+        'vehicle_plate',
+        'is_active',
+        'tenant_id',
+        'is_van_rep',
+        'van_location_id',
+        'permissions',
+      ])
+      .where('id', '=', driver.repId)
+      .where('tenant_id', '=', driver.tenantId)
+      .executeTakeFirst();
+
+    if (!rep || rep.is_active === false) {
+      throw new AppError('تم إيقاف حساب المندوب. يرجى مراجعة الإدارة', 'DRIVER_INACTIVE', 401);
+    }
+
+    let tenantName = String(rep.tenant_id);
+    try {
+      const tenantRow = await this.db
+        .selectFrom('tenants')
+        .select(['business_name', 'slug'])
+        .where('id', '=', rep.tenant_id)
+        .executeTakeFirst();
+      if (tenantRow?.business_name || tenantRow?.slug) {
+        tenantName = tenantRow.business_name || tenantRow.slug;
+      }
+    } catch {
+      // fallback to tenant_id
+    }
+
+    return {
+      id: rep.id,
+      name: rep.name,
+      fullName: rep.full_name,
+      phone: rep.phone,
+      vehiclePlate: rep.vehicle_plate,
+      tenantId: rep.tenant_id,
+      tenantName,
+      isVanRep: Boolean(rep.is_van_rep),
+      vanLocationId: rep.van_location_id || null,
+      permissions: rep.permissions || {},
     };
   }
 
@@ -414,9 +481,9 @@ export class DeliveryRepsDriverAuthService {
   /**
    * يتحقق من رمز بوابة المندوب.
    *
-   * الرمز بلا حالة وعمره 30 يوماً، فبعد التحقق من التوقيع يُعاد التأكد من قاعدة
+   * الرمز بلا حالة وعمره 24 ساعة، فبعد التحقق من التوقيع يُعاد التأكد من قاعدة
    * البيانات أن المندوب ما زال نشطاً داخل نفس المستأجر — وإلا ظل مندوب موقوف قادراً
-   * على البيع والتحصيل باسم المنشأة لمدة شهر بعد إيقافه.
+   * على البيع والتحصيل باسم المنشأة حتى انتهاء عمر الرمز بعد إيقافه.
    * M14: يُعاد التأكد أيضاً أن نسخة الـPIN في الرمز تساوي المخزنة —
    * أي تغيير PIN (ذاتي أو من الإدارة) يُبطل فوراً كل رمز صدر قبله.
    */

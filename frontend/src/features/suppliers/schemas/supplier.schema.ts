@@ -9,7 +9,8 @@ export const supplierFormSchema = z.object({
   metadata: z.record(z.string(), z.any()).optional(),
   /* INV-SUPPLIER-PAGE-BILL-STATEMENT: top-level supplier type, NOT
    * metadata.supplierType (the import classification). The overdraft
-   * limit is null when the owner leaves it empty — null means uncapped,
+   * limit is null when the owner leaves it empty — null means no approved
+   * advance facility (default cap zero, advances refused),
    * never 0. The Controller in the forms converts an empty input to
    * null before it reaches this schema. */
   supplierType: z.enum(['supplier', 'freelancer']).optional(),
@@ -53,7 +54,7 @@ export function buildSupplierPayload(values: {
     metadata: values.metadata,
     supplierType: values.supplierType,
     /* Undefined means "leave unchanged" on the server; an explicit
-     * null clears the limit back to uncapped. The forms always carry
+     * null clears the limit back to no approved facility. The forms always carry
      * the current value, so an edit never clears by accident. */
     overdraftLimit: values.overdraftLimit,
   };

@@ -107,6 +107,11 @@ export class ToggleProductArchiveDto {
   @IsOptional()
   @IsBoolean()
   archiveEntireGroup?: boolean;
+
+  /** Manager password approving archive zeroing above the anti-theft threshold. */
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
 }
 
 export class BulkArchiveProductsDto {
@@ -125,6 +130,11 @@ export class BulkArchiveProductsDto {
   @IsOptional()
   @IsBoolean()
   skipStocked?: boolean;
+
+  /** Manager password approving bulk archive zeroing above the anti-theft threshold. */
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
 }
 
 export class BulkAssignProductsDto {

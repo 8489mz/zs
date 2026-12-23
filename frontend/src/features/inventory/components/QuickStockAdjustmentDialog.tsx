@@ -12,7 +12,6 @@ import { useDamagedStockMutation, useInventoryAdjustmentMutation } from '@/featu
 import { inventoryApi } from '@/features/inventory/api/inventory.api';
 import { resolveAdjustmentPrefill } from '@/features/inventory/lib/adjustment-prefill';
 import { SINGLE_STORE_MODE } from '@/config/product-scope';
-import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { useAuthStore } from '@/stores/auth-store';
 import {
   damagedStockSchema,
@@ -49,10 +48,13 @@ export function QuickStockAdjustmentDialog({
   canManageInventory = true,
 }: QuickStockAdjustmentDialogProps) {
   const { t } = useTranslation();
-  const settingsQuery = useSettingsQuery();
   const currentUser = useAuthStore((s) => s.user);
   const isAdminRole = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
-  const requireManagerForWriteOff = Boolean(settingsQuery.data?.antiTheftRequireManagerForWriteOff && !isAdminRole);
+  // The manager-password field stays visible for non-admins even
+  // when the shield toggle is off: a write-off reaching the approval
+  // threshold (default 500) needs it too, and hiding the field would
+  // leave staff with a 403 and no way to present the approval.
+  const requireManagerForWriteOff = !isAdminRole;
   const [activeTab, setActiveTab] = useState<'adjust' | 'damage'>('adjust');
 
   const adjustQtyInputRef = useRef<HTMLInputElement | null>(null);
@@ -536,7 +538,7 @@ export function QuickStockAdjustmentDialog({
             </Field>
 
             {requireManagerForWriteOff && (
-              <Field label="كلمة مرور المدير المعتمد (مطلوبة عند الخصم / التخفيض)">
+              <Field label="كلمة مرور المدير المعتمد (عند خصم يبلغ حد الاعتماد أو تفعيل الدرع)">
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -638,7 +640,7 @@ export function QuickStockAdjustmentDialog({
             </Field>
 
             {requireManagerForWriteOff && (
-              <Field label="كلمة مرور المدير المعتمد (مطلوبة لاعتماد التالف)">
+              <Field label="كلمة مرور المدير المعتمد (مطلوبة لاعتماد تالف يبلغ حد الاعتماد أو عند تفعيل الدرع)">
                 <input
                   type="password"
                   autoComplete="new-password"

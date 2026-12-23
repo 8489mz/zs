@@ -450,8 +450,18 @@ export class ComputeTotalsAndGatesService {
     // already throws the same way, so the two gates are consistent.
     const isAdminSeller = auth.role === 'admin' || auth.role === 'super_admin';
     let floorApproval: CreateSaleContext['floorApproval'] = null;
-    if (belowFloorItems.length && !isAdminSeller) {
-      floorApproval = await this.authz.authorizeDiscountOverride(normalized.managerPin, auth, trx);
+    // Van critical P1 item 2: an applied price-list line above the
+    // discount cap or below the selling floor (legacy lists included,
+    // whoever created them) requires the same manager PIN approval
+    // before posting — prepare-sale-items judged the line and did not
+    // let it lower the floor above. One authorization covers both
+    // gates; floorApproval is recorded only for below-floor lines so
+    // the sale note never tags an empty below-floor list. The admin
+    // authority above is unchanged (the tenant admin is the approver).
+    const priceListPinItems = preparedItems.filter((item) => item.priceListNeedsManagerPin);
+    if ((belowFloorItems.length || priceListPinItems.length) && !isAdminSeller) {
+      const approval = await this.authz.authorizeDiscountOverride(normalized.managerPin, auth, trx);
+      if (belowFloorItems.length) floorApproval = approval;
     }
 
     // INV-VAN-PRICE-LIST-WIRING (F8): the SYSTEM cash discount in

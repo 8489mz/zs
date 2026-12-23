@@ -24,11 +24,16 @@ export class DriverPortalController {
     return this.service.driverChangePin(driver, body);
   }
 
+  // Also returns the current rep snapshot (same shape as the login
+  // rep, including permissions) so the portal can refresh a stale
+  // permissions snapshot with its current token — the PIN is never
+  // stored on the device and is never replayed for a refresh.
   @Get('profile')
   async getProfile(@Headers('authorization') authHeader: string) {
     const driver = await this.service.verifyDriverToken(authHeader);
     await this.service.assertDriverPinChanged(driver);
-    return { ok: true, driver };
+    const rep = await this.service.driverProfile(driver);
+    return { ok: true, driver, rep };
   }
 
   @Get('orders')

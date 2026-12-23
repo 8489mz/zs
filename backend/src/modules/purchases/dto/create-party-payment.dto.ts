@@ -27,13 +27,13 @@ export class CreateSupplierPaymentDto {
   @IsIn(['cash_drawer', 'main_treasury'])
   cashSource?: 'cash_drawer' | 'main_treasury';
 
-  /* INV-SUPPLIER-ADVANCE-ASSET-ACCOUNT: true marks this payment as a
-   * supplier ADVANCE, not a settlement of a payable. An advance posts
-   * Dr 1185 Supplier Advances / Cr cash-or-bank, leaves the supplier
-   * payable balance untouched, and is skipped by the no-balance /
-   * overpayment / reserved-schedule guards (a true advance needs no
-   * outstanding balance). False/absent keeps the old behaviour:
-   * Dr 2110 / Cr cash-or-bank against the payable. */
+  /* IGNORED by the service (van-critical P1 item 4): advance-ness is
+   * derived server-side from the locked supplier balance (advance iff
+   * balance <= 0, capped by the owner-set overdraft limit, default cap
+   * 0 when unset). The field stays accepted so existing clients do not
+   * break validation, but it can no longer bypass the payable guards:
+   * against an outstanding payable the payment settles it immediately
+   * (Dr 2110 / Cr cash-or-bank, ledger -amount). */
   @IsOptional()
   @Type(() => Boolean)
   @IsBoolean()

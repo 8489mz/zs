@@ -102,8 +102,8 @@ function createMemoryIndexedDb() {
 
 
 function setDriverSession(tenantId: string, repId: number) {
-  localStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
-  localStorage.setItem(
+  sessionStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
+  sessionStorage.setItem(
     'zs_driver_portal_rep',
     JSON.stringify({ id: repId, tenantId, name: 'مندوب', isVanRep: true }),
   );
@@ -142,6 +142,7 @@ describe('Van week-1 lock: supervisor PIN never stored, return/load online-only'
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
     useAuthStore.setState({ tenant: null, user: null } as any);
     vanOfflineDb.__resetDbForTests();
     Object.defineProperty(window, 'indexedDB', {
@@ -276,16 +277,24 @@ describe('Van week-1 lock: supervisor PIN never stored, return/load online-only'
     const result = await vanOfflineDb.purgeLegacySupervisorPins();
     expect(result.outboxRecords).toBe(2);
     expect(result.metaRecords).toBe(1);
-    expect(result.localStorageKeys).toBe(1);
+    // The offline queue key (supervisor PIN stripped) plus the legacy
+    // driver auth cache, which carried the rep's plaintext PIN and is
+    // now removed outright.
+    expect(result.localStorageKeys).toBe(2);
 
     const outbox = await readAll(STORE_OUTBOX);
     expect(JSON.stringify(outbox)).not.toContain('4321');
     expect(outbox.find((r) => r.clientTxId === 'legacy-clean')?.payload.amount).toBe(60);
     const meta = await readAll(STORE_META);
     expect(JSON.stringify(meta)).not.toContain('9999');
+    // The legacy offline_session token copy is stripped too; only the
+    // rep identity the scope/ownership checks read remains.
+    expect(meta.find((r) => r.key === 'offline_session')?.value?.token).toBeUndefined();
+    expect(meta.find((r) => r.key === 'offline_session')?.value?.rep?.id).toBe(10);
     expect(localStorage.getItem('zs_driver_offline_queue')).not.toContain('4321');
-    // The rep's own login cache is not a supervisor PIN: untouched.
-    expect(localStorage.getItem('zs_driver_portal_auth_cache')).toBe(authCache);
+    // The rep's own login cache held the plaintext PIN: removed, never kept.
+    expect(localStorage.getItem('zs_driver_portal_auth_cache')).toBeNull();
+    expect(authCache).toContain('1234');
 
     // Idempotent: a second purge finds nothing.
     expect(await vanOfflineDb.purgeLegacySupervisorPins()).toEqual({

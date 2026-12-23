@@ -265,6 +265,10 @@ export class DeliveryRepsService {
     return this.driverAuthService.driverChangePin(driver, body);
   }
 
+  async driverProfile(driver: { repId: number; tenantId: string }): Promise<Record<string, unknown>> {
+    return this.driverAuthService.driverProfile(driver);
+  }
+
   async assertDriverPinChanged(driver: { repId: number; tenantId: string }): Promise<void> {
     return this.driverAuthService.assertDriverPinChanged(driver);
   }

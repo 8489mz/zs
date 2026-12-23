@@ -19,6 +19,7 @@ import { IdempotencyService } from '../../../core/idempotency/idempotency.servic
 import { CreateSupplierBillDto } from '../dto/supplier-bill.dto';
 import { buildBillTotal, validateBillLineAccount } from '../engines/supplier-bill.engine';
 import { normalizeBillNumber } from '../engines/duplicate-bill-detector.engine';
+import { findSupplierInvoiceDuplicate } from '../helpers/supplier-invoice-uniqueness.helper';
 import { PurchasesFinanceService } from './purchases-finance.service';
 
 /*
@@ -105,28 +106,22 @@ export class SupplierBillsService {
         if (!supplier) throw new AppError('Supplier not found', 'SUPPLIER_NOT_FOUND', 404);
         // Duplicate supplier invoice number for the same supplier is
         // refused under the supplier row lock, regardless of the
-        // idempotency key. The normalized column is the indexed
-        // form; the raw column expression also matches legacy rows
-        // whose normalized form the migration left NULL (later
-        // duplicates in old data). The unique constraint
-        // (tenant_id, supplier_id, normalized_invoice_number),
-        // NULL normalized forms distinct, is the race-proof
-        // backstop: a 23505 becomes the same 409.
-        const duplicate = await trx
-          .selectFrom('supplier_bills')
-          .select(['id', 'doc_no'])
-          .where('tenant_id', '=', scope.tenantId)
-          .where('supplier_id', '=', supplier.id)
-          .where(
-            sql<boolean>`(
-              to_jsonb(supplier_bills)->>'normalized_invoice_number' = ${supplierInvoiceNo}
-              OR UPPER(REGEXP_REPLACE(TRIM(COALESCE(to_jsonb(supplier_bills)->>'supplier_invoice_no', '')), '\s+', ' ', 'g')) = ${supplierInvoiceNo}
-            )`,
-          )
-          .executeTakeFirst();
+        // idempotency key. Van-critical P1 item 5: the check is the
+        // shared cross-document one — it also sees stocked purchase
+        // invoices (`purchases`, cancelled excluded), not only
+        // supplier bills, so one supplier document cannot become two
+        // payables. The unique constraint (tenant_id, supplier_id,
+        // normalized_invoice_number), NULL normalized forms distinct,
+        // stays the race-proof backstop inside this table: a 23505
+        // becomes the same 409.
+        const duplicate = await findSupplierInvoiceDuplicate(trx, {
+          tenantId: scope.tenantId,
+          supplierId: Number(supplier.id),
+          supplierInvoiceNo,
+        });
         if (duplicate) {
           throw new AppError(
-            `Supplier invoice ${supplierInvoiceNo} already recorded as ${duplicate.doc_no}`,
+            `Supplier invoice ${supplierInvoiceNo} already recorded as ${duplicate.docNo}`,
             'SUPPLIER_BILL_DUPLICATE_INVOICE_NO',
             409,
           );

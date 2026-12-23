@@ -345,7 +345,7 @@ export function SupplierEditorCard({ supplier, onSaved, canDelete = false, onReq
                         const raw = event.target.value;
                         field.onChange(raw === '' ? null : Number(raw));
                       }}
-                      placeholder="بدون حد"
+                      placeholder="فارغ = لا دفعات مقدمة"
                       disabled={mutation.isPending}
                     />
                   )}

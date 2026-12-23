@@ -1,3 +1,25 @@
+/**
+ * Driver-portal session storage — the ONE place that reads or writes
+ * the rep's session (token + rep snapshot + must-change-PIN flag).
+ *
+ * Security rule: the rep's PIN is never stored anywhere on the device
+ * (no plaintext, no breakable hash, no offline auth cache), and the
+ * session token lives only in sessionStorage — it dies with the tab
+ * instead of surviving in localStorage for the next person who picks
+ * up the phone. Older builds kept token + rep + must-change flag in
+ * localStorage plus a `zs_driver_portal_auth_cache` holding the
+ * plaintext PIN for offline login; every read/write through this
+ * helper first purges those legacy localStorage keys so no stale copy
+ * (above all no plaintext PIN) can survive the upgrade.
+ *
+ * Logout exception, deliberate: unsynced offline money work is NOT
+ * deleted here — the van IndexedDB outbox and the driver settlement
+ * queues (`zs_driver_offline_queue`, `z_driver_offline_settlements`)
+ * hold sales/collections that have not reached the server yet, and
+ * deleting them on logout would be silent money loss. They stay
+ * scope-keyed to their tenant/rep and only sync under that scope.
+ */
+
 export interface StoredDriverPortalRep {
   id: number;
   name: string;
@@ -20,13 +42,130 @@ export interface StoredDriverPortalRep {
   };
 }
 
-export function getStoredDriverSession(): { token: string; rep: StoredDriverPortalRep } | null {
+export const DRIVER_PORTAL_TOKEN_KEY = 'zs_driver_portal_token';
+export const DRIVER_PORTAL_REP_KEY = 'zs_driver_portal_rep';
+export const DRIVER_PORTAL_MUST_CHANGE_PIN_KEY = 'zs_driver_portal_must_change_pin';
+
+/** Legacy localStorage session keys written by older builds. The
+ * auth cache carried the plaintext PIN; none of these may remain. */
+export const LEGACY_DRIVER_LOCAL_SESSION_KEYS = [
+  DRIVER_PORTAL_TOKEN_KEY,
+  DRIVER_PORTAL_REP_KEY,
+  DRIVER_PORTAL_MUST_CHANGE_PIN_KEY,
+  'zs_driver_portal_auth_cache',
+];
+
+/** Rep session data outside the zs_driver_portal_* namespace that a
+ * logout must also wipe from the device. */
+const REP_SESSION_DATA_KEYS = [
+  'zs_van_active_visit',
+  'zs_van_driver_last_phone',
+  'zs_driver_last_company_code',
+];
+
+function storageOrNull(kind: 'localStorage' | 'sessionStorage'): Storage | null {
   try {
-    const token = localStorage.getItem('zs_driver_portal_token');
-    const rep = localStorage.getItem('zs_driver_portal_rep');
+    return typeof window !== 'undefined' ? window[kind] : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remove every legacy driver-session copy from localStorage. Runs on
+ * every session read, on login, and on logout. */
+export function purgeLegacyDriverLocalStorage(): void {
+  const local = storageOrNull('localStorage');
+  if (!local) return;
+  try {
+    for (const key of LEGACY_DRIVER_LOCAL_SESSION_KEYS) local.removeItem(key);
+  } catch {
+    // Storage unavailable — nothing readable was left behind either.
+  }
+}
+
+export function getStoredDriverSession(): { token: string; rep: StoredDriverPortalRep } | null {
+  purgeLegacyDriverLocalStorage();
+  try {
+    const session = storageOrNull('sessionStorage');
+    const token = session?.getItem(DRIVER_PORTAL_TOKEN_KEY);
+    const rep = session?.getItem(DRIVER_PORTAL_REP_KEY);
     if (token && rep) return { token, rep: JSON.parse(rep) };
     return null;
   } catch {
     return null;
+  }
+}
+
+export function getStoredDriverToken(): string | null {
+  purgeLegacyDriverLocalStorage();
+  try {
+    return storageOrNull('sessionStorage')?.getItem(DRIVER_PORTAL_TOKEN_KEY) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function getStoredDriverMustChangePin(): boolean {
+  purgeLegacyDriverLocalStorage();
+  try {
+    return storageOrNull('sessionStorage')?.getItem(DRIVER_PORTAL_MUST_CHANGE_PIN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function storeDriverSession(session: {
+  token: string;
+  rep: StoredDriverPortalRep;
+  mustChangePin?: boolean;
+}): void {
+  purgeLegacyDriverLocalStorage();
+  try {
+    const store = storageOrNull('sessionStorage');
+    if (!store) return;
+    store.setItem(DRIVER_PORTAL_TOKEN_KEY, session.token);
+    store.setItem(DRIVER_PORTAL_REP_KEY, JSON.stringify(session.rep));
+    if (session.mustChangePin === true) store.setItem(DRIVER_PORTAL_MUST_CHANGE_PIN_KEY, '1');
+    else store.removeItem(DRIVER_PORTAL_MUST_CHANGE_PIN_KEY);
+  } catch {
+    // Session simply will not survive a reload; login still proceeds.
+  }
+}
+
+/** Refresh only the rep snapshot (permissions reload) — the token and
+ * the must-change flag stay exactly as they are. */
+export function updateStoredDriverRep(rep: StoredDriverPortalRep): void {
+  purgeLegacyDriverLocalStorage();
+  try {
+    storageOrNull('sessionStorage')?.setItem(DRIVER_PORTAL_REP_KEY, JSON.stringify(rep));
+  } catch {
+    // Keep the previous snapshot rather than failing the refresh.
+  }
+}
+
+/**
+ * Logout wipe: every zs_driver_portal_* key from BOTH storages, plus
+ * the rep's session data (active visit, last phone, last company).
+ * Unsynced offline money queues are deliberately preserved — see the
+ * header comment; deleting them would lose unposted sales/settlements.
+ */
+export function clearDriverSessionStorage(): void {
+  for (const kind of ['localStorage', 'sessionStorage'] as const) {
+    const store = storageOrNull(kind);
+    if (!store) continue;
+    try {
+      const keys: string[] = [];
+      for (let i = 0; i < store.length; i += 1) {
+        const key = store.key(i);
+        if (key) keys.push(key);
+      }
+      for (const key of keys) {
+        if (key.startsWith('zs_driver_portal_') || REP_SESSION_DATA_KEYS.includes(key)) {
+          store.removeItem(key);
+        }
+      }
+    } catch {
+      // Best effort per storage; logout must proceed regardless.
+    }
   }
 }

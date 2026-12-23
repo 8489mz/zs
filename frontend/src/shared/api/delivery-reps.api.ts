@@ -1,6 +1,14 @@
 import { http } from '@/lib/http';
 import { buildIdempotencyHeaders } from '@/lib/idempotency';
-import { getStoredDriverSession } from '@/shared/api/driver-session-storage';
+import {
+  clearDriverSessionStorage,
+  getStoredDriverMustChangePin,
+  getStoredDriverSession,
+  getStoredDriverToken,
+  purgeLegacyDriverLocalStorage,
+  storeDriverSession,
+  updateStoredDriverRep,
+} from '@/shared/api/driver-session-storage';
 
 export interface DeliveryRep {
   id: number;
@@ -287,171 +295,101 @@ function purgeLegacySupervisorPinsOnLogin(): void {
 
 export const driverPortalApi = {
   // INV-DRIVER-PIN-FIRST-LOGIN-CHANGE: whether the stored session is still
-  // on the default PIN. Persisted beside the token so a rep who closes the
-  // tab on the forced-change screen is forced again on return, instead of
-  // walking straight into the portal from the stored session.
-  getStoredMustChangePin: (): boolean => {
-    try {
-      return localStorage.getItem('zs_driver_portal_must_change_pin') === '1';
-    } catch {
-      return false;
-    }
-  },
+  // on the default PIN. Persisted beside the token (sessionStorage, via
+  // driver-session-storage) so a rep who closes the tab on the
+  // forced-change screen is forced again on return, instead of walking
+  // straight into the portal from the stored session.
+  getStoredMustChangePin: (): boolean => getStoredDriverMustChangePin(),
 
-  login: async (phone: string, pinCode: string, companyCode?: string): Promise<{ token: string; rep: DriverPortalUser; mustChangePin?: boolean; isOffline?: boolean }> => {
+  // The PIN is never stored on the device in any form, so there is no
+  // offline login: a login always verifies against the server, and the
+  // returned session (token + rep + must-change flag) is kept only in
+  // sessionStorage through driver-session-storage. Any legacy
+  // localStorage session/auth-cache copy is purged before the attempt.
+  login: async (phone: string, pinCode: string, companyCode?: string): Promise<{ token: string; rep: DriverPortalUser; mustChangePin?: boolean }> => {
     const cleanPhone = phone.trim();
     const cleanPin = pinCode.trim();
+    purgeLegacyDriverLocalStorage();
 
-    // Fast offline check if browser is known to be offline
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      const cached = driverPortalApi.getOfflineAuthCache();
-      if (cached && cached.phone === cleanPhone && cached.pinCode === cleanPin) {
-        localStorage.setItem('zs_driver_portal_token', cached.token);
-        localStorage.setItem('zs_driver_portal_rep', JSON.stringify(cached.rep));
-        // The offline cache holds the plaintext PIN, so a still-default
-        // PIN is detectable here too — the forced change must not be
-        // bypassable by going offline.
-        const mustChangePin = cached.pinCode === '1234';
-        if (mustChangePin) localStorage.setItem('zs_driver_portal_must_change_pin', '1');
-        else localStorage.removeItem('zs_driver_portal_must_change_pin');
-        purgeLegacySupervisorPinsOnLogin();
-        return { token: cached.token, rep: cached.rep, mustChangePin, isOffline: true };
-      }
-      throw new Error('أنت غير متصل بالإنترنت حالياً، وبيانات الدخول لا تطابق الحساب المسجل سابقاً على هذا الجهاز.');
+      throw new Error('أنت غير متصل بالإنترنت حالياً. تسجيل الدخول يتطلب اتصالاً بالخادم للتحقق من رمز الدخول.');
     }
 
-    try {
-      const res = await http<{ token: string; rep: DriverPortalUser; mustChangePin?: boolean }>('/api/driver-portal/login', {
-        method: 'POST',
-        body: JSON.stringify({ phone: cleanPhone, pinCode: cleanPin, ...(companyCode ? { companyCode } : {}) }),
-      });
-      if (res?.token) {
-        localStorage.setItem('zs_driver_portal_token', res.token);
-        localStorage.setItem('zs_driver_portal_rep', JSON.stringify(res.rep));
-        if (res.mustChangePin === true) localStorage.setItem('zs_driver_portal_must_change_pin', '1');
-        else localStorage.removeItem('zs_driver_portal_must_change_pin');
-        localStorage.setItem(
-          'zs_driver_portal_auth_cache',
-          JSON.stringify({
-            phone: cleanPhone,
-            pinCode: cleanPin,
-            token: res.token,
-            rep: res.rep,
-          }),
-        );
-      }
-      purgeLegacySupervisorPinsOnLogin();
-      return res;
-    } catch (err: any) {
-      // If error is network drop / server unreachable, fallback to verified offline cache
-      const isNetworkError =
-        !err?.status ||
-        err?.status === 0 ||
-        err?.message?.toLowerCase().includes('failed to fetch') ||
-        err?.message?.includes('NetworkError');
-
-      if (isNetworkError) {
-        const cached = driverPortalApi.getOfflineAuthCache();
-        if (cached && cached.phone === cleanPhone && cached.pinCode === cleanPin) {
-          localStorage.setItem('zs_driver_portal_token', cached.token);
-          localStorage.setItem('zs_driver_portal_rep', JSON.stringify(cached.rep));
-          const mustChangePin = cached.pinCode === '1234';
-          if (mustChangePin) localStorage.setItem('zs_driver_portal_must_change_pin', '1');
-          else localStorage.removeItem('zs_driver_portal_must_change_pin');
-          purgeLegacySupervisorPinsOnLogin();
-        return { token: cached.token, rep: cached.rep, mustChangePin, isOffline: true };
-        }
-      }
-      throw err;
+    const res = await http<{ token: string; rep: DriverPortalUser; mustChangePin?: boolean }>('/api/driver-portal/login', {
+      method: 'POST',
+      body: JSON.stringify({ phone: cleanPhone, pinCode: cleanPin, ...(companyCode ? { companyCode } : {}) }),
+    });
+    if (res?.token) {
+      storeDriverSession({ token: res.token, rep: res.rep, mustChangePin: res.mustChangePin === true });
     }
+    purgeLegacySupervisorPinsOnLogin();
+    return res;
   },
 
   // INV-DRIVER-PIN-FIRST-LOGIN-CHANGE: the only portal call allowed while
   // the rep still uses the default PIN. Returns a fresh token; the caller
-  // stores it exactly like a login. The offline auth cache is re-keyed to
-  // the new PIN so the old PIN cannot be reused offline after the change.
+  // stores it exactly like a login. Neither the old nor the new PIN is
+  // written to any storage.
   changePin: async (payload: { currentPin: string; newPin: string }): Promise<{ token: string; rep: DriverPortalUser; mustChangePin: boolean }> => {
-    const token = localStorage.getItem('zs_driver_portal_token');
+    const token = getStoredDriverToken();
     const res = await http<{ token: string; rep: DriverPortalUser; mustChangePin: boolean }>('/api/driver-portal/change-pin', {
       method: 'POST',
       body: JSON.stringify(payload),
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (res?.token) {
-      localStorage.setItem('zs_driver_portal_token', res.token);
-      localStorage.setItem('zs_driver_portal_rep', JSON.stringify(res.rep));
-      localStorage.removeItem('zs_driver_portal_must_change_pin');
-      const cached = driverPortalApi.getOfflineAuthCache();
-      if (cached) {
-        localStorage.setItem(
-          'zs_driver_portal_auth_cache',
-          JSON.stringify({ ...cached, pinCode: payload.newPin, token: res.token, rep: res.rep }),
-        );
-      }
+      storeDriverSession({ token: res.token, rep: res.rep, mustChangePin: false });
     }
     purgeLegacySupervisorPinsOnLogin();
     return res;
-  },
-
-  getOfflineAuthCache: (): { phone: string; pinCode: string; token: string; rep: DriverPortalUser } | null => {
-    try {
-      const raw = localStorage.getItem('zs_driver_portal_auth_cache');
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
   },
 
   getStoredSession: (): { token: string; rep: DriverPortalUser } | null => {
     return getStoredDriverSession() as { token: string; rep: DriverPortalUser } | null;
   },
 
-  // INV-VAN-REP-PERMISSIONS-RELOAD: the stored rep snapshot (token +
-  // rep, including rep.permissions) is written once at login and never
-  // refreshed, so a permission granted afterwards — the per-line
-  // discount flag, the invoice-discount flag, or the visit GPS flag —
-  // stays invisible in the portal until the rep logs out and back in,
-  // and the checkout hides the discount field even though the server
-  // would accept the discount. The login endpoint is the only read
-  // that returns the rep's permissions, so the reload replays the
-  // login with the device's own cached credentials (the phone and PIN
-  // the app itself stored for offline login, scoped to the stored
-  // rep's tenant) and returns the server's fresh reply, which the
-  // login already persists exactly like a fresh login. The reload is
-  // silent and never throws: offline, a missing stored session,
-  // missing cached credentials, or any login failure returns null and
-  // leaves the stored snapshot untouched; cached credentials that
-  // belong to a different rep than the stored session are refused
-  // without a request; a network drop mid-flight that falls back to
-  // the cached reply also counts as no refresh.
+  // INV-VAN-REP-PERMISSIONS-RELOAD: the stored rep snapshot (including
+  // rep.permissions) is written once at login, so a permission granted
+  // afterwards — the per-line discount flag, the invoice-discount flag,
+  // or the visit GPS flag — stays invisible in the portal until the rep
+  // logs out and back in, and the checkout hides the discount field even
+  // though the server would accept the discount. The reload asks
+  // GET /api/driver-portal/profile with the CURRENT session token (the
+  // PIN is never stored, so it can never be replayed) and stores the
+  // server's current rep snapshot in sessionStorage. The reload is
+  // silent and never throws: offline, a missing stored session, a 401,
+  // or any other failure returns null and leaves the stored session
+  // untouched — the portal stays usable and the next open retries.
   refreshStoredSession: async (): Promise<{ token: string; rep: DriverPortalUser } | null> => {
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
       const stored = driverPortalApi.getStoredSession();
       if (!stored) return null;
-      const cached = driverPortalApi.getOfflineAuthCache();
-      if (!cached || !cached.phone || !cached.pinCode) return null;
-      // The cached credentials and the stored session are written by
-      // the same login, so they always belong to the same rep; a
-      // mismatch means diverged storage, and replaying it could
-      // overwrite one rep's session with another's — refuse instead.
-      if (cached.rep && cached.rep.id !== stored.rep.id) return null;
-      const fresh = await driverPortalApi.login(cached.phone, cached.pinCode, stored.rep.tenantId);
-      if (!fresh || fresh.isOffline) return null;
-      return { token: fresh.token, rep: fresh.rep };
+      const res = await http<{ ok: boolean; rep?: DriverPortalUser }>('/api/driver-portal/profile', {
+        headers: { Authorization: `Bearer ${stored.token}` },
+      });
+      if (!res?.rep || res.rep.id !== stored.rep.id) return null;
+      updateStoredDriverRep(res.rep);
+      return { token: stored.token, rep: res.rep };
     } catch {
       return null;
     }
   },
 
+  // Logout wipes every zs_driver_portal_* key from local+session
+  // storage and the rep's session data (active visit, last phone,
+  // last company) immediately. Deliberate exception: unsynced offline
+  // money queues (van outbox, driver settlement queues) are preserved
+  // scope-keyed — deleting unposted sales/settlements would be silent
+  // money loss. The legacy purge also strips any token/PIN copies an
+  // older build left in IndexedDB meta rows.
   logout: () => {
-    localStorage.removeItem('zs_driver_portal_token');
-    localStorage.removeItem('zs_driver_portal_rep');
-    localStorage.removeItem('zs_driver_portal_must_change_pin');
+    clearDriverSessionStorage();
+    purgeLegacySupervisorPinsOnLogin();
   },
 
   getOrders: async (status?: string): Promise<DeliveryOrder[]> => {
-    const token = localStorage.getItem('zs_driver_portal_token');
+    const token = getStoredDriverToken();
     const query = status ? `?status=${status}` : '';
     const res = await http<{ ok: boolean; orders: DeliveryOrder[] }>(`/api/driver-portal/orders${query}`, {
       headers: { Authorization: `Bearer ${token || ''}` },
@@ -460,7 +398,7 @@ export const driverPortalApi = {
   },
 
   settleOrder: async (saleId: number, payload?: SettleOrderPayload, idempotencyKey?: string): Promise<{ ok: boolean }> => {
-    const token = localStorage.getItem('zs_driver_portal_token');
+    const token = getStoredDriverToken();
     return http<{ ok: boolean }>(`/api/driver-portal/orders/${saleId}/settle`, {
       method: 'POST',
       headers: buildIdempotencyHeaders(idempotencyKey, { Authorization: `Bearer ${token || ''}` }),

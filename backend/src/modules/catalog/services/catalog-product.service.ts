@@ -379,13 +379,19 @@ export class CatalogProductService {
   async toggleProductArchive(
     id: number,
     actor: AuthContext,
-    options?: { zeroStock?: boolean; archiveEntireGroup?: boolean },
+    options?: { zeroStock?: boolean; archiveEntireGroup?: boolean; managerPin?: string },
   ): Promise<Record<string, unknown>> {
     return this.archiveService.toggleProductArchive(id, actor, options);
   }
 
   async bulkArchiveProducts(
-    payload: { productIds: number[]; targetActive: boolean; zeroStock?: boolean; skipStocked?: boolean },
+    payload: {
+      productIds: number[];
+      targetActive: boolean;
+      zeroStock?: boolean;
+      skipStocked?: boolean;
+      managerPin?: string;
+    },
     actor: AuthContext,
   ): Promise<Record<string, unknown>> {
     return this.archiveService.bulkArchiveProducts(payload, actor);

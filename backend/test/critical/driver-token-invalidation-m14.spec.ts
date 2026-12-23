@@ -41,7 +41,11 @@ WHAT THIS PINS, driving the REAL service + controllers on PGlite:
 5. Limiter: the same phone in +20 / 0 / raw formats shares ONE bucket
    — 5 wrong-PIN attempts across the formats, then the 6th attempt is
    blocked with LOGIN_RATE_LIMITED even with the correct PIN.
-6. A different phone gets its own bucket — a wrong PIN for it still
+6. Driver tokens issued at login and change-pin live exactly 24 hours
+   (the shared 30-day portal TTL is unchanged for other portals), and
+   GET /api/driver-portal/profile returns the current rep snapshot
+   with live permissions for the token's rep/tenant.
+7. A different phone gets its own bucket — a wrong PIN for it still
    returns UNAUTHORIZED_DRIVER while the first phone is locked.
 
 NOT pinned here: limiter persistence across restarts (in-memory by
@@ -198,6 +202,42 @@ async function main(): Promise<void> {
     check(loginNew.mustChangePin === false, 'login with the new PIN is unflagged');
     const driverNewLogin = await service.verifyDriverToken(loginNew.token);
     check(driverNewLogin.repId === 1, 'token from login with the new PIN verifies');
+
+    // --- Case 2b: driver tokens live 24 hours (not the shared 30-day
+    // portal TTL), at login and at change-pin alike; other portals keep
+    // PORTAL_TOKEN_TTL_MS. And GET /api/driver-portal/profile returns
+    // the current rep snapshot (login shape, permissions included) so
+    // the portal can refresh permissions with its token — the PIN is
+    // never stored on the device and never replayed.
+    const decodeToken = (token: string) =>
+      JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8')) as { iat: number; exp: number };
+    check(
+      decodeToken(loginNew.token).exp - decodeToken(loginNew.token).iat === 24 * 60 * 60 * 1000,
+      'login token lifetime is exactly 24 hours',
+    );
+    check(
+      decodeToken(changed.token).exp - decodeToken(changed.token).iat === 24 * 60 * 60 * 1000,
+      'change-pin token lifetime is exactly 24 hours',
+    );
+    check(PORTAL_TOKEN_TTL_MS === 30 * 24 * 60 * 60 * 1000, 'shared portal TTL stays 30 days for other portals');
+
+    await anyDb
+      .updateTable('delivery_representatives')
+      .set({ permissions: JSON.stringify({ can_give_discount: true, can_give_invoice_discount: true }) })
+      .where('id', '=', 1)
+      .where('tenant_id', '=', 't1')
+      .execute();
+    const profile = await driverPortal.getProfile(`Bearer ${loginNew.token}`);
+    check(profile.ok === true && profile.driver.repId === 1, 'profile keeps the verified driver identity');
+    check(
+      (profile.rep as any)?.id === 1 && (profile.rep as any)?.tenantId === 't1',
+      'profile returns the rep snapshot scoped to the token tenant',
+    );
+    check(
+      (profile.rep as any)?.permissions?.can_give_discount === true &&
+        (profile.rep as any)?.permissions?.can_give_invoice_discount === true,
+      'profile rep snapshot carries the current permissions',
+    );
 
     // --- Case 3: admin-path PIN change invalidates pre-change tokens.
     const tokenBeforeAdmin = loginNew.token;

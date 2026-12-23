@@ -15,7 +15,6 @@ import type { Branch, Location, Product } from '@/types/domain';
 import { useDamagedStockMutation, useInventoryAdjustmentMutation } from '@/features/inventory/hooks/useInventoryMutations';
 import { InventoryProductPicker } from '@/features/inventory/components/InventoryProductPicker';
 import { SINGLE_STORE_MODE } from '@/config/product-scope';
-import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { useAuthStore } from '@/stores/auth-store';
 import {
   damagedStockSchema,
@@ -80,10 +79,13 @@ function hasDamagedDraft(values: DamagedStockInput, locations: Location[]): bool
 
 export function InventoryActionsPanel({ products, selectedProduct = null, selectedProductToken = 0, branches, locations, locationStocks = [], isCatalogLoading, isCatalogError, catalogError, canManageInventory = true }: InventoryActionsPanelProps) {
   const { t } = useTranslation();
-  const settingsQuery = useSettingsQuery();
   const currentUser = useAuthStore((s) => s.user);
   const isAdminRole = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
-  const requireManagerForWriteOff = Boolean(settingsQuery.data?.antiTheftRequireManagerForWriteOff && !isAdminRole);
+  // The manager-password field stays visible for non-admins even
+  // when the shield toggle is off: a write-off reaching the approval
+  // threshold (default 500) needs it too, and hiding the field would
+  // leave staff with a 403 and no way to present the approval.
+  const requireManagerForWriteOff = !isAdminRole;
   const adjustmentDisclosureRef = useRef<HTMLDetailsElement | null>(null);
   const damagedDisclosureRef = useRef<HTMLDetailsElement | null>(null);
   const lastPreparedAdjustmentTokenRef = useRef(0);
@@ -344,7 +346,7 @@ export function InventoryActionsPanel({ products, selectedProduct = null, select
               )}
               <Field label={t('inventory.inventory_actions_panel.s25', "ملاحظات")}><textarea rows={3} {...adjustmentForm.register('note')} disabled={adjustmentMutation.isPending || !canManageInventory} /></Field>
               {requireManagerForWriteOff ? (
-                <Field label="كلمة مرور المدير المعتمد (عند الخصم / التخفيض)">
+                <Field label="كلمة مرور المدير المعتمد (عند خصم يبلغ حد الاعتماد أو تفعيل الدرع)">
                   <input type="password" autoComplete="new-password" {...adjustmentForm.register('managerPin')} disabled={adjustmentMutation.isPending || !canManageInventory} placeholder="كلمة مرور حساب مدير محدد" />
                 </Field>
               ) : null}
@@ -436,7 +438,7 @@ export function InventoryActionsPanel({ products, selectedProduct = null, select
               )}
               <Field label={t('inventory.inventory_actions_panel.s46', "ملاحظات وتفاصيل التلف (8 أحرف على الأقل)")} error={damagedForm.formState.errors.note?.message}><textarea rows={3} {...damagedForm.register('note')} disabled={damagedMutation.isPending || !canManageInventory} placeholder={t('inventory.inventory_actions_panel.s47', "تفاصيل التلف أو محضر الهالك...")} /></Field>
               {requireManagerForWriteOff ? (
-                <Field label="كلمة مرور المدير المعتمد (مطلوبة لاعتماد التالف)">
+                <Field label="كلمة مرور المدير المعتمد (مطلوبة لاعتماد تالف يبلغ حد الاعتماد أو عند تفعيل الدرع)">
                   <input type="password" autoComplete="new-password" {...damagedForm.register('managerPin')} disabled={damagedMutation.isPending || !canManageInventory} placeholder="كلمة مرور حساب مدير محدد" />
                 </Field>
               ) : null}

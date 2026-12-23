@@ -114,7 +114,7 @@ export interface Supplier {
   /* INV-SUPPLIER-PAGE-BILL-STATEMENT: 'freelancer' marks a contractor
    * (ads/marketing) registered on the supplier page instead of as an HR
    * employee. overdraftLimit caps cumulative outstanding advances; null
-   * (or absent) means uncapped. This is NOT metadata.supplierType
+   * (or absent) means no approved advance facility (default cap zero). This is NOT metadata.supplierType
    * (factory/shipping/customs — the import classification). */
   supplierType?: 'supplier' | 'freelancer';
   overdraftLimit?: number | null;

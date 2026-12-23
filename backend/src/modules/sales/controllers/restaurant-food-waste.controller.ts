@@ -3,7 +3,11 @@ import { SessionAuthGuard } from '../../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
 import { RequirePermissions } from '../../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
-import { RestaurantFoodWasteService, CreateFoodWasteLogDto } from '../services/restaurant-food-waste.service';
+import {
+  RestaurantFoodWasteService,
+  CreateFoodWasteLogDto,
+  ReconcileFoodWasteDto,
+} from '../services/restaurant-food-waste.service';
 import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 
 @Controller(['sales/food-waste', 'api/sales/food-waste', 'api/v1/sales/food-waste'])
@@ -19,8 +23,12 @@ export class RestaurantFoodWasteController {
   }
 
   @Post(':id/reconcile')
-  async reconcilePendingWaste(@Req() req: RequestWithAuth, @Param('id', ParseIntPipe) id: number) {
-    return this.service.reconcilePendingWaste(req.authContext!, id);
+  async reconcilePendingWaste(
+    @Req() req: RequestWithAuth,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto?: ReconcileFoodWasteDto,
+  ) {
+    return this.service.reconcilePendingWaste(req.authContext!, id, dto?.managerPin);
   }
 
   @Get()

@@ -135,7 +135,7 @@ export class SupplierCrudSlice {
    * overdraft limit in the service, not only in the DTO — the service is
    * the real path, and a caller flag must never be trusted on its own.
    * Returns the values to persist; undefined means "leave unchanged".
-   * A null limit clears the cap back to uncapped. The limit must fit
+   * A null limit means no approved advance facility (default cap zero). The limit must fit
    * tenant book precision, like every money amount. */
   private async validateSupplierTypeAndLimit(
     payload: UpsertSupplierDto,

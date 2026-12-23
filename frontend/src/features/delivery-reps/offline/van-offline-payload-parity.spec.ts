@@ -88,8 +88,8 @@ function createMemoryIndexedDb() {
 }
 
 function setDriverSession(tenantId: string, repId: number) {
-  localStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
-  localStorage.setItem(
+  sessionStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
+  sessionStorage.setItem(
     'zs_driver_portal_rep',
     JSON.stringify({ id: repId, tenantId, name: 'مندوب تكافؤ', isVanRep: true }),
   );
@@ -114,6 +114,7 @@ describe('Van Offline vs Online Payload & Totals Parity (4B-2)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
     setGlobalSystemCurrency('EGP');
     useAuthStore.setState({ tenant: null, user: null } as Parameters<typeof useAuthStore.setState>[0]);
     vanOfflineDb.__resetDbForTests();

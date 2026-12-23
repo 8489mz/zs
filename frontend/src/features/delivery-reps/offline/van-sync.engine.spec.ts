@@ -106,8 +106,8 @@ function createMemoryIndexedDb() {
 }
 
 function setDriverSession(tenantId: string, repId: number, name = 'مندوب') {
-  localStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
-  localStorage.setItem(
+  sessionStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
+  sessionStorage.setItem(
     'zs_driver_portal_rep',
     JSON.stringify({ id: repId, tenantId, name, isVanRep: true }),
   );
@@ -115,6 +115,7 @@ function setDriverSession(tenantId: string, repId: number, name = 'مندوب') 
 
 function clearAllSessions() {
   localStorage.clear();
+  sessionStorage.clear();
   useAuthStore.setState({ tenant: null, user: null } as any);
 }
 

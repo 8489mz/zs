@@ -37,5 +37,5 @@
 - **Outbound (6):** `accounting` (67), `cash-drawer` (5), `import-sales` (4), `reports` (1), `settings` (4), `tax-integration` (3)
 - **Inbound (5):** `delivery-reps` (12), `maritime-freight` (3), `purchases` (1), `returns` (5), `storefront` (7)
 
-## Linked Critical Tests (184)
-- `admin-cash-sale-shift-required.spec.ts`, `admin-discount-authority.spec.ts`, `api-versioning.spec.ts`, `audit-in-transaction-r2.spec.ts`, `business-date-display.spec.ts`, `business-date-sales-ops.spec.ts`, `canonical-rounding.spec.ts`, `cash-drawer-movement-types.spec.ts`, `cash-drawer-shift-close-control.spec.ts`, `cashier-fraud-radar.spec.ts`, `cashier-peer-benchmark-engine.spec.ts`, `cashier-shortage-tolerance.spec.ts` *(+172 more)*
+## Linked Critical Tests (185)
+- `admin-cash-sale-shift-required.spec.ts`, `admin-discount-authority.spec.ts`, `api-versioning.spec.ts`, `audit-in-transaction-r2.spec.ts`, `business-date-display.spec.ts`, `business-date-sales-ops.spec.ts`, `canonical-rounding.spec.ts`, `cash-drawer-movement-types.spec.ts`, `cash-drawer-shift-close-control.spec.ts`, `cashier-fraud-radar.spec.ts`, `cashier-peer-benchmark-engine.spec.ts`, `cashier-shortage-tolerance.spec.ts` *(+173 more)*

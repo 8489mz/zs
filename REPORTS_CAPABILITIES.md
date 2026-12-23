@@ -164,3 +164,5 @@
 
 - Added disposable PostgreSQL acceptance for the full source → supplier ledger → partner balance report path after an actual 0.002 KWD pharmacy purchase, ensuring thousandths survive the API response. Evidence: `backend/test/acceptance/core-accounting.postgres.spec.ts` (result pending at new commit SHA).
 - Prompt 9 (2026-12-22): 366-day report/recompute cap (partner statement exempt: bounded page + SQL totals, since-the-beginning stays); food-waste, menu-engineering, debt-aging and forecast aggregate in SQL with explicit ceilings. Pinned by prompt9-memory-pagination.spec.ts.
+
+- Van-critical P1 (2026-12-23): daily commercial rollup profit uses posted sales only (draft/pending/cancelled and their COGS excluded) and sales/returns net of tax in both prices-include-tax modes; cash/credit channel totals stay gross. Previously stored rollup rows need a range recompute to reflect this. Evidence: `backend/test/critical/van-critical-p1-price-list-floor-rollup.spec.ts` (written, not run locally).

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TruckIcon } from '@/shared/components/icons/AppIcons';
 import { driverPortalApi } from '@/shared/api/delivery-reps.api';
+import { purgeLegacyDriverLocalStorage } from '@/shared/api/driver-session-storage';
 import { isVanRepShell } from '@/lib/van-rep-shell';
 
 interface VanSalesLoginProps {
@@ -11,9 +12,12 @@ interface VanSalesLoginProps {
 
 export const VanSalesLogin: React.FC<VanSalesLoginProps> = ({ onLoginSuccess }) => {
   const { t: __t } = useTranslation();
-  const cachedAuth = driverPortalApi.getOfflineAuthCache();
+  // No stored PIN / offline auth cache exists anymore: the login form
+  // only prefills the last phone number, and any legacy localStorage
+  // session copy (which carried the plaintext PIN) is purged on sight.
   const [phoneInput, setPhoneInput] = useState(() => {
-    return cachedAuth?.phone || (typeof localStorage !== 'undefined' ? localStorage.getItem('zs_van_driver_last_phone') : '') || '';
+    purgeLegacyDriverLocalStorage();
+    return (typeof localStorage !== 'undefined' ? localStorage.getItem('zs_van_driver_last_phone') : '') || '';
   });
   const [pinInput, setPinInput] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -142,27 +146,6 @@ export const VanSalesLogin: React.FC<VanSalesLoginProps> = ({ onLoginSuccess }) 
             {__t('delivery_reps.van_sales_login.s2', __t('delivery_reps.van_sales_login.s2', "أدخل رقم الهاتف والرمز السري (PIN) لمباشرة خط السير وفواتير السيارة"))}
           </p>
         </div>
-
-        {cachedAuth && (
-          <div
-            style={{
-              background: '#f0fdf4',
-              border: '1px solid #bbf7d0',
-              borderRadius: '8px',
-              padding: '8px 12px',
-              marginBottom: '16px',
-              fontSize: '11.5px',
-              color: '#15803d',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-            }}
-          >
-            <span>{__t('delivery_reps.van_sales_login.s3', __t('delivery_reps.van_sales_login.s3', "الجهاز مسجل للمندوب:"))} <strong>{cachedAuth.rep.name}</strong> {__t('delivery_reps.van_sales_login.s4', __t('delivery_reps.van_sales_login.s4', "• متاح الدخول بالـ PIN أوفلاين"))}</span>
-          </div>
-        )}
 
         {loginError && (
           <div

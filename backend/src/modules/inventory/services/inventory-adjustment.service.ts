@@ -1,8 +1,11 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { Kysely, sql } from '../../../database/kysely';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
-import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings.util';
-import { authorizeManagerSecret } from '../../../common/utils/manager-approval';
+import {
+  assertWriteOffApproval,
+  loadAntiTheftSettings,
+  writeOffUnitValue,
+} from '../../../common/utils/anti-theft-settings.util';
 import { WhatsAppAlertPort } from '../../../common/utils/whatsapp-alert.port';
 import { OwnerAlertPort } from '../../../common/utils/owner-alert.port';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -280,29 +283,29 @@ export class InventoryAdjustmentService {
         approvedByName?: string;
       } | null = null;
       let approvedByName: string | undefined;
+      let approvedById: number | null = null;
 
       if (signedDelta < -0.0001) {
         const antiTheft = await loadAntiTheftSettings(trx, scope.tenantId);
         const lossCost = roundMoneyToTwoDecimals(movementQty * unitCost);
-        const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
-        if (antiTheft.requireManagerForWriteOff && !isAdmin) {
-          if (!String(payload.managerPin || '').trim()) {
-            throw new AppError(
-              'خصم أو تخفيض المخزون اليدوي يتطلب كلمة مرور مدير محدد (درع منع السرقة)',
-              'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
-              403,
-            );
-          }
-          const approval = await authorizeManagerSecret(trx, auth, String(payload.managerPin || '').trim());
-          if (approval.mode !== 'account') {
-            throw new AppError(
-              'رمز المدير المشترك لا يكفي؛ اعتماد خصم المخزون يتطلب كلمة مرور حساب مدير محدد',
-              'WRITE_OFF_MANAGER_PASSWORD_REQUIRED',
-              403,
-            );
-          }
-          approvedByName = approval.authorizedByName;
-        }
+        // One anti-theft gate: shield on (any amount), loss reaching
+        // the threshold (default 500), or unknowable value all need a
+        // named manager's password; an admin actor is the approval.
+        const { unitValue, valueKnown } = writeOffUnitValue(product.cost_price, product.retail_price);
+        const approval = await assertWriteOffApproval(trx, {
+          tenantId: scope.tenantId,
+          auth,
+          lossValue: movementQty * unitValue,
+          hasLoss: true,
+          valueKnown,
+          managerPin: payload.managerPin,
+          requiredMsg: 'خصم أو تخفيض المخزون اليدوي يتطلب كلمة مرور مدير محدد (درع منع السرقة)',
+          requiredCode: 'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
+          passwordOnlyMsg: 'رمز المدير المشترك لا يكفي؛ اعتماد خصم المخزون يتطلب كلمة مرور حساب مدير محدد',
+          passwordOnlyCode: 'WRITE_OFF_MANAGER_PASSWORD_REQUIRED',
+        });
+        approvedById = approval.approvedById;
+        approvedByName = approval.approvedByName || undefined;
         if (lossCost >= antiTheft.writeOffAlertThreshold) {
           writeOffAlertMeta = {
             productName: String(product.name || `#${payload.productId}`),
@@ -343,6 +346,7 @@ export class InventoryAdjustmentService {
         unitCost,
         moneyDigits,
         createdBy: auth.userId,
+        approvedBy: approvedById,
       });
 
       if (signedDelta < -0.0001) {

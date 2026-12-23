@@ -1,43 +1,43 @@
 /*
- * New file: frontend/src/shared/api/delivery-reps.api.spec.ts
+ * frontend/src/shared/api/delivery-reps.api.spec.ts
  *
- * WHAT THIS PINS (INV-VAN-REP-PERMISSIONS-RELOAD, P1 #1 — stale rep
- * permissions snapshot, live trial emad 2026-12-03): the stored rep
- * snapshot (zs_driver_portal_rep, including rep.permissions) is
- * written once at login and never refreshed, so a discount permission
- * granted afterwards stays invisible — the checkout hides the
- * discount field until the rep logs out and back in. The portal now
- * replays the login with the device's own cached credentials when it
- * opens, and the stored session carries the server's current
- * permissions from the first render.
+ * WHAT THIS PINS:
+ * 1. INV-VAN-REP-PERMISSIONS-RELOAD: the stored rep snapshot
+ *    (including rep.permissions) is written once at login and never
+ *    refreshed, so a discount permission granted afterwards stays
+ *    invisible — the checkout hides the discount field until the rep
+ *    logs out and back in. The portal reloads the snapshot from
+ *    GET /api/driver-portal/profile with the CURRENT session token.
+ * 2. The rep PIN is never stored on the device in any form: no
+ *    plaintext, no offline auth cache, no offline login, no PIN
+ *    replay for a refresh. The session (token + rep + must-change
+ *    flag) lives only in sessionStorage via driver-session-storage,
+ *    legacy localStorage copies (which carried the plaintext PIN)
+ *    are purged on read/login/logout, and logout wipes every
+ *    zs_driver_portal_* key plus the rep's session data — except
+ *    unsynced offline money queues, whose deletion would be silent
+ *    money loss.
  *
- * WHAT IS DRIVEN (real api function, mocked http): the request and
- * the stored session of driverPortalApi.refreshStoredSession.
- * - Case 1: a stale snapshot (both discount flags false) + a login
- *   reply granting both flags -> the refresh returns the fresh
- *   session, posts phone + PIN + the stored rep's tenant as the
- *   company code, and localStorage carries the granted flags.
- * - Case 2: offline -> null, no request, the stored snapshot
- *   untouched.
- * - Case 3: no stored session -> null, no request.
- * - Case 4: no cached credentials -> null, no request.
- * - Case 5: cached credentials without a PIN -> null, no request.
- * - Case 6: the login rejects (401) -> null, no throw, the stored
- *   snapshot untouched.
- * - Case 7: the network drops mid-flight and the login falls back to
- *   the cached reply -> null (a fallback reply is not a refresh),
- *   the stored snapshot untouched.
- * - Case 8: the login reports mustChangePin -> the fresh rep (with
- *   the granted flags) is still returned and the forced-change flag
- *   is set; the refresh does not swallow that signal.
- * - Case 9: the cached credentials belong to a different rep than
- *   the stored session -> null, no request, the stored snapshot
- *   untouched.
+ * WHAT IS DRIVEN (real api functions, mocked http):
+ * - refreshStoredSession: fresh profile snapshot stored; offline /
+ *   no session / legacy-cache-only / different-rep reply / 401 /
+ *   network drop / 403 PIN-change-required / rep-less reply all
+ *   return null, never throw, and leave the stored session untouched.
+ * - login: stores the session in sessionStorage only, writes the PIN
+ *   to no storage, purges legacy localStorage copies; offline login
+ *   is refused even when a legacy auth cache matches the PIN.
+ * - changePin: stores the fresh session, clears the must-change
+ *   flag, and writes neither PIN to any storage.
+ * - logout: wipes portal keys from both storages plus active visit /
+ *   last phone / last company, and preserves the unsynced offline
+ *   settlement queues (the documented money-loss exception).
+ * - getStoredSession / getDriverAuthHeaders read sessionStorage only;
+ *   a legacy localStorage-only session is ignored and purged.
  *
- * NOT DRIVEN: the backend login itself (proven by the backend
- * driver-portal specs); the portal-open wiring in useVanShell (the
- * reload call lives there, this spec pins the reload it calls); the
- * checkout's discount-field gating (pinned by
+ * NOT DRIVEN: the backend login/profile themselves (proven by the
+ * backend driver-portal specs); the portal-open wiring in useVanShell
+ * (the reload call lives there, this spec pins the reload it calls);
+ * the checkout's discount-field gating (pinned by
  * VanSaleCheckoutModal.spec.tsx).
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
@@ -49,6 +49,7 @@ vi.mock('@/lib/http', () => ({
 }));
 
 import { driverPortalApi } from './delivery-reps.api';
+import { getDriverAuthHeaders } from '@/features/delivery-reps/api/van-sales/van-sales-driver-auth';
 
 const STALE_REP = {
   id: 7,
@@ -76,6 +77,13 @@ const FRESH_REP = {
   },
 };
 
+const PORTAL_KEYS = [
+  'zs_driver_portal_token',
+  'zs_driver_portal_rep',
+  'zs_driver_portal_must_change_pin',
+  'zs_driver_portal_auth_cache',
+];
+
 function setOnline(value: boolean): void {
   Object.defineProperty(window.navigator, 'onLine', {
     value,
@@ -84,53 +92,75 @@ function setOnline(value: boolean): void {
 }
 
 function seedStoredSession(rep: typeof STALE_REP = STALE_REP): void {
-  localStorage.setItem('zs_driver_portal_token', 'stale-token');
-  localStorage.setItem('zs_driver_portal_rep', JSON.stringify(rep));
+  sessionStorage.setItem('zs_driver_portal_token', 'stale-token');
+  sessionStorage.setItem('zs_driver_portal_rep', JSON.stringify(rep));
 }
 
-function seedAuthCache(cache: Record<string, unknown>): void {
-  localStorage.setItem('zs_driver_portal_auth_cache', JSON.stringify(cache));
+function seedLegacyLocalStorage(): void {
+  localStorage.setItem('zs_driver_portal_token', 'legacy-token');
+  localStorage.setItem('zs_driver_portal_rep', JSON.stringify(STALE_REP));
+  localStorage.setItem('zs_driver_portal_must_change_pin', '1');
+  localStorage.setItem(
+    'zs_driver_portal_auth_cache',
+    JSON.stringify({ phone: '01012345678', pinCode: '9753', token: 'legacy-token', rep: STALE_REP }),
+  );
 }
 
 function storedRep(): Record<string, any> {
-  return JSON.parse(localStorage.getItem('zs_driver_portal_rep') || '{}') as Record<string, any>;
+  return JSON.parse(sessionStorage.getItem('zs_driver_portal_rep') || '{}') as Record<string, any>;
+}
+
+function expectNoLegacyLocalStorage(): void {
+  for (const key of PORTAL_KEYS) {
+    expect(localStorage.getItem(key)).toBeNull();
+  }
+}
+
+function expectPinInNoStorage(pin: string): void {
+  for (const store of [localStorage, sessionStorage]) {
+    for (let i = 0; i < store.length; i += 1) {
+      const key = store.key(i);
+      expect(key).not.toBeNull();
+      expect(store.getItem(key as string)).not.toContain(pin);
+    }
+  }
 }
 
 describe('driverPortalApi.refreshStoredSession', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     setOnline(true);
   });
 
   afterEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     setOnline(true);
   });
 
-  it('reloads a stale snapshot from the server and stores the granted discount flags', async () => {
+  it('reloads a stale snapshot from the profile endpoint and stores the granted discount flags', async () => {
     seedStoredSession();
-    seedAuthCache({ phone: '01012345678', pinCode: '4321', token: 'stale-token', rep: STALE_REP });
-    httpMock.mockResolvedValueOnce({ token: 'fresh-token', rep: FRESH_REP, mustChangePin: false });
+    httpMock.mockResolvedValueOnce({ ok: true, driver: { repId: 7 }, rep: FRESH_REP });
 
     const fresh = await driverPortalApi.refreshStoredSession();
 
-    expect(fresh).toEqual({ token: 'fresh-token', rep: FRESH_REP });
+    expect(fresh).toEqual({ token: 'stale-token', rep: FRESH_REP });
     expect(httpMock).toHaveBeenCalledTimes(1);
-    const [url, init] = httpMock.mock.calls[0] as [string, { method: string; body: string }];
-    expect(url).toBe('/api/driver-portal/login');
-    expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body)).toEqual({ phone: '01012345678', pinCode: '4321', companyCode: 'emad' });
+    const [url, init] = httpMock.mock.calls[0] as [string, { headers: Record<string, string> }];
+    expect(url).toBe('/api/driver-portal/profile');
+    expect(init.headers).toEqual({ Authorization: 'Bearer stale-token' });
     expect(storedRep().permissions).toEqual({
       require_gps_on_visit: true,
       can_give_discount: true,
       can_give_invoice_discount: true,
     });
     expect(driverPortalApi.getStoredSession()?.rep.permissions?.can_give_discount).toBe(true);
+    expectNoLegacyLocalStorage();
   });
 
   it('returns null offline without a request and leaves the stored snapshot untouched', async () => {
     seedStoredSession();
-    seedAuthCache({ phone: '01012345678', pinCode: '4321', token: 'stale-token', rep: STALE_REP });
     setOnline(false);
 
     const fresh = await driverPortalApi.refreshStoredSession();
@@ -141,48 +171,48 @@ describe('driverPortalApi.refreshStoredSession', () => {
   });
 
   it('returns null without a request when there is no stored session', async () => {
-    seedAuthCache({ phone: '01012345678', pinCode: '4321', token: 'stale-token', rep: STALE_REP });
-
     const fresh = await driverPortalApi.refreshStoredSession();
 
     expect(fresh).toBeNull();
     expect(httpMock).not.toHaveBeenCalled();
   });
 
-  it('returns null without a request when there are no cached credentials', async () => {
-    seedStoredSession();
+  it('never replays a legacy auth cache: legacy-only storage refreshes nothing and is purged', async () => {
+    seedLegacyLocalStorage();
 
     const fresh = await driverPortalApi.refreshStoredSession();
 
     expect(fresh).toBeNull();
     expect(httpMock).not.toHaveBeenCalled();
+    expectNoLegacyLocalStorage();
+    expect(sessionStorage.getItem('zs_driver_portal_token')).toBeNull();
   });
 
-  it('returns null without a request when the cached credentials have no PIN', async () => {
+  it('returns null when the profile reply belongs to a different rep, leaving the snapshot untouched', async () => {
     seedStoredSession();
-    seedAuthCache({ phone: '01012345678', pinCode: '', token: 'stale-token', rep: STALE_REP });
+    httpMock.mockResolvedValueOnce({ ok: true, rep: { ...FRESH_REP, id: 99 } });
 
     const fresh = await driverPortalApi.refreshStoredSession();
 
     expect(fresh).toBeNull();
-    expect(httpMock).not.toHaveBeenCalled();
+    expect(storedRep().id).toBe(7);
+    expect(storedRep().permissions?.can_give_discount).toBe(false);
+    expect(sessionStorage.getItem('zs_driver_portal_token')).toBe('stale-token');
   });
 
-  it('returns null without throwing when the login rejects, and leaves the stored snapshot untouched', async () => {
+  it('returns null without throwing when the profile request rejects with 401, and keeps the session', async () => {
     seedStoredSession();
-    seedAuthCache({ phone: '01012345678', pinCode: '4321', token: 'stale-token', rep: STALE_REP });
-    httpMock.mockRejectedValueOnce(Object.assign(new Error('بيانات الدخول غير صحيحة'), { status: 401 }));
+    httpMock.mockRejectedValueOnce(Object.assign(new Error('رمز الدخول غير صالح'), { status: 401 }));
 
     const fresh = await driverPortalApi.refreshStoredSession();
 
     expect(fresh).toBeNull();
     expect(storedRep().permissions?.can_give_discount).toBe(false);
-    expect(localStorage.getItem('zs_driver_portal_token')).toBe('stale-token');
+    expect(sessionStorage.getItem('zs_driver_portal_token')).toBe('stale-token');
   });
 
-  it('returns null when the network drops and the login falls back to the cached reply', async () => {
+  it('returns null when the network drops mid-refresh, leaving the stored snapshot untouched', async () => {
     seedStoredSession();
-    seedAuthCache({ phone: '01012345678', pinCode: '4321', token: 'stale-token', rep: STALE_REP });
     httpMock.mockRejectedValueOnce(new Error('failed to fetch'));
 
     const fresh = await driverPortalApi.refreshStoredSession();
@@ -190,29 +220,145 @@ describe('driverPortalApi.refreshStoredSession', () => {
     expect(fresh).toBeNull();
     expect(httpMock).toHaveBeenCalledTimes(1);
     expect(storedRep().permissions?.can_give_discount).toBe(false);
+    expect(sessionStorage.getItem('zs_driver_portal_token')).toBe('stale-token');
   });
 
-  it('still returns the fresh rep when the login reports mustChangePin', async () => {
+  it('keeps the forced-change flag when the profile is refused until the PIN changes', async () => {
     seedStoredSession();
-    seedAuthCache({ phone: '01012345678', pinCode: '1234', token: 'stale-token', rep: STALE_REP });
-    httpMock.mockResolvedValueOnce({ token: 'fresh-token', rep: FRESH_REP, mustChangePin: true });
-
-    const fresh = await driverPortalApi.refreshStoredSession();
-
-    expect(fresh).toEqual({ token: 'fresh-token', rep: FRESH_REP });
-    expect(storedRep().permissions?.can_give_discount).toBe(true);
-    expect(localStorage.getItem('zs_driver_portal_must_change_pin')).toBe('1');
-  });
-
-  it('returns null without a request when the cached credentials belong to a different rep', async () => {
-    seedStoredSession();
-    seedAuthCache({ phone: '01099999999', pinCode: '4321', token: 'other-token', rep: { ...STALE_REP, id: 99 } });
+    sessionStorage.setItem('zs_driver_portal_must_change_pin', '1');
+    httpMock.mockRejectedValueOnce(
+      Object.assign(new Error('يجب تغيير رمز الدخول الافتراضي قبل المتابعة'), {
+        status: 403,
+        code: 'PIN_CHANGE_REQUIRED',
+      }),
+    );
 
     const fresh = await driverPortalApi.refreshStoredSession();
 
     expect(fresh).toBeNull();
-    expect(httpMock).not.toHaveBeenCalled();
+    expect(driverPortalApi.getStoredMustChangePin()).toBe(true);
+    expect(storedRep().permissions?.can_give_discount).toBe(false);
+  });
+
+  it('returns null when the profile reply carries no rep snapshot', async () => {
+    seedStoredSession();
+    httpMock.mockResolvedValueOnce({ ok: true, driver: { repId: 7 } });
+
+    const fresh = await driverPortalApi.refreshStoredSession();
+
+    expect(fresh).toBeNull();
+    expect(storedRep().permissions?.can_give_discount).toBe(false);
+    expect(sessionStorage.getItem('zs_driver_portal_token')).toBe('stale-token');
+  });
+});
+
+describe('driverPortalApi PIN storage, legacy purge and logout', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    setOnline(true);
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    setOnline(true);
+  });
+
+  it('login stores the session in sessionStorage only and writes the PIN to no storage', async () => {
+    seedLegacyLocalStorage();
+    httpMock.mockResolvedValueOnce({ token: 'fresh-token', rep: FRESH_REP, mustChangePin: true });
+
+    const res = await driverPortalApi.login('01012345678', '9753', 'emad');
+
+    expect(res.token).toBe('fresh-token');
+    expect(httpMock).toHaveBeenCalledTimes(1);
+    const [url, init] = httpMock.mock.calls[0] as [string, { method: string; body: string }];
+    expect(url).toBe('/api/driver-portal/login');
+    expect(JSON.parse(init.body)).toEqual({ phone: '01012345678', pinCode: '9753', companyCode: 'emad' });
+    expect(sessionStorage.getItem('zs_driver_portal_token')).toBe('fresh-token');
     expect(storedRep().id).toBe(7);
-    expect(localStorage.getItem('zs_driver_portal_token')).toBe('stale-token');
+    expect(sessionStorage.getItem('zs_driver_portal_must_change_pin')).toBe('1');
+    expect(driverPortalApi.getStoredMustChangePin()).toBe(true);
+    expectNoLegacyLocalStorage();
+    expectPinInNoStorage('9753');
+  });
+
+  it('refuses offline login even when a legacy auth cache matches the PIN, and purges the cache', async () => {
+    seedLegacyLocalStorage();
+    setOnline(false);
+
+    await expect(driverPortalApi.login('01012345678', '9753')).rejects.toThrow('غير متصل بالإنترنت');
+
+    expect(httpMock).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('zs_driver_portal_token')).toBeNull();
+    expect(driverPortalApi.getStoredSession()).toBeNull();
+    expectNoLegacyLocalStorage();
+    expectPinInNoStorage('9753');
+  });
+
+  it('changePin stores the fresh session, clears the flag, and writes neither PIN to any storage', async () => {
+    seedStoredSession();
+    sessionStorage.setItem('zs_driver_portal_must_change_pin', '1');
+    seedLegacyLocalStorage();
+    httpMock.mockResolvedValueOnce({ token: 'rotated-token', rep: FRESH_REP, mustChangePin: false });
+
+    const res = await driverPortalApi.changePin({ currentPin: '9753', newPin: '8642' });
+
+    expect(res.token).toBe('rotated-token');
+    const [url, init] = httpMock.mock.calls[0] as [string, { headers: Record<string, string> }];
+    expect(url).toBe('/api/driver-portal/change-pin');
+    expect(init.headers).toEqual({ Authorization: 'Bearer stale-token' });
+    expect(sessionStorage.getItem('zs_driver_portal_token')).toBe('rotated-token');
+    expect(sessionStorage.getItem('zs_driver_portal_must_change_pin')).toBeNull();
+    expect(driverPortalApi.getStoredMustChangePin()).toBe(false);
+    expectNoLegacyLocalStorage();
+    expectPinInNoStorage('9753');
+    expectPinInNoStorage('8642');
+  });
+
+  it('logout wipes portal keys and rep session data but preserves unsynced offline money queues', () => {
+    seedStoredSession();
+    sessionStorage.setItem('zs_driver_portal_must_change_pin', '1');
+    seedLegacyLocalStorage();
+    localStorage.setItem('zs_van_active_visit', JSON.stringify({ customerId: 3 }));
+    localStorage.setItem('zs_van_driver_last_phone', '01012345678');
+    localStorage.setItem('zs_driver_last_company_code', 'emad');
+    // Unsynced money evidence: deleting these on logout would lose
+    // unposted settlements, so they are the documented exception.
+    const offlineQueue = JSON.stringify([{ orderId: 1, total: 50 }]);
+    const offlineSettlements = JSON.stringify([{ orderId: 2, total: 70 }]);
+    localStorage.setItem('zs_driver_offline_queue', offlineQueue);
+    localStorage.setItem('z_driver_offline_settlements', offlineSettlements);
+    localStorage.setItem('zs.uiLanguage', 'ar');
+
+    driverPortalApi.logout();
+
+    for (const key of PORTAL_KEYS) {
+      expect(localStorage.getItem(key)).toBeNull();
+      expect(sessionStorage.getItem(key)).toBeNull();
+    }
+    expect(localStorage.getItem('zs_van_active_visit')).toBeNull();
+    expect(localStorage.getItem('zs_van_driver_last_phone')).toBeNull();
+    expect(localStorage.getItem('zs_driver_last_company_code')).toBeNull();
+    expect(driverPortalApi.getStoredSession()).toBeNull();
+    expect(localStorage.getItem('zs_driver_offline_queue')).toBe(offlineQueue);
+    expect(localStorage.getItem('z_driver_offline_settlements')).toBe(offlineSettlements);
+    expect(localStorage.getItem('zs.uiLanguage')).toBe('ar');
+  });
+
+  it('ignores and purges a legacy localStorage-only session on read', () => {
+    seedLegacyLocalStorage();
+
+    expect(driverPortalApi.getStoredSession()).toBeNull();
+    expect(driverPortalApi.getStoredMustChangePin()).toBe(false);
+    expect(getDriverAuthHeaders()).toEqual({ Authorization: 'Bearer ' });
+    expectNoLegacyLocalStorage();
+  });
+
+  it('auth headers read the sessionStorage token', () => {
+    seedStoredSession();
+
+    expect(getDriverAuthHeaders()).toEqual({ Authorization: 'Bearer stale-token' });
   });
 });

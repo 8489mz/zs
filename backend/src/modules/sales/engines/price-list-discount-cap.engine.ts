@@ -157,11 +157,65 @@ export function evaluatePriceListDiscount(input: {
   return { maxDiscountPercent, maxDiscountAmount, belowFloor, unknownBase, needsManagerPin };
 }
 
+export interface AppliedPriceListLineVerdict {
+  discountPercent: number;
+  discountAmount: number;
+  /** max(cost, min_selling_price) per base unit. */
+  floor: number;
+  belowFloor: boolean;
+  exceedsCap: boolean;
+  needsManagerPin: boolean;
+}
+
+/**
+ * Van critical P1 (item 2): judge ONE applied list line at SALE time,
+ * whoever created the list. The create/update gate above never saw
+ * legacy lists (no recorded creator, predating the gate), so a legacy
+ * 90% / below-cost list lowered every seller's floor and applied with
+ * no PIN in POS, and the van path had no floor check at all. Both
+ * sale paths now run this verdict on the line they are about to post:
+ * above the discount cap OR below the selling floor, the list does
+ * not lower the floor and does not apply without a manager/supervisor
+ * PIN — own, legacy (null creator) and another user's list alike.
+ * Prices are per BASE unit; basePrice is the tier base the resolution
+ * engine actually discounted from (after its credit re-base).
+ */
+export function evaluateAppliedPriceListLine(input: {
+  basePrice: number;
+  effectivePrice: number;
+  costPrice: number;
+  minSellingPrice: number;
+  capPercent: number;
+  fixedCapAmount: number | null;
+}): AppliedPriceListLineVerdict {
+  const basePrice = Number(input.basePrice || 0);
+  const effectivePrice = Number(input.effectivePrice || 0);
+  const floor = Math.max(Number(input.costPrice || 0), Number(input.minSellingPrice || 0));
+  const discountAmount = Math.max(0, basePrice - effectivePrice);
+  const discountPercent = basePrice > 0 ? (discountAmount / basePrice) * 100 : 0;
+  const belowFloor = floor > 0 && effectivePrice < floor - 0.0001;
+  const exceedsCap =
+    input.fixedCapAmount != null
+      ? discountAmount > input.fixedCapAmount + 0.0001
+      : discountPercent > Number(input.capPercent || 0) + 0.0001;
+  return {
+    discountPercent,
+    discountAmount,
+    floor,
+    belowFloor,
+    exceedsCap,
+    needsManagerPin: belowFloor || exceedsCap,
+  };
+}
+
 /**
  * S2 floor ownership: a list the current seller created or last
  * edited never lowers that seller's POS floor. A legacy list with no
- * recorded creator/editor is not own (the next edit stamps the
- * editor, and the cap/PIN gate above binds that edit).
+ * recorded creator/editor is not own — but since van critical P1
+ * item 2 that no longer exempts it: evaluateAppliedPriceListLine
+ * binds every list at sale time regardless of creator, so a legacy
+ * list above the cap or below the floor needs a manager PIN and
+ * never lowers the floor either.
  */
 export function priceListIsOwn(
   list: { createdBy?: number | string | null; updatedBy?: number | string | null } | null | undefined,

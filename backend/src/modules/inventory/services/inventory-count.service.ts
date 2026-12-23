@@ -2,13 +2,10 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Kysely, sql } from '../../../database/kysely';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
-import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings.util';
+import { assertWriteOffApproval, loadAntiTheftSettings, writeOffUnitValue } from '../../../common/utils/anti-theft-settings.util';
 import { WhatsAppAlertPort } from '../../../common/utils/whatsapp-alert.port';
 import { OwnerAlertPort } from '../../../common/utils/owner-alert.port';
-import {
-  assertWriteOffManagerPassword,
-  sendDamageWhatsAppAlert,
-} from '../helpers/inventory-loss-prevention.helper';
+import { sendDamageWhatsAppAlert } from '../helpers/inventory-loss-prevention.helper';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
@@ -870,7 +867,6 @@ export class InventoryCountService {
 
     await this.tx.runInTransaction(this.db, async (trx) => {
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantScope.tenantId));
-      const antiTheft = await loadAntiTheftSettings(trx, tenantScope.tenantId);
       const product = await trx.selectFrom('products').selectAll()
         .where('id', '=', payload.productId).where('is_active', '=', true)
         .where(this.tenantPredicate(auth)).where('account_id', '=', tenantScope.accountId)
@@ -887,18 +883,18 @@ export class InventoryCountService {
         throw new AppError('Damage quantity must be positive with at most three decimal places', 'INVALID_QTY', 400);
       }
 
-      let approvedById: number | null = this.isManagerRole(auth) ? auth.userId : null;
-      let approvedByName: string | undefined = this.isManagerRole(auth) ? auth.username : undefined;
-      if (antiTheft.requireManagerForWriteOff && !this.isManagerRole(auth)) {
-        const approval = await assertWriteOffManagerPassword(trx, auth, payload.managerPin, {
-          requiredMsg: 'تسجيل التالف أو الهالك يتطلب اعتماداً بكلمة مرور مدير محدد (درع منع السرقة)',
-          requiredCode: 'DAMAGE_MANAGER_APPROVAL_REQUIRED',
-          passwordOnlyMsg: 'رمز المدير المشترك لا يكفي؛ اعتماد التالف يتطلب كلمة مرور حساب مدير محدد',
-          passwordOnlyCode: 'DAMAGE_MANAGER_PASSWORD_REQUIRED',
-        });
-        approvedById = approval.authorizedById;
-        approvedByName = approval.authorizedByName;
-      }
+      // One anti-theft gate (shield / threshold / unknown value);
+      // an admin actor is the approval, anyone else presents a named
+      // manager's password. The approver is stamped on the record
+      // and the movement whenever approval was required.
+      const { unitValue, valueKnown } = writeOffUnitValue(product.cost_price, product.retail_price);
+      const approval = await assertWriteOffApproval(trx, {
+        tenantId: tenantScope.tenantId, auth, lossValue: damageQty * unitValue, hasLoss: true, valueKnown, managerPin: payload.managerPin,
+        requiredMsg: 'تسجيل التالف أو الهالك يتطلب اعتماداً بكلمة مرور مدير محدد (درع منع السرقة)', requiredCode: 'DAMAGE_MANAGER_APPROVAL_REQUIRED',
+        passwordOnlyMsg: 'رمز المدير المشترك لا يكفي؛ اعتماد التالف يتطلب كلمة مرور حساب مدير محدد', passwordOnlyCode: 'DAMAGE_MANAGER_PASSWORD_REQUIRED',
+      });
+      const approvedById: number | null = approval.approvedById;
+      const approvedByName: string | undefined = approval.approvedByName || undefined;
 
       const availableQty = await previewConsumableStockQty(trx, { productId: payload.productId, branchId: location.branchId, locationId: location.id, tenantId: tenantScope.tenantId, accountId: tenantScope.accountId });
       const writeModels = buildDamagedStockWriteModels({ ...product, stock_qty: availableQty }, payload, location, auth.userId);
@@ -906,13 +902,13 @@ export class InventoryCountService {
          ...writeModels.damagedRecord,
          unit_cost: unitCost,
          total_cost: totalCost,
-         ...(antiTheft.requireManagerForWriteOff && approvedById ? { approved_by: approvedById } : {}),
+         ...(approvedById ? { approved_by: approvedById } : {}),
          ...(payload.evidenceImageUrl ? { evidence_image_url: String(payload.evidenceImageUrl).trim() } : {}),
          ...this.tenantFields(auth)
       }).returning('id').executeTakeFirst();
       if (!insertedDamage?.id) throw new AppError('Failed to capture damaged stock ID', 'DAMAGE_INSERT_FAILED', 500);
 
-      if (totalCost >= antiTheft.writeOffAlertThreshold) {
+      if (totalCost >= approval.threshold) {
         damageAlertMeta = {
           productName: damageProductName,
           locationName: location.name,
@@ -963,6 +959,7 @@ export class InventoryCountService {
         unitCost,
         moneyDigits,
         createdBy: auth.userId,
+        approvedBy: approvedById,
       });
 
       await syncImportLotsOnStockDeduction(trx, {

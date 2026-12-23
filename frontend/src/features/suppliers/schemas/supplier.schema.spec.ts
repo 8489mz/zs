@@ -63,7 +63,7 @@ describe('supplier form schema round-trips the IPA', () => {
  * top-level type (عادي / فري لانس) and an overdraft limit. The type
  * is NOT metadata.supplierType (factory/shipping/customs — the import
  * classification); it is its own field, and the limit is null when
- * the owner leaves it empty (uncapped), never 0. */
+ * the owner leaves it empty (no approved facility), never 0. */
 describe('buildSupplierPayload carries supplierType + overdraftLimit', () => {
   it('passes a freelancer with a 5,000 limit through', () => {
     const payload = buildSupplierPayload({
@@ -75,7 +75,7 @@ describe('buildSupplierPayload carries supplierType + overdraftLimit', () => {
     expect(payload.overdraftLimit).toBe(5000);
   });
 
-  it('passes an empty limit through as null (uncapped), never 0', () => {
+  it('passes an empty limit through as null (no approved facility), never 0', () => {
     const payload = buildSupplierPayload({
       name: 'مورد عادي',
       supplierType: 'supplier',

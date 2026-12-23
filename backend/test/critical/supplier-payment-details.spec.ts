@@ -30,13 +30,16 @@
  *
  * WHAT THE ADVANCE CASES PIN, driving the REAL PurchasesWriteService
  * on PGlite (fresh database per case):
- * - D08 replay: supplier balance 300, advance 200 cash with
- *   isAdvance -> payable balance stays 300 (NOT 100), no -200
- *   supplier-ledger entry, treasury -200 (cash left the drawer),
- *   journal Dr 1185 Supplier Advances 200 / Cr 1110 Cash 200, and
- *   the payment row is marked is_advance with applied_amount 0;
+ * - D08 replay under server-derived advance-ness (van-critical P1
+ *   item 4): the client isAdvance flag is ignored — an advance exists
+ *   only against a zero payable with an owner-set overdraft limit
+ *   (default cap 0). Advance 200 cash on a zero balance -> payable
+ *   stays 0, zero-amount marker ledger row, treasury -200 (cash left
+ *   the drawer), journal Dr 1185 Supplier Advances 200 / Cr 1110
+ *   Cash 200, payment row is_advance with applied_amount 0. Against
+ *   a live payable the same flagged payment settles it immediately;
  * - a true advance on a zero-balance supplier is allowed (previously
- *   SUPPLIER_NO_BALANCE);
+ *   SUPPLIER_NO_BALANCE) once a limit is set;
  * - an advance via bank posts Dr 1185 / Cr 1120;
  * - an ordinary payment is unchanged: balance 300, pay 200 -> 100,
  *   journal Dr 2110 / Cr 1110;
@@ -387,8 +390,10 @@ async function main(): Promise<void> {
     await db.destroy();
   }
 
-  // 6. D08 replay: supplier owes 300, advance 200 cash -> payable
-  //    stays 300, journal Dr 1185 / Cr 1110.
+  // 6. D08 replay: zero payable + owner limit, advance 200 cash ->
+  //    payable stays 0, journal Dr 1185 / Cr 1110. (Against a live
+  //    payable the flag is ignored and the payment settles it —
+  //    pinned in supplier-advance-ui-wiring case 4.)
   {
     const { pg, db } = await makeDb();
     try {
@@ -402,8 +407,9 @@ async function main(): Promise<void> {
           account_id: ACCOUNT,
           name: 'مورد اختبار',
           phone: '020',
-          balance: 300,
+          balance: 0,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       const { write } = buildServices(db);
@@ -412,7 +418,7 @@ async function main(): Promise<void> {
         ADMIN,
       );
       assert.equal((result as any).ok, true);
-      assert.equal(await supplierBalance(db, 1), 300);
+      assert.equal(await supplierBalance(db, 1), 0);
       const payment = await anyDb
         .selectFrom('supplier_payments')
         .select(['id', 'is_advance', 'applied_amount', 'amount'])
@@ -431,7 +437,7 @@ async function main(): Promise<void> {
       assert.equal(ledger.length, 1, 'an advance writes exactly one zero-amount marker row');
       assert.equal(ledger[0].entry_type, 'supplier_advance');
       assert.equal(Number(ledger[0].amount), 0);
-      assert.equal(Number(ledger[0].balance_after), 300);
+      assert.equal(Number(ledger[0].balance_after), 0);
       const treasury = await anyDb.selectFrom('treasury_transactions').select(['txn_type', 'amount']).execute();
       assert.equal(treasury.length, 1);
       assert.equal(Number(treasury[0].amount), -200);
@@ -443,7 +449,7 @@ async function main(): Promise<void> {
     } finally {
       await db.destroy();
     }
-    console.log('  D08 replay: advance 200 leaves payable 300 and posts Dr 1185 / Cr 1110 passed');
+    console.log('  D08 replay: advance 200 on zero payable leaves it 0 and posts Dr 1185 / Cr 1110 passed');
   }
 
   // 7. A true advance on a zero-balance supplier is allowed.
@@ -462,6 +468,7 @@ async function main(): Promise<void> {
           phone: '020',
           balance: 0,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       const { write } = buildServices(db);
@@ -500,8 +507,9 @@ async function main(): Promise<void> {
           account_id: ACCOUNT,
           name: 'مورد اختبار',
           phone: '020',
-          balance: 50,
+          balance: 0,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       const { write } = buildServices(db);
@@ -509,7 +517,7 @@ async function main(): Promise<void> {
         { supplierId: 1, amount: 75, paymentChannel: 'bank', isAdvance: true } as any,
         ADMIN,
       );
-      assert.equal(await supplierBalance(db, 1), 50);
+      assert.equal(await supplierBalance(db, 1), 0);
       const payment = await anyDb.selectFrom('supplier_payments').select(['id']).executeTakeFirstOrThrow();
       const lines = await journalLinesByCode(db, 'supplier_payment', Number((payment as any).id));
       assert.deepEqual(lines, [
@@ -519,7 +527,7 @@ async function main(): Promise<void> {
     } finally {
       await db.destroy();
     }
-    console.log('  bank advance 75 posts Dr 1185 / Cr 1120, payable untouched passed');
+    console.log('  bank advance 75 posts Dr 1185 / Cr 1120, payable stays 0 passed');
   }
 
   // 9. Ordinary payment is unchanged: balance 300, pay 200 -> 100,
@@ -565,7 +573,8 @@ async function main(): Promise<void> {
   }
 
   // 10. Applying the advance against a later bill, to the piastre:
-  //     advance 200, bill 300 -> apply 150.55, then the 49.45 rest.
+  //     advance 200 on a zero payable, bill 300 arrives -> apply
+  //     150.55, then the 49.45 rest.
   {
     const { pg, db } = await makeDb();
     try {
@@ -579,8 +588,9 @@ async function main(): Promise<void> {
           account_id: ACCOUNT,
           name: 'مورد اختبار',
           phone: '020',
-          balance: 300,
+          balance: 0,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       await anyDb
@@ -603,6 +613,8 @@ async function main(): Promise<void> {
       );
       const payment = await anyDb.selectFrom('supplier_payments').select(['id', 'doc_no']).executeTakeFirstOrThrow();
       const advanceId = Number((payment as any).id);
+      // The bill arrives after the advance: payable 300.
+      await anyDb.updateTable('suppliers').set({ balance: 300 }).where('id', '=', 1).execute();
 
       const first = await write.applySupplierAdvance(advanceId, { amount: 150.55, purchaseId: 11 } as any, ADMIN);
       assert.equal((first as any).ok, true);
@@ -679,8 +691,9 @@ async function main(): Promise<void> {
           account_id: ACCOUNT,
           name: 'مورد اختبار',
           phone: '020',
-          balance: 300,
+          balance: 0,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       await anyDb
@@ -691,8 +704,9 @@ async function main(): Promise<void> {
           account_id: ACCOUNT,
           name: 'مورد صغير',
           phone: '021',
-          balance: 100,
+          balance: 0,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       const { write } = buildServices(db);
@@ -706,6 +720,9 @@ async function main(): Promise<void> {
         .where('supplier_id', '=', 1)
         .executeTakeFirstOrThrow();
       const advanceId = Number((advance as any).id);
+      // A bill arrives after the advance: payable 300, then an
+      // ordinary 50 settlement brings it to 250.
+      await anyDb.updateTable('suppliers').set({ balance: 300 }).where('id', '=', 1).execute();
       await write.createSupplierPayment({ supplierId: 1, amount: 50, paymentChannel: 'cash' } as any, ADMIN);
       const ordinary = await anyDb
         .selectFrom('supplier_payments')
@@ -750,12 +767,13 @@ async function main(): Promise<void> {
         return true;
       });
 
-      // Advance 200 against a supplier who owes only 100: applying
-      // 150 is past the payable even though the advance covers it.
+      // Advance 200, then a bill of only 100 arrives: applying 150
+      // is past the payable even though the advance covers it.
       await write.createSupplierPayment(
         { supplierId: 2, amount: 200, paymentChannel: 'cash', isAdvance: true } as any,
         ADMIN,
       );
+      await anyDb.updateTable('suppliers').set({ balance: 100 }).where('id', '=', 2).execute();
       const smallAdvance = await anyDb
         .selectFrom('supplier_payments')
         .select(['id'])

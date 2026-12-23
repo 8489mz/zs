@@ -97,8 +97,8 @@ function createMemoryIndexedDb() {
 }
 
 function setDriverSession(tenantId: string, repId: number) {
-  localStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
-  localStorage.setItem(
+  sessionStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
+  sessionStorage.setItem(
     'zs_driver_portal_rep',
     JSON.stringify({ id: repId, tenantId, name: 'مندوب', isVanRep: true }),
   );
@@ -121,6 +121,7 @@ describe('Van offline Pack 1 (P0-01/02/03, P1-49/50/55)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    sessionStorage.clear();
     useAuthStore.setState({ tenant: null, user: null } as any);
     vanOfflineDb.__resetDbForTests();
     vi.spyOn(vanSalesApi, 'reportOfflineQuarantine').mockResolvedValue({

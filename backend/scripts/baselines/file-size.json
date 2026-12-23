@@ -6,11 +6,11 @@
   "entries": {
     "src/core/auth/services/session.service.ts": 1051,
     "src/modules/hr/employee-portal.service.ts": 1070,
-    "src/modules/inventory/services/inventory-transfer.service.ts": 1183,
+    "src/modules/inventory/services/inventory-transfer.service.ts": 1184,
     "src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts": 1345,
-    "src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts": 1460,
+    "src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts": 1628,
     "src/modules/catalog/services/catalog-product-list.service.ts": 1003,
-    "src/modules/sales/helpers/sales-write.helper.ts": 1041,
+    "src/modules/sales/helpers/sales-write.helper.ts": 1054,
     "src/modules/sales/services/sales-restaurant-and-serials.service.ts": 1072,
     "src/modules/delivery-reps/services/van-trip-lifecycle/settle-trip.service.ts": 1102,
     "src/modules/delivery-reps/van-sales.service.ts": 1053,
@@ -23,6 +23,9 @@
     "src/modules/manufacturing/services/manufacturing.service.ts": 1076,
     "src/common/utils/location-stock-ledger.ts": 1071,
     "src/modules/maritime-freight/maritime-customer-portal.service.ts": 1003,
-    "src/modules/accounting/accounting-posting.service.ts": 1010
+    "src/modules/accounting/accounting-posting.service.ts": 1010,
+    "src/modules/catalog/services/catalog-product-archive.service.ts": 1066,
+    "src/modules/inventory/services/inventory-count.service.ts": 1008,
+    "src/modules/purchases/services/purchases-write-create.service.ts": 1004
   }
 }

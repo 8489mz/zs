@@ -31,11 +31,14 @@
  *   customer payment flow already uses: currentBalance <= 0), posts
  *   Dr 1185 / Cr 1110, leaves the payable at 0, stores is_advance,
  *   writes no supplier-ledger entry, and moves the cash (-amount);
- * - the explicit isAdvance flag still works (zero balance and
- *   overpay-as-advance on a positive balance);
+ * - the explicit isAdvance flag is IGNORED (van-critical P1 item 4):
+ *   advance-ness is server-derived from the locked balance only, and
+ *   a zero-balance advance needs an owner-set overdraft limit
+ *   (default cap 0 when NULL);
  * - ordinary payments are unchanged (balance 300, pay 200 -> 100,
- *   Dr 2110); overpaying WITHOUT the flag still rejects
- *   SUPPLIER_OVERPAYMENT;
+ *   Dr 2110); overpaying rejects SUPPLIER_OVERPAYMENT with or
+ *   without the flag, and a flagged payment against a live payable
+ *   settles it immediately instead of leaving it open;
  * - listSupplierPayments({ supplierId }) returns only that supplier's
  *   rows, so the advances card can list one supplier's open advances;
  * - the apply flow the UI drives end to end: a no-flag advance 200 on
@@ -229,6 +232,7 @@ async function main(): Promise<void> {
           phone: '020',
           balance: 0,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       const { write } = buildServices(db);
@@ -287,6 +291,7 @@ async function main(): Promise<void> {
           phone: '020',
           balance: 0,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       const { write } = buildServices(db);
@@ -354,9 +359,12 @@ async function main(): Promise<void> {
     console.log('  ordinary payment 200 still settles the payable 300 -> 100, Dr 2110 / Cr 1110 passed');
   }
 
-  // 4. Overpay-as-advance needs the flag: balance 300, amount 500
-  //    with isAdvance posts Dr 1185 and leaves the payable at 300;
-  //    without the flag the same amount still rejects overpayment.
+  // 4. The client flag no longer creates an advance against a live
+  //    payable (van-critical P1 item 4): balance 300, amount 500 with
+  //    isAdvance rejects SUPPLIER_OVERPAYMENT and writes nothing;
+  //    amount 200 with the flag settles the payable 300 -> 100
+  //    immediately (is_advance false, Dr 2110), so it cannot be paid
+  //    a second time.
   {
     const { pg, db } = await makeDb();
     try {
@@ -372,39 +380,56 @@ async function main(): Promise<void> {
           phone: '020',
           balance: 300,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       const { write } = buildServices(db);
-      const result = await write.createSupplierPayment(
-        { supplierId: 1, amount: 500, paymentChannel: 'cash', isAdvance: true } as any,
-        ADMIN,
-      );
-      assert.equal((result as any).ok, true);
-      assert.equal(await supplierBalance(db, 1), 300);
-      const payment = await anyDb
-        .selectFrom('supplier_payments')
-        .select(['id', 'is_advance'])
-        .executeTakeFirstOrThrow();
-      assert.equal((payment as any).is_advance, true);
-      const lines = await journalLinesByCode(db, 'supplier_payment', Number((payment as any).id));
-      assert.deepEqual(lines, [
-        { code: '1110', debit: 0, credit: 500 },
-        { code: '1185', debit: 500, credit: 0 },
-      ]);
       await assert.rejects(
-        write.createSupplierPayment({ supplierId: 1, amount: 500, paymentChannel: 'cash' } as any, ADMIN),
+        write.createSupplierPayment(
+          { supplierId: 1, amount: 500, paymentChannel: 'cash', isAdvance: true } as any,
+          ADMIN,
+        ),
         (error: unknown) => {
           assert.ok(error instanceof AppError);
           assert.equal((error as AppError).code, 'SUPPLIER_OVERPAYMENT');
           return true;
         },
       );
-      assert.equal(await supplierBalance(db, 1), 300, 'the refused overpayment leaves the payable untouched');
+      assert.equal(await supplierBalance(db, 1), 300, 'the refused flagged overpayment leaves the payable untouched');
+      const refusedRows = await anyDb.selectFrom('supplier_payments').select(['id']).execute();
+      assert.equal(refusedRows.length, 0, 'the refused flagged overpayment writes no payment row');
+      const result = await write.createSupplierPayment(
+        { supplierId: 1, amount: 200, paymentChannel: 'cash', isAdvance: true } as any,
+        ADMIN,
+      );
+      assert.equal((result as any).ok, true);
+      assert.equal(
+        await supplierBalance(db, 1),
+        100,
+        'a flagged payment against a live payable deducts it immediately',
+      );
+      const payment = await anyDb
+        .selectFrom('supplier_payments')
+        .select(['id', 'is_advance'])
+        .executeTakeFirstOrThrow();
+      assert.equal((payment as any).is_advance, false, 'server-derived: not an advance while a payable is outstanding');
+      const lines = await journalLinesByCode(db, 'supplier_payment', Number((payment as any).id));
+      assert.deepEqual(lines, [
+        { code: '1110', debit: 0, credit: 200 },
+        { code: '2110', debit: 200, credit: 0 },
+      ]);
+      const ledger = await anyDb
+        .selectFrom('supplier_ledger')
+        .select(['entry_type', 'amount', 'balance_after'])
+        .execute();
+      assert.equal(ledger.length, 1);
+      assert.equal(Number(ledger[0].amount), -200, 'the settlement deducts from the payable in the same transaction');
+      assert.equal(Number(ledger[0].balance_after), 100);
     } finally {
       await db.destroy();
     }
     console.log(
-      '  overpay-as-advance 500 with flag posts Dr 1185, payable 300; without flag SUPPLIER_OVERPAYMENT passed',
+      '  flagged overpay 500 rejects SUPPLIER_OVERPAYMENT; flagged 200 settles payable 300 -> 100, Dr 2110 passed',
     );
   }
 
@@ -425,6 +450,7 @@ async function main(): Promise<void> {
           phone: '020',
           balance: 0,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       await anyDb
@@ -437,6 +463,7 @@ async function main(): Promise<void> {
           phone: '021',
           balance: 0,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       const { write, query } = buildServices(db);
@@ -481,6 +508,7 @@ async function main(): Promise<void> {
           phone: '020',
           balance: 0,
           is_active: true,
+          overdraft_limit: 1000,
         })
         .execute();
       const { write } = buildServices(db);
@@ -546,9 +574,10 @@ async function main(): Promise<void> {
     const derivation = writeSrc
       .split('\n')
       .find((line) => line.includes('const isAdvance') && line.includes('currentBalance <= 0'));
+    assert.ok(derivation, 'createSupplierPayment must derive isAdvance from the zero balance only');
     assert.ok(
-      derivation,
-      'createSupplierPayment must derive isAdvance from the zero balance (payload flag OR currentBalance <= 0)',
+      !derivation.includes('payload.isAdvance'),
+      'createSupplierPayment must not trust the client isAdvance flag (van-critical P1 item 4)',
     );
     const invariants = readFileSync(resolve(__dirname, '../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
     const hits = invariants.split('\n').filter((line) => line.includes('INV-SUPPLIER-ADVANCE-UI-WIRING'));

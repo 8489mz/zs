@@ -549,12 +549,12 @@ export function SupplierPaymentForm({ suppliers, activeSupplierId, disabled = fa
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <input type="checkbox" id="supplier-advance-toggle" {...form.register('isAdvance')} disabled={mutation.isPending || disabled} />
           <label htmlFor="supplier-advance-toggle" style={{ fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
-            {t('accounts.payment_forms.s33', "دفعة مقدمة / عربون (لا تسدد مديونية — تُقيد في حساب الدفعات المقدمة 1185)")}
+            {t('accounts.payment_forms.s33', "دفعة مقدمة / عربون (فقط عند عدم وجود مستحق وبحد معتمد للمورد — تُقيد في حساب الدفعات المقدمة 1185)")}
           </label>
         </div>
         {watchedIsAdvance ? (
           <div className="muted small" style={{ marginTop: '6px' }}>
-            {t('accounts.payment_forms.s34', "سيُقيد المبلغ كدفعة مقدمة للمورد في حساب 1185، والرصيد المستحق لا يتغير — تُطبق لاحقًا على فاتورة من بطاقة الدفعات المقدمة.")}
+            {t('accounts.payment_forms.s34', "الخادم يحدد نوع الدفع من رصيد المورد: إن وُجد مستحق قائم فالدفعة تسدده فورًا وينقص، وإن لم يوجد مستحق فتُقيد دفعة مقدمة في حساب 1185 بحد السحب المعتمد للمورد (بدون حد معتمد تُرفض) وتُطبق لاحقًا على فاتورة من بطاقة الدفعات المقدمة.")}
           </div>
         ) : null}
       </Field>

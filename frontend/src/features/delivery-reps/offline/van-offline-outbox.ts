@@ -9,6 +9,7 @@ import {
   resolveActiveVanOfflineScope,
 } from './van-offline-scope';
 import { sortVanOutboxByCreatedAt, stripSupervisorPinFields } from './van-offline-serializers';
+import { LEGACY_DRIVER_LOCAL_SESSION_KEYS } from '@/shared/api/driver-session-storage';
 
 export type VanQuarantineReason =
   | 'non_retryable_http'
@@ -356,10 +357,12 @@ export interface VanSupervisorPinPurgeResult {
  * offline_session `pin` field), and any localStorage JSON value
  * carrying a supervisor PIN field. Runs on driver login, on the van
  * page mount after an app update, and before every sync pass, so a
- * PIN stored by an old build cannot survive the upgrade. The rep's
- * own login cache is untouched: it carries no supervisor field.
- * Queued operations keep everything else; if a stripped PIN was
- * load-bearing the server refuses the replay and the item is
+ * PIN stored by an old build cannot survive the upgrade. The legacy
+ * driver login cache is removed outright: it carried the rep's own
+ * plaintext PIN, which must never be stored on the device in any
+ * form, and legacy localStorage session copies go with it (the live
+ * session is sessionStorage-only). Queued operations keep everything
+ * else; if a stripped PIN was load-bearing the server refuses the replay and the item is
  * quarantined with that message — it never posts unapproved.
  */
 export async function purgeLegacySupervisorPins(): Promise<VanSupervisorPinPurgeResult> {
@@ -367,6 +370,12 @@ export async function purgeLegacySupervisorPins(): Promise<VanSupervisorPinPurge
 
   if (typeof localStorage !== 'undefined') {
     try {
+      for (const legacyKey of LEGACY_DRIVER_LOCAL_SESSION_KEYS) {
+        if (localStorage.getItem(legacyKey) !== null) {
+          localStorage.removeItem(legacyKey);
+          result.localStorageKeys += 1;
+        }
+      }
       const keys: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -412,14 +421,29 @@ export async function purgeLegacySupervisorPins(): Promise<VanSupervisorPinPurge
     metaReq.onsuccess = () => {
       for (const row of (metaReq.result || []) as Array<Record<string, unknown>>) {
         const { value, removed } = stripSupervisorPinFields(row);
+        const isOfflineSessionRow =
+          typeof row.key === 'string' && row.key.includes('offline_session');
         const hasLegacySessionPin =
-          typeof row.key === 'string' &&
-          row.key.includes('offline_session') &&
-          typeof row.pin === 'string' &&
-          row.pin !== '';
-        if (removed > 0 || hasLegacySessionPin) {
+          isOfflineSessionRow && typeof row.pin === 'string' && row.pin !== '';
+        // Older builds persisted the whole session (token included) in
+        // offline_session meta rows; the token is sessionStorage-only
+        // now, so strip it and keep only the rep identity that the
+        // offline scope/ownership checks read.
+        const sessionValue =
+          isOfflineSessionRow && row.value && typeof row.value === 'object'
+            ? (row.value as Record<string, unknown>)
+            : null;
+        const hasLegacySessionToken = Boolean(
+          sessionValue && typeof sessionValue.token === 'string' && sessionValue.token !== '',
+        );
+        if (removed > 0 || hasLegacySessionPin || hasLegacySessionToken) {
           const clean = { ...(value as Record<string, unknown>) };
           if (hasLegacySessionPin) delete clean.pin;
+          if (hasLegacySessionToken && clean.value && typeof clean.value === 'object') {
+            const { token: _legacyToken, ...repOnly } = clean.value as Record<string, unknown>;
+            void _legacyToken;
+            clean.value = repOnly;
+          }
           metaStore.put(clean);
           result.metaRecords += 1;
         }

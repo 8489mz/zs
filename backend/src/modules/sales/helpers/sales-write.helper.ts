@@ -4,6 +4,15 @@ import { type MoneyDigits, roundMoney } from '../../accounting/engines/money-min
 import { IDEMPOTENCY_STUCK_PROCESSING_MS } from '../../../core/idempotency/idempotency.service';
 import { normalizePgDateOnly, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
 
+/**
+ * Van-critical P1 item 2: the applied price-list line verdict and its
+ * cap resolver ride this shared sale-gate surface (beside
+ * findBelowFloorSaleItems below) so the van field-sale path judges a
+ * list line with the exact POS verdict through its existing sales
+ * import, instead of growing a new cross-module edge.
+ */
+export { evaluateAppliedPriceListLine, resolvePriceListDiscountCap } from '../engines/price-list-discount-cap.engine';
+
 // Book digits are REQUIRED (INV-POS-OFFER-DIGITS): this rounder is
 // used for every money amount the sale helper computes, so a silent
 // `= 2` default would cut a 3-decimal tenant's lines to cents

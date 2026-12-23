@@ -13,7 +13,7 @@ import { AuditService } from '../../../core/audit/audit.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
 import { assertActorIsNotLinkedRep } from '../../../common/utils/rep-linked-user.util';
-import { assertWriteOffAllowedForNonAdmin } from '../../../common/utils/anti-theft-settings.util';
+import { assertWriteOffApproval, writeOffUnitValue } from '../../../common/utils/anti-theft-settings.util';
 import { InventoryScopeService } from '../../inventory/services/inventory-scope.service';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { applyStockDelta, clearZeroSumLocationDrift } from '../../../common/utils/location-stock-ledger';
@@ -138,6 +138,7 @@ export class CatalogProductArchiveService {
       targetActive?: boolean;
       skipStocked?: boolean;
       suppressSideEffects?: boolean;
+      managerPin?: string;
     },
   ): Promise<Record<string, unknown>> {
     await assertActorIsNotLinkedRep(this.db, this.tenantId(actor), actor);
@@ -208,6 +209,17 @@ export class CatalogProductArchiveService {
           .executeTakeFirst();
         if (activeLoc?.id) fallbackLocationId = Number(activeLoc.id);
 
+        // Archive zeroing is a write-off: the anti-theft gate sees
+        // the RUNNING total across every product in this call (a
+        // whole fashion group cannot slice under the threshold), and
+        // one verified approval covers the rest of the call. The
+        // zeroing itself is never blocked by fashion reconciliation
+        // (allowMismatchForZeroing below) — only by this money gate.
+        let zeroingLossValue = 0;
+        let zeroingValueKnown = true;
+        let zeroingApprovedById: number | null = null;
+        let zeroingApproved = false;
+
         for (const product of targetProducts) {
           if (options?.skipStocked && Math.abs(Number(product.stock_qty || 0)) > 0.0001) {
             throw new AppError(
@@ -255,7 +267,29 @@ export class CatalogProductArchiveService {
                 403,
               );
             }
-            await assertWriteOffAllowedForNonAdmin(trx, this.tenantId(actor), actor);
+            const { unitValue, valueKnown } = writeOffUnitValue(product.cost_price, product.retail_price);
+            const positiveLocQty = locReservedOrNonZero.reduce((sum, r) => sum + Math.max(0, Number(r.qty || 0)), 0);
+            const zeroedQty = Math.max(positiveLocQty, Math.max(0, Number(product.stock_qty || 0)));
+            zeroingLossValue += zeroedQty * unitValue;
+            if (zeroedQty > 0 && !valueKnown) zeroingValueKnown = false;
+            if (!zeroingApproved) {
+              const approval = await assertWriteOffApproval(trx, {
+                tenantId: this.tenantId(actor),
+                auth: actor,
+                lossValue: zeroingLossValue,
+                hasLoss: zeroedQty > 0,
+                valueKnown: zeroingValueKnown,
+                managerPin: options?.managerPin,
+                requiredMsg: 'تصفير رصيد الصنف عند الأرشفة يتطلب اعتماداً بكلمة مرور مدير محدد (درع منع السرقة)',
+                requiredCode: 'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
+                passwordOnlyMsg: 'رمز المدير المشترك لا يكفي؛ اعتماد تصفير الأرشفة يتطلب كلمة مرور حساب مدير محدد',
+                passwordOnlyCode: 'WRITE_OFF_MANAGER_PASSWORD_REQUIRED',
+              });
+              if (approval.required) {
+                zeroingApproved = true;
+                zeroingApprovedById = approval.approvedById;
+              }
+            }
             if (typeof this.accountingPosting?.assertPeriodOpen === 'function') {
               await this.accountingPosting.assertPeriodOpen(trx, this.tenantId(actor), new Date(), []);
             }
@@ -299,6 +333,7 @@ export class CatalogProductArchiveService {
                   unitCost,
                   moneyDigits: bookDigits,
                   createdBy: actor.userId,
+                  approvedBy: zeroingApprovedById,
                 });
 
                 if (movement.movementId && this.accountingPosting) {
@@ -337,6 +372,7 @@ export class CatalogProductArchiveService {
                 unitCost,
                 moneyDigits: bookDigits,
                 createdBy: actor.userId,
+                approvedBy: zeroingApprovedById,
               });
 
               if (movementId && this.accountingPosting) {
@@ -375,6 +411,7 @@ export class CatalogProductArchiveService {
                   unitCost,
                   moneyDigits: bookDigits,
                   createdBy: actor.userId,
+                  approvedBy: zeroingApprovedById,
                 });
 
                 if (movementId && this.accountingPosting) {
@@ -509,6 +546,7 @@ export class CatalogProductArchiveService {
       targetActive: boolean;
       zeroStock?: boolean;
       skipStocked?: boolean;
+      managerPin?: string;
     },
     actor: AuthContext,
   ): Promise<Record<string, unknown>> {
@@ -535,10 +573,61 @@ export class CatalogProductArchiveService {
 
     const existingRows = await this.db
       .selectFrom('products')
-      .select(['id', 'name'])
+      .select(['id', 'name', 'stock_qty', 'cost_price', 'retail_price', 'is_active'])
       .where(sql<boolean>`id = ANY(${ids}::bigint[])`)
       .where(this.tenantPredicate(actor))
       .execute();
+
+    // Bulk zeroing passes the anti-theft gate on the SUM across the
+    // whole call before anything is archived, so many small products
+    // cannot slice under the threshold; each toggle below re-checks
+    // its own product with the same credential.
+    if (zeroStock) {
+      // Measure each product at max(global, positive location sum) —
+      // the same quantity the single-archive gate uses — so a location
+      // balance above the global one cannot slice under the threshold.
+      const locationRows = await this.db
+        .selectFrom('product_location_stock')
+        .select(['product_id', 'qty'])
+        .where(sql<boolean>`product_id = ANY(${ids}::bigint[])`)
+        .where(this.tenantPredicate(actor))
+        .execute();
+      const positiveLocationQtyByProduct = new Map<number, number>();
+      for (const locRow of locationRows) {
+        const productId = Number(locRow.product_id);
+        positiveLocationQtyByProduct.set(
+          productId,
+          (positiveLocationQtyByProduct.get(productId) || 0) + Math.max(0, Number(locRow.qty || 0)),
+        );
+      }
+      let lossValue = 0;
+      let valueKnown = true;
+      let hasLoss = false;
+      for (const row of existingRows) {
+        if (!row.is_active) continue;
+        const qty = Math.max(
+          Math.max(0, Number(row.stock_qty || 0)),
+          positiveLocationQtyByProduct.get(Number(row.id)) || 0,
+        );
+        if (qty <= 0) continue;
+        hasLoss = true;
+        const value = writeOffUnitValue(row.cost_price, row.retail_price);
+        if (!value.valueKnown) valueKnown = false;
+        lossValue += qty * value.unitValue;
+      }
+      await assertWriteOffApproval(this.db, {
+        tenantId: this.tenantId(actor),
+        auth: actor,
+        lossValue,
+        hasLoss,
+        valueKnown,
+        managerPin: payload.managerPin,
+        requiredMsg: 'تصفير أرصدة الأصناف عند الأرشفة الجماعية يتطلب اعتماداً بكلمة مرور مدير محدد (درع منع السرقة)',
+        requiredCode: 'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
+        passwordOnlyMsg: 'رمز المدير المشترك لا يكفي؛ اعتماد تصفير الأرشفة يتطلب كلمة مرور حساب مدير محدد',
+        passwordOnlyCode: 'WRITE_OFF_MANAGER_PASSWORD_REQUIRED',
+      });
+    }
     const nameById = new Map<number, string>(
       existingRows.map((row) => [Number(row.id), String(row.name || `#${row.id}`)]),
     );
@@ -556,6 +645,7 @@ export class CatalogProductArchiveService {
           skipStocked,
           archiveEntireGroup: false,
           suppressSideEffects: true,
+          managerPin: payload.managerPin,
         });
         if (res.alreadyInState) {
           skipped.push({

@@ -24,5 +24,5 @@
 - **Outbound (0):** none
 - **Inbound (22):** `cash-drawer` (13), `catalog` (14), `contracting` (18), `delivery-reps` (66), `hr` (27), `import-sales` (56), `inventory` (19), `maintenance` (26), `manufacturing` (5), `maritime-freight` (52), `partners` (11), `pharmacy` (19), `purchases` (69), `reports` (18), `returns` (26), `sales` (67), `services` (4), `settings` (13), `storefront` (25), `tax-integration` (5), `tradein` (5), `treasury` (5)
 
-## Linked Critical Tests (352)
-- `accounting-access.spec.ts`, `accounting-commercial-posting.spec.ts`, `accounting-digits-core.spec.ts`, `accounting-digits-services.spec.ts`, `accounting-foundation.spec.ts`, `accounting-integrity-4b1.spec.ts`, `accounting-integrity-scheduler.spec.ts`, `accounting-ledger-hardening.spec.ts`, `accounts-balances-column.spec.ts`, `accounts-chart-labels.spec.ts`, `admin-cash-sale-shift-required.spec.ts`, `admin-close-declared-totals-waiver.spec.ts` *(+340 more)*
+## Linked Critical Tests (353)
+- `accounting-access.spec.ts`, `accounting-commercial-posting.spec.ts`, `accounting-digits-core.spec.ts`, `accounting-digits-services.spec.ts`, `accounting-foundation.spec.ts`, `accounting-integrity-4b1.spec.ts`, `accounting-integrity-scheduler.spec.ts`, `accounting-ledger-hardening.spec.ts`, `accounts-balances-column.spec.ts`, `accounts-chart-labels.spec.ts`, `admin-cash-sale-shift-required.spec.ts`, `admin-close-declared-totals-waiver.spec.ts` *(+341 more)*

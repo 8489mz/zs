@@ -35,6 +35,7 @@ import {
 } from '../helpers/purchases-write.helper';
 import { PurchasesFinanceService } from './purchases-finance.service';
 import { assertPurchaseEditKeepsBatchLines } from '../helpers/purchase-batch-edit-guard.helper';
+import { findSupplierInvoiceDuplicate } from '../helpers/supplier-invoice-uniqueness.helper';
 import {
   detectDuplicateBills,
   normalizeBillNumber,
@@ -307,12 +308,16 @@ export class PurchasesWriteUpdateService {
         .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
         .execute();
 
+      // Supplier row lock: serializes the cross-document invoice-number
+      // uniqueness check below against the purchase/bill create paths,
+      // which hold the same lock (van-critical P1 item 5).
       const supplier = await trx
         .selectFrom('suppliers')
         .select(['id', 'name'])
         .where('id', '=', payload.supplierId)
         .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
         .where('is_active', '=', true)
+        .forUpdate()
         .executeTakeFirst();
       if (!supplier) throw new AppError('Supplier not found', 'SUPPLIER_NOT_FOUND', 404);
       const oldByProduct = buildHistoricCostMap(oldItems);
@@ -579,10 +584,18 @@ export class PurchasesWriteUpdateService {
         historical,
       );
 
+      // Van-critical P1 item 5: exact-number uniqueness is the unified
+      // cross-document check (purchases + supplier_bills), excluding the
+      // purchase being edited; similarity warnings below stay as they were.
       const supplierInvoiceNo = normalizeBillNumber(payload.supplierInvoiceNo);
       if (
         supplierInvoiceNo &&
-        historical.some((row) => normalizeBillNumber(row.supplierInvoiceNo) === supplierInvoiceNo)
+        (await findSupplierInvoiceDuplicate(trx, {
+          tenantId: scope.tenantId,
+          supplierId: supplier.id,
+          supplierInvoiceNo,
+          excludePurchaseId: purchaseId,
+        }))
       ) {
         throw new AppError('رقم فاتورة المورد مسجل بالفعل لهذا المورد', 'DUPLICATE_VENDOR_BILL', 409);
       }

@@ -11,7 +11,7 @@ import {
   extractCoordinatesFromCustomerLocation, evaluateGeofenceCompliance, isValidCoordinatePair,
   loadRepPermissions, getVanRepDiscountCapPercent, getCashDiscountPercent,
 } from '../../rep-target.engine';
-import { isOfferActive, pickBestApplicableOffer } from '../../../sales/helpers/sales-write.helper';
+import { evaluateAppliedPriceListLine, findBelowFloorSaleItems, isOfferActive, pickBestApplicableOffer, resolvePriceListDiscountCap } from '../../../sales/helpers/sales-write.helper';
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper';
@@ -193,6 +193,41 @@ export class ExecuteFieldSaleInternalSlice {
     // read must never run inside the open transaction).
     const cashDiscountPercent = await getCashDiscountPercent(this.anyDb, tenantId);
 
+    // Van critical P1 item 2: the price-list discount cap (the POS
+    // threshold settings, default 10%) that judges every applied list
+    // line in the loop below, read on the pool handle before the
+    // transaction opens — same hoist reason as the rep cap above. A
+    // failed settings read falls back to the documented default cap,
+    // never to no cap.
+    let priceListCap = resolvePriceListDiscountCap(new Map());
+    try {
+      const capRows = await this.anyDb
+        .selectFrom('settings')
+        .select(['key', 'value'])
+        .where('tenant_id', '=', tenantId)
+        .where('key', 'in', [
+          'posMaxDiscountThresholdEnabled',
+          'posMaxDiscountThresholdType',
+          'posMaxDiscountThresholdValue',
+        ])
+        .execute();
+      const capSettings = new Map<string, unknown>();
+      for (const row of capRows) {
+        let value: unknown = row.value;
+        if (typeof value === 'string') {
+          try {
+            value = JSON.parse(value);
+          } catch {
+            value = row.value;
+          }
+        }
+        capSettings.set(String(row.key), value);
+      }
+      priceListCap = resolvePriceListDiscountCap(capSettings);
+    } catch {
+      priceListCap = resolvePriceListDiscountCap(new Map());
+    }
+
     // INV-VAN-PRICE-LIST-WIRING: the payment terms the price-list
     // engine sees. A wholesale-typed customer keeps the wholesale
     // base even on a credit sale (wholesale beats credit); every
@@ -253,6 +288,21 @@ export class ExecuteFieldSaleInternalSlice {
       const bookDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
       toBookMoney = (value: unknown): number => roundMoney(Number(value ?? 0), bookDigits);
       const saleItemRecords: any[] = [];
+      // Van critical P1 item 2: per-line selling-floor inputs, in
+      // saleItemRecords order, judged after the rep invoice discount
+      // is allocated (the POS floor shape). Bonus lines are exempt
+      // (their 0 is owned by the bonus-entitlement gate), exactly as
+      // POS exempts service lines.
+      const floorLineInputs: Array<{
+        productId: number;
+        productName: string;
+        isService: boolean;
+        costPrice: number;
+        unitMultiplier: number;
+        qty: number;
+        minSellingPrice: number;
+        effectiveAllowedUnitPrice: number;
+      }> = [];
       // INV-VAN-FEFO-BATCHES: batch allocations per sale item, in the same
       // order as saleItemRecords (one entry per loop iteration).
       const vanBatchAllocations: Array<Array<{ pharmacyBatchId: number; quantity: number }>> = [];
@@ -359,7 +409,22 @@ export class ExecuteFieldSaleInternalSlice {
         // CANONICAL LOCK ORDER: Lock products first!
         const prod = await trxAny
           .selectFrom('products')
-          .select(['id', 'name', 'cost_price', 'retail_price', 'wholesale_price', 'half_wholesale_price', 'credit_price', 'consumer_price'])
+          .select([
+            'id',
+            'name',
+            'cost_price',
+            'retail_price',
+            'wholesale_price',
+            'half_wholesale_price',
+            'credit_price',
+            'consumer_price',
+            // Van critical P1 item 2: the selling-floor inputs, read
+            // via to_jsonb so a minimal schema without the columns
+            // yields null (floor = cost) instead of aborting the sale
+            // transaction (the price-lists service pattern).
+            sql<string | null>`to_jsonb(products)->>'min_selling_price'`.as('min_selling_price'),
+            sql<string | null>`to_jsonb(products)->>'item_type'`.as('item_type'),
+          ])
           .where('id', '=', pid)
           .where('tenant_id', '=', tenantId)
           .forUpdate()
@@ -414,6 +479,39 @@ export class ExecuteFieldSaleInternalSlice {
         );
         const listApplies = listPrice.appliedRule !== 'none';
         const effectiveBasePrice = listApplies ? listPrice.effectivePrice : defaultBasePrice;
+
+        // Van critical P1 item 2: EVERY applied list line is judged
+        // against the discount cap and the selling floor, whoever
+        // created the list (own / legacy with no recorded creator /
+        // another user) — a legacy 90% or below-cost list used to
+        // become the system-authorized price here with no floor check
+        // at all. Above the cap or below the floor, the list applies
+        // only with an approved supervisor PIN (the existing
+        // supervisorOverridePin channel, maker-checker verified
+        // above); without it the sale is refused explicitly, before
+        // any stock moves. The rep's own discounts stay under the
+        // separate P3 combined cap below; the list discount itself is
+        // a system price, judged by the price-list cap exactly as in
+        // POS. Bonus lines are exempt: their 0 is the bonus, owned
+        // by the bonus-entitlement gate.
+        const listVerdict =
+          listApplies && listPrice.appliedRule !== 'list_no_discount' && !isBonus
+            ? evaluateAppliedPriceListLine({
+                basePrice: listPrice.basePrice,
+                effectivePrice: listPrice.effectivePrice,
+                costPrice: Number(prod.cost_price || 0),
+                minSellingPrice: Number(prod.min_selling_price || 0),
+                capPercent: priceListCap.capPercent,
+                fixedCapAmount: priceListCap.fixedCapAmount,
+              })
+            : null;
+        if (listVerdict?.needsManagerPin && !supervisorOverrideApproved) {
+          throw new AppError(
+            `قائمة الأسعار المطبقة على الصنف "${prod.name || pid}" تمنح خصماً (${toBookMoney(listVerdict.discountPercent)}%)${listVerdict.belowFloor ? ' وتسعّر تحت حد البيع الأدنى' : ''} فوق سقف خصم قوائم الأسعار، وتطبيقها يتطلب اعتماد المشرف برمز PIN`,
+            'PRICE_LIST_DISCOUNT_REQUIRES_SUPERVISOR_PIN',
+            403,
+          );
+        }
 
         bonusGate.recordLine(pid, prod.name || `صنف #${pid}`, isBonus, baseQty, effectiveBasePrice * multiplier * inputQty);
 
@@ -672,6 +770,23 @@ export class ExecuteFieldSaleInternalSlice {
         totalSale += lineTotal;
         subtotalSale += lineSubtotal;
 
+        floorLineInputs.push({
+          productId: pid,
+          productName: prod.name || `صنف #${pid}`,
+          isService: isBonus || prod.item_type === 'service',
+          costPrice: Number(prod.cost_price || 0) * multiplier,
+          unitMultiplier: multiplier,
+          qty: inputQty,
+          minSellingPrice: Number(prod.min_selling_price || 0),
+          // A list line that needed a PIN never lowers the floor:
+          // its approved-terms price falls back to the tier base
+          // (offers do not stack on a list line), exactly as POS.
+          // Every other system price (tier / offer / in-cap list)
+          // remains approved terms, also exactly as POS.
+          effectiveAllowedUnitPrice: listVerdict?.needsManagerPin
+            ? toBookMoney(defaultBasePrice * multiplier)
+            : systemAuthorizedPrice,
+        });
         saleItemRecords.push({
           product_id: pid,
           product_name: prod.name || `صنف #${pid}`,
@@ -725,6 +840,7 @@ export class ExecuteFieldSaleInternalSlice {
       // discounts are never silently dropped on credit or split sales. The
       // tenant system cashDiscountPercent remains cash-only below.
       const invoiceCashDiscount = Math.max(0, toBookMoney(payload.cashDiscountAmount || 0));
+      let appliedInvoiceDiscount = 0;
       if (invoiceCashDiscount > 0) {
         if (!repFlags.can_give_invoice_discount) {
           await this.vanFraudRadarService.recordSuspicionEvent({
@@ -769,8 +885,54 @@ export class ExecuteFieldSaleInternalSlice {
           );
         }
         if (invoiceCashDiscount < totalSale) {
+          appliedInvoiceDiscount = invoiceCashDiscount;
           totalSale = toBookMoney(totalSale - invoiceCashDiscount);
           discountSale = toBookMoney(discountSale + invoiceCashDiscount);
+        }
+      }
+
+      // Van critical P1 item 2: the selling-floor check the van path
+      // never had, in the exact POS shape (findBelowFloorSaleItems):
+      // each line's net total — after its line discount and its
+      // allocated share of the rep invoice discount — against
+      // min(max(cost, min_selling x multiplier), approved-terms
+      // price) x qty. The SYSTEM cash discount below is excluded,
+      // exactly as POS applies it after its floor check. Below the
+      // floor, an approved supervisor PIN is required; without it
+      // the sale is refused explicitly and the transaction rolls
+      // back (stock included).
+      if (!supervisorOverrideApproved && floorLineInputs.length > 0) {
+        const floorAllocations =
+          appliedInvoiceDiscount > 0
+            ? allocateVanSaleLinePricing({
+                lines: saleItemRecords.map((it) => ({
+                  lineTotal: Number(it.line_total || 0),
+                  qty: Number(it.qty || 0),
+                })),
+                invoiceDiscount: appliedInvoiceDiscount,
+                invoiceTax: 0,
+                pricesIncludeTax: false,
+                digits: bookDigits,
+              })
+            : null;
+        const belowFloorIds = findBelowFloorSaleItems(
+          floorLineInputs.map((line, index) => ({
+            ...line,
+            netLineTotal: floorAllocations
+              ? floorAllocations[index].netLineTotal
+              : Number(saleItemRecords[index].line_total || 0),
+          })),
+        );
+        if (belowFloorIds.length > 0) {
+          const names = floorLineInputs
+            .filter((line) => belowFloorIds.includes(line.productId))
+            .map((line) => `"${line.productName}"`)
+            .join('، ');
+          throw new AppError(
+            `سعر بيع الصنف ${names} بعد الخصومات تحت حد البيع الأدنى (التكلفة أو أقل سعر بيع)، والبيع تحت الحد يتطلب اعتماد المشرف برمز PIN`,
+            'VAN_SALE_BELOW_FLOOR_REQUIRES_SUPERVISOR_PIN',
+            403,
+          );
         }
       }
 

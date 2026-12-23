@@ -72,12 +72,27 @@ export class DailyCommercialRollupService {
     const startOfDay = bounds.start;
     const endOfDay = bounds.end;
 
-    // 1. Sales & Cash/Credit Aggregates
+    // 1. Sales & Cash/Credit Aggregates.
+    // Van critical P1 item 6: POSTED documents only — the old
+    // status != 'cancelled' counted draft sales (storefront / online
+    // kitchen drafts sit in `sales` with status 'draft') and any
+    // pending row as revenue and COGS. 'posted' is the one posted
+    // status every sales writer stamps (POS, van, subscription,
+    // import) and the status every other report filters on; draft /
+    // pending / cancelled never enter the rollup. The tax component
+    // is summed beside the gross total: sales.total carries the tax
+    // inside it in BOTH prices_include_tax modes (exclusive adds it
+    // on top, inclusive strips it from the shelf price — either way
+    // tax_amount is the tax slice of total), so revenue net of tax
+    // is total - tax_amount, the reports-summary definition.
+    // Cash/credit totals stay GROSS (money collected / owed, tax
+    // included) — they are payment-channel aggregates, not revenue.
     let salesQuery = this.db
       .selectFrom('sales')
       .select([
         sql<number>`COALESCE(COUNT(*), 0)`.as('sales_count'),
         sql<number>`COALESCE(SUM(total), 0)`.as('sales_total'),
+        sql<number>`COALESCE(SUM(COALESCE(tax_amount, 0)), 0)`.as('sales_tax_total'),
         sql<number>`COALESCE(SUM(CASE WHEN payment_channel = 'cash' OR (payment_type = 'cash' AND payment_channel IS NULL) THEN total ELSE 0 END), 0)`.as(
           'cash_total',
         ),
@@ -86,7 +101,7 @@ export class DailyCommercialRollupService {
         ),
       ])
       .where('tenant_id', '=', tenantId)
-      .where('status', '!=', 'cancelled')
+      .where('status', '=', 'posted')
       .where('created_at', '>=', startOfDay)
       .where('created_at', '<=', endOfDay);
 
@@ -103,7 +118,7 @@ export class DailyCommercialRollupService {
       .select(sql<number>`COALESCE(SUM(si.qty * COALESCE(si.cost_price, 0)), 0)`.as('cogs_total'))
       .where('s.tenant_id', '=', tenantId)
       .where('si.tenant_id', '=', tenantId)
-      .where('s.status', '!=', 'cancelled')
+      .where('s.status', '=', 'posted')
       .where('s.created_at', '>=', startOfDay)
       .where('s.created_at', '<=', endOfDay);
 
@@ -148,6 +163,11 @@ export class DailyCommercialRollupService {
     // line's cost). The stored cogs_total below is NET of this, so
     // a stored row reconciles from its own columns:
     // gross_profit = (sales_total − returns_total) − cogs_total.
+    // Van critical P1 item 6: the returns' tax slice rides the same
+    // query (return_items.allocated_tax, the reports-summary source)
+    // so returns_total below is net of tax exactly like sales_total.
+    // Read via to_jsonb: a schema without allocated_tax yields null
+    // (tax 0) instead of aborting the rollup.
     let returnedCogsQuery = this.db
       .selectFrom('return_items as ri')
       .innerJoin('return_documents as rd', (j: any) =>
@@ -156,9 +176,12 @@ export class DailyCommercialRollupService {
       .leftJoin('sale_items as si', (j: any) =>
         j.onRef('si.id', '=', 'ri.sale_item_id').onRef('si.tenant_id', '=', 'ri.tenant_id'),
       )
-      .select(
+      .select([
         sql<number>`COALESCE(SUM(ri.qty * COALESCE(ri.cost_price, si.cost_price, 0)), 0)`.as('returned_cogs_total'),
-      )
+        sql<number>`COALESCE(SUM(COALESCE(NULLIF(to_jsonb(ri)->>'allocated_tax', '')::numeric, 0)), 0)`.as(
+          'returned_tax_total',
+        ),
+      ])
       .where('rd.tenant_id', '=', tenantId)
       .where('rd.return_type', '=', 'sale')
       .where('rd.created_at', '>=', startOfDay)
@@ -198,7 +221,14 @@ export class DailyCommercialRollupService {
 
     const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
     const salesCount = Number(salesRow?.sales_count || 0);
-    const salesTotal = this.toBookMoney(salesRow?.sales_total, bookDigits);
+    // Van critical P1 item 6: sales_total is REVENUE NET OF TAX
+    // (gross total − tax_amount, both prices_include_tax modes — see
+    // section 1), so gross/net profit below never count output VAT
+    // as profit. Cash/credit totals stay gross collections.
+    const salesTotal = this.toBookMoney(
+      Number(salesRow?.sales_total || 0) - Number(salesRow?.sales_tax_total || 0),
+      bookDigits,
+    );
     const cashSalesTotal = this.toBookMoney(salesRow?.cash_total, bookDigits);
     const creditSalesTotal = this.toBookMoney(salesRow?.credit_total, bookDigits);
     // INV-VAN-PROFIT-REP-REPORTING + INV-VAN-FIELD-RETURNS-IN-REPORTS:
@@ -212,8 +242,16 @@ export class DailyCommercialRollupService {
       bookDigits,
     );
     const returnsCount = Number(returnsRow?.returns_count || 0) + vanFieldReturnsSummary.count;
+    // Van critical P1 item 6: returns_total is likewise NET OF TAX
+    // (return_documents total − allocated_tax, plus approved van
+    // field returns − their proportional tax share), so the stored
+    // row still reconciles from its own columns:
+    // gross_profit = (sales_total − returns_total) − cogs_total,
+    // with every term tax-free.
     const returnsTotal = this.toBookMoney(
-      Number(returnsRow?.returns_total || 0) + vanFieldReturnsSummary.total,
+      Number(returnsRow?.returns_total || 0) -
+        Number(returnedCogsRow?.returned_tax_total || 0) +
+        (vanFieldReturnsSummary.total - vanFieldReturnsSummary.taxTotal),
       bookDigits,
     );
     const grossProfit = this.toBookMoney(salesTotal - returnsTotal - cogsTotal, bookDigits);

@@ -94,7 +94,10 @@ export const vanOfflineDb = {
       metaStore.put({ key: 'last_active_scope_key', value: scope.scopeKey, updatedAt: nowIso });
       metaStore.put({ key: scopedMetaKey('active_trip_snapshot', scope), value: data, scopeKey: scope.scopeKey, updatedAt: nowIso });
       if (session) {
-        metaStore.put({ key: scopedMetaKey('offline_session', scope), value: session, scopeKey: scope.scopeKey, updatedAt: nowIso });
+        // Rep identity only, for offline scope/ownership checks. The
+        // session token lives solely in sessionStorage (see
+        // driver-session-storage) and is never persisted to IndexedDB.
+        metaStore.put({ key: scopedMetaKey('offline_session', scope), value: { rep: session.rep }, scopeKey: scope.scopeKey, updatedAt: nowIso });
       }
 
       // Populate inventory
@@ -174,48 +177,6 @@ export const vanOfflineDb = {
       };
     } catch (err) {
       console.warn('[VanOfflineDB] Failed to get offline active trip:', err);
-      return null;
-    }
-  },
-
-  /**
-   * Save session credentials for offline auto-login or PIN unlock.
-   */
-  saveOfflineSession: async (session: { token: string; rep: DriverPortalUser }, phone?: string): Promise<void> => {
-    try {
-      const db = await openDb();
-      const tx = db.transaction([STORE_META], 'readwrite');
-      const metaStore = tx.objectStore(STORE_META);
-      metaStore.put({
-        key: 'offline_session',
-        value: session,
-        phone: phone || session.rep?.phone,
-        updatedAt: new Date().toISOString(),
-      });
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-    } catch (err) {
-      console.warn('[VanOfflineDB] Failed to save offline session:', err);
-    }
-  },
-
-  /**
-   * Check if offline session exists for fast offline startup.
-   */
-  getOfflineSession: async (): Promise<{ token: string; rep: DriverPortalUser } | null> => {
-    try {
-      const db = await openDb();
-      const tx = db.transaction([STORE_META], 'readonly');
-      const metaStore = tx.objectStore(STORE_META);
-      const req = metaStore.get('offline_session');
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-      return req.result?.value || null;
-    } catch {
       return null;
     }
   },

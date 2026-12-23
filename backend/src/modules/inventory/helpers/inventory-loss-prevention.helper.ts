@@ -2,7 +2,11 @@ import { sql, type Kysely, type Transaction } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
-import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings.util';
+import {
+  assertWriteOffApproval,
+  loadAntiTheftSettings,
+  writeOffUnitValue,
+} from '../../../common/utils/anti-theft-settings.util';
 import { authorizeManagerSecret, isSoloAdminOverride } from '../../../common/utils/manager-approval';
 import type { WhatsAppAlertPort } from '../../../common/utils/whatsapp-alert.port';
 
@@ -33,6 +37,7 @@ export async function resolveTransferAntiTheftContext(
     carrierName?: string;
     recipientName?: string;
     managerPin?: string;
+    items?: Array<{ productId: number; qty: number }>;
   },
   hasDestinationLocation: boolean,
   issueMode: 'transfer_to_branch_stock' | 'final_issue',
@@ -41,6 +46,7 @@ export async function resolveTransferAntiTheftContext(
   effectiveIssueMode: 'transfer_to_branch_stock' | 'final_issue';
   carrierEmployeeId: number | null;
   carrierName: string | null;
+  approvedById: number | null;
 }> {
   const antiTheft = await loadAntiTheftSettings(trx, tenantId);
   const effectiveIssueMode =
@@ -48,19 +54,45 @@ export async function resolveTransferAntiTheftContext(
       ? 'transfer_to_branch_stock'
       : issueMode;
 
-  if (
-    effectiveIssueMode === 'final_issue' &&
-    !hasDestinationLocation &&
-    antiTheft.requireManagerForWriteOff &&
-    auth.role !== 'admin' &&
-    auth.role !== 'super_admin'
-  ) {
-    await assertWriteOffManagerPassword(trx, auth, payload.managerPin, {
-      requiredMsg: 'الصرف النهائي من المخزون يتطلب اعتماد مدير محدد (درع منع السرقة مفعّل)',
+  // A final issue to a consumption sink (no destination location) is
+  // a write-off of the WHOLE document: it passes the one anti-theft
+  // gate on the summed item value. A final issue TO a location is a
+  // move (paired IN leg) and loses nothing, so it is not gated here.
+  let approvedById: number | null = null;
+  if (effectiveIssueMode === 'final_issue' && !hasDestinationLocation) {
+    const items = payload.items || [];
+    const productIds = [...new Set(items.map((item) => Number(item.productId)).filter((id) => id > 0))];
+    const products = productIds.length
+      ? await trx
+          .selectFrom('products')
+          .select(['id', 'cost_price', 'retail_price'])
+          .where('id', 'in', productIds)
+          .where('tenant_id', '=', tenantId)
+          .execute()
+      : [];
+    const valueById = new Map(
+      products.map((product) => [Number(product.id), writeOffUnitValue(product.cost_price, product.retail_price)]),
+    );
+    let lossValue = 0;
+    let valueKnown = items.length > 0;
+    for (const item of items) {
+      const value = valueById.get(Number(item.productId));
+      if (!value || !value.valueKnown) valueKnown = false;
+      lossValue += Math.max(0, Number(item.qty || 0)) * (value?.unitValue || 0);
+    }
+    const approval = await assertWriteOffApproval(trx, {
+      tenantId,
+      auth,
+      lossValue,
+      hasLoss: items.some((item) => Number(item.qty || 0) > 0),
+      valueKnown,
+      managerPin: payload.managerPin,
+      requiredMsg: 'الصرف النهائي من المخزون يتطلب اعتماد مدير محدد (درع منع السرقة)',
       requiredCode: 'FINAL_ISSUE_APPROVAL_REQUIRED',
       passwordOnlyMsg: 'اعتماد الصرف النهائي يتطلب كلمة مرور مدير محدد وليس رمزاً مشتركاً',
       passwordOnlyCode: 'FINAL_ISSUE_APPROVAL_REQUIRED',
     });
+    approvedById = approval.approvedById;
   }
 
   const carrierEmployeeId = payload.carrierEmployeeId ? Number(payload.carrierEmployeeId) : null;
@@ -75,7 +107,7 @@ export async function resolveTransferAntiTheftContext(
     if (emp) carrierName = String(emp.display_name || emp.username || '').trim() || null;
   }
 
-  return { effectiveIssueMode, carrierEmployeeId, carrierName };
+  return { effectiveIssueMode, carrierEmployeeId, carrierName, approvedById };
 }
 
 export async function assertTransferMakerChecker(

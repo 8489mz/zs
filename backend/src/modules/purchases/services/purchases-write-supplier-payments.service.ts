@@ -118,13 +118,20 @@ export class PurchasesWriteSupplierPaymentsService {
           );
         }
         const currentBalance = Number(supplier.balance || 0);
-        /* INV-SUPPLIER-ADVANCE-UI-WIRING: an advance is money out BEFORE
-         * any bill exists, so the payable guards do not apply to it — a
-         * true advance needs no outstanding balance, cannot "overpay" a
-         * payable it does not settle, and settles nothing. The flag says
-         * so, but a payment against a zero balance IS an advance by
-         * definition — derived from the data, like the customer flow. */
-        const isAdvance = payload.isAdvance === true || currentBalance <= 0;
+        /* Server-derived advance-ness ONLY (van-critical P1 item 4): a
+         * payment is an advance iff the locked supplier row shows NO
+         * outstanding payable (balance <= 0). The client flag
+         * (payload.isAdvance) is ignored — trusting it let a caller
+         * label a payment against a live payable as an "advance",
+         * bypassing the overpayment / schedule-reserved guards and the
+         * ledger deduction, so the payable stayed open and could be
+         * paid a second time in cash. With a payable outstanding the
+         * payment is a settlement: it deducts from the payable in this
+         * same transaction (ledger -amount + invoice allocation
+         * below), capped at the unrestricted balance. A caller who
+         * wants money out beyond the payable settles first, then
+         * records a true advance against the zero balance. */
+        const isAdvance = currentBalance <= 0;
         if (isAdvance && auth.role === 'cashier') {
           throw new AppError(
             'تسجيل دفعات مقدمة للموردين متاح للإدارة أو المدير فقط',
@@ -136,31 +143,43 @@ export class PurchasesWriteSupplierPaymentsService {
          * owner-set overdraft limit — cumulative, not per withdrawal. The
          * cap sums outstanding advances (amount - applied_amount) under the
          * same supplier lock, so concurrent withdrawals cannot overshoot
-         * it. NULL means uncapped: the legacy behaviour for every ordinary
-         * supplier (a default of 0 would have blocked the already-live
-         * advance flow for all of them). */
+         * it. DEFAULT CAP (van-critical P1 item 4): NULL no longer means
+         * uncapped — an advance is an owner-approved facility, so with no
+         * limit on the supplier row the default cap is 0 and the advance
+         * is refused until the owner sets an explicit overdraft limit.
+         * Any non-zero default would be an invented amount in tenant
+         * currency, unsafe for a small shop; 0 is the only safe default.
+         * Prospective only: advances already recorded are untouched. */
         if (isAdvance) {
-          const limit = supplier.overdraft_limit == null ? null : Number(supplier.overdraft_limit);
-          if (limit != null) {
-            const outstandingRow = await trx
-              .selectFrom('supplier_payments')
-              .select(sql<number>`coalesce(sum(amount - applied_amount), 0)`.as('outstanding'))
-              .where('tenant_id', '=', scope.tenantId)
-              .where('account_id', '=', scope.accountId)
-              .where('supplier_id', '=', supplier.id)
-              .where('is_advance', '=', true)
-              .executeTakeFirst();
-            const afterThis = Math.round((Number(outstandingRow?.outstanding || 0) + amount) * scale) / scale;
-            if (afterThis > limit + 0.0001) {
-              throw new AppError('Supplier advance exceeds the overdraft limit', 'SUPPLIER_ADVANCE_OVER_LIMIT', 400);
-            }
+          const limit = supplier.overdraft_limit == null ? 0 : Number(supplier.overdraft_limit);
+          const outstandingRow = await trx
+            .selectFrom('supplier_payments')
+            .select(sql<number>`coalesce(sum(amount - applied_amount), 0)`.as('outstanding'))
+            .where('tenant_id', '=', scope.tenantId)
+            .where('account_id', '=', scope.accountId)
+            .where('supplier_id', '=', supplier.id)
+            .where('is_advance', '=', true)
+            .executeTakeFirst();
+          const afterThis = Math.round((Number(outstandingRow?.outstanding || 0) + amount) * scale) / scale;
+          if (afterThis > limit + 0.0001) {
+            throw new AppError(
+              supplier.overdraft_limit == null
+                ? 'لا يوجد حد معتمد للدفعات المقدمة لهذا المورد؛ حدّد حد السحب على المكشوف في بيانات المورد أولًا'
+                : 'Supplier advance exceeds the overdraft limit',
+              'SUPPLIER_ADVANCE_OVER_LIMIT',
+              400,
+            );
           }
         }
         if (!isAdvance) {
           if (!(currentBalance > 0))
             throw new AppError('Supplier has no outstanding balance', 'SUPPLIER_NO_BALANCE', 400);
           if (amount > currentBalance + 0.0001)
-            throw new AppError('Supplier payment cannot exceed outstanding balance', 'SUPPLIER_OVERPAYMENT', 400);
+            throw new AppError(
+              'Supplier payment cannot exceed outstanding balance; settle the payable first, then record any excess as an advance',
+              'SUPPLIER_OVERPAYMENT',
+              400,
+            );
         }
         // Amounts reserved by active installment schedules are not free supplier
         // debt. Otherwise an ordinary payment can settle the same payable while

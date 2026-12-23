@@ -1,4 +1,5 @@
 import { useAuthStore } from '@/stores/auth-store';
+import { getStoredDriverSession } from '@/shared/api/driver-session-storage';
 
 export const VAN_OFFLINE_MAX_ATTEMPTS = 5;
 
@@ -60,7 +61,7 @@ export function buildVanOfflineScope(params: {
 /**
  * Resolves the active Van Sales offline storage scope from:
  * 1. Explicit caller override (tests / callers holding session)
- * 2. Active Driver Portal session (`zs_driver_portal_rep`)
+ * 2. Active Driver Portal session (sessionStorage, via driver-session-storage)
  * 3. Active ERP Auth Store (`useAuthStore`)
  *
  * Fail-closed: returns `null` when no tenant identity is active so unauthenticated
@@ -73,21 +74,20 @@ export function resolveActiveVanOfflineScope(
     return buildVanOfflineScope(explicit);
   }
 
-  if (typeof localStorage !== 'undefined') {
-    try {
-      const rawRep = localStorage.getItem('zs_driver_portal_rep');
-      if (rawRep) {
-        const rep = JSON.parse(rawRep) as { id?: number; tenantId?: string; accountId?: string };
-        const scoped = buildVanOfflineScope({
-          tenantId: rep?.tenantId,
-          accountId: rep?.accountId,
-          repId: rep?.id,
-        });
-        if (scoped) return scoped;
-      }
-    } catch {
-      // Malformed localStorage entry — fall through to ERP auth store or fail closed.
+  try {
+    const rep = getStoredDriverSession()?.rep as
+      | { id?: number; tenantId?: string; accountId?: string }
+      | undefined;
+    if (rep) {
+      const scoped = buildVanOfflineScope({
+        tenantId: rep?.tenantId,
+        accountId: rep?.accountId,
+        repId: rep?.id,
+      });
+      if (scoped) return scoped;
     }
+  } catch {
+    // Malformed session entry — fall through to ERP auth store or fail closed.
   }
 
   try {

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TruckIcon } from '@/shared/components/icons/AppIcons';
 import { driverPortalApi, DriverPortalUser } from '../api/delivery-reps.api';
+import { purgeLegacyDriverLocalStorage } from '@/shared/api/driver-session-storage';
 
 function BuildingIcon() {
   return (
@@ -33,7 +34,12 @@ interface DriverPortalLoginProps {
 
 export const DriverPortalLogin: React.FC<DriverPortalLoginProps> = ({ onLoginSuccess }) => {
   const { t: __t } = useTranslation();
-  const [phoneInput, setPhoneInput] = useState('');
+  const [phoneInput, setPhoneInput] = useState(() => {
+    // Purge any legacy localStorage session/auth-cache copy (it carried
+    // the plaintext PIN) as soon as the login screen opens.
+    purgeLegacyDriverLocalStorage();
+    return '';
+  });
   const [pinInput, setPinInput] = useState('');
   const [loginError, setLoginError] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);

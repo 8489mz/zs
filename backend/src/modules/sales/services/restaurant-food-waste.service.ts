@@ -7,7 +7,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AuditService } from '../../../core/audit/audit.service';
 import { AppError } from '../../../common/errors/app-error';
-import { assertWriteOffAllowedForNonAdmin } from '../../../common/utils/anti-theft-settings.util';
+import { assertWriteOffApproval, writeOffUnitValue } from '../../../common/utils/anti-theft-settings.util';
 import { recordStockMovement } from '../../../common/utils/stock-movement-writer';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
@@ -45,6 +45,18 @@ export class CreateFoodWasteLogDto {
   @IsOptional()
   @IsBoolean()
   allowPending?: boolean;
+
+  /** Manager password approving waste above the anti-theft threshold. */
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
+}
+
+export class ReconcileFoodWasteDto {
+  /** Manager password approving the pending-waste deduction above the threshold. */
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
 }
 
 @Injectable()
@@ -81,7 +93,6 @@ export class RestaurantFoodWasteService {
     }
 
     return this.db.transaction().execute(async (trx) => {
-      await assertWriteOffAllowedForNonAdmin(trx, scope.tenantId, auth);
       if (!isAdminOrManager && !perms.includes('*')) {
         const assignedBranches = await trx
           .selectFrom('user_branches')
@@ -131,7 +142,7 @@ export class RestaurantFoodWasteService {
       // Lock the costed product in the same transaction as the stock and GL.
       const product = await trx
         .selectFrom('products')
-        .select(['id', 'name', 'cost_price', 'stock_qty'])
+        .select(['id', 'name', 'cost_price', 'retail_price', 'stock_qty'])
         .where('id', '=', dto.productId)
         .where('tenant_id', '=', scope.tenantId)
         .where('account_id', '=', scope.accountId)
@@ -144,6 +155,23 @@ export class RestaurantFoodWasteService {
       }
       const totalCost = roundMoney(costPrice * dto.quantity, moneyDigits);
       if (!Number.isFinite(totalCost)) throw new BadRequestException('قيمة التالف غير صالحة');
+
+      // Food waste is a write-off: the one anti-theft gate (shield /
+      // threshold / unknown value) before any log or deduction, so a
+      // pending incident cannot be parked unapproved either.
+      const wasteValue = writeOffUnitValue(product.cost_price, product.retail_price);
+      const wasteApproval = await assertWriteOffApproval(trx, {
+        tenantId: scope.tenantId,
+        auth,
+        lossValue: dto.quantity * wasteValue.unitValue,
+        hasLoss: true,
+        valueKnown: wasteValue.valueKnown,
+        managerPin: dto.managerPin,
+        requiredMsg: 'تسجيل الهدر أو التالف يتطلب اعتماداً بكلمة مرور مدير محدد (درع منع السرقة)',
+        requiredCode: 'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
+        passwordOnlyMsg: 'رمز المدير المشترك لا يكفي؛ اعتماد الهدر يتطلب كلمة مرور حساب مدير محدد',
+        passwordOnlyCode: 'WRITE_OFF_MANAGER_PASSWORD_REQUIRED',
+      });
 
       // Check available stock at this location/branch
       const locationStock = await trx
@@ -222,6 +250,7 @@ export class RestaurantFoodWasteService {
         reason: `food_waste_${dto.reason}`,
         note: `هدر مطبخ #${log.id}: ${dto.notes || dto.reason}`,
         createdBy: auth.userId ? Number(auth.userId) : 0,
+        approvedBy: wasteApproval.approvedById,
         moneyDigits,
       });
 
@@ -249,7 +278,7 @@ export class RestaurantFoodWasteService {
   /**
    * Reconcile a pending food waste incident once inventory has been received
    */
-  async reconcilePendingWaste(auth: AuthContext, logId: number) {
+  async reconcilePendingWaste(auth: AuthContext, logId: number, managerPin?: string) {
     const scope = requireTenantScope(auth);
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, scope.tenantId));
     return this.db.transaction().execute(async (trx) => {
@@ -300,7 +329,7 @@ export class RestaurantFoodWasteService {
 
       const product = await trx
         .selectFrom('products')
-        .select(['id', 'name', 'cost_price', 'stock_qty'])
+        .select(['id', 'name', 'cost_price', 'retail_price', 'stock_qty'])
         .where('id', '=', Number(log.product_id))
         .where('tenant_id', '=', scope.tenantId)
         .forUpdate()
@@ -310,6 +339,22 @@ export class RestaurantFoodWasteService {
       const wasteQty = Number(log.quantity);
       const costPrice = Number(product.cost_price);
       const totalCost = roundMoney(costPrice * wasteQty, moneyDigits);
+
+      // The pending deduction is the actual write-off: it passes the
+      // same anti-theft gate as logging (it previously had none).
+      const wasteValue = writeOffUnitValue(product.cost_price, product.retail_price);
+      const wasteApproval = await assertWriteOffApproval(trx, {
+        tenantId: scope.tenantId,
+        auth,
+        lossValue: wasteQty * wasteValue.unitValue,
+        hasLoss: wasteQty > 0,
+        valueKnown: wasteValue.valueKnown,
+        managerPin,
+        requiredMsg: 'تسوية هدر مطبخ معلق تتطلب اعتماداً بكلمة مرور مدير محدد (درع منع السرقة)',
+        requiredCode: 'WRITE_OFF_MANAGER_APPROVAL_REQUIRED',
+        passwordOnlyMsg: 'رمز المدير المشترك لا يكفي؛ اعتماد تسوية الهدر يتطلب كلمة مرور حساب مدير محدد',
+        passwordOnlyCode: 'WRITE_OFF_MANAGER_PASSWORD_REQUIRED',
+      });
 
       await recordStockMovement(trx, {
         productId: Number(log.product_id),
@@ -325,6 +370,7 @@ export class RestaurantFoodWasteService {
         reason: `food_waste_${log.reason}`,
         note: `تسوية هدر مطبخ معلق #${logId}`,
         createdBy: auth.userId ? Number(auth.userId) : 0,
+        approvedBy: wasteApproval.approvedById,
         moneyDigits,
       });
 
