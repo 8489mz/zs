@@ -348,6 +348,14 @@ export interface DriverAvailableProduct {
   warehouseStocks: DriverProductStock[];
   packagingUnit?: { name: string; multiplier: number };
   packagingUnits?: { name: string; multiplier: number; isSaleUnitDefault?: boolean }[];
+  /** Every unit with its imported base/sale/purchase flags (load screen order). */
+  units?: {
+    name: string;
+    multiplier: number;
+    isBaseUnit?: boolean;
+    isSaleUnitDefault?: boolean;
+    isPurchaseUnitDefault?: boolean;
+  }[];
   isWeight?: boolean;
   supplierId?: number;
   supplierName?: string;

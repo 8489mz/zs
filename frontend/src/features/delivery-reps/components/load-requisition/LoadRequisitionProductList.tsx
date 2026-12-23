@@ -4,6 +4,15 @@ import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { PlusIcon } from '@/shared/components/icons/AppIcons';
 import type { DriverAvailableProduct } from '../../hooks/useDriverLoadRequisition';
 import {CompactStepper, type RequisitionLineItem} from './LoadRequisitionTypes';
+import {
+  baseLoadUnit,
+  extraLoadUnit,
+  formatLoadAvailableQty,
+  formatLoadRequestedQty,
+  loadUnitAddLabel,
+  orderedLoadUnits,
+  type LoadUnit,
+} from './loadUnitDisplay';
 
 export interface LoadRequisitionProductListProps {
   items: DriverAvailableProduct[];
@@ -110,24 +119,26 @@ export function LoadRequisitionProductList({
         const isOutOfStock = availQty <= 0;
         // Current chosen quantity in lines
         const lineItem = lines.find((l) => Number(l.productId) === prod.id);
-        // INV-VAN-PACKAGING-UNITS-ALL: every packaging level is a choice
-        // (قطعة / علبة / كرتونة); the stepper counts in the chosen level.
-        const packagingUnits =
-          prod.packagingUnits && prod.packagingUnits.length > 0
-            ? prod.packagingUnits
-            : prod.packagingUnit
-              ? [prod.packagingUnit]
-              : [];
-        const effectiveUnit = lineItem?.packagingUnit || prod.packagingUnit;
+        // Sale-default unit first, then the other unit — order and
+        // labels come from the item's imported units, never fixed.
+        const units = orderedLoadUnits(prod);
+        const baseUnit = baseLoadUnit(units);
+        const primaryUnit = units[0];
+        const secondaryUnit = units[1];
+        const packagingUnits = units.filter((unit) => !unit.isBaseUnit && unit.multiplier > 1);
+        const effectiveUnit = lineItem?.packagingUnit || extraLoadUnit(units);
         const mult = effectiveUnit?.multiplier || 1;
         const isCartonItem = Boolean(effectiveUnit && mult > 1);
         const totalChosen = lineItem ? lineItem.qty : 0;
         const currentCartons = lineItem?.cartons ?? (isCartonItem ? Math.floor(totalChosen / mult) : 0);
         const currentPieces = lineItem?.pieces ?? (isCartonItem ? totalChosen % mult : totalChosen);
-
-        // Stock breakdown in cartons
-        const availCartons = isCartonItem ? Math.floor(availQty / mult) : 0;
-        const availPieces = isCartonItem ? availQty % mult : availQty;
+        const addOneUnit = (unit: LoadUnit) => {
+          if (unit.isBaseUnit) {
+            handleUpdateProductUnits(prod, 0, 1, effectiveUnit);
+          } else {
+            handleUpdateProductUnits(prod, 1, 0, unit);
+          }
+        };
 
         return (
           <div
@@ -201,13 +212,7 @@ export function LoadRequisitionProductList({
                 }}
               >
                 {!isOutOfStock ? (
-                  isCartonItem ? (
-                    <>
-                      {availCartons} {effectiveUnit?.name} {availPieces > 0 ? `+ ${availPieces}ق` : ''} ({availQty}{t('delivery_reps.driver_new_load_requisition_view.s17', "ق)")}
-                    </>
-                  ) : (
-                    `متاح: ${availQty} ${prod.unit}`
-                  )
+                  formatLoadAvailableQty(availQty, units)
                 ) : (
                   t('delivery_reps.driver_new_load_requisition_view.s18', "نافد من المخزن")
                 )}
@@ -270,11 +275,11 @@ export function LoadRequisitionProductList({
             {/* Row 3: Action / Steppers */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginTop: '2px', borderTop: '1px solid #f1f5f9', paddingTop: '4px' }}>
               {totalChosen === 0 ? (
-                isCartonItem ? (
+                secondaryUnit ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%' }}>
                     <button
                       type="button"
-                      onClick={() => handleUpdateProductUnits(prod, 1, 0)}
+                      onClick={() => addOneUnit(primaryUnit)}
                       disabled={isOutOfStock}
                       style={{
                         flex: 1,
@@ -294,11 +299,11 @@ export function LoadRequisitionProductList({
                       }}
                     >
                       <PlusIcon size={12} />
-                      <span>{t('delivery_reps.driver_new_load_requisition_view.s19', "+ حجز")} {effectiveUnit?.name || t('delivery_reps.driver_new_load_requisition_view.s20', "كرتونة")}</span>
+                      <span>{loadUnitAddLabel(primaryUnit)}</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleUpdateProductUnits(prod, 0, 1)}
+                      onClick={() => addOneUnit(secondaryUnit)}
                       disabled={isOutOfStock}
                       style={{
                         backgroundColor: '#f8fafc',
@@ -318,7 +323,7 @@ export function LoadRequisitionProductList({
                       }}
                     >
                       <PlusIcon size={11} color="#64748b" />
-                      <span>{t('delivery_reps.driver_new_load_requisition_view.s21', "+ بالقطعة")}</span>
+                      <span>{loadUnitAddLabel(secondaryUnit)}</span>
                     </button>
                   </div>
                 ) : (
@@ -344,18 +349,25 @@ export function LoadRequisitionProductList({
                     }}
                   >
                     <PlusIcon size={12} />
-                    <span>{t('delivery_reps.driver_new_load_requisition_view.s22', "إضافة للتحميل")}</span>
+                    <span>{loadUnitAddLabel(primaryUnit)}</span>
                   </button>
                 )
               ) : isCartonItem ? (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
                   <span style={{ fontSize: '11px', fontWeight: 800, color: '#170e5e' }}>
-                    {t('delivery_reps.driver_new_load_requisition_view.s23', "المطلوب:")} {totalChosen} {t('delivery_reps.driver_new_load_requisition_view.s24', "قطعة")}
+                    {formatLoadRequestedQty(totalChosen, units)}
                   </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      flexDirection: primaryUnit.isBaseUnit ? 'row-reverse' : 'row',
+                    }}
+                  >
                     <CompactStepper
                       value={currentCartons}
-                      unitLabel={effectiveUnit?.name || t('delivery_reps.driver_new_load_requisition_view.s25', "كرتونة")}
+                      unitLabel={effectiveUnit?.name || baseUnit.name}
                       onIncrement={() => handleCartonIncrement(prod, currentCartons, currentPieces)}
                       onDecrement={() => handleCartonDecrement(prod, currentCartons, currentPieces)}
                       onChange={(val) => handleUpdateProductUnits(prod, val, currentPieces)}
@@ -371,7 +383,7 @@ export function LoadRequisitionProductList({
                     <span style={{ fontWeight: 800, color: '#94a3b8', fontSize: '11px' }}>+</span>
                     <CompactStepper
                       value={currentPieces}
-                      unitLabel={t('delivery_reps.driver_new_load_requisition_view.s26', "قطع")}
+                      unitLabel={baseUnit.name}
                       onIncrement={() => handlePieceIncrement(prod, currentCartons, currentPieces)}
                       onDecrement={() => handlePieceDecrement(prod, currentCartons, currentPieces)}
                       onChange={(val) => handleUpdateProductUnits(prod, currentCartons, val)}
@@ -390,7 +402,7 @@ export function LoadRequisitionProductList({
                   </span>
                   <CompactStepper
                     value={totalChosen}
-                    unitLabel={prod.unit || t('delivery_reps.driver_new_load_requisition_view.s28', "قطعة")}
+                    unitLabel={baseUnit.name}
                     isDecimal={Boolean(prod.isWeight)}
                     step={prod.isWeight ? 0.5 : 1}
                     min={0}

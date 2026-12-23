@@ -5,6 +5,12 @@ import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { BoxesIcon, Trash2Icon } from '@/shared/components/icons/AppIcons';
 import type { DriverAvailableProduct } from '../../hooks/useDriverLoadRequisition';
 import {CompactStepper, type RequisitionLineItem} from './LoadRequisitionTypes';
+import {
+  baseLoadUnit,
+  formatLoadAvailableQty,
+  formatLoadQtyWithBreakdown,
+  orderedLoadUnits,
+} from './loadUnitDisplay';
 
 export interface LoadRequisitionSelectedTabProps {
   activeViewTab: 'catalog' | 'selected';
@@ -107,6 +113,16 @@ export function LoadRequisitionSelectedTab({
 
                   // Product object to read stocks
                   const prod = availableProducts.find((p) => p.id === Number(line.productId));
+                  const units = orderedLoadUnits(
+                    prod || {
+                      unit: line.unit,
+                      units: line.units,
+                      packagingUnit: line.packagingUnit,
+                      packagingUnits: line.packagingUnits,
+                    },
+                  );
+                  const baseUnit = baseLoadUnit(units);
+                  const primaryUnit = units[0];
 
                   return (
                     <div
@@ -194,21 +210,28 @@ export function LoadRequisitionSelectedTab({
                         )}
 
                         <span style={{ color: '#15803d', fontWeight: 700 }}>
-                          {t('delivery_reps.driver_new_load_requisition_view.s91', "متاح:")} {line.availableInWarehouse} {line.unit}
+                          {formatLoadAvailableQty(line.availableInWarehouse, units)}
                         </span>
                       </div>
 
                       {/* Bottom: Stepper controls */}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #f1f5f9', paddingTop: '4px' }}>
                         <span style={{ fontSize: '11px', fontWeight: 800, color: '#170e5e' }}>
-                          {t('delivery_reps.driver_new_load_requisition_view.s92', "إجمالي الكمية:")} {line.qty} {line.unit}
+                          {t('delivery_reps.driver_new_load_requisition_view.s92', "إجمالي الكمية:")} {formatLoadQtyWithBreakdown(line.qty, units)}
                         </span>
 
                         {isCartonItem && prod ? (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              flexDirection: primaryUnit.isBaseUnit ? 'row-reverse' : 'row',
+                            }}
+                          >
                             <CompactStepper
                               value={line.cartons || 0}
-                              unitLabel={line.packagingUnit?.name || t('delivery_reps.driver_new_load_requisition_view.s93', "كرتونة")}
+                              unitLabel={line.packagingUnit?.name || baseUnit.name}
                               onIncrement={() => handleCartonIncrement(prod, line.cartons || 0, line.pieces || 0)}
                               onDecrement={() => handleCartonDecrement(prod, line.cartons || 0, line.pieces || 0)}
                               onChange={(val) => handleUpdateProductUnits(prod, val, line.pieces || 0)}
@@ -223,7 +246,7 @@ export function LoadRequisitionSelectedTab({
                             <span style={{ fontWeight: 800, color: '#94a3b8', fontSize: '11px' }}>+</span>
                             <CompactStepper
                               value={line.pieces || 0}
-                              unitLabel={t('delivery_reps.driver_new_load_requisition_view.s94', "قطع")}
+                              unitLabel={baseUnit.name}
                               onIncrement={() => handlePieceIncrement(prod, line.cartons || 0, line.pieces || 0)}
                               onDecrement={() => handlePieceDecrement(prod, line.cartons || 0, line.pieces || 0)}
                               onChange={(val) => handleUpdateProductUnits(prod, line.cartons || 0, val)}
@@ -237,7 +260,7 @@ export function LoadRequisitionSelectedTab({
                         ) : prod ? (
                           <CompactStepper
                             value={line.qty}
-                            unitLabel={line.unit || t('delivery_reps.driver_new_load_requisition_view.s95', "قطعة")}
+                            unitLabel={baseUnit.name}
                             isDecimal={Boolean(line.isWeight)}
                             step={line.isWeight ? 0.5 : 1}
                             min={0}

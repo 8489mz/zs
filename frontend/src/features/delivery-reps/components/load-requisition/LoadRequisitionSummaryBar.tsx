@@ -109,8 +109,8 @@ export function LoadRequisitionSummaryBar({
             </div>
             <div style={{ height: '18px', width: '1px', backgroundColor: '#cbd5e1' }} />
             <div style={{ textAlign: 'center' }}>
-              <span style={{ fontSize: '10px', color: '#64748b', display: 'block' }}>{t('delivery_reps.driver_new_load_requisition_view.s102', "القطع")}</span>
-              <strong style={{ fontSize: '12.5px', color: '#0f172a' }}>{totalUnitsCount} {t('delivery_reps.driver_new_load_requisition_view.s103', "قطعة")}</strong>
+              <span style={{ fontSize: '10px', color: '#64748b', display: 'block' }}>{t('delivery_reps.driver_new_load_requisition_view.s102', "الوحدات")}</span>
+              <strong style={{ fontSize: '12.5px', color: '#0f172a' }}>{totalUnitsCount} {t('delivery_reps.driver_new_load_requisition_view.s103', "وحدة")}</strong>
             </div>
             <div style={{ height: '18px', width: '1px', backgroundColor: '#cbd5e1' }} />
             <div style={{ textAlign: 'center' }}>

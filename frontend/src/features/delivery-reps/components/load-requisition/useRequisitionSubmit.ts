@@ -149,7 +149,7 @@ export function useRequisitionSubmit({
             productName: item.productName || prod?.name || `صنف #${pId}`,
             barcode: item.barcode || prod?.barcode || '',
             unitPrice: prod?.retailPrice || Number(item.unitPrice || 0),
-            unit: item.unitName || item.unit || prod?.unit || 'قطعة',
+            unit: item.unitName || item.unit || prod?.unit || 'وحدة',
             packagingUnit: item.packagingUnit || prod?.packagingUnit,
             isWeight: Boolean(item.isWeight ?? prod?.isWeight),
             cartons,
@@ -274,7 +274,7 @@ export function useRequisitionSubmit({
     if (dispatchImmediately) {
       const ok = await systemConfirm({
         title: 'اعتماد وصرف وتحميل السيارة فوراً',
-        message: `هل تود صرف هذه الأصناف (${distinctItemsCount} صنف بإجمالي ${totalUnitsCount} قطعة) من المستودع وتحميل سيارة المندوب "${driverName}" وبدء رحلة التوزيع فوراً؟`,
+        message: `هل تود صرف هذه الأصناف (${distinctItemsCount} صنف بإجمالي ${totalUnitsCount} وحدة) من المستودع وتحميل سيارة المندوب "${driverName}" وبدء رحلة التوزيع فوراً؟`,
         confirmText: 'صرف وتحميل السيارة وبدء الرحلة',
         cancelText: 'إلغاء',
         variant: 'primary',

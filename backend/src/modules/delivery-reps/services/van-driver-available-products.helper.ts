@@ -127,6 +127,13 @@ export async function getDriverAvailableProducts(db: any, tenantId: string, ware
       baseUnitName: string;
       packagingUnit?: { name: string; multiplier: number };
       packagingUnits: PackagingUnit[];
+      units: Array<{
+        name: string;
+        multiplier: number;
+        isBaseUnit: boolean;
+        isSaleUnitDefault: boolean;
+        isPurchaseUnitDefault: boolean;
+      }>;
       isWeight: boolean;
     }
   >();
@@ -144,7 +151,14 @@ export async function getDriverAvailableProducts(db: any, tenantId: string, ware
     const [unitRows, batchRows, genericBatchRows, balanceRows, pendingReqRows] = await Promise.all([
       db
         .selectFrom('product_units')
-        .select(['product_id', 'name', 'multiplier', 'is_base_unit', 'is_sale_unit_default'])
+        .select([
+          'product_id',
+          'name',
+          'multiplier',
+          'is_base_unit',
+          'is_sale_unit_default',
+          'is_purchase_unit_default',
+        ])
         .where('tenant_id', '=', tenantId)
         .where('product_id', 'in', productIds)
         .orderBy('multiplier', 'desc')
@@ -230,12 +244,22 @@ export async function getDriverAvailableProducts(db: any, tenantId: string, ware
       const pid = Number(u.product_id);
       let entry = unitsMap.get(pid);
       if (!entry) {
-        entry = { baseUnitName: 'قطعة', isWeight: false, packagingUnits: [] };
+        entry = { baseUnitName: 'قطعة', isWeight: false, packagingUnits: [], units: [] };
         unitsMap.set(pid, entry);
       }
       const mult = Number(u.multiplier || 1);
       const name = (u.name || '').trim();
       const isBase = Boolean(u.is_base_unit) || mult === 1;
+      // The load screen orders units from the item's own imported
+      // flags (sale-default first), so every unit row reaches the
+      // client with its base/sale/purchase flags, not just packs.
+      entry.units.push({
+        name: name || (isBase ? 'قطعة' : 'كرتونة'),
+        multiplier: mult,
+        isBaseUnit: isBase,
+        isSaleUnitDefault: Boolean(u.is_sale_unit_default),
+        isPurchaseUnitDefault: Boolean(u.is_purchase_unit_default),
+      });
 
       if (isBase) {
         entry.baseUnitName = name || 'قطعة';
@@ -361,6 +385,7 @@ export async function getDriverAvailableProducts(db: any, tenantId: string, ware
       unit: baseUnit,
       packagingUnit: unitInfo?.packagingUnit,
       packagingUnits: unitInfo?.packagingUnits || [],
+      units: unitInfo?.units || [],
       isWeight,
       totalStock,
       onHandQty: totalStock,
