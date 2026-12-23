@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useRef } from 'react';
 import { mobilePunchApi, type MobileAttendanceUser, type TodayAttendanceStatus } from '../api/mobile-punch.api';
+import { rememberCompany } from '@/lib/remembered-company';
 import { MobilePunchLoginScreen } from '../components/punch/MobilePunchLoginScreen';
 import { MobilePunchCamera } from '../components/punch/MobilePunchCamera';
 import { MobilePunchGpsCard } from '../components/punch/MobilePunchGpsCard';
@@ -161,7 +162,12 @@ export default function MobilePunchPage() {
       const companyCode = selectedTenantId || urlParams?.get('c') || urlParams?.get('tenant') || (typeof localStorage !== 'undefined' ? localStorage.getItem('zs_last_company_code') : null) || undefined;
       const res = await mobilePunchApi.login({ phone: phone.trim(), pinCode: pinCode.trim(), companyCode });
       if (companyCode) {
-        localStorage.setItem('zs_last_company_code', companyCode);
+        // Pair rule: a code change without its name clears the old name;
+        // a disambiguation pick carries its own name with its code.
+        const selectedTenant = selectedTenantId
+          ? disambiguationTenants?.find((tenant) => tenant.id === selectedTenantId)
+          : null;
+        rememberCompany(selectedTenant?.slug || companyCode, selectedTenant?.name || null);
       }
       localStorage.setItem('zs_mobile_punch_token', res.token);
       localStorage.setItem('zs_mobile_punch_employee', JSON.stringify(res.employee));

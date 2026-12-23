@@ -338,9 +338,19 @@ export class SessionService {
           .executeTakeFirst();
         if (tenantMatch?.id) {
           resolvedTenantId = tenantMatch.id;
+        } else {
+          // INV-LOGIN-REMEMBERED-COMPANY-PAIR: an explicit company code
+          // that matches no tenant must say so, instead of filtering
+          // users by a nonexistent tenant and failing as a generic
+          // wrong-credentials login the user cannot diagnose.
+          throw new UnauthorizedException({
+            message: `كود المنشأة "${rawCompanyCode}" لا يطابق أي منشأة مسجلة. تأكد من الكود أو امسح بيانات المنشأة المحفوظة وحاول مرة أخرى.`,
+            code: 'COMPANY_CODE_NOT_FOUND',
+          });
         }
-      } catch {
-        // fallback to rawCompanyCode
+      } catch (error) {
+        if (error instanceof UnauthorizedException) throw error;
+        // fallback to rawCompanyCode on a lookup failure only
       }
     } else if (isDesktop) {
       // In offline/desktop mode with single-tenant store, resolve to local tenant only if no explicit companyCode is provided

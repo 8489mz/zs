@@ -11,6 +11,7 @@ import { getPostLoginRoute } from '@/features/auth/lib/post-login-route';
 import { clearQueryClientData } from '@/lib/query-client-session';
 import { ApiError, setLocalSessionFallback } from '@/lib/http';
 import type { AuthTenant } from '@/types/auth';
+import { clearRememberedCompany, readRememberedCompany, rememberCompany } from '@/lib/remembered-company';
 
 const loginSchema = z.object({
   username: z.string().trim().min(1, 'رقم الهاتف أو اسم المستخدم مطلوب'),
@@ -45,22 +46,19 @@ export function useLoginForm() {
   const [mfaChallenge, setMfaChallenge] = useState<{ token: string; username: string } | null>(null);
   const [showCompanyCodeInput, setShowCompanyCodeInput] = useState(false);
 
-  const [rememberedCompanyCode, setRememberedCompanyCode] = useState<string | null>(() => {
+  // Code and name are read as one pair: a ?c= link code that differs
+  // from the stored code clears the stored name instead of displaying
+  // one company while submitting another (INV-LOGIN-REMEMBERED-COMPANY-PAIR).
+  const [initialRememberedCompany] = useState(() => {
     if (typeof window === 'undefined' || isDesktopApp) {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('zs_last_company_code');
-        localStorage.removeItem('zs_last_company_name');
-      }
-      return null;
+      clearRememberedCompany();
+      return { code: null, name: null };
     }
     const searchParams = new URLSearchParams(window.location.search);
-    return searchParams.get('c') || searchParams.get('tenant') || localStorage.getItem('zs_last_company_code') || null;
+    return readRememberedCompany(searchParams.get('c') || searchParams.get('tenant'));
   });
-
-  const [rememberedCompanyName, setRememberedCompanyName] = useState<string | null>(() => {
-    if (typeof window === 'undefined' || isDesktopApp) return null;
-    return localStorage.getItem('zs_last_company_name') || null;
-  });
+  const [rememberedCompanyCode, setRememberedCompanyCode] = useState<string | null>(initialRememberedCompany.code);
+  const [rememberedCompanyName, setRememberedCompanyName] = useState<string | null>(initialRememberedCompany.name);
 
   const form = useForm<LoginSchema>({
     resolver: zodResolver(loginSchema),
@@ -170,13 +168,10 @@ export function useLoginForm() {
       setSession({ user, tenant, storeName, theme });
       const friendlyCompanyCode = String(tenant?.slug || user?.tenantId || '').trim();
       const friendlyCompanyName = String(tenant?.businessName || storeName || friendlyCompanyCode).trim();
-      if (!isDesktopApp && friendlyCompanyCode && typeof localStorage !== 'undefined') {
-        localStorage.setItem('zs_last_company_code', friendlyCompanyCode);
-        if (friendlyCompanyName) {
-          localStorage.setItem('zs_last_company_name', friendlyCompanyName);
-        }
+      if (!isDesktopApp && friendlyCompanyCode) {
+        rememberCompany(friendlyCompanyCode, friendlyCompanyName || null);
         setRememberedCompanyCode(friendlyCompanyCode);
-        setRememberedCompanyName(friendlyCompanyName);
+        setRememberedCompanyName(friendlyCompanyName || null);
       }
       setDisambiguationTenants(null);
       setMfaChallenge(null);
@@ -229,10 +224,7 @@ export function useLoginForm() {
   }
 
   function handleClearRememberedTenant() {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem('zs_last_company_code');
-      localStorage.removeItem('zs_last_company_name');
-    }
+    clearRememberedCompany();
     if (typeof window !== 'undefined' && window.location.search) {
       const url = new URL(window.location.href);
       url.searchParams.delete('c');

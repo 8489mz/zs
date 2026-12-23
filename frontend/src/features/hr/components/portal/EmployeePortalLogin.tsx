@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { employeePortalApi, type PortalEmployeeUser } from '../../api/employee-portal.api';
+import { rememberCompany } from '@/lib/remembered-company';
 import {
   UsersIcon,
   AlertTriangleIcon,
@@ -63,7 +64,8 @@ export function EmployeePortalLogin({ onLoginSuccess }: EmployeePortalLoginProps
         ...(companyCode ? { companyCode } : {}),
       });
       if (companyCode) {
-        localStorage.setItem('zs_last_company_code', companyCode);
+        // Pair rule: a code change without its name clears the old name.
+        rememberCompany(companyCode);
       }
       onLoginSuccess(res.token, res.employee, res.mustChangePin === true);
     } catch (err: any) {
@@ -90,7 +92,8 @@ export function EmployeePortalLogin({ onLoginSuccess }: EmployeePortalLoginProps
         pinCode: pinCode.trim(),
         companyCode: tenantId,
       });
-      localStorage.setItem('zs_last_company_code', tenantId);
+      const selectedTenant = disambiguationTenants?.find((tenant) => tenant.id === tenantId);
+      rememberCompany(selectedTenant?.slug || tenantId, selectedTenant?.name || null);
       setDisambiguationTenants(null);
       onLoginSuccess(res.token, res.employee, res.mustChangePin === true);
     } catch (err: any) {
