@@ -508,6 +508,8 @@ export class VanRoutesSupervisorSlice {
         customerId: cid,
         customerName: r.name,
         customerPhone: r.phone || '',
+        ownerName: meta.owner_name || '',
+        customerPhone2: meta.phone2 || '',
         customerAddress: r.address || '',
         customerCode: normalizeCustomerCode(meta.customer_code || meta.code, cid),
         route: meta.route || 'غير محدد',

@@ -347,3 +347,4 @@
 <!-- migrated:cap-292-1:end -->
 - Prompt 8 (2026-12-22): partner capital movements including opening capital require a mandatory dedup key (FE stable key). Pinned by prompt8-maintenance-services-import.spec.ts.
 - Prompt 9 (2026-12-22): import-sales list endpoints carry a mandatory 500-row ceiling. Pinned by prompt9-memory-pagination.spec.ts.
+- Van customer import (2026-12-23): reps column accepts several comma-separated rep names linked by exact registered name; visit-days column accepts plain days or per-rep "name: days | name: days" stored as rep_schedules; unregistered rep names warn with sheet row + name while the customer imports, and re-import after registering links without duplication; optional shop owner name + second mobile columns; legacy single visit-day column still accepted. The van template is one shared definition whose example rows round-trip through the real import (van-customer-import-multi-rep.spec.ts + van-customer-template.spec.ts).

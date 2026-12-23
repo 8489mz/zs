@@ -291,6 +291,23 @@ export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {
               />
             </Field>
 
+            <Field label="اسم صاحب المحل" hint="يظهر للمندوب في بيانات المحل">
+              <input
+                {...form.register('metadata.owner_name')}
+                disabled={mutation.isPending}
+                placeholder="مثال: الحاج محمود"
+              />
+            </Field>
+
+            <Field label="رقم موبايل تاني" hint="رقم إضافي للتواصل مع المحل">
+              <input
+                {...form.register('metadata.phone2')}
+                disabled={mutation.isPending}
+                placeholder="01xxxxxxxxx"
+                dir="ltr"
+              />
+            </Field>
+
             <Field label={__t('customers.customer_form.s14', "أيام الزيارة الأسبوعية المجدولة")} hint={__t('customers.customer_form.s15', "حدد الأيام التي يظهر فيها هذا المحل في خط سير المندوب")} className="field-full-span">
               <Controller
                 name="metadata.visit_days"

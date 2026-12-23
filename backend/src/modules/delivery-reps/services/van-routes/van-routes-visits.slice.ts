@@ -265,7 +265,10 @@ export class VanRoutesVisitsSlice {
         let effectiveVisitDay = visitDay;
         if (Array.isArray(meta.rep_schedules) && meta.rep_schedules.length > 0) {
           const specificSchedule = meta.rep_schedules.find((s: any) => Number(s?.repId ?? s?.rep_id) === numRepId);
-          if (specificSchedule && Array.isArray(specificSchedule.days) && specificSchedule.days.length > 0) {
+          // A present schedule wins over the unified union even when
+          // its days are empty: empty means "every day" on the
+          // customer screen, not "fall back to everyone's days".
+          if (specificSchedule && Array.isArray(specificSchedule.days)) {
             const extractedSpecific = extractCustomerVisitDays({ visit_days: specificSchedule.days });
             effectiveVisitDays = extractedSpecific.visitDays;
             effectiveVisitDay = extractedSpecific.visitDay;
@@ -288,6 +291,8 @@ export class VanRoutesVisitsSlice {
           customerId: cId,
           customerName: c.name,
           customerPhone: c.phone || '',
+          ownerName: meta.owner_name || '',
+          customerPhone2: meta.phone2 || '',
           customerAddress: c.address || '',
           customerCode: normalizeCustomerCode(meta.customer_code || meta.code, cId),
           route: meta.route || 'الخط العام',

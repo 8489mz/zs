@@ -3,6 +3,7 @@ import i18n from '@/lib/i18n';
 import { translateUiText } from '@/lib/auto-translator';
 import { downloadExcelFile } from '@/lib/browser';
 import type { BackupSnapshotRecord } from '@/features/settings/components/SettingsWorkspacePrimitives';
+import vanCustomerTemplate from '@/features/settings/van-customer-template.json';
 
 export type SettingsConfirmAction =
   | { kind: 'restore-file'; file: File }
@@ -192,73 +193,14 @@ export async function downloadSettingsTemplate(kind: 'products' | 'customers' | 
     return;
   }
   if (kind === 'customers-van') {
+    // One shared definition (van-customer-template.json): the
+    // round-trip spec feeds these exact headers/examples back
+    // through the real import, so the sheet we hand out can never
+    // be a sheet the system rejects.
     downloadExcelFile(
       'customers-van-wholesale-template.xlsx',
-      [
-        'اسم العميل / المحل (إجباري)',
-        'كود المحل / العميل',
-        'رقم الموبايل',
-        'خط السير / مسار التوزيع',
-        'الحي / المربع السكني',
-        'العنوان التفصيلي',
-        'يوم الزيارة الأسبوعي',
-        'أيام الزيارة (إن تعددت)',
-        'ترتيب خط السير',
-        'المندوب المسؤول / المخصص',
-        'رابط الموقع / GPS',
-        'فئة السعر',
-        'نوع النشاط / التصنيف',
-        'نوع العميل (نقدي / آجل)',
-        'الحد الائتماني',
-        'رصيد افتتاحي',
-        'اسم المنشأة / الشركة',
-        'الرقم الضريبي',
-        'ملاحظات',
-      ],
-      [
-        [
-          'سوبرماركت الأمل',
-          'CUST-1001',
-          '01012345678',
-          'خط الهرم',
-          'العشرين',
-          'شارع فيصل الرئيسي بجوار بنك مصر',
-          'الإثنين',
-          'الإثنين، الخميس',
-          1,
-          'أحمد محمود',
-          'https://maps.google.com/?q=30.0131,31.2089',
-          'جملة',
-          'سوبرماركت',
-          'آجل',
-          5000,
-          1200,
-          'شركة الأمل للتجارة',
-          '300123456700003',
-          'عميل جملة أسبوعي',
-        ],
-        [
-          'بقالة البركة',
-          'CUST-1002',
-          '01198765432',
-          'خط فيصل',
-          'الطوابق',
-          'شارع المنشية تقاطع الطوابق',
-          'الأحد',
-          'الأحد',
-          2,
-          'محمد علي',
-          'https://maps.google.com/?q=30.0150,31.2050',
-          'قطاعي',
-          'بقالة',
-          'نقدي',
-          0,
-          0,
-          'بقالة البركة',
-          '',
-          'سداد كاش مع كل تسليم',
-        ],
-      ],
+      vanCustomerTemplate.headers,
+      vanCustomerTemplate.rows,
     );
     return;
   }
@@ -339,27 +281,39 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
       const items = res.customers || [];
       for (const c of items) {
         const meta = c.metadata || {};
+        const repSchedules = Array.isArray(meta.rep_schedules) ? meta.rep_schedules : [];
+        const visitDaysCell = repSchedules.length
+          ? repSchedules
+              .map((schedule: any) => `${schedule.repName || schedule.rep_name || ''}: ${(schedule.days || []).join('، ')}`)
+              .join(' | ')
+          : Array.isArray(meta.visit_days)
+            ? meta.visit_days.join('، ')
+            : meta.visit_day || '';
+        const repNamesCell = Array.isArray(meta.assigned_rep_names) && meta.assigned_rep_names.length
+          ? meta.assigned_rep_names.join('، ')
+          : meta.assigned_rep_name || '';
         allRows.push([
           c.name || '',
-          meta.customer_code || meta.code || c.customerCode || '',
           c.phone || '',
+          meta.owner_name || '',
+          meta.phone2 || '',
           meta.route || '',
           meta.district || meta.area || '',
           c.address || '',
-          meta.visit_day || '',
-          Array.isArray(meta.visit_days) ? meta.visit_days.join('، ') : (meta.visit_day || ''),
+          repNamesCell,
+          visitDaysCell,
           meta.route_sequence ?? '',
-          meta.assigned_rep_name || '',
+          meta.customer_code || meta.code || c.customerCode || '',
           meta.location_url || (meta.gps_lat && meta.gps_lng ? `https://maps.google.com/?q=${meta.gps_lat},${meta.gps_lng}` : ''),
           meta.price_tier || '',
           meta.category || '',
           c.type || 'cash',
           c.creditLimit ?? 0,
           c.openingBalance ?? (c.balance ?? 0),
-          c.storeCreditBalance ?? 0,
           c.companyName || '',
           c.taxNumber || '',
           meta.notes || '',
+          c.storeCreditBalance ?? 0,
         ]);
       }
       if (items.length < 1000) break;
@@ -368,29 +322,8 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
 
     downloadExcelFile(
       `customers-export-${dateStr}.xlsx`,
-      [
-        'اسم العميل / المحل (إجباري)',
-        'كود المحل / العميل',
-        'رقم الموبايل',
-        'خط السير / مسار التوزيع',
-        'الحي / المربع السكني',
-        'العنوان التفصيلي',
-        'يوم الزيارة الأسبوعي',
-        'أيام الزيارة',
-        'ترتيب خط السير',
-        'المندوب المسؤول / المخصص',
-        'رابط الموقع / GPS',
-        'فئة السعر',
-        'نوع النشاط / التصنيف',
-        'نوع العميل',
-        'الحد الائتماني',
-        'رصيد افتتاحي',
-        'رصيد محفظة',
-        'اسم الشركة',
-        'الرقم الضريبي',
-        'ملاحظات',
-      ],
-      allRows.length ? allRows : [['لا يوجد عملاء مسجلين', '', '', '', '', '', '', '', '', '', '', '', '', '', 0, 0, 0, '', '', '']],
+      [...vanCustomerTemplate.headers, 'رصيد محفظة'],
+      allRows.length ? allRows : [['لا يوجد عملاء مسجلين', ...Array(vanCustomerTemplate.headers.length).fill('')]],
     );
     return;
   }

@@ -445,6 +445,16 @@ export const VanItineraryCustomerList: React.FC<VanItineraryCustomerListProps> =
                                 {item.customerPhone}
                               </span>
                             )}
+                            {item.customerPhone2 && (
+                              <span style={{ fontSize: '10.5px', color: '#475569', fontWeight: 700 }} dir="ltr">
+                                {item.customerPhone2}
+                              </span>
+                            )}
+                            {item.ownerName && (
+                              <span style={{ fontSize: '10.5px', color: '#475569' }}>
+                                صاحب المحل: {item.ownerName}
+                              </span>
+                            )}
                             <span style={{ fontSize: '10.5px', color: '#64748b' }}>{item.route}</span>
                           </div>
                           <div>

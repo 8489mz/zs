@@ -109,6 +109,8 @@ export interface VanCustomerItineraryItem {
   customerId: number;
   customerName: string;
   customerPhone: string;
+  ownerName?: string;
+  customerPhone2?: string;
   customerAddress: string;
   customerCode: string;
   route: string;

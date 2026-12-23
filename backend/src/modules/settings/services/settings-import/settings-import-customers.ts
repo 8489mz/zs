@@ -10,6 +10,10 @@ import {
   type TenantScope,
 } from './settings-import-shared';
 import type { Database } from '../../../../database/database.types';
+import {
+  parseCustomerRepAssignment,
+  type ImportRepRef,
+} from './customer-rep-assignment';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import type { AuditService } from '../../../../core/audit/audit.service';
 
@@ -78,8 +82,28 @@ export class SettingsImportCustomers {
       let inserted = 0;
       let updated = 0;
       let skipped = 0;
+      const warnings: string[] = [];
+      const unlinkedReps: Array<{ row: number; customerName: string; repName: string }> = [];
 
-      for (const rawRow of rows) {
+      // Registered active reps of this tenant, loaded once: the reps
+      // column may name several reps per row, and a name that matches
+      // none of them must warn instead of silently staying unlinked.
+      let registeredReps: ImportRepRef[] = [];
+      try {
+        const repRows = await trx
+          .selectFrom('delivery_representatives')
+          .select(['id', 'name'])
+          .where('tenant_id', '=', scope.tenantId)
+          .where('is_active', '=', true)
+          .execute();
+        registeredReps = repRows.map((rep) => ({ id: Number(rep.id), name: String(rep.name || '') }));
+      } catch {
+        // Minimal schemas without the reps table: every named rep is
+        // reported unlinked below, never silently dropped.
+        registeredReps = [];
+      }
+
+      for (const [rowIndex, rawRow] of rows.entries()) {
         const row = rawRow as Record<string, unknown>;
         const name = cleanString(
           row.name ||
@@ -173,6 +197,8 @@ export class SettingsImportCustomers {
           row.assignedRepName ||
             row.assigned_rep_name ||
             row.assignedRep ||
+            row['المندوبون المسؤولون'] ||
+            row['المناديب المسؤولون'] ||
             row['المندوب المسؤول / المخصص'] ||
             row['المندوب المسؤول'] ||
             row['المندوب'],
@@ -185,41 +211,38 @@ export class SettingsImportCustomers {
           row.category || row.businessType || row['نوع النشاط / التصنيف'] || row['نوع النشاط'],
         );
         const notes = cleanString(row.notes || row['ملاحظات']);
+        const ownerName = cleanString(
+          row.ownerName || row.owner_name || row['اسم صاحب المحل'] || row['صاحب المحل'] || row['اسم المالك'],
+        );
+        const phone2 = normalizePhoneText(
+          row.phone2 ||
+            row.secondPhone ||
+            row.mobile2 ||
+            row['رقم موبايل تاني'] ||
+            row['موبايل تاني'] ||
+            row['رقم الموبايل الثاني'] ||
+            row['الموبايل الثاني'] ||
+            row['هاتف آخر'],
+        );
 
-        // Parse visit_days array
-        let visitDays: string[] = [];
-        if (rawVisitDays) {
-          visitDays = rawVisitDays
-            .split(/[,،]/)
-            .map((d) => d.trim())
-            .filter(Boolean);
-        } else if (visitDay) {
-          visitDays = [visitDay];
-        }
-
-        // Try to match assignedRepName with delivery_representatives
-        let assignedRepId: number | null = null;
-        if (assignedRepName) {
-          try {
-            const repRow = await trx
-              .selectFrom('delivery_representatives')
-              .select(['id', 'name'])
-              .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-              .where('is_active', '=', true)
-              .where((eb) =>
-                eb.or([
-                  eb('name', '=', assignedRepName),
-                  eb(sql`LOWER(name)`, '=', assignedRepName.toLowerCase()),
-                  eb('id', '=', Number(assignedRepName) || -1),
-                ]),
-              )
-              .executeTakeFirst();
-            if (repRow?.id) {
-              assignedRepId = Number(repRow.id);
-            }
-          } catch {
-            // Gracefully ignore if delivery_representatives not in current mock/context
-          }
+        // Reps + visit days: multi-rep names, plain unified days, or
+        // the per-rep "name: days | name: days" form — one parser,
+        // stored in the customer-screen model (assigned_rep_ids +
+        // rep_schedules). Unmatched names warn with the sheet row;
+        // the customer still imports, and re-importing after the rep
+        // is registered links him on the same customer record.
+        const assignment = parseCustomerRepAssignment({
+          repsCell: assignedRepName,
+          visitDaysCell: rawVisitDays,
+          legacyVisitDayCell: visitDay,
+          reps: registeredReps,
+        });
+        const visitDays = assignment.visitDays;
+        for (const repName of assignment.unlinkedNames) {
+          unlinkedReps.push({ row: rowIndex + 2, customerName: name, repName });
+          warnings.push(
+            `الصف ${rowIndex + 2} (${name}): المندوب "${repName}" غير مسجل أو الاسم مكتوب غلط — تم استيراد العميل بدون ربطه بهذا المندوب. سجّل المندوب بنفس الاسم ثم أعد رفع الشيت للربط.`,
+          );
         }
 
         // Parse existing metadata if any
@@ -246,11 +269,23 @@ export class SettingsImportCustomers {
           metaPayload.district = district;
           metaPayload.area = district;
         }
-        if (visitDay) metaPayload.visit_day = visitDay;
-        if (visitDays.length > 0) metaPayload.visit_days = visitDays;
+        if (assignment.hasVisitDays) {
+          metaPayload.visit_days = visitDays;
+          metaPayload.visit_day = visitDays[0] || '';
+          // Per-rep form stores schedules; the plain form is the
+          // unified schedule the customer screen writes as [].
+          metaPayload.rep_schedules = assignment.perRepDays ? assignment.repSchedules : [];
+        }
         if (routeSequence > 0) metaPayload.route_sequence = routeSequence;
-        if (assignedRepName) metaPayload.assigned_rep_name = assignedRepName;
-        if (assignedRepId) metaPayload.assigned_rep_id = assignedRepId;
+        if (assignment.hasAssignment) {
+          metaPayload.assigned_rep_ids = assignment.linkedReps.map((rep) => rep.id);
+          metaPayload.assigned_rep_id = assignment.linkedReps[0]?.id ?? null;
+          metaPayload.assigned_rep_names = assignment.requestedNames;
+          metaPayload.assigned_rep_name = assignment.requestedNames.join(' ، ');
+          if (assignment.perRepDays) metaPayload.rep_schedules = assignment.repSchedules;
+        }
+        if (ownerName) metaPayload.owner_name = ownerName;
+        if (phone2) metaPayload.phone2 = phone2;
         if (locationUrl) metaPayload.location_url = locationUrl;
         if (priceTier) metaPayload.price_tier = priceTier;
         if (category) metaPayload.category = category;
@@ -332,7 +367,7 @@ export class SettingsImportCustomers {
         }
       }
 
-      return { inserted, updated, skipped };
+      return { inserted, updated, skipped, warnings, unlinkedReps };
     });
 
     await this.audit.log(
@@ -340,6 +375,13 @@ export class SettingsImportCustomers {
       `تم استيراد/تحديث ${result.inserted + result.updated} عميل على يد ${actor.username}`,
       actor,
     );
-    return { ok: true, inserted: result.inserted, updated: result.updated, skipped: result.skipped };
+    return {
+      ok: true,
+      inserted: result.inserted,
+      updated: result.updated,
+      skipped: result.skipped,
+      warnings: result.warnings,
+      unlinkedReps: result.unlinkedReps,
+    };
   }
 }
