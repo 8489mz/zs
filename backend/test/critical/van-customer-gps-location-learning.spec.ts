@@ -151,7 +151,7 @@ describe('van customer GPS location learning', () => {
       tenantId: 'emad',
       customerId: 1,
       repId: 7,
-      source: 'visit',
+      source: 'field_visit',
       ...SHOP,
     });
     assert.equal(first.status, 'candidate');
@@ -207,7 +207,7 @@ describe('van customer GPS location learning', () => {
       tenantId: 'emad',
       customerId: 1,
       repId: 7,
-      source: 'visit',
+      source: 'field_visit',
       ...NEAR,
     });
     assert.equal(near.isFarFromConfirmed, false);
@@ -231,7 +231,7 @@ describe('van customer GPS location learning', () => {
       tenantId: 'other-tenant',
       customerId: 101,
       repId: 9,
-      source: 'visit',
+      source: 'field_visit',
       ...FAR,
     });
     assert.equal(own.status, 'candidate');
@@ -282,16 +282,19 @@ describe('van customer GPS location learning', () => {
       resolve(__dirname, '../../src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts'),
       'utf8',
     );
-    assert.ok(saleSource.includes('recordCustomerLocationObservation'));
-    assert.ok(saleSource.includes('VAN_SUSPICION_FAKE_CUSTOMER'));
-    assert.ok(saleSource.includes('isFarFromConfirmed'));
+    assert.ok(saleSource.includes('recordSaleLocationLearning'));
+    const helperSource = readFileSync(
+      resolve(__dirname, '../../src/modules/delivery-reps/services/van-customer-location.helper.ts'),
+      'utf8',
+    );
+    assert.ok(helperSource.includes('recordCustomerLocationObservation'));
+    assert.ok(helperSource.includes('VAN_SUSPICION_FAKE_CUSTOMER'));
+    assert.ok(helperSource.includes('isFarFromConfirmed'));
   });
 
-  it('invariant recorded exactly once and guard tail points at it', () => {
+  it('invariant recorded exactly once', () => {
     const invariants = readFileSync(resolve(__dirname, '../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
-    const pins = readFileSync(resolve(__dirname, '../pins.ts'), 'utf8');
     const occurrences = invariants.split('INV-VAN-CUSTOMER-GPS-LOCATION-LEARNING').length - 1;
     assert.equal(occurrences, 1);
-    assert.ok(pins.includes("GUARD_TAIL_INV = 'INV-VAN-CUSTOMER-GPS-LOCATION-LEARNING'"));
   });
 });

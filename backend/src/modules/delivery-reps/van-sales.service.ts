@@ -944,14 +944,6 @@ export class VanSalesService {
     return this.routes.getSupervisorRouteKpis(tenantId, dateFrom, dateTo);
   }
 
-  async getCustomerLocation(tenantId: string, customerId: number) {
-    return this.routes.getCustomerLocation(tenantId, customerId);
-  }
-
-  async resetCustomerLocation(tenantId: string, customerId: number) {
-    return this.routes.resetCustomerLocation(tenantId, customerId);
-  }
-
   async setCustomerRouteSchedule(tenantId: string, customerId: number, payload: SetCustomerRouteSchedulePayload) {
     return this.routes.setCustomerRouteSchedule(tenantId, customerId, payload);
   }

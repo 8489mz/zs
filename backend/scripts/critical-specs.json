@@ -702,6 +702,7 @@
     "test/critical/warehouse-valuation-one-source.spec.ts",
     "test/critical/prompt2-pos-offline-drawer-shift.spec.ts",
     "test/critical/van-tx-tag-never-displayed.spec.ts",
-    "test/critical/login-remembered-company-pair.spec.ts"
+    "test/critical/login-remembered-company-pair.spec.ts",
+    "test/critical/van-customer-gps-location-learning.spec.ts"
   ]
 }

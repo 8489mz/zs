@@ -746,6 +746,7 @@
     "test/infra/shift-sold-items.helper.spec.ts": 0.8,
     "test/infra/users.helper.spec.ts": 0.2,
     "test/infra/van-sales-admin-feature-gate.spec.ts": 5.9,
-    "test/van-sales-simulation.spec.ts": 0.3
+    "test/van-sales-simulation.spec.ts": 0.3,
+    "test/critical/van-customer-gps-location-learning.spec.ts": 3.0
   }
 }

@@ -621,6 +621,24 @@ function applyPolymorphicHandler(
       if (mapped !== undefined) row[colName] = coerceIdOutput(val, mapped);
       return;
     }
+    case 'van_location_observation_visit': {
+      const val = row[colName];
+      if (val == null) return;
+      const source = String(rawRow.source || '')
+        .trim()
+        .toLowerCase();
+      const targetTable =
+        source === 'field_visit' ? 'van_field_visits' : source === 'store_visit' ? 'van_store_visits' : null;
+      if (!targetTable) {
+        throw new TenantPackageError(
+          'UNREGISTERED_POLYMORPHIC_TYPE',
+          `Unregistered van_customer_location_observations.source "${rawRow.source}" cannot be safely remapped`,
+        );
+      }
+      const mapped = lookupId(ctx, targetTable, val);
+      if (mapped !== undefined) row[colName] = coerceIdOutput(val, mapped);
+      return;
+    }
     case 'payment_allocation_payment': {
       const val = row[colName];
       if (val == null) return;

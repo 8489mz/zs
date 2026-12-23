@@ -11,7 +11,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 41 (21) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 25 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 7 | 31 (21) | 6 | 20 | 217 (113) |
+| `sales` | 7 | 31 (21) | 6 | 20 | 218 (114) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 65 (35) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 202 (78) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 71 (37) |
@@ -210,6 +210,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-client-tx-idempotency.helper.ts` | 2 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-collections-and-swaps/rep-scoped-reads.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-common.util.ts` | 1 | join |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-customer-location.helper.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-expenses-packaging-customers.service.ts` | 3 | select, join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-execution/van-field-execution-breadcrumbs.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-execution/van-field-execution-history.slice.ts` | 1 | select |

@@ -115,7 +115,7 @@ export interface RecordObservationParams {
   tripId?: number | null;
   visitId?: number | null;
   saleId?: number | null;
-  source: 'visit' | 'sale';
+  source: 'field_visit' | 'store_visit' | 'sale';
   lat?: number | null;
   lng?: number | null;
   accuracyMeters?: number | null;
@@ -186,9 +186,7 @@ export async function recordCustomerLocationObservation(
   const meta = parseMetadata(customer.metadata);
   const columnLat = customer.gps_lat != null ? Number(customer.gps_lat) : NaN;
   const columnLng = customer.gps_lng != null ? Number(customer.gps_lng) : NaN;
-  const knownFromColumns = isValidCoordinatePair(columnLat, columnLng)
-    ? { lat: columnLat, lng: columnLng }
-    : null;
+  const knownFromColumns = isValidCoordinatePair(columnLat, columnLng) ? { lat: columnLat, lng: columnLng } : null;
   // Manager-set metadata coordinates are a known location too;
   // learning must never overwrite them. Learned points are mirrored
   // into metadata as well, but the columns win when present.
@@ -368,8 +366,7 @@ export async function resetCustomerLearnedLocation(
   if (!customer) return { ok: false, reset: false };
 
   const meta = parseMetadata(customer.metadata);
-  const wasLearned =
-    customer.gps_location_source === 'gps_learned' || meta.gps_location_source === 'gps_learned';
+  const wasLearned = customer.gps_location_source === 'gps_learned' || meta.gps_location_source === 'gps_learned';
   if (wasLearned) {
     delete meta.gps_lat;
     delete meta.gps_lng;
@@ -396,10 +393,7 @@ export async function resetCustomerLearnedLocation(
   return { ok: true, reset: wasLearned };
 }
 
-export type FakeCustomerSignal =
-  | 'duplicate_phone'
-  | 'first_credit_sale_no_gps'
-  | 'sales_without_consistent_location';
+export type FakeCustomerSignal = 'duplicate_phone' | 'first_credit_sale_no_gps' | 'sales_without_consistent_location';
 
 export interface FakeCustomerSignalResult {
   signal: FakeCustomerSignal;
@@ -517,4 +511,96 @@ export async function evaluateFakeCustomerSignals(
   }
 
   return signals;
+}
+
+/**
+ * Post-sale location learning (owner decision 2026-12-23): after a
+ * field sale has posted, record the sale point as a candidate
+ * observation for a customer with no confirmed location
+ * (confirming after consistent repeats), warn+log a far point
+ * against a confirmed location, and surface fake-customer
+ * signals. Signal only: this never blocks the sale, never asks
+ * for a PIN, and a failure here never fails a posted invoice. An
+ * offline queued sale contributes the GPS payload it already
+ * carries, stamped server-side on receipt.
+ */
+export async function recordSaleLocationLearning(
+  db: any,
+  fraudRadar: { recordSuspicionEvent(params: any): Promise<void> },
+  params: {
+    tenantId: string;
+    accountId: number | string;
+    customerId: number;
+    customerName: string;
+    repId: number;
+    tripId?: number | null;
+    saleId: number;
+    docNo: string;
+    creditOwed: number;
+    lat?: number | null;
+    lng?: number | null;
+  },
+): Promise<void> {
+  try {
+    const locationResult = await recordCustomerLocationObservation(db, {
+      tenantId: params.tenantId,
+      accountId: params.accountId,
+      customerId: params.customerId,
+      repId: params.repId,
+      tripId: params.tripId,
+      saleId: params.saleId,
+      source: 'sale',
+      lat: params.lat != null ? Number(params.lat) : null,
+      lng: params.lng != null ? Number(params.lng) : null,
+    });
+    // A far CREDIT sale already raised this alert inside the sale
+    // transaction (existing geofence warn-and-log); raising it
+    // again here would double-count one sale in the radar.
+    if (locationResult.isFarFromConfirmed && params.creditOwed <= 0) {
+      await fraudRadar.recordSuspicionEvent({
+        tenantId: params.tenantId,
+        accountId: params.accountId,
+        repId: params.repId,
+        tripId: params.tripId,
+        customerId: params.customerId,
+        customerName: params.customerName,
+        eventCode: 'VAN_SUSPICION_GEOFENCE_VIOLATION',
+        severity: 'medium',
+        titleAr: 'بيع بعيد عن موقع محل العميل المتأكد بالـ GPS (تحذير مسجل، البيع تم)',
+        detailsAr: `أصدر المندوب الفاتورة ${params.docNo} للعميل "${params.customerName}" وهو يبعد مسافة (${locationResult.distanceMeters} متر) عن موقع المحل المتأكد (المسموح 200م). البيع تم والمسافة مسجلة لمراجعة الإدارة.`,
+        attemptedAmount: params.creditOwed > 0 ? params.creditOwed : undefined,
+        metadata: {
+          distanceMeters: locationResult.distanceMeters,
+          maxAllowedMeters: 200,
+          confirmedLat: locationResult.confirmedLat,
+          confirmedLng: locationResult.confirmedLng,
+          saleId: params.saleId,
+          docNo: params.docNo,
+        },
+      });
+    }
+    const signals = await evaluateFakeCustomerSignals(db, {
+      tenantId: params.tenantId,
+      customerId: params.customerId,
+      justSoldOnCredit: params.creditOwed > 0,
+      justSoldWithGps: params.lat != null && params.lng != null,
+    });
+    for (const signal of signals) {
+      await fraudRadar.recordSuspicionEvent({
+        tenantId: params.tenantId,
+        accountId: params.accountId,
+        repId: params.repId,
+        tripId: params.tripId,
+        customerId: params.customerId,
+        customerName: params.customerName,
+        eventCode: 'VAN_SUSPICION_FAKE_CUSTOMER',
+        severity: 'medium',
+        titleAr: 'إشارة عميل محتمل الوهمية لمراجعة الإدارة',
+        detailsAr: signal.detailsAr,
+        metadata: { signal: signal.signal, saleId: params.saleId, docNo: params.docNo, ...signal.metadata },
+      });
+    }
+  } catch {
+    // Location learning is best-effort after posting.
+  }
 }

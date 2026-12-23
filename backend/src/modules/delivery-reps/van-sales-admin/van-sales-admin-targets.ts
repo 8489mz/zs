@@ -1,9 +1,13 @@
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { VanSalesService } from '../van-sales.service';
+import { VanRoutesService } from '../services/van-routes.service';
 
 export class VanSalesAdminTargetsSlice {
-  constructor(private readonly vanSalesService: VanSalesService) {}
+  constructor(
+    private readonly vanSalesService: VanSalesService,
+    private readonly vanRoutesService: VanRoutesService,
+  ) {}
 
   async listRepTargets(req: RequestWithAuth, month?: string) {
     const { tenantId } = requireTenantScope(req.authContext!);
@@ -112,12 +116,12 @@ export class VanSalesAdminTargetsSlice {
 
   async getCustomerLocation(req: RequestWithAuth, id: number) {
     const { tenantId } = requireTenantScope(req.authContext!);
-    return this.vanSalesService.getCustomerLocation(tenantId, id);
+    return this.vanRoutesService.getCustomerLocation(tenantId, id);
   }
 
   async resetCustomerLocation(req: RequestWithAuth, id: number) {
     const { tenantId } = requireTenantScope(req.authContext!);
-    return this.vanSalesService.resetCustomerLocation(tenantId, id);
+    return this.vanRoutesService.resetCustomerLocation(tenantId, id);
   }
 
   async setCustomerRouteSchedule(

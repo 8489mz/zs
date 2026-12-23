@@ -8,10 +8,7 @@ import type { RouteOptimizationResult } from '../route-optimization.engine';
 import { VanRoutesVisitsSlice } from './van-routes/van-routes-visits.slice';
 import { VanRoutesSupervisorSlice } from './van-routes/van-routes-supervisor.slice';
 import { VanRoutesOptimizeSlice } from './van-routes/van-routes-optimize.slice';
-import {
-  getCustomerLocationState,
-  resetCustomerLearnedLocation,
-} from './van-customer-location.helper';
+import { getCustomerLocationState, resetCustomerLearnedLocation } from './van-customer-location.helper';
 // Note: clock-b5 §E pins this string in this file (the tenant-day filter lives in the visits slice):
 // DATE(vfv.visited_at AT TIME ZONE ${tenantTimezone})
 

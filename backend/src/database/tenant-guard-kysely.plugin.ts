@@ -343,6 +343,7 @@ export const TENANT_TABLES: ReadonlySet<string> = new Set([
   'user_branches',
   'user_mfa',
   'users',
+  'van_customer_location_observations',
   'van_damaged_swaps',
   'van_field_returns',
   'van_field_visits',

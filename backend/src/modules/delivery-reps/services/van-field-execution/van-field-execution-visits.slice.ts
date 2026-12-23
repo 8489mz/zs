@@ -238,7 +238,7 @@ export class VanFieldExecutionVisitsSlice {
         repId,
         tripId: payload.tripId ?? null,
         visitId: Number(visit.id),
-        source: 'visit',
+        source: 'store_visit',
         lat: payload.latitude != null ? Number(payload.latitude) : null,
         lng: payload.longitude != null ? Number(payload.longitude) : null,
       });

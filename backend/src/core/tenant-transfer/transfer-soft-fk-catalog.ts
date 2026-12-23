@@ -386,6 +386,14 @@ export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
   'van_trade_marketing_surveys.rep_id': { mode: 'remap', targetTable: 'delivery_representatives' },
   'van_trade_marketing_surveys.customer_id': { mode: 'remap', targetTable: 'customers' },
   'van_trade_marketing_surveys.asset_id': { mode: 'exempt', reason: 'External physical cooler/POSM barcode tag' },
+  'van_customer_location_observations.customer_id': { mode: 'remap', targetTable: 'customers' },
+  'van_customer_location_observations.rep_id': { mode: 'remap', targetTable: 'delivery_representatives' },
+  'van_customer_location_observations.trip_id': { mode: 'remap', targetTable: 'van_sales_trips' },
+  'van_customer_location_observations.visit_id': {
+    mode: 'polymorphic',
+    handler: 'van_location_observation_visit',
+  },
+  'van_customer_location_observations.sale_id': { mode: 'remap', targetTable: 'sales' },
 
   // HR & Recruitment
   'hr_biometric_raw_punches.resolved_employee_id': { mode: 'remap', targetTable: 'hr_employees' },

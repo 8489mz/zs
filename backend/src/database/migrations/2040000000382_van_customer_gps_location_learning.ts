@@ -41,12 +41,15 @@ export async function up(db: Kysely<any>): Promise<void> {
       lng double precision NOT NULL,
       accuracy_meters double precision NULL,
       observed_at timestamptz NOT NULL DEFAULT now(),
-      created_at timestamptz NOT NULL DEFAULT now()
+      created_at timestamptz NOT NULL DEFAULT now(),
+      -- Lookup index as a UNIQUE constraint (the 0374 pattern):
+      -- a concurrent index build cannot run inside the migrator
+      -- transaction, and this table is created empty here, so the
+      -- constraint index builds instantly with no long lock. The
+      -- trailing id keeps the tuple unique per observation.
+      CONSTRAINT uq_van_cust_loc_obs_tenant_customer
+        UNIQUE (tenant_id, customer_id, observed_at, id)
     )
-  `.execute(db);
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_van_cust_loc_obs_tenant_customer
-      ON van_customer_location_observations (tenant_id, customer_id, observed_at)
   `.execute(db);
 }
 

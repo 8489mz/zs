@@ -488,7 +488,7 @@ export class VanRoutesVisitsSlice {
         repId,
         tripId: payload.tripId,
         visitId: Number(inserted.id),
-        source: 'visit',
+        source: 'field_visit',
         lat: payload.gpsLat != null ? Number(payload.gpsLat) : null,
         lng: payload.gpsLng != null ? Number(payload.gpsLng) : null,
       });

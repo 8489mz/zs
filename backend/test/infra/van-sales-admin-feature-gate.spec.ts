@@ -72,6 +72,8 @@ const SUPERVISOR_METHODS = [
   'settleRepCommission',
   'getRouteKpis',
   'listFieldVisits',
+  'getCustomerLocation',
+  'resetCustomerLocation',
   'setCustomerRouteSchedule',
   'getSupervisorCustomerRoutes',
   'bulkAssignCustomerRoutes',
@@ -164,13 +166,13 @@ async function run(): Promise<void> {
     );
   }
 
-  /* Phase 2: the full 67-route permission table (F12). A route added later
+  /* Phase 2: the full 69-route permission table (F12). A route added later
    * without a table entry fails here, forcing its classification. */
   {
     const handlerMethods = Object.getOwnPropertyNames(proto).filter((name) => name !== 'constructor');
     const tabled = [...SUPERVISOR_METHODS, 'pushRepShortagesToPayroll'];
-    assert.equal(handlerMethods.length, 67, `expected 67 admin routes, found ${handlerMethods.length}`);
-    assert.equal(tabled.length, 67, `expected 67 classified routes, found ${tabled.length}`);
+    assert.equal(handlerMethods.length, 69, `expected 69 admin routes, found ${handlerMethods.length}`);
+    assert.equal(tabled.length, 69, `expected 69 classified routes, found ${tabled.length}`);
     assert.deepEqual(
       [...handlerMethods].sort(),
       [...tabled].sort(),
@@ -194,7 +196,7 @@ async function run(): Promise<void> {
       ['hrPayrollManage', 'accounting'],
       'financial-ledger/push-to-payroll keeps its already-narrow gate',
     );
-    console.log('van-sales-admin-feature-gate.spec: phase 1-2 (metadata, 67 routes) OK');
+    console.log('van-sales-admin-feature-gate.spec: phase 1-2 (metadata, 69 routes) OK');
   }
 
   /* Phase 3: the real guard — a rep (deliveryReps, even with sales +
@@ -223,7 +225,7 @@ async function run(): Promise<void> {
     console.log('van-sales-admin-feature-gate.spec: phase 3 (rep / sales-only: 403 everywhere) OK');
   }
 
-  /* Phase 4: a deliveryRepsAdmin holder passes the 63 supervisor routes
+  /* Phase 4: a deliveryRepsAdmin holder passes the 68 supervisor routes
    * (payroll push still needs its HR gate). */
   {
     const supervisor = authContext({

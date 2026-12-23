@@ -84,6 +84,12 @@
  * change since is this addition, no route removed or renamed, no
  * @Controller path changed.
  *
+ * RE-PIN (Van GPS customer-location learning, 2026-12-23): added 2
+ * dual-served routes — GET /api/van-sales/admin/customers/:id/location,
+ * POST /api/van-sales/admin/customers/:id/location/reset (plus their
+ * automatic /api/v1/... twins); additions only, no route removed or
+ * renamed, no @Controller path changed.
+ *
  * PRE-EXISTING DUPLICATE ROUTES (recorded, NOT fixed in D11 — first-wins
  * Express semantics, preserved exactly, their v1 twins equally duplicated):
  * GET /api/branches (branches.controller.ts + settings.controller.ts).
@@ -361,7 +367,12 @@ const CONTROLLERS = [
 // POST /api/tax-integration/eta/invoices/:id/release-manual-review
 // (+ automatic /api/v1/... twin); additions only, zero routes
 // removed/renamed — 1768 legacy routes.
-const LEGACY_SHA256 = 'ad23831e230c0b160b396825d39337e675585d773d944dd5ec82459ca8336efe';
+// Repinned 2026-12-23 van GPS location learning: added 2 dual-served
+// routes — GET /api/van-sales/admin/customers/:id/location,
+// POST /api/van-sales/admin/customers/:id/location/reset
+// (+ automatic /api/v1/... twins); additions only, zero routes
+// removed/renamed — 1770 legacy routes.
+const LEGACY_SHA256 = 'fee98d9c28be7434ab001ab47686d5983850a3993cbf68a616d0904b994df73c';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [
@@ -588,7 +599,7 @@ async function main(): Promise<void> {
     assert.equal(specs.length, chain.length);
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/api-versioning.spec.ts'));
-    assert.equal(specs[specs.length - 1], 'test/critical/login-remembered-company-pair.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/van-customer-gps-location-learning.spec.ts');
     console.log('  evidence spec wired into both critical lists (identical order), passed');
   }
 

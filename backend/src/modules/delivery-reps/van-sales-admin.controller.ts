@@ -80,7 +80,7 @@ export class VanSalesAdminController {
   ) {
     this.adminPreSalesTrips = new VanSalesAdminPreSalesTripsSlice(this.vanSalesService, this.vanPreSalesService);
     this.adminFleet = new VanSalesAdminFleetSlice(this.vanSalesService);
-    this.adminTargets = new VanSalesAdminTargetsSlice(this.vanSalesService);
+    this.adminTargets = new VanSalesAdminTargetsSlice(this.vanSalesService, this.vanRoutesService);
     this.adminOps = new VanSalesAdminOpsSlice(this.vanSalesService);
     this.adminPromotionsLedger = new VanSalesAdminPromotionsLedgerSlice(
       this.vanSalesService,
