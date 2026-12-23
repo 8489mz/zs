@@ -39,18 +39,30 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function main(): Promise<void> {
   // ---- Source contracts -------------------------------------------
   const snippetSource = read('deploy/nginx/write-block.conf');
-  assert.ok(snippetSource.includes('if ($msec ~ "__ZS_WRITE_BLOCK_EXPIRED_REGEX__")'),
-    'gate checks the TTL expiry against $msec on every request');
+  assert.ok(
+    snippetSource.includes('if ($msec ~ "__ZS_WRITE_BLOCK_EXPIRED_REGEX__")'),
+    'gate checks the TTL expiry against $msec on every request',
+  );
   assert.ok(snippetSource.includes('__ZS_WRITE_BLOCK_EXPIRES_EPOCH__'), 'flag carries its expiry epoch');
   assert.ok(snippetSource.includes('__ZS_WRITE_BLOCK_TOKEN__'), 'flag carries the per-deploy token');
 
   const remote = read('scripts/deploy/oracle-remote.sh');
-  for (const trapLine of ['trap deploy_exit_trap EXIT', "trap 'exit 130' INT", "trap 'exit 143' TERM", "trap 'exit 129' HUP"]) {
+  for (const trapLine of [
+    'trap deploy_exit_trap EXIT',
+    "trap 'exit 130' INT",
+    "trap 'exit 143' TERM",
+    "trap 'exit 129' HUP",
+  ]) {
     assert.ok(remote.includes(trapLine), `oracle traps ${trapLine}`);
   }
-  assert.ok(remote.includes('trap \'rc=$?; echo "::error::deploy failed at stage=$DEPLOY_STAGE'),
-    'ERR trap still names stage/line/command and reaches the EXIT trap via set -e');
-  assert.ok(remote.includes('write_block_start_renewer "$$"'), 'renewer starts with the block, watching the deploy pid');
+  assert.ok(
+    remote.includes('trap \'rc=$?; echo "::error::deploy failed at stage=$DEPLOY_STAGE'),
+    'ERR trap still names stage/line/command and reaches the EXIT trap via set -e',
+  );
+  assert.ok(
+    remote.includes('write_block_start_renewer "$$"'),
+    'renewer starts with the block, watching the deploy pid',
+  );
   assert.equal(
     remote.split('\n').filter((line) => /^\s*write_block_off\s*$/.test(line)).length,
     1,
@@ -64,16 +76,25 @@ async function main(): Promise<void> {
   // Offline queue source contracts (behaviour proven in the
   // frontend spec + the PGlite gate below).
   const device = read('frontend/src/features/pos/lib/pos-offline-device.ts');
-  assert.ok(device.includes('tenantId') && device.includes('userId') && device.includes('terminalCode'),
-    'device token storage bound to tenant+user+terminal');
+  assert.ok(
+    device.includes('tenantId') && device.includes('userId') && device.includes('terminalCode'),
+    'device token storage bound to tenant+user+terminal',
+  );
   assert.ok(device.includes('LEGACY_STORAGE_PREFIX'), 'legacy terminal-only token dropped, never presented');
   const syncHook = read('frontend/src/features/pos/hooks/usePosOfflineSync.ts');
-  assert.ok(syncHook.includes("err?.code === 'OFFLINE_DEVICE_PROOF_REQUIRED'") && syncHook.includes('reregisterOfflineDevice'),
-    '403 stale proof re-registers and resends instead of parking failed');
-  assert.ok(syncHook.includes("err?.code === 'OFFLINE_DOC_ALREADY_SYNCED'"),
-    'already-synced resend is unified with the posted sale');
+  assert.ok(
+    syncHook.includes("err?.code === 'OFFLINE_DEVICE_PROOF_REQUIRED'") && syncHook.includes('reregisterOfflineDevice'),
+    '403 stale proof re-registers and resends instead of parking failed',
+  );
+  assert.ok(
+    syncHook.includes("err?.code === 'OFFLINE_DOC_ALREADY_SYNCED'"),
+    'already-synced resend is unified with the posted sale',
+  );
   const gates = read('backend/src/modules/sales/helpers/prompt4-sale-gates.helper.ts');
-  assert.ok(gates.includes("strpos(coalesce(note, ''), ${tag}) > 0"), 'duplicate probe reads the stored note column');
+  assert.ok(
+    gates.includes("strpos(coalesce(to_jsonb(sales)->>'note', ''), ${tag}) > 0"),
+    'duplicate probe reads the stored note column',
+  );
   assert.ok(!gates.includes("->> 'notes'"), 'the non-existent notes key is gone');
 
   // ---- Drive the real toggle + trap with stubs --------------------
@@ -82,14 +103,17 @@ async function main(): Promise<void> {
   const availableDir = join(dir, 'sites-available');
   mkdirSync(enabledDir);
   mkdirSync(availableDir);
-  writeFileSync(join(enabledDir, 'app'), [
-    'server {',
-    '    listen 443 ssl;',
-    '    server_name app.example.com;',
-    '    location /api/ { proxy_pass http://127.0.0.1:3000; }',
-    '}',
-    '',
-  ].join('\n'));
+  writeFileSync(
+    join(enabledDir, 'app'),
+    [
+      'server {',
+      '    listen 443 ssl;',
+      '    server_name app.example.com;',
+      '    location /api/ { proxy_pass http://127.0.0.1:3000; }',
+      '}',
+      '',
+    ].join('\n'),
+  );
   const stub = (name: string, body: string) => {
     const path = join(dir, name);
     writeFileSync(path, `#!/usr/bin/env bash\n${body}\n`);
@@ -100,14 +124,17 @@ async function main(): Promise<void> {
   stub('systemctl', 'exit 0');
   // curl stub: blocked exactly while the snippet carries the 503
   // flag (health exempt), open otherwise.
-  stub('curl', [
-    `snippet="${join(dir, 'snippet.conf')}"`,
-    'url="${@: -1}"',
-    'if grep -q "return 503" "$snippet" 2>/dev/null; then',
-    '  case "$url" in *health*) printf "HTTP/2 502\\r\\n\\r\\n"; echo 502;;',
-    '  *) printf "HTTP/2 503\\r\\nRetry-After: 120\\r\\n\\r\\n"; echo 503;; esac',
-    'else printf "HTTP/2 404\\r\\n\\r\\n"; echo 404; fi',
-  ].join('\n'));
+  stub(
+    'curl',
+    [
+      `snippet="${join(dir, 'snippet.conf')}"`,
+      'url="${@: -1}"',
+      'if grep -q "return 503" "$snippet" 2>/dev/null; then',
+      '  case "$url" in *health*) printf "HTTP/2 502\\r\\n\\r\\n"; echo 502;;',
+      '  *) printf "HTTP/2 503\\r\\nRetry-After: 120\\r\\n\\r\\n"; echo 503;; esac',
+      'else printf "HTTP/2 404\\r\\n\\r\\n"; echo 404; fi',
+    ].join('\n'),
+  );
   const baseEnv = {
     ...process.env,
     PATH: `${dir}:${process.env.PATH}`,
@@ -158,21 +185,23 @@ async function main(): Promise<void> {
   const trapEnd = remote.indexOf("trap 'exit 129' HUP") + "trap 'exit 129' HUP".length;
   assert.ok(trapStart > -1 && trapEnd > trapStart, 'oracle trap block extractable');
   const trapBlock = remote.slice(trapStart, trapEnd);
-  const harness = (vars: string, healthRc: number, ending: string) => [
-    'set -uo pipefail',
-    sourceHelper,
-    'stop_preflight() { return 0; }',
-    'stop_backend_verified() { return 0; }',
-    'maintenance_restart_previous() { return 0; }',
-    `check_health() { return ${healthRc}; }`,
-    'DEPLOY_STAGE="spec"',
-    vars,
-    trapBlock,
-    'write_block_on || exit 9',
-    'WRITE_BLOCK_ACTIVE=1',
-    ending,
-  ].join('\n');
-  const idleVars = 'MAINTENANCE_ACTIVE=0; DEPLOY_HEALTH_OK=0; DEPLOY_ROLLBACK_DONE=0; DEPLOY_SWAPPED=0; MIGRATIONS_STARTED=0; DB_HANDLED=0; TARGET_DIR=/nonexistent';
+  const harness = (vars: string, healthRc: number, ending: string) =>
+    [
+      'set -uo pipefail',
+      sourceHelper,
+      'stop_preflight() { return 0; }',
+      'stop_backend_verified() { return 0; }',
+      'maintenance_restart_previous() { return 0; }',
+      `check_health() { return ${healthRc}; }`,
+      'DEPLOY_STAGE="spec"',
+      vars,
+      trapBlock,
+      'write_block_on || exit 9',
+      'WRITE_BLOCK_ACTIVE=1',
+      ending,
+    ].join('\n');
+  const idleVars =
+    'MAINTENANCE_ACTIVE=0; DEPLOY_HEALTH_OK=0; DEPLOY_ROLLBACK_DONE=0; DEPLOY_SWAPPED=0; MIGRATIONS_STARTED=0; DB_HANDLED=0; TARGET_DIR=/nonexistent';
 
   result = runBash(harness(idleVars, 0, 'exit 3'));
   assert.equal(result.status, 3, `trap preserves the failure code: ${result.stdout} ${result.stderr}`);
@@ -185,15 +214,19 @@ async function main(): Promise<void> {
   // Completed rollback + unhealthy stable build: the flag stays
   // for the restore's sake, but only until its TTL expiry - the
   // guarantee is the expiry, and the renewer is stopped.
-  result = runBash(harness(
-    'MAINTENANCE_ACTIVE=1; DEPLOY_HEALTH_OK=0; DEPLOY_ROLLBACK_DONE=1; DEPLOY_SWAPPED=1; MIGRATIONS_STARTED=1; DB_HANDLED=1; TARGET_DIR=/nonexistent',
-    1,
-    'exit 1',
-  ));
+  result = runBash(
+    harness(
+      'MAINTENANCE_ACTIVE=1; DEPLOY_HEALTH_OK=0; DEPLOY_ROLLBACK_DONE=1; DEPLOY_SWAPPED=1; MIGRATIONS_STARTED=1; DB_HANDLED=1; TARGET_DIR=/nonexistent',
+      1,
+      'exit 1',
+    ),
+  );
   assert.equal(result.status, 1, `rollback-done exit: ${result.stdout} ${result.stderr}`);
   assert.ok(snippet().includes('return 503'), 'unhealthy stable build keeps the block for now');
-  assert.ok(expiryOf() > Math.floor(Date.now() / 1000) && expiryOf() <= Math.floor(Date.now() / 1000) + 600,
-    'kept block still expires within 10min');
+  assert.ok(
+    expiryOf() > Math.floor(Date.now() / 1000) && expiryOf() <= Math.floor(Date.now() / 1000) + 600,
+    'kept block still expires within 10min',
+  );
 
   // Renewer: renews while the deploy lives, stops when it dies.
   result = runBash(
@@ -203,14 +236,13 @@ async function main(): Promise<void> {
   assert.equal(result.status, 0, `renewer harness: ${result.stdout} ${result.stderr}`);
   await sleep(400);
   const renewedExpiry = expiryOf();
-  assert.ok(renewedExpiry > Math.floor(Date.now() / 1000),
-    'living deploy renewed the flag past its first TTL');
+  assert.ok(renewedExpiry > Math.floor(Date.now() / 1000), 'living deploy renewed the flag past its first TTL');
   await sleep(2200);
-  assert.equal(expiryOf(), renewedExpiry,
-    'renewer stopped with the deploy process - expiry no longer advances');
-  assert.ok(new RegExp((snippet().match(/if \(\$msec ~ "([^"]+)"\)/) || [])[1])
-    .test(`${Math.floor(Date.now() / 1000)}.000`),
-  'dead deploy flag is expired and ignored by the gate');
+  assert.equal(expiryOf(), renewedExpiry, 'renewer stopped with the deploy process - expiry no longer advances');
+  assert.ok(
+    new RegExp((snippet().match(/if \(\$msec ~ "([^"]+)"\)/) || [])[1]).test(`${Math.floor(Date.now() / 1000)}.000`),
+    'dead deploy flag is expired and ignored by the gate',
+  );
 
   // ---- Duplicate offlineDocNo gate on the real stored column -----
   const pg = await freshPGlite();
@@ -260,7 +292,11 @@ async function main(): Promise<void> {
   const pkg = JSON.parse(read('backend/package.json')) as { scripts: Record<string, string> };
   const chain = pkg.scripts['test:critical:serial'].split(' && ').map((part) => part.replace(/^ts-node /, ''));
   assert.equal(chain[chain.length - 1], 'test/critical/p5-write-block-ttl-offline-queue.spec.ts');
-  assert.deepEqual([...chain].sort(), [...specs].sort(), 'critical-specs.json and the serial chain list the same specs');
+  assert.deepEqual(
+    [...chain].sort(),
+    [...specs].sort(),
+    'critical-specs.json and the serial chain list the same specs',
+  );
 
   console.log('p5-write-block-ttl-offline-queue.spec: ok');
 }

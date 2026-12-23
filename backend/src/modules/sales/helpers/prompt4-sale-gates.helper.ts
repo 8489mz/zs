@@ -115,15 +115,20 @@ export async function assertOfflineSaleUniqueAndAllowed(
   // `note: saleNote`). This probe used to read a non-existent
   // 'notes' key through to_jsonb, so it matched nothing and the
   // same offlineDocNo resent under a NEW idempotency key posted a
-  // duplicate sale. Probe the actual stored column with strpos:
-  // an exact substring test, so %/_ in a doc number can never act
-  // as LIKE wildcards and false-match a different receipt.
+  // duplicate sale. Read the actual stored 'note' value through
+  // to_jsonb(sales): hand-DDL sales tables in specs may lack the
+  // note column entirely, where a direct `note` reference fails
+  // with column "note" does not exist, while the to_jsonb form
+  // yields null there and the real value where the column exists.
+  // strpos keeps it an exact substring test, so %/_ in a doc
+  // number can never act as LIKE wildcards and false-match a
+  // different receipt.
   const tag = `[إيصال أوفلاين: ${docNo}]`;
   const existing = await trx
     .selectFrom('sales')
     .select(['id'])
     .where('tenant_id', '=', tenantId)
-    .where(sql<boolean>`strpos(coalesce(note, ''), ${tag}) > 0`)
+    .where(sql<boolean>`strpos(coalesce(to_jsonb(sales)->>'note', ''), ${tag}) > 0`)
     .executeTakeFirst();
   if (existing) {
     throw new AppError('تمت مزامنة إيصال البيع دون اتصال هذا من قبل', 'OFFLINE_DOC_ALREADY_SYNCED', 409);
