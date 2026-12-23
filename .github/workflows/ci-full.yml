@@ -1,17 +1,19 @@
 name: ci-full
 
-# FULL SUITE (INV-CI-COST-CUT): the complete backend + frontend test runs
-# from the old ci.yml. Runs on every push to main (per-side last-green
-# path filter, in parallel with ci-fast), on workflow_dispatch, or on
-# pull requests. Deploy to Oracle is triggered by this workflow completing
-# green, but its gate ALSO verifies ci-fast and Documentation integrity
-# succeeded on the exact same SHA before deploying — so this workflow no
-# longer duplicates frontend typecheck+lint (ci-fast owns them; the gate
-# binds both). Cost, accepted: a head that fails the fast stage still
-# spends a full run, because the two stages run in parallel with no gate
-# between them.
-# The `changes` job below is the same per-side last-green filter as
-# ci-fast (scripts/ci-changes.mjs): each side diffs against the last
+# FULL SUITE: the complete backend + frontend test runs, and since
+# 2026-12-23 (owner decision) the ONLY code CI workflow — ci-fast was
+# cancelled because it took ~6 minutes, the same as this suite, even
+# after its lint step was scoped to changed files; two parallel
+# workflows proving the same SHA were pure GitHub load. Every check
+# ci-fast owned moved in here unchanged: frontend typecheck+lint+
+# architecture/contract guards run in frontend-gates, backend
+# build/typecheck/release/lint/format run in backend-gates. Runs on
+# every push to main (per-side last-green path filter), on
+# workflow_dispatch, or on pull requests. Deploy to Oracle is triggered
+# by this workflow completing green, and its gate verifies ci-full AND
+# Documentation integrity succeeded on the exact same SHA.
+# The `changes` job below is the per-side last-green filter
+# (scripts/ci-changes.mjs): each side diffs against the last
 # commit where that side's job here actually succeeded (skipped !=
 # success), so a superseded still-pending main run (or a failed one)
 # never drops its changes from testing. Docs-only skips both — and the
@@ -24,10 +26,9 @@ name: ci-full
 # backend run IN PARALLEL (both need only [changes]). This supersedes the
 # 2026-11-07 sequential fail-fast (INV-CI-SEQUENTIAL-FAIL-FAST).
 #
-# v4 sharding (2026-12-18, ci-speedup): frontend keeps a slim gates job
-# (bundle + bundle-budget only; typecheck/lint/guards are ci-fast's),
-# backend has NO gates job (build/typecheck/release/lint/format are
-# ci-fast backend-fast's, bound by the deploy gate),
+# v4 sharding (2026-12-18, ci-speedup): frontend keeps a gates job,
+# backend a gates job (both absorbed the former ci-fast checks
+# 2026-12-23),
 # a shard matrix for the spec suite, and — backend only — the e2e job.
 # The jobs named exactly `backend` and `frontend` are the SUMMARY jobs:
 # they need every shard/gates/e2e job, run with always()
@@ -56,16 +57,16 @@ name: ci-full
 # 5-minute target once setup is added -- while 12 simulate ~169s),
 # frontend vitest stays at 4 shards (a 6-way split measured on run 762
 # only queued jobs against runner concurrency -- 12 backend + 6
-# frontend + 2 e2e + gates plus the parallel ci-fast/Documentation
-# jobs -- without wall benefit, frontend finishing far under the e2e
+# frontend + 2 e2e + gates plus the parallel Documentation job --
+# without wall benefit, frontend finishing far under the e2e
 # critical path either way), and the backend e2e job as a 2-shard
 # matrix (shard 1: import-safety only; shard 2: the four pre-server
 # spec steps + e2e loop + approvals + SaaS lifecycle; both build and
 # start their own server; rebalanced after run 762, where shard 1 at
 # 4:58 was the critical path against shard 2's 3:47). Speed comes
 # from distribution only: no test or assertion removed. Summary partition assertions,
-# per-side last-green change detection and the triple deploy gate on
-# the exact SHA are unchanged.
+# per-side last-green change detection and the exact-SHA deploy gate
+# (ci-full + Documentation) are unchanged.
 
 on:
   push:
@@ -100,6 +101,9 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      backend_lint_full: ${{ steps.filter.outputs.backend_lint_full }}
+      backend_lint_files: ${{ steps.filter.outputs.backend_lint_files }}
+      backend_format_files: ${{ steps.filter.outputs.backend_format_files }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -136,20 +140,31 @@ jobs:
       - name: Install frontend
         run: npm ci
         working-directory: frontend
-      # Bundle only — NO typecheck, NO lint here. ci-fast owns frontend
-      # typecheck + lint on the same SHA, and the deploy gate verifies
-      # ci-fast AND ci-full AND Documentation integrity all succeeded on
-      # the exact SHA before deploying, so duplicating them here only
-      # burned minutes. (`npm run build` would re-run `tsc -b`; calling
-      # vite directly is the bundle half. repair:permissions is the cheap
-      # binary-permission fix the build script runs first.)
-      - name: Build frontend (bundle only; typecheck+lint in ci-fast)
+      # Typecheck first, then lint, then guards — moved verbatim from
+      # the cancelled ci-fast frontend-fast job (2026-12-23).
+      - name: Frontend typecheck
+        run: npm run typecheck
+        working-directory: frontend
+      - name: Frontend lint
+        run: npm run lint
+        working-directory: frontend
+      - name: Frontend architecture and contract guards
+        run: |
+          npm run qa:functional
+          npm run qa:api
+          npm run qa:contracts
+          npm run qa:routes
+          npm run qa:composition
+          npm run qa:architecture
+        working-directory: frontend
+      # Bundle only below (`npm run build` would re-run `tsc -b`;
+      # calling vite directly is the bundle half. repair:permissions is
+      # the cheap binary-permission fix the build script runs first.)
+      - name: Build frontend (bundle only; typecheck+lint above)
         id: fe_build
         continue-on-error: true
         run: npm run repair:permissions && node ./node_modules/vite/bin/vite.js build
         working-directory: frontend
-      # No architecture/contract guards here: ci-fast's frontend-fast
-      # job owns them on the same SHA (deploy gate binds both).
       # PERF-5..PERF-8 can only be measured on a real build: this is the check that catches a heavy
       # library sneaking into the startup bundle (jsPDF, pdfjs, the camera scanner, Sentry). It used
       # to depend on someone remembering to run it by hand after a build, so in practice it never ran
@@ -271,6 +286,113 @@ jobs:
             --min-vitest-suites 365 --min-vitest-tests 2523 \
             shard-results/*.json | tee -a "$GITHUB_STEP_SUMMARY" || rc=1
           exit $rc
+
+  backend-gates:
+    needs: changes
+    if: ${{ needs.changes.outputs.backend == 'true' || github.event_name != 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NODE_ENV: test
+      APP_MODE: CLOUD_SAAS
+      PLATFORM_TENANT_ID: default
+      TENANT_ID: default
+      ACCOUNT_ID: default
+      APP_HOST: 127.0.0.1
+      APP_PORT: 3001
+      LOG_LEVEL: warn
+      DATABASE_HOST: 127.0.0.1
+      DATABASE_PORT: 5432
+      DATABASE_NAME: zsdb
+      DATABASE_USER: zs
+      DATABASE_PASSWORD: zs
+      DATABASE_SCHEMA: public
+      DATABASE_SSL: 'false'
+      DATABASE_LOGGING: 'false'
+      ENABLE_BOOTSTRAP_ADMIN: 'true'
+      ALLOW_BOOTSTRAP_ADMIN_IN_PRODUCTION: 'false'
+      DEFAULT_ADMIN_USERNAME: owner
+      DEFAULT_ADMIN_PASSWORD: OwnerBootstrap2026!
+      SESSION_COOKIE_NAME: 'zs_cloud_session'
+      SESSION_CSRF_COOKIE_NAME: 'zs_cloud_csrf_token'
+      SESSION_COOKIE_SECURE: 'false'
+      SESSION_COOKIE_SAME_SITE: lax
+      SESSION_CSRF_SECRET: ci-csrf-secret-0123456789
+      ALLOW_SESSION_ID_HEADER: 'false'
+      LOGIN_MAX_ATTEMPTS: 5
+      LOGIN_LOCKOUT_MINUTES: 15
+      CORS_ORIGINS: http://127.0.0.1:5173
+      LOGIN_RATE_LIMIT_MAX: 100
+      LOGIN_RATE_LIMIT_WINDOW_SECONDS: 600
+      AUTH_BURST_RATE_LIMIT_MAX: 60
+      AUTH_BURST_RATE_LIMIT_WINDOW_SECONDS: 60
+      BUSINESS_TIMEZONE: UTC
+      E2E_BASE_URL: http://127.0.0.1:3001
+      E2E_USERNAME: owner
+      E2E_PASSWORD: OwnerBootstrap2026!
+      MAIL_DELIVERY_MODE: console
+      PUBLIC_TRIAL_DEBUG_CREDENTIALS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Install backend
+        run: npm ci
+        working-directory: backend
+      - name: Backend typecheck and release gate
+        run: |
+          npm run build
+          npm run typecheck
+          npm run check:readiness
+          npm run check:permissions
+          npm run check:env-safety
+        working-directory: backend
+      # Changed-files-only lint+format (owner decision 2026-12-23):
+      # scripts/ci-changes.mjs scopes this to the backend files
+      # changed since the backend side last succeeded; it forces the full
+      # check when lint/format config changed, on non-push events, and
+      # on any fail-closed change detection (a missing/empty
+      # backend_lint_full also means full — only the literal "false"
+      # scopes down). Same eslint/prettier, same rules, fewer files.
+      - name: Backend lint and format check (changed files only)
+        env:
+          LINT_FULL: ${{ needs.changes.outputs.backend_lint_full }}
+          LINT_FILES: ${{ needs.changes.outputs.backend_lint_files }}
+          FORMAT_FILES: ${{ needs.changes.outputs.backend_format_files }}
+        run: |
+          if [ "$LINT_FULL" != "false" ]; then
+            echo "Full backend lint + format check (config change, non-push event, or fail-closed change detection)."
+            npm run lint
+            npm run format:check
+            exit 0
+          fi
+          lint_files=()
+          while IFS= read -r file; do
+            [ -n "$file" ] && lint_files+=("$file")
+          done <<< "$LINT_FILES"
+          format_files=()
+          while IFS= read -r file; do
+            [ -n "$file" ] && format_files+=("$file")
+          done <<< "$FORMAT_FILES"
+          if [ "${#lint_files[@]}" -eq 0 ] && [ "${#format_files[@]}" -eq 0 ]; then
+            echo "No changed backend files since the backend side last succeeded — lint/format step passes immediately."
+            exit 0
+          fi
+          if [ "${#lint_files[@]}" -gt 0 ]; then
+            echo "Linting ${#lint_files[@]} changed backend file(s):"
+            printf '  %s\n' "${lint_files[@]}"
+            npx eslint --no-warn-ignored -- "${lint_files[@]}"
+          fi
+          if [ "${#format_files[@]}" -gt 0 ]; then
+            echo "Format-checking ${#format_files[@]} changed backend file(s)."
+            npx prettier --check -- "${format_files[@]}"
+          fi
+        working-directory: backend
 
   backend-specs:
     name: backend-specs shard ${{ matrix.shard }}/12
@@ -475,7 +597,7 @@ jobs:
         run: npm ci
         working-directory: backend
       # The e2e job builds its own dist (separate runner from
-      # ci-fast backend-fast, which proves the build/typecheck/lint gates).
+      # backend-gates, which proves the build/typecheck/lint gates).
       - name: Backend build
         id: be_build
         continue-on-error: true
@@ -623,7 +745,7 @@ jobs:
 
   # Summary job — the name `backend` is load-bearing (see `frontend`).
   backend:
-    needs: [changes, backend-specs, backend-e2e]
+    needs: [changes, backend-gates, backend-specs, backend-e2e]
     if: ${{ always() && needs.changes.result == 'success' && (needs.changes.outputs.backend == 'true' || github.event_name != 'push') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -641,6 +763,7 @@ jobs:
           merge-multiple: true
       - name: Backend full-suite summary gate
         env:
+          BE_GATES_RESULT: ${{ needs.backend-gates.result }}
           BE_SPECS_RESULT: ${{ needs.backend-specs.result }}
           BE_E2E_RESULT: ${{ needs.backend-e2e.result }}
         run: |
@@ -651,12 +774,14 @@ jobs:
             echo
             echo "| Job | Result |"
             echo "| --- | --- |"
+            echo "| backend-gates | $BE_GATES_RESULT |"
             echo "| backend-specs (12 shards) | $BE_SPECS_RESULT |"
             echo "| backend-e2e (2 shards) | $BE_E2E_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "backend-gates=$BE_GATES_RESULT"
           echo "backend-specs=$BE_SPECS_RESULT"
           echo "backend-e2e=$BE_E2E_RESULT"
-          if [ "$BE_SPECS_RESULT" != "success" ] || [ "$BE_E2E_RESULT" != "success" ]; then
+          if [ "$BE_GATES_RESULT" != "success" ] || [ "$BE_SPECS_RESULT" != "success" ] || [ "$BE_E2E_RESULT" != "success" ]; then
             echo "One or more backend ci-full jobs did not succeed. See summary above."
             rc=1
           fi

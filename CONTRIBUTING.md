@@ -4,8 +4,7 @@
 
 - **Sensitive changes** — anything touching security/auth, the database
   schema or migrations, money, journals or balances — go through a pull
-  request with a named reviewer and fully green CI (`ci-fast` +
-  `ci-full` + Documentation integrity on the exact head SHA) before
+  request with a named reviewer and fully green CI (`ci-full` + Documentation integrity on the exact head SHA) before
   merging to `main`. Branch protection on `main` (required status
   checks, no force-push) is the recommended enforcement and should be
   enabled in the GitHub repository settings by the owner.

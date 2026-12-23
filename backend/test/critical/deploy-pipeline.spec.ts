@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Guard for the production deploy and backup invariants DEPLOY-1..DEPLOY-12
@@ -20,7 +20,6 @@ const read = (relative: string) => readFileSync(join(ROOT, relative), 'utf8').re
 
 const workflow = read('.github/workflows/deploy-oracle.yml');
 const ciFull = read('.github/workflows/ci-full.yml');
-const ciFast = read('.github/workflows/ci.yml');
 const deployDoc = read('docs/DEPLOYMENT_PIPELINE.md');
 const invariants = read('ARCHITECTURE_INVARIANTS.md');
 const backupScript = read('deploy/scripts/zsystems-backup.sh');
@@ -590,11 +589,11 @@ function testTelegramAlertsCheck(): void {
 }
 
 // DEPLOY-12: a push to main runs the full suite and deploys itself when green.
-// ci-full runs on every push to main (path-filtered, in parallel with the fast
-// stage); the deploy job accepts a green ci-full run triggered by a push or by
-// a manual dispatch, on the exact SHA, on main, in this repo. A red ci-full
-// never deploys, and ci-fast alone never deploys (deploy watches ci-full
-// only). DEPLOY-9 (migration auto-revert, Item 5), DEPLOY-10 (Sentry
+// ci-full runs on every push to main (path-filtered) and is the only code
+// CI workflow since ci-fast was cancelled 2026-12-23 (its checks moved
+// into ci-full gates jobs); the deploy job accepts a green ci-full run
+// triggered by a push or by a manual dispatch, on the exact SHA, on main,
+// in this repo. A red ci-full never deploys. DEPLOY-9 (migration auto-revert, Item 5), DEPLOY-10 (Sentry
 // frontend build env, Item 7) and DEPLOY-11 (Telegram bot check) are all
 // live on main; this number follows them.
 function testAutoDeploy(): void {
@@ -602,16 +601,19 @@ function testAutoDeploy(): void {
   assert.ok(/on:\n\s+push:\n\s+branches:\n\s+-\s*main/.test(ciFull), 'ci-full must run on every push to main');
   assert.ok(/workflow_dispatch:/.test(ciFull), 'ci-full must keep its manual dispatch trigger');
   assert.ok(/pull_request:/.test(ciFull), 'ci-full must keep its pull-request trigger');
-  // The fast stage's header must no longer claim the full suite is dispatch-only.
+  // ci-fast is cancelled: its workflow file must stay deleted and the
+  // checks it owned must live inside ci-full.
   assert.ok(
-    !/runs only on workflow_dispatch/.test(ciFast),
-    'ci.yml must not claim ci-full runs only on workflow_dispatch',
+    !existsSync(join(ROOT, '.github/workflows/ci.yml')),
+    'ci-fast workflow (ci.yml) must stay cancelled/deleted',
   );
-  assert.ok(/runs on every push to main/.test(ciFast), 'ci.yml must say the full suite runs on every push to main');
+  assert.ok(/- name: Frontend lint/.test(ciFull), 'ci-full must carry the Frontend lint step');
+  assert.ok(/- name: Frontend typecheck/.test(ciFull), 'ci-full must carry the Frontend typecheck step');
+  assert.ok(/  backend-gates:/.test(ciFull), 'ci-full must carry the backend-gates job');
 
   // The deploy gate accepts a push-triggered green ci-full run — and still
   // requires success, main, this repo, and the exact SHA.
-  assert.ok(/workflows:\s*\["ci-full"\]/.test(workflow), 'deploy must watch ci-full only, never ci-fast');
+  assert.ok(/workflows:\s*\["ci-full"\]/.test(workflow), 'deploy must watch ci-full only');
   assert.ok(
     /github\.event\.workflow_run\.event == 'push'/.test(workflow),
     'the deploy gate must accept push-triggered ci-full runs',
@@ -637,17 +639,16 @@ function testAutoDeploy(): void {
     'deploy must still lock the exact SHA of the green run',
   );
 
-  // The pipeline doc describes the real pipeline: push -> ci-fast + ci-full
-  // -> auto-deploy on green ci-full. The old claim (push -> ci -> deploy)
-  // must be gone from both places it appeared.
+  // The pipeline doc describes the real pipeline: push -> ci-full
+  // -> auto-deploy on green ci-full + Documentation.
   assert.ok(
-    /تُطلق `ci\.yml` \(الفحص السريع\) و`ci-full\.yml` \(المجموعة الكاملة\)/.test(deployDoc),
-    'the pipeline doc must say a push triggers ci-fast and ci-full',
+    /تُطلق `ci-full\.yml` \(المجموعة الكاملة\)/.test(deployDoc),
+    'the pipeline doc must say a push triggers ci-full',
   );
   assert.ok(/بعد اكتمال `ci-full` بنجاح/.test(deployDoc), 'the pipeline doc must say deploy follows a green ci-full');
   assert.ok(
-    /نجاح `ci\.yml` وحده لا ينشر شيئاً/.test(deployDoc),
-    'the pipeline doc must say a fast-green push alone never deploys',
+    !/تُطلق `ci\.yml`/.test(deployDoc),
+    'the pipeline doc must not claim a push triggers the cancelled ci-fast',
   );
   assert.ok(!/بعد اكتمال `ci` بنجاح/.test(deployDoc), 'the pipeline doc must not claim deploy follows a green ci run');
 
@@ -735,7 +736,6 @@ function testBackupAndWatchAlertHardening(): void {
 // production deploy of unchanged, unproven-by-that-run code.
 function testMainNeverCancelledAndNoEmptyDeploy(): void {
   for (const [name, text] of [
-    ['ci.yml', ciFast],
     ['ci-full.yml', ciFull],
   ] as const) {
     assert.ok(
@@ -868,7 +868,7 @@ function testDeployGateFailClosedSiblings(): void {
     'a failed sibling state must refuse deployment in the gate loop',
   );
   assert.ok(
-    /Timed out waiting for ci-fast\/ci-full\/Documentation success/.test(workflow),
+    /Timed out waiting for ci-full\/Documentation success/.test(workflow),
     'pending/missing/error states must refuse at the deadline, never deploy',
   );
 

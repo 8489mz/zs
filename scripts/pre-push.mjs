@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * pre-push.mjs — local affected-checks runner: catch in minutes what
- * ci-fast/ci-full would catch after the push, without running the
+ * ci-full would catch after the push, without running the
  * whole suite for every change.
  *
  * What it does:

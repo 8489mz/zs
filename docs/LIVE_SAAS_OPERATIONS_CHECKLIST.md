@@ -28,7 +28,7 @@ Before deploying or scaling the SaaS offering, verify the environment (`.env` or
 
 ## 3. Server Deployment Steps
 
-Currently, CI/CD relies on GitHub Actions for build checks (`ci.yml`), with deployment on the Oracle Cloud VPS.
+Currently, CI/CD relies on GitHub Actions for build checks (`ci-full.yml`), with deployment on the Oracle Cloud VPS.
 
 ### Manual / Semi-Automated Deployment Flow:
 1. SSH into the Oracle Cloud VPS.

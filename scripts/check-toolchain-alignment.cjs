@@ -16,7 +16,7 @@ const rootPackage = readJson('package.json');
 const frontendPackage = readJson('frontend/package.json');
 const backendPackage = readJson('backend/package.json');
 const nvmrc = read('.nvmrc').trim();
-const ci = read('.github/workflows/ci.yml');
+const ci = read('.github/workflows/ci-full.yml');
 const backendDockerfile = read('backend/Dockerfile');
 
 const expectedNodeMajor = '22';

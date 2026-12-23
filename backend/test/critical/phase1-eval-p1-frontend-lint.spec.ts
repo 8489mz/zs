@@ -84,11 +84,10 @@ import * as path from 'node:path';
  *   i.e. the electron work added ZERO warnings.
  * - Frontend lint now runs in CI, mirroring the L8 backend-lint
  *   precedent: "Frontend lint" (`npm run lint`, working-directory
- *   frontend) after typecheck in ci.yml frontend-fast. (ci-speedup
- *   later removed the duplicate ci-full lint step: ci-fast owns lint
- *   and the deploy gate binds ci-fast + ci-full + Documentation
- *   integrity success on the exact SHA, so lint still blocks deploy;
- *   §1 pins that binding instead of the duplicate step.)
+ *   frontend) after typecheck. (ci-fast was cancelled 2026-12-23;
+ *   the step now lives in ci-full frontend-gates and the deploy gate
+ *   binds ci-full + Documentation integrity success on the exact SHA,
+ *   so lint still blocks deploy; §1 pins that.)
  *
  * PROOF LIMIT (stated plainly): this spec pins the guard statically
  * (CI steps, android ignore, Electron override, VAT helper, lint
@@ -154,7 +153,6 @@ const DISCOUNT_FIX_SPEC = path.join(BACKEND, 'test', 'critical', 'phase1-discoun
 const CLEANUP_SPEC = path.join(BACKEND, 'test', 'critical', 'phase1-cleanup-as-any-reduction.spec.ts');
 const CRITICAL_JSON = path.join(BACKEND, 'scripts', 'critical-specs.json');
 const PACKAGE_JSON = path.join(BACKEND, 'package.json');
-const CI_FAST = path.join(REPO_ROOT, '.github', 'workflows', 'ci.yml');
 const CI_FULL = path.join(REPO_ROOT, '.github', 'workflows', 'ci-full.yml');
 const ESLINT_CONFIG = path.join(FRONTEND, 'eslint.config.js');
 const FRONTEND_PACKAGE_JSON = path.join(FRONTEND, 'package.json');
@@ -169,50 +167,34 @@ function main(): void {
   // saved eslint runs + the CI lint steps, which fail the build on any
   // error — this spec cannot run eslint: the backend CI job has no
   // frontend/node_modules.)
-  const ciFast = fs.readFileSync(CI_FAST, 'utf8');
-  assert.ok(ciFast.includes(LINT_STEP), 'ci.yml must carry the Frontend lint step');
-  assert.ok(
-    ciFast.indexOf(LINT_STEP) > ciFast.indexOf('- name: Frontend typecheck'),
-    'ci.yml Frontend lint must run after Frontend typecheck',
-  );
-  // ci-speedup dedup: ci-full no longer duplicates frontend lint (or
-  // typecheck). The guard power moves, it does not drop: lint runs in
-  // ci-fast (asserted above, after typecheck) and the deploy gate binds
-  // ci-fast success on the exact SHA, so a lint error still blocks both
-  // the fast stage and any deployment. Pin both halves: no duplicate
-  // lint step creeping back into ci-full, and the deploy gate still
-  // verifying ci.yml on the exact SHA.
   const ciFull = fs.readFileSync(CI_FULL, 'utf8');
-  assert.ok(!ciFull.includes(LINT_STEP), 'ci-full.yml must not duplicate the Frontend lint step (ci-fast owns it)');
-  // Fast/full dedup (same leg): ci-full carries no backend-gates job
-  // (ci-fast backend-fast owns build/typecheck/release/lint/format) and
-  // no frontend architecture/contract guards step (ci-fast owns them);
-  // ci-fast does not re-run the architecture-guard spec the ci-full
-  // backend shards already run. Deploy gate binding asserted below is
-  // what makes each removal safe.
-  assert.ok(!ciFull.includes('  backend-gates:'), 'ci-full.yml must not duplicate backend gates (ci-fast owns them)');
+  assert.ok(ciFull.includes(LINT_STEP), 'ci-full.yml must carry the Frontend lint step');
   assert.ok(
-    !ciFull.includes('- name: Frontend architecture and contract guards'),
-    'ci-full.yml must not duplicate frontend guards (ci-fast owns them)',
+    ciFull.indexOf(LINT_STEP) > ciFull.indexOf('- name: Frontend typecheck'),
+    'ci-full Frontend lint must run after Frontend typecheck',
   );
+  // ci-fast cancelled 2026-12-23: every check it owned moved into
+  // ci-full unchanged — frontend guards in frontend-gates, backend
+  // build/typecheck/release/lint/format in backend-gates — and the
+  // deploy gate binds ci-full + Documentation on the exact SHA.
+  assert.ok(ciFull.includes('  backend-gates:'), 'ci-full.yml must carry the backend-gates job');
   assert.ok(
-    !ciFast.includes('test/critical/architecture-guard.spec.ts'),
-    'ci.yml must not re-run architecture-guard.spec.ts (ci-full shards run it)',
+    ciFull.includes('- name: Frontend architecture and contract guards'),
+    'ci-full.yml must carry the frontend guards step',
   );
   const deploy = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'deploy-oracle.yml'), 'utf8');
   assert.ok(
-    deploy.includes('workflow_state ci.yml'),
-    'deploy gate must verify ci-fast (ci.yml) succeeded on the exact SHA, binding the frontend lint step',
+    !deploy.includes('workflow_state ci.yml'),
+    'deploy gate must not wait on the cancelled ci-fast workflow',
   );
   assert.ok(
     deploy.includes('actions/workflows/ci-full.yml/runs?head_sha=$DEPLOY_SHA'),
     'deploy gate must verify ci-full succeeded on the exact SHA',
   );
   assert.ok(
-    deploy.includes('"$CI_FAST_STATE" = "success"') &&
-      deploy.includes('"$CI_FULL_STATE" = "success"') &&
+    deploy.includes('"$CI_FULL_STATE" = "success"') &&
       deploy.includes('"$DOCS_STATE" = "success"'),
-    'deploy gate must require all three workflows green before deploying',
+    'deploy gate must require ci-full and Documentation green before deploying',
   );
   assert.ok(
     deploy.includes('workflow_state documentation-integrity.yml'),
@@ -465,7 +447,7 @@ function main(): void {
     );
   }
 
-  console.log('phase1 eval P1 frontend-lint checks passed (ci-fast lint + deploy-gate binding pinned, specs wired)');
+  console.log('phase1 eval P1 frontend-lint checks passed (ci-full lint + deploy-gate binding pinned, specs wired)');
 }
 
 main();

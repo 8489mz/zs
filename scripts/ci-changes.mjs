@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ci-changes.mjs — per-side "last green" change detection for ci.yml / ci-full.yml.
+ * ci-changes.mjs — per-side "last green" change detection for ci-full.yml.
  *
  * Why not diff against github.event.before (the old plain-git filter)?
  * With cancel-in-progress on main, a superseded push is cancelled before it
@@ -32,15 +32,14 @@
  * This script always exits 0: "both sides full" is the failure mode, never
  * a red changes job that skips everything downstream.
  *
- * Backend lint/format scope (owner decision 2026-12-23): backend-fast was
- * slower than ci-full (6:34 vs 5:56) because its lint+format step scanned
- * the whole backend tree. It now checks ONLY the backend files changed
+ * Backend lint/format scope (owner decision 2026-12-23): the lint+format
+ * step checks ONLY the backend files changed
  * since the backend side's last green — the same diff that decides whether
- * backend-fast runs at all, so a file changed in a cancelled/failed push
+ * the backend side runs at all, so a file changed in a cancelled/failed push
  * is still linted by the next run that proves it. The full-tree check
  * returns whenever the lint/format configuration itself changed (eslint /
  * prettier config, .prettierignore, backend package.json/lockfile,
- * tsconfig), when this script or ci.yml changed, on any non-push event,
+ * tsconfig), when this script or ci-full.yml changed, on any non-push event,
  * and on every fail-closed path above. No lint rule is weakened and no
  * check is dropped: the same eslint/prettier invocations run, scoped to
  * the changed files, and the global format guard spec in ci-full still
@@ -90,7 +89,7 @@ export function classify(files) {
 }
 
 /**
- * Scope backend-fast's lint+format step to the literally changed files.
+ * Scope the backend lint+format step to the literally changed files.
  * `files` are repo-relative paths changed since the backend last green
  * (deletions already excluded by the caller); `prettierIgnored` are the
  * backend/.prettierignore entries, which the full format:check also skips
@@ -99,7 +98,7 @@ export function classify(files) {
  * full=true means run the whole-tree `npm run lint` + `format:check`.
  */
 const LINT_CONFIG_RE =
-  /^(backend\/(eslint\.config\..+|\.prettierrc.*|\.prettierignore|\.eslintignore|package\.json|package-lock\.json|tsconfig.*\.json)|\.github\/workflows\/ci\.yml|scripts\/ci-changes\.mjs)$/;
+  /^(backend\/(eslint\.config\..+|\.prettierrc.*|\.prettierignore|\.eslintignore|package\.json|package-lock\.json|tsconfig.*\.json)|\.github\/workflows\/ci-full\.yml|scripts\/ci-changes\.mjs)$/;
 const LINT_CHECKABLE_RE = /^backend\/(?:(?:src|test)\/.*\.ts|scripts\/.*\.(?:cjs|mjs|js|ts))$/;
 // Past this many changed files the whole-tree check is the cheaper and
 // safer invocation (argument-list limits, eslint startup amortised).

@@ -34,21 +34,20 @@ jobs:
     # SHA automatically, whether ci-full was triggered by a push to main or by
     # a manual dispatch. A red ci-full never deploys: conclusion must be
     # 'success', the run must be on main, in this repo, on this exact SHA.
-    # ci-fast alone never deploys — this job watches ci-full only. And
-    # ci-full alone is no longer enough either: the first step below verifies
-    # via the API that ci-fast AND ci-full AND Documentation integrity all
-    # succeeded on the exact DEPLOY_SHA (ci-full no longer duplicates the
-    # frontend typecheck+lint that ci-fast owns, so the gate binds both).
+    # ci-full alone is not enough either: the first step below verifies
+    # via the API that ci-full AND Documentation integrity both
+    # succeeded on the exact DEPLOY_SHA. (ci-fast was cancelled
+    # 2026-12-23; its checks live inside ci-full now.)
     if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'workflow_dispatch' || github.event.workflow_run.event == 'push') && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository) }}
     env:
       DEPLOY_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
     steps:
-      # Deploy gate (fail-closed): ci-fast AND ci-full AND Documentation
-      # integrity must each have a successful run (push or dispatch, on
-      # main) for the exact DEPLOY_SHA. Runs on BOTH trigger paths — a
-      # green ci-full completion alone does not prove ci-fast (which owns
-      # frontend typecheck+lint) or Documentation passed on this SHA.
+      # Deploy gate (fail-closed): ci-full AND Documentation integrity
+      # must each have a successful run (push or dispatch, on main) for
+      # the exact DEPLOY_SHA. Runs on BOTH trigger paths — a green
+      # ci-full completion alone does not prove Documentation passed on
+      # this SHA.
       # The ci-full success must also be SUBSTANTIVE (Core Pack 1 Axis 4):
       # at least one of its `backend`/`frontend` summary jobs must have
       # conclusion "success" in a successful exact-SHA run. A docs-only
@@ -57,8 +56,8 @@ jobs:
       # the refusal lives here, not in ci-full, so docs CI stays green
       # and cheap. A manual ci-full dispatch runs both sides, so an
       # operator can always produce a substantive success on demand.
-      # A required workflow still queued/running is waited on (ci-fast and
-      # Documentation normally finish long before ci-full); a concluded
+      # A required workflow still queued/running is waited on
+      # (Documentation normally finishes long before ci-full); a concluded
       # failure/cancellation, an empty ci-full success, a missing run, or
       # an API error that persists to the deadline refuses the
       # deployment. Nothing deploys on unproven CI.
@@ -70,7 +69,7 @@ jobs:
       # sibling. A failed run is cleared only by re-running that same
       # run to success (its conclusion flips) or by a new commit; a
       # separate green dispatch beside a failed run never deploys.
-      - name: Verify ci-fast, ci-full and Documentation integrity succeeded on the exact SHA
+      - name: Verify ci-full and Documentation integrity succeeded on the exact SHA
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -142,26 +141,25 @@ jobs:
           }
           deadline=$(( $(date +%s) + 720 ))
           while :; do
-            CI_FAST_STATE=$(workflow_state ci.yml)
             CI_FULL_STATE=$(ci_full_state)
             DOCS_STATE=$(workflow_state documentation-integrity.yml)
-            echo "deploy gate sha=$DEPLOY_SHA ci-fast=$CI_FAST_STATE ci-full=$CI_FULL_STATE documentation=$DOCS_STATE"
-            if [ "$CI_FAST_STATE" = "success" ] && [ "$CI_FULL_STATE" = "success" ] && [ "$DOCS_STATE" = "success" ]; then
-              echo "Deploy gate green: ci-fast, substantive ci-full and Documentation integrity all succeeded on $DEPLOY_SHA"
+            echo "deploy gate sha=$DEPLOY_SHA ci-full=$CI_FULL_STATE documentation=$DOCS_STATE"
+            if [ "$CI_FULL_STATE" = "success" ] && [ "$DOCS_STATE" = "success" ]; then
+              echo "Deploy gate green: substantive ci-full and Documentation integrity both succeeded on $DEPLOY_SHA"
               break
             fi
             if [ "$CI_FULL_STATE" = "empty" ]; then
               echo "::error::ci-full succeeded on $DEPLOY_SHA without any substantive backend/frontend job (docs-only empty success); refusing deployment"
               exit 1
             fi
-            for pair in "ci-fast:$CI_FAST_STATE" "ci-full:$CI_FULL_STATE" "documentation:$DOCS_STATE"; do
+            for pair in "ci-full:$CI_FULL_STATE" "documentation:$DOCS_STATE"; do
               if [ "${pair##*:}" = "failed" ]; then
                 echo "::error::${pair%%:*} concluded without success on $DEPLOY_SHA; refusing deployment"
                 exit 1
               fi
             done
             if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "::error::Timed out waiting for ci-fast/ci-full/Documentation success on $DEPLOY_SHA (ci-fast=$CI_FAST_STATE ci-full=$CI_FULL_STATE documentation=$DOCS_STATE); refusing deployment"
+              echo "::error::Timed out waiting for ci-full/Documentation success on $DEPLOY_SHA (ci-full=$CI_FULL_STATE documentation=$DOCS_STATE); refusing deployment"
               exit 1
             fi
             sleep 20

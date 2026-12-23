@@ -1,7 +1,7 @@
 # Monthly dependency update PRs (monthly, not weekly, to save
 # GitHub Actions minutes once the repo is private). Version updates only — security updates
 # are opened by Dependabot automatically when alerts are enabled.
-# PRs are never auto-merged: each one goes through ci-fast/ci-full and a
+# PRs are never auto-merged: each one goes through ci-full and a
 # human merge, so a bad bump cannot reach production on its own.
 version: 2
 updates:
