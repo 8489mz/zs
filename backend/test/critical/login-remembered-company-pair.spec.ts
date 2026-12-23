@@ -1,4 +1,4 @@
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment -- plain-Node ESM spec, see header.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment -- source-pin spec, see header.
 // @ts-nocheck
 /*
  * INV-LOGIN-REMEMBERED-COMPANY-PAIR: the remembered company code and
@@ -17,16 +17,14 @@
  * link code, both HR writers setItem'd the code alone, and
  * authenticate() fell through with the raw unmatched code.
  *
- * Run with plain Node from `backend/` (NOT ts-node):
- *   `node test/critical/login-remembered-company-pair.spec.ts`
+ * Run from `backend/`:
+ *   `npx ts-node --transpile-only test/critical/login-remembered-company-pair.spec.ts`
  */
 
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { resolve, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolve, join } from 'node:path';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string): string => readFileSync(resolve(__dirname, rel), 'utf8');
 
 function walk(dir: string, out: string[] = []): string[] {

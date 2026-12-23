@@ -1,4 +1,4 @@
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment -- plain-Node ESM spec, see header.
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment -- source-pin spec, see header.
 // @ts-nocheck
 /*
  * INV-VAN-TX-TAG-NEVER-DISPLAYED: the internal offline
@@ -19,16 +19,14 @@
  * "[tx:${payload.clientTxId}]" append and no display site
  * stripped anything.
  *
- * Run with plain Node from `backend/` (NOT ts-node):
- *   `node test/critical/van-tx-tag-never-displayed.spec.ts`
+ * Run from `backend/`:
+ *   `npx ts-node --transpile-only test/critical/van-tx-tag-never-displayed.spec.ts`
  */
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string): string => readFileSync(resolve(__dirname, rel), 'utf8');
 
 async function main(): Promise<void> {
