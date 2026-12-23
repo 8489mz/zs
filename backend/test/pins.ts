@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-CLOSURE-BATCH2-CI-REPAIR';
+export const GUARD_TAIL_INV = 'INV-P5-WRITE-BLOCK-TTL-OFFLINE-QUEUE';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;

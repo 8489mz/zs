@@ -110,12 +110,20 @@ export async function assertOfflineSaleUniqueAndAllowed(
     throw new AppError('البيع دون اتصال معطل في إعدادات المنشأة', 'OFFLINE_SALES_DISABLED', 403);
   }
   await sql`select pg_advisory_xact_lock(hashtextextended(${`offline-sale:${tenantId}:${docNo}`}, 0))`.execute(trx);
+  // INV-P5-WRITE-BLOCK-TTL-OFFLINE-QUEUE: the offline tag is stored
+  // in sales.note (singular - InsertSaleAndStockService writes
+  // `note: saleNote`). This probe used to read a non-existent
+  // 'notes' key through to_jsonb, so it matched nothing and the
+  // same offlineDocNo resent under a NEW idempotency key posted a
+  // duplicate sale. Probe the actual stored column with strpos:
+  // an exact substring test, so %/_ in a doc number can never act
+  // as LIKE wildcards and false-match a different receipt.
   const tag = `[إيصال أوفلاين: ${docNo}]`;
   const existing = await trx
     .selectFrom('sales')
     .select(['id'])
     .where('tenant_id', '=', tenantId)
-    .where(sql<boolean>`coalesce(to_jsonb(sales) ->> 'notes', '') like ${`%${tag}%`}`)
+    .where(sql<boolean>`strpos(coalesce(note, ''), ${tag}) > 0`)
     .executeTakeFirst();
   if (existing) {
     throw new AppError('تمت مزامنة إيصال البيع دون اتصال هذا من قبل', 'OFFLINE_DOC_ALREADY_SYNCED', 409);

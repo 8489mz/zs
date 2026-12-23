@@ -26,7 +26,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { invalidateSalesDomain } from '@/app/query-invalidation';
 import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 import { useAuthStore } from '@/stores/auth-store';
-import { ensureOfflineDeviceRegistered, getStoredOfflineDeviceToken } from '@/features/pos/lib/pos-offline-device';
+import {
+  ensureOfflineDeviceRegistered,
+  getStoredOfflineDeviceToken,
+  reregisterOfflineDevice,
+} from '@/features/pos/lib/pos-offline-device';
 
 let isSyncInProgress = false;
 let retryCount = 0;
@@ -419,7 +423,48 @@ export function usePosOfflineSync() {
               await updateOfflineSaleStatusDurable(sale.id, 'committed');
               await removeOfflineSaleDurable(sale.id);
             } catch (initialError: unknown) {
-              const err = initialError as { status?: number; message?: string };
+              const err = initialError as { status?: number; message?: string; code?: string };
+              // INV-P5-WRITE-BLOCK-TTL-OFFLINE-QUEUE: this exact
+              // offlineDocNo already synced (e.g. resent under a new
+              // idempotency key after the first answer was lost).
+              // The server rejected the duplicate, so the queue row
+              // is unified with the posted sale - committed and
+              // removed, never a second sale and never stuck failed.
+              if (err?.status === 409 && err?.code === 'OFFLINE_DOC_ALREADY_SYNCED') {
+                await updateOfflineSaleStatusDurable(sale.id, 'committed');
+                await removeOfflineSaleDurable(sale.id);
+                continue;
+              }
+              // Stale device proof (cashier/tenant switch on this
+              // device, revoked or rotated token): re-register under
+              // the CURRENT identity and resend once with the same
+              // idempotency key, instead of parking the sale failed
+              // on a 403 no retry could ever pass.
+              if (err?.status === 403 && err?.code === 'OFFLINE_DEVICE_PROOF_REQUIRED') {
+                const freshToken = await reregisterOfflineDevice(terminalCode).catch(() => '');
+                if (!freshToken) throw initialError;
+                // The 403 attempt may sit in the idempotency ledger
+                // as a confirmed-failed reservation that would replay
+                // the stored refusal under the same key; reset it
+                // (audited) so the healed resend actually executes.
+                const healedResolution = await resolveStaleOfflineSale(sale.id, true);
+                if (healedResolution.verdict === 'committed') {
+                  await updateOfflineSaleStatusDurable(sale.id, 'committed');
+                  await removeOfflineSaleDurable(sale.id);
+                  continue;
+                }
+                if (healedResolution.verdict !== 'safe_to_retry') throw initialError;
+                const healedFields = { ...offlineSyncFields, offlineDeviceToken: freshToken };
+                await posApi.createSale(
+                  { ...buildPosSalePayload(input), ...healedFields },
+                  { ...buildLegacyPosSalePayload(input), ...healedFields },
+                  { 'x-idempotency-key': sale.id },
+                  syncReqOptions,
+                );
+                await updateOfflineSaleStatusDurable(sale.id, 'committed');
+                await removeOfflineSaleDurable(sale.id);
+                continue;
+              }
               if (err?.status === 401) {
                 await updateOfflineSaleStatusDurable(sale.id, 'auth_required', 'انتهت صلاحية الجلسة — سجل الدخول لاستئناف ترحيل الفواتير تلقائياً');
                 break;
@@ -457,8 +502,13 @@ export function usePosOfflineSync() {
               }
             }
           } catch (error: unknown) {
-            const err = error as { status?: number; message?: string };
+            const err = error as { status?: number; message?: string; code?: string };
             const errMsg = err?.message || 'تعذر ترحيل الفاتورة إلى الخادم';
+            if (err?.status === 409 && err?.code === 'OFFLINE_DOC_ALREADY_SYNCED') {
+              await updateOfflineSaleStatusDurable(sale.id, 'committed');
+              await removeOfflineSaleDurable(sale.id);
+              continue;
+            }
             if (err?.status === 401) {
               await updateOfflineSaleStatusDurable(sale.id, 'auth_required', 'انتهت صلاحية الجلسة — سجل الدخول لاستئناف الترحيل');
               break;

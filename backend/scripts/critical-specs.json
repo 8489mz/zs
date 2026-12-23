@@ -692,6 +692,7 @@
     "test/critical/closure-batch2-a2-eta-claim-token.spec.ts",
     "test/critical/closure-batch2-a3-eta-issuer-settings.spec.ts",
     "test/critical/closure-batch2-p1-supplier-invoice-number.spec.ts",
-    "test/critical/closure-batch2-f8-write-block.spec.ts"
+    "test/critical/closure-batch2-f8-write-block.spec.ts",
+    "test/critical/p5-write-block-ttl-offline-queue.spec.ts"
   ]
 }

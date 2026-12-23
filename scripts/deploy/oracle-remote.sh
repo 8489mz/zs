@@ -296,9 +296,27 @@ maintenance_restart_previous() {
     (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" || true)
   fi
 }
+# INV-P5-WRITE-BLOCK-TTL-OFFLINE-QUEUE: every lift goes through
+# this wrapper so the TTL renewer is stopped BEFORE the flag comes
+# down - a renewer racing the lift could otherwise re-install the
+# block after it was proven open. The helper is sourced after the
+# source update, so every use is type-guarded.
+write_block_off_and_stop_renewer() {
+  if type write_block_stop_renewer > /dev/null 2>&1; then write_block_stop_renewer; fi
+  write_block_off
+}
 deploy_exit_trap() {
   local rc=$?
   stop_preflight
+  # The flag on disk is the truth, not the variable: a kill
+  # between write_block_on succeeding and WRITE_BLOCK_ACTIVE=1
+  # must still lift (or TTL-expire) the installed flag.
+  local block_on=0
+  if [ "$WRITE_BLOCK_ACTIVE" = "1" ]; then
+    block_on=1
+  elif type write_block_is_on > /dev/null 2>&1 && write_block_is_on; then
+    block_on=1
+  fi
   if [ "$rc" -ne 0 ] && [ "$MAINTENANCE_ACTIVE" = "1" ] && [ "$DEPLOY_HEALTH_OK" != "1" ] && [ "$DEPLOY_ROLLBACK_DONE" != "1" ]; then
     echo "::error::deploy failed during maintenance (stage=$DEPLOY_STAGE rc=$rc) - restoring previous build and restarting it" >&2
     # F8: no folder swap and no DB revert while a writer is active.
@@ -313,18 +331,58 @@ deploy_exit_trap() {
     maintenance_restart_previous
     # F8: the write-block stays on through the restore; it lifts
     # only once the stable previous build proves healthy. An
-    # unhealthy previous build keeps writes blocked.
-    if [ "$WRITE_BLOCK_ACTIVE" = "1" ] && type check_health > /dev/null 2>&1; then
+    # unhealthy previous build keeps writes blocked - but only
+    # until the flag TTL expires (max 10min, checked by nginx on
+    # every request), never indefinitely: the renewer is stopped
+    # below, so nothing extends that expiry after this trap.
+    if [ "$block_on" = "1" ] && type check_health > /dev/null 2>&1; then
       if check_health; then
-        if write_block_off; then WRITE_BLOCK_ACTIVE=0; else echo "::error::write-block could not be lifted after rollback health success - writes stay blocked, lift manually" >&2; fi
+        if write_block_off_and_stop_renewer; then WRITE_BLOCK_ACTIVE=0; block_on=0; else echo "::error::write-block could not be lifted after rollback health success - its TTL expiry still auto-lifts it within 10min" >&2; fi
       else
-        echo "::error::previous build unhealthy after trap rollback - write-block stays ON" >&2
+        echo "::error::previous build unhealthy after trap rollback - write-block stays ON until its TTL expiry (max 10min) auto-lifts it" >&2
       fi
     fi
+  elif [ "$block_on" = "1" ] && type write_block_off > /dev/null 2>&1; then
+    # Abnormal (or unexpectedly flag-carrying) exit OUTSIDE the
+    # maintenance rollback above: a pre-maintenance abort, a
+    # failure after final health already proved the new build, a
+    # rollback that already ran, or a clean exit that somehow left
+    # the flag installed. Verify the stable version state first,
+    # then guarantee the flag comes down - the previous code left
+    # it installed forever on exactly these paths. The one
+    # exception is a completed rollback whose stable build proved
+    # unhealthy: there the flag stays only until its TTL expiry.
+    if [ "$rc" -ne 0 ] && [ "$DEPLOY_ROLLBACK_DONE" = "1" ] && [ "$DEPLOY_HEALTH_OK" != "1" ]; then
+      echo "::error::deploy failed after rollback with the stable build unhealthy - write-block stays ON until its TTL expiry (max 10min) auto-lifts it" >&2
+    elif check_health; then
+      if write_block_off_and_stop_renewer; then WRITE_BLOCK_ACTIVE=0; block_on=0; else echo "::error::write-block could not be lifted on exit after stable health success - its TTL expiry still auto-lifts it within 10min" >&2; fi
+    elif [ "$MAINTENANCE_ACTIVE" != "1" ]; then
+      # No maintenance window ever opened (or it already closed
+      # healthy): this deploy changed nothing the flag protects,
+      # so lifting restores exactly the pre-deploy state even
+      # when the health probe cannot answer right now.
+      echo "::warning::stable health probe did not answer on exit, but no maintenance window is open - lifting the write-block to the pre-deploy state" >&2
+      if write_block_off_and_stop_renewer; then WRITE_BLOCK_ACTIVE=0; block_on=0; else echo "::error::write-block could not be lifted on exit - its TTL expiry still auto-lifts it within 10min" >&2; fi
+    else
+      echo "::error::stable build unhealthy on exit during maintenance - write-block stays ON until its TTL expiry (max 10min) auto-lifts it" >&2
+    fi
   fi
+  # Whatever path was taken, renewal ends with this process: any
+  # flag still installed now counts down to its TTL expiry and
+  # nginx ignores it from that second on (SIGKILL/reboot safe -
+  # the renewer also dies with this pid on its own).
+  if type write_block_stop_renewer > /dev/null 2>&1; then write_block_stop_renewer; fi
   exit "$rc"
 }
+# EXIT runs the rollback/lift above; INT/TERM/HUP are funnelled
+# into it with their conventional codes, and ERR (set at the top
+# of this script, naming stage/line/command) reaches it through
+# set -e. SIGKILL cannot be trapped - that is what the flag TTL
+# in write-block.sh covers.
 trap deploy_exit_trap EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 stage "1-source-update"
 echo "=== 1. Source update (needed for migrations) ==="
 git config --global --add safe.directory "$TARGET_DIR" 2>/dev/null || true
@@ -375,6 +433,10 @@ if ! write_block_on; then
   exit 1
 fi
 WRITE_BLOCK_ACTIVE=1
+# TTL flag renewal for exactly as long as this deploy process
+# lives; if the process dies the flag expires within 10min and
+# nginx ignores it (writes + login resume, nobody lifts by hand).
+write_block_start_renewer "$$"
 # F8: the stop is verified (exit code + no live pid) BEFORE the
 # backup and migrations. If it cannot be verified the deploy aborts
 # here with the previous build still serving — maintenance never
@@ -382,13 +444,13 @@ WRITE_BLOCK_ACTIVE=1
 if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
   if ! stop_backend_verified; then
     echo "::error::could not verify the backend stopped - aborting before backup/migrations; previous build left as-is"
-    write_block_off && WRITE_BLOCK_ACTIVE=0 || echo "::error::write-block could not be lifted after abort - writes stay blocked" >&2
+    write_block_off_and_stop_renewer && WRITE_BLOCK_ACTIVE=0 || echo "::error::write-block could not be lifted after abort - its TTL expiry still auto-lifts it within 10min" >&2
     exit 1
   fi
   echo "Backend stopped and verified for maintenance; client writes are blocked until the new build passes health or the previous build is restarted"
 elif curl -s -o /dev/null --max-time 3 "$HEALTH_LIVE_URL"; then
   echo "::error::a backend answers on port 3000 but is not pm2-managed ($BACKEND_PM2_NAME) - refusing to migrate under an unmanaged writer"
-  write_block_off && WRITE_BLOCK_ACTIVE=0 || echo "::error::write-block could not be lifted after abort - writes stay blocked" >&2
+  write_block_off_and_stop_renewer && WRITE_BLOCK_ACTIVE=0 || echo "::error::write-block could not be lifted after abort - its TTL expiry still auto-lifts it within 10min" >&2
   exit 1
 else
   echo "Backend not running under PM2 and nothing answers on port 3000; nothing to stop"
@@ -659,10 +721,10 @@ rollback_to_previous() {
   # unhealthy previous build keeps writes blocked.
   if check_health; then
     if [ "$WRITE_BLOCK_ACTIVE" = "1" ]; then
-      if write_block_off; then WRITE_BLOCK_ACTIVE=0; else echo "::error::write-block could not be lifted after rollback health success - writes stay blocked, lift manually" >&2; fi
+      if write_block_off_and_stop_renewer; then WRITE_BLOCK_ACTIVE=0; else echo "::error::write-block could not be lifted after rollback health success - its TTL expiry still auto-lifts it within 10min" >&2; fi
     fi
   else
-    echo "WARNING: previous build is not healthy either - write-block stays ON"
+    echo "WARNING: previous build is not healthy either - write-block stays ON until its TTL expiry (max 10min) auto-lifts it"
   fi
   # The previous build is restarted and re-checked; the caller's
   # exit 1 must not make the exit trap stop it and reload it a
@@ -763,8 +825,8 @@ fi
 # DEPLOY_HEALTH_OK is set before the lift attempt.
 DEPLOY_HEALTH_OK=1
 if [ "$WRITE_BLOCK_ACTIVE" = "1" ]; then
-  if ! write_block_off; then
-    echo "::error::new build healthy but write-block could not be lifted - writes stay blocked, lift manually"
+  if ! write_block_off_and_stop_renewer; then
+    echo "::error::new build healthy but write-block could not be lifted - its TTL expiry still auto-lifts it within 10min"
     exit 1
   fi
   WRITE_BLOCK_ACTIVE=0

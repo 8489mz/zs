@@ -11,6 +11,14 @@
 #             an unhealthy rollback keeps the block.
 # Every toggle is nginx -t gated: a failed test restores the
 # previous snippet byte-for-byte and never reloads a bad config.
+# INV-P5-WRITE-BLOCK-TTL-OFFLINE-QUEUE: the installed flag carries
+# a TTL expiry (max 600s) that nginx checks against $msec on every
+# request; an expired flag is ignored automatically, so a deploy
+# killed with SIGKILL, a dropped SSH session or a reboot resumes
+# writes + login within the TTL with nobody lifting anything. A
+# living deploy renews the flag under the same per-deploy token
+# (write_block_start_renewer); the renewer stops the moment the
+# deploy process dies, so renewal can never outlive the deploy.
 # Env overrides exist for the spec harness only; production uses
 # the defaults.
 ZS_WRITE_BLOCK_SNIPPET="${ZS_WRITE_BLOCK_SNIPPET:-/etc/nginx/snippets/zs-write-block.conf}"
@@ -25,6 +33,149 @@ ZS_WRITE_BLOCK_PROBE_HOST="${ZS_WRITE_BLOCK_PROBE_HOST:-app.zsystemai.com}"
 # enough for a graceful nginx reload to drain old workers.
 ZS_WRITE_BLOCK_PROBE_ATTEMPTS="${ZS_WRITE_BLOCK_PROBE_ATTEMPTS:-16}"
 ZS_WRITE_BLOCK_PROBE_INTERVAL_SECONDS="${ZS_WRITE_BLOCK_PROBE_INTERVAL_SECONDS:-2}"
+# Flag TTL: 600s (10min) is the hard ceiling, whatever the env
+# says; a shorter TTL is honoured (spec harness), a longer or
+# invalid one clamps back to the ceiling.
+ZS_WRITE_BLOCK_TTL_SECONDS="${ZS_WRITE_BLOCK_TTL_SECONDS:-600}"
+ZS_WRITE_BLOCK_RENEW_INTERVAL_SECONDS="${ZS_WRITE_BLOCK_RENEW_INTERVAL_SECONDS:-120}"
+ZS_WRITE_BLOCK_RENEWER_LOG="${ZS_WRITE_BLOCK_RENEWER_LOG:-/tmp/zs-write-block-renewer.log}"
+WRITE_BLOCK_TOKEN=""
+WRITE_BLOCK_EXPIRES_EPOCH=""
+WRITE_BLOCK_RENEWER_PID=""
+
+write_block_ttl_seconds() {
+  local ttl="$ZS_WRITE_BLOCK_TTL_SECONDS"
+  case "$ttl" in ''|*[!0-9]*) ttl=600 ;; esac
+  if [ "$ttl" -lt 1 ] || [ "$ttl" -gt 600 ]; then ttl=600; fi
+  printf '%s' "$ttl"
+}
+
+write_block_expiry_regex() {
+  # $1 = expiry epoch seconds. Prints an anchored regex matching
+  # every nginx $msec value ("<epoch>.<millis>", fixed 10-digit
+  # epoch until 2286) at or after the expiry. nginx `if` has no
+  # numeric comparison, so the >= test is compiled digit by digit:
+  # one alternative per position where a larger digit wins, plus
+  # the exact expiry second (any fraction of it is already past).
+  # No braces and no backslashes, so the pattern survives both the
+  # nginx config parser (quoted) and the sed render below.
+  local epoch="$1" i digit prefix higher rest alternative="" pattern=""
+  while [ "${#epoch}" -lt 10 ]; do epoch="0$epoch"; done
+  i=0
+  while [ "$i" -lt 10 ]; do
+    digit=$(printf '%s' "$epoch" | cut -c $((i + 1)))
+    if [ "$digit" -lt 9 ]; then
+      prefix=$(printf '%s' "$epoch" | cut -c 1-"$i" 2>/dev/null || true)
+      if [ "$i" -eq 0 ]; then prefix=""; fi
+      if [ "$digit" -eq 8 ]; then higher="9"; else higher="[$((digit + 1))-9]"; fi
+      rest=""
+      local j=$((i + 1))
+      while [ "$j" -lt 10 ]; do rest="${rest}[0-9]"; j=$((j + 1)); done
+      alternative="${prefix}${higher}${rest}"
+      if [ -n "$pattern" ]; then pattern="${pattern}|${alternative}"; else pattern="$alternative"; fi
+    fi
+    i=$((i + 1))
+  done
+  printf '^(%s|%s)([.][0-9]+)?$' "$pattern" "$epoch"
+}
+
+write_block_render_on() {
+  # $1 = token (empty mints a fresh per-deploy token), $2 = output
+  # file. Renders the source snippet with expiry/token/regex
+  # substituted and records WRITE_BLOCK_TOKEN /
+  # WRITE_BLOCK_EXPIRES_EPOCH in the CALLER's shell (never call
+  # this in a command substitution, or the globals are lost).
+  # Fails when the source lacks a placeholder: an unrendered flag
+  # would never expire, which is exactly the hang being removed.
+  local token="$1" out="$2" ttl now expires regex
+  ttl=$(write_block_ttl_seconds)
+  now=$(date +%s) || return 1
+  expires=$((now + ttl))
+  if [ -z "$token" ]; then token="${now}-$$-${RANDOM:-0}"; fi
+  regex=$(write_block_expiry_regex "$expires") || return 1
+  sed \
+    -e "s#__ZS_WRITE_BLOCK_EXPIRES_EPOCH__#${expires}#g" \
+    -e "s#__ZS_WRITE_BLOCK_TOKEN__#${token}#g" \
+    -e "s#__ZS_WRITE_BLOCK_EXPIRED_REGEX__#${regex}#g" \
+    "$ZS_WRITE_BLOCK_SOURCE" > "$out" || return 1
+  if grep -q '__ZS_WRITE_BLOCK_' "$out"; then
+    echo "::error::write-block source $ZS_WRITE_BLOCK_SOURCE still carries an unrendered TTL placeholder; refusing to install a flag that cannot expire" >&2
+    return 1
+  fi
+  WRITE_BLOCK_TOKEN="$token"
+  WRITE_BLOCK_EXPIRES_EPOCH="$expires"
+  return 0
+}
+
+write_block_is_on() {
+  $ZS_SUDO grep -q 'return 503' "$ZS_WRITE_BLOCK_SNIPPET" 2>/dev/null
+}
+
+write_block_current_token() {
+  $ZS_SUDO sed -n 's/^# zs-write-block-token: //p' "$ZS_WRITE_BLOCK_SNIPPET" 2>/dev/null | head -n 1
+}
+
+write_block_current_expiry() {
+  $ZS_SUDO sed -n 's/^# zs-write-block-expires: //p' "$ZS_WRITE_BLOCK_SNIPPET" 2>/dev/null | head -n 1
+}
+
+write_block_stop_renewer() {
+  # Always returns 0: it runs inside the deploy exit trap, where a
+  # failure must not abort the rollback/lift that follows.
+  if [ -n "$WRITE_BLOCK_RENEWER_PID" ]; then
+    kill "$WRITE_BLOCK_RENEWER_PID" 2>/dev/null || true
+    wait "$WRITE_BLOCK_RENEWER_PID" 2>/dev/null || true
+    WRITE_BLOCK_RENEWER_PID=""
+  fi
+  return 0
+}
+
+write_block_start_renewer() {
+  # $1 = deploy process pid to watch. Renews the flag (same token,
+  # fresh TTL) every interval while BOTH the deploy process lives
+  # and the installed flag still carries this deploy's token. The
+  # moment either stops being true the renewer exits without
+  # touching the flag: a SIGKILLed deploy therefore leaves a flag
+  # that expires within one TTL, and a lifted/replaced flag is
+  # never resurrected. Output goes to a log file with stdin closed
+  # so the renewer never holds the deploy SSH channel open.
+  local parent_pid="$1" token="$WRITE_BLOCK_TOKEN" interval ttl max_interval
+  ttl=$(write_block_ttl_seconds)
+  interval="$ZS_WRITE_BLOCK_RENEW_INTERVAL_SECONDS"
+  case "$interval" in ''|*[!0-9]*) interval=120 ;; esac
+  if [ "$interval" -lt 1 ]; then interval=120; fi
+  max_interval=$((ttl / 3))
+  if [ "$max_interval" -ge 1 ] && [ "$interval" -gt "$max_interval" ]; then
+    interval="$max_interval"
+  fi
+  write_block_stop_renewer
+  (
+    sleep_pid=""
+    trap 'kill "$sleep_pid" 2>/dev/null; exit 0' TERM INT
+    elapsed=0
+    while kill -0 "$parent_pid" 2>/dev/null; do
+      sleep 1 &
+      sleep_pid=$!
+      wait "$sleep_pid" 2>/dev/null || true
+      elapsed=$((elapsed + 1))
+      if [ "$elapsed" -ge "$interval" ]; then
+        elapsed=0
+        kill -0 "$parent_pid" 2>/dev/null || exit 0
+        current=$(write_block_current_token || true)
+        [ "$current" = "$token" ] || exit 0
+        if write_block_set on "$token"; then
+          echo "write-block renewed (token $token, expires $WRITE_BLOCK_EXPIRES_EPOCH)"
+        else
+          echo "::warning::write-block renewal failed; the flag still expires at its current TTL" >&2
+        fi
+      fi
+    done
+  ) >> "$ZS_WRITE_BLOCK_RENEWER_LOG" 2>&1 < /dev/null &
+  WRITE_BLOCK_RENEWER_PID=$!
+  disown "$WRITE_BLOCK_RENEWER_PID" 2>/dev/null || true
+  echo "write-block renewer started (pid $WRITE_BLOCK_RENEWER_PID, every ${interval}s, TTL ${ttl}s, expires $WRITE_BLOCK_EXPIRES_EPOCH)"
+  return 0
+}
 
 write_block_ensure_snippet() {
   # The site config includes the snippet unconditionally, so the
@@ -283,10 +434,13 @@ write_block_install_include() {
 }
 
 write_block_set() {
-  # $1 = on|off. Copies the blocked snippet (on) or an inert
-  # comment (off) into place, nginx -t gates the reload, and a
-  # failed test/reload restores the previous snippet.
-  local mode="$1" previous
+  # $1 = on|off, $2 = token to keep on renewal (on only; empty
+  # mints a fresh per-deploy token). Installs the TTL-rendered
+  # blocked snippet (on) or an inert comment (off), nginx -t gates
+  # the reload, and a failed test/reload restores the previous
+  # snippet byte-for-byte (a failed renewal therefore keeps the
+  # previous expiry, never a half-written flag).
+  local mode="$1" token="${2:-}" previous rendered=""
   write_block_ensure_snippet || return 1
   previous=$(mktemp /tmp/zs-write-block-prev-XXXXXX) || return 1
   $ZS_SUDO cp "$ZS_WRITE_BLOCK_SNIPPET" "$previous" || { rm -f "$previous"; return 1; }
@@ -296,7 +450,13 @@ write_block_set() {
       rm -f "$previous"
       return 1
     fi
-    $ZS_SUDO cp "$ZS_WRITE_BLOCK_SOURCE" "$ZS_WRITE_BLOCK_SNIPPET" || { rm -f "$previous"; return 1; }
+    rendered=$(mktemp /tmp/zs-write-block-rendered-XXXXXX) || { rm -f "$previous"; return 1; }
+    if ! write_block_render_on "$token" "$rendered"; then
+      rm -f "$previous" "$rendered"
+      return 1
+    fi
+    $ZS_SUDO cp "$rendered" "$ZS_WRITE_BLOCK_SNIPPET" || { rm -f "$previous" "$rendered"; return 1; }
+    rm -f "$rendered"
   else
     printf '# zs write-block: off\n' | $ZS_SUDO tee "$ZS_WRITE_BLOCK_SNIPPET" > /dev/null || {
       rm -f "$previous"
@@ -311,7 +471,13 @@ write_block_set() {
     return 1
   fi
   rm -f "$previous"
-  echo "write-block $mode (nginx reloaded)"
+  if [ "$mode" = "on" ]; then
+    echo "write-block on (nginx reloaded, TTL flag expires $WRITE_BLOCK_EXPIRES_EPOCH)"
+  else
+    WRITE_BLOCK_TOKEN=""
+    WRITE_BLOCK_EXPIRES_EPOCH=""
+    echo "write-block off (nginx reloaded)"
+  fi
   return 0
 }
 
