@@ -338,11 +338,29 @@ export function GlobalAppToolbar() {
                 transition: 'width 0.2s ease',
               }}
             >
-              <span aria-hidden="true">⌕</span>
-              <span style={{ flex: 1, textAlign: isLtr ? 'left' : 'right', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <span className="purchase-prototype-search-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+              </span>
+              <span
+                className="purchase-prototype-search-placeholder"
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  textAlign: isLtr ? 'left' : 'right',
+                  color: 'var(--text-muted)',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  fontSize: '12px',
+                  lineHeight: 1.55,
+                }}
+              >
                 {t('common.search_placeholder', 'ابحث في أي مكان...')}
               </span>
-              <div className="purchase-prototype-search-shortcut" dir="ltr">
+              <div className="purchase-prototype-search-shortcut" dir="ltr" style={{ fontSize: '11px', lineHeight: 1.2, flexShrink: 0 }}>
                 <kbd>Ctrl</kbd> + <kbd>/</kbd>
               </div>
             </button>

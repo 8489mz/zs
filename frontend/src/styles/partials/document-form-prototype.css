@@ -361,9 +361,9 @@
 }
 
 .purchase-prototype-search span {
-  font-size: 0.84rem;
-  font-weight: 700;
-  line-height: 1;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .purchase-prototype-search input {
@@ -3410,10 +3410,21 @@
 }
 
 .purchase-prototype-search span {
-  font-size: 14px !important;
+  font-size: 12px !important;
+  line-height: 1.55 !important;
+  font-weight: 600;
   color: var(--muted) !important;
-  display: flex !important;
+}
+.purchase-prototype-search .purchase-prototype-search-icon {
+  display: inline-flex !important;
   align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+  line-height: 1 !important;
+}
+.purchase-prototype-search .purchase-prototype-search-placeholder {
+  display: block !important;
+  padding-block: 1px !important;
 }
 .purchase-prototype-search input:focus {
   border: none !important;

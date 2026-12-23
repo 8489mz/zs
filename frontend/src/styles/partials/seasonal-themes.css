@@ -313,25 +313,37 @@ html[data-theme="dark"][data-seasonal-theme] .login-feature-title {
   min-width: 0;
 }
 
-.seasonal-topbar-restore-btn {
+.seasonal-topbar-dismiss-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 7px;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin-inline-start: 2px;
   border-radius: 999px;
-  background: var(--seasonal-pill-action-bg);
-  border: 1px solid var(--seasonal-pill-border);
-  color: var(--seasonal-pill-action-text);
-  font-size: 10.5px;
-  font-weight: 700;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--seasonal-pill-text);
+  opacity: 0.62;
   cursor: pointer;
-  white-space: nowrap;
   flex-shrink: 0;
+  transition: opacity 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
 }
 
-.seasonal-topbar-restore-btn:hover {
-  border-color: var(--seasonal-metallic);
+.seasonal-topbar-dismiss-btn:hover,
+.seasonal-topbar-dismiss-btn:focus-visible {
+  opacity: 1;
+  background: rgba(15, 23, 42, 0.08);
+  border-color: var(--seasonal-pill-border);
+  outline: none;
+}
+
+html.dark .seasonal-topbar-dismiss-btn:hover,
+html.dark .seasonal-topbar-dismiss-btn:focus-visible,
+html[data-theme="dark"] .seasonal-topbar-dismiss-btn:hover,
+html[data-theme="dark"] .seasonal-topbar-dismiss-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
 }
 
 @media (max-width: 1180px) {
@@ -485,6 +497,162 @@ html[data-theme="dark"] .zs-scene-variant-login {
   animation: zsSnowFall 15s linear infinite;
 }
 
+/* ── Dashboard-Only Hanging Minimalist Side-Margin Ornaments ── */
+html[data-seasonal-theme] .dashboard-premium-shell {
+  position: relative;
+}
+
+html[data-seasonal-theme] .dashboard-premium-shell > .document-prototype-column {
+  position: relative;
+  z-index: 2;
+}
+
+.zs-dashboard-ornaments-stage {
+  display: none;
+  position: absolute;
+  top: -14px;
+  left: 0;
+  right: 0;
+  height: 232px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+  container-type: inline-size;
+  container-name: dashboard-ornaments;
+}
+
+@media (min-width: 1440px) {
+  .zs-dashboard-ornaments-stage {
+    display: block;
+  }
+}
+
+.zs-dashboard-ornament-rail {
+  display: none;
+  position: absolute;
+  top: 0;
+  width: min(116px, calc((100% - 1280px) / 2 - 12px));
+  height: 218px;
+  pointer-events: none;
+  align-items: flex-start;
+  justify-content: center;
+  color: var(--seasonal-motif-primary, var(--seasonal-metallic, #b8861f));
+}
+
+.zs-dashboard-ornament-rail svg {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+@container dashboard-ornaments (min-width: 1420px) {
+  .zs-dashboard-ornament-rail {
+    display: flex;
+  }
+}
+
+.zs-dashboard-ornament-rail--right {
+  right: max(6px, calc((100% - 1280px) / 4 - 58px));
+  opacity: 0.74;
+}
+
+.zs-dashboard-ornament-rail--left {
+  left: max(6px, calc((100% - 1280px) / 4 - 58px));
+  opacity: 0.66;
+}
+
+html.dark .zs-dashboard-ornament-rail--right,
+html[data-theme="dark"] .zs-dashboard-ornament-rail--right {
+  opacity: 0.80;
+}
+
+html.dark .zs-dashboard-ornament-rail--left,
+html[data-theme="dark"] .zs-dashboard-ornament-rail--left {
+  opacity: 0.72;
+}
+
+@keyframes zsOrnamentDropIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -34px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Natural 2-swing damped pendulum that settles cleanly at 0deg (0% idle CPU/GPU) */
+@keyframes zsOrnamentSettleSway {
+  0% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(1.9deg);
+  }
+  44% {
+    transform: rotate(-1.35deg);
+  }
+  66% {
+    transform: rotate(0.75deg);
+  }
+  84% {
+    transform: rotate(-0.32deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes zsOrnamentSettleSwayAlt {
+  0% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-1.7deg);
+  }
+  44% {
+    transform: rotate(1.2deg);
+  }
+  66% {
+    transform: rotate(-0.65deg);
+  }
+  84% {
+    transform: rotate(0.28deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.zs-ornament-drop {
+  animation: zsOrnamentDropIn 0.72s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.zs-ornament-drop--left {
+  animation-delay: 0.08s;
+}
+
+.zs-ornament-pendulum {
+  transform-origin: top center;
+  animation: zsOrnamentSettleSway 4.8s ease-in-out 0.64s 1 both;
+}
+
+.zs-ornament-pendulum--left {
+  animation-name: zsOrnamentSettleSwayAlt;
+  animation-duration: 5.2s;
+  animation-delay: 0.72s;
+}
+
+html[data-reduced-motion="true"] .zs-ornament-drop,
+html[data-reduced-motion="true"] .zs-ornament-pendulum,
+body.reduced-motion .zs-ornament-drop,
+body.reduced-motion .zs-ornament-pendulum {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .seasonal-sheen-line,
   .zs-lantern-sway,
@@ -495,8 +663,15 @@ html[data-theme="dark"] .zs-scene-variant-login {
   .zs-orbit-ccw,
   .zs-orbit-default,
   .zs-orbit-default-rev,
-  .zs-snowflake-fall {
+  .zs-snowflake-fall,
+  .zs-ornament-drop,
+  .zs-ornament-pendulum {
     animation: none !important;
+  }
+  .zs-ornament-drop,
+  .zs-ornament-pendulum {
+    opacity: 1 !important;
+    transform: none !important;
   }
   .seasonal-sheen-line {
     opacity: 0.75;
@@ -511,7 +686,8 @@ html[data-theme="dark"] .zs-scene-variant-login {
   .seasonal-topbar-pill,
   .seasonal-pattern-layer,
   .seasonal-login-greeting,
-  .zs-seasonal-ambient-root {
+  .zs-seasonal-ambient-root,
+  .zs-dashboard-ornaments-stage {
     display: none !important;
   }
 }

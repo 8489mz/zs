@@ -16,6 +16,7 @@ import { DashboardExecutiveHero } from '@/features/dashboard/components/Dashboar
 import { ExecutiveBiGrid } from '@/features/dashboard/components/ExecutiveBiGrid';
 import { DashboardDailyBrief } from '@/features/dashboard/components/DashboardDailyBrief';
 import { DashboardDailyDecisionGrid } from '@/features/dashboard/components/DashboardDailyDecisionGrid';
+import { DashboardSeasonalOrnaments } from '@/shared/components/seasonal-theme/DashboardSeasonalOrnaments';
 import { formatCurrency } from '@/lib/format';
 import { useHasFeature, useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { useAuthStore } from '@/stores/auth-store';
@@ -241,6 +242,7 @@ export function DashboardPage() {
 
   return (
     <div className="page-stack page-shell dashboard-premium-shell">
+      <DashboardSeasonalOrnaments />
       <main className="document-prototype-column" style={{ width: '100%', paddingBottom: '100px' }}>
         <PageHeader
           title={t('dashboard.title', 'لوحة التحكم اليومية')}
