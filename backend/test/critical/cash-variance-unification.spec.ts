@@ -110,6 +110,8 @@ function makeDb(ctx: Ctx): Record<string, any> {
     selectFrom,
     updateTable,
     insertInto,
+    // Pending-approvals gate probe: no returns/swaps tables in this mock.
+    executeQuery: async () => ({ rows: [{ returns_ready: false, swaps_ready: false }] }),
     transaction: () => ({
       execute: async (callback: (trx: Record<string, any>) => Promise<unknown>) => callback(db),
     }),

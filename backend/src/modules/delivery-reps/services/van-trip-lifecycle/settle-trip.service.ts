@@ -30,6 +30,7 @@ import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../.
 import type { VanTripLifecycleDeps } from './van-trip-types';
 import { resolveSettlementBranchId, type SettlementHelpersService } from './settlement-helpers.service';
 import { finishActiveVisitOnSettlement, updateSettledVehicleOdometer } from './settle-trip-side-effects.helper';
+import { assertNoPendingTripApprovals } from './assert-no-pending-trip-approvals.slice';
 @Injectable()
 export class SettleTripService {
   constructor(
@@ -361,6 +362,7 @@ export class SettleTripService {
       if (lockedTrip.status === 'settled') {
         throw new AppError('تم تصفية هذه الرحلة بالفعل؛ لا يمكن تصفيتها مرة أخرى', 'TRIP_ALREADY_SETTLED', 409);
       }
+      await assertNoPendingTripApprovals(trxAny, tenantId, payload.tripId);
 
       // 0b. Re-read the money inputs inside the transaction, under the
       // lock above: the expenses total and the collected cash as of
@@ -447,7 +449,6 @@ export class SettleTripService {
           }
         }
       }
-
       // 1. Fetch current remaining van stock
       const vanLocationId = Number(lockedTrip.van_location_id);
       const remainingStocks = await trxAny
@@ -571,7 +572,6 @@ export class SettleTripService {
           });
         }
       }
-
       // 3. Night Stock Governance
       const nightStockEval = evaluateNightStockRetention({
         unloadRemainingToWarehouse: payload.unloadRemainingToWarehouse,

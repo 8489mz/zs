@@ -39,6 +39,8 @@ function chainable(terminal: Record<string, any>) {
 
 function buildService(opts: { preCheckTrip: any; inTxTrip: any; counters: any }) {
   const trx: any = {
+    // Pending-approvals gate probe: no returns/swaps tables in this mock.
+    executeQuery: async () => ({ rows: [{ returns_ready: false, swaps_ready: false }] }),
     selectFrom: (table: string) => {
       if (table === 'van_sales_trips') {
         opts.counters.trxTripReads += 1;

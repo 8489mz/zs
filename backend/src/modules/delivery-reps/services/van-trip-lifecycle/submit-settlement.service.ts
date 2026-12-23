@@ -9,6 +9,7 @@ import { normalizePerDayCash, sumPerDayCash, type PerDayCashInput } from '../../
 import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../../../accounting/accounting-door';
 import { computeCashDrawerVariance } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import type { VanTripLifecycleDeps } from './van-trip-types';
+import { assertNoPendingTripApprovals } from './assert-no-pending-trip-approvals.slice';
 
 @Injectable()
 export class SubmitSettlementService {
@@ -62,13 +63,6 @@ export class SubmitSettlementService {
       .where('vt.id', '=', payload.tripId)
       .where('vt.tenant_id', '=', tenantId)
       .where('vt.rep_id', '=', repId)
-      .where((eb: any) =>
-        eb.or([
-          eb('vt.status', '=', 'open'),
-          eb('vt.settlement_status', '=', 'open'),
-          eb('vt.settlement_status', '=', 'submitted_by_rep'),
-        ]),
-      )
       .executeTakeFirst();
 
     if (!trip) {
@@ -105,51 +99,85 @@ export class SubmitSettlementService {
       throw new AppError(odometerResult.errorMessageAr!, 'INVALID_ODOMETER', 400);
     }
 
-    const expensesRow = await this.anyDb
-      .selectFrom('van_trip_expenses')
-      .select(sql<number>`cast(coalesce(sum(amount), 0) as numeric)`.as('totalExpenses'))
-      .where('trip_id', '=', payload.tripId)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
-    const totalTripExpenses = Number(expensesRow?.totalExpenses || 0);
-    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
-    const expectedCash = roundMoney(Number(trip.cash_collected || 0) - totalTripExpenses, bookDigits);
+    // The declaration is written inside a transaction that locks the
+    // trip row first: a trip settled between the pre-read above and
+    // this write must refuse (TRIP_ALREADY_SETTLED) instead of
+    // flipping a settled trip back to submitted_by_rep with stale
+    // variance. Expenses/variance recompute from the LOCKED row, the
+    // pending-approvals gate runs before any write, and the update
+    // itself carries status='open'. Re-submitting while the trip is
+    // open and already submitted_by_rep stays allowed (the rep
+    // correcting his declaration before the supervisor settles).
+    // The odometer suspicion event above stays BEFORE the
+    // transaction so a refusal here never rolls the evidence back.
     const countedCash = Number(payload.countedCash || 0);
-    // Cash variance at tenant book digits via the shared drawer helper
-    // (was hardcoded toFixed(2)).
-    const variance = computeCashDrawerVariance(countedCash, expectedCash, bookDigits);
-
-    // INV-VAN-DAILY-SPLIT-SETTLEMENT: a per-day declaration must sum
-    // to the declared total, or the declaration is internally
-    // inconsistent. A re-submission replaces the stored breakdown
-    // (absent = null), so the settle step never reads a stale one.
+    let expectedCash = 0;
+    let variance = 0;
+    let bookDigits: ReturnType<typeof currencyMoneyDigits> = 2;
     let normalizedPerDayCash: PerDayCashInput[] | null = null;
-    if (payload.perDayCash !== undefined) {
-      try {
-        normalizedPerDayCash = normalizePerDayCash(payload.perDayCash, bookDigits);
-      } catch (e: any) {
-        throw new AppError('تفصيل النقدية بالأيام غير صالح', String(e?.message || 'SETTLEMENT_PER_DAY_INVALID'), 400);
+    await this.db.transaction().execute(async (trx) => {
+      const trxAny = trx as any;
+      const lockedTrip = await trxAny
+        .selectFrom('van_sales_trips')
+        .selectAll()
+        .where('id', '=', payload.tripId)
+        .where('tenant_id', '=', tenantId)
+        .where('rep_id', '=', repId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!lockedTrip) {
+        throw new AppError('الرحلة غير موجودة أو تم تقديم إقرارها بالفعل', 'TRIP_NOT_FOUND', 404);
       }
-      if (sumPerDayCash(normalizedPerDayCash, bookDigits) !== roundMoney(countedCash, bookDigits)) {
-        throw new AppError('مجموع النقدية بالأيام لا يساوي إجمالي النقدية المعلنة', 'SETTLEMENT_PER_DAY_MISMATCH', 400);
+      if (lockedTrip.status !== 'open') {
+        throw new AppError('تم تصفية هذه الرحلة بالفعل؛ لا يمكن تقديم إقرار تصفية عليها', 'TRIP_ALREADY_SETTLED', 409);
       }
-    }
+      await assertNoPendingTripApprovals(trxAny, tenantId, payload.tripId);
 
-    await this.anyDb
-      .updateTable('van_sales_trips')
-      .set({
-        settlement_status: 'submitted_by_rep',
-        submitted_at: sql`NOW()`,
-        submitted_per_day_cash: normalizedPerDayCash ? JSON.stringify(normalizedPerDayCash) : null,
-        end_odometer: payload.endOdometer !== undefined ? payload.endOdometer : null,
-        distance_km: odometerResult.distanceKm,
-        variance,
-        notes: payload.notes || `إقرار تصفية مقدم من المندوب بانتظار اعتماد المشرف. عجز/زيادة: ${variance}`,
-        updated_at: sql`NOW()`,
-      })
-      .where('id', '=', payload.tripId)
-      .where('tenant_id', '=', tenantId)
-      .execute();
+      const expensesRow = await trxAny
+        .selectFrom('van_trip_expenses')
+        .select(sql<number>`cast(coalesce(sum(amount), 0) as numeric)`.as('totalExpenses'))
+        .where('trip_id', '=', payload.tripId)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      const totalTripExpenses = Number(expensesRow?.totalExpenses || 0);
+      bookDigits = currencyMoneyDigits(await tenantBaseCurrency(trxAny, tenantId));
+      expectedCash = roundMoney(Number(lockedTrip.cash_collected || 0) - totalTripExpenses, bookDigits);
+      // Cash variance at tenant book digits via the shared drawer helper
+      // (was hardcoded toFixed(2)).
+      variance = computeCashDrawerVariance(countedCash, expectedCash, bookDigits);
+
+      // INV-VAN-DAILY-SPLIT-SETTLEMENT: a per-day declaration must sum
+      // to the declared total, or the declaration is internally
+      // inconsistent. A re-submission replaces the stored breakdown
+      // (absent = null), so the settle step never reads a stale one.
+      if (payload.perDayCash !== undefined) {
+        try {
+          normalizedPerDayCash = normalizePerDayCash(payload.perDayCash, bookDigits);
+        } catch (e: any) {
+          throw new AppError('تفصيل النقدية بالأيام غير صالح', String(e?.message || 'SETTLEMENT_PER_DAY_INVALID'), 400);
+        }
+        if (sumPerDayCash(normalizedPerDayCash, bookDigits) !== roundMoney(countedCash, bookDigits)) {
+          throw new AppError('مجموع النقدية بالأيام لا يساوي إجمالي النقدية المعلنة', 'SETTLEMENT_PER_DAY_MISMATCH', 400);
+        }
+      }
+
+      await trxAny
+        .updateTable('van_sales_trips')
+        .set({
+          settlement_status: 'submitted_by_rep',
+          submitted_at: sql`NOW()`,
+          submitted_per_day_cash: normalizedPerDayCash ? JSON.stringify(normalizedPerDayCash) : null,
+          end_odometer: payload.endOdometer !== undefined ? payload.endOdometer : null,
+          distance_km: odometerResult.distanceKm,
+          variance,
+          notes: payload.notes || `إقرار تصفية مقدم من المندوب بانتظار اعتماد المشرف. عجز/زيادة: ${variance}`,
+          updated_at: sql`NOW()`,
+        })
+        .where('id', '=', payload.tripId)
+        .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'open')
+        .execute();
+    });
 
     // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): the submitted
     // statement is itself a money action (the rep declares the cash
