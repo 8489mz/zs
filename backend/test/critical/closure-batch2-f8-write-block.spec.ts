@@ -30,6 +30,16 @@ function main(): void {
     3,
     'snippet included once per server block',
   );
+  // Deploy 51205853823: the include must sit at server level,
+  // immediately after server_name (the only always-server-level
+  // anchor), never after a security-headers include that may be
+  // location-level in the live file.
+  assert.equal(
+    (siteConf.match(/server_name [^;]*;\n {4}include \/etc\/nginx\/snippets\/zs-write-block\.conf;/g) || [])
+      .length,
+    3,
+    'snippet include immediately after every server_name',
+  );
 
   // Sequence pins on the deploy script.
   const remote = read('scripts/deploy/oracle-remote.sh');
@@ -68,14 +78,20 @@ function main(): void {
   stub('sudo', 'exec "$@"');
   stub('nginx', `echo "nginx $*" >> "${log}"; [ -f "${join(dir, 'nginx-fails')}" ] && exit 1; exit 0`);
   stub('systemctl', `echo "systemctl $*" >> "${log}"; exit 0`);
-  // curl stub: blocked state is "snippet contains return 503".
+  // curl stub: writes are blocked only when the snippet is on
+  // AND the served (sites-enabled) config includes it at server
+  // level in the app block. The old stub keyed on the snippet
+  // alone, so it could not reproduce Deploy 51205853823, where
+  // the include sat inside a location / another server block,
+  // nginx -t passed, and the probe reached the backend (404).
   stub(
     'curl',
     [
       `echo "curl $*" >> "${log}"`,
       `snippet="${join(dir, 'snippet.conf')}"`,
+      `enabled="${join(dir, 'enabled.conf')}"`,
       'url="${@: -1}"',
-      'if grep -q "return 503" "$snippet" 2>/dev/null; then',
+      'if grep -q "return 503" "$snippet" 2>/dev/null && grep -A1 "server_name app.example.com;" "$enabled" 2>/dev/null | grep -q "zs-write-block.conf"; then',
       '  case "$url" in *health*) printf "HTTP/2 502\\r\\n\\r\\n"; echo 502;;',
       '  *) printf "HTTP/2 503\\r\\nRetry-After: 120\\r\\n\\r\\n"; echo 503;; esac',
       'else',
@@ -83,15 +99,36 @@ function main(): void {
       'fi',
     ].join('\n'),
   );
-  writeFileSync(
-    join(dir, 'site.conf'),
-    'server {\n    include /etc/nginx/snippets/zs-security-headers.conf;\n    server_name app.example.com;\n}\n',
-  );
+  // Live-file shape from the failed deploy: a four-space
+  // security-headers include (and the write-block include the
+  // old installer put after it) INSIDE a location, a second
+  // server block with no include, and sites-enabled as a
+  // distinct copy of sites-available.
+  const brokenSite = [
+    'server {',
+    '    listen 443 ssl;',
+    '    server_name app.example.com;',
+    '    location /api/ {',
+    '    include /etc/nginx/snippets/zs-security-headers.conf;',
+    '    include /etc/nginx/snippets/zs-write-block.conf;',
+    '        proxy_pass http://127.0.0.1:3000;',
+    '    }',
+    '}',
+    'server {',
+    '    listen 443 ssl;',
+    '    server_name store.example.com;',
+    '    location / { try_files $uri /index.html; }',
+    '}',
+    '',
+  ].join('\n');
+  writeFileSync(join(dir, 'site.conf'), brokenSite);
+  writeFileSync(join(dir, 'enabled.conf'), brokenSite);
   const env = {
     ...process.env,
     PATH: `${dir}:${process.env.PATH}`,
     ZS_WRITE_BLOCK_SNIPPET: join(dir, 'snippet.conf'),
     ZS_NGINX_SITE_CONF: join(dir, 'site.conf'),
+    ZS_NGINX_SITE_ENABLED_CONF: join(dir, 'enabled.conf'),
     ZS_WRITE_BLOCK_SOURCE: join(ROOT, 'deploy/nginx/write-block.conf'),
     ZS_SUDO: 'sudo',
   };
@@ -104,8 +141,20 @@ function main(): void {
   // Success sequence: on (include installed + probe) then off.
   let result = run('write_block_on && write_block_off');
   assert.equal(result.status, 0, `on/off sequence: ${result.stdout} ${result.stderr}`);
-  const siteAfter = readFileSync(join(dir, 'site.conf'), 'utf8');
-  assert.ok(siteAfter.includes('zs-write-block.conf'), 'include installed in live site config');
+  for (const name of ['site.conf', 'enabled.conf']) {
+    const after = readFileSync(join(dir, name), 'utf8');
+    assert.equal(
+      after.split('include /etc/nginx/snippets/zs-write-block.conf;').length - 1,
+      2,
+      `${name}: exactly one include per server block (wrong-placement include stripped)`,
+    );
+    assert.equal(
+      (after.match(/server_name [^;]*;\n {4}include \/etc\/nginx\/snippets\/zs-write-block\.conf;/g) || [])
+        .length,
+      2,
+      `${name}: include immediately after every server_name, at server level`,
+    );
+  }
   assert.ok(!readFileSync(join(dir, 'snippet.conf'), 'utf8').includes('return 503'), 'snippet inert after off');
   const calls = readFileSync(log, 'utf8');
   assert.ok(calls.indexOf('nginx -t') < calls.indexOf('systemctl reload'), 'nginx -t gates reload');

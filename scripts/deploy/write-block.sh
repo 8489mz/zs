@@ -15,6 +15,7 @@
 # the defaults.
 ZS_WRITE_BLOCK_SNIPPET="${ZS_WRITE_BLOCK_SNIPPET:-/etc/nginx/snippets/zs-write-block.conf}"
 ZS_NGINX_SITE_CONF="${ZS_NGINX_SITE_CONF:-/etc/nginx/sites-available/zsystemai-subdomains}"
+ZS_NGINX_SITE_ENABLED_CONF="${ZS_NGINX_SITE_ENABLED_CONF:-/etc/nginx/sites-enabled/zsystemai-subdomains}"
 ZS_WRITE_BLOCK_SOURCE="${ZS_WRITE_BLOCK_SOURCE:-}"
 ZS_SUDO="${ZS_SUDO-sudo}"
 ZS_WRITE_BLOCK_PROBE_HOST="${ZS_WRITE_BLOCK_PROBE_HOST:-app.zsystemai.com}"
@@ -30,35 +31,85 @@ write_block_ensure_snippet() {
 }
 
 write_block_install_include() {
-  # Idempotently add the snippet include to the live site config
-  # (first deploy of this batch: the live config predates it).
-  # Backup first; nginx -t gates the reload; any failure restores
-  # the previous config byte-for-byte.
+  # Normalize the snippet include in the live site config:
+  # exactly one include per server block, immediately after its
+  # server_name line. server_name is the only anchor that is
+  # always server-level. The previous anchor (a four-space
+  # security-headers include) could match a location-level
+  # include in the live file, or miss the app server block
+  # entirely; the snippet then sat inside a location (nested
+  # locations are legal, so nginx -t passed) or in another
+  # server block, /api/ writes stayed open, and the probe got
+  # the backend 404 (Deploy 51205853823). A grep-anywhere early
+  # return also made that wrong placement permanent, so every
+  # run strips existing include lines and re-inserts them.
+  # A sites-enabled regular file distinct from sites-available
+  # is normalized too: editing only sites-available changes
+  # nothing nginx serves when the enabled entry is a copy.
+  # Backups first; nginx -t gates the reload; any failure
+  # restores every touched file byte-for-byte.
   write_block_ensure_snippet || return 1
-  [ -f "$ZS_NGINX_SITE_CONF" ] || return 0
-  if grep -q 'zs-write-block.conf' "$ZS_NGINX_SITE_CONF"; then
-    return 0
+  local targets="" changed_targets="" target normalized backup
+  for target in "$ZS_NGINX_SITE_CONF" "$ZS_NGINX_SITE_ENABLED_CONF"; do
+    [ -n "$target" ] && [ -f "$target" ] || continue
+    case " $targets " in *" $target "*) continue ;; esac
+    # Skip the enabled entry when it is the same file (symlink).
+    if [ -n "$targets" ] && [ "$target" -ef "$ZS_NGINX_SITE_CONF" ]; then
+      continue
+    fi
+    targets="$targets $target"
+  done
+  if [ -z "$targets" ]; then
+    echo "::error::write-block site config not found: $ZS_NGINX_SITE_CONF (enabled: $ZS_NGINX_SITE_ENABLED_CONF)" >&2
+    return 1
   fi
-  local backup="$ZS_NGINX_SITE_CONF.zs-write-block-prev"
-  $ZS_SUDO cp "$ZS_NGINX_SITE_CONF" "$backup" || return 1
-  # Insert after every SERVER-level security-headers include
-  # (exactly four-space indent, one per server block — the
-  # snippet defines a named location, so a location-level include
-  # would be invalid); fall back to after each server_name line.
-  if grep -q '^    include /etc/nginx/snippets/zs-security-headers.conf;' "$ZS_NGINX_SITE_CONF"; then
-    $ZS_SUDO sed -i 's|^    include /etc/nginx/snippets/zs-security-headers.conf;|&\n    include /etc/nginx/snippets/zs-write-block.conf;|' "$ZS_NGINX_SITE_CONF" || {
-      $ZS_SUDO cp "$backup" "$ZS_NGINX_SITE_CONF" || true
+  for target in $targets; do
+    normalized=$(mktemp /tmp/zs-write-block-site-XXXXXX) || return 1
+    if ! $ZS_SUDO sed \
+        -e '/include \/etc\/nginx\/snippets\/zs-write-block\.conf;/d' \
+        -e 's|^\([[:space:]]*server_name[[:space:]][^;]*;\)|\1\n    include /etc/nginx/snippets/zs-write-block.conf;|' \
+        "$target" > "$normalized"; then
+      rm -f "$normalized"
+      for target in $changed_targets; do
+        $ZS_SUDO cp "$target.zs-write-block-prev" "$target" || true
+      done
       return 1
-    }
-  else
-    $ZS_SUDO sed -i 's|\(server_name [^;]*;\)|\1\n    include /etc/nginx/snippets/zs-write-block.conf;|' "$ZS_NGINX_SITE_CONF" || {
-      $ZS_SUDO cp "$backup" "$ZS_NGINX_SITE_CONF" || true
+    fi
+    # One include per server_name, or the anchor assumption is
+    # wrong for this file: refuse instead of guessing.
+    if [ "$(grep -c 'include /etc/nginx/snippets/zs-write-block.conf;' "$normalized")" \
+         != "$(grep -cE '^[[:space:]]*server_name[[:space:]]' "$normalized")" ] \
+       || ! grep -qE '^[[:space:]]*server_name[[:space:]]' "$normalized"; then
+      echo "::error::write-block include count does not match server blocks in $target; refusing to edit it" >&2
+      rm -f "$normalized"
+      for target in $changed_targets; do
+        $ZS_SUDO cp "$target.zs-write-block-prev" "$target" || true
+      done
       return 1
-    }
+    fi
+    if $ZS_SUDO cmp -s "$normalized" "$target"; then
+      rm -f "$normalized"
+      continue
+    fi
+    backup="$target.zs-write-block-prev"
+    if ! $ZS_SUDO cp "$target" "$backup" || ! $ZS_SUDO cp "$normalized" "$target"; then
+      rm -f "$normalized"
+      for target in $changed_targets; do
+        $ZS_SUDO cp "$target.zs-write-block-prev" "$target" || true
+      done
+      return 1
+    fi
+    rm -f "$normalized"
+    changed_targets="$changed_targets $target"
+  done
+  if [ -z "$changed_targets" ]; then
+    return 0
   fi
   if ! $ZS_SUDO nginx -t > /dev/null 2>&1 || ! $ZS_SUDO systemctl reload nginx; then
     echo "::error::write-block include failed nginx -t/reload; restoring previous site config" >&2
-    $ZS_SUDO cp "$backup" "$ZS_NGINX_SITE_CONF" || true
+    for target in $changed_targets; do
+      $ZS_SUDO cp "$target.zs-write-block-prev" "$target" || true
+    done
     $ZS_SUDO nginx -t > /dev/null 2>&1 && $ZS_SUDO systemctl reload nginx || true
     return 1
   fi
@@ -111,7 +162,7 @@ write_block_probe() {
   status=$(printf '%s\n' "$headers" | awk 'NR==1 { print $2 }')
   if [ "$expect" = "blocked" ]; then
     if [ "$status" != "503" ] || ! printf '%s\n' "$headers" | grep -qi '^Retry-After:'; then
-      echo "::error::write-block probe expected 503 + Retry-After, got status=${status:-none}" >&2
+      echo "::error::write-block probe expected 503 + Retry-After, got status=${status:-none}; response head: $(printf '%s' "$headers" | head -5 | tr '\n' ' ')" >&2
       return 1
     fi
     local health_status
