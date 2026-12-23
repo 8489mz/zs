@@ -507,7 +507,7 @@ financial logic.
 
 ### `frontend/src/features/hr/` (145 files)
 
-- Files in this directory: `HR_ATTENDANCE_BACKEND_INVENTORY.md`, `HR_BACKEND_INVENTORY.md`, `HR_BACKEND_SCOPE.md`, `HR_REBUILD_PLAN.md`, `routes.tsx`
+- Files in this directory: `routes.tsx`
 - Subdirectories: `api`, `components`, `hooks`, `pages`, `utils`
 
 ### `frontend/src/features/import-sales/` (60 files)
