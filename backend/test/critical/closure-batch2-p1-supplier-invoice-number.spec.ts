@@ -1,8 +1,8 @@
 /*
 Closure batch 2 [P1]: supplier invoice number is mandatory
 (trim, DTO + service), normalized (trim/spaces/case), backed by
-the DB partial unique index (tenant_id, supplier_id,
-normalized_invoice_number) WHERE NOT NULL; duplicates are 409
+the DB unique constraint (tenant_id, supplier_id,
+normalized_invoice_number), NULL forms distinct; duplicates are 409
 regardless of idempotency key and a raw 23505 maps to the same
 409. The migration backfills old data without deleting legacy
 duplicates. (Supplier bills have no edit endpoint; create is the
@@ -81,12 +81,12 @@ async function main(): Promise<void> {
       ],
       'old-data backfill: first wins, legacy duplicates preserved',
     );
-    // The partial unique index itself refuses a raw duplicate.
+    // The unique constraint itself refuses a raw duplicate.
     await assert.rejects(
       sql`INSERT INTO supplier_bills (tenant_id,account_id,supplier_id,doc_no,total,status,normalized_invoice_number)
           VALUES ('t1','a1',1,'SPB-RAW',1,'posted','INV 100')`.execute(db),
       (e: any) => e.code === '23505',
-      'partial unique index fires 23505',
+      'unique constraint fires 23505',
     );
 
     const bills = new SupplierBillsService(

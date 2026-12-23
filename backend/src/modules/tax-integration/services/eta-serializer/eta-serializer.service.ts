@@ -241,7 +241,7 @@ export class EtaSerializerService {
     // before any ETA call — ETA never receives a document whose
     // total disagrees with the books.
     const saleTotal = sale.total == null ? NaN : roundMoney(Number(sale.total), 2);
-    if (!Number.isFinite(saleTotal) || Math.abs(totalAmount - saleTotal) > 0.01) {
+    if (!Number.isFinite(saleTotal) || roundMoney(Math.abs(totalAmount - saleTotal), 2) > 0.01) {
       throw new Error(
         `إجمالي وثيقة مصلحة الضرائب (${totalAmount}) لا يطابق إجمالي الفاتورة المسجل (${sale.total ?? 'غير مسجل'})؛ رُفض الإرسال قبل الاتصال بمصلحة الضرائب`,
       );

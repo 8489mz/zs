@@ -104,8 +104,10 @@ write_block_probe() {
   # while blocked and anything-but-that once open; the health
   # path must never see the maintenance 503.
   local expect="$1" headers status
+  # Header lines arrive CRLF-terminated; strip CR first or the
+  # status field reads "503<CR>" and never equals 503.
   headers=$(curl -sk --max-time 10 --resolve "$ZS_WRITE_BLOCK_PROBE_HOST:443:127.0.0.1" \
-    -o /dev/null -D - -X POST "https://$ZS_WRITE_BLOCK_PROBE_HOST/api/__zs_write_block_probe__" 2>/dev/null || true)
+    -o /dev/null -D - -X POST "https://$ZS_WRITE_BLOCK_PROBE_HOST/api/__zs_write_block_probe__" 2>/dev/null | tr -d '\r' || true)
   status=$(printf '%s\n' "$headers" | awk 'NR==1 { print $2 }')
   if [ "$expect" = "blocked" ]; then
     if [ "$status" != "503" ] || ! printf '%s\n' "$headers" | grep -qi '^Retry-After:'; then

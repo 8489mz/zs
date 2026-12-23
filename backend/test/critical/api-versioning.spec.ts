@@ -357,7 +357,11 @@ const CONTROLLERS = [
 // POST /api/sales/offline-device/register,
 // POST /api/sales/offline-device/revoke (+ automatic /api/v1/... twins);
 // additions only, zero routes removed/renamed — 1767 legacy routes.
-const LEGACY_SHA256 = '98921cb00f3424409bbdeddd04a2eb6cfda296af94af7f73cd5f74c7835f19de';
+// Repinned 2026-12-23 closure batch 2: added 1 dual-served route —
+// POST /api/tax-integration/eta/invoices/:id/release-manual-review
+// (+ automatic /api/v1/... twin); additions only, zero routes
+// removed/renamed — 1768 legacy routes.
+const LEGACY_SHA256 = 'ad23831e230c0b160b396825d39337e675585d773d944dd5ec82459ca8336efe';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [
@@ -584,7 +588,7 @@ async function main(): Promise<void> {
     assert.equal(specs.length, chain.length);
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/api-versioning.spec.ts'));
-    assert.equal(specs[specs.length - 1], 'test/critical/closure-batch1-i11-serial-location.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/closure-batch2-f8-write-block.spec.ts');
     console.log('  evidence spec wired into both critical lists (identical order), passed');
   }
 

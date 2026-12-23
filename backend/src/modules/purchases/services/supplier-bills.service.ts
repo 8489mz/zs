@@ -108,10 +108,10 @@ export class SupplierBillsService {
         // idempotency key. The normalized column is the indexed
         // form; the raw column expression also matches legacy rows
         // whose normalized form the migration left NULL (later
-        // duplicates in old data). The partial unique index
-        // (tenant_id, supplier_id, normalized_invoice_number)
-        // WHERE normalized_invoice_number IS NOT NULL is the
-        // race-proof backstop: a 23505 becomes the same 409.
+        // duplicates in old data). The unique constraint
+        // (tenant_id, supplier_id, normalized_invoice_number),
+        // NULL normalized forms distinct, is the race-proof
+        // backstop: a 23505 becomes the same 409.
         const duplicate = await trx
           .selectFrom('supplier_bills')
           .select(['id', 'doc_no'])

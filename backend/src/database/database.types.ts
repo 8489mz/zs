@@ -1889,7 +1889,7 @@ export interface SupplierBillTable {
   status: string;
   supplier_invoice_no?: string | null;
   // INV-CLOSURE-BATCH2-P1-SUPPLIER-INVOICE-NUMBER: normalized form
-  // under the partial unique index (migration 0381).
+  // under the unique constraint (migration 0381).
   normalized_invoice_number?: string | null;
   created_by: number | null;
   created_at: ColumnType<Date, string | undefined, never>;

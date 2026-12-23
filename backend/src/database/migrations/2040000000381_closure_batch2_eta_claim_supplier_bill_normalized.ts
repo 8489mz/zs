@@ -12,13 +12,16 @@ import { sql, type Kysely } from 'kysely';
  *
  * P1: supplier_bills.normalized_invoice_number carries the
  * trim/spaces/case-normalized supplier invoice number under a
- * partial unique index (tenant_id, supplier_id,
- * normalized_invoice_number) WHERE normalized_invoice_number IS
- * NOT NULL. Backfill is production-safe with old data: the first
+ * unique constraint (tenant_id, supplier_id,
+ * normalized_invoice_number); NULL normalized forms stay
+ * distinct, so legacy duplicates with NULL never collide (the
+ * constraint form also avoids a non-concurrent index build,
+ * which post-0373 migrations must not introduce). Backfill is
+ * production-safe with old data: the first
  * bill (lowest id) per (tenant, supplier, normalized) keeps the
  * normalized form; later legacy duplicates keep their raw
  * supplier_invoice_no untouched and get NULL normalized, so the
- * index builds without deleting or rewriting any bill. The
+ * constraint builds without deleting or rewriting any bill. The
  * service pre-check matches the raw column too, so a new bill
  * duplicating a legacy duplicate is still refused.
  */
@@ -49,14 +52,24 @@ export async function up(db: Kysely<any>): Promise<void> {
       AND b.normalized_invoice_number IS NULL
   `.execute(db);
   await sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS supplier_bills_tenant_supplier_normalized_invoice_uq
-      ON supplier_bills (tenant_id, supplier_id, normalized_invoice_number)
-      WHERE normalized_invoice_number IS NOT NULL
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'supplier_bills_tenant_supplier_normalized_invoice_uq'
+      ) THEN
+        ALTER TABLE supplier_bills
+          ADD CONSTRAINT supplier_bills_tenant_supplier_normalized_invoice_uq
+          UNIQUE (tenant_id, supplier_id, normalized_invoice_number);
+      END IF;
+    END $$
   `.execute(db);
 }
 
 export async function down(db: Kysely<any>): Promise<void> {
-  await sql`DROP INDEX IF EXISTS supplier_bills_tenant_supplier_normalized_invoice_uq`.execute(db);
+  await sql`ALTER TABLE supplier_bills DROP CONSTRAINT IF EXISTS supplier_bills_tenant_supplier_normalized_invoice_uq`.execute(
+    db,
+  );
   await sql`ALTER TABLE supplier_bills DROP COLUMN IF EXISTS normalized_invoice_number`.execute(db);
   await sql`ALTER TABLE sales DROP COLUMN IF EXISTS eta_claimed_at`.execute(db);
   await sql`ALTER TABLE sales DROP COLUMN IF EXISTS eta_claim_owner_token`.execute(db);

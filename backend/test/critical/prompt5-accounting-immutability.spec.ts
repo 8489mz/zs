@@ -31,7 +31,12 @@ function testCancelledGuards(): void {
   assert.ok(paymentExpense.includes('payment.cancelled_at != null'), 'customer payment check');
   assert.ok(paymentExpense.includes('expense.cancelled_at != null'), 'expense check');
   const recovery = read('../../src/modules/accounting/services/accounting-recovery.service.ts');
-  assert.ok(recovery.includes('isCancelledDocument'), 'recovery pre-check');
+  // Closure batch 2 [A1]: the cancelled pre-check moved into the
+  // central recovery gate, which every replay passes first.
+  assert.ok(recovery.includes('checkRecoveryGate'), 'recovery pre-check');
+  const gate = read('../../src/modules/accounting/services/accounting-recovery-gate.ts');
+  assert.ok(gate.includes("status === 'cancelled'"), 'gate cancelled check');
+  assert.ok(gate.includes('cancelled_at'), 'gate cancelled_at check');
   assert.ok(recovery.includes('Cancelled document: recovery skipped permanently'), 'permanent resolution');
   assert.ok(recovery.includes("'DOCUMENT_CANCELLED'"), 'handler refusal resolves permanently');
 }

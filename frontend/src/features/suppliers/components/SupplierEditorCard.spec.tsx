@@ -256,6 +256,7 @@ describe('SupplierEditorCard & SupplierStatementTab', () => {
     expect(screen.queryByText(/النوع \/ التصنيف/)).toBeNull();
     expect(screen.queryAllByPlaceholderText(/مثال:/i)).toHaveLength(0);
 
+    fireEvent.change(screen.getByLabelText('رقم فاتورة المورد'), { target: { value: 'INV-350' } });
     const descInput = screen.getByLabelText('الوصف *');
     const amtInput = screen.getByLabelText('المبلغ *');
     fireEvent.change(descInput, { target: { value: 'صيانة وتجهيز' } });
@@ -265,6 +266,7 @@ describe('SupplierEditorCard & SupplierStatementTab', () => {
     expect(supplierBillsCreateMock.mock.calls[0][0]).toEqual({
       supplierId: '7',
       lines: [{ description: 'صيانة وتجهيز', accountId: 6700, amount: 350 }],
+      supplierInvoiceNo: 'INV-350',
     });
 
     fireEvent.click(statementTab);
