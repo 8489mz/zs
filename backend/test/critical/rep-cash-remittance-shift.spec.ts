@@ -13,7 +13,13 @@ actor's own open shift on the branch, else the branch's latest open
 shift; no open shift fails the whole settle closed. The rep's custody
 is discharged by the trip-settled update and settlement journal in
 that same transaction. prepaid_by_rep sales stay excluded from shift
-sale-cash attribution.
+sale-cash attribution. A standard wholesale_van tenant with no
+cashDrawer override settles without a shift into a direct treasury
+row, reading the production-shaped tenant_feature_overrides table
+(feature_code column, migration 0336) — the live settle crash was
+that read naming a feature_key column that does not exist, on a
+table the earlier no-shift case never created; a granted cashDrawer
+override still fails closed with no open shift.
 
 WHAT IS DRIVEN: the real settleTrip (real tenant-currency
 resolution, real shared variance helper, real stock-audit engine on
@@ -496,6 +502,87 @@ async function main(): Promise<void> {
     console.log('  non-P10 wholesale_van direct treasury remittance without shift passed');
   }
 
+  // 3c. Same settle with the production-shaped overrides table
+  // present (feature_code, migration 0336) and no cashDrawer row:
+  // this is the live trip-13 shape. Before the fix the override read
+  // named feature_key, PostgreSQL threw column "feature_key" does
+  // not exist, and the trip stayed open; case 3b never created the
+  // table, so the read was skipped there and the bug escaped. An
+  // unrelated granted row proves the read filters by feature.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await pg.exec(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS activity_type text;`);
+      await pg.exec(
+        `CREATE TABLE tenant_feature_overrides (id bigserial PRIMARY KEY, tenant_id text NOT NULL, feature_code varchar(100) NOT NULL, granted boolean NOT NULL, granted_by bigint, granted_at timestamptz NOT NULL DEFAULT NOW(), reason text, created_at timestamptz NOT NULL DEFAULT NOW(), updated_at timestamptz NOT NULL DEFAULT NOW(), UNIQUE (tenant_id, feature_code));`,
+      );
+      await seedFoundation(db);
+      await (db as any)
+        .updateTable('tenants')
+        .set({ activity_type: 'wholesale_van' })
+        .where('id', '=', TENANT)
+        .execute();
+      await (db as any)
+        .insertInto('tenant_feature_overrides')
+        .values({ tenant_id: TENANT, feature_code: 'pos', granted: true })
+        .execute();
+      await seedTrip(db, 100);
+      const { van } = buildServices(db);
+      const result = await van.settleTrip(4, TENANT, ACCOUNT, settlePayload(100), adminAuth);
+      assert.equal(result.status, 'settled');
+      assert.equal(await tripStatus(db), 'settled');
+      const rows = await treasuryRows(db);
+      assert.equal(rows.length, 1, 'exactly one direct treasury remittance row');
+      assert.equal(rows[0].txn_type, 'rep_cash_remittance');
+      assert.equal(rows[0].reference_type, 'van_trip');
+      assert.equal(Number(rows[0].reference_id), 11);
+      assert.equal(Number(rows[0].amount), 100);
+      const entries = await journalEntries(db);
+      assert.equal(entries.length, 1, 'exactly one settlement journal');
+      assert.equal(await journalLeg(db, Number(entries[0].id), 1110, 'debit'), 100);
+      assert.equal(await journalLeg(db, Number(entries[0].id), 1130, 'credit'), 100);
+    } finally {
+      await db.destroy();
+    }
+    console.log('  wholesale_van settle with production overrides table passed');
+  }
+
+  // 3d. A granted cashDrawer override means the tenant can open a
+  // shift, so the direct-treasury allowance must NOT apply: with no
+  // open shift the settle still fails closed and writes nothing.
+  // This proves the override row is actually read, not bypassed.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await pg.exec(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS activity_type text;`);
+      await pg.exec(
+        `CREATE TABLE tenant_feature_overrides (id bigserial PRIMARY KEY, tenant_id text NOT NULL, feature_code varchar(100) NOT NULL, granted boolean NOT NULL, granted_by bigint, granted_at timestamptz NOT NULL DEFAULT NOW(), reason text, created_at timestamptz NOT NULL DEFAULT NOW(), updated_at timestamptz NOT NULL DEFAULT NOW(), UNIQUE (tenant_id, feature_code));`,
+      );
+      await seedFoundation(db);
+      await (db as any)
+        .updateTable('tenants')
+        .set({ activity_type: 'wholesale_van' })
+        .where('id', '=', TENANT)
+        .execute();
+      await (db as any)
+        .insertInto('tenant_feature_overrides')
+        .values({ tenant_id: TENANT, feature_code: 'cashDrawer', granted: true })
+        .execute();
+      await seedTrip(db, 100);
+      const { van } = buildServices(db);
+      await assert.rejects(
+        () => van.settleTrip(4, TENANT, ACCOUNT, settlePayload(100), adminAuth),
+        /OPEN_SHIFT_REQUIRED/,
+      );
+      assert.equal(await tripStatus(db), 'open', 'the trip stays unsettled');
+      assert.equal((await treasuryRows(db)).length, 0, 'no treasury row');
+      assert.equal((await journalEntries(db)).length, 0, 'no journal either');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  granted cashDrawer override without shift fails closed passed');
+  }
+
   // 4. A second settle is rejected (TRIP_NOT_FOUND: the
   // sequential double-settle response pinned by the double-settle
   // spec — TRIP_ALREADY_SETTLED is only the concurrent path) and
@@ -564,6 +651,13 @@ async function main(): Promise<void> {
       1,
       'the invariant entry must exist exactly once',
     );
+    assert.equal(
+      invariants.split('INV-VAN-SETTLE-OVERRIDE-FEATURE-CODE').length - 1,
+      1,
+      'the feature_code invariant entry must exist exactly once',
+    );
+    assert.ok(s6Source.includes("feature_code = 'cashDrawer'"), 'the override read uses the production column');
+    assert.ok(!s6Source.includes("feature_key = 'cashDrawer'"), 'the non-existent column must not be queried');
     assert.equal(
       invariants.split('INV-EXPECTED-CASH-SINGLE-WINDOW').length - 1,
       1,

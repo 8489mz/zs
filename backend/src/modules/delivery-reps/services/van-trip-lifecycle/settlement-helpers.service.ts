@@ -389,10 +389,15 @@ export class SettlementHelpersService {
           if (activityType === 'wholesale_van') {
             let cashDrawerGranted = false;
             if (tablesRes.rows?.[0]?.overrides_tbl) {
+              // INV-VAN-SETTLE-OVERRIDE-FEATURE-CODE: the overrides
+              // table's column is feature_code (migration 0336) — a
+              // wrong column name here made every no-shift
+              // wholesale_van settle fail in production, where the
+              // table exists, and left the trip open.
               const ov = await sql<{ granted: boolean }>`
                 select granted
                 from tenant_feature_overrides
-                where tenant_id = ${tenantId} and feature_key = 'cashDrawer'
+                where tenant_id = ${tenantId} and feature_code = 'cashDrawer'
                 limit 1
               `.execute(trx);
               cashDrawerGranted = ov.rows?.[0]?.granted === true;

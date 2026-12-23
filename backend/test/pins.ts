@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-VAN-MAINTENANCE-ALERTS-NO-VEHICLE-EMPTY';
+export const GUARD_TAIL_INV = 'INV-VAN-SETTLE-OVERRIDE-FEATURE-CODE';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;
