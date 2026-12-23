@@ -62,4 +62,34 @@ const filters = JSON.stringify(pkg.build);
 for (const needle of ['pgAdmin', 'StackBuilder', 'nsis', 'signingHashAlgorithms']) {
   assert.ok(filters.includes(needle), `build config must include ${needle}`);
 }
+// electron-builder 26 rejects signingHashAlgorithms directly under win;
+// it belongs under win.signtoolOptions (owner 1.1.43 build failure).
+assert.ok(
+  !('signingHashAlgorithms' in pkg.build.win),
+  'signingHashAlgorithms must not sit directly under build.win',
+);
+assert.deepEqual(
+  pkg.build.win.signtoolOptions?.signingHashAlgorithms,
+  ['sha256'],
+  'signingHashAlgorithms must live under build.win.signtoolOptions',
+);
+// The offline-releases passcodes page must be reachable from the SaaS
+// sidebar, not only by direct URL: every saas-group variant lists its
+// key, and the key resolves to the platform-only routes entry.
+const sidebarGroups = read('frontend/src/shared/layout/app-shell/use-sidebar-groups.ts');
+const saasGroupLists = sidebarGroups.match(/key: 'saas-group'/g) || [];
+const offlineReleasesKeys = sidebarGroups.match(/'saas-admin-offline-releases'/g) || [];
+assert.ok(saasGroupLists.length > 0, 'sidebar must define saas-group variants');
+assert.equal(
+  offlineReleasesKeys.length,
+  saasGroupLists.length,
+  'every saas-group variant must list saas-admin-offline-releases',
+);
+const saasRoutes = read('frontend/src/features/saas-admin/routes.tsx');
+assert.ok(
+  saasRoutes.includes("key: 'saas-admin-offline-releases'") &&
+    saasRoutes.includes("to: '/saas-admin/offline-releases'") &&
+    saasRoutes.includes('platformOnly: true'),
+  'saas-admin-offline-releases must resolve to the platform-only routes entry',
+);
 console.log('electron-security.spec: ok');

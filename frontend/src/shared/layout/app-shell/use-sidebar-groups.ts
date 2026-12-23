@@ -94,7 +94,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         ...(isPlatformAdminUser ? [{
           key: 'saas-group',
           label: 'إدارة المنصة والساس',
-          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-seasonal-theme'],
+          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-offline-releases', 'saas-admin-seasonal-theme'],
           iconKey: 'saas-admin-tenants',
         }] : []),
         {
@@ -168,7 +168,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         ...(isPlatformAdminUser ? [{
           key: 'saas-group',
           label: 'إدارة المنصة والساس',
-          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-seasonal-theme'],
+          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-offline-releases', 'saas-admin-seasonal-theme'],
           iconKey: 'saas-admin-tenants',
         }] : []),
         {
@@ -228,7 +228,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         ...(isPlatformAdminUser ? [{
           key: 'saas-group',
           label: 'إدارة المنصة والساس',
-          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-seasonal-theme'],
+          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-offline-releases', 'saas-admin-seasonal-theme'],
           iconKey: 'saas-admin-tenants',
         }] : []),
         {
@@ -302,7 +302,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         ...(isPlatformAdminUser ? [{
           key: 'saas-group',
           label: 'إدارة المنصة والساس',
-          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-seasonal-theme'],
+          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-offline-releases', 'saas-admin-seasonal-theme'],
           iconKey: 'saas-admin-tenants',
         }] : []),
         {
@@ -351,7 +351,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         ...(isPlatformAdminUser ? [{
           key: 'saas-group',
           label: 'إدارة المنصة والساس',
-          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-seasonal-theme'],
+          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-offline-releases', 'saas-admin-seasonal-theme'],
           iconKey: 'saas-admin-tenants',
         }] : []),
         {
@@ -409,7 +409,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         ...(isPlatformAdminUser ? [{
           key: 'saas-group',
           label: 'إدارة المنصة والساس',
-          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-seasonal-theme'],
+          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-offline-releases', 'saas-admin-seasonal-theme'],
           iconKey: 'saas-admin-tenants',
         }] : []),
         {
@@ -491,7 +491,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         ...(isPlatformAdminUser ? [{
           key: 'saas-group',
           label: 'إدارة المنصة والساس',
-          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-seasonal-theme'],
+          itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-offline-releases', 'saas-admin-seasonal-theme'],
           iconKey: 'saas-admin-tenants',
         }] : []),
         {
@@ -608,7 +608,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
       ...(isPlatformAdminUser ? [{
         key: 'saas-group',
         label: 'إدارة المنصة والساس',
-        itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-seasonal-theme'],
+        itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-offline-releases', 'saas-admin-seasonal-theme'],
         iconKey: 'saas-admin-tenants',
       }] : []),
       { key: 'admin-group', label: t('sidebar.admin-group', 'الإدارة والنظام'), itemKeys: ['hr', 'audit', 'settings', 'updates'], iconKey: 'admin' },

@@ -171,9 +171,11 @@
     "win": {
       "target": "dir",
       "icon": "public/logo_cropped.png",
-      "signingHashAlgorithms": [
-        "sha256"
-      ]
+      "signtoolOptions": {
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      }
     },
     "nsis": {
       "oneClick": false,
