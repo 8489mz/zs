@@ -26,10 +26,15 @@ export function parseStoredPermissions(raw: unknown): string[] {
   }
 }
 
+// Both lists are deduplicated before comparing: a duplicated entry
+// (['sales', 'sales'] against a stored ['sales', 'canManageUsers'])
+// must never fake a same-length match and wipe the peer's other
+// permissions.
 export function samePermissionSet(a: string[], b: string[]): boolean {
-  if (a.length !== b.length) return false;
-  const set = new Set(a);
-  return b.every((item) => set.has(item));
+  const setA = new Set(a);
+  const setB = new Set(b);
+  if (setA.size !== setB.size) return false;
+  return [...setB].every((item) => setA.has(item));
 }
 
 // INV-USER-GRANT-SUBSET: role rank for the grant ceiling. The DTO allows

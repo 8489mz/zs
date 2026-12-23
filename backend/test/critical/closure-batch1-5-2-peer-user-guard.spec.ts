@@ -12,7 +12,7 @@ import { PGliteDialect } from 'kysely-pglite-dialect';
 import { freshPGlite } from '../helpers/pglite-clone';
 import { Database } from '../../src/database/database.types';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
-import { assertPeerAdminActionAllowed } from '../../src/modules/users/users-rank-guard.helper';
+import { assertPeerAdminActionAllowed, samePermissionSet } from '../../src/modules/users/users-rank-guard.helper';
 
 async function main(): Promise<void> {
   const pg = await freshPGlite();
@@ -62,6 +62,22 @@ async function main(): Promise<void> {
     assert.equal(
       await ask({ branchIds: [10], defaultBranchId: 10, mustChangePassword: false, permissions: ['sales'] }),
       true,
+    );
+    // A duplicated permission must not fake a same-length match and
+    // wipe a peer-or-higher admin's other permissions.
+    assert.equal(samePermissionSet(['sales', 'canManageUsers'], ['sales', 'sales']), false);
+    assert.equal(samePermissionSet(['sales', 'sales'], ['sales', 'canManageUsers']), false);
+    assert.equal(samePermissionSet(['sales', 'canManageUsers'], ['canManageUsers', 'sales']), true);
+    const twoPermissions = { ...peer, permissions_json: JSON.stringify(['sales', 'canManageUsers']) };
+    await assert.rejects(
+      ask({ permissions: ['sales', 'sales'] }, twoPermissions),
+      (e: any) => e.code === 'PERMISSION_CHANGE_TARGET_RANK_FORBIDDEN' && e.statusCode === 403,
+      'duplicate permission list on a peer target',
+    );
+    await assert.rejects(
+      ask({ permissions: ['sales', 'sales'] }, { ...twoPermissions, role: 'super_admin' }),
+      (e: any) => e.code === 'PERMISSION_CHANGE_TARGET_RANK_FORBIDDEN' && e.statusCode === 403,
+      'duplicate permission list on a higher-rank target',
     );
     // Higher rank over a lower target is not peer-gated.
     assert.equal(
