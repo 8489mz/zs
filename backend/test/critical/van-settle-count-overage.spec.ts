@@ -1067,6 +1067,92 @@ async function main(): Promise<void> {
       console.log('  missing opened_at falls back to all history passed');
     }
 
+    // 11b. Book-empty van, counted units found, unload asked: the
+    // unload decision reads the stock AFTER the overage posted, so
+    // the 5 found units move to the warehouse and the van ends at
+    // zero (before, a pre-count empty book skipped the unload and
+    // the found units stayed on the van).
+    {
+      await (db as any)
+        .insertInto('stock_locations')
+        .values({
+          id: 1,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          branch_id: 1,
+          name: 'Warehouse',
+          location_type: 'warehouse',
+          is_active: true,
+        })
+        .execute();
+      await seedTrip(db, 37);
+      await (db as any).updateTable('van_sales_trips').set({ source_warehouse_id: 1 }).where('id', '=', 37).execute();
+      await setVanStock(db, []);
+      await seedMovements(db, 37, [
+        { productId: 9, type: 'van_load_in', qty: 5 },
+        { productId: 9, type: 'van_sale', qty: -5, tripRef: true },
+      ]);
+      const result = await van.settleTrip(
+        4,
+        TENANT,
+        ACCOUNT,
+        {
+          tripId: 37,
+          countedCash: 0,
+          unloadRemainingToWarehouse: true,
+          endOdometer: 120,
+          countedStock: [{ productId: 9, countedQty: 5 }],
+          nightStockApproved: true,
+        },
+        adminAuth,
+      );
+      assert.equal(result.status, 'settled');
+      const warehouseRow = await (db as any)
+        .selectFrom('product_location_stock')
+        .select(['qty'])
+        .where('product_id', '=', 9)
+        .where('location_id', '=', 1)
+        .executeTakeFirst();
+      assert.equal(Number(warehouseRow?.qty ?? 0), 5, 'the found units are unloaded to the warehouse');
+      assert.equal(await vanQty(db, 9), 0, 'the van ends empty after the unload');
+      console.log('  book-empty counted units unload passed');
+    }
+
+    // 11c. Same book-empty found units kept on the van overnight
+    // without approval: the night-stock gate sees the post-count
+    // stock and refuses; nothing posts.
+    {
+      await seedTrip(db, 38);
+      await (db as any).updateTable('van_sales_trips').set({ source_warehouse_id: 1 }).where('id', '=', 38).execute();
+      await setVanStock(db, []);
+      await seedMovements(db, 38, [
+        { productId: 9, type: 'van_load_in', qty: 5 },
+        { productId: 9, type: 'van_sale', qty: -5, tripRef: true },
+      ]);
+      await assert.rejects(
+        () =>
+          van.settleTrip(
+            4,
+            TENANT,
+            ACCOUNT,
+            {
+              tripId: 38,
+              countedCash: 0,
+              unloadRemainingToWarehouse: false,
+              endOdometer: 120,
+              countedStock: [{ productId: 9, countedQty: 5 }],
+              nightStockApproved: false,
+            },
+            adminAuth,
+          ),
+        (err: any) => err.code === 'NIGHT_STOCK_UNAPPROVED',
+        'found units kept overnight need night-stock approval',
+      );
+      assert.equal(await tripStatus(db, 38), 'open', 'the refused settle leaves the trip open');
+      assert.equal(await vanQty(db, 9), 0, 'the refusal rolls the overage stock back');
+      console.log('  book-empty found units need night-stock approval passed');
+    }
+
     // 12. Source pins: the refusal, the overage parameter, the
     // explicit uncounted surfacing, the ceiling query and the
     // Min(0) edge defence exist in the production sources.

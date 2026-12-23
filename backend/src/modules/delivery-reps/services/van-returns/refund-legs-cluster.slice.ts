@@ -1,6 +1,7 @@
 import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import { roundMoney, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
+import { ComputeAlreadyReturnedQtyBySaleItemSlice } from './compute-already-returned-qty.slice';
 
 /**
  * Computes the effective net unit price (including pro-rated invoice discount,
@@ -218,7 +219,13 @@ export async function tripAvailableCash(
  * tenant and belongs to that customer and is posted, the damaged
  * product actually appears on the sale lines, and the damaged
  * quantity (pieces) does not exceed the sold pieces minus prior
- * pending/approved swaps against the same sale + product.
+ * pending/approved swaps AND minus pieces already returned against
+ * the same sale + product (approved/pending field returns and
+ * standard /returns sale documents, converted from sale units to
+ * pieces by each line's unit_multiplier; rejected returns never
+ * count). A piece the customer already gave back cannot also be
+ * swapped as damaged. Swap-then-return stays allowed: the return
+ * path does not subtract swaps, only this direction is closed.
  * Returns the frozen per-piece cost of the damaged unit from the
  * sale lines (cost_price is per sale unit; divided by each line's
  * unit_multiplier, value-weighted across lines) — the basis the
@@ -234,7 +241,7 @@ export async function validateDamagedSwapLinkage(
     damagedQty: number;
     excludeSwapId?: number | null;
   },
-): Promise<{ soldPieces: number; priorSwapQty: number; frozenUnitCostPerPiece: number }> {
+): Promise<{ soldPieces: number; priorSwapQty: number; returnedPieces: number; frozenUnitCostPerPiece: number }> {
   const customer = await q
     .selectFrom('customers')
     .select(['id'])
@@ -304,10 +311,26 @@ export async function validateDamagedSwapLinkage(
   }
   priorSwapQty = Number(priorSwapQty.toFixed(3));
 
-  const remaining = Number((soldPieces - priorSwapQty).toFixed(3));
+  // Already-returned pieces, through the same computation the
+  // return paths use (it returns SALE units per sale line, field
+  // returns + /returns documents), on this transaction handle,
+  // converted to pieces by each damaged line's unit_multiplier.
+  const returnedBySaleItem = await new ComputeAlreadyReturnedQtyBySaleItemSlice(q).computeAlreadyReturnedQtyBySaleItem(
+    tenantId,
+    [Number(params.saleId)],
+  );
+  let returnedPieces = 0;
+  for (const line of lines) {
+    const rawMultiplier = Number(line.unit_multiplier ?? 1);
+    const multiplier = Number.isFinite(rawMultiplier) && rawMultiplier > 0 ? rawMultiplier : 1;
+    returnedPieces += (returnedBySaleItem.get(Number(line.id)) || 0) * multiplier;
+  }
+  returnedPieces = Number(returnedPieces.toFixed(3));
+
+  const remaining = Number((soldPieces - priorSwapQty - returnedPieces).toFixed(3));
   if (Number(params.damagedQty) > remaining + 0.001) {
     throw new AppError(
-      `كمية التالف المطلوب استبدالها (${params.damagedQty}) تتجاوز المتبقي من الفاتورة الأصلية (${Math.max(0, remaining)}) — بيع ${soldPieces}، مستبدل سابقاً ${priorSwapQty}`,
+      `كمية التالف المطلوب استبدالها (${params.damagedQty}) تتجاوز المتبقي من الفاتورة الأصلية (${Math.max(0, remaining)}) — بيع ${soldPieces}، مستبدل سابقاً ${priorSwapQty}، مرتجع سابقاً ${returnedPieces}`,
       'SWAP_QTY_EXCEEDS_SOLD',
       400,
     );
@@ -316,6 +339,7 @@ export async function validateDamagedSwapLinkage(
   return {
     soldPieces,
     priorSwapQty,
+    returnedPieces,
     frozenUnitCostPerPiece: soldPieces > 0 ? Number((frozenValue / soldPieces).toFixed(6)) : 0,
   };
 }

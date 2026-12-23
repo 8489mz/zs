@@ -20,9 +20,11 @@ the database is mocked. The settle journal itself is stubbed at the
 posting boundary and its parameters captured.
 
 DELIBERATELY UNCHANGED AND PINNED BY THE SOURCE PIN: the 0.5
-suspicion gate is a currency materiality policy, not precision; the
-stock-shortage ledger gate (> 0.01 on the engine-computed stock
-cost) is a different figure from the cash variance and is untouched.
+suspicion gate is a currency materiality policy, not precision.
+The stock shortage/overage rep-ledger gates use > 0, exactly like
+the settlement journal legs, so a 0.01 (2dp) or 0.005/0.010 (3dp)
+stock variance lands in the rep ledger and the GL alike — never
+journal-only.
 
 NOT DRIVEN: a live sale-to-settlement run on Postgres (deferred by
 written decision); the rep-remittance drawer attribution (reported
@@ -43,6 +45,8 @@ type Ctx = {
   updates: Array<{ table: string; values: Record<string, unknown> }>;
   inserts: Array<{ table: string; values: Record<string, unknown> }>;
   suspicionEvents: unknown[];
+  stockCost?: number;
+  vanStockQty?: number;
 };
 
 function makeDb(ctx: Ctx): Record<string, any> {
@@ -63,12 +67,25 @@ function makeDb(ctx: Ctx): Record<string, any> {
       // unaffected. The real shift link is driven by
       // rep-cash-remittance-shift.spec.ts on PGlite.
       if (key === 'cashier_shifts') return { id: 7, branch_id: 1, location_id: 10 };
-      if (key.startsWith('product_location_stock')) return null;
+      if (key === 'products' && ctx.stockCost !== undefined)
+        return { id: 1, name: 'Item', costPrice: ctx.stockCost, retailPrice: ctx.stockCost };
+      if (key.startsWith('product_location_stock')) {
+        if (ctx.vanStockQty === undefined) return null;
+        return {
+          productId: 1,
+          qty: ctx.vanStockQty,
+          name: 'Item',
+          costPrice: ctx.stockCost ?? 0,
+          retailPrice: ctx.stockCost ?? 0,
+        };
+      }
       // Repair note: computeTripDayBuckets (file #43 S5 move) now
       // reads the trip's day buckets from sales / customer_payments /
       // van_field_returns. This fixture has no sales, collections or
       // refunds — the trip cash comes from the trip aggregates — so
       // those tables answer empty (execute() maps a null row to []).
+      if (key === 'stock_movements' && ctx.stockCost !== undefined)
+        return { productId: 1, netDelta: 0, loadedQty: 1 };
       if (key === 'sales' || key === 'customer_payments' || key === 'van_field_returns' || key === 'stock_movements')
         return null;
       throw new Error(`unexpected selectFrom table ${key}`);
@@ -82,7 +99,10 @@ function makeDb(ctx: Ctx): Record<string, any> {
       if (key === 'currency_exchange_rates') {
         return [{ currency_code: ctx.currency, exchange_rate: 1 }];
       }
-      if (key.startsWith('product_location_stock')) return [];
+      if (key.startsWith('product_location_stock')) {
+        const row = rowFor();
+        return row === null ? [] : [row];
+      }
       if (key === 'settings') return [{ value: ctx.currency }];
       const row = rowFor();
       return row === null ? [] : [row];
@@ -156,15 +176,13 @@ function buildService(ctx: Ctx, postCalls: unknown[]) {
   service.resolveSystemAuthContext = async () => {
     throw new Error('resolveSystemAuthContext must not run when authContext is supplied');
   };
-  service.moveVanStock = async () => {
-    throw new Error('moveVanStock must not run with empty van stock and no unload');
-  };
-  service.deductVanSalePharmacyBatches = async () => {
-    throw new Error('deductVanSalePharmacyBatches must not run with no stock variance');
-  };
-  service.moveVanPharmacyBatches = async () => {
-    throw new Error('moveVanPharmacyBatches must not run when unloadRemainingToWarehouse is false');
-  };
+  // Stock-variance cases drive the shortage/overage loops; the
+  // stock movers are no-ops here (their real behaviour is pinned by
+  // the PGlite count-overage spec), the ledger/journal figures are
+  // what this spec asserts.
+  service.moveVanStock = async () => {};
+  service.deductVanSalePharmacyBatches = async () => {};
+  service.moveVanPharmacyBatches = async () => {};
   return service as VanSalesService;
 }
 
@@ -196,7 +214,12 @@ function newCtx(cashCollected: number, currency: string, expenses: number): Ctx 
 
 const adminAuth: any = { tenantId: 't1', accountId: 'a1', userId: 99, role: 'admin', permissions: [] };
 
-async function settle(ctx: Ctx, countedCash: number, postCalls: unknown[]) {
+async function settle(
+  ctx: Ctx,
+  countedCash: number,
+  postCalls: unknown[],
+  countedStock?: Array<{ productId: number; countedQty: number }>,
+) {
   const service = buildService(ctx, postCalls);
   return service.settleTrip(
     4,
@@ -207,6 +230,8 @@ async function settle(ctx: Ctx, countedCash: number, postCalls: unknown[]) {
       countedCash,
       unloadRemainingToWarehouse: false,
       endOdometer: 120,
+      countedStock,
+      nightStockApproved: true,
     },
     adminAuth,
   );
@@ -283,6 +308,59 @@ async function main(): Promise<void> {
     const ctx2 = newCtx(100.005, 'KWD', 0);
     const settled = await settle(ctx2, 100.0, []);
     assert.equal(settled.variance, submitted.variance);
+  }
+
+  // Case 6 (EGP, 2dp): a 0.01 stock overage and a 0.01 stock
+  // shortage each record a rep-ledger row equal to the amount
+  // handed to the settlement journal (whose legs gate on > 0).
+  {
+    const ctx = newCtx(100, 'EGP', 0);
+    ctx.stockCost = 0.01;
+    const postCalls: unknown[] = [];
+    await settle(ctx, 100, postCalls, [{ productId: 1, countedQty: 1 }]);
+    const rows = ctx.inserts.filter((row) => row.table === 'van_rep_financial_settlements');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].values.entry_type, 'stock_overage');
+    assert.equal(rows[0].values.amount, 0.01);
+    assert.equal(rows[0].values.amount, (postCalls[0] as any).stockOverageAmount);
+  }
+  {
+    const ctx = newCtx(100, 'EGP', 0);
+    ctx.stockCost = 0.01;
+    ctx.vanStockQty = 1;
+    const postCalls: unknown[] = [];
+    await settle(ctx, 100, postCalls, [{ productId: 1, countedQty: 0 }]);
+    const rows = ctx.inserts.filter((row) => row.table === 'van_rep_financial_settlements');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].values.entry_type, 'stock_shortage');
+    assert.equal(rows[0].values.amount, 0.01);
+    assert.equal(rows[0].values.amount, (postCalls[0] as any).stockShortageAmount);
+  }
+
+  // Case 7 (KWD, 3dp): 0.005 overage and 0.010 shortage — the old
+  // > 0.01 ledger gate dropped both while the journal posted them.
+  {
+    const ctx = newCtx(100, 'KWD', 0);
+    ctx.stockCost = 0.005;
+    const postCalls: unknown[] = [];
+    await settle(ctx, 100, postCalls, [{ productId: 1, countedQty: 1 }]);
+    const rows = ctx.inserts.filter((row) => row.table === 'van_rep_financial_settlements');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].values.entry_type, 'stock_overage');
+    assert.equal(rows[0].values.amount, 0.005);
+    assert.equal(rows[0].values.amount, (postCalls[0] as any).stockOverageAmount);
+  }
+  {
+    const ctx = newCtx(100, 'KWD', 0);
+    ctx.stockCost = 0.01;
+    ctx.vanStockQty = 1;
+    const postCalls: unknown[] = [];
+    await settle(ctx, 100, postCalls, [{ productId: 1, countedQty: 0 }]);
+    const rows = ctx.inserts.filter((row) => row.table === 'van_rep_financial_settlements');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].values.entry_type, 'stock_shortage');
+    assert.equal(rows[0].values.amount, 0.01);
+    assert.equal(rows[0].values.amount, (postCalls[0] as any).stockShortageAmount);
   }
 
   // Source pin: settleTrip uses the shared helper and no inline

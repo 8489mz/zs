@@ -277,7 +277,7 @@ async function seedSale(
     total: number;
     paid?: number;
     tenantId?: string;
-    lines: Array<{ id: number; productId: number; qty: number; unitPrice: number; cost: number | null }>;
+    lines: Array<{ id: number; productId: number; qty: number; unitPrice: number; cost: number | null; multiplier?: number }>;
     payments?: Array<{ channel: string; amount: number }>;
   },
 ): Promise<void> {
@@ -314,7 +314,7 @@ async function seedSale(
         unit_price: line.unitPrice,
         line_total: line.qty * line.unitPrice,
         cost_price: line.cost,
-        unit_multiplier: 1,
+        unit_multiplier: line.multiplier ?? 1,
       })
       .execute();
   }
@@ -989,6 +989,136 @@ async function main(): Promise<void> {
       409,
     );
     ok('P1-07 field return approve/reject conditional flip, second decision 409');
+  }
+
+  // ── Swap remaining subtracts already-returned pieces ──
+  {
+    const { anyDb, van, returns } = await makeWorld();
+    await seedProduct(anyDb, 101, { cost: 6, retail: 20, vanStock: 50 });
+    await seedProduct(anyDb, 102, { cost: 10, retail: 25, vanStock: 50 });
+    const seedReturn = async (saleId: number, status: string, qty: number, saleItemId: number) => {
+      await anyDb
+        .insertInto('van_field_returns')
+        .values({
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          trip_id: TRIP,
+          rep_id: REP,
+          customer_id: CUST,
+          sale_id: saleId,
+          status,
+          refund_method: 'credit',
+          total_amount: qty * 20,
+          items_json: JSON.stringify([{ productId: 101, qty, unitPrice: 20, saleItemId }]),
+        })
+        .execute();
+    };
+    const swap = (saleId: number, damagedQty: number) =>
+      van.submitDamagedSwap(REP, TENANT, ACCOUNT, {
+        tripId: TRIP,
+        customerId: CUST,
+        saleId,
+        damagedProductId: 101,
+        damagedQty,
+        replacementProductId: 102,
+        replacementQty: damagedQty,
+      });
+
+    // Sold 10, all 10 already returned (approved): nothing left to swap.
+    await seedSale(anyDb, {
+      id: 1, paymentType: 'cash', total: 200, paid: 200,
+      lines: [{ id: 1001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
+    });
+    await seedReturn(1, 'approved', 10, 1001);
+    const fullErr = await expectCode('swap after full return', () => swap(1, 1), 'SWAP_QTY_EXCEEDS_SOLD', 400);
+    assert.ok(String(fullErr.message).includes('مرتجع سابقاً 10'), 'the refusal names the returned pieces');
+
+    // Partial pending return of 4: 7 refused, 6 allowed.
+    await seedSale(anyDb, {
+      id: 2, paymentType: 'cash', total: 200, paid: 200,
+      lines: [{ id: 2001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
+    });
+    await seedReturn(2, 'pending_approval', 4, 2001);
+    await expectCode('swap above sold minus partial return', () => swap(2, 7), 'SWAP_QTY_EXCEEDS_SOLD', 400);
+    const partial = await swap(2, 6);
+    assert.equal(partial.status, 'pending_approval');
+
+    // Carton line: 2 cartons x 12 = 24 pieces; 1 carton returned
+    // (12 pieces): 13 refused, 12 allowed.
+    await seedSale(anyDb, {
+      id: 3, paymentType: 'cash', total: 480, paid: 480,
+      lines: [{ id: 3001, productId: 101, qty: 2, unitPrice: 240, cost: 72, multiplier: 12 }],
+    });
+    await seedReturn(3, 'approved', 1, 3001);
+    await expectCode('swap above carton pieces minus returned carton', () => swap(3, 13), 'SWAP_QTY_EXCEEDS_SOLD', 400);
+    const carton = await swap(3, 12);
+    assert.equal(carton.status, 'pending_approval');
+
+    // Standard /returns sale document consumes the line too; a
+    // purchase-type document does not.
+    await seedSale(anyDb, {
+      id: 4, paymentType: 'cash', total: 200, paid: 200,
+      lines: [{ id: 4001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
+    });
+    const [stdDoc] = await anyDb
+      .insertInto('return_documents')
+      .values({ tenant_id: TENANT, account_id: ACCOUNT, return_type: 'sale', invoice_id: 4, total: 200 })
+      .returning(['id'])
+      .execute();
+    await anyDb
+      .insertInto('return_items')
+      .values({
+        tenant_id: TENANT, account_id: ACCOUNT, return_document_id: Number(stdDoc.id),
+        product_id: 101, qty: 10, sale_item_id: 4001,
+      })
+      .execute();
+    await expectCode('swap after /returns document', () => swap(4, 1), 'SWAP_QTY_EXCEEDS_SOLD', 400);
+    await seedSale(anyDb, {
+      id: 5, paymentType: 'cash', total: 200, paid: 200,
+      lines: [{ id: 5001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
+    });
+    const [purchaseDoc] = await anyDb
+      .insertInto('return_documents')
+      .values({ tenant_id: TENANT, account_id: ACCOUNT, return_type: 'purchase', invoice_id: 5, total: 200 })
+      .returning(['id'])
+      .execute();
+    await anyDb
+      .insertInto('return_items')
+      .values({
+        tenant_id: TENANT, account_id: ACCOUNT, return_document_id: Number(purchaseDoc.id),
+        product_id: 101, qty: 10, sale_item_id: 5001,
+      })
+      .execute();
+    const afterPurchaseDoc = await swap(5, 10);
+    assert.equal(afterPurchaseDoc.status, 'pending_approval');
+
+    // A rejected return consumes nothing.
+    await seedSale(anyDb, {
+      id: 6, paymentType: 'cash', total: 200, paid: 200,
+      lines: [{ id: 6001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
+    });
+    await seedReturn(6, 'rejected', 10, 6001);
+    const afterRejected = await swap(6, 10);
+    assert.equal(afterRejected.status, 'pending_approval');
+
+    // Swap-then-return stays allowed: the return path does not
+    // subtract swaps.
+    await seedSale(anyDb, {
+      id: 7, paymentType: 'credit', total: 200,
+      lines: [{ id: 7001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
+    });
+    const firstSwap = await swap(7, 4);
+    assert.equal(firstSwap.status, 'pending_approval');
+    const laterReturn = await returns.submitFieldReturn(REP, TENANT, ACCOUNT, {
+      tripId: TRIP,
+      customerId: CUST,
+      saleId: 7,
+      returnReason: 'damaged',
+      refundMethod: 'credit',
+      items: [{ productId: 101, qty: 6, unitPrice: 20, saleItemId: 7001 }],
+    });
+    assert.ok(laterReturn.returnId > 0, 'return after swap still submits');
+    ok('swap remaining subtracts returned pieces (field//returns/carton/rejected/swap-then-return)');
   }
 
   console.log(`\nvan-pack2-returns-damaged-swap: ${passed} checks passed`);

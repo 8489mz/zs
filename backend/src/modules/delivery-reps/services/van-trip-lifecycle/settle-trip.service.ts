@@ -572,10 +572,29 @@ export class SettleTripService {
           });
         }
       }
-      // 3. Night Stock Governance
+      // 3. Night Stock Governance + unload decision read the stock
+      // AFTER the shortage/overage postings above, never the
+      // pre-count book rows: found units in a book-empty van are
+      // real remaining stock — they must unload when asked, and
+      // keeping them overnight needs night-stock approval.
+      const postAuditStocks = await trxAny
+        .selectFrom('product_location_stock as pls')
+        .innerJoin('products as p', (join: any) =>
+          join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+        )
+        .select([
+          'pls.product_id as productId',
+          sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
+          sql<number>`cast(coalesce(p.cost_price, 0) as numeric)`.as('costPrice'),
+        ])
+        .where('pls.location_id', '=', vanLocationId)
+        .where('pls.tenant_id', '=', tenantId)
+        .where(sql<boolean>`cast(pls.qty as numeric) > 0`)
+        .orderBy('pls.product_id', 'asc')
+        .execute();
       const nightStockEval = evaluateNightStockRetention({
         unloadRemainingToWarehouse: payload.unloadRemainingToWarehouse,
-        remainingItemsCount: remainingStocks.length,
+        remainingItemsCount: postAuditStocks.length,
         nightStockApproved: Boolean(payload.nightStockApproved),
         nightStockNotes: payload.nightStockNotes,
       });
@@ -583,26 +602,8 @@ export class SettleTripService {
       if (!nightStockEval.allowed) {
         throw new AppError(nightStockEval.errorMessageAr!, 'NIGHT_STOCK_UNAPPROVED', 422);
       }
-
       // 4. Unload remaining stock to warehouse if requested
-      if (payload.unloadRemainingToWarehouse && remainingStocks.length > 0) {
-        // Query remaining stock after any shortage deductions, sorted by product_id
-        const postAuditStocks = await trxAny
-          .selectFrom('product_location_stock as pls')
-          .innerJoin('products as p', (join: any) =>
-            join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
-          )
-          .select([
-            'pls.product_id as productId',
-            sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
-            sql<number>`cast(coalesce(p.cost_price, 0) as numeric)`.as('costPrice'),
-          ])
-          .where('pls.location_id', '=', vanLocationId)
-          .where('pls.tenant_id', '=', tenantId)
-          .where(sql<boolean>`cast(pls.qty as numeric) > 0`)
-          .orderBy('pls.product_id', 'asc')
-          .execute();
-
+      if (payload.unloadRemainingToWarehouse && postAuditStocks.length > 0) {
         for (const rem of postAuditStocks) {
           const pid = Number(rem.productId);
           const qty = Number(rem.qty);
@@ -675,7 +676,6 @@ export class SettleTripService {
       }
 
       await updateSettledVehicleOdometer(trxAny, tenantId, lockedTrip.vehicle_id, effectiveEndOdometer);
-
       // 6. Update trip status to settled
       // INV-VAN-DAILY-SPLIT-SETTLEMENT: stamp a legacy trip's day
       // when its activity falls on exactly one tenant day; a
@@ -810,9 +810,8 @@ export class SettleTripService {
           })
           .execute();
       }
-
       // Record stock shortage in rep financial ledger
-      if (totalStockVarianceCost > 0.01) {
+      if (totalStockVarianceCost > 0) {
         await trxAny
           .insertInto('van_rep_financial_settlements')
           .values({
@@ -838,8 +837,10 @@ export class SettleTripService {
       // It is settled at once — an overage is a recorded gain, never
       // a claim on the rep — so operators see it in the same ledger
       // where shortages appear, instead of only in the journal. The
-      // 0.01 gate mirrors the shortage row's gate exactly.
-      if (totalStockOverageCost > 0.01) {
+      // gate is > 0, exactly the journal legs' gate: a 0.01 (or
+      // 3-decimal 0.005) stock variance the journal posts must also
+      // land in the rep ledger, never journal-only.
+      if (totalStockOverageCost > 0) {
         await trxAny
           .insertInto('van_rep_financial_settlements')
           .values({
@@ -867,7 +868,6 @@ export class SettleTripService {
         tripId: payload.tripId,
         activeVisitCustomerId: payload.activeVisitCustomerId,
       });
-
       // 7. General Ledger Double-Entry Postings
       const branchId = await resolveSettlementBranchId(
         trxAny,

@@ -1,13 +1,7 @@
 /*
- * Trip expenses, returnable packaging + driver customers (van-sales split-4
- * out of VanSalesService).
- * Pure move: the 9 expense / packaging / customer methods, unchanged,
- * behind the VanSalesService delegating facade. The facade owns the shared
- * helpers; this service receives them bound via
- * VanExpensesPackagingCustomersDeps, so the moved bodies are byte-identical
- * to the originals. The accessor in the facade is LAZY-ONLY by design (S2
- * pattern): verifySupervisorPin is mocked by specs after construction, so
- * the binding must happen on first delegate call, never in the ctor.
+ * Trip expenses, returnable packaging + driver customers (van-sales
+ * split-4). Helpers arrive bound via VanExpensesPackagingCustomersDeps;
+ * the facade accessor is lazy because specs mock verifySupervisorPin.
  */
 import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from '../../../database/kysely';
@@ -99,9 +93,7 @@ export class VanExpensesPackagingCustomersService {
     return this.db;
   }
 
-  // =========================================================================
   // TRIP OPERATIONAL EXPENSES (Fuel, Tolls, Road Maintenance, Tips)
-  // =========================================================================
 
   /**
    * Records an operational trip expense (fuel, toll, maintenance, tips, meals).
@@ -357,9 +349,7 @@ export class VanExpensesPackagingCustomersService {
     };
   }
 
-  // =========================================================================
   // RETURNABLE PACKAGING & EMPTIES LEDGER (Crates, Bottles, Pallets, Gas Cylinders)
-  // =========================================================================
 
   /**
    * Records movement in the returnable packaging & empties ledger.
@@ -396,23 +386,44 @@ export class VanExpensesPackagingCustomersService {
       throw new AppError('يجب تسجيل كمية مسلمة أو مستلمة واحدة على الأقل', 'EMPTY_PACKAGING_QTY', 400);
     }
 
-    const [inserted] = await this.anyDb
-      .insertInto('van_trip_packaging_movements')
-      .values({
-        tenant_id: tenantId,
-        account_id: accountId,
-        trip_id: payload.tripId,
-        customer_id: payload.customerId ? Number(payload.customerId) : null,
-        package_type: payload.packageType || 'crate_plastic',
-        delivered_qty: delivered,
-        returned_qty: returned,
-        notes: payload.notes || null,
-        client_tx_id: clientTxId,
-      })
-      .returning(['id'])
-      .execute();
+    // The insert is atomic against trip settlement, mirroring
+    // recordTripExpense: lock the trip row (tenant + rep) inside
+    // the transaction and require it still open before inserting,
+    // so a movement never lands on a just-settled trip. The
+    // clientTxId replay above stays first: retrying the original
+    // movement after settlement returns it, never a refusal.
+    const movementId = await this.db.transaction().execute(async (trx) => {
+      const trxAny = trx as any;
+      const trip = await trxAny
+        .selectFrom('van_sales_trips')
+        .select(['id', 'status'])
+        .where('id', '=', payload.tripId)
+        .where('tenant_id', '=', tenantId)
+        .where('rep_id', '=', repId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!trip || trip.status !== 'open') {
+        throw new AppError('لا يمكن تسجيل حركة عبوات على رحلة مغلقة أو غير موجودة', 'INVALID_TRIP', 400);
+      }
+      const [inserted] = await trxAny
+        .insertInto('van_trip_packaging_movements')
+        .values({
+          tenant_id: tenantId,
+          account_id: accountId,
+          trip_id: payload.tripId,
+          customer_id: payload.customerId ? Number(payload.customerId) : null,
+          package_type: payload.packageType || 'crate_plastic',
+          delivered_qty: delivered,
+          returned_qty: returned,
+          notes: payload.notes || null,
+          client_tx_id: clientTxId,
+        })
+        .returning(['id'])
+        .execute();
+      return Number(inserted.id);
+    });
 
-    return { ok: true, movementId: Number(inserted.id) };
+    return { ok: true, movementId };
   }
 
   async getTripPackagingMovements(tripId: number, tenantId: string, repId?: number) {
@@ -629,11 +640,7 @@ export class VanExpensesPackagingCustomersService {
       },
     };
   }
-
-  // =========================================================================
   // FIELD WHOLESALE DOMINANCE: SUGGESTED ORDER & RE-ORDER
-  // =========================================================================
-
   async getCustomerSuggestedOrder(tenantId: string, accountId: string, repId: number, customerId: number) {
     // INV-DRIVER-PORTAL-REP-SCOPED-READS-FOLLOWUP: the scope check runs
     // BEFORE the van location resolution. getOrCreateVanLocation inserts a
@@ -730,11 +737,7 @@ export class VanExpensesPackagingCustomersService {
       items,
     };
   }
-
-  // =========================================================================
   // FIELD WHOLESALE DOMINANCE: LAST SOLD PRICES PER CUSTOMER
-  // =========================================================================
-
   async getCustomerLastSoldPrices(tenantId: string, customerId: number, repId?: number) {
     if (repId != null) {
       await this.assertRepServedCustomer(tenantId, repId, customerId);
@@ -773,10 +776,7 @@ export class VanExpensesPackagingCustomersService {
       lastPrices: pricesMap,
     };
   }
-
-  // =========================================================================
   // FIELD WHOLESALE DOMINANCE: ON-THE-SPOT FIELD CUSTOMER STATEMENT
-  // =========================================================================
 
   async getCustomerFieldStatement(tenantId: string, customerId: number, repId?: number) {
     // Book digits resolved once (D4): the overdue total below rounds

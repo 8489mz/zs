@@ -16,6 +16,10 @@ WHAT THIS PINS, driving the real settleTrip with mock DB objects:
   or journal query runs.
 - The re-read happens on the transaction object, not on the outer
   connection: the outer trip read (the pre-check) runs exactly once.
+- The same locked re-read guards submitTripSettlement: a trip settled
+  between the submit pre-read and its transaction is refused with
+  TRIP_ALREADY_SETTLED and no write; re-submitting while open and
+  submitted_by_rep stays allowed.
 - An open trip passes the guard and reaches the stock read (the mock
   refuses it, which is the expected proof the guard did not block it).
   The money re-read (INV-VAN-TRIP-LOCKED-STATE-RECHECK: expenses sum
@@ -38,7 +42,18 @@ function chainable(terminal: Record<string, any>) {
 }
 
 function buildService(opts: { preCheckTrip: any; inTxTrip: any; counters: any }) {
+  opts.counters.tripUpdates = opts.counters.tripUpdates ?? 0;
   const trx: any = {
+    updateTable: (table: string) => {
+      const builder: any = {};
+      builder.set = () => builder;
+      builder.where = () => builder;
+      builder.execute = async () => {
+        if (table === 'van_sales_trips') opts.counters.tripUpdates += 1;
+        return [];
+      };
+      return builder;
+    },
     // Pending-approvals gate probe: no returns/swaps tables in this mock.
     executeQuery: async () => ({ rows: [{ returns_ready: false, swaps_ready: false }] }),
     selectFrom: (table: string) => {
@@ -172,6 +187,52 @@ async function main() {
     });
     await assert.rejects(async () => service.settleTrip(4, 't1', 'a1', payload, adminAuth), /TRIP_NOT_FOUND/);
     assert.equal(counters.trxTripReads, 0, 'no transaction starts when the pre-check fails');
+  }
+
+  // 4. Submit-side race: the trip settles between the submit
+  // pre-read and its transaction. The locked re-read must refuse
+  // with TRIP_ALREADY_SETTLED and write nothing — the settled
+  // trip's variance is never overwritten by a stale declaration.
+  {
+    const counters = { outerTripReads: 0, trxTripReads: 0, trxForUpdate: false, tripUpdates: 0 };
+    const service = buildService({
+      preCheckTrip: { ...openTrip(), settlement_status: 'open' },
+      inTxTrip: { ...openTrip(), status: 'settled', settlement_status: 'settled', variance: 999 },
+      counters,
+    });
+    await assert.rejects(
+      async () =>
+        service.submitTripSettlement(4, 't1', 'a1', {
+          tripId: 11,
+          countedCash: 500,
+          unloadRemainingToWarehouse: false,
+          endOdometer: 120,
+        }),
+      /TRIP_ALREADY_SETTLED/,
+    );
+    assert.equal(counters.trxForUpdate, true, 'submit locks the trip row inside its transaction');
+    assert.equal(counters.tripUpdates, 0, 'no write lands on the settled trip');
+  }
+
+  // 5. Re-submitting while the trip is still open and already
+  // submitted_by_rep stays allowed (the rep correcting his
+  // declaration before the supervisor settles).
+  {
+    const counters = { outerTripReads: 0, trxTripReads: 0, trxForUpdate: false, tripUpdates: 0 };
+    const service = buildService({
+      preCheckTrip: { ...openTrip(), settlement_status: 'submitted_by_rep' },
+      inTxTrip: { ...openTrip(), settlement_status: 'submitted_by_rep' },
+      counters,
+    });
+    const result = await service.submitTripSettlement(4, 't1', 'a1', {
+      tripId: 11,
+      countedCash: 500,
+      unloadRemainingToWarehouse: false,
+      endOdometer: 120,
+    });
+    assert.equal(result.status, 'submitted_by_rep');
+    assert.equal(result.variance, 0);
+    assert.equal(counters.tripUpdates, 1, 'the corrected declaration is written once');
   }
 
   console.log('Van double-settle guard tests passed');
