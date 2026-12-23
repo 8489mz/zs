@@ -35,8 +35,7 @@ function main(): void {
   // anchor), never after a security-headers include that may be
   // location-level in the live file.
   assert.equal(
-    (siteConf.match(/server_name [^;]*;\n {4}include \/etc\/nginx\/snippets\/zs-write-block\.conf;/g) || [])
-      .length,
+    (siteConf.match(/server_name [^;]*;\n {4}include \/etc\/nginx\/snippets\/zs-write-block\.conf;/g) || []).length,
     3,
     'snippet include immediately after every server_name',
   );
@@ -149,8 +148,7 @@ function main(): void {
       `${name}: exactly one include per server block (wrong-placement include stripped)`,
     );
     assert.equal(
-      (after.match(/server_name [^;]*;\n {4}include \/etc\/nginx\/snippets\/zs-write-block\.conf;/g) || [])
-        .length,
+      (after.match(/server_name [^;]*;\n {4}include \/etc\/nginx\/snippets\/zs-write-block\.conf;/g) || []).length,
       2,
       `${name}: include immediately after every server_name, at server level`,
     );
