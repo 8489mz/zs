@@ -100,20 +100,20 @@ async function main(): Promise<void> {
   assert.equal(arTab.s14, 'المتاح: بلا حد', 'ar locale s14 must be "المتاح: بلا حد"');
   assert.equal(enTab.s14, 'Available: unlimited', 'en locale s14 must be "Available: unlimited"');
 
-  // 4. The creditLimit > 0 branch is kept: the limit number still
-  // renders, gated on creditLimit > 0, and the two available
-  // sub-lines (remaining amount / over-limit 0) are untouched.
-  // The numeric value must sit inside the > 0 branch — after the
-  // guard and before the uncapped fallback — never unconditional.
+  // 4. The limited branch is kept, now through the shared credit
+  // view (INV-VAN-CUSTOMER-TOTAL-DEBT-VISIBLE): the uncapped label
+  // renders only when creditView.unlimited, the limit number only
+  // in the else branch, and the two available sub-lines (remaining
+  // amount / over-limit 0) stay for limited customers.
   {
     const capsule = src.slice(src.indexOf('سقف الائتمان'));
     assert.ok(capsule.length > 0, 'the credit-limit capsule must still carry its label');
-    const guardAt = capsule.indexOf('creditLimit > 0 ?');
-    const numberAt = capsule.indexOf('Number(selectedCustomerForHub.creditLimit.toFixed(0))');
+    const guardAt = capsule.indexOf('creditView.unlimited ? (');
     const uncappedAt = capsule.indexOf('بدون سقف ائتمان');
-    assert.ok(guardAt > 0, 'the capsule value must still be gated on creditLimit > 0');
-    assert.ok(numberAt > guardAt, 'the limit number must render inside the > 0 branch');
-    assert.ok(uncappedAt > numberAt, 'the uncapped label must be the else branch, after the number');
+    const numberAt = capsule.indexOf('Number(creditView.creditLimit.toFixed(0))');
+    assert.ok(guardAt > 0, 'the capsule value must still be gated on the unlimited flag');
+    assert.ok(uncappedAt > guardAt, 'the uncapped label must render inside the unlimited branch');
+    assert.ok(numberAt > uncappedAt, 'the limit number must render only in the limited else branch');
     assert.ok(
       capsule.includes(`t('delivery_reps.van_itinerary_tab.s13', "المتاح:")`),
       'the remaining-available sub-line must stay for limited customers',
@@ -122,15 +122,24 @@ async function main(): Promise<void> {
       capsule.includes(`t('delivery_reps.van_itinerary_tab.s12', "المتاح: 0")`),
       'the over-limit "المتاح: 0" sub-line must stay for limited customers',
     );
+    // The shared view derives unlimited from the server flag, with
+    // the legacy reading (no flag + limit <= 0 = no cap) preserved.
+    const creditUtil = readFileSync(
+      resolve(__dirname, '../../../frontend/src/features/delivery-reps/utils/van-customer-credit.ts'),
+      'utf8',
+    );
+    assert.ok(
+      creditUtil.includes('customer.creditUnlimited === true') &&
+        creditUtil.includes('(customer.creditUnlimited == null && creditLimit <= 0)'),
+      'unlimited must come from the server flag, legacy limit<=0 reading kept when the flag is absent',
+    );
   }
 
   // 5. The debt capsule still flags over-limit only for limited
   // customers — an uncapped customer can never trip it.
   assert.ok(
-    src.includes(
-      'selectedCustomerForHub.creditLimit > 0 && selectedCustomerForHub.balance > selectedCustomerForHub.creditLimit',
-    ),
-    'the debt capsule over-limit flag must still require a positive limit',
+    src.includes('!creditView.unlimited && creditView.totalKnown && totalDebt > creditView.creditLimit'),
+    'the debt capsule over-limit flag must still require a limited customer',
   );
 
   // 6. Round 10 A21: the /customers register card mirrors the same

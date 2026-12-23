@@ -3,8 +3,9 @@
  * customer's debt (balance) is NOT what the credit limit is judged
  * against — the server checks the customer's TOTAL company balance.
  * Every pre-confirmation screen therefore shows both numbers and
- * derives the available credit from the total. Limit 0 is no credit
- * unless creditUnlimited is true. A missing total (old offline
+ * derives the available credit from the total. creditUnlimited
+ * from the server decides the cap; when the flag is absent (old
+ * snapshots) the legacy reading applies: limit <= 0 means no cap. A missing total (old offline
  * snapshot) is unconfirmed, never silently treated as the rep share.
  * The server stays the final authority.
  */
@@ -25,21 +26,28 @@ export interface VanCustomerCreditView {
   availableCredit: number | null;
 }
 
-export function vanCustomerCreditView(customer: VanCustomerCreditFields): VanCustomerCreditView {
+export function vanCustomerCreditView(
+  customer: VanCustomerCreditFields,
+): VanCustomerCreditView {
   const totalKnown =
     customer.totalCompanyBalance !== undefined &&
     customer.totalCompanyBalance !== null &&
     Number.isFinite(Number(customer.totalCompanyBalance));
   const totalDebt = totalKnown ? Number(customer.totalCompanyBalance) : null;
   const creditLimit = Number(customer.creditLimit || 0);
-  const unlimited = customer.creditUnlimited === true || (customer.creditUnlimited == null && creditLimit <= 0);
+  const unlimited =
+    customer.creditUnlimited === true ||
+    (customer.creditUnlimited == null && creditLimit <= 0);
   return {
     ownShare: Number(customer.balance || 0),
     totalDebt,
     totalKnown,
     creditLimit,
     unlimited,
-    availableCredit: unlimited || totalDebt === null ? null : Math.max(0, creditLimit - totalDebt),
+    availableCredit:
+      unlimited || totalDebt === null
+        ? null
+        : Math.max(0, creditLimit - totalDebt),
   };
 }
 

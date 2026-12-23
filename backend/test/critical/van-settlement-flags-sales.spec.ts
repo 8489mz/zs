@@ -86,7 +86,13 @@ function makeMockDb(updates: Update[]): Record<string, any> {
       if (key === 'stock_locations') return { branch_id: 1 };
       if (key === 'cashier_shifts') return { id: 7, branch_id: 1, location_id: 10 };
       if (key.startsWith('product_location_stock')) return null;
-      if (key === 'sales' || key === 'customer_payments' || key === 'van_field_returns' || key === 'stock_movements')
+      if (
+        key === 'sales' ||
+        key === 'customer_payments' ||
+        key === 'van_field_returns' ||
+        key === 'van_damaged_swaps' ||
+        key === 'stock_movements'
+      )
         return null;
       throw new Error(`unexpected selectFrom table ${key}`);
     };
@@ -107,6 +113,10 @@ function makeMockDb(updates: Update[]): Record<string, any> {
     }
     builder.executeTakeFirst = async () => rowFor();
     builder.execute = async () => {
+      if (key === 'information_schema.columns')
+        return ['van_field_returns', 'van_damaged_swaps'].flatMap((table_name) =>
+          ['tenant_id', 'trip_id', 'status'].map((column_name) => ({ table_name, column_name })),
+        );
       if (key === 'currency_exchange_rates') return [{ currency_code: 'EGP', exchange_rate: 1 }];
       if (key.startsWith('product_location_stock')) return [];
       if (key === 'settings') return [{ value: 'EGP' }];
