@@ -40,7 +40,7 @@ export function Step2Details({ form, updateField, onNext, onBack }: Step2Props) 
         <Field label={t('activation.onboarding.step2_details.s6', "كلمة المرور (Password)")}>
           <input 
             type="password"
-            className="input secure-password-field"
+            className="input"
             value={form.adminPassword} 
             onChange={(e) => updateField('adminPassword', e.target.value)} 
             placeholder="••••••••" 

@@ -119,7 +119,7 @@ export function Step1Welcome({ form, updateField, extraData, updateExtra, onNext
         <Field label={t('firstRun.step1.adminPassword')}>
           <input 
             type="password"
-            className="input secure-password-field"
+            className="input"
             value={form.adminPassword} 
             onChange={(e) => updateField('adminPassword', e.target.value)} 
             dir="ltr"

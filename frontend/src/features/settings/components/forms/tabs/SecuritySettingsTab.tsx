@@ -20,7 +20,7 @@ export function SecuritySettingsTab({ form, disabled, activeTab, settings }: Sec
           <div className="document-prototype-grid compact-grid-2">
             <div className="field">
               <label>{t('settings.forms.tabs.security_settings_tab.s1', "رمز اعتماد المدير")}</label>
-              <input className="purchase-prototype-field-input" inputMode="numeric" {...form.register('managerPin')} disabled={disabled} placeholder={settings?.hasManagerPin ? t('settings.forms.tabs.security_settings_tab.s2', "اتركه فارغًا للإبقاء على الرمز الحالي") : t('settings.forms.tabs.security_settings_tab.s3', "مثال: 1234")} />
+              <input type="password" autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" className="purchase-prototype-field-input" inputMode="numeric" {...form.register('managerPin')} disabled={disabled} placeholder={settings?.hasManagerPin ? t('settings.forms.tabs.security_settings_tab.s2', "اتركه فارغًا للإبقاء على الرمز الحالي") : t('settings.forms.tabs.security_settings_tab.s3', "مثال: 1234")} />
               <div className="muted small" style={{ marginTop: 4 }}>{settings?.hasManagerPin ? t('settings.forms.tabs.security_settings_tab.s4', "يوجد رمز مدير محفوظ. اكتب رمزًا جديدًا فقط عند الحاجة للتغيير.") : t('settings.forms.tabs.security_settings_tab.s5', "يمكن ضبط رمز المدير لاعتماد التعديلات الحساسة.")}</div>
             </div>
             <div className="field">

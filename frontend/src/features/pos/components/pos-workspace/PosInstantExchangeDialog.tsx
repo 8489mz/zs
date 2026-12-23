@@ -564,10 +564,10 @@ export function PosInstantExchangeDialog({ open, onClose, pos }: {
                     </label>
                     <input
                       id="exchange-manager-pin"
-                      type="text"
+                      type="password"
                       name="exchange_supervisor_pin"
-                      className="pos-exchange-pin-input secure-password-field"
-                      autoComplete="off"
+                      className="pos-exchange-pin-input"
+                      autoComplete="new-password"
                       data-lpignore="true"
                       data-1p-ignore="true"
                       data-form-type="other"

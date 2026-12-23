@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { DialogShell } from '@/shared/components/dialog-shell';
 import { Field } from '@/shared/ui/field';
 import { XIcon } from '@/shared/components/icons/AppIcons';
+import { PasswordToggleInput } from '@/shared/components/password-toggle-input';
 
 interface ResetTenantPasswordModalProps {
   tenant: { id: string; name: string } | null;
@@ -51,10 +52,9 @@ export function ResetTenantPasswordModal({
         </div>
         <div className="stack gap-12">
           <Field label={t('saas_admin.reset_tenant_password_modal.s3', "كلمة المرور الجديدة")}>
-            <input
-              type="text"
+            <PasswordToggleInput
               value={password}
-              onChange={(e) => onChangePassword(e.target.value)}
+              onChange={onChangePassword}
               placeholder={t('saas_admin.reset_tenant_password_modal.s4', "اكتب كلمة مرور جديدة أو اتركها فارغة للتوليد التلقائي")}
               style={{ width: '100%' }}
             />

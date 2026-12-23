@@ -169,7 +169,7 @@ export function ActionConfirmDialog({
                 setManagerPin(event.target.value);
                 if (submitError) setSubmitError('');
               }}
-              type={managerPinInputType || (String(managerPinHint || '').includes(__t('shared.action_confirm_dialog.s0', "كلمة مرور")) || managerPinLabel?.includes(__t('shared.action_confirm_dialog.s1', "كلمة مرور")) ? 'password' : 'text')}
+              type={managerPinInputType || 'password'}
               id="pin_verification_entry"
               name="pin_verification_entry"
               placeholder={managerPinPlaceholder || (String(managerPinHint || '').includes(__t('shared.action_confirm_dialog.s2', "كلمة مرور")) || managerPinLabel?.includes(__t('shared.action_confirm_dialog.s3', "كلمة مرور")) ? __t('shared.action_confirm_dialog.s4', "أدخل كلمة المرور الحالية") : __t('shared.action_confirm_dialog.s5', "أدخل الرمز"))}

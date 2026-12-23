@@ -368,14 +368,13 @@ export function ProfilePage() {
               <label htmlFor="profileCurrentPassword" style={labelStyle}>{t('auth.profile_page.s16', "كلمة المرور الحالية")}</label>
               <input
                 id="profileCurrentPassword"
-                type="text"
+                type="password"
                 value={oldPassword}
                 onChange={(e) => setOldPassword(e.target.value)}
-                className="secure-password-field"
                 style={inputControlStyle}
                 required
                 dir="ltr"
-                autoComplete="off"
+                autoComplete="new-password"
                 data-lpignore="true"
                 data-1p-ignore="true"
                 data-form-type="other"
@@ -390,14 +389,13 @@ export function ProfilePage() {
               <label htmlFor="profileNewPassword" style={labelStyle}>{t('auth.profile_page.s17', "كلمة المرور الجديدة")}</label>
               <input
                 id="profileNewPassword"
-                type="text"
+                type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                className="secure-password-field"
                 style={inputControlStyle}
                 required
                 dir="ltr"
-                autoComplete="off"
+                autoComplete="new-password"
                 data-lpignore="true"
                 data-1p-ignore="true"
                 data-form-type="other"
@@ -415,14 +413,13 @@ export function ProfilePage() {
               <label htmlFor="profileConfirmPassword" style={labelStyle}>{t('auth.profile_page.s18', "تأكيد كلمة المرور الجديدة")}</label>
               <input
                 id="profileConfirmPassword"
-                type="text"
+                type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="secure-password-field"
                 style={inputControlStyle}
                 required
                 dir="ltr"
-                autoComplete="off"
+                autoComplete="new-password"
                 data-lpignore="true"
                 data-1p-ignore="true"
                 data-form-type="other"

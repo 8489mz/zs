@@ -287,7 +287,6 @@ export function PosWorkspaceHeaderModals(props: PosWorkspaceHeaderModalsProps) {
                 id="pos-no-sale-manager-pin"
                 type="password"
                 autoComplete="new-password"
-                className="secure-password-field"
                 value={noSaleManagerPin || ''}
                 onChange={(event) => setNoSaleManagerPin(event.target.value)}
                 placeholder="أدخل رمز المدير أو كلمة مروره..."

@@ -223,12 +223,11 @@ export function PasswordRotationGate() {
             <input
               id="currentPasswordInput"
               aria-label={t('shared.system.password_rotation_gate.s3', "كلمة المرور الحالية")}
-              type="text"
-              className="secure-password-field"
+              type="password"
               style={inputControlStyle}
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
-              autoComplete="off"
+              autoComplete="new-password"
               data-lpignore="true"
               data-1p-ignore="true"
               data-form-type="other"
@@ -244,12 +243,11 @@ export function PasswordRotationGate() {
             <input
               id="newPasswordInput"
               aria-label={t('shared.system.password_rotation_gate.s5', "كلمة المرور الجديدة")}
-              type="text"
-              className="secure-password-field"
+              type="password"
               style={inputControlStyle}
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
-              autoComplete="off"
+              autoComplete="new-password"
               data-lpignore="true"
               data-1p-ignore="true"
               data-form-type="other"
@@ -265,12 +263,11 @@ export function PasswordRotationGate() {
             <input
               id="confirmPasswordInput"
               aria-label={t('shared.system.password_rotation_gate.s7', "تأكيد كلمة المرور الجديدة")}
-              type="text"
-              className="secure-password-field"
+              type="password"
               style={inputControlStyle}
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
-              autoComplete="off"
+              autoComplete="new-password"
               data-lpignore="true"
               data-1p-ignore="true"
               data-form-type="other"

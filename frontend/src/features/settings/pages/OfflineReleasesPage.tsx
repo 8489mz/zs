@@ -247,6 +247,11 @@ export function OfflineReleasesPage() {
             <Field label="كود التفعيل (Passcode — اختياري عند الإنشاء)">
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <input
+                  type="password"
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-form-type="other"
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
                   placeholder="ZS-1143-XXXX-XXXX-XXXX-XXXX"

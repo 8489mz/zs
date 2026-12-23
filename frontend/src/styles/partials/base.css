@@ -448,10 +448,6 @@ textarea { min-height: 88px; resize: vertical; }
 .button:hover:not(:disabled) { transform: none; }
 .button:disabled { opacity: 0.65; cursor: not-allowed; }
 
-.secure-password-field {
-  -webkit-text-security: disc;
-  text-security: disc;
-}
 .button-primary { background: var(--primary, #170c5c) !important; color: #fff !important; }
 .button-primary:hover:not(:disabled) { background: var(--primary2, #10003b) !important; color: #fff !important; }
 .button-secondary { background: var(--surface); color: var(--text); border: 1px solid var(--border); }

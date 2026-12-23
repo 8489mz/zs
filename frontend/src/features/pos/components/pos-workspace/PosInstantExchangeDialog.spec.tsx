@@ -256,8 +256,7 @@ describe('PosInstantExchangeDialog', () => {
 
     // Net refund = 580 >= 500 in cash for cashier -> PIN input appears and blocks submit until filled
     const pinInput = screen.getByLabelText('رمز اعتماد المشرف') as HTMLInputElement;
-    expect(pinInput.type).toBe('text');
-    expect(pinInput.classList.contains('secure-password-field')).toBe(true);
+    expect(pinInput.type).toBe('password');
     expect(screen.getByRole('button', { name: 'اعتماد الاستبدال' })).toBeDisabled();
 
     fireEvent.change(pinInput, { target: { value: '4321' } });

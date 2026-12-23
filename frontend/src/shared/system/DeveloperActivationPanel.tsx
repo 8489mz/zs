@@ -408,8 +408,7 @@ export function DeveloperActivationPanel() {
               {t('shared.system.developer_activation_panel.s5', "كلمة مرور المطور (Master Password)")} <span style={{ color: '#ef4444' }}>*</span>
             </label>
             <input 
-              type="password" 
-              className="secure-password-field"
+              type="password"
               name="developer_master_pwd_nosave"
               autoComplete="new-password"
               autoCorrect="off" 
@@ -665,7 +664,6 @@ export function DeveloperActivationPanel() {
             </label>
             <input
               type="password"
-              className="secure-password-field"
               name="developer_master_new_nosave"
               autoComplete="new-password"
               autoCorrect="off"
@@ -691,7 +689,6 @@ export function DeveloperActivationPanel() {
             />
             <input
               type="password"
-              className="secure-password-field"
               name="developer_master_confirm_nosave"
               autoComplete="new-password"
               autoCorrect="off"

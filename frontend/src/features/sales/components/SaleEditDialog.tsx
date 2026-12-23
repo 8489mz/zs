@@ -326,14 +326,13 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
             {!isAdminUser && (
               <Field label={t('sales.2249f4')}>
                 <input
-                  type="text"
-                  className="secure-password-field"
+                  type="password"
                   inputMode="numeric"
                   value={managerPin}
                   onChange={(e) => setManagerPin(e.target.value)}
                   disabled={isBusy}
                   placeholder={t('sales.f7fa23')}
-                  autoComplete="off"
+                  autoComplete="new-password"
                   data-lpignore="true"
                   data-1p-ignore="true"
                   data-form-type="other"
@@ -508,14 +507,13 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
             {!isAdminUser && (
               <Field label={t('sales.2249f4')}>
                 <input
-                  type="text"
-                  className="secure-password-field"
+                  type="password"
                   inputMode="numeric"
                   value={adjustPin}
                   onChange={(e) => setAdjustPin(e.target.value)}
                   disabled={isBusy || isAdjusting}
                   placeholder={t('sales.f7fa23')}
-                  autoComplete="off"
+                  autoComplete="new-password"
                   data-lpignore="true"
                   data-1p-ignore="true"
                   data-form-type="other"

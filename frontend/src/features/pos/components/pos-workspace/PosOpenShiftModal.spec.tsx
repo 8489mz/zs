@@ -65,8 +65,7 @@ describe('PosOpenShiftModal opener identity', () => {
     renderModal();
     const pwdInput = screen.getByPlaceholderText(/أدخل كلمة المرور لتأكيد فتح الوردية/) as HTMLInputElement;
     expect(pwdInput).toBeInTheDocument();
-    expect(pwdInput.type).toBe('text');
-    expect(pwdInput.classList.contains('secure-password-field')).toBe(true);
+    expect(pwdInput.type).toBe('password');
   });
 
   it('hides the password confirmation field when requirePasswordOnShiftOpen is disabled', () => {

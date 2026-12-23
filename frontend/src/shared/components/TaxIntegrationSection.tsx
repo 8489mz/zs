@@ -199,8 +199,7 @@ export function TaxIntegrationSection() {
                 </button>
               </div>
               <input
-                type="text"
-                className={showSecret ? '' : 'secure-password-field'}
+                type={showSecret ? 'text' : 'password'}
                 placeholder={settingsData?.settings?.hasClientSecret ? t('shared.tax_integration_section.s16', "محفوظ — اتركه فارغاً للإبقاء عليه") : t('shared.tax_integration_section.s17', "أدخل الـ Secret المستخرج من البوابة")}
                 {...form.register('client_secret')}
                 style={{ width: '100%', height: '36px', padding: '0 10px', fontSize: '0.82rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}

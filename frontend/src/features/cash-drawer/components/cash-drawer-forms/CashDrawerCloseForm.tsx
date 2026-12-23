@@ -246,12 +246,11 @@ export function CashDrawerCloseForm({
                   <div className="close-shift-pin-col">
                     <Field label={t('cash_drawer.cash_drawer_forms_panel.s73', "كلمة مرور المستخدم الحالي (تأكيد الإغلاق)")}>
                       <input
-                        type="text"
-                        className="secure-password-field"
+                        type="password"
                         placeholder={t('cash_drawer.cash_drawer_forms_panel.s74', "أدخل كلمة المرور لتأكيد الإغلاق")}
                         required
                         {...closeForm.register('managerPin')}
-                        autoComplete="off"
+                        autoComplete="new-password"
                         data-lpignore="true"
                         data-1p-ignore="true"
                         data-form-type="other"
@@ -540,12 +539,11 @@ export function CashDrawerCloseForm({
                   <div className="close-shift-pin-col">
                     <Field label={t('cash_drawer.cash_drawer_forms_panel.s95', "كلمة مرور المستخدم الحالي (تأكيد الإغلاق)")}>
                       <input
-                        type="text"
-                        className="secure-password-field"
+                        type="password"
                         placeholder={t('cash_drawer.cash_drawer_forms_panel.s96', "أدخل كلمة المرور لتأكيد الإغلاق")}
                         required
                         {...closeForm.register('managerPin')}
-                        autoComplete="off"
+                        autoComplete="new-password"
                         data-lpignore="true"
                         data-1p-ignore="true"
                         data-form-type="other"

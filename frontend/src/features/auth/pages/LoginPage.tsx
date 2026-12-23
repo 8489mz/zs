@@ -367,8 +367,8 @@ export function LoginPage() {
                   <input 
                     id="login-password"
                     {...form.register('password')} 
-                    type="text"
-                    className={`login-input-pro has-leading-icon has-toggle ${!showPassword ? 'secure-password-field' : ''}`}
+                    type={showPassword ? 'text' : 'password'}
+                    className="login-input-pro has-leading-icon has-toggle"
                     autoComplete="new-password" 
                     data-lpignore="true"
                     data-1p-ignore="true"

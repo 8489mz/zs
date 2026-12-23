@@ -123,6 +123,11 @@ export function OfflineReleasePasscodeDialog({
         <Field label="كود تفعيل التحديث (Passcode)">
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <input
+              type="password"
+              autoComplete="new-password"
+              data-lpignore="true"
+              data-1p-ignore="true"
+              data-form-type="other"
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder={`ZS-${release.version.replace(/[^0-9]/g, '') || '1143'}-XXXX-XXXX-XXXX-XXXX`}

@@ -143,9 +143,9 @@ export function SettingsWhatsAppAiEngine({ t, aiConfig, selectedProvider, setSel
             </button>
           </div>
           <input
-            type="text"
+            type={showApiKey ? 'text' : 'password'}
             name="ai_gateway_token_no_autofill"
-            autoComplete="off"
+            autoComplete="new-password"
             data-lpignore="true"
             data-1p-ignore="true"
             data-form-type="other"
@@ -153,7 +153,6 @@ export function SettingsWhatsAppAiEngine({ t, aiConfig, selectedProvider, setSel
             autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
-            className={showApiKey ? '' : 'secure-password-field'}
             placeholder={
               aiConfig?.hasApiKey
                 ? `المفتاح مسجل: ${aiConfig.maskedKey}`

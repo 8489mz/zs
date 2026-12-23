@@ -453,8 +453,7 @@ export function UserManagementEditorCard({
         <div>
           <label style={labelStyle}>{t('settings.user_management_panels.user_management_editor_card.s23', "كلمة المرور")}</label>
           <input
-            type="text"
-            className="secure-password-field"
+            type="password"
             style={inputStyle}
             value={draft.password || ''}
             onChange={(e) => onDraftChange((current) => ({ ...current, password: e.target.value }))}

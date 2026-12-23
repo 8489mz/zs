@@ -10,6 +10,7 @@ import {
   TrashIcon,
 } from '@/shared/components/icons/AppIcons';
 import { hrApi } from '@/features/hr/api/hr.api';
+import { PasswordToggleInput } from '@/shared/components/password-toggle-input';
 
 export interface BiometricDeviceItem {
   id: number;
@@ -332,10 +333,9 @@ export function BiometricDevicesCloudTab({
           <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#334155', marginBottom: '3px' }}>
             {isHttpBrand ? 'بيانات الدخول (user:password)' : 'مفتاح الاتصال (CommKey)'}
           </label>
-          <input
-            type={isHttpBrand ? 'password' : 'text'}
+          <PasswordToggleInput
             value={commKey}
-            onChange={(e) => setCommKey(e.target.value)}
+            onChange={setCommKey}
             placeholder={isHttpBrand ? 'admin:Password123' : '0'}
             style={{ width: '100%', height: '33px', padding: '5px 8px', fontSize: '12.5px', borderRadius: '6px', border: '1px solid #cbd5e1', direction: 'ltr' }}
           />

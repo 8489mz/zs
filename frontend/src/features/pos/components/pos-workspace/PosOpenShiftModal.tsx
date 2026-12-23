@@ -300,13 +300,12 @@ export function PosOpenShiftModal(props: PosOpenShiftModalProps) {
               {isPasswordRequired && (
                 <Field label={t('pos.pos_workspace.pos_open_shift_modal.password_label', 'كلمة مرور المستخدم الحالي (تأكيد الفتح)')}>
                   <input
-                    type="text"
-                    className="secure-password-field"
+                    type="password"
                     placeholder={t('pos.pos_workspace.pos_open_shift_modal.password_placeholder', 'أدخل كلمة المرور لتأكيد فتح الوردية')}
                     required
                     {...register('password', { required: true })}
                     disabled={isPending}
-                    autoComplete="off"
+                    autoComplete="new-password"
                     data-lpignore="true"
                     data-1p-ignore="true"
                     data-form-type="other"
@@ -333,13 +332,12 @@ export function PosOpenShiftModal(props: PosOpenShiftModalProps) {
           {SINGLE_STORE_MODE && isPasswordRequired && (
             <Field label={t('pos.pos_workspace.pos_open_shift_modal.password_label', 'كلمة مرور المستخدم الحالي (تأكيد الفتح)')}>
               <input
-                type="text"
-                className="secure-password-field"
+                type="password"
                 placeholder={t('pos.pos_workspace.pos_open_shift_modal.password_placeholder', 'أدخل كلمة المرور لتأكيد فتح الوردية')}
                 required
                 {...register('password', { required: true })}
                 disabled={isPending}
-                autoComplete="off"
+                autoComplete="new-password"
                 data-lpignore="true"
                 data-1p-ignore="true"
                 data-form-type="other"

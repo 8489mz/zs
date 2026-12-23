@@ -5,6 +5,7 @@ import { DialogShell } from '@/shared/components/dialog-shell';
 import { Field } from '@/shared/ui/field';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { XIcon } from '@/shared/components/icons/AppIcons';
+import { PasswordToggleInput } from '@/shared/components/password-toggle-input';
 import { formatDate } from '@/lib/format';
 import { saasAdminApi, SaasTenantRow } from '../api/saas-admin.api';
 
@@ -387,10 +388,9 @@ export function CreateTrialTenantModal({
                   />
                 </Field>
                 <Field label={t('saas_admin.create_trial_tenant_modal.s35', "كلمة المرور")}>
-                  <input
-                    type="text"
+                  <PasswordToggleInput
                     value={createForm.password}
-                    onChange={(e) => setCreateForm((s) => ({ ...s, password: e.target.value }))}
+                    onChange={(value) => setCreateForm((s) => ({ ...s, password: value }))}
                     placeholder={t('saas_admin.create_trial_tenant_modal.s36', "فارغ = توليد تلقائي")}
                     dir="ltr"
                   />

@@ -277,13 +277,12 @@ export function PosManagerCompModal({
                     <span>{__t('pos.pos_workspace.pos_manager_comp_modal.s11', __t('pos.pos_workspace.pos_manager_comp_modal.s11', "رمز PIN الأمني أو كلمة مرور المدير:"))}</span>
                   </label>
                   <input
-                    type="text"
-                    className="secure-password-field"
+                    type="password"
                     maxLength={6}
                     value={managerPin}
                     onChange={(e) => setManagerPin(e.target.value)}
                     placeholder="••••"
-                    autoComplete="off"
+                    autoComplete="new-password"
                     data-lpignore="true"
                     data-1p-ignore="true"
                     data-form-type="other"

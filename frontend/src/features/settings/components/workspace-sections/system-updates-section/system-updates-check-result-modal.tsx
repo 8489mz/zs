@@ -156,7 +156,11 @@ export function SystemUpdatesCheckResultModal({ updateCheckResult, setUpdateChec
                       {t('settings.workspace_sections.system_updates_section.s71', "كود تفعيل التحديث المعتمد:")}
                     </label>
                     <input
-                      type="text"
+                      type="password"
+                      autoComplete="new-password"
+                      data-lpignore="true"
+                      data-1p-ignore="true"
+                      data-form-type="other"
                       style={{
                         width: '100%',
                         height: '44px',
