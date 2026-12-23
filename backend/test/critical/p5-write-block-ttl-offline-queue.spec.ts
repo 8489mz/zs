@@ -237,7 +237,10 @@ async function main(): Promise<void> {
   await sleep(400);
   const renewedExpiry = expiryOf();
   assert.ok(renewedExpiry > Math.floor(Date.now() / 1000), 'living deploy renewed the flag past its first TTL');
-  await sleep(2200);
+  // Wait until the renewed expiry has actually passed (a fixed sleep
+  // races the 1s renew cadence: the last renewal can land just
+  // before the harness exits, pushing expiry past a fixed wait).
+  await sleep(Math.max(0, (renewedExpiry + 1) * 1000 - Date.now()));
   assert.equal(expiryOf(), renewedExpiry, 'renewer stopped with the deploy process - expiry no longer advances');
   assert.ok(
     new RegExp((snippet().match(/if \(\$msec ~ "([^"]+)"\)/) || [])[1]).test(`${Math.floor(Date.now() / 1000)}.000`),
