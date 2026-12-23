@@ -64,10 +64,7 @@ for (const needle of ['pgAdmin', 'StackBuilder', 'nsis', 'signingHashAlgorithms'
 }
 // electron-builder 26 rejects signingHashAlgorithms directly under win;
 // it belongs under win.signtoolOptions (owner 1.1.43 build failure).
-assert.ok(
-  !('signingHashAlgorithms' in pkg.build.win),
-  'signingHashAlgorithms must not sit directly under build.win',
-);
+assert.ok(!('signingHashAlgorithms' in pkg.build.win), 'signingHashAlgorithms must not sit directly under build.win');
 assert.deepEqual(
   pkg.build.win.signtoolOptions?.signingHashAlgorithms,
   ['sha256'],
