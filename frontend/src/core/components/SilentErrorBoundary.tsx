@@ -1,6 +1,7 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import i18n from '@/lib/i18n';
 import { captureErrorToTracking } from '@/lib/error-tracking';
+import { reportFrontendError } from '@/lib/frontend-error-report';
 
 interface Props {
   children: ReactNode;
@@ -24,21 +25,12 @@ export class SilentErrorBoundary extends Component<Props, State> {
     
     captureErrorToTracking(error, { react: { componentStack: errorInfo.componentStack } });
 
-    // Silently log to backend
-    fetch('/api/logs/frontend-error', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        message: error.message,
-        stack: error.stack,
-        componentStack: errorInfo.componentStack,
-        url: window.location.href,
-        userAgent: navigator.userAgent
-      })
-    }).catch(err => {
-      console.error('Failed to send error log to server', err);
+    // Silently log to backend (trimmed to the endpoint size cap)
+    reportFrontendError({
+      message: error.message,
+      stack: error.stack,
+      componentStack: errorInfo.componentStack ?? undefined,
+      type: 'silent-error-boundary',
     });
   }
 

@@ -16,5 +16,5 @@
 - **Outbound (1):** `pharmacy` (2)
 - **Inbound (2):** `pos` (1), `products` (3)
 
-## Linked Feature Tests (13)
-- `components/InventoryPostSessionDialog.spec.tsx`, `components/InventoryTransferActionDialog.spec.tsx`, `components/SmartReplenishmentModal.spec.tsx`, `components/issue-order/issue-order-destination.helpers.spec.ts`, `hooks/useInventoryMutations.spec.ts`, `hooks/useInventoryWorkspaceMutations.spec.tsx`, `lib/adjustment-prefill.spec.ts`, `lib/count-barcode-identity.spec.ts`, `lib/count-location-scoping.spec.ts`, `lib/inventory-operation-attempt.spec.ts`, `lib/inventory-operation-types.spec.ts`, `lib/stock-count-draft.spec.ts` *(+1 more)*
+## Linked Feature Tests (14)
+- `components/InventoryPostSessionDialog.spec.tsx`, `components/InventoryTransferActionDialog.spec.tsx`, `components/SmartReplenishmentModal.spec.tsx`, `components/issue-order/issue-order-destination.helpers.spec.ts`, `hooks/useInventoryMutations.spec.ts`, `hooks/useInventoryWorkspaceMutations.spec.tsx`, `lib/adjustment-prefill.spec.ts`, `lib/count-barcode-identity.spec.ts`, `lib/count-location-scoping.spec.ts`, `lib/inventory-operation-attempt.spec.ts`, `lib/inventory-operation-types.spec.ts`, `lib/stock-count-draft.spec.ts` *(+2 more)*

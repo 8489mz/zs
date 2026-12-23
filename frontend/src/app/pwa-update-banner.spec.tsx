@@ -321,4 +321,33 @@ describe('PwaUpdateBanner', () => {
     expect(tag).toContain('git rev-parse --short HEAD');
     expect(tag).toContain('GITHUB_SHA');
   });
+
+  it('two consecutive builds: banner once, update loads the new build, banner does not return', async () => {
+    // Unit-level simulation of two deploys. Running build-a, build-b
+    // waiting: the banner shows once and a re-announce of the same
+    // waiting worker after dismissal stays hidden.
+    (globalThis as Record<string, unknown>).__APP_BUILD_ID__ = 'build-a';
+    try {
+      render(<PwaUpdateBanner />);
+      await announceUpdate(fakeWorkbox('/sw.js?v=build-b'));
+      expect(screen.getByText(BANNER_TEXT)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'لاحقًا' }));
+      expect(screen.queryByText(BANNER_TEXT)).not.toBeInTheDocument();
+      await announceUpdateHidden(fakeWorkbox('/sw.js?v=build-b'));
+
+      // The update is taken and the page now runs build-b while the
+      // build-b worker is still the waiting one (old worker controls):
+      // announcing it again must not bring the banner back.
+      localStorage.clear();
+      (globalThis as Record<string, unknown>).__APP_BUILD_ID__ = 'build-b';
+      await announceUpdateHidden(fakeWorkbox('/sw.js?v=build-b'));
+
+      // A genuinely newer build still shows the banner.
+      await announceUpdate(fakeWorkbox('/sw.js?v=build-c'));
+      expect(screen.getByText(BANNER_TEXT)).toBeInTheDocument();
+    } finally {
+      delete (globalThis as Record<string, unknown>).__APP_BUILD_ID__;
+    }
+  });
 });

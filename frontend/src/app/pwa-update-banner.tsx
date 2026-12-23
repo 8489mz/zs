@@ -78,6 +78,22 @@ function writeDismissedUnidentified(): void {
  * whose URL matches the registered URL, so with a new build waiting it
  * returns the OLD build's URL instead of the waiting worker's. Returns null
  * only when the worker cannot be identified at all. */
+/** Build id carried by a worker script URL (`/sw.js?v=<build id>`). */
+function workerBuildId(workerId: string | null): string | null {
+  if (!workerId) return null;
+  try {
+    return new URL(workerId, window.location.origin).searchParams.get('v');
+  } catch {
+    return null;
+  }
+}
+
+function runningBuildId(): string | null {
+  return typeof __APP_BUILD_ID__ !== 'undefined' && __APP_BUILD_ID__
+    ? String(__APP_BUILD_ID__)
+    : null;
+}
+
 async function resolveWaitingWorkerId(wb: Workbox): Promise<string | null> {
   try {
     if ('serviceWorker' in navigator) {
@@ -109,6 +125,14 @@ export function PwaUpdateBanner() {
       const wb = (event as CustomEvent<{ workbox?: Workbox }>).detail?.workbox;
       if (!wb) return;
       void resolveWaitingWorkerId(wb).then((id) => {
+        // Already running the waiting worker's build (the page loaded
+        // the new build from the network while the old worker still
+        // controls): there is nothing to offer, and announcing it is
+        // the stuck banner that returns after every update. If a later
+        // navigation falls back to the old cached page, the running
+        // build differs again and the banner shows as before.
+        const waitingBuild = workerBuildId(id);
+        if (waitingBuild !== null && waitingBuild === runningBuildId()) return;
         if (id === null) {
           // No identity: only the unidentified-dismissal marker can hide
           // this announce — a stored worker URL must never match it.

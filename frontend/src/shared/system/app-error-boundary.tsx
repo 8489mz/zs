@@ -1,6 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import i18n from '@/lib/i18n';
-import { resolveRequestUrl } from '@/lib/http';
+import { reportFrontendError } from '@/lib/frontend-error-report';
 
 interface Props {
   children: ReactNode;
@@ -38,19 +38,12 @@ export class AppErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('react_frontend_error', error, errorInfo);
     
-    // Silently log to backend
-    fetch(resolveRequestUrl('/api/logs/frontend-error'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: error.message,
-        stack: error.stack,
-        componentStack: errorInfo.componentStack,
-        url: window.location.href,
-        userAgent: navigator.userAgent
-      })
-    }).catch(err => {
-      console.error('Failed to send error log to server', err);
+    // Silently log to backend (trimmed to the endpoint size cap)
+    reportFrontendError({
+      message: error.message,
+      stack: error.stack,
+      componentStack: errorInfo.componentStack ?? undefined,
+      type: 'app-error-boundary',
     });
   }
 

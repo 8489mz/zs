@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Suspense, lazy, type ComponentType, type ReactNode } from 'react';
 import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
+import { reportFrontendError } from '@/lib/frontend-error-report';
 
 function RouteLoadingFallback() {
   return (
@@ -182,7 +183,21 @@ function lazyWithRetry(loader: LazyLoader) {
       // Never reload automatically: a reload drops in-memory state (open
       // popups, search text, scroll position) in front of the user.
       .catch(() => loader())
-      .catch(() => ({ default: RouteLoadErrorFallback as unknown as ComponentType<unknown> })),
+      .catch((error: unknown) => {
+        // Report BEFORE the fallback renders: a swallowed chunk failure
+        // is indistinguishable from a page crash in the server log, and
+        // the chunk URL + running build id are what tell a stale-build
+        // chunk miss apart from a real first-render crash.
+        const err = error instanceof Error ? error : new Error(String(error));
+        const chunkUrl = err.message.match(/https?:\/\/\S+|\/assets\/\S+\.js/)?.[0];
+        reportFrontendError({
+          message: err.message,
+          stack: err.stack,
+          type: 'lazy-route-load',
+          chunkUrl,
+        });
+        return { default: RouteLoadErrorFallback as unknown as ComponentType<unknown> };
+      }),
   );
 }
 
