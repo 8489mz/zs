@@ -161,7 +161,7 @@ describe('Van week-1 lock: supervisor PIN never stored, return/load online-only'
     });
   });
 
-  it('serializers never emit a supervisor PIN (sale + collection)', () => {
+  it('serializers never emit a supervisor PIN or override reason (sale + collection)', () => {
     const sale = buildVanExecuteSaleSyncPayload({
       tripId: 7,
       paymentMethod: 'instapay',
@@ -170,7 +170,7 @@ describe('Van week-1 lock: supervisor PIN never stored, return/load online-only'
       items: [{ productId: 5, qty: 1, unitPrice: 100 }],
     });
     expect('supervisorOverridePin' in sale).toBe(false);
-    expect(sale.supervisorOverrideReason).toBe('اعتماد');
+    expect('supervisorOverrideReason' in sale).toBe(false);
 
     const collection = buildVanCollectionSyncPayload(
       {

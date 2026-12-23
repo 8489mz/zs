@@ -186,7 +186,11 @@ export interface FieldCardPaymentEvaluationParams {
 
 export interface FieldCardPaymentEvaluationResult {
   allowed: boolean;
-  reasonCode?: 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN' | 'CARD_PAYMENT_REFERENCE_REQUIRED' | 'SUPERVISOR_APPROVED' | 'REFERENCE_RECORDED';
+  reasonCode?:
+    | 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN'
+    | 'CARD_PAYMENT_REFERENCE_REQUIRED'
+    | 'SUPERVISOR_APPROVED'
+    | 'REFERENCE_RECORDED';
   errorMessageAr?: string;
   approvedReference?: string;
 }

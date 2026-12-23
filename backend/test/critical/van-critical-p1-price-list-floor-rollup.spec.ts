@@ -107,15 +107,9 @@ function item2(): void {
   assert.ok(prepare.includes('priceListNeedsManagerPin'), 'POS carries the PIN flag');
   assert.ok(gates.includes('priceListNeedsManagerPin'), 'POS gates the sale on manager PIN');
   assert.ok(van.includes('evaluateAppliedPriceListLine'), 'van judges applied list lines');
-  assert.ok(
-    van.includes('PRICE_LIST_DISCOUNT_ABOVE_CAP'),
-    'van refuses a deep list without supervisor PIN',
-  );
+  assert.ok(van.includes('PRICE_LIST_DISCOUNT_ABOVE_CAP'), 'van refuses a deep list without supervisor PIN');
   assert.ok(van.includes('findBelowFloorSaleItems'), 'van runs the POS floor check');
-  assert.ok(
-    van.includes('VAN_SALE_BELOW_FLOOR'),
-    'van refuses below-floor net lines without supervisor PIN',
-  );
+  assert.ok(van.includes('VAN_SALE_BELOW_FLOOR'), 'van refuses below-floor net lines without supervisor PIN');
 }
 
 async function item6(): Promise<void> {

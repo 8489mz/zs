@@ -196,7 +196,7 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/قلّل الخصم/)).toBeTruthy();
+    expect(screen.getByText(/قلّل الخصم لحد الحد المسموح/)).toBeTruthy();
   });
 });
 
@@ -219,7 +219,7 @@ describe('VanSaleCheckoutModal bonus BOGO gate (INV-VAN-BONUS-PRICE-RESTORE, P1 
     expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/أصناف بونص/)).toBeTruthy();
+    expect(screen.getByText(/شيل أصناف البونص/)).toBeTruthy();
   });
 
   it('case 2: a bonus line with an active BOGO confirms', () => {
@@ -245,7 +245,7 @@ describe('VanSaleCheckoutModal bonus BOGO gate (INV-VAN-BONUS-PRICE-RESTORE, P1 
     });
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/أصناف بونص/)).toBeTruthy();
+    expect(screen.getByText(/شيل أصناف البونص/)).toBeTruthy();
   });
 });
 
@@ -340,7 +340,7 @@ describe('VanSaleCheckoutModal no supervisor PIN in selling (owner decision 2026
     fireEvent.click(screen.getByText('سداد عبر بطاقة بنكية / شبكة POS'));
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/رقم مرجع إيصال الشبكة/)).toBeTruthy();
+    expect(screen.getByText(/يرجى تدوين رقم مرجع إيصال الشبكة/)).toBeTruthy();
   });
 
   it('credit sale over the customer ceiling hard-blocks with contact-company message', () => {
@@ -353,7 +353,7 @@ describe('VanSaleCheckoutModal no supervisor PIN in selling (owner decision 2026
     expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/ارجع للشركة/)).toBeTruthy();
+    expect(screen.getByText(/رفع السقف من إعدادات الشركة/)).toBeTruthy();
   });
 
   it('geofence: credit sale far from a known customer location warns but confirms', async () => {

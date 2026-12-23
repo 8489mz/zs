@@ -439,6 +439,14 @@ async function main(): Promise<void> {
 
     const isCode = (code: string, status: number) => (err: any) =>
       err && err.code === code && err.statusCode === status;
+    // Owner decision 2026-12-23: over-ceiling credit hard-blocks with
+    // the contact-company message (no PIN override) — LIMIT_EXCEEDED/422.
+    const isCreditCeilingBlock = (err: any) =>
+      err &&
+      err.code === 'LIMIT_EXCEEDED' &&
+      err.statusCode === 422 &&
+      String(err.message || '').includes('عدى سقف الائتمان') &&
+      String(err.message || '').includes('ارجع للشركة');
     const customerBalance = async (id: number): Promise<number> => {
       const row = await anyDb
         .selectFrom('customers')
@@ -577,7 +585,7 @@ async function main(): Promise<void> {
         supervisorOverridePin: PIN,
         items: [{ productId: 102, qty: 1 }],
       }),
-      isCode('LIMIT_EXCEEDED', 403),
+      isCreditCeilingBlock,
     );
     assert.equal(await customerBalance(CUST_CREDIT), 50);
 
@@ -590,7 +598,7 @@ async function main(): Promise<void> {
         supervisorOverridePin: PIN,
         items: [{ productId: 102, qty: 1 }],
       }),
-      isCode('LIMIT_EXCEEDED', 403),
+      isCreditCeilingBlock,
     );
     assert.equal(await customerBalance(CUST_CREDIT), 50);
 

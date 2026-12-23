@@ -1045,8 +1045,8 @@ export class ExecuteFieldSaleInternalSlice {
       }
 
       // Enforce customer credit limit and credit block in the field
-      let isCreditOverridden = false;
-      let creditOverrideUserId: number | null = null;
+      const isCreditOverridden = false;
+      const creditOverrideUserId: number | null = null;
       let creditOverrideReason: string | null = null;
 
       // INV-VAN-FIELD-NONCASH-EVIDENCE-GATE: instapay / vodafone_cash

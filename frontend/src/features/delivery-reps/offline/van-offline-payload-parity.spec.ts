@@ -165,7 +165,6 @@ describe('Van Offline vs Online Payload & Totals Parity (4B-2)', () => {
       deliveryGpsLat: 30.0444,
       deliveryGpsLng: 31.2357,
       packagingBreakdown: { cartonsCount: 2, piecesCount: 4, itemsCount: 2 },
-      supervisorOverrideReason: 'اعتماد خصم وبونص',
       items: [
         {
           productId: 102,
@@ -213,6 +212,7 @@ describe('Van Offline vs Online Payload & Totals Parity (4B-2)', () => {
     expect(sent.deliveryGpsLat).toBe(30.0444);
     expect(sent.deliveryGpsLng).toBe(31.2357);
     expect(sent.supervisorOverridePin).toBeUndefined();
+    expect(sent.supervisorOverrideReason).toBeUndefined();
     expect(sent.packagingBreakdown).toEqual({ cartonsCount: 2, piecesCount: 4, itemsCount: 2 });
 
     // Strict ExecuteSaleDto whitelist (forbidNonWhitelisted: true) — zero stray keys

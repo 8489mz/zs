@@ -47,7 +47,7 @@ describe('van customer total debt before confirmation', () => {
     expect(screen.getByText(/المتاح من سقف الائتمان/)).toBeTruthy();
 
     fireEvent.click(screen.getByText('آجل (بالكامل)'));
-    expect(screen.getByText(/رصيد العميل بعد الفاتورة سيتجاوز الحد المسموح/)).toBeTruthy();
+    expect(screen.getByText(/العميل عدى سقف الائتمان — البيع الآجل مقفول/)).toBeTruthy();
     // Total-based after-balance: 100 + 50, never the rep share + 50.
     expect(screen.getByText(/150\.00/)).toBeTruthy();
   });
@@ -59,7 +59,7 @@ describe('van customer total debt before confirmation', () => {
     render(<VanSaleCheckoutModal {...baseProps} customer={{ id: 9, name: 'محل', ...customer }} />);
     expect(screen.getByText(/ائتمان غير محدود/)).toBeTruthy();
     fireEvent.click(screen.getByText('آجل (بالكامل)'));
-    expect(screen.queryByText(/رصيد العميل بعد الفاتورة سيتجاوز الحد المسموح/)).toBeNull();
+    expect(screen.queryByText(/العميل عدى سقف الائتمان — البيع الآجل مقفول/)).toBeNull();
   });
 
   it('limit 0 without the flag is no credit', () => {

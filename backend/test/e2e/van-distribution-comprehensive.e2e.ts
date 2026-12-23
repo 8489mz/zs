@@ -254,10 +254,20 @@ async function runVanDistributionCompleteSuite(): Promise<void> {
     // BOGO promotion (no supervisor PIN). Enable BOGO and seed
     // buy-24-get-1 on the juice product.
     await dbAny.insertInto('settings').values({ tenant_id: TENANT, key: 'vanBogoEnabled', value: 'true' }).execute();
-    await dbAny.insertInto('product_offers').values({
-      product_id: Number(productJuice.id), offer_type: 'bogo', value: 100, min_qty: 1,
-      bogo_buy_qty: 24, bogo_get_qty: 1, bogo_discount_percent: 100, tenant_id: TENANT, is_active: true,
-    }).execute();
+    await dbAny
+      .insertInto('product_offers')
+      .values({
+        product_id: Number(productJuice.id),
+        offer_type: 'bogo',
+        value: 100,
+        min_qty: 1,
+        bogo_buy_qty: 24,
+        bogo_get_qty: 1,
+        bogo_discount_percent: 100,
+        tenant_id: TENANT,
+        is_active: true,
+      })
+      .execute();
     // Sell 2 cartons of Juice (multiplier 12 -> 24 base pieces) + 1 piece BONUS (price 0)
     const sale1 = await vanSales.executeFieldSale(repId, TENANT, ACCOUNT, {
       tripId: loadResult.tripId,
