@@ -16,6 +16,8 @@
 ZS_WRITE_BLOCK_SNIPPET="${ZS_WRITE_BLOCK_SNIPPET:-/etc/nginx/snippets/zs-write-block.conf}"
 ZS_NGINX_SITE_CONF="${ZS_NGINX_SITE_CONF:-/etc/nginx/sites-available/zsystemai-subdomains}"
 ZS_NGINX_SITE_ENABLED_CONF="${ZS_NGINX_SITE_ENABLED_CONF:-/etc/nginx/sites-enabled/zsystemai-subdomains}"
+ZS_NGINX_SITES_ENABLED_DIR="${ZS_NGINX_SITES_ENABLED_DIR:-/etc/nginx/sites-enabled}"
+ZS_NGINX_SITES_AVAILABLE_DIR="${ZS_NGINX_SITES_AVAILABLE_DIR:-/etc/nginx/sites-available}"
 ZS_WRITE_BLOCK_SOURCE="${ZS_WRITE_BLOCK_SOURCE:-}"
 ZS_SUDO="${ZS_SUDO-sudo}"
 ZS_WRITE_BLOCK_PROBE_HOST="${ZS_WRITE_BLOCK_PROBE_HOST:-app.zsystemai.com}"
@@ -30,89 +32,244 @@ write_block_ensure_snippet() {
   return 0
 }
 
+write_block_dump_nginx_context() {
+  # Diagnosis only, best-effort, never changes the verdict: when
+  # the probe fails the log must show which file/block nginx
+  # actually loaded for the probe host, or the next repair is
+  # another guess. Only structural lines are printed (file
+  # headers, listen, server_name, include) - no cert paths, no
+  # upstream credentials, nothing secret-bearing.
+  echo "write-block diagnosis: nginx -T structural lines (configuration file / listen / server_name / include):" >&2
+  $ZS_SUDO nginx -T 2>&1 \
+    | grep -E '# configuration file|^[[:space:]]*(listen|server_name|include)[[:space:]]' \
+    | head -n 200 >&2 || true
+  echo "write-block diagnosis: end of nginx -T structural lines" >&2
+  return 0
+}
+
+write_block_file_qualifies() {
+  # $1 = candidate site file. Qualifies when it names the probe
+  # host in a server_name, or when it proxies /api (a default
+  # server block in another file can be the block actually
+  # answering app.<host> while the named file is never loaded
+  # for it, or a duplicate server_name in an earlier-loaded
+  # file wins - Deploy 51212544461, probe reached the backend
+  # JSON 404 after the named files were already normalized).
+  local candidate="$1" host_re suffix_re
+  host_re=$(printf '%s' "$ZS_WRITE_BLOCK_PROBE_HOST" | sed 's/\./\\./g') || return 1
+  if $ZS_SUDO grep -qE "^[[:space:]]*server_name[^;]*[[:space:]]${host_re}[[:space:];]" "$candidate" 2>/dev/null; then
+    return 0
+  fi
+  # A wildcard server_name for the probe host's parent domain
+  # also matches the probe host.
+  case "$ZS_WRITE_BLOCK_PROBE_HOST" in
+    *.*)
+      suffix_re=$(printf '%s' "${ZS_WRITE_BLOCK_PROBE_HOST#*.}" | sed 's/\./\\./g') || return 1
+      if $ZS_SUDO grep -qE "^[[:space:]]*server_name[^;]*[[:space:]](\*\.|\.)${suffix_re}[[:space:];]" "$candidate" 2>/dev/null; then
+        return 0
+      fi
+      ;;
+  esac
+  if $ZS_SUDO grep -qE '^[[:space:]]*location[[:space:]]+([=~^*]+[[:space:]]+)?[^[:space:]{]*/api([/[:space:]{]|$)' "$candidate" 2>/dev/null \
+     && $ZS_SUDO grep -qE '^[[:space:]]*proxy_pass[[:space:]]' "$candidate" 2>/dev/null; then
+    return 0
+  fi
+  return 1
+}
+
+write_block_restore_changed() {
+  # $1 = space-separated target:backup pairs. Restores every
+  # changed file byte-for-byte from its /tmp backup, then drops
+  # the backups. Backups never live beside the site file: a
+  # *.zs-write-block-prev inside sites-enabled is itself loaded
+  # by nginx as a duplicate site (include sites-enabled/*).
+  local pair
+  for pair in $1; do
+    $ZS_SUDO cp "${pair#*:}" "${pair%%:*}" || true
+    rm -f "${pair#*:}" || true
+  done
+  return 0
+}
+
 write_block_install_include() {
-  # Normalize the snippet include in the live site config:
-  # exactly one include per server block, immediately after its
-  # server_name line. server_name is the only anchor that is
-  # always server-level. The previous anchor (a four-space
-  # security-headers include) could match a location-level
-  # include in the live file, or miss the app server block
-  # entirely; the snippet then sat inside a location (nested
-  # locations are legal, so nginx -t passed) or in another
-  # server block, /api/ writes stayed open, and the probe got
-  # the backend 404 (Deploy 51205853823). A grep-anywhere early
-  # return also made that wrong placement permanent, so every
-  # run strips existing include lines and re-inserts them.
-  # A sites-enabled regular file distinct from sites-available
-  # is normalized too: editing only sites-available changes
-  # nothing nginx serves when the enabled entry is a copy.
-  # Backups first; nginx -t gates the reload; any failure
-  # restores every touched file byte-for-byte.
+  # Normalize the snippet include in EVERY live site file that
+  # can serve the app: all of sites-enabled/* and
+  # sites-available/* naming the probe host or proxying /api,
+  # plus the two historically named zsystemai-subdomains files.
+  # Editing only the named files proved insufficient twice:
+  # the app block can live in a differently-named file, be a
+  # distinct sites-enabled copy, or lose to a duplicate
+  # server_name / default block in an earlier-loaded file
+  # (Deploys 51205853823, 51212544461 - probe got the backend
+  # 404 both times). Exactly one include per server block,
+  # immediately after its server_name line (the only anchor
+  # that is always server-level; a security-headers anchor can
+  # sit inside a location, where nested locations keep
+  # nginx -t green while /api/ writes stay open). A qualifying
+  # block with no server_name (default block) anchors on its
+  # server { line instead. Every run strips existing
+  # include lines and re-inserts them, so a wrong placement
+  # never becomes permanent. Stale *.zs-write-block-prev
+  # siblings left by the old in-place backup are removed:
+  # inside sites-enabled nginx loads them as duplicate sites.
+  # Backups first (in /tmp); nginx -t gates the reload; any
+  # failure restores every touched file byte-for-byte.
   write_block_ensure_snippet || return 1
-  local targets="" changed_targets="" target normalized backup
-  for target in "$ZS_NGINX_SITE_CONF" "$ZS_NGINX_SITE_ENABLED_CONF"; do
-    [ -n "$target" ] && [ -f "$target" ] || continue
-    case " $targets " in *" $target "*) continue ;; esac
-    # Skip the enabled entry when it is the same file (symlink).
-    if [ -n "$targets" ] && [ "$target" -ef "$ZS_NGINX_SITE_CONF" ]; then
+  local targets="" changed_pairs="" candidate existing duplicate
+  local target normalized backup pair needs_reload=0
+  local server_blocks include_count expected
+  # Discovery: enabled first (what nginx serves), then
+  # available, then the named files unconditionally.
+  for candidate in "$ZS_NGINX_SITES_ENABLED_DIR"/* "$ZS_NGINX_SITES_AVAILABLE_DIR"/* \
+                   "$ZS_NGINX_SITE_ENABLED_CONF" "$ZS_NGINX_SITE_CONF"; do
+    [ -n "$candidate" ] || continue
+    case "$candidate" in *.zs-write-block-prev) continue ;; esac
+    $ZS_SUDO test -f "$candidate" || continue
+    duplicate=0
+    for existing in $targets; do
+      if [ "$candidate" = "$existing" ] || $ZS_SUDO test "$candidate" -ef "$existing"; then
+        duplicate=1
+        break
+      fi
+    done
+    [ "$duplicate" = "0" ] || continue
+    if [ "$candidate" != "$ZS_NGINX_SITE_CONF" ] \
+       && [ "$candidate" != "$ZS_NGINX_SITE_ENABLED_CONF" ] \
+       && ! write_block_file_qualifies "$candidate"; then
       continue
     fi
-    targets="$targets $target"
+    targets="$targets $candidate"
   done
   if [ -z "$targets" ]; then
-    echo "::error::write-block site config not found: $ZS_NGINX_SITE_CONF (enabled: $ZS_NGINX_SITE_ENABLED_CONF)" >&2
+    echo "::error::write-block: no nginx site file found naming $ZS_WRITE_BLOCK_PROBE_HOST or proxying /api in $ZS_NGINX_SITES_ENABLED_DIR / $ZS_NGINX_SITES_AVAILABLE_DIR" >&2
+    write_block_dump_nginx_context
     return 1
   fi
+  echo "write-block include targets:$targets"
+  # Remove stale in-place backups of the targets before editing:
+  # they are our own artifact, and inside sites-enabled nginx
+  # loads them as duplicate server blocks.
+  for candidate in "$ZS_NGINX_SITES_ENABLED_DIR"/*.zs-write-block-prev \
+                   "$ZS_NGINX_SITES_AVAILABLE_DIR"/*.zs-write-block-prev; do
+    $ZS_SUDO test -f "$candidate" || continue
+    echo "write-block: removing stale backup $candidate (nginx would load it as a duplicate site)"
+    $ZS_SUDO rm -f "$candidate" || return 1
+    needs_reload=1
+  done
   for target in $targets; do
-    normalized=$(mktemp /tmp/zs-write-block-site-XXXXXX) || return 1
-    if ! $ZS_SUDO sed \
-        -e '/include \/etc\/nginx\/snippets\/zs-write-block\.conf;/d' \
-        -e 's|^\([[:space:]]*server_name[[:space:]][^;]*;\)|\1\n    include /etc/nginx/snippets/zs-write-block.conf;|' \
-        "$target" > "$normalized"; then
+    if $ZS_SUDO test -f "$target.zs-write-block-prev"; then
+      echo "write-block: removing stale backup $target.zs-write-block-prev (nginx would load it as a duplicate site)"
+      $ZS_SUDO rm -f "$target.zs-write-block-prev" || return 1
+      needs_reload=1
+    fi
+  done
+  for target in $targets; do
+    normalized=$(mktemp /tmp/zs-write-block-site-XXXXXX) || {
+      write_block_restore_changed "$changed_pairs"
+      return 1
+    }
+    server_blocks=$($ZS_SUDO grep -cE '^[[:space:]]*server[[:space:]]*\{' "$target" 2>/dev/null || true)
+    if [ "${server_blocks:-0}" -eq 0 ] 2>/dev/null; then
+      echo "::error::write-block: $target has no server block anchor; refusing to edit it" >&2
       rm -f "$normalized"
-      for target in $changed_targets; do
-        $ZS_SUDO cp "$target.zs-write-block-prev" "$target" || true
-      done
+      write_block_restore_changed "$changed_pairs"
       return 1
     fi
-    # One include per server_name, or the anchor assumption is
-    # wrong for this file: refuse instead of guessing.
-    if [ "$(grep -c 'include /etc/nginx/snippets/zs-write-block.conf;' "$normalized")" \
-         != "$(grep -cE '^[[:space:]]*server_name[[:space:]]' "$normalized")" ] \
-       || ! grep -qE '^[[:space:]]*server_name[[:space:]]' "$normalized"; then
-      echo "::error::write-block include count does not match server blocks in $target; refusing to edit it" >&2
+    expected="$server_blocks"
+    # Buffer each server block and re-emit it with exactly one
+    # include: after the server_name statement when the block
+    # has one (even wrapped over lines), otherwise right after
+    # its server { line - a mixed file can hold a nameless
+    # default block beside named ones, and the default block
+    # may be the one answering the probe host. Brace counting
+    # is safe here because the include-count check below and
+    # the nginx -t gate refuse any file it misreads.
+    if ! $ZS_SUDO awk '
+      /include \/etc\/nginx\/snippets\/zs-write-block\.conf;/ {
+        if ($0 ~ /^[[:space:]]*include \/etc\/nginx\/snippets\/zs-write-block\.conf;[[:space:]]*$/) next
+        sub(/[[:space:]]*include \/etc\/nginx\/snippets\/zs-write-block\.conf;/, "")
+      }
+      !in_server && /^[[:space:]]*server[[:space:]]*\{/ { in_server = 1; depth = 0; n = 0; has_name = 0 }
+      in_server {
+        buf[++n] = $0
+        if ($0 ~ /^[[:space:]]*server_name[[:space:]]/) has_name = 1
+        tmp = $0; opens = gsub(/\{/, "{", tmp)
+        tmp = $0; closes = gsub(/\}/, "}", tmp)
+        depth += opens - closes
+        if (depth <= 0) {
+          if (n == 1) {
+            line = buf[1]
+            sub(/server[[:space:]]*\{/, "server { include /etc/nginx/snippets/zs-write-block.conf;", line)
+            print line
+          } else {
+            inserted = 0; name_pending = 0
+            for (i = 1; i <= n; i++) {
+              print buf[i]
+              if (inserted) continue
+              if (!has_name && i == 1) {
+                print "    include /etc/nginx/snippets/zs-write-block.conf;"; inserted = 1
+              } else if (buf[i] ~ /^[[:space:]]*server_name[[:space:]]/) {
+                if (buf[i] ~ /;/) {
+                  print "    include /etc/nginx/snippets/zs-write-block.conf;"; inserted = 1
+                } else {
+                  name_pending = 1
+                }
+              } else if (name_pending && buf[i] ~ /;/) {
+                print "    include /etc/nginx/snippets/zs-write-block.conf;"; inserted = 1
+              }
+            }
+          }
+          in_server = 0; n = 0
+        }
+        next
+      }
+      { print }
+      END { if (in_server) { for (i = 1; i <= n; i++) print buf[i] } }
+    ' "$target" > "$normalized"; then
       rm -f "$normalized"
-      for target in $changed_targets; do
-        $ZS_SUDO cp "$target.zs-write-block-prev" "$target" || true
-      done
+      write_block_restore_changed "$changed_pairs"
+      return 1
+    fi
+    # One include per anchor, or the anchor assumption is wrong
+    # for this file: refuse instead of guessing.
+    include_count=$(grep -c 'include /etc/nginx/snippets/zs-write-block.conf;' "$normalized" || true)
+    if [ "${include_count:-0}" != "$expected" ]; then
+      echo "::error::write-block include count ($include_count) does not match server blocks ($expected) in $target; refusing to edit it" >&2
+      rm -f "$normalized"
+      write_block_restore_changed "$changed_pairs"
       return 1
     fi
     if $ZS_SUDO cmp -s "$normalized" "$target"; then
       rm -f "$normalized"
       continue
     fi
-    backup="$target.zs-write-block-prev"
-    if ! $ZS_SUDO cp "$target" "$backup" || ! $ZS_SUDO cp "$normalized" "$target"; then
+    backup=$(mktemp /tmp/zs-write-block-backup-XXXXXX) || {
       rm -f "$normalized"
-      for target in $changed_targets; do
-        $ZS_SUDO cp "$target.zs-write-block-prev" "$target" || true
-      done
+      write_block_restore_changed "$changed_pairs"
+      return 1
+    }
+    if ! $ZS_SUDO cp "$target" "$backup" || ! $ZS_SUDO cp "$normalized" "$target"; then
+      rm -f "$normalized" "$backup"
+      write_block_restore_changed "$changed_pairs"
       return 1
     fi
     rm -f "$normalized"
-    changed_targets="$changed_targets $target"
+    changed_pairs="$changed_pairs $target:$backup"
+    needs_reload=1
   done
-  if [ -z "$changed_targets" ]; then
+  if [ "$needs_reload" = "0" ]; then
     return 0
   fi
   if ! $ZS_SUDO nginx -t > /dev/null 2>&1 || ! $ZS_SUDO systemctl reload nginx; then
     echo "::error::write-block include failed nginx -t/reload; restoring previous site config" >&2
-    for target in $changed_targets; do
-      $ZS_SUDO cp "$target.zs-write-block-prev" "$target" || true
-    done
+    write_block_restore_changed "$changed_pairs"
     $ZS_SUDO nginx -t > /dev/null 2>&1 && $ZS_SUDO systemctl reload nginx || true
+    write_block_dump_nginx_context
     return 1
   fi
+  for pair in $changed_pairs; do
+    rm -f "${pair#*:}" || true
+  done
   echo "write-block include installed in live nginx site config"
   return 0
 }
@@ -153,7 +310,9 @@ write_block_set() {
 write_block_probe() {
   # $1 = blocked|open. A write probe must see 503 + Retry-After
   # while blocked and anything-but-that once open; the health
-  # path must never see the maintenance 503.
+  # path must never see the maintenance 503. Any probe failure
+  # dumps the nginx -T structural context to the log so the
+  # serving file/block is named in the same run.
   local expect="$1" headers status
   # Header lines arrive CRLF-terminated; strip CR first or the
   # status field reads "503<CR>" and never equals 503.
@@ -163,6 +322,7 @@ write_block_probe() {
   if [ "$expect" = "blocked" ]; then
     if [ "$status" != "503" ] || ! printf '%s\n' "$headers" | grep -qi '^Retry-After:'; then
       echo "::error::write-block probe expected 503 + Retry-After, got status=${status:-none}; response head: $(printf '%s' "$headers" | head -5 | tr '\n' ' ')" >&2
+      write_block_dump_nginx_context
       return 1
     fi
     local health_status
@@ -170,6 +330,7 @@ write_block_probe() {
       -o /dev/null -w '%{http_code}' -X POST "https://$ZS_WRITE_BLOCK_PROBE_HOST/api/health/live" 2>/dev/null || true)
     if [ "$health_status" = "503" ]; then
       echo "::error::write-block must exempt /api/health/live, probe got 503" >&2
+      write_block_dump_nginx_context
       return 1
     fi
     echo "write-block probe: writes 503 + Retry-After, health exempt"
@@ -177,6 +338,7 @@ write_block_probe() {
   fi
   if [ "$status" = "503" ] && printf '%s\n' "$headers" | grep -qi '^Retry-After:'; then
     echo "::error::write-block probe expected open writes, still 503 + Retry-After" >&2
+    write_block_dump_nginx_context
     return 1
   fi
   echo "write-block probe: writes open (status=${status:-none})"

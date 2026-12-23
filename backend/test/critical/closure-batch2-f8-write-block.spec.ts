@@ -10,7 +10,7 @@ oracle-remote.sh and the nginx snippet.
 */
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -66,8 +66,27 @@ function main(): void {
     'trap rollback lifts only after previous build health',
   );
 
+  // Deploy 51212544461: normalizing only the named
+  // zsystemai-subdomains files still left the probe at the
+  // backend 404, so the installer must discover every site
+  // file naming the probe host or proxying /api, and a probe
+  // failure must dump the nginx -T structural context.
+  const helper = read('scripts/deploy/write-block.sh');
+  assert.ok(helper.includes('ZS_NGINX_SITES_ENABLED_DIR'), 'installer discovers sites-enabled files');
+  assert.ok(helper.includes('ZS_NGINX_SITES_AVAILABLE_DIR'), 'installer discovers sites-available files');
+  assert.ok(helper.includes('write_block_file_qualifies'), 'discovery qualifies by probe host or /api proxy');
+  assert.ok(helper.includes('nginx -T'), 'probe failure dumps nginx -T context');
+  assert.ok(
+    !helper.includes('"$target.zs-write-block-prev" "$target"'),
+    'backups never restored from beside the site file',
+  );
+
   // Drive the real toggle helper with stubs.
   const dir = mkdtempSync(join(tmpdir(), 'zs-write-block-'));
+  const enabledDir = join(dir, 'sites-enabled');
+  const availableDir = join(dir, 'sites-available');
+  mkdirSync(enabledDir);
+  mkdirSync(availableDir);
   const log = join(dir, 'calls.log');
   const stub = (name: string, body: string) => {
     const path = join(dir, name);
@@ -75,20 +94,37 @@ function main(): void {
     chmodSync(path, 0o755);
   };
   stub('sudo', 'exec "$@"');
-  stub('nginx', `echo "nginx $*" >> "${log}"; [ -f "${join(dir, 'nginx-fails')}" ] && exit 1; exit 0`);
+  stub(
+    'nginx',
+    [
+      `echo "nginx $*" >> "${log}"`,
+      'if [ "$1" = "-T" ]; then',
+      '  echo "# configuration file /etc/nginx/sites-enabled/zsystems-app:"',
+      '  echo "    listen 443 ssl;"',
+      '  echo "    server_name app.example.com;"',
+      '  echo "    include /etc/nginx/snippets/zs-write-block.conf;"',
+      '  echo "    ssl_certificate_key /etc/ssl/private/secret.key;"',
+      '  exit 0',
+      'fi',
+      `[ -f "${join(dir, 'nginx-fails')}" ] && exit 1`,
+      'exit 0',
+    ].join('\n'),
+  );
   stub('systemctl', `echo "systemctl $*" >> "${log}"; exit 0`);
   // curl stub: writes are blocked only when the snippet is on
-  // AND the served (sites-enabled) config includes it at server
-  // level in the app block. The old stub keyed on the snippet
-  // alone, so it could not reproduce Deploy 51205853823, where
-  // the include sat inside a location / another server block,
-  // nginx -t passed, and the probe reached the backend (404).
+  // AND the differently-named served file includes it at
+  // server level in the app block. Keying on the snippet alone
+  // could not reproduce Deploys 51205853823 / 51212544461,
+  // where the include sat inside a location or in a file
+  // nginx does not serve the app from, nginx -t passed, and
+  // the probe reached the backend (404).
+  const appFile = join(enabledDir, 'zsystems-app');
   stub(
     'curl',
     [
       `echo "curl $*" >> "${log}"`,
       `snippet="${join(dir, 'snippet.conf')}"`,
-      `enabled="${join(dir, 'enabled.conf')}"`,
+      `enabled="${appFile}"`,
       'url="${@: -1}"',
       'if grep -q "return 503" "$snippet" 2>/dev/null && grep -A1 "server_name app.example.com;" "$enabled" 2>/dev/null | grep -q "zs-write-block.conf"; then',
       '  case "$url" in *health*) printf "HTTP/2 502\\r\\n\\r\\n"; echo 502;;',
@@ -98,12 +134,36 @@ function main(): void {
       'fi',
     ].join('\n'),
   );
-  // Live-file shape from the failed deploy: a four-space
-  // security-headers include (and the write-block include the
-  // old installer put after it) INSIDE a location, a second
-  // server block with no include, and sites-enabled as a
-  // distinct copy of sites-available.
-  const brokenSite = [
+  // Live-file shape from the failed deploys: the named
+  // zsystemai-subdomains files hold only www/store, while the
+  // app block lives in a differently-named sites-enabled file
+  // beside a nameless default block proxying /api, with the
+  // write-block include the old installer left INSIDE a
+  // location. A stale *.zs-write-block-prev duplicate of that
+  // file (and an orphan one) sit in sites-enabled, where
+  // nginx loads them as duplicate sites. An available-only
+  // file proxies /api; an unrelated enabled site does not
+  // name the app host and does not proxy /api.
+  const namedSite = [
+    'server {',
+    '    listen 443 ssl;',
+    '    server_name www.example.com;',
+    '    location / { try_files $uri /index.html; }',
+    '}',
+    'server {',
+    '    listen 443 ssl;',
+    '    server_name store.example.com;',
+    '    location / { try_files $uri /index.html; }',
+    '}',
+    '',
+  ].join('\n');
+  const appSite = [
+    'server {',
+    '    listen 443 ssl default_server;',
+    '    location /api/ {',
+    '        proxy_pass http://127.0.0.1:3000;',
+    '    }',
+    '}',
     'server {',
     '    listen 443 ssl;',
     '    server_name app.example.com;',
@@ -113,21 +173,51 @@ function main(): void {
     '        proxy_pass http://127.0.0.1:3000;',
     '    }',
     '}',
+    '',
+  ].join('\n');
+  const apiSite = [
     'server {',
     '    listen 443 ssl;',
-    '    server_name store.example.com;',
-    '    location / { try_files $uri /index.html; }',
+    '    server_name api.example.com;',
+    '    location /api/ { proxy_pass http://127.0.0.1:3000; }',
     '}',
     '',
   ].join('\n');
-  writeFileSync(join(dir, 'site.conf'), brokenSite);
-  writeFileSync(join(dir, 'enabled.conf'), brokenSite);
+  const otherSite = [
+    'server {',
+    '    listen 443 ssl;',
+    '    server_name other.example.com;',
+    '    location / { proxy_pass http://127.0.0.1:4000; }',
+    '}',
+    '',
+  ].join('\n');
+  writeFileSync(join(availableDir, 'zsystemai-subdomains'), namedSite);
+  writeFileSync(join(enabledDir, 'zsystemai-subdomains'), namedSite);
+  writeFileSync(appFile, appSite);
+  writeFileSync(`${appFile}.zs-write-block-prev`, appSite);
+  writeFileSync(join(enabledDir, 'orphan.zs-write-block-prev'), appSite);
+  writeFileSync(join(availableDir, 'legacy-api'), apiSite);
+  writeFileSync(join(enabledDir, 'other-project'), otherSite);
+  writeFileSync(
+    join(enabledDir, 'wildcard-stores'),
+    [
+      'server {',
+      '    listen 443 ssl;',
+      '    server_name *.example.com;',
+      '    location / { proxy_pass http://127.0.0.1:3000; }',
+      '}',
+      '',
+    ].join('\n'),
+  );
   const env = {
     ...process.env,
     PATH: `${dir}:${process.env.PATH}`,
     ZS_WRITE_BLOCK_SNIPPET: join(dir, 'snippet.conf'),
-    ZS_NGINX_SITE_CONF: join(dir, 'site.conf'),
-    ZS_NGINX_SITE_ENABLED_CONF: join(dir, 'enabled.conf'),
+    ZS_NGINX_SITE_CONF: join(availableDir, 'zsystemai-subdomains'),
+    ZS_NGINX_SITE_ENABLED_CONF: join(enabledDir, 'zsystemai-subdomains'),
+    ZS_NGINX_SITES_ENABLED_DIR: enabledDir,
+    ZS_NGINX_SITES_AVAILABLE_DIR: availableDir,
+    ZS_WRITE_BLOCK_PROBE_HOST: 'app.example.com',
     ZS_WRITE_BLOCK_SOURCE: join(ROOT, 'deploy/nginx/write-block.conf'),
     ZS_SUDO: 'sudo',
   };
@@ -136,26 +226,55 @@ function main(): void {
       env,
       encoding: 'utf8',
     });
+  const includeCount = (path: string) =>
+    readFileSync(path, 'utf8').split('include /etc/nginx/snippets/zs-write-block.conf;').length - 1;
 
-  // Success sequence: on (include installed + probe) then off.
+  // Success sequence: on (include discovered + installed in
+  // the differently-named app file, probe-proven) then off.
   let result = run('write_block_on && write_block_off');
   assert.equal(result.status, 0, `on/off sequence: ${result.stdout} ${result.stderr}`);
-  for (const name of ['site.conf', 'enabled.conf']) {
-    const after = readFileSync(join(dir, name), 'utf8');
+  assert.equal(includeCount(appFile), 2, 'app file: exactly one include per server block');
+  const appAfter = readFileSync(appFile, 'utf8');
+  assert.ok(
+    appAfter.includes('server_name app.example.com;\n    include /etc/nginx/snippets/zs-write-block.conf;'),
+    'app block: include immediately after server_name, at server level',
+  );
+  assert.ok(
+    appAfter.includes(
+      'server {\n    include /etc/nginx/snippets/zs-write-block.conf;\n    listen 443 ssl default_server;',
+    ),
+    'nameless default block: include immediately after server {',
+  );
+  assert.equal(includeCount(join(availableDir, 'legacy-api')), 1, 'available-only /api proxy file normalized');
+  for (const name of [join(availableDir, 'zsystemai-subdomains'), join(enabledDir, 'zsystemai-subdomains')]) {
+    assert.equal(includeCount(name), 2, `${name}: exactly one include per server block`);
     assert.equal(
-      after.split('include /etc/nginx/snippets/zs-write-block.conf;').length - 1,
-      2,
-      `${name}: exactly one include per server block (wrong-placement include stripped)`,
-    );
-    assert.equal(
-      (after.match(/server_name [^;]*;\n {4}include \/etc\/nginx\/snippets\/zs-write-block\.conf;/g) || []).length,
+      (
+        readFileSync(name, 'utf8').match(
+          /server_name [^;]*;\n {4}include \/etc\/nginx\/snippets\/zs-write-block\.conf;/g,
+        ) || []
+      ).length,
       2,
       `${name}: include immediately after every server_name, at server level`,
     );
   }
+  assert.equal(readFileSync(join(enabledDir, 'other-project'), 'utf8'), otherSite, 'unrelated site untouched');
+  assert.equal(includeCount(join(enabledDir, 'wildcard-stores')), 1, 'wildcard server_name file normalized');
+  assert.ok(!existsSync(`${appFile}.zs-write-block-prev`), 'stale duplicate backup removed from sites-enabled');
+  assert.ok(!existsSync(join(enabledDir, 'orphan.zs-write-block-prev')), 'orphan stale backup removed');
   assert.ok(!readFileSync(join(dir, 'snippet.conf'), 'utf8').includes('return 503'), 'snippet inert after off');
   const calls = readFileSync(log, 'utf8');
   assert.ok(calls.indexOf('nginx -t') < calls.indexOf('systemctl reload'), 'nginx -t gates reload');
+
+  // Probe failure dumps the nginx -T structural context (and
+  // only structural lines) so the serving file/block is named
+  // in the same run; the toggle still fails closed.
+  result = run('write_block_probe blocked');
+  assert.notEqual(result.status, 0, 'unblocked probe fails closed');
+  assert.ok(result.stderr.includes('nginx -T structural lines'), 'probe failure dumps nginx -T context');
+  assert.ok(result.stderr.includes('server_name app.example.com;'), 'dump names the serving server_name');
+  assert.ok(result.stderr.includes('sites-enabled/zsystems-app'), 'dump names the serving file');
+  assert.ok(!result.stderr.includes('ssl_certificate_key'), 'dump prints structural lines only');
 
   // Failure sequence: nginx -t fails -> previous snippet restored,
   // toggle reports failure (deploy aborts / block state unchanged).
