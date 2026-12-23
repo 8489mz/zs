@@ -65,7 +65,12 @@ export async function resolveTransferAntiTheftContext(
     const products = productIds.length
       ? await trx
           .selectFrom('products')
-          .select(['id', 'cost_price', 'retail_price'])
+          .select([
+            'id',
+            'cost_price',
+            // to_jsonb: minimal schemas without retail_price yield null.
+            sql<string | null>`to_jsonb(products)->>'retail_price'`.as('retail_price'),
+          ])
           .where('id', 'in', productIds)
           .where('tenant_id', '=', tenantId)
           .execute()

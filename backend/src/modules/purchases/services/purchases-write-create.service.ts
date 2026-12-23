@@ -37,7 +37,7 @@ import {
   normalizeBillNumber,
   type HistoricalPurchaseRecord,
 } from '../engines/duplicate-bill-detector.engine';
-import { findSupplierInvoiceDuplicate } from '../helpers/supplier-invoice-uniqueness.helper';
+import { assertSupplierInvoiceUnique } from '../helpers/supplier-invoice-uniqueness.helper';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import {
   currencyMoneyDigits,
@@ -473,27 +473,13 @@ export class PurchasesWriteCreateService {
         );
 
         // Van-critical P1 item 5: exact supplier-invoice uniqueness is
-        // the shared cross-document check — stocked purchases
-        // (cancelled excluded) AND non-stock supplier bills — under
-        // the supplier row lock taken above, so the same supplier
-        // document cannot be recorded once in each table. Exact
-        // duplicates are never overridable; the fuzzy/amount warnings
-        // below keep their existing override flow.
-        const supplierInvoiceNo = normalizeBillNumber(payload.supplierInvoiceNo);
-        if (supplierInvoiceNo) {
-          const duplicate = await findSupplierInvoiceDuplicate(trx, {
-            tenantId: scope.tenantId,
-            supplierId: Number(supplier.id),
-            supplierInvoiceNo,
-          });
-          if (duplicate) {
-            throw new AppError(
-              `رقم فاتورة المورد مسجل بالفعل لهذا المورد${duplicate.docNo ? ` (${duplicate.docNo})` : ''}`,
-              'DUPLICATE_VENDOR_BILL',
-              409,
-            );
-          }
-        }
+        // the shared cross-document check under the supplier row lock
+        // taken above; exact duplicates are never overridable.
+        await assertSupplierInvoiceUnique(trx, {
+          tenantId: scope.tenantId,
+          supplierId: Number(supplier.id),
+          supplierInvoiceNo: payload.supplierInvoiceNo,
+        });
 
         if (duplicateCheck.hasBlockingDuplicates) {
           if (payload.allowDuplicateOverride === true) {

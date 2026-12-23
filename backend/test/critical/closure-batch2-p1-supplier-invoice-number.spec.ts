@@ -40,6 +40,10 @@ async function main(): Promise<void> {
       INSERT INTO settings VALUES ('t1','currency','"EGP"'), ('t1','timezone','Africa/Cairo');
       INSERT INTO currency_exchange_rates (tenant_id,currency_code,exchange_rate,is_base) VALUES ('t1','EGP',1,true);
       CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text);
+      -- Cross-document uniqueness (van-critical P1 item 5) also reads
+      -- stocked purchases; the fixture carries the columns it selects.
+      CREATE TABLE purchases (id bigserial PRIMARY KEY, tenant_id text, supplier_id bigint,
+        doc_no text, status text, supplier_invoice_no text);
       CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, name text, balance numeric DEFAULT 0, is_active boolean DEFAULT true);
       INSERT INTO suppliers VALUES (1,'t1','Supplier',0,true), (2,'t1','Other',0,true);
       CREATE TABLE supplier_bills (id bigserial PRIMARY KEY, tenant_id text, account_id text, supplier_id bigint,

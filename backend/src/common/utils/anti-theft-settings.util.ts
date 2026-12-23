@@ -239,7 +239,7 @@ export async function assertWriteOffApproval(
   const secret = String(params.managerPin || '').trim();
   if (!secret) {
     throw new AppError(
-      `${params.requiredMsg} (قيمة الخصم ${lossValue.toFixed(2)}، حد الاعتماد ${threshold})`,
+      `${params.requiredMsg} (قيمة الخصم ${lossValue}، حد الاعتماد ${threshold})`,
       params.requiredCode,
       403,
     );

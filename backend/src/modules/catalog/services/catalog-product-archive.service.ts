@@ -590,7 +590,7 @@ export class CatalogProductArchiveService {
         .selectFrom('product_location_stock')
         .select(['product_id', 'qty'])
         .where(sql<boolean>`product_id = ANY(${ids}::bigint[])`)
-        .where(this.tenantPredicate(actor))
+        .where('tenant_id', '=', this.tenantId(actor))
         .execute();
       const positiveLocationQtyByProduct = new Map<number, number>();
       for (const locRow of locationRows) {

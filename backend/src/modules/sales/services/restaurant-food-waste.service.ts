@@ -142,7 +142,15 @@ export class RestaurantFoodWasteService {
       // Lock the costed product in the same transaction as the stock and GL.
       const product = await trx
         .selectFrom('products')
-        .select(['id', 'name', 'cost_price', 'retail_price', 'stock_qty'])
+        .select([
+          'id',
+          'name',
+          'cost_price',
+          // to_jsonb: minimal schemas without retail_price yield null
+          // (value falls back to cost) instead of aborting the waste log.
+          sql<string | null>`to_jsonb(products)->>'retail_price'`.as('retail_price'),
+          'stock_qty',
+        ])
         .where('id', '=', dto.productId)
         .where('tenant_id', '=', scope.tenantId)
         .where('account_id', '=', scope.accountId)
@@ -329,7 +337,15 @@ export class RestaurantFoodWasteService {
 
       const product = await trx
         .selectFrom('products')
-        .select(['id', 'name', 'cost_price', 'retail_price', 'stock_qty'])
+        .select([
+          'id',
+          'name',
+          'cost_price',
+          // to_jsonb: minimal schemas without retail_price yield null
+          // (value falls back to cost) instead of aborting the waste log.
+          sql<string | null>`to_jsonb(products)->>'retail_price'`.as('retail_price'),
+          'stock_qty',
+        ])
         .where('id', '=', Number(log.product_id))
         .where('tenant_id', '=', scope.tenantId)
         .forUpdate()

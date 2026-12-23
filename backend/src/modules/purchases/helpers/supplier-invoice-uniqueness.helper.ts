@@ -1,6 +1,7 @@
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { normalizeBillNumber } from '../engines/duplicate-bill-detector.engine';
+import { AppError } from '../../../common/errors/app-error';
 
 /**
  * Van-critical P1 item 5 — ONE supplier-invoice-number uniqueness check
@@ -87,4 +88,22 @@ export async function findSupplierInvoiceDuplicate(
   if (bill) return { source: 'supplier_bill', id: Number(bill.id), docNo: bill.doc_no ?? null };
 
   return null;
+}
+
+/**
+ * Throwing form for the purchase create path: exact duplicates are
+ * never overridable (the fuzzy/amount warnings keep their own flow).
+ */
+export async function assertSupplierInvoiceUnique(
+  trx: Kysely<Database>,
+  params: { tenantId: string; supplierId: number; supplierInvoiceNo: string | null | undefined },
+): Promise<void> {
+  const duplicate = await findSupplierInvoiceDuplicate(trx, params);
+  if (duplicate) {
+    throw new AppError(
+      `رقم فاتورة المورد مسجل بالفعل لهذا المورد${duplicate.docNo ? ` (${duplicate.docNo})` : ''}`,
+      'DUPLICATE_VENDOR_BILL',
+      409,
+    );
+  }
 }
