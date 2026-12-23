@@ -47,6 +47,16 @@ export class VanFleetMaintenanceSlice {
         );
       }
     }
+    // INV-VAN-MAINTENANCE-ALERTS-NO-VEHICLE-EMPTY: a rep with no
+    // assigned/driven vehicle gets an empty alert list. The empty set
+    // must never reach the IN filter below — Kysely renders it as
+    // `in ()`, which PostgreSQL rejects with a syntax error at ")"
+    // (the live driver-portal 500). An explicitly requested vehicle
+    // was already refused above, so this return only covers the
+    // plain no-vehicle read.
+    if (repVehicleIds && repVehicleIds.size === 0) {
+      return { ok: true, alerts: [] };
+    }
 
     let vehicleQuery = this.anyDb
       .selectFrom('fleet_vehicles as fv')

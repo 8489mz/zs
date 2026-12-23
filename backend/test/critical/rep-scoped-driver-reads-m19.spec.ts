@@ -41,6 +41,10 @@ WHAT THIS PINS:
    vehicles (assigned rep, or active driver on the vehicle); an
    explicitly requested vehicle that is not his is refused
    (REP_VEHICLE_NOT_ASSIGNED 403). The admin read still sees all.
+   A rep with no vehicle at all gets an empty alert list, never a
+   500: the empty vehicle set must not reach the SQL IN filter
+   (Kysely renders `in ()`, a PostgreSQL syntax error — the live
+   driver-portal maintenance-alerts crash).
 5. (D10) Peer reps expose no phone numbers (phone is an empty
    string), while name + plate stay for the transfer picker.
 
@@ -597,6 +601,22 @@ async function main(): Promise<void> {
     assert.deepEqual(staffVehicleIds, [1, 2]);
     const ownAlertsViaService = await vanService.getFleetMaintenanceAlerts(TENANT, undefined, REP_OWN);
     assert.ok((ownAlertsViaService.alerts || []).every((a: any) => Number(a.vehicleId) === 1));
+    // A rep with no assigned/driven vehicle (REP_NEW) gets an empty
+    // list — before the empty-set guard this built `fv.id in ()` and
+    // PostgreSQL threw a syntax error at ")" (live 500 on
+    // GET /api/driver-portal/van-sales/maintenance-alerts). Driven
+    // both directly and through the VanSalesService pass-through the
+    // driver controller calls.
+    const noVehicleAlerts = await fleetService.getFleetMaintenanceAlerts(TENANT, undefined, REP_NEW);
+    assert.deepEqual(noVehicleAlerts, { ok: true, alerts: [] });
+    const noVehicleAlertsViaService = await vanService.getFleetMaintenanceAlerts(TENANT, undefined, REP_NEW);
+    assert.deepEqual(noVehicleAlertsViaService, { ok: true, alerts: [] });
+    // The empty return must not swallow the explicit-vehicle refusal:
+    // asking for a specific vehicle he does not drive still 403s.
+    await assert.rejects(
+      fleetService.getFleetMaintenanceAlerts(TENANT, 1, REP_NEW),
+      isCode('REP_VEHICLE_NOT_ASSIGNED', 403),
+    );
 
     // 8. (D10) Peer reps expose no phone numbers, while name + plate
     // stay for the transfer picker.
