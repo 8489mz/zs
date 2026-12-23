@@ -129,7 +129,7 @@ describe('EmployeePortalPage forced PIN change', () => {
     await waitFor(() => expect(changePinMock).toHaveBeenCalledWith({ currentPin: '1234', newPin: '5678' }));
     await waitFor(() => expect(screen.getAllByText('نظرة عامة').length).toBeGreaterThan(0));
     expect(screen.queryByText('تغيير رمز الدخول')).toBeNull();
-    expect(getDashboardMock).toHaveBeenCalled();
+    await waitFor(() => expect(getDashboardMock).toHaveBeenCalled());
   });
 
   it('opens the dashboard directly on a normal login', async () => {
@@ -138,7 +138,7 @@ describe('EmployeePortalPage forced PIN change', () => {
 
     await waitFor(() => expect(screen.getAllByText('نظرة عامة').length).toBeGreaterThan(0));
     expect(screen.queryByText('تغيير رمز الدخول')).toBeNull();
-    expect(getDashboardMock).toHaveBeenCalled();
+    await waitFor(() => expect(getDashboardMock).toHaveBeenCalled());
   });
 
   it('lands on the change screen when a stored session answers PIN_CHANGE_REQUIRED', async () => {
