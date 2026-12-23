@@ -183,17 +183,13 @@ function main(): void {
     'ci-full.yml must carry the frontend guards step',
   );
   const deploy = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'deploy-oracle.yml'), 'utf8');
-  assert.ok(
-    !deploy.includes('workflow_state ci.yml'),
-    'deploy gate must not wait on the cancelled ci-fast workflow',
-  );
+  assert.ok(!deploy.includes('workflow_state ci.yml'), 'deploy gate must not wait on the cancelled ci-fast workflow');
   assert.ok(
     deploy.includes('actions/workflows/ci-full.yml/runs?head_sha=$DEPLOY_SHA'),
     'deploy gate must verify ci-full succeeded on the exact SHA',
   );
   assert.ok(
-    deploy.includes('"$CI_FULL_STATE" = "success"') &&
-      deploy.includes('"$DOCS_STATE" = "success"'),
+    deploy.includes('"$CI_FULL_STATE" = "success"') && deploy.includes('"$DOCS_STATE" = "success"'),
     'deploy gate must require ci-full and Documentation green before deploying',
   );
   assert.ok(

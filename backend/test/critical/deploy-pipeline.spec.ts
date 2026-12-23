@@ -609,7 +609,7 @@ function testAutoDeploy(): void {
   );
   assert.ok(/- name: Frontend lint/.test(ciFull), 'ci-full must carry the Frontend lint step');
   assert.ok(/- name: Frontend typecheck/.test(ciFull), 'ci-full must carry the Frontend typecheck step');
-  assert.ok(/  backend-gates:/.test(ciFull), 'ci-full must carry the backend-gates job');
+  assert.ok(/ {2}backend-gates:/.test(ciFull), 'ci-full must carry the backend-gates job');
 
   // The deploy gate accepts a push-triggered green ci-full run — and still
   // requires success, main, this repo, and the exact SHA.
@@ -646,10 +646,7 @@ function testAutoDeploy(): void {
     'the pipeline doc must say a push triggers ci-full',
   );
   assert.ok(/بعد اكتمال `ci-full` بنجاح/.test(deployDoc), 'the pipeline doc must say deploy follows a green ci-full');
-  assert.ok(
-    !/تُطلق `ci\.yml`/.test(deployDoc),
-    'the pipeline doc must not claim a push triggers the cancelled ci-fast',
-  );
+  assert.ok(!/تُطلق `ci\.yml`/.test(deployDoc), 'the pipeline doc must not claim a push triggers the cancelled ci-fast');
   assert.ok(!/بعد اكتمال `ci` بنجاح/.test(deployDoc), 'the pipeline doc must not claim deploy follows a green ci run');
 
   // The invariant entry exists exactly once (presence-pinned; the guard spec
@@ -735,9 +732,7 @@ function testBackupAndWatchAlertHardening(): void {
 // produced a green ci-full (both sides path-skipped) that triggered a
 // production deploy of unchanged, unproven-by-that-run code.
 function testMainNeverCancelledAndNoEmptyDeploy(): void {
-  for (const [name, text] of [
-    ['ci-full.yml', ciFull],
-  ] as const) {
+  for (const [name, text] of [['ci-full.yml', ciFull]] as const) {
     assert.ok(
       /group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/.test(text),
       `${name} must keep the per-ref concurrency group (main runs serialise FIFO)`,
