@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { stripInternalTxTag } from '../utils/van-note-display.utils';
+import { stripInternalTxTag } from '../../utils/van-note-display.utils';
 import type { Dispatch, SetStateAction } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { CheckCircleIcon, CheckIcon } from '@/shared/components/icons/AppIcons';

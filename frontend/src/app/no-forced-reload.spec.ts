@@ -1,8 +1,8 @@
 /* No forced reloads: a deployed build must never interrupt a live session.
  * The service worker is registered for offline operation only, and a failed
  * lazy chunk load must never reload the page on its own. This guard reads the
- * real wiring files so a reintroduced skipWaiting, focus/visibility update
- * check, or automatic chunk-failure reload fails the suite. */
+ * real wiring files so a removed worker self-activation, a focus/visibility
+ * update check, or an automatic chunk-failure reload fails the suite. */
 
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
@@ -16,8 +16,9 @@ describe('INV-NO-FORCED-UPDATE-RELOAD', () => {
     expect(fs.existsSync(mainPath)).toBe(true);
     const content = fs.readFileSync(mainPath, 'utf8');
 
-    // A waiting worker must stay waiting until the next fresh navigation;
-    // forcing it to take over is what dropped live popups and forms.
+    // main.tsx itself never forces a takeover or reloads; the generated
+    // worker self-activates (asserted in the config test below) so a device
+    // stuck on an old broken worker recovers, without touching the page.
     expect(content).not.toContain('messageSkipWaiting');
     expect(content).not.toContain('wb.update(');
     expect(content).not.toContain("addEventListener('focus',");
@@ -61,12 +62,19 @@ describe('INV-NO-FORCED-UPDATE-RELOAD', () => {
     expect(fs.existsSync(configPath)).toBe(true);
     const config = fs.readFileSync(configPath, 'utf8');
 
-    // 'autoUpdate' let the plugin self-activate the new worker AND inject a
-    // second registration that reloaded the page the moment it activated —
-    // the white-screen reload main.tsx alone could never cause.
+    // 'autoUpdate' let the plugin inject a second registration that
+    // reloaded the page the moment the new worker activated — the
+    // white-screen reload main.tsx alone could never cause.
     expect(config).toContain("registerType: 'prompt'");
     expect(config).not.toContain('autoUpdate');
     expect(config).toContain('injectRegister: false');
+
+    // The generated worker self-activates and claims pages immediately
+    // (2026-12-23: a fixed worker sat in 'waiting' behind an old broken
+    // one and offline refresh kept hitting the browser dinosaur page).
+    // Activation reloads nothing; the banner stays optional.
+    expect(config).toContain('skipWaiting: true');
+    expect(config).toContain('clientsClaim: true');
 
     // The single owner is the manual registration in main.tsx: a waiting
     // worker only announces itself; the banner decides, never this file.

@@ -77,18 +77,17 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isElectron
         const wb = new Workbox(swUrl, { scope: '/' });
 
         // INV-NO-FORCED-UPDATE-RELOAD: a deployed build must never interrupt
-        // a live session. The worker is registered for offline operation only:
-        // a waiting worker is never forced to take over (no skipWaiting), and
-        // no update check runs on tab focus or visibility. The new build
-        // applies on the next fresh navigation or on a user-initiated reload
-        // (including a hard refresh), never on its own in front of a cashier,
-        // a form, or a storefront popup.
-        // INV-PWA-UPDATE-PROMPT: the waiting worker is only OFFERED. The
-        // 'waiting' event dispatches 'pwa-update-available' (carrying this
-        // Workbox instance) for PwaUpdateBanner to show; only the user's
-        // click in that banner asks the waiting worker to take over, and the
-        // reload happens on 'controlling' (pwa-updated) after that click —
-        // never here.
+        // a live session. The generated worker self-activates (skipWaiting +
+        // clientsClaim in vite.config.ts) so a device stuck on an old broken
+        // worker recovers offline operation, but activation never reloads
+        // the open page, and no update check runs on tab focus or
+        // visibility. The new build's code applies on the next fresh
+        // navigation or on a user-initiated reload, never on its own in
+        // front of a cashier, a form, or a storefront popup.
+        // INV-PWA-UPDATE-PROMPT: if a worker ever does wait, it is only
+        // OFFERED. The 'waiting' event dispatches 'pwa-update-available'
+        // (carrying this Workbox instance) for PwaUpdateBanner to show; only
+        // the user's click in that banner reloads — never here.
         wb.addEventListener('waiting', () => {
           window.dispatchEvent(new CustomEvent('pwa-update-available', { detail: { workbox: wb } }));
         });

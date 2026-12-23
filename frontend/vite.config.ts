@@ -17,16 +17,19 @@ export default defineConfig(({ mode }) => {
     react(),
     VitePWA({
       // INV-PWA-UPDATE-PROMPT: 'prompt', never the automatic registration
-      // type. With the automatic type the plugin enables skipWaiting +
-      // clientsClaim in the generated worker AND injects its own registration
+      // type: with the automatic type the plugin injects its own registration
       // script that reloads the page the moment the new worker activates — a
-      // white-screen reload mid-sale or mid-form, even though main.tsx itself
-      // never forces an update.
+      // white-screen reload mid-sale or mid-form.
       // injectRegister: false leaves the manual Workbox registration in
-      // src/main.tsx as the single owner: a waiting worker only dispatches
-      // 'pwa-update-available', the banner offers the update, and only the
-      // user's click takes over. (PERF-11: index.html is served no-cache, so
-      // the next fresh navigation still picks up the new build.)
+      // src/main.tsx as the single owner and nothing reloads the page.
+      // The generated worker itself carries skipWaiting + clientsClaim
+      // (workbox options below) so a new worker activates and claims pages
+      // immediately instead of sitting in 'waiting': a device stuck on an
+      // old broken worker (2026-12-23: precache with no index.html) kept
+      // failing offline refresh with the browser dinosaur page because the
+      // fixed worker never took over. Activation never reloads the open
+      // page; the update banner stays optional. (PERF-11: index.html is
+      // served no-cache, so the next fresh navigation picks up the build.)
       registerType: 'prompt',
       injectRegister: false,
       devOptions: { enabled: false },
@@ -113,6 +116,7 @@ export default defineConfig(({ mode }) => {
           '**/vendor-html2canvas-*.js',
         ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         navigateFallback: '/index.html',
