@@ -84,8 +84,7 @@ function makeDb(ctx: Ctx): Record<string, any> {
       // van_field_returns. This fixture has no sales, collections or
       // refunds — the trip cash comes from the trip aggregates — so
       // those tables answer empty (execute() maps a null row to []).
-      if (key === 'stock_movements' && ctx.stockCost !== undefined)
-        return { productId: 1, netDelta: 0, loadedQty: 1 };
+      if (key === 'stock_movements' && ctx.stockCost !== undefined) return { productId: 1, netDelta: 0, loadedQty: 1 };
       if (key === 'sales' || key === 'customer_payments' || key === 'van_field_returns' || key === 'stock_movements')
         return null;
       throw new Error(`unexpected selectFrom table ${key}`);

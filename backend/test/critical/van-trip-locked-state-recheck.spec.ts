@@ -336,6 +336,7 @@ function proxyDb(
       },
     });
   return {
+    getExecutor: () => (realDb as any).getExecutor(),
     selectFrom: (...args: any[]) => (realDb as any).selectFrom(...args),
     insertInto: (...args: any[]) => (realDb as any).insertInto(...args),
     updateTable: (...args: any[]) => (realDb as any).updateTable(...args),
@@ -702,7 +703,11 @@ async function main(): Promise<void> {
       const permitRow = async (id: number) =>
         anyDb.selectFrom('van_load_requisitions').selectAll().where('id', '=', id).executeTakeFirst();
       const allocationRow = async (id: number) =>
-        anyDb.selectFrom('sales_orders').selectAll().where('id', '=', id + 100).executeTakeFirst();
+        anyDb
+          .selectFrom('sales_orders')
+          .selectAll()
+          .where('id', '=', id + 100)
+          .executeTakeFirst();
       const assertUnchanged = async (id: number) => {
         const row = await permitRow(id);
         assert.ok(row, `permit ${id} still exists`);

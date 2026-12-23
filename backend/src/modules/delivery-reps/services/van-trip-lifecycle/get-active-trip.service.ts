@@ -63,7 +63,8 @@ export class GetActiveTripService {
       balance: number;
       otherRepsBalance?: number;
       totalCompanyBalance?: number;
-      creditLimit?: number; creditUnlimited?: boolean;
+      creditLimit?: number;
+      creditUnlimited?: boolean;
       customerCode?: string;
       route?: string;
       assignedRepIds?: number[];
@@ -539,7 +540,8 @@ export class GetActiveTripService {
         'c.metadata',
         'c.customer_type',
         sql<number>`cast(coalesce(c.credit_limit, 0) as numeric)`.as('creditLimit'),
-        sql<number>`coalesce(c.balance, 0)`.as('balance'), sql<string | null>`to_jsonb(c)->>'credit_unlimited'`.as('creditUnlimitedRaw'),
+        sql<number>`coalesce(c.balance, 0)`.as('balance'),
+        sql<string | null>`to_jsonb(c)->>'credit_unlimited'`.as('creditUnlimitedRaw'),
       ])
       .where('c.tenant_id', '=', tenantId)
       .where('c.is_active', '=', true)
@@ -595,7 +597,8 @@ export class GetActiveTripService {
         balance: isolated.repBalance,
         otherRepsBalance: isolated.otherRepsBalance,
         totalCompanyBalance: isolated.totalCustomerBalance,
-        creditLimit: Number(c.creditLimit || 0), creditUnlimited: isCreditUnlimited(c.creditUnlimitedRaw, Number(c.creditLimit || 0)),
+        creditLimit: Number(c.creditLimit || 0),
+        creditUnlimited: isCreditUnlimited(c.creditUnlimitedRaw, Number(c.creditLimit || 0)),
         customerCode: normalizeCustomerCode(meta.customer_code || meta.code, cid),
         route: meta.route || '',
         // INV-VAN-FIELD-SALE-WHOLESALE-PRICE: the rep cart prices by

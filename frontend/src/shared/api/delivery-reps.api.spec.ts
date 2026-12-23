@@ -383,7 +383,7 @@ describe('driverPortalApi PIN storage, legacy purge and logout', () => {
     const reopened = driverPortalApi.getStoredSession();
     expect(reopened?.token).toBe('fresh-token');
     expect(reopened?.rep.id).toBe(7);
-    expect(getDriverAuthHeaders()).toEqual({ Authorization: 'Bearer <redacted>' });
+    expect(getDriverAuthHeaders()).toEqual({ Authorization: 'Bearer fresh-token' });
     expectPinInNoStorage('9753');
   });
 

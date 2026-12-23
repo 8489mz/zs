@@ -616,7 +616,7 @@ export class VanRequisitionsService {
     // Re-read under lock inside one transaction and flip only a
     // still-pending row, requiring exactly one affected row.
     await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx as any;
+      const trxAny: any = trx;
       const locked = await trxAny
         .selectFrom('van_load_requisitions')
         .select(['id', 'status'])
@@ -727,7 +727,7 @@ export class VanRequisitionsService {
     }
 
     await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx as any;
+      const trxAny: any = trx;
       const updated = await trxAny
         .updateTable('van_load_requisitions')
         .set({
@@ -777,7 +777,7 @@ export class VanRequisitionsService {
     // been dispatched and undeletable.
     let docNo = req.doc_no;
     await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx as any;
+      const trxAny: any = trx;
       const locked = await trxAny
         .selectFrom('van_load_requisitions')
         .select(['id', 'status', 'doc_no'])
@@ -839,7 +839,7 @@ export class VanRequisitionsService {
     // after that conditional delete succeeds, same transaction.
     let lockedReq: any = req;
     await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx as any;
+      const trxAny: any = trx;
       const locked = await trxAny
         .selectFrom('van_load_requisitions')
         .selectAll()

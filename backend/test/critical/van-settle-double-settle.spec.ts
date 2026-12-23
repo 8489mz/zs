@@ -55,7 +55,6 @@ function buildService(opts: { preCheckTrip: any; inTxTrip: any; counters: any })
       return builder;
     },
     // Pending-approvals gate probe: no returns/swaps tables in this mock.
-    executeQuery: async () => ({ rows: [{ returns_ready: false, swaps_ready: false }] }),
     selectFrom: (table: string) => {
       if (table === 'van_sales_trips') {
         opts.counters.trxTripReads += 1;
@@ -72,6 +71,9 @@ function buildService(opts: { preCheckTrip: any; inTxTrip: any; counters: any })
       // INV-VAN-TRIP-LOCKED-STATE-RECHECK: after the guard, settleTrip
       // re-reads the money inputs inside the transaction (base currency,
       // expenses sum) before the stock read — the mock answers those.
+      if (table === 'information_schema.columns') {
+        return chainable({ execute: async () => [] });
+      }
       if (table === 'settings') {
         return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }) });
       }
@@ -101,6 +103,9 @@ function buildService(opts: { preCheckTrip: any; inTxTrip: any; counters: any })
       // submitTripSettlement). The mock answers the two reads with
       // a consistent EGP base so the guard assertions below still
       // test the in-transaction order only.
+      if (table === 'information_schema.columns') {
+        return chainable({ execute: async () => [] });
+      }
       if (table === 'settings') {
         return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }) });
       }

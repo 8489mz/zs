@@ -32,7 +32,7 @@ export function vanCustomerCreditView(customer: VanCustomerCreditFields): VanCus
     Number.isFinite(Number(customer.totalCompanyBalance));
   const totalDebt = totalKnown ? Number(customer.totalCompanyBalance) : null;
   const creditLimit = Number(customer.creditLimit || 0);
-  const unlimited = customer.creditUnlimited === true;
+  const unlimited = customer.creditUnlimited === true || (customer.creditUnlimited == null && creditLimit <= 0);
   return {
     ownShare: Number(customer.balance || 0),
     totalDebt,

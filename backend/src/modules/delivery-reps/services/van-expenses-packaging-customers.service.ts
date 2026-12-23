@@ -140,7 +140,7 @@ export class VanExpensesPackagingCustomersService {
           existingTripExpenses: number;
         };
     const outcome: ExpenseOutcome = await this.db.transaction().execute(async (trx): Promise<ExpenseOutcome> => {
-      const trxAny = trx as any;
+      const trxAny: any = trx;
       const replayed = await replayTripExpense(trxAny, tenantId, clientTxId);
       if (replayed) return replayed;
       const trip = await trxAny
@@ -393,7 +393,7 @@ export class VanExpensesPackagingCustomersService {
     // clientTxId replay above stays first: retrying the original
     // movement after settlement returns it, never a refusal.
     const movementId = await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx as any;
+      const trxAny: any = trx;
       const trip = await trxAny
         .selectFrom('van_sales_trips')
         .select(['id', 'status'])

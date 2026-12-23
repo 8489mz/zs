@@ -364,7 +364,6 @@ async function main(): Promise<void> {
     }
   }
 
-
   // 11. Settled status, not variance rows, drives hasSettledTrip
   // (2026-12-23): an exactly-settled trip (760 counted = 760
   // expected, no shortage/overage row) is a settled trip; an open

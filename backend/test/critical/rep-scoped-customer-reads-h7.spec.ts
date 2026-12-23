@@ -502,7 +502,6 @@ async function main(): Promise<void> {
       (err: any) => codes(err) === 'REP_CUSTOMER_NOT_ASSIGNED' && String(err.message || '').includes('غير مسند'),
     );
 
-
     // Total-debt payload (2026-12-23): customer 900 owes rep OTHER
     // 100 (ledger on OTHER's trip), limit 100, not unlimited, and is
     // assigned to both reps. Rep OWN's share is 0 but the payload

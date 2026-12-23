@@ -277,7 +277,14 @@ async function seedSale(
     total: number;
     paid?: number;
     tenantId?: string;
-    lines: Array<{ id: number; productId: number; qty: number; unitPrice: number; cost: number | null; multiplier?: number }>;
+    lines: Array<{
+      id: number;
+      productId: number;
+      qty: number;
+      unitPrice: number;
+      cost: number | null;
+      multiplier?: number;
+    }>;
     payments?: Array<{ channel: string; amount: number }>;
   },
 ): Promise<void> {
@@ -1026,7 +1033,10 @@ async function main(): Promise<void> {
 
     // Sold 10, all 10 already returned (approved): nothing left to swap.
     await seedSale(anyDb, {
-      id: 1, paymentType: 'cash', total: 200, paid: 200,
+      id: 1,
+      paymentType: 'cash',
+      total: 200,
+      paid: 200,
       lines: [{ id: 1001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
     });
     await seedReturn(1, 'approved', 10, 1001);
@@ -1035,7 +1045,10 @@ async function main(): Promise<void> {
 
     // Partial pending return of 4: 7 refused, 6 allowed.
     await seedSale(anyDb, {
-      id: 2, paymentType: 'cash', total: 200, paid: 200,
+      id: 2,
+      paymentType: 'cash',
+      total: 200,
+      paid: 200,
       lines: [{ id: 2001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
     });
     await seedReturn(2, 'pending_approval', 4, 2001);
@@ -1046,7 +1059,10 @@ async function main(): Promise<void> {
     // Carton line: 2 cartons x 12 = 24 pieces; 1 carton returned
     // (12 pieces): 13 refused, 12 allowed.
     await seedSale(anyDb, {
-      id: 3, paymentType: 'cash', total: 480, paid: 480,
+      id: 3,
+      paymentType: 'cash',
+      total: 480,
+      paid: 480,
       lines: [{ id: 3001, productId: 101, qty: 2, unitPrice: 240, cost: 72, multiplier: 12 }],
     });
     await seedReturn(3, 'approved', 1, 3001);
@@ -1057,7 +1073,10 @@ async function main(): Promise<void> {
     // Standard /returns sale document consumes the line too; a
     // purchase-type document does not.
     await seedSale(anyDb, {
-      id: 4, paymentType: 'cash', total: 200, paid: 200,
+      id: 4,
+      paymentType: 'cash',
+      total: 200,
+      paid: 200,
       lines: [{ id: 4001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
     });
     const [stdDoc] = await anyDb
@@ -1068,13 +1087,20 @@ async function main(): Promise<void> {
     await anyDb
       .insertInto('return_items')
       .values({
-        tenant_id: TENANT, account_id: ACCOUNT, return_document_id: Number(stdDoc.id),
-        product_id: 101, qty: 10, sale_item_id: 4001,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        return_document_id: Number(stdDoc.id),
+        product_id: 101,
+        qty: 10,
+        sale_item_id: 4001,
       })
       .execute();
     await expectCode('swap after /returns document', () => swap(4, 1), 'SWAP_QTY_EXCEEDS_SOLD', 400);
     await seedSale(anyDb, {
-      id: 5, paymentType: 'cash', total: 200, paid: 200,
+      id: 5,
+      paymentType: 'cash',
+      total: 200,
+      paid: 200,
       lines: [{ id: 5001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
     });
     const [purchaseDoc] = await anyDb
@@ -1085,8 +1111,12 @@ async function main(): Promise<void> {
     await anyDb
       .insertInto('return_items')
       .values({
-        tenant_id: TENANT, account_id: ACCOUNT, return_document_id: Number(purchaseDoc.id),
-        product_id: 101, qty: 10, sale_item_id: 5001,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        return_document_id: Number(purchaseDoc.id),
+        product_id: 101,
+        qty: 10,
+        sale_item_id: 5001,
       })
       .execute();
     const afterPurchaseDoc = await swap(5, 10);
@@ -1094,7 +1124,10 @@ async function main(): Promise<void> {
 
     // A rejected return consumes nothing.
     await seedSale(anyDb, {
-      id: 6, paymentType: 'cash', total: 200, paid: 200,
+      id: 6,
+      paymentType: 'cash',
+      total: 200,
+      paid: 200,
       lines: [{ id: 6001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
     });
     await seedReturn(6, 'rejected', 10, 6001);
@@ -1104,7 +1137,9 @@ async function main(): Promise<void> {
     // Swap-then-return stays allowed: the return path does not
     // subtract swaps.
     await seedSale(anyDb, {
-      id: 7, paymentType: 'credit', total: 200,
+      id: 7,
+      paymentType: 'credit',
+      total: 200,
       lines: [{ id: 7001, productId: 101, qty: 10, unitPrice: 20, cost: 6 }],
     });
     const firstSwap = await swap(7, 4);

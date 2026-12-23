@@ -11,8 +11,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi } from 'vitest';
 import { formatCurrency } from '@/lib/format';
-import { WarehousesGridPage } from './WarehousesGridPage';
-import { WarehouseDetailsPage } from './WarehouseDetailsPage';
+import { WarehousesGridPage } from './pages/WarehousesGridPage';
+import { WarehouseDetailsPage } from './pages/WarehouseDetailsPage';
 
 const SERVER_TOTAL = 1190;
 

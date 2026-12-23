@@ -256,7 +256,7 @@ export const VanItineraryHubTop: React.FC<VanItineraryHubTopProps> = ({
           </span>
           <strong style={{ fontSize: '14px', fontWeight: 900, color: '#0f172a', display: 'block', lineHeight: 1.15 }}>
             {creditView.unlimited ? (
-              t('van.customerCredit.unlimited', 'ائتمان غير محدود')
+              t('delivery_reps.van_itinerary_tab.s149', "بدون سقف ائتمان")
             ) : (
               <>{Number(creditView.creditLimit.toFixed(0)).toLocaleString()} <CurrencySymbol /></>
             )}

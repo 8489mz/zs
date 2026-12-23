@@ -157,7 +157,11 @@ export class SubmitSettlementService {
           throw new AppError('تفصيل النقدية بالأيام غير صالح', String(e?.message || 'SETTLEMENT_PER_DAY_INVALID'), 400);
         }
         if (sumPerDayCash(normalizedPerDayCash, bookDigits) !== roundMoney(countedCash, bookDigits)) {
-          throw new AppError('مجموع النقدية بالأيام لا يساوي إجمالي النقدية المعلنة', 'SETTLEMENT_PER_DAY_MISMATCH', 400);
+          throw new AppError(
+            'مجموع النقدية بالأيام لا يساوي إجمالي النقدية المعلنة',
+            'SETTLEMENT_PER_DAY_MISMATCH',
+            400,
+          );
         }
       }
 

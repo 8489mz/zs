@@ -29,16 +29,16 @@ import { AppError } from '../../../../common/errors/app-error';
  * try/catch: a real query failure still fails the settlement.
  */
 export async function assertNoPendingTripApprovals(trxAny: any, tenantId: string, tripId: number): Promise<void> {
-  const probe = await sql<{ returns_ready: boolean; swaps_ready: boolean }>`
-    select
-      (select count(*) from information_schema.columns
-        where table_schema = 'public' and table_name = 'van_field_returns'
-          and column_name in ('tenant_id', 'trip_id', 'status')) = 3 as returns_ready,
-      (select count(*) from information_schema.columns
-        where table_schema = 'public' and table_name = 'van_damaged_swaps'
-          and column_name in ('tenant_id', 'trip_id', 'status')) = 3 as swaps_ready
-  `.execute(trxAny);
-  const ready = probe.rows[0];
+  const probeRows = await trxAny
+    .selectFrom('information_schema.columns')
+    .select(['table_name', 'column_name'])
+    .where('table_schema', '=', 'public')
+    .where('table_name', 'in', ['van_field_returns', 'van_damaged_swaps'])
+    .where('column_name', 'in', ['tenant_id', 'trip_id', 'status'])
+    .execute();
+  const readyFor = (table: string) =>
+    new Set(probeRows.filter((r: any) => r.table_name === table).map((r: any) => r.column_name)).size === 3;
+  const ready = { returns_ready: readyFor('van_field_returns'), swaps_ready: readyFor('van_damaged_swaps') };
 
   const countPending = async (table: string): Promise<number> => {
     const row = await trxAny
