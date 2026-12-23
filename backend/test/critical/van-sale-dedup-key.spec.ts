@@ -11,18 +11,17 @@
  * basket, not a submission.
  *
  * THE FIX (settled from the code, van-sales.service.ts): a completed
- * sale is never returned from a fingerprint-keyed cache. The
- * fingerprint key survives ONLY in the in-flight promise map, so
- * concurrent duplicate submissions still collapse into one execution.
- * Completed-result dedup now rests on the client-supplied key only:
- * the clientTxId (txKey) recent cache (30s) backed by the durable
- * [tx:clientTxId] database note check. The 4-second database
- * rapid-fire backstop is UNCHANGED (INV-VAN-RAPID-FIRE-SIGNATURE):
- * it still collapses an identical product/quantity multiset within
- * 4 seconds, by design — so the "genuinely identical" cases below
- * age the first sale out of that window, isolating the cache layer
- * under test from the backstop. The field-collection twin path
- * (recentCollectionsCache) is a separate follow-up and is untouched.
+ * sale is never returned from a fingerprint-keyed cache. Completed-
+ * result dedup rests on the client-supplied key only: the
+ * clientTxId (txKey) recent cache (30s) backed by the durable
+ * client_tx_id database check. From 2026-12-23 a keyed submission
+ * dedups by that key ALONE: the fingerprint in-flight map and the
+ * 4-second database rapid-fire backstop apply only to KEYLESS
+ * submissions, so two identical baskets under distinct keys post as
+ * two sales even concurrently and inside the backstop window, while
+ * a keyless double-tap still collapses. The field-collection path
+ * follows the same rule (distinct keys are distinct collections;
+ * fingerprint/twin layers are keyless-only).
  *
  * WHAT THIS DRIVES: the REAL executeFieldSale + executeFieldSaleInternal
  * + AccountingPostingService on PGlite, with the book-digits spec's
@@ -364,8 +363,8 @@ async function main(): Promise<void> {
     }
   }
 
-  // 4. The 4-second database backstop is unchanged (real path):
-  // identical multiset inside the window still dedupes to the first sale.
+  // 4. The 4-second database backstop still guards KEYLESS sales
+  // (real path): identical multiset inside the window dedupes.
   {
     clearCaches();
     const { pg, db } = await makeDb();
@@ -419,7 +418,7 @@ async function main(): Promise<void> {
   }
 
   // 6. Concurrent identical submissions with distinct clientTxIds
-  // still collapse into one execution via the in-flight promise map.
+  // are two sales: the fingerprint in-flight map is keyless-only.
   {
     clearCaches();
     const { pg, db } = await makeDb();
@@ -431,7 +430,28 @@ async function main(): Promise<void> {
         service.executeFieldSale(1, TENANT, ACCOUNT, basket('tx-conc-a')),
         service.executeFieldSale(1, TENANT, ACCOUNT, basket('tx-conc-b')),
       ]);
-      assert.equal(a.saleId, b.saleId, 'concurrent duplicates must share one execution');
+      assert.notEqual(a.saleId, b.saleId, 'distinct keys must produce distinct sales');
+      assert.equal(await salesCount(db), 2);
+      assert.equal(await vanQty(db, 101), 6, 'van stock must fall twice');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // 6b. Concurrent identical KEYLESS submissions still collapse
+  // into one execution via the fingerprint in-flight map.
+  {
+    clearCaches();
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedProduct(db, 101, 50, 20, 10);
+      const service = buildService(db);
+      const [a, b] = await Promise.all([
+        service.executeFieldSale(1, TENANT, ACCOUNT, basket()),
+        service.executeFieldSale(1, TENANT, ACCOUNT, basket()),
+      ]);
+      assert.equal(a.saleId, b.saleId, 'keyless concurrent duplicates must share one execution');
       assert.equal(await salesCount(db), 1);
       assert.equal(await vanQty(db, 101), 8, 'van stock must fall once');
     } finally {

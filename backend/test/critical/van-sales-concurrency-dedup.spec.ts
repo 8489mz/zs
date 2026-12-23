@@ -139,7 +139,7 @@ describe('Van Sales Concurrency, Deduplication & Idempotency Shield', () => {
     assert.equal(collectionExecutionCount, 1, 'Cached receipt must be returned without re-executing collection');
   });
 
-  it('should dedup concurrent sales by fingerprint even if clientTxId is missing or distinct', async () => {
+  it('should execute concurrent identical sales with distinct clientTxIds twice, and dedup keyless ones by fingerprint', async () => {
     let fingerprintExecutionCount = 0;
 
     const createQueryMock = () => {
@@ -160,11 +160,12 @@ describe('Van Sales Concurrency, Deduplication & Idempotency Shield', () => {
 
     (service as any).executeFieldSaleInternal = async () => {
       fingerprintExecutionCount++;
+      const n = fingerprintExecutionCount;
       await new Promise((resolve) => setTimeout(resolve, 50));
       return {
         ok: true,
-        saleId: 280,
-        docNo: 'VAN-261015-0005',
+        saleId: 279 + n,
+        docNo: `VAN-261015-000${4 + n}`,
         total: 1200,
         subtotal: 1200,
         discount: 0,
@@ -176,7 +177,9 @@ describe('Van Sales Concurrency, Deduplication & Idempotency Shield', () => {
       };
     };
 
-    // Two simultaneous requests with identical items, rep, and customer but different or missing clientTxId
+    // Two simultaneous requests with identical items, rep, and customer
+    // but DISTINCT clientTxIds are two distinct sales: a keyed
+    // submission dedups only by its key, never by basket fingerprint.
     const reqA = {
       tripId: 20,
       clientTxId: 'tx_a_' + Math.random(),
@@ -208,8 +211,17 @@ describe('Van Sales Concurrency, Deduplication & Idempotency Shield', () => {
       service.executeFieldSale(12, 'default', 'acc_1', reqB),
     ]);
 
-    assert.equal(resA.docNo, 'VAN-261015-0005');
-    assert.equal(resB.docNo, 'VAN-261015-0005');
-    assert.equal(fingerprintExecutionCount, 1, 'Fingerprint deduplication must block duplicate sale execution');
+    assert.notEqual(resA.saleId, resB.saleId, 'distinct keys must produce distinct sales');
+    assert.equal(fingerprintExecutionCount, 2, 'distinct clientTxIds must execute twice');
+
+    // The same basket WITHOUT a clientTxId still collapses by
+    // fingerprint while in flight (double-tap protection).
+    const keyless = { ...reqA, clientTxId: undefined };
+    const [resC, resD] = await Promise.all([
+      service.executeFieldSale(12, 'default', 'acc_1', keyless),
+      service.executeFieldSale(12, 'default', 'acc_1', keyless),
+    ]);
+    assert.equal(resC.saleId, resD.saleId, 'keyless concurrent duplicates share one execution');
+    assert.equal(fingerprintExecutionCount, 3, 'keyless fingerprint dedup must execute once more, not twice');
   });
 });

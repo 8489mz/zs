@@ -22,8 +22,11 @@ WHAT THIS PINS, driving the real executeFieldSale with a mock DB:
 - Same line count, different products -> the sale proceeds (the
   internal executor runs; fail-first this was swallowed).
 - Same products, different quantities -> the sale proceeds.
-- Identical products + quantities -> deduplicated to the recent
-  sale, executor never runs (the backstop still works).
+- Identical products + quantities, KEYLESS -> deduplicated to the
+  recent sale, executor never runs (the backstop still works).
+- Identical products + quantities WITH a clientTxId -> proceeds:
+  a keyed submission dedups only by its key, so a distinct key is
+  a distinct sale even inside the backstop window.
 - No recent sale -> the sale proceeds.
 */
 
@@ -161,7 +164,34 @@ async function main() {
     assert.equal(internalCalls.length, 1);
   }
 
-  // 3. Identical products + quantities: deduplicated (backstop works).
+  // 3. Identical products + quantities, keyless: deduplicated
+  // (backstop works for keyless submissions).
+  {
+    clearCaches();
+    const internalCalls: any[] = [];
+    const service = buildService({
+      recentSale: recentSaleRow,
+      recentItems: [
+        { product_id: 2, qty: 1 },
+        { product_id: 1, qty: 2 },
+      ],
+      internalCalls,
+    });
+    const keyless = payloadFor(
+      [
+        { productId: 1, qty: 2, unitPrice: 10 },
+        { productId: 2, qty: 1, unitPrice: 10 },
+      ],
+      'case3',
+    );
+    delete keyless.clientTxId;
+    const result = await service.executeFieldSale(4, 't1', 'a1', keyless);
+    assert.equal(result.saleId, 77, 'a true keyless duplicate returns the existing sale');
+    assert.equal(internalCalls.length, 0);
+  }
+
+  // 3b. Identical basket WITH a clientTxId: proceeds — the key is
+  // the identity, the basket fingerprint never dedups a keyed sale.
   {
     clearCaches();
     const internalCalls: any[] = [];
@@ -182,11 +212,11 @@ async function main() {
           { productId: 1, qty: 2, unitPrice: 10 },
           { productId: 2, qty: 1, unitPrice: 10 },
         ],
-        'case3',
+        'case3b-distinct-key',
       ),
     );
-    assert.equal(result.saleId, 77, 'a true duplicate returns the existing sale');
-    assert.equal(internalCalls.length, 0);
+    assert.equal(result.saleId, 999, 'a keyed identical basket must post as its own sale');
+    assert.equal(internalCalls.length, 1);
   }
 
   // 4. No recent sale: proceeds.

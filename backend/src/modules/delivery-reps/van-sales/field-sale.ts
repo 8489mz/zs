@@ -52,7 +52,10 @@ export class FieldSaleService {
     if (txKey && this.inFlightSalePromises.has(txKey)) {
       return await this.inFlightSalePromises.get(txKey)!;
     }
-    if (this.inFlightSalePromises.has(fingerprintKey)) {
+    // A keyed submission dedups ONLY by its clientTxId: two identical
+    // baskets with distinct keys are two sales, so the fingerprint
+    // in-flight layer applies to keyless calls only.
+    if (!txKey && this.inFlightSalePromises.has(fingerprintKey)) {
       return await this.inFlightSalePromises.get(fingerprintKey)!;
     }
 
@@ -66,7 +69,8 @@ export class FieldSaleService {
     // [tx:clientTxId] database check below. Concurrent keyless
     // duplicates are still collapsed by the in-flight promise map
     // (step 1), and the 4-second multiset database backstop (step 4)
-    // is unchanged.
+    // still applies — both fingerprint layers are keyless-only: a
+    // submission carrying a clientTxId dedups by that key alone.
     const nowMs = Date.now();
     if (txKey && this.recentSalesCache.has(txKey)) {
       const entry = this.recentSalesCache.get(txKey)!;
@@ -102,19 +106,23 @@ export class FieldSaleService {
         }
       }
 
-      // 4. Database Rapid-Fire Duplicate Check (within last 4 seconds for identical trip, rep, customer, and items count)
-      const fourSecondsAgo = new Date(Date.now() - 4000);
-      const recentDbSale = await this.anyDb
-        .selectFrom('sales')
-        .select(['id', 'doc_no', 'total', 'payment_type'])
-        .where('tenant_id', '=', tenantId)
-        .where('van_trip_id', '=', payload.tripId)
-        .where('delivery_rep_id', '=', repId)
-        .where('customer_id', payload.customerId ? '=' : 'is', payload.customerId ? Number(payload.customerId) : null)
-        .where('created_at', '>=', fourSecondsAgo)
-        .orderBy('id', 'desc')
-        .executeTakeFirst();
-
+      // 4. Database Rapid-Fire Duplicate Check (within last 4 seconds for identical trip, rep, customer, and items count).
+      // Keyless only: a keyed sale's identity is its clientTxId, so an
+      // identical basket under a distinct key must post.
+      let recentDbSale: any = null;
+      if (!payload.clientTxId) {
+        const fourSecondsAgo = new Date(Date.now() - 4000);
+        recentDbSale = await this.anyDb
+          .selectFrom('sales')
+          .select(['id', 'doc_no', 'total', 'payment_type'])
+          .where('tenant_id', '=', tenantId)
+          .where('van_trip_id', '=', payload.tripId)
+          .where('delivery_rep_id', '=', repId)
+          .where('customer_id', payload.customerId ? '=' : 'is', payload.customerId ? Number(payload.customerId) : null)
+          .where('created_at', '>=', fourSecondsAgo)
+          .orderBy('id', 'desc')
+          .executeTakeFirst();
+      }
       if (recentDbSale) {
         // The backstop must match the fingerprint, not just the line
         // count: comparing only the count merged a genuinely different
@@ -186,7 +194,7 @@ export class FieldSaleService {
     })();
 
     if (txKey) this.inFlightSalePromises.set(txKey, salePromise);
-    this.inFlightSalePromises.set(fingerprintKey, salePromise);
+    if (!txKey) this.inFlightSalePromises.set(fingerprintKey, salePromise);
 
     try {
       const result = await salePromise;
@@ -205,7 +213,7 @@ export class FieldSaleService {
       return result;
     } finally {
       if (txKey) this.inFlightSalePromises.delete(txKey);
-      this.inFlightSalePromises.delete(fingerprintKey);
+      if (!txKey) this.inFlightSalePromises.delete(fingerprintKey);
     }
   }
 

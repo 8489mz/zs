@@ -74,7 +74,10 @@ export class FieldCollectionService {
     if (txKey && this.inFlightCollectionPromises.has(txKey)) {
       return await this.inFlightCollectionPromises.get(txKey)!;
     }
-    if (this.inFlightCollectionPromises.has(fingerprintKey)) {
+    // A keyed submission dedups ONLY by (tenant_id, client_tx_id):
+    // two equal collections with distinct keys are two collections,
+    // so the fingerprint layers below apply to keyless calls only.
+    if (!txKey && this.inFlightCollectionPromises.has(fingerprintKey)) {
       return await this.inFlightCollectionPromises.get(fingerprintKey)!;
     }
 
@@ -84,7 +87,7 @@ export class FieldCollectionService {
       const entry = this.recentCollectionsCache.get(txKey)!;
       if (nowMs - entry.timestamp < 30000) return entry.result;
     }
-    if (this.recentCollectionsCache.has(fingerprintKey)) {
+    if (!txKey && this.recentCollectionsCache.has(fingerprintKey)) {
       const entry = this.recentCollectionsCache.get(fingerprintKey)!;
       if (nowMs - entry.timestamp < 5000) return entry.result;
     }
@@ -177,26 +180,29 @@ export class FieldCollectionService {
       // check matched customer + amount only, so a second legitimate
       // collection — another trip, another rep, another channel — inside
       // the window was swallowed and reported as the first collection.
-      const twinScope = fieldCollectionPaymentScope({
-        tripId: payload.tripId,
-        repId,
-        paymentMethod: payload.paymentMethod,
-        clientTxId: payload.clientTxId,
-      });
-      const fourSecondsAgo = new Date(Date.now() - 4000);
-      const recentDbPayment = await this.anyDb
-        .selectFrom('customer_payments')
-        .select(['id', 'amount', 'note'])
-        .where('tenant_id', '=', tenantId)
-        .where('customer_id', '=', payload.customerId)
-        .where('van_trip_id', '=', twinScope.van_trip_id)
-        .where('rep_id', '=', twinScope.rep_id)
-        .where('payment_channel', '=', twinScope.payment_channel)
-        .where('amount', '=', amount)
-        .where('created_at', '>=', fourSecondsAgo)
-        .orderBy('id', 'desc')
-        .executeTakeFirst();
-
+      // Keyed: skip the twin check entirely (identity is the key).
+      let recentDbPayment: any = null;
+      if (!payload.clientTxId) {
+        const twinScope = fieldCollectionPaymentScope({
+          tripId: payload.tripId,
+          repId,
+          paymentMethod: payload.paymentMethod,
+          clientTxId: payload.clientTxId,
+        });
+        const fourSecondsAgo = new Date(Date.now() - 4000);
+        recentDbPayment = await this.anyDb
+          .selectFrom('customer_payments')
+          .select(['id', 'amount', 'note'])
+          .where('tenant_id', '=', tenantId)
+          .where('customer_id', '=', payload.customerId)
+          .where('van_trip_id', '=', twinScope.van_trip_id)
+          .where('rep_id', '=', twinScope.rep_id)
+          .where('payment_channel', '=', twinScope.payment_channel)
+          .where('amount', '=', amount)
+          .where('created_at', '>=', fourSecondsAgo)
+          .orderBy('id', 'desc')
+          .executeTakeFirst();
+      }
       if (recentDbPayment) {
         // INV-REP-FIELD-COLLECTION-DEDUP-KEYS (B7): same real-balance
         // replay as the clientTxId branch above — the stored twin's
@@ -225,13 +231,13 @@ export class FieldCollectionService {
     })();
 
     if (txKey) this.inFlightCollectionPromises.set(txKey, colPromise);
-    this.inFlightCollectionPromises.set(fingerprintKey, colPromise);
+    if (!txKey) this.inFlightCollectionPromises.set(fingerprintKey, colPromise);
 
     try {
       const result = await colPromise;
       const ts = Date.now();
       if (txKey) this.recentCollectionsCache.set(txKey, { result, timestamp: ts });
-      this.recentCollectionsCache.set(fingerprintKey, { result, timestamp: ts });
+      if (!txKey) this.recentCollectionsCache.set(fingerprintKey, { result, timestamp: ts });
 
       if (this.recentCollectionsCache.size > 200) {
         const threshold = ts - 60000;
@@ -242,7 +248,7 @@ export class FieldCollectionService {
       return result;
     } finally {
       if (txKey) this.inFlightCollectionPromises.delete(txKey);
-      this.inFlightCollectionPromises.delete(fingerprintKey);
+      if (!txKey) this.inFlightCollectionPromises.delete(fingerprintKey);
     }
   }
 

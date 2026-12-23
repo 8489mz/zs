@@ -166,8 +166,8 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
     .insertInto('delivery_representatives')
     .values({ id: 1, tenant_id: TENANT, account_id: ACCOUNT, name: 'Rep 1', van_location_id: 20, is_van_rep: true })
     .execute();
-  // One open trip per case (1-6), one customer per case (31-35).
-  for (let tripId = 1; tripId <= 6; tripId++) {
+  // One open trip per case (1-8), one customer per case (31-37).
+  for (let tripId = 1; tripId <= 8; tripId++) {
     await anyDb
       .insertInto('van_sales_trips')
       .values({ id: tripId, tenant_id: TENANT, account_id: ACCOUNT, rep_id: 1, van_location_id: 20, status: 'open' })
@@ -337,6 +337,42 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
       client_tx_id: null,
     })
     .execute();
+  // Customers 36/37: owe 400 each, all rep 1's share (trips 7/8) —
+  // the distinct-key equal-collection customers (S7 sequential,
+  // S8 concurrent).
+  for (const [customerId, tripId] of [
+    [36, 7],
+    [37, 8],
+  ] as const) {
+    await anyDb
+      .insertInto('customers')
+      .values({
+        id: customerId,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        name: `Shop Customer ${customerId}`,
+        balance: 400,
+        credit_limit: 0,
+        customer_type: 'cash',
+        metadata: '{}',
+        is_active: true,
+      })
+      .execute();
+    await anyDb
+      .insertInto('customer_ledger')
+      .values({
+        customer_id: customerId,
+        entry_type: 'sale',
+        amount: 400,
+        balance_after: 400,
+        reference_type: 'sale',
+        reference_id: null,
+        van_trip_id: tripId,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+      })
+      .execute();
+  }
 }
 
 function buildService(db: Kysely<Database>): VanSalesService {
@@ -613,6 +649,80 @@ async function main(): Promise<void> {
       assert.equal(payments.length, 1, 'only the legacy row exists, nothing new written');
       assert.equal(payments[0].client_tx_id, null, 'the legacy row is untouched history');
       console.log('  (S6) legacy note-tag fallback replays under tenant scope passed');
+    }
+
+    // S7 (distinct keys, sequential <5s). Two EQUAL cash collections
+    // under distinct clientTxIds seconds apart are two collections:
+    // the fingerprint cache and the database twin check are
+    // keyless-only, so the second posts its own payment/journal.
+    // A same-key retry still replays the first.
+    {
+      clearCollectionCaches();
+      const journalsBefore = await journalCount(db, 'van_field_collection');
+      const first = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 7,
+        customerId: 36,
+        amount: 100,
+        paymentMethod: 'cash',
+        clientTxId: 'm8-distinct-seq-a',
+      });
+      const second = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 7,
+        customerId: 36,
+        amount: 100,
+        paymentMethod: 'cash',
+        clientTxId: 'm8-distinct-seq-b',
+      });
+      assert.notEqual(second.receiptNo, first.receiptNo, 'distinct keys have distinct receipts');
+      assert.equal(first.previousBalance, 400);
+      assert.equal(first.newBalance, 300);
+      assert.equal(second.previousBalance, 300);
+      assert.equal(second.newBalance, 200);
+      assert.equal(await customerBalance(db, 36), 200, 'balance fell by 2x100');
+      assert.equal((await customerPayments(db, 36)).length, 2, 'two payment rows');
+      assert.equal(Number((await tripRow(db, 7)).cash_collected), 200, 'trip cash rose by 2x100');
+      assert.equal(await journalCount(db, 'van_field_collection'), journalsBefore + 2, 'two journals');
+      const retry = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 7,
+        customerId: 36,
+        amount: 100,
+        paymentMethod: 'cash',
+        clientTxId: 'm8-distinct-seq-a',
+      });
+      assert.equal(retry.receiptNo, first.receiptNo, 'same-key retry replays the first receipt');
+      assert.equal((await customerPayments(db, 36)).length, 2, 'the retry wrote no third payment');
+      assert.equal(await customerBalance(db, 36), 200, 'the retry moved no money');
+      console.log('  (S7) distinct keys sequential: two equal collections post twice passed');
+    }
+
+    // S8 (distinct keys, concurrent). The same two equal cash
+    // collections fired together under distinct keys both post:
+    // the fingerprint in-flight map is keyless-only.
+    {
+      clearCollectionCaches();
+      const journalsBefore = await journalCount(db, 'van_field_collection');
+      const [a, b] = await Promise.all([
+        service.recordFieldCollection(1, TENANT, ACCOUNT, {
+          tripId: 8,
+          customerId: 37,
+          amount: 100,
+          paymentMethod: 'cash',
+          clientTxId: 'm8-distinct-conc-a',
+        }),
+        service.recordFieldCollection(1, TENANT, ACCOUNT, {
+          tripId: 8,
+          customerId: 37,
+          amount: 100,
+          paymentMethod: 'cash',
+          clientTxId: 'm8-distinct-conc-b',
+        }),
+      ]);
+      assert.notEqual(a.receiptNo, b.receiptNo, 'concurrent distinct keys have distinct receipts');
+      assert.equal(await customerBalance(db, 37), 200, 'balance fell by 2x100');
+      assert.equal((await customerPayments(db, 37)).length, 2, 'two payment rows');
+      assert.equal(Number((await tripRow(db, 8)).cash_collected), 200, 'trip cash rose by 2x100');
+      assert.equal(await journalCount(db, 'van_field_collection'), journalsBefore + 2, 'two journals');
+      console.log('  (S8) distinct keys concurrent: two equal collections post twice passed');
     }
 
     // Source pins: the fingerprint carries the channel, the

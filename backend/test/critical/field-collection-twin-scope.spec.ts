@@ -69,6 +69,12 @@ interface TwinFixture {
 function buildService(fixture: TwinFixture, internalCalls: any[], queries: any[]) {
   const db: any = {
     selectFrom: (table: string) => {
+      if (table === 'settings') {
+        return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }) });
+      }
+      if (table === 'currency_exchange_rates') {
+        return chainable({ execute: async () => [] });
+      }
       if (table === 'customers') {
         return chainable({ executeTakeFirst: async () => ({ name: 'Customer' }) });
       }
@@ -267,7 +273,10 @@ async function main(): Promise<void> {
     assert.equal(queries.filter((q) => q.kind === 'tag').length, 1);
   }
 
-  // clientTxId, both miss -> twin check runs, proceeds.
+  // clientTxId, both miss -> proceeds WITHOUT the twin check: a
+  // keyed collection dedups only by (tenant_id, client_tx_id), so
+  // an equal collection under a distinct key is never swallowed by
+  // the fingerprint twin query.
   {
     const { result, internalCalls, queries } = await drive(
       { columnRow: null, tagRow: null, twinRow: null },
@@ -275,7 +284,7 @@ async function main(): Promise<void> {
     );
     assert.equal(result.receiptNo, 'COL-NEW');
     assert.equal(internalCalls.length, 1);
-    assert.equal(queries.filter((q) => q.kind === 'twin').length, 1);
+    assert.equal(queries.filter((q) => q.kind === 'twin').length, 0, 'keyed collections never run the twin query');
   }
 
   console.log('Field collection twin scope tests passed.');
