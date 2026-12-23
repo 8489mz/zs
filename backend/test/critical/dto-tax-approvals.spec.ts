@@ -352,7 +352,7 @@ async function main(): Promise<void> {
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/dto-hr.spec.ts'));
     assert.ok(specs.includes('test/critical/dto-tax-approvals.spec.ts'));
-    assert.equal(specs[specs.length - 1], 'test/critical/prompt2-pos-offline-drawer-shift.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/login-remembered-company-pair.spec.ts');
     console.log('  evidence spec wired into both critical lists (identical order), passed');
   }
 

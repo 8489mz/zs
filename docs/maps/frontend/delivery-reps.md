@@ -16,5 +16,5 @@
 - **Outbound (4):** `customers` (1), `products` (1), `sales` (2), `settings` (2)
 - **Inbound (0):** none
 
-## Linked Feature Tests (46)
-- `api/van-sales/van-sales-admin-ops.spec.ts`, `components/AdminSettleTripModal.offline-sync-confirm.spec.tsx`, `components/VanCollectionTab.eligible-sales-error.spec.tsx`, `components/VanCollectionTab.spec.tsx`, `components/VanDamagedSwapModal.spec.tsx`, `components/VanDamagedSwapsAdminTab.spec.tsx`, `components/VanFieldReturnsAdminTab.spec.tsx`, `components/VanFleetTab.spec.tsx`, `components/VanInventoryTab.spec.tsx`, `components/VanLoadRequisitionsAdminTab.spec.tsx`, `components/VanPromotionsAdminTab.spec.tsx`, `components/VanRepTargetsAdminTab.spec.tsx` *(+34 more)*
+## Linked Feature Tests (47)
+- `api/van-sales/van-sales-admin-ops.spec.ts`, `components/AdminSettleTripModal.count-qty-layout.spec.tsx`, `components/AdminSettleTripModal.offline-sync-confirm.spec.tsx`, `components/VanCollectionTab.eligible-sales-error.spec.tsx`, `components/VanCollectionTab.spec.tsx`, `components/VanDamagedSwapModal.spec.tsx`, `components/VanDamagedSwapsAdminTab.spec.tsx`, `components/VanFieldReturnsAdminTab.spec.tsx`, `components/VanFleetTab.spec.tsx`, `components/VanInventoryTab.spec.tsx`, `components/VanLoadRequisitionsAdminTab.spec.tsx`, `components/VanPromotionsAdminTab.spec.tsx` *(+35 more)*

@@ -201,7 +201,20 @@ class TenantsSelectBuilder {
   select(_cols: string[]) {
     return this;
   }
-  where(column: string, op: string, value: any) {
+  where(column: any, op?: string, value?: any) {
+    if (typeof column === 'function') {
+      // Company-code lookup: eb.or([eb('id', '=', code), eb('slug', '=', code)])
+      const captured: Array<{ column: string; value: any }> = [];
+      const eb: any = (col: string, _op: string, val: any) => {
+        captured.push({ column: col, value: val });
+        return captured[captured.length - 1];
+      };
+      eb.or = (parts: any[]) => parts;
+      column(eb);
+      const code = captured.find((part) => part.column === 'id' || part.column === 'slug')?.value;
+      if (code != null) this.id = code;
+      return this;
+    }
     if (column === 'id') {
       if (op === 'in' && Array.isArray(value)) {
         this.ids = value;
@@ -215,10 +228,10 @@ class TenantsSelectBuilder {
     if (this.ids) {
       return this.db.tenants.filter((row) => this.ids?.includes(row.id));
     }
-    return this.id ? this.db.tenants.filter((row) => row.id === this.id) : this.db.tenants;
+    return this.id ? this.db.tenants.filter((row) => row.id === this.id || row.slug === this.id) : this.db.tenants;
   }
   async executeTakeFirst() {
-    return this.db.tenants.find((row) => row.id === this.id) ?? undefined;
+    return this.db.tenants.find((row) => row.id === this.id || row.slug === this.id) ?? undefined;
   }
 }
 
@@ -516,6 +529,8 @@ async function run(): Promise<void> {
     account_id: 'account-mahmoud',
   };
   db.users.push(cashierRagab, cashierMahmoud);
+  seedTrialTenant(db, 'tenant-ragab');
+  seedTrialTenant(db, 'tenant-mahmoud');
 
   // 1. Attempting login with ambiguous username + same password MUST REJECT with disambiguation error!
   await assert.rejects(async () => {
