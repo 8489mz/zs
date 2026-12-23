@@ -435,7 +435,7 @@ export const CollectionReceiptModal: React.FC<CollectionReceiptModalProps> = ({ 
         <VanCollectionReceiptModal
           receipt={lastCollectionReceipt}
           onClose={() => setLastCollectionReceipt(null)}
-          storeName={data?.trip?.sourceWarehouseName || __t('delivery_reps.van_sales_mobile_page.s184', __t('delivery_reps.van_sales_mobile_page.s184', "إدارة التوزيع والتحصيل الميداني"))}
+          warehouseName={data?.trip?.sourceWarehouseName}
         />
       )}
     </>

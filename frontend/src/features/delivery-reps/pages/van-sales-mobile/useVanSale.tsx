@@ -780,7 +780,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                 customers={allAvailableCustomers}
                 onViewReceipt={(receiptData) => setLastSaleReceipt(receiptData)}
                 onGoToNewSale={() => setActiveTab('sale')}
-                storeName={data?.trip?.sourceWarehouseName || __t('delivery_reps.van_sales_mobile_page.s173', __t('delivery_reps.van_sales_mobile_page.s173', "مبيعات التوزيع الميداني"))}
+                warehouseName={data?.trip?.sourceWarehouseName}
               />
     </>
   );
@@ -965,7 +965,7 @@ export const SalesReceiptModal: React.FC<SalesReceiptModalProps> = ({
         <VanSalesReceiptModal
           receipt={lastSaleReceipt}
           onClose={() => setLastSaleReceipt(null)}
-          storeName={data?.trip?.sourceWarehouseName || __t('delivery_reps.van_sales_mobile_page.s183', __t('delivery_reps.van_sales_mobile_page.s183', "مبيعات التوزيع الميداني"))}
+          warehouseName={data?.trip?.sourceWarehouseName}
         />
       )}
     </>

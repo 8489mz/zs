@@ -15,13 +15,13 @@ import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
 interface VanSettlementReceiptModalProps {
   receipt: VanSettlementReceiptData | null;
   onClose: () => void;
-  storeName?: string;
+  warehouseName?: string;
 }
 
 export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps> = ({
   receipt,
   onClose,
-  storeName,
+  warehouseName,
 }) => {
   const { t } = useTranslation();
   if (!receipt) return null;
@@ -33,7 +33,7 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
   const handlePrint = () => {
     try {
       const widthMm = resolveThermalPrinterWidthMm();
-      printVanSettlementThermalReceipt(receipt, { storeName, widthMm });
+      printVanSettlementThermalReceipt(receipt, { warehouseName, widthMm });
       toast.success(`تم إرسال سند توريد العهدة لطابعة الإيصالات الحرارية (${widthMm} مم)`);
     } catch (err: any) {
       toast.error(err?.message || 'تعذر فتح نافذة الطباعة الحرارية');

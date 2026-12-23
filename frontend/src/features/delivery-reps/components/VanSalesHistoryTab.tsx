@@ -35,7 +35,7 @@ interface VanSalesHistoryTabProps {
   customers?: CustomerOption[];
   onViewReceipt: (receiptData: VanSaleReceiptData) => void;
   onGoToNewSale?: () => void;
-  storeName?: string;
+  warehouseName?: string;
 }
 
 export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
@@ -43,7 +43,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
   customers = [],
   onViewReceipt,
   onGoToNewSale,
-  storeName,
+  warehouseName,
 }) => {
   const { t } = useTranslation();
   const [dateScope, setDateScope] = useState<'today' | 'yesterday' | 'week' | 'all'>('today');
@@ -160,7 +160,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
       const receiptData = buildReceiptPayload(sale);
 
       const widthMm = resolveThermalPrinterWidthMm();
-      printVanSaleThermalReceipt(receiptData, { storeName, widthMm });
+      printVanSaleThermalReceipt(receiptData, { warehouseName, widthMm });
       toast.success(`تم إرسال إيصال الفاتورة #${sale.docNo} لطابعة الـ ${widthMm} مم`);
     } catch (err: any) {
       toast.error(err?.message || 'تعذر فتح أمر الطباعة الحرارية');
@@ -178,7 +178,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
       return;
     }
     const receiptData = buildReceiptPayload(sale);
-    const message = formatVanSaleShareMessage(receiptData, { storeName });
+    const message = formatVanSaleShareMessage(receiptData);
     const target = cleanWhatsAppPhone(sale.customerPhone);
     if (!target) {
       handleOpenReceiptModal(sale);

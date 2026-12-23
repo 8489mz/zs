@@ -2,6 +2,19 @@ import { escapeHtml } from '@/lib/browser/escape';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { buildCode128Svg } from '@/lib/barcode';
 import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
+import {
+  formatVanReceiptDateTime,
+  resolveVanReceiptIdentity,
+  type VanReceiptIdentity,
+} from './van-sales-receipt.utils';
+import type { AppSettings } from '@/types/domain';
+
+export interface VanSettlementReceiptOptions {
+  identity?: VanReceiptIdentity;
+  settings?: Partial<AppSettings> | null;
+  warehouseName?: string;
+  currency?: string;
+}
 
 export interface VanSettlementStockVarianceItem {
   productId: number;
@@ -44,14 +57,13 @@ export interface VanSettlementReceiptData {
 
 export function buildVanSettlementThermalReceiptHtml(
   receipt: VanSettlementReceiptData,
-  options: { storeName?: string; currency?: string } = {},
+  options: VanSettlementReceiptOptions = {},
 ): string {
-  const storeName = options.storeName?.trim() || 'إدارة مبيعات وتوزيع الفان';
+  const identity =
+    options.identity ??
+    resolveVanReceiptIdentity(options.settings, 'إدارة مبيعات وتوزيع الفان');
   const currency = options.currency || getGlobalCurrencySymbol();
-
-  const now = receipt.settledAt ? new Date(receipt.settledAt) : new Date();
-  const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
-  const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+  const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.settledAt);
 
   let barcodeSvg = '';
   if (receipt.receiptNo) {
@@ -69,9 +81,13 @@ export function buildVanSettlementThermalReceiptHtml(
   return `
     <!-- HEADER -->
     <div style="text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 5px; margin-bottom: 6px;">
+      ${identity.logoData ? `<img src="${escapeHtml(identity.logoData)}" alt="${escapeHtml(identity.storeName)}" style="max-width: 120px; max-height: 64px; object-fit: contain; margin: 0 auto 3px; display: block;" />` : ''}
       <div style="font-size: 13.5px; font-weight: 800; margin-bottom: 2px; line-height: 1.2;">
-        ${escapeHtml(storeName)}
+        ${escapeHtml(identity.storeName)}
       </div>
+      ${identity.address ? `<div style="font-size: 9.5px; color: #333;">${escapeHtml(identity.address)}</div>` : ''}
+      ${identity.phone ? `<div style="font-size: 9.5px; color: #333;">هاتف: ${escapeHtml(identity.phone)}</div>` : ''}
+      ${identity.taxNumber ? `<div style="font-size: 9.5px; color: #333;">الرقم الضريبي: ${escapeHtml(identity.taxNumber)}</div>` : ''}
       <div style="font-size: 11.5px; font-weight: 800; color: #170e5e; padding: 2px 0;">
         سند توريد واستلام نقدية الخزينة وإخلاء طرف
       </div>
@@ -222,16 +238,23 @@ export function buildVanSettlementThermalReceiptHtml(
 
 export function printVanSettlementThermalReceipt(
   receipt: VanSettlementReceiptData,
-  options: { storeName?: string; currency?: string; widthMm?: number } = {},
+  options: VanSettlementReceiptOptions & { widthMm?: number } = {},
 ): void {
-  const html = buildVanSettlementThermalReceiptHtml(receipt, options);
+  const { widthMm, ...rest } = options;
+  const html = buildVanSettlementThermalReceiptHtml(receipt, rest);
   printSmallReceiptDocument(html, {
     title: `سند توريد عهدة #${receipt.receiptNo}`,
-    widthMm: options.widthMm || 80,
+    widthMm: widthMm || 80,
   });
 }
 
-export function formatVanSettlementShareMessage(receipt: VanSettlementReceiptData): string {
+export function formatVanSettlementShareMessage(
+  receipt: VanSettlementReceiptData,
+  identity: VanReceiptIdentity = resolveVanReceiptIdentity(
+    undefined,
+    'إدارة مبيعات وتوزيع الفان',
+  ),
+): string {
   const currency = getGlobalCurrencySymbol();
   const isShortage = receipt.variance < -0.05;
   const isSurplus = receipt.variance > 0.05;
@@ -243,7 +266,8 @@ export function formatVanSettlementShareMessage(receipt: VanSettlementReceiptDat
     ? `يوجد عجز نقدي بقيمة ${Math.abs(receipt.variance).toFixed(2)} ${currency}`
     : `يوجد فائض نقدي بقيمة +${Number(receipt.variance).toFixed(2)} ${currency}`;
 
-  return `*سند توريد نقدية الخزينة وإخلاء طرف عهدة*
+  return `*${identity.storeName}*${identity.address ? `\n${identity.address}` : ''}${identity.phone ? `\nهاتف: ${identity.phone}` : ''}${identity.taxNumber ? `\nالرقم الضريبي: ${identity.taxNumber}` : ''}
+*سند توريد نقدية الخزينة وإخلاء طرف عهدة*
 رقم السند: #${receipt.receiptNo}
 رقم الرحلة: #${receipt.tripId}
 المندوب: ${receipt.repName}
@@ -258,6 +282,6 @@ export function formatVanSettlementShareMessage(receipt: VanSettlementReceiptDat
 المبلغ المورَّد فعلياً: ${Number(receipt.countedCash).toFixed(2)} ${currency}
 حالة المطابقة: ${statusText}
 ${receipt.stockVarianceAmount > 0 ? `عجز بضاعة بالجرد: ${receipt.stockVarianceAmount.toFixed(2)} ${currency}` : ''}
-تاريخ التوريد: ${receipt.settledAt ? new Date(receipt.settledAt).toLocaleString('ar-EG') : 'الآن'}
+تاريخ التوريد: ${receipt.settledAt ? formatVanReceiptDateTime(receipt.settledAt).dateTimeStr : 'الآن'}
 تم الاعتماد والإبراء بنجاح عبر Z-Systems ERP.`;
 }

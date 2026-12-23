@@ -32,6 +32,7 @@ export interface IosThermalMetrics {
   normalFontSizePx: number;
   largeFontSizePx: number;
   separatorHeightPx: number;
+  logoHeightPx: number;
 }
 
 /** Printable dot widths at 203dpi: 80mm paper prints 72mm, 58mm prints 48mm. */
@@ -43,6 +44,7 @@ export const IOS_THERMAL_METRICS: Record<IosThermalWidthMm, IosThermalMetrics> =
     normalFontSizePx: 28,
     largeFontSizePx: 38,
     separatorHeightPx: 20,
+    logoHeightPx: 128,
   },
   58: {
     canvasWidthPx: 384,
@@ -51,6 +53,7 @@ export const IOS_THERMAL_METRICS: Record<IosThermalWidthMm, IosThermalMetrics> =
     normalFontSizePx: 24,
     largeFontSizePx: 32,
     separatorHeightPx: 16,
+    logoHeightPx: 96,
   },
 };
 
@@ -195,6 +198,16 @@ function layoutReceiptLines(
     const fontSizePx = fontSizeForLine(line, metrics);
     const lineHeightPx = lineHeightForFontSize(fontSizePx);
     const separator = separatorKind(line.text);
+    if (line.imageData) {
+      return {
+        line,
+        segments: [],
+        fontSizePx,
+        lineHeightPx,
+        blockHeightPx: metrics.logoHeightPx,
+        separator: null,
+      };
+    }
     if (separator) {
       return {
         line,
@@ -277,9 +290,41 @@ export async function renderReceiptLinesToCanvas(
   ctx.direction = 'rtl';
   ctx.textBaseline = 'middle';
 
+  const logoImages = new Map<string, HTMLImageElement>();
+  for (const entry of entries) {
+    const src = entry.line.imageData;
+    if (!src || logoImages.has(src)) continue;
+    const img = new Image();
+    await new Promise<void>((resolve) => {
+      img.onload = () => resolve();
+      img.onerror = () => resolve();
+      img.src = src;
+    });
+    if (img.naturalWidth > 0) logoImages.set(src, img);
+  }
+
   let y = metrics.paddingYPx;
   for (const entry of entries) {
-    if (entry.separator) {
+    if (entry.line.imageData) {
+      const img = logoImages.get(entry.line.imageData);
+      if (img) {
+        const maxW = metrics.canvasWidthPx - metrics.paddingXPx * 2;
+        const scale = Math.min(
+          maxW / img.naturalWidth,
+          entry.blockHeightPx / img.naturalHeight,
+          1,
+        );
+        const w = Math.round(img.naturalWidth * scale);
+        const h = Math.round(img.naturalHeight * scale);
+        ctx.drawImage(
+          img,
+          Math.round((metrics.canvasWidthPx - w) / 2),
+          y + Math.round((entry.blockHeightPx - h) / 2),
+          w,
+          h,
+        );
+      }
+    } else if (entry.separator) {
       const midY = y + entry.blockHeightPx / 2;
       ctx.lineWidth = 2;
       ctx.setLineDash(entry.separator === 'dashed' ? [6, 4] : []);

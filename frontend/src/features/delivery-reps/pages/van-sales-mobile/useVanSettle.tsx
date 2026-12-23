@@ -365,7 +365,7 @@ export const SettlementReceiptModal: React.FC<SettlementReceiptModalProps> = ({
         <VanSettlementReceiptModal
           receipt={lastSettlementReceipt}
           onClose={() => setLastSettlementReceipt(null)}
-          storeName={data?.trip?.sourceWarehouseName || __t('delivery_reps.van_sales_mobile_page.s185', __t('delivery_reps.van_sales_mobile_page.s185', "إدارة مبيعات وتوزيع الفان"))}
+          warehouseName={data?.trip?.sourceWarehouseName}
         />
       )}
     </>

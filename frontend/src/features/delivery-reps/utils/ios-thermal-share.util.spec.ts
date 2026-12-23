@@ -407,11 +407,15 @@ describe('buildCollectionPrintLines', () => {
 
   it('mirrors the collection HTML content as structured lines', () => {
     const lines = buildCollectionPrintLines(sampleReceipt, '80mm', {
-      storeName: 'شركة النور للتجارة والتوزيع',
+      settings: {
+        storeName: 'شركة النور للتجارة والتوزيع',
+        logoData: 'data:image/png;base64,LOGO',
+      },
       currency: 'ج.م',
     });
     const text = lines.map((line) => line.text).join('\n');
 
+    expect(lines[0].imageData).toBe('data:image/png;base64,LOGO');
     expect(text).toContain('شركة النور للتجارة والتوزيع');
     expect(text).toContain('سند قبض نقدي رسمي معتمد');
     expect(text).toContain('#COL-261012-0042');

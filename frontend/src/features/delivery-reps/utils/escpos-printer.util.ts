@@ -3,7 +3,10 @@
  * Supports portable belt-clip 58mm/80mm Bluetooth printers and Sunmi/iMin POS terminals.
  */
 
-import { deriveVanSaleBalanceBlock } from './van-sales-receipt.utils';
+import {
+  deriveVanSaleBalanceBlock,
+  formatVanReceiptTotalQty,
+} from './van-sales-receipt.utils';
 import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 export type BluetoothPrinterWidth = '58mm' | '80mm';
@@ -65,7 +68,13 @@ export interface VanSaleReceiptItem {
 
 export interface VanSaleReceiptData {
   companyName?: string;
+  companyAddress?: string;
+  companyPhone?: string;
+  logoData?: string;
   taxNumber?: string;
+  customerCode?: string;
+  vehiclePlate?: string;
+  warehouseName?: string;
   invoiceNo: string;
   tripId?: number | null;
   repName: string;
@@ -133,16 +142,25 @@ export class EscPosPrinterUtil {
     pushBytes(0x1d, 0x21, 0x00); // Normal size
     pushBytes(0x1b, 0x45, 0x00); // Bold OFF
 
+    if (data.companyAddress) pushLine(data.companyAddress);
+    if (data.companyPhone) pushLine(`هاتف: ${data.companyPhone}`);
     if (data.taxNumber) {
       pushLine(`الرقم الضريبي: ${data.taxNumber}`);
+    }
+    if (data.warehouseName && data.warehouseName !== data.companyName) {
+      pushLine(`المستودع: ${data.warehouseName}`);
     }
     pushLine(sep);
 
     // 3. Invoice Metadata
     pushBytes(0x1b, 0x61, 0x00); // Left/Start align
     pushLine(`رقم الفاتورة: ${data.invoiceNo}`);
-    pushLine(`المندوب: ${data.repName}`);
-    pushLine(`العميل: ${data.customerName}`);
+    pushLine(
+      `المندوب: ${data.repName}${data.vehiclePlate ? ` | السيارة: ${data.vehiclePlate}` : ''}`,
+    );
+    pushLine(
+      `العميل: ${data.customerName}${data.customerCode ? ` | الكود: ${data.customerCode}` : ''}`,
+    );
     if (data.customerPhone) pushLine(`هاتف: ${data.customerPhone}`);
     pushLine(`التاريخ: ${data.dateStr}`);
     pushLine(dbl);
@@ -181,8 +199,9 @@ export class EscPosPrinterUtil {
       }
     }
     // INV-INVOICE-PARITY-ITEM-COUNT-1: item count + total quantity line.
-    const totalQty = data.items.reduce((sum, it) => sum + Number(it.qty || 0), 0);
-    pushLine(`عدد الأصناف: ${data.items.length} | إجمالي الكمية: ${totalQty}`);
+    pushLine(
+      `عدد الأصناف: ${data.items.length} | إجمالي الكمية: ${formatVanReceiptTotalQty(data.items)}`,
+    );
     pushLine(dbl);
 
     // 6. Summary Totals (Right Aligned)
@@ -358,12 +377,16 @@ export class EscPosPrinterUtil {
         </style>
       </head>
       <body>
+        ${data.logoData ? `<div class="center"><img src="${escapeHtml(data.logoData)}" alt="" style="max-width:120px;max-height:64px;object-fit:contain;" /></div>` : ''}
         <div class="center bold" style="font-size: 14px;">${escapeHtml(data.companyName || 'فاتورة مبيعات التوزيع')}</div>
+        ${data.companyAddress ? `<div class="center" style="font-size: 10px;">${escapeHtml(data.companyAddress)}</div>` : ''}
+        ${data.companyPhone ? `<div class="center" style="font-size: 10px;">هاتف: ${escapeHtml(data.companyPhone)}</div>` : ''}
         ${data.taxNumber ? `<div class="center" style="font-size: 10px;">الرقم الضريبي: ${escapeHtml(data.taxNumber)}</div>` : ''}
+        ${data.warehouseName && data.warehouseName !== data.companyName ? `<div class="center" style="font-size: 9px;">المستودع: ${escapeHtml(data.warehouseName)}</div>` : ''}
         <div class="divider"></div>
         <div>رقم الفاتورة: <b>${escapeHtml(data.invoiceNo)}</b></div>
-        <div>المندوب: ${escapeHtml(data.repName)}</div>
-        <div>العميل: <b>${escapeHtml(data.customerName)}</b></div>
+        <div>المندوب: ${escapeHtml(data.repName)}${data.vehiclePlate ? ` | السيارة: ${escapeHtml(data.vehiclePlate)}` : ''}</div>
+        <div>العميل: <b>${escapeHtml(data.customerName)}</b>${data.customerCode ? ` | الكود: ${escapeHtml(data.customerCode)}` : ''}</div>
         <div>التاريخ: ${escapeHtml(data.dateStr)}</div>
         <div class="divider"></div>
         ${itemsHtml}

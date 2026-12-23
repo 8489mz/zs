@@ -3,9 +3,12 @@ import {
   buildVanSaleThermalReceiptHtml,
   deriveVanSaleBalanceBlock,
   deriveVanSaleSyncStatus,
+  formatVanReceiptDateTime,
   formatVanSaleShareMessage,
+  resolveVanReceiptIdentity,
   VanSaleReceiptData,
 } from './van-sales-receipt.utils';
+import { buildReceiptPrintLines } from './native-printer.util';
 
 describe('Van Sales Receipt Utilities', () => {
   const sampleReceipt: VanSaleReceiptData = {
@@ -32,7 +35,7 @@ describe('Van Sales Receipt Utilities', () => {
 
   it('builds valid 80mm thermal receipt html with all fields and barcode', () => {
     const html = buildVanSaleThermalReceiptHtml(sampleReceipt, {
-      storeName: 'شركة التوزيع المتحدة',
+      settings: { storeName: 'شركة التوزيع المتحدة' },
       currency: 'ج.م',
     });
 
@@ -94,7 +97,7 @@ describe('Van Sales Receipt Utilities', () => {
     expect(message).toContain('450.00 ج.م');
   });
 
-  it('formats WhatsApp sharing message with storeName, bonus items, and electronic payment details', () => {
+  it('formats WhatsApp sharing message with tenant identity, bonus items, and electronic payment details', () => {
     const electronicReceipt: VanSaleReceiptData = {
       docNo: 'VAN-261015-0012',
       total: 350,
@@ -102,7 +105,6 @@ describe('Van Sales Receipt Utilities', () => {
       transferReference: 'IP-9988221',
       customerName: 'سوبرماركت المدينة',
       customerCode: 'CUST-88',
-      storeName: 'شركة الأمل لتوزيع الأغذية',
       customerTotalBalance: 1200,
       items: [
         { productId: 10, name: 'لبن جهينة 1 لتر', qty: 10, unitPrice: 35, unitName: 'كرتونة', lineTotal: 350 },
@@ -111,7 +113,10 @@ describe('Van Sales Receipt Utilities', () => {
       packagingBreakdown: { cartonsCount: 10, piecesCount: 1, itemsCount: 2 },
     };
 
-    const message = formatVanSaleShareMessage(electronicReceipt, { storeName: 'شركة الأمل لتوزيع الأغذية', currency: 'ج.م' });
+    const message = formatVanSaleShareMessage(electronicReceipt, {
+      settings: { storeName: 'شركة الأمل لتوزيع الأغذية' },
+      currency: 'ج.م',
+    });
     expect(message).toContain('*شركة الأمل لتوزيع الأغذية*');
     expect(message).toContain('VAN-261015-0012');
     expect(message).toContain('سوبرماركت المدينة');
@@ -250,5 +255,121 @@ describe('Van Sales Receipt Utilities', () => {
     );
     expect(unknown).not.toContain('حالة المزامنة');
     expect(unknown).not.toContain('رقم القيد بالنظام');
+  });
+
+  // INV-VAN-RECEIPT-HEADER-TENANT-IDENTITY: real printed receipt
+  // VAN-261223-0009 titled itself with the warehouse name and had no
+  // logo/shop identity. Header must come from settings even when the
+  // warehouse name differs; warehouse is a secondary line only.
+  it('headers the receipt with tenant identity, logo and contact, warehouse secondary', () => {
+    const settings = {
+      storeName: 'محلات عماد فخري',
+      brandName: 'عماد فخري للتوزيع',
+      logoData: 'data:image/png;base64,LOGO',
+      address: 'شارع الجمهورية، بورسعيد',
+      phone: '01001234567',
+      taxNumber: '123-456-789',
+      printShowTaxNumber: true,
+    };
+    const identity = resolveVanReceiptIdentity(settings);
+    expect(identity).toEqual({
+      storeName: 'عماد فخري للتوزيع',
+      logoData: 'data:image/png;base64,LOGO',
+      address: 'شارع الجمهورية، بورسعيد',
+      phone: '01001234567',
+      taxNumber: '123-456-789',
+    });
+
+    const receipt: VanSaleReceiptData = {
+      docNo: 'VAN-261223-0009',
+      total: 125,
+      paymentMethod: 'cash',
+      paidAmount: 125,
+      customerName: 'بقالة الأمانة',
+      customerCode: 'PS-1005',
+      customerPhone: '01112345005',
+      repName: 'حسين',
+      vehiclePlate: 'أ ب ج 1234',
+      warehouseName: 'رصيد الفرع الرئيسي',
+      date: '2026-12-23T20:13:02.000Z',
+      items: [
+        { productId: 1, name: 'باونتي', qty: 1, unitPrice: 125, unitName: 'علبة', lineTotal: 125 },
+      ],
+    };
+    const html = buildVanSaleThermalReceiptHtml(receipt, {
+      settings,
+      warehouseName: 'رصيد الفرع الرئيسي',
+      currency: 'ج.م',
+    });
+    expect(html).toContain('عماد فخري للتوزيع');
+    expect(html).toContain('data:image/png;base64,LOGO');
+    expect(html).toContain('شارع الجمهورية، بورسعيد');
+    expect(html).toContain('01001234567');
+    expect(html).toContain('الرقم الضريبي: 123-456-789');
+    expect(html).toContain('المستودع: رصيد الفرع الرئيسي');
+    expect(html.indexOf('عماد فخري للتوزيع')).toBeLessThan(
+      html.indexOf('المستودع: رصيد الفرع الرئيسي'),
+    );
+    expect(html).toContain('PS-1005');
+    expect(html).toContain('أ ب ج 1234');
+    expect(html).toContain('إجمالي الكمية: <b>1 علبة</b>');
+
+    const lines = buildReceiptPrintLines(
+      {
+        companyName: identity.storeName,
+        companyAddress: identity.address,
+        companyPhone: identity.phone,
+        logoData: identity.logoData,
+        taxNumber: identity.taxNumber,
+        customerCode: receipt.customerCode,
+        vehiclePlate: receipt.vehiclePlate,
+        warehouseName: receipt.warehouseName,
+        invoiceNo: receipt.docNo,
+        repName: 'حسين',
+        customerName: receipt.customerName,
+        customerPhone: receipt.customerPhone,
+        dateStr: formatVanReceiptDateTime(receipt.date).dateTimeStr,
+        items: [{ name: 'باونتي', qty: 1, unitPrice: 125, lineTotal: 125, unitName: 'علبة' }],
+        subtotal: 125,
+        discount: 0,
+        total: 125,
+        paymentMethod: 'cash',
+      },
+      '80mm',
+    );
+    expect(lines[0].imageData).toBe('data:image/png;base64,LOGO');
+    const text = lines.map((line) => line.text).join('\n');
+    expect(text).toContain('عماد فخري للتوزيع');
+    expect(text).toContain('المستودع: رصيد الفرع الرئيسي');
+    expect(text).toContain('الكود: PS-1005');
+    expect(text).toContain('السيارة: أ ب ج 1234');
+    expect(text).toContain('إجمالي الكمية: 1 علبة');
+    // Western digits, no seconds.
+    expect(text).toMatch(/التاريخ: \d{2}\/\d{2}\/\d{4}/);
+    expect(text).not.toMatch(/[٠-٩]/);
+    expect(formatVanReceiptDateTime('2026-12-23T20:13:02.000Z').dateTimeStr).not.toMatch(
+      /:\d{2}:\d{2}/,
+    );
+
+    const message = formatVanSaleShareMessage(receipt, { settings, currency: 'ج.م' });
+    expect(message).toContain('*عماد فخري للتوزيع*');
+    expect(message).toContain('شارع الجمهورية، بورسعيد');
+    expect(message).not.toContain('رصيد الفرع الرئيسي');
+  });
+
+  it('honours printShow flags and falls back without settings identity', () => {
+    const identity = resolveVanReceiptIdentity({
+      storeName: 'محل',
+      logoData: 'data:image/png;base64,LOGO',
+      phone: '0100',
+      taxNumber: '999',
+      printShowLogo: false,
+      printShowPhone: false,
+    });
+    expect(identity.logoData).toBeUndefined();
+    expect(identity.phone).toBeUndefined();
+    // Tax number stays hidden until the owner enables it (POS default).
+    expect(identity.taxNumber).toBeUndefined();
+    expect(resolveVanReceiptIdentity({}).storeName).toBe('مبيعات التوزيع الميداني');
   });
 });

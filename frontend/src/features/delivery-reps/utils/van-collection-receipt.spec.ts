@@ -25,11 +25,22 @@ describe('Van Collection Receipt Utilities', () => {
 
   it('builds valid 80mm thermal receipt html with all financial and customer fields', () => {
     const html = buildVanCollectionThermalReceiptHtml(sampleReceipt, {
-      storeName: 'شركة النور للتجارة والتوزيع',
+      settings: {
+        storeName: 'شركة النور للتجارة والتوزيع',
+        logoData: 'data:image/png;base64,LOGO',
+        address: 'شارع فيصل، الجيزة',
+        phone: '01009998877',
+      },
       currency: 'ج.م',
     });
 
     expect(html).toContain('شركة النور للتجارة والتوزيع');
+    expect(html).toContain('data:image/png;base64,LOGO');
+    expect(html).toContain('شارع فيصل، الجيزة');
+    expect(html).toContain('المستودع: مستودع الجيزة المركزي');
+    expect(html.indexOf('شركة النور للتجارة والتوزيع')).toBeLessThan(
+      html.indexOf('المستودع: مستودع الجيزة المركزي'),
+    );
     expect(html).toContain('COL-261012-0042');
     expect(html).toContain('سوبر ماركت الإيمان');
     expect(html).toContain('CUST-881');

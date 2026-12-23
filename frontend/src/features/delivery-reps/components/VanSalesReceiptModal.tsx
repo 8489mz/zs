@@ -12,6 +12,8 @@ import {
   printVanSaleThermalReceipt,
   formatVanSaleShareMessage,
   deriveVanSaleSyncStatus,
+  formatVanReceiptDateTime,
+  resolveVanReceiptIdentity,
 } from '../utils/van-sales-receipt.utils';
 import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
 import {
@@ -36,13 +38,13 @@ import {
 interface VanSalesReceiptModalProps {
   receipt: VanSaleReceiptData | null;
   onClose: () => void;
-  storeName?: string;
+  warehouseName?: string;
 }
 
 export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   receipt,
   onClose,
-  storeName,
+  warehouseName,
 }) => {
   const { t } = useTranslation();
   const [targetPhone, setTargetPhone] = React.useState(receipt?.customerPhone || '');
@@ -154,13 +156,22 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
 
   const syncStatus = deriveVanSaleSyncStatus(receipt);
 
-  const buildEscPosReceiptData = () => ({
-        companyName: storeName || 'مبيعات التوزيع',
+  const buildEscPosReceiptData = () => {
+    const identity = resolveVanReceiptIdentity();
+    return {
+        companyName: identity.storeName,
+        companyAddress: identity.address,
+        companyPhone: identity.phone,
+        logoData: identity.logoData,
+        taxNumber: identity.taxNumber,
+        customerCode: receipt.customerCode,
+        vehiclePlate: receipt.vehiclePlate,
+        warehouseName: warehouseName || receipt.warehouseName,
     invoiceNo: receipt.docNo || '—',
     repName: receipt.repName || 'مندوب التوزيع',
     customerName: receipt.customerName || 'عميل نقدي',
     customerPhone: receipt.customerPhone,
-    dateStr: receipt.date ? new Date(receipt.date).toLocaleString('ar-EG') : new Date().toLocaleString('ar-EG'),
+    dateStr: formatVanReceiptDateTime(receipt.date).dateTimeStr,
     items: (receipt.items || []).map((it: any) => ({
       name: it.name || it.productName || 'صنف',
       qty: Number(it.qty || 1),
@@ -180,8 +191,8 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
     paidAmount: receipt.paidAmount ?? receipt.cashPaid,
     customerTotalBalance: receipt.customerTotalBalance,
     remainingBalance: receipt.remainingCredit,
-
-  });
+    };
+  };
 
   const handleBluetoothEscPosPrint = async () => {
     setIsBluetoothPrinting(true);
@@ -232,7 +243,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   const handlePrint = () => {
     try {
       const widthMm = bluetoothWidth === '58mm' ? 58 : 80;
-      printVanSaleThermalReceipt(receipt, { storeName, widthMm });
+      printVanSaleThermalReceipt(receipt, { warehouseName, widthMm });
       toast.success(`تم تجهيز وإرسال الإيصال الحراري لطابعة الـ ${widthMm} مم`);
     } catch (err: any) {
       toast.error(err?.message || 'تعذر فتح نافذة الطباعة الحرارية');
@@ -241,7 +252,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
 
   const handleCopyReceiptText = () => {
     try {
-      const message = formatVanSaleShareMessage(receipt, { storeName: storeName || receipt.storeName });
+      const message = formatVanSaleShareMessage(receipt);
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(message);
         toast.success('تم نسخ نص الفاتورة بنجاح للحافظة');
@@ -265,7 +276,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
       toast.warning('يرجى إدخال رقم هاتف العميل للمشاركة');
       return;
     }
-    const message = formatVanSaleShareMessage(receipt, { storeName: storeName || receipt.storeName });
+    const message = formatVanSaleShareMessage(receipt);
     const target = cleanWhatsAppPhone(phoneToUse);
     if (!target) {
       toast.warning('رقم هاتف العميل غير صالح لإرسال واتساب');

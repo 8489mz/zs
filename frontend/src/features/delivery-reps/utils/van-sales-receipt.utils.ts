@@ -1,5 +1,6 @@
 import { escapeHtml } from '@/lib/browser/escape';
-import { getCachedAppSettings } from '@/lib/browser';
+import { getCachedAppSettings, resolvePrintSettings } from '@/lib/browser';
+import { DEFAULT_STORE_NAME } from '@/config/app-defaults';
 import type { AppSettings } from '@/types/domain';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { buildCode128Svg } from '@/lib/barcode';
@@ -55,7 +56,6 @@ export interface VanSaleReceiptData {
   vehiclePlate?: string;
   warehouseName?: string;
   date?: string;
-  storeName?: string;
   transferReference?: string;
   autoShareWhatsApp?: boolean;
 }
@@ -107,20 +107,100 @@ export function deriveVanSaleBalanceBlock(
   return { previous, currentInvoice, paid, currentBalance: previous + currentInvoice - paid };
 }
 
+export interface VanReceiptIdentity {
+  storeName: string;
+  logoData?: string;
+  address?: string;
+  phone?: string;
+  taxNumber?: string;
+}
+
+/**
+ * INV-VAN-RECEIPT-HEADER-TENANT-IDENTITY: every van receipt header is
+ * the tenant/company identity from app settings (brand/store name,
+ * logo, address, phone, tax number behind the same printShow* flags
+ * the POS receipt honours) — never the source warehouse name, which
+ * printed as the title on a real 80mm receipt (2026-12-23) because
+ * callers passed sourceWarehouseName as storeName. The warehouse may
+ * only appear as a small secondary line. Explicit settings (tests,
+ * print wrapper) resolve purely; otherwise the cached settings plus
+ * resolvePrintSettings() session/default name fallback apply.
+ */
+export function resolveVanReceiptIdentity(
+  settings?: Partial<AppSettings> | null,
+  fallbackName = 'مبيعات التوزيع الميداني',
+): VanReceiptIdentity {
+  const cached = settings ?? getCachedAppSettings();
+  const printed = settings ? null : resolvePrintSettings();
+  const printedName = String(printed?.storeName || '').trim();
+  const storeName =
+    String(cached.brandName || cached.storeName || '').trim() ||
+    (printedName && printedName !== DEFAULT_STORE_NAME ? printedName : '') ||
+    fallbackName;
+  const logoData = String(cached.logoData || printed?.logoData || '').trim();
+  const address = String(cached.address || printed?.address || '').trim();
+  const phone = String(cached.phone || printed?.phone || '').trim();
+  const taxNumber = String(cached.taxNumber || '').trim();
+  return {
+    storeName,
+    logoData: cached.printShowLogo !== false && logoData ? logoData : undefined,
+    address: cached.printShowAddress !== false && address ? address : undefined,
+    phone: cached.printShowPhone !== false && phone ? phone : undefined,
+    taxNumber: cached.printShowTaxNumber === true && taxNumber ? taxNumber : undefined,
+  };
+}
+
+/** Western digits, no seconds — the printed date read ٢٠٢٦/١٢/٢٣ ١٠:١٣:٠٢ م. */
+export function formatVanReceiptDateTime(value?: string | Date): {
+  dateStr: string;
+  timeStr: string;
+  dateTimeStr: string;
+} {
+  const now = value ? new Date(value) : new Date();
+  const dateStr = now.toLocaleDateString('ar-EG-u-nu-latn', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const timeStr = now.toLocaleTimeString('ar-EG-u-nu-latn', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+  return { dateStr, timeStr, dateTimeStr: `${dateStr} ${timeStr}` };
+}
+
+/** Total quantity with its unit when every line shares one unit name. */
+export function formatVanReceiptTotalQty(
+  items: Array<{ qty: number; unitName?: string }>,
+): string {
+  const totalQty = items.reduce((sum, it) => sum + Number(it.qty || 0), 0);
+  const units = new Set(
+    items.map((it) => String(it.unitName || '').trim()).filter(Boolean),
+  );
+  const unit = units.size === 1 ? [...units][0] : '';
+  return unit ? `${totalQty} ${unit}` : `${totalQty}`;
+}
+
 export function buildVanSaleThermalReceiptHtml(
   receipt: VanSaleReceiptData,
-  options: { storeName?: string; currency?: string; showConsumerPrice?: boolean } = {}
+  options: {
+    identity?: VanReceiptIdentity;
+    settings?: Partial<AppSettings> | null;
+    warehouseName?: string;
+    currency?: string;
+    showConsumerPrice?: boolean;
+  } = {},
 ): string {
-  const storeName = options.storeName?.trim() || 'مبيعات التوزيع الميداني';
+  const identity = options.identity ?? resolveVanReceiptIdentity(options.settings);
+  const warehouseName = (options.warehouseName || receipt.warehouseName || '').trim();
   const currency = options.currency || getGlobalCurrencySymbol();
   // INV-INVOICE-PARITY-CONSUMER-PRICE-1: consumer price + shop margin are
   // hidden by default; the owner turns them on with the
   // printShowConsumerPriceOnReceipt setting (resolved by the print wrapper).
   const showConsumerPrice = options.showConsumerPrice === true;
 
-  const now = receipt.date ? new Date(receipt.date) : new Date();
-  const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
-  const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+  const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
 
   let itemsHtml = '';
   if (receipt.items && receipt.items.length > 0) {
@@ -158,7 +238,7 @@ export function buildVanSaleThermalReceiptHtml(
 
     // INV-INVOICE-PARITY-ITEM-COUNT-1: item count + total quantity line
     // (Quick Sell receipt photo: 15 items / 28 qty).
-    const totalQty = receipt.items.reduce((sum, it) => sum + Number(it.qty || 0), 0);
+    const totalQty = formatVanReceiptTotalQty(receipt.items);
     itemsHtml = `
       <table style="width: 100%; border-collapse: collapse; margin: 4px 0;">
         <thead>
@@ -219,9 +299,14 @@ export function buildVanSaleThermalReceiptHtml(
   return `
     <!-- HEADER -->
     <div style="text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 5px; margin-bottom: 6px;">
+      ${identity.logoData ? `<img src="${escapeHtml(identity.logoData)}" alt="${escapeHtml(identity.storeName)}" style="max-width: 120px; max-height: 64px; object-fit: contain; margin: 0 auto 3px; display: block;" />` : ''}
       <div style="font-size: 13.5px; font-weight: 800; margin-bottom: 2px; line-height: 1.2;">
-        ${escapeHtml(storeName)}
+        ${escapeHtml(identity.storeName)}
       </div>
+      ${identity.address ? `<div style="font-size: 9.5px; color: #333;">${escapeHtml(identity.address)}</div>` : ''}
+      ${identity.phone ? `<div style="font-size: 9.5px; color: #333;">هاتف: ${escapeHtml(identity.phone)}</div>` : ''}
+      ${identity.taxNumber ? `<div style="font-size: 9.5px; color: #333;">الرقم الضريبي: ${escapeHtml(identity.taxNumber)}</div>` : ''}
+      ${warehouseName && warehouseName !== identity.storeName ? `<div style="font-size: 9px; color: #555;">المستودع: ${escapeHtml(warehouseName)}</div>` : ''}
       <div style="font-size: 11px; font-weight: 700; color: #222;">
         فاتورة بيع مباشر (Van Sale)
       </div>
@@ -350,9 +435,14 @@ export function buildVanSaleThermalReceiptHtml(
 
 export function formatVanSaleShareMessage(
   receipt: VanSaleReceiptData,
-  optionsOrCurrency?: { storeName?: string; currency?: string } | string
+  optionsOrCurrency?:
+    | { identity?: VanReceiptIdentity; settings?: Partial<AppSettings> | null; currency?: string }
+    | string,
 ): string {
-  const storeName = typeof optionsOrCurrency === 'object' ? optionsOrCurrency.storeName : receipt.storeName;
+  const identity =
+    typeof optionsOrCurrency === 'object'
+      ? (optionsOrCurrency.identity ?? resolveVanReceiptIdentity(optionsOrCurrency.settings))
+      : resolveVanReceiptIdentity();
   const currency = typeof optionsOrCurrency === 'string'
     ? optionsOrCurrency
     : (typeof optionsOrCurrency === 'object' && optionsOrCurrency.currency ? optionsOrCurrency.currency : getGlobalCurrencySymbol());
@@ -380,14 +470,12 @@ export function formatVanSaleShareMessage(
     paymentMethodLabel = `دفع مركب (مسدد كاش: ${paidCash.toFixed(2)} ${currency} | متبقي آجل: ${remainingDebt.toFixed(2)} ${currency})`;
   }
 
-  const now = receipt.date ? new Date(receipt.date) : new Date();
-  const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
-  const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+  const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
 
-  const lines: string[] = [];
-  if (storeName && storeName.trim()) {
-    lines.push(`*${storeName.trim()}*`);
-  }
+  const lines: string[] = [`*${identity.storeName}*`];
+  if (identity.address) lines.push(identity.address);
+  if (identity.phone) lines.push(`هاتف: ${identity.phone}`);
+  if (identity.taxNumber) lines.push(`الرقم الضريبي: ${identity.taxNumber}`);
   const syncStatus = deriveVanSaleSyncStatus(receipt);
   lines.push(
     `*فاتورة بيع مباشر (Van Sale)*`,
@@ -444,9 +532,16 @@ export function formatVanSaleShareMessage(
 
 export function printVanSaleThermalReceipt(
   receipt: VanSaleReceiptData,
-  options: { storeName?: string; widthMm?: number; currency?: string; showConsumerPrice?: boolean; settings?: AppSettings } = {}
+  options: {
+    identity?: VanReceiptIdentity;
+    warehouseName?: string;
+    widthMm?: number;
+    currency?: string;
+    showConsumerPrice?: boolean;
+    settings?: AppSettings;
+  } = {},
 ): void {
-  const { widthMm = 80, storeName, currency } = options;
+  const { widthMm = 80, identity, warehouseName, currency } = options;
   // INV-INVOICE-PARITY-CONSUMER-PRICE-1: default OFF — the customer's paper
   // hides consumer price + shop margin unless the owner turns the setting on.
   const showConsumerPrice =
@@ -454,7 +549,13 @@ export function printVanSaleThermalReceipt(
     options.settings?.printShowConsumerPriceOnReceipt ??
     getCachedAppSettings()?.printShowConsumerPriceOnReceipt ??
     false;
-  const html = buildVanSaleThermalReceiptHtml(receipt, { storeName, currency, showConsumerPrice });
+  const html = buildVanSaleThermalReceiptHtml(receipt, {
+    identity,
+    settings: options.settings,
+    warehouseName,
+    currency,
+    showConsumerPrice,
+  });
 
   printSmallReceiptDocument(html, {
     title: `فاتورة #${receipt.docNo}`,

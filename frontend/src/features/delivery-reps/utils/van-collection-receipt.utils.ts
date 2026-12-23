@@ -4,6 +4,19 @@ import { buildCode128Svg } from '@/lib/barcode';
 import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
 import type { BluetoothPrinterWidth } from './escpos-printer.util';
 import type { ReceiptPrintLine } from './native-printer.util';
+import {
+  formatVanReceiptDateTime,
+  resolveVanReceiptIdentity,
+  type VanReceiptIdentity,
+} from './van-sales-receipt.utils';
+import type { AppSettings } from '@/types/domain';
+
+export interface VanCollectionReceiptOptions {
+  identity?: VanReceiptIdentity;
+  settings?: Partial<AppSettings> | null;
+  warehouseName?: string;
+  currency?: string;
+}
 
 export interface VanCollectionReceiptData {
   receiptNo: string;
@@ -24,14 +37,14 @@ export interface VanCollectionReceiptData {
 
 export function buildVanCollectionThermalReceiptHtml(
   receipt: VanCollectionReceiptData,
-  options: { storeName?: string; currency?: string } = {}
+  options: VanCollectionReceiptOptions = {},
 ): string {
-  const storeName = options.storeName?.trim() || 'إدارة التوزيع والتحصيل الميداني';
+  const identity =
+    options.identity ??
+    resolveVanReceiptIdentity(options.settings, 'إدارة التوزيع والتحصيل الميداني');
+  const warehouseName = (options.warehouseName || receipt.warehouseName || '').trim();
   const currency = options.currency || getGlobalCurrencySymbol();
-
-  const now = receipt.date ? new Date(receipt.date) : new Date();
-  const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
-  const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+  const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
 
   let barcodeSvg = '';
   if (receipt.receiptNo) {
@@ -43,9 +56,14 @@ export function buildVanCollectionThermalReceiptHtml(
   return `
     <!-- HEADER -->
     <div style="text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 5px; margin-bottom: 6px;">
+      ${identity.logoData ? `<img src="${escapeHtml(identity.logoData)}" alt="${escapeHtml(identity.storeName)}" style="max-width: 120px; max-height: 64px; object-fit: contain; margin: 0 auto 3px; display: block;" />` : ''}
       <div style="font-size: 13.5px; font-weight: 800; margin-bottom: 2px; line-height: 1.2;">
-        ${escapeHtml(storeName)}
+        ${escapeHtml(identity.storeName)}
       </div>
+      ${identity.address ? `<div style="font-size: 9.5px; color: #333;">${escapeHtml(identity.address)}</div>` : ''}
+      ${identity.phone ? `<div style="font-size: 9.5px; color: #333;">هاتف: ${escapeHtml(identity.phone)}</div>` : ''}
+      ${identity.taxNumber ? `<div style="font-size: 9.5px; color: #333;">الرقم الضريبي: ${escapeHtml(identity.taxNumber)}</div>` : ''}
+      ${warehouseName && warehouseName !== identity.storeName ? `<div style="font-size: 9px; color: #555;">المستودع: ${escapeHtml(warehouseName)}</div>` : ''}
       <div style="font-size: 11.5px; font-weight: 800; color: #170e5e; padding: 2px 0;">
         سند قبض نقدي رسمي معتمد
       </div>
@@ -130,17 +148,23 @@ export function buildVanCollectionThermalReceiptHtml(
 
 export function formatVanCollectionShareMessage(
   receipt: VanCollectionReceiptData,
-  currency = getGlobalCurrencySymbol()
+  currency = getGlobalCurrencySymbol(),
+  identity: VanReceiptIdentity = resolveVanReceiptIdentity(
+    undefined,
+    'إدارة التوزيع والتحصيل الميداني',
+  ),
 ): string {
-  const now = receipt.date ? new Date(receipt.date) : new Date();
-  const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
-  const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+  const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
 
   const lines: string[] = [
+    `*${identity.storeName}*`,
+    ...(identity.address ? [identity.address] : []),
+    ...(identity.phone ? [`هاتف: ${identity.phone}`] : []),
+    ...(identity.taxNumber ? [`الرقم الضريبي: ${identity.taxNumber}`] : []),
     `*سند قبض نقدي رسمي معتمد*`,
     `رقم السند: #${receipt.receiptNo}`,
     `━━━━━━━━━━━━━━━━━━━━`,
-    `العميل: ${receipt.customerName}`,
+    `العميل: ${receipt.customerName}${receipt.customerCode ? ` [${receipt.customerCode.replace(/^#/, '')}]` : ''}`,
     `المندوب المستلم: ${receipt.repName || 'مندوب التوزيع'}${receipt.vehiclePlate ? ` (${receipt.vehiclePlate})` : ''}`,
     `التاريخ والوقت: ${dateStr} - ${timeStr}`,
     ``,
@@ -169,10 +193,10 @@ export function formatVanCollectionShareMessage(
 
 export function printVanCollectionThermalReceipt(
   receipt: VanCollectionReceiptData,
-  options: { storeName?: string; widthMm?: number; currency?: string } = {}
+  options: VanCollectionReceiptOptions & { widthMm?: number } = {},
 ): void {
-  const { widthMm = 80, storeName, currency } = options;
-  const html = buildVanCollectionThermalReceiptHtml(receipt, { storeName, currency });
+  const { widthMm = 80, ...rest } = options;
+  const html = buildVanCollectionThermalReceiptHtml(receipt, rest);
 
   printSmallReceiptDocument(html, {
     title: `سند قبض #${receipt.receiptNo}`,
@@ -193,31 +217,31 @@ export function printVanCollectionThermalReceipt(
 export function buildCollectionPrintLines(
   receipt: VanCollectionReceiptData,
   width: BluetoothPrinterWidth = '80mm',
-  options: { storeName?: string; currency?: string } = {},
+  options: VanCollectionReceiptOptions = {},
 ): ReceiptPrintLine[] {
-  const storeName = options.storeName?.trim() || 'إدارة التوزيع والتحصيل الميداني';
+  const identity =
+    options.identity ??
+    resolveVanReceiptIdentity(options.settings, 'إدارة التوزيع والتحصيل الميداني');
+  const warehouseName = (options.warehouseName || receipt.warehouseName || '').trim();
   const currency = options.currency || getGlobalCurrencySymbol();
   const charsPerLine = width === '80mm' ? 48 : 32;
   const sep = '-'.repeat(charsPerLine);
   const dbl = '='.repeat(charsPerLine);
 
-  const now = receipt.date ? new Date(receipt.date) : new Date();
-  const dateStr = now.toLocaleDateString('ar-EG', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-  const timeStr = now.toLocaleTimeString('ar-EG', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
+  const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
 
   const lines: ReceiptPrintLine[] = [];
   const push = (text: string, extra: Partial<ReceiptPrintLine> = {}) =>
     lines.push({ text, align: 'right', ...extra });
 
-  push(storeName, { bold: true, align: 'center', size: 'large' });
+  if (identity.logoData) push('', { align: 'center', imageData: identity.logoData });
+  push(identity.storeName, { bold: true, align: 'center', size: 'large' });
+  if (identity.address) push(identity.address, { align: 'center' });
+  if (identity.phone) push(`هاتف: ${identity.phone}`, { align: 'center' });
+  if (identity.taxNumber)
+    push(`الرقم الضريبي: ${identity.taxNumber}`, { align: 'center' });
+  if (warehouseName && warehouseName !== identity.storeName)
+    push(`المستودع: ${warehouseName}`, { align: 'center' });
   push('سند قبض نقدي رسمي معتمد', { bold: true, align: 'center' });
   push(`#${receipt.receiptNo}`, { bold: true, align: 'center' });
   if (receipt.isOffline) {

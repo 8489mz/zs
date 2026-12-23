@@ -18,13 +18,19 @@ import type {
   BluetoothPrinterWidth,
   VanSaleReceiptData,
 } from './escpos-printer.util';
-import { deriveVanSaleBalanceBlock } from './van-sales-receipt.utils';
+import {
+  deriveVanSaleBalanceBlock,
+  formatVanReceiptDateTime,
+  formatVanReceiptTotalQty,
+} from './van-sales-receipt.utils';
 
 export type NativePrinterTransport = 'auto' | 'classic' | 'ble';
 export type NativeArabicMethod = 'raster' | 'codepage';
 
 export interface ReceiptPrintLine {
   text: string;
+  /** Tenant logo (settings logoData); image renderers draw it, text renderers skip it. */
+  imageData?: string;
   bold?: boolean;
   align?: 'center' | 'right' | 'left';
   size?: 'normal' | 'large';
@@ -255,17 +261,28 @@ export function buildReceiptPrintLines(
   const push = (text: string, extra: Partial<ReceiptPrintLine> = {}) =>
     lines.push({ text, align: 'right', ...extra });
 
+  if (data.logoData)
+    push('', { align: 'center', imageData: data.logoData });
   push(data.companyName || 'فاتورة مبيعات التوزيع', {
     bold: true,
     align: 'center',
     size: 'large',
   });
+  if (data.companyAddress) push(data.companyAddress, { align: 'center' });
+  if (data.companyPhone)
+    push(`هاتف: ${data.companyPhone}`, { align: 'center' });
   if (data.taxNumber)
     push(`الرقم الضريبي: ${data.taxNumber}`, { align: 'center' });
+  if (data.warehouseName && data.warehouseName !== data.companyName)
+    push(`المستودع: ${data.warehouseName}`, { align: 'center' });
   push(sep, { align: 'center' });
   push(`رقم الفاتورة: ${data.invoiceNo}`);
-  push(`المندوب: ${data.repName}`);
-  push(`العميل: ${data.customerName}`);
+  push(
+    `المندوب: ${data.repName}${data.vehiclePlate ? ` | السيارة: ${data.vehiclePlate}` : ''}`,
+  );
+  push(
+    `العميل: ${data.customerName}${data.customerCode ? ` | الكود: ${data.customerCode}` : ''}`,
+  );
   if (data.customerPhone) push(`هاتف: ${data.customerPhone}`);
   push(`التاريخ: ${data.dateStr}`);
   push(dbl, { align: 'center' });
@@ -291,8 +308,9 @@ export function buildReceiptPrintLines(
       );
     }
   }
-  const totalQty = data.items.reduce((sum, it) => sum + Number(it.qty || 0), 0);
-  push(`عدد الأصناف: ${data.items.length} | إجمالي الكمية: ${totalQty}`);
+  push(
+    `عدد الأصناف: ${data.items.length} | إجمالي الكمية: ${formatVanReceiptTotalQty(data.items)}`,
+  );
   push(dbl, { align: 'center' });
 
   if (data.discount > 0) {
@@ -357,7 +375,11 @@ export function printVanSaleReceiptNative(
   const lines = buildReceiptPrintLines(data, width, options);
   const method = resolveNativeArabicMethod();
   return parseResult(
-    bridge.printReceiptLines(JSON.stringify(lines), width, method),
+    bridge.printReceiptLines(
+      JSON.stringify(lines.map(({ imageData: _imageData, ...line }) => line)),
+      width,
+      method,
+    ),
   );
 }
 
@@ -371,7 +393,7 @@ export function buildTestReceiptLines(
       invoiceNo: 'TEST-0001',
       repName: 'مندوب تجريبي',
       customerName: 'عميل تجريبي',
-      dateStr: new Date().toLocaleString('ar-EG'),
+      dateStr: formatVanReceiptDateTime().dateTimeStr,
       items: [
         { name: 'شاي العروسة 250جم', qty: 1, unitPrice: 50, lineTotal: 50 },
         { name: 'سكر أبيض 1كجم', qty: 2, unitPrice: 200, lineTotal: 400 },
@@ -403,6 +425,10 @@ export function printTestReceiptNative(
   const lines = buildTestReceiptLines(width);
   const method = resolveNativeArabicMethod();
   return parseResult(
-    bridge.printReceiptLines(JSON.stringify(lines), width, method),
+    bridge.printReceiptLines(
+      JSON.stringify(lines.map(({ imageData: _imageData, ...line }) => line)),
+      width,
+      method,
+    ),
   );
 }

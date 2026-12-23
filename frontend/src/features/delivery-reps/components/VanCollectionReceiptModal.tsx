@@ -16,13 +16,13 @@ import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
 interface VanCollectionReceiptModalProps {
   receipt: VanCollectionReceiptData | null;
   onClose: () => void;
-  storeName?: string;
+  warehouseName?: string;
 }
 
 export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps> = ({
   receipt,
   onClose,
-  storeName,
+  warehouseName,
 }) => {
   const { t } = useTranslation();
   const [targetPhone, setTargetPhone] = useState(receipt?.customerPhone || '');
@@ -40,7 +40,7 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
   const handlePrint = () => {
     try {
       const widthMm = resolveThermalPrinterWidthMm();
-      printVanCollectionThermalReceipt(receipt, { storeName, widthMm });
+      printVanCollectionThermalReceipt(receipt, { warehouseName, widthMm });
       toast.success(`تم إرسال سند القبض لطابعة الإيصالات الحرارية (${widthMm} مم)`);
     } catch (err: any) {
       toast.error(err?.message || 'تعذر فتح نافذة الطباعة الحرارية');
@@ -51,7 +51,7 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
     try {
       const m = await import('../utils/ios-thermal-share.util');
       const widthMm = resolveThermalPrinterWidthMm();
-      const lines = buildCollectionPrintLines(receipt, widthMm === 58 ? '58mm' : '80mm', { storeName });
+      const lines = buildCollectionPrintLines(receipt, widthMm === 58 ? '58mm' : '80mm', { warehouseName });
       await m.shareReceiptPng(lines, widthMm, receipt.receiptNo || 'receipt', handlePrint);
     } catch {
       handlePrint();
