@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogShell } from '@/shared/components/dialog-shell';
 import { Button } from '@/shared/ui/button';
@@ -144,6 +144,39 @@ export function systemAlert(
   }
 }
 
+
+/**
+ * INV-VAN-GPS-DIALOG-PLATFORM-STEPS (toast half): an identical toast
+ * (same variant, title and message) never stacks — the existing one
+ * is refreshed in place and moved to the newest position instead of
+ * piling copies on screen (the GPS warning stacked x3-x5 live when
+ * the rep retried a blocked visit). Different messages still stack
+ * normally, capped at the last five.
+ */
+export function applyToastDedupe(prev: ToastItem[], next: ToastItem): ToastItem[] {
+  const withoutDuplicate = prev.filter(
+    (item) =>
+      !(
+        item.variant === next.variant &&
+        item.message === next.message &&
+        (item.title ?? '') === (next.title ?? '')
+      ),
+  );
+  return [...withoutDuplicate.slice(-4), next];
+}
+
+export function findDuplicateToast(
+  prev: ToastItem[],
+  next: Omit<ToastItem, 'id'>,
+): ToastItem | undefined {
+  return prev.find(
+    (item) =>
+      item.variant === next.variant &&
+      item.message === next.message &&
+      (item.title ?? '') === (next.title ?? ''),
+  );
+}
+
 export function SystemAlertProvider({ children }: { children: React.ReactNode }) {
   const { t, i18n } = useTranslation();
   const isLtr = i18n.language === 'en';
@@ -162,21 +195,47 @@ export function SystemAlertProvider({ children }: { children: React.ReactNode })
     resolve: () => {},
   });
 
+  const toastsRef = useRef<ToastItem[]>([]);
+  const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
   const addToast = useCallback((toastData: Omit<ToastItem, 'id'>) => {
-    const id = Math.random().toString(36).substring(2, 9);
+    // Identical toast already on screen: refresh it (same id, timer
+    // restarted) instead of stacking a copy.
+    const duplicate = findDuplicateToast(toastsRef.current, toastData);
+    const id = duplicate?.id ?? Math.random().toString(36).substring(2, 9);
     const newToast: ToastItem = { ...toastData, id };
 
-    setToasts((prev) => [...prev.slice(-4), newToast]);
+    const existingTimer = toastTimersRef.current.get(id);
+    if (existingTimer) clearTimeout(existingTimer);
+
+    setToasts((prev) => {
+      const next = applyToastDedupe(prev, newToast);
+      toastsRef.current = next;
+      return next;
+    });
 
     if (toastData.duration > 0) {
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
+      const timer = setTimeout(() => {
+        toastTimersRef.current.delete(id);
+        setToasts((prev) => {
+          const next = prev.filter((t) => t.id !== id);
+          toastsRef.current = next;
+          return next;
+        });
       }, toastData.duration);
+      toastTimersRef.current.set(id, timer);
     }
   }, []);
 
   const removeToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+    const timer = toastTimersRef.current.get(id);
+    if (timer) clearTimeout(timer);
+    toastTimersRef.current.delete(id);
+    setToasts((prev) => {
+      const next = prev.filter((t) => t.id !== id);
+      toastsRef.current = next;
+      return next;
+    });
   }, []);
 
   const handleConfirmPrompt = useCallback((options: ConfirmOptions): Promise<boolean> => {

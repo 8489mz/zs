@@ -3,6 +3,10 @@ import React from 'react';
 import { StandardDialog, StandardDialogFooter } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
 import {
+  currentVanGpsPlatform,
+  vanGpsStepKeys,
+} from '../utils/van-gps-platform.util';
+import {
   MapPinIcon,
   RefreshCwIcon,
   AlertTriangleIcon,
@@ -27,6 +31,20 @@ export const VanGpsMandatoryModal: React.FC<VanGpsMandatoryModalProps> = ({
   onRetry,
 }) => {
   const { t } = useTranslation();
+  // INV-VAN-GPS-DIALOG-PLATFORM-STEPS: the fix steps follow the real
+  // device — iOS (incl. the home-screen web app, whose location
+  // permission does not inherit Safari's) gets Safari steps, Android
+  // keeps the notification-shade steps.
+  const stepFallbacks: Record<string, string> = {
+    s7: 'اسحب شريط الإشعارات العلوي بهاتفك وقم بتشغيل أيقونة "الموقع الجغرافي / Location".',
+    s8: 'إذا طلب المتصفح الصلاحية، اختر "السماح بالوصول للموقع" (Allow).',
+    s9: 'اضغط على زر "إعادة الفحص والتقاط الموقع الآن" بالأسفل لبدء الزيارة.',
+    s13: 'افتح الموقع في Safari، واضغط aA ثم "إعدادات الموقع" ثم "الموقع" واختر "السماح" (Allow).',
+    s14: 'من الإعدادات > الخصوصية والأمن > خدمات الموقع: شغّلها، وخلي "مواقع Safari" على "أثناء الاستخدام" و"الموقع الدقيق" شغال.',
+    s15: 'لو اختصار الشاشة الرئيسية لسه رافض: امسح الاختصار، وامسح بيانات الموقع من Safari، وضيفه للشاشة الرئيسية من جديد واضغط "السماح" عند أول طلب موقع.',
+    s16: 'الشغل من Safari نفسه بيشتغل عادي لو الاختصار فضل رافض.',
+  };
+  const stepKeys = vanGpsStepKeys(currentVanGpsPlatform());
   return (
     <StandardDialog
       open={open}
@@ -173,66 +191,31 @@ export const VanGpsMandatoryModal: React.FC<VanGpsMandatoryModalProps> = ({
           <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#0f172a' }}>
             {t('delivery_reps.van_gps_mandatory_modal.s6', "خطوات التفعيل السريع للمتابعة:")}
           </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: '#334155' }}>
-            <span
-              style={{
-                width: '18px',
-                height: '18px',
-                borderRadius: '50%',
-                backgroundColor: '#eef2ff',
-                color: '#170e5e',
-                fontSize: '10px',
-                fontWeight: 800,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
+          {stepKeys.map((key, index) => (
+            <div
+              key={key}
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: '#334155' }}
             >
-              1
-            </span>
-            <span>{t('delivery_reps.van_gps_mandatory_modal.s7', "اسحب شريط الإشعارات العلوي بهاتفك وقم بتشغيل أيقونة \"الموقع الجغرافي / Location\".")}</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: '#334155' }}>
-            <span
-              style={{
-                width: '18px',
-                height: '18px',
-                borderRadius: '50%',
-                backgroundColor: '#eef2ff',
-                color: '#170e5e',
-                fontSize: '10px',
-                fontWeight: 800,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              2
-            </span>
-            <span>{t('delivery_reps.van_gps_mandatory_modal.s8', "إذا طلب المتصفح الصلاحية، اختر \"السماح بالوصول للموقع\" (Allow).")}</span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: '#334155' }}>
-            <span
-              style={{
-                width: '18px',
-                height: '18px',
-                borderRadius: '50%',
-                backgroundColor: '#eef2ff',
-                color: '#170e5e',
-                fontSize: '10px',
-                fontWeight: 800,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              3
-            </span>
-            <span>{t('delivery_reps.van_gps_mandatory_modal.s9', "اضغط على زر \"إعادة الفحص والتقاط الموقع الآن\" بالأسفل لبدء الزيارة.")}</span>
-          </div>
+              <span
+                style={{
+                  width: '18px',
+                  height: '18px',
+                  borderRadius: '50%',
+                  backgroundColor: '#eef2ff',
+                  color: '#170e5e',
+                  fontSize: '10px',
+                  fontWeight: 800,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                {index + 1}
+              </span>
+              <span>{t(`delivery_reps.van_gps_mandatory_modal.${key}`, stepFallbacks[key])}</span>
+            </div>
+          ))}
         </div>
 
         {/* Modal Actions */}
