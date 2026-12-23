@@ -33,4 +33,4 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * = bump both here in the same package.
  */
 export const MIGRATION_COUNT = 481;
-export const MIGRATION_TAIL = '2040000000381_closure_batch2_eta_claim_supplier_bill_normalized';
+export const MIGRATION_TAIL = '2040000000382_van_customer_gps_location_learning';
