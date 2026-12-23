@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { stripInternalTxTag } from '../utils/van-note-display.utils';
 import { useState } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
@@ -454,9 +455,9 @@ export function VanFieldReturnsAdminTab() {
               </table>
             </div>
 
-            {selectedReturn.notes && (
+            {stripInternalTxTag(selectedReturn.notes) && (
               <div style={{ fontSize: '12px', color: '#475569', backgroundColor: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <strong>{t('delivery_reps.van_field_returns_admin_tab.s40', "ملاحظات المندوب:")}</strong> {selectedReturn.notes}
+                <strong>{t('delivery_reps.van_field_returns_admin_tab.s40', "ملاحظات المندوب:")}</strong> {stripInternalTxTag(selectedReturn.notes)}
               </div>
             )}
 

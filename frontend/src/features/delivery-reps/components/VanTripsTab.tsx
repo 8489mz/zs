@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { stripInternalTxTag } from '../utils/van-note-display.utils';
 import { useState, useMemo } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -132,7 +133,7 @@ export function VanTripsTab() {
         type: 'collection',
         time: c.createdAt,
         title: `سند تحصيل نقدي - ${c.customerName}`,
-        subtitle: c.note || 'تحصيل من حساب العميل',
+        subtitle: stripInternalTxTag(c.note) || 'تحصيل من حساب العميل',
         amount: c.amount,
         gpsLat: c.gpsLat,
         gpsLng: c.gpsLng,
@@ -648,7 +649,7 @@ export function VanTripsTab() {
                           </td>
                           <td style={{ padding: '8px 12px', fontSize: '11px', color: '#64748b' }}>
                             <div>{new Date(c.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</div>
-                            {c.note && <div style={{ color: '#475569' }}>{c.note}</div>}
+                            {stripInternalTxTag(c.note) && <div style={{ color: '#475569' }}>{stripInternalTxTag(c.note)}</div>}
                           </td>
                           <td style={{ padding: '8px 12px', textAlign: 'center' }}>
                             {c.gpsLat && c.gpsLng ? (

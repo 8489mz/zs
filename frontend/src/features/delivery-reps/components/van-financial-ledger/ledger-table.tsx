@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { stripInternalTxTag } from '../utils/van-note-display.utils';
 import type { Dispatch, SetStateAction } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { CheckCircleIcon, CheckIcon } from '@/shared/components/icons/AppIcons';
@@ -279,7 +280,7 @@ export function LedgerTable({
                     {/* Notes / Reason */}
                     <td style={{ padding: '8px 8px', maxWidth: '240px', fontSize: '11px', color: '#334155' }}>
                       <div style={{ whiteSpace: 'normal', wordBreak: 'break-word', lineHeight: 1.4 }}>
-                        {it.notes || t('delivery_reps.van_financial_ledger_admin_tab.s60', "لا توجد ملاحظات مدونة")}
+                        {stripInternalTxTag(it.notes) || t('delivery_reps.van_financial_ledger_admin_tab.s60', "لا توجد ملاحظات مدونة")}
                       </div>
                       {it.settledByName && (
                         <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '2px' }}>

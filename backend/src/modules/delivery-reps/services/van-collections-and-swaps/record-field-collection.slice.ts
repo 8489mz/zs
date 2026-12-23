@@ -481,9 +481,10 @@ export class RecordFieldCollectionSlice {
         .executeTakeFirstOrThrow();
 
       receiptNo = await this.deps.generateDailySequenceNumber(trxAny, 'customer_payments', 'note', 'COL', tenantId);
-      const finalNote = payload.clientTxId
-        ? `${payload.notes || defaultColNote} (#${receiptNo}) [tx:${payload.clientTxId}]`
-        : payload.notes || `${defaultColNote} (#${receiptNo})`;
+      // INV-VAN-TX-TAG-NEVER-DISPLAYED: the clientTxId lives in
+      // the client_tx_id column (the dedup authority); it is
+      // never appended to the user-visible note.
+      const finalNote = payload.notes ? `${payload.notes} (#${receiptNo})` : `${defaultColNote} (#${receiptNo})`;
 
       await trxAny
         .updateTable('customer_payments')

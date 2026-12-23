@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { stripInternalTxTag } from '../utils/van-note-display.utils';
 import { useState } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -408,9 +409,9 @@ export function VanDamagedSwapsAdminTab() {
               </div>
             </div>
 
-            {selectedSwap.notes && (
+            {stripInternalTxTag(selectedSwap.notes) && (
               <div style={{ fontSize: '12px', color: '#475569', backgroundColor: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <strong>{t('delivery_reps.van_damaged_swaps_admin_tab.s37', "ملاحظات المندوب:")}</strong> {selectedSwap.notes}
+                <strong>{t('delivery_reps.van_damaged_swaps_admin_tab.s37', "ملاحظات المندوب:")}</strong> {stripInternalTxTag(selectedSwap.notes)}
               </div>
             )}
 

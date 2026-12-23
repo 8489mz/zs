@@ -1355,14 +1355,14 @@ export class ExecuteFieldSaleInternalSlice {
           recipient_phone: payload.recipientPhone || null,
           recipient_role: payload.recipientRole || null,
           recipient_signature: payload.recipientSignature || null,
-          note: payload.clientTxId
-            ? `${payload.notes || 'فاتورة بيع ميداني من سيارة المندوب'} [tx:${payload.clientTxId}]`
-            : payload.notes || `فاتورة بيع ميداني من سيارة المندوب`,
+          // INV-VAN-TX-TAG-NEVER-DISPLAYED: clientTxId lives in
+          // its column below; never in the user-visible note.
+          note: payload.notes || `فاتورة بيع ميداني من سيارة المندوب`,
           // INV-VAN-OFFLINE-PAYLOAD-PARITY: persist the offline
           // identity in its own column inside this same sale
           // transaction (unique per tenant, migration
-          // 2040000000361) — the note tag above is display/legacy
-          // only. Spread only when sent, so a keyless sale insert
+          // 2040000000361). Spread only when sent, so a keyless
+          // sale insert
           // is unchanged.
           ...(payload.clientTxId ? { client_tx_id: payload.clientTxId } : {}),
           delivery_gps_lat: payload.deliveryGpsLat != null ? Number(payload.deliveryGpsLat) : null,

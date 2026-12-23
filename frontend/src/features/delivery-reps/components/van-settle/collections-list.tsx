@@ -3,6 +3,7 @@ import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { ClockIcon, DollarSignIcon } from '@/shared/components/icons/AppIcons';
 import type { TFunction } from 'i18next';
 import type { VanSettleTabProps } from './van-settle-types';
+import { stripInternalTxTag } from '../../utils/van-note-display.utils';
 
 export interface CollectionsListProps {
   collections: VanSettleTabProps['collections'];
@@ -53,9 +54,9 @@ export const CollectionsList: React.FC<CollectionsListProps> = ({
                   {formatTime(col.createdAt)}
                 </span>
               </div>
-              {col.note && (
+              {stripInternalTxTag(col.note) && (
                 <div style={{ fontSize: '10.5px', color: '#475569', backgroundColor: '#ffffff', padding: '4px 8px', borderRadius: '4px', border: '1px dashed #cbd5e1' }}>
-                  {t('delivery_reps.van_settle_tab.s75', "ملاحظة:")} {col.note}
+                  {t('delivery_reps.van_settle_tab.s75', "ملاحظة:")} {stripInternalTxTag(col.note)}
                 </div>
               )}
             </div>

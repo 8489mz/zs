@@ -950,3 +950,6 @@
 
 ### 2026-12-23 — Admin settlement offline-sync confirmation
 - `AdminSettleTripModal` now shows an RTL warning with an unticked checkbox: the admin confirms the driver's device is online and all offline transactions have synced before settlement; confirming unticked is blocked with a clear message and no API call, and the tick resets on trip change / modal reopen. UI only, no backend change. Evidence: `frontend/src/features/delivery-reps/components/AdminSettleTripModal.offline-sync-confirm.spec.tsx` (written, CI is the judge; nothing run locally).
+
+### 2026-12-23 — Internal tx key never displayed in notes
+- The offline idempotency key no longer appears in user-visible notes: field-sale and field-collection writers stopped appending the bracketed tx tag (client_tx_id column is the dedup authority), the damaged swap keeps storing it (no client_tx_id column on its table), and van screens rendering a note (rep day log, admin trips, damaged swaps, field returns, rep financial ledger) strip the tag at display time for legacy and swap rows. Stored values and dedup lookups unchanged. Evidence: `backend/test/critical/van-tx-tag-never-displayed.spec.ts`, `frontend/src/features/delivery-reps/utils/van-note-display.utils.spec.ts` (written, CI is the judge; nothing run locally).
