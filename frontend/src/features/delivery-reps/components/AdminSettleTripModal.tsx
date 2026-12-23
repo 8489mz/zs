@@ -597,7 +597,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                           }}
                         >
                           <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a', lineHeight: 1.35, overflowWrap: 'anywhere' }}>
                               {item.productName}
                             </div>
                             <div style={{ fontSize: '10.5px', color: '#64748b' }}>
@@ -629,6 +629,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                               +
                             </button>
                             <input
+                              className="van-settle-count-qty"
                               type="number"
                               min="0"
                               value={raw ?? ''}
@@ -636,7 +637,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                               onChange={(e) =>
                                 setCountedStockMap((prev) => ({ ...prev, [item.productId]: e.target.value }))
                               }
-                              style={{ width: '58px', height: '26px', textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '12px', fontWeight: 700, boxSizing: 'border-box' }}
+                              style={{ width: '64px', flex: '0 0 64px', height: '26px', textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '12px', fontWeight: 700, boxSizing: 'border-box' }}
                             />
                             <button
                               type="button"

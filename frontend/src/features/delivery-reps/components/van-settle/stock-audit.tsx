@@ -166,7 +166,7 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                         }}
                       >
                         <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', lineHeight: 1.35, overflowWrap: 'anywhere' }}>
                             {item.productName}
                           </div>
                           <div style={{ fontSize: '10px', color: '#64748b', display: 'flex', gap: '6px', alignItems: 'center' }}>
@@ -210,6 +210,7 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                             +
                           </button>
                           <input
+                            className="van-settle-count-qty"
                             type="number"
                             min="0"
                             step="1"
@@ -217,7 +218,8 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                             placeholder={String(sysQty)}
                             onChange={(e) => handleSetItemCount(item.productId, e.target.value)}
                             style={{
-                              width: '46px',
+                              width: '64px',
+                              flex: '0 0 64px',
                               height: '26px',
                               borderRadius: '4px',
                               border: `1px solid ${isShort ? '#ef4444' : '#cbd5e1'}`,

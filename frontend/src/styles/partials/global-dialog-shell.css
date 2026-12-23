@@ -400,6 +400,17 @@ body.dialog-shell-open .pos-body {
   width: 100% !important;
 }
 
+/* Van settlement stock-count qty: a number-sized box. The compact
+   dialog rule above forces width:100% !important on every input,
+   which stretched this stepper field and squeezed the product name
+   beside it (owner screenshot 2026-12-23). */
+.dialog-shell.dialog-compact input.van-settle-count-qty {
+  width: 64px !important;
+  flex: 0 0 64px !important;
+  padding: 0 4px !important;
+  text-align: center;
+}
+
 .dialog-description {
   line-height: 1.8;
 }
