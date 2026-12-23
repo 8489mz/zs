@@ -56,8 +56,12 @@ write_block_file_qualifies() {
   # file wins - Deploy 51212544461, probe reached the backend
   # JSON 404 after the named files were already normalized).
   local candidate="$1" host_re suffix_re
+  # A directive may share its line with the opening brace or a
+  # preceding directive (location /api/ { proxy_pass ...; }),
+  # so anchoring on line start alone misses one-line blocks.
+  local directive_re='(^[[:space:]]*|[{;][[:space:]]*)'
   host_re=$(printf '%s' "$ZS_WRITE_BLOCK_PROBE_HOST" | sed 's/\./\\./g') || return 1
-  if $ZS_SUDO grep -qE "^[[:space:]]*server_name[^;]*[[:space:]]${host_re}[[:space:];]" "$candidate" 2>/dev/null; then
+  if $ZS_SUDO grep -qE "${directive_re}server_name[^;]*[[:space:]]${host_re}[[:space:];]" "$candidate" 2>/dev/null; then
     return 0
   fi
   # A wildcard server_name for the probe host's parent domain
@@ -65,13 +69,13 @@ write_block_file_qualifies() {
   case "$ZS_WRITE_BLOCK_PROBE_HOST" in
     *.*)
       suffix_re=$(printf '%s' "${ZS_WRITE_BLOCK_PROBE_HOST#*.}" | sed 's/\./\\./g') || return 1
-      if $ZS_SUDO grep -qE "^[[:space:]]*server_name[^;]*[[:space:]](\*\.|\.)${suffix_re}[[:space:];]" "$candidate" 2>/dev/null; then
+      if $ZS_SUDO grep -qE "${directive_re}server_name[^;]*[[:space:]](\*\.|\.)${suffix_re}[[:space:];]" "$candidate" 2>/dev/null; then
         return 0
       fi
       ;;
   esac
-  if $ZS_SUDO grep -qE '^[[:space:]]*location[[:space:]]+([=~^*]+[[:space:]]+)?[^[:space:]{]*/api([/[:space:]{]|$)' "$candidate" 2>/dev/null \
-     && $ZS_SUDO grep -qE '^[[:space:]]*proxy_pass[[:space:]]' "$candidate" 2>/dev/null; then
+  if $ZS_SUDO grep -qE "${directive_re}location[[:space:]]+([=~^*]+[[:space:]]+)?[^[:space:]{]*/api([/[:space:]{]|\$)" "$candidate" 2>/dev/null \
+     && $ZS_SUDO grep -qE "${directive_re}proxy_pass[[:space:]]" "$candidate" 2>/dev/null; then
     return 0
   fi
   return 1
