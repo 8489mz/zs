@@ -21,6 +21,10 @@ ZS_NGINX_SITES_AVAILABLE_DIR="${ZS_NGINX_SITES_AVAILABLE_DIR:-/etc/nginx/sites-a
 ZS_WRITE_BLOCK_SOURCE="${ZS_WRITE_BLOCK_SOURCE:-}"
 ZS_SUDO="${ZS_SUDO-sudo}"
 ZS_WRITE_BLOCK_PROBE_HOST="${ZS_WRITE_BLOCK_PROBE_HOST:-app.zsystemai.com}"
+# Probe poll budget: 16 attempts 2s apart spans ~30s, long
+# enough for a graceful nginx reload to drain old workers.
+ZS_WRITE_BLOCK_PROBE_ATTEMPTS="${ZS_WRITE_BLOCK_PROBE_ATTEMPTS:-16}"
+ZS_WRITE_BLOCK_PROBE_INTERVAL_SECONDS="${ZS_WRITE_BLOCK_PROBE_INTERVAL_SECONDS:-2}"
 
 write_block_ensure_snippet() {
   # The site config includes the snippet unconditionally, so the
@@ -314,39 +318,63 @@ write_block_set() {
 write_block_probe() {
   # $1 = blocked|open. A write probe must see 503 + Retry-After
   # while blocked and anything-but-that once open; the health
-  # path must never see the maintenance 503. Any probe failure
-  # dumps the nginx -T structural context to the log so the
-  # serving file/block is named in the same run.
-  local expect="$1" headers status
-  # Header lines arrive CRLF-terminated; strip CR first or the
-  # status field reads "503<CR>" and never equals 503.
-  headers=$(curl -sk --max-time 10 --resolve "$ZS_WRITE_BLOCK_PROBE_HOST:443:127.0.0.1" \
-    -o /dev/null -D - -X POST "https://$ZS_WRITE_BLOCK_PROBE_HOST/api/__zs_write_block_probe__" 2>/dev/null | tr -d '\r' || true)
-  status=$(printf '%s\n' "$headers" | awk 'NR==1 { print $2 }')
+  # path must never see the maintenance 503. The probe polls
+  # for up to ~30s (every 2s) instead of judging the first
+  # response: systemctl reload is graceful, so an old nginx
+  # worker can still serve the pre-reload config for a while
+  # after the reload returns - Deploy 51220706959 proved the
+  # include present at server level in the app block, the
+  # snippet installed and the reload ok, yet the single probe
+  # POST immediately after reload got the backend 404 from a
+  # draining worker. Only a probe still wrong after the whole
+  # poll budget fails, and then it dumps the nginx -T
+  # structural context to the log so the serving file/block
+  # is named in the same run (fail-closed, unchanged).
+  local expect="$1" headers="" status="" attempt=1
+  local attempts="$ZS_WRITE_BLOCK_PROBE_ATTEMPTS"
+  local interval="$ZS_WRITE_BLOCK_PROBE_INTERVAL_SECONDS"
+  case "$attempts" in ''|*[!0-9]*) attempts=16 ;; esac
+  case "$interval" in ''|*[!0-9]*) interval=2 ;; esac
+  [ "$attempts" -ge 1 ] || attempts=1
+  while [ "$attempt" -le "$attempts" ]; do
+    # Header lines arrive CRLF-terminated; strip CR first or
+    # the status field reads "503<CR>" and never equals 503.
+    headers=$(curl -sk --max-time 10 --resolve "$ZS_WRITE_BLOCK_PROBE_HOST:443:127.0.0.1" \
+      -o /dev/null -D - -X POST "https://$ZS_WRITE_BLOCK_PROBE_HOST/api/__zs_write_block_probe__" 2>/dev/null | tr -d '\r' || true)
+    status=$(printf '%s\n' "$headers" | awk 'NR==1 { print $2 }')
+    if [ "$expect" = "blocked" ]; then
+      if [ "$status" = "503" ] && printf '%s\n' "$headers" | grep -qi '^Retry-After:'; then
+        # Block proven on a current worker; only now check the
+        # health exemption (an old worker would not 503 it
+        # either way, so this check cannot run first).
+        local health_status
+        health_status=$(curl -sk --max-time 10 --resolve "$ZS_WRITE_BLOCK_PROBE_HOST:443:127.0.0.1" \
+          -o /dev/null -w '%{http_code}' -X POST "https://$ZS_WRITE_BLOCK_PROBE_HOST/api/health/live" 2>/dev/null || true)
+        if [ "$health_status" = "503" ]; then
+          echo "::error::write-block must exempt /api/health/live, probe got 503" >&2
+          write_block_dump_nginx_context
+          return 1
+        fi
+        echo "write-block probe: writes 503 + Retry-After, health exempt (attempt $attempt/$attempts)"
+        return 0
+      fi
+    elif [ "$status" != "503" ] || ! printf '%s\n' "$headers" | grep -qi '^Retry-After:'; then
+      echo "write-block probe: writes open (status=${status:-none}, attempt $attempt/$attempts)"
+      return 0
+    fi
+    if [ "$attempt" -lt "$attempts" ]; then
+      echo "write-block probe: expected $expect, got status=${status:-none} (attempt $attempt/$attempts); nginx reload may still be draining old workers, retrying in ${interval}s"
+      sleep "$interval" || true
+    fi
+    attempt=$((attempt + 1))
+  done
   if [ "$expect" = "blocked" ]; then
-    if [ "$status" != "503" ] || ! printf '%s\n' "$headers" | grep -qi '^Retry-After:'; then
-      echo "::error::write-block probe expected 503 + Retry-After, got status=${status:-none}; response head: $(printf '%s' "$headers" | head -5 | tr '\n' ' ')" >&2
-      write_block_dump_nginx_context
-      return 1
-    fi
-    local health_status
-    health_status=$(curl -sk --max-time 10 --resolve "$ZS_WRITE_BLOCK_PROBE_HOST:443:127.0.0.1" \
-      -o /dev/null -w '%{http_code}' -X POST "https://$ZS_WRITE_BLOCK_PROBE_HOST/api/health/live" 2>/dev/null || true)
-    if [ "$health_status" = "503" ]; then
-      echo "::error::write-block must exempt /api/health/live, probe got 503" >&2
-      write_block_dump_nginx_context
-      return 1
-    fi
-    echo "write-block probe: writes 503 + Retry-After, health exempt"
-    return 0
+    echo "::error::write-block probe expected 503 + Retry-After after $attempts attempts, got status=${status:-none}; response head: $(printf '%s' "$headers" | head -5 | tr '\n' ' ')" >&2
+  else
+    echo "::error::write-block probe expected open writes after $attempts attempts, still 503 + Retry-After" >&2
   fi
-  if [ "$status" = "503" ] && printf '%s\n' "$headers" | grep -qi '^Retry-After:'; then
-    echo "::error::write-block probe expected open writes, still 503 + Retry-After" >&2
-    write_block_dump_nginx_context
-    return 1
-  fi
-  echo "write-block probe: writes open (status=${status:-none})"
-  return 0
+  write_block_dump_nginx_context
+  return 1
 }
 
 write_block_on() {

@@ -80,6 +80,14 @@ function main(): void {
     !helper.includes('"$target.zs-write-block-prev" "$target"'),
     'backups never restored from beside the site file',
   );
+  // Deploy 51220706959: include present at server level,
+  // snippet installed, reload ok, yet the single probe POST
+  // right after the graceful reload got the backend 404 from
+  // a draining old worker. The probe must poll (~30s, every
+  // 2s) before judging, in both directions.
+  assert.ok(helper.includes('51220706959'), 'probe poll pinned to the draining-worker deploy');
+  assert.ok(helper.includes('ZS_WRITE_BLOCK_PROBE_ATTEMPTS:-16'), 'probe polls 16 attempts by default (~30s span)');
+  assert.ok(helper.includes('ZS_WRITE_BLOCK_PROBE_INTERVAL_SECONDS:-2'), 'probe polls every 2s by default');
 
   // Drive the real toggle helper with stubs.
   const dir = mkdtempSync(join(tmpdir(), 'zs-write-block-'));
@@ -119,14 +127,36 @@ function main(): void {
   // nginx does not serve the app from, nginx -t passed, and
   // the probe reached the backend (404).
   const appFile = join(enabledDir, 'zsystems-app');
+  // Stale-worker simulation (Deploy 51220706959): while the
+  // stale-probes control file holds N, the first N write
+  // probes answer with the PRE-reload state (404 while the
+  // block is on, 503 + Retry-After once it is off), as a
+  // draining old nginx worker would; probe N+1 sees the
+  // current config. Health probes never consume the budget:
+  // the health exemption is only checked after the write
+  // probe proves the block.
   stub(
     'curl',
     [
       `echo "curl $*" >> "${log}"`,
       `snippet="${join(dir, 'snippet.conf')}"`,
       `enabled="${appFile}"`,
+      `stale_file="${join(dir, 'stale-probes')}"`,
+      `counter_file="${join(dir, 'probe-count')}"`,
       'url="${@: -1}"',
-      'if grep -q "return 503" "$snippet" 2>/dev/null && grep -A1 "server_name app.example.com;" "$enabled" 2>/dev/null | grep -q "zs-write-block.conf"; then',
+      'blocked_state=0',
+      'if grep -q "return 503" "$snippet" 2>/dev/null && grep -A1 "server_name app.example.com;" "$enabled" 2>/dev/null | grep -q "zs-write-block.conf"; then blocked_state=1; fi',
+      'case "$url" in *health*) ;; *)',
+      '  stale=0; [ -f "$stale_file" ] && stale=$(cat "$stale_file")',
+      '  count=0; [ -f "$counter_file" ] && count=$(cat "$counter_file")',
+      '  count=$((count + 1)); echo "$count" > "$counter_file"',
+      '  if [ "$count" -le "$stale" ]; then',
+      '    if [ "$blocked_state" = "1" ]; then printf "HTTP/2 404\\r\\n\\r\\n"; echo 404;',
+      '    else printf "HTTP/2 503\\r\\nRetry-After: 120\\r\\n\\r\\n"; echo 503; fi',
+      '    exit 0',
+      '  fi;;',
+      'esac',
+      'if [ "$blocked_state" = "1" ]; then',
       '  case "$url" in *health*) printf "HTTP/2 502\\r\\n\\r\\n"; echo 502;;',
       '  *) printf "HTTP/2 503\\r\\nRetry-After: 120\\r\\n\\r\\n"; echo 503;; esac',
       'else',
@@ -218,6 +248,10 @@ function main(): void {
     ZS_NGINX_SITES_ENABLED_DIR: enabledDir,
     ZS_NGINX_SITES_AVAILABLE_DIR: availableDir,
     ZS_WRITE_BLOCK_PROBE_HOST: 'app.example.com',
+    // Shrink the production ~30s poll so stale/persistent
+    // probe phases run instantly; defaults pinned above.
+    ZS_WRITE_BLOCK_PROBE_ATTEMPTS: '6',
+    ZS_WRITE_BLOCK_PROBE_INTERVAL_SECONDS: '0',
     ZS_WRITE_BLOCK_SOURCE: join(ROOT, 'deploy/nginx/write-block.conf'),
     ZS_SUDO: 'sudo',
   };
@@ -228,6 +262,11 @@ function main(): void {
     });
   const includeCount = (path: string) =>
     readFileSync(path, 'utf8').split('include /etc/nginx/snippets/zs-write-block.conf;').length - 1;
+  const setStaleProbes = (n: number) => {
+    writeFileSync(join(dir, 'stale-probes'), String(n));
+    writeFileSync(join(dir, 'probe-count'), '0');
+  };
+  const writeProbeCount = () => readFileSync(log, 'utf8').split('__zs_write_block_probe__').length - 1;
 
   // Success sequence: on (include discovered + installed in
   // the differently-named app file, probe-proven) then off.
@@ -275,6 +314,41 @@ function main(): void {
   assert.ok(result.stderr.includes('server_name app.example.com;'), 'dump names the serving server_name');
   assert.ok(result.stderr.includes('sites-enabled/zsystems-app'), 'dump names the serving file');
   assert.ok(!result.stderr.includes('ssl_certificate_key'), 'dump prints structural lines only');
+
+  // Draining-worker sequence (Deploy 51220706959): the first
+  // write probes after each reload answer with the pre-reload
+  // state, then the current config takes over. The blocked
+  // probe must poll past stale 404s until 503 + Retry-After
+  // (health exemption checked after), and the open probe must
+  // poll past stale 503s until writes are open.
+  setStaleProbes(3);
+  let probesBefore = writeProbeCount();
+  result = run('write_block_on');
+  assert.equal(result.status, 0, `stale-then-blocked on: ${result.stdout} ${result.stderr}`);
+  assert.equal(writeProbeCount() - probesBefore, 4, 'blocked probe polls past 3 stale-worker 404s');
+  assert.ok(readFileSync(join(dir, 'snippet.conf'), 'utf8').includes('return 503'), 'block on after stale probes');
+  setStaleProbes(2);
+  probesBefore = writeProbeCount();
+  result = run('write_block_off');
+  assert.equal(result.status, 0, `stale-then-open off: ${result.stdout} ${result.stderr}`);
+  assert.equal(writeProbeCount() - probesBefore, 3, 'open probe polls past 2 stale-worker 503s');
+  assert.ok(!readFileSync(join(dir, 'snippet.conf'), 'utf8').includes('return 503'), 'block off after stale probes');
+
+  // Persistent 404 (block never actually served) still fails
+  // closed after the bounded poll budget, with the diagnosis
+  // dump, and the unproven block is lifted again.
+  setStaleProbes(999);
+  probesBefore = writeProbeCount();
+  result = run('write_block_on');
+  assert.notEqual(result.status, 0, 'persistent 404 fails closed after polling');
+  assert.equal(writeProbeCount() - probesBefore, 6, 'persistent 404 exhausts exactly the poll budget');
+  assert.ok(result.stderr.includes('after 6 attempts'), 'persistent failure names the exhausted budget');
+  assert.ok(result.stderr.includes('nginx -T structural lines'), 'persistent failure dumps nginx -T context');
+  assert.ok(
+    !readFileSync(join(dir, 'snippet.conf'), 'utf8').includes('return 503'),
+    'unproven block lifted after persistent 404',
+  );
+  setStaleProbes(0);
 
   // Failure sequence: nginx -t fails -> previous snippet restored,
   // toggle reports failure (deploy aborts / block state unchanged).
