@@ -157,16 +157,23 @@ export function formatVanReceiptDateTime(value?: string | Date): {
   dateTimeStr: string;
 } {
   const now = value ? new Date(value) : new Date();
-  const dateStr = now.toLocaleDateString('ar-EG-u-nu-latn', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-  const timeStr = now.toLocaleTimeString('ar-EG-u-nu-latn', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-  });
+  // ar-EG inserts invisible RTL marks (U+200F) between date parts;
+  // strip them so the printed line is plain 23/12/2026 08:13 م.
+  const stripBidiMarks = (value: string) => value.replace(/[‎‏]/g, '');
+  const dateStr = stripBidiMarks(
+    now.toLocaleDateString('ar-EG-u-nu-latn', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }),
+  );
+  const timeStr = stripBidiMarks(
+    now.toLocaleTimeString('ar-EG-u-nu-latn', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }),
+  );
   return { dateStr, timeStr, dateTimeStr: `${dateStr} ${timeStr}` };
 }
 
