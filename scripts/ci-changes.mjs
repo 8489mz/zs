@@ -32,6 +32,20 @@
  * This script always exits 0: "both sides full" is the failure mode, never
  * a red changes job that skips everything downstream.
  *
+ * Backend lint/format scope (owner decision 2026-12-23): backend-fast was
+ * slower than ci-full (6:34 vs 5:56) because its lint+format step scanned
+ * the whole backend tree. It now checks ONLY the backend files changed
+ * since the backend side's last green — the same diff that decides whether
+ * backend-fast runs at all, so a file changed in a cancelled/failed push
+ * is still linted by the next run that proves it. The full-tree check
+ * returns whenever the lint/format configuration itself changed (eslint /
+ * prettier config, .prettierignore, backend package.json/lockfile,
+ * tsconfig), when this script or ci.yml changed, on any non-push event,
+ * and on every fail-closed path above. No lint rule is weakened and no
+ * check is dropped: the same eslint/prettier invocations run, scoped to
+ * the changed files, and the global format guard spec in ci-full still
+ * scans the whole tree.
+ *
  * Usage:
  *   node scripts/ci-changes.mjs --workflow ci-full.yml \
  *     --backend-job backend --frontend-job frontend
@@ -75,6 +89,55 @@ export function classify(files) {
   return { backend, frontend };
 }
 
+/**
+ * Scope backend-fast's lint+format step to the literally changed files.
+ * `files` are repo-relative paths changed since the backend last green
+ * (deletions already excluded by the caller); `prettierIgnored` are the
+ * backend/.prettierignore entries, which the full format:check also skips
+ * — they stay in the lint list, exactly as `eslint .` treats them.
+ * Returns paths relative to backend/ for the job's working directory.
+ * full=true means run the whole-tree `npm run lint` + `format:check`.
+ */
+const LINT_CONFIG_RE =
+  /^(backend\/(eslint\.config\..+|\.prettierrc.*|\.prettierignore|\.eslintignore|package\.json|package-lock\.json|tsconfig.*\.json)|\.github\/workflows\/ci\.yml|scripts\/ci-changes\.mjs)$/;
+const LINT_CHECKABLE_RE = /^backend\/(?:(?:src|test)\/.*\.ts|scripts\/.*\.(?:cjs|mjs|js|ts))$/;
+// Past this many changed files the whole-tree check is the cheaper and
+// safer invocation (argument-list limits, eslint startup amortised).
+const LINT_FULL_FILE_LIMIT = 500;
+
+export function backendLintScope(files, prettierIgnored = []) {
+  const changed = files.filter(Boolean);
+  const configChange = changed.find((file) => LINT_CONFIG_RE.test(file));
+  if (configChange) {
+    return { full: true, lintFiles: [], formatFiles: [], reason: `lint/format config changed: ${configChange}` };
+  }
+  const lintFiles = changed.filter((file) => LINT_CHECKABLE_RE.test(file)).map((file) => file.slice('backend/'.length));
+  if (lintFiles.length > LINT_FULL_FILE_LIMIT) {
+    return {
+      full: true,
+      lintFiles: [],
+      formatFiles: [],
+      reason: `${lintFiles.length} changed backend files exceeds the ${LINT_FULL_FILE_LIMIT}-file scoped limit`,
+    };
+  }
+  const ignoreRes = prettierIgnored
+    .map((entry) => entry.trim())
+    .filter((entry) => entry && !entry.startsWith('#'))
+    .map(
+      (entry) =>
+        new RegExp(
+          `^${entry.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`,
+        ),
+    );
+  const formatFiles = lintFiles.filter((file) => !ignoreRes.some((re) => re.test(file)));
+  return {
+    full: false,
+    lintFiles,
+    formatFiles,
+    reason: `${lintFiles.length} changed backend file(s) to lint, ${formatFiles.length} to format-check`,
+  };
+}
+
 function parseArgs(argv) {
   const args = {};
   for (let i = 0; i < argv.length; i++) {
@@ -90,11 +153,22 @@ function parseArgs(argv) {
   return args;
 }
 
-function emit(backend, frontend, note, detail = '') {
+const FULL_LINT_SCOPE = { full: true, lintFiles: [], formatFiles: [], reason: 'full-tree check' };
+
+function emit(backend, frontend, note, detail = '', lintScope = FULL_LINT_SCOPE) {
   console.log(`ci-changes: backend=${backend} frontend=${frontend} — ${note}`);
+  console.log(
+    `ci-changes: backend lint scope full=${lintScope.full} — ${lintScope.reason}`,
+  );
   if (detail) console.log(detail);
   if (process.env.GITHUB_OUTPUT) {
-    fs.appendFileSync(process.env.GITHUB_OUTPUT, `backend=${backend}\nfrontend=${frontend}\n`);
+    fs.appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `backend=${backend}\nfrontend=${frontend}\n` +
+        `backend_lint_full=${lintScope.full}\n` +
+        `backend_lint_files<<ZS_LINT_FILES_EOF\n${lintScope.lintFiles.join('\n')}\nZS_LINT_FILES_EOF\n` +
+        `backend_format_files<<ZS_FORMAT_FILES_EOF\n${lintScope.formatFiles.join('\n')}\nZS_FORMAT_FILES_EOF\n`,
+    );
   }
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(
@@ -215,6 +289,7 @@ async function main() {
 
   const decision = {};
   const detailLines = [];
+  let lintScope = FULL_LINT_SCOPE;
   for (const side of ['backend', 'frontend']) {
     const files = git(['diff', '--name-only', bases[side], head]).split('\n').filter(Boolean);
     decision[side] = classify(files)[side];
@@ -222,8 +297,30 @@ async function main() {
       `- ${side}: base \`${bases[side].slice(0, 12)}\` (last successful ${side === 'backend' ? args.backendJob : args.frontendJob} job), ` +
         `${files.length} changed file(s) since, runs=${decision[side]}`,
     );
+    if (side === 'backend') {
+      // Lint/format scope: same last-green diff, deletions excluded (a
+      // deleted file has nothing to lint; its removal is still classified
+      // above so the job itself runs).
+      const existing = git(['diff', '--name-only', '--diff-filter=ACMR', bases[side], head])
+        .split('\n')
+        .filter(Boolean);
+      let prettierIgnored = [];
+      try {
+        prettierIgnored = fs.readFileSync('backend/.prettierignore', 'utf8').split('\n');
+      } catch {
+        // No ignore file: format scope equals lint scope.
+      }
+      lintScope = backendLintScope(existing, prettierIgnored);
+      detailLines.push(`- backend lint/format scope: full=${lintScope.full} (${lintScope.reason})`);
+    }
   }
-  emit(decision.backend, decision.frontend, `diffed per side against last-green on ${branch}`, detailLines.join('\n'));
+  emit(
+    decision.backend,
+    decision.frontend,
+    `diffed per side against last-green on ${branch}`,
+    detailLines.join('\n'),
+    lintScope,
+  );
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
