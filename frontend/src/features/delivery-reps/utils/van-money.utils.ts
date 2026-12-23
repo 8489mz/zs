@@ -284,12 +284,6 @@ export function buildVanExecuteSaleSyncPayload(raw: Record<string, unknown>): Re
   }
   if (raw.subtotal != null && Number.isFinite(Number(raw.subtotal))) payload.subtotal = Number(raw.subtotal);
   if (raw.discount != null && Number.isFinite(Number(raw.discount))) payload.discount = Number(raw.discount);
-  // A supervisor PIN is never carried into an offline/sync payload:
-  // approval is verified by the server online only and the PIN is
-  // never stored on the device (see van-offline-serializers.ts).
-  if (typeof raw.supervisorOverrideReason === 'string' && raw.supervisorOverrideReason) {
-    payload.supervisorOverrideReason = raw.supervisorOverrideReason;
-  }
   if (typeof raw.transferReference === 'string' && raw.transferReference) {
     payload.transferReference = raw.transferReference;
   }

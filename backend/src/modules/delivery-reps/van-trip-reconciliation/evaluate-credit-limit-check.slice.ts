@@ -87,7 +87,7 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
     return {
       allowed: false,
       reasonCode: 'CUSTOMER_HAS_OVERDUE_INVOICES',
-      errorMessageAr: `يوجد على العميل "${params.customerName}" فواتير متأخرة مستحقة السداد منذ (${overdueDays}) يوماً بإجمالي (${overdueAmt} ج.م). يجب سداد الفواتير المتأخرة أو إدخال رمز اعتماد المشرف (Supervisor PIN)`,
+      errorMessageAr: `يوجد على العميل "${params.customerName}" فواتير متأخرة مستحقة السداد منذ (${overdueDays}) يوماً بإجمالي (${overdueAmt} ج.م). البيع الآجل مقفول — ارجع للشركة أو حصّل المتأخر الأول، أو بيع نقدي`,
       currentBalance,
       creditLimit,
       requestedCreditAmount,
@@ -127,7 +127,7 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
     return {
       allowed: false,
       reasonCode: 'LIMIT_EXCEEDED',
-      errorMessageAr: `تجاوز العميل "${params.customerName}" سقف الائتمان المسموح به (${creditLimit.toFixed(2)}). الرصيد الحالي: ${currentBalance.toFixed(2)}، والمطلوب: ${requestedCreditAmount.toFixed(2)}، الفائض عن السقف: ${exceededAmount.toFixed(2)}`,
+      errorMessageAr: `العميل "${params.customerName}" عدى سقف الائتمان (${creditLimit.toFixed(2)}). الرصيد الحالي: ${currentBalance.toFixed(2)}، والمطلوب آجل: ${requestedCreditAmount.toFixed(2)}، الفائض عن السقف: ${exceededAmount.toFixed(2)}. البيع الآجل مقفول — ارجع للشركة أو حصّل منه الأول، أو بيع نقدي. رفع السقف من إعدادات الشركة.`,
       currentBalance,
       creditLimit,
       requestedCreditAmount,

@@ -25,6 +25,49 @@ export function VanCheckoutWalletCard({
 }: VanCheckoutWalletCardProps) {
   return (
     <>
+      {/* Card / bank transfer: reference only, no supervisor PIN
+          (owner decision 2026-12-23). */}
+      {paymentMethod === 'card' && (
+        <div
+          style={{
+            backgroundColor: '#f5f3ff',
+            border: '1px solid #ddd6fe',
+            borderRadius: '8px',
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
+          <div>
+            <label style={{ fontSize: '11px', fontWeight: 700, color: '#4c1d95', display: 'block', marginBottom: '2px' }}>
+              رقم مرجع إيصال الشبكة / الحوالة البنكية *
+            </label>
+            <input
+              type="text"
+              value={transferReference}
+              onChange={(e) => {
+                setTransferReference(e.target.value);
+                setValidationError('');
+              }}
+              placeholder="رقم مرجع الإيصال أو الحوالة"
+              style={{
+                width: '100%',
+                height: '32px',
+                padding: '0 8px',
+                borderRadius: '6px',
+                border: '1px solid #c4b5fd',
+                fontSize: '12px',
+                backgroundColor: '#ffffff',
+                boxSizing: 'border-box',
+                direction: 'ltr',
+                textAlign: 'right',
+              }}
+            />
+          </div>
+        </div>
+      )}
+
       {/* InstaPay / Mobile Wallet Details Card */}
       {(paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash') && (
         <div

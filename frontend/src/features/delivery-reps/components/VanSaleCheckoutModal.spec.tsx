@@ -182,23 +182,25 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBeUndefined();
   });
 
-  it('INV-VAN-REP-SELF-SETTLE-NO-PIN (control): a line discount above the cap still blocks without a supervisor PIN', () => {
+  it('no-sale-PIN (control): a line discount above the cap hard-blocks, no PIN field anywhere', () => {
     const { onConfirmCheckout } = renderModal({
       cartTotal: 100,
       cart: [{ productId: 1, name: 'صنف', qty: 1, unitPrice: 100, lineDiscount: 10 }],
       discountCapPercent: 5,
     });
 
-    // 10% line discount against a 5% cap: the discount-cap gate (a
-    // separate P3 decision) still requires the supervisor PIN.
-    expect(screen.getByText(/الخصم يتجاوز الحد المسموح/)).toBeTruthy();
+    // 10% line discount against a 5% cap: hard block telling the
+    // rep to reduce the discount (owner decision 2026-12-23) — and
+    // no PIN field exists to override it.
+    expect(screen.getByText(/عدى الحد المسموح/)).toBeTruthy();
+    expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/الرمز السري للمشرف/)).toBeTruthy();
+    expect(screen.getByText(/قلّل الخصم/)).toBeTruthy();
   });
 });
 
-describe('VanSaleCheckoutModal bonus PIN waiver (INV-VAN-BONUS-PRICE-RESTORE, P1 #9)', () => {
+describe('VanSaleCheckoutModal bonus BOGO gate (INV-VAN-BONUS-PRICE-RESTORE, P1 #9)', () => {
   // One paid line (100) plus one bonus line (0): cashPaid is 100, so
   // the confirm flow reaches the bonus gate instead of stopping at
   // the zero-payment guard.
@@ -207,19 +209,20 @@ describe('VanSaleCheckoutModal bonus PIN waiver (INV-VAN-BONUS-PRICE-RESTORE, P1
     { productId: 2, name: 'صنف بونص', qty: 1, unitPrice: 0, isBonus: true, bonusReason: 'بونص ترويجي ميداني' },
   ];
 
-  it('case 1 (fail closed): a bonus line with no PIN and no BOGO signal is still blocked', () => {
+  it('case 1 (fail closed): a bonus line with no BOGO signal is blocked, no PIN field', () => {
     const { onConfirmCheckout } = renderModal({
       cartTotal: 100,
       cart: BONUS_CART,
       cartItemsCount: 2,
       cartTotalPieces: 2,
     });
+    expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
     expect(screen.getByText(/أصناف بونص/)).toBeTruthy();
   });
 
-  it('case 2: a bonus line with an active BOGO confirms without a supervisor PIN', () => {
+  it('case 2: a bonus line with an active BOGO confirms', () => {
     const { onConfirmCheckout } = renderModal({
       cartTotal: 100,
       cart: BONUS_CART,
@@ -232,7 +235,7 @@ describe('VanSaleCheckoutModal bonus PIN waiver (INV-VAN-BONUS-PRICE-RESTORE, P1
     expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBeUndefined();
   });
 
-  it('case 3 (fail closed): hasActiveBogoPromotion={false} still blocks without a PIN', () => {
+  it('case 3 (fail closed): hasActiveBogoPromotion={false} still blocks', () => {
     const { onConfirmCheckout } = renderModal({
       cartTotal: 100,
       cart: BONUS_CART,
@@ -272,7 +275,7 @@ describe('VanSaleCheckoutModal zero-total bonus sale (INV-VAN-ZERO-TOTAL-SALE-BL
     expect(screen.getByText(/إجمالي الفاتورة 0\.00/)).toBeTruthy();
   });
 
-  it('case 2 (RED-proven): a supervisor PIN does NOT waive the zero-total block', () => {
+  it('case 2: no PIN field exists to waive the zero-total block', () => {
     const { onConfirmCheckout } = renderModal({
       cartTotal: 0,
       cart: BONUS_ONLY_CART,
@@ -282,7 +285,7 @@ describe('VanSaleCheckoutModal zero-total bonus sale (INV-VAN-ZERO-TOTAL-SALE-BL
       newCustomerName: 'محل جديد',
     });
     fireEvent.click(screen.getByText('آجل (بالكامل)'));
-    fireEvent.change(screen.getByPlaceholderText('PIN أو كلمة مرور المشرف'), { target: { value: '1234' } });
+    expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
     expect(screen.getByText(/إجمالي الفاتورة 0\.00/)).toBeTruthy();
@@ -300,7 +303,7 @@ describe('VanSaleCheckoutModal zero-total bonus sale (INV-VAN-ZERO-TOTAL-SALE-BL
     expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
   });
 
-  it('case 4 (control): a bonus line inside a charged cart still confirms when BOGO waives the PIN', () => {
+  it('case 4 (control): a bonus line inside a charged cart still confirms under BOGO', () => {
     const { onConfirmCheckout } = renderModal({
       cartTotal: 100,
       cart: [
@@ -314,6 +317,74 @@ describe('VanSaleCheckoutModal zero-total bonus sale (INV-VAN-ZERO-TOTAL-SALE-BL
     });
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('VanSaleCheckoutModal no supervisor PIN in selling (owner decision 2026-12-23)', () => {
+  it('card sale confirms with the transfer reference only, no PIN field', () => {
+    const { onConfirmCheckout } = renderModal({ customer: customerNoPhone });
+    fireEvent.click(screen.getByText('سداد عبر بطاقة بنكية / شبكة POS'));
+    expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText('رقم مرجع الإيصال أو الحوالة'), {
+      target: { value: 'RRN-123456' },
+    });
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+    expect(onConfirmCheckout.mock.calls[0][0].paymentMethod).toBe('card');
+    expect(onConfirmCheckout.mock.calls[0][0].transferReference).toBe('RRN-123456');
+    expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBeUndefined();
+  });
+
+  it('card sale without a reference is refused (evidence stays)', () => {
+    const { onConfirmCheckout } = renderModal({ customer: customerNoPhone });
+    fireEvent.click(screen.getByText('سداد عبر بطاقة بنكية / شبكة POS'));
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).not.toHaveBeenCalled();
+    expect(screen.getByText(/رقم مرجع إيصال الشبكة/)).toBeTruthy();
+  });
+
+  it('credit sale over the customer ceiling hard-blocks with contact-company message', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 100,
+      cart: [{ productId: 1, name: 'صنف', qty: 1, unitPrice: 100 }],
+      customer: { id: 3070, name: 'محل فوق السقف', balance: 950, creditLimit: 1000 },
+    });
+    fireEvent.click(screen.getByText('آجل (بالكامل)'));
+    expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).not.toHaveBeenCalled();
+    expect(screen.getByText(/ارجع للشركة/)).toBeTruthy();
+  });
+
+  it('geofence: credit sale far from a known customer location warns but confirms', async () => {
+    const original = navigator.geolocation;
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: (ok: (pos: unknown) => void) =>
+          ok({ coords: { latitude: 30.1, longitude: 31.3 } }),
+      },
+    });
+    try {
+      const { onConfirmCheckout } = renderModal({
+        cartTotal: 100,
+        cart: [{ productId: 1, name: 'صنف', qty: 1, unitPrice: 100 }],
+        customer: {
+          id: 3071,
+          name: 'محل معروف الموقع',
+          balance: 0,
+          creditLimit: 0,
+          metadata: { lat: 30.0, lng: 31.2 },
+        },
+      });
+      fireEvent.click(screen.getByText('آجل (بالكامل)'));
+      expect(await screen.findByText(/تحذير: موقعك يبعد/)).toBeTruthy();
+      fireEvent.click(screen.getByText(CONFIRM_LABEL));
+      expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+      expect(onConfirmCheckout.mock.calls[0][0].geofenceWarning).toMatch(/خارج نطاق موقع العميل/);
+    } finally {
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: original });
+    }
   });
 });
 

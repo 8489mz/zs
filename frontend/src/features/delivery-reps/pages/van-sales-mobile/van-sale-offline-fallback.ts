@@ -37,7 +37,6 @@ export async function recordOfflineSaleFallback(
     deliveryProofPhoto: payload.deliveryProofPhoto,
     cartonsCount: payload.packagingBreakdown?.cartonsCount,
     packagingBreakdown: payload.packagingBreakdown,
-    supervisorOverrideReason: payload.supervisorOverrideReason,
     transferReference: payload.transferReference,
     transferReceiptUrl: payload.transferReceiptUrl,
     recipientName: payload.recipientName,

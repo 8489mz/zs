@@ -1273,7 +1273,7 @@ async function main(): Promise<void> {
           paymentMethod: 'cash',
           items: [{ productId: Number(productA.id), qty: 2, unitPrice: 50 }],
         }),
-      (err: any) => err.code === 'PRICE_DISCOUNT_REQUIRES_SUPERVISOR_PIN',
+      (err: any) => err.code === 'PRICE_BELOW_AUTHORIZED',
       'Selling below cost without supervisor PIN must be blocked',
     );
 
@@ -1286,11 +1286,12 @@ async function main(): Promise<void> {
           paymentMethod: 'cash',
           items: [{ productId: Number(productA.id), qty: 2, unitPrice: 0 }],
         }),
-      (err: any) => err.code === 'BONUS_REQUIRES_SUPERVISOR_PIN',
+      (err: any) => err.code === 'BONUS_REQUIRES_BOGO_PROMOTION',
       'Granting free bonus without supervisor PIN must be blocked',
     );
 
-    // 5.3 Self-Approval: Rogue rep enters HIS OWN PIN (1111) as supervisorOverridePin
+    // 5.3 Rogue rep enters HIS OWN PIN (1111): ignored — no PIN in
+    // van selling, the free bonus still refuses.
     await assert.rejects(
       () =>
         vanSales.executeFieldSale(rep1Id, TENANT, ACCOUNT, {
@@ -1300,11 +1301,11 @@ async function main(): Promise<void> {
           supervisorOverridePin: '1111',
           items: [{ productId: Number(productA.id), qty: 2, unitPrice: 0 }],
         }),
-      (err: any) => err.code === 'MAKER_CHECKER_SELF_APPROVAL',
-      'Rep using his own PIN for supervisor override must be blocked',
+      (err: any) => err.code === 'BONUS_REQUIRES_BOGO_PROMOTION',
+      'A PIN must not override the bonus gate',
     );
 
-    // 5.4 Brute-forcing / Invalid Supervisor PIN (9999)
+    // 5.4 Any other PIN (9999): likewise ignored, bonus refuses.
     await assert.rejects(
       () =>
         vanSales.executeFieldSale(rep1Id, TENANT, ACCOUNT, {
@@ -1314,8 +1315,8 @@ async function main(): Promise<void> {
           supervisorOverridePin: '9999',
           items: [{ productId: Number(productA.id), qty: 2, unitPrice: 0 }],
         }),
-      (err: any) => err.code === 'INVALID_SUPERVISOR_PIN',
-      'Invalid supervisor PIN must be blocked',
+      (err: any) => err.code === 'BONUS_REQUIRES_BOGO_PROMOTION',
+      'A PIN must not override the bonus gate',
     );
 
     // 5.5 Fake Card / Network Payment without reference number
@@ -1327,7 +1328,7 @@ async function main(): Promise<void> {
           paymentMethod: 'card',
           items: [{ productId: Number(productA.id), qty: 1, unitPrice: 100 }],
         }),
-      (err: any) => err.code === 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN',
+      (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
       'Card payment without terminal/transfer reference must be blocked',
     );
 

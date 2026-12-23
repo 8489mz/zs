@@ -578,7 +578,7 @@ async function main(): Promise<void> {
         thrown = e;
       }
       assert.ok(thrown, 'a 6% line without PIN must throw');
-      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN');
+      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
       assert.equal(await salesCount(db), 0);
       assert.equal(await vanStockQty(db, 101), 10);
       assert.equal(await stockMovementsCount(db), 0);
@@ -590,7 +590,8 @@ async function main(): Promise<void> {
     }
   }
 
-  // 3. 6% on one line with supervisor PIN -> passes.
+  // 3. 6% on one line WITH a supervisor PIN -> still refused
+  // (owner decision 2026-12-23: no PIN overrides the cap).
   {
     const { pg, db } = await makeDb();
     try {
@@ -599,17 +600,22 @@ async function main(): Promise<void> {
       await seedProduct(db, 101, 100, 50, 10);
       await seedTrip(db, 1, 1);
       const service = buildService(db);
-      const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
-        tripId: 1,
-        paymentMethod: 'cash',
-        paidAmount: 940,
-        items: [{ productId: 101, qty: 10, lineDiscount: 60 }],
-        supervisorOverridePin: '1234',
-      });
-      const items = await saleItems(db, res.saleId);
-      assert.equal(Number(items[0].line_discount), 60);
-      assert.equal(Number(items[0].line_total), 940);
-      console.log('3. 6% line with PIN passes passed');
+      let thrown: unknown = null;
+      try {
+        await service.executeFieldSale(1, TENANT, ACCOUNT, {
+          tripId: 1,
+          paymentMethod: 'cash',
+          paidAmount: 940,
+          items: [{ productId: 101, qty: 10, lineDiscount: 60 }],
+          supervisorOverridePin: '1234',
+        });
+      } catch (e) {
+        thrown = e;
+      }
+      assert.ok(thrown, 'a correct PIN must NOT override the discount cap');
+      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
+      assert.equal(await salesCount(db), 0);
+      console.log('3. 6% line with PIN still refused passed');
     } finally {
       await db.destroy();
     }
@@ -637,8 +643,9 @@ async function main(): Promise<void> {
     }
   }
 
-  // 5. PIN path stays hashed: the stored value is a bcrypt hash,
-  // the correct PIN verifies, a wrong PIN fails.
+  // 5. PIN storage stays hashed (settlement still uses it), and a
+  // wrong PIN sent with an over-cap sale changes nothing: the
+  // refusal is the cap, never a PIN error.
   {
     const { pg, db } = await makeDb();
     try {
@@ -667,11 +674,8 @@ async function main(): Promise<void> {
       } catch (e) {
         thrown = e;
       }
-      assert.ok(thrown, 'a wrong PIN must fail');
-      // verifySupervisorPin maps the manager-approval failure
-      // MANAGER_AUTH_INVALID to the van-facing code
-      // INVALID_SUPERVISOR_PIN (400).
-      assert.equal(errorCode(thrown), 'INVALID_SUPERVISOR_PIN');
+      assert.ok(thrown, 'an over-cap sale must fail');
+      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
       assert.equal(await salesCount(db), 0);
       console.log('5. PIN stays hashed passed');
     } finally {
@@ -726,7 +730,7 @@ async function main(): Promise<void> {
         thrown = e;
       }
       assert.ok(thrown, 'a 6% invoice discount without PIN must throw');
-      assert.equal(errorCode(thrown), 'CASH_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN');
+      assert.equal(errorCode(thrown), 'DISCOUNT_ABOVE_LIMIT');
       assert.equal(await salesCount(db), 0);
       await setCap(db, 10);
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
@@ -785,7 +789,7 @@ async function main(): Promise<void> {
         thrown = e;
       }
       assert.ok(thrown);
-      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN');
+      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
       const ok4 = await service.executeFieldSale(4, TENANT, ACCOUNT, {
         tripId: 2,
         paymentMethod: 'cash',
@@ -805,7 +809,7 @@ async function main(): Promise<void> {
         thrown = e;
       }
       assert.ok(thrown);
-      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN');
+      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
       thrown = null;
       try {
         await service.executeFieldSale(3, TENANT, ACCOUNT, {
@@ -847,7 +851,7 @@ async function main(): Promise<void> {
         thrown = e;
       }
       assert.ok(thrown);
-      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN');
+      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'cash',
@@ -889,18 +893,26 @@ async function main(): Promise<void> {
       } catch (e) {
         thrown = e;
       }
-      assert.ok(thrown, 'line 4% + invoice 4% must throw without PIN');
-      assert.equal(errorCode(thrown), 'CASH_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN');
+      assert.ok(thrown, 'line 4% + invoice 4% must throw');
+      assert.equal(errorCode(thrown), 'DISCOUNT_ABOVE_LIMIT');
       assert.equal(await salesCount(db), 0);
-      const withPin = await service.executeFieldSale(1, TENANT, ACCOUNT, {
-        tripId: 1,
-        paymentMethod: 'cash',
-        paidAmount: 920,
-        items: [{ productId: 101, qty: 10, lineDiscount: 40 }],
-        cashDiscountAmount: 40,
-        supervisorOverridePin: '1234',
-      });
-      assert.equal(withPin.total, 920);
+      // Even with the correct PIN the combined over-cap sale refuses.
+      let thrownWithPin: unknown = null;
+      try {
+        await service.executeFieldSale(1, TENANT, ACCOUNT, {
+          tripId: 1,
+          paymentMethod: 'cash',
+          paidAmount: 920,
+          items: [{ productId: 101, qty: 10, lineDiscount: 40 }],
+          cashDiscountAmount: 40,
+          supervisorOverridePin: '1234',
+        });
+      } catch (e) {
+        thrownWithPin = e;
+      }
+      assert.ok(thrownWithPin, 'a correct PIN must NOT override the combined cap');
+      assert.equal(errorCode(thrownWithPin), 'DISCOUNT_ABOVE_LIMIT');
+      assert.equal(await salesCount(db), 0);
       const boundary = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 2,
         paymentMethod: 'cash',
@@ -980,7 +992,7 @@ async function main(): Promise<void> {
         thrown = e;
       }
       assert.ok(thrown);
-      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN');
+      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
       console.log('12. price cut + line discount sum against cap passed');
     } finally {
       await db.destroy();

@@ -289,7 +289,7 @@ async function main(): Promise<void> {
     'invariant entry exists exactly once',
   );
   const pins = read('backend/test/pins.ts');
-  assert.ok(pins.includes("GUARD_TAIL_INV = 'INV-VAN-RECEIPT-HEADER-TENANT-IDENTITY'"), 'guard tail pin moved');
+  assert.ok(pins.includes("GUARD_TAIL_INV = 'INV-VAN-NO-SUPERVISOR-PIN-IN-SELLING'"), 'guard tail pin moved');
   const specs = (JSON.parse(read('backend/scripts/critical-specs.json')) as { specs: string[] }).specs;
   assert.equal(specs[specs.length - 1], 'test/critical/login-remembered-company-pair.spec.ts');
   const pkg = JSON.parse(read('backend/package.json')) as { scripts: Record<string, string> };

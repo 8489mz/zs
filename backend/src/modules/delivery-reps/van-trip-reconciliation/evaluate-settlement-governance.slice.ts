@@ -76,7 +76,10 @@ export function evaluateNightStockRetention(params: NightStockEvaluationParams):
 export function evaluateFieldCardPayment(params: FieldCardPaymentEvaluationParams): FieldCardPaymentEvaluationResult {
   const reference = String(params.referenceReason || params.supervisorOverride?.reason || '').trim();
 
-  if (!params.supervisorOverride?.approved) {
+  // Owner decision 2026-12-23: van SALE card/wallet payments need
+  // the transfer reference only, no supervisor PIN (the rep is
+  // alone in the street). Field collections keep the PIN gate.
+  if (params.requireSupervisorPin !== false && !params.supervisorOverride?.approved) {
     return {
       allowed: false,
       reasonCode: 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN',
@@ -96,7 +99,7 @@ export function evaluateFieldCardPayment(params: FieldCardPaymentEvaluationParam
 
   return {
     allowed: true,
-    reasonCode: 'SUPERVISOR_APPROVED',
+    reasonCode: params.requireSupervisorPin === false ? 'REFERENCE_RECORDED' : 'SUPERVISOR_APPROVED',
     approvedReference: reference,
   };
 }

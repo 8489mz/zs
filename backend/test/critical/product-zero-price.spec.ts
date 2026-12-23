@@ -670,7 +670,7 @@ async function main(): Promise<void> {
   }
 
   // 13. Client-sent unitPrice 0 with no BOGO: still the bonus gate
-  // (BONUS_REQUIRES_SUPERVISOR_PIN 403), not INVALID_SALE_PRICE — a
+  // (BONUS_REQUIRES_BOGO_PROMOTION 403), not INVALID_SALE_PRICE — a
   // client-sent 0 infers bonus, and the bonus gate owns that path.
   {
     const { pg, db } = await makeVanDb();
@@ -685,7 +685,7 @@ async function main(): Promise<void> {
           paidAmount: 0,
           items: [{ productId: 105, qty: 1, unitPrice: 0 }],
         }),
-        isCode('BONUS_REQUIRES_SUPERVISOR_PIN', 403),
+        isCode('BONUS_REQUIRES_BOGO_PROMOTION', 403),
       );
       assert.equal(await vanSalesCount(db), 0);
       assert.equal(await vanStockQty(db, 105), 10);

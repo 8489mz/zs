@@ -523,8 +523,8 @@ async function main(): Promise<void> {
           items: [{ productId: 105, qty: 1, isBonus: true }],
         }),
         (err: any) =>
-          String(err?.message || err).includes('BONUS_REQUIRES_SUPERVISOR_PIN') ||
-          String(err?.code || '').includes('BONUS_REQUIRES_SUPERVISOR_PIN'),
+          String(err?.message || err).includes('BONUS_REQUIRES_BOGO_PROMOTION') ||
+          String(err?.code || '').includes('BONUS_REQUIRES_BOGO_PROMOTION'),
       );
       const count = (await (db as any)
         .selectFrom('sales')

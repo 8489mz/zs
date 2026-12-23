@@ -67,8 +67,6 @@ export const vanDriverCoreApi = {
     // them, the service recomputes and ignores them.
     subtotal?: number;
     discount?: number;
-    supervisorOverridePin?: string;
-    supervisorOverrideReason?: string;
     transferReference?: string;
     transferReceiptUrl?: string;
     recipientName?: string;

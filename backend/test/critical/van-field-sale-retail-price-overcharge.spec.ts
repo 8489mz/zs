@@ -33,7 +33,7 @@
  * - The PIN-approved under-price channel: a lower client price
  *   still needs a supervisor PIN and still counts toward the rep
  *   discount cap when approved; without the PIN it is still
- *   refused with PRICE_DISCOUNT_REQUIRES_SUPERVISOR_PIN.
+ *   refused with PRICE_BELOW_AUTHORIZED.
  * - Bonus lines are untouched: a client-sent 0 still infers bonus
  *   and still goes through the BOGO-or-PIN gate.
  * - The wholesale / half-wholesale / credit / price-list branches
@@ -410,8 +410,8 @@ async function main(): Promise<void> {
           items: [{ productId: 103, qty: 1, unitPrice: 99 }],
         }),
         (err: any) =>
-          String(err?.message || err).includes('PRICE_DISCOUNT_REQUIRES_SUPERVISOR_PIN') ||
-          String(err?.code || '').includes('PRICE_DISCOUNT_REQUIRES_SUPERVISOR_PIN'),
+          String(err?.message || err).includes('PRICE_BELOW_AUTHORIZED') ||
+          String(err?.code || '').includes('PRICE_BELOW_AUTHORIZED'),
       );
       const count = (await (db as any)
         .selectFrom('sales')

@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-VAN-RECEIPT-HEADER-TENANT-IDENTITY';
+export const GUARD_TAIL_INV = 'INV-VAN-NO-SUPERVISOR-PIN-IN-SELLING';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;

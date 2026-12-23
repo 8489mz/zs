@@ -787,37 +787,34 @@ async function main(): Promise<void> {
     console.log('  field other-rep customer (order leg) refused passed');
   }
 
-  // FIELD (b): the same sale with an approved supervisor PIN posts.
+  // FIELD (b): the same sale WITH an approved supervisor PIN is
+  // STILL refused (owner decision 2026-12-23: no PIN in van
+  // selling — the company reassigns the customer instead).
   {
     const { pg, db } = await makeFieldDb();
     try {
       await seedFieldFoundation(db);
       const service = buildFieldService(db, true);
-      const res = await service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
-        tripId: 1,
-        paymentMethod: 'cash',
-        paidAmount: 100,
-        customerId: CUST_OTHER_SALE,
-        supervisorOverridePin: '4321',
-        items: [{ productId: 101, qty: 1 }],
-      });
-      assert.equal(res.total, 100);
-      const sale = await (db as any)
-        .selectFrom('sales')
-        .selectAll()
-        .where('id', '=', res.saleId)
-        .where('tenant_id', '=', TENANT)
-        .executeTakeFirstOrThrow();
-      assert.equal(Number(sale.customer_id), CUST_OTHER_SALE);
-      assert.equal(Number(sale.delivery_rep_id), REP_OWN);
+      await expectCode(
+        service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
+          tripId: 1,
+          paymentMethod: 'cash',
+          paidAmount: 100,
+          customerId: CUST_OTHER_SALE,
+          supervisorOverridePin: '4321',
+          items: [{ productId: 101, qty: 1 }],
+        }),
+        'CUSTOMER_NOT_ON_REP_ROUTE',
+      );
+      assert.equal(await fieldSaleCount(db), 1);
     } finally {
       await db.destroy();
     }
-    console.log('  field other-rep customer with approved supervisor PIN posts passed');
+    console.log('  field other-rep customer with approved supervisor PIN still refused passed');
   }
 
-  // FIELD (b2): a supervisor PIN that does NOT verify does not
-  // approve the off-route sale — the refusal keeps the route code.
+  // FIELD (b2): any PIN sent with the off-route sale is ignored
+  // — the refusal keeps the route code.
   {
     const { pg, db } = await makeFieldDb();
     try {

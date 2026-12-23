@@ -10,12 +10,10 @@ import { VanCheckoutValidationBanner } from './van-sale-checkout/VanCheckoutVali
 import { VanCheckoutPaymentSelector } from './van-sale-checkout/VanCheckoutPaymentSelector';
 import { VanCheckoutWalletCard } from './van-sale-checkout/VanCheckoutWalletCard';
 import { VanCheckoutPaymentBody } from './van-sale-checkout/VanCheckoutPaymentBody';
-import { VanCheckoutPinAlert } from './van-sale-checkout/VanCheckoutPinAlert';
+import { VanCheckoutGateAlert } from './van-sale-checkout/VanCheckoutGateAlert';
 import { VanCheckoutOperationalCard } from './van-sale-checkout/VanCheckoutOperationalCard';
 import { applyVanTax, roundMoney } from '../utils/van-money.utils';
 import { vanCustomerCreditView, vanCustomerWouldExceedCredit } from '../utils/van-customer-credit';
-import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
-import { VAN_OFFLINE_SUPERVISOR_PIN_MESSAGE } from '../offline/van-offline-serializers';
 
 export type VanPaymentMethod = 'cash' | 'credit' | 'card' | 'split' | 'instapay' | 'vodafone_cash';
 
@@ -68,10 +66,10 @@ export interface VanSaleCheckoutModalProps {
   // the quick chips never offer a % above the cap.
   canGiveInvoiceDiscount?: boolean;
   discountCapPercent?: number;
-  // INV-VAN-BONUS-PRICE-RESTORE: true when the cart promotion
-  // evaluation shows an active BOGO — the bonus PIN is then waived
-  // (the server already waives it in that case). Absent/false keeps
-  // the old behaviour: a bonus line demands a supervisor PIN.
+  // True when the cart promotion evaluation shows an active BOGO —
+  // only then may a bonus line sell (owner decision 2026-12-23: free
+  // goods only via a manager-defined promotion, no supervisor PIN
+  // anywhere in van selling).
   hasActiveBogoPromotion?: boolean;
   systemCashDiscountPercent?: number;
   // INV-VAN-TAX-CASH-PAID-TOTAL: tenant tax from the active-trip
@@ -86,8 +84,7 @@ export interface VanSaleCheckoutModalProps {
     notes?: string;
     cartonsCount?: number;
     deliveryProofPhoto?: string;
-    supervisorOverridePin?: string;
-    supervisorOverrideReason?: string;
+    geofenceWarning?: string;
     transferReference?: string;
     transferReceiptUrl?: string;
     recipientName?: string;
@@ -172,9 +169,6 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   const [showItemsPreview, setShowItemsPreview] = useState<boolean>(false);
   const [localNotes, setLocalNotes] = useState<string>(propNotes);
   const [validationError, setValidationError] = useState<string>('');
-  const [supervisorPin, setSupervisorPin] = useState<string>('');
-  const [supervisorReason, setSupervisorReason] = useState<string>('');
-  const [manualSupervisorOverride, setManualSupervisorOverride] = useState<boolean>(false);
   const [showSignaturePad, setShowSignaturePad] = useState<boolean>(false);
   const [isDrawing, setIsDrawing] = useState<boolean>(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -205,9 +199,6 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       setPaymentMethod('cash');
       setValidationError('');
       setLocalNotes(propNotes);
-      setSupervisorPin('');
-      setSupervisorReason('');
-      setManualSupervisorOverride(false);
       setShowSignaturePad(false);
       setIsDrawing(false);
       setIsGeofenceViolation(false);
@@ -377,6 +368,13 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   const isCardPayment = paymentMethod === 'card';
   const isElectronicWalletPayment = paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash';
 
+  const combinedDiscountPercent = useMemo(() => {
+    const lines = cart || [];
+    const gross = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : c.qty * c.unitPrice), 0);
+    const lineDiscounts = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : Number(c.lineDiscount || 0)), 0);
+    return gross > 0 ? ((lineDiscounts + cashDiscountAmount) / gross) * 100 : 0;
+  }, [cart, cashDiscountAmount]);
+
   const isDiscountAboveCap = useMemo(() => {
     const effectiveCap = discountCapPercent ?? 5;
     const lines = cart || [];
@@ -393,7 +391,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     });
   }, [cart, cashDiscountAmount, discountCapPercent]);
 
-  const isGeofenceBlocked = useMemo(() => {
+  const isGeofenceWarning = useMemo(() => {
     return isGeofenceViolation && isCreditOrSplitDebt;
   }, [isGeofenceViolation, isCreditOrSplitDebt]);
 
@@ -419,13 +417,10 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
 
     // INV-VAN-ZERO-TOTAL-SALE-BLOCK: a 0-total sale — every line
     // bonus, or the charged lines discounted to nothing — never
-    // reaches the server from this modal, with or without a
-    // supervisor PIN: the PIN only authorises a bonus line, it does
-    // not authorise a sale with nothing charged. The tab submit is
+    // reaches the server from this modal. The tab submit is
     // disabled for the same cart (sale-checkout.tsx); this is the
     // second layer for any path that opens the modal directly. The
-    // backend still accepts a PIN-approved 0-total sale — refusing
-    // it server-side needs a product decision first (open).
+    // backend bonus gate refuses a bonus-only sale the same way.
     const hasChargedLine = (cart || []).some((c) => !c.isBonus && c.qty > 0 && c.unitPrice > 0);
     const isZeroTotalSale = cartTotal <= 0 || (cart !== undefined && cart.length > 0 && !hasChargedLine);
     if (isZeroTotalSale) {
@@ -450,68 +445,32 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       return;
     }
 
-    if (isGeofenceBlocked && !supervisorPin.trim()) {
-      setValidationError(`أنت خارج النطاق الجغرافي لدكان العميل (المسافة: ${geofenceDistance} متر، المسموح 200م). البيع الآجل خارج الموقع يتطلب إدخال الرمز السري للمشرف (PIN).`);
+    // Owner decision 2026-12-23: NO supervisor PIN anywhere in van
+    // selling — the rep is alone in the street. Gates are hard block
+    // (discount above cap, credit over ceiling, bonus outside BOGO),
+    // reference-only (card/wallet), or warn-and-log (geofence).
+    if (isCreditExceeded) {
+      setValidationError('العميل عدى سقف الائتمان، فالبيع الآجل مقفول. ارجع للشركة أو حصّل منه الأول، أو بيع نقدي. رفع السقف من إعدادات الشركة.');
       return;
     }
 
-    if (isCreditExceeded && !supervisorPin.trim()) {
-      setValidationError('سقف الائتمان متجاوز. يتطلب إدخال الرمز السري للمشرف (PIN) للمتابعة بالبيع الآجل استثنائياً.');
+    if (isCardPayment && transferReference.trim().length < 3) {
+      setValidationError('يرجى تدوين رقم مرجع إيصال الشبكة أو الحوالة البنكية (3 أحرف/أرقام على الأقل).');
       return;
     }
 
-    // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): a credit
-    // sale to a new (unregistered) customer no longer demands a
-    // supervisor PIN — the rep sells on credit alone; the backend
-    // never blocked it. The discount-cap, bonus, card/wallet,
-    // geofence and credit-exceeded gates below still require a PIN.
-    // INV-VAN-CASH-ONLY-CREDIT-GATE-REMOVED (user order 2026-12-03):
-    // a registered customer with no credit limit likewise needs no
-    // PIN for credit (wholesale: credit is the norm) — the cash-only
-    // gate is removed from both layers.
-
-    if (isCardPayment) {
-      if (!supervisorPin.trim()) {
-        setValidationError('الدفع بالشبكة أو التحويل البنكي في الميدان يتطلب إدخال الرمز السري للمشرف (PIN) لتأكيد وصول الإشعار.');
-        return;
-      }
-      if (supervisorReason.trim().length < 3) {
-        setValidationError('يرجى تدوين رقم مرجع إيصال الشبكة أو الحوالة البنكية (3 أحرف/أرقام على الأقل).');
-        return;
-      }
-    }
-
-    if (isElectronicWalletPayment) {
-      if (!transferReference.trim()) {
-        setValidationError('يرجى إدخال رقم العملية أو المرجع البنكي للتحقق من وصول التحويل الإلكتروني.');
-        return;
-      }
-      if (!supervisorPin.trim()) {
-        setValidationError('الدفع عبر إنستاباي أو المحفظة الإلكترونية يتطلب إدخال الرمز السري للمشرف (PIN) لتأكيد وصول التحويل.');
-        return;
-      }
-    }
-
-    if (isDiscountAboveCap && !supervisorPin.trim()) {
-      setValidationError(`الخصم يتجاوز الحد المسموح للمندوب (${discountCapPercent ?? 5}%). يرجى إدخال الرمز السري للمشرف (PIN) للاعتماد.`);
+    if (isElectronicWalletPayment && transferReference.trim().length < 3) {
+      setValidationError('يرجى إدخال رقم العملية أو المرجع البنكي للتحقق من وصول التحويل الإلكتروني.');
       return;
     }
 
-    // INV-VAN-BONUS-PRICE-RESTORE: the bonus PIN is waived when the
-    // cart promotion evaluation shows an active BOGO — the server
-    // already authorises the bonus in that case, so forcing a PIN
-    // here only blocked real promotional giveaways. A missing or
-    // negative evaluation never waives: the PIN is still demanded.
-    if (hasBonusItems && !hasActiveBogoPromotion && !supervisorPin.trim()) {
-      setValidationError('الفاتورة تحتوي على أصناف بونص عيني مجاني. يتطلب إدخال الرمز السري للمشرف (PIN) لتوثيق المصادقة الرقابية.');
+    if (isDiscountAboveCap) {
+      setValidationError(`الخصم (${combinedDiscountPercent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent ?? 5}%). قلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي.`);
       return;
     }
 
-    // Supervisor approval is verified by the server online only and
-    // the PIN is never stored on the device: a PIN sale cannot be
-    // queued offline.
-    if (supervisorPin.trim() && isCloudBrowserWanOffline()) {
-      setValidationError(VAN_OFFLINE_SUPERVISOR_PIN_MESSAGE);
+    if (hasBonusItems && !hasActiveBogoPromotion) {
+      setValidationError('البونص المجاني مسموح بس ضمن عرض BOGO مفعّل من الإدارة. شيل أصناف البونص أو فعّل العرض من الإدارة.');
       return;
     }
 
@@ -530,15 +489,10 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       notes: localNotes,
       cartonsCount: Number(cartonsCount) || undefined,
       deliveryProofPhoto: deliveryProofPhoto || undefined,
-      supervisorOverridePin: supervisorPin.trim() ? supervisorPin.trim() : undefined,
-      supervisorOverrideReason: supervisorReason.trim()
-        ? supervisorReason.trim()
-        : isElectronicWalletPayment
-        ? transferReference.trim()
-        : isDiscountAboveCap
-        ? 'اعتماد خصم يتجاوز حد المندوب'
-        : (hasBonusItems ? 'اعتماد صرف بونص عيني مجاني' : undefined),
-      transferReference: (paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash') ? transferReference.trim() : undefined,
+      geofenceWarning: isGeofenceWarning
+        ? `بيع آجل خارج نطاق موقع العميل (المسافة: ${geofenceDistance} متر، المسموح 200م) — تحذير مسجل بدون قفل`
+        : undefined,
+      transferReference: (isCardPayment || isElectronicWalletPayment) ? transferReference.trim() : undefined,
       transferReceiptUrl: transferReceiptUrl.trim() || undefined,
       recipientName: recipientSignatureData?.recipientName || undefined,
       recipientPhone: recipientSignatureData?.recipientPhone || undefined,
@@ -691,22 +645,15 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           dueTotal={paymentMethod === 'cash' && !isActuallySplit ? fullCashNetDue : dueAfterRepDiscount.total}
           />
 
-        <VanCheckoutPinAlert
+        <VanCheckoutGateAlert
           isCreditExceeded={isCreditExceeded}
-          isCardPayment={isCardPayment}
-          isElectronicWalletPayment={isElectronicWalletPayment}
           isDiscountAboveCap={isDiscountAboveCap}
           discountCapPercent={discountCapPercent}
-          manualOverrideOpen={manualSupervisorOverride}
-          onToggleManualOverride={() => setManualSupervisorOverride((prev) => !prev)}
+          combinedDiscountPercent={combinedDiscountPercent}
           hasBonusItems={hasBonusItems}
-          isGeofenceBlocked={isGeofenceBlocked}
+          hasActiveBogoPromotion={hasActiveBogoPromotion}
+          isGeofenceWarning={isGeofenceWarning}
           geofenceDistance={geofenceDistance}
-          t={t}
-          supervisorPin={supervisorPin}
-          setSupervisorPin={setSupervisorPin}
-          supervisorReason={supervisorReason}
-          setSupervisorReason={setSupervisorReason}
           />
 
         <VanCheckoutOperationalCard

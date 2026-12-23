@@ -274,7 +274,6 @@ export const vanOfflineDb = {
     deliveryProofPhoto?: string;
     cartonsCount?: number;
     packagingBreakdown?: { cartonsCount?: number; piecesCount?: number; itemsCount?: number };
-    supervisorOverrideReason?: string;
     transferReference?: string;
     transferReceiptUrl?: string;
     recipientName?: string;

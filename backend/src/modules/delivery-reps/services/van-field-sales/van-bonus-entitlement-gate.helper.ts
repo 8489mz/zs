@@ -70,13 +70,12 @@ export class VanBonusEntitlementGate {
     // any averaged BOGO (a partial-discount winner's
     // units are not fully free, so subtracting them is
     // the conservative side: a separate fully-free bonus
-    // line then needs a PIN).
+    // line then refuses).
     const agg = this.bonusGateAgg(pid, productName);
     agg.freeInsideBaseQty = Number((agg.freeInsideBaseQty + freeUnits * multiplier).toFixed(4));
   }
 
   async assertEntitlement(params: {
-    supervisorOverrideApproved: boolean;
     offersByProduct: Map<number, any[]>;
     offerTodayIso: string;
     saleNow: Date;
@@ -103,10 +102,10 @@ export class VanBonusEntitlementGate {
     // posts (9 units, 6 paid — the cycle formula's own result).
     // Only a 100%-discount BOGO entitles a fully-free bonus line;
     // a partial-discount BOGO (e.g. second unit half price) never
-    // does — that bonus needs the supervisor PIN, which bypasses
-    // this gate exactly as before. Quantities are base units
+    // does. Owner decision 2026-12-23: no PIN bypass — free goods
+    // only via a manager-defined promotion. Quantities are base units
     // (line qty x unit multiplier) on both sides.
-    if (!params.supervisorOverrideApproved) {
+    {
       for (const [pid, agg] of this.bonusGateByProduct) {
         if (agg.bonusBaseQty <= 0) continue;
         const activeBogoOffers = (params.offersByProduct.get(pid) || []).filter(
@@ -136,19 +135,19 @@ export class VanBonusEntitlementGate {
           customerName: params.customerName,
           eventCode: 'VAN_SUSPICION_UNAUTHORIZED_BONUS',
           severity: 'high',
-          titleAr: 'محاولة صرف بونص عيني مجاني بدون عرض ترويجي أو اعتماد مشرف',
-          detailsAr: `حاول المندوب صرف ${agg.bonusBaseQty} من الصنف "${agg.productName}" كبونص مجاني بقيمة ${agg.bonusAttemptedValue} ج.م بينما المستحق من الكمية المدفوعة ${entitlement} فقط، دون اعتماد مشرف برمز PIN.`,
+          titleAr: 'محاولة صرف بونص عيني مجاني بدون عرض ترويجي مفعّل',
+          detailsAr: `حاول المندوب صرف ${agg.bonusBaseQty} من الصنف "${agg.productName}" كبونص مجاني بقيمة ${agg.bonusAttemptedValue} ج.م بينما المستحق من الكمية المدفوعة ${entitlement} فقط.`,
           attemptedAmount: agg.bonusAttemptedValue,
         });
         if (activeBogoOffers.length === 0) {
           throw new AppError(
-            `صرف الصنف "${agg.productName}" كبونص عيني مجاني يتطلب عرضاً ترويجياً نشطاً أو اعتماد المشرف برمز PIN`,
-            'BONUS_REQUIRES_SUPERVISOR_PIN',
+            `البونص المجاني للصنف "${agg.productName}" مسموح بس ضمن عرض BOGO مفعّل من الإدارة — شيل البونص أو فعّل العرض`,
+            'BONUS_REQUIRES_BOGO_PROMOTION',
             403,
           );
         }
         throw new AppError(
-          `كمية البونص المجاني للصنف "${agg.productName}" (${agg.bonusBaseQty}) تتجاوز المستحق من الكمية المدفوعة (${entitlement}) حسب عرض BOGO؛ خفّض البونص أو اعتمده برمز PIN المشرف`,
+          `كمية البونص المجاني للصنف "${agg.productName}" (${agg.bonusBaseQty}) تتجاوز المستحق من الكمية المدفوعة (${entitlement}) حسب عرض BOGO؛ خفّض البونص لحد المستحق`,
           'BONUS_EXCEEDS_BOGO_ENTITLEMENT',
           403,
         );

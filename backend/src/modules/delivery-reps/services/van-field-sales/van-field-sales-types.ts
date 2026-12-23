@@ -39,8 +39,6 @@ export type ExecuteFieldSaleInternalPayload = {
   deliveryProofPhoto?: string;
   packagingBreakdown?: { cartonsCount?: number; piecesCount?: number; itemsCount?: number };
   clientTxId?: string;
-  supervisorOverridePin?: string;
-  supervisorOverrideReason?: string;
   cashDiscountAmount?: number;
   // INV-VAN-OFFLINE-TIMESTAMPS: the instant the sale was made
   // offline (outbox createdAt, ISO with offset). Absent on the

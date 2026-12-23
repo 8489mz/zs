@@ -453,7 +453,6 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 1,
         paymentMethod: 'instapay',
-        supervisorOverridePin: '4321',
         transferReference: 'IP-9988221',
         items: [{ productId: 106, qty: 2 }],
       });

@@ -881,7 +881,7 @@ async function main(): Promise<void> {
     }
   }
   {
-    // 8b. Card (evidence gate: PIN + reference).
+    // 8b. Card (evidence gate: transfer reference only, no PIN).
     const { pg, db } = await makeDb();
     try {
       await seedFoundation(db);
@@ -894,8 +894,7 @@ async function main(): Promise<void> {
         tripId: 1,
         customerId: 1,
         paymentMethod: 'card',
-        supervisorOverridePin: '1234',
-        supervisorOverrideReason: 'card receipt 123',
+        transferReference: 'card receipt 123',
         items: [{ productId: 101, qty: 10, unitPrice: 100 }],
       });
       assert.equal(res.total, 1000);

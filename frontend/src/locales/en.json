@@ -7907,7 +7907,7 @@
       "s54": "Mandatory Supply and Blind Cash Settlement",
       "s55": "Activated: Hide expected net cash and reconciliation button; obliges the representative to count the actual cash and account for discrepancies under treasury supervision.",
       "s57": "Manager Approval PIN:",
-      "s58": "Used to approve field clearance or exceed exceptional credit limit",
+      "s58": "Used to approve field settlement only (van selling needs no supervisor PIN)",
       "s62": "An error occurred while saving settings",
       "s1": "The enterprise system for managing distribution vehicles, field sales shifts, and mobile warehouse inventory",
       "s16": "Field distribution drivers and representatives (Van Drivers)",

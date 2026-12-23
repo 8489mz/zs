@@ -111,7 +111,7 @@ export async function assertRepRouteForSale(
   if (serving.size === 0) return;
   if (serving.has(Number(repId))) return;
   throw new AppError(
-    `العميل رقم #${Number(customerId)} غير مسجل على خط سير المندوب — البيع لعميل يتبع مندوباً آخر يتطلب اعتماد المشرف برمز PIN`,
+    `العميل رقم #${Number(customerId)} غير مسجل على خط سير المندوب — البيع لعميل يتبع مندوباً آخر مقفول، ارجع للشركة لنقل العميل لخطك`,
     'CUSTOMER_NOT_ON_REP_ROUTE',
     403,
   );
@@ -119,47 +119,17 @@ export async function assertRepRouteForSale(
 
 /**
  * F3 (trial problem 3): the field-sale route gate. Runs BEFORE the
- * transaction opens (both call sites sit in the pre-transaction
- * customer resolution), so a refusal writes nothing — not even the
- * assigned_rep_ids metadata link the customer branch maintains. The
- * gate itself refuses only a customer served by a DIFFERENT rep;
- * no-history (first sale) and own-served customers pass straight
- * through. A refused sale is allowed through only when the supervisor
- * PIN in the payload verifies — the same PIN the discount/bonus gates
- * verify inside the transaction, checked here on the pool handle so
- * the gate can stay pre-transaction (the in-transaction verification
- * still runs for those gates and re-verifies the same PIN). A wrong or
- * absent PIN rethrows the route refusal, never a PIN error: the
- * condition being refused is the route. Moved here from
- * execute-field-sale-internal.ts at the Batch 3 merge so that file
- * stays at its size baseline (1468) — the gate belongs with the
- * predicate it calls, and the move is behaviour-identical.
+ * transaction opens, so a refusal writes nothing. Owner decision
+ * 2026-12-23: no supervisor PIN anywhere in van selling, so a
+ * customer served by a DIFFERENT rep is a hard block — the company
+ * reassigns the customer to this rep's route if it wants the sale.
+ * No-history (first sale) and own-served customers pass.
  */
 export async function assertRouteGate(
   queryable: any,
   repId: number,
   tenantId: string,
-  accountId: string,
   customerId: number,
-  verifySupervisorPin: (...args: any[]) => any,
-  supervisorOverridePin?: string,
 ): Promise<void> {
-  let routeErr: AppError | null = null;
-  try {
-    await assertRepRouteForSale(queryable, tenantId, repId, customerId);
-    return;
-  } catch (err) {
-    if (!(err instanceof AppError) || (err as AppError).code !== 'CUSTOMER_NOT_ON_REP_ROUTE') throw err;
-    routeErr = err as AppError;
-  }
-  const pin = String(supervisorOverridePin || '').trim();
-  if (pin) {
-    try {
-      const verification = await verifySupervisorPin(tenantId, pin, repId, queryable, accountId);
-      if (verification && verification.approved) return;
-    } catch {
-      // A verifier failure is not an approval: fall through to the route refusal below.
-    }
-  }
-  throw routeErr;
+  await assertRepRouteForSale(queryable, tenantId, repId, customerId);
 }

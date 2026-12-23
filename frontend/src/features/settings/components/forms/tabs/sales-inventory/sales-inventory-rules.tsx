@@ -572,7 +572,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                   <div style={premiumCardTextStyle}>
                     <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>{t('settings.forms.tabs.sales_inventory_settings_tab.s167', "سقف خصم المناديب %")}</strong>
                     <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                      {t('settings.forms.tabs.sales_inventory_settings_tab.s168', "الحد الأقصى للخصم الإجمالي (خصم السطور + خصم الفاتورة) الذي يمنحه أي مندوب بدون رمز المشرف. الافتراضي 5%. صفر يعني منع الخصم تماماً.")}
+                      {t('settings.forms.tabs.sales_inventory_settings_tab.s168', "الحد الأقصى للخصم الإجمالي (خصم السطور + خصم الفاتورة) الذي يمنحه أي مندوب. الافتراضي 5%. فوق الحد الفاتورة بتتقفل والمندوب يقلل الخصم. صفر يعني منع الخصم تماماً.")}
                     </small>
                   </div>
                 </div>

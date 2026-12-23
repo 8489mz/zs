@@ -136,7 +136,7 @@ export function AdminSettingsDialog({
                 {t('delivery_reps.van_sales_admin_management_page.s65', "سقف خصم المندوب %")}
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>
-                {t('delivery_reps.van_sales_admin_management_page.s66', "الحد الأقصى للخصم الإجمالي (سطور + فاتورة) الذي يمنحه أي مندوب بدون رمز المشرف. الافتراضي 5%. صفر يعني منع الخصم تماماً.")}
+                {t('delivery_reps.van_sales_admin_management_page.s66', "الحد الأقصى للخصم الإجمالي (سطور + فاتورة) الذي يمنحه أي مندوب. الافتراضي 5%. فوق الحد الفاتورة بتتقفل والمندوب يقلل الخصم. صفر يعني منع الخصم تماماً.")}
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
@@ -204,7 +204,7 @@ export function AdminSettingsDialog({
             {t('delivery_reps.van_sales_admin_management_page.s57', "رمز اعتماد المدير (Manager Approval PIN):")}
           </label>
           <div style={{ fontSize: '10.5px', color: '#64748b' }}>
-            {t('delivery_reps.van_sales_admin_management_page.s58', "يستخدم لاعتماد التصفية الميدانية أو تجاوز سقف الائتمان الاستثنائي، ويتم ضبطه من مكان واحد فقط: الإعدادات > الأمان والنسخ الاحتياطي > رمز اعتماد المدير.")}
+            {t('delivery_reps.van_sales_admin_management_page.s58', "يستخدم لاعتماد التصفية الميدانية بس (بيع الفان من غير رمز مشرف)، ويتم ضبطه من مكان واحد فقط: الإعدادات > الأمان والنسخ الاحتياطي > رمز اعتماد المدير.")}
           </div>
         </div>
 

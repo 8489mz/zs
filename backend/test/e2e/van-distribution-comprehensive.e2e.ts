@@ -249,13 +249,20 @@ async function runVanDistributionCompleteSuite(): Promise<void> {
     process.stdout.write(`     ✓ تم فتح الرحلة #${loadResult.tripId} وتحميل بضاعة بقيمة 2,000 ج.م\n`);
 
     // --- STEP 2: Multi-UOM & Free Bonus Sale (Cash) -----------------------------------------
-    process.stdout.write('  2. بيع بوحدة مجمعة (كرتونة = 12 قطعة) + بونص مجاني عينة ترويجية:\n');
+    process.stdout.write('  2. بيع بوحدة مجمعة (كرتونة = 12 قطعة) + بونص مجاني ضمن عرض BOGO مفعّل:\n');
+    // Owner decision 2026-12-23: free bonus only via a manager-defined
+    // BOGO promotion (no supervisor PIN). Enable BOGO and seed
+    // buy-24-get-1 on the juice product.
+    await dbAny.insertInto('settings').values({ tenant_id: TENANT, key: 'vanBogoEnabled', value: 'true' }).execute();
+    await dbAny.insertInto('product_offers').values({
+      product_id: Number(productJuice.id), offer_type: 'bogo', value: 100, min_qty: 1,
+      bogo_buy_qty: 24, bogo_get_qty: 1, bogo_discount_percent: 100, tenant_id: TENANT, is_active: true,
+    }).execute();
     // Sell 2 cartons of Juice (multiplier 12 -> 24 base pieces) + 1 piece BONUS (price 0)
     const sale1 = await vanSales.executeFieldSale(repId, TENANT, ACCOUNT, {
       tripId: loadResult.tripId,
       customerId: Number(customerB.id),
       paymentMethod: 'cash',
-      supervisorOverridePin: '1234',
       items: [
         {
           productId: Number(productJuice.id),
@@ -308,13 +315,13 @@ async function runVanDistributionCompleteSuite(): Promise<void> {
 
     process.stdout.write(`     ✓ تم بيع 2 كرتونة + 1 عبوة بونص مجاني، وخصمت 25 عبوة من رصيد السيارة\n`);
 
-    // --- STEP 3: Credit Sale with Supervisor PIN Override -----------------------------------
-    process.stdout.write('  3. بيع آجل مع تجاوز سقف الائتمان واعتماد رمز المشرف (PIN):\n');
+    // --- STEP 3: Credit Sale Over the Ceiling (no PIN override) ------------------------------
+    process.stdout.write('  3. بيع آجل فوق سقف الائتمان (مقفول، من غير رمز مشرف):\n');
     // Customer A has balance 500, credit limit 600.
     // Try to buy 10 bags of rice on credit = 10 * 40 = 400 EGP.
     // Projected balance = 900 EGP > 600 EGP (Exceeded by 300 EGP).
 
-    // Attempt A: Without supervisor PIN -> Must be REJECTED!
+    // Attempt A: over the ceiling -> REJECTED.
     await assert.rejects(
       async () => {
         await vanSales.executeFieldSale(repId, TENANT, ACCOUNT, {
@@ -325,11 +332,11 @@ async function runVanDistributionCompleteSuite(): Promise<void> {
         });
       },
       /سقف الائتمان|CREDIT_LIMIT_REJECTED/i,
-      'Sale without supervisor PIN must be rejected when credit limit is exceeded',
+      'Sale must be rejected when credit limit is exceeded',
     );
-    process.stdout.write('     ✓ تم حظر البيع الآجل تلقائياً لتجاوز سقف الائتمان بدون PIN المشرف\n');
+    process.stdout.write('     ✓ تم حظر البيع الآجل تلقائياً لتجاوز سقف الائتمان\n');
 
-    // Attempt B: With WRONG supervisor PIN -> Must be REJECTED!
+    // Attempt B: With a supervisor PIN -> STILL REJECTED (ignored).
     await assert.rejects(
       async () => {
         await vanSales.executeFieldSale(repId, TENANT, ACCOUNT, {
@@ -341,19 +348,18 @@ async function runVanDistributionCompleteSuite(): Promise<void> {
           supervisorOverrideReason: 'محاولة خاطئة',
         });
       },
-      /رمز اعتماد المشرف|INVALID_SUPERVISOR_PIN/i,
-      'Sale with incorrect supervisor PIN must be rejected',
+      /سقف الائتمان|LIMIT_EXCEEDED/i,
+      'A PIN must not override the credit ceiling',
     );
-    process.stdout.write('     ✓ تم رفض رمز المشرف غير الصحيح (9999)\n');
+    process.stdout.write('     ✓ الرمز ما عدّاش سقف الائتمان\n');
 
-    // Attempt C: With VALID supervisor PIN ('1234') -> Must SUCCEED!
+    // Attempt C: the manager raises the ceiling in settings -> posts.
+    await dbAny.updateTable('customers').set({ credit_limit: 1000 }).where('id', '=', Number(customerA.id)).execute();
     const sale2 = await vanSales.executeFieldSale(repId, TENANT, ACCOUNT, {
       tripId: loadResult.tripId,
       customerId: Number(customerA.id),
       paymentMethod: 'credit',
       items: [{ productId: Number(productRice.id), qty: 10 }],
-      supervisorOverridePin: '1234',
-      supervisorOverrideReason: 'موافقة استثنائية لعميل استراتيجي معتمد من الإدارة',
     });
     assert.equal(sale2.ok, true);
     assert.equal(sale2.total, 400);
@@ -364,9 +370,8 @@ async function runVanDistributionCompleteSuite(): Promise<void> {
       .select(['is_credit_overridden', 'credit_override_by_user_id', 'credit_override_reason'])
       .where('id', '=', sale2.saleId)
       .executeTakeFirstOrThrow();
-    assert.equal(sale2Row.is_credit_overridden, true);
-    assert.equal(Number(sale2Row.credit_override_by_user_id), Number(supervisor.id));
-    assert.equal(sale2Row.credit_override_reason, 'موافقة استثنائية لعميل استراتيجي معتمد من الإدارة');
+    assert.equal(Boolean(sale2Row.is_credit_overridden), false);
+    assert.equal(sale2Row.credit_override_by_user_id, null);
 
     // Customer A balance: 500 + 400 = 900
     const custAAfterSale = await db
@@ -376,7 +381,7 @@ async function runVanDistributionCompleteSuite(): Promise<void> {
       .executeTakeFirstOrThrow();
     assert.equal(Number(custAAfterSale.balance), 900);
 
-    process.stdout.write('     ✓ تم اعتماد البيع الآجل بنجاح بواسطة PIN المشرف وسجلت بيانات التدقيق\n');
+    process.stdout.write('     ✓ تم البيع الآجل بعد رفع الإدارة لسقف الائتمان\n');
 
     // --- STEP 4: Field Customer Debt Collection --------------------------------------------
     process.stdout.write('  4. تحصيل نقدي ميداني من مديونية العميل:\n');

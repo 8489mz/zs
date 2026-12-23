@@ -525,20 +525,22 @@ async function main(): Promise<void> {
         cashDiscountAmount: 20,
         items: [{ productId: 101, qty: 1 }],
       }),
-      isCode('CASH_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN', 403),
+      isCode('DISCOUNT_ABOVE_LIMIT', 403),
     );
 
-    // 4. (D3) Above the tenant cap WITH a verified supervisor PIN it applies.
-    const overPin = await service.executeFieldSale(REP_DISC10, TENANT, ACCOUNT, {
-      tripId: 4,
-      paymentMethod: 'cash',
-      paidAmount: 80,
-      cashDiscountAmount: 20,
-      supervisorOverridePin: PIN,
-      items: [{ productId: 101, qty: 1 }],
-    });
-    assert.equal(overPin.total, 80);
-    assert.equal(overPin.discount, 20);
+    // 4. (D3) Above the tenant cap WITH a supervisor PIN: STILL
+    // refused (owner decision 2026-12-23 — no PIN in van selling).
+    await assert.rejects(
+      service.executeFieldSale(REP_DISC10, TENANT, ACCOUNT, {
+        tripId: 4,
+        paymentMethod: 'cash',
+        paidAmount: 80,
+        cashDiscountAmount: 20,
+        supervisorOverridePin: PIN,
+        items: [{ productId: 101, qty: 1 }],
+      }),
+      isCode('DISCOUNT_ABOVE_LIMIT', 403),
+    );
 
     // 5. (D3) The stored per-rep max (0 here) is inert: the tenant
     // cap binds this rep too, so 20% without a PIN is refused.
@@ -550,7 +552,7 @@ async function main(): Promise<void> {
         cashDiscountAmount: 20,
         items: [{ productId: 101, qty: 1 }],
       }),
-      isCode('CASH_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN', 403),
+      isCode('DISCOUNT_ABOVE_LIMIT', 403),
     );
 
     // 6. (D4) Credit limit, in-limit first: 50 against a 100 limit
@@ -564,26 +566,22 @@ async function main(): Promise<void> {
     assert.equal(inLimit.total, 50);
     assert.equal(await customerBalance(CUST_CREDIT), 50);
 
-    // 7. (D4) Over the limit WITH a PIN and the flag true: allowed,
-    // and recorded as a supervisor override.
-    const overLimit = await service.executeFieldSale(REP_OVERLIMIT, TENANT, ACCOUNT, {
-      tripId: 7,
-      paymentMethod: 'credit',
-      customerId: CUST_CREDIT,
-      supervisorOverridePin: PIN,
-      items: [{ productId: 102, qty: 1 }],
-    });
-    assert.equal(overLimit.total, 150);
-    assert.equal(await customerBalance(CUST_CREDIT), 200);
-    const overSale = await anyDb
-      .selectFrom('sales')
-      .select(['is_credit_overridden'])
-      .where('id', '=', overLimit.saleId)
-      .executeTakeFirst();
-    assert.equal(Boolean((overSale as any)?.is_credit_overridden), true);
+    // 7. (D4) Over the limit WITH a PIN and the flag true: STILL
+    // refused (owner decision 2026-12-23 — no PIN override; the
+    // manager raises the ceiling in settings). Balance stays 50.
+    await assert.rejects(
+      service.executeFieldSale(REP_OVERLIMIT, TENANT, ACCOUNT, {
+        tripId: 7,
+        paymentMethod: 'credit',
+        customerId: CUST_CREDIT,
+        supervisorOverridePin: PIN,
+        items: [{ productId: 102, qty: 1 }],
+      }),
+      isCode('LIMIT_EXCEEDED', 403),
+    );
+    assert.equal(await customerBalance(CUST_CREDIT), 50);
 
-    // 8. (D4) Over the limit WITH a PIN but the flag false: refused —
-    // the PIN alone is not enough. Balance stays 200.
+    // 8. (D4) Over the limit with the flag false: refused the same.
     await assert.rejects(
       service.executeFieldSale(REP_NOOVERLIMIT, TENANT, ACCOUNT, {
         tripId: 8,
@@ -592,9 +590,9 @@ async function main(): Promise<void> {
         supervisorOverridePin: PIN,
         items: [{ productId: 102, qty: 1 }],
       }),
-      isCode('REP_CANNOT_SELL_OVER_CREDIT_LIMIT', 403),
+      isCode('LIMIT_EXCEEDED', 403),
     );
-    assert.equal(await customerBalance(CUST_CREDIT), 200);
+    assert.equal(await customerBalance(CUST_CREDIT), 50);
 
     // 9. (D4 + B10) can_collect_cash false: a cash collection is
     // refused and the customer balance is untouched.

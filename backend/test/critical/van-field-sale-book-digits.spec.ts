@@ -464,8 +464,8 @@ async function main(): Promise<void> {
           items: [{ productId: 103, qty: 1, unitPrice: 100.06 }],
         }),
         (err: any) =>
-          String(err?.message || err).includes('PRICE_DISCOUNT_REQUIRES_SUPERVISOR_PIN') ||
-          String(err?.code || '').includes('PRICE_DISCOUNT_REQUIRES_SUPERVISOR_PIN'),
+          String(err?.message || err).includes('PRICE_BELOW_AUTHORIZED') ||
+          String(err?.code || '').includes('PRICE_BELOW_AUTHORIZED'),
       );
       const count = (await (db as any)
         .selectFrom('sales')

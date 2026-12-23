@@ -12,7 +12,7 @@
  * granted inside an averaged paid line (truePaidQty excludes those
  * inside units too); bonus beyond entitlement refuses 403
  * BONUS_EXCEEDS_BOGO_ENTITLEMENT unless a supervisor PIN approved
- * it; no active BOGO keeps BONUS_REQUIRES_SUPERVISOR_PIN. A
+ * it; no active BOGO keeps BONUS_REQUIRES_BOGO_PROMOTION. A
  * zero-price FMCG cart line is bonus, flag or not.
  *
  * P0-09/P1-12: edit / cancel / payment-adjustment of a sale whose
@@ -487,7 +487,7 @@ async function main(): Promise<void> {
       const service = buildVanService(second.db);
       await expectCode(
         fieldSale(service, [{ productId: 101, qty: 1, isBonus: true }], 0),
-        'BONUS_REQUIRES_SUPERVISOR_PIN',
+        'BONUS_REQUIRES_BOGO_PROMOTION',
         403,
       );
       assert.equal(await countRows(second.db, 'sales'), 0);
@@ -579,21 +579,24 @@ async function main(): Promise<void> {
       await seedFoundation(second.db);
       await seedBogo(second.db);
       const service = buildVanService(second.db);
-      const res = await fieldSale(
-        service,
-        [
-          { productId: 101, qty: 2 },
-          { productId: 101, qty: 5, isBonus: true },
-        ],
-        200,
-        { supervisorOverridePin: '9999' },
+      await expectCode(
+        fieldSale(
+          service,
+          [
+            { productId: 101, qty: 2 },
+            { productId: 101, qty: 5, isBonus: true },
+          ],
+          200,
+          { supervisorOverridePin: '9999' },
+        ),
+        'BONUS_EXCEEDS_BOGO_ENTITLEMENT',
+        403,
       );
-      assert.equal(res.total, 200, 'PIN-approved bonus beyond entitlement posts');
-      assert.equal(await vanStockQty(second.db), 93, 'van stock deducts 2 + 5 units');
+      assert.equal(await countRows(second.db, 'sales'), 0, 'a PIN never overrides the BOGO entitlement');
     } finally {
       await second.db.destroy();
     }
-    console.log('  P0-08 partial BOGO refused, PIN bypass posts passed');
+    console.log('  P0-08 partial BOGO refused, PIN does not bypass passed');
   }
 
   // 7. P0-08 FMCG engine: an unflagged zero-price line is bonus,

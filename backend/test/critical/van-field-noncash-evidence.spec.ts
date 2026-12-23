@@ -360,8 +360,9 @@ async function main(): Promise<void> {
     await seedFoundation(db);
     const service = buildService(db);
 
-    // 1. InstaPay sale, zero evidence (no PIN, no reference): refused
-    // with the card gate's reason code, and nothing is written.
+    // 1. InstaPay sale, zero evidence (no reference; no PIN exists
+    // in van selling since 2026-12-23): refused with the reference
+    // code, and nothing is written.
     {
       await assert.rejects(
         () =>
@@ -370,7 +371,7 @@ async function main(): Promise<void> {
             paymentMethod: 'instapay',
             items: [{ productId: 101, qty: 2 }],
           }),
-        (err: any) => err.code === 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN',
+        (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
         'an unevidenced instapay sale must be refused',
       );
       assert.equal(await tripSalesCount(db, 1), 0, 'no sale row was written');
@@ -380,9 +381,9 @@ async function main(): Promise<void> {
       console.log('  (1) instapay sale without evidence refused passed');
     }
 
-    // 2. InstaPay sale, supervisor PIN but no reference at all: the
-    // instapay leg has no invented fallback reference, so it is
-    // refused with the reference code.
+    // 2. InstaPay sale, a PIN sent by an old client but no reference
+    // at all: the PIN is ignored and the sale is refused with the
+    // reference code.
     {
       await assert.rejects(
         () =>
@@ -393,13 +394,13 @@ async function main(): Promise<void> {
             items: [{ productId: 102, qty: 2 }],
           }),
         (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
-        'an instapay sale with PIN but no reference must be refused',
+        'an instapay sale with only a PIN and no reference must be refused',
       );
       assert.equal(await tripSalesCount(db, 2), 0, 'no sale row was written');
-      console.log('  (2) instapay sale with PIN but no reference refused passed');
+      console.log('  (2) instapay sale with only a PIN and no reference refused passed');
     }
 
-    // 3. InstaPay sale, supervisor PIN + transfer reference: posts
+    // 3. InstaPay sale, transfer reference only (no PIN): posts
     // settled_to_bank, with the bank_transfer payment row and the
     // trip instapay total. The sale journal debits bank 1120 for the
     // non-cash amount (paid in full, so no receivable leg) and
@@ -408,7 +409,6 @@ async function main(): Promise<void> {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 3,
         paymentMethod: 'instapay',
-        supervisorOverridePin: SUPERVISOR_PIN,
         transferReference: 'IP-9988221',
         items: [{ productId: 103, qty: 2 }],
       });
@@ -430,7 +430,7 @@ async function main(): Promise<void> {
       assert.equal(lineFor(lines, 1120).debit, 200, 'non-cash leg debits bank 1120');
       assert.equal(lineFor(lines, 4100).credit, 200, 'revenue leg credits 4100');
       assert.equal(lineFor(lines, 1130).debit, 0, 'paid in full, so no receivable leg');
-      console.log('  (3) instapay sale with PIN + reference posts settled_to_bank passed');
+      console.log('  (3) instapay sale with reference only posts settled_to_bank passed');
     }
 
     // 4. Vodafone Cash sale, zero evidence: refused exactly like InstaPay.
@@ -442,7 +442,7 @@ async function main(): Promise<void> {
             paymentMethod: 'vodafone_cash',
             items: [{ productId: 104, qty: 2 }],
           }),
-        (err: any) => err.code === 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN',
+        (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
         'an unevidenced vodafone_cash sale must be refused',
       );
       assert.equal(await tripSalesCount(db, 4), 0, 'no sale row was written');
@@ -459,22 +459,19 @@ async function main(): Promise<void> {
             paymentMethod: 'card',
             items: [{ productId: 105, qty: 2 }],
           }),
-        (err: any) => err.code === 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN',
+        (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
         'an unevidenced card sale must still be refused',
       );
       assert.equal(await tripSalesCount(db, 5), 0, 'no sale row was written');
       console.log('  (5) card sale without evidence still refused passed');
     }
 
-    // 6. Card sale, supervisor PIN + reason: still posts (unchanged
-    // behaviour — the approval note remains the fallback reference
-    // on the card leg).
+    // 6. Card sale, transfer reference only (no PIN): posts.
     {
       const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 6,
         paymentMethod: 'card',
-        supervisorOverridePin: SUPERVISOR_PIN,
-        supervisorOverrideReason: 'RRN-123456',
+        transferReference: 'RRN-123456',
         items: [{ productId: 106, qty: 2 }],
       });
       assert.equal(res.total, 200);
@@ -487,7 +484,7 @@ async function main(): Promise<void> {
         .executeTakeFirstOrThrow()) as any;
       assert.equal(Number(payment.amount), 200);
       assert.equal(payment.payment_channel, 'card');
-      console.log('  (6) card sale with PIN + reason still posts passed');
+      console.log('  (6) card sale with reference only posts passed');
     }
 
     // 7. Cash sale, no evidence at all: untouched by the gate.

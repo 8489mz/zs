@@ -39,7 +39,6 @@ export class ExecuteFieldSaleInternalSlice {
   private readonly moveVanStock: (...args: any[]) => any;
   private readonly resolveSystemAuthContext: (...args: any[]) => any;
   private readonly sortItemsByProductId: <T extends { productId: number }>(items: T[]) => T[];
-  private readonly verifySupervisorPin: (...args: any[]) => any;
 
   constructor(deps: VanFieldSalesDeps) {
     this.db = deps.db;
@@ -52,7 +51,6 @@ export class ExecuteFieldSaleInternalSlice {
     this.moveVanStock = deps.moveVanStock;
     this.resolveSystemAuthContext = deps.resolveSystemAuthContext;
     this.sortItemsByProductId = deps.sortItemsByProductId;
-    this.verifySupervisorPin = deps.verifySupervisorPin;
   }
 
   private get anyDb(): any {
@@ -112,7 +110,7 @@ export class ExecuteFieldSaleInternalSlice {
         resolvedCustomerId = Number(existing.id);
         customerName = existing.name;
         customerType = (existing).customer_type || null;
-        await assertRouteGate(this.anyDb, repId, tenantId, accountId, resolvedCustomerId, this.verifySupervisorPin, payload.supervisorOverridePin);
+        await assertRouteGate(this.anyDb, repId, tenantId, resolvedCustomerId);
       } else {
         isNewCustomer = true;
         customerName = payload.customerName.trim();
@@ -128,12 +126,13 @@ export class ExecuteFieldSaleInternalSlice {
       customerName = cust.name;
       customerType = (cust).customer_type || null;
 
-      // F3: the route gate refuses another rep's customer (PIN may
-      // override). Van Package 4 slice B (P1-08): selling by
+      // F3: the route gate refuses another rep's customer (hard
+      // block, owner decision 2026-12-23 — no PIN in van selling).
+      // Van Package 4 slice B (P1-08): selling by
       // customerId NEVER auto-appends this rep to the customer's
       // assignment — assignment is a supervisor act; the sale itself
       // is the history, not a silent reassignment.
-      await assertRouteGate(this.anyDb, repId, tenantId, accountId, resolvedCustomerId, this.verifySupervisorPin, payload.supervisorOverridePin);
+      await assertRouteGate(this.anyDb, repId, tenantId, resolvedCustomerId);
     }
 
     let docNo = '';
@@ -328,8 +327,8 @@ export class ExecuteFieldSaleInternalSlice {
 
       const saleUnitsByProduct = await fetchSaleUnitsByProduct(trxAny, tenantId, productIds);
       // Week-1 feature lock: BOGO offers are inert while vanBogoEnabled
-      // is off (default) — a bonus line then needs online supervisor PIN
-      // approval like any other free line. Other offer types untouched.
+      // is off (default) — a bonus line then refuses like any other
+      // free line outside a promotion. Other offer types untouched.
       const bogoEnabled = await isVanFeatureEnabled(trxAny, tenantId, 'bogo');
       const offersByProduct = new Map<number, any[]>();
       for (const off of rawOffers) {
@@ -339,30 +338,16 @@ export class ExecuteFieldSaleInternalSlice {
         offersByProduct.get(pId)!.push(off);
       }
 
-      // Security Invariant: Pre-resolve supervisor authorization if PIN is provided (with Maker-Checker enforcement)
-      let supervisorOverrideApproved = false;
-      let overrideSupervisorName = '';
-      let overrideSupervisorId: number | null = null;
-
-      if (payload.supervisorOverridePin) {
-        const pinVerification = await this.verifySupervisorPin(
-          tenantId,
-          payload.supervisorOverridePin,
-          repId,
-          trxAny,
-          accountId,
-        );
-        supervisorOverrideApproved = pinVerification.approved;
-        overrideSupervisorId = pinVerification.supervisorId ?? null;
-        overrideSupervisorName = pinVerification.supervisorName ?? '';
-      }
+      // Owner decision 2026-12-23: NO supervisor PIN anywhere in
+      // van selling. A PIN sent by an old client is ignored — it
+      // overrides nothing (discount cap, credit ceiling, bonus,
+      // route, price list and floor are hard blocks; card/wallet
+      // need the reference only; geofence warns and logs).
 
       // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): a credit
       // sale to a new (unregistered) customer no longer demands a
       // supervisor PIN — the ad-hoc customer is created and the sale
-      // proceeds; control is the admin's post-close review. The
-      // supervisorOverrideApproved checks below (discount cap, bonus,
-      // card, geofence) are untouched.
+      // proceeds; control is the admin's post-close review.
       if (isNewCustomer && !resolvedCustomerId) {
         const initMeta = {
           assigned_rep_id: Number(repId),
@@ -485,11 +470,10 @@ export class ExecuteFieldSaleInternalSlice {
         // created the list (own / legacy with no recorded creator /
         // another user) — a legacy 90% or below-cost list used to
         // become the system-authorized price here with no floor check
-        // at all. Above the cap or below the floor, the list applies
-        // only with an approved supervisor PIN (the existing
-        // supervisorOverridePin channel, maker-checker verified
-        // above); without it the sale is refused explicitly, before
-        // any stock moves. The rep's own discounts stay under the
+        // at all. Above the cap or below the floor the sale is
+        // refused explicitly (owner decision 2026-12-23: no PIN —
+        // the manager fixes the list), before any stock moves. The
+        // rep's own discounts stay under the
         // separate P3 combined cap below; the list discount itself is
         // a system price, judged by the price-list cap exactly as in
         // POS. Bonus lines are exempt: their 0 is the bonus, owned
@@ -505,10 +489,10 @@ export class ExecuteFieldSaleInternalSlice {
                 fixedCapAmount: priceListCap.fixedCapAmount,
               })
             : null;
-        if (listVerdict?.needsManagerPin && !supervisorOverrideApproved) {
+        if (listVerdict?.needsManagerPin) {
           throw new AppError(
-            `قائمة الأسعار المطبقة على الصنف "${prod.name || pid}" تمنح خصماً (${toBookMoney(listVerdict.discountPercent)}%)${listVerdict.belowFloor ? ' وتسعّر تحت حد البيع الأدنى' : ''} فوق سقف خصم قوائم الأسعار، وتطبيقها يتطلب اعتماد المشرف برمز PIN`,
-            'PRICE_LIST_DISCOUNT_REQUIRES_SUPERVISOR_PIN',
+            `قائمة الأسعار المطبقة على الصنف "${prod.name || pid}" تمنح خصماً (${toBookMoney(listVerdict.discountPercent)}%)${listVerdict.belowFloor ? ' وتسعّر تحت حد البيع الأدنى' : ''} فوق سقف خصم قوائم الأسعار — البيع مقفول لحد ما الإدارة تصلح القائمة`,
+            'PRICE_LIST_DISCOUNT_ABOVE_CAP',
             403,
           );
         }
@@ -641,8 +625,9 @@ export class ExecuteFieldSaleInternalSlice {
           if (Math.abs(clientPrice - systemAuthorizedPrice) <= 0.05) {
             unitPrice = clientPrice;
           } else if (clientPrice < systemAuthorizedPrice - 0.05) {
-            // Price is lower than authorized system price — requires supervisor PIN
-            if (!supervisorOverrideApproved) {
+            // Price is lower than authorized system price — hard
+            // block (the rep never edits price; no PIN override).
+            {
               const attemptedDiff = toBookMoney((systemAuthorizedPrice - clientPrice) * inputQty);
               await this.vanFraudRadarService.recordSuspicionEvent({
                 tenantId,
@@ -653,17 +638,16 @@ export class ExecuteFieldSaleInternalSlice {
                 customerName,
                 eventCode: 'VAN_SUSPICION_PRICE_MANIPULATION',
                 severity: 'critical',
-                titleAr: 'محاولة تلاعب وخفض سعر بيع صنف تحت السعر المعتمد بدون PIN مشرف',
-                detailsAr: `حاول المندوب بيع الصنف "${prod.name || pid}" بسعر (${clientPrice} ج.م) أقل من السعر المعتمد (${systemAuthorizedPrice} ج.م) بفارق إجمالي (${attemptedDiff} ج.م) بدون اعتماد المشرف.`,
+                titleAr: 'محاولة تلاعب وخفض سعر بيع صنف تحت السعر المعتمد',
+                detailsAr: `حاول المندوب بيع الصنف "${prod.name || pid}" بسعر (${clientPrice} ج.م) أقل من السعر المعتمد (${systemAuthorizedPrice} ج.م) بفارق إجمالي (${attemptedDiff} ج.م).`,
                 attemptedAmount: attemptedDiff,
               });
               throw new AppError(
-                `سعر البيع المحدد للصنف "${prod.name || pid}" (${clientPrice} ج.م) أقل من السعر المعتمد (${systemAuthorizedPrice} ج.م). تعديل أو خفض الأسعار يتطلب اعتماد المشرف برمز PIN`,
-                'PRICE_DISCOUNT_REQUIRES_SUPERVISOR_PIN',
+                `سعر البيع المحدد للصنف "${prod.name || pid}" (${clientPrice} ج.م) أقل من السعر المعتمد (${systemAuthorizedPrice} ج.م). المندوب ما يعدّلش الأسعار — استخدم الخصم ضمن الحد المسموح`,
+                'PRICE_BELOW_AUTHORIZED',
                 403,
               );
             }
-            unitPrice = clientPrice;
           } else if (pricingTierType === 'wholesale' || pricingTierType === 'half_wholesale' || pricingTierType === 'credit' || listApplies) {
             // INV-VAN-FIELD-SALE-WHOLESALE-PRICE: the server price is
             // authoritative for the wholesale tier — a higher client
@@ -686,7 +670,7 @@ export class ExecuteFieldSaleInternalSlice {
         // posted. A catalog-derived 0 (every sale tier 0/unset, no
         // client price) used to post a 0-total sale while deducting
         // stock. Bonus lines are exempt: their 0 is the bonus itself,
-        // owned by the BOGO-or-PIN gate above.
+        // owned by the BOGO entitlement gate above.
         if (!isBonus && unitPrice <= 0) {
           throw new AppError('Sale item price must be greater than zero', 'INVALID_SALE_PRICE', 400);
         }
@@ -739,7 +723,7 @@ export class ExecuteFieldSaleInternalSlice {
         const lineDiscountPercent = toBookMoney(lineGrossAuthorized > 0
           ? ((priceCutDelta + lineDiscount) / lineGrossAuthorized) * 100
           : 0);
-        if (lineDiscountPercent > discountCapPercent && !supervisorOverrideApproved) {
+        if (lineDiscountPercent > discountCapPercent) {
           await this.vanFraudRadarService.recordSuspicionEvent({
             tenantId,
             accountId,
@@ -749,13 +733,13 @@ export class ExecuteFieldSaleInternalSlice {
             customerName,
             eventCode: 'VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT',
             severity: 'high',
-            titleAr: 'محاولة خصم على سطر فوق سقف خصم المناديب بدون اعتماد مشرف',
-            detailsAr: `حاول المندوب منح خصم على الصنف "${prod.name || pid}" بقيمة ${toBookMoney(priceCutDelta + lineDiscount)} ج.م (${lineDiscountPercent}%) متجاوزاً سقف خصم المناديب (${discountCapPercent}%) بدون رمز اعتماد المشرف.`,
+            titleAr: 'محاولة خصم على سطر فوق سقف خصم المناديب',
+            detailsAr: `حاول المندوب منح خصم على الصنف "${prod.name || pid}" بقيمة ${toBookMoney(priceCutDelta + lineDiscount)} ج.م (${lineDiscountPercent}%) متجاوزاً سقف خصم المناديب (${discountCapPercent}%).`,
             attemptedAmount: toBookMoney(priceCutDelta + lineDiscount),
           });
           throw new AppError(
-            `الخصم على الصنف "${prod.name || pid}" (${lineDiscountPercent}%) يتجاوز سقف خصم المناديب (${discountCapPercent}%) ويتطلب اعتماد المشرف برمز PIN`,
-            'LINE_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN',
+            `الخصم على الصنف "${prod.name || pid}" (${lineDiscountPercent}%) عدى الحد المسموح للمندوب (${discountCapPercent}%). قلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي`,
+            'LINE_DISCOUNT_ABOVE_LIMIT',
             403,
           );
         }
@@ -778,7 +762,7 @@ export class ExecuteFieldSaleInternalSlice {
           unitMultiplier: multiplier,
           qty: inputQty,
           minSellingPrice: Number(prod.min_selling_price || 0),
-          // A list line that needed a PIN never lowers the floor:
+          // A list line above the cap never lowers the floor:
           // its approved-terms price falls back to the tier base
           // (offers do not stack on a list line), exactly as POS.
           // Every other system price (tier / offer / in-cap list)
@@ -806,7 +790,6 @@ export class ExecuteFieldSaleInternalSlice {
       }
 
       await bonusGate.assertEntitlement({
-        supervisorOverrideApproved,
         offersByProduct,
         offerTodayIso,
         saleNow,
@@ -864,7 +847,7 @@ export class ExecuteFieldSaleInternalSlice {
         }
         const combinedDiscount = toBookMoney(repLineDiscountTotal + invoiceCashDiscount);
         const combinedDiscountPercent = toBookMoney(capBaseTotal > 0 ? (combinedDiscount / capBaseTotal) * 100 : 0);
-        if (combinedDiscountPercent > discountCapPercent && !supervisorOverrideApproved) {
+        if (combinedDiscountPercent > discountCapPercent) {
           await this.vanFraudRadarService.recordSuspicionEvent({
             tenantId,
             accountId,
@@ -874,13 +857,13 @@ export class ExecuteFieldSaleInternalSlice {
             customerName,
             eventCode: 'VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT',
             severity: 'high',
-            titleAr: 'محاولة خصم إجمالي فوق سقف خصم المناديب بدون اعتماد مشرف',
-            detailsAr: `حاول المندوب منح خصم إجمالي بقيمة ${combinedDiscount} ج.م (${combinedDiscountPercent}%) — خصم السطور ${repLineDiscountTotal} ج.م + خصم فاتورة ${invoiceCashDiscount} ج.م — متجاوزاً سقف خصم المناديب (${discountCapPercent}%) بدون رمز اعتماد المشرف.`,
+            titleAr: 'محاولة خصم إجمالي فوق سقف خصم المناديب',
+            detailsAr: `حاول المندوب منح خصم إجمالي بقيمة ${combinedDiscount} ج.م (${combinedDiscountPercent}%) — خصم السطور ${repLineDiscountTotal} ج.م + خصم فاتورة ${invoiceCashDiscount} ج.م — متجاوزاً سقف خصم المناديب (${discountCapPercent}%).`,
             attemptedAmount: combinedDiscount,
           });
           throw new AppError(
-            `الخصم الإجمالي على الفاتورة (${combinedDiscountPercent}%) يتجاوز سقف خصم المناديب (${discountCapPercent}%) ويتطلب اعتماد المشرف برمز PIN`,
-            'CASH_DISCOUNT_ABOVE_LIMIT_REQUIRES_SUPERVISOR_PIN',
+            `الخصم الإجمالي على الفاتورة (${combinedDiscountPercent}%) عدى الحد المسموح للمندوب (${discountCapPercent}%). قلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي`,
+            'DISCOUNT_ABOVE_LIMIT',
             403,
           );
         }
@@ -898,10 +881,9 @@ export class ExecuteFieldSaleInternalSlice {
       // min(max(cost, min_selling x multiplier), approved-terms
       // price) x qty. The SYSTEM cash discount below is excluded,
       // exactly as POS applies it after its floor check. Below the
-      // floor, an approved supervisor PIN is required; without it
-      // the sale is refused explicitly and the transaction rolls
-      // back (stock included).
-      if (!supervisorOverrideApproved && floorLineInputs.length > 0) {
+      // floor the sale is refused explicitly (no PIN override) and
+      // the transaction rolls back (stock included).
+      if (floorLineInputs.length > 0) {
         const floorAllocations =
           appliedInvoiceDiscount > 0
             ? allocateVanSaleLinePricing({
@@ -929,8 +911,8 @@ export class ExecuteFieldSaleInternalSlice {
             .map((line) => `"${line.productName}"`)
             .join('، ');
           throw new AppError(
-            `سعر بيع الصنف ${names} بعد الخصومات تحت حد البيع الأدنى (التكلفة أو أقل سعر بيع)، والبيع تحت الحد يتطلب اعتماد المشرف برمز PIN`,
-            'VAN_SALE_BELOW_FLOOR_REQUIRES_SUPERVISOR_PIN',
+            `سعر بيع الصنف ${names} بعد الخصومات تحت حد البيع الأدنى (التكلفة أو أقل سعر بيع) — البيع تحت الحد مقفول، قلّل الخصم`,
+            'VAN_SALE_BELOW_FLOOR',
             403,
           );
         }
@@ -1069,34 +1051,16 @@ export class ExecuteFieldSaleInternalSlice {
 
       // INV-VAN-FIELD-NONCASH-EVIDENCE-GATE: instapay / vodafone_cash
       // settle straight to bank 1120 exactly like a card sale, so
-      // they run the same evidence gate — supervisor PIN + a
-      // reference of at least 3 chars — or the sale is refused.
-      // Before this gate, an instapay sale skipped the check
-      // entirely and a rep could mark a debt "instapay arrived"
-      // with zero evidence while no cash was ever expected of him.
+      // they run the same evidence gate. Owner decision 2026-12-23:
+      // the evidence is the transfer reference (>= 3 chars) ONLY —
+      // no supervisor PIN in van selling. A missing reference still
+      // refuses, so a rep cannot mark a debt "instapay arrived"
+      // with zero evidence while no cash was expected of him.
       if ((isCard || isInstapay) && totalSale > 0) {
-        // The card leg below is byte-identical to the pre-existing
-        // card contract (reference = reason || notes, approval note
-        // as the fallback reference). The instapay leg reads the
-        // transfer reference first and has NO invented fallback: an
-        // instapay / vodafone_cash sale needs a real reference of at
-        // least 3 chars on top of the supervisor PIN, or it is
-        // refused with CARD_PAYMENT_REFERENCE_REQUIRED.
         const cardCheck = evaluateFieldCardPayment({
           totalSaleAmount: totalSale,
-          referenceReason: isCard
-            ? (payload.supervisorOverrideReason || payload.notes)
-            : (payload.transferReference || payload.supervisorOverrideReason || payload.notes),
-          supervisorOverride: supervisorOverrideApproved
-            ? {
-                approved: true,
-                supervisorId: overrideSupervisorId || undefined,
-                supervisorName: overrideSupervisorName,
-                reason: isCard
-                  ? (payload.supervisorOverrideReason || payload.notes || `إيصال شبكة معتمد من ${overrideSupervisorName}`)
-                  : (payload.transferReference || payload.supervisorOverrideReason || payload.notes || undefined),
-              }
-            : undefined,
+          requireSupervisorPin: false,
+          referenceReason: payload.transferReference || payload.notes,
         });
         if (!cardCheck.allowed) {
           await this.vanFraudRadarService.recordSuspicionEvent({
@@ -1108,28 +1072,25 @@ export class ExecuteFieldSaleInternalSlice {
             customerName,
             eventCode: 'VAN_SUSPICION_FAKE_CARD_PAYMENT',
             severity: 'critical',
-            titleAr: 'محاولة تسجيل دفع إلكتروني وهمي بدون اعتماد مشرف أو رقم إيصال',
-            detailsAr: `حاول المندوب تسجيل فاتورة بقيمة ${totalSale} ج.م كدفع ${isCard ? 'بالشبكة/الفيزا' : 'إلكتروني (إنستاباي/فودافون كاش)'} لتجنب مطالبته بتوريد الكاش بالتصفية، دون اعتماد مشرف أو رقم إيصال.`,
+            titleAr: 'محاولة تسجيل دفع إلكتروني وهمي بدون رقم إيصال',
+            detailsAr: `حاول المندوب تسجيل فاتورة بقيمة ${totalSale} ج.م كدفع ${isCard ? 'بالشبكة/الفيزا' : 'إلكتروني (إنستاباي/فودافون كاش)'} لتجنب مطالبته بتوريد الكاش بالتصفية، دون رقم إيصال.`,
             attemptedAmount: totalSale,
           });
           throw new AppError(
-            cardCheck.errorMessageAr || 'الدفع بالشبكة في الميدان يتطلب اعتماد المشرف ورقم إيصال الشبكة',
-            cardCheck.reasonCode || 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN',
+            cardCheck.errorMessageAr || 'الدفع بالشبكة في الميدان يتطلب رقم إيصال الشبكة',
+            cardCheck.reasonCode || 'CARD_PAYMENT_REFERENCE_REQUIRED',
             403,
           );
         }
-        isCreditOverridden = true;
-        creditOverrideUserId = overrideSupervisorId;
-        creditOverrideReason = `اعتماد دفع شبكة/تحويل بنكي: ${cardCheck.approvedReference || ''}`;
+        creditOverrideReason = `دفع شبكة/تحويل بنكي برقم مرجع: ${cardCheck.approvedReference || ''}`;
       }
 
       if ((isCredit || isSplit) && creditOwed > 0 && resolvedCustomerId) {
-        // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): the
-        // phantom-credit PIN gate for a new customer is removed — the
-        // credit-limit engine below still governs the sale (a blocked
-        // customer, overdue invoices, or a limit overrun still need a
-        // supervisor PIN; a cash-only classification alone no longer
-        // refuses credit — see evaluateCreditLimitCheck).
+        // Credit sale is allowed with no PIN (wholesale norm). The
+        // credit-limit engine below still governs: a blocked
+        // customer, overdue invoices, or a limit overrun BLOCK the
+        // credit portion (owner decision 2026-12-23 — contact the
+        // company / collect first; cash still possible).
         const custRecord = await trxAny
           .selectFrom('customers')
           .select(['id', 'name', 'balance', 'credit_limit', 'is_credit_blocked', 'credit_block_reason', 'customer_type', 'metadata', sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('credit_unlimited')])
@@ -1147,8 +1108,13 @@ export class ExecuteFieldSaleInternalSlice {
           }
           const isFieldCreatedCustomer = Boolean(custMeta?.created_by_rep_id) || isNewCustomer;
 
-          // Security Invariant: Real-Time Geofence Enforcement Gate on Credit Sales (Anti-Phantom Sidewalk Sales)
-          // Strictly prevents rep from booking credit sales while physically outside customer location
+          // Owner decision 2026-12-23: geofence is warn-and-log,
+          // never a block and never a PIN. Emad's customers have no
+          // known locations yet; when a location IS known and the
+          // rep is far from it, the sale proceeds and the distance
+          // is recorded for the owner's review. No known location =
+          // no warning at all. GPS customer-location learning is a
+          // separate package.
           const custCoords = extractCoordinatesFromCustomerLocation({
             metadata: custMeta,
             locationUrl: (custRecord).location_url || custMeta?.location_url || custMeta?.locationUrl,
@@ -1166,7 +1132,7 @@ export class ExecuteFieldSaleInternalSlice {
               maxAllowedMeters: 200,
             });
 
-            if ((geo.status === 'outside_geofence' || geo.isCompliant === false) && !supervisorOverrideApproved) {
+            if (geo.status === 'outside_geofence' || geo.isCompliant === false) {
               await this.vanFraudRadarService.recordSuspicionEvent({
                 tenantId,
                 accountId,
@@ -1175,9 +1141,9 @@ export class ExecuteFieldSaleInternalSlice {
                 customerId: resolvedCustomerId,
                 customerName: custRecord.name || customerName,
                 eventCode: 'VAN_SUSPICION_GEOFENCE_VIOLATION',
-                severity: 'critical',
-                titleAr: 'محاولة بيع آجل خارج النطاق الجغرافي المعتمد لدكان العميل (فواتير رصيف)',
-                detailsAr: `حاول المندوب إصدار فاتورة بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" وهو يبعد مسافة (${geo.distanceMeters} متر) عن موقع المحل (المسموح ${geo.maxAllowedMeters}م) بدون اعتماد المشرف.`,
+                severity: 'medium',
+                titleAr: 'بيع آجل خارج النطاق الجغرافي لدكان العميل (تحذير مسجل، البيع تم)',
+                detailsAr: `أصدر المندوب فاتورة بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" وهو يبعد مسافة (${geo.distanceMeters} متر) عن موقع المحل (المسموح ${geo.maxAllowedMeters}م). البيع تم والمسافة مسجلة لمراجعة الإدارة.`,
                 attemptedAmount: creditOwed,
                 metadata: {
                   distanceMeters: geo.distanceMeters,
@@ -1188,11 +1154,6 @@ export class ExecuteFieldSaleInternalSlice {
                   customerLng: custCoords.lng,
                 },
               });
-              throw new AppError(
-                `أنت خارج النطاق الجغرافي المعتمد لدكان العميل (المسافة: ${geo.distanceMeters} متر، المسموح: ${geo.maxAllowedMeters}م). البيع الآجل خارج الموقع يتطلب اعتماد المشرف برمز PIN لمنع المديونيات وفواتير الرصيف الوهمية.`,
-                'OUT_OF_GEOFENCE_REQUIRES_SUPERVISOR_PIN',
-                403,
-              );
             }
           }
 
@@ -1225,12 +1186,6 @@ export class ExecuteFieldSaleInternalSlice {
             hasOverdueInvoices,
             oldestOverdueDays,
             overdueAmount,
-            supervisorOverride: supervisorOverrideApproved ? {
-              approved: true,
-              supervisorId: overrideSupervisorId || undefined,
-              supervisorName: overrideSupervisorName,
-              reason: payload.supervisorOverrideReason || `اعتماد استثنائي من المشرف ${overrideSupervisorName}`,
-            } : undefined,
           });
 
           if (!creditCheck.allowed) {
@@ -1243,7 +1198,7 @@ export class ExecuteFieldSaleInternalSlice {
               customerName: custRecord.name || customerName,
               eventCode: 'VAN_SUSPICION_CREDIT_BYPASS',
               severity: 'high',
-              titleAr: 'محاولة كسر سقف الائتمان أو البيع الآجل لعميل محظور بدون PIN مشرف',
+              titleAr: 'محاولة كسر سقف الائتمان أو البيع الآجل لعميل محظور',
               detailsAr: creditCheck.errorMessageAr || `حاول المندوب بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" بالمخالفة لضوابط الائتمان.`,
               attemptedAmount: creditOwed,
             });
@@ -1254,21 +1209,12 @@ export class ExecuteFieldSaleInternalSlice {
             );
           }
 
-          // H9 (D4): can_sell_over_credit_limit is the control on
-          // selling over the customer's credit limit — a supervisor
-          // PIN alone is NOT enough. The engine returns isOverridden
-          // whenever a PIN approves an overrun, and exceededAmount > 0
-          // exactly for a limit overrun (projected balance above a
-          // set limit — a customer with no limit has no overrun);
-          // a blocked-customer or overdue-invoice override carries
-          // exceededAmount 0 and is NOT a limit overrun, so it keeps
-          // the existing PIN flow untouched. The flags are the ones
-          // loaded before the transaction, above.
-          // Van Package 4 slice B (P1-10): the flag binds EVERY
-          // allowed sale whose projected balance exceeds a set limit —
-          // including a blocked/overdue PIN override that also crosses
-          // the limit (the engine now reports exceededAmount on those
-          // branches too, where it used to report 0 and bypass here).
+          // H9 (D4): can_sell_over_credit_limit is the manager's
+          // per-rep allowance for selling over the customer's credit
+          // limit. With no PIN override in van selling (2026-12-23)
+          // the engine already refuses an overrun, so this branch
+          // only fires if the engine ever allows one again — the
+          // flag stays the binding control either way.
           if (creditCheck.allowed && Number(creditCheck.exceededAmount || 0) > 0) {
             if (!repFlags.can_sell_over_credit_limit) {
               await this.vanFraudRadarService.recordSuspicionEvent({
@@ -1280,23 +1226,18 @@ export class ExecuteFieldSaleInternalSlice {
                 customerName: custRecord.name || customerName,
                 eventCode: 'VAN_SUSPICION_CREDIT_LIMIT_FLAG',
                 severity: 'high',
-                titleAr: 'محاولة بيع فوق سقف الائتمان بدون صلاحية تجاوز السقف رغم اعتماد المشرف',
-                detailsAr: `حاول المندوب بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" متجاوزاً سقف الائتمان بمقدار ${Number(creditCheck.exceededAmount || 0)} ج.م رغم أن صلاحية البيع فوق السقف (can_sell_over_credit_limit) مغلقة له، حتى مع اعتماد المشرف برمز PIN.`,
+                titleAr: 'محاولة بيع فوق سقف الائتمان بدون صلاحية تجاوز السقف',
+                detailsAr: `حاول المندوب بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" متجاوزاً سقف الائتمان بمقدار ${Number(creditCheck.exceededAmount || 0)} ج.م رغم أن صلاحية البيع فوق السقف (can_sell_over_credit_limit) مغلقة له.`,
                 attemptedAmount: creditOwed,
               });
               throw new AppError(
-                'صلاحية البيع فوق سقف الائتمان (can_sell_over_credit_limit) مغلقة لهذا المندوب، فلا يمكنه البيع فوق سقف ائتمان العميل حتى باعتماد المشرف برمز PIN',
+                'صلاحية البيع فوق سقف الائتمان (can_sell_over_credit_limit) مغلقة لهذا المندوب، فلا يمكنه البيع فوق سقف ائتمان العميل — ارجع للشركة',
                 'REP_CANNOT_SELL_OVER_CREDIT_LIMIT',
                 403,
               );
             }
           }
 
-          if (creditCheck.isOverridden) {
-            isCreditOverridden = true;
-            creditOverrideUserId = overrideSupervisorId;
-            creditOverrideReason = creditCheck.overrideReason || null;
-          }
         }
       }
 
@@ -1483,7 +1424,7 @@ export class ExecuteFieldSaleInternalSlice {
             applied_amount: totalSale,
             tendered_amount: totalSale,
             change_amount: 0,
-            card_rrn: (payload.transferReference || payload.supervisorOverrideReason) ? String(payload.transferReference || payload.supervisorOverrideReason).trim().slice(0, 64) : null,
+            card_rrn: payload.transferReference ? String(payload.transferReference).trim().slice(0, 64) : null,
             tenant_id: tenantId,
             account_id: accountId,
           })
