@@ -1,3 +1,4 @@
+import { getTenantTimezone, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
 import { sql } from '../../../database/kysely';
 import {
   calculateHaversineDistanceMeters,
@@ -17,7 +18,8 @@ import {
  *    timestamp; an offline queued sale contributes the GPS payload
  *    it already carries, stamped on receipt like the sale itself).
  * 2. The location is confirmed/locked only after at least 3
- *    observations on at least 2 different days that sit within
+ *    observations on at least 2 different tenant-local days
+ *    (tenant timezone, never UTC dates) that sit within
  *    200m of their median point — same-day repeats alone never
  *    confirm (one parked afternoon is not a shop), and scattered
  *    points never confirm. The confirmed point is the median of
@@ -61,19 +63,26 @@ function median(values: number[]): number {
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-function dayKey(value: string | Date): string {
+function dayKey(value: string | Date, timezone: string): string {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
-  return date.toISOString().slice(0, 10);
+  // Tenant-local calendar day (single server clock + tenant
+  // timezone rule) — never the UTC date: an evening point east of
+  // UTC is already the next tenant day while still "today" in UTC,
+  // and counting UTC days would confirm a location off one local
+  // day's points split across two UTC dates.
+  return todayTenantDate(timezone, date);
 }
 
 /**
  * Pure confirmation rule: at least 3 observations on at least 2
- * different days within 200m of the median point of all
- * observations. Returns the cluster median, or null.
+ * different tenant-local days (in `timezone`, resolved by the
+ * caller via getTenantTimezone) within 200m of the median point
+ * of all observations. Returns the cluster median, or null.
  */
 export function evaluateLocationConfirmation(
   observations: LocationObservationPoint[],
+  timezone: string,
 ): LocationConfirmation | null {
   const valid = observations.filter((o) => isValidCoordinatePair(Number(o.lat), Number(o.lng)));
   if (valid.length < VAN_LOCATION_CONFIRM_MIN_OBSERVATIONS) return null;
@@ -87,7 +96,7 @@ export function evaluateLocationConfirmation(
   );
   if (cluster.length < VAN_LOCATION_CONFIRM_MIN_OBSERVATIONS) return null;
 
-  const days = new Set(cluster.map((o) => dayKey(o.observedAt)));
+  const days = new Set(cluster.map((o) => dayKey(o.observedAt, timezone)));
   if (days.size < VAN_LOCATION_CONFIRM_MIN_DAYS) return null;
 
   return {
@@ -228,8 +237,10 @@ export async function recordCustomerLocationObservation(
     .limit(50)
     .execute();
 
+  const timezone = await getTenantTimezone(db, params.tenantId);
   const confirmation = evaluateLocationConfirmation(
     observations.map((o: any) => ({ lat: Number(o.lat), lng: Number(o.lng), observedAt: o.observed_at })),
+    timezone,
   );
   if (!confirmation) {
     return { ...empty, status: 'candidate', observationCount: observations.length };
@@ -491,8 +502,10 @@ export async function evaluateFakeCustomerSignals(
       .orderBy('observed_at', 'desc')
       .limit(50)
       .execute();
+    const timezone = await getTenantTimezone(db, params.tenantId);
     const consistent = evaluateLocationConfirmation(
       observations.map((o: any) => ({ lat: Number(o.lat), lng: Number(o.lng), observedAt: o.observed_at })),
+      timezone,
     );
     if (!consistent) {
       signals.push({

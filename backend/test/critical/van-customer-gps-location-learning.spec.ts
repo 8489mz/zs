@@ -5,7 +5,8 @@
  * allegedly invent fake customers. The system learns the shop
  * location from the rep's own GPS: candidate observations on every
  * van visit/sale, confirmation only after >=3 observations on >=2
- * different days within 200m of their median, far points after
+ * different tenant-local days (tenant timezone, never UTC dates)
+ * within 200m of their median, far points after
  * confirmation warn+log (never block, never PIN), and fake-customer
  * signals surface to the manager/fraud radar.
  *
@@ -88,29 +89,57 @@ describe('van customer GPS location learning', () => {
 
   it('pure rule: same-day repeats alone never confirm', () => {
     const today = new Date().toISOString();
-    const result = evaluateLocationConfirmation([
-      { ...SHOP, observedAt: today },
-      { ...NEAR, observedAt: today },
-      { ...SHOP, observedAt: today },
-    ]);
+    const result = evaluateLocationConfirmation(
+      [
+        { ...SHOP, observedAt: today },
+        { ...NEAR, observedAt: today },
+        { ...SHOP, observedAt: today },
+      ],
+      'Africa/Cairo',
+    );
     assert.equal(result, null);
   });
 
+  it('pure rule: one tenant-local day split across two UTC days never confirms', () => {
+    // Africa/Cairo is UTC+2 in December: all three points fall on
+    // 2026-12-21 in Cairo (00:30, 12:00, 22:00 local) while their
+    // UTC dates span 2026-12-20 and 2026-12-21. Counting UTC days
+    // (the old dayKey) saw 2 days and confirmed off a single local
+    // day; the tenant-timezone day count must see 1 and refuse.
+    const observations = [
+      { ...SHOP, observedAt: '2026-12-20T22:30:00Z' },
+      { ...NEAR, observedAt: '2026-12-21T10:00:00Z' },
+      { ...SHOP, observedAt: '2026-12-21T20:00:00Z' },
+    ];
+    assert.equal(evaluateLocationConfirmation(observations, 'Africa/Cairo'), null);
+    // Same instants keyed in UTC really are 2 days — proving the
+    // timezone, not the points, drives the refusal above.
+    const utcKeyed = evaluateLocationConfirmation(observations, 'UTC');
+    assert.ok(utcKeyed);
+    assert.equal(utcKeyed.dayCount, 2);
+  });
+
   it('pure rule: scattered points never confirm', () => {
-    const result = evaluateLocationConfirmation([
-      { ...SHOP, observedAt: '2026-12-20T10:00:00Z' },
-      { ...FAR, observedAt: '2026-12-21T10:00:00Z' },
-      { lat: 29.9, lng: 31.1, observedAt: '2026-12-22T10:00:00Z' },
-    ]);
+    const result = evaluateLocationConfirmation(
+      [
+        { ...SHOP, observedAt: '2026-12-20T10:00:00Z' },
+        { ...FAR, observedAt: '2026-12-21T10:00:00Z' },
+        { lat: 29.9, lng: 31.1, observedAt: '2026-12-22T10:00:00Z' },
+      ],
+      'Africa/Cairo',
+    );
     assert.equal(result, null);
   });
 
   it('pure rule: 3 consistent points on 2 days confirm at the median', () => {
-    const result = evaluateLocationConfirmation([
-      { ...SHOP, observedAt: '2026-12-20T10:00:00Z' },
-      { ...NEAR, observedAt: '2026-12-21T10:00:00Z' },
-      { ...SHOP, observedAt: '2026-12-21T15:00:00Z' },
-    ]);
+    const result = evaluateLocationConfirmation(
+      [
+        { ...SHOP, observedAt: '2026-12-20T10:00:00Z' },
+        { ...NEAR, observedAt: '2026-12-21T10:00:00Z' },
+        { ...SHOP, observedAt: '2026-12-21T15:00:00Z' },
+      ],
+      'Africa/Cairo',
+    );
     assert.ok(result);
     assert.equal(result.observationCount, 3);
     assert.equal(result.dayCount, 2);
