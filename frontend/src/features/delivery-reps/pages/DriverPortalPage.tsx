@@ -222,8 +222,11 @@ export function DriverPortalPage() {
     return (
       <DriverPinChangeScreen
         user={driverUser}
-        onChanged={(_token, user) => {
-          setDriverUser(user);
+        onChanged={() => {
+          // PIN change wipes the persisted session (owner decision
+          // 2026-12-23): back to the login screen to sign in with the
+          // new PIN, exactly like a manual logout.
+          setDriverUser(null);
           setMustChangePin(false);
         }}
         onLogout={handleLogout}

@@ -30,7 +30,7 @@
     "qa:live-flows": "node scripts/purchase-inventory-live-flow-check.mjs",
     "qa:split": "node scripts/code-splitting-check.mjs",
     "qa:perf": "node scripts/perf-budget-check.mjs",
-    "qa:perf:dist": "node scripts/perf-budget-check.mjs --dist",
+    "qa:perf:dist": "node scripts/perf-budget-check.mjs --dist && node scripts/sw-precache-check.mjs",
     "qa:rc": "node scripts/release-candidate-check.mjs",
     "qa:contracts": "node scripts/api-mutation-envelope-check.mjs",
     "qa:release": "node scripts/release-audit.mjs",
@@ -183,7 +183,7 @@
     }
   },
   "overrides": {
-    "minimatch@9": "11.0.19",
-    "minimatch@10": "11.0.19"
+    "minimatch@9": "9.0.9",
+    "minimatch@10": "10.2.6"
   }
 }

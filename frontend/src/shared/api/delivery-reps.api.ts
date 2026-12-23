@@ -295,17 +295,18 @@ function purgeLegacySupervisorPinsOnLogin(): void {
 
 export const driverPortalApi = {
   // INV-DRIVER-PIN-FIRST-LOGIN-CHANGE: whether the stored session is still
-  // on the default PIN. Persisted beside the token (sessionStorage, via
-  // driver-session-storage) so a rep who closes the tab on the
+  // on the default PIN. Persisted beside the token (localStorage, via
+  // driver-session-storage) so a rep who closes the page on the
   // forced-change screen is forced again on return, instead of walking
   // straight into the portal from the stored session.
   getStoredMustChangePin: (): boolean => getStoredDriverMustChangePin(),
 
   // The PIN is never stored on the device in any form, so there is no
-  // offline login: a login always verifies against the server, and the
-  // returned session (token + rep + must-change flag) is kept only in
-  // sessionStorage through driver-session-storage. Any legacy
-  // localStorage session/auth-cache copy is purged before the attempt.
+  // offline PIN login: a login always verifies against the server, and
+  // the returned session (token + rep + must-change flag) is persisted
+  // on the device through driver-session-storage (owner decision
+  // 2026-12-23: close + reopen offline stays logged in). Any legacy
+  // plaintext-PIN auth cache is purged before the attempt.
   login: async (phone: string, pinCode: string, companyCode?: string): Promise<{ token: string; rep: DriverPortalUser; mustChangePin?: boolean }> => {
     const cleanPhone = phone.trim();
     const cleanPin = pinCode.trim();
@@ -327,9 +328,10 @@ export const driverPortalApi = {
   },
 
   // INV-DRIVER-PIN-FIRST-LOGIN-CHANGE: the only portal call allowed while
-  // the rep still uses the default PIN. Returns a fresh token; the caller
-  // stores it exactly like a login. Neither the old nor the new PIN is
-  // written to any storage.
+  // the rep still uses the default PIN. Owner decision 2026-12-23: a PIN
+  // change wipes the persisted session exactly like a manual logout —
+  // the rotated token in the response is NOT stored, and the rep logs
+  // in again with the new PIN. Neither PIN is written to any storage.
   changePin: async (payload: { currentPin: string; newPin: string }): Promise<{ token: string; rep: DriverPortalUser; mustChangePin: boolean }> => {
     const token = getStoredDriverToken();
     const res = await http<{ token: string; rep: DriverPortalUser; mustChangePin: boolean }>('/api/driver-portal/change-pin', {
@@ -337,9 +339,7 @@ export const driverPortalApi = {
       body: JSON.stringify(payload),
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
-    if (res?.token) {
-      storeDriverSession({ token: res.token, rep: res.rep, mustChangePin: false });
-    }
+    clearDriverSessionStorage();
     purgeLegacySupervisorPinsOnLogin();
     return res;
   },
@@ -356,7 +356,7 @@ export const driverPortalApi = {
   // though the server would accept the discount. The reload asks
   // GET /api/driver-portal/profile with the CURRENT session token (the
   // PIN is never stored, so it can never be replayed) and stores the
-  // server's current rep snapshot in sessionStorage. The reload is
+  // server's current rep snapshot in the persisted session. The reload is
   // silent and never throws: offline, a missing stored session, a 401,
   // or any other failure returns null and leaves the stored session
   // untouched — the portal stays usable and the next open retries.

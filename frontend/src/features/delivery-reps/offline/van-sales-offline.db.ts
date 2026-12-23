@@ -95,8 +95,8 @@ export const vanOfflineDb = {
       metaStore.put({ key: scopedMetaKey('active_trip_snapshot', scope), value: data, scopeKey: scope.scopeKey, updatedAt: nowIso });
       if (session) {
         // Rep identity only, for offline scope/ownership checks. The
-        // session token lives solely in sessionStorage (see
-        // driver-session-storage) and is never persisted to IndexedDB.
+        // session token lives solely in the persisted driver session
+        // (see driver-session-storage), never in IndexedDB.
         metaStore.put({ key: scopedMetaKey('offline_session', scope), value: { rep: session.rep }, scopeKey: scope.scopeKey, updatedAt: nowIso });
       }
 

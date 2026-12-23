@@ -97,8 +97,8 @@ function createMemoryIndexedDb() {
 }
 
 function setDriverSession(tenantId: string, repId: number) {
-  sessionStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
-  sessionStorage.setItem(
+  localStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
+  localStorage.setItem(
     'zs_driver_portal_rep',
     JSON.stringify({ id: repId, tenantId, name: 'مندوب', isVanRep: true }),
   );

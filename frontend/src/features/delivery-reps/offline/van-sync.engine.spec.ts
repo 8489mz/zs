@@ -106,8 +106,8 @@ function createMemoryIndexedDb() {
 }
 
 function setDriverSession(tenantId: string, repId: number, name = 'مندوب') {
-  sessionStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
-  sessionStorage.setItem(
+  localStorage.setItem('zs_driver_portal_token', `tok-${tenantId}-${repId}`);
+  localStorage.setItem(
     'zs_driver_portal_rep',
     JSON.stringify({ id: repId, tenantId, name, isVanRep: true }),
   );
@@ -410,6 +410,37 @@ describe('Live Van Sales Offline DB & Sync Engine (P0-2)', () => {
       );
     } finally {
       window.removeEventListener('van-offline-sync-completed', listener);
+    }
+  });
+
+  it('auto-sync listener syncs on start and on return to visible, not only on online', async () => {
+    // Owner amendment 2026-12-23: reopening the page already back
+    // online fires no 'online' event, and a locked/backgrounded phone
+    // can miss it too — the listener must trigger a pass on start and
+    // when the page becomes visible again.
+    vi.spyOn(vanOfflineDb, 'getPendingCount').mockResolvedValue(1);
+    const syncSpy = vi.spyOn(vanSyncEngine, 'syncAll').mockResolvedValue({
+      syncedCount: 1,
+      failedCount: 0,
+      quarantinedCount: 0,
+      totalPending: 1,
+      errors: [],
+      remainingQuarantinedCount: 0,
+      fullySynced: true,
+    });
+
+    const cleanup = vanSyncEngine.startAutoSyncListener();
+    try {
+      await vi.waitFor(() => expect(syncSpy).toHaveBeenCalledTimes(1));
+
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'visible',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.waitFor(() => expect(syncSpy).toHaveBeenCalledTimes(2));
+    } finally {
+      cleanup();
     }
   });
 });

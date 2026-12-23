@@ -9,25 +9,15 @@ import { initErrorTracking } from '@/lib/error-tracking';
 // Sentry is loaded on demand (and only when enabled) — see src/lib/error-tracking.ts (PERF-7).
 initErrorTracking();
 
-import { resolveRequestUrl } from '@/lib/http';
+import { reportFrontendError } from '@/lib/frontend-error-report';
 import { isElectronOrSelfContainedDesktop } from '@/lib/runtime-environment';
 
 const reportGlobalError = (error: any, type: string) => {
-  try {
-    fetch(resolveRequestUrl('/api/logs/frontend-error'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: error?.message || String(error),
-        stack: error?.stack,
-        type,
-        url: window.location.href,
-        userAgent: navigator.userAgent
-      })
-    }).catch(() => {});
-  } catch (e) {
-    // Ignore
-  }
+  reportFrontendError({
+    message: error?.message || String(error),
+    stack: error?.stack,
+    type,
+  });
 };
 
 window.addEventListener('error', (event) => {
@@ -114,9 +104,17 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isElectron
           }
         });
 
-        wb.register({ immediate: true }).catch(() => {});
+        // A registration failure means NO offline operation at all
+        // (2026-12-23: a broken precache made the worker throw during
+        // evaluation and the swallowed rejection hid it for days).
+        // Report it to the server log; never show the user an error.
+        wb.register({ immediate: true }).catch((error: unknown) => {
+          reportGlobalError(error, 'service-worker-register');
+        });
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        reportGlobalError(error, 'service-worker-register');
+      });
   }
 }
 

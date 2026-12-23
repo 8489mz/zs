@@ -360,8 +360,9 @@ export interface VanSupervisorPinPurgeResult {
  * PIN stored by an old build cannot survive the upgrade. The legacy
  * driver login cache is removed outright: it carried the rep's own
  * plaintext PIN, which must never be stored on the device in any
- * form, and legacy localStorage session copies go with it (the live
- * session is sessionStorage-only). Queued operations keep everything
+ * form. The live session itself is persisted in localStorage by
+ * driver-session-storage (owner decision 2026-12-23) and is NOT
+ * touched here. Queued operations keep everything
  * else; if a stripped PIN was load-bearing the server refuses the replay and the item is
  * quarantined with that message — it never posts unapproved.
  */
@@ -426,8 +427,8 @@ export async function purgeLegacySupervisorPins(): Promise<VanSupervisorPinPurge
         const hasLegacySessionPin =
           isOfflineSessionRow && typeof row.pin === 'string' && row.pin !== '';
         // Older builds persisted the whole session (token included) in
-        // offline_session meta rows; the token is sessionStorage-only
-        // now, so strip it and keep only the rep identity that the
+        // offline_session meta rows; the token lives only in the
+        // persisted driver session, so strip it and keep only the rep identity that the
         // offline scope/ownership checks read.
         const sessionValue =
           isOfflineSessionRow && row.value && typeof row.value === 'object'

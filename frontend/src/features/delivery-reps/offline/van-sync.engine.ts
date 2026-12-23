@@ -280,14 +280,18 @@ export const vanSyncEngine = {
   },
 
   /**
-   * Listen to browser online/offline events and trigger auto-sync on reconnect.
+   * Listen to browser online/offline events and trigger auto-sync on
+   * reconnect. Owner amendment 2026-12-23: also trigger a sync pass
+   * when the listener starts (the rep reopened the page already back
+   * online, so no 'online' event will ever fire) and when the page
+   * returns to visible (the phone was locked/backgrounded while the
+   * network came back). syncAll itself refuses while offline and
+   * de-duplicates concurrent passes, so extra triggers are harmless.
    */
   startAutoSyncListener: (onNetworkChange?: (isOnline: boolean) => void) => {
     if (typeof window === 'undefined') return () => {};
 
-    const handleOnline = async () => {
-      if (onNetworkChange) onNetworkChange(true);
-      // Wait 1.5s for network to stabilize then sync
+    const triggerSync = (delayMs: number) => {
       setTimeout(async () => {
         if (isCloudBrowserWanOffline()) return;
         try {
@@ -298,19 +302,40 @@ export const vanSyncEngine = {
         } catch (err) {
           console.warn('[VanSyncEngine] Auto-sync attempt error:', err);
         }
-      }, 1500);
+      }, delayMs);
+    };
+
+    const handleOnline = () => {
+      if (onNetworkChange) onNetworkChange(true);
+      // Wait 1.5s for network to stabilize then sync
+      triggerSync(1500);
     };
 
     const handleOffline = () => {
       if (onNetworkChange) onNetworkChange(false);
     };
 
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        triggerSync(0);
+      }
+    };
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+    // Reopened already-online: no 'online' event is coming, so the
+    // queued work would otherwise wait for a manual sync.
+    triggerSync(0);
 
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
     };
   },
 };

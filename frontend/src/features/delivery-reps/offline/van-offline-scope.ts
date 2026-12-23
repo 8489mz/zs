@@ -61,7 +61,7 @@ export function buildVanOfflineScope(params: {
 /**
  * Resolves the active Van Sales offline storage scope from:
  * 1. Explicit caller override (tests / callers holding session)
- * 2. Active Driver Portal session (sessionStorage, via driver-session-storage)
+ * 2. Active Driver Portal session (persisted on device, via driver-session-storage)
  * 3. Active ERP Auth Store (`useAuthStore`)
  *
  * Fail-closed: returns `null` when no tenant identity is active so unauthenticated
