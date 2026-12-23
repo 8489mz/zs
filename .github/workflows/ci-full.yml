@@ -54,11 +54,16 @@ name: ci-full
 # is memory-clamped to 2 workers on the runner, so an 8-way split
 # simulates ~250s of spec-step wall -- too tight against the
 # 5-minute target once setup is added -- while 12 simulate ~169s),
-# frontend vitest as 6 shards, and the
-# backend e2e job as a 2-shard matrix (shard 1: pre-server specs +
-# import-safety; shard 2: e2e loop + approvals + SaaS lifecycle; both
-# build and start their own server). Speed comes from distribution
-# only: no test or assertion removed. Summary partition assertions,
+# frontend vitest stays at 4 shards (a 6-way split measured on run 762
+# only queued jobs against runner concurrency -- 12 backend + 6
+# frontend + 2 e2e + gates plus the parallel ci-fast/Documentation
+# jobs -- without wall benefit, frontend finishing far under the e2e
+# critical path either way), and the backend e2e job as a 2-shard
+# matrix (shard 1: import-safety only; shard 2: the four pre-server
+# spec steps + e2e loop + approvals + SaaS lifecycle; both build and
+# start their own server; rebalanced after run 762, where shard 1 at
+# 4:58 was the critical path against shard 2's 3:47). Speed comes
+# from distribution only: no test or assertion removed. Summary partition assertions,
 # per-side last-green change detection and the triple deploy gate on
 # the exact SHA are unchanged.
 
@@ -174,18 +179,18 @@ jobs:
           fi
 
   frontend-tests:
-    name: frontend-tests shard ${{ matrix.shard }}/6
+    name: frontend-tests shard ${{ matrix.shard }}/4
     needs: changes
     if: ${{ needs.changes.outputs.frontend == 'true' || github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       # Every shard reports even when a sibling fails: all failures
-      # surface in the same run, and the summary job needs all 6 results
+      # surface in the same run, and the summary job needs all 4 results
       # files to prove the partition.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4]
     env:
       NODE_OPTIONS: '--max-old-space-size=4096'
     steps:
@@ -199,12 +204,12 @@ jobs:
         run: npm ci
         working-directory: frontend
       # Vitest native sharding partitions the collected files across the
-      # 6 matrix jobs. JSON reporter alongside the default one: the
+      # 4 matrix jobs. JSON reporter alongside the default one: the
       # per-shard results file feeds the `frontend` summary job
       # (scripts/ci-summary.mjs --verify: summed suites/tests floors,
       # no file in two shards, failing names + reasons rendered).
-      - name: Frontend regression guards shard ${{ matrix.shard }}/6 (component and route specs)
-        run: node ./node_modules/vitest/vitest.mjs run --shard=${{ matrix.shard }}/6 --reporter=default --reporter=json --outputFile.json=vitest-results-shard-${{ matrix.shard }}.json
+      - name: Frontend regression guards shard ${{ matrix.shard }}/4 (component and route specs)
+        run: node ./node_modules/vitest/vitest.mjs run --shard=${{ matrix.shard }}/4 --reporter=default --reporter=json --outputFile.json=vitest-results-shard-${{ matrix.shard }}.json
         working-directory: frontend
       - name: Upload vitest shard results
         if: ${{ always() }}
@@ -217,7 +222,7 @@ jobs:
 
   # Summary job — the name `frontend` is load-bearing: the per-side
   # last-green lookup (scripts/ci-changes.mjs) matches this exact job
-  # name, and its success must mean gates + all 6 test shards passed
+  # name, and its success must mean gates + all 4 test shards passed
   # with counts that add up.
   frontend:
     needs: [changes, frontend-gates, frontend-tests]
@@ -249,7 +254,7 @@ jobs:
             echo "| Job | Result |"
             echo "| --- | --- |"
             echo "| frontend-gates | $FE_GATES_RESULT |"
-            echo "| frontend-tests (6 shards) | $FE_TESTS_RESULT |"
+            echo "| frontend-tests (4 shards) | $FE_TESTS_RESULT |"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "frontend-gates=$FE_GATES_RESULT"
           echo "frontend-tests=$FE_TESTS_RESULT"
@@ -478,28 +483,29 @@ jobs:
         working-directory: backend
       # The four spec steps below are not in critical-specs.json; they
       # keep their exact commands and run here, beside the live-server
-      # steps, instead of in one arbitrary matrix shard. Shard 1 only:
-      # shard 2 runs the e2e loop, approvals and SaaS lifecycle below.
+      # steps, instead of in one arbitrary matrix shard. Shard 2 only,
+      # before its server start; shard 1 runs import-safety alone after
+      # its start (run 762: shard 1 was the 4:58 critical path).
       - name: Sales return cost regression
-        if: matrix.shard == 1
+        if: matrix.shard == 2
         id: be_returns_cost
         continue-on-error: true
         run: npm run test:returns-cost
         working-directory: backend
       - name: Purchase order conversion regression
-        if: matrix.shard == 1
+        if: matrix.shard == 2
         id: be_po_conv
         continue-on-error: true
         run: npx ts-node test/critical/purchase-order-conversion.spec.ts
         working-directory: backend
       - name: ZATCA and encrypted backup safety
-        if: matrix.shard == 1
+        if: matrix.shard == 2
         id: be_zatca
         continue-on-error: true
         run: npm run test:zatca-safety
         working-directory: backend
       - name: P1 tenant and demo-data safety
-        if: matrix.shard == 1
+        if: matrix.shard == 2
         id: be_p1
         continue-on-error: true
         run: npm run test:p1-safety
