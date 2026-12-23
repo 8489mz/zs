@@ -610,12 +610,36 @@ export class VanRequisitionsService {
       updateSet.source_warehouse_id = Number(sourceWarehouseId);
     }
 
-    await this.anyDb
-      .updateTable('van_load_requisitions')
-      .set(updateSet)
-      .where('id', '=', requisitionId)
-      .where('tenant_id', '=', tenantId)
-      .execute();
+    // INV-VAN-DISPATCHED-PERMIT-IMMUTABLE: a dispatched permit is never rewritten: the pre-read above is
+    // unlocked, so a dispatch landing between it and this write
+    // would otherwise have its approved_items/source overwritten.
+    // Re-read under lock inside one transaction and flip only a
+    // still-pending row, requiring exactly one affected row.
+    await this.db.transaction().execute(async (trx) => {
+      const trxAny = trx as any;
+      const locked = await trxAny
+        .selectFrom('van_load_requisitions')
+        .select(['id', 'status'])
+        .where('id', '=', requisitionId)
+        .where('tenant_id', '=', tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!locked) throw new AppError('طلب التحميل غير موجود', 'REQUISITION_NOT_FOUND', 404);
+      if (locked.status !== 'pending') {
+        throw new AppError('لا يمكن تعديل طلب تمت معالجته بالفعل', 'ALREADY_PROCESSED', 400);
+      }
+      const updated = await trxAny
+        .updateTable('van_load_requisitions')
+        .set(updateSet)
+        .where('id', '=', requisitionId)
+        .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'pending')
+        .returning('id')
+        .execute();
+      if (updated.length !== 1) {
+        throw new AppError('لا يمكن تعديل طلب تمت معالجته بالفعل', 'ALREADY_PROCESSED', 400);
+      }
+    });
 
     return { ok: true, requisitionId };
   }
@@ -744,16 +768,45 @@ export class VanRequisitionsService {
         400,
       );
     }
+    // INV-VAN-DISPATCHED-PERMIT-IMMUTABLE: a dispatched permit is never deleted: re-read under lock in
+    // one transaction, re-check the status, and delete only a
+    // pending/rejected row requiring exactly one affected row.
+    // Pre-sales allocations are released only AFTER that conditional
+    // delete succeeds, in the same transaction — releasing them
+    // first would unallocate a permit that then turns out to have
+    // been dispatched and undeletable.
+    let docNo = req.doc_no;
     await this.db.transaction().execute(async (trx) => {
       const trxAny = trx as any;
-      await unallocatePreSalesOrders(trxAny, { tenantId, requisitionId });
-      await trxAny
+      const locked = await trxAny
+        .selectFrom('van_load_requisitions')
+        .select(['id', 'status', 'doc_no'])
+        .where('id', '=', requisitionId)
+        .where('tenant_id', '=', tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!locked) throw new AppError('طلب التحميل غير موجود', 'REQUISITION_NOT_FOUND', 404);
+      if (locked.status === 'dispatched') {
+        throw new AppError(
+          'لا يمكن حذف إذن تحميل تم صرفه وتحميله بالفعل على السيارة، يمكنك تصفية الرحلة من شاشة الرحلات',
+          'CANNOT_DELETE_DISPATCHED',
+          400,
+        );
+      }
+      docNo = locked.doc_no;
+      const deleted = await trxAny
         .deleteFrom('van_load_requisitions')
         .where('id', '=', requisitionId)
         .where('tenant_id', '=', tenantId)
+        .where('status', 'in', ['pending', 'rejected'])
+        .returning('id')
         .execute();
+      if (deleted.length !== 1) {
+        throw new AppError('لا يمكن حذف طلب تمت معالجته بالفعل', 'ALREADY_PROCESSED', 400);
+      }
+      await unallocatePreSalesOrders(trxAny, { tenantId, requisitionId });
     });
-    return { ok: true, requisitionId, docNo: req.doc_no };
+    return { ok: true, requisitionId, docNo };
   }
 
   async cancelLoadRequisitionByDriver(tenantId: string, repId: number, requisitionId: number) {
@@ -779,26 +832,60 @@ export class VanRequisitionsService {
       throw new AppError('لا يمكن إلغاء طلب تمت معالجته بالفعل', 'ALREADY_PROCESSED', 400);
     }
 
-    const previousItems =
-      typeof req.requested_items === 'string' ? JSON.parse(req.requested_items) : req.requested_items || [];
-
+    // INV-VAN-DISPATCHED-PERMIT-IMMUTABLE: a dispatched permit is never cancelled by the driver:
+    // re-read under lock in one transaction, re-check ownership and
+    // status, and delete only the rep's own still-pending row
+    // requiring exactly one affected row. Allocations release only
+    // after that conditional delete succeeds, same transaction.
+    let lockedReq: any = req;
     await this.db.transaction().execute(async (trx) => {
       const trxAny = trx as any;
-      await unallocatePreSalesOrders(trxAny, { tenantId, requisitionId });
-      await trxAny
+      const locked = await trxAny
+        .selectFrom('van_load_requisitions')
+        .selectAll()
+        .where('id', '=', requisitionId)
+        .where('tenant_id', '=', tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!locked) {
+        throw new AppError('طلب التحميل غير موجود', 'REQUISITION_NOT_FOUND', 404);
+      }
+      if (Number(locked.rep_id) !== Number(repId)) {
+        throw new AppError('غير مصرح لك بإلغاء هذا الطلب', 'FORBIDDEN', 403);
+      }
+      if (locked.status !== 'pending') {
+        if (locked.status === 'dispatched') {
+          throw new AppError('لا يمكن إلغاء إذن تحميل تم اعتماده وصرفه بالفعل للسيارة', 'ALREADY_DISPATCHED', 400);
+        }
+        throw new AppError('لا يمكن إلغاء طلب تمت معالجته بالفعل', 'ALREADY_PROCESSED', 400);
+      }
+      lockedReq = locked;
+      const deleted = await trxAny
         .deleteFrom('van_load_requisitions')
         .where('id', '=', requisitionId)
         .where('tenant_id', '=', tenantId)
+        .where('status', '=', 'pending')
+        .where('rep_id', '=', repId)
+        .returning('id')
         .execute();
+      if (deleted.length !== 1) {
+        throw new AppError('لا يمكن إلغاء طلب تمت معالجته بالفعل', 'ALREADY_PROCESSED', 400);
+      }
+      await unallocatePreSalesOrders(trxAny, { tenantId, requisitionId });
     });
+
+    const previousItems =
+      typeof lockedReq.requested_items === 'string'
+        ? JSON.parse(lockedReq.requested_items)
+        : lockedReq.requested_items || [];
 
     return {
       ok: true,
       requisitionId,
-      docNo: req.doc_no,
+      docNo: lockedReq.doc_no,
       previousItems,
-      notes: req.notes,
-      sourceWarehouseId: req.source_warehouse_id ? Number(req.source_warehouse_id) : undefined,
+      notes: lockedReq.notes,
+      sourceWarehouseId: lockedReq.source_warehouse_id ? Number(lockedReq.source_warehouse_id) : undefined,
     };
   }
 

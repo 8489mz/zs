@@ -23,6 +23,9 @@
  *     unique index rejects the second insert, and openTripAndLoad refuses
  *     the second open;
  * (e) markRequisitionDispatched twice: the second call fails ALREADY_DISPATCHED;
+ * (e2) review/delete/driver-cancel of a permit dispatched between
+ *     the pre-read and the write all refuse, row and pre-sales
+ *     allocations unchanged (INV-VAN-DISPATCHED-PERMIT-IMMUTABLE);
  * (f) convertPreSalesOrderToInvoice twice / on a 'converting' order / on a
  *     failed sale: one sale only, claim reverts on failure, in-progress
  *     fails closed;
@@ -302,6 +305,7 @@ function proxyDb(
   hooks: {
     tripSettled?: (trx: any, tripId: number) => Promise<void>;
     expenseAdded?: (trx: any, tripId: number) => Promise<void>;
+    requisitionDispatched?: (trx: any) => Promise<void>;
   },
   tripId: number,
 ): any {
@@ -315,6 +319,10 @@ function proxyDb(
             if (table === 'van_sales_trips' && hooks.tripSettled) {
               const hook = () => hooks.tripSettled!(realTrx, tripId);
               return proxiedBuilder(builder, hook, fired, 'van_sales_trips');
+            }
+            if (table === 'van_load_requisitions' && hooks.requisitionDispatched) {
+              const hook = () => hooks.requisitionDispatched!(realTrx);
+              return proxiedBuilder(builder, hook, fired, 'van_load_requisitions');
             }
             if (table === 'van_trip_expenses' && hooks.expenseAdded) {
               const hook = () => hooks.expenseAdded!(realTrx, tripId);
@@ -632,6 +640,140 @@ async function main(): Promise<void> {
     console.log('  (e) double dispatch fails closed passed');
   }
 
+  // (e2) A permit dispatched between the pre-read and the write is
+  // never rewritten, deleted, or driver-cancelled. The proxy flips
+  // the row to 'dispatched' on the transaction handle just before
+  // the locked re-read; the refusal rolls that flip back with the
+  // transaction, so the row and its pre-sales allocation must read
+  // exactly as seeded afterwards. The same three calls then succeed
+  // on the still-pending permits through the plain handle.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedRep(db, 4);
+      const anyDb = db as any;
+      await anyDb
+        .insertInto('products')
+        .values({ id: 1, tenant_id: TENANT, account_id: ACCOUNT, name: 'Item A', stock_qty: 100, cost_price: 10 })
+        .execute();
+      await anyDb
+        .insertInto('product_location_stock')
+        .values({ tenant_id: TENANT, account_id: ACCOUNT, product_id: 1, branch_id: 1, location_id: 1, qty: 100 })
+        .execute();
+      const seedPermit = async (id: number) => {
+        await anyDb
+          .insertInto('van_load_requisitions')
+          .values({
+            id,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            doc_no: `REQ-${id}`,
+            rep_id: 4,
+            source_warehouse_id: 1,
+            status: 'pending',
+            requested_items: JSON.stringify([{ productId: 1, qty: 2 }]),
+            approved_items: '[]',
+            notes: null,
+            rejection_reason: null,
+            trip_id: null,
+            reviewed_by: null,
+          })
+          .execute();
+        await anyDb
+          .insertInto('sales_orders')
+          .values({
+            id: id + 100,
+            tenant_id: TENANT,
+            account_id: ACCOUNT,
+            order_number: `SO-${id}`,
+            order_source: 'pre_sales_rep',
+            status: 'allocated_for_load',
+            rep_id: 4,
+            warehouse_location_id: 1,
+            load_requisition_id: id,
+            assigned_rep_id: 4,
+          })
+          .execute();
+      };
+      await seedPermit(202);
+      await seedPermit(203);
+      await seedPermit(204);
+      const permitRow = async (id: number) =>
+        anyDb.selectFrom('van_load_requisitions').selectAll().where('id', '=', id).executeTakeFirst();
+      const allocationRow = async (id: number) =>
+        anyDb.selectFrom('sales_orders').selectAll().where('id', '=', id + 100).executeTakeFirst();
+      const assertUnchanged = async (id: number) => {
+        const row = await permitRow(id);
+        assert.ok(row, `permit ${id} still exists`);
+        assert.equal(row.status, 'pending', 'the refused write rolled back with the simulated dispatch');
+        assert.equal(row.approved_items, '[]', 'approved_items never rewritten');
+        const allocation = await allocationRow(id);
+        assert.equal(allocation.status, 'allocated_for_load', 'allocation not released by a refused write');
+        assert.equal(Number(allocation.load_requisition_id), id, 'allocation still bound to the permit');
+      };
+      const dispatchedMidFlight = (id: number) => ({
+        requisitionDispatched: async (trx: any) => {
+          await trx
+            .updateTable('van_load_requisitions')
+            .set({ status: 'dispatched', trip_id: 11 })
+            .where('id', '=', id)
+            .execute();
+        },
+      });
+      const racingService = (id: number) => {
+        const service = Object.create(VanRequisitionsService.prototype);
+        service.db = proxyDb(db, dispatchedMidFlight(id), 11);
+        return service;
+      };
+      const plainService = () => {
+        const service = Object.create(VanRequisitionsService.prototype);
+        service.db = db;
+        return service;
+      };
+
+      await assert.rejects(
+        () => racingService(202).reviewLoadRequisition(TENANT, 202, [{ productId: 1, qty: 2 }]),
+        /ALREADY_PROCESSED/,
+        'reviewing a mid-flight dispatched permit refuses',
+      );
+      await assertUnchanged(202);
+      const reviewed = await plainService().reviewLoadRequisition(TENANT, 202, [{ productId: 1, qty: 2 }]);
+      assert.equal(reviewed.ok, true, 'reviewing the still-pending permit succeeds');
+
+      await assert.rejects(
+        () => racingService(203).deleteLoadRequisition(TENANT, 203),
+        /CANNOT_DELETE_DISPATCHED/,
+        'deleting a mid-flight dispatched permit refuses',
+      );
+      await assertUnchanged(203);
+      const deleted = await plainService().deleteLoadRequisition(TENANT, 203);
+      assert.equal(deleted.ok, true, 'deleting the still-pending permit succeeds');
+      assert.equal(await permitRow(203), undefined, 'the pending permit is deleted');
+      assert.equal((await allocationRow(203)).status, 'approved', 'allocation released after the delete');
+      assert.equal((await allocationRow(203)).load_requisition_id, null, 'allocation unbound after the delete');
+
+      await assert.rejects(
+        () => plainService().cancelLoadRequisitionByDriver(TENANT, 999, 204),
+        (err: any) => err.code === 'FORBIDDEN' && err.statusCode === 403,
+        'another rep cannot cancel the permit',
+      );
+      await assert.rejects(
+        () => racingService(204).cancelLoadRequisitionByDriver(TENANT, 4, 204),
+        /ALREADY_DISPATCHED/,
+        'driver-cancelling a mid-flight dispatched permit refuses',
+      );
+      await assertUnchanged(204);
+      const cancelled = await plainService().cancelLoadRequisitionByDriver(TENANT, 4, 204);
+      assert.equal(cancelled.ok, true, 'driver-cancelling the still-pending permit succeeds');
+      assert.equal(await permitRow(204), undefined, 'the pending permit is cancelled');
+      assert.equal((await allocationRow(204)).status, 'approved', 'allocation released after the cancel');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  (e2) dispatched permit immutable under review/delete/cancel passed');
+  }
+
   // (f) convertPreSalesOrderToInvoice: one sale only; a failed sale
   // reverts the claim; a 'converting' order fails closed.
   {
@@ -819,6 +961,10 @@ async function main(): Promise<void> {
       'utf8',
     );
     assert.ok(reqSource.includes('INV-VAN-TRIP-LOCKED-STATE-RECHECK'), 'requisitions names the invariant');
+    assert.ok(
+      reqSource.includes('INV-VAN-DISPATCHED-PERMIT-IMMUTABLE'),
+      'requisitions names the dispatched-permit invariant',
+    );
     const preSource = readFileSync(
       resolve(here, '../../src/modules/delivery-reps/services/van-pre-sales/convert-pre-sales-order.ts'),
       'utf8',
