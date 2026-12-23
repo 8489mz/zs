@@ -78,10 +78,10 @@ async function main(): Promise<void> {
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg) });
   try {
     await sql`create table settings (tenant_id text, account_id text, key text, value text)`.execute(db);
-    await sql`create table sales (id serial primary key, tenant_id text, notes text)`.execute(db);
+    await sql`create table sales (id serial primary key, tenant_id text, note text)`.execute(db);
     await db.transaction().execute(async (trx) => {
       await assertOfflineSaleUniqueAndAllowed(trx, 't1', 'INV-T1-1');
-      await trx.insertInto('sales').values({ tenant_id: 't1', notes: 'x [إيصال أوفلاين: INV-T1-1] y' }).execute();
+      await trx.insertInto('sales').values({ tenant_id: 't1', note: 'x [إيصال أوفلاين: INV-T1-1] y' }).execute();
     });
     await assert.rejects(
       db.transaction().execute((trx) => assertOfflineSaleUniqueAndAllowed(trx, 't1', 'INV-T1-1')),
