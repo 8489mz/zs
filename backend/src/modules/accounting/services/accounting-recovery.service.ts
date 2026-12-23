@@ -205,7 +205,8 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
             // failing loudly in the default branch below; that is the
             // signal to add a real handler, not to widen this switch
             // with a guessed call.
-            let handlerResult: { posted?: boolean; journalEntryId?: number | null; hasFinancialImpact?: boolean } | undefined;
+            let handlerResult:
+              { posted?: boolean; journalEntryId?: number | null; hasFinancialImpact?: boolean } | undefined;
             switch (row.source_type) {
               case 'sale':
                 handlerResult = await this.posting.postSale(trx, Number(row.source_id), auth);
@@ -258,10 +259,16 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
                 handlerResult = await this.posting.postManufacturingWorkOrder(trx, Number(row.source_id), auth);
                 break;
               case 'supplier_payment_schedule_settlement':
-                handlerResult = await this.posting.postSupplierPaymentScheduleSettlement(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postSupplierPaymentScheduleSettlement(
+                  trx,
+                  Number(row.source_id),
+                  auth,
+                );
                 break;
               case 'trade_in':
-                handlerResult = { journalEntryId: await this.posting.postTradeInCashPurchase(trx, Number(row.source_id), auth) };
+                handlerResult = {
+                  journalEntryId: await this.posting.postTradeInCashPurchase(trx, Number(row.source_id), auth),
+                };
                 break;
               case 'customer_installment_interest':
                 handlerResult = await this.posting.postCustomerInstallmentInterest(trx, Number(row.source_id), auth);

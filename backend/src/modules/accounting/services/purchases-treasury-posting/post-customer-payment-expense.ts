@@ -531,12 +531,12 @@ export class PostCustomerPaymentExpenseService {
         );
       }
       cashAccountId = Number(safeAccount.id);
-    } else if (declaredCashSource && declaredCashSource !== 'cash_drawer' && declaredCashSource !== 'deferred_payable') {
-      throw new AppError(
-        `مصدر صرف المصروف غير معروف: ${declaredCashSource}`,
-        'EXPENSE_CASH_SOURCE_UNKNOWN',
-        409,
-      );
+    } else if (
+      declaredCashSource &&
+      declaredCashSource !== 'cash_drawer' &&
+      declaredCashSource !== 'deferred_payable'
+    ) {
+      throw new AppError(`مصدر صرف المصروف غير معروف: ${declaredCashSource}`, 'EXPENSE_CASH_SOURCE_UNKNOWN', 409);
     }
 
     // Current expense flow is cash-based and does not persist payment method.
