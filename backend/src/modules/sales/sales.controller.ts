@@ -77,7 +77,7 @@ export class SalesController {
   @Post(['sales/offline-device/register', 'v1/sales/offline-device/register'])
   @RequirePermissions('sales')
   registerOfflineDevice(@Body() body: OfflineDeviceDto, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
-    return this.salesService.registerOfflineDevice(String(body?.terminalCode || ''), req.authContext!);
+    return this.salesService.registerOfflineDevice(String(body?.terminalCode || ''), req.authContext!, String(body?.managerPin || ''));
   }
 
   @Post(['sales/offline-device/revoke', 'v1/sales/offline-device/revoke'])

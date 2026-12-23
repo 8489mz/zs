@@ -353,12 +353,44 @@ export class JournalPostingCoreService {
       if (prior) return Number(prior.id);
     }
     if (deduplicate) {
-      let priorQuery = queryable.selectFrom('journal_entries').select('id')
+      const activePrior = await queryable.selectFrom('journal_entries').select('id')
         .where('tenant_id', '=', params.tenantId).where('source_type', '=', params.sourceType).where('source_id', '=', params.sourceId)
-        .where('status', '=', 'posted');
-      if (!oncePerSource) priorQuery = priorQuery.where('reversed_by_entry_id', 'is', null);
-      const prior = await priorQuery.executeTakeFirst();
-      if (prior) return Number(prior.id);
+        .where('status', '=', 'posted').where('reversed_by_entry_id', 'is', null)
+        .orderBy('id', 'desc').executeTakeFirst();
+      if (activePrior) return Number(activePrior.id);
+      const prior = await queryable.selectFrom('journal_entries').select(['id', 'reversed_by_entry_id'])
+        .where('tenant_id', '=', params.tenantId).where('source_type', '=', params.sourceType).where('source_id', '=', params.sourceId)
+        .where('status', '=', 'posted').orderBy('id', 'desc').executeTakeFirst();
+      if (prior && prior.reversed_by_entry_id && oncePerSource && !params.reversalOfEntryId) {
+        // INV-JOURNAL-REVERSED-SOURCE-NEVER-SILENT-SUCCESS: the
+        // document's journal was reversed (manually or by an edit)
+        // and no active entry covers it. Returning the reversed
+        // entry as a successful post left the document silently
+        // without books. An equivalent active journal (an edited
+        // sale's sale_edit entry) is the truthful success; anything
+        // else refuses with the reason recorded, so recovery keeps
+        // the failure visible instead of resolving it unposted.
+        // Reposting blindly here would resurrect cancelled/edited
+        // documents, so refusal — not invention — is the repair.
+        const equivalents: Record<string, string[]> = {
+          sale: ['sale_edit'],
+          sales_return: ['return'],
+          expense: ['treasury_expense'],
+        };
+        const equivalentTypes = equivalents[params.sourceType] ?? [];
+        if (equivalentTypes.length) {
+          const equivalent = await queryable.selectFrom('journal_entries').select('id')
+            .where('tenant_id', '=', params.tenantId).where('source_type', 'in', equivalentTypes)
+            .where('source_id', '=', params.sourceId).where('status', '=', 'posted')
+            .where('reversed_by_entry_id', 'is', null).orderBy('id', 'desc').executeTakeFirst();
+          if (equivalent) return Number(equivalent.id);
+        }
+        throw new AppError(
+          `Journal ${prior.id} for ${params.sourceType} #${params.sourceId} was reversed by entry ${prior.reversed_by_entry_id} and no active journal covers the document; reposting refused until the reversal is reviewed`,
+          'JOURNAL_SOURCE_REVERSED',
+          409,
+        );
+      }
     }
 
     if (params.reversalOfEntryId) {

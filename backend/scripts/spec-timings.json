@@ -601,6 +601,7 @@
     "test/critical/van-custody-gl-split.spec.ts": 6.2,
     "test/critical/van-customer-card-no-credit-cap.spec.ts": 0.5,
     "test/critical/van-customer-import-multi-rep.spec.ts": 2.4,
+    "test/critical/prompt2-pos-offline-drawer-shift.spec.ts": 6.0,
     "test/critical/van-customer-schedule-itinerary.spec.ts": 0.6,
     "test/critical/van-customer-statement-paid.spec.ts": 7.5,
     "test/critical/van-damaged-swap-journal.spec.ts": 7.3,

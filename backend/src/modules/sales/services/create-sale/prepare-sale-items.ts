@@ -168,6 +168,7 @@ export class PrepareSaleItemsService {
     const autoProduceItems = [];
     const offlineStockShortfalls: OfflineStockShortfallItem[] = [];
     const offlinePriceDrifts: OfflinePriceDriftItem[] = [];
+    let offlinePriceDriftAmount = 0;
     const manualPriceReductions: ManualPriceReductionLine[] = [];
     const isOfflineSyncSale = Boolean(ctx.isOfflineSyncSale);
     // S3 closure: offline drift is bounded by the normal authorised
@@ -357,6 +358,14 @@ export class PrepareSaleItemsService {
           }
           if (driftDecision.drift) {
             offlinePriceDrifts.push(driftDecision.drift);
+            // The accepted drift is discount money: Phase 3 judges
+            // it stacked with the invoice/line discount, never as a
+            // second free allowance under the same cap.
+            offlinePriceDriftAmount = roundSaleResidual(
+              offlinePriceDriftAmount +
+                Math.max(0, allowedUnitPrice - Number(item.price || 0)) * Number(item.qty || 0),
+              moneyDigits,
+            );
           }
         }
         const priceReduction = buildManualPriceReductionLine({
@@ -519,6 +528,7 @@ export class PrepareSaleItemsService {
     ctx.autoProduceItems = autoProduceItems;
     ctx.offlineStockShortfalls = offlineStockShortfalls;
     ctx.offlinePriceDrifts = offlinePriceDrifts;
+    ctx.offlinePriceDriftAmount = offlinePriceDriftAmount;
     ctx.manualPriceReductions = manualPriceReductions;
   }
 }

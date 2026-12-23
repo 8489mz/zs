@@ -71,21 +71,24 @@ export function CashDrawerStatsGrid(props: CashDrawerStatsGridProps) {
         </div>
       </div>
 
-      {/* Card 4: Total Variance */}
-      <div className="cash-drawer-stat-card">
-        <div className="stat-info">
-          <span className="stat-title">{t('cash_drawer.cash_drawer_stats_grid.s7', "إجمالي الفروقات")}</span>
-          <div className={`stat-value ${isVarianceNegative ? 'is-negative' : ''}`}>
-            {canViewSensitiveTotals ? formatCurrency(props.totalVariance) : '—'}
+      {/* Card 4: Total Variance — manager only. A cashier never
+          sees a surplus/shortage figure, label, or "matched" verdict. */}
+      {canViewSensitiveTotals ? (
+        <div className="cash-drawer-stat-card">
+          <div className="stat-info">
+            <span className="stat-title">{t('cash_drawer.cash_drawer_stats_grid.s7', "إجمالي الفروقات")}</span>
+            <div className={`stat-value ${isVarianceNegative ? 'is-negative' : ''}`}>
+              {formatCurrency(props.totalVariance)}
+            </div>
+            <span className="stat-sub">
+              {isVarianceNegative ? t('cash_drawer.cash_drawer_stats_grid.s8', "عجز إجمالي مسجل") : props.totalVariance > 0.009 ? t('cash_drawer.cash_drawer_stats_grid.s9', "زيادة إجمالية مسجلة") : t('cash_drawer.cash_drawer_stats_grid.s10', "الورديات متطابقة")}
+            </span>
           </div>
-          <span className="stat-sub">
-            {isVarianceNegative ? t('cash_drawer.cash_drawer_stats_grid.s8', "عجز إجمالي مسجل") : props.totalVariance > 0.009 ? t('cash_drawer.cash_drawer_stats_grid.s9', "زيادة إجمالية مسجلة") : t('cash_drawer.cash_drawer_stats_grid.s10', "الورديات متطابقة")}
-          </span>
+          <div className="stat-icon-wrap">
+            <ScaleIcon size={18} />
+          </div>
         </div>
-        <div className="stat-icon-wrap">
-          <ScaleIcon size={18} />
-        </div>
-      </div>
+      ) : null}
     </div>
   );
 }

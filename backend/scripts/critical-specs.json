@@ -697,6 +697,7 @@
     "test/critical/van-critical-p1-price-list-floor-rollup.spec.ts",
     "test/critical/van-critical-p1-supplier-advance-cross-invoice.spec.ts",
     "test/critical/writeoff-approval-threshold.spec.ts",
-    "test/critical/van-customer-import-multi-rep.spec.ts"
+    "test/critical/van-customer-import-multi-rep.spec.ts",
+    "test/critical/prompt2-pos-offline-drawer-shift.spec.ts"
   ]
 }

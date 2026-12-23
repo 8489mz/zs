@@ -10,12 +10,12 @@
  * CASHIER_SHIFT_CLOSED / CASHIER_SHIFT_REVIEWED) — the trial's audit log
  * contained ZERO shift records.
  * (c) a short-count close (counted 70.00 against a blind total of
- * 170.00) stores variance -100.00 AND is findable through the
- * differences filter: the old cashier-view masking zeroed variance on
- * every row, so for the closer the filter returned zero shifts and the
- * totals read as matching. Rows now carry hasVariance (no amount is
- * revealed to the cashier — blind semantics preserved: expected cash
- * stays hidden pre-count) and the summary counts differing shifts.
+ * 170.00) stores variance -100.00 for the MANAGER's report. Mahmoud's
+ * correction (2026-12-23) supersedes the earlier flag design: the
+ * cashier sees no variance amount, no hasVariance flag, no differing
+ * count and no differences filter result — any of those tips him off.
+ * The admin reviewer still finds it through the differences filter
+ * with the real figures.
  *
  * HOW THIS IS DRIVEN: the real CashDrawerService open/close/review on
  * PGlite, with bcrypt password records for a cashier and an admin. The
@@ -295,13 +295,15 @@ async function runOwnPasswordCloseCase(): Promise<void> {
     const closedShift = closed.closedShift as Record<string, unknown>;
     assert.ok(closedShift, 'close must return the closed-shift result');
     assert.equal(String(closedShift.status || ''), 'pending_review', 'blind cashier close goes to pending_review');
-    assert.equal(closedShift.hasVariance, true, 'close response must flag the short count');
+    assert.equal('hasVariance' in closedShift, false, 'cashier close response must not flag the short count');
+    assert.equal('variance' in closedShift, false, 'cashier close response must not carry variance');
+    assert.equal('expectedCash' in closedShift, false, 'cashier close response must not carry expected cash');
     const row = await shiftRow(db, shiftId);
     assert.equal(String(row.status || ''), 'pending_review');
     assert.equal(Number(row.expected_cash || 0), 170, 'expected cash is the blind total 170');
     assert.equal(Number(row.counted_cash || 0), 70);
     assert.equal(Number(row.variance || 0), -100, 'short count stores variance -100');
-    console.log('2. own-password close succeeds, variance -100 stored, close flags it: passed');
+    console.log('2. own-password close succeeds, variance -100 stored, cashier response blind: passed');
   } finally {
     await db.destroy();
   }
@@ -342,19 +344,26 @@ async function runShortCountFindableCase(): Promise<void> {
     const drawer = buildDrawer(db);
     const shiftId = await openShift(drawer, 170);
     await drawer.closeCashierShift(shiftId, { countedCash: 70, managerPin: CASHIER_PASSWORD }, cashierAuth);
-    // As the cashier closer: the differences filter must find the
-    // short-count shift (old code zeroed variance for the cashier
-    // viewer, so the filter returned zero shifts). The amount stays
-    // blind — only the flag is visible.
-    const cashierList = await drawer.listCashierShifts({ filter: 'variance' }, cashierAuth);
+    // As the cashier closer: NO variance signal at all (Mahmoud
+    // 2026-12-23). The differences filter finds nothing for him,
+    // his row carries no variance/expected/hasVariance values, and
+    // his summary carries no variance totals.
+    const cashierFiltered = await drawer.listCashierShifts({ filter: 'variance' }, cashierAuth);
+    assert.equal(
+      (cashierFiltered.cashierShifts as Array<Record<string, unknown>>).length,
+      0,
+      'cashier differences filter must not probe variance',
+    );
+    const cashierList = await drawer.listCashierShifts({}, cashierAuth);
     const cashierRows = cashierList.cashierShifts as Array<Record<string, unknown>>;
-    assert.equal(cashierRows.length, 1, 'cashier differences filter must find the short-count shift');
+    assert.equal(cashierRows.length, 1, 'cashier still sees his own shift row');
     assert.equal(Number(cashierRows[0]?.id || 0), shiftId);
-    assert.equal(cashierRows[0]?.hasVariance, true, 'row carries the difference flag');
-    assert.equal(Number(cashierRows[0]?.variance || 0), 0, 'variance amount stays blind to the cashier');
-    assert.equal(Number(cashierRows[0]?.expectedCash || 0), 0, 'expected cash stays blind to the cashier');
+    assert.equal(cashierRows[0]?.hasVariance, undefined, 'no difference flag for the cashier');
+    assert.equal(cashierRows[0]?.variance, undefined, 'variance amount blind to the cashier');
+    assert.equal(cashierRows[0]?.expectedCash, undefined, 'expected cash blind to the cashier');
     const cashierSummary = cashierList.summary as Record<string, unknown>;
-    assert.equal(Number(cashierSummary.differingShiftCount || 0), 1, 'summary counts one differing shift');
+    assert.equal('totalVariance' in cashierSummary, false, 'cashier summary has no variance total');
+    assert.equal('differingShiftCount' in cashierSummary, false, 'cashier summary has no differing count');
     // As the admin reviewer: same filter, with the real figures.
     const adminList = await drawer.listCashierShifts({ filter: 'variance' }, adminAuth);
     const adminRows = adminList.cashierShifts as Array<Record<string, unknown>>;
@@ -364,7 +373,7 @@ async function runShortCountFindableCase(): Promise<void> {
     const adminSummary = adminList.summary as Record<string, unknown>;
     assert.equal(Number(adminSummary.totalVariance || 0), -100);
     assert.equal(Number(adminSummary.differingShiftCount || 0), 1);
-    console.log('4. short-count shift findable via differences filter (cashier flag, admin figures): passed');
+    console.log('4. short-count shift blind to cashier, admin figures via differences filter: passed');
   } finally {
     await db.destroy();
   }

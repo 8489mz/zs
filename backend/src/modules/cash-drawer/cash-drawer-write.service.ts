@@ -604,17 +604,7 @@ export class CashDrawerWriteService {
 
     // F5: the close result returned to the caller (see the update
     // inside the transaction below).
-    let closedShiftResult: {
-      id: number;
-      docNo: string;
-      status: string;
-      countedCash: number;
-      hasVariance: boolean;
-      expectedCash: number | null;
-      variance: number | null;
-      safeSweepAmount: number | null;
-      retainedDrawerCash: number | null;
-    } | null = null;
+    let closedShiftResult: Record<string, unknown> | null = null;
 
     await this.tx.runInTransaction(this.db, async (trx) => {
       const lockedShift = await trx
@@ -776,23 +766,35 @@ export class CashDrawerWriteService {
       const closeNoteValue = blindCloseMeta ? this.serializeBlindCloseNote({ ...blindCloseMeta, note: stampedNote }) : stampedNote;
 
       await closeCashierShift(trx, { tenantId: scope.tenantId, shiftId, status: closeStatus, expectedCash, countedCash, variance, closeNote: closeNoteValue, closedBy: auth.userId, closedAt: closeNow });
-      // F5: the close result the caller can show AFTER submitting.
-      // Blind close: the closer never sees expected/variance amounts
-      // (blind semantics — only the flag travels back); non-blind
-      // close: the figures were visible in the form already, so the
-      // response carries them. The audit row carries the full figures
-      // either way — the reviewer reads them from the log.
-      closedShiftResult = {
-        id: shiftId,
-        docNo: String(lockedShift.doc_no || ''),
-        status: closeStatus,
-        countedCash,
-        hasVariance: variance !== 0,
-        expectedCash: isBlindClose ? null : expectedCash,
-        variance: isBlindClose ? null : variance,
-        safeSweepAmount: isBlindClose ? null : safeSweep.sweepAmount,
-        retainedDrawerCash: isBlindClose ? null : safeSweep.retainedDrawerCash,
-      };
+      // INV-CASHIER-CLOSE-NEVER-SEES-VARIANCE: a cashier closer
+      // learns NOTHING about surplus/shortage from the close
+      // response — no variance amount, no expected cash, and not
+      // even a hasVariance flag (the flag alone tips him off that
+      // the drawer was short or over). The keys are absent, not
+      // nulled. He enters the counted cash and closes normally;
+      // the variance never blocks him and is visible only to the
+      // manager in the shift report/review (and the audit row,
+      // which carries the full figures for the reviewer). A
+      // manager/admin closer keeps the figures.
+      closedShiftResult =
+        auth.role === 'cashier'
+          ? {
+              id: shiftId,
+              docNo: String(lockedShift.doc_no || ''),
+              status: closeStatus,
+              countedCash,
+            }
+          : {
+              id: shiftId,
+              docNo: String(lockedShift.doc_no || ''),
+              status: closeStatus,
+              countedCash,
+              hasVariance: variance !== 0,
+              expectedCash,
+              variance,
+              safeSweepAmount: safeSweep.sweepAmount,
+              retainedDrawerCash: safeSweep.retainedDrawerCash,
+            };
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {
         await this.audit.logWithExecutor(
           trx,

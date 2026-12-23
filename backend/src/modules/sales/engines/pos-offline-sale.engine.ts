@@ -146,6 +146,43 @@ export function decideOfflineSalePriceDrift(params: {
   };
 }
 
+/**
+ * INV-POS-OFFLINE-DRIFT-COMBINED-DISCOUNT-CAP: drift accepted line
+ * by line must not stack under a second full invoice discount.
+ * Judged separately, a 100 item collected at 90 (10% drift, inside
+ * the cap) plus a 10% invoice discount on the lowered 90 posted at
+ * 81 — a 19% total discount with no PIN. The combined gate adds
+ * the accepted drift amount back to both sides: total discount
+ * (drift + unapproved line/invoice discount) over the undrifted
+ * gross base, against the same cap the seller is held to online.
+ * Drift alone inside the cap needs no PIN (the cashier did not
+ * cause the price move); only the stack above the cap does. A
+ * fixed-amount threshold judges the combined amount instead.
+ */
+export function decideOfflineCombinedDiscountGate(params: {
+  isOfflineSyncSale: boolean;
+  driftAmount: number;
+  unapprovedDiscount: number;
+  grossDiscountBase: number;
+  capPercent: number;
+  fixedCapAmount?: number | null;
+}): { needsManagerPin: boolean; combinedDiscount: number; combinedPercent: number } {
+  const drift = Math.max(0, Number(params.driftAmount || 0));
+  const unapproved = Math.max(0, Number(params.unapprovedDiscount || 0));
+  const combinedDiscount = drift + unapproved;
+  const base = Math.max(0, Number(params.grossDiscountBase || 0)) + drift;
+  const combinedPercent = base > 0 ? (combinedDiscount / base) * 100 : 0;
+  if (!params.isOfflineSyncSale || !(drift > 0.0001) || !(unapproved > 0.0001)) {
+    return { needsManagerPin: false, combinedDiscount, combinedPercent };
+  }
+  const fixedCap = Number(params.fixedCapAmount || 0);
+  if (fixedCap > 0) {
+    return { needsManagerPin: combinedDiscount > fixedCap + 0.0001, combinedDiscount, combinedPercent };
+  }
+  const capPercent = Math.min(90, Math.max(0, Number(params.capPercent ?? 10)));
+  return { needsManagerPin: combinedPercent > capPercent + 0.0001, combinedDiscount, combinedPercent };
+}
+
 export function formatOfflineReconciliationNoteTags(params: {
   shortfalls: OfflineStockShortfallItem[];
   priceDrifts: OfflinePriceDriftItem[];

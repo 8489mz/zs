@@ -23,5 +23,5 @@
 - **Outbound (1):** `accounting` (5)
 - **Inbound (0):** none
 
-## Linked Critical Tests (6)
-- `api-versioning.spec.ts`, `audit-log-general-emitter-details.spec.ts`, `clock-p6-client-date-bounds.spec.ts`, `expense-stale-list.spec.ts`, `treasury-expense-idempotency.spec.ts`, `treasury-transfer-and-credit.spec.ts`
+## Linked Critical Tests (7)
+- `api-versioning.spec.ts`, `audit-log-general-emitter-details.spec.ts`, `clock-p6-client-date-bounds.spec.ts`, `expense-stale-list.spec.ts`, `prompt2-pos-offline-drawer-shift.spec.ts`, `treasury-expense-idempotency.spec.ts`, `treasury-transfer-and-credit.spec.ts`

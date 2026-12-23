@@ -213,7 +213,11 @@ export class TreasuryService {
       // Legacy rows without a stored source compare as unspecified.
       const storedSource = String(row.cash_source || '').trim() || null;
       const requestedSource = String(payload.cashSource || '').trim() || null;
-      if (storedSource !== requestedSource) return false;
+      // An omitted source resolves to the open drawer and is now
+      // stored explicitly; its retry omits it again and must match.
+      if (storedSource !== requestedSource && !(storedSource === 'cash_drawer' && requestedSource === null)) {
+        return false;
+      }
       return true;
     };
     const findPrior = async (trx: Kysely<Database>) =>
@@ -314,10 +318,11 @@ export class TreasuryService {
       let openShiftId: number | null = null;
       let openShiftBranchId: number | null = null;
       let openShiftLocationId: number | null = null;
+      let openShiftExpectedCash: number | null = null;
       if (this.cashDrawerService || payload.cashSource || auth.role === 'cashier') {
         let shiftQuery = trx
           .selectFrom('cashier_shifts')
-          .select(['id', 'branch_id', 'location_id'])
+          .select(['id', 'branch_id', 'location_id', 'expected_cash'])
           .where('opened_by', '=', auth.userId)
           .where('status', '=', 'open')
           .where('tenant_id', '=', scope.tenantId)
@@ -329,6 +334,7 @@ export class TreasuryService {
         openShiftId = openShiftRow ? Number(openShiftRow.id) : null;
         openShiftBranchId = openShiftRow?.branch_id ? Number(openShiftRow.branch_id) : null;
         openShiftLocationId = openShiftRow?.location_id ? Number(openShiftRow.location_id) : null;
+        openShiftExpectedCash = openShiftRow ? Number(openShiftRow.expected_cash || 0) : null;
       }
       if (auth.role === 'cashier' && openShiftId == null) {
         throw new AppError('يجب فتح وردية كاشير أولاً قبل تسجيل مصروف نقدي', 'OPEN_SHIFT_REQUIRED', 400);
@@ -349,18 +355,24 @@ export class TreasuryService {
         }
         if (effectiveBranchId == null) effectiveBranchId = openShiftBranchId;
         if (effectiveLocationId == null) effectiveLocationId = openShiftLocationId;
-        if (this.cashDrawerService) {
-          const expectedCash = await this.cashDrawerService.computeShiftExpectedCash(openShiftId, auth, trx);
-          assertCashDrawerSufficientForPayout({
-            amount,
-            expectedCash,
-            digits,
-            blindBalance: auth.role === 'cashier',
-          });
-        }
+        // INV-EXPENSE-DRAWER-SUFFICIENCY-AND-SOURCE: the sufficiency
+        // check is mandatory, never conditional on the optional
+        // balance port being wired. With the port, the live
+        // recomputation judges; without it, the shift's stored
+        // expected_cash read under the row lock above judges. An
+        // unwired deployment must not pay drawer cash unchecked.
+        const expectedCash = this.cashDrawerService
+          ? await this.cashDrawerService.computeShiftExpectedCash(openShiftId, auth, trx)
+          : Number(openShiftExpectedCash || 0);
+        assertCashDrawerSufficientForPayout({
+          amount,
+          expectedCash,
+          digits,
+          blindBalance: auth.role === 'cashier',
+        });
       }
 
-      const insert = payload.cashSource
+      const insert = resolvedCashSource
         ? await sql<{ id: number }>`
             INSERT INTO expenses (title, amount, expense_date, note, branch_id, location_id, cost_center_id, cash_source, created_by, tenant_id, account_id, request_key)
             VALUES (

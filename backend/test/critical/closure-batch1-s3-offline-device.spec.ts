@@ -32,7 +32,11 @@ async function main(): Promise<void> {
         last_seen_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(),
         UNIQUE (tenant_id, user_id, terminal_code));
     `);
-    const auth = { userId: 3, role: 'cashier', tenantId: 't1', accountId: 'a1' } as unknown as AuthContext;
+    // Prompt 2: registration itself is supervisor-gated for
+    // non-admins, so this token/hash/revoke harness registers as
+    // the admin supervisor; the cashier approval paths are pinned
+    // in prompt2-pos-offline-drawer-shift.spec.ts.
+    const auth = { userId: 3, role: 'admin', tenantId: 't1', accountId: 'a1' } as unknown as AuthContext;
     const { deviceToken } = await registerPosOfflineDevice(db, auth, 'TERM-1');
     assert.ok(deviceToken.length >= 32);
     const rows = await pg.query(`SELECT token_hash FROM pos_offline_devices`);

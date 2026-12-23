@@ -282,6 +282,7 @@ export interface CreateSaleContext {
   serverSyncAt: Date;
   offlineStockShortfalls?: OfflineStockShortfallItem[];
   offlinePriceDrifts?: OfflinePriceDriftItem[];
+  offlinePriceDriftAmount?: number;
   manualPriceReductions?: ManualPriceReductionLine[];
   manualHeaderDiscount?: number;
   lineDiscountTotal?: number;

@@ -173,8 +173,13 @@ async function testTenantIsolation(): Promise<void> {
     );
     const postedCalls: Array<{ tenantId: string; sourceId: number }> = [];
     const postingStub = {
-      postSale: async (_trx: unknown, sourceId: number, auth: AuthContext) => {
+      postSale: async (trx: any, sourceId: number, auth: AuthContext) => {
         postedCalls.push({ tenantId: String(auth.tenantId || ''), sourceId });
+        // Prompt 2: recovery resolves only over an ACTIVE posted
+        // journal, so the stub posts one like the real handler.
+        await sql`INSERT INTO journal_entries (tenant_id, source_type, source_id, status)
+          VALUES ('t1', 'sale', ${sourceId}, 'posted')`.execute(trx);
+        return { posted: true, journalEntryId: 1 };
       },
     };
     const recovery = new AccountingRecoveryService(db, {} as never, postingStub as never);

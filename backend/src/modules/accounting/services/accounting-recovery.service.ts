@@ -205,85 +205,114 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
             // failing loudly in the default branch below; that is the
             // signal to add a real handler, not to widen this switch
             // with a guessed call.
+            let handlerResult: { posted?: boolean; journalEntryId?: number | null; hasFinancialImpact?: boolean } | undefined;
             switch (row.source_type) {
               case 'sale':
-                await this.posting.postSale(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postSale(trx, Number(row.source_id), auth);
                 break;
               case 'purchase':
-                await this.posting.postPurchase(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postPurchase(trx, Number(row.source_id), auth);
                 break;
               case 'sales_return':
               case 'sale_return':
-                await this.posting.postSalesReturn(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postSalesReturn(trx, Number(row.source_id), auth);
                 break;
               case 'purchase_return':
-                await this.posting.postPurchaseReturn(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postPurchaseReturn(trx, Number(row.source_id), auth);
                 break;
               case 'expense':
-                await this.posting.postExpense(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postExpense(trx, Number(row.source_id), auth);
                 break;
               case 'customer_payment':
-                await this.posting.postCustomerPayment(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postCustomerPayment(trx, Number(row.source_id), auth);
                 break;
               case 'supplier_payment':
-                await this.posting.postSupplierPayment(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postSupplierPayment(trx, Number(row.source_id), auth);
                 break;
               case 'stock_count':
-                await this.posting.postStockCount(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postStockCount(trx, Number(row.source_id), auth);
                 break;
               case 'inventory_adjustment':
-                await this.posting.postInventoryAdjustment(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postInventoryAdjustment(trx, Number(row.source_id), auth);
                 break;
               case 'damaged_stock':
-                await this.posting.postDamagedStock(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postDamagedStock(trx, Number(row.source_id), auth);
                 break;
               case 'shift_variance':
               case 'cashier_shift_variance':
-                await this.posting.postCashierShiftVariance(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postCashierShiftVariance(trx, Number(row.source_id), auth);
                 break;
               case 'food_waste':
-                await this.posting.postFoodWaste(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postFoodWaste(trx, Number(row.source_id), auth);
                 break;
               case 'hr_payroll_accrual':
-                await this.posting.postPayrollAccrual(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postPayrollAccrual(trx, Number(row.source_id), auth);
                 break;
               case 'hr_employee_loan_disbursement':
-                await this.posting.postEmployeeLoanDisbursement(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postEmployeeLoanDisbursement(trx, Number(row.source_id), auth);
                 break;
               case 'hr_employee_loan_repayment':
-                await this.posting.postEmployeeLoanManualRepayment(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postEmployeeLoanManualRepayment(trx, Number(row.source_id), auth);
                 break;
               case 'manufacturing_work_order':
-                await this.posting.postManufacturingWorkOrder(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postManufacturingWorkOrder(trx, Number(row.source_id), auth);
                 break;
               case 'supplier_payment_schedule_settlement':
-                await this.posting.postSupplierPaymentScheduleSettlement(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postSupplierPaymentScheduleSettlement(trx, Number(row.source_id), auth);
                 break;
               case 'trade_in':
-                await this.posting.postTradeInCashPurchase(trx, Number(row.source_id), auth);
+                handlerResult = { journalEntryId: await this.posting.postTradeInCashPurchase(trx, Number(row.source_id), auth) };
                 break;
               case 'customer_installment_interest':
-                await this.posting.postCustomerInstallmentInterest(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postCustomerInstallmentInterest(trx, Number(row.source_id), auth);
                 break;
               case 'hr_end_of_service_settlement':
                 // No treasury account is stored on the failure row;
                 // null lets the method resolve its own fallback.
-                await this.posting.postEndOfServiceSettlement(trx, Number(row.source_id), null, auth);
+                handlerResult = await this.posting.postEndOfServiceSettlement(trx, Number(row.source_id), null, auth);
                 break;
               case 'pdc_cheque_receive':
-                await this.posting.postPdcChequeReceive(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postPdcChequeReceive(trx, Number(row.source_id), auth);
                 break;
               case 'pdc_cheque_deposit':
-                await this.posting.postPdcChequeDeposit(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postPdcChequeDeposit(trx, Number(row.source_id), auth);
                 break;
               case 'pdc_cheque_issue':
-                await this.posting.postPdcChequeIssue(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postPdcChequeIssue(trx, Number(row.source_id), auth);
                 break;
               case 'pdc_cheque_payable_bounce':
-                await this.posting.postPdcChequePayableBounce(trx, Number(row.source_id), auth);
+                handlerResult = await this.posting.postPdcChequePayableBounce(trx, Number(row.source_id), auth);
                 break;
               default:
                 throw new Error(`No retry handler for source type "${row.source_type}"`);
+            }
+            // INV-RECOVERY-UNPOSTED-FAILURE-STAYS-OPEN: a handler
+            // returning without throwing is NOT proof of posting —
+            // several post methods return posted:false with a null
+            // journal (missing/invalid document) or hand back a
+            // manually reversed journal as if it were live. The
+            // failure resolves only when an ACTIVE posted journal
+            // covers the source (equivalent source types included,
+            // e.g. an edited sale's sale_edit journal), or the
+            // handler explicitly reports no financial impact.
+            // Otherwise this throws, the attempt is counted with
+            // the reason recorded, and the row stays visible and
+            // retryable instead of vanishing unposted.
+            if (handlerResult?.hasFinancialImpact !== false) {
+              const activeJournal = await this.findActiveRecoveryJournal(
+                trx,
+                String(row.tenant_id),
+                String(row.source_type),
+                Number(row.source_id),
+              );
+              if (!activeJournal) {
+                const returnedId = Number(handlerResult?.journalEntryId || 0);
+                throw new Error(
+                  returnedId > 0
+                    ? `JOURNAL_SOURCE_REVERSED: ${row.source_type} ${row.source_id} handler returned journal ${returnedId} but no active posted journal covers the source (reversed or unposted); failure stays open for review`
+                    : `RECOVERY_HANDLER_POSTED_NOTHING: ${row.source_type} ${row.source_id} handler returned without an active posted journal; failure stays open for retry`,
+                );
+              }
             }
             await sql`
               UPDATE accounting_posting_failures
@@ -338,6 +367,32 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
     } finally {
       this.isRetrying = false;
     }
+  }
+
+  private async findActiveRecoveryJournal(
+    trx: Kysely<Database>,
+    tenantId: string,
+    sourceType: string,
+    sourceId: number,
+  ): Promise<{ id: number } | undefined> {
+    const equivalents: Record<string, string[]> = {
+      sale: ['sale', 'sale_edit'],
+      sales_return: ['sales_return', 'return'],
+      sale_return: ['sales_return', 'return'],
+      expense: ['expense', 'treasury_expense'],
+      shift_variance: ['cashier_shift_variance'],
+      stock_count: ['stock_count', 'stock_count_chunk'],
+    };
+    const sourceTypes = equivalents[sourceType] ?? [sourceType];
+    return trx
+      .selectFrom('journal_entries')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('source_type', 'in', sourceTypes)
+      .where('source_id', '=', sourceId)
+      .where('status', '=', 'posted')
+      .where('reversed_by_entry_id', 'is', null)
+      .executeTakeFirst() as Promise<{ id: number } | undefined>;
   }
 
   private isPermanentRetryFailure(message: string): boolean {

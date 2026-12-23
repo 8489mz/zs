@@ -289,12 +289,12 @@ async function main(): Promise<void> {
     'invariant entry exists exactly once',
   );
   const pins = read('backend/test/pins.ts');
-  assert.ok(pins.includes("GUARD_TAIL_INV = 'INV-VAN-SETTLE-OVERRIDE-FEATURE-CODE'"), 'guard tail pin moved');
+  assert.ok(pins.includes("GUARD_TAIL_INV = 'INV-JOURNAL-REVERSED-SOURCE-NEVER-SILENT-SUCCESS'"), 'guard tail pin moved');
   const specs = (JSON.parse(read('backend/scripts/critical-specs.json')) as { specs: string[] }).specs;
-  assert.equal(specs[specs.length - 1], 'test/critical/van-customer-import-multi-rep.spec.ts');
+  assert.equal(specs[specs.length - 1], 'test/critical/prompt2-pos-offline-drawer-shift.spec.ts');
   const pkg = JSON.parse(read('backend/package.json')) as { scripts: Record<string, string> };
   const chain = pkg.scripts['test:critical:serial'].split(' && ').map((part) => part.replace(/^ts-node /, ''));
-  assert.equal(chain[chain.length - 1], 'test/critical/van-customer-import-multi-rep.spec.ts');
+  assert.equal(chain[chain.length - 1], 'test/critical/prompt2-pos-offline-drawer-shift.spec.ts');
   assert.deepEqual(
     [...chain].sort(),
     [...specs].sort(),

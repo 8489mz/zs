@@ -75,8 +75,13 @@ async function main(): Promise<void> {
     const postingStub = new Proxy(
       {},
       {
-        get: (_target, prop) => async (_trx: unknown, sourceId: number) => {
+        get: (_target, prop) => async (trx: any, sourceId: number) => {
           posted.push(`${String(prop)}:${sourceId}`);
+          // Prompt 2: recovery resolves only over an ACTIVE posted
+          // journal, so the stub posts one like the real handler.
+          const sourceType = prop === 'postSale' ? 'sale' : 'pdc_cheque_payable_bounce';
+          await sql`INSERT INTO journal_entries VALUES (${1000 + sourceId}, 't1', ${sourceType}, ${sourceId}, 'posted', NULL)`.execute(trx);
+          return { posted: true, journalEntryId: 1000 + sourceId };
         },
       },
     );

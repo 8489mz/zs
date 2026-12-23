@@ -398,6 +398,15 @@ export class CashierShiftVarianceSlice {
    * another active cash/bank account). Runs inside the close/review transaction
    * and stamps close_safe_sweep_* on cashier_shifts without altering the
    * shift's expected_cash or variance audit trail.
+   *
+   * INV-SHIFT-SWEEP-NEVER-EXCEEDS-COUNTED: the cap lives HERE, at
+   * the posting, not only in the close/review callers. A remittance
+   * above the physical counted cash would credit the drawer past
+   * what was in it and debit the safe with invented cash; the
+   * shortage/surplus itself is the variance journal's explicit
+   * record, never phantom safe cash. The refusal names no expected
+   * figure, so a cashier-facing caller learns nothing about the
+   * variance from it.
    */
   async postCashierShiftSafeSweep(
     queryable: DbOrTx,
@@ -438,6 +447,14 @@ export class CashierShiftVarianceSlice {
     const moneyAmount = this.toMoney(params.amount, bookDigits);
     if (!(moneyAmount > 0)) {
       return { posted: false, journalEntryId: null, targetAccountId: null };
+    }
+    const countedCash = this.toMoney(Math.max(0, Number(shift.counted_cash || 0)), bookDigits);
+    if (moneyAmount > countedCash) {
+      throw new AppError(
+        'لا يمكن توريد مبلغ للخزينة أكبر من النقدية المعدودة فعلياً في الدرج',
+        'SHIFT_SWEEP_EXCEEDS_COUNTED',
+        400,
+      );
     }
 
     const settings = await this.getTenantAccountingSettings(queryable, scope.tenantId);

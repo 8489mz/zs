@@ -296,7 +296,18 @@ async function testRecoveryCancellation(): Promise<void> {
     const recovery = new AccountingRecoveryService(
       db,
       {} as never,
-      { postPdcChequeReceive: async () => posted.push('pdc_cheque_receive') } as never,
+      {
+        postPdcChequeReceive: async (trx: any, sourceId: number) => {
+          posted.push('pdc_cheque_receive');
+          // Prompt 2: recovery resolves only over an ACTIVE posted
+          // journal, so the stub posts one like the real handler.
+          await trx
+            .insertInto('journal_entries')
+            .values({ id: 900, tenant_id: 't1', source_type: 'pdc_cheque_receive', source_id: sourceId, status: 'posted' })
+            .execute();
+          return { posted: true, journalEntryId: 900 };
+        },
+      } as never,
     );
     const result = await recovery.retryFailedPostings();
     assert.equal(result.attempted, 4);

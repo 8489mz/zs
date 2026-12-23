@@ -587,7 +587,9 @@ export function CashDrawerShiftsCard(props: CashDrawerShiftsCardProps) {
             {t('cash_drawer.cash_drawer_shifts_card.s52', "المراجعة")}{typeof props.pendingReviewCount === 'number' ? ` (${props.pendingReviewCount})` : ''}
           </Button>
         ) : null}
-        <Button variant={props.shiftFilter === 'variance' ? 'primary' : 'secondary'} onClick={() => props.onShiftFilterChange('variance')}>{t('cash_drawer.cash_drawer_shifts_card.s53', "فروقات")}</Button>
+        {canViewSensitiveTotals ? (
+          <Button variant={props.shiftFilter === 'variance' ? 'primary' : 'secondary'} onClick={() => props.onShiftFilterChange('variance')}>{t('cash_drawer.cash_drawer_shifts_card.s53', "فروقات")}</Button>
+        ) : null}
         <Button variant={props.shiftFilter === 'today' ? 'primary' : 'secondary'} onClick={() => props.onShiftFilterChange('today')}>{t('cash_drawer.cash_drawer_shifts_card.s54', "اليوم")}</Button>
       </div>
 

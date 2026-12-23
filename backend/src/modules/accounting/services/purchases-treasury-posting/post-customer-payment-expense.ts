@@ -506,7 +506,8 @@ export class PostCustomerPaymentExpenseService {
       '1110',
     );
     let cashAccountId = defaultCashAccountId;
-    if (String((expense as { cash_source?: string | null }).cash_source || '') === 'main_treasury') {
+    const declaredCashSource = String((expense as { cash_source?: string | null }).cash_source || '').trim();
+    if (declaredCashSource === 'main_treasury') {
       const safeAccount = await queryable
         .selectFrom('accounting_accounts')
         .select(['id'])
@@ -517,7 +518,25 @@ export class PostCustomerPaymentExpenseService {
         .where('is_cash_bank', '=', true)
         .where('is_active', '=', true)
         .executeTakeFirst();
-      if (safeAccount?.id) cashAccountId = Number(safeAccount.id);
+      // INV-EXPENSE-DRAWER-SUFFICIENCY-AND-SOURCE: a declared
+      // main-treasury expense NEVER falls back to the drawer
+      // account silently. A missing/inactive safe account refuses
+      // the posting with the reason named, so the expense is fixed
+      // at its source instead of draining the cashier drawer.
+      if (!safeAccount?.id) {
+        throw new AppError(
+          'حساب الخزينة الرئيسية (1111) غير موجود أو غير نشط؛ لا يمكن ترحيل مصروف الخزينة الرئيسية على درج الكاشير',
+          'MAIN_TREASURY_ACCOUNT_NOT_FOUND',
+          409,
+        );
+      }
+      cashAccountId = Number(safeAccount.id);
+    } else if (declaredCashSource && declaredCashSource !== 'cash_drawer' && declaredCashSource !== 'deferred_payable') {
+      throw new AppError(
+        `مصدر صرف المصروف غير معروف: ${declaredCashSource}`,
+        'EXPENSE_CASH_SOURCE_UNKNOWN',
+        409,
+      );
     }
 
     // Current expense flow is cash-based and does not persist payment method.

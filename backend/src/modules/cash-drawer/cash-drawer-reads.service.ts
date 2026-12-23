@@ -624,8 +624,12 @@ export class CashDrawerReadsService {
     if (auth.role === 'cashier') {
       return mapped.map((row) => ({
         ...row,
-        expectedCash: 0,
-        variance: 0,
+        // INV-CASHIER-CLOSE-NEVER-SEES-VARIANCE: absent keys, not
+        // zeros — a zeroed variance reads as "matched" and a
+        // hasVariance flag tips the cashier off either way.
+        expectedCash: undefined,
+        variance: undefined,
+        hasVariance: undefined,
         closeSafeSweepAmount: 0,
         retainedDrawerCash: 0,
         cashSalesTotal: 0,
@@ -856,10 +860,17 @@ export class CashDrawerReadsService {
     );
     const paged = paginateCashDrawerRows(filtered, query);
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, this.scope(auth).tenantId));
+    const summary = summarizeCashDrawerRows(filtered, digits);
+    if (auth.role === 'cashier') {
+      // No surplus/shortage aggregate reaches the cashier either:
+      // the manager's report keeps totalVariance/differingShiftCount.
+      delete summary.totalVariance;
+      delete summary.differingShiftCount;
+    }
     return {
       cashierShifts: paged.rows,
       pagination: paged.pagination,
-      summary: summarizeCashDrawerRows(filtered, digits),
+      summary,
       viewerRole: auth.role,
     };
   }

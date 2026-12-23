@@ -80,6 +80,45 @@ export function forgetStoredOfflineDeviceToken(terminalCode: string = getPosTerm
   }
 }
 
+export const OFFLINE_DEVICE_APPROVAL_EVENT = 'zs-pos-offline-device-approval';
+
+export interface OfflineDeviceApprovalRequest {
+  terminalCode: string;
+  resolve: (managerPin: string) => void;
+}
+
+let pendingApproval: Promise<string> | null = null;
+const approvalDeclinedFor = new Set<string>();
+
+/**
+ * Supervisor approval for issuing this terminal's offline proof.
+ * The global POS host renders the PIN dialog; cancelling resolves
+ * empty and is remembered for the session so the cashier is not
+ * re-prompted on every sync retry — the next sign-in asks again.
+ */
+function requestOfflineDeviceApprovalPin(identity: OfflineDeviceIdentity): Promise<string> {
+  const key = storageKey(identity);
+  if (approvalDeclinedFor.has(key)) return Promise.resolve('');
+  if (pendingApproval) return pendingApproval;
+  pendingApproval = new Promise<string>((resolve) => {
+    const finish = (pin: string) => {
+      pendingApproval = null;
+      if (!pin) approvalDeclinedFor.add(key);
+      resolve(pin);
+    };
+    try {
+      window.dispatchEvent(
+        new CustomEvent<OfflineDeviceApprovalRequest>(OFFLINE_DEVICE_APPROVAL_EVENT, {
+          detail: { terminalCode: identity.terminalCode, resolve: finish },
+        }),
+      );
+    } catch {
+      finish('');
+    }
+  });
+  return pendingApproval;
+}
+
 export async function ensureOfflineDeviceRegistered(
   terminalCode: string = getPosTerminalCode(),
   options?: { force?: boolean },
@@ -92,10 +131,24 @@ export async function ensureOfflineDeviceRegistered(
   } else {
     forgetStoredOfflineDeviceToken(identity.terminalCode);
   }
-  const res = await http<{ deviceToken?: string }>('/api/sales/offline-device/register', {
-    method: 'POST',
-    body: JSON.stringify({ terminalCode: identity.terminalCode }),
-  });
+  const register = (managerPin?: string) =>
+    http<{ deviceToken?: string }>('/api/sales/offline-device/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        terminalCode: identity.terminalCode,
+        ...(managerPin ? { managerPin } : {}),
+      }),
+    });
+  let res: { deviceToken?: string };
+  try {
+    res = await register();
+  } catch (error) {
+    const err = error as { status?: number; code?: string };
+    if (err?.status !== 403 || err?.code !== 'OFFLINE_DEVICE_APPROVAL_REQUIRED') throw error;
+    const managerPin = await requestOfflineDeviceApprovalPin(identity);
+    if (!managerPin) throw error;
+    res = await register(managerPin);
+  }
   const token = String(res?.deviceToken || '').trim();
   if (token && hasIdentity(identity)) {
     try {

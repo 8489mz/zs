@@ -4,6 +4,7 @@ import type { Database } from '../../../database/database.types';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
+import { authorizeManagerSecret } from '../../../common/utils/manager-approval';
 
 /**
  * S3 closure — an offline POS claim is proven, not asserted. A
@@ -14,7 +15,41 @@ import { AppError } from '../../../common/errors/app-error';
  * before any offline treatment applies. Re-registering rotates the
  * token (the old proof dies); revoking kills it without deleting
  * the audit row.
+ *
+ * INV-POS-OFFLINE-DEVICE-APPROVAL: issuing that proof is itself
+ * gated. A non-admin seller may not self-register a terminal (the
+ * old rule let any sales user mint an offline claim for any
+ * terminal code they invented): registration needs a supervisor
+ * secret (the shared manager PIN / admin password check) or the
+ * tenant's explicit posOfflineDeviceSelfRegistrationEnabled
+ * setting. The tenant admin is the supervisor and registers
+ * directly. A cashier already holding the stored token on the
+ * fixed approved terminal never calls register in daily work, so
+ * the daily sale is never blocked; approval is asked once, while
+ * online, when the proof is first issued or rotated.
  */
+
+export const OFFLINE_DEVICE_SELF_REGISTRATION_SETTING = 'posOfflineDeviceSelfRegistrationEnabled';
+
+async function tenantAllowsOfflineDeviceSelfRegistration(db: DbOrTx, tenantId: string): Promise<boolean> {
+  const row = await db
+    .selectFrom('settings')
+    .select('value')
+    .where('tenant_id', '=', tenantId)
+    .where('key', '=', OFFLINE_DEVICE_SELF_REGISTRATION_SETTING)
+    .executeTakeFirst()
+    .catch(() => undefined);
+  if (!row) return false;
+  let value: unknown = row.value;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      value = row.value;
+    }
+  }
+  return value === true || value === 'true' || value === 1 || value === '1';
+}
 
 type DbOrTx = Kysely<Database> | Transaction<Database>;
 
@@ -36,12 +71,25 @@ export async function registerPosOfflineDevice(
   db: DbOrTx,
   auth: AuthContext,
   terminalCode: unknown,
+  managerPin?: unknown,
 ): Promise<{ terminalCode: string; deviceToken: string }> {
   const scope = requireTenantScope(auth);
   const code = normalizeTerminalCode(terminalCode);
   const userId = Number(auth.userId || 0);
   if (!(userId > 0)) {
     throw new AppError('تسجيل جهاز الأوفلاين يتطلب مستخدماً مسجلاً', 'OFFLINE_DEVICE_USER_REQUIRED', 403);
+  }
+  const isSupervisor = auth.role === 'admin' || auth.role === 'super_admin';
+  if (!isSupervisor && !(await tenantAllowsOfflineDeviceSelfRegistration(db, scope.tenantId))) {
+    const secret = String(managerPin || '').trim();
+    if (!secret) {
+      throw new AppError(
+        'تسجيل جهاز نقطة بيع للأوفلاين يتطلب اعتماد مشرف: أدخل رمز المدير أو كلمة مروره',
+        'OFFLINE_DEVICE_APPROVAL_REQUIRED',
+        403,
+      );
+    }
+    await authorizeManagerSecret(db, auth, secret);
   }
   const deviceToken = randomBytes(32).toString('base64url');
   await sql`

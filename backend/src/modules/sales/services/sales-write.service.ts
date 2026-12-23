@@ -647,8 +647,12 @@ export class SalesWriteService {
     return this.getRestaurantSerials().restoreSaleInventoryBatches(trx, saleId, items, scope, removeAllocations);
   }
 
-  async registerOfflineDevice(terminalCode: string, auth: AuthContext): Promise<Record<string, unknown>> {
-    const result = await registerPosOfflineDevice(this.db, auth, terminalCode);
+  async registerOfflineDevice(
+    terminalCode: string,
+    auth: AuthContext,
+    managerPin?: string,
+  ): Promise<Record<string, unknown>> {
+    const result = await registerPosOfflineDevice(this.db, auth, terminalCode, managerPin);
     return { ok: true, ...result };
   }
 

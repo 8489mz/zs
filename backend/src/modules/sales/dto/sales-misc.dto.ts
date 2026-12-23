@@ -34,4 +34,9 @@ export class OfflineDeviceDto {
   @IsOptional()
   @IsString()
   terminalCode?: string;
+
+  // Supervisor secret approving a non-admin terminal registration.
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
 }

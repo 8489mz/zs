@@ -3,6 +3,8 @@ import { phoneIdentifiersMatch } from '../../../../common/utils/rep-linked-user.
 import { computeInvoiceTotals } from '../../../../common/utils/invoice-totals';
 import { getCashDiscountPercent, getVanRepDiscountCapPercent } from '../../../../common/utils/rep-settings.slice';
 import { allocateInvoiceDiscount } from '../../engines/invoice-discount.engine';
+import { decideOfflineCombinedDiscountGate } from '../../engines/pos-offline-sale.engine';
+import { resolvePriceListDiscountCap } from '../../engines/price-list-discount-cap.engine';
 import { resolveSaleServiceCharge } from '../../engines/sale-service-charge.engine';
 import { resolveSaleTaxRate } from '../../engines/sale-tax-rate.engine';
 import {
@@ -299,6 +301,29 @@ export class ComputeTotalsAndGatesService {
       }
     }
     await this.assertDiscountChangeAllowed(trx, auth, unapprovedDiscount, normalized.managerPin, grossDiscountBase);
+    // INV-POS-OFFLINE-DRIFT-COMBINED-DISCOUNT-CAP: accepted offline
+    // price drift stacks with the invoice/line discount under ONE
+    // cap. The gate above judged the invoice discount against the
+    // already-lowered subtotal, so 10% drift + 10% invoice discount
+    // posted at 81% of the allowed price with no PIN. Above the
+    // combined cap the same manager-PIN approval is required; the
+    // tenant admin remains the approver, and drift alone inside
+    // the cap still posts without one.
+    if (ctx.isOfflineSyncSale && Number(ctx.offlinePriceDriftAmount || 0) > 0.0001) {
+      const combinedCap = resolvePriceListDiscountCap(settingsMap);
+      const combinedGate = decideOfflineCombinedDiscountGate({
+        isOfflineSyncSale: true,
+        driftAmount: Number(ctx.offlinePriceDriftAmount || 0),
+        unapprovedDiscount,
+        grossDiscountBase,
+        capPercent: combinedCap.capPercent,
+        fixedCapAmount: combinedCap.fixedCapAmount,
+      });
+      const isAdminForCombinedGate = auth.role === 'admin' || auth.role === 'super_admin';
+      if (combinedGate.needsManagerPin && !isAdminForCombinedGate && !this.authz.hasPermission(auth, '*')) {
+        await this.authz.authorizeDiscountOverride(String(normalized.managerPin || '').trim(), auth, trx);
+      }
+    }
     if (effectiveDiscount > subtotal) throw new AppError('Discount cannot exceed subtotal', 'INVALID_DISCOUNT', 400);
     // R4-A (INV-REST-SALE-MONEY-TRUTH): the dine-in service charge
     // is a tenant decision, not a client assertion — same shape as
