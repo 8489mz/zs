@@ -12,6 +12,9 @@ import type {
   VehicleDriverShiftRecord,
 } from './van-sales-types-c';
 
+export interface VanTransferReviewItem { kind: 'sale'|'collection'; id: number; docNo: string|null; amount: number; paymentChannel: string|null; transferReference: string|null; customerId: number|null; customerName: string|null; repId: number|null; repName: string|null; tripId: number|null; createdAt: string|null; }
+export interface VanCustomerLocationState { customerId: number; confirmedLat: number|null; confirmedLng: number|null; source: string|null; confirmedAt: string|null; observationCount: number; observations: Array<{id:number;lat:number;lng:number;source:string;repId:number|null;saleId:number|null;visitId:number|null;observedAt:string}>; }
+
 export const vanAdminOpsApi = {
   // Admin Rep Targets API
   listRepTargets: async (month?: string): Promise<RepTargetSummary[]> => {
@@ -254,4 +257,9 @@ export const vanAdminOpsApi = {
     const res = await http<{ ok: boolean; transfers: InterVanTransferRecord[] }>(`/api/van-sales/admin/transfers${qs ? `?${qs}` : ''}`);
     return res.transfers || [];
   },
+
+  listPendingTransferReviews: async () => http<{ok:boolean;count:number;pendingTotal:number;items:VanTransferReviewItem[]}>('/api/van-sales/admin/transfer-reviews'),
+  confirmTransferReview: async (kind: 'sale'|'collection', id: number) => http(`/api/van-sales/admin/transfer-reviews/${kind}/${id}/confirm`, { method: 'POST', headers: buildIdempotencyHeaders(crypto.randomUUID()) }),
+  getCustomerLocation: async (customerId: number) => http<VanCustomerLocationState>(`/api/van-sales/admin/customers/${customerId}/location`),
+  resetCustomerLocation: async (customerId: number) => http<{ok:boolean;reset:boolean}>(`/api/van-sales/admin/customers/${customerId}/location/reset`, { method: 'POST' }),
 };

@@ -200,7 +200,7 @@ export function AdminNavTabs({
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+          gridTemplateColumns: 'repeat(8, minmax(0, 1fr))',
           gap: '6px',
           width: '100%',
         }}
@@ -233,6 +233,16 @@ export function AdminNavTabs({
             key: 'fleet' as const,
             label: t('delivery_reps.van_sales_admin_management_page.s14', "أسطول وسيارات الفان"),
             icon: <TruckIcon size={14} />,
+          },
+          {
+            key: 'transfer_reviews' as const,
+            label: 'مراجعة التحويلات',
+            icon: <CreditCardIcon size={14} />,
+          },
+          {
+            key: 'customer_locations' as const,
+            label: 'مواقع العملاء GPS',
+            icon: <MapPinIcon size={14} />,
           },
           {
             key: 'drivers' as const,
