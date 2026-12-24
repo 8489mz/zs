@@ -127,45 +127,81 @@ export interface VanSaleReceiptData {
 // shaping/codepage, so raw UTF-8 text prints broken/reversed. The Web
 // Bluetooth path renders the receipt to Canvas (same renderer as the
 // iOS share PNG) and sends 1-bit GS v 0 raster at the paper dot width.
+// Neon UUID table (owner-relayed 2026-12-24): every common BLE ESC/POS
+// printer family. acceptAllDevices is primary because Chinese printers
+// often do not advertise their service UUID, so filters hide them.
 export const WEB_BLUETOOTH_SERVICE_UUIDS = [
-  '000018f0-0000-1000-8000-00805f9b34fb',
-  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
-  '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+  '000018f0-0000-1000-8000-00805f9b34fb', // Xprinter
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2', // Rongta / Star
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455', // Bixolon / Sewoo / TSC
+  '38eb4a80-c570-11e3-9507-0002a5d5c51b', // Zebra (BLE service; CPCL/ZPL not spoken here)
+  '0000ff00-0000-1000-8000-00805f9b34fb', // Gprinter / Hoin / Goojprt / MTP-II / PT-210
+  '0000ffe0-0000-1000-8000-00805f9b34fb', // HM-10 cheap Chinese
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e', // Nordic UART
   '0000fff0-0000-1000-8000-00805f9b34fb',
-  '0000ffe0-0000-1000-8000-00805f9b34fb',
-  '0000ff00-0000-1000-8000-00805f9b34fb',
+];
+export const WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS = [
+  '00002af1-0000-1000-8000-00805f9b34fb',
+  'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f',
+  '49535343-8841-43f4-a8d4-ecbe34729bb3',
+  '38eb4a82-c570-11e3-9507-0002a5d5c51b',
+  '0000ff02-0000-1000-8000-00805f9b34fb',
+  '0000ffe1-0000-1000-8000-00805f9b34fb',
+  '6e400002-b5a3-f393-e0a9-e50e24dcca9e',
 ];
 export const WEB_BLUETOOTH_CHUNK_BYTES = 100;
 export const WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES = 20;
-const RASTER_BAND_ROWS = 256;
+export const RASTER_BAND_ROWS = 48;
 
-/** RGBA pixels -> ESC/POS GS v 0 raster bands (1-bit, black = 1). */
+/** RGBA pixels -> ESC/POS GS v 0 raster bands (1-bit, black = 1).
+ * Neon pacing spec: 48-row bands, white top/bottom margins trimmed,
+ * hard threshold <128 (no dithering), ESC @ start, ESC d 4 feed + cut. */
 export function pixelsToRasterBytes(
   widthPx: number,
   heightPx: number,
   rgba: Uint8ClampedArray,
 ): Uint8Array {
   const widthBytes = Math.ceil(widthPx / 8);
+  const isBlack = (x: number, y: number): boolean => {
+    const i = (y * widthPx + x) * 4;
+    const lum = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+    return rgba[i + 3] > 128 && lum < 128;
+  };
+  let top = 0;
+  let bottom = heightPx - 1;
+  const rowHasBlack = (y: number): boolean => {
+    for (let x = 0; x < widthPx; x++) if (isBlack(x, y)) return true;
+    return false;
+  };
+  while (top < heightPx && !rowHasBlack(top)) top++;
+  while (bottom > top && !rowHasBlack(bottom)) bottom--;
   const out: number[] = [0x1b, 0x40]; // ESC @ init
-  for (let y0 = 0; y0 < heightPx; y0 += RASTER_BAND_ROWS) {
-    const rows = Math.min(RASTER_BAND_ROWS, heightPx - y0);
+  for (let y0 = top; y0 <= bottom; y0 += RASTER_BAND_ROWS) {
+    const rows = Math.min(RASTER_BAND_ROWS, bottom - y0 + 1);
+    // GS v 0 m xL xH yL yH (little-endian width-bytes / rows)
     out.push(0x1d, 0x76, 0x30, 0x00, widthBytes & 0xff, (widthBytes >> 8) & 0xff, rows & 0xff, (rows >> 8) & 0xff);
     for (let y = y0; y < y0 + rows; y++) {
       for (let xb = 0; xb < widthBytes; xb++) {
         let byte = 0;
         for (let bit = 0; bit < 8; bit++) {
           const x = xb * 8 + bit;
-          if (x >= widthPx) break;
-          const i = (y * widthPx + x) * 4;
-          const lum = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
-          if (rgba[i + 3] > 128 && lum < 160) byte |= 0x80 >> bit;
+          if (x < widthPx && isBlack(x, y)) byte |= 0x80 >> bit;
         }
         out.push(byte);
       }
     }
   }
-  out.push(0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x42, 0x00); // feed + partial cut
+  out.push(0x1b, 0x64, 0x04, 0x1d, 0x56, 0x42, 0x00); // ESC d 4 feed + partial cut
   return new Uint8Array(out);
+}
+
+// Session singleton: Bluefy has no getDevices(), so the picked device is
+// kept in module memory for the SPA session; repeat prints skip the picker.
+let webBluetoothSessionDevice: any = null;
+let webBluetoothPrintInFlight = false;
+
+export function clearWebBluetoothSessionDevice(): void {
+  webBluetoothSessionDevice = null;
 }
 
 export class EscPosPrinterUtil {
@@ -390,7 +426,12 @@ export class EscPosPrinterUtil {
   }
 
   /**
-   * Connects via Web Bluetooth API to portable belt printer and dispatches raw bytes
+   * Connects via Web Bluetooth API to portable belt printer and dispatches raw bytes.
+   * Neon guidance merged 2026-12-24: acceptAllDevices primary (filters hide
+   * Chinese printers that do not advertise a service UUID), dynamic
+   * service/characteristic discovery with known-write priority, session
+   * device singleton (Bluefy has no getDevices), 5s connect timeout with
+   * picker fallback, print mutex, per-write timeout, ACK pacing.
    */
   static async printViaBluetooth(
     receiptBytes: Uint8Array,
@@ -399,99 +440,153 @@ export class EscPosPrinterUtil {
     if (typeof navigator === 'undefined' || !(navigator as any).bluetooth) {
       throw new Error('المتصفح أو الجهاز الحالي لا يدعم تقنية Web Bluetooth. يرجى تفعيل البلوتوث واستخدام متصفح Chrome/Edge.');
     }
+    if (webBluetoothPrintInFlight) {
+      return { ok: false, message: 'الطباعة شغالة بالفعل، استنى لما تخلص' };
+    }
+    webBluetoothPrintInFlight = true;
+    try {
+      return await EscPosPrinterUtil.printViaBluetoothLocked(receiptBytes, options);
+    } finally {
+      webBluetoothPrintInFlight = false;
+    }
+  }
+
+  private static async printViaBluetoothLocked(
+    receiptBytes: Uint8Array,
+    options: { forcePicker?: boolean },
+  ): Promise<{ ok: boolean; message: string }> {
     const bluetooth = (navigator as any).bluetooth;
     const serviceUuids = WEB_BLUETOOTH_SERVICE_UUIDS;
-
-    const writeToDevice = async (device: any): Promise<void> => {
-      const server = await device.gatt.connect();
-      let service: any;
-      for (const uuid of serviceUuids) {
-        try {
-          service = await server.getPrimaryService(uuid);
-          if (service) break;
-        } catch { /* try next */ }
-      }
-      if (!service) {
-        // acceptAllDevices pick: scan every primary service for a writer.
-        try {
-          for (const svc of await server.getPrimaryServices()) {
-            const chars = await svc.getCharacteristics().catch(() => []);
-            if (chars.some((c: any) => c.properties.write || c.properties.writeWithoutResponse)) {
-              service = svc;
-              break;
-            }
-          }
-        } catch { /* fall through to error below */ }
-      }
-      if (!service) throw new Error('لم يتم العثور على خدمة الطباعة البلوتوث المتوافقة في الجهاز.');
-      const characteristics = await service.getCharacteristics();
-      const writeChar = characteristics.find((c: any) => c.properties.writeWithoutResponse)
-        || characteristics.find((c: any) => c.properties.write);
-      if (!writeChar) throw new Error('طابعة البلوتوث لا تسمح بأوامر الإرسال المباشرة.');
-      const writeChunk = async (chunk: Uint8Array): Promise<void> => {
-        if (writeChar.properties.writeWithoutResponse && typeof writeChar.writeValueWithoutResponse === 'function') {
-          await writeChar.writeValueWithoutResponse(chunk);
-        } else if (typeof writeChar.writeValueWithResponse === 'function') {
-          await writeChar.writeValueWithResponse(chunk);
-        } else {
-          await writeChar.writeValue(chunk);
-        }
-      };
-      // BLE/Bluefy MTU is small: 100-byte chunks, 20 on failure, paced.
-      let chunkSize = WEB_BLUETOOTH_CHUNK_BYTES;
-      for (let i = 0; i < receiptBytes.length;) {
-        const chunk = receiptBytes.slice(i, i + chunkSize);
-        try {
-          await writeChunk(chunk);
-          i += chunk.length;
-        } catch (err) {
-          if (chunkSize <= WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES) throw err;
-          chunkSize = WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES;
-          continue;
-        }
-        if (i < receiptBytes.length) await new Promise((r) => setTimeout(r, 10));
+    const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const withTimeout = async <T,>(promise: Promise<T>, ms: number, message: string): Promise<T> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
+          promise,
+          new Promise<T>((_resolve, reject) => {
+            timer = setTimeout(() => reject(new Error(message)), ms);
+          }),
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     };
 
-    // Remembered printer first: reuse a previously granted device with no
-    // picker popup. Browsers without getDevices skip straight to picker.
-    if (!options.forcePicker && typeof bluetooth.getDevices === 'function') {
+    const writeToDevice = async (device: any): Promise<void> => {
+      const server = await withTimeout(
+        device.gatt.connect(),
+        5000,
+        'انتهت مهلة الاتصال بالطابعة (5 ثواني) — تأكد إنها شغالة وقريبة',
+      );
+      // Dynamic discovery: every primary service, every characteristic.
+      let characteristics: any[] = [];
       try {
-        const granted: any[] = await bluetooth.getDevices();
-        const saved = resolveSavedWebBluetoothPrinter();
-        const remembered =
-          granted.find((d) => saved?.id && d.id === saved.id) ||
-          granted.find((d) => saved?.name && d.name === saved.name) ||
-          granted[0];
-        if (remembered) {
-          await writeToDevice(remembered);
-          saveWebBluetoothPrinter(remembered);
-          return { ok: true, message: 'تم إرسال الفاتورة للطابعة الحرارية بنجاح' };
+        for (const svc of await server.getPrimaryServices()) {
+          characteristics.push(...(await svc.getCharacteristics().catch(() => [])));
         }
-      } catch {
-        // Granted device unreachable — fall through to the picker.
+      } catch { /* fall through to known-service probe below */ }
+      if (characteristics.length === 0) {
+        for (const uuid of serviceUuids) {
+          try {
+            const svc = await server.getPrimaryService(uuid);
+            if (svc) {
+              characteristics = await svc.getCharacteristics();
+              break;
+            }
+          } catch { /* try next */ }
+        }
+      }
+      const writable = characteristics.filter(
+        (c: any) => c.properties.write || c.properties.writeWithoutResponse,
+      );
+      const writeChar =
+        WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS
+          .map((uuid) => writable.find((c: any) => String(c.uuid).toLowerCase() === uuid))
+          .find(Boolean) || writable[0];
+      if (!writeChar) throw new Error('طابعة البلوتوث لا تسمح بأوامر الإرسال المباشرة.');
+      // Prefer writeValueWithResponse (ACK flow control); WithoutResponse
+      // only when that is all the characteristic offers, paced 20ms/chunk.
+      const useWithResponse =
+        writeChar.properties.write && typeof writeChar.writeValueWithResponse === 'function';
+      const writeChunk = async (chunk: Uint8Array): Promise<void> => {
+        const write = useWithResponse
+          ? writeChar.writeValueWithResponse(chunk)
+          : writeChar.properties.writeWithoutResponse &&
+              typeof writeChar.writeValueWithoutResponse === 'function'
+            ? writeChar.writeValueWithoutResponse(chunk)
+            : writeChar.writeValue(chunk);
+        await withTimeout(write, 3500, 'انتهت مهلة إرسال البيانات للطابعة — جرّب تاني');
+      };
+      // Segment by GS v 0 band headers so bands pace 40ms apart; inside a
+      // band, 100-byte chunks (20 on failure).
+      const segments: Array<[number, number]> = [];
+      let segStart = 0;
+      for (let i = 0; i + 8 <= receiptBytes.length; i++) {
+        if (
+          receiptBytes[i] === 0x1d && receiptBytes[i + 1] === 0x76 &&
+          receiptBytes[i + 2] === 0x30 && i > segStart
+        ) {
+          segments.push([segStart, i]);
+          segStart = i;
+        }
+      }
+      segments.push([segStart, receiptBytes.length]);
+      for (let sIdx = 0; sIdx < segments.length; sIdx++) {
+        const [from, to] = segments[sIdx];
+        let chunkSize = WEB_BLUETOOTH_CHUNK_BYTES;
+        for (let i = from; i < to;) {
+          const chunk = receiptBytes.slice(i, Math.min(i + chunkSize, to));
+          try {
+            await writeChunk(chunk);
+            i += chunk.length;
+          } catch (err) {
+            if (chunkSize <= WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES) throw err;
+            chunkSize = WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES;
+            continue;
+          }
+          if (!useWithResponse && i < to) await delay(20);
+        }
+        if (sIdx < segments.length - 1) await delay(40);
+      }
+    };
+
+    const printAndRemember = async (device: any) => {
+      await writeToDevice(device);
+      webBluetoothSessionDevice = device;
+      saveWebBluetoothPrinter(device);
+      return { ok: true, message: 'تم إرسال الفاتورة للطابعة الحرارية بنجاح' };
+    };
+
+    if (!options.forcePicker) {
+      // Session singleton first (Bluefy: no getDevices), then Chrome grants.
+      if (webBluetoothSessionDevice) {
+        try {
+          return await printAndRemember(webBluetoothSessionDevice);
+        } catch {
+          webBluetoothSessionDevice = null; // stale — fall through to picker
+        }
+      }
+      if (typeof bluetooth.getDevices === 'function') {
+        try {
+          const granted: any[] = await bluetooth.getDevices();
+          const saved = resolveSavedWebBluetoothPrinter();
+          const remembered =
+            granted.find((d) => saved?.id && d.id === saved.id) ||
+            granted.find((d) => saved?.name && d.name === saved.name) ||
+            granted[0];
+          if (remembered) return await printAndRemember(remembered);
+        } catch {
+          // Granted device unreachable — fall through to the picker.
+        }
       }
     }
 
     try {
-      let device: any;
-      try {
-        device = await bluetooth.requestDevice({
-          filters: serviceUuids.map((services) => ({ services: [services] })),
-          optionalServices: serviceUuids,
-        });
-      } catch (err: any) {
-        if (err?.name !== 'NotFoundError') throw err;
-        // Filtered picker found nothing (printer advertises another
-        // service): retry showing every device.
-        device = await bluetooth.requestDevice({
-          acceptAllDevices: true,
-          optionalServices: serviceUuids,
-        });
-      }
-      await writeToDevice(device);
-      saveWebBluetoothPrinter(device);
-      return { ok: true, message: 'تم إرسال الفاتورة للطابعة الحرارية بنجاح' };
+      const device = await bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: serviceUuids,
+      });
+      return await printAndRemember(device);
     } catch (err: any) {
       if (err.name === 'NotFoundError') {
         return { ok: false, message: 'تم إلغاء اختيار الطابعة' };

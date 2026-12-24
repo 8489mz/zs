@@ -1,4 +1,5 @@
 import { Kysely } from '../../../database/kysely';
+import type { RepRouteGateResult } from '../../../common/utils/rep-route-gate';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { tenantBaseCurrency, currencyMoneyDigits } from '../../accounting/accounting-door';
@@ -310,7 +311,7 @@ export class FieldCollectionService {
     return this.getCollectionsAndSwaps().listCustomerServingRepIds(tenantId, customerId);
   }
 
-  async assertRepRouteForSale(tenantId: string, repId: number, customerId: number): Promise<void> {
+  async assertRepRouteForSale(tenantId: string, repId: number, customerId: number): Promise<RepRouteGateResult> {
     return this.getCollectionsAndSwaps().assertRepRouteForSale(tenantId, repId, customerId);
   }
 

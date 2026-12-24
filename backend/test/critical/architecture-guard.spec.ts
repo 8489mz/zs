@@ -375,8 +375,8 @@ async function main(): Promise<void> {
     },
     {
       file: 'backend/src/modules/delivery-reps/van-trip-reconciliation/evaluate-trip-expense-governance.slice.ts',
-      reason: 'message text (expense message), display only',
-      toFixed2: 4,
+      reason: 'message text (expense message), display only; PIN-removal deleted the toFixed(2) sites',
+      toFixed2: 0,
       inlineRound: 0,
     },
     {

@@ -148,7 +148,6 @@ function Harness({ items }: { items: Array<{ id: number; entryType: string }> })
     setSelectedIds: setIds as Dispatch<SetStateAction<number[]>>,
     setSettleModalItem: (() => {}) as Dispatch<SetStateAction<any>>,
     setSettleNotes: (() => {}) as Dispatch<SetStateAction<string>>,
-    setSettlePin: (() => {}) as Dispatch<SetStateAction<string>>,
   });
   return (
     <LedgerPushPayrollModal

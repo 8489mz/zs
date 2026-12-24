@@ -352,11 +352,7 @@ async function main(): Promise<void> {
     try {
       await seedFoundation(db);
       const service = buildService(db, []);
-      assert.equal(
-        await service.isSupervisorPinRequiredForSettlement(TENANT),
-        false,
-        'no settings row means no PIN',
-      );
+      assert.equal(await service.isSupervisorPinRequiredForSettlement(TENANT), false, 'no settings row means no PIN');
       await (db as any)
         .insertInto('settings')
         .values({ tenant_id: TENANT, key: 'vanSettlementRequireSupervisorPin', value: 'false' })

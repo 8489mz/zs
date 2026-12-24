@@ -12,6 +12,7 @@ import { toast } from '@/shared/components/system-alert';
 import { openReceiptDocument } from '@/lib/pos-printing/open-receipt';
 import { ElectronDirectPrintersSection, buildElectronPrinterOptions } from './ElectronDirectPrintersSection';
 import { BridgeDirectPrintersSection } from './BridgeDirectPrintersSection';
+import { VanPrintingSettingsSection } from './VanPrintingSettingsSection';
 import { buildPrintingPreviewIframeHtml, buildPrintingTestReceiptDocument } from './printing-test-receipt';
 
 const checkboxGridStyle: CSSProperties = {
@@ -221,30 +222,6 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
     return () => { cancelled = true; };
   }, []);
   const isRestaurantVertical = ['restaurant', 'cafe', 'مطعم', 'كافيه'].includes(rawActivity) || Boolean(form.watch('restaurantModuleEnabled'));
-  // INV-VAN-PRINT-SETTINGS-SECTION: the van-rep printing box lives inside
-  // this one printing-settings place and renders only for van tenants —
-  // delivery-reps/van module on, or a wholesale/distribution activity
-  // (same signals SettingsMainForm uses for the wholesale vertical).
-  const isWholesaleVertical = rawActivity === 'wholesale_van' || rawActivity === 'wholesale' || rawActivity === 'distribution' || rawActivity.includes('توزيع') || rawActivity.includes('فان') || rawActivity.includes('جمل');
-  const showVanPrintSettings =
-    Boolean(form.watch('deliveryRepsModuleEnabled') ?? settings?.deliveryRepsModuleEnabled) ||
-    Boolean(form.watch('vanSalesModuleEnabled') ?? (settings as any)?.vanSalesModuleEnabled) ||
-    isWholesaleVertical;
-  const vanTransferNumbersOn = form.watch('vanPrintShowTransferNumbers') !== false;
-  // The schema/contracts seed walletNumber/instapayAddress with this
-  // placeholder when unset; it is NOT the tenant's number, so the fields
-  // below show empty until he types his own (and it never prints).
-  const transferPlaceholder = '01018017523';
-  const genuineTransferValue = (value: unknown) => {
-    const text = String(value || '').trim();
-    return text && text !== transferPlaceholder ? text : '';
-  };
-  const vanWalletNumber = genuineTransferValue(form.watch('walletNumber'));
-  const vanInstapayAddress = genuineTransferValue(form.watch('instapayAddress'));
-  const vanWalletProviderRaw = String(form.watch('walletProviderName') || '').trim();
-  const vanWalletProvider =
-    vanWalletProviderRaw === 'فودافون كاش' && !vanWalletNumber ? '' : vanWalletProviderRaw;
-
   return (
     <div style={{ display: activeTab === 'printing' ? 'block' : 'none' }}>
       {/* ===== 1. إعدادات الإيصال ونمط الفاتورة العامة ===== */}
@@ -541,94 +518,7 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
         </div>
       </FormSection>
 
-      {/* ===== 2a. إعدادات طباعة مندوب الفان (لمنشآت الفان فقط) ===== */}
-      {showVanPrintSettings && (
-        <FormSection
-          title={t('settings.forms.tabs.printing_settings_tab.van_print_title', "إعدادات طباعة مندوب الفان")}
-          description={t('settings.forms.tabs.printing_settings_tab.van_print_desc', "البيانات اللي تظهر في فاتورة المندوب وسندات التحصيل والتسوية. كلها شغالة افتراضياً، وشيل العلامة يخفي البند من طباعة المندوب بس من غير ما يأثر على فاتورة الكاشير.")}
-        >
-          <div className="settings-print-options-grid" style={checkboxGridStyle}>
-            <label className="settings-print-option" style={checkboxStyle}>
-              <input type="checkbox" style={checkboxInputStyle} {...form.register('vanPrintShowCustomerBalance')} disabled={disabled} />
-              {t('settings.forms.tabs.printing_settings_tab.van_print_customer_balance', "إظهار كشف حساب العميل (رصيد سابق / حالي)")}
-            </label>
-            <label className="settings-print-option" style={checkboxStyle}>
-              <input type="checkbox" style={checkboxInputStyle} {...form.register('vanPrintShowCustomerAddress')} disabled={disabled} />
-              {t('settings.forms.tabs.printing_settings_tab.van_print_customer_address', "إظهار عنوان العميل")}
-            </label>
-            <label className="settings-print-option" style={checkboxStyle}>
-              <input type="checkbox" style={checkboxInputStyle} {...form.register('vanPrintShowItemCount')} disabled={disabled} />
-              {t('settings.forms.tabs.printing_settings_tab.van_print_item_count', "عدد الأصناف في فاتورة المندوب")}
-            </label>
-            <label className="settings-print-option" style={checkboxStyle}>
-              <input type="checkbox" style={checkboxInputStyle} {...form.register('vanPrintShowRepVehicle')} disabled={disabled} />
-              {t('settings.forms.tabs.printing_settings_tab.van_print_rep_vehicle', "إظهار سيارة المندوب")}
-            </label>
-            <label className="settings-print-option" style={checkboxStyle}>
-              <input type="checkbox" style={checkboxInputStyle} {...form.register('vanPrintShowWarehouse')} disabled={disabled} />
-              {t('settings.forms.tabs.printing_settings_tab.van_print_warehouse', "إظهار المستودع")}
-            </label>
-            <label className="settings-print-option" style={{ ...checkboxStyle, gridColumn: '1 / -1' }}>
-              <input type="checkbox" style={checkboxInputStyle} {...form.register('printShowConsumerPriceOnReceipt')} disabled={disabled} />
-              {t('settings.forms.tabs.printing_settings_tab.print_show_consumer_price_on_receipt', "إظهار سعر المستهلك وهامش المحل في فاتورة المندوب")}
-            </label>
-            <label className="settings-print-option" style={{ ...checkboxStyle, gridColumn: '1 / -1' }}>
-              <input type="checkbox" style={checkboxInputStyle} {...form.register('vanPrintShowTransferNumbers')} disabled={disabled} />
-              {t('settings.forms.tabs.printing_settings_tab.van_print_transfer_numbers', "إظهار أرقام التحويل (إنستاباي / محفظة) في آخر الفاتورة")}
-            </label>
-          </div>
-          {vanTransferNumbersOn && (
-            <div style={{ ...groupCardStyle, marginTop: '8px' }}>
-              <div className="document-prototype-grid compact-grid-2">
-                <div className="field">
-                  <label>
-                    {t('settings.forms.tabs.printing_settings_tab.van_print_instapay', "إنستاباي")}
-                    <input
-                      className="purchase-prototype-field-input"
-                      type="text"
-                      dir="ltr"
-                      value={vanInstapayAddress}
-                      onChange={(event) => form.setValue('instapayAddress', event.target.value, { shouldDirty: true, shouldValidate: true })}
-                      disabled={disabled}
-                      placeholder={t('settings.forms.tabs.printing_settings_tab.van_print_instapay_placeholder', "رقم أو عنوان إنستاباي بتاعك")}
-                    />
-                  </label>
-                </div>
-                <div className="field">
-                  <label>
-                    {t('settings.forms.tabs.printing_settings_tab.van_print_wallet', "محفظة")}
-                    <input
-                      className="purchase-prototype-field-input"
-                      type="text"
-                      dir="ltr"
-                      value={vanWalletNumber}
-                      onChange={(event) => form.setValue('walletNumber', event.target.value, { shouldDirty: true, shouldValidate: true })}
-                      disabled={disabled}
-                      placeholder={t('settings.forms.tabs.printing_settings_tab.van_print_wallet_placeholder', "رقم المحفظة بتاعك")}
-                    />
-                  </label>
-                </div>
-                <div className="field">
-                  <label>
-                    {t('settings.forms.tabs.printing_settings_tab.van_print_wallet_provider', "اسم المحفظة (اختياري)")}
-                    <input
-                      className="purchase-prototype-field-input"
-                      type="text"
-                      value={vanWalletProvider}
-                      onChange={(event) => form.setValue('walletProviderName', event.target.value, { shouldDirty: true, shouldValidate: true })}
-                      disabled={disabled}
-                      placeholder={t('settings.forms.tabs.printing_settings_tab.van_print_wallet_provider_placeholder', "محفظة إلكترونية")}
-                    />
-                  </label>
-                </div>
-              </div>
-              <small style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>
-                {t('settings.forms.tabs.printing_settings_tab.van_print_transfer_help', "اكتب أرقامك واحفظ، وهتطبع في آخر فاتورة المندوب. سيب الخانة فاضية لو مش عايز الرقم يطبع.")}
-              </small>
-            </div>
-          )}
-        </FormSection>
-      )}
+      <VanPrintingSettingsSection form={form} disabled={disabled} settings={settings} rawActivity={rawActivity} />
 
       {/* ===== 2b. الطباعة التلقائية للفاتورة وفتح الدرج ===== */}
       {showPosSettings && (

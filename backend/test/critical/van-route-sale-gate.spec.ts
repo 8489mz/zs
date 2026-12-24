@@ -777,7 +777,10 @@ async function main(): Promise<void> {
       assert.equal(res.total, 100);
       assert.equal(await fieldSaleCount(db), 2);
       const events = (service as any).__fraudEvents as any[];
-      assert.ok(events.some((e) => e.eventCode === 'VAN_SUSPICION_CROSS_REP_SALE'), 'alert recorded');
+      assert.ok(
+        events.some((e) => e.eventCode === 'VAN_SUSPICION_CROSS_REP_SALE'),
+        'alert recorded',
+      );
     } finally {
       await db.destroy();
     }
@@ -886,7 +889,10 @@ async function main(): Promise<void> {
       assert.equal(res.total, 100);
       assert.equal(await fieldSaleCount(db), 2);
       const events = (service as any).__fraudEvents as any[];
-      assert.ok(events.some((e) => e.eventCode === 'VAN_SUSPICION_CROSS_REP_SALE'), 'alert recorded');
+      assert.ok(
+        events.some((e) => e.eventCode === 'VAN_SUSPICION_CROSS_REP_SALE'),
+        'alert recorded',
+      );
     } finally {
       await db.destroy();
     }

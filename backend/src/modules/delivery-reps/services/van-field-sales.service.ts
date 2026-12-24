@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { RepRouteGateResult } from '../../../common/utils/rep-route-gate';
 import { Kysely } from '../../../database/kysely';
 import { AuditService } from '../../../core/audit/audit.service';
 import { Database } from '../../../database/database.types';
@@ -28,7 +29,7 @@ export interface VanFieldSalesDeps {
   // F3: the route gate (rep -> customer history, three-way: own /
   // other-rep / no-history). Bound from the facade like
   // verifySupervisorPin above.
-  assertRepRouteForSale: (tenantId: string, repId: number, customerId: number) => Promise<void>;
+  assertRepRouteForSale: (tenantId: string, repId: number, customerId: number) => Promise<RepRouteGateResult>;
 }
 
 @Injectable()
@@ -44,7 +45,11 @@ export class VanFieldSalesService {
   private readonly resolveSystemAuthContext: (...args: any[]) => any;
   private readonly sortItemsByProductId: <T extends { productId: number }>(items: T[]) => T[];
   private readonly verifySupervisorPin: (...args: any[]) => any;
-  private readonly assertRepRouteForSale: (tenantId: string, repId: number, customerId: number) => Promise<void>;
+  private readonly assertRepRouteForSale: (
+    tenantId: string,
+    repId: number,
+    customerId: number,
+  ) => Promise<RepRouteGateResult>;
 
   constructor(deps: VanFieldSalesDeps) {
     this.db = deps.db;

@@ -652,7 +652,7 @@ export class VanSalesService {
     return this.fieldCollection.listCustomerServingRepIds(tenantId, customerId);
   }
 
-  private async assertRepRouteForSale(tenantId: string, repId: number, customerId: number): Promise<void> {
+  private async assertRepRouteForSale(tenantId: string, repId: number, customerId: number) {
     return this.fieldCollection.assertRepRouteForSale(tenantId, repId, customerId);
   }
 

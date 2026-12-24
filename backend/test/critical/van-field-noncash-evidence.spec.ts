@@ -651,9 +651,15 @@ async function main(): Promise<void> {
         ),
         'utf8',
       );
-      assert.ok(collectionsSource.includes('transfer reference is OPTIONAL'), 'collection slice names the optional-reference rule');
+      assert.ok(
+        collectionsSource.includes('transfer reference is OPTIONAL'),
+        'collection slice names the optional-reference rule',
+      );
       assert.ok(fieldSalesSource.includes('(isCard || isInstapay) && totalSale > 0'), 'the sale gate covers instapay');
-      assert.ok(!collectionsSource.includes('CARD_PAYMENT_REFERENCE_REQUIRED'), 'collection never refuses for a missing reference');
+      assert.ok(
+        !collectionsSource.includes('CARD_PAYMENT_REFERENCE_REQUIRED'),
+        'collection never refuses for a missing reference',
+      );
       assert.ok(
         collectionsSource.includes('transferReference: payload.transferReference'),
         'the posting call hands the reference over',
@@ -667,7 +673,10 @@ async function main(): Promise<void> {
         ),
         'utf8',
       );
-      assert.ok(s7Source.includes('transfer reference is OPTIONAL'), 'the posting service names the optional-reference rule');
+      assert.ok(
+        s7Source.includes('transfer reference is OPTIONAL'),
+        'the posting service names the optional-reference rule',
+      );
       const postingSource = readFileSync(
         resolve(here, '../../src/modules/accounting/services/van-and-delivery-posting.service.ts'),
         'utf8',

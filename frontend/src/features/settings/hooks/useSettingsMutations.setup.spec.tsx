@@ -200,6 +200,12 @@ const baseSettingsMutationValues = {
   importAutoLinkBankExpenses: 'auto_link' as const,
   servicesBillingMethod: 'deliverable' as const,
   servicesContractRenewalNoticeDays: 30,
+  vanPrintShowCustomerBalance: true,
+  vanPrintShowTransferNumbers: true,
+  vanPrintShowCustomerAddress: true,
+  vanPrintShowItemCount: true,
+  vanPrintShowRepVehicle: true,
+  vanPrintShowWarehouse: true,
         receiptItemLanguageMode: "ar_primary" as const,
 };
 

@@ -9,6 +9,8 @@ import {
   pixelsToRasterBytes,
   WEB_BLUETOOTH_SERVICE_UUIDS,
   WEB_BLUETOOTH_CHUNK_BYTES,
+  WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS,
+  clearWebBluetoothSessionDevice,
   type VanSaleReceiptData,
 } from './escpos-printer.util';
 
@@ -151,7 +153,7 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
     const setBluetooth = (bt: any) =>
       Object.defineProperty(navigator, 'bluetooth', { value: bt, configurable: true });
 
-    beforeEach(() => localStorage.removeItem(WEB_BLUETOOTH_PRINTER_KEY));
+    beforeEach(() => { localStorage.removeItem(WEB_BLUETOOTH_PRINTER_KEY); clearWebBluetoothSessionDevice(); });
     afterEach(() => setBluetooth(undefined));
 
     it('reuses the granted saved printer with no picker popup', async () => {
@@ -189,6 +191,7 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
   describe('Web Bluetooth raster print (INV-VAN-WEB-BLUETOOTH-RASTER-PRINT)', () => {
     const setBluetooth = (bt: any) =>
       Object.defineProperty(navigator, 'bluetooth', { value: bt, configurable: true });
+    beforeEach(() => clearWebBluetoothSessionDevice());
     afterEach(() => setBluetooth(undefined));
 
     it('emits GS v 0 raster at 576 dots (80mm) and 384 dots (58mm)', () => {
@@ -205,48 +208,78 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       }
     });
 
-    it('chunks writes at <=100 bytes, preferring writeWithoutResponse', async () => {
+    it('chunks writes at <=100 bytes, preferring writeValueWithResponse (ACK pacing)', async () => {
       const sizes: number[] = [];
-      const writeValueWithoutResponse = vi.fn(async (c: Uint8Array) => { sizes.push(c.length); });
-      const writeValue = vi.fn(async () => undefined);
+      const writeValueWithResponse = vi.fn(async (c: Uint8Array) => { sizes.push(c.length); });
+      const writeValueWithoutResponse = vi.fn(async () => undefined);
       const printer = {
         id: 'dev-r', name: 'XP-P323B',
-        gatt: { connect: async () => ({ getPrimaryService: async () => ({
+        gatt: { connect: async () => ({ getPrimaryServices: async () => [{
           getCharacteristics: async () => [{
+            uuid: '00002af1-0000-1000-8000-00805f9b34fb',
             properties: { write: true, writeWithoutResponse: true },
-            writeValue, writeValueWithoutResponse,
+            writeValueWithResponse, writeValueWithoutResponse,
           }],
-        }) }) },
+        }] }) },
       };
       setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
       const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(250));
       expect(res.ok).toBe(true);
       expect(sizes).toEqual([100, 100, 50]);
       expect(Math.max(...sizes)).toBeLessThanOrEqual(WEB_BLUETOOTH_CHUNK_BYTES);
-      expect(writeValue).not.toHaveBeenCalled();
+      expect(writeValueWithoutResponse).not.toHaveBeenCalled();
     });
 
-    it('picker filters include FFF0/FFE0/FF00 and fall back to acceptAllDevices', async () => {
-      expect(WEB_BLUETOOTH_SERVICE_UUIDS).toContain('0000fff0-0000-1000-8000-00805f9b34fb');
-      expect(WEB_BLUETOOTH_SERVICE_UUIDS).toContain('0000ffe0-0000-1000-8000-00805f9b34fb');
-      expect(WEB_BLUETOOTH_SERVICE_UUIDS).toContain('0000ff00-0000-1000-8000-00805f9b34fb');
+    it('session singleton: second print skips picker even without getDevices (Bluefy)', async () => {
+      const writeValue = vi.fn(async () => undefined);
+      const printer = {
+        id: 'dev-b', name: 'XP-P323B',
+        gatt: { connect: async () => ({ getPrimaryServices: async () => [{
+          getCharacteristics: async () => [{ uuid: '0000ff02-0000-1000-8000-00805f9b34fb', properties: { write: true }, writeValue }],
+        }] }) },
+      };
+      const requestDevice = vi.fn(async () => printer);
+      setBluetooth({ requestDevice }); // no getDevices — Bluefy
+      await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1]));
+      await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1]));
+      expect(requestDevice).toHaveBeenCalledTimes(1);
+    });
+
+    it('acceptAllDevices is primary; Neon UUID table complete, lowercase', async () => {
+      for (const uuid of [
+        '000018f0-0000-1000-8000-00805f9b34fb',
+        'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+        '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+        '38eb4a80-c570-11e3-9507-0002a5d5c51b',
+        '0000ff00-0000-1000-8000-00805f9b34fb',
+        '0000ffe0-0000-1000-8000-00805f9b34fb',
+        '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+      ]) expect(WEB_BLUETOOTH_SERVICE_UUIDS).toContain(uuid);
+      for (const uuid of [
+        '00002af1-0000-1000-8000-00805f9b34fb',
+        'bef8d6c9-9c21-4c9e-b632-bd58c1009f9f',
+        '49535343-8841-43f4-a8d4-ecbe34729bb3',
+        '38eb4a82-c570-11e3-9507-0002a5d5c51b',
+        '0000ff02-0000-1000-8000-00805f9b34fb',
+        '0000ffe1-0000-1000-8000-00805f9b34fb',
+        '6e400002-b5a3-f393-e0a9-e50e24dcca9e',
+      ]) expect(WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS).toContain(uuid);
+      expect([...WEB_BLUETOOTH_SERVICE_UUIDS, ...WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS]
+        .every((u) => u === u.toLowerCase())).toBe(true);
       const writeValue = vi.fn(async () => undefined);
       const printer = {
         id: 'dev-f', name: 'XP-P323B',
-        gatt: { connect: async () => ({ getPrimaryService: async () => ({
-          getCharacteristics: async () => [{ properties: { write: true }, writeValue }],
-        }) }) },
+        gatt: { connect: async () => ({ getPrimaryServices: async () => [{
+          getCharacteristics: async () => [{ uuid: '00002af1-0000-1000-8000-00805f9b34fb', properties: { write: true }, writeValue }],
+        }] }) },
       };
-      const notFound = Object.assign(new Error('none'), { name: 'NotFoundError' });
-      const requestDevice = vi.fn()
-        .mockRejectedValueOnce(notFound)
-        .mockResolvedValueOnce(printer);
+      const requestDevice = vi.fn(async () => printer);
       setBluetooth({ getDevices: async () => [], requestDevice });
       const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1]));
       expect(res.ok).toBe(true);
-      expect(requestDevice).toHaveBeenCalledTimes(2);
+      expect(requestDevice).toHaveBeenCalledTimes(1);
+      expect(requestDevice.mock.calls[0][0].acceptAllDevices).toBe(true);
       expect(requestDevice.mock.calls[0][0].optionalServices).toEqual(WEB_BLUETOOTH_SERVICE_UUIDS);
-      expect(requestDevice.mock.calls[1][0].acceptAllDevices).toBe(true);
     });
   });
 });

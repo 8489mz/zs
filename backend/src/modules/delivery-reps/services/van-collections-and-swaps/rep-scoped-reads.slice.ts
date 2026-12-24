@@ -1,4 +1,5 @@
 import { sql } from '../../../../database/kysely';
+import type { RepRouteGateResult } from '../../../../common/utils/rep-route-gate';
 import { AppError } from '../../../../common/errors/app-error';
 import {
   assertRepRouteForSale as assertRepRouteForSaleShared,
@@ -132,7 +133,7 @@ export class RepScopedReadsSlice {
    * in the callers (each path verifies its PIN through its own
    * existing override channel).
    */
-  async assertRepRouteForSale(tenantId: string, repId: number, customerId: number): Promise<void> {
+  async assertRepRouteForSale(tenantId: string, repId: number, customerId: number): Promise<RepRouteGateResult> {
     return assertRepRouteForSaleShared(this.anyDb, tenantId, repId, customerId);
   }
 

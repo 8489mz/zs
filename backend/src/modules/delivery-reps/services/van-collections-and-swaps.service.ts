@@ -10,6 +10,7 @@
  * and its statics are the seam and must not move.
  */
 import { Kysely } from '../../../database/kysely';
+import type { RepRouteGateResult } from '../../../common/utils/rep-route-gate';
 import { AuditService } from '../../../core/audit/audit.service';
 import { Database } from '../../../database/database.types';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
@@ -229,7 +230,7 @@ export class VanCollectionsAndSwapsService {
     return this.repScopedReadsSlice.listCustomerServingRepIds(tenantId, customerId);
   }
 
-  async assertRepRouteForSale(tenantId: string, repId: number, customerId: number): Promise<void> {
+  async assertRepRouteForSale(tenantId: string, repId: number, customerId: number): Promise<RepRouteGateResult> {
     return this.repScopedReadsSlice.assertRepRouteForSale(tenantId, repId, customerId);
   }
 
