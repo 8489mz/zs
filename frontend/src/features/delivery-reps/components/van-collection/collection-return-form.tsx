@@ -173,7 +173,7 @@ export function CollectionReturnForm({
                 ...eligibleSales.map((s) => ({
                   value: String(s.id),
                   label: `فاتورة #${s.docNo} - تاريخ: ${s.createdAt.slice(0, 10)} - إجمالي: ${s.total.toFixed(2)} ${getGlobalCurrencySymbol()}`,
-                  hint: s.discount > 0 ? `خصم: ${s.discount}` : undefined,
+                  hint: s.discount > 0 ? `خصم: ${s.discount.toFixed(2)}` : undefined,
                 })),
               ]}
               placeholder={t('delivery_reps.van_collection_tab.s56', "اختر الفاتورة الأصلية")}

@@ -63,7 +63,7 @@
 | [`crm`](frontend/crm.md) | DAG | 10 | 1 | 1 | 1 | crm |
 | [`customers`](frontend/customers.md) | DAG | 24 | 2 | 2 | 5 | partners |
 | [`dashboard`](frontend/dashboard.md) | DAG | 28 | 4 | 3 | 4 | reports |
-| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 258 | 19 | 17 | 50 | delivery-reps |
+| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 259 | 19 | 17 | 52 | delivery-reps |
 | [`hr`](frontend/hr.md) | DAG | 148 | 52 | 7 | 8 | hr |
 | [`import-sales`](frontend/import-sales.md) | DAG | 68 | 2 | 12 | 14 | import-sales |
 | [`inventory`](frontend/inventory.md) | DAG | 98 | 12 | 7 | 14 | inventory |

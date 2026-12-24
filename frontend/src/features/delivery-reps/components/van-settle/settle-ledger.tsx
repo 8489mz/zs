@@ -2,6 +2,14 @@ import type { TFunction } from 'i18next';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { LockIcon, PackageIcon, ReceiptIcon } from '@/shared/components/icons/AppIcons';
 
+/** Exact money leg for the one-line settlement formula: western
+ * digits, thousands separators, up to 2dp with trailing zeros
+ * trimmed (1870 -> "1,870", 1870.5 -> "1,870.5") — never the old
+ * toFixed(0) rounding that hid piasters. */
+export function formatFormulaLeg(value: number): string {
+  return Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+
 export interface SettleLedgerProps {
   salesAmount: number;
   cashSales: number;
@@ -223,24 +231,30 @@ export function SettleLedger({
             <div
               style={{
                 display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
+                flexDirection: 'column',
+                gap: '2px',
                 backgroundColor: '#f0fdf4',
                 padding: '8px 12px',
                 borderRadius: '8px',
                 border: '1px solid #bbf7d0',
               }}
             >
-              <div>
-                <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#166534', display: 'block' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#166534' }}>
                   {t('delivery_reps.van_settle_tab.s19', "صافي النقدية المتوقع تسليمها (كاش الدرج):")}
                 </span>
-                <span style={{ fontSize: '10px', color: '#15803d' }}>
-                  {t('delivery_reps.van_settle_tab.s20', "= كاش المبيعات (")}{cashSales.toFixed(0)}{t('delivery_reps.van_settle_tab.s21', ") + التحصيلات (")}{collectionsTotal.toFixed(0)}{t('delivery_reps.van_settle_tab.s22', ") - المنصرف (")}{(cashRefunds + totalTripExpenses).toFixed(0)})
+                <span style={{ fontSize: '15px', fontWeight: 900, color: '#166534', whiteSpace: 'nowrap' }}>
+                  {cashCollected.toFixed(2)} <CurrencySymbol />
                 </span>
               </div>
-              <span style={{ fontSize: '15px', fontWeight: 900, color: '#166534' }}>
-                {cashCollected.toFixed(2)} <CurrencySymbol />
+              {/* Formula on its own full-width line, small + nowrap so it
+                  never wraps mid-number on narrow handhelds. Legs keep
+                  exact piasters (max 2dp, trailing zeros trimmed). */}
+              <span
+                data-testid="van-settle-formula"
+                style={{ fontSize: 'clamp(8.5px, 2.5vw, 10px)', color: '#15803d', whiteSpace: 'nowrap' }}
+              >
+                {t('delivery_reps.van_settle_tab.s20', "= كاش المبيعات (")}{formatFormulaLeg(cashSales)}{t('delivery_reps.van_settle_tab.s21', ") + التحصيلات (")}{formatFormulaLeg(collectionsTotal)}{t('delivery_reps.van_settle_tab.s22', ") - المنصرف (")}{formatFormulaLeg(cashRefunds + totalTripExpenses)})
               </span>
             </div>
           ) : (

@@ -410,7 +410,7 @@ export const VanLoadRequisitionCard: React.FC<VanLoadRequisitionCardProps> = ({
             : __t('delivery_reps.van_sales_mobile_page.s139', __t('delivery_reps.van_sales_mobile_page.s139', "الأصناف المطلوبة:"))}{' '}
           <strong style={{ color: '#0f172a' }}>{`${displayItems.length} ${__t('delivery_reps.van_sales_mobile_page.s140', __t('delivery_reps.van_sales_mobile_page.s140', "صنف"))} • ${totalPieces} ${__t('delivery_reps.van_sales_mobile_page.s201', __t('delivery_reps.van_sales_mobile_page.s201', "قطعة"))}`}</strong>
         </span>
-        <span>{__t('delivery_reps.van_sales_mobile_page.s141', __t('delivery_reps.van_sales_mobile_page.s141', "تاريخ الطلب:"))} {new Date(req.createdAt).toLocaleDateString('ar-EG')}</span>
+        <span>{__t('delivery_reps.van_sales_mobile_page.s141', __t('delivery_reps.van_sales_mobile_page.s141', "تاريخ الطلب:"))} {new Date(req.createdAt).toLocaleDateString('ar-EG-u-nu-latn')}</span>
       </div>
       {hasApproved && (requestedItems.length !== displayItems.length || requestedPieces !== totalPieces) && (
         <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>

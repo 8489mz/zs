@@ -193,3 +193,12 @@ describe('VanSalesHistoryTab reprint (INV-VAN-HISTORY-REPRINT-BLUETOOTH)', () =>
     expect(onViewReceipt).toHaveBeenCalled();
   });
 });
+
+describe('VanSalesHistoryTab western digits (INV-VAN-ABOUT-BRAND-LINE)', () => {
+  it('invoice date/time use western digits, never Arabic-Indic', async () => {
+    renderTab();
+    expect(await screen.findByText('#VAN-261113-0002')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/[٠-٩]/);
+    expect(document.body.textContent).toMatch(/\d{2}\u200f?\/\d{2}\u200f?\/\d{4}/);
+  });
+});

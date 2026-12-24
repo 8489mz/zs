@@ -64,8 +64,8 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
     if (!data) return;
     const widthMm = resolveThermalPrinterWidthMm();
     const now = new Date();
-    const dateStr = now.toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
-    const timeStr = now.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const dateStr = now.toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: '2-digit', day: '2-digit' });
+    const timeStr = now.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
 
     const html = `
       <!DOCTYPE html>
@@ -220,7 +220,7 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
     }
 
     lines.push(`---------------------------------`);
-    lines.push(`تاريخ الإصدار: ${new Date().toLocaleDateString('ar-EG')}`);
+    lines.push(`تاريخ الإصدار: ${new Date().toLocaleDateString('ar-EG-u-nu-latn')}`);
     return lines.join('\n');
   };
 

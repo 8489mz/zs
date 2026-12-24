@@ -10,6 +10,7 @@ import { CashCounting } from './van-settle/cash-counting';
 import { StockAudit } from './van-settle/stock-audit';
 import { SettleSubmit } from './van-settle/settle-submit';
 import { ActivityShell } from './van-settle/activity-shell';
+import { VanAboutBrandLine } from './VanAboutBrandLine';
 
 export const VanSettleTab: React.FC<VanSettleTabProps> = ({
   tripData,
@@ -237,6 +238,8 @@ export const VanSettleTab: React.FC<VanSettleTabProps> = ({
         t={t}
       />
       )}
+
+      <VanAboutBrandLine />
     </div>
   );
 };

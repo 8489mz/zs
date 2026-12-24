@@ -191,7 +191,7 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     // backend check-in (which honours the flag) proceeds without them.
     if (session?.rep?.permissions?.require_gps_on_visit === false) {
       const now = Date.now();
-      const nowStr = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      const nowStr = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
       const visitData = {
         customerId,
         customerName,
@@ -220,7 +220,7 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     try {
       const coords = await requestGpsPosition();
       const now = Date.now();
-      const nowStr = new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+      const nowStr = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
       const visitData = {
         customerId,
         customerName,

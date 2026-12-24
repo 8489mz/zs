@@ -5,6 +5,7 @@ import { TruckIcon } from '@/shared/components/icons/AppIcons';
 import { driverPortalApi } from '@/shared/api/delivery-reps.api';
 import { purgeLegacyDriverLocalStorage } from '@/shared/api/driver-session-storage';
 import { isVanRepShell } from '@/lib/van-rep-shell';
+import { VanAboutBrandLine } from './VanAboutBrandLine';
 
 interface VanSalesLoginProps {
   onLoginSuccess: (session: any) => void;
@@ -288,6 +289,8 @@ export const VanSalesLogin: React.FC<VanSalesLoginProps> = ({ onLoginSuccess }) 
         </div>
         )}
       </div>
+
+      <VanAboutBrandLine />
 
       {disambiguationTenants && (
         <div

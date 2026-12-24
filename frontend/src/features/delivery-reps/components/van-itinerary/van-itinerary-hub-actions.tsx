@@ -5,6 +5,7 @@
 import React, {type Dispatch, type SetStateAction} from 'react';
 import { useTranslation } from 'react-i18next';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
+import { formatCurrency } from '@/lib/format';
 import {
   XCircleIcon,
   SearchIcon,
@@ -536,7 +537,7 @@ export const VanItineraryHubActions: React.FC<VanItineraryHubActionsProps> = ({
           </div>
           {selectedCustomerForHub.todayVisit.visitType === 'positive' ? (
             <span style={{ color: '#15803d', fontWeight: 800 }}>
-              {t('delivery_reps.van_itinerary_tab.s37', "فاتورة #")}{selectedCustomerForHub.todayVisit.saleDocNo} ({selectedCustomerForHub.todayVisit.saleTotal} <CurrencySymbol />)
+              {t('delivery_reps.van_itinerary_tab.s37', "فاتورة #")}{selectedCustomerForHub.todayVisit.saleDocNo} ({formatCurrency(selectedCustomerForHub.todayVisit.saleTotal)} <CurrencySymbol />)
             </span>
           ) : (
             <span style={{ color: '#b91c1c', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>

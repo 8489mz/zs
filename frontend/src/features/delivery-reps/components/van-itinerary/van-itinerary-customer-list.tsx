@@ -5,6 +5,7 @@
 import React, {type Dispatch, type SetStateAction} from 'react';
 import { useTranslation } from 'react-i18next';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
+import { formatCurrency } from '@/lib/format';
 import { VanItineraryPagination } from '@/features/delivery-reps/components/van-itinerary/van-itinerary-pagination';
 import {
   MapPinIcon,
@@ -475,7 +476,7 @@ export const VanItineraryCustomerList: React.FC<VanItineraryCustomerListProps> =
                           <div style={{ backgroundColor: '#f8fafc', padding: '3px 8px', borderRadius: '4px', fontSize: '10.5px', color: '#475569', border: '1px solid #e2e8f0' }}>
                             {item.todayVisit.visitType === 'positive' ? (
                               <span>
-                                {t('delivery_reps.van_itinerary_tab.s86', "فاتورة #")}{item.todayVisit.saleDocNo} {t('delivery_reps.van_itinerary_tab.s87', "بمبلغ")} <strong>{item.todayVisit.saleTotal} <CurrencySymbol /></strong>
+                                {t('delivery_reps.van_itinerary_tab.s86', "فاتورة #")}{item.todayVisit.saleDocNo} {t('delivery_reps.van_itinerary_tab.s87', "بمبلغ")} <strong>{formatCurrency(item.todayVisit.saleTotal)} <CurrencySymbol /></strong>
                               </span>
                             ) : (
                               <span>

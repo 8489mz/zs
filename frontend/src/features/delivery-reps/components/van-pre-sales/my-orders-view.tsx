@@ -119,7 +119,7 @@ export const MyOrdersView: React.FC<MyOrdersViewProps> = ({
                     {' '}| {ord.itemsCount} {t('delivery_reps.van_pre_sales_tab.s79', "أصناف")}
                   </span>
                   <span>
-                    {ord.createdAt ? new Date(ord.createdAt).toLocaleDateString('ar-EG') : ''}
+                    {ord.createdAt ? new Date(ord.createdAt).toLocaleDateString('ar-EG-u-nu-latn') : ''}
                   </span>
                 </div>
 

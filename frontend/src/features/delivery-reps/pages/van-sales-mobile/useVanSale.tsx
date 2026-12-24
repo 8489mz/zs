@@ -13,6 +13,7 @@ import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline
 import { applySaleToTripCache } from '@/features/delivery-reps/pages/van-sales-mobile/van-trip-kpi';
 import { convertCartQtyOnUnitSwitch, maxQtyInSaleUnit } from '@/features/delivery-reps/components/van-sale/van-cart-unit';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
+import { formatCurrency } from '@/lib/format';
 import { Button } from '@/shared/ui/button';
 import { ReceiptIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
@@ -467,10 +468,10 @@ export function useVanSale({
       vanOfflineDb.getPendingCount().then(setPendingSyncCount);
       const isOff = res?.isOffline;
       if (isOff) {
-        toast.success(`تم حفظ الفاتورة أوفلاين #${res.docNo} بمبلغ ${res.total} ${getGlobalCurrencySymbol()} وسيتم ترحيلها آلياً عند عودة الشبكة.`);
+        toast.success(`تم حفظ الفاتورة أوفلاين #${res.docNo} بمبلغ ${formatCurrency(res.total)} ${getGlobalCurrencySymbol()} وسيتم ترحيلها آلياً عند عودة الشبكة.`);
         if (res?.stockWarning) toast.warning(res.stockWarning);
       } else {
-        showAlert('success', `تم إصدار الفاتورة #${res.docNo} بمبلغ ${res.total} ${getGlobalCurrencySymbol()} بنجاح!`);
+        showAlert('success', `تم إصدار الفاتورة #${res.docNo} بمبلغ ${formatCurrency(res.total)} ${getGlobalCurrencySymbol()} بنجاح!`);
       }
       if (activeVisit) {
         const durationMins = Math.max(1, Math.round((Date.now() - activeVisit.startedAt) / 60000));

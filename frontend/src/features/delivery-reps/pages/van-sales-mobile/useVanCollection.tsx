@@ -11,6 +11,7 @@ import {useMutation, type QueryClient} from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse } from '@/features/delivery-reps/api/van-sales.api';
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
+import { formatCurrency } from '@/lib/format';
 import { Button } from '@/shared/ui/button';
 import { ReceiptIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
@@ -134,9 +135,9 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
     onSuccess: (res: any) => {
       vanOfflineDb.getPendingCount().then(setPendingSyncCount);
       if (res?.isOffline) {
-        toast.success(`تم حفظ التحصيل أوفلاين #${res.receiptNo} بمبلغ ${res.amount} ${getGlobalCurrencySymbol()} وسيتم ترحيله آلياً.`);
+        toast.success(`تم حفظ التحصيل أوفلاين #${res.receiptNo} بمبلغ ${formatCurrency(res.amount)} ${getGlobalCurrencySymbol()} وسيتم ترحيله آلياً.`);
       } else {
-        showAlert('success', `تم تسجيل تحصيل ${res.amount} ${getGlobalCurrencySymbol()} من "${res.customerName}"، الرصيد المتبقي: ${res.newBalance} ${getGlobalCurrencySymbol()}`);
+        showAlert('success', `تم تسجيل تحصيل ${formatCurrency(res.amount)} ${getGlobalCurrencySymbol()} من "${res.customerName}"، الرصيد المتبقي: ${formatCurrency(res.newBalance)} ${getGlobalCurrencySymbol()}`);
       }
 
       const matchedCust = allAvailableCustomers.find((c) => String(c.id) === String(colCustomerId));

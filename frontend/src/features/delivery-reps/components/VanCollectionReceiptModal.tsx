@@ -299,7 +299,7 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
             }}
           >
             <span>{t('delivery_reps.van_collection_receipt_modal.s12', "المندوب:")} <b>{receipt.repName || t('delivery_reps.van_collection_receipt_modal.s13', "مندوب التوزيع")}</b></span>
-            <span>{t('delivery_reps.van_collection_receipt_modal.s14', "التاريخ:")} {receipt.date ? new Date(receipt.date).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true }) : t('delivery_reps.van_collection_receipt_modal.s15', "الآن")}</span>
+            <span>{t('delivery_reps.van_collection_receipt_modal.s14', "التاريخ:")} {receipt.date ? new Date(receipt.date).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', hour12: true }) : t('delivery_reps.van_collection_receipt_modal.s15', "الآن")}</span>
           </div>
         </div>
 

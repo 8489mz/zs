@@ -17,7 +17,7 @@ function formatItemSummary(item: OfflineOutboxItem): string {
   const amountCandidate = payload.total ?? payload.amount ?? payload.totalAmount ?? payload.paidAmount;
   const amountNum = Number(amountCandidate);
   if (Number.isFinite(amountNum) && amountNum > 0) {
-    parts.push(amountNum.toLocaleString('ar-EG', { maximumFractionDigits: 2 }));
+    parts.push(amountNum.toLocaleString('ar-EG-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   }
   return parts.join(' • ');
 }

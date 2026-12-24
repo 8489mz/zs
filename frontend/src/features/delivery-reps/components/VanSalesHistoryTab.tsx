@@ -664,8 +664,8 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {sales.map((sale) => {
             const dateObj = new Date(sale.createdAt);
-            const dateStr = dateObj.toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' });
-            const timeStr = dateObj.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', hour12: true });
+            const dateStr = dateObj.toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: '2-digit', day: '2-digit' });
+            const timeStr = dateObj.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit', hour12: true });
 
             return (
               <div
