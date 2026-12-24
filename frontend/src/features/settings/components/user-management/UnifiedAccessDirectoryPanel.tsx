@@ -22,7 +22,7 @@ import { EmployeeSelfServiceEditModal } from './unified-access-directory-panel/e
 // 1. Delivery Reps & Van Sales Access Panel
 // ----------------------------------------------------------------------
 
-export function DeliveryRepsAccessPanel() {
+export function DeliveryRepsAccessPanel({ showVanParts = true }: { showVanParts?: boolean } = {}) {
   const { t: __t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -134,6 +134,7 @@ export function DeliveryRepsAccessPanel() {
       />
 
       <DeliveryRepsTable
+        showVanParts={showVanParts}
         __t={__t}
         repsQuery={repsQuery}
         filteredReps={filteredReps}

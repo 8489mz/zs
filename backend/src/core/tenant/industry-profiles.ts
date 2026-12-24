@@ -612,6 +612,17 @@ export function isUnknownIndustryProfileKey(raw?: string | null): boolean {
   return normalizeIndustryProfileKey(trimmed) === 'retail_general';
 }
 
+/**
+ * Prospective weighted-barcode default when nothing is stored:
+ * market / attar / restaurant on; clothes, maintenance, pharmacy,
+ * van, generic and every non-commerce activity off. A stored value
+ * always wins — callers only fill an unset key.
+ */
+export function weightedBarcodeDefaultForActivity(activityType?: string | null): boolean {
+  const key = normalizeIndustryProfileKey(activityType);
+  return key === 'supermarket' || key === 'spices' || key === 'restaurant';
+}
+
 export function listSupportedIndustryProfiles(): IndustryProfile[] {
   return Object.values(INDUSTRY_PROFILES);
 }

@@ -42,6 +42,8 @@ import {
 import type { PosPriceType } from '@/features/pos/types/pos.types';
 import type { Product, Sale } from '@/types/domain';
 import { toast } from '@/shared/components/system-alert';
+import { shouldAutoPrintKitchenTicket } from '@/lib/pos-printing/kitchen';
+import { isRestaurantActivity } from '@/shared/verticals/activity-subtype';
 
 
 export function PosWorkspace() {
@@ -725,7 +727,18 @@ export function PosWorkspace() {
   useEffect(() => {
     if (pos.canShowLastSaleActions && pos.lastSale) {
       setSaleSuccessDialogOpen(true);
-      if (pos.settingsQuery.data?.posKitchenPrinterEnabled && pos.settingsQuery.data?.posKitchenPrinterAuto) {
+      // Legacy kitchen auto-print is restaurant-only, and stands down
+      // when the posted-sale auto-print owns the ticket (no double print).
+      if (shouldAutoPrintKitchenTicket({
+        posted: true,
+        held: false,
+        restaurantEnabled: isRestaurantActivity(pos.settingsQuery.data),
+        autoPrint: Boolean(
+          pos.settingsQuery.data?.posKitchenPrinterEnabled &&
+          pos.settingsQuery.data?.posKitchenPrinterAuto &&
+          !pos.settingsQuery.data?.posAutoPrintKitchenReceipt,
+        ),
+      })) {
         try {
           pos.printKitchenNow();
         } catch (e) {
@@ -734,7 +747,7 @@ export function PosWorkspace() {
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pos.canShowLastSaleActions, pos.lastSale, pos.settingsQuery.data?.posKitchenPrinterEnabled, pos.settingsQuery.data?.posKitchenPrinterAuto]);
+  }, [pos.canShowLastSaleActions, pos.lastSale, pos.settingsQuery.data?.posKitchenPrinterEnabled, pos.settingsQuery.data?.posKitchenPrinterAuto, pos.settingsQuery.data?.posAutoPrintKitchenReceipt, pos.settingsQuery.data?.restaurantModuleEnabled, pos.settingsQuery.data?.activityType]);
 
   const isServicesActive = pos.settingsQuery.data?.servicesModuleEnabled === true || Boolean(pos.settingsQuery.data?.enableMobileStoreFeatures);
 

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { resolveCurrentVertical, isRouteAllowedInVertical } from './vertical-scope';
+import { getMobileBottomNavConfig } from './vertical-scope/get-mobile-bottom-nav-config';
+import { getMobileQuickActionsConfig } from './vertical-scope/get-mobile-quick-actions-config';
 
 describe('Vertical Scope & Enterprise Isolation Constitution', () => {
   it('resolves retail_general when activityType is retail or retail_general even if businessName contains contracting words', () => {
@@ -344,10 +346,10 @@ describe('visibility batch 3: activity is not a module key (route matrix)', () =
     const off = { businessIndustry: 'retail_general', posModuleEnabled: true };
     const vertical = resolveCurrentVertical(retailTenant, off);
     expect(vertical).toBe('retail_general');
-    for (const core of ['/pos', '/cash-drawer', '/sales', '/products', '/inventory', '/customers', '/delivery-reps', '/driver-mobile', '/online-orders', '/settings', '/signage']) {
+    for (const core of ['/pos', '/cash-drawer', '/sales', '/products', '/inventory', '/customers', '/delivery-reps', '/driver-mobile', '/online-orders', '/settings', '/signage', '/displays']) {
       expect(isRouteAllowedInVertical(vertical, core, off)).toBe(true);
     }
-    for (const suite of ['/pharmacy/drugs', '/maintenance', '/trade-in', '/imei-history', '/displays', '/kds', '/product-modifiers', '/manufacturing/work-orders', '/import/shipments', '/maritime/jobs', '/contracting/projects', '/van-sales/admin', '/inventory/van-sales/reports']) {
+    for (const suite of ['/pharmacy/drugs', '/maintenance', '/trade-in', '/imei-history', '/kds', '/product-modifiers', '/manufacturing/work-orders', '/import/shipments', '/maritime/jobs', '/contracting/projects', '/van-sales/admin', '/inventory/van-sales/reports']) {
       expect(isRouteAllowedInVertical(vertical, suite, off)).toBe(false);
     }
     const on = {
@@ -400,10 +402,10 @@ describe('visibility batch 3: activity is not a module key (route matrix)', () =
     const settings = { businessIndustry: 'pharmacy', posModuleEnabled: true, enablePharmacyModule: false };
     const vertical = resolveCurrentVertical(tenant, settings);
     expect(vertical).toBe('pharmacy');
-    for (const route of ['/pos', '/pharmacy', '/pharmacy/drugs', '/pharmacy/prescriptions', '/delivery-reps', '/online-orders']) {
+    for (const route of ['/pos', '/pharmacy', '/pharmacy/drugs', '/pharmacy/prescriptions', '/delivery-reps', '/online-orders', '/displays', '/signage']) {
       expect(isRouteAllowedInVertical(vertical, route, settings)).toBe(true);
     }
-    for (const route of ['/kds', '/displays', '/signage', '/maintenance', '/trade-in']) {
+    for (const route of ['/kds', '/maintenance', '/trade-in']) {
       expect(isRouteAllowedInVertical(vertical, route, settings)).toBe(false);
     }
     expect(isRouteAllowedInVertical(vertical, '/maintenance', { ...settings, enableMobileStoreFeatures: true })).toBe(true);
@@ -414,10 +416,10 @@ describe('visibility batch 3: activity is not a module key (route matrix)', () =
     const settings = { businessIndustry: 'maintenance', posModuleEnabled: true, enableMobileStoreFeatures: false };
     const vertical = resolveCurrentVertical(tenant, settings);
     expect(vertical).toBe('maintenance');
-    for (const route of ['/pos', '/maintenance', '/trade-in', '/imei-history', '/delivery-reps']) {
+    for (const route of ['/pos', '/maintenance', '/trade-in', '/imei-history', '/delivery-reps', '/displays', '/signage']) {
       expect(isRouteAllowedInVertical(vertical, route, settings)).toBe(true);
     }
-    for (const route of ['/kds', '/displays', '/signage', '/pharmacy/drugs']) {
+    for (const route of ['/kds', '/pharmacy/drugs']) {
       expect(isRouteAllowedInVertical(vertical, route, settings)).toBe(false);
     }
     expect(isRouteAllowedInVertical(vertical, '/pharmacy/drugs', { ...settings, enablePharmacyModule: true })).toBe(true);
@@ -480,5 +482,26 @@ describe('visibility batch 3: activity is not a module key (route matrix)', () =
     expect(resolveCurrentVertical({ businessName: 'فانيليا للحلويات', activityType: null })).toBe('retail_general');
     expect(resolveCurrentVertical({ businessName: 'إيفان للملابس', activityType: null })).toBe('retail_general');
     expect(resolveCurrentVertical({ businessName: 'جمل الصحراء', activityType: null })).toBe('retail_general');
+  });
+});
+
+
+describe('visibility batch 4: dead mobile entries', () => {
+  it('maritime bottom nav secondary opens quotations, never the blocked sales list', () => {
+    const config = getMobileBottomNavConfig('maritime' as any);
+    expect(config.secondary.to).toBe('/maritime/quotations');
+    expect(isRouteAllowedInVertical('maritime' as any, config.secondary.to)).toBe(true);
+  });
+
+  it('quick actions keep ?action=new only where a layout honours it', () => {
+    const maritime = getMobileQuickActionsConfig('maritime' as any).map((a: any) => a.to);
+    expect(maritime).toContain('/maritime/inquiries?action=new');
+    expect(maritime).toContain('/maritime/jobs?action=new');
+    expect(maritime).toContain('/maritime/quotations');
+    const contracting = getMobileQuickActionsConfig('contracting' as any).map((a: any) => a.to);
+    expect(contracting).toContain('/contracting/projects?action=new');
+    expect(contracting).toContain('/contracting/invoices');
+    expect(contracting).toContain('/contracting/daily-logs');
+    expect(contracting).toContain('/contracting/change-orders');
   });
 });

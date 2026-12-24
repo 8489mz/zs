@@ -9,6 +9,7 @@ import { Field } from '@/shared/ui/field';
 import { Button } from '@/shared/ui/button';
 import { SmartphoneIcon, ArrowRightIcon, InfoIcon } from '@/shared/components/icons/AppIcons';
 import { useSettingsQuery, useCategoriesQuery, useSuppliersQuery, useProductsQuery, useLocationsQuery } from '@/shared/hooks/use-catalog-queries';
+import { defaultVariantTemplate } from '@/shared/verticals/activity-subtype';
 import { useCreateProductMutation } from '@/features/products/hooks/useCreateProductMutation';
 import { productsApi } from '@/features/products/api/products.api';
 import { productFormSchema, type ProductFormInput, type ProductFormOutput } from '@/features/products/schemas/product.schema';
@@ -910,7 +911,7 @@ export function NewProductForm({
             <Suspense fallback={<div className="loading-card">{t('products.new_product_form.s82', "جاري تجهيز أدوات الأصناف الفرعية...")}</div>}>
               <LazyFashionVariantsBuilder
                 mode={builderMode}
-                initialTemplate={isPerfumes ? 'scents' : undefined}
+                initialTemplate={defaultVariantTemplate(settingsQuery.data)}
                 name={watchedName || ''}
                 styleCode={watchedStyleCode || ''}
                 colorsValue={watchedFashionColors || ''}

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Button } from '@/shared/ui/button';
 import { Field } from '@/shared/ui/field';
 import { normalizeArabicSearchKey } from '@/lib/arabic-normalization';
@@ -9,6 +9,9 @@ import { mergeFashionTokens, splitFashionTokens, type FashionVariantDraft } from
 import { VariantImageCell } from '@/features/products/components/VariantImageCell';
 import { CheckIcon, PlusIcon, XIcon } from '@/shared/components/icons/AppIcons';
 import { createSequentialVariantBarcode } from '@/lib/barcode';
+import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useAuthStore } from '@/stores/auth-store';
+import { variantTemplatesFor } from '@/shared/verticals/activity-subtype';
 
 export type VariantTemplateType = 'fashion' | 'scents' | 'sizes' | 'custom';
 
@@ -122,10 +125,22 @@ export function FashionVariantsBuilder({
   onRowsChange,
 }: FashionVariantsBuilderProps) {
   const { t } = useTranslation();
+  const settingsQuery = useSettingsQuery();
+  const tenant = useAuthStore((state) => state.tenant);
+  const allowedTemplates = variantTemplatesFor(settingsQuery.data, tenant);
   const [activeTemplate, setActiveTemplate] = useState<VariantTemplateType>(() => {
-    if (initialTemplate) return initialTemplate;
-    return mode === 'fashion' ? 'fashion' : 'scents';
+    if (initialTemplate && allowedTemplates.includes(initialTemplate)) return initialTemplate;
+    return allowedTemplates[0];
   });
+  // Settings may land after first render: never stay on a tab the
+  // activity does not offer.
+  useEffect(() => {
+    if (!allowedTemplates.includes(activeTemplate)) {
+      setActiveTemplate(allowedTemplates[0]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowedTemplates.join(',')]);
+
   const [customPrimaryLabel, setCustomPrimaryLabel] = useState('الخاصية الأولى');
   const [customSecondaryLabel, setCustomSecondaryLabel] = useState('الخاصية الثانية');
 
@@ -294,6 +309,7 @@ export function FashionVariantsBuilder({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', background: '#f1f5f9', padding: '3px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            {allowedTemplates.includes('scents') && (
             <button
               type="button"
               onClick={() => setActiveTemplate('scents')}
@@ -319,6 +335,8 @@ export function FashionVariantsBuilder({
               <ScentDropletIcon size={14} />
               <span>{t('products.fashion_variants_builder.s1', "روائح ونكهات")}</span>
             </button>
+            )}
+            {allowedTemplates.includes('fashion') && (
             <button
               type="button"
               onClick={() => setActiveTemplate('fashion')}
@@ -344,6 +362,8 @@ export function FashionVariantsBuilder({
               <FashionShirtIcon size={14} />
               <span>{t('products.fashion_variants_builder.s2', "ملابس وأحذية")}</span>
             </button>
+            )}
+            {allowedTemplates.includes('sizes') && (
             <button
               type="button"
               onClick={() => setActiveTemplate('sizes')}
@@ -369,6 +389,7 @@ export function FashionVariantsBuilder({
               <PackageBoxIcon size={14} />
               <span>{t('products.fashion_variants_builder.s3', "أحجام وعبوات")}</span>
             </button>
+            )}
             <button
               type="button"
               onClick={() => setActiveTemplate('custom')}

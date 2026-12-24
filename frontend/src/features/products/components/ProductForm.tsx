@@ -14,6 +14,7 @@ import { SmartphoneIcon } from '@/shared/components/icons/AppIcons';
 import { useUnsavedChangesGuard } from '@/shared/hooks/use-unsaved-changes-guard';
 import { useMutationFeedbackReset } from '@/shared/hooks/use-mutation-feedback-reset';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { defaultVariantTemplate } from '@/shared/verticals/activity-subtype';
 import { useCreateProductMutation } from '@/features/products/hooks/useCreateProductMutation';
 import { productsApi } from '@/features/products/api/products.api';
 import { productFormSchema, type ProductFormInput, type ProductFormOutput } from '@/features/products/schemas/product.schema';
@@ -491,6 +492,7 @@ export function ProductForm({ categories, suppliers, locations, onCategoryCreate
         <Suspense fallback={<div className="loading-card">{t('products.product_form.s64', "جاري تجهيز أدوات الأصناف الفرعية...")}</div>}>
           <LazyFashionVariantsBuilder
             mode={builderMode}
+            initialTemplate={defaultVariantTemplate(settingsQuery.data)}
             name={watchedName || ''}
             styleCode={watchedStyleCode || ''}
             colorsValue={watchedFashionColors || ''}

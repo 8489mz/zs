@@ -29,6 +29,7 @@ import { computePaidAmount } from '@/features/pos/lib/pos-paid-amount';
 import { printPostedSaleReceipt } from '@/lib/pos-printing';
 import { prestagePostedSaleReceipt } from '@/lib/pos-printing/prestage';
 import { printKitchenTicket, printKitchenTicketAuto, shouldAutoPrintKitchenTicket } from '@/lib/pos-printing/kitchen';
+import { isRestaurantActivity } from '@/shared/verticals/activity-subtype';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
 import { resolveBridgePrinter, resolveEffectiveReceiptWidthMm } from '@/lib/printer-preferences';
 
@@ -548,7 +549,18 @@ export function createPosWorkspaceAsyncActions(
           console.error('Failed to auto-print POS receipt:', printErr);
         }
         kickCashDrawerForPostedSale(hydratedSale, params.settings, isOffline);
-        if (params.settings?.posKitchenPrinterEnabled && params.settings?.posKitchenPrinterAuto) {
+        // Legacy instant kitchen print: restaurant-only, and stands
+        // down when the posted-sale auto-print below owns the ticket.
+        if (shouldAutoPrintKitchenTicket({
+          posted: true,
+          held: false,
+          restaurantEnabled: isRestaurantActivity(params.settings),
+          autoPrint: Boolean(
+            params.settings?.posKitchenPrinterEnabled &&
+            params.settings?.posKitchenPrinterAuto &&
+            !params.settings?.posAutoPrintKitchenReceipt,
+          ),
+        })) {
           try {
             printKitchenTicket(hydratedSale, params.settings);
           } catch (kotErr) {
@@ -586,7 +598,7 @@ export function createPosWorkspaceAsyncActions(
       if (shouldAutoPrintKitchenTicket({
         posted: true,
         held: false,
-        restaurantEnabled: Boolean(params.settings?.restaurantModuleEnabled),
+        restaurantEnabled: isRestaurantActivity(params.settings),
         autoPrint: Boolean(params.settings?.posAutoPrintKitchenReceipt),
       })) {
         const saleId = Number((createdSale as any)?.id || (createdSale as any)?.sale?.id || 0);

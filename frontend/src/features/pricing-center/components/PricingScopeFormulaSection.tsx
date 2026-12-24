@@ -3,6 +3,10 @@ import React from 'react';
 import { FormSection } from '@/shared/components/form-section';
 import { Field } from '@/shared/ui/field';
 import { CustomSelect } from '@/shared/ui/custom-select';
+import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useAuthStore } from '@/stores/auth-store';
+import { showClothingPricingFilter } from '@/shared/verticals/activity-subtype';
+
 
 type PricingOperationType = 'percent_increase' | 'percent_decrease' | 'fixed_increase' | 'fixed_decrease' | 'set_price' | 'margin_from_cost';
 type PricingRoundingMode = 'none' | 'nearest' | 'ending';
@@ -21,6 +25,9 @@ export function PricingScopeFormulaSection({
   categories,
 }: PricingScopeFormulaSectionProps) {
   const { t } = useTranslation();
+  const settingsQuery = useSettingsQuery();
+  const tenant = useAuthStore((state) => state.tenant);
+  const showClothingFilter = showClothingPricingFilter(settingsQuery.data, tenant);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <FormSection title={t('pricing_center.pricing_scope_formula_section.s0', "نطاق التطبيق ومعادلة التسعير")} className="h-full" bodyClassName="flex-1 flex flex-col justify-between">
@@ -52,6 +59,7 @@ export function PricingScopeFormulaSection({
                   ]}
                 />
               </Field>
+              {showClothingFilter && (
               <Field label={t('pricing_center.pricing_scope_formula_section.s6', "نوع الصنف")}>
                 <CustomSelect
                   value={payload.filters.itemKind || ''}
@@ -63,6 +71,8 @@ export function PricingScopeFormulaSection({
                   ]}
                 />
               </Field>
+              )}
+              {showClothingFilter && (
               <Field label={t('pricing_center.pricing_scope_formula_section.s10', "كود الموديل")}>
                 <input
                   value={payload.filters.styleCode || ''}
@@ -71,6 +81,7 @@ export function PricingScopeFormulaSection({
                   style={{ height: '34px', width: '100%', fontSize: '0.82rem', borderRadius: '6px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
                 />
               </Field>
+              )}
               <Field label={t('pricing_center.pricing_scope_formula_section.s11', "بحث سريع")}>
                 <input
                   value={payload.filters.q || ''}

@@ -7,6 +7,7 @@ import { formatCurrency } from '@/lib/format';
 import { formatSalePaymentText, paymentLabel } from '@/lib/pos-printing/shared';
 import type { AppSettings, Customer, Sale } from '@/types/domain';
 import { HardwareBridgeClient } from '@/shared/lib/hardware-bridge-client';
+import { isRestaurantActivity } from '@/shared/verticals/activity-subtype';
 
 interface PosSaleSuccessDialogProps {
   open: boolean;
@@ -435,7 +436,7 @@ export function PosSaleSuccessDialog({
           </div>
 
           {/* Kitchen Print Row if Enabled */}
-          {settings?.posKitchenPrinterEnabled && onPrintKitchen && (
+          {settings?.posKitchenPrinterEnabled && isRestaurantActivity(settings) && onPrintKitchen && (
             <div className="pos-sale-success-kitchen-grid" style={{ display: 'grid', gridTemplateColumns: onPrintBoth ? '1fr 1fr' : '1fr', gap: '6px', width: '100%', marginTop: '4px' }}>
               <Button type="button" onClick={() => safePrint(onPrintKitchen)} style={{ minHeight: '36px', borderRadius: '8px', padding: '4px 6px', fontSize: '12px' }}>
                 {__t('pos.pos_workspace.pos_sale_success_dialog.s40', __t('pos.pos_workspace.pos_sale_success_dialog.s40', "طباعة للمطبخ"))}

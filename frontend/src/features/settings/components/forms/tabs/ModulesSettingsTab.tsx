@@ -22,6 +22,7 @@ import { ModulesSettingsGridG2 } from './modules-settings/modules-settings-grid-
 import { ModulesSettingsGridG3 } from './modules-settings/modules-settings-grid-g3';
 import { ModulesSettingsGridG4 } from './modules-settings/modules-settings-grid-g4';
 import { ModulesSettingsMaintenanceProfile } from './modules-settings/modules-settings-maintenance-profile';
+import { ModulesSettingsOwnerActivity } from './modules-settings/modules-settings-owner-activity';
 
 interface ModulesTabProps {
   form: UseFormReturn<SettingsFormInput, undefined, SettingsFormOutput>;
@@ -189,6 +190,9 @@ export const ModulesSettingsTab = memo(function ModulesSettingsTab({ form, disab
 
       {/* ===== متجر التطبيقات ومعالج الموديولات ===== */}
       <ModulesSettingsAppsStore isSuperAdmin={isSuperAdmin} />
+
+      {/* Owner-open activity settings, outside the platform-only grid */}
+      <ModulesSettingsOwnerActivity form={form} disabled={disabled} activityType={rawActivity} />
 
       {/* ===== خيارات التفعيل اليدوي للموديولات (مخصصة حصرياً للسوبر أدمن) ===== */}
       {isSuperAdmin && (

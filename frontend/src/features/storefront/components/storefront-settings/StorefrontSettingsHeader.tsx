@@ -21,6 +21,8 @@ export interface StorefrontSettingsHeaderProps {
   onCopy: () => void;
   onOpenQr: () => void;
   onGoToOrders: () => void;
+  /** Table QR stickers are a restaurant surface; retail storefronts hide the button. */
+  restaurantModuleEnabled?: boolean;
 }
 
 export function StorefrontSettingsHeader({
@@ -34,6 +36,7 @@ export function StorefrontSettingsHeader({
   onCopy,
   onOpenQr,
   onGoToOrders,
+  restaurantModuleEnabled = false,
 }: StorefrontSettingsHeaderProps) {
   const { t } = useTranslation();
 
@@ -94,6 +97,7 @@ export function StorefrontSettingsHeader({
         </div>
 
         <div className="storefront-link-actions" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {restaurantModuleEnabled && (
           <button
             type="button"
             onClick={() => onOpenQr()}
@@ -116,6 +120,7 @@ export function StorefrontSettingsHeader({
             <QrCodeIcon size={13} color="#ffffff" />
             <span>{t('storefront.storefront_settings_tab.s5', "طباعة QR للطاولات")}</span>
           </button>
+          )}
           <button
             type="button"
             onClick={onCopy}

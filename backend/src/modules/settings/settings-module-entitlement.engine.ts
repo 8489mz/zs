@@ -68,11 +68,14 @@ export function parseTenantExtraFeaturesList(raw: unknown): string[] {
  * manage application switches; tenant admins retain operational settings.
  */
 export function canTenantAdminSelfInstallModule(
-  _key: string,
+  key: string,
   _requestedValue: unknown,
   _context: Omit<ModuleToggleAuthContext, 'isSuperAdmin'>,
 ): boolean {
-  return false;
+  // Owner-writable carve-out: weighted barcode is an operational
+  // shop setting (scale PLU on/off), not a plan entitlement. Every
+  // other protected module key stays platform-only.
+  return key === 'weightedBarcodeEnabled';
 }
 
 export function filterProtectedModuleKeysForActor(

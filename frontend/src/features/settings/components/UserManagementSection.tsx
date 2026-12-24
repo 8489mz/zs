@@ -26,6 +26,8 @@ import {
 } from '@/shared/components/icons/AppIcons';
 import { resolveUsersTabBadge } from '@/features/settings/components/user-management/users-tab-badge';
 import { resolveCurrentVertical } from '@/shared/verticals/vertical-scope';
+import { isVanActivity, showDeliveryRepsTab } from '@/shared/verticals/activity-subtype';
+import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { useUserManagementController } from '@/features/settings/hooks/useUserManagementController';
 import { useScrollIntoViewOnChange } from '@/shared/hooks/use-scroll-into-view-on-change';
 import { DialogShell } from '@/shared/components/dialog-shell';
@@ -42,9 +44,16 @@ export function UserManagementSection({ branches, setupMode = false, setupStepKe
   const { t } = useTranslation();
   const controller = useUserManagementController({ branches, setupMode, setupStepKey, onSetupAdvance });
   const tenant = useAuthStore((s) => s.tenant);
-  const vertical = resolveCurrentVertical(tenant);
+  const settingsQuery = useSettingsQuery();
+  const vertical = resolveCurrentVertical(tenant, settingsQuery.data);
   const isMaritime = vertical === 'maritime';
   const isContracting = vertical === 'contracting';
+  // Free delivery reps are a commerce default; the tab hides only for
+  // manufacturing / contracting / maritime / pure warehousing. The
+  // panel is combined (free reps + van reps), so van-only parts
+  // inside it follow the van signal separately.
+  const showDriversTab = showDeliveryRepsTab(settingsQuery.data, tenant);
+  const showVanParts = isVanActivity(settingsQuery.data, tenant);
   const [detailsUserId, setDetailsUserId] = useState('');
   const [userInteracted, setUserInteracted] = useState(false);
   const detailsQuery = useQuery({
@@ -107,19 +116,19 @@ export function UserManagementSection({ branches, setupMode = false, setupStepKe
   const [searchParams, setSearchParams] = useSearchParams();
   const urlTab = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState<'erp-users' | 'drivers' | 'employees'>(() => {
-    if ((isMaritime || isContracting) && urlTab === 'drivers') return 'erp-users';
-    if (urlTab === 'drivers' && !isMaritime && !isContracting) return 'drivers';
+    if (!showDriversTab && urlTab === 'drivers') return 'erp-users';
+    if (urlTab === 'drivers' && showDriversTab) return 'drivers';
     if (urlTab === 'employees') return 'employees';
     return 'erp-users';
   });
 
   useEffect(() => {
-    if ((isMaritime || isContracting) && urlTab === 'drivers') {
+    if (!showDriversTab && urlTab === 'drivers') {
       setActiveTab('erp-users');
     } else if (urlTab === 'drivers' || urlTab === 'employees' || urlTab === 'erp-users') {
       setActiveTab(urlTab as any);
     }
-  }, [urlTab, isMaritime, isContracting]);
+  }, [urlTab, showDriversTab]);
 
   const handleTabChange = (tab: 'erp-users' | 'drivers' | 'employees') => {
     setActiveTab(tab);
@@ -312,7 +321,7 @@ export function UserManagementSection({ branches, setupMode = false, setupStepKe
               </span>
             </button>
 
-            {!isMaritime && !isContracting && (
+            {showDriversTab && (
               <button
                 type="button"
                 onClick={() => handleTabChange('drivers')}
@@ -365,8 +374,8 @@ export function UserManagementSection({ branches, setupMode = false, setupStepKe
         )}
 
         {/* Tab Content */}
-        {activeTab === 'drivers' && !setupMode ? (
-          <DeliveryRepsAccessPanel />
+        {activeTab === 'drivers' && showDriversTab && !setupMode ? (
+          <DeliveryRepsAccessPanel showVanParts={showVanParts} />
         ) : activeTab === 'employees' && !setupMode ? (
           <EmployeeSelfServiceAccessPanel />
         ) : (

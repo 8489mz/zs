@@ -361,8 +361,8 @@ export const routeFeatureMap: Record<string, string | null> = {
   '/installments': 'installments',
   'vat-declaration': 'vat_declaration',
   '/vat-declaration': 'vat_declaration',
-  displays: 'restaurant',
-  '/displays': 'restaurant',
+  displays: 'sales',
+  '/displays': 'sales',
   kds: 'restaurant',
   '/kds': 'restaurant',
   'pos-waiter': 'restaurant',
@@ -375,13 +375,13 @@ export const routeFeatureMap: Record<string, string | null> = {
   'pos/kiosk': 'restaurant',
   '/pos/kiosk': 'restaurant',
   // Signage and the customer-facing display are retail screens too:
-  // no feature requirement, so search/sidebar never hide them from a
-  // retail tenant for lacking the restaurant feature.
-  signage: null,
-  '/signage': null,
-  'customer-display': null,
-  'pos/customer-display': null,
-  '/pos/customer-display': null,
+  // the sales feature (every POS tenant carries it), never the
+  // restaurant feature, so a retail tenant keeps them.
+  signage: 'sales',
+  '/signage': 'sales',
+  'customer-display': 'sales',
+  'pos/customer-display': 'sales',
+  '/pos/customer-display': 'sales',
   pos: 'sales',
   '/pos': 'sales',
   returns: 'sales',

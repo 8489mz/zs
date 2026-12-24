@@ -499,6 +499,10 @@ describe('visibility batch: restaurant displays, approvals, delivery permissions
     useAuthStore.setState({ user: salesUser, tenant: retailTenant });
     try {
       for (const path of displayPaths) expect(canAccessPath(salesUser, path)).toBe(false);
+      // The displays portal itself is open to retail (sales feature);
+      // only the restaurant tiles inside stay restaurant-gated.
+      expect(canAccessPath(salesUser, '/displays')).toBe(true);
+      expect(hasRequiredFeature('/displays', salesUser)).toBe(true);
       // Signage stays a retail screen: no restaurant feature needed.
       expect(hasRequiredFeature('/signage', salesUser)).toBe(true);
       expect(hasRequiredFeature('/pos/customer-display', salesUser)).toBe(true);

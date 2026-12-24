@@ -171,11 +171,11 @@ export function isNavigationItemVisible(
         }
 
         if (isPharmacyVertical) {
-          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || item.key === 'kds' || item.key === 'displays' || item.key === 'signage' || ((item.key === 'maintenance' || item.key === 'trade-in' || item.key === 'imei-history') && settings?.enableMobileStoreFeatures !== true) || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
+          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || item.key === 'kds' || ((item.key === 'maintenance' || item.key === 'trade-in' || item.key === 'imei-history') && settings?.enableMobileStoreFeatures !== true) || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
         }
 
         if (isElectronicsVertical) {
-          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || (item.key?.startsWith('pharmacy-') && settings?.enablePharmacyModule !== true && settings?.pharmacyModuleEnabled !== true) || item.key === 'kds' || item.key === 'displays' || item.key === 'signage' || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
+          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || (item.key?.startsWith('pharmacy-') && settings?.enablePharmacyModule !== true && settings?.pharmacyModuleEnabled !== true) || item.key === 'kds' || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
         }
 
         if (isManufacturingVertical) {
@@ -247,8 +247,9 @@ export function isNavigationItemVisible(
         // sidebar group, so it stays findable in search for retail tenants;
         // the vertical blocks above still hide it where it does not belong.
         if (item.key === 'kds') return false;
-        // displays portal: only visible when restaurant module is enabled and plan includes restaurant
-        if (item.key === 'displays' && ((!isRestaurantVertical && settings?.restaurantModuleEnabled !== true) || !hasFeature('restaurant'))) return false;
+        // displays portal: open to POS tenants (signage + customer
+        // display are retail screens; restaurant tiles filter inside)
+        if ((item.key === 'displays' || item.key === 'signage') && ((settings?.posModuleEnabled === false && !isPosFeatureGranted) || (!hasFeature('sales') && !hasFeature('pos')))) return false;
         // POS & Retail Sales gating:
         // P10 (INV-VAN-GENERAL-FEATURE-OVERRIDES): a super-admin override
         // grant (visible in tenant.features or settings.posGrantedByOverride)

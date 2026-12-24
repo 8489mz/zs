@@ -5,6 +5,7 @@ import { PageHeader } from '@/shared/components/page-header';
 import { useAppToolbar } from '@/stores/toolbar-store';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { FeatureGate } from '@/shared/components/feature-gate';
+import { isRestaurantActivity } from '@/shared/verticals/activity-subtype';
 import {
   MonitorIcon,
   LaptopIcon,
@@ -32,7 +33,7 @@ export function DisplaysPortalPage() {
   const navigate = useNavigate();
   const { data: settings } = useSettingsQuery();
 
-  const isRestaurant = settings?.restaurantModuleEnabled === true;
+  const isRestaurant = isRestaurantActivity(settings);
 
   const breadcrumbs = useMemo(
     () => [
@@ -47,7 +48,7 @@ export function DisplaysPortalPage() {
 
   useAppToolbar(breadcrumbs);
 
-  const cards: DisplayCard[] = [
+  const allCards: DisplayCard[] = [
     {
       key: 'signage',
       title: 'شاشة العروض والأسعار (Digital Signage)',
@@ -95,12 +96,18 @@ export function DisplaysPortalPage() {
     },
   ];
 
+  // Signage and the customer display are retail screens; the kitchen,
+  // pickup-board and waiter tiles stay restaurant-only.
+  const cards = isRestaurant
+    ? allCards
+    : allCards.filter((card) => card.key === 'signage' || card.key === 'customer-display');
+
   const handleOpenNewWindow = (path: string, windowName: string) => {
     window.open(path, windowName, 'menubar=no,toolbar=no,location=no,status=no,resizable=yes');
   };
 
   return (
-    <FeatureGate feature="restaurant" featureName={t('pos.displays_portal_page.s0', "شاشات العرض والتفاعل")}>
+    <FeatureGate feature="sales" featureName={t('pos.displays_portal_page.s0', "شاشات العرض والتفاعل")}>
       <div className="page-stack page-shell displays-portal-page" dir="rtl">
         <main
           className="document-prototype-column"

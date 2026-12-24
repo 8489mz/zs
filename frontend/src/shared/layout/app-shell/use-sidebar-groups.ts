@@ -100,7 +100,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         {
           key: 'admin-group',
           label: t('sidebar.admin-group', 'الإدارة والنظام'),
-          itemKeys: ['audit', 'settings', 'updates'],
+          itemKeys: ['approvals', 'audit', 'settings', 'updates'],
           iconKey: 'admin',
         },
       ];
@@ -174,7 +174,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         {
           key: 'admin-group',
           label: t('sidebar.admin-group', 'الإدارة والنظام'),
-          itemKeys: ['audit', 'settings', 'updates'],
+          itemKeys: ['approvals', 'audit', 'settings', 'updates'],
           iconKey: 'admin',
         },
       ];
@@ -234,7 +234,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         {
           key: 'admin-group',
           label: t('sidebar.admin-group', 'الإدارة والنظام'),
-          itemKeys: ['audit', 'settings', 'updates'],
+          itemKeys: ['approvals', 'audit', 'settings', 'updates'],
           iconKey: 'admin',
         },
       ];
@@ -308,7 +308,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         {
           key: 'admin-group',
           label: t('sidebar.admin-group', 'الإدارة والنظام'),
-          itemKeys: ['hr', 'audit', 'settings', 'updates'],
+          itemKeys: ['approvals', 'hr', 'audit', 'settings', 'updates'],
           iconKey: 'admin',
         },
       ];
@@ -357,7 +357,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         {
           key: 'admin-group',
           label: t('sidebar.admin-group', 'الإدارة والنظام'),
-          itemKeys: ['hr', 'audit', 'settings', 'updates'],
+          itemKeys: ['approvals', 'hr', 'audit', 'settings', 'updates'],
           iconKey: 'admin',
         },
       ];
@@ -415,7 +415,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         {
           key: 'admin-group',
           label: t('sidebar.admin-group', 'الإدارة والنظام'),
-          itemKeys: ['audit', 'settings', 'updates'],
+          itemKeys: ['approvals', 'audit', 'settings', 'updates'],
           iconKey: 'admin',
         },
       ];
@@ -452,7 +452,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         {
           key: 'sales-group',
           label: 'المبيعات وصرف البضاعة',
-          itemKeys: ['sales-orders', 'sales', 'quotations', 'customers', 'returns'],
+          itemKeys: ['sales-orders', 'sales', 'price-lists', 'quotations', 'customers', 'returns'],
           iconKey: 'sales',
         },
         {
@@ -497,7 +497,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         {
           key: 'admin-group',
           label: t('sidebar.admin-group', 'الإدارة والنظام'),
-          itemKeys: ['audit', 'settings', 'updates'],
+          itemKeys: ['approvals', 'audit', 'settings', 'updates'],
           iconKey: 'admin',
         },
       ];
@@ -549,8 +549,8 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         itemKeys: isWholesaleVanVertical
           ? ['sales', 'returns', ...(settings?.deliveryRepsModuleEnabled ? ['delivery-reps'] : []), 'customers', 'quotations']
           : isEnterpriseCommerceActive
-          ? ['sales', 'quotations', 'returns', ...(settings?.installmentsModuleEnabled ? ['installments'] : []), 'customers', 'delivery-reps', 'van-sales-admin', 'van-sales-reports', 'tax-dispatcher']
-          : ['sales', 'returns', ...(settings?.installmentsModuleEnabled ? ['installments'] : []), 'customers', 'delivery-reps', 'van-sales-admin', 'van-sales-reports', 'tax-dispatcher'],
+          ? ['sales', 'quotations', 'returns', ...(settings?.installmentsModuleEnabled ? ['installments'] : []), 'customers', 'delivery-reps', 'van-sales-admin', 'van-sales-reports', 'displays', 'tax-dispatcher']
+          : ['sales', 'returns', ...(settings?.installmentsModuleEnabled ? ['installments'] : []), 'customers', 'delivery-reps', 'van-sales-admin', 'van-sales-reports', 'displays', 'tax-dispatcher'],
         iconKey: 'sales',
       }] : []),
       ...((settings?.purchasesModuleEnabled !== false && hasPurchases) ? [{
@@ -583,7 +583,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
       ...(settings?.restaurantModuleEnabled && hasRestaurant ? [{
         key: 'restaurant-group',
         label: 'المطاعم والكافيهات',
-        itemKeys: ['displays', 'product-modifiers'],
+        itemKeys: ['product-modifiers'],
         iconKey: 'kds',
       }] : []),
       ...(!isRetailOrMarketVertical && !isRestaurantVertical && !isPharmacyVertical && settings?.enableMobileStoreFeatures ? [{
@@ -611,7 +611,7 @@ export function useSidebarGroups({ user, tenant, settings }: UseSidebarGroupsPar
         itemKeys: ['saas-admin-tenants', 'saas-admin-plans', 'saas-admin-offline-releases', 'saas-admin-seasonal-theme'],
         iconKey: 'saas-admin-tenants',
       }] : []),
-      { key: 'admin-group', label: t('sidebar.admin-group', 'الإدارة والنظام'), itemKeys: ['hr', 'audit', 'settings', 'updates'], iconKey: 'admin' },
+      { key: 'admin-group', label: t('sidebar.admin-group', 'الإدارة والنظام'), itemKeys: ['approvals', 'hr', 'audit', 'settings', 'updates'], iconKey: 'admin' },
     ];
   }, [t, settings?.businessIndustry, settings?.activityType, settings?.maintenanceProfile, settings?.restaurantModuleEnabled, settings?.enableMobileStoreFeatures, settings?.enablePharmacyModule, settings?.importModuleEnabled, settings?.manufacturingModuleEnabled, settings?.enableEnterpriseFeatures, settings?.maritimeFreightModuleEnabled, settings?.contractingModuleEnabled, settings?.posModuleEnabled, settings?.purchasesModuleEnabled, settings?.inventoryModuleEnabled, settings?.installmentsModuleEnabled, tenant?.features, tenant?.activityType, tenant?.pillar, user]);
 }

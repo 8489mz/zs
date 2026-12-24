@@ -81,9 +81,11 @@ export function ProductsWorkspace() {
                   {t('products.addons', 'الإضافات')}
                 </Button>
               )}
-              <Button variant="secondary" onClick={() => setScalePluOpen(true)}>
-                {t('products.barcode_scales', 'موازين الباركود (PLU)')}
-              </Button>
+              {settingsQuery.data?.weightedBarcodeEnabled === true && (
+                <Button variant="secondary" onClick={() => setScalePluOpen(true)}>
+                  {t('products.barcode_scales', 'موازين الباركود (PLU)')}
+                </Button>
+              )}
               <Button variant="secondary" onClick={controller.resetProductsView}>{t('common.reset', 'إعادة ضبط')}</Button>
               {canOpenImportShortcut && (
                 <Button variant="secondary" onClick={() => navigate('/settings/backup')} title="الانتقال إلى استيراد الأصناف من ملف Excel">

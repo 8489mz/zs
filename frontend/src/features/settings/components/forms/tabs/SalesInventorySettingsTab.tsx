@@ -96,7 +96,9 @@ export const SalesInventorySettingsTab = memo(function SalesInventorySettingsTab
       {isRetailCommerce && (
         <SalesInventoryExpiry form={form} disabled={disabled} settings={settings} />
       )}
-      <SalesInventoryAntiTheft form={form} disabled={disabled} />
+      {(showPosSettings || showVanSettings) && (
+        <SalesInventoryAntiTheft form={form} disabled={disabled} />
+      )}
     </div>
   );
 }, (prev, next) => {

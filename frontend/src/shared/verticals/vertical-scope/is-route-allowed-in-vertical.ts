@@ -52,7 +52,6 @@ const MODULE_GATES: ModuleGate[] = [
   },
   {
     bases: [
-      'displays',
       'kds',
       'product-modifiers',
       'products/modifiers',
@@ -69,9 +68,21 @@ const MODULE_GATES: ModuleGate[] = [
     deepSuite: true,
   },
   {
+    // The displays portal is open to POS/commerce tenants; only the
+    // restaurant tiles inside it stay restaurant-gated.
+    bases: ['displays'],
+    home: ['restaurant'],
+    enabled: (settings, vertical) =>
+      ['retail_general', 'restaurant', 'pharmacy', 'maintenance'].includes(vertical) &&
+      settings?.posModuleEnabled !== false,
+    deepSuite: false,
+  },
+  {
     bases: ['signage'],
     home: ['restaurant'],
-    enabled: (settings, vertical) => vertical === 'retail_general' || isFlagActive(settings?.restaurantModuleEnabled),
+    enabled: (settings, vertical) =>
+      ['retail_general', 'restaurant', 'pharmacy', 'maintenance'].includes(vertical) ||
+      isFlagActive(settings?.restaurantModuleEnabled),
     deepSuite: false,
   },
   {
@@ -518,7 +529,7 @@ export function isRouteAllowedInVertical(vertical: BusinessVertical, target: str
     }
 
     case 'pharmacy': {
-      if (['kds', 'displays', 'signage', 'product-modifiers'].some((b) => key === b || key.startsWith(`${b}/`))) return false;
+      if (['kds', 'product-modifiers'].some((b) => key === b || key.startsWith(`${b}/`))) return false;
       if (matchesBase(key, ['maintenance', 'trade-in', 'imei-history']) && !isFlagActive(settings?.enableMobileStoreFeatures)) return false;
       if (matchesBase(key, ['maritime']) && !isFlagActive(settings?.maritimeFreightModuleEnabled)) return false;
       if (matchesBase(key, ['contracting']) && !isFlagActive(settings?.contractingModuleEnabled)) return false;
@@ -527,7 +538,7 @@ export function isRouteAllowedInVertical(vertical: BusinessVertical, target: str
     }
 
     case 'maintenance': {
-      if (['kds', 'displays', 'signage', 'product-modifiers'].some((b) => key === b || key.startsWith(`${b}/`))) return false;
+      if (['kds', 'product-modifiers'].some((b) => key === b || key.startsWith(`${b}/`))) return false;
       if (matchesBase(key, ['pharmacy']) && !isFlagActive(settings?.enablePharmacyModule) && !isFlagActive(settings?.pharmacyModuleEnabled)) return false;
       if (matchesBase(key, ['maritime']) && !isFlagActive(settings?.maritimeFreightModuleEnabled)) return false;
       if (matchesBase(key, ['contracting']) && !isFlagActive(settings?.contractingModuleEnabled)) return false;

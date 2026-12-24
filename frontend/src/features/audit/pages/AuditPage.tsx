@@ -51,9 +51,11 @@ export function AuditPage() {
   });
   const currentVertical = resolveCurrentVertical(authTenant, settings);
   const showCashierFraudRadar =
-    settings?.posModuleEnabled !== false &&
+    (settings?.posModuleEnabled !== false || currentVertical === 'wholesale_van') &&
     currentVertical !== 'maritime' &&
     currentVertical !== 'contracting' &&
+    currentVertical !== 'manufacturing' &&
+    currentVertical !== 'warehousing' &&
     currentVertical !== 'services';
 
   useEffect(() => {

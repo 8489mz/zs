@@ -24,6 +24,8 @@ import { StorefrontOperationsCard } from './storefront-settings/StorefrontOperat
 import { StorefrontThemeStudioCard } from './storefront-settings/StorefrontThemeStudioCard';
 import { StorefrontContactCard } from './storefront-settings/StorefrontContactCard';
 import { StorefrontSettingsHeader } from './storefront-settings/StorefrontSettingsHeader';
+import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { isRestaurantActivity } from '@/shared/verticals/activity-subtype';
 
 export function StorefrontSettingsTab() {
   const { t } = useTranslation();
@@ -42,6 +44,7 @@ export function StorefrontSettingsTab() {
 
 
 
+  const appSettingsQuery = useSettingsQuery();
   const settingsQuery = useQuery({
     queryKey: ['storefront-admin-settings'],
     queryFn: storefrontApi.getSettings,
@@ -323,6 +326,7 @@ export function StorefrontSettingsTab() {
         onCopy={handleCopy}
         onOpenQr={() => setIsQrPrintOpen(true)}
         onGoToOrders={() => navigate('/online-orders')}
+        restaurantModuleEnabled={isRestaurantActivity(appSettingsQuery.data)}
       />
 
       {/* Tab 1: Symmetrical 2-Column Cards - Compact & Proportional to Image 1 */}

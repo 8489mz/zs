@@ -23,10 +23,10 @@ export function getMobileBottomNavConfig(
           activeMatchPrefixes: ['/'],
         },
         secondary: {
-          to: '/sales',
-          label: 'الفواتير',
-          iconType: 'sales',
-          activeMatchPrefixes: ['/sales', '/quotations'],
+          to: '/maritime/quotations',
+          label: 'عروض الأسعار',
+          iconType: 'quotations',
+          activeMatchPrefixes: ['/maritime/quotations'],
         },
         centerActionLabel: 'إجراء سريع',
         primary: {

@@ -73,6 +73,8 @@ export function useVisibleNavigationItems({
       installments: t('sidebar.installments', 'مبيعات التقسيط'),
       'vat-declaration': t('sidebar.vat-declaration', 'الإقرار الضريبي'),
       kds: t('sidebar.kds', 'شاشات المطبخ'),
+      displays: t('sidebar.displays', 'شاشات العرض'),
+      approvals: t('sidebar.approvals', 'مركز الموافقات والاعتماد'),
       signage: t('sidebar.signage', 'شاشات العروض'),
       'purchases-orders': t('sidebar.purchases-orders', 'أوامر الشراء'),
       'purchases-rfqs': t('sidebar.purchases-rfqs', 'عروض الأسعار (RFQ)'),

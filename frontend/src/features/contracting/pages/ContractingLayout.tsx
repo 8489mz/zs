@@ -92,6 +92,17 @@ function ContractingLayoutContent({ children }: { children?: React.ReactNode }) 
     { label: 'المقاولات والمشاريع', to: '/contracting' },
   ]);
 
+  // Mobile quick action lands here with ?action=new: open the create
+  // project modal, then strip the param so it never reopens on close.
+  useEffect(() => {
+    if (searchParams.get('action') !== 'new') return;
+    if (location.pathname !== '/contracting/projects') return;
+    setIsCreateProjectOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('action');
+    navigate(`${location.pathname}${next.toString() ? `?${next.toString()}` : ''}`, { replace: true });
+  }, [location.pathname, searchParams, navigate, setIsCreateProjectOpen]);
+
   // Backward compatibility & direct URL normalization: If accessed via `/contracting` or `/contracting?tab=xxx`, redirect cleanly
   useEffect(() => {
     if (location.pathname === '/contracting') {

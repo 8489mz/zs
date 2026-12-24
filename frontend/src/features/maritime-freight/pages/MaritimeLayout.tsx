@@ -160,6 +160,20 @@ function MaritimeLayoutContent({ children }: { children?: React.ReactNode }) {
     { label: 'الشحن واللوجستيات' },
   ]);
 
+  // Mobile quick actions land here with ?action=new: open the create
+  // surface the tab owns (inquiry / RFQ for jobs), then strip the
+  // param so closing the modal never reopens it.
+  useEffect(() => {
+    if (searchParams.get('action') !== 'new') return;
+    const sub = location.pathname.split('/').filter(Boolean)[1];
+    if (sub === 'inquiries') setIsCreateInquiryOpen(true);
+    else if (sub === 'jobs') setIsCreateRfqOpen(true);
+    else return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('action');
+    navigate(`${location.pathname}${next.toString() ? `?${next.toString()}` : ''}`, { replace: true });
+  }, [location.pathname, searchParams, navigate, setIsCreateInquiryOpen, setIsCreateRfqOpen]);
+
   // Backward compatibility & direct URL normalization: If accessed via `/maritime?tab=xxx`, redirect cleanly to `/maritime/xxx`
   useEffect(() => {
     const tabParam = searchParams.get('tab');

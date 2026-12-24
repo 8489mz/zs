@@ -5,6 +5,10 @@ import { FormSection } from '@/shared/components/form-section';
 import { Field } from '@/shared/ui/field';
 import { formatCurrency } from '@/lib/format';
 import { useDebouncedValue } from '@/shared/hooks/use-debounced-value';
+import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useAuthStore } from '@/stores/auth-store';
+import { showClothingPricingFilter } from '@/shared/verticals/activity-subtype';
+
 
 interface OptionItem {
   id: string | number;
@@ -21,6 +25,9 @@ interface Props {
 
 function PricingScopePanelComponent({ payload, setPayload, categories, suppliers, preview }: Props) {
   const { t } = useTranslation();
+  const settingsQuery = useSettingsQuery();
+  const tenant = useAuthStore((state) => state.tenant);
+  const showClothingFilter = showClothingPricingFilter(settingsQuery.data, tenant);
   const [searchInput, setSearchInput] = useState(payload.filters.q || '');
   const [styleCodeInput, setStyleCodeInput] = useState(payload.filters.styleCode || '');
   const debouncedSearchInput = useDebouncedValue(searchInput, 250);
@@ -88,6 +95,7 @@ function PricingScopePanelComponent({ payload, setPayload, categories, suppliers
             </select>
           </Field>
 
+          {showClothingFilter && (
           <Field label={t('pricing_center.pricing_scope_panel.s6', "نوع الصنف")}>
             <select
               value={payload.filters.itemKind || ''}
@@ -104,7 +112,9 @@ function PricingScopePanelComponent({ payload, setPayload, categories, suppliers
               <option value="fashion">{t('pricing_center.pricing_scope_panel.s9', "ملابس")}</option>
             </select>
           </Field>
+          )}
 
+          {showClothingFilter && (
           <Field label={t('pricing_center.pricing_scope_panel.s10', "كود الموديل / المجموعة")}>
             <input
               value={styleCodeInput}
@@ -112,6 +122,7 @@ function PricingScopePanelComponent({ payload, setPayload, categories, suppliers
               placeholder={t('pricing_center.pricing_scope_panel.s11', "مثل STYLE-100 أو مجموعة-منظفات")}
             />
           </Field>
+          )}
 
           <Field label={t('pricing_center.pricing_scope_panel.s12', "بحث")}>
             <input

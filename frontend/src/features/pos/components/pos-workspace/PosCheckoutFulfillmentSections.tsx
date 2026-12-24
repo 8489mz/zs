@@ -6,6 +6,7 @@ import { isTerminalApprovalLive } from './pos-terminal-charge-safety';
 import { useIsMobile } from '@/shared/hooks/use-is-mobile';
 import type { PosWorkspaceState } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
 import type { DeliveryRep } from '@/shared/api/delivery-reps.api';
+import { showFoodPlatformChannels } from '@/shared/verticals/activity-subtype';
 
 export function PosCheckoutOrderTypeSection({
   pos,
@@ -453,7 +454,9 @@ export function PosCheckoutDeliverySection({ pos, deliveryReps, isMobile: isMobi
         </div>
       </div>
 
-      {/* Aggregator / Channel Source Tag Selector */}
+      {/* Aggregator / Channel Source Tag Selector: food-platform
+          channels belong to restaurant/market/attar/pharmacy only */}
+      {showFoodPlatformChannels(currentSettings) && (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '100%', minWidth: 0 }}>
         <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b' }}>
           مصدر طلب التوصيل (قناة الاستلام):
@@ -532,6 +535,7 @@ export function PosCheckoutDeliverySection({ pos, deliveryReps, isMobile: isMobi
           })}
         </div>
       </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: isMobile ? '4px' : '8px', width: '100%', boxSizing: 'border-box' }}>
         {(['cod', 'prepaid_by_rep', 'prepaid_online'] as const).map((status) => (

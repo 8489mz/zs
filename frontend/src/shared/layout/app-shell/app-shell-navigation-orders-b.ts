@@ -190,6 +190,7 @@ export const standardOrder = [
       'customers',
       'delivery-reps',
       'van-sales-admin',
+      'displays',
       'tax-dispatcher',
       'signage',
 

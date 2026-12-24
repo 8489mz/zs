@@ -16,6 +16,7 @@ import {
   resolveFrontendPlanRank,
 } from '@/shared/verticals/plan-tiers';
 import { resolveCurrentVertical } from '@/shared/verticals/vertical-scope';
+import { isModuleCardVisibleForActivity } from '@/shared/verticals/activity-subtype';
 import { APPS_CATALOG } from '../data/apps-catalog';
 import { resolveAppToggleFeedback } from '../lib/app-toggle-feedback';
 import { AppCard } from '../components/AppCard';
@@ -62,7 +63,6 @@ const CONTRACTING_ALLOWED_KEYS = new Set([
   'enableEnterpriseFeatures',
   'fixedAssetsModuleEnabled',
   'taxDeclarationModuleEnabled',
-  'weightedBarcodeEnabled',
 ]);
 
 const MARITIME_ALLOWED_KEYS = new Set([
@@ -72,7 +72,6 @@ const MARITIME_ALLOWED_KEYS = new Set([
   'enableEnterpriseFeatures',
   'fixedAssetsModuleEnabled',
   'taxDeclarationModuleEnabled',
-  'weightedBarcodeEnabled',
 ]);
 
 export function AppsStorePage() {
@@ -119,14 +118,10 @@ export function AppsStorePage() {
     // tenant already has the flag (their own sector, or an add-on granted via extraFeatures —
     // e.g. manufacturing installed on top of a non-manufacturing activity). PRICING_AND_PACKAGING.md
     // §11 C5.
-    const SECTOR_IDENTITY_FLAGS = new Set(['contracting', 'maritime_freight', 'restaurant', 'clothing', 'pharmacy', 'manufacturing', 'import']);
-    return APPS_CATALOG.filter((app) => {
-      if (app.featureFlag && SECTOR_IDENTITY_FLAGS.has(app.featureFlag)) {
-        return tenant?.features?.includes(app.featureFlag) ?? false;
-      }
-      return true;
-    });
-  }, [isSuperAdmin, isContractingVertical, isMaritimeVertical, tenant]);
+    // Another activity's card is hidden entirely; general add-ons
+    // (storefront, advanced warehousing, ...) may show upgrade-locked.
+    return APPS_CATALOG.filter((app) => isModuleCardVisibleForActivity(app.key, settings, tenant));
+  }, [isSuperAdmin, isContractingVertical, isMaritimeVertical, tenant, settings]);
 
   const availableCategories = useMemo(() => {
     const presentCategories = new Set<AppCategoryKey>();

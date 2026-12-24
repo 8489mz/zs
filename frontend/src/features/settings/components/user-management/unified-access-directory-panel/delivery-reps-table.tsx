@@ -6,6 +6,7 @@ import type { DeliveryRep } from '@/shared/api/delivery-reps.api';
 import type { UseQueryResult, UseMutationResult } from '@tanstack/react-query';
 
 export interface DeliveryRepsTableProps {
+  showVanParts?: boolean;
   __t: ReturnType<typeof useTranslation>['t'];
   repsQuery: UseQueryResult<DeliveryRep[], Error>;
   filteredReps: DeliveryRep[];
@@ -20,7 +21,7 @@ export interface DeliveryRepsTableProps {
   updateMutation: UseMutationResult<DeliveryRep, any, { id: number; payload: Partial<DeliveryRep> & { pinCode?: string | undefined; }; }, unknown>;
 }
 
-export function DeliveryRepsTable({ __t, repsQuery, filteredReps, copyUrl, setUpsertRep, setIsUpsertOpen, setEditingRep, setPhoneInput, setPinInput, setShowRepPassword, toggleActive, updateMutation }: DeliveryRepsTableProps) {
+export function DeliveryRepsTable({ showVanParts = true, __t, repsQuery, filteredReps, copyUrl, setUpsertRep, setIsUpsertOpen, setEditingRep, setPhoneInput, setPinInput, setShowRepPassword, toggleActive, updateMutation }: DeliveryRepsTableProps) {
   return (
     <>
     {/* Reps Table */}
@@ -77,11 +78,11 @@ export function DeliveryRepsTable({ __t, repsQuery, filteredReps, copyUrl, setUp
                     )}
                   </td>
                   <td style={{ padding: '10px 10px' }}>
-                    {isBoth ? (
+                    {showVanParts && isBoth ? (
                       <span style={{ fontSize: '11px', color: '#6d28d9', background: '#ede9fe', padding: '2px 8px', borderRadius: '6px', border: '1px solid #ddd6fe', fontWeight: 700, whiteSpace: 'nowrap' }}>
                         {__t('settings.user_management.unified_access_directory_panel.s15', "شامل (فان ودليفري)")}
                       </span>
-                    ) : isVan ? (
+                    ) : showVanParts && isVan ? (
                       <span style={{ fontSize: '11px', color: '#0369a1', background: '#e0f2fe', padding: '2px 8px', borderRadius: '6px', border: '1px solid #bae6fd', fontWeight: 700, whiteSpace: 'nowrap' }}>
                         {__t('settings.user_management.unified_access_directory_panel.s16', "توزيع فان")}
                       </span>
@@ -138,6 +139,7 @@ export function DeliveryRepsTable({ __t, repsQuery, filteredReps, copyUrl, setUp
                       >
                         <CopyIcon size={10} /> {__t('settings.user_management.unified_access_directory_panel.s23', "دليفري")}
                       </span>
+                      {showVanParts && (
                       <span
                         onClick={() => copyUrl('/van-sales', __t('settings.user_management.unified_access_directory_panel.s24', "مبيعات الفان"))}
                         title={__t('settings.user_management.unified_access_directory_panel.s25', "انقر لنسخ رابط مبيعات الفان (/van-sales)")}
@@ -157,6 +159,7 @@ export function DeliveryRepsTable({ __t, repsQuery, filteredReps, copyUrl, setUp
                       >
                         <CopyIcon size={10} /> {__t('settings.user_management.unified_access_directory_panel.s26', "فان")}
                       </span>
+                      )}
                     </div>
                   </td>
                   <td style={{ padding: '10px 8px' }}>

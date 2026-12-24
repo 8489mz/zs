@@ -257,7 +257,7 @@ export function MaintenanceTicketsPage() {
           onSendWhatsApp={(t) => { void t; }}
           onPrintReceipt={(t) => setReceiptTicket(t)}
           maintenanceProfile={maintenanceProfile}
-          commissionRate={SYSTEM_DEFAULTS.TECHNICIAN_COMMISSION_RATE}
+          commissionRate={Number(settingsQuery.data?.technicianCommissionRate ?? SYSTEM_DEFAULTS.TECHNICIAN_COMMISSION_RATE)}
         />
 
         {/* 3. Modal: Delivery Settlement Modal */}
