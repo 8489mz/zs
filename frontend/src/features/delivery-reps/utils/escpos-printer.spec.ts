@@ -1,9 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
   EscPosPrinterUtil,
   resolveBluetoothPrinterWidth,
   saveBluetoothPrinterWidth,
   BLUETOOTH_PRINTER_WIDTH_KEY,
+  WEB_BLUETOOTH_PRINTER_KEY,
+  resolveSavedWebBluetoothPrinter,
   type VanSaleReceiptData,
 } from './escpos-printer.util';
 
@@ -132,5 +134,53 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
     expect(idx).toBeGreaterThan(-1);
     const decoded = decode(bytes);
     expect(decoded).toContain('VAN-261201-0001');
+  });
+
+  describe('Web Bluetooth printer memory (INV-VAN-WEB-BLUETOOTH-PRINTER-MEMORY)', () => {
+    const fakeDevice = (id: string, name: string) => {
+      const writeValue = vi.fn(async () => undefined);
+      return {
+        id, name, writeValue,
+        gatt: { connect: async () => ({ getPrimaryService: async () => ({
+          getCharacteristics: async () => [{ properties: { write: true }, writeValue }],
+        }) }) },
+      };
+    };
+    const setBluetooth = (bt: any) =>
+      Object.defineProperty(navigator, 'bluetooth', { value: bt, configurable: true });
+
+    beforeEach(() => localStorage.removeItem(WEB_BLUETOOTH_PRINTER_KEY));
+    afterEach(() => setBluetooth(undefined));
+
+    it('reuses the granted saved printer with no picker popup', async () => {
+      const printer = fakeDevice('dev-1', 'XP-P323B');
+      const requestDevice = vi.fn();
+      localStorage.setItem(WEB_BLUETOOTH_PRINTER_KEY, JSON.stringify({ id: 'dev-1', name: 'XP-P323B' }));
+      setBluetooth({ getDevices: async () => [printer], requestDevice });
+      const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1, 2, 3]));
+      expect(res.ok).toBe(true);
+      expect(requestDevice).not.toHaveBeenCalled();
+      expect(printer.writeValue).toHaveBeenCalled();
+    });
+
+    it('falls back to the picker when nothing is granted and saves the choice', async () => {
+      const printer = fakeDevice('dev-2', 'XP-P323B');
+      const requestDevice = vi.fn(async () => printer);
+      setBluetooth({ getDevices: async () => [], requestDevice });
+      const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1]));
+      expect(res.ok).toBe(true);
+      expect(requestDevice).toHaveBeenCalledTimes(1);
+      expect(resolveSavedWebBluetoothPrinter()).toEqual({ id: 'dev-2', name: 'XP-P323B' });
+    });
+
+    it('forcePicker (تغيير الطابعة) skips the remembered device', async () => {
+      const oldPrinter = fakeDevice('dev-1', 'Old');
+      const newPrinter = fakeDevice('dev-3', 'New');
+      const requestDevice = vi.fn(async () => newPrinter);
+      setBluetooth({ getDevices: async () => [oldPrinter], requestDevice });
+      await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1]), { forcePicker: true });
+      expect(requestDevice).toHaveBeenCalledTimes(1);
+      expect(resolveSavedWebBluetoothPrinter()?.id).toBe('dev-3');
+    });
   });
 });

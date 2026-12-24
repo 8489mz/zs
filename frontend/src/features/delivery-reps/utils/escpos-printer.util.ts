@@ -33,6 +33,31 @@ export function resolveBluetoothPrinterWidth(): BluetoothPrinterWidth {
   }
 }
 
+// INV-VAN-WEB-BLUETOOTH-PRINTER-MEMORY: Chrome remembers granted Web
+// Bluetooth devices per origin; the rep picks the belt printer once and
+// later prints reuse it via getDevices() with no picker popup. The saved
+// id/name only selects among already-granted devices — it grants nothing.
+export const WEB_BLUETOOTH_PRINTER_KEY = 'zs_van_web_bluetooth_printer';
+
+export interface SavedWebBluetoothPrinter { id?: string; name?: string }
+
+export function resolveSavedWebBluetoothPrinter(): SavedWebBluetoothPrinter | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(WEB_BLUETOOTH_PRINTER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && (parsed.id || parsed.name) ? parsed : null;
+  } catch { return null; }
+}
+
+export function saveWebBluetoothPrinter(device: { id?: string; name?: string }): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(WEB_BLUETOOTH_PRINTER_KEY, JSON.stringify({ id: device.id, name: device.name }));
+  } catch { /* ignore storage errors */ }
+}
+
 export function saveBluetoothPrinterWidth(width: BluetoothPrinterWidth): void {
   if (typeof localStorage === 'undefined') return;
   try {
@@ -322,61 +347,66 @@ export class EscPosPrinterUtil {
   /**
    * Connects via Web Bluetooth API to portable belt printer and dispatches raw bytes
    */
-  static async printViaBluetooth(receiptBytes: Uint8Array): Promise<{ ok: boolean; message: string }> {
+  static async printViaBluetooth(
+    receiptBytes: Uint8Array,
+    options: { forcePicker?: boolean } = {},
+  ): Promise<{ ok: boolean; message: string }> {
     if (typeof navigator === 'undefined' || !(navigator as any).bluetooth) {
       throw new Error('المتصفح أو الجهاز الحالي لا يدعم تقنية Web Bluetooth. يرجى تفعيل البلوتوث واستخدام متصفح Chrome/Edge.');
     }
+    const bluetooth = (navigator as any).bluetooth;
+    const serviceUuids = [
+      '000018f0-0000-1000-8000-00805f9b34fb',
+      'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+      '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+    ];
 
-    try {
-      const device = await (navigator as any).bluetooth.requestDevice({
-        filters: [
-          { services: ['000018f0-0000-1000-8000-00805f9b34fb'] },
-          { services: ['e7810a71-73ae-499d-8c15-faa9aef0c3f2'] },
-          { services: ['49535343-fe7d-4ae5-8fa9-9fafd205e455'] },
-        ],
-        optionalServices: [
-          '000018f0-0000-1000-8000-00805f9b34fb',
-          'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
-          '49535343-fe7d-4ae5-8fa9-9fafd205e455',
-        ],
-      });
-
+    const writeToDevice = async (device: any): Promise<void> => {
       const server = await device.gatt.connect();
-
-      // Find primary service
       let service: any;
-      const serviceUuids = [
-        '000018f0-0000-1000-8000-00805f9b34fb',
-        'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
-        '49535343-fe7d-4ae5-8fa9-9fafd205e455',
-      ];
       for (const uuid of serviceUuids) {
         try {
           service = await server.getPrimaryService(uuid);
           if (service) break;
-        } catch {
-          // try next
-        }
+        } catch { /* try next */ }
       }
-
-      if (!service) {
-        throw new Error('لم يتم العثور على خدمة الطباعة البلوتوث المتوافقة في الجهاز.');
-      }
-
+      if (!service) throw new Error('لم يتم العثور على خدمة الطباعة البلوتوث المتوافقة في الجهاز.');
       const characteristics = await service.getCharacteristics();
       const writeChar = characteristics.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
-
-      if (!writeChar) {
-        throw new Error('طابعة البلوتوث لا تسمح بأوامر الإرسال المباشرة.');
-      }
-
-      // Write in 512-byte chunks to prevent buffer overflow
+      if (!writeChar) throw new Error('طابعة البلوتوث لا تسمح بأوامر الإرسال المباشرة.');
       const chunkSize = 512;
       for (let i = 0; i < receiptBytes.length; i += chunkSize) {
-        const chunk = receiptBytes.slice(i, i + chunkSize);
-        await writeChar.writeValue(chunk);
+        await writeChar.writeValue(receiptBytes.slice(i, i + chunkSize));
       }
+    };
 
+    // Remembered printer first: reuse a previously granted device with no
+    // picker popup. Browsers without getDevices skip straight to picker.
+    if (!options.forcePicker && typeof bluetooth.getDevices === 'function') {
+      try {
+        const granted: any[] = await bluetooth.getDevices();
+        const saved = resolveSavedWebBluetoothPrinter();
+        const remembered =
+          granted.find((d) => saved?.id && d.id === saved.id) ||
+          granted.find((d) => saved?.name && d.name === saved.name) ||
+          granted[0];
+        if (remembered) {
+          await writeToDevice(remembered);
+          saveWebBluetoothPrinter(remembered);
+          return { ok: true, message: 'تم إرسال الفاتورة للطابعة الحرارية بنجاح' };
+        }
+      } catch {
+        // Granted device unreachable — fall through to the picker.
+      }
+    }
+
+    try {
+      const device = await bluetooth.requestDevice({
+        filters: serviceUuids.map((services) => ({ services: [services] })),
+        optionalServices: serviceUuids,
+      });
+      await writeToDevice(device);
+      saveWebBluetoothPrinter(device);
       return { ok: true, message: 'تم إرسال الفاتورة للطابعة الحرارية بنجاح' };
     } catch (err: any) {
       if (err.name === 'NotFoundError') {

@@ -195,7 +195,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
     };
   };
 
-  const handleBluetoothEscPosPrint = async () => {
+  const handleBluetoothEscPosPrint = async (forcePicker = false) => {
     setIsBluetoothPrinting(true);
     try {
       const receiptData = buildEscPosReceiptData();
@@ -219,7 +219,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
       }
 
       const bytes = EscPosPrinterUtil.generateReceiptBytes(receiptData, bluetoothWidth, { showConsumerPrice });
-      const res = await EscPosPrinterUtil.printViaBluetooth(bytes);
+      const res = await EscPosPrinterUtil.printViaBluetooth(bytes, { forcePicker });
       if (res.ok) {
         toast.success(res.message);
       }
@@ -325,7 +325,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
               </Button>
               <Button
                 variant="secondary"
-                onClick={handleBluetoothEscPosPrint}
+                onClick={() => handleBluetoothEscPosPrint()}
                 disabled={isBluetoothPrinting}
                 style={{
                   display: 'inline-flex',
@@ -343,6 +343,17 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 <PrinterIcon size={14} color="#0369a1" />
                 <span>{isBluetoothPrinting ? t('delivery_reps.van_sales_receipt_modal.s5', "جاري الإرسال...") : `${t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "بلوتوث ESC/POS")} (${bluetoothWidth})`}</span>
               </Button>
+              {!isNativePrinter && (
+                <Button
+                  variant="secondary"
+                  onClick={() => handleBluetoothEscPosPrint(true)}
+                  disabled={isBluetoothPrinting}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, height: '38px' }}
+                  title="اختيار طابعة بلوتوث أخرى وحفظها للطباعة التالية"
+                >
+                  <span>تغيير الطابعة</span>
+                </Button>
+              )}
               {canIosShare && (
                 <Button
                   variant="secondary"
