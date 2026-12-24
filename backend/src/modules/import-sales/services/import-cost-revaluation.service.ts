@@ -426,6 +426,7 @@ export class ImportCostRevaluationService {
         .values({
           tenant_id: tenantId,
           account_id: String(cogsAccountId),
+          cash_source: 'deferred_payable',
           title: `${opts.title} (تسوية تكلفة متأخرة على مبيعات سابقة) - حاوية ${shipment.container_number}`,
           amount: totalLateCogs,
           expense_date: await resolveBusinessDateKey(trx, tenantId, new Date()),

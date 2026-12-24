@@ -23,6 +23,9 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { normalizeReceiptSerials, validateReceiptSerials } from '../helpers/receive-goods-serials.helper';
 import { upsertInventoryBatchFromReceipt } from '../helpers/inventory-batch-receipt.helper';
+import type { CashDrawerBalancePort } from '../../../common/utils/cash-drawer-balance.port';
+import type { SupplierCashSource } from '../../../common/utils/cash-drawer-payout.util';
+import { prelockPurchaseDrawer, resolvePurchaseCashLeg } from '../helpers/purchase-drawer-cash.helper';
 import {
   assertSerialLocationBalance,
   countActiveSerialsAtLocation,
@@ -34,6 +37,7 @@ export interface PurchasesWriteReceiveGoodsDeps {
   db: Kysely<Database>;
   financeService: PurchasesFinanceService;
   accountingPosting: AccountingPostingService;
+  cashDrawerService?: CashDrawerBalancePort;
 }
 
 @Injectable()
@@ -41,17 +45,20 @@ export class PurchasesWriteReceiveGoodsService {
   private readonly db: Kysely<Database>;
   private readonly financeService: PurchasesFinanceService;
   private readonly accountingPosting: AccountingPostingService;
+  private readonly cashDrawerService?: CashDrawerBalancePort;
 
   constructor(deps: PurchasesWriteReceiveGoodsDeps) {
     this.db = deps.db;
     this.financeService = deps.financeService;
     this.accountingPosting = deps.accountingPosting;
+    this.cashDrawerService = deps.cashDrawerService;
   }
 
   async receivePurchaseGoods(
     purchaseId: number,
     receivedItems: { itemId: number; receivedQty: number; serials?: any[] }[],
     auth: AuthContext,
+    cashSource?: SupplierCashSource,
   ): Promise<{ purchaseId: number; lifecycleStatus: string; matchedStatus: string }> {
     const scope = requireTenantScope(auth);
 
@@ -157,6 +164,11 @@ export class PurchasesWriteReceiveGoodsService {
           422,
         );
       }
+
+      // INV-DRAWER-DOCUMENT-CASH-LINK: only receiving a cash draft pays now.
+      const paysCashNow = purchase.status === 'draft' && purchase.payment_type !== 'credit';
+      const requestedCashSource = cashSource ?? ((purchase.cash_source || undefined) as SupplierCashSource | undefined);
+      if (paysCashNow) await prelockPurchaseDrawer(trx, auth, requestedCashSource, this.cashDrawerService);
 
       await lockStockProducts(trx, {
         ...scope,
@@ -398,9 +410,22 @@ export class PurchasesWriteReceiveGoodsService {
       const lifecycleStatus = isFullyReceived ? 'posted' : 'grn_received';
       const matchedStatus = isFullyReceived ? 'matched' : totalReceived > 0 ? 'partial' : 'pending';
 
+      const cashLeg = paysCashNow
+        ? await resolvePurchaseCashLeg(trx, {
+            auth,
+            amount: Number(purchase.total || 0),
+            digits: currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId)),
+            requestedCashSource,
+            branchId: purchase.branch_id ? Number(purchase.branch_id) : null,
+            locationId: purchase.location_id ? Number(purchase.location_id) : null,
+            drawer: this.cashDrawerService,
+          })
+        : null;
+
       await trx
         .updateTable('purchases')
         .set({
+          ...(cashLeg?.cashSource ? { cash_source: cashLeg.cashSource } : {}),
           lifecycle_status: lifecycleStatus,
           matched_status: matchedStatus,
           status: 'posted',
@@ -440,6 +465,8 @@ export class PurchasesWriteReceiveGoodsService {
             auth,
             branchId,
             locationId,
+            'cash',
+            cashLeg,
           );
         }
 

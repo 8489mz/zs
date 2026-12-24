@@ -4,6 +4,8 @@ export const purchaseHeaderSchema = z.object({
   supplierId: z.string().trim().min(1, 'اختر المورد'),
   supplierInvoiceNo: z.string().trim().optional(),
   paymentType: z.enum(['cash', 'credit']),
+  // Where a cash purchase is paid from; absent = the server decides.
+  cashSource: z.enum(['cash_drawer', 'main_treasury']).optional(),
   discount: z.coerce.number().min(0, 'الخصم لا يكون سالبًا').default(0),
   // INV-LANDED-COST-ALLOCATION: freight entered on the invoice itself.
   // Sent as landedCosts (single 'freight' cost, vendor = invoice

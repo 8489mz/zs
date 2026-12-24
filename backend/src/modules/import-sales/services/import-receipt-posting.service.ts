@@ -360,7 +360,7 @@ export class ImportReceiptPostingService {
       }
       if (group.shortageExpense > 0) {
         await trx.insertInto('expenses').values({
-          tenant_id: tenantId, account_id: accountId,
+          tenant_id: tenantId, account_id: accountId, cash_source: 'deferred_payable',
           title: `خسائر نواقص حاوية (تسوية عجز) - صنف ${group.productId}`,
           amount: roundMoney(group.shortageExpense, digits), expense_date: await resolveBusinessDateKey(trx, tenantId, new Date()),
           note: `شحنة استيراد #${shipmentId} - سند استلام ${receipt.id}`,

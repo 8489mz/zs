@@ -127,6 +127,8 @@ export class PurchasesFinanceService {
     branchId: number | null,
     locationId: number | null,
     paymentChannel: 'cash' | 'bank' | 'card' | 'wallet' | 'instapay' = 'cash',
+    // INV-DRAWER-DOCUMENT-CASH-LINK: drawer shift link, or the 1111 chart leg.
+    cashLeg?: { cashierShiftId?: number | null; chartAccountId?: number } | null,
   ): Promise<void> {
     const scope = this.tenantScope(actor);
     await recordTreasuryTransaction(queryable, {
@@ -141,6 +143,8 @@ export class PurchasesFinanceService {
       createdBy: actor.userId,
       tenantId: scope.tenantId,
       accountId: scope.accountId,
+      cashierShiftId: cashLeg?.cashierShiftId ?? null,
+      chartAccountId: cashLeg?.chartAccountId,
     });
   }
 }

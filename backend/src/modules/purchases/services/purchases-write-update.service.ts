@@ -34,6 +34,13 @@ import {
   normalizePurchaseScope,
 } from '../helpers/purchases-write.helper';
 import { PurchasesFinanceService } from './purchases-finance.service';
+import type { CashDrawerBalancePort } from '../../../common/utils/cash-drawer-balance.port';
+import {
+  prelockPurchaseDrawer,
+  resolvePurchaseCashLeg,
+  resolvePurchaseCashReapply,
+  resolvePurchaseCashRestore,
+} from '../helpers/purchase-drawer-cash.helper';
 import { assertPurchaseEditKeepsBatchLines } from '../helpers/purchase-batch-edit-guard.helper';
 import { findSupplierInvoiceDuplicate } from '../helpers/supplier-invoice-uniqueness.helper';
 import {
@@ -54,6 +61,7 @@ export interface PurchasesWriteUpdateDeps {
   tx: TransactionHelper;
   financeService: PurchasesFinanceService;
   audit: AuditService;
+  cashDrawerService?: CashDrawerBalancePort;
   buildPurchaseRepricingCandidate: (product: PurchaseRepricingProduct, newCost: number) => PurchaseRepricingCandidate;
   buildPurchaseRepricingInsights: (
     purchaseId: number,
@@ -76,6 +84,7 @@ export class PurchasesWriteUpdateService {
   private readonly tx: TransactionHelper;
   private readonly financeService: PurchasesFinanceService;
   private readonly audit: AuditService;
+  private readonly cashDrawerService?: CashDrawerBalancePort;
   private readonly buildPurchaseRepricingCandidate: (
     product: PurchaseRepricingProduct,
     newCost: number,
@@ -99,6 +108,7 @@ export class PurchasesWriteUpdateService {
     this.tx = deps.tx;
     this.financeService = deps.financeService;
     this.audit = deps.audit;
+    this.cashDrawerService = deps.cashDrawerService;
     this.buildPurchaseRepricingCandidate = deps.buildPurchaseRepricingCandidate;
     this.buildPurchaseRepricingInsights = deps.buildPurchaseRepricingInsights;
     this.assertManagerApprovalForPurchaseChange = deps.assertManagerApprovalForPurchaseChange;
@@ -199,6 +209,15 @@ export class PurchasesWriteUpdateService {
         payloadItems: payload.items || [],
         serviceProductIds: oldServiceProductIds,
       });
+      // INV-DRAWER-DOCUMENT-CASH-LINK: resolve where the old cash returns and
+      // take the shift locks before any stock lock.
+      const restoreLeg =
+        purchase.payment_type === 'credit' && purchase.supplier_id
+          ? null
+          : await resolvePurchaseCashRestore(trx, auth, purchase);
+      if (payload.paymentType !== 'credit' && (payload.cashSource || !restoreLeg)) {
+        await prelockPurchaseDrawer(trx, auth, payload.cashSource, this.cashDrawerService);
+      }
       await lockStockProducts(trx, {
         ...scope,
         productIds: [
@@ -299,6 +318,8 @@ export class PurchasesWriteUpdateService {
           auth,
           purchase.branch_id,
           purchase.location_id,
+          'cash',
+          restoreLeg,
         );
       }
 
@@ -524,6 +545,26 @@ export class PurchasesWriteUpdateService {
         }
       }
 
+      // Resolved after the restore row above, so the sufficiency check sees
+      // the drawer with the old amount already returned.
+      const cashPayment = {
+        auth,
+        amount: totals.total,
+        digits: moneyDigits,
+        requestedCashSource: payload.cashSource,
+        branchId,
+        locationId,
+        drawer: this.cashDrawerService,
+      };
+      const applyLeg =
+        paymentType === 'credit'
+          ? null
+          : restoreLeg
+            ? await resolvePurchaseCashReapply(trx, restoreLeg, cashPayment)
+            : await resolvePurchaseCashLeg(trx, cashPayment);
+      const storedCashSource = purchase.cash_source ?? null;
+      const nextCashSource = applyLeg ? applyLeg.cashSource : storedCashSource;
+
       if (paymentType === 'credit') {
         await this.financeService.addSupplierLedgerEntry(
           trx,
@@ -548,6 +589,8 @@ export class PurchasesWriteUpdateService {
           auth,
           branchId,
           locationId,
+          'cash',
+          applyLeg,
         );
       }
 
@@ -657,6 +700,7 @@ export class PurchasesWriteUpdateService {
         .set({
           supplier_id: supplier.id,
           payment_type: paymentType,
+          ...(nextCashSource !== storedCashSource ? { cash_source: nextCashSource } : {}),
           subtotal: roundMoney(subtotal, moneyDigits),
           discount,
           tax_rate: Number(payload.taxRate || 0),

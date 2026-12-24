@@ -1,7 +1,8 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Kysely } from '../../database/kysely';
 import { AuditService } from '../../core/audit/audit.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
+import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { TransactionHelper } from '../../database/helpers/transaction.helper';
@@ -33,6 +34,7 @@ export class MaintenanceService {
     private readonly audit: AuditService,
     private readonly accountingPosting: AccountingPostingService,
     private readonly accountingFoundation: AccountingTenantFoundationService,
+    @Optional() private readonly cashDrawer?: CashDrawerBalancePort,
   ) {}
 
   private isExactMaintenanceSettlement(remaining: number, advance: number, total: number, digits: 2 | 3): boolean {
@@ -76,6 +78,7 @@ export class MaintenanceService {
         isExactMaintenanceSettlement: (remaining, advance, total, digits) =>
           this.isExactMaintenanceSettlement(remaining, advance, total, digits),
       },
+      this.cashDrawer,
     ));
   }
 

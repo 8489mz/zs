@@ -1,3 +1,4 @@
+import type { CashPayoutSourceState } from '@/shared/hooks/useCashPayoutSource';
 import imageCompression from 'browser-image-compression';
 import type { Dispatch, SetStateAction } from 'react';
 import { purchasesApi } from '@/features/purchases/api/purchases.api';
@@ -76,6 +77,7 @@ export interface UsePurchaseOrderSubmitArgs {
   products: ProductOption[];
   warehouses: WarehouseOption[];
   paymentType: 'cash' | 'credit';
+  cashPayout: CashPayoutSourceState;
   discount: number;
   rawBranches: NonNullable<ReturnType<typeof usePurchaseComposerCatalog>['branchesQuery']['data']>;
   rawLocations: NonNullable<ReturnType<typeof usePurchaseComposerCatalog>['locationsQuery']['data']>;
@@ -132,6 +134,7 @@ export function usePurchaseOrderSubmit({
   products,
   warehouses,
   paymentType,
+  cashPayout,
   discount,
   rawBranches,
   rawLocations,
@@ -230,6 +233,21 @@ export function usePurchaseOrderSubmit({
       return;
     }
 
+    if (cashPayout.guard.blocked) {
+      setInlineMessage({
+        tone: 'error',
+        text:
+          cashPayout.guard.reason === 'insufficient_balance'
+            ? 'رصيد درج الكاشير لا يكفي لهذه الفاتورة. قم بتغذية الدرج أو غيّر مصدر النقدية.'
+            : 'لا توجد وردية كاشير مفتوحة باسمك. افتح وردية أو غيّر مصدر النقدية.',
+      });
+      return;
+    }
+    // Drawer cash belongs to the shift's own branch: the server refuses a
+    // mismatch, and this screen has no branch picker of its own.
+    const payingShift =
+      paymentType === 'cash' && cashPayout.cashSource === 'cash_drawer' ? cashPayout.drawer.ownOpenShift : null;
+
     const selectedContactObj = contactsList.find(c => c.name === contact || c.phone === contact);
     const selectedAddressObj = addressesList.find(a => a.label === shippingAddress || a.id === shippingAddress);
     const selectedCostCenterObj = costCenters.find(c => c.name === costCenter || c.code === costCenter);
@@ -238,12 +256,13 @@ export function usePurchaseOrderSubmit({
     const values = {
       supplierId,
       paymentType,
+      cashSource: paymentType === 'cash' ? cashPayout.submittedCashSource : undefined,
       discount: discount || 0,
       // INV-LANDED-COST-ALLOCATION: this screen has no freight input, so
       // freight is 0 and no landedCosts key is sent (see buildPurchasePayload).
       freight: 0,
-      branchId: rawBranches[0]?.id?.toString() || '',
-      locationId: rawLocations[0]?.id?.toString() || '',
+      branchId: payingShift?.branchId || rawBranches[0]?.id?.toString() || '',
+      locationId: payingShift?.locationId || rawLocations[0]?.id?.toString() || '',
       note: notes,
       requiredDate,
       currency,

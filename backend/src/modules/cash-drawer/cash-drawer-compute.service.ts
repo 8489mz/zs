@@ -17,6 +17,7 @@ import {
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { type TenantScope } from '../../core/auth/utils/tenant-boundary';
 import { Database } from '../../database/database.types';
+import { notInLaterShiftWindow, shiftDrawerTreasuryRows } from '../../common/utils/shift-drawer-sql.util';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../accounting/engines/money-minor-units.engine';
 import {
@@ -89,8 +90,7 @@ export class CashDrawerComputeService {
              coalesce(sum(tt.amount), 0) as net_total
       from treasury_transactions tt
       where tt.tenant_id = ${scope.tenantId}
-        and tt.reference_type = 'cashier_shift'
-        and tt.reference_id = ${shiftId}
+        and ${shiftDrawerTreasuryRows(shiftId)}
         and coalesce(tt.payment_channel,'cash') = 'cash'
         and (tt.return_document_id is null or tt.txn_type = 'purchase_return_refund')
         and coalesce(tt.txn_type, '') not in ('supplier_payment_schedule', 'supplier_payment', 'movement_reversal')
@@ -136,6 +136,7 @@ export class CashDrawerComputeService {
             and (${shift.closed_at || null}::timestamptz is null or sp.created_at <= ${shift.closed_at || null})
             and (${shift.branch_id || null}::int is null or sp.branch_id is null or sp.branch_id = ${Number(shift.branch_id || 0) || null})
             and (${shift.location_id || null}::int is null or sp.location_id is null or sp.location_id = ${Number(shift.location_id || 0) || null})
+            and ${this.ownWindow(scope.tenantId, shift, sql`sp.created_at`, sql`sp.branch_id`, sql`sp.location_id`)}
         ), 0)
         +
         coalesce((
@@ -172,6 +173,7 @@ export class CashDrawerComputeService {
         and (${shift.closed_at || null}::timestamptz is null or e.created_at <= ${shift.closed_at || null})
         and (${shift.branch_id || null}::int is null or e.branch_id is null or e.branch_id = ${Number(shift.branch_id || 0) || null})
         and (${shift.location_id || null}::int is null or e.location_id is null or e.location_id = ${Number(shift.location_id || 0) || null})
+        and ${this.ownWindow(scope.tenantId, shift, sql`e.created_at`, sql`e.branch_id`, sql`e.location_id`)}
     `.execute(queryable ?? this.db);
     return this.toBookMoney(result.rows?.[0]?.total || 0, bookDigits);
   }
@@ -200,6 +202,7 @@ export class CashDrawerComputeService {
         and (${shift.closed_at || null}::timestamptz is null or s.created_at <= ${shift.closed_at || null})
         and (${shift.branch_id || null}::int is null or s.branch_id is null or s.branch_id = ${Number(shift.branch_id || 0) || null})
         and (${shift.location_id || null}::int is null or s.location_id is null or s.location_id = ${Number(shift.location_id || 0) || null})
+        and ${this.ownWindow(scope.tenantId, shift, sql`s.created_at`, sql`s.branch_id`, sql`s.location_id`)}
     `.execute(queryable ?? this.db);
     const row = result.rows?.[0] || {};
     return {
@@ -217,7 +220,7 @@ export class CashDrawerComputeService {
    * belongs to a shift when it was created by the shift's opener
    * inside the shift's window on the same branch/location (the
    * historical rule), OR when no shift of its creator covers it and
-   * this open shift is the only open shift covering it on the
+   * this shift is the only shift whose window covered it on the
    * branch/location (a sale posted by another login at the same
    * terminal), OR — INV-REST-SHIFT-CLOSE-CONTROL (I24) — when the
    * sale carries this shift's POS station code (pos_terminal_code)
@@ -262,9 +265,10 @@ export class CashDrawerComputeService {
           and (${shift.location_id || null}::int is null or s.location_id is null or s.location_id = ${Number(shift.location_id || 0) || null})
         )`
       : sql<boolean>``;
-    const fallback =
-      String(shift.status || 'open') === 'open'
-        ? sql<boolean>`or (
+    // The fallback reads only facts that survive a status change (which
+    // windows covered the sale's moment), so the figure computed at close
+    // equals the one recomputed at review or after a post-close edit.
+    const fallback = sql<boolean>`or (
           coalesce(s.collection_status, '') <> 'prepaid_by_rep'
           and not exists (
             select 1 from cashier_shifts cs
@@ -276,13 +280,21 @@ export class CashDrawerComputeService {
           )
           and (
             select count(*) from cashier_shifts cs2
-            where cs2.tenant_id = ${tenantId} and cs2.status = 'open'
+            where cs2.tenant_id = ${tenantId}
               and s.created_at >= cs2.created_at
+              and (cs2.closed_at is null or s.created_at <= cs2.closed_at)
               and (cs2.branch_id is null or s.branch_id is null or cs2.branch_id = s.branch_id)
               and (cs2.location_id is null or s.location_id is null or cs2.location_id = s.location_id)
+              and ${notInLaterShiftWindow({
+                tenantId,
+                openerId: sql`cs2.opened_by`,
+                shiftId: sql`cs2.id`,
+                rowAt: sql`s.created_at`,
+                rowBranchId: sql`s.branch_id`,
+                rowLocationId: sql`s.location_id`,
+              })}
           ) = 1
-        )`
-        : sql<boolean>`or false`;
+        )`;
     return sql<boolean>`(
         (s.created_by = ${openerId} and coalesce(s.collection_status, '') <> 'prepaid_by_rep')
         ${terminalBranch}
@@ -291,7 +303,20 @@ export class CashDrawerComputeService {
       and s.created_at >= ${shift.created_at}
       and (${shift.closed_at || null}::timestamptz is null or s.created_at <= ${shift.closed_at || null})
       and (${shift.branch_id || null}::int is null or s.branch_id is null or s.branch_id = ${Number(shift.branch_id || 0) || null})
-      and (${shift.location_id || null}::int is null or s.location_id is null or s.location_id = ${Number(shift.location_id || 0) || null})`;
+      and (${shift.location_id || null}::int is null or s.location_id is null or s.location_id = ${Number(shift.location_id || 0) || null})
+      and ${this.ownWindow(tenantId, shift, sql`s.created_at`, sql`s.branch_id`, sql`s.location_id`)}`;
+  }
+
+  /** INV-SHIFT-WINDOW-LATEST-OPENED for one time-windowed row of `shift`. */
+  private ownWindow(tenantId: string, shift: ShiftRow, rowAt: unknown, rowBranchId: unknown, rowLocationId: unknown) {
+    return notInLaterShiftWindow({
+      tenantId,
+      openerId: Number(shift.opened_by || 0),
+      shiftId: Number(shift.id || 0),
+      rowAt,
+      rowBranchId,
+      rowLocationId,
+    });
   }
 
   async computeShiftSalesBreakdown(
@@ -471,6 +496,7 @@ export class CashDrawerComputeService {
         and (${shift.closed_at || null}::timestamptz is null or rd.created_at <= ${shift.closed_at || null})
         and (${shift.branch_id || null}::int is null or rd.branch_id is null or rd.branch_id = ${Number(shift.branch_id || 0) || null})
         and (${shift.location_id || null}::int is null or rd.location_id is null or rd.location_id = ${Number(shift.location_id || 0) || null})
+        and ${this.ownWindow(scope.tenantId, shift, sql`rd.created_at`, sql`rd.branch_id`, sql`rd.location_id`)}
     `.execute(queryable ?? this.db);
     const row = result.rows?.[0] || {};
     return {
@@ -496,6 +522,7 @@ export class CashDrawerComputeService {
       {
         tenantId: scope.tenantId,
         openerId,
+        shiftId: Number(shift.id || 0),
         createdAt: shift.created_at,
         closedAt: shift.closed_at,
         branchId: shift.branch_id,

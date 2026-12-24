@@ -180,7 +180,7 @@ export class PurchasesController {
     @Body() body: ReceivePurchaseGoodsDto,
     @Req() req: RequestWithAuth,
   ): Promise<Record<string, unknown>> {
-    return this.purchasesService.receivePurchaseGoods(id, body?.receivedItems || [], req.authContext!);
+    return this.purchasesService.receivePurchaseGoods(id, body?.receivedItems || [], req.authContext!, body?.cashSource);
   }
 
   @Get(['purchases/:id/payment-schedule', 'v1/purchases/:id/payment-schedule'])

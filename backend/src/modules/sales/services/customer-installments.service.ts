@@ -14,6 +14,7 @@ import {
   CLIENT_BUSINESS_DATE_PAST_DAYS,
   CLIENT_INSTALLMENT_SCHEDULE_YEARS,
 } from '../../../common/utils/client-date-bounds.util';
+import { lockOwnOpenShift } from '../../../common/utils/drawer-cash-link.util';
 import { SalesFinanceService } from './sales-finance.service';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
@@ -701,6 +702,10 @@ export class CustomerInstallmentsService {
         throw new AppError('Payment amount must be greater than 0', 'INVALID_AMOUNT', 400);
       }
 
+      // INV-DRAWER-DOCUMENT-CASH-LINK: the receipt belongs to the collector's branch
+      // (their open shift), not the plan's. Locked before any write.
+      const shift = await lockOwnOpenShift(trx, { tenantId: scope.tenantId, userId: Number(auth.userId) });
+
       // 1. Pessimistic lock on the installment row (Invariant #13)
       const installment = await trx
         .selectFrom('customer_installments')
@@ -745,6 +750,10 @@ export class CustomerInstallmentsService {
       const newPaidAmount = this.roundBook(currentPaid + payAmount, bookDigits);
       const newStatus = newPaidAmount >= totalRequired ? 'paid' : 'partially_paid';
 
+      const planBranchId = plan?.branch_id ? Number(plan.branch_id) : null;
+      const branchId = shift?.branchId ?? planBranchId;
+      const locationId = shift?.branchId ? shift.locationId : null;
+
       // 3. Insert customer payment first to get identity for document numbering (Invariant #10 & #13)
       // INV-INSTALLMENT-PAYMENT-CHANNEL: the payment_channel (and the
       // transfer reference for non-cash) travels on this row, so
@@ -759,7 +768,8 @@ export class CustomerInstallmentsService {
           payment_channel: paymentChannel,
           transfer_reference: transferReference,
           note: `سداد قسط رقم ${installment.installment_number} لخطة ${plan?.plan_number || ''}`,
-          branch_id: plan?.branch_id ? Number(plan.branch_id) : null,
+          branch_id: branchId,
+          ...(locationId ? { location_id: locationId } : {}),
           created_by: auth.userId || null,
         })
         .returning('id')
@@ -774,7 +784,6 @@ export class CustomerInstallmentsService {
         4,
         await getTenantTimezone(trx, scope.tenantId),
       );
-      const branchId = plan?.branch_id ? Number(plan.branch_id) : null;
       const fullDesc = `سداد قسط رقم ${installment.installment_number} (إيصال #${receiptNo})`;
 
       // 4. Update installment with authoritative receipt number and status
@@ -804,7 +813,7 @@ export class CustomerInstallmentsService {
         paymentId,
         auth,
         branchId,
-        null,
+        locationId,
       );
 
       // 6. Treasury Transaction
@@ -820,7 +829,7 @@ export class CustomerInstallmentsService {
         paymentId,
         auth,
         branchId,
-        null,
+        locationId,
         paymentChannel,
       );
 

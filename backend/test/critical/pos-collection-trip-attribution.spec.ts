@@ -364,6 +364,7 @@ async function main(): Promise<void> {
         {
           tenantId: TENANT,
           openerId: 4,
+          shiftId: 1,
           createdAt: '2020-01-01T00:00:00.000Z',
           closedAt: null,
           branchId: null,

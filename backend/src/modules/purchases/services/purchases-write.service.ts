@@ -84,6 +84,7 @@ export class PurchasesWriteService {
       financeService: this.financeService,
       accountingPosting: this.accountingPosting,
       idempotency: this.idempotency,
+      cashDrawerService: this.cashDrawerService,
       buildPurchaseRepricingCandidate: this.buildPurchaseRepricingCandidate.bind(this),
       buildPurchaseRepricingInsights: this.buildPurchaseRepricingInsights.bind(this),
       hasPermission: this.hasPermission.bind(this),
@@ -94,6 +95,7 @@ export class PurchasesWriteService {
       tx: this.tx,
       financeService: this.financeService,
       audit: this.audit,
+      cashDrawerService: this.cashDrawerService,
       buildPurchaseRepricingCandidate: this.buildPurchaseRepricingCandidate.bind(this),
       buildPurchaseRepricingInsights: this.buildPurchaseRepricingInsights.bind(this),
       assertManagerApprovalForPurchaseChange: this.assertManagerApprovalForPurchaseChange.bind(this),
@@ -131,6 +133,7 @@ export class PurchasesWriteService {
       db: this.db,
       financeService: this.financeService,
       accountingPosting: this.accountingPosting,
+      cashDrawerService: this.cashDrawerService,
     });
   }
 
@@ -219,7 +222,8 @@ export class PurchasesWriteService {
     purchaseId: number,
     receivedItems: { itemId: number; receivedQty: number; serials?: any[] }[],
     auth: AuthContext,
+    cashSource?: 'cash_drawer' | 'main_treasury',
   ): Promise<{ purchaseId: number; lifecycleStatus: string; matchedStatus: string }> {
-    return this.receiveService.receivePurchaseGoods(purchaseId, receivedItems, auth);
+    return this.receiveService.receivePurchaseGoods(purchaseId, receivedItems, auth, cashSource);
   }
 }

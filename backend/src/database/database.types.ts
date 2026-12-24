@@ -564,6 +564,11 @@ export interface TradeInTransactionTable {
   created_product_id: number | null;
   sale_id: number | null;
   payment_method: string;
+  cash_source?: ColumnType<
+    'cash_drawer' | 'main_treasury' | null,
+    'cash_drawer' | 'main_treasury' | null | undefined,
+    'cash_drawer' | 'main_treasury' | null | undefined
+  >;
   signature_data: string | null;
   branch_id: number | null;
   location_id: number | null;
@@ -1306,6 +1311,8 @@ export interface TreasuryTransactionTable {
   reference_type: string | null;
   reference_id: number | null;
   return_document_id: number | null;
+  /** Shift whose drawer the document cash moved through (migration 0385). */
+  cashier_shift_id?: ColumnType<number | null, number | null | undefined, never>;
   branch_id: number | null;
   location_id: number | null;
   created_by: number | null;
@@ -1681,6 +1688,11 @@ export interface PurchaseTable {
   doc_no: string | null;
   supplier_id: number | null;
   payment_type: 'cash' | 'credit';
+  cash_source?: ColumnType<
+    'cash_drawer' | 'main_treasury' | null,
+    'cash_drawer' | 'main_treasury' | null | undefined,
+    'cash_drawer' | 'main_treasury' | null | undefined
+  >;
   subtotal: number;
   discount: number;
   tax_rate: number;

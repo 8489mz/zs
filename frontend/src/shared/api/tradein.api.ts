@@ -35,6 +35,8 @@ export interface UpsertTradeInPayload {
   resalePrice?: number;
   saleId?: number;
   paymentMethod?: string;
+  /** Where a cash payout is paid from; absent = the server decides. */
+  cashSource?: 'cash_drawer' | 'main_treasury';
   signatureData?: string;
   branchId?: number;
   locationId?: number;

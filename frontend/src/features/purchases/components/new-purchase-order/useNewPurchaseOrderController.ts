@@ -1,3 +1,5 @@
+import { getGlobalSystemCurrency } from '@/lib/currencies';
+import { useCashPayoutSource } from '@/shared/hooks/useCashPayoutSource';
 import { usePurchaseOrderFormState } from './hooks/use-purchase-order-form-state';
 import { usePurchaseOrderDraft } from './hooks/use-purchase-order-draft';
 import { usePurchaseOrderCatalog } from './hooks/use-purchase-order-catalog';
@@ -41,6 +43,10 @@ export function useNewPurchaseOrderController() {
     setContactsList, addressesList, setAddressesList} = s2;
   const s4 = usePurchaseOrderMoney({lines, discountMode, discount, taxRate});
   const {subtotal, tax, total} = s4;
+  // The drawer balance is in the system currency, so a foreign-currency total
+  // is not compared with it here (0 skips the check); the server still does.
+  const drawerComparableTotal = !currency || currency === getGlobalSystemCurrency() ? total : 0;
+  const cashPayout = useCashPayoutSource(paymentType === 'cash', drawerComparableTotal);
   const s5 = usePurchaseOrderLines({markDocumentDirty, clearLineErrors, clearDocumentFieldError,
     setLineError, contactInputRef, setLines, setPendingFocusLineId, setBarcodeScanQuery,
     setBarcodeScanOpen, setSupplier, setCompany, setContact, setShippingAddress, setCostCenter,
@@ -70,7 +76,7 @@ export function useNewPurchaseOrderController() {
     setInlineMessage, computeHasMeaningfulData, t, saveDraftToStorage, setValidationErrors,
     validateBeforeConfirm, focusFirstInvalidField, suppliers, supplier, contactsList, contact,
     addressesList, shippingAddress, costCenters, costCenter, projects, project, products,
-    warehouses, paymentType, discount, rawBranches, rawLocations, notes, requiredDate, currency,
+    warehouses, paymentType, cashPayout, discount, rawBranches, rawLocations, notes, requiredDate, currency,
     company, termsTemplate, lines, setIsPolling, taxRate, attachments, idempotencyKeyRef,
     currentPayloadRef, createMutation, setIsUploading});
   const {handleResetDraft, handleSaveDraft, handleConfirmInvoice, handleFileUpload,
@@ -84,7 +90,10 @@ export function useNewPurchaseOrderController() {
     addressesList, products, warehouses, costCenters, projects, setSuppliers, setContactsList,
     draftUi: { hasLoadedDraftRef, setValidationErrors, setInlineMessage, setDocumentStatus },
     setAddressesList, setProducts, setWarehouses, setCostCenters, setProjects});
-  const {handleNewPurchaseOrder} = s9;
+  const handleNewPurchaseOrder = () => {
+    cashPayout.setCashSource(null);
+    s9.handleNewPurchaseOrder();
+  };
 
   return {
     t,
@@ -104,6 +113,7 @@ export function useNewPurchaseOrderController() {
     setSupplier,
     paymentType,
     setPaymentType,
+    cashPayout,
     date,
     setDate,
     requiredDate,

@@ -8,6 +8,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
+import { resolveDrawerCashLink } from '../../../common/utils/drawer-cash-link.util';
 import { postMaintenanceJournal } from '../maintenance-accounting';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, toMinorUnits } from '../../accounting/engines/money-minor-units.engine';
@@ -62,6 +63,16 @@ export class CreateTicketSlice {
       );
     }
     const result = await this.tx.runInTransaction(this.db, async (trx) => {
+      // INV-DRAWER-DOCUMENT-CASH-LINK: lock the cashier shift before any write.
+      const cashLink =
+        advance > 0
+          ? await resolveDrawerCashLink(trx, {
+              actor: { tenantId: scope.tenantId, userId: Number(auth.userId), role: String(auth.role) },
+              direction: 'in',
+              amount: advance,
+              digits: advanceDigits,
+            })
+          : null;
       // Prompt 8 [X11]: branch/location/customer must belong to the
       // tenant, and the location must sit in the stated branch.
       const tableExists = async (table: string): Promise<boolean> => {
@@ -170,6 +181,7 @@ export class CreateTicketSlice {
           locationId: payload.locationId ?? null,
           createdBy: auth.userId ? Number(auth.userId) : null,
           paymentChannel: 'cash',
+          cashierShiftId: cashLink?.cashierShiftId,
         });
         await postMaintenanceJournal(
           trx,

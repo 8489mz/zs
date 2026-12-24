@@ -128,6 +128,13 @@ export class UpsertPurchaseDto {
   @IsIn(['cash', 'credit'])
   paymentType?: 'cash' | 'credit';
 
+  /* INV-DRAWER-DOCUMENT-CASH-LINK: where a cash purchase is paid from
+   * ('cash_drawer' = own open shift drawer, 'main_treasury' = GL 1111,
+   * forbidden to cashiers). Ignored for credit purchases. */
+  @IsOptional()
+  @IsIn(['cash_drawer', 'main_treasury'])
+  cashSource?: 'cash_drawer' | 'main_treasury';
+
   @Type(() => Number)
   @IsOptional()
   @IsNumber()

@@ -14,6 +14,8 @@ import { TradeInIcons } from '../components/TradeInIcons';
 import { TradeInStatsCards } from '../components/TradeInStatsCards';
 import { TradeInTable } from '../components/TradeInTable';
 import { CreateTradeInModal } from '../components/CreateTradeInModal';
+import { useCashPayoutSource } from '@/shared/hooks/useCashPayoutSource';
+import { queryKeys } from '@/app/query-keys';
 
 export function TradeInPage() {
   const { t: __t } = useTranslation();
@@ -46,6 +48,9 @@ export function TradeInPage() {
     notes: '',
   });
 
+  const paysCash = (formData.paymentMethod || 'cash') === 'cash';
+  const cashPayout = useCashPayoutSource(createModalOpen && paysCash, formData.agreedPurchasePrice);
+
   useAppToolbar([{ label: 'شراء واستبدال الأجهزة (شراء من الأفراد)' }]);
 
   const { data, isLoading, refetch, isRefetching } = useQuery({
@@ -62,6 +67,7 @@ export function TradeInPage() {
     mutationFn: (payload: UpsertTradeInPayload) => tradeInApi.create(payload),
     onSuccess: (res) => {
       setCreateModalOpen(false);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.cashierShifts });
       void queryClient.invalidateQueries({ queryKey: ['tradein-transactions'] });
       void tradeInApi.get(res.id).then((r) => setDisclaimerTransaction(r.transaction));
     },
@@ -101,7 +107,8 @@ export function TradeInPage() {
       alert('يرجى تحديد سعر الشراء المتفق عليه');
       return;
     }
-    createMutation.mutate(formData);
+    if (cashPayout.guard.blocked) return; // the form shows the reason and the way out
+    createMutation.mutate({ ...formData, cashSource: paysCash ? cashPayout.submittedCashSource : undefined });
   };
 
   const sendWhatsAppTradeInNotice = (t: TradeInTransaction) => {
@@ -152,6 +159,7 @@ export function TradeInPage() {
                       paymentMethod: 'cash',
                       notes: '',
                     });
+                    cashPayout.setCashSource(null);
                     setCreateModalOpen(true);
                   }}
                   style={{ background: '#170e5e', color: '#ffffff', display: 'flex', alignItems: 'center', gap: '6px' }}
@@ -237,6 +245,7 @@ export function TradeInPage() {
           isOpen={createModalOpen}
           onClose={() => setCreateModalOpen(false)}
           formData={formData}
+          cashPayout={cashPayout}
           onChange={setFormData}
           onSubmit={handleSubmit}
           isPending={createMutation.isPending}

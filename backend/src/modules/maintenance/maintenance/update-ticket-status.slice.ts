@@ -4,6 +4,8 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
+import { resolveDrawerCashLink } from '../../../common/utils/drawer-cash-link.util';
+import { CashDrawerBalancePort } from '../../../common/utils/cash-drawer-balance.port';
 import { Database } from '../../../database/database.types';
 import { TransactionHelper } from '../../../database/helpers/transaction.helper';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
@@ -26,6 +28,7 @@ export class UpdateTicketStatusSlice {
     private readonly accountingPosting: AccountingPostingService,
     private readonly accountingFoundation: AccountingTenantFoundationService,
     private readonly bound: UpdateTicketStatusSliceBoundDeps,
+    private readonly cashDrawer?: CashDrawerBalancePort,
   ) {}
 
   private isExactMaintenanceSettlement(remaining: number, advance: number, total: number, digits: 2 | 3): boolean {
@@ -164,6 +167,34 @@ export class UpdateTicketStatusSlice {
         updates.delivered_at = new Date();
       }
 
+      // INV-DRAWER-DOCUMENT-CASH-LINK: lock the cashier shift before any write.
+      const advancePaid = Number(ticket.advance_payment || 0);
+      const refundsCash =
+        payload.refundAdvance && terminal.includes(payload.status) && ticket.status !== payload.status;
+      const agreedTotal =
+        payload.finalCost !== undefined
+          ? Number(payload.finalCost)
+          : Number(ticket.final_cost || ticket.expected_cost || 0);
+      const cashDue =
+        payload.status === 'delivered' &&
+        ticket.status !== 'delivered' &&
+        !['card', 'wallet', 'instapay'].includes(payload.paymentMethod || '')
+          ? Number(payload.collectedAmount ?? Math.max(0, agreedTotal - advancePaid))
+          : 0;
+      const cashAmount = refundsCash ? advancePaid : cashDue;
+      const cashLink =
+        cashAmount > 0
+          ? await resolveDrawerCashLink(trx, {
+              actor: { tenantId: scope.tenantId, userId: Number(auth.userId), role: String(auth.role) },
+              direction: refundsCash ? 'out' : 'in',
+              amount: cashAmount,
+              digits: currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId)),
+              computeExpectedCash: this.cashDrawer
+                ? (shiftId) => this.cashDrawer!.computeShiftExpectedCash(shiftId, auth, trx)
+                : undefined,
+            })
+          : null;
+
       await trx
         .updateTable('maintenance_tickets')
         .set(updates)
@@ -219,6 +250,7 @@ export class UpdateTicketStatusSlice {
           txnType: 'expense',
           amount: -advance,
           paymentChannel: 'cash',
+          cashierShiftId: cashLink?.cashierShiftId,
           note: `رد عربون صيانة تذكرة ${ticket.ticket_no} بعد الإلغاء`,
           referenceType: 'maintenance_advance_refund',
           referenceId: id,
@@ -294,6 +326,7 @@ export class UpdateTicketStatusSlice {
             note: `تحصيل صيانة وتسليم جهاز ${ticket.ticket_no} - العميل: ${ticket.customer_name}`,
             referenceType: 'maintenance_ticket',
             referenceId: Number(ticket.id),
+            cashierShiftId: cashLink?.cashierShiftId,
             branchId: ticket.branch_id ? Number(ticket.branch_id) : null,
             locationId: ticket.location_id ? Number(ticket.location_id) : null,
             createdBy: auth.userId ? Number(auth.userId) : null,

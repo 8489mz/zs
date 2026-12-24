@@ -33,6 +33,7 @@ describe('Van Offline Hardening & Rocket Print Native Bridge (INV-VAN-ROCKET-PRI
         { id: 101, name: 'ماركت السلام', balance: 350, totalCompanyBalance: 350 } as any,
       ],
       sales: [{ id: 900, docNo: 'VAN-261224-0001', total: 1000 } as any],
+      recentSales: [],
       collections: [],
     };
 

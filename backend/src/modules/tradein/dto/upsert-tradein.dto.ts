@@ -70,6 +70,11 @@ export class UpsertTradeInDto {
   @IsString()
   paymentMethod?: string;
 
+  // Where a cash payout leaves from: the cashier drawer or the main treasury safe.
+  @IsOptional()
+  @IsIn(['cash_drawer', 'main_treasury'])
+  cashSource?: 'cash_drawer' | 'main_treasury';
+
   @IsOptional()
   @IsString()
   signatureData?: string;

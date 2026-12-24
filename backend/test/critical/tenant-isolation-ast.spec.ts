@@ -320,7 +320,7 @@ const BASELINE: Record<string, number> = {
   'src/modules/delivery-reps/delivery-reps-admin.service.ts:unscoped': 5,
   'src/modules/delivery-reps/delivery-reps-driver-orders.service.ts:unscoped': 7,
   'src/modules/delivery-reps/delivery-reps-reads.service.ts:unscoped': 2,
-  'src/modules/delivery-reps/delivery-reps-settlements.service.ts:unscoped': 13,
+  'src/modules/delivery-reps/delivery-reps-settlements.service.ts:unscoped': 12,
   'src/modules/delivery-reps/delivery-reps-shared-helpers.service.ts:unscoped': 1,
   'src/modules/hr/employee-portal.service.ts:unscoped': 1,
   'src/modules/hr/mobile-attendance.service.ts:unscoped': 1,

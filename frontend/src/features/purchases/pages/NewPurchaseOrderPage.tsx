@@ -46,6 +46,7 @@ export function NewPurchaseOrderPage() {
           setCurrency={ctrl.setCurrency}
           paymentType={ctrl.paymentType}
           setPaymentType={ctrl.setPaymentType}
+          cashPayout={ctrl.cashPayout}
           contact={ctrl.contact}
           setContact={ctrl.setContact}
           contactsList={ctrl.contactsList}

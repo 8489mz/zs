@@ -8,18 +8,18 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `treasury_transactions` | 1 | 1 (1) | 3 | 10 | 41 (21) |
+| `treasury_transactions` | 1 | 1 (1) | 3 | 11 | 42 (22) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 25 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
 | `sales` | 7 | 32 (22) | 6 | 20 | 221 (115) |
-| `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 65 (35) |
+| `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 70 (37) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 202 (78) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 71 (37) |
 
 ## `treasury_transactions`
 
 - **Business writer modules (1):** `common/utils`
-- **Business reader modules (10):** `modules/accounting`, `modules/ai-copilot`, `modules/cash-drawer`, `modules/delivery-reps`, `modules/import-sales`, `modules/maintenance`, `modules/pharmacy`, `modules/reports`, `modules/services`, `modules/tradein`
+- **Business reader modules (11):** `modules/accounting`, `modules/ai-copilot`, `modules/cash-drawer`, `modules/delivery-reps`, `modules/import-sales`, `modules/maintenance`, `modules/pharmacy`, `modules/purchases`, `modules/reports`, `modules/services`, `modules/tradein`
 
 ### Business Writers
 
@@ -54,6 +54,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/maintenance` | `backend/src/modules/maintenance/maintenance/ticket-listing.slice.ts` | 1 | select |
 | `modules/maintenance` | `backend/src/modules/maintenance/maintenance/update-ticket-status.slice.ts` | 3 | select |
 | `modules/pharmacy` | `backend/src/modules/pharmacy/pharmacy/prescriptions.slice.ts` | 1 | select |
+| `modules/purchases` | `backend/src/modules/purchases/helpers/purchase-drawer-cash.helper.ts` | 1 | raw-sql |
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-summary.helper.ts` | 1 | select |
 | `modules/reports` | `backend/src/modules/reports/reports.service.ts` | 1 | select |
 | `modules/reports` | `backend/src/modules/reports/services/reports-admin.service.ts` | 3 | select |
@@ -324,22 +325,24 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | --- | --- | ---: | --- |
 | `common/utils` | `backend/src/common/utils/canonical-lock-order.ts` | 1 | select |
 | `common/utils` | `backend/src/common/utils/cash-drawer-payout.util.ts` | 1 | select |
+| `common/utils` | `backend/src/common/utils/drawer-cash-link.util.ts` | 2 | select |
+| `common/utils` | `backend/src/common/utils/shift-drawer-sql.util.ts` | 2 | raw-sql |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-emitter.service.ts` | 1 | select |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-queries.service.ts` | 2 | raw-sql |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-report-queries.service.ts` | 3 | raw-sql |
-| `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 2 | raw-sql |
+| `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 4 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/inventory-manufacturing-cash-posting/cashier-shift-variance.slice.ts` | 3 | select |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-compute.service.ts` | 3 | raw-sql |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-reads.service.ts` | 4 | select, raw-sql |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-write.service.ts` | 8 | select, raw-sql |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-movement-reversal.helper.ts` | 1 | select |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-transfer.helper.ts` | 1 | select |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/delivery-reps-settlements.service.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-rep-financial-ledger/rep-shortage-custody.slice.ts` | 2 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts` | 2 | select |
 | `modules/hr` | `backend/src/modules/hr/services/hr-advances.service.ts` | 1 | raw-sql |
 | `modules/hr` | `backend/src/modules/hr/services/hr-payroll-posting.service.ts` | 4 | raw-sql |
-| `modules/purchases` | `backend/src/modules/purchases/services/purchases-write-customer-payments.service.ts` | 2 | select |
+| `modules/purchases` | `backend/src/modules/purchases/helpers/purchase-drawer-cash.helper.ts` | 1 | select |
+| `modules/purchases` | `backend/src/modules/purchases/services/purchases-write-customer-payments.service.ts` | 1 | select |
 | `modules/purchases` | `backend/src/modules/purchases/services/purchases-write-supplier-payments.service.ts` | 1 | select |
 | `modules/purchases` | `backend/src/modules/purchases/services/supplier-payment-schedules.service.ts` | 1 | select |
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-dashboard.helper.ts` | 1 | select |

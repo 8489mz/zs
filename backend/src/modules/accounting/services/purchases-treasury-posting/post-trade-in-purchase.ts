@@ -4,6 +4,7 @@ import type { Database } from '../../../../database/database.types';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../../common/errors/app-error';
+import { requireMainTreasuryAccountId } from '../../../../common/utils/main-treasury-account.util';
 import { partitionPurchaseLineTotals } from '../../../../common/utils/purchase-line-totals.helper';
 import { tenantBaseCurrency } from '../../accounting-currency';
 import { currencyMoneyDigits, toMinorUnits, fromMinorUnits } from '../../engines/money-minor-units.engine';
@@ -27,6 +28,17 @@ export class PostTradeInPurchaseService {
     private readonly ensureTenantFoundation: (queryable: DbOrTx, auth: AuthContext) => Promise<void>,
   ) {}
 
+  /** INV-DRAWER-DOCUMENT-CASH-LINK: main-treasury cash is credited on 1111, not the drawer. */
+  private async cashCreditAccountId(
+    queryable: DbOrTx,
+    tenantId: string,
+    cashSource: string | null | undefined,
+    drawerAccountId: number,
+  ): Promise<number> {
+    if (cashSource !== 'main_treasury') return drawerAccountId;
+    return requireMainTreasuryAccountId(queryable, tenantId);
+  }
+
   /**
    * A trade-in is an inventory acquisition, not an operating expense.
    * Require the physical unit and the matching cash movement in the SAME
@@ -48,6 +60,7 @@ export class PostTradeInPurchaseService {
         'created_at',
         sql<string | null>`to_jsonb(trade_in_transactions)->>'status'`.as('doc_status'),
         sql<string | null>`to_jsonb(trade_in_transactions)->>'cancelled_at'`.as('cancelled_at'),
+        sql<string | null>`to_jsonb(trade_in_transactions)->>'cash_source'`.as('cash_source'),
       ])
       .where('tenant_id', '=', scope.tenantId)
       .where('id', '=', tradeInId)
@@ -122,7 +135,12 @@ export class PostTradeInPurchaseService {
     const payoutAccount =
       paymentMethod === 'bank'
         ? await this.resolveAccountWithFallback(queryable, scope.tenantId, settings?.bank_account_id, '1120')
-        : await this.resolveAccountWithFallback(queryable, scope.tenantId, settings?.cash_account_id, '1110');
+        : await this.cashCreditAccountId(
+            queryable,
+            scope.tenantId,
+            source.cash_source,
+            await this.resolveAccountWithFallback(queryable, scope.tenantId, settings?.cash_account_id, '1110'),
+          );
     return this.postDomainJournal(queryable, {
       sourceType: 'trade_in',
       sourceId: tradeInId,
@@ -190,6 +208,7 @@ export class PostTradeInPurchaseService {
         'lifecycle_status',
         'three_way_match_status',
         'prices_include_tax',
+        sql<string | null>`to_jsonb(purchases)->>'cash_source'`.as('cash_source'),
       ])
       .where('id', '=', purchaseId)
       .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
@@ -442,7 +461,7 @@ export class PostTradeInPurchaseService {
 
     if (cashOrBankCredit > 0) {
       addBookLine({
-        accountId: cashAccountId,
+        accountId: await this.cashCreditAccountId(queryable, scope.tenantId, purchase.cash_source, cashAccountId),
         description: 'سداد نقدي لفاتورة شراء',
         debit: 0,
         credit: cashOrBankCredit,

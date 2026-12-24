@@ -11,7 +11,7 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from '../../database/kysely';
+import { Kysely, sql, type Transaction } from '../../database/kysely';
 import { type RawBuilder } from 'kysely';
 import { AuditService } from '../../core/audit/audit.service';
 import {
@@ -24,6 +24,7 @@ import { SalesFinanceService } from '../sales/services/sales-finance.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
+import { lockOwnOpenShift, type LockedOpenShift } from '../../common/utils/drawer-cash-link.util';
 import { Database } from '../../database/database.types';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 
@@ -60,25 +61,12 @@ export class DeliveryRepsSettlementsService {
     this.getDeliveryFeeMode = deps.getDeliveryFeeMode;
   }
 
-  private async findOwnOpenShift(
-    trx: Kysely<Database>,
-    actor: AuthContext,
-  ): Promise<{ id: number; branchId: number | null; locationId: number | null } | null> {
-    const shift = await trx
-      .selectFrom('cashier_shifts')
-      .select(['id', 'branch_id', 'location_id'])
-      .where('opened_by', '=', actor.userId)
-      .where('status', '=', 'open')
-      .where(this.tenantPredicate(actor))
-      .orderBy('id', 'desc')
-      .executeTakeFirst();
-
-    if (!shift || !shift.id) return null;
-    return {
-      id: Number(shift.id),
-      branchId: shift.branch_id ? Number(shift.branch_id) : null,
-      locationId: shift.location_id ? Number(shift.location_id) : null,
-    };
+  // INV-DRAWER-DOCUMENT-CASH-LINK: the receiving shift stays row-locked until
+  // the settlement commits, so a concurrent close cannot freeze expected_cash
+  // between this read and the cash row. Callers lock the sale rows first.
+  private findOwnOpenShift(trx: Transaction<Database>, actor: AuthContext): Promise<LockedOpenShift | null> {
+    const { tenantId } = requireTenantScope(actor);
+    return lockOwnOpenShift(trx, { tenantId, userId: actor.userId });
   }
 
   async settleOrder(
@@ -558,9 +546,6 @@ export class DeliveryRepsSettlementsService {
       }
     }
     const result = await this.db.transaction().execute(async (trx) => {
-      const openShift = await this.findOwnOpenShift(trx, actor);
-      if (!openShift) throw new AppError('لا بد من فتح وردية أولاً لاستلام الفلوس من المندوب', 'NO_OPEN_SHIFT', 400);
-
       const unsettledOrders = await trx
         .selectFrom('sales')
         .select(['id', 'total', 'customer_id', 'delivery_fee', 'delivery_fee_mode', 'paid_amount', 'collection_status'])
@@ -581,6 +566,11 @@ export class DeliveryRepsSettlementsService {
         .limit(201)
         .forUpdate()
         .execute();
+
+      // Sale rows first, then the shift: the same lock order as the single-order
+      // paths, so two settlements by one cashier cannot deadlock each other.
+      const openShift = await this.findOwnOpenShift(trx, actor);
+      if (!openShift) throw new AppError('لا بد من فتح وردية أولاً لاستلام الفلوس من المندوب', 'NO_OPEN_SHIFT', 400);
 
       if (unsettledOrders.length > 200) {
         throw new AppError(

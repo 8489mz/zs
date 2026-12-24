@@ -27,6 +27,7 @@ import { AccountingPostingService } from '../../accounting/accounting-posting.se
 import { PurchasesFinanceService } from './purchases-finance.service';
 import { IdempotencyService } from '../../../core/idempotency/idempotency.service';
 import { assertCustomerPaymentJobOwnership } from '../helpers/customer-payment-job-ownership';
+import { lockOwnOpenShift } from '../../../common/utils/drawer-cash-link.util';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import {
@@ -147,14 +148,8 @@ export class PurchasesWriteCustomerPaymentsService {
             SELECT to_regclass('public.cashier_shifts')::text AS exists
           `.execute(trx);
           if (shiftTableCheck.rows[0]?.exists) {
-            const openShift = await trx
-              .selectFrom('cashier_shifts')
-              .select(['id', 'branch_id', 'location_id'])
-              .where('opened_by', '=', auth.userId)
-              .where('status', '=', 'open')
-              .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-              .orderBy('id', 'desc')
-              .executeTakeFirst();
+            // INV-DRAWER-DOCUMENT-CASH-LINK: locked until the receipt commits.
+            const openShift = await lockOwnOpenShift(trx, { tenantId: scope.tenantId, userId: auth.userId });
             if (!openShift) {
               const anyTenantShift = await trx
                 .selectFrom('cashier_shifts')
@@ -170,8 +165,8 @@ export class PurchasesWriteCustomerPaymentsService {
                 );
               }
             } else {
-              const shiftBranchId = openShift.branch_id ? Number(openShift.branch_id) : null;
-              const shiftLocationId = openShift.location_id ? Number(openShift.location_id) : null;
+              const shiftBranchId = openShift.branchId;
+              const shiftLocationId = openShift.locationId;
               if (branchId != null && shiftBranchId != null && branchId !== shiftBranchId) {
                 throw new AppError(
                   'فرع سند القبض النقدي لا يطابق فرع الوردية المفتوحة الحالية',
@@ -189,6 +184,15 @@ export class PurchasesWriteCustomerPaymentsService {
               if (branchId == null) branchId = shiftBranchId;
               if (locationId == null) locationId = shiftLocationId;
             }
+          }
+        } else if (paymentChannelForShift === 'cash' && !vanTripAttribution) {
+          // Other roles need no shift, but one they have open counts this
+          // receipt by its time window, so a close must wait for it.
+          const shiftTableCheck = await sql<{ exists: string | null }>`
+            SELECT to_regclass('public.cashier_shifts')::text AS exists
+          `.execute(trx);
+          if (shiftTableCheck.rows[0]?.exists) {
+            await lockOwnOpenShift(trx, { tenantId: scope.tenantId, userId: auth.userId });
           }
         }
 

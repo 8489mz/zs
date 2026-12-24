@@ -49,3 +49,5 @@
 
 ### 2026-12-22 — Prompt 6 trade-in exchange
 - Valued exchange against a linked sale posts Dr inventory / Cr customer receivable capped at the unpaid remainder, moves sale `paid_amount` and customer subledger in the same transaction as the device enters stock; anonymous or over-remainder exchange is refused. Evidence: `prompt6-purchases-liabilities.spec.ts`; CI pending coordinator review.
+### 2026-12-24 — Cash payout source (`INV-DRAWER-DOCUMENT-CASH-LINK`)
+- A cash used-device purchase is paid from the actor's open drawer or the main treasury (`cashSource`, stored in `trade_in_transactions.cash_source`); the main treasury credits 1111 and is refused for cashiers. Bank payouts and exchanges are unaffected. The trade-in dialog offers the choice. No dedicated spec yet.

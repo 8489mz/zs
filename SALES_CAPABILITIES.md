@@ -731,3 +731,4 @@
 - Prompt 9 (2026-12-22): POS offline queue IndexedDB-primary with awaited durable writes under a cross-tab lock; cashier never blocked beyond the durable write. Pinned by prompt9-pos-offline-sync.spec.ts.
 
 - Van-critical P1 (2026-12-23): an applied price-list line over the discount cap or below max(cost, min selling price) needs manager PIN approval regardless of list creator (own/legacy/no creator/other) and never lowers the POS floor. Evidence: `backend/test/critical/van-critical-p1-price-list-floor-rollup.spec.ts` (written, not run locally).
+- Installment receipts (2026-12-24): a plan installment payment is recorded on the collector's open-shift branch and location, falling back to the plan's branch when there is no open shift (`INV-DRAWER-DOCUMENT-CASH-LINK`). The plan down payment still uses the plan's branch. No dedicated spec yet.

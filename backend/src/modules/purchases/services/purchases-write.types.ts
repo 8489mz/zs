@@ -50,3 +50,15 @@ export type PurchaseNegativeStockVarianceItem = {
   branchId?: number | null;
   locationId?: number | null;
 };
+
+export type AtReceiptLandedCosts = {
+  total: number;
+  allocationMethod: 'value' | 'qty' | 'equal';
+  notes: string;
+  costs: Array<{
+    costType: 'freight' | 'customs' | 'handling' | 'insurance' | 'other';
+    description: string;
+    amount: number;
+    vendorId: number | null;
+  }>;
+};
