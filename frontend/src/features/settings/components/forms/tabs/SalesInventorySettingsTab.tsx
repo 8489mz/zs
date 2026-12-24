@@ -5,6 +5,7 @@ import type { AppSettings } from '@/types/domain';
 import { SalesInventorySalesTax } from '@/features/settings/components/forms/tabs/sales-inventory/sales-inventory-sales-tax';
 import { ContractingVerticalSection, MaritimeVerticalSection, ImportVerticalSection, ServicesVerticalSection, ManufacturingVerticalSection } from '@/features/settings/components/forms/tabs/sales-inventory/sales-inventory-verticals';
 import { SalesInventoryRules, useSalesInventoryRulesState } from '@/features/settings/components/forms/tabs/sales-inventory/sales-inventory-rules';
+import { SalesInventoryVanSettings } from '@/features/settings/components/forms/tabs/sales-inventory/sales-inventory-van';
 import { SalesInventoryBarcode } from '@/features/settings/components/forms/tabs/sales-inventory/sales-inventory-barcode';
 import { SalesInventoryPosCustom } from '@/features/settings/components/forms/tabs/sales-inventory/sales-inventory-pos-custom';
 import { SalesInventoryZpay } from '@/features/settings/components/forms/tabs/sales-inventory/sales-inventory-zpay';
@@ -38,6 +39,14 @@ export const SalesInventorySettingsTab = memo(function SalesInventorySettingsTab
   const weightedBarcodeEnabled = Boolean(form.watch('weightedBarcodeEnabled'));
   const isPosModuleEnabled = Boolean(form.watch('posModuleEnabled') ?? settings?.posModuleEnabled ?? true);
   const showPosSettings = isPosModuleEnabled && isRetailCommerce;
+  // INV-VAN-SETTINGS-CARDS-VAN-GATED: van tenants get the blind
+  // settlement / rep cap / cash discount cards even with POS forced
+  // off — same van signals as the van printing box.
+  const showVanSettings =
+    Boolean(form.watch('vanSalesModuleEnabled') ?? (settings as any)?.vanSalesModuleEnabled) ||
+    Boolean(form.watch('deliveryRepsModuleEnabled') ?? settings?.deliveryRepsModuleEnabled) ||
+    rawActivity === 'wholesale_van' || rawActivity === 'wholesale' || rawActivity === 'distribution' ||
+    rawActivity.includes('توزيع') || rawActivity.includes('فان') || rawActivity.includes('جمل');
   const showPhysicalInventory = !isServicesVertical;
 
   const isStoreFleet = form.watch('deliveryFeeMode') === 'store_fleet';
@@ -65,6 +74,7 @@ export const SalesInventorySettingsTab = memo(function SalesInventorySettingsTab
       {isRetailCommerce && (
         <SalesInventoryRules form={form} disabled={disabled} settings={settings} isRestaurantVertical={isRestaurantVertical} showPosSettings={showPosSettings} showPhysicalInventory={showPhysicalInventory} isStoreFleet={isStoreFleet} isChangingPin={rules.isChangingPin} setIsChangingPin={rules.setIsChangingPin} />
       )}
+      <SalesInventoryVanSettings form={form} disabled={disabled} showVanSettings={showVanSettings} />
       {weightedBarcodeEnabled ? (
         <SalesInventoryBarcode form={form} disabled={disabled} settings={settings} weightedBarcodeEnabled={weightedBarcodeEnabled} />
       ) : null}

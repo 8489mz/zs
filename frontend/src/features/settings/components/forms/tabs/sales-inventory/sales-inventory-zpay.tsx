@@ -48,7 +48,7 @@ export function SalesInventoryZpay({ form, disabled }: SalesInventoryZpayProps) 
                   dir="ltr"
                   {...form.register('instapayAddress')}
                   disabled={disabled}
-                  placeholder={t('settings.forms.tabs.sales_inventory_settings_tab.s177', "01018017523 أو username@instapay")}
+                  placeholder={t('settings.forms.tabs.sales_inventory_settings_tab.s177', "username@instapay أو رقم الهاتف")}
                   style={{
                     height: '38px',
                     borderRadius: '8px',
@@ -75,7 +75,7 @@ export function SalesInventoryZpay({ form, disabled }: SalesInventoryZpayProps) 
                   dir="ltr"
                   {...form.register('walletNumber')}
                   disabled={disabled}
-                  placeholder="01018017523"
+                  placeholder="رقم المحفظة"
                   style={{
                     height: '38px',
                     borderRadius: '8px',

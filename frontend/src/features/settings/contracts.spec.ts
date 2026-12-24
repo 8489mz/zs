@@ -7,6 +7,9 @@
 import { describe, it, expect } from 'vitest';
 import type { AppSettings } from '@/types/domain';
 import { buildSettingsUpdatePayload, buildZPayFormValues } from './contracts';
+import { TRANSFER_PLACEHOLDER_NUMBERS } from '@/lib/payment-qr';
+
+const PLACEHOLDER = TRANSFER_PLACEHOLDER_NUMBERS[0];
 
 const savedZPay = {
   storeName: 'My Store',
@@ -31,24 +34,44 @@ describe('buildZPayFormValues', () => {
     expect(values.taxComplianceMode).toBe('optional_eta');
   });
 
-  it('falls back to the schema defaults when no Z-Pay settings are saved yet', () => {
+  it('prefills empty when no Z-Pay settings are saved yet (never a seeded number/provider)', () => {
     const values = buildZPayFormValues(undefined);
-    expect(values.instapayAddress).toBe('01018017523');
-    expect(values.walletNumber).toBe('01018017523');
-    expect(values.walletProviderName).toBe('فودافون كاش');
+    expect(values.instapayAddress).toBe('');
+    expect(values.walletNumber).toBe('');
+    expect(values.walletProviderName).toBe('');
     expect(values.paymentLinkBaseUrl).toBe('');
     expect(values.enableDynamicPaymentQr).toBe(true);
     expect(values.printPaymentQrOnReceipt).toBe(false);
     expect(values.taxComplianceMode).toBe('disabled');
   });
 
-  it('falls back to the default when the saved IPA is empty or blank', () => {
-    expect(buildZPayFormValues({ storeName: 'My Store', instapayAddress: '' } as AppSettings).instapayAddress).toBe(
-      '01018017523',
-    );
+  it('prefills empty when the saved IPA is empty or blank', () => {
+    expect(buildZPayFormValues({ storeName: 'My Store', instapayAddress: '' } as AppSettings).instapayAddress).toBe('');
     expect(
       buildZPayFormValues({ storeName: 'My Store', instapayAddress: '   ' } as AppSettings).instapayAddress,
-    ).toBe('01018017523');
+    ).toBe('');
+  });
+
+  it('prefills empty for a stored legacy placeholder (local and +20 forms) and its seeded provider', () => {
+    const values = buildZPayFormValues({
+      storeName: 'My Store',
+      instapayAddress: PLACEHOLDER,
+      walletNumber: `+20${PLACEHOLDER.slice(1)}`,
+      walletProviderName: 'فودافون كاش',
+    } as AppSettings);
+    expect(values.instapayAddress).toBe('');
+    expect(values.walletNumber).toBe('');
+    expect(values.walletProviderName).toBe('');
+  });
+
+  it('keeps the seeded provider name when a genuine wallet number is saved with it', () => {
+    const values = buildZPayFormValues({
+      storeName: 'My Store',
+      walletNumber: '01012345678',
+      walletProviderName: 'فودافون كاش',
+    } as AppSettings);
+    expect(values.walletNumber).toBe('01012345678');
+    expect(values.walletProviderName).toBe('فودافون كاش');
   });
 
   it('trims a saved IPA and rejects an unknown tax compliance mode', () => {
@@ -101,6 +124,97 @@ describe('Z-Pay save round-trip', () => {
     expect(settings.instapayAddress).toBe('ahmed@instapay');
     expect(settings.walletNumber).toBe('01012345678');
     expect(settings.walletProviderName).toBe('Orange Cash');
+  });
+
+  it('saving empty transfer fields saves empty, never a seeded number/provider', () => {
+    const { settings } = buildSettingsUpdatePayload(undefined, {
+      storeName: 'My Store',
+      instapayAddress: '',
+      walletNumber: '',
+      walletProviderName: '',
+    });
+    expect(settings.instapayAddress).toBe('');
+    expect(settings.walletNumber).toBe('');
+    expect(settings.walletProviderName).toBe('');
+  });
+
+  it('clearing a genuine saved number/provider saves empty', () => {
+    const { settings } = buildSettingsUpdatePayload(savedZPay, {
+      storeName: 'My Store',
+      instapayAddress: '',
+      walletNumber: '',
+      walletProviderName: '',
+    });
+    expect(settings.instapayAddress).toBe('');
+    expect(settings.walletNumber).toBe('');
+    expect(settings.walletProviderName).toBe('');
+  });
+
+  it('a stored legacy placeholder cleans to empty on the next save, edited or not', () => {
+    const stored = {
+      storeName: 'My Store',
+      instapayAddress: PLACEHOLDER,
+      walletNumber: PLACEHOLDER,
+      walletProviderName: 'فودافون كاش',
+    } as AppSettings;
+    const untouched = buildSettingsUpdatePayload(stored, { storeName: 'My Store' }).settings;
+    expect(untouched.instapayAddress).toBe('');
+    expect(untouched.walletNumber).toBe('');
+    expect(untouched.walletProviderName).toBe('');
+    const resent = buildSettingsUpdatePayload(stored, {
+      storeName: 'My Store',
+      instapayAddress: PLACEHOLDER,
+      walletNumber: `0020${PLACEHOLDER.slice(1)}`,
+      walletProviderName: 'فودافون كاش',
+    }).settings;
+    expect(resent.instapayAddress).toBe('');
+    expect(resent.walletNumber).toBe('');
+    expect(resent.walletProviderName).toBe('');
+  });
+});
+
+describe('Blind settlement and cash discount save round-trip', () => {
+  it('saving edited blind mode and cash discount keeps the edited values', () => {
+    const current = { ...savedZPay, vanSettlementBlindMode: false, cashDiscountPercent: 0 } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, {
+      storeName: 'My Store',
+      vanSettlementBlindMode: true,
+      cashDiscountPercent: 7,
+    });
+    expect(settings.vanSettlementBlindMode).toBe(true);
+    expect(settings.cashDiscountPercent).toBe(7);
+  });
+
+  it('saving them back off keeps the edited off values', () => {
+    const current = { ...savedZPay, vanSettlementBlindMode: true, cashDiscountPercent: 7 } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, {
+      storeName: 'My Store',
+      vanSettlementBlindMode: false,
+      cashDiscountPercent: 0,
+    });
+    expect(settings.vanSettlementBlindMode).toBe(false);
+    expect(settings.cashDiscountPercent).toBe(0);
+  });
+
+  it('saving without them preserves the stored values', () => {
+    const current = { ...savedZPay, vanSettlementBlindMode: true, cashDiscountPercent: 7 } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, { storeName: 'My Store' });
+    expect(settings.vanSettlementBlindMode).toBe(true);
+    expect(settings.cashDiscountPercent).toBe(7);
+  });
+
+  it('defaults blind off and cash discount 0 when nothing is saved yet', () => {
+    const { settings } = buildSettingsUpdatePayload(savedZPay, { storeName: 'My Store' });
+    expect(settings.vanSettlementBlindMode).toBe(false);
+    expect(settings.cashDiscountPercent).toBe(0);
+  });
+
+  it('passes an out-of-range cash discount through unclamped for the schema/server to refuse', () => {
+    const { settings } = buildSettingsUpdatePayload(savedZPay, {
+      storeName: 'My Store',
+      cashDiscountPercent: 150,
+    });
+    expect(settings.cashDiscountPercent).toBe(150);
   });
 });
 

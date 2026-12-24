@@ -203,7 +203,7 @@ export function renderPaymentQrSection(options: {
     detailValue = address;
   } else if ((isWallet || walletNumber) && walletNumber) {
     const walletNo = walletNumber;
-    const provider = String(options.settings?.walletProviderName || 'فودافون كاش').trim();
+    const provider = String(options.settings?.walletProviderName || '').trim() || 'محفظة إلكترونية';
     const result = buildWalletQrPayload({
       walletNumber: walletNo,
       providerName: provider,

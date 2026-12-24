@@ -8,8 +8,8 @@
 
 import { buildQrSvg } from '@/lib/qrcode';
 
-// The settings schema/contracts seed walletNumber/instapayAddress with
-// these placeholder numbers when the tenant never set them; they name
+// Older settings schema/contracts seeded walletNumber/instapayAddress
+// with these placeholder numbers when the tenant never set them; they name
 // nobody the tenant configured, so they count as UNSET on every POS
 // surface (receipt QR, kiosk QR) and must never print or be paid.
 // Only the 523 placeholder counts as unset, in local, +20 and 0020
@@ -129,7 +129,7 @@ export function buildInstaPayQrPayload(params: InstaPayQrParams): InstaPayQrResu
  */
 export function buildWalletQrPayload(params: WalletQrParams): WalletQrResult {
   const walletNumber = cleanTransferNumber(params.walletNumber);
-  const providerName = params.providerName || 'فودافون كاش';
+  const providerName = String(params.providerName || '').trim() || 'محفظة إلكترونية';
   const amount = Number(params.amount || 0);
   const currency = params.currency || 'EGP';
   const invoiceRef = params.invoiceRef || `INV-${Date.now().toString().slice(-6)}`;

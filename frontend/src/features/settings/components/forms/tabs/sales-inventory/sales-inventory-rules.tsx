@@ -8,7 +8,7 @@ import { FormSection } from '@/shared/components/form-section';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
-import { CheckShieldIcon, LockIcon, ClockIcon, EyeOffIcon } from '@/shared/components/icons/AppIcons';
+import { LockIcon, ClockIcon, EyeOffIcon } from '@/shared/components/icons/AppIcons';
 import { NegativeStockIcon, ZeroCostIcon, LowStockIndicatorIcon, IssueModeDocIcon, premiumCardStyle, iconBadgeStyle, premiumCardTextStyle, premiumCheckboxInputStyle, fieldControlStyle } from '@/features/settings/components/forms/tabs/sales-inventory/sales-inventory-shared';
 import type { UseFormReturn } from 'react-hook-form';
 import type { SettingsFormInput, SettingsFormOutput } from '@/features/settings/schemas/settings.schema';
@@ -98,9 +98,6 @@ export interface SalesInventoryRulesProps {
 
 export function SalesInventoryRules({ form, disabled, settings, isRestaurantVertical, showPosSettings, showPhysicalInventory, isStoreFleet, isChangingPin, setIsChangingPin }: SalesInventoryRulesProps) {
   const { t } = useTranslation();
-  // INV-VAN-REP-DISCOUNT-CAP-RANGE: the cap range error, read live so
-  // the inline message and the save-button disable react while typing.
-  const capError = form.formState.errors.vanRepDiscountCapPercent;
   return (
     <>
       {/* ===== خيارات وقواعد البيع والمخزون (للتجارة والتجزئة والأنشطة العامة) ===== */}
@@ -536,100 +533,6 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                   </div>
                 </div>
               )}
-
-              {/* Card 8.6: Van Sales Blind Settlement (الجرد والتوريد العمياني) */}
-              <div style={{ ...premiumCardStyle, cursor: 'default' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
-                  <div style={iconBadgeStyle}>
-                    <LockIcon size={20} color="#170e5e" />
-                  </div>
-                  <div style={premiumCardTextStyle}>
-                    <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>{t('settings.forms.tabs.sales_inventory_settings_tab.s162', "إلزام التوريد العمياني لكاش المناديب (Blind Settlement)")}</strong>
-                    <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                      {form.watch('vanSettlementBlindMode')
-                        ? t('settings.forms.tabs.sales_inventory_settings_tab.s163', "مفعل: إخفاء صافي النقدية المتوقعة وزر المطابقة؛ يُجبر المندوب على عد الكاش الفعلي واحتساب الفروقات رقابياً")
-                        : t('settings.forms.tabs.sales_inventory_settings_tab.s164', "معطل: يظهر صافي النقدية المتوقعة وزر المطابقة أمام المندوب بشفافية لتسريع التصفية")}
-                    </small>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <input
-                    type="checkbox"
-                    id="vanSettlementBlindMode"
-                    {...form.register('vanSettlementBlindMode')}
-                    disabled={disabled}
-                    style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#170e5e' }}
-                  />
-                </div>
-              </div>
-
-              {/* Card 8.7: Van Rep Discount Cap (INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING) */}
-              <div style={{ ...premiumCardStyle, cursor: 'default' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
-                  <div style={iconBadgeStyle}>
-                    <CheckShieldIcon size={20} color="#170e5e" />
-                  </div>
-                  <div style={premiumCardTextStyle}>
-                    <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>{t('settings.forms.tabs.sales_inventory_settings_tab.s167', "سقف خصم المناديب %")}</strong>
-                    <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                      {t('settings.forms.tabs.sales_inventory_settings_tab.s168', "الحد الأقصى للخصم الإجمالي (خصم السطور + خصم الفاتورة) الذي يمنحه أي مندوب. الافتراضي 5%. فوق الحد الفاتورة بتتقفل والمندوب يقلل الخصم. صفر يعني منع الخصم تماماً.")}
-                    </small>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <input
-                      type="number"
-                      id="vanRepDiscountCapPercent"
-                      min={0}
-                      max={100}
-                      {...form.register('vanRepDiscountCapPercent', {
-                        valueAsNumber: true,
-                        // INV-VAN-REP-DISCOUNT-CAP-RANGE: validate on
-                        // every change so the inline error and the
-                        // save-button disable react while typing
-                        // (the form validates on submit only).
-                        onChange: () => {
-                          void form.trigger('vanRepDiscountCapPercent');
-                        },
-                      })}
-                      disabled={disabled}
-                      style={{ width: '64px', height: '30px', padding: '0 6px', fontSize: '0.85rem', fontWeight: 800, textAlign: 'center', border: capError ? '1px solid #dc2626' : '1px solid #cbd5e1', borderRadius: '6px' }}
-                    />
-                    <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#170e5e' }}>%</span>
-                  </div>
-                  {capError ? (
-                    <span style={{ fontSize: '0.72rem', color: '#dc2626', fontWeight: 700 }}>{capError.message}</span>
-                  ) : null}
-                </div>
-              </div>
-
-              {/* Card 8.8: Cash Discount % (INV-VAN-PRICE-LIST-WIRING) */}
-              <div style={{ ...premiumCardStyle, cursor: 'default' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
-                  <div style={iconBadgeStyle}>
-                    <CheckShieldIcon size={20} color="#170e5e" />
-                  </div>
-                  <div style={premiumCardTextStyle}>
-                    <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>{t('settings.forms.tabs.sales_inventory_settings_tab.s174', "خصم الدفع النقدي %")}</strong>
-                    <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                      {t('settings.forms.tabs.sales_inventory_settings_tab.s175', "خصم النظام على الدفع النقدي الفوري فقط (لا يسري على الآجل أو البطاقة أو المقسّط). يُحسب من سعر البيع بعد خصم المندوب، ولا يحتاج رمز مشرف. صفر يعني إيقافه.")}
-                    </small>
-                  </div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <input
-                    type="number"
-                    id="cashDiscountPercent"
-                    min={0}
-                    max={100}
-                    {...form.register('cashDiscountPercent', { valueAsNumber: true })}
-                    disabled={disabled}
-                    style={{ width: '64px', height: '30px', padding: '0 6px', fontSize: '0.85rem', fontWeight: 800, textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '6px' }}
-                  />
-                  <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#170e5e' }}>%</span>
-                </div>
-              </div>
 
               {/* Card 9: Restaurant Tables Count (Only for Restaurants & Cafes) */}
               {isRestaurantVertical && (

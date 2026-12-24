@@ -4,10 +4,19 @@ import type { BranchFormOutput, LocationFormOutput, SettingsFormOutput } from '@
 import { currencyMoneyDigits, roundMoneyValue, type MoneyDigits } from '@/shared/utils/money';
 import { normalizeDisplaySurfaceTheme, DEFAULT_DISPLAY_SURFACE_THEME } from '@/lib/theme';
 import { isPrintToggleOn } from '@/lib/pos-printing/shared';
+import { cleanTransferNumber } from '@/lib/payment-qr';
 
 function cleanText(value: unknown, fallback = '') {
   const text = String(value ?? '').trim();
   return text || fallback;
+}
+
+// INV-TRANSFER-PLACEHOLDER-NEVER-SEEDED: the provider name the old
+// schema seeded counts as unset while no genuine wallet number is
+// set; with a genuine number it is the tenant's own choice and stays.
+function cleanWalletProviderName(provider: unknown, walletNumber: unknown) {
+  const name = cleanText(provider);
+  return name === 'فودافون كاش' && !cleanTransferNumber(walletNumber) ? '' : name;
 }
 
 // INV-FE3-FRONTEND-BOOK-DIGITS: taxRate is a PERCENT, not money — it
@@ -160,6 +169,17 @@ export function buildSettingsUpdatePayload(
     vanRepDiscountCapPercent: values.vanRepDiscountCapPercent !== undefined
       ? Number(values.vanRepDiscountCapPercent ?? 5)
       : Number(current?.vanRepDiscountCapPercent ?? current?.van_rep_discount_cap_percent ?? 5),
+    // INV-VAN-SETTINGS-CARDS-VAN-GATED: blind settlement and the cash
+    // discount percent travel explicitly like the cap above — the
+    // spread only carried the stored values, so edits on their cards
+    // were silently lost. Absent preserves stored; the cash percent
+    // passes unclamped (form schema and server own the range).
+    vanSettlementBlindMode: values.vanSettlementBlindMode !== undefined
+      ? values.vanSettlementBlindMode === true
+      : current?.vanSettlementBlindMode === true || current?.van_settlement_blind_mode === true,
+    cashDiscountPercent: values.cashDiscountPercent !== undefined
+      ? Number(values.cashDiscountPercent ?? 0)
+      : Number(current?.cashDiscountPercent ?? current?.cash_discount_percent ?? 0),
     crmModuleEnabled: values.crmModuleEnabled !== undefined
       ? values.crmModuleEnabled === true
       : current?.crmModuleEnabled === true,
@@ -495,15 +515,19 @@ export function buildSettingsUpdatePayload(
       : Array.isArray(current?.posTerminals)
       ? current.posTerminals
       : [],
-    instapayAddress: values.instapayAddress !== undefined
-      ? cleanText(values.instapayAddress, '01018017523')
-      : cleanText(current?.instapayAddress, '01018017523'),
-    walletNumber: values.walletNumber !== undefined
-      ? cleanText(values.walletNumber, '01018017523')
-      : cleanText(current?.walletNumber, '01018017523'),
-    walletProviderName: values.walletProviderName !== undefined
-      ? cleanText(values.walletProviderName, 'فودافون كاش')
-      : cleanText(current?.walletProviderName, 'فودافون كاش'),
+    // INV-TRANSFER-PLACEHOLDER-NEVER-SEEDED: empty stays empty and a
+    // stored legacy placeholder cleans to empty on this save; only a
+    // genuine typed number/provider travels.
+    instapayAddress: cleanTransferNumber(
+      values.instapayAddress !== undefined ? values.instapayAddress : current?.instapayAddress,
+    ),
+    walletNumber: cleanTransferNumber(
+      values.walletNumber !== undefined ? values.walletNumber : current?.walletNumber,
+    ),
+    walletProviderName: cleanWalletProviderName(
+      values.walletProviderName !== undefined ? values.walletProviderName : current?.walletProviderName,
+      values.walletNumber !== undefined ? values.walletNumber : current?.walletNumber,
+    ),
     paymentLinkBaseUrl: values.paymentLinkBaseUrl !== undefined
       ? cleanText(values.paymentLinkBaseUrl, '')
       : cleanText(current?.paymentLinkBaseUrl, ''),
@@ -648,14 +672,15 @@ export type ZPayFormValues = Pick<
  * form. The main form's reset() maps every field by hand, and these seven
  * fields were missing from that mapping, so a saved InstaPay IPA rendered
  * empty after reload and the next save overwrote it with the schema
- * default. Keep the fallbacks identical to settings.schema.ts. */
+ * default. Unset stays empty: a stored legacy placeholder prefills as
+ * empty, never as a number the tenant did not type. */
 export function buildZPayFormValues(settings: AppSettings | undefined): ZPayFormValues {
   const current = settings as Record<string, any> | undefined;
   const taxComplianceMode = current?.taxComplianceMode;
   return {
-    instapayAddress: cleanText(current?.instapayAddress, '01018017523'),
-    walletNumber: cleanText(current?.walletNumber, '01018017523'),
-    walletProviderName: cleanText(current?.walletProviderName, 'فودافون كاش'),
+    instapayAddress: cleanTransferNumber(current?.instapayAddress),
+    walletNumber: cleanTransferNumber(current?.walletNumber),
+    walletProviderName: cleanWalletProviderName(current?.walletProviderName, current?.walletNumber),
     paymentLinkBaseUrl: cleanText(current?.paymentLinkBaseUrl, ''),
     enableDynamicPaymentQr: current?.enableDynamicPaymentQr !== false,
     printPaymentQrOnReceipt: current?.printPaymentQrOnReceipt === true,

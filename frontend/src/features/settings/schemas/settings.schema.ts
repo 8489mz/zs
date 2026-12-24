@@ -228,9 +228,12 @@ export const settingsFormSchema = z.object({
   ).optional().default([]),
 
   // Z-Pay Smart Payment Hub & QR Settings
-  instapayAddress: z.string().optional().default('01018017523'),
-  walletNumber: z.string().optional().default('01018017523'),
-  walletProviderName: z.string().optional().default('فودافون كاش'),
+  // INV-TRANSFER-PLACEHOLDER-NEVER-SEEDED: transfer fields start
+  // empty; a seeded number/provider would be saved and printed as if
+  // the tenant typed it.
+  instapayAddress: z.string().optional().default(''),
+  walletNumber: z.string().optional().default(''),
+  walletProviderName: z.string().optional().default(''),
   paymentLinkBaseUrl: z.string().optional().default(''),
   enableDynamicPaymentQr: z.boolean().default(true),
   printPaymentQrOnReceipt: z.boolean().default(false),

@@ -77,6 +77,37 @@ export class SettingsSave {
 
     const normalizedPayload = { ...payload };
 
+    // INV-TRANSFER-PLACEHOLDER-NEVER-SEEDED: an old client may still
+    // send the placeholder number the settings form used to seed for
+    // an unset wallet/InstaPay field. It names nobody the tenant
+    // configured, so it is stored as empty — never as a payable
+    // number. A genuine typed number passes untouched, and the
+    // seeded provider name clears with it when no genuine wallet
+    // number accompanies it.
+    {
+      const placeholder = '01018017523';
+      const cleanTransfer = (value: unknown): string => {
+        const text = String(value ?? '').trim();
+        const digits = text.replace(/[^0-9]/g, '');
+        const local = digits.startsWith('0020')
+          ? `0${digits.slice(4)}`
+          : digits.startsWith('20') && digits.length === 12
+            ? `0${digits.slice(2)}`
+            : digits;
+        return text && local !== placeholder ? text : '';
+      };
+      for (const key of ['instapayAddress', 'walletNumber']) {
+        if (key in normalizedPayload) normalizedPayload[key] = cleanTransfer(normalizedPayload[key]);
+      }
+      if (
+        'walletProviderName' in normalizedPayload &&
+        String(normalizedPayload.walletProviderName ?? '').trim() === 'فودافون كاش' &&
+        !cleanTransfer(normalizedPayload.walletNumber)
+      ) {
+        normalizedPayload.walletProviderName = '';
+      }
+    }
+
     // Only process branch and location if they are provided
     if (currentBranchIdRaw) {
       const currentBranchId = Number(currentBranchIdRaw);

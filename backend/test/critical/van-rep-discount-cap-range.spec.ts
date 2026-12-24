@@ -62,7 +62,7 @@ const RULES_TAB = path.join(
   'forms',
   'tabs',
   'sales-inventory',
-  'sales-inventory-rules.tsx',
+  'sales-inventory-van.tsx',
 );
 const ACTIONS = path.join(
   FRONTEND,
