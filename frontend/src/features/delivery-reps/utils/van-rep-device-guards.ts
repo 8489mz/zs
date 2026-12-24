@@ -140,11 +140,72 @@ export function handleVanRepBackStep<T extends string>(
  * Swipe left-to-right anywhere = back (owner). Ignores swipes that
  * start inside a horizontally scrollable strip or a write field so
  * scrollers/buttons/typing keep working.
+ *
+ * While the finger moves, a light back-arrow pill follows it from
+ * the left edge (CSS transform/opacity only, rAF-throttled, no
+ * library): it grows with the drag and turns solid once the 80px
+ * back threshold is crossed, so the rep sees the gesture register
+ * before lifting the finger. Removed on touchend/touchcancel.
  */
+export const VAN_SWIPE_BACK_INDICATOR_CLASS = 'van-swipe-back-indicator';
+
 export function installVanRepSwipeBack(onBack: () => void, doc: Document = document): () => void {
   let startX = 0;
   let startY = 0;
   let tracking = false;
+  let indicator: HTMLElement | null = null;
+  let rafPending = false;
+  let lastDx = 0;
+  let lastDy = 0;
+
+  const ensureIndicator = (): HTMLElement => {
+    if (!indicator) {
+      indicator = doc.createElement('div');
+      indicator.className = VAN_SWIPE_BACK_INDICATOR_CLASS;
+      indicator.setAttribute('aria-hidden', 'true');
+      indicator.textContent = '\u2190';
+      indicator.style.cssText = [
+        'position:fixed',
+        'left:0',
+        'top:50%',
+        'z-index:2147483000',
+        'width:44px',
+        'height:44px',
+        'border-radius:50%',
+        'display:flex',
+        'align-items:center',
+        'justify-content:center',
+        'font-size:22px',
+        'font-weight:800',
+        'color:#ffffff',
+        'background:rgba(23,14,94,0.55)',
+        'box-shadow:0 4px 14px rgba(15,23,42,0.35)',
+        'pointer-events:none',
+        'opacity:0',
+        'will-change:transform,opacity',
+      ].join(';');
+      doc.body.appendChild(indicator);
+    }
+    return indicator;
+  };
+
+  const paintIndicator = () => {
+    rafPending = false;
+    if (!tracking) return;
+    const el = ensureIndicator();
+    const dx = Math.max(0, lastDx);
+    const progress = Math.min(1, dx / 80);
+    const follow = Math.min(dx * 0.6, 72);
+    el.style.transform = `translate3d(${follow - 48}px,-50%,0) scale(${0.7 + progress * 0.3})`;
+    el.style.opacity = String(Math.min(1, progress * 1.4));
+    el.style.background = progress >= 1 ? 'rgba(23,14,94,0.95)' : 'rgba(23,14,94,0.55)';
+  };
+
+  const hideIndicator = () => {
+    indicator?.remove();
+    indicator = null;
+  };
+
   const inHorizontalScroller = (el: EventTarget | null): boolean => {
     let node = el instanceof HTMLElement ? el : null;
     while (node && node !== doc.body) {
@@ -164,18 +225,45 @@ export function installVanRepSwipeBack(onBack: () => void, doc: Document = docum
     tracking = true;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
+    lastDx = 0;
+    lastDy = 0;
+  };
+  const onTouchMove = (e: TouchEvent) => {
+    if (!tracking || e.touches.length !== 1) return;
+    lastDx = e.touches[0].clientX - startX;
+    lastDy = Math.abs(e.touches[0].clientY - startY);
+    if (lastDx <= 8 || lastDy > 60) {
+      hideIndicator();
+      return;
+    }
+    if (!rafPending) {
+      rafPending = true;
+      const raf = doc.defaultView?.requestAnimationFrame;
+      if (raf) raf(paintIndicator);
+      else paintIndicator();
+    }
   };
   const onTouchEnd = (e: TouchEvent) => {
     if (!tracking || e.changedTouches.length !== 1) return;
     tracking = false;
+    hideIndicator();
     const dx = e.changedTouches[0].clientX - startX;
     const dy = Math.abs(e.changedTouches[0].clientY - startY);
     if (dx >= 80 && dy <= 60) onBack();
   };
+  const onTouchCancel = () => {
+    tracking = false;
+    hideIndicator();
+  };
   doc.addEventListener('touchstart', onTouchStart, { passive: true });
+  doc.addEventListener('touchmove', onTouchMove, { passive: true });
   doc.addEventListener('touchend', onTouchEnd, { passive: true });
+  doc.addEventListener('touchcancel', onTouchCancel, { passive: true });
   return () => {
     doc.removeEventListener('touchstart', onTouchStart);
+    doc.removeEventListener('touchmove', onTouchMove);
     doc.removeEventListener('touchend', onTouchEnd);
+    doc.removeEventListener('touchcancel', onTouchCancel);
+    hideIndicator();
   };
 }

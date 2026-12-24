@@ -100,6 +100,30 @@ describe('van rep device guards (INV-VAN-REP-DEVICE-GUARDS)', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it('swipe back arrow follows the finger and vanishes on release (INV-VAN-SWIPE-BACK-INDICATOR)', async () => {
+    const onBack = vi.fn();
+    cleanups.push(installVanRepSwipeBack(onBack));
+    const fire = (type: string, x: number, y: number) => {
+      const ev = new Event(type, { bubbles: true }) as Event & {
+        touches: { clientX: number; clientY: number }[];
+        changedTouches: { clientX: number; clientY: number }[];
+      };
+      ev.touches = [{ clientX: x, clientY: y }];
+      ev.changedTouches = [{ clientX: x, clientY: y }];
+      document.body.dispatchEvent(ev);
+    };
+    fire('touchstart', 20, 300);
+    fire('touchmove', 70, 305);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    const pill = document.querySelector('.van-swipe-back-indicator') as HTMLElement | null;
+    expect(pill).not.toBeNull();
+    expect(pill!.style.transform).toContain('translate3d');
+    expect(Number(pill!.style.opacity)).toBeGreaterThan(0);
+    fire('touchend', 70, 305);
+    expect(document.querySelector('.van-swipe-back-indicator')).toBeNull();
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
   it('settlement doc never prints transfer numbers (internal doc)', () => {
     const receipt: any = {
       tripId: 19, receiptNo: 'SETTLE-TRIP-19', repName: 'محسن', cashierName: 'أمين الخزينة',
