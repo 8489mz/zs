@@ -391,36 +391,15 @@ export function conversionRecoverySaleId(row: ConversionOperationRow): number | 
 }
 
 /**
- * Frozen sale-line cost preservation (INV-SALE-EDIT-FROZEN-COST).
- *
- * updateSale deletes every old sale_items row and rebuilds the sale, then
- * resolveSaleModifierCosts re-costs each rebuilt line at the CURRENT product
- * WAC. That silently moves COGS between periods for a price/discount/tax-only
- * edit: the physical composition of the line did not change, but its journal
- * COGS (postSaleEdit sums qty * sale_items.cost_price) did.
- *
- * This pure helper restores the ORIGINAL per-unit cost_price for a rebuilt
- * line whose physical composition is unchanged. A line is unchanged when its
- * product, its sold unit (unitMultiplier) and its modifier composition all
- * match exactly one old line. Quantity, selling price, discount and tax are
- * deliberately NOT part of the key: changing only the quantity re-prices the
- * line total (qty * frozen unit cost) without re-costing the unit itself.
- *
- * Modifier composition is the sorted list of
- * componentId|optionId|qty|consumptionQty for every modifier, so a modifier
- * added, removed or re-quantified makes the whole line "changed" and it
- * keeps its freshly resolved cost. The optionId is included so two
- * differently-configured modifiers for the same component cannot collide;
- * for non-restaurant modifiers (which carry no stock cost) a stricter
- * signature can only fail safe to re-costing. When the line matches, each
- * modifier's own costPrice is restored from the matching old modifier too,
- * so the stored modifiers JSON stays consistent with the frozen line cost
- * instead of showing the new WAC alongside the old total.
- *
- * Fail-safe: an unparseable modifiers value, a non-finite or negative old
- * cost, or an ambiguous match (two old lines with the same key) leaves the
- * freshly resolved cost untouched. Nothing here invents a cost; it only
- * re-uses a cost the sale already carried.
+ * INV-SALE-EDIT-FROZEN-COST: updateSale rebuilds every line and re-costs it at
+ * the CURRENT WAC, moving COGS between periods on a price-only edit. This
+ * restores the ORIGINAL per-unit cost (line and modifiers) for a rebuilt line
+ * whose product, sold unit and modifier composition
+ * (componentId|optionId|qty|consumptionQty) match the old sale; quantity,
+ * price, discount and tax are not part of the key. Several old lines with one
+ * key: an unused one with the same qty and unit price is consumed, otherwise
+ * the qty-weighted average applies. No valid old cost (or unparseable
+ * modifiers) keeps the freshly resolved cost; nothing here invents a cost.
  */
 function frozenModifierList(modifiers: unknown): Array<Record<string, any>> | null {
   let list: unknown = modifiers;
@@ -436,17 +415,21 @@ function frozenModifierList(modifiers: unknown): Array<Record<string, any>> | nu
   return list as Array<Record<string, any>>;
 }
 
+function frozenModifierIdentity(mod: any): string {
+  const componentId = Number(mod.productId || mod.componentProductId || mod.component_product_id || 0) || 0;
+  const optionId = Number(mod.optionId || mod.option_id || 0) || 0;
+  return `${componentId}|${optionId}|${Number(mod.qty ?? 1)}|${Number(mod.consumptionQty ?? mod.consumption_qty ?? 1)}`;
+}
+
 function frozenModifierKey(modifiers: unknown): string | null {
   const list = frozenModifierList(modifiers);
   if (list === null) return null;
   const parts: string[] = [];
   for (const mod of list) {
-    const componentId = Number(mod.productId || mod.componentProductId || mod.component_product_id || 0) || 0;
-    const optionId = Number(mod.optionId || mod.option_id || 0) || 0;
     const qty = Number(mod.qty ?? 1);
     const consumption = Number(mod.consumptionQty ?? mod.consumption_qty ?? 1);
     if (!Number.isFinite(qty) || !Number.isFinite(consumption) || qty <= 0 || consumption <= 0) return null;
-    parts.push(`${componentId}|${optionId}|${qty}|${consumption}`);
+    parts.push(frozenModifierIdentity(mod));
   }
   return parts.sort().join(';');
 }
@@ -461,6 +444,21 @@ function frozenLineKey(line: any): string | null {
   return `${productId}|${unitMultiplier}|${signature}`;
 }
 
+function frozenCostOf(row: any): number {
+  const cost = Number(row?.costPrice ?? row?.cost_price ?? NaN);
+  return Number.isFinite(cost) && cost >= 0 ? cost : NaN;
+}
+
+function weightedFrozenCost(entries: Array<{ cost: number; qty: number }>): number {
+  let total = 0;
+  let weight = 0;
+  for (const { cost, qty } of entries.filter((e) => Number.isFinite(e.cost) && e.qty > 0)) {
+    total += cost * qty;
+    weight += qty;
+  }
+  return weight > 0 ? Number((total / weight).toFixed(6)) : NaN;
+}
+
 export function restoreFrozenSaleLineCosts(items: any[], oldLines: any[]): void {
   const byKey = new Map<string, any[]>();
   for (const old of oldLines || []) {
@@ -470,33 +468,32 @@ export function restoreFrozenSaleLineCosts(items: any[], oldLines: any[]): void 
     bucket.push(old);
     byKey.set(key, bucket);
   }
+  const consumed = new Set<any>();
   for (const item of items || []) {
     const key = frozenLineKey(item);
     if (key === null) continue;
     const candidates = byKey.get(key) || [];
-    if (candidates.length !== 1) continue;
-    const old = candidates[0];
-    const frozenCost = Number(old.costPrice ?? old.cost_price ?? NaN);
-    if (!Number.isFinite(frozenCost) || frozenCost < 0) continue;
+    const price = Number(item.unitPrice ?? item.unit_price);
+    const unused = candidates.length > 1 ? candidates.filter((o) => !consumed.has(o) && frozenCostOf(o) >= 0) : [];
+    const exact = unused.find((o) => Number(o.qty) === Number(item.qty) && Number(o.unitPrice ?? o.unit_price) === price);
+    if (exact) consumed.add(exact);
+    const sources = exact ? [exact] : candidates;
+    const single = sources.length === 1;
+    const frozenCost = single
+      ? frozenCostOf(sources[0])
+      : weightedFrozenCost(sources.map((old) => ({ cost: frozenCostOf(old), qty: Number(old.qty) })));
+    if (Number.isNaN(frozenCost)) continue;
     item.costPrice = frozenCost;
-    const oldMods = frozenModifierList(old.modifiers) || [];
-    const newMods = frozenModifierList(item.modifiers);
-    if (!newMods) continue;
-    for (const mod of newMods) {
-      const componentId = Number(mod.productId || mod.componentProductId || mod.component_product_id || 0) || 0;
-      const optionId = Number(mod.optionId || mod.option_id || 0) || 0;
-      const qty = Number(mod.qty ?? 1);
-      const consumption = Number(mod.consumptionQty ?? mod.consumption_qty ?? 1);
-      const match = oldMods.find(
-        (oldMod: any) =>
-          (Number(oldMod.productId || oldMod.componentProductId || oldMod.component_product_id || 0) || 0) ===
-            componentId &&
-          (Number(oldMod.optionId || oldMod.option_id || 0) || 0) === optionId &&
-          Number(oldMod.qty ?? 1) === qty &&
-          Number(oldMod.consumptionQty ?? oldMod.consumption_qty ?? 1) === consumption,
-      );
-      const oldModCost = match ? Number(match.costPrice ?? match.cost_price ?? NaN) : NaN;
-      if (Number.isFinite(oldModCost) && oldModCost >= 0) mod.costPrice = oldModCost;
+    for (const mod of frozenModifierList(item.modifiers) || []) {
+      const identity = frozenModifierIdentity(mod);
+      const entries = sources
+        .filter((old) => !Number.isNaN(frozenCostOf(old)))
+        .map((old) => ({
+          cost: frozenCostOf((frozenModifierList(old.modifiers) || []).find((m) => frozenModifierIdentity(m) === identity)),
+          qty: Number(old.qty),
+        }));
+      const cost = single ? (entries[0]?.cost ?? NaN) : weightedFrozenCost(entries);
+      if (!Number.isNaN(cost)) mod.costPrice = cost;
     }
   }
 }

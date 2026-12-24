@@ -22,6 +22,7 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { InventoryScopeService } from './inventory-scope.service';
+import { assertUntrackedStockMutation } from '../helpers/inventory-tracked-stock.helper';
 import {
   assertBinAndProductActive,
   assertBinLocation,
@@ -889,6 +890,7 @@ export class WarehouseBinsService {
       let journalEntryId: number | null = null;
 
       if (variance !== 0) {
+        await assertUntrackedStockMutation(trx, scope, dto.productId);
         const targetQty = this.round3(locationBefore + variance);
         if (targetQty < 0) {
           throw new BadRequestException(

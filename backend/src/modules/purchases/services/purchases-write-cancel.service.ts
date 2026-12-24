@@ -214,6 +214,7 @@ export class PurchasesWriteCancelService {
           ? null
           : await resolvePurchaseCashRestore(trx, auth, purchase);
       await lockStockProducts(trx, { ...scope, productIds: items.map((item) => Number(item.product_id)) });
+      const cancelResiduals: Array<{ productId: number; cogsVariance: number; locationId: number | null }> = [];
       for (const item of [...items].sort((a, b) => Number(a.product_id || 0) - Number(b.product_id || 0))) {
         if (!item.product_id) continue;
         if (cancelServiceProductIds.has(Number(item.product_id))) continue;
@@ -302,7 +303,7 @@ export class PurchasesWriteCancelService {
             Number(purchase.tax_rate || 0),
             Boolean(purchase.prices_include_tax),
           );
-          await revalueStockReturn(
+          const { residualVariance } = await revalueStockReturn(
             trx,
             scope.tenantId,
             Number(item.product_id),
@@ -310,7 +311,30 @@ export class PurchasesWriteCancelService {
             removeQty,
             roundMoney(removeQty * removedBaseUnitCost, moneyDigits),
           );
+          if (residualVariance) {
+            cancelResiduals.push({
+              productId: Number(item.product_id),
+              cogsVariance: residualVariance,
+              locationId: itemLocationId ? Number(itemLocationId) : null,
+            });
+          }
         }
+      }
+
+      if (cancelResiduals.length > 0 && typeof this.accountingPosting.postNegativeStockCogsVariance === 'function') {
+        await this.accountingPosting.postNegativeStockCogsVariance(
+          trx,
+          {
+            sourceType: 'purchase_cancel',
+            sourceId: purchaseId,
+            docLabel: `PUR-${purchaseId}`,
+            items: cancelResiduals,
+            branchId: purchase.branch_id,
+            locationId: purchase.location_id,
+            reason: 'return_cost_difference',
+          },
+          auth,
+        );
       }
 
       if (purchase.payment_type === 'credit' && purchase.supplier_id) {

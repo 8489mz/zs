@@ -18,7 +18,7 @@ export type SaleWacPostingPort = {
     globalAfter: number,
     returnedQty: number,
     returnedValue: number,
-  ) => Promise<void>;
+  ) => Promise<{ residualVariance: number } | void>;
   postNegativeStockCogsVariance?: (
     queryable: Kysely<Database>,
     params: {
@@ -249,7 +249,7 @@ export async function applyEditedSaleWacReblend(
         });
       }
     } else if (netQty < 0 && netValue <= 0) {
-      await accountingPosting.revalueStockReturn(
+      const reblend = await accountingPosting.revalueStockReturn(
         trx,
         params.tenantId,
         productId,
@@ -257,6 +257,14 @@ export async function applyEditedSaleWacReblend(
         Math.abs(netQty),
         Math.abs(netValue),
       );
+      if (reblend && reblend.residualVariance) {
+        variances.push({
+          productId,
+          cogsVariance: reblend.residualVariance,
+          branchId: params.branchId ?? null,
+          locationId: params.locationId ?? null,
+        });
+      }
     }
   }
   if (

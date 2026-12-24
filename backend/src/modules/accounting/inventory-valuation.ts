@@ -7,6 +7,7 @@ import {
   type WeightedReceiptValuation,
   weightedReceiptCost,
   weightedReturnCost,
+  weightedReturnResidual,
 } from './engines/inventory-valuation.engine';
 
 /** Called after applyStockDelta, while its product row lock is still held. */
@@ -61,7 +62,7 @@ export async function revalueStockReturn(
   globalAfter: number,
   returnedQty: number,
   returnedValue: number,
-): Promise<void> {
+): Promise<{ residualVariance: number }> {
   const product = await db
     .selectFrom('products')
     .select('cost_price')
@@ -69,13 +70,15 @@ export async function revalueStockReturn(
     .where('id', '=', productId)
     .executeTakeFirstOrThrow();
   const beforeQty = Number((globalAfter + returnedQty).toFixed(3));
-  const cost = weightedReturnCost(beforeQty, Number(product.cost_price), returnedQty, returnedValue);
+  const beforeCost = Number(product.cost_price);
+  const cost = weightedReturnCost(beforeQty, beforeCost, returnedQty, returnedValue);
   await db
     .updateTable('products')
     .set({ cost_price: cost })
     .where('tenant_id', '=', tenantId)
     .where('id', '=', productId)
     .execute();
+  return { residualVariance: weightedReturnResidual(beforeQty, beforeCost, returnedQty, returnedValue) };
 }
 
 /**

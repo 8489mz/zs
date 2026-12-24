@@ -10,6 +10,7 @@ import { resolveSaleTaxRate } from '../../engines/sale-tax-rate.engine';
 import { resolveSaleServiceCharge } from '../../engines/sale-service-charge.engine';
 import { assertSaleNotZatcaSigned } from '../../../tax-integration/services/zatca/zatca-invoice-status';
 import { diffContributions, tripSaleContribution } from '../../../../common/utils/van-trip-counters.engine';
+import { loadServiceProductIds } from '../../../../common/utils/service-products.util';
 import { allocateSaleFromImportLots, restoreImportLotsFromCancelledSale } from '../../../import-sales/helpers/import-lot-allocation.helper';
 import { tenantBaseCurrency } from '../../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../../accounting/engines/money-minor-units.engine';
@@ -407,6 +408,7 @@ export class UpdateSaleService {
         }
       }
       const restoredWacByProduct: WacProductAccumulator = new Map();
+      const serviceIds = await loadServiceProductIds(trx, scope.tenantId, currentItems.map((line) => line.product_id));
       for (const item of [...currentItems].sort((a, b) => Number(a.product_id || 0) - Number(b.product_id || 0))) {
         if (!item.product_id) continue;
         const oldFrozenCosts = parseSaleLineFrozenCosts(item);
@@ -475,13 +477,11 @@ export class UpdateSaleService {
              throw new AppError('توزيع مخزون سطر البيع الأصلي غير مكتمل؛ لا يمكن تعديل الفاتورة دون تسوية', 'SALE_EDIT_STOCK_ALLOCATION_RECONCILIATION_REQUIRED', 409);
            }
         } else {
-           // Fallback for legacy sales without allocations. For prepared
-           // waste the fallback is capped at the same new-consumption
-           // budget, so a removed legacy line stays consumed.
+           // Legacy sales without allocations; prepared waste is capped at the new-consumption budget.
            const fallbackRestoreQty = isPreparedWaste
              ? Math.min(restoreQty, Math.max(0, Number((Number(wasteConsumptionByProduct.get(Number(item.product_id)) || 0) - Number(wasteRestoredByProduct.get(Number(item.product_id)) || 0)).toFixed(3))))
              : restoreQty;
-           if (fallbackRestoreQty > 0) {
+           if (fallbackRestoreQty > 0 && !serviceIds.has(Number(item.product_id))) {
              const fallbackMove = await recordStockMovement(trx, {
                productId: Number(item.product_id),
                delta: fallbackRestoreQty,

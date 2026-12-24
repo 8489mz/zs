@@ -31,6 +31,8 @@ export interface PostNegativeStockCogsVarianceParams {
   branchId?: number | null;
   locationId?: number | null;
   entryDate?: Date;
+  /** Wording only; defaults to 'negative_stock'. */
+  reason?: 'negative_stock' | 'return_cost_difference';
 }
 
 export type NegativeStockVarianceActor = AuthContext | { tenantId: string; accountId: string; userId?: number | null };
@@ -131,6 +133,10 @@ export class PostNegativeStockCogsVarianceSlice {
     const docLabel = String(params.docLabel || '').trim() || `${params.sourceType}#${params.sourceId}`;
     const lines: JournalLineDraft[] = [];
     let totalVariance = 0;
+    const isReturn = params.reason === 'return_cost_difference';
+    const varianceLabel = isReturn ? 'فروق تكلفة مرتجع/إلغاء شراء' : 'فروق تكلفة البيع بالسالب';
+    const stockLabel = isReturn ? 'تسوية مخزون مرتجع/إلغاء شراء' : 'تسوية مخزون البيع بالسالب';
+    const reverseStockLabel = isReturn ? 'تسوية عكسية لمخزون مرتجع/إلغاء شراء' : 'تسوية عكسية لمخزون البيع بالسالب';
 
     for (const item of roundedItems) {
       const variance = item.roundedVariance;
@@ -147,7 +153,7 @@ export class PostNegativeStockCogsVarianceSlice {
           lines,
           {
             accountId: varianceAccountId,
-            description: `فروق تكلفة البيع بالسالب (${itemLabel}) - ${docLabel}`,
+            description: `${varianceLabel} (${itemLabel}) - ${docLabel}`,
             debit: amount,
             credit: 0,
             partnerType: 'none',
@@ -161,7 +167,7 @@ export class PostNegativeStockCogsVarianceSlice {
           lines,
           {
             accountId: inventoryAccountId,
-            description: `تسوية مخزون البيع بالسالب (${itemLabel}) - ${docLabel}`,
+            description: `${stockLabel} (${itemLabel}) - ${docLabel}`,
             debit: 0,
             credit: amount,
             partnerType: 'none',
@@ -176,7 +182,7 @@ export class PostNegativeStockCogsVarianceSlice {
           lines,
           {
             accountId: inventoryAccountId,
-            description: `تسوية عكسية لمخزون البيع بالسالب (${itemLabel}) - ${docLabel}`,
+            description: `${reverseStockLabel} (${itemLabel}) - ${docLabel}`,
             debit: amount,
             credit: 0,
             partnerType: 'none',
@@ -190,7 +196,7 @@ export class PostNegativeStockCogsVarianceSlice {
           lines,
           {
             accountId: varianceAccountId,
-            description: `عكس فروق تكلفة البيع بالسالب (${itemLabel}) - ${docLabel}`,
+            description: `عكس ${varianceLabel} (${itemLabel}) - ${docLabel}`,
             debit: 0,
             credit: amount,
             partnerType: 'none',
@@ -209,7 +215,7 @@ export class PostNegativeStockCogsVarianceSlice {
       tenantId: scope.tenantId,
       accountId: scope.accountId,
       entryDate,
-      description: `قيد تسوية فروق تكلفة البيع بالسالب - ${docLabel}`,
+      description: `قيد تسوية ${varianceLabel} - ${docLabel}`,
       branchId: headerBranchId,
       locationId: headerLocationId,
       createdBy: scope.userId,

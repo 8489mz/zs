@@ -12,6 +12,7 @@ import { CreateGoodsReceiptDto } from '../dto/goods-receipt.dto';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { assertGrnRequestedLocationScope } from '../engines/grn-location-policy.engine';
+import { assertGoodsReceiptLinesReceivable } from '../helpers/goods-receipt-line-guard.helper';
 
 /**
  * GoodsReceiptCreateService — slice S1 of the goods-receipt split.
@@ -210,6 +211,7 @@ export class GoodsReceiptCreateService {
         }
       }
     }
+    await assertGoodsReceiptLinesReceivable(this.db, scope.tenantId, dto.lines);
 
     return await this.db.transaction().execute(async (trx: any) => {
       const [grn] = await trx

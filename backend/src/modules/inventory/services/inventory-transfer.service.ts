@@ -33,6 +33,8 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { assertUntrackedStockMutation } from '../helpers/inventory-tracked-stock.helper';
+import { finalIssueValue, mirrorFinalIssueJournal, restoreFinalIssueTracking } from '../helpers/final-issue-reversal.helper';
+import { valueStockReceipt } from '../../accounting/inventory-valuation';
 import { syncImportLotsOnLocationTransfer, syncImportLotsOnStockDeduction } from '../../import-sales/helpers/import-lot-allocation.helper';
 import { authorizeManagerSecret, isSoloAdminOverride } from '../../../common/utils/manager-approval';
 import { dispatchTrackedStock, receiveTrackedStock, cancelTrackedStock, type TransferReceiptTraceRequest } from '../helpers/stock-transfer-trace.helper';
@@ -775,10 +777,11 @@ export class InventoryTransferService {
         .executeTakeFirst();
       if (alreadyReversed) throw new AppError('This final issue was already reversed', 'FINAL_ISSUE_ALREADY_REVERSED', 409);
       await this.scope.assertLocationScope(Number(transfer.from_location_id), auth, true, 'write', trx);
-      const items = await trx.selectFrom('stock_transfer_items').select(['product_id', 'qty']).where('transfer_id', '=', transferId).where(this.tenantPredicate(auth)).orderBy('product_id', 'asc').execute();
+      const items = await trx.selectFrom('stock_transfer_items').select(['product_id', 'qty', 'serial_tracking', 'batch_tracking']).where('transfer_id', '=', transferId).where(this.tenantPredicate(auth)).orderBy('product_id', 'asc').execute();
       await lockStockProducts(trx, { ...scope, productIds: items.map((item) => Number(item.product_id)) });
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
       const reversalJournalIds: number[] = [];
+      const cogsVariances: Array<{ productId: number; cogsVariance: number }> = [];
 
       for (const item of items) {
         const out = outMovements.find((entry) => Number(entry.product_id) === Number(item.product_id));
@@ -786,6 +789,8 @@ export class InventoryTransferService {
         const qty = Math.abs(Number(out.qty || 0));
         if (!(qty > 0)) continue;
         const unitCost = Number(out.unit_cost || 0);
+
+        await restoreFinalIssueTracking(trx, scope, item, Number(transfer.from_location_id), transfer.from_branch_id);
 
         const stockScope = { tenantId: scope.tenantId, accountId: scope.accountId, productId: Number(item.product_id), branchId: transfer.from_branch_id, locationId: transfer.from_location_id };
         const reversalMovement = await recordStockMovement(trx, {
@@ -804,43 +809,25 @@ export class InventoryTransferService {
           moneyDigits,
         });
 
-        const originalJournal = await trx.selectFrom('journal_entries').select('id')
-          .where('source_type', '=', 'inventory_adjustment').where('source_id', '=', Number(out.id))
-          .where('tenant_id', '=', scope.tenantId).executeTakeFirst();
-        if (originalJournal) {
-          const originalLines = await trx.selectFrom('journal_entry_lines')
-            .select(['account_id', 'description', 'debit', 'credit', 'partner_type', 'partner_id', 'branch_id', 'location_id', 'cost_center_id'])
-            .where('journal_entry_id', '=', Number(originalJournal.id)).where('tenant_id', '=', scope.tenantId)
-            .orderBy('id', 'asc').execute();
-          if (originalLines.length) {
-            const reversedLines = originalLines.map((line) => ({
-              accountId: Number(line.account_id),
-              description: `عكس: ${line.description || ''}`,
-              debit: Number(line.credit || 0),
-              credit: Number(line.debit || 0),
-              partnerType: (line.partner_type || 'none') as 'none' | 'customer' | 'supplier' | 'employee' | 'rep',
-              partnerId: line.partner_id ? Number(line.partner_id) : null,
-              branchId: line.branch_id ? Number(line.branch_id) : null,
-              locationId: line.location_id ? Number(line.location_id) : null,
-              costCenterId: line.cost_center_id ? Number(line.cost_center_id) : null,
-            }));
-            const entryId = await this.accountingPosting.postDomainJournal(trx, {
-              sourceType: 'inventory_adjustment',
-              sourceId: Number(reversalMovement.movementId),
-              tenantId: scope.tenantId,
-              accountId: scope.accountId,
-              entryDate: new Date(),
-              description: `قيد عكس صرف نهائي TR-${transferId} - حركة #${reversalMovement.movementId}`,
-              branchId: transfer.from_branch_id ? Number(transfer.from_branch_id) : null,
-              locationId: transfer.from_location_id ? Number(transfer.from_location_id) : null,
-              createdBy: auth.userId,
-              postedBy: auth.userId,
-              reversalOfEntryId: Number(originalJournal.id),
-              lines: reversedLines,
-            });
-            reversalJournalIds.push(entryId);
-          }
-        }
+        const value = finalIssueValue(out, qty, unitCost, moneyDigits);
+        const valuation = await valueStockReceipt(trx, scope.tenantId, Number(item.product_id), reversalMovement.globalAfter, qty, value);
+        if (valuation.cogsVariance) cogsVariances.push({ productId: Number(item.product_id), cogsVariance: valuation.cogsVariance });
+
+        const entryId = await mirrorFinalIssueJournal(trx, this.accountingPosting, {
+          scope, outMovementId: Number(out.id), reversalMovementId: Number(reversalMovement.movementId), transferId,
+          branchId: transfer.from_branch_id ? Number(transfer.from_branch_id) : null,
+          locationId: transfer.from_location_id ? Number(transfer.from_location_id) : null,
+          userId: auth.userId,
+        });
+        if (entryId) reversalJournalIds.push(entryId);
+      }
+
+      if (cogsVariances.length) {
+        await this.accountingPosting.postNegativeStockCogsVariance(trx, {
+          sourceType: 'transfer_final_issue_reversal', sourceId: transferId, docLabel: transfer.doc_no || `TR-${transferId}`, items: cogsVariances,
+          branchId: transfer.from_branch_id ? Number(transfer.from_branch_id) : null,
+          locationId: transfer.from_location_id ? Number(transfer.from_location_id) : null,
+        }, auth);
       }
 
       await trx.updateTable('stock_transfers').set({ status: 'cancelled', cancelled_by: auth.userId, cancelled_at: sql`NOW()`, updated_at: sql`NOW()` }).where('id', '=', transferId).where(this.tenantPredicate(auth)).execute();

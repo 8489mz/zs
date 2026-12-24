@@ -989,8 +989,8 @@ export class AccountingPostingService {
   async revalueStockReceipt(queryable: DbOrTx, tenantId: string, productId: number, afterQty: number, qty: number, value: number): Promise<WeightedReceiptValuation> {
     return valueStockReceipt(queryable as Kysely<Database>, tenantId, productId, afterQty, qty, value);
   }
-  async revalueStockReturn(queryable: DbOrTx, tenantId: string, productId: number, globalAfter: number, returnedQty: number, returnedValue: number): Promise<void> {
-    await revalueStockReturn(queryable as Kysely<Database>, tenantId, productId, globalAfter, returnedQty, returnedValue);
+  async revalueStockReturn(queryable: DbOrTx, tenantId: string, productId: number, globalAfter: number, returnedQty: number, returnedValue: number): Promise<{ residualVariance: number }> {
+    return revalueStockReturn(queryable as Kysely<Database>, tenantId, productId, globalAfter, returnedQty, returnedValue);
   }
   async postInventoryCostRevaluation(
     queryable: DbOrTx,

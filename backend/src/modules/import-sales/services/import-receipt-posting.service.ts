@@ -11,11 +11,7 @@ import { calculateLandedCostBreakdown } from '../engines/import-landed-cost.engi
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
-import {
-  ReverseImportReceiptDto,
-  ResolveLegacyReceiptDto,
-  UpdateShipmentItemDto,
-} from '../dto/import-sales.dto';
+import { ReverseImportReceiptDto, ResolveLegacyReceiptDto, UpdateShipmentItemDto } from '../dto/import-sales.dto';
 
 /**
  * INV-IMPORT-SUPPLIER-ATTRIBUTION: apportion a cent-exact total
@@ -708,6 +704,8 @@ export class ImportReceiptPostingService {
       // so the writer's roundMoney(qty x value/qty) reproduces each
       // reversal total exactly (BF3: 0/2M).
       const digits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
+      const postingService = this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
+      const residuals: Array<{ productId: number; cogsVariance: number; locationId: number }> = [];
       for (const group of groups.values()) {
         // Phase 1 A10: the row goes through recordStockMovement
         // (full-precision mode) — same totalUnitCost shape as :339.
@@ -733,8 +731,10 @@ export class ImportReceiptPostingService {
         });
         // The WAC un-blend mirrors valueStockReceipt: the delta's
         // corrected globalAfter already includes this deduction.
-        await revalueStockReturn(trx, tenantId, group.productId, stock.globalAfter, group.quantity, group.value);
+        const { residualVariance } = await revalueStockReturn(trx, tenantId, group.productId, stock.globalAfter, group.quantity, group.value);
+        if (residualVariance) residuals.push({ productId: group.productId, cogsVariance: residualVariance, locationId: group.locationId });
       }
+      if (residuals.length > 0) await postingService.postNegativeStockCogsVariance(trx, { sourceType: 'import_inventory_receipt_reversal', sourceId: receiptId, docLabel: `IMP-REV-${receiptId}`, items: residuals, branchId: originalJournal?.branch_id ? Number(originalJournal.branch_id) : null, reason: 'return_cost_difference' }, { tenantId, accountId: tenantId, userId });
 
       for (const lot of lots) {
         const updated = await trx.updateTable('import_inventory_lots')
@@ -765,7 +765,6 @@ export class ImportReceiptPostingService {
         if (!originalLines.length) {
           throw new BadRequestException('قيد الاستلام الأصلي بلا سطور؛ لا يمكن عكس قيد غير مكتمل. [IMPORT_RECEIPT_REVERSAL_EMPTY_JOURNAL]');
         }
-        const postingService = this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());
         reversalJournalId = await postingService.postDomainJournal(trx, {
           sourceType: 'import_inventory_receipt_reversal',
           sourceId: receiptId,

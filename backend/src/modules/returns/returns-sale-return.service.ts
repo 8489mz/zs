@@ -10,6 +10,7 @@ import { type TenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../common/errors/app-error';
 import { ensureReturnQtyWithinLimit } from '../../common/utils/financial-integrity';
 import { lockStockProducts } from '../../common/utils/location-stock-ledger';
+import { loadServiceProductIds } from '../../common/utils/service-products.util';
 import { restoreReturnedSerials } from './helpers/returns-serial-reentry.helper';
 import { recordStockMovement } from '../../common/utils/stock-movement-writer';
 import { buildSaleReturnLine, calculateReturnDocumentTotal } from './helpers/returns-write.helper';
@@ -327,6 +328,7 @@ export class ReturnsSaleReturnService {
     }
 
     const negativeStockVariances: Array<{ productId: number; productName?: string | null; cogsVariance: number; branchId?: number | null; locationId?: number | null }> = [];
+    const serviceIds = await loadServiceProductIds(trx, scope.tenantId, items.map((entry) => entry.productId));
     for (const requestItem of [...items].sort((a, b) => a.productId - b.productId)) {
       const matchingLines = saleItems.filter((entry) => Number(entry.product_id) === requestItem.productId);
       if (!requestItem.saleItemId && matchingLines.length > 1) {
@@ -392,7 +394,9 @@ export class ReturnsSaleReturnService {
         throw new AppError('Composite serialized item requires manual stock reconciliation',
           'COMPOSITE_RETURN_SERIAL_RECONCILIATION_REQUIRED', 409);
       }
-      if (!isPreparedComposite) {
+      // A service never left stock: same financial-only path as a prepared composite.
+      const isFinancialOnly = isPreparedComposite || serviceIds.has(requestItem.productId);
+      if (!isFinancialOnly) {
       const previouslyReturnedBaseQty = Number((
         (returnedQtyByLine.get(saleLineId) || 0) +
         (pendingQtyByLine.get(saleLineId) || 0) - requestItem.qty
@@ -482,8 +486,8 @@ export class ReturnsSaleReturnService {
          if (v2.cogsVariance !== 0) negativeStockVariances.push({ productId: requestItem.productId, productName: preparedLine.productName, cogsVariance: v2.cogsVariance, branchId: sale.branch_id, locationId: sale.location_id });
       }
 
-      } // End restock path. Prepared meals remain consumed and must never create stock.
-      normalizedLines.push({ productId: preparedLine.productId, productName: preparedLine.productName, qty: preparedLine.qty, unitTotal: preparedLine.unitTotal, lineTotal: preparedLine.lineTotal, allocatedTax: preparedLine.allocatedTax, costPrice: isPreparedComposite ? 0 : Number(saleItem.cost_price || 0), saleItemId: saleLineId });
+      } // End restock path. Prepared meals and services must never create stock.
+      normalizedLines.push({ productId: preparedLine.productId, productName: preparedLine.productName, qty: preparedLine.qty, unitTotal: preparedLine.unitTotal, lineTotal: preparedLine.lineTotal, allocatedTax: preparedLine.allocatedTax, costPrice: isFinancialOnly ? 0 : Number(saleItem.cost_price || 0), saleItemId: saleLineId });
     }
 
     const originalGoodsTotal = calculateReturnDocumentTotal(normalizedLines, moneyDigits);

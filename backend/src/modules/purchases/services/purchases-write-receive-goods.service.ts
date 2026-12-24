@@ -187,6 +187,30 @@ export class PurchasesWriteReceiveGoodsService {
         .execute();
       const productById = new Map(productRows.map((row) => [Number(row.id), row]));
       const seenSerials = new Set<string>();
+      // This path has no batch/expiry entry and writes only the generic batch
+      // ledger, so drug-linked products cannot be received through it.
+      const drugReg = await sql<{ reg: string | null }>`SELECT to_regclass('pharmacy_drugs')::text AS reg`.execute(trx);
+      if (drugReg.rows[0]?.reg) {
+        const drug = await trx
+          .selectFrom('pharmacy_drugs')
+          .select('product_id')
+          .where('tenant_id', '=', scope.tenantId)
+          .where('product_id', 'in', [...productById.keys()])
+          .executeTakeFirst();
+        if (drug) {
+          const name = await trx
+            .selectFrom('products')
+            .select(sql<string | null>`to_jsonb(products)->>'name'`.as('name'))
+            .where('tenant_id', '=', scope.tenantId)
+            .where('id', '=', Number(drug.product_id))
+            .executeTakeFirst();
+          throw new AppError(
+            `الصنف "${name?.name || drug.product_id}" دواء ويتطلب رقم التشغيلة وتاريخ الصلاحية؛ استلمه من إذن استلام مخزني أو من فاتورة الشراء المباشرة مع التشغيلة والصلاحية`,
+            'RECEIPT_DRUG_BATCH_REQUIRED',
+            400,
+          );
+        }
+      }
 
       const negativeStockVariances: Array<{
         productId: number;

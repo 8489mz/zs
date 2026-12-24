@@ -9,6 +9,7 @@ import { upsertInventoryBatchFromReceipt } from '../helpers/inventory-batch-rece
 import { validatePurchaseCreateDiscipline } from '../helpers/purchase-create-validation.helper';
 import { insertValidatedPurchaseSerials } from '../helpers/receive-goods-serials.helper';
 import { insertClaimedPurchaseAttachments } from '../helpers/purchase-attachments-insert.helper';
+import { assertPurchaseLocations } from '../helpers/purchase-location-guard.helper';
 import { computeInvoiceTotals } from '../../../common/utils/invoice-totals';
 import { allocateLandedCosts } from '../engines/landed-cost-allocation.engine';
 import { valueStockReceipt } from '../../accounting/inventory-valuation';
@@ -311,6 +312,11 @@ export class PurchasesWriteCreateService {
           'PURCHASE_DUPLICATE_PRODUCT',
           'Purchase must not contain duplicate product rows with the same unit and cost',
         );
+        await assertPurchaseLocations(trx, scope.tenantId, {
+          branchId: payload.branchId,
+          headerLocationId: payload.locationId,
+          locationIds: items.map((item) => item.locationId),
+        });
         const paysCashNow = payload.paymentType !== 'credit' && payload.lifecycleStatus !== 'purchase_order';
         if (paysCashNow) await prelockPurchaseDrawer(trx, auth, payload.cashSource, this.cashDrawerService);
         await lockStockProducts(trx, { ...scope, productIds: items.map((item) => item.productId) });

@@ -202,3 +202,25 @@ export function weightedReturnCost(
   }
   return Number(beforeCost.toFixed(6));
 }
+
+/**
+ * Value weightedReturnCost leaves stranded in GL 1140 in its two degenerate
+ * branches (pool emptied, or negative algebraic cost): book pool value minus
+ * the returned value minus what the remaining units are still worth. Zero in
+ * the normal blend. Positive = 1140 value with no stock behind it; the caller
+ * posts it through postNegativeStockCogsVariance in the same transaction.
+ */
+export function weightedReturnResidual(
+  beforeQty: number,
+  beforeCost: number,
+  returnedQty: number,
+  returnedValue: number,
+): number {
+  const newCost = weightedReturnCost(beforeQty, beforeCost, returnedQty, returnedValue);
+  const afterQty = beforeQty - returnedQty;
+  const emptied = Math.abs(afterQty) < 0.00001;
+  if (!emptied && Number(((beforeQty * beforeCost - returnedValue) / afterQty).toFixed(6)) >= 0) {
+    return 0;
+  }
+  return Number((beforeQty * beforeCost - returnedValue - (emptied ? 0 : afterQty * newCost)).toFixed(6));
+}

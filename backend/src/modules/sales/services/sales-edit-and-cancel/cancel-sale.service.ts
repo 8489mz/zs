@@ -14,6 +14,7 @@ import { calculateRestoredStockQuantity, roundSaleResidual } from '../../helpers
 import { applyCustomerStoreCreditEntry } from '../../../../common/utils/partner-ledger-writer';
 import { assertSaleNotZatcaSigned } from '../../../tax-integration/services/zatca/zatca-invoice-status';
 import { negateContribution, tripSaleContribution } from '../../../../common/utils/van-trip-counters.engine';
+import { loadServiceProductIds } from '../../../../common/utils/service-products.util';
 import { restoreImportLotsFromCancelledSale } from '../../../import-sales/helpers/import-lot-allocation.helper';
 import { type Kysely, sql } from '../../../../database/kysely';
 import {
@@ -239,6 +240,7 @@ export class CancelSaleService {
       await this.restoreSaleInventoryBatches(trx, saleId, items, scope, false);
       await restoreImportLotsFromCancelledSale(trx, { tenantId: scope.tenantId, saleId });
       const restoredWacByProduct: WacProductAccumulator = new Map();
+      const serviceIds = await loadServiceProductIds(trx, scope.tenantId, items.map((line) => line.product_id));
       for (const item of [...items].sort((a, b) => Number(a.product_id || 0) - Number(b.product_id || 0))) {
         if (!item.product_id) continue;
         const frozenCosts = parseSaleLineFrozenCosts(item);
@@ -315,7 +317,8 @@ export class CancelSaleService {
           }
         } else {
           // Fallback for legacy sales without allocations
-          if (isPreparedWaste) {
+          // A service never left stock, so there is nothing to restore.
+          if (isPreparedWaste || serviceIds.has(Number(item.product_id))) {
             continue;
           }
           const move = await recordStockMovement(trx, {
