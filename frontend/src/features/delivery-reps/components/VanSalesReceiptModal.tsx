@@ -218,7 +218,10 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
         return;
       }
 
-      const bytes = EscPosPrinterUtil.generateReceiptBytes(receiptData, bluetoothWidth, { showConsumerPrice });
+      // Raster first (Arabic-safe on belt printers); text bytes only
+      // when Canvas rendering is unavailable.
+      const bytes = await EscPosPrinterUtil.generateReceiptRasterBytes(receiptData, bluetoothWidth, { showConsumerPrice })
+        .catch(() => EscPosPrinterUtil.generateReceiptBytes(receiptData, bluetoothWidth, { showConsumerPrice }));
       const res = await EscPosPrinterUtil.printViaBluetooth(bytes, { forcePicker });
       if (res.ok) {
         toast.success(res.message);

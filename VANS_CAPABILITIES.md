@@ -975,3 +975,6 @@
 
 ### 2026-12-24 — One-line receipt items
 - Every van sale item prints as exactly one line/row (item | qty+unit | price | total) on HTML thermal, native/iOS lines and ESC/POS at 80/58mm; long names ellipsize inside their column, bonus/consumer markers inline, compact money, iOS PNG shrinks the row font instead of wrapping, separator/spacing waste tightened. Evidence: `native-printer.util.spec.ts`, `van-sales-receipt.spec.ts` (written, CI is the judge).
+
+### 2026-12-24 — Web Bluetooth raster printing (Bluefy/Chrome)
+- Web Bluetooth receipt is Canvas-rendered 1-bit GS v 0 raster (576 dots 80mm / 384 dots 58mm), not raw UTF-8 text (Arabic broke on belt printers); 100-byte paced chunks preferring writeWithoutResponse (20 on failure); discovery adds FFF0/FFE0/FF00 services with acceptAllDevices retry. Owner retests on Bluefy/iPhone — not yet device-proven. Evidence: `escpos-printer.spec.ts` (written, CI is the judge).

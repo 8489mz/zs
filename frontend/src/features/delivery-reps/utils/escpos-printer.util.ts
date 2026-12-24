@@ -123,6 +123,51 @@ export interface VanSaleReceiptData {
   qrCodeData?: string;
 }
 
+// INV-VAN-WEB-BLUETOOTH-RASTER-PRINT: belt printers have no Arabic
+// shaping/codepage, so raw UTF-8 text prints broken/reversed. The Web
+// Bluetooth path renders the receipt to Canvas (same renderer as the
+// iOS share PNG) and sends 1-bit GS v 0 raster at the paper dot width.
+export const WEB_BLUETOOTH_SERVICE_UUIDS = [
+  '000018f0-0000-1000-8000-00805f9b34fb',
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455',
+  '0000fff0-0000-1000-8000-00805f9b34fb',
+  '0000ffe0-0000-1000-8000-00805f9b34fb',
+  '0000ff00-0000-1000-8000-00805f9b34fb',
+];
+export const WEB_BLUETOOTH_CHUNK_BYTES = 100;
+export const WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES = 20;
+const RASTER_BAND_ROWS = 256;
+
+/** RGBA pixels -> ESC/POS GS v 0 raster bands (1-bit, black = 1). */
+export function pixelsToRasterBytes(
+  widthPx: number,
+  heightPx: number,
+  rgba: Uint8ClampedArray,
+): Uint8Array {
+  const widthBytes = Math.ceil(widthPx / 8);
+  const out: number[] = [0x1b, 0x40]; // ESC @ init
+  for (let y0 = 0; y0 < heightPx; y0 += RASTER_BAND_ROWS) {
+    const rows = Math.min(RASTER_BAND_ROWS, heightPx - y0);
+    out.push(0x1d, 0x76, 0x30, 0x00, widthBytes & 0xff, (widthBytes >> 8) & 0xff, rows & 0xff, (rows >> 8) & 0xff);
+    for (let y = y0; y < y0 + rows; y++) {
+      for (let xb = 0; xb < widthBytes; xb++) {
+        let byte = 0;
+        for (let bit = 0; bit < 8; bit++) {
+          const x = xb * 8 + bit;
+          if (x >= widthPx) break;
+          const i = (y * widthPx + x) * 4;
+          const lum = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+          if (rgba[i + 3] > 128 && lum < 160) byte |= 0x80 >> bit;
+        }
+        out.push(byte);
+      }
+    }
+  }
+  out.push(0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x42, 0x00); // feed + partial cut
+  return new Uint8Array(out);
+}
+
 export class EscPosPrinterUtil {
   // ESC/POS Command Constants
   static readonly ESC = 0x1b;
@@ -323,6 +368,28 @@ export class EscPosPrinterUtil {
   }
 
   /**
+   * Raster bytes for Web Bluetooth: Canvas render (576 dots at 80mm,
+   * 384 at 58mm) -> 1-bit GS v 0. Throws when Canvas is unavailable so
+   * the caller can fall back to text bytes.
+   */
+  static async generateReceiptRasterBytes(
+    data: VanSaleReceiptData,
+    width: BluetoothPrinterWidth = '80mm',
+    options: { showConsumerPrice?: boolean; print?: VanReceiptPrintOptions } = {},
+  ): Promise<Uint8Array> {
+    const [{ buildReceiptPrintLines }, { renderReceiptLinesToCanvas }] = await Promise.all([
+      import('./native-printer.util'),
+      import('./ios-thermal-share.util'),
+    ]);
+    const lines = buildReceiptPrintLines(data, width, options);
+    const canvas = await renderReceiptLinesToCanvas(lines, width === '58mm' ? 58 : 80);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas-2d-unavailable');
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return pixelsToRasterBytes(canvas.width, canvas.height, img.data);
+  }
+
+  /**
    * Connects via Web Bluetooth API to portable belt printer and dispatches raw bytes
    */
   static async printViaBluetooth(
@@ -333,11 +400,7 @@ export class EscPosPrinterUtil {
       throw new Error('المتصفح أو الجهاز الحالي لا يدعم تقنية Web Bluetooth. يرجى تفعيل البلوتوث واستخدام متصفح Chrome/Edge.');
     }
     const bluetooth = (navigator as any).bluetooth;
-    const serviceUuids = [
-      '000018f0-0000-1000-8000-00805f9b34fb',
-      'e7810a71-73ae-499d-8c15-faa9aef0c3f2',
-      '49535343-fe7d-4ae5-8fa9-9fafd205e455',
-    ];
+    const serviceUuids = WEB_BLUETOOTH_SERVICE_UUIDS;
 
     const writeToDevice = async (device: any): Promise<void> => {
       const server = await device.gatt.connect();
@@ -348,13 +411,45 @@ export class EscPosPrinterUtil {
           if (service) break;
         } catch { /* try next */ }
       }
+      if (!service) {
+        // acceptAllDevices pick: scan every primary service for a writer.
+        try {
+          for (const svc of await server.getPrimaryServices()) {
+            const chars = await svc.getCharacteristics().catch(() => []);
+            if (chars.some((c: any) => c.properties.write || c.properties.writeWithoutResponse)) {
+              service = svc;
+              break;
+            }
+          }
+        } catch { /* fall through to error below */ }
+      }
       if (!service) throw new Error('لم يتم العثور على خدمة الطباعة البلوتوث المتوافقة في الجهاز.');
       const characteristics = await service.getCharacteristics();
-      const writeChar = characteristics.find((c: any) => c.properties.write || c.properties.writeWithoutResponse);
+      const writeChar = characteristics.find((c: any) => c.properties.writeWithoutResponse)
+        || characteristics.find((c: any) => c.properties.write);
       if (!writeChar) throw new Error('طابعة البلوتوث لا تسمح بأوامر الإرسال المباشرة.');
-      const chunkSize = 512;
-      for (let i = 0; i < receiptBytes.length; i += chunkSize) {
-        await writeChar.writeValue(receiptBytes.slice(i, i + chunkSize));
+      const writeChunk = async (chunk: Uint8Array): Promise<void> => {
+        if (writeChar.properties.writeWithoutResponse && typeof writeChar.writeValueWithoutResponse === 'function') {
+          await writeChar.writeValueWithoutResponse(chunk);
+        } else if (typeof writeChar.writeValueWithResponse === 'function') {
+          await writeChar.writeValueWithResponse(chunk);
+        } else {
+          await writeChar.writeValue(chunk);
+        }
+      };
+      // BLE/Bluefy MTU is small: 100-byte chunks, 20 on failure, paced.
+      let chunkSize = WEB_BLUETOOTH_CHUNK_BYTES;
+      for (let i = 0; i < receiptBytes.length;) {
+        const chunk = receiptBytes.slice(i, i + chunkSize);
+        try {
+          await writeChunk(chunk);
+          i += chunk.length;
+        } catch (err) {
+          if (chunkSize <= WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES) throw err;
+          chunkSize = WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES;
+          continue;
+        }
+        if (i < receiptBytes.length) await new Promise((r) => setTimeout(r, 10));
       }
     };
 
@@ -379,10 +474,21 @@ export class EscPosPrinterUtil {
     }
 
     try {
-      const device = await bluetooth.requestDevice({
-        filters: serviceUuids.map((services) => ({ services: [services] })),
-        optionalServices: serviceUuids,
-      });
+      let device: any;
+      try {
+        device = await bluetooth.requestDevice({
+          filters: serviceUuids.map((services) => ({ services: [services] })),
+          optionalServices: serviceUuids,
+        });
+      } catch (err: any) {
+        if (err?.name !== 'NotFoundError') throw err;
+        // Filtered picker found nothing (printer advertises another
+        // service): retry showing every device.
+        device = await bluetooth.requestDevice({
+          acceptAllDevices: true,
+          optionalServices: serviceUuids,
+        });
+      }
       await writeToDevice(device);
       saveWebBluetoothPrinter(device);
       return { ok: true, message: 'تم إرسال الفاتورة للطابعة الحرارية بنجاح' };

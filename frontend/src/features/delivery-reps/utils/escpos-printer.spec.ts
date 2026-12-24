@@ -6,6 +6,9 @@ import {
   BLUETOOTH_PRINTER_WIDTH_KEY,
   WEB_BLUETOOTH_PRINTER_KEY,
   resolveSavedWebBluetoothPrinter,
+  pixelsToRasterBytes,
+  WEB_BLUETOOTH_SERVICE_UUIDS,
+  WEB_BLUETOOTH_CHUNK_BYTES,
   type VanSaleReceiptData,
 } from './escpos-printer.util';
 
@@ -180,6 +183,70 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1]), { forcePicker: true });
       expect(requestDevice).toHaveBeenCalledTimes(1);
       expect(resolveSavedWebBluetoothPrinter()?.id).toBe('dev-3');
+    });
+  });
+
+  describe('Web Bluetooth raster print (INV-VAN-WEB-BLUETOOTH-RASTER-PRINT)', () => {
+    const setBluetooth = (bt: any) =>
+      Object.defineProperty(navigator, 'bluetooth', { value: bt, configurable: true });
+    afterEach(() => setBluetooth(undefined));
+
+    it('emits GS v 0 raster at 576 dots (80mm) and 384 dots (58mm)', () => {
+      for (const [widthPx, widthBytes] of [[576, 72], [384, 48]] as const) {
+        const rgba = new Uint8ClampedArray(widthPx * 4).fill(255);
+        rgba[3] = 255; rgba[0] = rgba[1] = rgba[2] = 0; // first pixel black
+        const bytes = pixelsToRasterBytes(widthPx, 1, rgba);
+        expect(Array.from(bytes.slice(0, 2))).toEqual([0x1b, 0x40]);
+        expect(Array.from(bytes.slice(2, 10))).toEqual(
+          [0x1d, 0x76, 0x30, 0x00, widthBytes, 0x00, 0x01, 0x00],
+        );
+        expect(bytes[10]).toBe(0x80);
+        expect(bytes.length).toBe(2 + 8 + widthBytes + 7);
+      }
+    });
+
+    it('chunks writes at <=100 bytes, preferring writeWithoutResponse', async () => {
+      const sizes: number[] = [];
+      const writeValueWithoutResponse = vi.fn(async (c: Uint8Array) => { sizes.push(c.length); });
+      const writeValue = vi.fn(async () => undefined);
+      const printer = {
+        id: 'dev-r', name: 'XP-P323B',
+        gatt: { connect: async () => ({ getPrimaryService: async () => ({
+          getCharacteristics: async () => [{
+            properties: { write: true, writeWithoutResponse: true },
+            writeValue, writeValueWithoutResponse,
+          }],
+        }) }) },
+      };
+      setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
+      const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(250));
+      expect(res.ok).toBe(true);
+      expect(sizes).toEqual([100, 100, 50]);
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(WEB_BLUETOOTH_CHUNK_BYTES);
+      expect(writeValue).not.toHaveBeenCalled();
+    });
+
+    it('picker filters include FFF0/FFE0/FF00 and fall back to acceptAllDevices', async () => {
+      expect(WEB_BLUETOOTH_SERVICE_UUIDS).toContain('0000fff0-0000-1000-8000-00805f9b34fb');
+      expect(WEB_BLUETOOTH_SERVICE_UUIDS).toContain('0000ffe0-0000-1000-8000-00805f9b34fb');
+      expect(WEB_BLUETOOTH_SERVICE_UUIDS).toContain('0000ff00-0000-1000-8000-00805f9b34fb');
+      const writeValue = vi.fn(async () => undefined);
+      const printer = {
+        id: 'dev-f', name: 'XP-P323B',
+        gatt: { connect: async () => ({ getPrimaryService: async () => ({
+          getCharacteristics: async () => [{ properties: { write: true }, writeValue }],
+        }) }) },
+      };
+      const notFound = Object.assign(new Error('none'), { name: 'NotFoundError' });
+      const requestDevice = vi.fn()
+        .mockRejectedValueOnce(notFound)
+        .mockResolvedValueOnce(printer);
+      setBluetooth({ getDevices: async () => [], requestDevice });
+      const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1]));
+      expect(res.ok).toBe(true);
+      expect(requestDevice).toHaveBeenCalledTimes(2);
+      expect(requestDevice.mock.calls[0][0].optionalServices).toEqual(WEB_BLUETOOTH_SERVICE_UUIDS);
+      expect(requestDevice.mock.calls[1][0].acceptAllDevices).toBe(true);
     });
   });
 });
