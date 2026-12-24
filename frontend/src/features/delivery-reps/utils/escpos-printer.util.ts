@@ -266,6 +266,7 @@ let webBluetoothReconnectNotBefore = 0;
 
 export function clearWebBluetoothSessionDevice(): void {
   webBluetoothSessionDevice = null;
+  webBluetoothReconnectNotBefore = 0;
 }
 
 export class EscPosPrinterUtil {
@@ -575,7 +576,12 @@ export class EscPosPrinterUtil {
       try {
         // 500ms settle after the last failed/interrupted print before
         // any reconnect is allowed.
-        const reconnectWaitMs = webBluetoothReconnectNotBefore - Date.now();
+        // Clamp to the settle delay itself: a wall-clock jump (or fake
+        // timers in tests) must never stretch the wait past 500ms.
+        const reconnectWaitMs = Math.min(
+          webBluetoothReconnectNotBefore - Date.now(),
+          WEB_BLUETOOTH_RECONNECT_DELAY_MS,
+        );
         if (reconnectWaitMs > 0) {
           await new Promise((resolve) => setTimeout(resolve, reconnectWaitMs));
         }
