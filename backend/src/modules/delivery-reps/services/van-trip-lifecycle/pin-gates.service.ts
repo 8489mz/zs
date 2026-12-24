@@ -194,34 +194,14 @@ export class VanTripPinGatesService {
   }
 
   /**
-   * Checks whether the tenant requires supervisor PIN authorization for settling van trips.
-   * Configurable via system settings (vanSettlementRequireSupervisorPin).
-   * Retained as a settings query (the admin console and the active-trip
-   * response still read it); the driver settle endpoint no longer
-   * consults it — the rep settles alone without a PIN, and control is
-   * the admin's post-close review. The fail-closed default stays: a
-   * missing row or an unparseable value still reads as PIN required.
+   * Owner decision 2026-12-24: no supervisor PIN in any van flow —
+   * settlement never requires one, whatever the legacy
+   * vanSettlementRequireSupervisorPin setting says. The rep settles
+   * alone and control is the admin's post-close review. The setting
+   * key stays harmless for older clients; this always reads false.
    */
-  async isSupervisorPinRequiredForSettlement(tenantId: string): Promise<boolean> {
-    const row = await this.anyDb
-      .selectFrom('settings')
-      .select(['value'])
-      .where('tenant_id', '=', tenantId)
-      .where((eb: any) =>
-        eb.or([
-          eb('key', '=', 'vanSettlementRequireSupervisorPin'),
-          eb('key', '=', 'van_settlement_require_supervisor_pin'),
-        ]),
-      )
-      .executeTakeFirst();
-    if (!row?.value) return true;
-    try {
-      const parsed = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
-      if (parsed === false || parsed === 'false' || parsed === 0 || parsed === '0') return false;
-      return true;
-    } catch {
-      return row.value === 'false' || row.value === '0' ? false : true;
-    }
+  async isSupervisorPinRequiredForSettlement(_tenantId: string): Promise<boolean> {
+    return false;
   }
 
   /**

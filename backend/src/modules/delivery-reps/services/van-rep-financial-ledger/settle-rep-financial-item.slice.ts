@@ -202,15 +202,13 @@ export class SettleRepFinancialItemSlice {
    * REP_SHORTAGE_NO_CUSTODY_LEG, posts no journal, flips no status,
    * and the blocked attempt is written to audit_logs after the
    * transaction rolls back. The row stays pending for manual review.
-   * M5 (INV-REP-WAIVER-APPROVAL-RULE): every waiver also passes the
-   * approval gate (assertRepWaiverApproval) BEFORE the M4 guard —
-   * a reason is mandatory for every waiver, a waiver above the
-   * threshold (settings key repWaiverApprovalThreshold, default 500
-   * in tenant base-currency units, the Q6 equivalent; 0 = every
-   * waiver needs a PIN) requires a supervisor PIN verified via the
-   * shared authorizeManagerSecret, and neither the acting user nor
-   * an attributed approver may be the user who settled the trip
-   * (maker-checker). INV-SOLO-ADMIN-REP-WAIVER-OVERRIDE: when the
+   * Every waiver also passes the approval gate
+   * (assertRepWaiverApproval) BEFORE the M4 guard — a reason is
+   * mandatory for every waiver and the acting user may not be the
+   * user who settled the trip (maker-checker), excused for a solo
+   * admin with a logged override. Owner decision 2026-12-24: no
+   * supervisor PIN at any amount; the manager waives from his own
+   * logged-in admin account. When the
    * actor is the tenant's only admin and he settled the trip
    * himself, the maker-checker legs are excused for that same person
    * with a logged override — the waived item's notes carry a stamp
@@ -257,13 +255,11 @@ export class SettleRepFinancialItemSlice {
         const notes = payload.notes ? `${item.notes ? item.notes + ' | ' : ''}${payload.notes}` : item.notes;
 
         if (payload.method === 'waiver') {
-          // M5 (INV-REP-WAIVER-APPROVAL-RULE): reason is mandatory for
-          // every waiver, a waiver above the threshold needs a
-          // supervisor PIN, and neither the actor nor an attributed
-          // approver may be the user who settled the trip
-          // (maker-checker). This gate runs BEFORE the M4 custody guard
-          // below: authorization is decided before posting validity.
-          // INV-SOLO-ADMIN-REP-WAIVER-OVERRIDE: the gate reports
+          // Reason is mandatory for every waiver and the actor may
+          // not be the user who settled the trip (maker-checker);
+          // no supervisor PIN (owner 2026-12-24). This gate runs
+          // BEFORE the M4 custody guard below: authorization is
+          // decided before posting validity. The gate reports
           // whether the solo-admin override bit; the stamp (who settled,
           // who approved, the amount, no second approval required) is
           // appended to the waived item's notes only then.

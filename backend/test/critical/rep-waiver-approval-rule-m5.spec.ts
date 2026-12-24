@@ -621,10 +621,11 @@ async function main(): Promise<void> {
     }
   });
 
-  // 3. Above-threshold (600 > 500) waiver WITHOUT a PIN is refused,
-  // even with a reason. Row stays pending, no journal.
+  // 3. Large waiver (600) WITHOUT a PIN passes with a reason —
+  // owner decision 2026-12-24: no supervisor PIN at any amount, the
+  // manager acts from his own logged-in admin account.
   await check(
-    'M5 above-threshold waiver without a PIN refused: REP_WAIVER_SUPERVISOR_PIN_REQUIRED, row stays pending',
+    'M5 large waiver without a PIN passes with a reason (no-PIN rule)',
     async () => {
       const { pg, db } = await makeDb();
       try {
@@ -634,24 +635,23 @@ async function main(): Promise<void> {
         const { posting, controller } = buildServices(db);
         await postTripSettlementJournal(db, posting, 600, true);
         await seedSettlementItem(db, 303, 'stock_shortage', 600);
-        await assert.rejects(
-          () =>
-            controller.settleRepFinancialItem(controllerReqFor(adminTwoAuth), 303, { method: 'waiver', notes: REASON }),
-          (err: any) => err && err.code === 'REP_WAIVER_SUPERVISOR_PIN_REQUIRED',
-          'the waiver must fail closed with the specific code',
-        );
-        assert.equal((await itemRow(db, 303)).status, 'pending', 'the row stays pending for manual review');
-        assert.equal(await journalCount(db, 'rep_shortage_waiver'), 0, 'no waiver journal is posted');
+        const result: any = await controller.settleRepFinancialItem(controllerReqFor(adminTwoAuth), 303, {
+          method: 'waiver',
+          notes: REASON,
+        });
+        assert.equal(result.status, 'waived');
+        assert.equal((await itemRow(db, 303)).status, 'waived');
+        assert.equal(await journalCount(db, 'rep_shortage_waiver'), 1, 'the waiver journal is posted');
       } finally {
         await db.destroy();
       }
     },
   );
 
-  // 4. Above-threshold waiver with a WRONG PIN is refused
-  // (INVALID_SUPERVISOR_PIN from the shared authorizeManagerSecret).
+  // 4. Large waiver with a WRONG legacy PIN: the PIN is ignored
+  // entirely (owner 2026-12-24) and the waiver passes on the reason.
   await check(
-    'M5 above-threshold waiver with a wrong PIN refused: INVALID_SUPERVISOR_PIN, row stays pending',
+    'M5 large waiver with a wrong legacy PIN ignored passes (no-PIN rule)',
     async () => {
       const { pg, db } = await makeDb();
       try {
@@ -661,29 +661,22 @@ async function main(): Promise<void> {
         const { posting, controller } = buildServices(db);
         await postTripSettlementJournal(db, posting, 600, true);
         await seedSettlementItem(db, 304, 'stock_shortage', 600);
-        await assert.rejects(
-          () =>
-            controller.settleRepFinancialItem(controllerReqFor(adminTwoAuth), 304, {
-              method: 'waiver',
-              notes: REASON,
-              supervisorPin: 'wrong-pin-000',
-            }),
-          (err: any) => err && err.code === 'INVALID_SUPERVISOR_PIN',
-          'the waiver must fail closed with the specific code',
-        );
-        assert.equal((await itemRow(db, 304)).status, 'pending', 'the row stays pending for manual review');
-        assert.equal(await journalCount(db, 'rep_shortage_waiver'), 0, 'no waiver journal is posted');
+        const result: any = await controller.settleRepFinancialItem(controllerReqFor(adminTwoAuth), 304, {
+          method: 'waiver',
+          notes: REASON,
+          supervisorPin: 'wrong-pin-000',
+        });
+        assert.equal(result.status, 'waived');
+        assert.equal((await itemRow(db, 304)).status, 'waived');
       } finally {
         await db.destroy();
       }
     },
   );
 
-  // 5. Above-threshold waiver with a VALID supervisor PIN + reason
-  // passes: actor admin 2 presents admin 2's own login password
-  // (account mode, supervisorId 2 — not the trip settler 1).
+  // 5. Large waiver with a reason passes (no PIN): Dr 7200 / Cr 1160.
   await check(
-    'M5 above-threshold waiver with a valid supervisor PIN + reason passes: Dr 7200 600 / Cr 1160 600',
+    'M5 large waiver with a reason passes: Dr 7200 600 / Cr 1160 600',
     async () => {
       const { pg, db } = await makeDb();
       try {
@@ -698,7 +691,6 @@ async function main(): Promise<void> {
         const result: any = await controller.settleRepFinancialItem(controllerReqFor(adminTwoAuth), 305, {
           method: 'waiver',
           notes: REASON,
-          supervisorPin: ADMIN_TWO_PASS,
         });
         assert.equal(result.status, 'waived');
         assert.ok(Number(result.journalEntryId) > 0, 'the waiver journal id is returned');
@@ -718,12 +710,11 @@ async function main(): Promise<void> {
     },
   );
 
-  // 6. Maker-checker on the APPROVER: above threshold, actor admin 2
-  // presents the TRIP SETTLER's (admin 1) password — a valid PIN, but
-  // the approver is the user who decided the load, so the waiver is
-  // refused even with a PIN.
+  // 6. No approver leg anymore (owner 2026-12-24): actor admin 2 is
+  // not the trip settler, so the waiver passes; a legacy PIN field
+  // carrying the settler's password is ignored, never verified.
   await check(
-    'M5 waiver approved by the load decision-maker refused: REP_WAIVER_MAKER_CHECKER, even with a valid PIN',
+    'M5 waiver by a non-settler admin passes, legacy PIN ignored (no-PIN rule)',
     async () => {
       const { pg, db } = await makeDb();
       try {
@@ -733,18 +724,13 @@ async function main(): Promise<void> {
         const { posting, controller } = buildServices(db);
         await postTripSettlementJournal(db, posting, 600, true);
         await seedSettlementItem(db, 306, 'stock_shortage', 600);
-        await assert.rejects(
-          () =>
-            controller.settleRepFinancialItem(controllerReqFor(adminTwoAuth), 306, {
-              method: 'waiver',
-              notes: REASON,
-              supervisorPin: ADMIN_ONE_PASS,
-            }),
-          (err: any) => err && err.code === 'REP_WAIVER_MAKER_CHECKER',
-          'the waiver must fail closed with the specific code',
-        );
-        assert.equal((await itemRow(db, 306)).status, 'pending', 'the row stays pending for manual review');
-        assert.equal(await journalCount(db, 'rep_shortage_waiver'), 0, 'no waiver journal is posted');
+        const result: any = await controller.settleRepFinancialItem(controllerReqFor(adminTwoAuth), 306, {
+          method: 'waiver',
+          notes: REASON,
+          supervisorPin: ADMIN_ONE_PASS,
+        });
+        assert.equal(result.status, 'waived');
+        assert.equal((await itemRow(db, 306)).status, 'waived');
       } finally {
         await db.destroy();
       }
@@ -885,10 +871,9 @@ async function main(): Promise<void> {
     }
   });
 
-  // 11. Zero threshold setting (0 = every waiver needs a PIN): a
-  // below-threshold amount with a reason but no PIN is refused; the
-  // same item then passes with a valid supervisor PIN.
-  await check('M5 zero threshold: every waiver needs a PIN; refusal then passes with a valid PIN', async () => {
+  // 11. Legacy zero threshold setting is harmless (owner
+  // 2026-12-24): the waiver passes with a reason and no PIN.
+  await check('M5 legacy zero threshold harmless: waiver passes with reason, no PIN', async () => {
     const { pg, db } = await makeDb();
     try {
       await seedFoundation(db);
@@ -900,17 +885,9 @@ async function main(): Promise<void> {
       await seedTrip(db);
       const { controller } = buildServices(db);
       await seedSettlementItem(db, 311, 'cash_shortage', 40);
-      await assert.rejects(
-        () =>
-          controller.settleRepFinancialItem(controllerReqFor(adminTwoAuth), 311, { method: 'waiver', notes: REASON }),
-        (err: any) => err && err.code === 'REP_WAIVER_SUPERVISOR_PIN_REQUIRED',
-        'with a zero threshold the waiver must fail closed without a PIN',
-      );
-      assert.equal((await itemRow(db, 311)).status, 'pending', 'the row stays pending after the refused attempt');
       const result: any = await controller.settleRepFinancialItem(controllerReqFor(adminTwoAuth), 311, {
         method: 'waiver',
         notes: REASON,
-        supervisorPin: ADMIN_TWO_PASS,
       });
       assert.equal(result.status, 'waived');
       assert.equal((await itemRow(db, 311)).status, 'waived');
@@ -942,10 +919,10 @@ async function main(): Promise<void> {
     const vanSource = s2Source + s3Source;
     assert.ok(vanSource.includes('INV-REP-WAIVER-APPROVAL-RULE'), 'the settle names the waiver-approval invariant');
     assert.ok(vanSource.includes('REP_WAIVER_REASON_REQUIRED'), 'the reason-required code is named');
-    assert.ok(vanSource.includes('REP_WAIVER_SUPERVISOR_PIN_REQUIRED'), 'the PIN-required code is named');
+    assert.ok(!vanSource.includes('REP_WAIVER_SUPERVISOR_PIN_REQUIRED'), 'no PIN-required code remains (owner 2026-12-24)');
     assert.ok(vanSource.includes('REP_WAIVER_MAKER_CHECKER'), 'the maker-checker code is named');
-    assert.ok(vanSource.includes('repWaiverApprovalThreshold'), 'the threshold settings key is named');
-    assert.ok(vanSource.includes('verifySupervisorPin'), 'the waiver gate verifies via the shared supervisor PIN');
+    assert.ok(!vanSource.includes('repWaiverApprovalThreshold'), 'the threshold settings key is gone');
+    assert.ok(!s3Source.includes('verifySupervisorPin('), 'the waiver gate never verifies a supervisor PIN');
     assert.ok(vanSource.includes('assertRepStockShortageCustodyLeg'), 'the M4 custody guard is still called');
     assert.equal(
       s3Source.split('assertRepWaiverApproval(').length -

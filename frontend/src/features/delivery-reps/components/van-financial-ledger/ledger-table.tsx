@@ -24,7 +24,6 @@ export interface LedgerTableProps {
   setSettleMethod: Dispatch<SetStateAction<'cash' | 'waiver'>>;
   setSettleModalItem: Dispatch<SetStateAction<VanRepFinancialSettlementItem | null>>;
   setSettleNotes: Dispatch<SetStateAction<string>>;
-  setSettlePin: Dispatch<SetStateAction<string>>;
 }
 
 export function LedgerTable({
@@ -44,7 +43,6 @@ export function LedgerTable({
   setSettleMethod,
   setSettleModalItem,
   setSettleNotes,
-  setSettlePin,
 }: LedgerTableProps) {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
@@ -318,7 +316,6 @@ export function LedgerTable({
                               setSettleModalItem(it);
                               setSettleMethod('cash');
                               setSettleNotes('');
-                              setSettlePin('');
                             }}
                             style={{
                               height: '26px',
@@ -344,7 +341,6 @@ export function LedgerTable({
                               setSettleModalItem(it);
                               setSettleMethod('waiver');
                               setSettleNotes('');
-                              setSettlePin('');
                             }}
                             style={{
                               height: '26px',

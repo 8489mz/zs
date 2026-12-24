@@ -1419,7 +1419,9 @@ async function main(): Promise<void> {
       'Customer balance must remain 2,000 after cash sale & cash return',
     );
 
-    // 5.11 Fake Road Expense Abuse (300 EGP fuel expense > 150 EGP single-expense cap without supervisor PIN)
+    // 5.11 Road expense without a description is refused (owner
+    // 2026-12-24: no supervisor PIN at any amount, but the
+    // description/receipt note stays mandatory).
     await assert.rejects(
       () =>
         vanSales.recordTripExpense(rep1Id, TENANT, ACCOUNT, {
@@ -1427,10 +1429,10 @@ async function main(): Promise<void> {
           tripId: trip1.tripId,
           expenseType: 'fuel',
           amount: 300,
-          notes: 'بنزين مبالغ فيه بدون إيصال',
+          notes: ' ',
         }),
-      (err: any) => err.code === 'EXPENSE_REQUIRES_SUPERVISOR_PIN',
-      'Expense exceeding single-item ceiling without supervisor PIN must be blocked',
+      (err: any) => err.code === 'EXPENSE_NOTES_REQUIRED',
+      'Expense without a description must be blocked',
     );
 
     // 5.12 Odometer Rollback (startOdometer = 1000, rep submits endOdometer = 920)

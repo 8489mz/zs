@@ -11,15 +11,10 @@ export interface AdminSettingsDialogProps {
   discountCapDraft: number;
   isSavingSettings: boolean;
   isSettingsModalOpen: boolean;
-  // Legacy caller prop, ignored: the settlement supervisor-PIN toggle
-  // was removed from this dialog (UI only); the settings field itself
-  // stays in the schema/backend. Optional so existing callers compile.
-  requireSupervisorPinDraft?: boolean;
   setBlindSettlementDraft: Dispatch<SetStateAction<boolean>>;
   setDiscountCapDraft: Dispatch<SetStateAction<number>>;
   setIsSavingSettings: Dispatch<SetStateAction<boolean>>;
   setIsSettingsModalOpen: Dispatch<SetStateAction<boolean>>;
-  setRequireSupervisorPinDraft?: Dispatch<SetStateAction<boolean>>;
 }
 
 export function AdminSettingsDialog({
@@ -66,7 +61,7 @@ export function AdminSettingsDialog({
     {
       key: 'bogo',
       label: 'تفعيل عروض البونص المجاني (BOGO)',
-      hint: 'معطل افتراضياً: أي بونص عيني يحتاج اعتماد المشرف برمز PIN أثناء الاتصال.',
+      hint: 'معطل افتراضياً: البونص العيني مسموح بس ضمن عرض BOGO مفعّل من الإدارة.',
       checked: bogoDraft,
       onChange: setBogoDraft,
     },
@@ -83,7 +78,7 @@ export function AdminSettingsDialog({
       open={isSettingsModalOpen}
       onClose={() => setIsSettingsModalOpen(false)}
       title={t('delivery_reps.van_sales_admin_management_page.s49', "إعدادات الرقابة وتصفية رحلات الفان")}
-      subtitle={t('delivery_reps.van_sales_admin_management_page.s50', "التحكم في اشتراط رمز المشرف (PIN) لتصفية ورديات المناديب والرمز السري المعتمد")}
+      subtitle={t('delivery_reps.van_sales_admin_management_page.s50', "التحكم في تصفية ورديات المناديب وسقف الخصم وخصائص التوزيع")}
       width="540px"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '4px 0' }} dir="rtl">

@@ -345,9 +345,8 @@ function buildController(service: any): any {
 }
 
 async function main(): Promise<void> {
-  // (1) The PIN requirement defaults to true: no settings row, and an
-  // unparseable value, both fail closed. Only an explicit false turns
-  // the PIN off.
+  // (1) Owner decision 2026-12-24: settlement never requires a
+  // supervisor PIN, whatever the legacy setting says.
   {
     const { db } = await makeDb();
     try {
@@ -355,8 +354,8 @@ async function main(): Promise<void> {
       const service = buildService(db, []);
       assert.equal(
         await service.isSupervisorPinRequiredForSettlement(TENANT),
-        true,
-        'no settings row means PIN required',
+        false,
+        'no settings row means no PIN',
       );
       await (db as any)
         .insertInto('settings')
@@ -375,8 +374,8 @@ async function main(): Promise<void> {
         .execute();
       assert.equal(
         await service.isSupervisorPinRequiredForSettlement(TENANT),
-        true,
-        'an unparseable value fails closed to PIN required',
+        false,
+        'an unparseable value still means no PIN',
       );
       await (db as any)
         .updateTable('settings')
@@ -386,13 +385,13 @@ async function main(): Promise<void> {
         .execute();
       assert.equal(
         await service.isSupervisorPinRequiredForSettlement(TENANT),
-        true,
-        'explicit true keeps the PIN required',
+        false,
+        'explicit true is ignored: no PIN',
       );
     } finally {
       await db.destroy();
     }
-    console.log('  (1) PIN requirement defaults to true passed');
+    console.log('  (1) settlement PIN requirement always off passed');
   }
 
   // (2) Driver settle with NO PIN settles (user order 2026-12-03);

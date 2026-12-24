@@ -652,7 +652,7 @@ async function main(): Promise<void> {
   // his OWN password as the supervisor PIN — the approver leg would
   // refuse him as the settler, but the solo override excuses the
   // same-person approver too. Allowed, stamped, audited.
-  await check('S4 solo-admin settler above threshold with own PIN: allowed, stamped + audited', async () => {
+  await check('S4 solo-admin settler large waiver no PIN: allowed, stamped + audited', async () => {
     const { pg, db } = await makeDb();
     try {
       await seedFoundation(db, false);
@@ -666,7 +666,6 @@ async function main(): Promise<void> {
       const result: any = await controller.settleRepFinancialItem(controllerReqFor(adminOneAuth), 404, {
         method: 'waiver',
         notes: REASON,
-        supervisorPin: ADMIN_ONE_PASS,
       });
       assert.equal(result.status, 'waived');
       assert.ok(Number(result.journalEntryId) > 0, 'the waiver journal id is returned');
@@ -691,43 +690,31 @@ async function main(): Promise<void> {
     }
   });
 
-  // 5. Above threshold, second admin present: actor admin 2 presents
-  // the TRIP SETTLER's (admin 1) password — a valid PIN, but the
-  // approver is the load decision-maker and is NOT the actor, so the
-  // solo override does not excuse him (M5 case 6 verbatim). This
-  // refusal is the approver-identity rule (the approver must differ
-  // from the settler), NOT a second-admin requirement: admin 2 is
-  // not blocked from waiving — he waives with his own PIN (case 3).
-  // INV-SECOND-MANAGER-PASSWORD-REMOVED changes nothing here.
-  await check(
-    'S4 second admin present: settler-as-approver still refused REP_WAIVER_MAKER_CHECKER, even with a valid PIN',
-    async () => {
-      const { pg, db } = await makeDb();
-      try {
-        await seedFoundation(db, true);
-        await seedShift(db, 1, 1);
-        await seedTrip(db);
-        const { posting, controller } = buildServices(db);
-        await postTripSettlementJournal(db, posting, 600, true);
-        await seedSettlementItem(db, 405, 'stock_shortage', 600);
-        await assert.rejects(
-          () =>
-            controller.settleRepFinancialItem(controllerReqFor(adminTwoAuth), 405, {
-              method: 'waiver',
-              notes: REASON,
-              supervisorPin: ADMIN_ONE_PASS,
-            }),
-          (err: any) => err && err.code === 'REP_WAIVER_MAKER_CHECKER',
-          'the waiver must fail closed with the specific code',
-        );
-        assert.equal((await itemRow(db, 405)).status, 'pending', 'the row stays pending for manual review');
-        assert.equal(await journalCount(db, 'rep_shortage_waiver'), 0, 'no waiver journal is posted');
-        assert.equal((await overrideAuditRows(db)).length, 0, 'no override audit row on a refused waiver');
-      } finally {
-        await db.destroy();
-      }
-    },
-  );
+  // 5. Second admin present, actor admin 2 (not the settler):
+  // the waiver passes with a reason; a legacy PIN field is ignored
+  // (owner 2026-12-24, no approver leg anymore).
+  await check('S4 second admin present: non-settler admin waives, legacy PIN ignored', async () => {
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db, true);
+      await seedShift(db, 1, 1);
+      await seedTrip(db);
+      const { posting, controller } = buildServices(db);
+      await postTripSettlementJournal(db, posting, 600, true);
+      await seedSettlementItem(db, 405, 'stock_shortage', 600);
+      const result: any = await controller.settleRepFinancialItem(controllerReqFor(adminTwoAuth), 405, {
+        method: 'waiver',
+        notes: REASON,
+        supervisorPin: ADMIN_ONE_PASS,
+      });
+      assert.equal(result.status, 'waived');
+      assert.equal((await itemRow(db, 405)).status, 'waived');
+      assert.equal(await journalCount(db, 'rep_shortage_waiver'), 1, 'the waiver journal is posted');
+      assert.equal((await overrideAuditRows(db)).length, 0, 'no override audit row when a different admin waives');
+    } finally {
+      await db.destroy();
+    }
+  });
 
   // 6. Shared-PIN settlement (settled_by null): the settler leg is
   // skipped as before, so the solo admin waives below threshold with

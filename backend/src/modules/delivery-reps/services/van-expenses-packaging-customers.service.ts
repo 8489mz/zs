@@ -133,7 +133,7 @@ export class VanExpensesPackagingCustomersService {
     // transaction: the suspicion event must survive the refusal, and
     // the audit log writes on its own handle.
     type ExpenseOutcome =
-      | { kind: 'recorded'; expenseId: number; totalTripExpenses: number; approvedSupervisorName?: string }
+      | { kind: 'recorded'; expenseId: number; totalTripExpenses: number }
       | {
           kind: 'governance_rejected';
           governance: ReturnType<typeof evaluateTripExpenseGovernance>;
@@ -164,23 +164,6 @@ export class VanExpensesPackagingCustomersService {
         .executeTakeFirst();
       const existingTripExpenses = Number(existingSumRow?.totalExpenses || 0);
 
-      let supervisorApproved = false;
-      let approvedSupervisorId: number | undefined = undefined;
-      let approvedSupervisorName: string | undefined = undefined;
-
-      if (payload.supervisorOverridePin) {
-        const pinCheck = await this.verifySupervisorPin(
-          tenantId,
-          payload.supervisorOverridePin,
-          repId,
-          trxAny,
-          accountId,
-        );
-        supervisorApproved = pinCheck.approved;
-        approvedSupervisorId = pinCheck.supervisorId;
-        approvedSupervisorName = pinCheck.supervisorName;
-      }
-
       // Book digits resolved once (D4) and passed to the governance engine.
       const expenseDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trxAny, tenantId));
       const governance = evaluateTripExpenseGovernance({
@@ -189,13 +172,6 @@ export class VanExpensesPackagingCustomersService {
         amount: Number(payload.amount),
         notes: payload.notes,
         existingTripExpenses,
-        supervisorOverride: supervisorApproved
-          ? {
-              approved: true,
-              supervisorId: approvedSupervisorId,
-              supervisorName: approvedSupervisorName,
-            }
-          : undefined,
       });
 
       if (!governance.allowed) {
@@ -204,10 +180,8 @@ export class VanExpensesPackagingCustomersService {
         return { kind: 'governance_rejected', governance, existingTripExpenses };
       }
 
-      const createdByUserId = approvedSupervisorId ?? (authContext?.userId ? Number(authContext.userId) : null);
-      const finalNotes = approvedSupervisorName
-        ? `${String(payload.notes || '').trim()} [اعتماد مشرف: ${approvedSupervisorName}]`
-        : String(payload.notes || '').trim() || null;
+      const createdByUserId = authContext?.userId ? Number(authContext.userId) : null;
+      const finalNotes = String(payload.notes || '').trim() || null;
 
       const [inserted] = await trxAny
         .insertInto('van_trip_expenses')
@@ -236,7 +210,6 @@ export class VanExpensesPackagingCustomersService {
         kind: 'recorded',
         expenseId: Number(inserted.id),
         totalTripExpenses: Number(sumRow?.totalExpenses || 0),
-        approvedSupervisorName,
       };
     });
 
@@ -252,7 +225,7 @@ export class VanExpensesPackagingCustomersService {
         titleAr: 'محاولة تسجيل مصروف طريق مخالف لسقف الحوكمة',
         detailsAr:
           governance.errorMessageAr ||
-          `حاول المندوب تسجيل مصروف (${payload.expenseType}) بمبلغ (${payload.amount}) يتجاوز السقف المعتمد بدون كود مشرف.`,
+          `حاول المندوب تسجيل مصروف (${payload.expenseType}) بمبلغ (${payload.amount}) مخالف لقواعد تسجيل المصروفات.`,
         amountInvolved: Number(payload.amount),
         // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): the actor is the
         // rep recording the expense — his linked login, or the named
@@ -277,9 +250,7 @@ export class VanExpensesPackagingCustomersService {
 
     // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): one audit row per
     // trip expense, naming the rep who recorded it (his linked login;
-    // a named session caller wins when one exists). A supervisor-PIN
-    // approval is recorded in the details, not as the actor — the
-    // approver did not record the expense. The function-check guards
+    // a named session caller wins when one exists). The function-check guards
     // harnesses that pass a `{}` audit stub.
     if (this.audit && typeof this.audit.log === 'function') {
       const auditActor = await resolveVanMoneyAuditActor(
@@ -290,7 +261,7 @@ export class VanExpensesPackagingCustomersService {
       );
       await this.audit.log(
         'مصروف رحلة توزيع',
-        `سجّل المندوب ${auditActor.repName} (#${Number(repId)}) مصروف ${payload.expenseType} بقيمة ${Number(payload.amount)} على الرحلة #${Number(payload.tripId)} (إجمالي مصروفات الرحلة ${outcome.totalTripExpenses})${outcome.approvedSupervisorName ? ` — باعتماد المشرف ${outcome.approvedSupervisorName}` : ''}`,
+        `سجّل المندوب ${auditActor.repName} (#${Number(repId)}) مصروف ${payload.expenseType} بقيمة ${Number(payload.amount)} على الرحلة #${Number(payload.tripId)} (إجمالي مصروفات الرحلة ${outcome.totalTripExpenses})`,
         { userId: auditActor.userId, tenantId, accountId },
         { eventCode: AUDIT_EVENT_CODES.VAN_TRIP_EXPENSE },
       );

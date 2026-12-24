@@ -516,7 +516,7 @@ async function main(): Promise<void> {
             amount: 150,
             paymentMethod: 'instapay',
           }),
-        (err: any) => err.code === 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN',
+        (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
         'an unevidenced instapay collection must be refused',
       );
       assert.equal(await customerBalance(db, 7), 500, 'customer balance untouched');
@@ -528,9 +528,9 @@ async function main(): Promise<void> {
       console.log('  (8) instapay collection without evidence refused passed');
     }
 
-    // 9. InstaPay collection, supervisor PIN but no reference:
-    // refused with the reference code — the collection leg has no
-    // invented fallback reference.
+    // 9. InstaPay collection, legacy PIN but no reference:
+    // refused with the reference code — the PIN is ignored
+    // (owner 2026-12-24) and there is no fallback reference.
     {
       clearCollectionCaches();
       const paymentsBefore = await paymentsCount(db);
@@ -544,35 +544,32 @@ async function main(): Promise<void> {
             supervisorOverridePin: SUPERVISOR_PIN,
           }),
         (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
-        'an instapay collection with PIN but no reference must be refused',
+        'an instapay collection with no reference must be refused',
       );
       assert.equal(await customerBalance(db, 8), 500, 'customer balance untouched');
       assert.equal(await paymentsCount(db), paymentsBefore, 'no customer_payments row was written');
-      console.log('  (9) instapay collection with PIN but no reference refused passed');
+      console.log('  (9) instapay collection with no reference refused passed');
     }
 
-    // 10. InstaPay collection, wrong supervisor PIN: the PIN
-    // verification itself fails closed before the gate is reached.
+    // 10. InstaPay collection, wrong legacy PIN + reference: the
+    // PIN is ignored entirely (owner 2026-12-24) and the evidenced
+    // collection posts.
     {
       clearCollectionCaches();
-      await assert.rejects(
-        () =>
-          service.recordFieldCollection(1, TENANT, ACCOUNT, {
-            tripId: 10,
-            customerId: 9,
-            amount: 150,
-            paymentMethod: 'instapay',
-            supervisorOverridePin: '9999',
-            transferReference: 'IP-7788',
-          }),
-        (err: any) => err.code === 'INVALID_SUPERVISOR_PIN',
-        'a wrong supervisor PIN must fail closed',
-      );
-      assert.equal(await customerBalance(db, 9), 500, 'customer balance untouched');
-      console.log('  (10) instapay collection with wrong PIN refused passed');
+      const res = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 10,
+        customerId: 9,
+        amount: 150,
+        paymentMethod: 'instapay',
+        supervisorOverridePin: '9999',
+        transferReference: 'IP-7788',
+      });
+      assert.equal(res.ok, true);
+      assert.equal(await customerBalance(db, 9), 350, '150 collected off the 500 balance');
+      console.log('  (10) instapay collection with wrong legacy PIN ignored, reference posts passed');
     }
 
-    // 11. InstaPay collection, supervisor PIN + transfer reference:
+    // 11. InstaPay collection, transfer reference only (no PIN):
     // posts — the customer balance drops, the payment row carries the
     // reference, the trip instapay total rises, and the journal debits
     // bank 1120 / credits receivable 1130.
@@ -584,7 +581,6 @@ async function main(): Promise<void> {
         customerId: 10,
         amount: 150,
         paymentMethod: 'instapay',
-        supervisorOverridePin: SUPERVISOR_PIN,
         transferReference: 'IP-7788',
       });
       assert.equal(res.ok, true);
@@ -616,7 +612,7 @@ async function main(): Promise<void> {
       const lines = await journalLines(db, 'van_field_collection', Number(paymentRow.id));
       assert.equal(lineFor(lines, 1120).debit, 150, 'bank 1120 debited for the evidenced collection');
       assert.equal(lineFor(lines, 1130).credit, 150, 'receivable 1130 credited');
-      console.log('  (11) instapay collection with PIN + reference posts to bank 1120 passed');
+      console.log('  (11) instapay collection with reference only posts to bank 1120 passed');
     }
 
     // 12. Vodafone Cash collection with evidence: posts the same way.
@@ -628,7 +624,6 @@ async function main(): Promise<void> {
         customerId: 11,
         amount: 100,
         paymentMethod: 'vodafone_cash',
-        supervisorOverridePin: SUPERVISOR_PIN,
         transferReference: 'VF-12345',
       });
       assert.equal(res.ok, true);
@@ -646,7 +641,7 @@ async function main(): Promise<void> {
       const lines = await journalLines(db, 'van_field_collection', Number(paymentRow.id));
       assert.equal(lineFor(lines, 1120).debit, 100, 'bank 1120 debited for the evidenced vodafone collection');
       assert.equal(lineFor(lines, 1130).credit, 100, 'receivable 1130 credited');
-      console.log('  (12) vodafone_cash collection with PIN + reference posts passed');
+      console.log('  (12) vodafone_cash collection with reference only posts passed');
     }
 
     // 13. Cash collection, no evidence at all: untouched by the gate

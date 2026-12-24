@@ -1060,7 +1060,6 @@ export class ExecuteFieldSaleInternalSlice {
       if ((isCard || isInstapay) && totalSale > 0) {
         const cardCheck = evaluateFieldCardPayment({
           totalSaleAmount: totalSale,
-          requireSupervisorPin: false,
           referenceReason: payload.transferReference || payload.notes,
         });
         if (!cardCheck.allowed) {

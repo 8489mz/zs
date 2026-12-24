@@ -35,13 +35,7 @@ export function VanFinancialLedgerAdminTab() {
   const [settleModalItem, setSettleModalItem] = useState<VanRepFinancialSettlementItem | null>(null);
   const [settleMethod, setSettleMethod] = useState<'cash' | 'waiver'>('cash');
   const [settleNotes, setSettleNotes] = useState('');
-  // M5 (INV-REP-WAIVER-APPROVAL-RULE): a waiver above this amount
-  // needs a supervisor PIN on the server (settings key
-  // repWaiverApprovalThreshold, default 500 in tenant base-currency
-  // units — the Q6 equivalent). The server is the authority; this
-  // default only decides when the UI shows the PIN field.
-  const REP_WAIVER_PIN_THRESHOLD_DEFAULT = 500;
-  const [settlePin, setSettlePin] = useState('');
+  // Owner 2026-12-24: waiver needs a reason only, no supervisor PIN.
 
   const [isAddBonusOpen, setIsAddBonusOpen] = useState(false);
   const [bonusRepId, setBonusRepId] = useState<string>('');
@@ -185,7 +179,6 @@ export function VanFinancialLedgerAdminTab() {
     setSelectedIds,
     setSettleModalItem,
     setSettleNotes,
-    setSettlePin,
   });
 
   const handleOpenAddBonus = (targetRepId?: string) => {
@@ -291,21 +284,17 @@ export function VanFinancialLedgerAdminTab() {
         setSettleMethod={setSettleMethod}
         setSettleModalItem={setSettleModalItem}
         setSettleNotes={setSettleNotes}
-        setSettlePin={setSettlePin}
       />
 
       {/* MODAL 1: Settle Item Modal (Cash or Administrative Waiver) */}
       <LedgerSettleModal
-        REP_WAIVER_PIN_THRESHOLD_DEFAULT={REP_WAIVER_PIN_THRESHOLD_DEFAULT}
         setSettleMethod={setSettleMethod}
         setSettleModalItem={setSettleModalItem}
         setSettleNotes={setSettleNotes}
-        setSettlePin={setSettlePin}
         settleMethod={settleMethod}
         settleModalItem={settleModalItem}
         settleMutation={settleMutation}
         settleNotes={settleNotes}
-        settlePin={settlePin}
       />
 
       {/* MODAL 2: Add Rep Bonus / Commission Modal */}

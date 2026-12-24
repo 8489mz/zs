@@ -13,8 +13,6 @@ export interface CollectionActiveBoxProps {
   onColPaymentMethodChange?: (val: VanCollectionPaymentMethod) => void;
   colTransferRef?: string;
   onColTransferRefChange?: (val: string) => void;
-  colSupervisorPin?: string;
-  onColSupervisorPinChange?: (val: string) => void;
   collectionFormRef: RefObject<HTMLDivElement | null>;
   isSubmitting: boolean;
   onColAmountChange: (val: string) => void;
@@ -29,8 +27,6 @@ export function CollectionActiveBox({
   onColPaymentMethodChange,
   colTransferRef = '',
   onColTransferRefChange,
-  colSupervisorPin = '',
-  onColSupervisorPinChange,
   collectionFormRef,
   isSubmitting,
   onColAmountChange,
@@ -41,7 +37,7 @@ export function CollectionActiveBox({
   const { t } = useTranslation();
   const isNonCash = colPaymentMethod !== 'cash';
   const missingElectronicEvidence =
-    isNonCash && (colTransferRef.trim().length < 3 || !colSupervisorPin.trim());
+    isNonCash && colTransferRef.trim().length < 3;
   // INV-VAN-OVER-COLLECTION-FUEL-GUARDS (WC2d): the box accepted 9,999
   // against a 460 debt with no warning and a live proof button (the
   // server refuses with 422, but the UI invited the attempt). An amount
@@ -320,9 +316,9 @@ export function CollectionActiveBox({
               }}
             >
               <div style={{ fontSize: '11px', fontWeight: 800, color: '#c2410c' }}>
-                التحصيل الإلكتروني يتطلب رقم مرجع التحويل (3 أحرف على الأقل) ورمز اعتماد المشرف (PIN)
+                التحصيل الإلكتروني يتطلب رقم مرجع التحويل (3 أحرف على الأقل)
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '6px' }}>
                 <input
                   type="text"
                   value={colTransferRef}
@@ -333,24 +329,6 @@ export function CollectionActiveBox({
                     borderRadius: '5px',
                     border: '1px solid #fed7aa',
                     fontSize: '11.5px',
-                    padding: '0 8px',
-                    backgroundColor: '#ffffff',
-                    boxSizing: 'border-box',
-                  }}
-                />
-                <input
-                  type="password"
-                  maxLength={64}
-                  value={colSupervisorPin}
-                  onChange={(e) => onColSupervisorPinChange?.(e.target.value)}
-                  placeholder="PIN أو كلمة مرور المشرف"
-                  style={{
-                    height: '32px',
-                    borderRadius: '5px',
-                    border: '1px solid #f97316',
-                    fontSize: '11.5px',
-                    fontWeight: 700,
-                    textAlign: 'center',
                     padding: '0 8px',
                     backgroundColor: '#ffffff',
                     boxSizing: 'border-box',

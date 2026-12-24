@@ -74,7 +74,7 @@ export class RecordFieldCollectionSlice {
     // write. Non-cash channels (instapay / vodafone_cash /
     // bank_transfer — resolved by the same channel rule the posting
     // uses, so an omitted paymentMethod counts as cash) are
-    // unaffected: they keep the existing supervisor-PIN + reference
+    // unaffected: they keep the transfer-reference
     // evidence gate below. The refusal happens before the trip and
     // customer reads, so a forbidden rep learns nothing about the
     // trip or customer from the attempt.
@@ -248,51 +248,21 @@ export class RecordFieldCollectionSlice {
       // INV-VAN-FIELD-NONCASH-EVIDENCE-GATE: a non-cash field
       // collection (instapay / vodafone_cash / bank_transfer) is
       // posted straight to bank 1120 by postVanFieldCollection, so
-      // it needs the same evidence as a card sale — supervisor PIN
-      // + a transfer reference of at least 3 chars — or it is
-      // refused here, inside the same transaction and after the
-      // locked-trip recheck above, before any balance moves. Cash
-      // collections are untouched: the cash stays in rep custody
-      // until settleTrip. The gate is evaluateFieldCardPayment
-      // itself, not a second copy of it; only the PIN is verified
-      // first (on this transaction handle, never the pool — a pool
-      // read inside the open transaction deadlocks on PGlite).
+      // it needs the same evidence as a card sale — a transfer
+      // reference of at least 3 chars — or it is refused here,
+      // inside the same transaction and after the locked-trip
+      // recheck above, before any balance moves. Owner decision
+      // 2026-12-24: no supervisor PIN in any van flow; a PIN sent
+      // by an older phone build is ignored. Cash collections are
+      // untouched: the cash stays in rep custody until settleTrip.
       const isNonCashCollection =
         payload.paymentMethod === 'instapay' ||
         payload.paymentMethod === 'vodafone_cash' ||
         payload.paymentMethod === 'bank_transfer';
       if (isNonCashCollection && amount > 0) {
-        let collectionSupervisorApproved = false;
-        let collectionSupervisorId: number | null = null;
-        let collectionSupervisorName = '';
-        if (payload.supervisorOverridePin) {
-          const pinVerification = await this.deps.verifySupervisorPin(
-            tenantId,
-            payload.supervisorOverridePin,
-            repId,
-            trxAny,
-            accountId,
-          );
-          collectionSupervisorApproved = pinVerification.approved;
-          collectionSupervisorId = pinVerification.supervisorId ?? null;
-          collectionSupervisorName = pinVerification.supervisorName ?? '';
-        }
         const evidenceCheck = evaluateFieldCardPayment({
           totalSaleAmount: amount,
           referenceReason: payload.transferReference || payload.notes,
-          supervisorOverride: collectionSupervisorApproved
-            ? {
-                approved: true,
-                supervisorId: collectionSupervisorId || undefined,
-                supervisorName: collectionSupervisorName,
-                // No invented fallback here: a collection settles a
-                // pre-existing customer debt straight to bank 1120,
-                // so the reference is the only audit trail tying the
-                // bank receipt to the customer — it must be a real
-                // transfer reference (or note) of at least 3 chars.
-                reason: payload.transferReference || payload.notes || undefined,
-              }
-            : undefined,
         });
         if (!evidenceCheck.allowed) {
           await this.deps.vanFraudRadarService.recordSuspicionEvent({
@@ -304,13 +274,13 @@ export class RecordFieldCollectionSlice {
             customerName: cust.name,
             eventCode: 'VAN_SUSPICION_FAKE_ELECTRONIC_COLLECTION',
             severity: 'critical',
-            titleAr: 'محاولة تسجيل تحصيل إلكتروني وهمي بدون اعتماد مشرف أو رقم إيصال',
-            detailsAr: `حاول المندوب تسجيل تحصيل بقيمة ${amount} ج.م كدفع إلكتروني (${payload.paymentMethod}) لتجنب مطالبته بتوريد الكاش بالتصفية، دون اعتماد مشرف أو رقم مرجع تحويل.`,
+            titleAr: 'محاولة تسجيل تحصيل إلكتروني وهمي بدون رقم مرجع تحويل',
+            detailsAr: `حاول المندوب تسجيل تحصيل بقيمة ${amount} ج.م كدفع إلكتروني (${payload.paymentMethod}) لتجنب مطالبته بتوريد الكاش بالتصفية، دون رقم مرجع تحويل.`,
             attemptedAmount: amount,
           });
           throw new AppError(
-            evidenceCheck.errorMessageAr || 'التحصيل الإلكتروني في الميدان يتطلب اعتماد المشرف ورقم مرجع التحويل',
-            evidenceCheck.reasonCode || 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN',
+            evidenceCheck.errorMessageAr || 'التحصيل الإلكتروني في الميدان يتطلب رقم مرجع التحويل',
+            evidenceCheck.reasonCode || 'CARD_PAYMENT_REFERENCE_REQUIRED',
             403,
           );
         }

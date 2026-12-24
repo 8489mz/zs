@@ -8,8 +8,8 @@ export const vanExpensesPackagingApi = {
   // =========================================================================
 
   recordTripExpense: async (
-    payloadOrTripId: number | { tripId: number; expenseType: string; amount: number; notes?: string; description?: string; receiptPhotoUrl?: string; receiptPhoto?: string; supervisorOverridePin?: string; clientTxId?: string },
-    extraPayload?: { expenseType: string; amount: number; notes?: string; description?: string; receiptPhotoUrl?: string; receiptPhoto?: string; supervisorOverridePin?: string; clientTxId?: string },
+    payloadOrTripId: number | { tripId: number; expenseType: string; amount: number; notes?: string; description?: string; receiptPhotoUrl?: string; receiptPhoto?: string; clientTxId?: string },
+    extraPayload?: { expenseType: string; amount: number; notes?: string; description?: string; receiptPhotoUrl?: string; receiptPhoto?: string; clientTxId?: string },
   ): Promise<{ ok: boolean; expenseId: number; totalTripExpenses: number }> => {
     let tripId: number;
     let body: any;
@@ -21,7 +21,6 @@ export const vanExpensesPackagingApi = {
         amount: extraPayload?.amount,
         notes: extraPayload?.notes || extraPayload?.description,
         receiptPhotoUrl: extraPayload?.receiptPhotoUrl || extraPayload?.receiptPhoto,
-        supervisorOverridePin: extraPayload?.supervisorOverridePin,
         clientTxId: extraPayload?.clientTxId || crypto.randomUUID(),
       };
     } else {
@@ -32,7 +31,6 @@ export const vanExpensesPackagingApi = {
         amount: payloadOrTripId.amount,
         notes: payloadOrTripId.notes || payloadOrTripId.description,
         receiptPhotoUrl: payloadOrTripId.receiptPhotoUrl || payloadOrTripId.receiptPhoto,
-        supervisorOverridePin: payloadOrTripId.supervisorOverridePin,
         clientTxId: payloadOrTripId.clientTxId || crypto.randomUUID(),
       };
     }

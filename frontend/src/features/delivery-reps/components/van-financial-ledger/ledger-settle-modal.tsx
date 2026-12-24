@@ -6,36 +6,30 @@ import type { VanRepFinancialSettlementItem } from '../../api/van-sales.api';
 import type { useLedgerMutations } from './use-ledger-mutations';
 
 export interface LedgerSettleModalProps {
-  REP_WAIVER_PIN_THRESHOLD_DEFAULT: number;
   setSettleMethod: Dispatch<SetStateAction<'cash' | 'waiver'>>;
   setSettleModalItem: Dispatch<SetStateAction<VanRepFinancialSettlementItem | null>>;
   setSettleNotes: Dispatch<SetStateAction<string>>;
-  setSettlePin: Dispatch<SetStateAction<string>>;
   settleMethod: 'cash' | 'waiver';
   settleModalItem: VanRepFinancialSettlementItem | null;
   settleMutation: ReturnType<typeof useLedgerMutations>['settleMutation'];
   settleNotes: string;
-  settlePin: string;
 }
 
 export function LedgerSettleModal({
-  REP_WAIVER_PIN_THRESHOLD_DEFAULT,
   setSettleMethod,
   setSettleModalItem,
   setSettleNotes,
-  setSettlePin,
   settleMethod,
   settleModalItem,
   settleMutation,
   settleNotes,
-  settlePin,
 }: LedgerSettleModalProps) {
   const { t } = useTranslation();
   return (
     settleModalItem && (
       <StandardDialog
         isOpen={Boolean(settleModalItem)}
-        onClose={() => { setSettleModalItem(null); setSettlePin(''); }}
+        onClose={() => { setSettleModalItem(null); }}
         title={settleMethod === 'cash' ? t('delivery_reps.van_financial_ledger_admin_tab.s69', "إثبات سداد نقدي وتوريد للخزينة") : t('delivery_reps.van_financial_ledger_admin_tab.s70', "تسوية وإعفاء إداري معتمد")}
         subtitle={`المندوب: ${settleModalItem.repName} | المبلغ: ${Number(settleModalItem.amount).toFixed(2)} ج.م`}
         width="480px"
@@ -126,34 +120,6 @@ export function LedgerSettleModal({
             )}
           </div>
 
-          {settleMethod === 'waiver' && Number(settleModalItem.amount) > REP_WAIVER_PIN_THRESHOLD_DEFAULT && (
-            <div>
-              <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#0f172a', marginBottom: '4px' }}>
-                {t('delivery_reps.van_financial_ledger_admin_tab.s87', "رمز اعتماد المشرف (PIN):")}
-                <span style={{ color: '#dc2626' }}> *</span>
-              </label>
-              <input
-                type="password"
-                value={settlePin}
-                onChange={(e) => setSettlePin(e.target.value)}
-                placeholder={t('delivery_reps.van_financial_ledger_admin_tab.s88', "أدخل رمز المشرف أو كلمة مرور المدير")}
-                autoComplete="off"
-                style={{
-                  width: '100%',
-                  height: '35px',
-                  borderRadius: '6px',
-                  border: '1px solid #cbd5e1',
-                  padding: '0 10px',
-                  fontSize: '12px',
-                  boxSizing: 'border-box',
-                }}
-              />
-              <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-                {t('delivery_reps.van_financial_ledger_admin_tab.s89', "المبلغ فوق حد الاعتماد (500) فيتطلب اعتماد مشرف؛ ولا يجوز لمن اعتمد تصفية الرحلة أن يعتمد إعفاءها.")}
-              </div>
-            </div>
-          )}
-
           <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
             <Button
               variant="primary"
@@ -163,17 +129,11 @@ export function LedgerSettleModal({
                   method: settleMethod,
                   notes: settleNotes.trim() || undefined,
                   reason: settleMethod === 'waiver' ? settleNotes.trim() || undefined : undefined,
-                  supervisorPin:
-                    settleMethod === 'waiver' && Number(settleModalItem.amount) > REP_WAIVER_PIN_THRESHOLD_DEFAULT
-                      ? settlePin.trim() || undefined
-                      : undefined,
                 })
               }
               disabled={
                 settleMutation.isPending ||
-                (settleMethod === 'waiver' &&
-                  (!settleNotes.trim() ||
-                    (Number(settleModalItem.amount) > REP_WAIVER_PIN_THRESHOLD_DEFAULT && !settlePin.trim())))
+                (settleMethod === 'waiver' && !settleNotes.trim())
               }
               style={{
                 flex: 1,

@@ -109,7 +109,6 @@ export interface VanActiveTripResponse {
     customerName?: string;
   }[];
   targetMetrics?: RepTargetMetrics;
-  requireSupervisorPinForSettlement?: boolean;
   isBlindSettlement?: boolean;
 }
 

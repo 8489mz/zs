@@ -166,7 +166,7 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
               countedQty: Number(countedStockMap[inv.productId]),
             }));
 
-            onSubmitSettle(undefined, countedStockArray, !unloadRemaining && nightStockApproved);
+            onSubmitSettle(countedStockArray, !unloadRemaining && nightStockApproved);
           }}
           disabled={isSubmitting || implausible.length > 0}
           style={{

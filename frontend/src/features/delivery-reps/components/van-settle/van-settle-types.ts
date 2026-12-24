@@ -71,7 +71,6 @@ export interface VanSettleTabProps {
   // is the rep's own declaration to keep remaining stock in the van
   // overnight instead of unloading it (reviewed after close).
   onSubmitSettle: (
-    supervisorPin?: string,
     countedStock?: { productId: number; countedQty: number }[],
     nightStockApproved?: boolean,
   ) => void;

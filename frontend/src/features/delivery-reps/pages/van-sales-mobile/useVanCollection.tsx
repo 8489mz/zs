@@ -49,7 +49,6 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
   const [colAmount, setColAmount] = useState<string>('');
   const [colPaymentMethod, setColPaymentMethod] = useState<'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer'>('cash');
   const [colTransferRef, setColTransferRef] = useState<string>('');
-  const [colSupervisorPin, setColSupervisorPin] = useState<string>('');
   const [colSubMode, setColSubMode] = useState<'collection' | 'return'>('collection');
   const [colReturnCustomerId, setColReturnCustomerId] = useState<number | ''>('');
 
@@ -66,7 +65,7 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
   // resets only on success (run() clears it, including the
   // offline-queue success) or when the amount/customer/method
   // fingerprint changes; releaseOnClientError stays off so no error
-  // path mints a fresh id for the same amount. GPS/PIN are excluded
+  // path mints a fresh id for the same amount. GPS is excluded
   // from the fingerprint: they can legitimately differ on a retry
   // and must not rotate the id.
   const collectionIdempotency = useStableIdempotencyKey();
@@ -75,9 +74,7 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
       const cust = allAvailableCustomers.find((c) => Number(c.id) === Number(payload.customerId));
       // The SAME clientTxId as the online attempt: if the server
       // committed but the response was lost, the sync replay is
-      // deduplicated instead of collecting twice. A supervisor PIN
-      // makes the recorder refuse with the online-required message
-      // (approval is verified online only, never stored).
+      // deduplicated instead of collecting twice.
       const offRes = await vanOfflineDb.recordOfflineCollection({
         clientTxId: payload.clientTxId,
         tripId: payload.tripId,
@@ -87,7 +84,6 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
         note: payload.notes,
         paymentMethod: payload.paymentMethod,
         transferReference: payload.transferReference,
-        supervisorOverridePin: payload.supervisorOverridePin,
         gpsLat: payload.gpsLat,
         gpsLng: payload.gpsLng,
       } as Parameters<typeof vanOfflineDb.recordOfflineCollection>[0]);
@@ -168,7 +164,6 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
       setColCustomerId('');
       setColPaymentMethod('cash');
       setColTransferRef('');
-      setColSupervisorPin('');
       queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] });
       queryClient.invalidateQueries({ queryKey: ['driver-itinerary'] });
       queryClient.invalidateQueries({ queryKey: ['driver-sales-history'] });
@@ -252,7 +247,6 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
         amount: Number(colAmount),
         paymentMethod: colPaymentMethod,
         transferReference: colPaymentMethod !== 'cash' && colTransferRef.trim() ? colTransferRef.trim() : undefined,
-        supervisorOverridePin: colPaymentMethod !== 'cash' && colSupervisorPin.trim() ? colSupervisorPin.trim() : undefined,
         gpsLat: finalGpsLat,
         gpsLng: finalGpsLng,
       });
@@ -271,8 +265,6 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
     setColPaymentMethod,
     colTransferRef,
     setColTransferRef,
-    colSupervisorPin,
-    setColSupervisorPin,
     colSubMode,
     setColSubMode,
     colReturnCustomerId,
@@ -318,8 +310,6 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
     setColPaymentMethod,
     colTransferRef,
     setColTransferRef,
-    colSupervisorPin,
-    setColSupervisorPin,
     colSubMode,
     colReturnCustomerId,
     isCollectionProcessing,
@@ -342,8 +332,6 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
                   onColPaymentMethodChange={setColPaymentMethod}
                   colTransferRef={colTransferRef}
                   onColTransferRefChange={setColTransferRef}
-                  colSupervisorPin={colSupervisorPin}
-                  onColSupervisorPinChange={setColSupervisorPin}
                   initialSubMode={colSubMode}
                   initialReturnCustomerId={colReturnCustomerId}
                   onSubmitCollection={async () => {

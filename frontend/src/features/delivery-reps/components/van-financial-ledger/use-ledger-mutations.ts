@@ -24,7 +24,6 @@ export function useLedgerMutations(args: {
   setSelectedIds: Dispatch<SetStateAction<number[]>>;
   setSettleModalItem: Dispatch<SetStateAction<VanRepFinancialSettlementItem | null>>;
   setSettleNotes: Dispatch<SetStateAction<string>>;
-  setSettlePin: Dispatch<SetStateAction<string>>;
 }) {
   const {
     queryClient,
@@ -39,7 +38,6 @@ export function useLedgerMutations(args: {
     setSelectedIds,
     setSettleModalItem,
     setSettleNotes,
-    setSettlePin,
   } = args;
 
   // Mutations
@@ -50,16 +48,14 @@ export function useLedgerMutations(args: {
       method,
       notes,
       reason,
-      supervisorPin,
     }: {
       id: number;
       method: 'cash' | 'waiver';
       notes?: string;
       reason?: string;
-      supervisorPin?: string;
     }) =>
       idempotency.run(
-        (key) => vanSalesApi.settleRepFinancialItem(id, { method, notes, reason, supervisorPin }, key),
+        (key) => vanSalesApi.settleRepFinancialItem(id, { method, notes, reason }, key),
         {
           scope: `van-ledger:settle:${id}`,
           fingerprint: JSON.stringify({ method, notes: notes || '', reason: reason || '' }),
@@ -73,7 +69,6 @@ export function useLedgerMutations(args: {
       );
       setSettleModalItem(null);
       setSettleNotes('');
-      setSettlePin('');
       queryClient.invalidateQueries({ queryKey: ['van-rep-financial-ledger'] });
       queryClient.invalidateQueries({ queryKey: ['van-sales-trips'] });
     },

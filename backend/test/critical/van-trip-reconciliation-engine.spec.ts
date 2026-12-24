@@ -542,8 +542,8 @@ const cardNoPin = evaluateFieldCardPayment({
   totalSaleAmount: 2500,
   referenceReason: 'POS-998877',
 });
-assert.equal(cardNoPin.allowed, false);
-assert.equal(cardNoPin.reasonCode, 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN');
+assert.equal(cardNoPin.allowed, true);
+assert.equal(cardNoPin.reasonCode, 'REFERENCE_RECORDED');
 
 // Test 9.2: Card payment with supervisor PIN but missing receipt/transfer reference rejected
 const cardNoRef = evaluateFieldCardPayment({
@@ -569,7 +569,7 @@ const cardApproved = evaluateFieldCardPayment({
   },
 });
 assert.equal(cardApproved.allowed, true);
-assert.equal(cardApproved.reasonCode, 'SUPERVISOR_APPROVED');
+assert.equal(cardApproved.reasonCode, 'REFERENCE_RECORDED');
 assert.equal(cardApproved.approvedReference, 'POS-RRN-445566');
 
 // =========================================================================
@@ -597,10 +597,10 @@ const expRoutineFuel = evaluateTripExpenseGovernance({
 });
 assert.equal(expRoutineFuel.allowed, true);
 assert.equal(expRoutineFuel.requiresSupervisorPin, false);
-assert.equal(expRoutineFuel.reasonCode, 'ROUTINE_PETTY_ALLOWED');
+assert.equal(expRoutineFuel.reasonCode, 'EXPENSE_RECORDED');
 assert.equal(expRoutineFuel.projectedTripExpenses, 180);
 
-// Test 10.3: Non-routine category (tips/maintenance/other) rejected without Supervisor PIN even for small amount
+// Test 10.3: Non-routine category (tips/maintenance/other) recorded without Supervisor PIN (owner 2026-12-24) even for small amount
 const expTipsNoPin = evaluateTripExpenseGovernance({
   moneyDigits: 2,
   expenseType: 'tips',
@@ -608,11 +608,11 @@ const expTipsNoPin = evaluateTripExpenseGovernance({
   notes: 'إكرامية عمال تنزيل مخزن العميل',
   existingTripExpenses: 100,
 });
-assert.equal(expTipsNoPin.allowed, false);
-assert.equal(expTipsNoPin.requiresSupervisorPin, true);
-assert.equal(expTipsNoPin.reasonCode, 'EXPENSE_REQUIRES_SUPERVISOR_PIN');
+assert.equal(expTipsNoPin.allowed, true);
+assert.equal(expTipsNoPin.requiresSupervisorPin, false);
+assert.equal(expTipsNoPin.reasonCode, 'EXPENSE_RECORDED');
 
-// Test 10.4: Single fuel expense exceeding 250 ceiling rejected without Supervisor PIN
+// Test 10.4: Single fuel expense exceeding 250 ceiling recorded without Supervisor PIN (owner 2026-12-24)
 const expSingleHighNoPin = evaluateTripExpenseGovernance({
   moneyDigits: 2,
   expenseType: 'fuel',
@@ -620,11 +620,11 @@ const expSingleHighNoPin = evaluateTripExpenseGovernance({
   notes: 'تموين سولار كامل للسيارة',
   existingTripExpenses: 0,
 });
-assert.equal(expSingleHighNoPin.allowed, false);
-assert.equal(expSingleHighNoPin.requiresSupervisorPin, true);
-assert.equal(expSingleHighNoPin.reasonCode, 'EXPENSE_REQUIRES_SUPERVISOR_PIN');
+assert.equal(expSingleHighNoPin.allowed, true);
+assert.equal(expSingleHighNoPin.requiresSupervisorPin, false);
+assert.equal(expSingleHighNoPin.reasonCode, 'EXPENSE_RECORDED');
 
-// Test 10.5: Cumulative routine expenses exceeding 400 ceiling rejected without Supervisor PIN
+// Test 10.5: Cumulative routine expenses exceeding 400 ceiling recorded without Supervisor PIN (owner 2026-12-24)
 const expCumulativeHighNoPin = evaluateTripExpenseGovernance({
   moneyDigits: 2,
   expenseType: 'toll',
@@ -632,11 +632,11 @@ const expCumulativeHighNoPin = evaluateTripExpenseGovernance({
   notes: 'بوابات طريق الإسكندرية الصحراوي',
   existingTripExpenses: 300,
 });
-assert.equal(expCumulativeHighNoPin.allowed, false);
-assert.equal(expCumulativeHighNoPin.requiresSupervisorPin, true);
-assert.equal(expCumulativeHighNoPin.reasonCode, 'EXPENSE_REQUIRES_SUPERVISOR_PIN');
+assert.equal(expCumulativeHighNoPin.allowed, true);
+assert.equal(expCumulativeHighNoPin.requiresSupervisorPin, false);
+assert.equal(expCumulativeHighNoPin.reasonCode, 'EXPENSE_RECORDED');
 
-// Test 10.6: Non-routine or over-ceiling expense approved when Supervisor PIN is verified
+// Test 10.6: Non-routine or over-ceiling expense recorded with description, no PIN
 const expHighApproved = evaluateTripExpenseGovernance({
   moneyDigits: 2,
   expenseType: 'maintenance',
@@ -650,8 +650,8 @@ const expHighApproved = evaluateTripExpenseGovernance({
   },
 });
 assert.equal(expHighApproved.allowed, true);
-assert.equal(expHighApproved.requiresSupervisorPin, true);
-assert.equal(expHighApproved.reasonCode, 'SUPERVISOR_APPROVED');
+assert.equal(expHighApproved.requiresSupervisorPin, false);
+assert.equal(expHighApproved.reasonCode, 'EXPENSE_RECORDED');
 assert.equal(expHighApproved.projectedTripExpenses, 630);
 
 console.log('[OK] All VanTripReconciliationEngine critical unit tests passed 100% successfully.');

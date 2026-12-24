@@ -173,9 +173,6 @@ export interface CreditLimitEvaluationResult {
 export interface FieldCardPaymentEvaluationParams {
   totalSaleAmount: number;
   referenceReason?: string | null;
-  // Van sale passes false (owner decision 2026-12-23: reference
-  // only, no supervisor PIN); field collections keep the PIN gate.
-  requireSupervisorPin?: boolean;
   supervisorOverride?: {
     approved: boolean;
     supervisorId?: number;
@@ -186,11 +183,7 @@ export interface FieldCardPaymentEvaluationParams {
 
 export interface FieldCardPaymentEvaluationResult {
   allowed: boolean;
-  reasonCode?:
-    | 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN'
-    | 'CARD_PAYMENT_REFERENCE_REQUIRED'
-    | 'SUPERVISOR_APPROVED'
-    | 'REFERENCE_RECORDED';
+  reasonCode?: 'CARD_PAYMENT_REFERENCE_REQUIRED' | 'REFERENCE_RECORDED';
   errorMessageAr?: string;
   approvedReference?: string;
 }
@@ -202,24 +195,12 @@ export interface TripExpenseGovernanceParams {
   amount: number;
   notes?: string | null;
   existingTripExpenses: number;
-  maxSinglePettyExpense?: number;
-  maxCumulativePettyExpenses?: number;
-  supervisorOverride?: {
-    approved: boolean;
-    supervisorId?: number;
-    supervisorName?: string;
-  };
 }
 
 export interface TripExpenseGovernanceResult {
   allowed: boolean;
   requiresSupervisorPin: boolean;
-  reasonCode?:
-    | 'INVALID_AMOUNT'
-    | 'EXPENSE_NOTES_REQUIRED'
-    | 'EXPENSE_REQUIRES_SUPERVISOR_PIN'
-    | 'SUPERVISOR_APPROVED'
-    | 'ROUTINE_PETTY_ALLOWED';
+  reasonCode?: 'INVALID_AMOUNT' | 'EXPENSE_NOTES_REQUIRED' | 'EXPENSE_RECORDED';
   errorMessageAr?: string;
   projectedTripExpenses: number;
 }

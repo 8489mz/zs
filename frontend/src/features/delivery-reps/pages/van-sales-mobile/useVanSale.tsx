@@ -260,7 +260,7 @@ export function useVanSale({
         if (c.productId === productId) {
           const nextBonus = !c.isBonus;
           if (nextBonus) {
-            showAlert('info', 'تم تحديد الصنف كبونص مجاني. سيتطلب اعتماد المشرف برمز PIN عند إتمام الفاتورة ما لم يتوفر عرض ترويجي نشط.');
+            showAlert('info', 'تم تحديد الصنف كبونص مجاني. البونص مسموح بس ضمن عرض BOGO مفعّل من الإدارة.');
           }
           // INV-VAN-BONUS-PRICE-RESTORE: toggle-on stores the charged
           // price and zeroes the line; toggle-off restores exactly

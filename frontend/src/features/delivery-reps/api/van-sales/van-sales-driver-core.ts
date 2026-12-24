@@ -130,7 +130,6 @@ export const vanDriverCoreApi = {
     paymentMethod?: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
     transferReference?: string;
     transferReceiptUrl?: string;
-    supervisorOverridePin?: string;
     notes?: string;
     // Required by the backend DTO: stable per-attempt id, minted by
     // useVanCollection's useStableIdempotencyKey (retry reuses it).
@@ -314,9 +313,8 @@ export const vanDriverCoreApi = {
     perDayCash?: { businessDay: string; countedCash: number }[];
     unloadRemainingToWarehouse: boolean;
     countedStock?: { productId: number; countedQty: number }[];
-    // INV-VAN-SELF-SETTLE-PIN-REQUIRED: the rep's phone never sends a
-    // charge/waive decision. nightStockApproved is the supervisor's
-    // explicit approval (authorized by the supervisor PIN) to keep
+    // The rep's phone never sends a charge/waive decision.
+    // nightStockApproved is the rep's own declaration to keep
     // remaining stock in the van overnight instead of unloading it.
     nightStockApproved?: boolean;
     endOdometer?: number;
@@ -326,7 +324,6 @@ export const vanDriverCoreApi = {
     // the settlement is deduplicatable even if the header is lost.
     clientTxId: string;
     notes?: string;
-    supervisorPin?: string;
   }, idempotencyKey?: string): Promise<{
     ok: boolean;
     tripId: number;

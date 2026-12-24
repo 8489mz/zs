@@ -119,7 +119,7 @@ export const vanVisitsLedgerApi = {
 
   settleRepFinancialItem: async (
     id: number,
-    payload: { method: 'cash' | 'waiver'; notes?: string; reason?: string; supervisorPin?: string },
+    payload: { method: 'cash' | 'waiver'; notes?: string; reason?: string },
     idempotencyKey?: string,
   ): Promise<{ ok: boolean; id: number; status: string; receiptVoucherNo?: string }> => {
     return http(`/api/van-sales/admin/financial-ledger/${id}/settle`, {

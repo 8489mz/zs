@@ -759,19 +759,31 @@ async function main(): Promise<void> {
       assert.equal(recorded.totalTripExpenses, 50);
       assert.equal(await countRows(db, 'van_trip_expenses'), 1);
 
+      // Owner 2026-12-24: no supervisor PIN for any expense — a
+      // non-routine meals expense with a description records.
+      const meals: any = await van.recordTripExpense(1, TENANT, ACCOUNT, {
+        clientTxId: 'p7-van-pack2-bogo-settled-l-2',
+        tripId: 1,
+        expenseType: 'meals',
+        amount: 50,
+        notes: 'أكل',
+      });
+      assert.equal(meals.ok, true, 'non-routine expense records without a PIN');
+      assert.equal(await countRows(db, 'van_trip_expenses'), 2);
+
       suspicionEvents.length = 0;
       await expectCode(
         van.recordTripExpense(1, TENANT, ACCOUNT, {
-          clientTxId: 'p7-van-pack2-bogo-settled-l-2',
+          clientTxId: 'p7-van-pack2-bogo-settled-l-2b',
           tripId: 1,
           expenseType: 'meals',
           amount: 50,
-          notes: 'أكل',
+          notes: ' ',
         }),
-        'EXPENSE_REQUIRES_SUPERVISOR_PIN',
-        403,
+        'EXPENSE_NOTES_REQUIRED',
+        400,
       );
-      assert.equal(await countRows(db, 'van_trip_expenses'), 1, 'governance rejection writes no expense');
+      assert.equal(await countRows(db, 'van_trip_expenses'), 2, 'governance rejection writes no expense');
       assert.equal(suspicionEvents.length, 1, 'governance rejection still records the suspicion event');
 
       await (db as any)
@@ -790,7 +802,7 @@ async function main(): Promise<void> {
         'INVALID_TRIP',
         400,
       );
-      assert.equal(await countRows(db, 'van_trip_expenses'), 1, 'settled-trip expense writes nothing');
+      assert.equal(await countRows(db, 'van_trip_expenses'), 2, 'settled-trip expense writes nothing');
     } finally {
       await db.destroy();
     }

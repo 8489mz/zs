@@ -325,13 +325,13 @@ assert.equal(supervisorApprovedCheck.reasonCode, 'SUPERVISOR_OVERRIDE');
 // =========================================================================
 console.log('--- Test Suite 6: Field POS/Card Payment Slips ---');
 
-// Case 6.1: Rep claims 3,000 EGP card payment without supervisor PIN
+// Case 6.1: Rep claims 3,000 EGP card payment with reference only, no supervisor PIN (owner 2026-12-24)
 const cardNoPin = evaluateFieldCardPayment({
   totalSaleAmount: 3000,
   referenceReason: 'POS-REC-984210',
 });
-assert.equal(cardNoPin.allowed, false);
-assert.equal(cardNoPin.reasonCode, 'CARD_PAYMENT_REQUIRES_SUPERVISOR_PIN');
+assert.equal(cardNoPin.allowed, true);
+assert.equal(cardNoPin.reasonCode, 'REFERENCE_RECORDED');
 
 // Case 6.2: Rep has supervisor PIN verified but entered invalid/empty slip reference (< 3 chars)
 const cardNoRef = evaluateFieldCardPayment({
@@ -358,7 +358,7 @@ const validCardCheck = evaluateFieldCardPayment({
   },
 });
 assert.equal(validCardCheck.allowed, true);
-assert.equal(validCardCheck.reasonCode, 'SUPERVISOR_APPROVED');
+assert.equal(validCardCheck.reasonCode, 'REFERENCE_RECORDED');
 assert.equal(validCardCheck.approvedReference, 'POS-REC-984210');
 
 // =========================================================================
@@ -374,9 +374,9 @@ const overSingleFuel = evaluateTripExpenseGovernance({
   notes: 'تموين سولار كامل',
   existingTripExpenses: 0,
 });
-assert.equal(overSingleFuel.allowed, false);
-assert.equal(overSingleFuel.requiresSupervisorPin, true);
-assert.equal(overSingleFuel.reasonCode, 'EXPENSE_REQUIRES_SUPERVISOR_PIN');
+assert.equal(overSingleFuel.allowed, true);
+assert.equal(overSingleFuel.requiresSupervisorPin, false);
+assert.equal(overSingleFuel.reasonCode, 'EXPENSE_RECORDED');
 
 // Case 7.2: Cumulative expenses exceeding 400 EGP ceiling without PIN
 const overCumulativeToll = evaluateTripExpenseGovernance({
@@ -386,8 +386,8 @@ const overCumulativeToll = evaluateTripExpenseGovernance({
   notes: 'بوابات الإسكندرية',
   existingTripExpenses: 300, // projected: 450 > 400
 });
-assert.equal(overCumulativeToll.allowed, false);
-assert.equal(overCumulativeToll.requiresSupervisorPin, true);
+assert.equal(overCumulativeToll.allowed, true);
+assert.equal(overCumulativeToll.requiresSupervisorPin, false);
 
 // Case 7.3: Routine fuel within ceiling (120 EGP) with proper notes
 const routineFuel = evaluateTripExpenseGovernance({
@@ -399,7 +399,7 @@ const routineFuel = evaluateTripExpenseGovernance({
 });
 assert.equal(routineFuel.allowed, true);
 assert.equal(routineFuel.requiresSupervisorPin, false);
-assert.equal(routineFuel.reasonCode, 'ROUTINE_PETTY_ALLOWED');
+assert.equal(routineFuel.reasonCode, 'EXPENSE_RECORDED');
 
 // =========================================================================
 // ATTACK VECTOR 8: Odometer Tampering & Mileage Inflation

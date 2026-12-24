@@ -30,8 +30,6 @@ interface VanCollectionTabProps {
   onColPaymentMethodChange?: (val: VanCollectionPaymentMethod) => void;
   colTransferRef?: string;
   onColTransferRefChange?: (val: string) => void;
-  colSupervisorPin?: string;
-  onColSupervisorPinChange?: (val: string) => void;
   onSubmitCollection: () => void;
   isSubmitting: boolean;
   onReturnSuccess?: (docNo: string, amount: number) => void;
@@ -51,8 +49,6 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
   onColPaymentMethodChange,
   colTransferRef,
   onColTransferRefChange,
-  colSupervisorPin,
-  onColSupervisorPinChange,
   onSubmitCollection,
   isSubmitting,
   onReturnSuccess,
@@ -391,8 +387,6 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
               onColPaymentMethodChange={onColPaymentMethodChange}
               colTransferRef={colTransferRef}
               onColTransferRefChange={onColTransferRefChange}
-              colSupervisorPin={colSupervisorPin}
-              onColSupervisorPinChange={onColSupervisorPinChange}
               collectionFormRef={collectionFormRef}
               isSubmitting={isSubmitting}
               onColAmountChange={onColAmountChange}

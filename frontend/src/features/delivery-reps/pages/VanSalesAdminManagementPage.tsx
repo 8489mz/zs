@@ -48,7 +48,6 @@ export default function VanSalesAdminManagementPage() {
 
   // Settlement & Governance Settings State
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
-  const [requireSupervisorPinDraft, setRequireSupervisorPinDraft] = useState(false);
   const [blindSettlementDraft, setBlindSettlementDraft] = useState(false);
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the ONE tenant-level
   // rep discount cap % (default 5).
@@ -71,7 +70,6 @@ export default function VanSalesAdminManagementPage() {
 
   useEffect(() => {
     if (settingsQuery.data) {
-      setRequireSupervisorPinDraft(Boolean(settingsQuery.data.vanSettlementRequireSupervisorPin));
       setBlindSettlementDraft(Boolean(settingsQuery.data.vanSettlementBlindMode));
       const storedCap = Number(settingsQuery.data.vanRepDiscountCapPercent);
       // INV-VAN-REP-DISCOUNT-CAP-RANGE: no clamp here — a stored
@@ -343,12 +341,10 @@ export default function VanSalesAdminManagementPage() {
           discountCapDraft={discountCapDraft}
           isSavingSettings={isSavingSettings}
           isSettingsModalOpen={isSettingsModalOpen}
-          requireSupervisorPinDraft={requireSupervisorPinDraft}
           setBlindSettlementDraft={setBlindSettlementDraft}
           setDiscountCapDraft={setDiscountCapDraft}
           setIsSavingSettings={setIsSavingSettings}
           setIsSettingsModalOpen={setIsSettingsModalOpen}
-          setRequireSupervisorPinDraft={setRequireSupervisorPinDraft}
         />
       )}
     </div>

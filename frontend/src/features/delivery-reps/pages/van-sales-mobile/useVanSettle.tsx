@@ -240,7 +240,6 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                   onUnloadRemainingChange={setUnloadRemaining}
                   isBlindSettlement={Boolean(data?.isBlindSettlement)}
                   onSubmitSettle={async (
-                    supervisorPin?: string,
                     countedStock?: { productId: number; countedQty: number }[],
                     nightStockApproved?: boolean,
                   ) => {
@@ -327,7 +326,6 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                       countedStock,
                       nightStockApproved,
                       activeVisitCustomerId: activeCustId,
-                      supervisorPin,
                     });
                   }}
                   isSubmitting={settleTripMutation.isPending}
