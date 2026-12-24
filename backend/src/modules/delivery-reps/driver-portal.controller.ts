@@ -32,8 +32,11 @@ export class DriverPortalController {
   async getProfile(@Headers('authorization') authHeader: string) {
     const driver = await this.service.verifyDriverToken(authHeader);
     await this.service.assertDriverPinChanged(driver);
-    const rep = await this.service.driverProfile(driver);
-    return { ok: true, driver, rep };
+    const [rep, token] = await Promise.all([
+      this.service.driverProfile(driver),
+      this.service.refreshDriverToken(driver),
+    ]);
+    return { ok: true, driver, rep, token };
   }
 
   @Get('orders')

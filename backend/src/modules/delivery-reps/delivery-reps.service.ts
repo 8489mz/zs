@@ -269,6 +269,10 @@ export class DeliveryRepsService {
     return this.driverAuthService.driverProfile(driver);
   }
 
+  async refreshDriverToken(driver: { repId: number; tenantId: string }): Promise<string> {
+    return this.driverAuthService.refreshDriverToken(driver);
+  }
+
   async assertDriverPinChanged(driver: { repId: number; tenantId: string }): Promise<void> {
     return this.driverAuthService.assertDriverPinChanged(driver);
   }

@@ -123,6 +123,16 @@ export default defineConfig(({ mode }) => {
         navigateFallbackDenylist: [/^\/api\/.*/, /^\/downloads\/.*/],
         runtimeCaching: [
           {
+            urlPattern: /\/(?:van-sales|index\.html)(?:\/|\?.*)?$/i,
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'app-shell-fallback-v1',
+              networkTimeoutSeconds: 4,
+              expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
             urlPattern: /\/assets\/.*\.(?:js|css|woff2|png|svg|webp|jpg|ico)$/i,
             handler: 'CacheFirst',
             options: {

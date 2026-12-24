@@ -120,7 +120,10 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
       expect(text).toContain('شركة التوزيع المتحدة');
       expect(text).toContain('هاتف: 01227170089');
       expect(text).toContain('نوع المستند: فاتورة مبيعات | رقم الفاتورة: VAN-261201-0001');
-      expect(text).toContain('التاريخ: 01/12/2026 | العميل: عماد فخرى (PS-1003)');
+      expect(text).toContain('التاريخ: 01/12/2026 | المندوب: سيد محمد');
+      expect(text).toContain('العميل: عماد فخرى | 01012345678');
+      expect(text).not.toContain('(PS-1003)');
+      expect(text).not.toContain('هاتف العميل:');
       expect(text).toContain('شارع طرح البحر أمام حديقة المنتزه، بورسعيد');
       expect(text).not.toContain('عنوان العميل:');
       expect(text).toContain('السيارة: س ط أ 1234');

@@ -365,10 +365,21 @@ export const driverPortalApi = {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
       const stored = driverPortalApi.getStoredSession();
       if (!stored) return null;
-      const res = await http<{ ok: boolean; rep?: DriverPortalUser }>('/api/driver-portal/profile', {
+      const res = await http<{ ok: boolean; rep?: DriverPortalUser; token?: string }>('/api/driver-portal/profile', {
         headers: { Authorization: `Bearer ${stored.token}` },
       });
       if (!res?.rep || res.rep.id !== stored.rep.id) return null;
+      // Sliding session renewal: when the server issues a fresh 24h token
+      // alongside the live profile (active rep, PIN unchanged, tenant active),
+      // persist it so daily reps are never unexpectedly logged out mid-shift.
+      if (typeof res.token === 'string' && res.token.trim().length > 0) {
+        storeDriverSession({
+          token: res.token,
+          rep: res.rep,
+          mustChangePin: getStoredDriverMustChangePin(),
+        });
+        return { token: res.token, rep: res.rep };
+      }
       updateStoredDriverRep(res.rep);
       return { token: stored.token, rep: res.rep };
     } catch {

@@ -83,6 +83,11 @@ export function useVanTrip({
         if (live) {
           if (live.hasActiveTrip) {
             void vanOfflineDb.saveSnapshot(live, session);
+          } else {
+            // Server confirmed no active trip (settled/closed): clear stale
+            // offline snapshot when no pending outbox items remain so going
+            // offline later never resurrects a closed trip.
+            void vanOfflineDb.clearClosedTripSnapshot?.();
           }
           // Prefetch & cache warehouse requisition catalog whenever online so driver can always create morning load requisitions offline
           void Promise.allSettled([vanSalesApi.getWarehouses(), vanSalesApi.getAvailableProducts()]).then(([whRes, prodRes]) => {
@@ -96,6 +101,14 @@ export function useVanTrip({
         return live;
       } catch (err: any) {
         if (err?.status === 401) {
+          const pendingCount = await vanOfflineDb.getPendingCount().catch(() => 0);
+          if (pendingCount > 0) {
+            toast.warning(
+              `انتهت صلاحية الجلسة — لديك ${pendingCount} عملية معلّقة محفوظة بأمان على الجهاز، سجّل الدخول بالـ PIN لاستكمال المزامنة.`,
+            );
+          } else {
+            toast.info('انتهت صلاحية جلسة المندوب — يرجى تسجيل الدخول مرة أخرى.');
+          }
           driverPortalApi.logout();
           setSession(null);
           throw err;

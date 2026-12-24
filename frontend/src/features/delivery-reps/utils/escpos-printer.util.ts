@@ -24,6 +24,37 @@ export type BluetoothPrinterWidth = '58mm' | '80mm';
 export const BLUETOOTH_PRINTER_WIDTH_KEY = 'zs_van_bluetooth_printer_width';
 export const DEFAULT_BLUETOOTH_PRINTER_WIDTH: BluetoothPrinterWidth = '80mm';
 
+/**
+ * Rocket Print raster density mode (INV-VAN-ROCKET-PRINT-AND-OFFLINE-HARDENING):
+ * - 'fast' (default): GS v 0 m=2 (double-height) — full 203 DPI horizontal
+ *   sharpness for crisp Arabic typography with 2:1 OR-combined vertical rows
+ *   (~50% fewer bytes = ~2.5x faster on both Android APK and iPhone Bluefy)
+ *   + 20-byte native ESC/POS GS k Code128 barcode instead of ~2.8KB raster bars.
+ * - 'high': GS v 0 m=0 full 203x203 DPI raster.
+ */
+export type ThermalRasterSpeedMode = 'fast' | 'high';
+export const BLUETOOTH_RASTER_MODE_KEY = 'zs_van_bluetooth_raster_mode';
+export const DEFAULT_BLUETOOTH_RASTER_MODE: ThermalRasterSpeedMode = 'fast';
+
+export function resolveBluetoothRasterMode(): ThermalRasterSpeedMode {
+  if (typeof localStorage === 'undefined') return DEFAULT_BLUETOOTH_RASTER_MODE;
+  try {
+    const raw = localStorage.getItem(BLUETOOTH_RASTER_MODE_KEY);
+    return raw === 'high' || raw === 'fast' ? raw : DEFAULT_BLUETOOTH_RASTER_MODE;
+  } catch {
+    return DEFAULT_BLUETOOTH_RASTER_MODE;
+  }
+}
+
+export function saveBluetoothRasterMode(mode: ThermalRasterSpeedMode): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(BLUETOOTH_RASTER_MODE_KEY, mode);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 export function resolveBluetoothPrinterWidth(): BluetoothPrinterWidth {
   if (typeof localStorage === 'undefined') return DEFAULT_BLUETOOTH_PRINTER_WIDTH;
   try {
@@ -227,15 +258,43 @@ interface WebBluetoothPrintGuard {
   abortPendingWrite: (() => void) | null;
 }
 
+export interface RasterBytesOptions {
+  /** Use GS v 0 m=2 (double-height, full 203 DPI horizontal, 2:1 OR-merged vertical rows) for ~50% fewer bytes. */
+  verticalDoubleHeight?: boolean;
+  /** Prepend one sacrificial 48-row zero band before ESC @ (required on Bluefy/Web Bluetooth; skippable on Android Classic SPP). Defaults to true. */
+  includePreamble?: boolean;
+  /** Replace >=6 consecutive all-white rows with 3-byte ESC J feed (Android Classic SPP only; NEVER on Web Bluetooth/Bluefy). Defaults to false. */
+  skipWhiteRows?: boolean;
+  /** Emit crisp native 20-byte ESC/POS GS k Code128 barcode after raster bands instead of rasterizing bars. */
+  nativeBarcodeText?: string;
+}
+
+function sanitizeAsciiBarcode(raw?: string | null): string {
+  return String(raw || '')
+    .trim()
+    .split('')
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 0x20 && code <= 0x7e;
+    })
+    .join('');
+}
+
 /** RGBA pixels -> ESC/POS GS v 0 raster bands (1-bit, black = 1).
  * Neon pacing spec: 48-row bands, white top/bottom margins trimmed,
- * hard threshold <128 (no dithering), ESC @ start, ESC d 4 feed + cut. */
+ * hard threshold <128 (no dithering), ESC @ start, ESC d 4 feed + cut.
+ * With no options, output is byte-identical to the legacy Neon baseline. */
 export function pixelsToRasterBytes(
   widthPx: number,
   heightPx: number,
   rgba: Uint8ClampedArray,
+  options: RasterBytesOptions = {},
 ): Uint8Array {
   const widthBytes = Math.ceil(widthPx / 8);
+  const doubleHeight = options.verticalDoubleHeight === true;
+  const includePreamble = options.includePreamble !== false;
+  const skipWhiteRows = options.skipWhiteRows === true;
+  const barcodeText = sanitizeAsciiBarcode(options.nativeBarcodeText);
   const isBlack = (x: number, y: number): boolean => {
     const i = (y * widthPx + x) * 4;
     const lum = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
@@ -257,29 +316,93 @@ export function pixelsToRasterBytes(
   // full band of zero bytes closes any pending band with white
   // rows; in text mode NUL bytes are ignored, and if the link drops
   // the first writes after connect they are zeros, not the header.
-  const out: number[] = new Array(widthBytes * RASTER_BAND_ROWS).fill(0);
+  const out: number[] = includePreamble ? new Array(widthBytes * RASTER_BAND_ROWS).fill(0) : [];
   out.push(0x1b, 0x40); // ESC @ init
-  // Neon verdict 2026-12-24: NO white-row ESC J compression — white
-  // rows travel as plain zero raster rows inside 48-row GS v 0 bands,
-  // so the byte stream is one uniform raster with no feed commands
-  // for the printer to misinterpret mid-band.
-  let y = top;
-  while (y <= bottom) {
-    const rows = Math.min(RASTER_BAND_ROWS, bottom - y + 1);
-    // GS v 0 m xL xH yL yH (little-endian width-bytes / rows)
-    out.push(0x1d, 0x76, 0x30, 0x00, widthBytes & 0xff, (widthBytes >> 8) & 0xff, rows & 0xff, (rows >> 8) & 0xff);
-    for (let yy = y; yy < y + rows; yy++) {
-      for (let xb = 0; xb < widthBytes; xb++) {
-        let byte = 0;
-        for (let bit = 0; bit < 8; bit++) {
-          const x = xb * 8 + bit;
-          if (x < widthPx && isBlack(x, yy)) byte |= 0x80 >> bit;
+  const rowStep = doubleHeight ? 2 : 1;
+  const rasterModeByte = doubleHeight ? 0x02 : 0x00;
+
+  // Build packed 1-bit rows (when doubleHeight=true, OR-merge adjacent vertical pairs
+  // so 1px horizontal card borders and Arabic diacritics never drop out).
+  const packedRows: Uint8Array[] = [];
+  const packedRowIsWhite: boolean[] = [];
+  for (let y = top; y <= bottom; y += rowStep) {
+    const rowBuf = new Uint8Array(widthBytes);
+    let anyBlack = false;
+    const y2 = doubleHeight && y + 1 <= bottom ? y + 1 : -1;
+    for (let xb = 0; xb < widthBytes; xb++) {
+      let byte = 0;
+      for (let bit = 0; bit < 8; bit++) {
+        const x = xb * 8 + bit;
+        if (x < widthPx && (isBlack(x, y) || (y2 !== -1 && isBlack(x, y2)))) {
+          byte |= 0x80 >> bit;
         }
-        out.push(byte);
+      }
+      if (byte !== 0) anyBlack = true;
+      rowBuf[xb] = byte;
+    }
+    packedRows.push(rowBuf);
+    packedRowIsWhite.push(!anyBlack);
+  }
+
+  const flushBand = (rows: Uint8Array[]) => {
+    if (rows.length === 0) return;
+    out.push(
+      0x1d,
+      0x76,
+      0x30,
+      rasterModeByte,
+      widthBytes & 0xff,
+      (widthBytes >> 8) & 0xff,
+      rows.length & 0xff,
+      (rows.length >> 8) & 0xff,
+    );
+    for (const r of rows) {
+      for (let b = 0; b < r.length; b++) out.push(r[b]);
+    }
+  };
+
+  let idx = 0;
+  while (idx < packedRows.length) {
+    if (skipWhiteRows && packedRowIsWhite[idx]) {
+      let whiteEnd = idx;
+      while (whiteEnd < packedRows.length && packedRowIsWhite[whiteEnd]) whiteEnd++;
+      const whiteCount = whiteEnd - idx;
+      if (whiteCount >= 6) {
+        let remainingDots = whiteCount * rowStep;
+        while (remainingDots > 0) {
+          const stepDots = Math.min(255, remainingDots);
+          out.push(0x1b, 0x4a, stepDots); // ESC J n
+          remainingDots -= stepDots;
+        }
+        idx = whiteEnd;
+        continue;
       }
     }
-    y += rows;
+
+    const band: Uint8Array[] = [];
+    while (idx < packedRows.length && band.length < RASTER_BAND_ROWS) {
+      if (skipWhiteRows && packedRowIsWhite[idx]) {
+        let whiteEnd = idx;
+        while (whiteEnd < packedRows.length && packedRowIsWhite[whiteEnd]) whiteEnd++;
+        if (whiteEnd - idx >= 6) break;
+      }
+      band.push(packedRows[idx]);
+      idx++;
+    }
+    flushBand(band);
   }
+
+  // Native ESC/POS Code128 barcode (~20 bytes instead of ~2.8KB raster bars).
+  if (barcodeText.length > 0 && barcodeText.length <= 48) {
+    out.push(0x1b, 0x4a, 0x08); // 8-dot breathing gap before barcode
+    out.push(0x1b, 0x61, 0x01); // center align
+    out.push(0x1d, 0x48, 0x00); // HRI text off (docNo already shown at top)
+    out.push(0x1d, 0x68, 42);   // 42-dot barcode height
+    out.push(0x1d, 0x77, 0x02); // module width 2
+    const payloadBytes = [0x7b, 0x42, ...Array.from(barcodeText).map((c) => c.charCodeAt(0))];
+    out.push(0x1d, 0x6b, 73, payloadBytes.length, ...payloadBytes, 0x0a);
+  }
+
   out.push(0x1b, 0x64, 0x04, 0x1d, 0x56, 0x42, 0x00); // ESC d 4 feed + partial cut
   return new Uint8Array(out);
 }
@@ -398,13 +521,28 @@ export class EscPosPrinterUtil {
   static async generatePosModelRasterBytes(
     model: PosReceiptDocumentModel,
     width: BluetoothPrinterWidth = '80mm',
+    options: {
+      rasterMode?: ThermalRasterSpeedMode;
+      includePreamble?: boolean;
+      skipWhiteRows?: boolean;
+    } = {},
   ): Promise<Uint8Array> {
+    const rasterMode = options.rasterMode ?? resolveBluetoothRasterMode();
+    const nativeBarcodeText = sanitizeAsciiBarcode(model.barcodePayload);
+    const useNativeBarcode = nativeBarcodeText.length > 0 && nativeBarcodeText.length <= 48;
     const { renderPosReceiptModelToCanvas } = await import('@/lib/pos-printing/model-thermal-canvas');
-    const canvas = await renderPosReceiptModelToCanvas(model, width === '58mm' ? 58 : 80);
+    const canvas = await renderPosReceiptModelToCanvas(model, width === '58mm' ? 58 : 80, {
+      skipBarcode: useNativeBarcode,
+    });
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('canvas-2d-unavailable');
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    return pixelsToRasterBytes(canvas.width, canvas.height, img.data);
+    return pixelsToRasterBytes(canvas.width, canvas.height, img.data, {
+      verticalDoubleHeight: rasterMode === 'fast',
+      includePreamble: options.includePreamble !== false,
+      skipWhiteRows: options.skipWhiteRows === true,
+      nativeBarcodeText: useNativeBarcode ? nativeBarcodeText : undefined,
+    });
   }
 
   /**

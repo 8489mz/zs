@@ -268,16 +268,45 @@ describe('renderPosReceiptModelToCanvas (INV-VAN-RECEIPT-UNIFIED-POS-MODEL)', ()
       expect(draw.font).toContain('700 18px');
     }
 
-    // 2. Customer address prints directly without «عنوان العميل:», while customer name & phone keep labels.
+    // 2. Compact 2x2 meta header (owner 2026-12-24):
+    // - No «عنوان العميل:», no «هاتف العميل:», and no trailing customer code «(PS-1009)».
+    // - «المندوب» pairs immediately after «التاريخ», «العميل» pairs with phone, address pairs with payment status.
     const allText = ctx.fillTextColors.map((c) => c.text).join('\n');
-    expect(allText).toContain('شارع الجمهورية، بورسعيد');
+    expect(allText).toContain('شارع الجمهورية');
     expect(allText).not.toContain('عنوان العميل:');
+    expect(allText).not.toContain('هاتف العميل:');
+    expect(allText).not.toContain('(PS-1009)');
     expect(allText).toContain('العميل:');
-    expect(allText).toContain('هاتف العميل:');
+    expect(allText).toContain('01012345678');
+
+    // Meta rows use compact 16px bold on 80mm while items stay 18px bold.
+    const repDraw = ctx.fillTextColors.find((c) => c.text.includes('المندوب:'));
+    expect(repDraw?.font).toContain('700 16px');
+    const dateIdx = document.model.metaRows.findIndex((r) => r.label === 'التاريخ');
+    expect(document.model.metaRows[dateIdx + 1]?.label).toBe('المندوب');
 
     // 3. ZERO Arabic-Indic digits anywhere on the van receipt (even when general setting was arabic).
     expect(allText).not.toMatch(/[٠-٩]/);
     expect(allText).toContain('125.00');
     expect(allText).toContain('325.00');
+  });
+
+  it('skipBarcode option omits raster barcode card cleanly for native ESC/POS GS k barcode (INV-VAN-ROCKET-PRINT-AND-OFFLINE-HARDENING)', async () => {
+    const { document } = buildVanSalePosDocument(sampleVanReceipt, {
+      settings: { storeName: 'عماد فخري للتوزيع', posReceiptTheme: 'boxed', printShowInvoiceBarcode: true },
+    });
+    const ctxWith = makeMockCtx();
+    attachMockCanvas(ctxWith);
+    const canvasWith = await renderPosReceiptModelToCanvas(document.model, 80);
+
+    const ctxWithout = makeMockCtx();
+    attachMockCanvas(ctxWithout);
+    const canvasWithout = await renderPosReceiptModelToCanvas(document.model, 80, { skipBarcode: true });
+
+    expect(canvasWithout.height).toBeLessThan(canvasWith.height);
+    const barsWithout = ctxWithout.fillRectCalls.filter(
+      (r) => r.fillStyle === '#000000' && r.h === THERMAL_MODEL_METRICS[80].barcodeHeightPx,
+    );
+    expect(barsWithout).toHaveLength(0);
   });
 });

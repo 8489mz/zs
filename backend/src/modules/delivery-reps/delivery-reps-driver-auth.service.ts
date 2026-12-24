@@ -458,6 +458,39 @@ export class DeliveryRepsDriverAuthService {
   }
 
   /**
+   * Sliding session renewal for GET /api/driver-portal/profile:
+   * Called ONLY after verifyDriverToken + assertDriverPinChanged + active rep
+   * & tenant checks pass. Re-signs a fresh 24h driver token stamped with the
+   * live pinVersion from the DB so active daily reps stay signed in without
+   * extending the 24h idle cap of a lost/unused device.
+   */
+  async refreshDriverToken(driver: { repId: number; tenantId: string }): Promise<string> {
+    const rep = await this.db
+      .selectFrom('delivery_representatives')
+      .select(['id', 'tenant_id', 'account_id', 'name', 'phone', 'is_active', 'metadata'])
+      .where('id', '=', driver.repId)
+      .where('tenant_id', '=', driver.tenantId)
+      .executeTakeFirst();
+
+    if (!rep || rep.is_active === false) {
+      throw new AppError('تم إيقاف حساب المندوب. يرجى مراجعة الإدارة', 'DRIVER_INACTIVE', 401);
+    }
+
+    return signPortalToken(
+      {
+        repId: Number(rep.id),
+        tenantId: rep.tenant_id,
+        accountId: rep.account_id,
+        name: rep.name,
+        phone: rep.phone,
+        [PORTAL_TOKEN_PIN_VERSION_CLAIM]: repPinVersion(rep.metadata),
+      },
+      DRIVER_PORTAL_TOKEN_TTL_MS,
+      PORTAL_TOKEN_KINDS.driver,
+    );
+  }
+
+  /**
    * INV-DRIVER-PIN-FIRST-LOGIN-CHANGE: no driver-portal data is served
    * while the rep still uses the default PIN. The flag is re-derived
    * from the live stored hash on every call, never trusted from the

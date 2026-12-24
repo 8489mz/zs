@@ -39,14 +39,17 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
 
   useEffect(() => {
     if (!receipt) return;
-    void refreshVanReceiptSettingsLive(2000);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    void refreshVanReceiptSettingsLive(1200);
   }, [receipt?.receiptNo]);
 
   if (!receipt) return null;
 
   const handlePrint = async () => {
     try {
-      await refreshVanReceiptSettingsLive(1500);
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        await refreshVanReceiptSettingsLive(350);
+      }
       const widthMm = resolveThermalPrinterWidthMm();
       printVanCollectionThermalReceipt(receipt, { warehouseName, widthMm });
       toast.success(`تم إرسال سند القبض لطابعة الإيصالات الحرارية (${widthMm} مم)`);

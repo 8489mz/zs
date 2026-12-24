@@ -81,7 +81,11 @@ public class VanPrinterBridge {
     private static final int BLE_CONNECT_TIMEOUT_MS = 12000;
     private static final int BLE_MAX_CHUNK = 180;
     private static final int BLE_DEFAULT_CHUNK = 20;
-    private static final int SPP_CHUNK = 512;
+    private static final int BLE_NO_RESPONSE_PACING_MS = 4;
+    private static final int BLE_WRITE_CALLBACK_TIMEOUT_MS = 250;
+    // Rocket Print: 4KB RFCOMM writes with single trailing flush instead of
+    // 150+ 512-byte flushes.
+    private static final int SPP_CHUNK = 4096;
 
     private final Context context;
     private final WebView webView;
@@ -99,6 +103,10 @@ public class VanPrinterBridge {
     private String connectedName;
     private String lastKnownAddress;
     private String lastKnownTransport;
+    // Remember which RFCOMM strategy (0=secure, 1=insecure, 2=channel1) succeeded
+    // last so wake-from-sleep reconnect skips the 3-4s failed strategy timeout.
+    private int lastWinningSppStrategy = 1;
+    private volatile CountDownLatch bleWriteLatch;
     private String lastError = "";
 
     private BluetoothLeScanner bleScanner;
@@ -358,32 +366,33 @@ public class VanPrinterBridge {
      */
     private BluetoothSocket openSppSocketWithFallback(BluetoothDevice device) throws IOException {
         IOException lastIo = null;
-        try {
-            BluetoothSocket s = device.createRfcommSocketToServiceRecord(SPP_UUID);
-            s.connect();
-            return s;
-        } catch (IOException e) {
-            lastIo = e;
-        }
-        try {
-            BluetoothSocket s = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
-            s.connect();
-            return s;
-        } catch (IOException e) {
-            lastIo = e;
-        }
-        try {
-            java.lang.reflect.Method m = device.getClass().getMethod("createRfcommSocket", int.class);
-            BluetoothSocket s = (BluetoothSocket) m.invoke(device, 1);
-            if (s != null) {
-                s.connect();
-                return s;
-            }
-        } catch (Exception e) {
-            if (e instanceof IOException) {
-                lastIo = (IOException) e;
-            } else if (e.getCause() instanceof IOException) {
-                lastIo = (IOException) e.getCause();
+        int[] order = new int[]{
+            lastWinningSppStrategy,
+            lastWinningSppStrategy == 1 ? 0 : 1,
+            2
+        };
+        for (int strategy : order) {
+            try {
+                BluetoothSocket s = null;
+                if (strategy == 0) {
+                    s = device.createRfcommSocketToServiceRecord(SPP_UUID);
+                } else if (strategy == 1) {
+                    s = device.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
+                } else {
+                    java.lang.reflect.Method m = device.getClass().getMethod("createRfcommSocket", int.class);
+                    s = (BluetoothSocket) m.invoke(device, 1);
+                }
+                if (s != null) {
+                    s.connect();
+                    lastWinningSppStrategy = strategy;
+                    return s;
+                }
+            } catch (Exception e) {
+                if (e instanceof IOException) {
+                    lastIo = (IOException) e;
+                } else if (e.getCause() instanceof IOException) {
+                    lastIo = (IOException) e.getCause();
+                }
             }
         }
         throw lastIo != null ? lastIo : new IOException("spp-connect-failed");
@@ -437,6 +446,12 @@ public class VanPrinterBridge {
                     negotiatedChunk[0] = Math.max(BLE_DEFAULT_CHUNK, Math.min(mtu - 3, BLE_MAX_CHUNK));
                 }
                 mtuLatch.countDown();
+            }
+
+            @Override
+            public void onCharacteristicWrite(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
+                CountDownLatch latch = bleWriteLatch;
+                if (latch != null) latch.countDown();
             }
         };
         try {
@@ -652,25 +667,39 @@ public class VanPrinterBridge {
             for (int i = 0; i < bytes.length; i += SPP_CHUNK) {
                 int len = Math.min(SPP_CHUNK, bytes.length - i);
                 sppOut.write(bytes, i, len);
-                sppOut.flush();
             }
+            sppOut.flush();
             return;
         }
         if (bleGatt != null && bleWriteChar != null) {
             int step = Math.max(BLE_DEFAULT_CHUNK, Math.min(bleChunkSize, BLE_MAX_CHUNK));
+            boolean supportsNoResp = (bleWriteChar.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
             for (int i = 0; i < bytes.length; i += step) {
                 int len = Math.min(step, bytes.length - i);
+                boolean isLastChunk = (i + len >= bytes.length);
                 byte[] chunk = Arrays.copyOfRange(bytes, i, i + len);
-                bleWriteChar.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
+                boolean useWithResp = !supportsNoResp || isLastChunk || ((i / step) % 24 == 23);
+                CountDownLatch latch = new CountDownLatch(1);
+                bleWriteLatch = latch;
+                bleWriteChar.setWriteType(useWithResp
+                        ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                        : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
                 bleWriteChar.setValue(chunk);
                 boolean started = bleGatt.writeCharacteristic(bleWriteChar);
                 if (!started) {
+                    bleWriteLatch = null;
                     throw new IOException("ble-write-failed");
                 }
                 try {
-                    Thread.sleep(20);
+                    if (useWithResp) {
+                        latch.await(BLE_WRITE_CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                    } else if (!latch.await(BLE_NO_RESPONSE_PACING_MS, TimeUnit.MILLISECONDS)) {
+                        // Fast 4ms pacing floor when stack does not emit no-response callback
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
+                } finally {
+                    bleWriteLatch = null;
                 }
             }
             return;

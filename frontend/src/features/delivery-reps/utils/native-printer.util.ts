@@ -319,7 +319,15 @@ export async function printPosModelNative(
   if (method === 'raster' && typeof bridge.printEscPos === 'function') {
     try {
       const { EscPosPrinterUtil } = await import('./escpos-printer.util');
-      const bytes = await EscPosPrinterUtil.generatePosModelRasterBytes(model, width);
+      const liveStatus = getNativePrinterStatus();
+      const isClassicSpp = liveStatus.transport === 'classic';
+      // Rocket Print (INV-VAN-ROCKET-PRINT-AND-OFFLINE-HARDENING): on Android
+      // Classic SPP skip the Bluefy-only 3.5KB zero preamble and compress wide
+      // white gaps with 3-byte ESC J feeds alongside GS v 0 m=2 + GS k barcode.
+      const bytes = await EscPosPrinterUtil.generatePosModelRasterBytes(model, width, {
+        includePreamble: !isClassicSpp,
+        skipWhiteRows: isClassicSpp,
+      });
       const res = parseResult(bridge.printEscPos(uint8ArrayToBase64(bytes)));
       return { ...res, method: 'raster' };
     } catch {

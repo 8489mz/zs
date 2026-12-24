@@ -38,42 +38,42 @@ export const THERMAL_MODEL_METRICS: Record<ThermalModelWidthMm, ThermalModelMetr
     outerPadX: 6,
     outerPadY: 3,
     cardPadX: 8,
-    cardPadY: 6,
+    cardPadY: 5,
     cardGap: 3,
-    brandFontPx: 25,
-    detailFontPx: 18,
-    metaFontPx: 18,
+    brandFontPx: 24,
+    detailFontPx: 17,
+    metaFontPx: 16,
     tableHeaderFontPx: 18,
     itemFontPx: 18,
     itemMinFontPx: 18,
     totalFontPx: 18,
     totalStrongFontPx: 20,
-    smallFontPx: 17,
-    logoMaxW: 100,
-    logoMaxH: 50,
+    smallFontPx: 16,
+    logoMaxW: 96,
+    logoMaxH: 48,
     barcodeHeightPx: 28,
-    lineHeightRatio: 1.3,
+    lineHeightRatio: 1.28,
   },
   58: {
     canvasWidthPx: 384,
     outerPadX: 4,
     outerPadY: 3,
     cardPadX: 5,
-    cardPadY: 5,
+    cardPadY: 4,
     cardGap: 3,
     brandFontPx: 20,
-    detailFontPx: 15,
-    metaFontPx: 15,
+    detailFontPx: 14,
+    metaFontPx: 13,
     tableHeaderFontPx: 15,
     itemFontPx: 15,
     itemMinFontPx: 15,
     totalFontPx: 15,
     totalStrongFontPx: 17,
     smallFontPx: 14,
-    logoMaxW: 74,
-    logoMaxH: 38,
+    logoMaxW: 72,
+    logoMaxH: 36,
     barcodeHeightPx: 24,
-    lineHeightRatio: 1.28,
+    lineHeightRatio: 1.26,
   },
 };
 
@@ -235,9 +235,15 @@ interface DrawCardBlock {
  * every thermal surface matches the POS Cashier template and theme
  * (`boxed`, `classic`, `ultra-compact`) identically.
  */
+export interface RenderPosReceiptCanvasOptions {
+  /** Omit canvas barcode when ESC/POS native GS k Code128 barcode is appended (Rocket Print). */
+  skipBarcode?: boolean;
+}
+
 export async function renderPosReceiptModelToCanvas(
   model: PosReceiptDocumentModel,
   widthMm: ThermalModelWidthMm = 80,
+  options: RenderPosReceiptCanvasOptions = {},
 ): Promise<HTMLCanvasElement> {
   await waitForFonts();
   const base = THERMAL_MODEL_METRICS[widthMm];
@@ -369,7 +375,11 @@ export async function renderPosReceiptModelToCanvas(
         },
       });
     } else if (model.metaPaired) {
-      const pairGap = 12;
+      // Strict 2-per-row compact meta pairing (owner 2026-12-24):
+      // Every two non-fullWidth facts share one row, each clipped cleanly to halfW
+      // so long customer names or addresses never push onto solo lines and bloat
+      // receipt length. An odd leftover item uses full innerW cleanly.
+      const pairGap = 10;
       const halfW = Math.floor((innerW - pairGap) / 2);
       type MetaLayoutRow =
         | { kind: 'pair'; left: { text: string; weight: 700 | 800 }; right: { text: string; weight: 700 | 800 }; height: number }
@@ -381,25 +391,23 @@ export async function renderPosReceiptModelToCanvas(
         const r1 = visibleMeta[i];
         const t1 = formatMeta(r1);
         const w1: 700 | 800 = r1.isBadge ? 800 : 700;
-        ctx.font = fontSpec(mSize, w1);
-        const fitsHalf1 = !r1.fullWidth && ctx.measureText(t1).width <= halfW;
 
-        if (fitsHalf1 && i + 1 < visibleMeta.length) {
+        if (!r1.fullWidth && i + 1 < visibleMeta.length && !visibleMeta[i + 1].fullWidth) {
           const r2 = visibleMeta[i + 1];
           const t2 = formatMeta(r2);
           const w2: 700 | 800 = r2.isBadge ? 800 : 700;
+          ctx.font = fontSpec(mSize, w1);
+          const rightText = truncateToWidth(ctx, t1, halfW);
           ctx.font = fontSpec(mSize, w2);
-          const fitsHalf2 = !r2.fullWidth && ctx.measureText(t2).width <= halfW;
-          if (fitsHalf2) {
-            layoutRows.push({
-              kind: 'pair',
-              right: { text: t1, weight: w1 },
-              left: { text: t2, weight: w2 },
-              height: mLineH,
-            });
-            i += 2;
-            continue;
-          }
+          const leftText = truncateToWidth(ctx, t2, halfW);
+          layoutRows.push({
+            kind: 'pair',
+            right: { text: rightText, weight: w1 },
+            left: { text: leftText, weight: w2 },
+            height: mLineH,
+          });
+          i += 2;
+          continue;
         }
 
         ctx.font = fontSpec(mSize, w1);
@@ -413,7 +421,7 @@ export async function renderPosReceiptModelToCanvas(
         i += 1;
       }
 
-      const rowGap = boxed ? 6 : 4;
+      const rowGap = boxed ? 5 : 4;
       const h =
         padY * 2 +
         layoutRows.reduce((s, r) => s + r.height, 0) +
@@ -805,8 +813,8 @@ export async function renderPosReceiptModelToCanvas(
   };
   for (const extra of model.extraSections) addExtraSection(extra);
 
-  // 7. Code 128 Invoice Barcode Card (pure vector bars on Canvas)
-  if (model.barcodePayload) {
+  // 7. Code 128 Invoice Barcode Card (pure vector bars on Canvas; skipped when native ESC/POS GS k barcode is used)
+  if (model.barcodePayload && !options.skipBarcode) {
     const barsModel = buildCode128Bars(model.barcodePayload);
     if (barsModel) {
       const h = padY * 2 + base.barcodeHeightPx;

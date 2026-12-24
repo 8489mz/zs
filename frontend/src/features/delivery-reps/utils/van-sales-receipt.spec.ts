@@ -48,7 +48,7 @@ describe('Van Sales Receipt Utilities', () => {
     expect(html).toContain('شركة التوزيع المتحدة');
     expect(html).toContain('VAN-260928-64989');
     expect(html).toContain('م. حازم عبد الصمد');
-    expect(html).toContain('CUST-009');
+    expect(html).not.toContain('(CUST-009)');
     expect(html).toContain('01012345678');
     expect(html).toContain('سيد محمد');
     expect(html).toContain('س ط أ 1234');
@@ -360,7 +360,7 @@ describe('Van Sales Receipt Utilities', () => {
     expect(html.indexOf('عماد فخري للتوزيع')).toBeLessThan(
       html.indexOf('رصيد الفرع الرئيسي'),
     );
-    expect(html).toContain('PS-1005');
+    expect(html).not.toContain('PS-1005');
     expect(html).toContain('أ ب ج 1234');
     expect(html).toContain('1 صنف  -  1 علبة');
 
@@ -391,7 +391,7 @@ describe('Van Sales Receipt Utilities', () => {
     const text = lines.map((line) => line.text).join('\n');
     expect(text).toContain('عماد فخري للتوزيع');
     expect(text).toContain('المستودع: رصيد الفرع الرئيسي');
-    expect(text).toContain('(PS-1005)');
+    expect(text).not.toContain('(PS-1005)');
     expect(text).toContain('السيارة: أ ب ج 1234');
     expect(text).toContain('1 صنف  -  1 علبة');
     // Western digits, no seconds.
@@ -464,7 +464,8 @@ describe('Van Sales Receipt Utilities', () => {
     expect(on).toContain('فاتورة مبيعات');
     expect(on).toContain('الأصناف والقطع');
     expect(on).toContain('العميل:');
-    expect(on).toContain('هاتف العميل:');
+    expect(on).not.toContain('هاتف العميل:');
+    expect(on).toContain('01012345678');
     expect(on).not.toContain('عنوان العميل');
     expect(on).toContain('بير مجدي، شارع السوق');
   });
@@ -674,8 +675,9 @@ describe('Van Sales Receipt Utilities', () => {
     );
     const text = lines.map((line) => line.text).join('\n');
     expect(text).toContain('نوع المستند: فاتورة مبيعات | رقم الفاتورة: VAN-2');
-    expect(text).toContain('التاريخ: 24/12/2026 09:30 ص | العميل: بقالة الأمانة');
-    expect(text).toContain('هاتف العميل: 01112345005 | المندوب: حسين');
+    expect(text).toContain('التاريخ: 24/12/2026 09:30 ص | المندوب: حسين');
+    expect(text).toContain('العميل: بقالة الأمانة | 01112345005');
+    expect(text).not.toContain('هاتف العميل:');
     expect(text).not.toContain('كشف حساب العميل');
     expect(text).not.toContain('أ ب ج 1234');
     expect(text).not.toContain('مخزن بورسعيد الرئيسي');

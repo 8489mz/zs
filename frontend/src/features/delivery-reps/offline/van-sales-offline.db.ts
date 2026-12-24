@@ -40,6 +40,7 @@ import {
   generateVanClientTxId as generateClientTxId,
   vanOfflineTodayYYMMDD as getTodayYYMMDD,
 } from './van-offline-serializers';
+import { overlayPendingOutboxOnSnapshot } from './van-offline-snapshot.helper';
 
 export type { OfflineOutboxItem, RecordSyncFailureOptions, RecordSyncFailureResult };
 
@@ -71,28 +72,26 @@ export const vanOfflineDb = {
       if (!scope) return;
 
       const db = await openDb();
-      // Check if active scope changed so inventory/customer caches never bleed across tenants
-      const checkTx = db.transaction([STORE_META], 'readonly');
-      const lastScopeReq = checkTx.objectStore(STORE_META).get('last_active_scope_key');
-      await new Promise<void>((resolve, reject) => {
-        checkTx.oncomplete = () => resolve();
-        checkTx.onerror = () => reject(checkTx.error);
-      });
-      const prevScopeKey = lastScopeReq.result?.value as string | undefined;
+      // Read pending outbox items for this scope BEFORE writing the fresh server
+      // snapshot so (a) cleared/zeroed products are purged cleanly (no Ghost Stock),
+      // and (b) a momentary network flicker that fetches pre-sync server stock
+      // NEVER erases local stock deductions or balance updates of unsynced sales.
+      const pendingItems = await getScopedPendingOutbox(scope);
+      const { snapshot: overlaidData, inventory, customers } = overlayPendingOutboxOnSnapshot(data, pendingItems);
 
       const tx = db.transaction([STORE_META, STORE_INVENTORY, STORE_CUSTOMERS], 'readwrite');
       const metaStore = tx.objectStore(STORE_META);
       const invStore = tx.objectStore(STORE_INVENTORY);
       const custStore = tx.objectStore(STORE_CUSTOMERS);
 
-      if (prevScopeKey && prevScopeKey !== scope.scopeKey) {
-        invStore.clear();
-        custStore.clear();
-      }
+      // Always clear inventory & customer object stores before writing the fresh
+      // server snapshot so unloaded/zeroed items never remain as Ghost Stock.
+      invStore.clear();
+      custStore.clear();
 
       const nowIso = new Date().toISOString();
       metaStore.put({ key: 'last_active_scope_key', value: scope.scopeKey, updatedAt: nowIso });
-      metaStore.put({ key: scopedMetaKey('active_trip_snapshot', scope), value: data, scopeKey: scope.scopeKey, updatedAt: nowIso });
+      metaStore.put({ key: scopedMetaKey('active_trip_snapshot', scope), value: overlaidData, scopeKey: scope.scopeKey, updatedAt: nowIso });
       if (session) {
         // Rep identity only, for offline scope/ownership checks. The
         // session token lives solely in the persisted driver session
@@ -100,18 +99,12 @@ export const vanOfflineDb = {
         metaStore.put({ key: scopedMetaKey('offline_session', scope), value: { rep: session.rep }, scopeKey: scope.scopeKey, updatedAt: nowIso });
       }
 
-      // Populate inventory
-      if (Array.isArray(data.inventory)) {
-        for (const item of data.inventory) {
-          invStore.put(item);
-        }
+      for (const item of inventory) {
+        invStore.put(item);
       }
 
-      // Populate customers
-      if (Array.isArray(data.customers)) {
-        for (const cust of data.customers) {
-          custStore.put(cust);
-        }
+      for (const cust of customers) {
+        custStore.put(cust);
       }
 
       await new Promise<void>((resolve, reject) => {
@@ -121,6 +114,34 @@ export const vanOfflineDb = {
       });
     } catch (err) {
       console.warn('[VanOfflineDB] Failed to save snapshot:', err);
+    }
+  },
+
+  /**
+   * Clears the cached active-trip snapshot & van inventory once the server
+   * confirms `hasActiveTrip: false` (e.g. after trip settlement) AND no
+   * pending outbox items remain for this scope, so going offline afterward
+   * can never resurrect a closed trip.
+   */
+  clearClosedTripSnapshot: async (explicitScope?: Partial<VanOfflineScope> | null): Promise<void> => {
+    try {
+      const scope = resolveActiveVanOfflineScope(explicitScope);
+      if (!scope) return;
+      const pending = await getScopedPendingOutbox(scope);
+      if (pending.length > 0) return;
+
+      const db = await openDb();
+      const tx = db.transaction([STORE_META, STORE_INVENTORY], 'readwrite');
+      const metaStore = tx.objectStore(STORE_META);
+      const invStore = tx.objectStore(STORE_INVENTORY);
+      metaStore.delete(scopedMetaKey('active_trip_snapshot', scope));
+      invStore.clear();
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (err) {
+      console.warn('[VanOfflineDB] Failed to clear closed trip snapshot:', err);
     }
   },
 

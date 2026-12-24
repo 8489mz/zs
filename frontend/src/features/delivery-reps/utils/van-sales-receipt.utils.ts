@@ -567,7 +567,11 @@ export function buildVanSalePosDocument(
     documentLabel: 'فاتورة مبيعات',
     documentNumber: receipt.docNo,
     dateText,
-    customerName: `${receipt.customerName}${receipt.customerCode ? ` (${receipt.customerCode})` : ''}`,
+    repRowAfterDate: print.showCashier ? { label: 'المندوب', value: receipt.repName || 'مندوب التوزيع' } : undefined,
+    // Owner 2026-12-24: keep customer name concise (no trailing "(PS-1007)" code)
+    // and pair Customer + Phone (without "هاتف العميل:") and Address + Payment Status
+    // strictly 2-per-row so the meta box stays 3-4 compact rows instead of 7.
+    customerName: receipt.customerName,
     customerPhone: receipt.customerPhone,
     customerAddress: print.showCustomerAddress ? receipt.customerAddress : undefined,
     paymentType: receipt.paymentMethod,
@@ -585,15 +589,15 @@ export function buildVanSalePosDocument(
         ]
       : undefined,
     extraMetaRows: [
-      ...(print.showCashier ? [{ label: 'المندوب', value: receipt.repName || 'مندوب التوزيع' }] : []),
+      ...(print.showPaymentBreakdown ? [{ label: 'حالة الدفع', value: paymentStatusLabel }] : []),
       ...(print.showRepVehicle && receipt.vehiclePlate ? [{ label: 'السيارة', value: receipt.vehiclePlate }] : []),
       ...(print.showWarehouse && warehouseName && warehouseName !== identity.storeName ? [{ label: 'المستودع', value: warehouseName }] : []),
-      ...(print.showPaymentBreakdown ? [{ label: 'حالة الدفع', value: paymentStatusLabel }] : []),
       ...(!receipt.items?.length && print.showItemCount ? [{ label: 'عدد الأصناف', value: String(receipt.itemsCount || 1) }] : []),
     ],
     extraSections,
     metaPaired: true,
     hideCustomerAddressLabel: true,
+    hideCustomerPhoneLabel: true,
     footerOverride: print.footerText ?? null,
     compactQtyUnitInline: true,
     compactItemNameFontSizePx: vanReceiptItemNameFontSizePx,

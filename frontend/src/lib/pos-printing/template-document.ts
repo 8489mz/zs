@@ -182,6 +182,8 @@ export function buildReceiptDocument(options: {
   extraSectionsHtml?: string;
   metaPaired?: boolean;
   hideCustomerAddressLabel?: boolean;
+  hideCustomerPhoneLabel?: boolean;
+  repRowAfterDate?: { label: string; value: string };
   footerOverride?: string | null;
   compactQtyUnitInline?: boolean;
   compactItemNameFontSizePx?: (name: string) => number;
@@ -248,16 +250,23 @@ export function buildReceiptDocument(options: {
       noColon: true,
     }] : [
       ...(dateValue ? [{ label: 'التاريخ', value: formatReceiptText(dateValue, options.settings) }] : []),
+      ...(options.repRowAfterDate && options.repRowAfterDate.value ? [{ label: options.repRowAfterDate.label, value: options.repRowAfterDate.value }] : []),
       ...(cashierDisplayName ? [{ label: options.isPurchase ? 'المسؤول' : 'الكاشير', value: formatReceiptText(cashierDisplayName, options.settings) }] : []),
     ]),
     ...(showHijriDate && hijriDateValue ? [{ label: 'التاريخ الهجري', value: hijriDateValue }] : []),
     ...(shouldShowParty ? [{ label: partyLabel, value: partyValue }] : []),
     ...(showDeliveryCustomerDetails && (options.orderType === 'delivery' || options.customerPhone || options.customerAddress) ? [
-      ...(options.customerPhone ? [{ label: 'هاتف العميل', value: options.customerPhone }] : []),
+      ...(options.customerPhone
+        ? [
+            options.hideCustomerPhoneLabel
+              ? { label: '', value: options.customerPhone, noColon: true }
+              : { label: 'هاتف العميل', value: options.customerPhone },
+          ]
+        : []),
       ...(options.customerAddress
         ? [
             options.hideCustomerAddressLabel
-              ? { label: '', value: options.customerAddress, noColon: true, fullWidth: true }
+              ? { label: '', value: options.customerAddress, noColon: true, ...(options.metaPaired ? {} : { fullWidth: true }) }
               : { label: 'عنوان العميل', value: options.customerAddress },
           ]
         : []),

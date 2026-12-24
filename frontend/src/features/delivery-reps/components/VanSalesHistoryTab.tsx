@@ -14,6 +14,7 @@ import {
 import { toast } from '@/shared/components/system-alert';
 import { cleanWhatsAppPhone } from '@/lib/whatsapp';
 import { vanSalesApi, DriverSaleHistoryItem } from '../api/van-sales.api';
+import { loadOfflinePendingHistorySales, loadOfflineSnapshotHistorySales } from '../offline/van-offline-history.helper';
 import {
   formatVanSaleShareMessage,
   deriveVanSaleSyncStatus,
@@ -54,15 +55,38 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
 
   const { data, isLoading, isError, isRefetching, refetch } = useQuery<{ ok: boolean; sales: DriverSaleHistoryItem[] }>({
     queryKey: ['driver-sales-history', dateScope, selectedCustomerId, paymentFilter, searchQuery, tripOnly ? tripId : undefined, discountedOnly],
-    queryFn: () =>
-      vanSalesApi.getDriverSales({
-        dateScope,
-        customerId: selectedCustomerId ? Number(selectedCustomerId) : undefined,
-        paymentMethod: paymentFilter !== 'all' ? paymentFilter : undefined,
-        search: searchQuery.trim() || undefined,
-        tripId: tripOnly && tripId ? tripId : undefined,
-        discountedOnly: discountedOnly || undefined,
-      }),
+    queryFn: async () => {
+      const pendingLocal = await loadOfflinePendingHistorySales({
+        selectedCustomerId,
+        paymentFilter,
+        searchQuery,
+        discountedOnly,
+        customers,
+      });
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return { ok: true, sales: await loadOfflineSnapshotHistorySales(pendingLocal) };
+      }
+
+      try {
+        const res = await vanSalesApi.getDriverSales({
+          dateScope,
+          customerId: selectedCustomerId ? Number(selectedCustomerId) : undefined,
+          paymentMethod: paymentFilter !== 'all' ? paymentFilter : undefined,
+          search: searchQuery.trim() || undefined,
+          tripId: tripOnly && tripId ? tripId : undefined,
+          discountedOnly: discountedOnly || undefined,
+        });
+        const serverSales = Array.isArray(res?.sales) ? res.sales : [];
+        if (pendingLocal.length === 0) return res;
+        const serverDocs = new Set(serverSales.map((s) => s.docNo));
+        const extraPending = pendingLocal.filter((s) => !serverDocs.has(s.docNo));
+        return { ...res, sales: [...extraPending, ...serverSales] };
+      } catch (err) {
+        if (pendingLocal.length > 0) return { ok: true, sales: pendingLocal };
+        throw err;
+      }
+    },
     // INV-VAN-SALES-HISTORY-REFETCH-ON-ENTRY: the tab unmounts on
     // every tab switch, so entry is a remount. A 15s staleTime let a
     // quick return after a sale (or after one transient empty
@@ -72,6 +96,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
     // History is the rep's proof of what he sold; it refetches on
     // every entry and keeps the previous rows while loading instead
     // of flashing an empty state.
+    networkMode: 'always',
     staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
@@ -140,9 +165,9 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
     return {
       docNo: sale.docNo,
       saleId: sale.id,
-      // INV-VAN-REP-RECEIPT-SYNC-STATUS: a history row comes from the
-      // server, so its receipt is by definition already synced.
-      isOffline: false,
+      // INV-VAN-REP-RECEIPT-SYNC-STATUS: server history rows are synced;
+      // local outbox rows (negative placeholder id or explicit isOffline) stay pending-sync.
+      isOffline: Boolean((sale as DriverSaleHistoryItem & { isOffline?: boolean }).isOffline || Number(sale.id) < 0),
       total: sale.total,
       subtotal: sale.subtotal,
       discount: sale.discount,

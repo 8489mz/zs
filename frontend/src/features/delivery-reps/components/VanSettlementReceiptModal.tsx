@@ -29,7 +29,8 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
   const { t } = useTranslation();
   React.useEffect(() => {
     if (!receipt) return;
-    void refreshVanReceiptSettingsLive(2000);
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    void refreshVanReceiptSettingsLive(1200);
   }, [receipt?.receiptNo]);
 
   if (!receipt) return null;
@@ -42,7 +43,9 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
     // Bluetooth only on the rep device: the thermal HTML preview
     // stacked a second clipped copy under this modal in the WebView.
     try {
-      await refreshVanReceiptSettingsLive(2000);
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        await refreshVanReceiptSettingsLive(350);
+      }
       const width = resolveBluetoothPrinterWidth();
       const lines = buildVanSettlementPrintLines(receipt, width, { warehouseName });
       if (hasNativeVanPrinter()) {
