@@ -18,6 +18,7 @@
  */
 
 import { hasNativeVanPrinter, type ReceiptPrintLine } from './native-printer.util';
+import type { PosReceiptDocumentModel } from '@/lib/pos-printing/template-document';
 
 export type IosThermalWidthMm = 58 | 80;
 
@@ -416,17 +417,8 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/**
- * Share the receipt PNG through the iOS share sheet. Falls back to
- * opening the PNG in a new tab when file sharing is unavailable, then
- * to fallbackPrint when the tab is blocked (or rendering/encoding
- * failed). A user-cancelled share sheet (AbortError) resolves silently
- * as { ok: false, method: 'cancelled' } and never triggers a fallback.
- * Call directly from the tap handler so iOS keeps transient activation.
- */
-export async function shareReceiptPng(
-  lines: ReceiptPrintLine[],
-  widthMm: IosThermalWidthMm,
+async function shareRenderedCanvas(
+  renderCanvas: () => Promise<HTMLCanvasElement>,
   docNo: string,
   fallbackPrint?: () => void | Promise<void>,
 ): Promise<IosThermalShareResult> {
@@ -444,7 +436,7 @@ export async function shareReceiptPng(
 
   let blob: Blob | null;
   try {
-    const canvas = await renderReceiptLinesToCanvas(lines, widthMm);
+    const canvas = await renderCanvas();
     blob = await canvasToPngBlob(canvas);
   } catch (err) {
     return runFallbackPrint(errorMessage(err));
@@ -477,4 +469,42 @@ export async function shareReceiptPng(
     // Tab fallback unavailable: fall through to fallbackPrint.
   }
   return runFallbackPrint('share-and-tab-unavailable');
+}
+
+/**
+ * Share the receipt PNG through the iOS share sheet. Falls back to
+ * opening the PNG in a new tab when file sharing is unavailable, then
+ * to fallbackPrint when the tab is blocked (or rendering/encoding
+ * failed). A user-cancelled share sheet (AbortError) resolves silently
+ * as { ok: false, method: 'cancelled' } and never triggers a fallback.
+ * Call directly from the tap handler so iOS keeps transient activation.
+ */
+export async function shareReceiptPng(
+  lines: ReceiptPrintLine[],
+  widthMm: IosThermalWidthMm,
+  docNo: string,
+  fallbackPrint?: () => void | Promise<void>,
+): Promise<IosThermalShareResult> {
+  return shareRenderedCanvas(
+    () => renderReceiptLinesToCanvas(lines, widthMm),
+    docNo,
+    fallbackPrint,
+  );
+}
+
+/**
+ * INV-VAN-RECEIPT-UNIFIED-POS-MODEL: share the canonical POS Cashier
+ * PosReceiptDocumentModel rendered via the shared Canvas renderer as a
+ * crisp 203-DPI PNG on iOS Safari.
+ */
+export async function sharePosReceiptModelPng(
+  model: PosReceiptDocumentModel,
+  widthMm: IosThermalWidthMm,
+  docNo: string,
+  fallbackPrint?: () => void | Promise<void>,
+): Promise<IosThermalShareResult> {
+  return shareRenderedCanvas(async () => {
+    const { renderPosReceiptModelToCanvas } = await import('@/lib/pos-printing/model-thermal-canvas');
+    return renderPosReceiptModelToCanvas(model, widthMm);
+  }, docNo, fallbackPrint);
 }

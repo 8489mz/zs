@@ -749,15 +749,54 @@ public class VanPrinterBridge {
 
     private Bitmap drawLineBitmap(JSONObject line, int widthDots) {
         String text = line.optString("text", "");
+        String trimmed = text.trim();
+        // Crisp drawn rules for boxed '+---+' frames and '---'/'===' dividers
+        // instead of wrapping ASCII glyphs onto multiple tall bitmap rows.
+        boolean isFrameRule = trimmed.length() >= 8 && trimmed.startsWith("+") && trimmed.endsWith("+")
+                && trimmed.substring(1, trimmed.length() - 1).matches("-+");
+        boolean isDashRule = trimmed.length() >= 8 && trimmed.matches("-+");
+        boolean isDoubleRule = trimmed.length() >= 8 && trimmed.matches("=+");
+        if (isFrameRule || isDashRule || isDoubleRule) {
+            int height = isDoubleRule ? 12 : 8;
+            Bitmap bm = Bitmap.createBitmap(widthDots, height, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bm);
+            canvas.drawColor(Color.WHITE);
+            Paint rulePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            rulePaint.setColor(Color.BLACK);
+            rulePaint.setStrokeWidth(isFrameRule ? 2f : 1.5f);
+            int pad = 6;
+            if (isDoubleRule) {
+                canvas.drawLine(pad, 3f, widthDots - pad, 3f, rulePaint);
+                canvas.drawLine(pad, 8f, widthDots - pad, 8f, rulePaint);
+            } else if (isFrameRule) {
+                canvas.drawLine(pad, height / 2f, widthDots - pad, height / 2f, rulePaint);
+            } else {
+                for (int x = pad; x < widthDots - pad; x += 10) {
+                    canvas.drawLine(x, height / 2f, Math.min(x + 6, widthDots - pad), height / 2f, rulePaint);
+                }
+            }
+            return bm;
+        }
+
         boolean bold = line.optBoolean("bold", false);
-        boolean large = "large".equals(line.optString("size", "normal"));
+        String size = line.optString("size", "normal");
+        boolean noWrap = line.optBoolean("noWrap", false);
         String align = line.optString("align", "right");
-        float textSize = large ? 42f : 28f;
+        float textSize = "large".equals(size) ? 36f : "small".equals(size) ? 20f : 24f;
 
         TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         paint.setColor(Color.BLACK);
         paint.setTextSize(textSize);
         paint.setFakeBoldText(bold);
+
+        if (noWrap && !text.isEmpty()) {
+            float measured = paint.measureText(text);
+            float maxW = Math.max(1f, widthDots - 8f);
+            if (measured > maxW) {
+                textSize = Math.max(14f, (float) Math.floor(textSize * maxW / measured));
+                paint.setTextSize(textSize);
+            }
+        }
 
         // With TextDirectionHeuristics.RTL:
         // ALIGN_NORMAL = right edge, ALIGN_CENTER = center, ALIGN_OPPOSITE = left edge.
@@ -765,13 +804,16 @@ public class VanPrinterBridge {
         if ("center".equals(align)) alignment = Layout.Alignment.ALIGN_CENTER;
         else if ("left".equals(align)) alignment = Layout.Alignment.ALIGN_OPPOSITE;
 
-        StaticLayout layout = StaticLayout.Builder.obtain(text, 0, text.length(), paint, widthDots)
+        StaticLayout.Builder builder = StaticLayout.Builder.obtain(text, 0, text.length(), paint, widthDots)
                 .setAlignment(alignment)
                 .setTextDirection(TextDirectionHeuristics.RTL)
                 .setLineSpacing(2f, 1.0f)
-                .setIncludePad(false)
-                .build();
-        int height = Math.max(layout.getHeight() + 4, (int) (textSize * 1.25f));
+                .setIncludePad(false);
+        if (noWrap) {
+            builder.setMaxLines(1);
+        }
+        StaticLayout layout = builder.build();
+        int height = Math.max(layout.getHeight() + 4, (int) (textSize * 1.2f));
         Bitmap bm = Bitmap.createBitmap(widthDots, height, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bm);
         canvas.drawColor(Color.WHITE);

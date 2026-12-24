@@ -6,18 +6,54 @@ import { buildCode128Svg } from '@/lib/barcode';
 import { buildInstaPayQrPayload, buildWalletQrPayload, buildPaymentLinkQrPayload, cleanTransferNumber } from '@/lib/payment-qr';
 import { formatReceiptMoney } from './template-helpers';
 
-export function renderPaymentBreakdown(payments?: Sale['payments'], settings?: Partial<AppSettings> | null, compact = false) {
-  if (!payments || payments.length <= 1 || !getPrintOption(settings, 'printShowPaymentBreakdown', true)) return '';
+export interface PosReceiptPaymentItem {
+  label: string;
+  amountText: string;
+}
+
+export function buildPaymentBreakdownModel(
+  payments?: Sale['payments'],
+  settings?: Partial<AppSettings> | null,
+): PosReceiptPaymentItem[] {
+  if (!payments || payments.length <= 1 || !getPrintOption(settings, 'printShowPaymentBreakdown', true)) {
+    return [];
+  }
   const isKwd = settings?.currency === 'KWD' || getGlobalSystemCurrency() === 'KWD';
   const currencySymbol = getCurrencySymbol(settings?.currency || getGlobalSystemCurrency());
+  return payments.map((payment) => ({
+    label:
+      payment.paymentChannel === 'cash'
+        ? 'نقدي'
+        : payment.paymentChannel === 'card'
+          ? isKwd
+            ? 'بطاقة / كي نت K-NET'
+            : 'بطاقة / فيزا'
+          : payment.paymentChannel === 'wallet'
+            ? isKwd
+              ? 'محفظة / رابط دفع'
+              : 'محفظة إلكترونية'
+            : payment.paymentChannel === 'instapay'
+              ? isKwd
+                ? 'كي نت / دفع إلكتروني'
+                : 'InstaPay'
+              : payment.paymentChannel === 'credit'
+                ? 'آجل'
+                : 'مختلط',
+    amountText: `${formatReceiptMoney(Number(payment.amount || 0), settings)} ${currencySymbol}`,
+  }));
+}
+
+export function renderPaymentBreakdown(payments?: Sale['payments'], settings?: Partial<AppSettings> | null, compact = false) {
+  const items = buildPaymentBreakdownModel(payments, settings);
+  if (!items.length) return '';
   return `
     <section class="invoice-card invoice-payment-card${compact ? ' compact' : ''}">
       <div class="section-title">تفصيل المدفوعات</div>
       <div class="payment-grid">
-        ${payments.map((payment) => `
+        ${items.map((payment) => `
           <div class="payment-chip">
-            <span>${escapeHtml(payment.paymentChannel === 'cash' ? 'نقدي' : payment.paymentChannel === 'card' ? (isKwd ? 'بطاقة / كي نت K-NET' : 'بطاقة / فيزا') : payment.paymentChannel === 'wallet' ? (isKwd ? 'محفظة / رابط دفع' : 'محفظة إلكترونية') : payment.paymentChannel === 'instapay' ? (isKwd ? 'كي نت / دفع إلكتروني' : 'InstaPay') : payment.paymentChannel === 'credit' ? 'آجل' : 'مختلط')}</span>
-            <strong>${formatReceiptMoney(Number(payment.amount || 0), settings)} ${escapeHtml(currencySymbol)}</strong>
+            <span>${escapeHtml(payment.label)}</span>
+            <strong>${escapeHtml(payment.amountText)}</strong>
           </div>
         `).join('')}
       </div>
@@ -85,6 +121,18 @@ export function renderEdcTerminalSlip(options: {
   `;
 }
 
+export function resolveInvoiceBarcodePayload(
+  documentNumber?: string | number | null,
+  settings?: Partial<AppSettings> | null,
+): string | undefined {
+  if (!getPrintOption(settings, 'printShowInvoiceBarcode', true)) return undefined;
+  const docNo = String(documentNumber || '').trim();
+  if (!docNo || docNo === '—' || docNo === 'مسودة' || docNo === '__ZS_PREBUILD_DOC_NO__') return undefined;
+  // Extract the numeric sequence (e.g. Z-260827-0002 -> 2608270002) for Code 128C double-width bars and wide spacing
+  const numbersMatch = docNo.match(/(\d{6})[^\d]*(\d{3,})/);
+  return numbersMatch ? `${numbersMatch[1]}${numbersMatch[2]}` : docNo;
+}
+
 export function renderInvoiceBarcode(documentNumber?: string | number | null, compact = false, settings?: Partial<AppSettings> | null) {
   if (!getPrintOption(settings, 'printShowInvoiceBarcode', true)) return '';
 
@@ -92,9 +140,8 @@ export function renderInvoiceBarcode(documentNumber?: string | number | null, co
   if (!docNo || docNo === '—' || docNo === 'مسودة') return '';
   if (docNo === '__ZS_PREBUILD_DOC_NO__') return '<!--__ZS_PREBUILD_INVOICE_BARCODE__-->';
 
-  // Extract the numeric sequence (e.g. Z-260827-0002 -> 2608270002) for Code 128C double-width bars and wide spacing
-  const numbersMatch = docNo.match(/(\d{6})[^\d]*(\d{3,})/);
-  const barcodePayload = numbersMatch ? `${numbersMatch[1]}${numbersMatch[2]}` : docNo;
+  const barcodePayload = resolveInvoiceBarcodePayload(docNo, settings);
+  if (!barcodePayload) return '';
 
   const barcodeSvg = buildCode128Svg(barcodePayload);
   if (!barcodeSvg) return '';

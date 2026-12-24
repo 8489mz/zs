@@ -9,12 +9,12 @@ import { cleanWhatsAppPhone } from '@/lib/whatsapp';
 import { getCachedAppSettings } from '@/lib/browser';
 import {
   VanSaleReceiptData,
+  buildVanSalePosDocument,
   printVanSaleThermalReceipt,
   formatVanSaleShareMessage,
   deriveVanSaleSyncStatus,
   formatVanReceiptDateTime,
   resolveVanReceiptIdentity,
-  buildVanReceiptPrintLinesFromPosEngine,
 } from '../utils/van-sales-receipt.utils';
 import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE, WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, webBluetoothPrintProgressMessage, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
 import {
@@ -23,9 +23,8 @@ import {
   hasNativeVanPrinter,
   listNativeBondedPrinters,
   listNativeBleScanResults,
-  printTestReceiptNative,
-  printVanSaleReceiptNative,
-  buildReceiptPrintLines,
+  printPosModelNative,
+  printTestPosModelNative,
   resolveNativeArabicMethod,
   resolveNativePrinterTransport,
   saveNativeArabicMethod,
@@ -70,6 +69,8 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   const [isNativeScanning, setIsNativeScanning] = React.useState(false);
   const [isTestPrinting, setIsTestPrinting] = React.useState(false);
   const bleScanTimerRef = React.useRef<number | null>(null);
+  const settingsRefreshPromiseRef = React.useRef<Promise<void> | null>(null);
+  const settingsRefreshedRef = React.useRef(false);
   const [canIosShare, setCanIosShare] = React.useState(false);
   // Owner 2026-12-24: «طباعة حرارية» HTML preview is useless on the
   // rep's phone (Android/iPhone) and traps him full-screen; Bluetooth
@@ -152,10 +153,45 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
     }
   };
 
-  const handleNativeTestPrint = () => {
+  const startReceiptSettingsRefresh = React.useCallback(() => {
+    const p = import('../api/van-sales.api')
+      .then(({ vanSalesApi }) => vanSalesApi.getActiveTrip())
+      .then(() => {
+        settingsRefreshedRef.current = true;
+      })
+      .catch(() => undefined);
+    settingsRefreshPromiseRef.current = p;
+    return p;
+  }, []);
+
+  // Pre-warm receipt settings in the background as soon as the modal opens
+  // so clicking Print incurs 0ms network wait while STILL delivering fresh
+  // toggles (e.g. vanPrintShowWarehouse OFF) to Native APK, Web Bluetooth,
+  // iOS Share, Desktop HTML, and WhatsApp share alike.
+  React.useEffect(() => {
+    if (!receipt) return;
+    settingsRefreshedRef.current = false;
+    startReceiptSettingsRefresh();
+  }, [receipt?.docNo, startReceiptSettingsRefresh]);
+
+  const ensureFreshReceiptSettings = async (maxWaitMs = 1200) => {
+    if (settingsRefreshedRef.current) return;
+    const inflight = settingsRefreshPromiseRef.current ?? startReceiptSettingsRefresh();
+    try {
+      await Promise.race([
+        inflight,
+        new Promise<void>((resolve) => setTimeout(resolve, maxWaitMs)),
+      ]);
+    } catch {
+      /* offline: continue with cached settings */
+    }
+  };
+
+  const handleNativeTestPrint = async () => {
     setIsTestPrinting(true);
     try {
-      const res = printTestReceiptNative(bluetoothWidth);
+      await ensureFreshReceiptSettings(1000);
+      const res = await printTestPosModelNative(bluetoothWidth);
       setNativeStatus(getNativePrinterStatus());
       if (res.ok) toast.success(`تم إرسال الإيصال التجريبي للطابعة (${res.method === 'raster' ? 'صورة' : 'ترميز'})`);
       else toast.error(res.error === 'printer-not-connected' ? 'اتصل بالطابعة أولاً من القائمة أعلاه' : res.error || 'تعذرت الطباعة التجريبية');
@@ -232,15 +268,27 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   const handleBluetoothEscPosPrint = async (forcePicker = false, manualReprint = false) => {
     setIsBluetoothPrinting(true);
     try {
-      const receiptData = buildEscPosReceiptData();
+      // Refresh receipt settings BEFORE building the POS document model on
+      // BOTH Android Native APK and Web Bluetooth (0ms wait when pre-warmed
+      // on modal open, capped at 1.2s otherwise).
+      await ensureFreshReceiptSettings(1200);
 
       // INV-INVOICE-PARITY-CONSUMER-PRICE-1: same setting as the HTML print.
       const showConsumerPrice = getCachedAppSettings()?.printShowConsumerPriceOnReceipt === true;
 
-      // INV-VANREP-PRINTER-BRIDGE-1: inside the APK, print through the
-      // native bridge (Web Bluetooth does not exist in a WebView).
+      // INV-VAN-RECEIPT-UNIFIED-POS-MODEL: ONE canonical POS Cashier document
+      // model shared across Native APK, Web Bluetooth (Chrome & Bluefy),
+      // iOS Share PNG, Desktop HTML, and WhatsApp share.
+      const { document } = buildVanSalePosDocument(receipt, {
+        warehouseName,
+        showConsumerPrice,
+      });
+
+      // INV-VANREP-PRINTER-BRIDGE-1: inside the APK, print the canonical POS
+      // model through the native bridge (raster via printEscPos or codepage
+      // lines from the same model).
       if (isNativePrinter) {
-        const nativeRes = printVanSaleReceiptNative(receiptData, bluetoothWidth, { showConsumerPrice });
+        const nativeRes = await printPosModelNative(document.model, bluetoothWidth);
         setNativeStatus(getNativePrinterStatus());
         if (nativeRes.ok) {
           toast.success(`تم إرسال الفاتورة للطابعة (${nativeRes.transport === 'ble' ? 'BLE' : 'كلاسيك'} / ${nativeRes.method === 'raster' ? 'صورة' : 'ترميز'})`);
@@ -252,21 +300,11 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
         return;
       }
 
-      // Raster first (Arabic-safe on belt printers); text bytes only
-      // when Canvas rendering is unavailable.
-      // Refresh receipt settings before printing: a toggle changed in
-      // settings (e.g. إظهار المستودع off) must reach this print, not
-      // the up-to-60s-old active-trip cache (owner photo 2026-12-24).
-      try {
-        const { vanSalesApi } = await import('../api/van-sales.api');
-        await Promise.race([
-          vanSalesApi.getActiveTrip(),
-          new Promise((resolve) => setTimeout(resolve, 2500)),
-        ]);
-      } catch { /* offline: print with cached settings */ }
-      const receiptLines = buildVanReceiptPrintLinesFromPosEngine(receipt, bluetoothWidth, { warehouseName, showConsumerPrice });
-      const receiptBytes = await EscPosPrinterUtil.generateReceiptRasterBytes(receiptData, bluetoothWidth, { showConsumerPrice, receiptLines })
-        .catch(() => EscPosPrinterUtil.generateReceiptBytes(receiptData, bluetoothWidth, { showConsumerPrice }));
+      // Web Bluetooth (Android Chrome & iPhone Bluefy): render canonical POS
+      // model directly to 1-bit GS v 0 raster; fall back to ESC/POS text
+      // bytes from the same model only when Canvas is unavailable.
+      const receiptBytes = await EscPosPrinterUtil.generatePosModelRasterBytes(document.model, bluetoothWidth)
+        .catch(() => EscPosPrinterUtil.generateReceiptBytes(buildEscPosReceiptData(), bluetoothWidth, { showConsumerPrice, model: document.model }));
       // Manual reprint after an interruption starts clean from the
       // beginning on a fresh connection: ESC @ + ESC d 3 first, then
       // the whole receipt. The util enforces the 500ms reconnect
@@ -292,10 +330,13 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
 
   const handleIosSharePrint = async () => {
     try {
+      // Short wait cap keeps iOS Safari transient user activation intact
+      // (already 0ms once mount refresh has resolved).
+      await ensureFreshReceiptSettings(400);
       const m = await import('../utils/ios-thermal-share.util');
       const showConsumerPrice = getCachedAppSettings()?.printShowConsumerPriceOnReceipt === true;
-      const lines = buildReceiptPrintLines(buildEscPosReceiptData() as any, bluetoothWidth, { showConsumerPrice });
-      await m.shareReceiptPng(lines, bluetoothWidth === '58mm' ? 58 : 80, receipt.docNo || 'receipt', handlePrint);
+      const { document } = buildVanSalePosDocument(receipt, { warehouseName, showConsumerPrice });
+      await m.sharePosReceiptModelPng(document.model, bluetoothWidth === '58mm' ? 58 : 80, receipt.docNo || 'receipt', handlePrint);
     } catch {
       handlePrint();
     }

@@ -4,7 +4,15 @@ import type { AppSettings } from '@/types/domain';
 import { resolveStoreIdentity, getAdaptiveBrandFontSize, formatReceiptText } from './template-helpers';
 import { resolveCachedReceiptLogo } from './logo-cache';
 
-export function renderStoreHeader(settings?: Partial<AppSettings> | null, compact = false) {
+export interface PosReceiptStoreModel {
+  name: string;
+  logoData?: string;
+  phone?: string;
+  address?: string;
+  taxNumber?: string;
+}
+
+export function buildStoreHeaderModel(settings?: Partial<AppSettings> | null): PosReceiptStoreModel {
   const { brandName } = resolveStoreIdentity(settings);
   const showLogo = getPrintOption(settings, 'printShowLogo', true);
   const showPhone = getPrintOption(settings, 'printShowPhone', true);
@@ -14,6 +22,22 @@ export function renderStoreHeader(settings?: Partial<AppSettings> | null, compac
   const address = showAddress ? String(settings?.address || '').trim() : '';
   const taxNumber = showTaxNumber ? formatReceiptText(String(settings?.taxNumber || '').trim(), settings) : '';
   const logoData = showLogo ? resolveCachedReceiptLogo(settings?.logoData) : '';
+  return {
+    name: brandName,
+    ...(logoData ? { logoData } : {}),
+    ...(phone ? { phone } : {}),
+    ...(address ? { address } : {}),
+    ...(taxNumber ? { taxNumber } : {}),
+  };
+}
+
+export function renderStoreHeader(settings?: Partial<AppSettings> | null, compact = false) {
+  const store = buildStoreHeaderModel(settings);
+  const brandName = store.name;
+  const phone = store.phone || '';
+  const address = store.address || '';
+  const taxNumber = store.taxNumber || '';
+  const logoData = store.logoData || '';
   const details = [
     phone ? `<div class="store-detail-line store-phone-line">${escapeHtml(phone)}</div>` : '',
     address ? `<div class="store-detail-line store-address-line">${escapeHtml(address)}</div>` : '',

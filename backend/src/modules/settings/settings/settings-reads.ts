@@ -71,11 +71,24 @@ export class SettingsReads {
       if (!isSettingKeyReadable(row.key, Boolean(canManageSettings))) {
         return acc;
       }
+      let parsedValue: unknown = row.value;
       try {
-        acc[row.key] = JSON.parse(row.value);
+        parsedValue = JSON.parse(row.value);
       } catch {
-        acc[row.key] = row.value;
+        parsedValue = row.value;
       }
+      if (/^(printShow|vanPrintShow|printCompactReceipt$|printMergeIdenticalReceiptItems$)/.test(row.key)) {
+        for (let depth = 0; depth < 3 && typeof parsedValue === 'string'; depth += 1) {
+          try {
+            parsedValue = JSON.parse(parsedValue);
+          } catch {
+            break;
+          }
+        }
+        if (parsedValue === 'false' || parsedValue === '0' || parsedValue === 0) parsedValue = false;
+        else if (parsedValue === 'true' || parsedValue === '1' || parsedValue === 1) parsedValue = true;
+      }
+      acc[row.key] = parsedValue;
       return acc;
     }, {});
     // The settings UI's only PIN read: "a PIN is stored, leave blank

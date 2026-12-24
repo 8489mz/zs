@@ -45,6 +45,8 @@ const ROWS: Array<{ key: string; value: string }> = [
   { key: 'instapayAddress', value: '"shop@instapay"' },
   { key: 'vanSettlementRequireSupervisorPin', value: 'true' },
   { key: 'requirePasswordOnShiftOpen', value: 'false' },
+  { key: 'vanPrintShowWarehouse', value: '"false"' },
+  { key: 'printShowLocation', value: '"false"' },
   // Live secrets sharing the same table.
   { key: 'managerPin', value: '"$2b$10$plantedhashvalueplantedhashvalueplantedha"' },
   { key: 'storefront_stripe_secret_key', value: '"sk_live_planted"' },
@@ -156,6 +158,8 @@ async function main(): Promise<void> {
   assert.equal(low.vanRepDiscountCapPercent, 5, 'cashier/rep keeps van discount cap');
   assert.equal(low.instapayAddress, 'shop@instapay', 'cashier keeps payment receiving address');
   assert.equal(low.vanSettlementRequireSupervisorPin, true, 'cashier keeps PIN-gate flag');
+  assert.equal(low.vanPrintShowWarehouse, false, 'double-encoded "false" print toggle coerces to boolean false');
+  assert.equal(low.printShowLocation, false, 'double-encoded "false" printShowLocation coerces to boolean false');
   assert.equal(low.hasManagerPin, true, 'hasManagerPin indicator present');
   for (const key of SECRET_KEYS) {
     assert.equal(key in low, false, `secret ${key} must not reach a cashier`);

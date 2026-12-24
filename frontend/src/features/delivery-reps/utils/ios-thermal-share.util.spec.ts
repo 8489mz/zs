@@ -6,9 +6,11 @@ import {
   renderReceiptLinesToCanvas,
   resolveCanvasWidthPx,
   separatorKind,
+  sharePosReceiptModelPng,
   shareReceiptPng,
   wrapLineText,
 } from './ios-thermal-share.util';
+import { buildReceiptDocument } from '@/lib/pos-printing/template';
 import type { ReceiptPrintLine } from './native-printer.util';
 import { buildCollectionPrintLines, type VanCollectionReceiptData } from './van-collection-receipt.utils';
 
@@ -394,6 +396,30 @@ describe('shareReceiptPng', () => {
       method: 'none',
       error: 'png-encode-failed',
     });
+  });
+
+  it('sharePosReceiptModelPng renders the unified POS boxed document model to PNG and shares it', async () => {
+    const ctx = { ...makeFakeCtx(), strokeRect: vi.fn(), drawImage: vi.fn() };
+    mockCanvas(ctx, pngBlob());
+    const share = vi.fn(async () => undefined);
+    stubNavigator({ share, canShare: vi.fn(() => true) });
+    const { model } = buildReceiptDocument({
+      pageSize: 'receipt',
+      settings: { storeName: 'متجر موحد', posReceiptTheme: 'boxed' },
+      documentLabel: 'فاتورة مبيعات',
+      documentNumber: 'VAN-261224-0088',
+      items: [{ name: 'شاي العروسة', qty: 1, unitName: 'علبة', price: 50, total: 50 }],
+      subtotal: 50,
+      discount: 0,
+      taxAmount: 0,
+      total: 50,
+    });
+
+    const result = await sharePosReceiptModelPng(model, 80, 'VAN-261224-0088');
+    expect(result).toEqual({ ok: true, method: 'share' });
+    expect(ctx.strokeRect).toHaveBeenCalled();
+    const shareCalls = share.mock.calls as unknown as { files: File[]; title: string }[][];
+    expect(shareCalls[0][0].files[0].name).toBe('VAN-261224-0088.png');
   });
 });
 

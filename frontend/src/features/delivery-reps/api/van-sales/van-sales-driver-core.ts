@@ -16,6 +16,7 @@ export const vanDriverCoreApi = {
   getActiveTrip: async (): Promise<VanActiveTripResponse> => {
     const response = await http<VanActiveTripResponse>('/api/driver-portal/van-sales/active-trip', {
       headers: getDriverAuthHeaders(),
+      cache: 'no-store',
     });
     // Shop identity/print settings ride this response; cache them
     // before any receipt can print from this load.

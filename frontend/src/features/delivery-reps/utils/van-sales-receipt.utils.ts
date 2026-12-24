@@ -1,9 +1,15 @@
-import { escapeHtml } from '@/lib/browser/escape';
 import { getCachedAppSettings, resolvePrintSettings } from '@/lib/browser';
 import { DEFAULT_STORE_NAME } from '@/config/app-defaults';
 import type { AppSettings } from '@/types/domain';
-import { getGlobalCurrencySymbol } from '@/lib/currencies';
-import { buildReceiptDocument, getInvoiceStyles } from '@/lib/pos-printing/template';
+import { getCurrencySymbol, getGlobalCurrencySymbol } from '@/lib/currencies';
+import { isPrintToggleOn } from '@/lib/pos-printing/shared';
+import {
+  buildReceiptDocument,
+  getInvoiceStyles,
+  type PosReceiptDocumentModel,
+  type PosReceiptExtraSection,
+} from '@/lib/pos-printing/template';
+import { buildReceiptLinesFromPosModel, type PosReceiptLine } from '@/lib/pos-printing/model-lines';
 import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
 
 export interface VanSaleReceiptItem {
@@ -248,12 +254,11 @@ export function resolveVanReceiptPrintOptions(
   settings?: Partial<AppSettings> | null,
 ): VanReceiptPrintOptions {
   const cached = settings ?? getCachedAppSettings();
-  // A toggle OFF can arrive as boolean false or, from older/imported
-  // settings rows, the string/number forms "false"/0 — all mean off.
-  // In particular vanPrintShowWarehouse=false hides the warehouse
-  // line even when the general branch/warehouse toggles stay on.
-  const on = (value: unknown) =>
-    value !== false && value !== 'false' && value !== 0 && value !== '0';
+  // Unified toggle coercion (same helper as POS cashier getPrintOption):
+  // false / "false" / 0 / "0" all mean OFF. In particular turning OFF
+  // vanPrintShowWarehouse OR general printShowLocation OR printShowBranch
+  // hides the warehouse line across every print/share surface.
+  const on = (value: unknown) => isPrintToggleOn(value, true);
   const cleanTransfer = (value: unknown) => {
     const text = String(value || '').trim();
     return text && !isVanTransferPlaceholder(text) ? text : '';
@@ -298,7 +303,10 @@ export function resolveVanReceiptPrintOptions(
       on(cached.printShowDeliveryCustomerDetails) &&
       on(cached.vanPrintShowCustomerAddress),
     showRepVehicle: on(cached.vanPrintShowRepVehicle),
-    showWarehouse: on(cached.printShowBranch) && on(cached.vanPrintShowWarehouse),
+    showWarehouse:
+      on(cached.printShowBranch) &&
+      on(cached.printShowLocation) &&
+      on(cached.vanPrintShowWarehouse),
   };
 }
 
@@ -413,39 +421,46 @@ export function vanReceiptItemNameFontSizePx(name: string): number {
 }
 
 /**
- * INV-VAN-RECEIPT-POS-TEMPLATE (owner 2026-12-24: why does the rep
- * receipt not use the cashier engine?): the van sale HTML receipt now
- * renders through the SAME POS cashier template (buildReceiptDocument
- * + getInvoiceStyles) — same header, meta panel, items table, totals,
- * payment breakdown, barcode, theme and print toggles — instead of a
- * second hand-built HTML engine that drifted from the cashier look
- * on every change. Van-only facts ride the template's additive hooks:
- * rep/vehicle/warehouse as extra meta rows (paired two per line),
- * packaging + customer balance statement + transfer numbers +
- * branding as extra sections, footerOverride so an empty tenant
- * footer prints no default thanks line. Native raster / ESC-POS
- * cannot consume HTML and the POS engine has no line builder, so
- * those paths render buildVanReceiptSectionLines below — one shared
- * section model (same order, labels, toggles) feeding both the
- * native lines and the ESC/POS bytes.
+ * INV-VAN-RECEIPT-UNIFIED-POS-MODEL: ONE single source of truth for
+ * every van receipt output path — HTML, Web Bluetooth (Android Chrome
+ * & iPhone Bluefy), Android Native APK (`VanPrinter`), iOS Share PNG,
+ * and WhatsApp share. All six paths build through this POS cashier
+ * engine (`buildReceiptDocument`) with van-only facts passed via
+ * additive structured hooks (`extraMetaRows`, `extraSections`), so
+ * any layout, theme (`boxed`/`classic`/`ultra-compact`), or printing-
+ * settings change applies identically across Cashier and Van.
  */
 export function buildVanSalePosDocument(
   receipt: VanSaleReceiptData,
   options: {
     identity?: VanReceiptIdentity;
     settings?: Partial<AppSettings> | null;
+    print?: VanReceiptPrintOptions;
     warehouseName?: string;
     currency?: string;
     showConsumerPrice?: boolean;
+    dateTextOverride?: string;
   } = {},
-) {
+): {
+  document: { html: string; compact: boolean; model: PosReceiptDocumentModel };
+  print: VanReceiptPrintOptions;
+  identity: VanReceiptIdentity;
+  warehouseName: string;
+  balance: VanSaleBalanceBlock | null;
+  paidCash: number;
+  remainingDebt: number;
+  currency: string;
+} {
+  const baseSettings = options.settings ?? getCachedAppSettings();
   const identity = options.identity ?? resolveVanReceiptIdentity(options.settings);
   const warehouseName = (options.warehouseName || receipt.warehouseName || '').trim();
-  const currency = options.currency || getGlobalCurrencySymbol();
+  const currency =
+    options.currency ||
+    (baseSettings.currency ? getCurrencySymbol(baseSettings.currency) : getGlobalCurrencySymbol());
   const showConsumerPrice = options.showConsumerPrice === true;
-  const print = resolveVanReceiptPrintOptions(options.settings);
-  const baseSettings = options.settings ?? getCachedAppSettings();
+  const print = options.print ?? resolveVanReceiptPrintOptions(options.settings);
   const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
+  const dateText = options.dateTextOverride || `${dateStr} ${timeStr}`;
   const balance = deriveVanSaleBalanceBlock(receipt);
   const paidCash = receipt.paidAmount != null ? receipt.paidAmount : (receipt.cashPaid != null ? receipt.cashPaid : 0);
   const remainingDebt = receipt.remainingCredit != null ? receipt.remainingCredit : (receipt.creditOwed != null ? receipt.creditOwed : Math.max(0, Number(receipt.total) - paidCash));
@@ -466,19 +481,44 @@ export function buildVanSalePosDocument(
     : 'سجلت كمديونية آجلة';
 
   const packaging = receipt.packagingBreakdown;
-  const extraSectionsHtml = `
-    ${packaging ? `<section class="invoice-card compact"><div style="display:flex;justify-content:space-between;font-size:9.5px;font-weight:700;"><span>تفقيط الطرود:</span><span>${packaging.cartonsCount ? `${packaging.cartonsCount} كرتونة | ` : ''}${packaging.piecesCount ? `${packaging.piecesCount} قطعة | ` : ''}${packaging.itemsCount || (receipt.items?.length ?? 1)} بنود</span></div></section>` : ''}
-    ${balance && print.showCustomerBalance ? `
-    <section class="invoice-card compact" style="border:1px solid #000;border-radius:4px;padding:3px 6px;">
-      <div style="font-size:10.5px;font-weight:800;text-align:center;border-bottom:1px dashed #000;padding-bottom:1px;margin-bottom:2px;">كشف حساب العميل</div>
-      <div style="display:flex;justify-content:space-between;gap:6px;font-size:9.5px;"><span>رصيد سابق: <b>${balance.previous.toFixed(2)}</b></span><span>فاتورة حالية: <b>${balance.currentInvoice.toFixed(2)}</b></span></div>
-      <div style="display:flex;justify-content:space-between;gap:6px;font-size:9.5px;border-top:1px dashed #000;padding-top:2px;"><span>المدفوع: <b>${balance.paid.toFixed(2)}</b></span><span style="font-size:10.5px;font-weight:800;">الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ${escapeHtml(currency)}</span></div>
-      ${vanOfflineBalanceReviewLine(receipt) ? `<div style="text-align:center;font-size:9.5px;font-weight:800;border-top:1px dashed #000;padding-top:2px;">${escapeHtml(VAN_OFFLINE_BALANCE_REVIEW_LINE)}</div>` : ''}
-    </section>` : ''}
-    <section class="invoice-card compact" style="text-align:center;">
-      ${print.transferLines.map((line) => `<div style="font-weight:700;">${escapeHtml(line)}</div>`).join('')}
-      <div style="font-size:8px;color:#777;">منظومة زد لإدارة التوزيع والجملة</div>
-    </section>`;
+  const extraSections: PosReceiptExtraSection[] = [];
+  if (packaging) {
+    extraSections.push({
+      kind: 'kv-row',
+      label: 'تفقيط الطرود',
+      value: `${packaging.cartonsCount ? `${packaging.cartonsCount} كرتونة | ` : ''}${packaging.piecesCount ? `${packaging.piecesCount} قطعة | ` : ''}${packaging.itemsCount || (receipt.items?.length ?? 1)} بنود`,
+    });
+  }
+  if (balance && print.showCustomerBalance) {
+    const offlineNotice = vanOfflineBalanceReviewLine(receipt);
+    extraSections.push({
+      kind: 'balance-box',
+      title: 'كشف حساب العميل',
+      rows: [
+        {
+          leftLabel: 'رصيد سابق',
+          leftValue: balance.previous.toFixed(2),
+          rightLabel: 'فاتورة حالية',
+          rightValue: balance.currentInvoice.toFixed(2),
+        },
+        {
+          leftLabel: 'المدفوع',
+          leftValue: balance.paid.toFixed(2),
+          rightLabel: 'الرصيد الحالي',
+          rightValue: `${balance.currentBalance.toFixed(2)} ${currency}`,
+          emphasizeRight: true,
+        },
+      ],
+      ...(offlineNotice ? { notice: offlineNotice } : {}),
+    });
+  }
+  extraSections.push({
+    kind: 'center-lines',
+    lines: [
+      ...print.transferLines.map((text) => ({ text, bold: true })),
+      { text: 'منظومة زد لإدارة التوزيع والجملة', size: 'small', muted: true },
+    ],
+  });
 
   const settings: Partial<AppSettings> = {
     ...baseSettings,
@@ -493,7 +533,7 @@ export function buildVanSalePosDocument(
     printShowAddress: Boolean(identity.address),
     printShowTaxNumber: Boolean(identity.taxNumber),
     posReceiptTheme: print.theme,
-    printCompactReceipt: true,
+    printCompactReceipt: isPrintToggleOn(baseSettings.printCompactReceipt, true),
     printShowDocumentType: print.showDocumentType,
     printShowDocumentNumber: print.showDocumentNumber,
     printShowDate: print.showDate,
@@ -528,7 +568,7 @@ export function buildVanSalePosDocument(
     settings,
     documentLabel: 'فاتورة مبيعات',
     documentNumber: receipt.docNo,
-    dateText: `${dateStr} ${timeStr}`,
+    dateText,
     customerName: `${receipt.customerName}${receipt.customerCode ? ` (${receipt.customerCode})` : ''}`,
     customerPhone: receipt.customerPhone,
     customerAddress: print.showCustomerAddress ? receipt.customerAddress : undefined,
@@ -553,7 +593,7 @@ export function buildVanSalePosDocument(
       ...(print.showPaymentBreakdown ? [{ label: 'حالة الدفع', value: paymentStatusLabel }] : []),
       ...(!receipt.items?.length && print.showItemCount ? [{ label: 'عدد الأصناف', value: String(receipt.itemsCount || 1) }] : []),
     ],
-    extraSectionsHtml,
+    extraSections,
     metaPaired: true,
     footerOverride: print.footerText ?? null,
     compactQtyUnitInline: true,
@@ -564,7 +604,7 @@ export function buildVanSalePosDocument(
     })(),
   });
 
-  return { document, print, identity, warehouseName, balance, paidCash, remainingDebt };
+  return { document, print, identity, warehouseName, balance, paidCash, remainingDebt, currency };
 }
 
 export function buildVanSaleThermalReceiptHtml(
@@ -582,112 +622,50 @@ export function buildVanSaleThermalReceiptHtml(
 }
 
 /**
- * INV-VAN-BLUETOOTH-POS-ENGINE (owner correction 2026-12-24: no
- * image-render hack): Bluetooth raster lines are built from the
- * SAME POS cashier document model that produces the HTML — same
- * builder, same settings object, same theme/meta/items/totals —
- * with the boxed theme drawn as section frames, exactly the
- * sections the cashier template frames. Van-only balance/transfer
- * sections come from the shared section model. No divergent
- * van-specific rendering remains on this path.
+ * INV-VAN-RECEIPT-UNIFIED-POS-MODEL: pure line projection of the ONE
+ * PosReceiptDocumentModel produced by buildVanSalePosDocument — zero
+ * duplicated section building, zero separate van engine.
  */
 export function buildVanReceiptPrintLinesFromPosEngine(
   receipt: VanSaleReceiptData,
   width: '58mm' | '80mm',
-  options: { warehouseName?: string; showConsumerPrice?: boolean; settings?: Partial<AppSettings> | null } = {},
-): Array<{ text: string; align?: 'left' | 'center' | 'right'; bold?: boolean; size?: 'small' | 'normal' | 'large'; noWrap?: boolean; imageData?: string }> {
-  const { document, print, identity } = buildVanSalePosDocument(receipt, options);
-  const model = document.model;
-  const chars = width === '80mm' ? 48 : 32;
-  const frame = '+'.concat('-'.repeat(chars - 2), '+');
-  const boxed = model.theme === 'boxed';
-  const ultra = model.theme === 'ultra-compact';
-  const lines: Array<{ text: string; align?: 'left' | 'center' | 'right'; bold?: boolean; size?: 'small' | 'normal' | 'large'; noWrap?: boolean; imageData?: string }> = [];
-  const push = (text: string, extra: Record<string, unknown> = {}) => lines.push({ text, align: 'right', ...extra });
-  const section = (body: () => void) => {
-    if (boxed) push(frame, { align: 'center', size: 'small' });
-    body();
-    if (boxed) push(frame, { align: 'center', size: 'small' });
-    else if (!ultra) push('-'.repeat(width === '80mm' ? 36 : 24), { align: 'center' });
-  };
-  if (identity.logoData) push('', { align: 'center', imageData: identity.logoData });
-  section(() => {
-    push(identity.storeName, { bold: true, align: 'center', size: 'large', noWrap: true });
-    if (identity.phone) push(`هاتف: ${identity.phone}`, { align: 'center', size: 'small' });
-    if (identity.address) push(identity.address, { align: 'center', size: 'small' });
-    if (identity.taxNumber) push(`الرقم الضريبي: ${identity.taxNumber}`, { align: 'center', size: 'small' });
-  });
-  section(() => {
-    // Meta rows straight from the POS model, paired two per line.
-    const rows = model.metaRows.filter((r) => r.label || r.value);
-    for (let i = 0; i < rows.length; i += 2) {
-      const a = `${rows[i].label}: ${rows[i].value}`;
-      const b = rows[i + 1] ? `${rows[i + 1].label}: ${rows[i + 1].value}` : '';
-      for (const line of pairVanReceiptLines(a, b, chars + 16)) push(line, { size: 'small', noWrap: true });
-    }
-  });
-  section(() => {
-    push('الصنف | الكمية السعر الإجمالي', { bold: true });
-    for (const it of model.items) {
-      push(formatVanReceiptItemLine(
-        { name: String(it.name || ''), qty: Number(it.qty || 0), unitName: it.unitName, unitPrice: Number(it.price || 0), lineTotal: Number(it.total || 0) },
-        chars,
-        { showConsumerPrice: options.showConsumerPrice === true },
-      ), { noWrap: true });
-    }
-    if (print.showItemCount || print.showPiecesCount) {
-      push([
-        ...(print.showItemCount ? [`عدد الأصناف: ${model.items.length}`] : []),
-        ...(print.showPiecesCount ? [`إجمالي الكمية: ${formatVanReceiptTotalQty(model.items.map((it) => ({ qty: Number(it.qty || 0), unitName: it.unitName })))}`] : []),
-      ].join(' | '));
-    }
-  });
-  section(() => {
-    if (print.showDiscountBreakdown && model.discount > 0) {
-      push(`الإجمالي قبل الخصم: ${model.subtotal.toFixed(2)} ج.م`);
-      push(`خصم / وفر العروض: ${model.discount.toFixed(2)} ج.م`);
-    }
-    push(`صافي الفاتورة: ${model.total.toFixed(2)} ج.م`, { bold: true, size: ultra ? 'normal' : 'large' });
-    if (print.showPaymentMethod) push(`الدفع: ${model.paymentText}`);
-  });
-  const sections = buildVanReceiptSectionLines(
-    {
-      companyName: identity.storeName, warehouseName: options.warehouseName || receipt.warehouseName,
-      invoiceNo: receipt.docNo, repName: receipt.repName || '', customerName: receipt.customerName,
-      dateStr: '', items: [], subtotal: model.subtotal, discount: model.discount, total: model.total,
-      paymentMethod: receipt.paymentMethod, paidAmount: receipt.paidAmount ?? receipt.cashPaid,
-      customerTotalBalance: receipt.customerTotalBalance, remainingBalance: receipt.remainingCredit,
-      isOffline: receipt.isOffline,
-    },
-    print, chars, options.showConsumerPrice === true,
-  );
-  if (sections.balance.length || sections.balanceBold.length) {
-    section(() => {
-      sections.balance.forEach((line) => push(line, { size: 'small' }));
-      sections.balanceBold.forEach((line) => push(line, { bold: true }));
-    });
-  }
-  sections.transfer.forEach((line) => push(line, { bold: true, align: 'center' }));
-  if (print.footerText) push(print.footerText, { align: 'center' });
-  push(sections.branding, { align: 'center', size: 'small' });
-  return lines;
+  options: {
+    identity?: VanReceiptIdentity;
+    warehouseName?: string;
+    showConsumerPrice?: boolean;
+    settings?: Partial<AppSettings> | null;
+    print?: VanReceiptPrintOptions;
+    dateTextOverride?: string;
+  } = {},
+): PosReceiptLine[] {
+  const { document } = buildVanSalePosDocument(receipt, options);
+  return buildReceiptLinesFromPosModel(document.model, width);
 }
 
-export interface VanReceiptSectionLineData {
+export interface EscPosLikeVanSaleReceiptData {
   companyName?: string;
   companyAddress?: string;
   companyPhone?: string;
+  logoData?: string;
   taxNumber?: string;
+  customerCode?: string;
+  vehiclePlate?: string;
   warehouseName?: string;
   invoiceNo: string;
   repName: string;
   customerName: string;
-  customerCode?: string;
   customerPhone?: string;
   customerAddress?: string;
-  vehiclePlate?: string;
   dateStr: string;
-  items: Array<{ name: string; qty: number; unitName?: string; unitPrice: number; lineTotal: number; isBonus?: boolean; consumerPrice?: number | null }>;
+  items: Array<{
+    name: string;
+    qty: number;
+    unitName?: string;
+    unitPrice: number;
+    lineTotal: number;
+    isBonus?: boolean;
+    consumerPrice?: number | null;
+  }>;
   subtotal: number;
   discount: number;
   total: number;
@@ -699,105 +677,57 @@ export interface VanReceiptSectionLineData {
   isOffline?: boolean;
 }
 
-export interface VanReceiptSectionLines {
-  header: string[];
-  meta: string[];
-  itemHeader: string;
-  items: string[];
-  count: string[];
-  discount: string[];
-  netTotal: string;
-  savings: string[];
-  payment: string[];
-  paymentBreakdown: string[];
-  balance: string[];
-  balanceBold: string[];
-  transfer: string[];
-  footer: string[];
-  branding: string;
-}
-
 /**
- * One section model for every non-HTML van print path (native raster
- * lines, iOS PNG, ESC/POS bytes): same section order, labels, paired
- * compression and toggles as the POS-template HTML above, so the
- * three renderers can no longer drift apart.
+ * Adapter from the legacy EscPos/Native receipt payload shape into the
+ * single canonical VanSaleReceiptData + VanReceiptIdentity pair so every
+ * caller (HTML, Web Bluetooth, Native APK, iOS Share, ESC/POS fallback)
+ * passes through buildVanSalePosDocument -> buildReceiptDocument.
  */
-export function buildVanReceiptSectionLines(
-  data: VanReceiptSectionLineData,
-  print: VanReceiptPrintOptions,
-  charsPerLine: number,
-  showConsumerPrice = false,
-): VanReceiptSectionLines {
-  const balance = deriveVanSaleBalanceBlock(data);
-  const paymentLabel =
-    data.paymentMethod === 'cash' ? 'نقداً (كاش)'
-    : data.paymentMethod === 'credit' ? 'آجل'
-    : 'شبكة / بطاقة';
+export function vanSaleReceiptFromEscPosData(
+  data: EscPosLikeVanSaleReceiptData,
+): {
+  receipt: VanSaleReceiptData;
+  identity: VanReceiptIdentity;
+  dateTextOverride: string;
+} {
   return {
-    header: [
-      [data.companyName || 'فاتورة مبيعات التوزيع', data.companyPhone ? `هاتف: ${data.companyPhone}` : ''].filter(Boolean).join(' | '),
-      ...pairVanReceiptLines(data.companyAddress || '', data.taxNumber ? `ضريبي: ${data.taxNumber}` : '', charsPerLine),
-      ...(print.showWarehouse && data.warehouseName && data.warehouseName !== data.companyName ? [`المستودع: ${data.warehouseName}`] : []),
-    ],
-    meta: [
-      ...pairVanReceiptLines(
-        [print.showDocumentType ? 'فاتورة مبيعات' : '', print.showDocumentNumber ? `#${data.invoiceNo}` : ''].filter(Boolean).join(' '),
-        print.showDate ? data.dateStr : '',
-        charsPerLine + 16,
-      ),
-      ...pairVanReceiptLines(
-        print.showCustomer ? `العميل: ${data.customerName}${data.customerCode ? ` (${data.customerCode})` : ''}` : '',
-        print.showCashier ? `المندوب: ${data.repName}` : '',
-        charsPerLine + 16,
-      ),
-      ...pairVanReceiptLines(
-        print.showDeliveryCustomerDetails && data.customerPhone ? `هاتف: ${data.customerPhone}` : '',
-        print.showRepVehicle && data.vehiclePlate ? `السيارة: ${data.vehiclePlate}` : '',
-        charsPerLine + 16,
-      ),
-      ...(print.showCustomerAddress && data.customerAddress ? [`العنوان: ${data.customerAddress}`] : []),
-    ],
-    itemHeader: 'الصنف | الكمية السعر الإجمالي',
-    items: data.items.map((item) => formatVanReceiptItemLine(item, charsPerLine, { showConsumerPrice })),
-    count: print.showItemCount || print.showPiecesCount
-      ? [[
-          ...(print.showItemCount ? [`عدد الأصناف: ${data.items.length}`] : []),
-          ...(print.showPiecesCount ? [`إجمالي الكمية: ${formatVanReceiptTotalQty(data.items)}`] : []),
-        ].join(' | ')]
-      : [],
-    discount: print.showDiscountBreakdown && data.discount > 0
-      ? [`الإجمالي قبل الخصم: ${data.subtotal.toFixed(2)} ج.م`, `خصم / وفر العروض: ${data.discount.toFixed(2)} ج.م`]
-      : [],
-    netTotal: `صافي الفاتورة: ${data.total.toFixed(2)} ج.م`,
-    savings: print.showDiscountBreakdown && data.discount > 0
-      ? [`إجمالي ما وفّرته في هذه الفاتورة: ${data.discount.toFixed(2)} ج.م`]
-      : [],
-    payment: pairVanReceiptLines(
-      print.showPaymentMethod ? `الدفع: ${paymentLabel}` : '',
-      print.showPaymentBreakdown && data.remainingBalance != null && data.remainingBalance > 0
-        ? `المتبقي: ${data.remainingBalance.toFixed(2)} ج.م`
-        : '',
-      charsPerLine,
-    ),
-    paymentBreakdown: print.showPaymentBreakdown
-      ? ['تفصيل المدفوعات', `${paymentLabel}: ${data.total.toFixed(2)} ج.م`]
-      : [],
-    balance: balance && print.showCustomerBalance
-      ? [
-          'كشف حساب العميل:',
-          ...pairVanReceiptLines(`رصيد سابق: ${balance.previous.toFixed(2)}`, `فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ج.م`, charsPerLine),
-        ]
-      : [],
-    balanceBold: balance && print.showCustomerBalance
-      ? [
-          ...pairVanReceiptLines(`المدفوع: ${balance.paid.toFixed(2)}`, `الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ج.م`, charsPerLine),
-          ...(vanOfflineBalanceReviewLine(data) ? [VAN_OFFLINE_BALANCE_REVIEW_LINE] : []),
-        ]
-      : [],
-    transfer: [...print.transferLines],
-    footer: print.footerText ? [print.footerText] : [],
-    branding: 'منظومة زد لإدارة التوزيع والجملة',
+    receipt: {
+      docNo: data.invoiceNo,
+      total: data.total,
+      subtotal: data.subtotal,
+      discount: data.discount,
+      paymentMethod: data.paymentMethod,
+      paidAmount: data.paidAmount,
+      cashPaid: data.cashPaid,
+      remainingCredit: data.remainingBalance,
+      customerName: data.customerName,
+      customerCode: data.customerCode,
+      customerPhone: data.customerPhone,
+      customerAddress: data.customerAddress,
+      customerTotalBalance: data.customerTotalBalance,
+      repName: data.repName,
+      vehiclePlate: data.vehiclePlate,
+      warehouseName: data.warehouseName,
+      isOffline: data.isOffline,
+      items: (data.items || []).map((it, idx) => ({
+        productId: idx + 1,
+        name: it.name,
+        qty: it.qty,
+        unitName: it.unitName,
+        unitPrice: it.unitPrice,
+        lineTotal: it.lineTotal,
+        isBonus: it.isBonus,
+        consumerPrice: it.consumerPrice,
+      })),
+    },
+    identity: {
+      storeName: String(data.companyName || '').trim() || 'فاتورة مبيعات التوزيع',
+      logoData: data.logoData || undefined,
+      address: data.companyAddress || undefined,
+      phone: data.companyPhone || undefined,
+      taxNumber: data.taxNumber || undefined,
+    },
+    dateTextOverride: data.dateStr,
   };
 }
 
@@ -807,23 +737,31 @@ export function formatVanSaleShareMessage(
     | { identity?: VanReceiptIdentity; settings?: Partial<AppSettings> | null; currency?: string }
     | string,
 ): string {
-  const identity =
-    typeof optionsOrCurrency === 'object'
-      ? (optionsOrCurrency.identity ?? resolveVanReceiptIdentity(optionsOrCurrency.settings))
-      : resolveVanReceiptIdentity();
-  const currency = typeof optionsOrCurrency === 'string'
-    ? optionsOrCurrency
-    : (typeof optionsOrCurrency === 'object' && optionsOrCurrency.currency ? optionsOrCurrency.currency : getGlobalCurrencySymbol());
+  const settingsArg = typeof optionsOrCurrency === 'object' ? optionsOrCurrency.settings : undefined;
+  const identityArg = typeof optionsOrCurrency === 'object' ? optionsOrCurrency.identity : undefined;
+  const currencyArg =
+    typeof optionsOrCurrency === 'string'
+      ? optionsOrCurrency
+      : typeof optionsOrCurrency === 'object'
+        ? optionsOrCurrency.currency
+        : undefined;
+
+  // INV-VAN-RECEIPT-UNIFIED-POS-MODEL: WhatsApp share reads identity,
+  // toggles, balance box, transfer lines, and footer from the exact same
+  // buildVanSalePosDocument model that drives HTML and Bluetooth thermal.
+  // Internal warehouse name is intentionally excluded from customer text.
+  const { document, print, paidCash, remainingDebt, currency } = buildVanSalePosDocument(receipt, {
+    identity: identityArg,
+    settings: settingsArg,
+    currency: currencyArg,
+  });
+  const model = document.model;
 
   const isCash = receipt.paymentMethod === 'cash';
   const isCard = receipt.paymentMethod === 'card';
   const isSplit = receipt.paymentMethod === 'split';
   const isInstapay = receipt.paymentMethod === 'instapay';
   const isVodafoneCash = receipt.paymentMethod === 'vodafone_cash';
-
-  const paidCash = receipt.paidAmount != null ? receipt.paidAmount : (receipt.cashPaid != null ? receipt.cashPaid : 0);
-  const remainingDebt = receipt.remainingCredit != null ? receipt.remainingCredit : (receipt.creditOwed != null ? receipt.creditOwed : Math.max(0, Number(receipt.total) - paidCash));
-  const balance = deriveVanSaleBalanceBlock(receipt);
 
   let paymentMethodLabel = 'آجل (على حساب العميل)';
   if (isCash) {
@@ -839,14 +777,10 @@ export function formatVanSaleShareMessage(
   }
 
   const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
-  const print = resolveVanReceiptPrintOptions(
-    typeof optionsOrCurrency === 'object' ? optionsOrCurrency.settings : undefined,
-  );
-
-  const lines: string[] = [`*${identity.storeName}*`];
-  if (identity.address) lines.push(identity.address);
-  if (identity.phone) lines.push(`هاتف: ${identity.phone}`);
-  if (identity.taxNumber) lines.push(`الرقم الضريبي: ${identity.taxNumber}`);
+  const lines: string[] = [`*${model.store.name}*`];
+  if (model.store.address) lines.push(model.store.address);
+  if (model.store.phone) lines.push(`هاتف: ${model.store.phone}`);
+  if (model.store.taxNumber) lines.push(`الرقم الضريبي: ${model.store.taxNumber}`);
   const syncStatus = deriveVanSaleSyncStatus(receipt);
   // Compressed pairs (INV-VAN-PRINT-SETTINGS-SECTION): invoice+date,
   // customer+rep, phone+vehicle share one WhatsApp line each.
@@ -854,7 +788,7 @@ export function formatVanSaleShareMessage(
     [left, right].filter(Boolean).join(' | ');
   lines.push(
     pair(
-      print.showDocumentType ? '*فاتورة مبيعات*' : '',
+      print.showDocumentType ? `*${model.documentLabel}*` : '',
       print.showDocumentNumber ? `رقم الفاتورة: #${receipt.docNo}` : '',
     ),
     pair(
@@ -901,12 +835,9 @@ export function formatVanSaleShareMessage(
     });
   }
 
-  if (receipt.packagingBreakdown) {
-    const pkg = receipt.packagingBreakdown;
-    lines.push(
-      '',
-      `*تفقيط الطرود:* ${pkg.cartonsCount ? `${pkg.cartonsCount} كرتونة | ` : ''}${pkg.piecesCount ? `${pkg.piecesCount} قطعة | ` : ''}${pkg.itemsCount || 1} بنود`
-    );
+  const packagingExtra = model.extraSections.find((s) => s.kind === 'kv-row');
+  if (packagingExtra && packagingExtra.kind === 'kv-row') {
+    lines.push('', `*${packagingExtra.label}:* ${packagingExtra.value}`);
   }
 
   if (receipt.items && receipt.items.length > 0 && (print.showItemCount || print.showPiecesCount)) {
@@ -928,20 +859,28 @@ export function formatVanSaleShareMessage(
   }
   lines.push(`*الإجمالي المطلوب:* ${Number(receipt.total).toFixed(2)} ${currency}`);
 
-  // INV-INVOICE-PARITY-BALANCE-BLOCK-1: same four-line block as the printed
-  // receipt; the old single line labelled the PRE-SALE balance "remaining".
-  if (balance && print.showCustomerBalance) {
-    lines.push(
-      `رصيد سابق: ${balance.previous.toFixed(2)} | فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ${currency}`,
-    );
-    lines.push(
-      `المدفوع: ${balance.paid.toFixed(2)} | *الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ${currency}*`,
-    );
-    const offlineReviewLine = vanOfflineBalanceReviewLine(receipt);
-    if (offlineReviewLine) lines.push(offlineReviewLine);
+  const balanceExtra = model.extraSections.find((s) => s.kind === 'balance-box');
+  if (balanceExtra && balanceExtra.kind === 'balance-box') {
+    for (const row of balanceExtra.rows) {
+      if (row.emphasizeRight) {
+        lines.push(
+          `${row.leftLabel}: ${row.leftValue} | *${row.rightLabel}: ${row.rightValue}*`,
+        );
+      } else {
+        lines.push(
+          `${row.leftLabel}: ${row.leftValue} | ${row.rightLabel}: ${row.rightValue} ${currency}`,
+        );
+      }
+    }
+    if (balanceExtra.notice) lines.push(balanceExtra.notice);
   }
 
-  lines.push('', ...print.transferLines, ...(print.footerText ? [print.footerText] : []));
+  const centerExtra = model.extraSections.find((s) => s.kind === 'center-lines');
+  const transferTexts =
+    centerExtra && centerExtra.kind === 'center-lines'
+      ? centerExtra.lines.filter((l) => !l.muted).map((l) => l.text)
+      : [];
+  lines.push('', ...transferTexts, ...(model.footerText ? [model.footerText] : []));
 
   return lines.join('\n');
 }

@@ -124,20 +124,29 @@ export const VAN_RECEIPT_SETTINGS_KEYS = [
   'address',
   'phone',
   'taxNumber',
+  'currency',
   'printShowLogo',
   'printShowAddress',
   'printShowPhone',
   'printShowTaxNumber',
   'posReceiptTheme',
+  'printCompactReceipt',
+  'printNumberFormat',
+  'printMergeIdenticalReceiptItems',
   'printShowDocumentType',
   'printShowDocumentNumber',
   'printShowDate',
   'printShowBranch',
+  'printShowLocation',
   'printShowCashier',
   'printShowCustomer',
   'printShowDeliveryCustomerDetails',
+  'printShowItemSummary',
+  'printShowItemCount',
   'printShowPiecesCount',
+  'printShowItemOffers',
   'printShowDiscountBreakdown',
+  'printShowSavingsBanner',
   'printShowPaymentMethod',
   'printShowPaymentBreakdown',
   'printShowInvoiceBarcode',
@@ -192,7 +201,7 @@ export async function loadVanReceiptSettings(queryable: any, tenantId: string): 
           break;
         }
       }
-      if (/^(printShow|vanPrintShow)/.test(key)) {
+      if (/^(printShow|vanPrintShow|printCompactReceipt$|printMergeIdenticalReceiptItems$)/.test(key)) {
         if (parsed === 'false' || parsed === '0' || parsed === 0) parsed = false;
         else if (parsed === 'true' || parsed === '1' || parsed === 1) parsed = true;
       }

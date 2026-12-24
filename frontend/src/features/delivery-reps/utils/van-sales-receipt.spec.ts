@@ -396,9 +396,10 @@ describe('Van Sales Receipt Utilities', () => {
     expect(text).toContain('المستودع: رصيد الفرع الرئيسي');
     expect(text).toContain('(PS-1005)');
     expect(text).toContain('السيارة: أ ب ج 1234');
-    expect(text).toContain('إجمالي الكمية: 1 علبة');
+    expect(text).toContain('1 صنف  -  1 علبة');
     // Western digits, no seconds.
-    expect(text).toMatch(/فاتورة مبيعات #VAN-261223-0009 \| \d{2}\/\d{2}\/\d{4}/);
+    expect(text).toMatch(/رقم الفاتورة: VAN-261223-0009/);
+    expect(text).toMatch(/التاريخ: \d{2}\/\d{2}\/\d{4}/);
     expect(text).not.toMatch(/[٠-٩]/);
     expect(formatVanReceiptDateTime('2026-12-23T20:13:02.000Z').dateTimeStr).not.toMatch(
       /:\d{2}:\d{2}/,
@@ -544,9 +545,9 @@ describe('Van Sales Receipt Utilities', () => {
     );
     const text = lines.map((line) => line.text).join('\n');
     expect(text).toContain('فاتورة مبيعات');
-    expect(text).toContain('العنوان: بير مجدي');
+    expect(text).toContain('عنوان العميل: بير مجدي');
     expect(text).not.toContain('عدد الأصناف');
-    expect(text).toContain('إجمالي الكمية: 1 علبة');
+    expect(text).toContain('إجمالي القطع: 1 علبة');
     expect(text).toContain('تحويل فودافون كاش: 01227170089');
   });
 
@@ -672,12 +673,13 @@ describe('Van Sales Receipt Utilities', () => {
       { print },
     );
     const text = lines.map((line) => line.text).join('\n');
-    expect(text).toContain('فاتورة مبيعات #VAN-2 | 24/12/2026 09:30 ص');
-    expect(text).toContain('العميل: بقالة الأمانة | المندوب: حسين');
+    expect(text).toContain('نوع المستند: فاتورة مبيعات | رقم الفاتورة: VAN-2');
+    expect(text).toContain('التاريخ: 24/12/2026 09:30 ص | العميل: بقالة الأمانة');
+    expect(text).toContain('هاتف العميل: 01112345005 | المندوب: حسين');
     expect(text).not.toContain('كشف حساب العميل');
     expect(text).not.toContain('أ ب ج 1234');
     expect(text).not.toContain('مخزن بورسعيد الرئيسي');
-    expect(text).not.toContain('العنوان: بير مجدي');
+    expect(text).not.toContain('عنوان العميل: بير مجدي');
   });
 
   it('offline/unsynced sale prints the management-review line with the balance statement (HTML, WhatsApp, native/iOS lines); online prints none', () => {
@@ -829,5 +831,22 @@ describe('Van Sales Receipt Utilities', () => {
       warehouseName: 'رصيد الفرع الرئيسي',
     }).map((l) => l.text).join('\n');
     expect(shown).toContain('رصيد الفرع الرئيسي');
+
+    // General printShowLocation OFF also hides the warehouse everywhere (HTML + Bluetooth lines).
+    const locationOffSettings = {
+      storeName: 'عماد فخري للتجارة والتوكيلات',
+      posReceiptTheme: 'boxed' as const,
+      printShowLocation: 'false' as unknown as boolean,
+      vanPrintShowWarehouse: true,
+    };
+    expect(
+      buildVanSaleThermalReceiptHtml(receipt, { settings: locationOffSettings, warehouseName: 'رصيد الفرع الرئيسي' }),
+    ).not.toContain('رصيد الفرع الرئيسي');
+    expect(
+      buildVanReceiptPrintLinesFromPosEngine(receipt, '80mm', {
+        settings: locationOffSettings,
+        warehouseName: 'رصيد الفرع الرئيسي',
+      }).map((l) => l.text).join('\n'),
+    ).not.toContain('رصيد الفرع الرئيسي');
   });
 });

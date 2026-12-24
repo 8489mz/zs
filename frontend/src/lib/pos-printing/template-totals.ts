@@ -5,10 +5,31 @@ import { getPrintOption } from '@/lib/pos-printing/shared';
 import { formatReceiptNumber, formatReceiptMoney, formatReceiptQuantity, formatReceiptText } from './template-helpers';
 import { formatAmountInWordsEGP } from './amount-in-words';
 
+export interface PosReceiptTotalRow {
+  label: string;
+  value: string;
+  plainValue?: string;
+  strong?: boolean;
+  isHtml?: boolean;
+  noColon?: boolean;
+}
+
+export function resolveReceiptFooterText(
+  settings?: Partial<AppSettings> | null,
+  footerOverride?: string | null,
+): string | undefined {
+  if (footerOverride === null) return undefined;
+  if (!getPrintOption(settings, 'printShowFooter', true)) return undefined;
+  const footerText =
+    footerOverride !== undefined
+      ? String(footerOverride).trim()
+      : String(settings?.invoiceFooter || '').trim() ||
+        'يرجى الاحتفاظ بالفاتورة، الاستبدال والاسترجاع حسب سياسة المتجر.';
+  return footerText || undefined;
+}
+
 export function renderFooter(settings?: Partial<AppSettings> | null, compact = false, footerOverride?: string | null) {
-  if (footerOverride === null) return '';
-  if (!getPrintOption(settings, 'printShowFooter', true)) return '';
-  const footerText = footerOverride !== undefined ? String(footerOverride).trim() : String(settings?.invoiceFooter || '').trim() || 'يرجى الاحتفاظ بالفاتورة، الاستبدال والاسترجاع حسب سياسة المتجر.';
+  const footerText = resolveReceiptFooterText(settings, footerOverride);
   if (!footerText) return '';
   return `
     <footer class="print-footer${compact ? ' compact' : ''}">
@@ -17,7 +38,7 @@ export function renderFooter(settings?: Partial<AppSettings> | null, compact = f
   `;
 }
 
-export function renderTotals(options: {
+export interface RenderTotalsOptions {
   subtotal: number;
   discount: number;
   deliveryFee?: number;
@@ -40,7 +61,15 @@ export function renderTotals(options: {
   payments?: Sale['payments'];
   isMerchantCopy?: boolean;
   piecesUnitLabel?: string;
-}) {
+}
+
+export function buildTotalsModel(options: RenderTotalsOptions): {
+  rows: PosReceiptTotalRow[];
+  plainRows: Array<{ label: string; value: string; strong?: boolean; noColon?: boolean }>;
+  savingsBannerText?: string;
+  currencySymbol: string;
+  totalAllSavings: number;
+} {
   /* INV-POS-LINE-DISCOUNT: options.subtotal is the NET subtotal
    * (gross minus per-line discounts) — the backend's stored subtotal
    * for posted sales, and the draft preview passes the derived
@@ -85,7 +114,7 @@ export function renderTotals(options: {
 
   const grossSubtotal = Number(options.subtotal || 0) + totalLineDiscount + totalOffersSavings;
 
-  const rows = options.isReturn ? [
+  const rows: PosReceiptTotalRow[] = options.isReturn ? [
     ...(showTax && hasTax ? [
       { label: 'الإجمالي قبل الضريبة', value: `${formatReceiptMoney(Number(options.subtotal || 0), options.settings)} ${currencySymbol}` },
       { label: 'الضريبة', value: `${formatReceiptMoney(Number(options.taxAmount || 0), options.settings)} ${currencySymbol}` },
@@ -93,6 +122,7 @@ export function renderTotals(options: {
     ...(showPaymentMethod && options.paymentText ? [{
       label: `طريقة الرد: ${options.paymentText}`,
       value: `<span style="font-size:0.88em; font-weight:700; margin-left: 3px; margin-inline-end:3px;">المسترد:</span><strong style="font-weight:800; font-size:1.05em;">${formatReceiptMoney(Number(options.total || paidAmount || 0), options.settings)} <span style="font-size:0.82em; font-weight:700;">${escapeHtml(currencySymbol)}</span></strong>`,
+      plainValue: `المسترد: ${formatReceiptMoney(Number(options.total || paidAmount || 0), options.settings)} ${currencySymbol}`,
       strong: true,
       isHtml: true,
       noColon: true,
@@ -106,7 +136,12 @@ export function renderTotals(options: {
     ] : showItemCount ? [
       { label: 'عدد الأصناف', value: formatReceiptNumber(Number(options.items?.length || 0), options.settings) },
     ] : showPiecesCount ? [
-      { label: 'إجمالي القطع', value: formatReceiptQuantity(totalPieces, options.settings) },
+      {
+        label: 'إجمالي القطع',
+        value: options.piecesUnitLabel
+          ? `${formatReceiptQuantity(totalPieces, options.settings)} ${options.piecesUnitLabel}`
+          : formatReceiptQuantity(totalPieces, options.settings),
+      },
     ] : []),
   ] : [
     ...(hasOffersSavings ? (showDiscountBreakdown ? [
@@ -114,17 +149,15 @@ export function renderTotals(options: {
       {
         label: 'إجمالي خصومات العروض',
         value: `<span style="display:inline-flex; align-items:center; direction:ltr;"><span>${formatReceiptMoney(totalOffersSavings, options.settings)}</span><span style="margin-left:2px;">-</span></span>`,
+        plainValue: `-${formatReceiptMoney(totalOffersSavings, options.settings)}`,
         isHtml: true,
       },
     ] : (showTax && hasTax ? [{ label: 'الإجمالي قبل الضريبة', value: formatReceiptMoney(Number(options.subtotal || 0), options.settings) }] : [])) : (showTax && hasTax ? [{ label: 'الإجمالي قبل الضريبة', value: formatReceiptMoney(Number(options.subtotal || 0), options.settings) }] : [])),
-    /* INV-POS-LINE-DISCOUNT: the per-line discounts as their own row,
-     * between the offers and the header discount — the item totals
-     * are already net of them, so this row is what reconciles the
-     * "before discounts" gross to the net subtotal. */
     ...(hasLineDiscount && showDiscountBreakdown ? [
       {
         label: 'خصم الأصناف',
         value: `<span style="display:inline-flex; align-items:center; direction:ltr;"><span>${formatReceiptMoney(totalLineDiscount, options.settings)}</span><span style="margin-left:2px;">-</span></span>`,
+        plainValue: `-${formatReceiptMoney(totalLineDiscount, options.settings)}`,
         isHtml: true,
       },
     ] : []),
@@ -132,6 +165,7 @@ export function renderTotals(options: {
       {
         label: discountLabel,
         value: `<span style="display:inline-flex; align-items:center; direction:ltr;"><span>${formatReceiptMoney(Number(options.discount || 0), options.settings)}</span><span style="margin-left:2px;">-</span></span>`,
+        plainValue: `-${formatReceiptMoney(Number(options.discount || 0), options.settings)}`,
         isHtml: true,
       },
     ] : []),
@@ -140,6 +174,7 @@ export function renderTotals(options: {
       ...(options.isMerchantCopy && options.orderType === 'delivery' && (options.payments?.some(p => p.paymentChannel !== 'cash') || (options.paymentText && !options.paymentText.includes('نقدي'))) ? [{
         label: 'تسوية المندوب',
         value: `<span style="font-size:0.86em; font-weight:700; color:#000;">تم صرف ${formatReceiptMoney(Number(options.deliveryFee || 0), options.settings)} ${getGlobalCurrencySymbol()} نقداً من الدرج</span>`,
+        plainValue: `تم صرف ${formatReceiptMoney(Number(options.deliveryFee || 0), options.settings)} ${getGlobalCurrencySymbol()} نقداً من الدرج`,
         isHtml: true,
       }] : []),
     ] : []),
@@ -153,6 +188,7 @@ export function renderTotals(options: {
     ...(showPaymentMethod && options.paymentText ? [{
       label: `طريقة الدفع: ${options.paymentText}`,
       value: `<span style="font-size:0.88em; font-weight:700; margin-left: 3px; margin-inline-end:3px;">الإجمالي:</span><strong style="font-weight:800; font-size:1.05em;">${formatReceiptMoney(Number(options.total || 0), options.settings)} <span style="font-size:0.82em; font-weight:700;">${escapeHtml(currencySymbol)}</span></strong>`,
+      plainValue: `الإجمالي: ${formatReceiptMoney(Number(options.total || 0), options.settings)} ${currencySymbol}`,
       strong: true,
       isHtml: true,
       noColon: true,
@@ -164,12 +200,14 @@ export function renderTotals(options: {
     ...(remaining > 0.009 && paidAmount > 0.009 ? [{
       label: `المتبقي تحصيله: ${formatReceiptMoney(remaining, options.settings)} ${currencySymbol}`,
       value: `<span style="font-size:0.88em; font-weight:700;">المدفوع: ${formatReceiptMoney(paidAmount, options.settings)} ${currencySymbol}</span>`,
+      plainValue: `المدفوع: ${formatReceiptMoney(paidAmount, options.settings)} ${currencySymbol}`,
       strong: true,
       isHtml: true,
       noColon: true,
     }] : (remaining > 0.009 && options.paymentType === 'credit' && paidAmount <= 0.009 ? [{
       label: `المتبقي على العميل: ${formatReceiptMoney(remaining, options.settings)} ${currencySymbol}`,
       value: `<span style="font-size:0.88em; font-weight:700;">(آجل)</span>`,
+      plainValue: '(آجل)',
       strong: true,
       isHtml: true,
       noColon: true,
@@ -182,11 +220,34 @@ export function renderTotals(options: {
     ] : showItemCount ? [
       { label: 'عدد الأصناف', value: formatReceiptNumber(Number(options.items?.length || 0), options.settings) },
     ] : showPiecesCount ? [
-      { label: 'إجمالي القطع', value: formatReceiptQuantity(totalPieces, options.settings) },
+      {
+        label: 'إجمالي القطع',
+        value: options.piecesUnitLabel
+          ? `${formatReceiptQuantity(totalPieces, options.settings)} ${options.piecesUnitLabel}`
+          : formatReceiptQuantity(totalPieces, options.settings),
+      },
     ] : []),
   ];
 
-  const savingsBannerHtml = (!options.isReturn && totalAllSavings > 0.0001 && showSavingsBanner)
+  const savingsBannerText =
+    !options.isReturn && totalAllSavings > 0.0001 && showSavingsBanner
+      ? `إجمالي ما وفّرته في هذه الفاتورة: ${formatReceiptMoney(totalAllSavings, options.settings)} ${currencySymbol}`
+      : undefined;
+
+  const plainRows = rows.map((row) => ({
+    label: row.label,
+    value: row.plainValue ?? row.value.replace(/<[^>]*>/g, ''),
+    ...(row.strong ? { strong: true } : {}),
+    ...(row.noColon ? { noColon: true } : {}),
+  }));
+
+  return { rows, plainRows, savingsBannerText, currencySymbol, totalAllSavings };
+}
+
+export function renderTotals(options: RenderTotalsOptions) {
+  const { rows, savingsBannerText, currencySymbol } = buildTotalsModel(options);
+
+  const savingsBannerHtml = savingsBannerText
     ? `
       <div class="receipt-savings-banner" style="margin-top: 6px; padding: 4px 6px; border: 1px dashed #000; border-radius: 4px; text-align: center; font-weight: 700; font-size: ${options.compact ? '9.5px' : '11px'}; color: #000; display: flex; align-items: center; justify-content: center; gap: 6px;">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; display: inline-block;">
@@ -195,7 +256,7 @@ export function renderTotals(options: {
           <circle cx="9" cy="8.5" r="1.3" fill="#000"/>
           <circle cx="15" cy="15.5" r="1.3" fill="#000"/>
         </svg>
-        <span>إجمالي ما وفّرته في هذه الفاتورة: ${formatReceiptMoney(totalAllSavings, options.settings)} ${getGlobalCurrencySymbol()}</span>
+        <span>${escapeHtml(savingsBannerText)}</span>
       </div>
     `
     : '';

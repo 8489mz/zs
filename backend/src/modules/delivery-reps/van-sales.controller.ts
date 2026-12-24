@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Headers,
   Optional,
   Param,
@@ -152,6 +153,7 @@ export class VanSalesController {
   }
 
   @Get('active-trip')
+  @Header('Cache-Control', 'private, no-cache, no-store, must-revalidate')
   async getActiveTrip(@Headers('authorization') authHeader: string) {
     return this.tripsSettleSlice.getActiveTrip(authHeader);
   }

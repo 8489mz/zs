@@ -97,20 +97,20 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
     expect(text).not.toContain('رصيد سابق');
   });
 
-  it('prints item count and total quantity (INV-INVOICE-PARITY-ITEM-COUNT-1)', () => {
+  it('prints item count and total quantity from unified POS model (INV-INVOICE-PARITY-ITEM-COUNT-1)', () => {
     const text = decode(EscPosPrinterUtil.generateReceiptBytes(sampleReceipt, '80mm'));
-    // Sample receipt: 2 items, quantities 1 + 2 = 3 (Quick Sell photo: 15 items / 28 qty).
-    expect(text).toContain('عدد الأصناف: 2 | إجمالي الكمية: 3');
+    // Sample receipt: 2 items, quantities 1 + 2 = 3 via POS Cashier totals model.
+    expect(text).toContain('الأصناف والقطع: 2 صنف  -  3 وحدة');
   });
 
   it('frames the net total and sizes separators to the paper width (INV-INVOICE-PARITY-NET-TOTAL-1)', () => {
     const wide = decode(EscPosPrinterUtil.generateReceiptBytes(sampleReceipt, '80mm'));
-    expect(wide).toContain('صافي الفاتورة: 450.00 ج.م');
-    expect(wide).toContain('='.repeat(48));
+    expect(wide).toContain('الإجمالي: 450.00 ج.م');
+    expect(wide).toContain('-'.repeat(48));
     const narrow = decode(EscPosPrinterUtil.generateReceiptBytes(sampleReceipt, '58mm'));
-    expect(narrow).toContain('صافي الفاتورة: 450.00 ج.م');
-    expect(narrow).toContain('='.repeat(32));
-    expect(narrow).not.toContain('='.repeat(48));
+    expect(narrow).toContain('الإجمالي: 450.00 ج.م');
+    expect(narrow).toContain('-'.repeat(32));
+    expect(narrow).not.toContain('-'.repeat(48));
   });
 
   it('hides consumer price and shop margin by default, shows them when the setting is on (INV-INVOICE-PARITY-CONSUMER-PRICE-1)', () => {
@@ -620,6 +620,60 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
         expect(writeValue).toHaveBeenCalledTimes(2);
       } finally {
         Object.defineProperty(navigator, 'wakeLock', { value: undefined, configurable: true });
+      }
+    });
+
+    it('generatePosModelRasterBytes renders canonical PosReceiptDocumentModel directly to 576-dot GS v 0 raster with zero preamble', async () => {
+      const { buildVanSalePosDocument } = await import('./van-sales-receipt.utils');
+      const { document } = buildVanSalePosDocument(
+        {
+          docNo: 'VAN-261224-0077',
+          total: 250,
+          subtotal: 250,
+          discount: 0,
+          paymentMethod: 'cash',
+          customerName: 'عماد فخرى',
+          repName: 'سيد محمد',
+          items: [{ productId: 1, name: 'شاي', qty: 1, unitName: 'علبة', unitPrice: 250, lineTotal: 250 }],
+        },
+        { settings: { storeName: 'عماد فخري', posReceiptTheme: 'boxed' } },
+      );
+      const mockCtx = {
+        font: '',
+        fillStyle: '',
+        strokeStyle: '',
+        direction: '',
+        textAlign: '',
+        textBaseline: '',
+        lineWidth: 1,
+        measureText: vi.fn(() => ({ width: 40 })),
+        fillRect: vi.fn(),
+        strokeRect: vi.fn(),
+        fillText: vi.fn(),
+        beginPath: vi.fn(),
+        moveTo: vi.fn(),
+        lineTo: vi.fn(),
+        stroke: vi.fn(),
+        setLineDash: vi.fn(),
+        drawImage: vi.fn(),
+        getImageData: vi.fn((_x: number, _y: number, w: number, h: number) => {
+          const data = new Uint8ClampedArray(w * h * 4).fill(255);
+          data[0] = data[1] = data[2] = 0;
+          return { data };
+        }),
+      };
+      const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+        mockCtx as unknown as CanvasRenderingContext2D,
+      );
+      try {
+        const bytes = await EscPosPrinterUtil.generatePosModelRasterBytes(document.model, '80mm');
+        const preamble = 72 * 48;
+        expect(bytes.slice(0, preamble).every((b) => b === 0)).toBe(true);
+        expect(Array.from(bytes.slice(preamble, preamble + 2))).toEqual([0x1b, 0x40]);
+        expect(Array.from(bytes.slice(preamble + 2, preamble + 7))).toEqual([0x1d, 0x76, 0x30, 0x00, 72]);
+        expect(mockCtx.strokeRect).toHaveBeenCalled();
+      } finally {
+        spy.mockRestore();
       }
     });
   });

@@ -3,12 +3,114 @@ import type { AppSettings, Sale } from '@/types/domain';
 import { getPrintOption, isCompactReceipt, getReceiptTheme, formatDateTime, type PosPrintPageSize } from '@/lib/pos-printing/shared';
 import { formatHijriDate } from '@/lib/hijri';
 import { formatReceiptText } from './template-helpers';
-import { renderStoreHeader, renderMetaPanel } from './template-header';
-import { renderItemsTable } from './template-items';
+import { buildStoreHeaderModel, renderStoreHeader, renderMetaPanel, type PosReceiptStoreModel } from './template-header';
+import { buildItemsModel, renderItemsTable, type PosReceiptItemModel } from './template-items';
 import { consolidateReceiptItems } from './consolidate-items';
-import { renderPaymentBreakdown, renderEdcTerminalSlip, renderInvoiceBarcode, renderPaymentQrSection } from './template-payments';
-import { renderFooter, renderTotals } from './template-totals';
+import {
+  buildPaymentBreakdownModel,
+  renderPaymentBreakdown,
+  renderEdcTerminalSlip,
+  renderInvoiceBarcode,
+  renderPaymentQrSection,
+  resolveInvoiceBarcodePayload,
+  type PosReceiptPaymentItem,
+} from './template-payments';
+import { buildTotalsModel, renderFooter, renderTotals, resolveReceiptFooterText } from './template-totals';
 import { renderLoyaltySummary } from './template-loyalty';
+
+export type PosReceiptTheme = 'boxed' | 'classic' | 'ultra-compact';
+
+export type PosReceiptExtraSection =
+  | {
+      kind: 'kv-row';
+      label: string;
+      value: string;
+    }
+  | {
+      kind: 'balance-box';
+      title: string;
+      rows: Array<{
+        leftLabel: string;
+        leftValue: string;
+        rightLabel: string;
+        rightValue: string;
+        emphasizeRight?: boolean;
+      }>;
+      notice?: string;
+    }
+  | {
+      kind: 'center-lines';
+      lines: Array<{ text: string; bold?: boolean; muted?: boolean; size?: 'small' | 'normal' }>;
+    };
+
+export interface PosReceiptDocumentModel {
+  theme: PosReceiptTheme;
+  compact: boolean;
+  currencySymbol: string;
+  store: PosReceiptStoreModel;
+  banners: {
+    draftPreview?: boolean;
+    reprint?: boolean;
+    reprintCount?: number;
+    merchantCopy?: boolean;
+  };
+  documentLabel: string;
+  documentNumber?: string | number;
+  metaPaired: boolean;
+  metaRows: Array<{ label: string; value: string; isBadge?: boolean; noColon?: boolean }>;
+  items: PosReceiptItemModel[];
+  subtotal: number;
+  discount: number;
+  taxAmount: number;
+  total: number;
+  paidAmount?: number;
+  paymentText: string;
+  totalsRows: Array<{ label: string; value: string; strong?: boolean; noColon?: boolean }>;
+  savingsBanner?: string;
+  payments: PosReceiptPaymentItem[];
+  extraSections: PosReceiptExtraSection[];
+  barcodePayload?: string;
+  footerText?: string;
+}
+
+function renderExtraSectionsHtml(sections: PosReceiptExtraSection[] | undefined, compact: boolean): string {
+  if (!sections || sections.length === 0) return '';
+  const compactClass = compact ? ' compact' : '';
+  return sections
+    .map((section) => {
+      if (section.kind === 'kv-row') {
+        return `<section class="invoice-card${compactClass}"><div style="display:flex;justify-content:space-between;font-size:9.5px;font-weight:700;"><span>${escapeHtml(section.label)}:</span><span>${escapeHtml(section.value)}</span></div></section>`;
+      }
+      if (section.kind === 'balance-box') {
+        const rowsHtml = section.rows
+          .map(
+            (row, idx) =>
+              `<div style="display:flex;justify-content:space-between;gap:6px;font-size:9.5px;${idx > 0 ? 'border-top:1px dashed #000;padding-top:2px;' : ''}"><span>${escapeHtml(row.leftLabel)}: <b>${escapeHtml(row.leftValue)}</b></span><span${row.emphasizeRight ? ' style="font-size:10.5px;font-weight:800;"' : ''}>${escapeHtml(row.rightLabel)}: <b>${escapeHtml(row.rightValue)}</b></span></div>`,
+          )
+          .join('');
+        const noticeHtml = section.notice
+          ? `<div style="text-align:center;font-size:9.5px;font-weight:800;border-top:1px dashed #000;padding-top:2px;">${escapeHtml(section.notice)}</div>`
+          : '';
+        return `<section class="invoice-card${compactClass}" style="border:1px solid #000;border-radius:4px;padding:3px 6px;"><div style="font-size:10.5px;font-weight:800;text-align:center;border-bottom:1px dashed #000;padding-bottom:1px;margin-bottom:2px;">${escapeHtml(section.title)}</div>${rowsHtml}${noticeHtml}</section>`;
+      }
+      const linesHtml = section.lines
+        .filter((line) => String(line.text || '').trim().length > 0)
+        .map((line) => {
+          const styleParts = [
+            line.bold ? 'font-weight:700;' : '',
+            line.size === 'small' ? 'font-size:8px;' : '',
+            line.muted ? 'color:#777;' : '',
+          ]
+            .filter(Boolean)
+            .join('');
+          return `<div${styleParts ? ` style="${styleParts}"` : ''}>${escapeHtml(line.text)}</div>`;
+        })
+        .join('');
+      return linesHtml ? `<section class="invoice-card${compactClass}" style="text-align:center;">${linesHtml}</section>` : '';
+    })
+    .filter(Boolean)
+    .join('\n');
+}
 
 export function buildReceiptDocument(options: {
   pageSize?: PosPrintPageSize;
@@ -76,6 +178,7 @@ export function buildReceiptDocument(options: {
    * default footer text, compactQtyUnitInline keeps the selling
    * unit attached to the quantity on compact receipts. */
   extraMetaRows?: Array<{ label: string; value?: string | number | null; isBadge?: boolean; isHtml?: boolean; noColon?: boolean; customClass?: string }>;
+  extraSections?: PosReceiptExtraSection[];
   extraSectionsHtml?: string;
   metaPaired?: boolean;
   footerOverride?: string | null;
@@ -148,7 +251,7 @@ export function buildReceiptDocument(options: {
     ]),
     ...(showHijriDate && hijriDateValue ? [{ label: 'التاريخ الهجري', value: hijriDateValue }] : []),
     ...(shouldShowParty ? [{ label: partyLabel, value: partyValue }] : []),
-    ...(showDeliveryCustomerDetails && (options.orderType === 'delivery' || options.customerPhone) ? [
+    ...(showDeliveryCustomerDetails && (options.orderType === 'delivery' || options.customerPhone || options.customerAddress) ? [
       ...(options.customerPhone ? [{ label: 'هاتف العميل', value: options.customerPhone }] : []),
       ...(options.customerAddress ? [{ label: 'عنوان العميل', value: options.customerAddress }] : []),
     ] : []),
@@ -164,11 +267,15 @@ export function buildReceiptDocument(options: {
     ...(options.extraMetaRows || []),
   ];
 
-  const theme = getReceiptTheme(options.pageSize, options.settings);
+  const rawTheme = getReceiptTheme(options.pageSize, options.settings);
+  const theme: PosReceiptTheme =
+    rawTheme === 'boxed' || rawTheme === 'ultra-compact' ? rawTheme : 'classic';
   const copyType = options.copyType || 'customer';
   const renderedItems = options.settings?.printMergeIdenticalReceiptItems === true
     ? consolidateReceiptItems(options.items || [], options.settings)
     : (options.items || []);
+  const structuredExtraHtml = renderExtraSectionsHtml(options.extraSections, compact);
+  const combinedExtraSectionsHtml = [structuredExtraHtml, options.extraSectionsHtml || ''].filter(Boolean).join('\n');
 
   function renderSingleReceipt(copy: 'customer' | 'merchant') {
     const isMerchant = copy === 'merchant';
@@ -219,7 +326,7 @@ export function buildReceiptDocument(options: {
           piecesUnitLabel: options.piecesUnitLabel,
         })}
         ${renderPaymentBreakdown(options.payments, options.settings, compact)}
-        ${options.extraSectionsHtml || ''}
+        ${combinedExtraSectionsHtml}
         ${renderEdcTerminalSlip({
           terminalId: options.terminalId,
           terminalAuthCode: options.terminalAuthCode,
@@ -258,28 +365,73 @@ export function buildReceiptDocument(options: {
     ? `${renderSingleReceipt('customer')}${cutSeparator}${renderSingleReceipt('merchant')}`
     : renderSingleReceipt(copyType === 'merchant' ? 'merchant' : 'customer');
 
+  const totalsModel = buildTotalsModel({
+    subtotal: options.subtotal,
+    discount: options.discount,
+    deliveryFee: options.deliveryFee,
+    serviceCharge: options.serviceCharge,
+    tipAmount: options.tipAmount,
+    taxAmount: options.taxAmount,
+    total: options.total,
+    paidAmount: options.paidAmount,
+    tenderedAmount: options.tenderedAmount,
+    changeAmount: options.changeAmount,
+    customerPreviousBalance: options.customerPreviousBalance,
+    customerCurrentBalance: options.customerCurrentBalance,
+    items: renderedItems,
+    settings: options.settings,
+    compact,
+    isReturn: options.isReturn,
+    paymentType: options.paymentType,
+    paymentText: options.paymentText || 'نقدي',
+    orderType: options.orderType,
+    payments: options.payments,
+    isMerchantCopy: copyType === 'merchant',
+    piecesUnitLabel: options.piecesUnitLabel,
+  });
+
+  const model: PosReceiptDocumentModel = {
+    theme,
+    compact,
+    currencySymbol: totalsModel.currencySymbol,
+    store: buildStoreHeaderModel(options.settings),
+    banners: {
+      ...(options.isDraftPreview ? { draftPreview: true } : {}),
+      ...(options.isReprint ? { reprint: true, reprintCount: Number(options.reprintCount || 0) } : {}),
+      ...(copyType === 'merchant' ? { merchantCopy: true } : {}),
+    },
+    documentLabel: options.documentLabel,
+    documentNumber: options.documentNumber,
+    metaPaired: options.metaPaired === true,
+    metaRows: metaRows
+      .filter((row) => String(row.value ?? '').trim())
+      .map((row) => ({
+        label: String(row.label || ''),
+        value: String(row.value ?? '').replace(/<[^>]*>/g, ''),
+        ...(row.isBadge ? { isBadge: true } : {}),
+        ...(row.noColon ? { noColon: true } : {}),
+      })),
+    items: buildItemsModel(renderedItems, compact, options.settings, {
+      compactQtyUnitInline: options.compactQtyUnitInline === true,
+      compactItemNameFontSizePx: options.compactItemNameFontSizePx,
+    }),
+    subtotal: options.subtotal,
+    discount: options.discount,
+    taxAmount: options.taxAmount,
+    total: options.total,
+    paidAmount: options.paidAmount,
+    paymentText: options.paymentText || 'نقدي',
+    totalsRows: totalsModel.plainRows,
+    ...(totalsModel.savingsBannerText ? { savingsBanner: totalsModel.savingsBannerText } : {}),
+    payments: buildPaymentBreakdownModel(options.payments, options.settings),
+    extraSections: options.extraSections || [],
+    barcodePayload: options.isDraftPreview ? undefined : resolveInvoiceBarcodePayload(options.documentNumber, options.settings),
+    footerText: resolveReceiptFooterText(options.settings, options.footerOverride),
+  };
+
   return {
     html: finalHtml,
     compact,
-    // INV-VAN-BLUETOOTH-POS-ENGINE: the structured model behind the
-    // HTML — same settings/theme/meta/items/totals — so non-HTML
-    // renderers (van Bluetooth raster lines, ESC/POS) render the
-    // SAME cashier document instead of a divergent van engine.
-    model: {
-      theme,
-      metaRows: metaRows.map((row) => ({
-        label: String(row.label || ''),
-        value: String(row.value ?? '').replace(/<[^>]*>/g, ''),
-      })),
-      items: renderedItems,
-      subtotal: options.subtotal,
-      discount: options.discount,
-      taxAmount: options.taxAmount,
-      total: options.total,
-      paidAmount: options.paidAmount,
-      paymentText: options.paymentText || 'نقدي',
-      documentLabel: options.documentLabel,
-      documentNumber: options.documentNumber,
-    },
+    model,
   };
 }

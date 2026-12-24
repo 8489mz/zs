@@ -4,6 +4,86 @@ import type { AppSettings } from '@/types/domain';
 import { resolveItemEnglishName } from '@/features/pos/utils/kitchen-notes.util';
 import { formatReceiptNumber, formatReceiptMoney, formatReceiptQuantity } from './template-helpers';
 
+export interface PosReceiptItemModel {
+  name: string;
+  nameEn?: string;
+  unitName?: string;
+  qty: number;
+  qtyText: string;
+  price: number;
+  priceText: string;
+  originalPriceText?: string;
+  total: number;
+  totalText: string;
+  offerText?: string;
+  lineDiscountText?: string;
+  modifiersText?: string;
+  serialsText?: string;
+  nameFontSizePx?: number;
+}
+
+export function buildItemsModel(
+  items: Array<{ name?: string; nameEn?: string; productCode?: string; categoryName?: string; unitName?: string; qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; offerName?: string; lineDiscount?: number; total?: number; modifiers?: any[]; serials?: string[] }>,
+  compact = false,
+  settings?: Partial<AppSettings> | null,
+  options: { compactQtyUnitInline?: boolean; compactItemNameFontSizePx?: (name: string) => number } = {},
+): PosReceiptItemModel[] {
+  const showItemOffers = getPrintOption(settings, 'printShowItemOffers', true);
+  return (items || []).map((item) => {
+    const qty = Number(item.qty || 0);
+    const price = Number(item.price || 0);
+    const total = Number(item.total || 0);
+    const origPrice = Number(item.originalPrice || (price + Number(item.offerDiscount || 0)));
+    const savedAmount = Number(item.offerDiscount || (Number(item.originalPrice || 0) - price));
+    const hasOffer = origPrice > price && savedAmount > 0;
+    const isComboOffer = Boolean(item.offerName && item.offerName.startsWith('عرض مجمع'));
+    const comboComponentsText = isComboOffer && item.offerName?.includes('(') ? item.offerName.replace(/^عرض مجمع\s*/, '').trim() : '';
+    const englishName = resolveItemEnglishName(item);
+    const showBilingualName = getPrintOption(settings, 'printBilingualItemNames', false) || Boolean(settings?.currency === 'KWD' && englishName);
+    const qtyText = `${formatReceiptQuantity(qty, settings)}${options.compactQtyUnitInline && compact ? (item.unitName || 'وحدة') : ''}`;
+    const priceText = formatReceiptMoney(price, settings);
+    const totalText = formatReceiptMoney(total, settings);
+    const modifiersText = item.modifiers?.length
+      ? item.modifiers
+          .map((mod: any) => {
+            const modPrice = Number(mod.price || 0);
+            const modQty = Number(mod.qty || 1);
+            const modTotal = modPrice * modQty;
+            const qt = modQty > 1 ? ` (×${modQty})` : '';
+            const pt = modTotal > 0 ? ` (+${formatReceiptMoney(modTotal, settings)})` : '';
+            return `+ ${String(mod.name || '')}${qt}${pt}`;
+          })
+          .join(' · ')
+      : undefined;
+    const serialsText = item.serials?.length ? `IMEI: ${item.serials.join(', ')}` : undefined;
+    const offerText = hasOffer && showItemOffers
+      ? (!isComboOffer
+        ? `عرض: ${priceText} بدلاً من ${formatReceiptMoney(origPrice, settings)}`
+        : (comboComponentsText || undefined))
+      : undefined;
+    const lineDiscountText = Number(item.lineDiscount || 0) > 0
+      ? `خصم الصنف: -${formatReceiptMoney(Number(item.lineDiscount), settings)}`
+      : undefined;
+    return {
+      name: String(item.name || '—'),
+      ...(englishName && showBilingualName && englishName !== item.name ? { nameEn: englishName } : {}),
+      ...(item.unitName ? { unitName: item.unitName } : {}),
+      qty,
+      qtyText,
+      price,
+      priceText,
+      ...(hasOffer && showItemOffers ? { originalPriceText: formatReceiptMoney(origPrice, settings) } : {}),
+      total,
+      totalText,
+      ...(offerText ? { offerText } : {}),
+      ...(lineDiscountText ? { lineDiscountText } : {}),
+      ...(modifiersText ? { modifiersText } : {}),
+      ...(serialsText ? { serialsText } : {}),
+      ...(options.compactItemNameFontSizePx ? { nameFontSizePx: options.compactItemNameFontSizePx(item.name || '') } : {}),
+    };
+  });
+}
+
 export function renderItemsTable(items: Array<{ name?: string; productCode?: string; categoryName?: string; unitName?: string; qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; offerName?: string; lineDiscount?: number; total?: number; modifiers?: any[]; serials?: string[] }>, compact = false, settings?: Partial<AppSettings> | null, options: { compactQtyUnitInline?: boolean; compactItemNameFontSizePx?: (name: string) => number } = {}) {
   // INV-INVOICE-PARITY-A4-ITEM-CODE-1: code + type columns on A4 only
   // (Quick Sell parity), and only when at least one item carries the

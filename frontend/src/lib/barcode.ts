@@ -144,12 +144,23 @@ export function encodeCode128Auto(str: string): number[] {
   return codes;
 }
 
-export function buildCode128Svg(value: unknown) {
+export interface Code128BarsModel {
+  totalModules: number;
+  quietZoneModules: number;
+  bars: Array<{ x: number; width: number }>;
+}
+
+/**
+ * Pure Code 128 bar geometry (module units) shared by SVG HTML rendering
+ * and 203-DPI thermal Canvas rendering so both produce scannable bars
+ * from the exact same encoder.
+ */
+export function buildCode128Bars(value: unknown): Code128BarsModel | null {
   const normalized = normalizeCode128Value(value);
-  if (!isCode128BValueSupported(normalized)) return '';
+  if (!isCode128BValueSupported(normalized)) return null;
 
   const codes = encodeCode128Auto(normalized);
-  if (!codes.length) return '';
+  if (!codes.length) return null;
 
   let checksum = codes[0];
   for (let index = 1; index < codes.length; index += 1) {
@@ -157,25 +168,38 @@ export function buildCode128Svg(value: unknown) {
   }
   codes.push(checksum % 103, CODE128_STOP);
 
-  const moduleWidth = 40;
-  const quietZone = 280; // 7X inside SVG + white label edge margin preserves >= 9.5X quiet zone while stretching bars wide edge-to-edge
-  let x = quietZone;
-  const rects: Array<{ x: number; width: number }> = [];
+  const quietZoneModules = 7;
+  let x = quietZoneModules;
+  const bars: Array<{ x: number; width: number }> = [];
 
   codes.forEach((code) => {
     const pattern = CODE128_PATTERNS[code];
     if (!pattern) return;
     for (let index = 0; index < pattern.length; index += 1) {
-      const width = Number(pattern[index]) * moduleWidth;
+      const width = Number(pattern[index]);
       if (index % 2 === 0) {
-        // Trim 0.25X total bar width (5 units each edge on 40-unit grid -> 30 black : 50 white) to eliminate heavy "bold" ink bleed while keeping timing T exact
-        rects.push({ x: x + 5, width: width - 10 });
+        bars.push({ x, width });
       }
       x += width;
     }
   });
 
-  const totalWidth = x + quietZone;
+  return { totalModules: x + quietZoneModules, quietZoneModules, bars };
+}
+
+export function buildCode128Svg(value: unknown) {
+  const normalized = normalizeCode128Value(value);
+  const geometry = buildCode128Bars(normalized);
+  if (!geometry) return '';
+
+  const moduleWidth = 40;
+  const rects = geometry.bars.map((bar) => ({
+    // Trim 0.25X total bar width (5 units each edge on 40-unit grid -> 30 black : 50 white) to eliminate heavy "bold" ink bleed while keeping timing T exact
+    x: bar.x * moduleWidth + 5,
+    width: bar.width * moduleWidth - 10,
+  }));
+
+  const totalWidth = geometry.totalModules * moduleWidth;
   const height = 400;
   const rectSvg = [
     `<rect x="0" y="0" width="${totalWidth}" height="${height}" fill="#fff" />`,

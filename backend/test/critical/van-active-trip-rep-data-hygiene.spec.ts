@@ -106,6 +106,9 @@ async function main(): Promise<void> {
         ($1, 'printShowLogo', 'true'),
         ($1, 'vanPrintShowCustomerBalance', 'false'),
         ($1, 'printShowBranch', 'true'),
+        ($1, 'printShowLocation', '"false"'),
+        ($1, 'printCompactReceipt', '"false"'),
+        ($1, 'printShowSavingsBanner', 'false'),
         ($1, 'vanPrintShowWarehouse', '"false"'),
         ($1, 'receiptWidthMm', '80'),
         ($1, 'walletNumber', '{"planted":true}'),
@@ -247,6 +250,7 @@ async function main(): Promise<void> {
       assert.deepEqual(
         result.receiptSettings,
         {
+          currency: 'EGP',
           brandName: 'عماد فخرى',
           phone: '01001234567',
           logoData: 'data:image/png;base64,AAA',
@@ -254,6 +258,9 @@ async function main(): Promise<void> {
           printShowLogo: true,
           vanPrintShowCustomerBalance: false,
           printShowBranch: true,
+          printShowLocation: false,
+          printCompactReceipt: false,
+          printShowSavingsBanner: false,
           // Double-encoded OFF must arrive as boolean false, never
           // the truthy string "false" (warehouse printed while the
           // van toggle was unchecked, general toggles on).

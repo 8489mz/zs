@@ -4,11 +4,13 @@
  */
 
 import {
-  buildVanReceiptSectionLines,
+  buildVanSalePosDocument,
   printVanSaleThermalReceipt,
-  resolveVanReceiptPrintOptions,
+  vanSaleReceiptFromEscPosData,
   type VanReceiptPrintOptions,
 } from './van-sales-receipt.utils';
+import { buildReceiptLinesFromPosModel } from '@/lib/pos-printing/model-lines';
+import type { PosReceiptDocumentModel } from '@/lib/pos-printing/template-document';
 
 export type BluetoothPrinterWidth = '58mm' | '80mm';
 
@@ -303,31 +305,31 @@ export class EscPosPrinterUtil {
 
   /**
    * Generates formatted ESC/POS byte commands for a 58mm or 80mm thermal receipt
+   * directly from the ONE unified PosReceiptDocumentModel.
    */
   static generateReceiptBytes(
     data: VanSaleReceiptData,
     width: BluetoothPrinterWidth = '58mm',
-    options: { showConsumerPrice?: boolean; print?: VanReceiptPrintOptions } = {},
+    options: { showConsumerPrice?: boolean; print?: VanReceiptPrintOptions; model?: PosReceiptDocumentModel } = {},
   ): Uint8Array {
-    const print = options.print ?? resolveVanReceiptPrintOptions();
-    // INV-INVOICE-PARITY-NET-TOTAL-1: separators span the full paper width —
-    // 48 chars on 80mm, 32 on 58mm (the old code printed 32-char separators
-    // even on 80mm paper).
+    const model =
+      options.model ??
+      (() => {
+        const adapted = vanSaleReceiptFromEscPosData(data);
+        return buildVanSalePosDocument(adapted.receipt, {
+          identity: adapted.identity,
+          print: options.print,
+          showConsumerPrice: options.showConsumerPrice,
+          dateTextOverride: adapted.dateTextOverride,
+        }).document.model;
+      })();
     const charsPerLine = width === '80mm' ? 48 : 32;
-    // INV-VAN-RECEIPT-THEME: ultra-compact drops separator lines and
-    // double sizes; boxed frames with '=' rules; classic plain.
-    const ultra = print.theme === 'ultra-compact';
-    const boxed = print.theme === 'boxed';
+    const ultra = model.theme === 'ultra-compact';
     const sep = '-'.repeat(charsPerLine);
-    const dbl = '='.repeat(charsPerLine);
-    // INV-INVOICE-PARITY-CONSUMER-PRICE-1: same setting as the HTML receipt
-    // (printShowConsumerPriceOnReceipt), resolved by the caller; default OFF.
-    const showConsumerPrice = options.showConsumerPrice === true;
     const bytes: number[] = [];
 
     const pushBytes = (...vals: number[]) => bytes.push(...vals);
     const pushText = (text: string) => {
-      // Encode string to UTF-8
       const enc = new TextEncoder().encode(text);
       for (const b of enc) bytes.push(b);
     };
@@ -339,58 +341,28 @@ export class EscPosPrinterUtil {
     // 1. Initialize Printer (ESC @)
     pushBytes(0x1b, 0x40);
 
-    // INV-VAN-RECEIPT-POS-TEMPLATE: content/order/labels from the one
-    // shared section model (native lines + POS-template HTML); this
-    // adapter only adds ESC/POS styling bytes.
-    const sections = buildVanReceiptSectionLines(data, print, charsPerLine, showConsumerPrice);
+    // INV-VAN-RECEIPT-UNIFIED-POS-MODEL: raw text ESC/POS bytes project
+    // the exact same PosReceiptDocumentModel as HTML and Canvas raster.
+    const lines = buildReceiptLinesFromPosModel(model, width);
+    for (const line of lines) {
+      if (line.imageData) continue;
+      const alignCode = line.align === 'center' ? 1 : line.align === 'left' ? 0 : 2;
+      pushBytes(0x1b, 0x61, alignCode);
+      if (line.bold) pushBytes(0x1b, 0x45, 0x01);
+      if (line.size === 'small') pushBytes(0x1b, 0x21, 0x01);
+      else if (line.size === 'large' && !ultra) pushBytes(0x1d, 0x21, 0x01);
 
-    // 2. Center Align (ESC a 1)
-    pushBytes(0x1b, 0x61, 0x01);
-    if (boxed) pushLine(dbl);
-    pushBytes(0x1b, 0x45, 0x01); // Bold ON
-    pushLine(sections.header[0] || '');
-    pushBytes(0x1b, 0x45, 0x00); // Bold OFF
-    pushBytes(0x1b, 0x21, 0x01); // Font B smaller
-    for (const line of sections.header.slice(1)) pushLine(line);
-    if (!ultra) pushLine(sep);
+      const outText = /^-+$/.test(line.text) ? sep : line.text;
+      pushLine(outText);
 
-    // 3. Invoice Metadata (compressed pairs from the shared model)
-    pushBytes(0x1b, 0x61, 0x00);
-    for (const line of sections.meta) pushLine(line);
-    pushBytes(0x1b, 0x21, 0x00);
-    if (!ultra) pushLine(dbl);
-
-    // 4. Table Header
-    pushBytes(0x1b, 0x45, 0x01);
-    pushLine(sections.itemHeader);
-    pushBytes(0x1b, 0x45, 0x00);
-    if (!ultra) pushLine(sep);
-
-    // 5. Items — one line per item from the shared model.
-    for (const line of sections.items) pushLine(line);
-    for (const line of sections.count) pushLine(line);
-    if (!ultra) pushLine(dbl);
-
-    // 6. Summary Totals (Right Aligned)
-    pushBytes(0x1b, 0x61, 0x02);
-    for (const line of sections.discount) pushLine(line);
-    pushBytes(0x1b, 0x45, 0x01);
-    if (!ultra) pushBytes(0x1d, 0x21, 0x01); // Double height
-    pushLine(sections.netTotal);
-    pushBytes(0x1d, 0x21, 0x00);
-    pushBytes(0x1b, 0x45, 0x00);
-    if (!ultra) pushLine(dbl);
-    for (const line of sections.payment) pushLine(line);
-    for (const line of sections.balance) pushLine(line);
-    if (sections.balanceBold.length) {
-      pushBytes(0x1b, 0x45, 0x01);
-      for (const line of sections.balanceBold) pushLine(line);
-      pushBytes(0x1b, 0x45, 0x00);
+      if (line.size === 'large' && !ultra) pushBytes(0x1d, 0x21, 0x00);
+      if (line.size === 'small') pushBytes(0x1b, 0x21, 0x00);
+      if (line.bold) pushBytes(0x1b, 0x45, 0x00);
     }
 
-    // 7. Footer + Invoice Barcode (Wave 3 #20)
-    pushBytes(0x1b, 0x61, 0x01); // Center
-    const rawBarcodeText = String(data.invoiceNo || '')
+    // Invoice Barcode (Wave 3 #20) gated by model.barcodePayload
+    pushBytes(0x1b, 0x61, 0x01);
+    const rawBarcodeText = String(model.documentNumber || data.invoiceNo || '')
       .trim()
       .split('')
       .filter((ch) => {
@@ -398,7 +370,7 @@ export class EscPosPrinterUtil {
         return code >= 0x20 && code <= 0x7e;
       })
       .join('');
-    if (print.showInvoiceBarcode && rawBarcodeText.length > 0 && rawBarcodeText.length <= 48) {
+    if (model.barcodePayload && rawBarcodeText.length > 0 && rawBarcodeText.length <= 48) {
       if (!ultra) pushLine(sep);
       pushBytes(0x1d, 0x48, 0x02); // GS H 2: HRI human-readable below barcode
       pushBytes(0x1d, 0x68, 50);   // GS h 50: height 50 dots
@@ -408,19 +380,30 @@ export class EscPosPrinterUtil {
       pushBytes(0x1d, 0x6b, 73, payloadBytes.length, ...payloadBytes);
       pushBytes(EscPosPrinterUtil.LF);
     }
-    if (!ultra) pushLine(sep);
-    for (const line of sections.transfer) pushLine(line);
-    for (const line of sections.footer) pushLine(line);
-    // Branding mandatory but small: ESC ! 0x01 = Font B (smaller).
-    pushBytes(0x1b, 0x21, 0x01);
-    pushLine(sections.branding);
-    pushBytes(0x1b, 0x21, 0x00);
 
     // Feed lines & Cut paper
     pushBytes(EscPosPrinterUtil.LF, EscPosPrinterUtil.LF, EscPosPrinterUtil.LF);
     pushBytes(0x1d, 0x56, 0x42, 0x00); // GS V B 0 (Partial Cut)
 
     return new Uint8Array(bytes);
+  }
+
+  /**
+   * Unified 1-bit GS v 0 raster bytes directly from PosReceiptDocumentModel
+   * (576 dots at 80mm, 384 at 58mm). Shared by Web Bluetooth (Android Chrome
+   * & iPhone Bluefy) and Android Native APK (`printEscPos`) so thermal paper
+   * matches the POS Cashier template (`boxed` / `classic` / `ultra-compact`).
+   */
+  static async generatePosModelRasterBytes(
+    model: PosReceiptDocumentModel,
+    width: BluetoothPrinterWidth = '80mm',
+  ): Promise<Uint8Array> {
+    const { renderPosReceiptModelToCanvas } = await import('@/lib/pos-printing/model-thermal-canvas');
+    const canvas = await renderPosReceiptModelToCanvas(model, width === '58mm' ? 58 : 80);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas-2d-unavailable');
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return pixelsToRasterBytes(canvas.width, canvas.height, img.data);
   }
 
   /**
@@ -431,17 +414,27 @@ export class EscPosPrinterUtil {
   static async generateReceiptRasterBytes(
     data: VanSaleReceiptData,
     width: BluetoothPrinterWidth = '80mm',
-    options: { showConsumerPrice?: boolean; print?: VanReceiptPrintOptions; receiptLines?: import('./native-printer.util').ReceiptPrintLine[] } = {},
+    options: {
+      showConsumerPrice?: boolean;
+      print?: VanReceiptPrintOptions;
+      model?: PosReceiptDocumentModel;
+      receiptLines?: import('./native-printer.util').ReceiptPrintLine[];
+    } = {},
   ): Promise<Uint8Array> {
-    // INV-VAN-BLUETOOTH-POS-ENGINE: lines built from the POS cashier
-    // document model (same builder/settings/theme as HTML) when the
-    // caller supplies them; legacy line builder only as fallback.
+    if (options.model) {
+      return EscPosPrinterUtil.generatePosModelRasterBytes(options.model, width);
+    }
     if (options.receiptLines?.length) {
       return EscPosPrinterUtil.generateLinesRasterBytes(options.receiptLines, width);
     }
-    const { buildReceiptPrintLines } = await import('./native-printer.util');
-    const lines = buildReceiptPrintLines(data, width, options);
-    return EscPosPrinterUtil.generateLinesRasterBytes(lines, width);
+    const adapted = vanSaleReceiptFromEscPosData(data);
+    const { document } = buildVanSalePosDocument(adapted.receipt, {
+      identity: adapted.identity,
+      print: options.print,
+      showConsumerPrice: options.showConsumerPrice,
+      dateTextOverride: adapted.dateTextOverride,
+    });
+    return EscPosPrinterUtil.generatePosModelRasterBytes(document.model, width);
   }
 
   /** Raster bytes for ready print lines (settlement/collection docs). */

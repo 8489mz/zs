@@ -59,9 +59,21 @@ export function formatSalePaymentText(
   return channelLabel;
 }
 
+/**
+ * Canonical print-toggle coercion shared by POS cashier, van sales,
+ * and settings forms: boolean false OR legacy/double-encoded string
+ * "false" / 0 / "0" always evaluate to false so an unchecked option
+ * can never silently turn back ON.
+ */
+export function isPrintToggleOn(value: unknown, defaultValue = true): boolean {
+  if (typeof value === 'boolean') return value;
+  if (value === 'false' || value === '0' || value === 0) return false;
+  if (value === 'true' || value === '1' || value === 1) return true;
+  return defaultValue;
+}
+
 export function getPrintOption(settings: Partial<AppSettings> | null | undefined, key: keyof AppSettings, defaultValue = true) {
-  const value = settings?.[key];
-  return typeof value === 'boolean' ? value : defaultValue;
+  return isPrintToggleOn(settings?.[key], defaultValue);
 }
 
 export function getReceiptNumberLocale(settings?: Partial<AppSettings> | null) {

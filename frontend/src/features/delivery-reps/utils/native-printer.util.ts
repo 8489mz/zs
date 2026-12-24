@@ -19,11 +19,14 @@ import type {
   VanSaleReceiptData,
 } from './escpos-printer.util';
 import {
-  buildVanReceiptSectionLines,
+  buildVanSalePosDocument,
   formatVanReceiptDateTime,
-  resolveVanReceiptPrintOptions,
+  resolveVanReceiptIdentity,
+  vanSaleReceiptFromEscPosData,
   type VanReceiptPrintOptions,
 } from './van-sales-receipt.utils';
+import { buildReceiptLinesFromPosModel } from '@/lib/pos-printing/model-lines';
+import type { PosReceiptDocumentModel } from '@/lib/pos-printing/template-document';
 
 export type NativePrinterTransport = 'auto' | 'classic' | 'ble';
 export type NativeArabicMethod = 'raster' | 'codepage';
@@ -232,79 +235,93 @@ export function disconnectNativePrinter(): NativePrinterResult {
   return parseResult(bridge.disconnect());
 }
 
+/**
+ * Encodes an arbitrary Uint8Array into ONE valid RFC 4648 Base64 string.
+ * Never call btoa() per 0x8000 chunk: 32768 % 3 === 2 inserts mid-stream
+ * '=' padding that Android Base64.decode rejects on every receipt > 32KB.
+ */
+export function uint8ArrayToBase64(bytes: Uint8Array): string {
+  const sliceSize = 0x4000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += sliceSize) {
+    const end = Math.min(i + sliceSize, bytes.length);
+    let part = '';
+    for (let j = i; j < end; j += 1) {
+      part += String.fromCharCode(bytes[j]);
+    }
+    binary += part;
+  }
+  return btoa(binary);
+}
+
+function ensureNativeConnected(): NativePrinterResult | null {
+  const status = getNativePrinterStatus();
+  if (status.connected) return null;
+  const address = resolveNativePrinterAddress();
+  if (!address) return { ok: false, error: 'printer-not-connected' };
+  const connected = connectNativePrinter(address, resolveNativePrinterTransport());
+  return connected.ok ? null : connected;
+}
+
 /** Send already-generated ESC/POS bytes through the native transport. */
 export function printEscPosNative(bytes: Uint8Array): NativePrinterResult {
   const bridge = getBridge();
   if (!bridge) return { ok: false, error: 'native-bridge-absent' };
-  let base64 = '';
-  // btoa works on binary strings; chunk to avoid stack limits on long receipts.
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    base64 += btoa(String.fromCharCode(...bytes.subarray(i, i + chunk)));
-  }
-  return parseResult(bridge.printEscPos(base64));
+  const connErr = ensureNativeConnected();
+  if (connErr) return connErr;
+  return parseResult(bridge.printEscPos(uint8ArrayToBase64(bytes)));
 }
 
 /**
- * Structured receipt lines mirroring EscPosPrinterUtil.generateReceiptBytes
- * (same header, items, totals, balance block, footer) so the native
- * raster/codepage renderers print exactly the same receipt content as
- * the Web Bluetooth path — only the Arabic rendering differs.
+ * Structured receipt lines projected directly from the ONE unified POS
+ * Cashier document model (buildVanSalePosDocument -> buildReceiptDocument).
+ * Zero duplicated van section engine and zero '====' legacy rules.
  */
 export function buildReceiptPrintLines(
   data: VanSaleReceiptData,
   width: BluetoothPrinterWidth = '80mm',
   options: { showConsumerPrice?: boolean; print?: VanReceiptPrintOptions } = {},
 ): ReceiptPrintLine[] {
-  const print = options.print ?? resolveVanReceiptPrintOptions();
-  const charsPerLine = width === '80mm' ? 48 : 32;
-  const ultra = print.theme === 'ultra-compact';
-  const boxed = print.theme === 'boxed';
-  // INV-VAN-RECEIPT-SEPARATOR-FITS-WIDTH: rules fit printable width.
-  const ruleChars = width === '80mm' ? 36 : 24;
-  const sep = '-'.repeat(ruleChars);
-  const dbl = '='.repeat(ruleChars);
-  const lines: ReceiptPrintLine[] = [];
-  const push = (text: string, extra: Partial<ReceiptPrintLine> = {}) =>
-    lines.push({ text, align: 'right', ...extra });
-  const rule = (line: string) => { if (!ultra) push(line, { align: 'center' }); };
-  // INV-VAN-RECEIPT-POS-TEMPLATE: content/order/labels come from the
-  // one shared section model (same as ESC/POS bytes and the
-  // POS-template HTML); this adapter only adds raster styling.
-  const sections = buildVanReceiptSectionLines(data, print, charsPerLine, options.showConsumerPrice === true);
+  const adapted = vanSaleReceiptFromEscPosData(data);
+  const { document } = buildVanSalePosDocument(adapted.receipt, {
+    identity: adapted.identity,
+    print: options.print,
+    showConsumerPrice: options.showConsumerPrice,
+    dateTextOverride: adapted.dateTextOverride,
+  });
+  return buildReceiptLinesFromPosModel(document.model, width);
+}
 
-  if (data.logoData)
-    push('', { align: 'center', imageData: data.logoData });
-  if (boxed) rule(dbl);
-  sections.header.forEach((line, index) =>
-    push(line, index === 0
-      ? { bold: true, align: 'center', size: 'normal', noWrap: true }
-      : { align: 'center', size: 'small', noWrap: true }),
-  );
-  if (boxed) rule(dbl);
-  for (const line of sections.meta) push(line, { size: 'small', noWrap: true });
-  if (boxed) rule(dbl); else rule(sep);
-  rule(dbl);
-  push(sections.itemHeader, { bold: true });
-  rule(sep);
-  for (const line of sections.items) push(line, { noWrap: true });
-  for (const line of sections.count) push(line);
-  rule(dbl);
-  for (const line of sections.discount) push(line);
-  for (const line of sections.savings) push(line, { bold: true, align: 'center' });
-  push(sections.netTotal, { bold: true, size: ultra ? 'normal' : 'large' });
-  rule(dbl);
-  for (const line of sections.payment) push(line);
-  sections.paymentBreakdown.forEach((line, index) =>
-    push(line, index === 0 ? { bold: true, align: 'center', size: 'small' } : { size: 'small', noWrap: true }),
-  );
-  for (const line of sections.balance) push(line, { size: 'small' });
-  for (const line of sections.balanceBold) push(line, { bold: true });
-  rule(sep);
-  for (const line of sections.transfer) push(line, { bold: true, align: 'center' });
-  for (const line of sections.footer) push(line, { align: 'center' });
-  push(sections.branding, { align: 'center', size: 'small' });
-  return lines;
+/**
+ * INV-VAN-RECEIPT-UNIFIED-POS-MODEL: primary Android Native APK print path.
+ * In raster mode (default) renders the canonical PosReceiptDocumentModel
+ * with the POS Cashier layout (`boxed` card frames, black inverted item
+ * table header, barcode, balance box) via shared Canvas -> GS v 0 bytes ->
+ * `window.VanPrinter.printEscPos` (works immediately on existing APKs).
+ * In `codepage` mode or when Canvas is unavailable, falls back to the same
+ * model's line projection via `printReceiptLines`.
+ */
+export async function printPosModelNative(
+  model: PosReceiptDocumentModel,
+  width: BluetoothPrinterWidth = '80mm',
+): Promise<NativePrinterResult> {
+  const bridge = getBridge();
+  if (!bridge) return { ok: false, error: 'native-bridge-absent' };
+  const connErr = ensureNativeConnected();
+  if (connErr) return connErr;
+
+  const method = resolveNativeArabicMethod();
+  if (method === 'raster' && typeof bridge.printEscPos === 'function') {
+    try {
+      const { EscPosPrinterUtil } = await import('./escpos-printer.util');
+      const bytes = await EscPosPrinterUtil.generatePosModelRasterBytes(model, width);
+      const res = parseResult(bridge.printEscPos(uint8ArrayToBase64(bytes)));
+      return { ...res, method: 'raster' };
+    } catch {
+      // Canvas unavailable (e.g. headless test/WebView) — fall through to lines from same model.
+    }
+  }
+  return printReceiptLinesNative(buildReceiptLinesFromPosModel(model, width), width);
 }
 
 /**
@@ -319,16 +336,8 @@ export function printVanSaleReceiptNative(
 ): NativePrinterResult {
   const bridge = getBridge();
   if (!bridge) return { ok: false, error: 'native-bridge-absent' };
-  const status = getNativePrinterStatus();
-  if (!status.connected) {
-    const address = resolveNativePrinterAddress();
-    if (!address) return { ok: false, error: 'printer-not-connected' };
-    const connected = connectNativePrinter(
-      address,
-      resolveNativePrinterTransport(),
-    );
-    if (!connected.ok) return connected;
-  }
+  const connErr = ensureNativeConnected();
+  if (connErr) return connErr;
   return printReceiptLinesNative(buildReceiptPrintLines(data, width, options), width);
 }
 
@@ -339,13 +348,8 @@ export function printReceiptLinesNative(
 ): NativePrinterResult {
   const bridge = getBridge();
   if (!bridge) return { ok: false, error: 'native-bridge-absent' };
-  const status = getNativePrinterStatus();
-  if (!status.connected) {
-    const address = resolveNativePrinterAddress();
-    if (!address) return { ok: false, error: 'printer-not-connected' };
-    const connected = connectNativePrinter(address, resolveNativePrinterTransport());
-    if (!connected.ok) return connected;
-  }
+  const connErr = ensureNativeConnected();
+  if (connErr) return connErr;
   const method = resolveNativeArabicMethod();
   return parseResult(
     bridge.printReceiptLines(
@@ -368,8 +372,8 @@ export function buildTestReceiptLines(
       customerName: 'عميل تجريبي',
       dateStr: formatVanReceiptDateTime().dateTimeStr,
       items: [
-        { name: 'شاي العروسة 250جم', qty: 1, unitPrice: 50, lineTotal: 50 },
-        { name: 'سكر أبيض 1كجم', qty: 2, unitPrice: 200, lineTotal: 400 },
+        { name: 'شاي العروسة 250جم', qty: 1, unitName: 'علبة', unitPrice: 50, lineTotal: 50 },
+        { name: 'سكر أبيض 1كجم', qty: 2, unitName: 'كيس', unitPrice: 200, lineTotal: 400 },
       ],
       subtotal: 450,
       discount: 0,
@@ -380,28 +384,32 @@ export function buildTestReceiptLines(
   );
 }
 
+export async function printTestPosModelNative(
+  width: BluetoothPrinterWidth = '80mm',
+): Promise<NativePrinterResult> {
+  const identity = resolveVanReceiptIdentity();
+  const { document } = buildVanSalePosDocument(
+    {
+      docNo: 'TEST-0001',
+      total: 450,
+      subtotal: 450,
+      discount: 0,
+      paymentMethod: 'cash',
+      paidAmount: 450,
+      customerName: 'عميل تجريبي',
+      repName: 'مندوب تجريبي',
+      items: [
+        { productId: 1, name: 'شاي العروسة 250جم', qty: 1, unitName: 'علبة', unitPrice: 50, lineTotal: 50 },
+        { productId: 2, name: 'سكر أبيض 1كجم', qty: 2, unitName: 'كيس', unitPrice: 200, lineTotal: 400 },
+      ],
+    },
+    { identity },
+  );
+  return printPosModelNative(document.model, width);
+}
+
 export function printTestReceiptNative(
   width: BluetoothPrinterWidth = '80mm',
 ): NativePrinterResult {
-  const bridge = getBridge();
-  if (!bridge) return { ok: false, error: 'native-bridge-absent' };
-  const status = getNativePrinterStatus();
-  if (!status.connected) {
-    const address = resolveNativePrinterAddress();
-    if (!address) return { ok: false, error: 'printer-not-connected' };
-    const connected = connectNativePrinter(
-      address,
-      resolveNativePrinterTransport(),
-    );
-    if (!connected.ok) return connected;
-  }
-  const lines = buildTestReceiptLines(width);
-  const method = resolveNativeArabicMethod();
-  return parseResult(
-    bridge.printReceiptLines(
-      JSON.stringify(lines.map(({ imageData: _imageData, ...line }) => line)),
-      width,
-      method,
-    ),
-  );
+  return printReceiptLinesNative(buildTestReceiptLines(width), width);
 }

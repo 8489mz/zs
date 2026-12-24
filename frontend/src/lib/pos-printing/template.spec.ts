@@ -300,4 +300,52 @@ describe('Receipt Printing A4 invoice parity (Quick Sell)', () => {
     expect(van.html).toContain('1 صنف  -  1 علبة');
     expect(van.html).not.toContain('يرجى الاحتفاظ بالفاتورة');
   });
+
+  // INV-VAN-RECEIPT-UNIFIED-POS-MODEL: buildReceiptDocument returns a complete
+  // canonical PosReceiptDocumentModel (store, metaRows, items, totalsRows,
+  // extraSections, barcodePayload, footerText) and coerces string "false"/"0"
+  // print toggles identically for Cashier and Van.
+  it('returns complete canonical PosReceiptDocumentModel and coerces string "false" toggles', () => {
+    const doc = buildReceiptDocument({
+      documentLabel: 'فاتورة مبيعات',
+      documentNumber: 'VAN-261224-0007',
+      pageSize: 'receipt',
+      settings: {
+        storeName: 'عماد فخري للتوزيع',
+        phone: '01001234567',
+        posReceiptTheme: 'boxed',
+        printShowLocation: 'false' as unknown as boolean,
+        printShowInvoiceBarcode: '0' as unknown as boolean,
+        printShowFooter: true,
+        invoiceFooter: 'نشكركم على زيارتكم',
+      },
+      customerName: 'بقالة النور',
+      customerAddress: 'بير مجدي',
+      items: [{ name: 'شاي', qty: 2, unitName: 'علبة', price: 50, total: 100 }],
+      subtotal: 100,
+      discount: 0,
+      taxAmount: 0,
+      total: 100,
+      metaPaired: true,
+      extraSections: [
+        {
+          kind: 'balance-box',
+          title: 'كشف حساب العميل',
+          rows: [
+            { leftLabel: 'رصيد سابق', leftValue: '200.00', rightLabel: 'فاتورة حالية', rightValue: '100.00' },
+          ],
+        },
+      ],
+    });
+    expect(doc.model.theme).toBe('boxed');
+    expect(doc.model.store.name).toBe('عماد فخري للتوزيع');
+    expect(doc.model.store.phone).toBe('01001234567');
+    expect(doc.model.metaRows.some((r) => r.label === 'المخزن')).toBe(false);
+    expect(doc.model.metaRows.some((r) => r.label === 'عنوان العميل' && r.value === 'بير مجدي')).toBe(true);
+    expect(doc.model.barcodePayload).toBeUndefined();
+    expect(doc.model.footerText).toBe('نشكركم على زيارتكم');
+    expect(doc.model.extraSections).toHaveLength(1);
+    expect(doc.html).toContain('كشف حساب العميل');
+    expect(doc.html).not.toContain('invoice-barcode-card');
+  });
 });

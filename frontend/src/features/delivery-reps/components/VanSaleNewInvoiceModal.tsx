@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
 import { useState, useMemo, useRef } from 'react';
-import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { StandardDialog, StandardDialogFooter } from '@/shared/components/StandardDialog';
 import { CustomSelect } from '@/shared/ui/custom-select';
@@ -14,10 +13,8 @@ import { salesApi } from '@/features/sales/api/sales.api';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { CameraBarcodeScannerModal } from '@/shared/components/CameraBarcodeScannerModal';
 import { openWhatsAppChat, formatInvoiceShareMessage } from '@/lib/whatsapp';
-import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
-import { escapeHtml } from '@/shared/utils/safe-print';
 import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
-import { resolveVanReceiptPrintOptions } from '../utils/van-sales-receipt.utils';
+import { printVanSaleThermalReceipt } from '../utils/van-sales-receipt.utils';
 import type { Product, Customer } from '@/types/domain';
 import {
   CheckCircleIcon,
@@ -289,43 +286,35 @@ export function VanSaleNewInvoiceModal({
 
   const handlePrintReceipt = () => {
     if (!completedSale) return;
-    const itemsHtml = completedSale.items
-      .map(
-        (i) => `
-        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px;">
-          <span>${i.product.name} × ${i.qty}</span>
-          <span>${(i.qty * i.price).toLocaleString()} ${getGlobalCurrencySymbol()}</span>
-        </div>`
-      )
-      .join('');
-
-    const html = `
-      <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
-        <h3 style="margin: 0; font-size: 15px;">فاتورة بيع مباشر (Van Sale)</h3>
-        <p style="margin: 2px 0 0; font-size: 11px;">رقم: <b>#${completedSale.docNo}</b></p>
-        <p style="margin: 2px 0 0; font-size: 10px; color: #555;">المندوب: ${repName || 'المندوب'}</p>
-      </div>
-      <div style="font-size: 11px; margin-bottom: 6px;">
-        <div><b>العميل:</b> ${completedSale.customerName}</div>
-        <div><b>الهاتف:</b> ${completedSale.customerPhone || 'غير مسجل'}</div>
-        <div><b>التاريخ:</b> ${new Date().toLocaleDateString('ar-EG')}</div>
-      </div>
-      <div style="display: flex; justify-content: space-between; font-size: 10.5px; padding: 4px 0; border-top: 1px dashed #000; border-bottom: 1px dashed #000; margin-bottom: 6px;">
-        <span>البنود: <b>${completedSale.totalLines || completedSale.items.length}</b></span>
-        <span>القطع: <b>${completedSale.totalUnits || completedSale.items.reduce((s, i) => s + i.qty, 0)}</b></span>
-        <span>الكراتين: <b>${completedSale.totalCartons || 0}</b></span>
-      </div>
-      <div style="border-bottom: 1px dashed #000; padding: 6px 0; margin-bottom: 6px;">
-        ${itemsHtml}
-      </div>
-      <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: bold; margin-bottom: 8px;">
-        <span>الإجمالي المدفوع:</span>
-        <span>${completedSale.total.toLocaleString()} ${getGlobalCurrencySymbol()}</span>
-      </div>
-      ${resolveVanReceiptPrintOptions().footerText ? `<div style="text-align: center; font-size: 10px; color: #555;">${escapeHtml(resolveVanReceiptPrintOptions().footerText as string)}</div>` : ''}
-      <div style="text-align: center; font-size: 8px; color: #777;">منظومة زد لإدارة التوزيع والجملة</div>
-    `;
-    printSmallReceiptDocument(html, { title: `فاتورة #${completedSale.docNo}`, widthMm: resolveThermalPrinterWidthMm() });
+    // INV-VAN-RECEIPT-UNIFIED-POS-MODEL: never build a separate inline HTML
+    // invoice — delegate to the unified POS Cashier thermal print engine.
+    printVanSaleThermalReceipt(
+      {
+        docNo: completedSale.docNo,
+        total: completedSale.total,
+        subtotal: completedSale.total,
+        discount: 0,
+        paymentMethod,
+        paidAmount: paymentMethod === 'cash' ? completedSale.total : 0,
+        customerName: completedSale.customerName,
+        customerPhone: completedSale.customerPhone,
+        repName: repName || 'المندوب',
+        packagingBreakdown: {
+          cartonsCount: completedSale.totalCartons || 0,
+          piecesCount: completedSale.totalUnits || completedSale.items.reduce((s, i) => s + i.qty, 0),
+          itemsCount: completedSale.totalLines || completedSale.items.length,
+        },
+        items: completedSale.items.map((i) => ({
+          productId: Number(i.product.id),
+          name: i.product.name,
+          qty: i.qty,
+          unitPrice: i.price,
+          lineTotal: i.qty * i.price,
+          consumerPrice: i.consumerPrice,
+        })),
+      },
+      { widthMm: resolveThermalPrinterWidthMm() },
+    );
   };
 
   const handleSendWhatsAppReceipt = () => {

@@ -16,6 +16,7 @@ import { driverPortalApi } from '@/shared/api/delivery-reps.api';
 import { toast } from '@/shared/components/system-alert';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { vanSyncEngine } from '@/features/delivery-reps/offline/van-sync.engine';
+import { cacheVanReceiptSettings } from '@/features/delivery-reps/api/van-sales/van-receipt-settings-cache';
 
 export type VanTab = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
@@ -71,7 +72,10 @@ export function useVanTrip({
       // Fast Path 1: If offline, retrieve active trip immediately from local IndexedDB (<5ms)
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         const offlineData = await vanOfflineDb.getOfflineActiveTrip();
-        if (offlineData) return offlineData;
+        if (offlineData) {
+          cacheVanReceiptSettings(offlineData.receiptSettings);
+          return offlineData;
+        }
       }
 
       try {
@@ -99,6 +103,7 @@ export function useVanTrip({
         // Fallback to offline cached snapshot from IndexedDB
         const offlineData = await vanOfflineDb.getOfflineActiveTrip();
         if (offlineData) {
+          cacheVanReceiptSettings(offlineData.receiptSettings);
           return offlineData;
         }
         throw err;
