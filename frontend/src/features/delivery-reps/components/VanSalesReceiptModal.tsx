@@ -260,7 +260,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
       // the whole receipt. The util enforces the 500ms reconnect
       // settle after the dropped link.
       const bytes = manualReprint
-        ? new Uint8Array([...WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, webBluetoothPrintProgressMessage, ...receiptBytes])
+        ? new Uint8Array([...WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, ...receiptBytes])
         : receiptBytes;
       setBluetoothPrintPercent(0);
       const res = await EscPosPrinterUtil.printViaBluetooth(bytes, { forcePicker, onProgress: setBluetoothPrintPercent });
