@@ -1,7 +1,8 @@
 import type React from 'react';
+import { useState } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { TFunction } from 'i18next';
-import { CameraIcon, CheckCircleIcon, EditIcon, PackageIcon, SendIcon } from '@/shared/components/icons/AppIcons';
+import { CameraIcon, CheckCircleIcon, ChevronDownIcon, ChevronUpIcon, EditIcon, PackageIcon, SendIcon } from '@/shared/components/icons/AppIcons';
 import type { RecipientSignatureData } from '../VanSignaturePadModal';
 
 export interface VanCheckoutOperationalCardProps {
@@ -49,6 +50,13 @@ export function VanCheckoutOperationalCard({
   handleDraw,
   handleEndDraw,
 }: VanCheckoutOperationalCardProps) {
+  const [expanded, setExpanded] = useState(false);
+  const parcels = Number(cartonsCount) || 0;
+  const summary = [
+    parcels > 0 ? `${t('delivery_reps.van_sale_checkout_modal.s59', "عدد الطرود:")} ${parcels}` : null,
+    deliveryProofPhoto ? t('delivery_reps.van_sale_checkout_modal.s60', "تم التوثيق") : null,
+    recipientSignatureData ? `${t('delivery_reps.van_sale_checkout_modal.s63', "مستلم:")} ${recipientSignatureData.recipientName}` : null,
+  ].filter(Boolean).join(' · ');
   return (
     <>
       {/* Operational Card: Cartons, Proof Photo, Signature, Notes */}
@@ -63,6 +71,20 @@ export function VanCheckoutOperationalCard({
           gap: '6px',
         }}
       >
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', width: '100%', minHeight: '30px', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'start' }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', fontWeight: 800, color: '#170e5e', whiteSpace: 'nowrap' }}>
+            <CheckCircleIcon size={14} color="#170e5e" />
+            {t('delivery_reps.van_sale_checkout_modal.s70', "تأكيد الاستلام")}
+            {summary && <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#15803d' }}>{summary}</span>}
+          </span>
+          {expanded ? <ChevronUpIcon size={16} color="#64748b" /> : <ChevronDownIcon size={16} color="#64748b" />}
+        </button>
+        {expanded && (<>
         {/* Row 1: Cartons on Right, Photo & Signature on Left */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', flexWrap: 'wrap', gap: '6px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -189,6 +211,58 @@ export function VanCheckoutOperationalCard({
           </div>
         </div>
 
+        {/* Interactive Signature Pad if opened */}
+        {showSignaturePad && !deliveryProofPhoto && (
+          <div
+            style={{
+              backgroundColor: '#ffffff',
+              border: '1px solid #cbd5e1',
+              borderRadius: '6px',
+              padding: '6px 8px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '10.5px', fontWeight: 800, color: '#0f172a' }}>
+                {t('delivery_reps.van_sale_checkout_modal.s68', "توقيع العميل / المستلم على الشاشة:")}
+              </span>
+              <button
+                type="button"
+                onClick={clearCanvasSignature}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: '#dc2626',
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {t('delivery_reps.van_sale_checkout_modal.s69', "مسح")}
+              </button>
+            </div>
+            <canvas
+              ref={canvasRef}
+              width={400}
+              height={70}
+              onPointerDown={handleStartDraw}
+              onPointerMove={handleDraw}
+              onPointerUp={handleEndDraw}
+              style={{
+                width: '100%',
+                height: '70px',
+                backgroundColor: '#f8fafc',
+                border: '1px dashed #94a3b8',
+                borderRadius: '4px',
+                touchAction: 'none',
+                cursor: 'crosshair',
+              }}
+            />
+          </div>
+        )}
+        </>)}
         {/* Row 2: Full Width Notes Input */}
         <input
           type="text"
@@ -241,57 +315,6 @@ export function VanCheckoutOperationalCard({
           </div>
         </label>
 
-        {/* Interactive Signature Pad if opened */}
-        {showSignaturePad && !deliveryProofPhoto && (
-          <div
-            style={{
-              backgroundColor: '#ffffff',
-              border: '1px solid #cbd5e1',
-              borderRadius: '6px',
-              padding: '6px 8px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '4px',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '10.5px', fontWeight: 800, color: '#0f172a' }}>
-                {t('delivery_reps.van_sale_checkout_modal.s68', "توقيع العميل / المستلم على الشاشة:")}
-              </span>
-              <button
-                type="button"
-                onClick={clearCanvasSignature}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#dc2626',
-                  fontSize: '10px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {t('delivery_reps.van_sale_checkout_modal.s69', "مسح")}
-              </button>
-            </div>
-            <canvas
-              ref={canvasRef}
-              width={400}
-              height={70}
-              onPointerDown={handleStartDraw}
-              onPointerMove={handleDraw}
-              onPointerUp={handleEndDraw}
-              style={{
-                width: '100%',
-                height: '70px',
-                backgroundColor: '#f8fafc',
-                border: '1px dashed #94a3b8',
-                borderRadius: '4px',
-                touchAction: 'none',
-                cursor: 'crosshair',
-              }}
-            />
-          </div>
-        )}
       </div>
     </>
   );
