@@ -25,6 +25,7 @@ import {
   formatVanReceiptTotalQty,
   pairVanReceiptLines,
   resolveVanReceiptPrintOptions,
+  vanOfflineBalanceReviewLine,
   type VanReceiptPrintOptions,
 } from './van-sales-receipt.utils';
 
@@ -371,6 +372,8 @@ export function buildReceiptPrintLines(
       charsPerLine,
     ))
       push(line, { bold: true });
+    const offlineReviewLine = vanOfflineBalanceReviewLine(data);
+    if (offlineReviewLine) push(offlineReviewLine, { bold: true, align: 'center' });
   }
   push(sep, { align: 'center' });
   for (const line of print.transferLines) push(line, { bold: true, align: 'center' });

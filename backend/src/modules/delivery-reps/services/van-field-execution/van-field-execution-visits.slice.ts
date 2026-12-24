@@ -4,7 +4,10 @@ import { AppError } from '../../../../common/errors/app-error';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
 import { FmcgVisitExecutionEngine, GeofenceEvaluationResult } from '../../fmcg-visit-execution.engine';
 import { extractAssignedRepIds, hasGpsCoordinates, loadRepPermissions } from '../../rep-target.engine';
-import { recordCustomerLocationObservation } from '../van-customer-location.helper';
+import {
+  recordCustomerLocationObservation,
+  recordLocationClusterAlertIfConfirmed,
+} from '../van-customer-location.helper';
 import {
   CheckInVisitPayload,
   RecordStoreInventoryPayload,
@@ -231,7 +234,7 @@ export class VanFieldExecutionVisitsSlice {
     // point is a candidate observation for a customer with no
     // confirmed location. Best-effort; never fails the visit.
     try {
-      await recordCustomerLocationObservation(this.db, {
+      const locationResult = await recordCustomerLocationObservation(this.db, {
         tenantId,
         accountId,
         customerId: payload.customerId,
@@ -241,6 +244,15 @@ export class VanFieldExecutionVisitsSlice {
         source: 'store_visit',
         lat: payload.latitude != null ? Number(payload.latitude) : null,
         lng: payload.longitude != null ? Number(payload.longitude) : null,
+      });
+      await recordLocationClusterAlertIfConfirmed(this.db, this.fraudRadar, {
+        tenantId,
+        accountId,
+        customerId: payload.customerId,
+        customerName: customer.name,
+        repId,
+        tripId: payload.tripId ?? null,
+        result: locationResult,
       });
     } catch {
       // Location learning is best-effort.

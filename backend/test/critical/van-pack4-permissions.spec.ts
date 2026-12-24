@@ -45,6 +45,9 @@ import { computeCustomerOverdueFromLedger } from '../../src/common/utils/custome
 import { branchRowVisible } from '../../src/common/utils/branch-scope-predicate.util';
 import { evaluateCreditLimitCheck } from '../../src/modules/delivery-reps/van-trip-reconciliation/evaluate-credit-limit-check.slice';
 import { VanExpensesPackagingCustomersService } from '../../src/modules/delivery-reps/services/van-expenses-packaging-customers.service';
+import { assertCustomerPhoneIsNotRepPhone } from '../../src/common/utils/rep-linked-user.util';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { DeliveryRepsAdminService } from '../../src/modules/delivery-reps/delivery-reps-admin.service';
 import { InventoryScopeService } from '../../src/modules/inventory/services/inventory-scope.service';
 import { InventoryCountService } from '../../src/modules/inventory/services/inventory-count.service';
@@ -504,6 +507,38 @@ async function main(): Promise<void> {
       driverSvc.createDriverCustomer(8, TENANT, ACCOUNT, { name: 'عميل محظور ميداني' } as any),
       'REP_CANNOT_ADD_CUSTOMERS',
     );
+    // Owner Neon package 2026-12-24: the rep's OWN phone can never
+    // become a customer's phone (invented-customer shape). Rep 7's
+    // phone is 01011111111; the +20 spelling is the same number.
+    await expectCode(
+      driverSvc.createDriverCustomer(7, TENANT, ACCOUNT, { name: 'محل وهمي', phone: '+20 101 111 1111' } as any),
+      'CUSTOMER_PHONE_IS_REP_PHONE',
+    );
+    const repPhoneCustomers = await anyDb
+      .selectFrom('customers')
+      .select(['id'])
+      .where('tenant_id', '=', TENANT)
+      .where('phone', '=', '01011111111')
+      .execute();
+    assert.equal(repPhoneCustomers.length, 0);
+    // The shared guard itself: different/empty phones pass, the
+    // 0020 spelling of the rep's own number refuses.
+    await assertCustomerPhoneIsNotRepPhone(anyDb, TENANT, 7, '01099990005');
+    await assertCustomerPhoneIsNotRepPhone(anyDb, TENANT, 7, '');
+    await expectCode(assertCustomerPhoneIsNotRepPhone(anyDb, TENANT, 7, '00201011111111'), 'CUSTOMER_PHONE_IS_REP_PHONE');
+    // The other two van customer-creation paths (field-sale new
+    // customer, pre-sales auto-create) call the same guard before
+    // their customers insert — census: these are the only three
+    // insertInto('customers') sites under delivery-reps.
+    for (const rel of [
+      '../../src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts',
+      '../../src/modules/delivery-reps/services/van-pre-sales/create-pre-sales-order.ts',
+    ]) {
+      const src = readFileSync(resolve(__dirname, rel), 'utf8');
+      const guardAt = src.indexOf('assertCustomerPhoneIsNotRepPhone(trxAny');
+      const insertAt = src.indexOf("insertInto('customers')");
+      assert.ok(guardAt >= 0 && insertAt > guardAt, `${rel} must guard before creating the customer`);
+    }
 
     // ---- branch NULL = central scope ----
     const scopeSvc = new InventoryScopeService(db);

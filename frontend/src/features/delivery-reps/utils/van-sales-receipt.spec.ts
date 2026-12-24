@@ -8,7 +8,9 @@ import {
   pairVanReceiptLines,
   resolveVanReceiptIdentity,
   resolveVanReceiptPrintOptions,
+  vanOfflineBalanceReviewLine,
   vanReceiptItemNameFontSizePx,
+  VAN_OFFLINE_BALANCE_REVIEW_LINE,
   VanSaleReceiptData,
 } from './van-sales-receipt.utils';
 import { buildReceiptPrintLines } from './native-printer.util';
@@ -652,4 +654,53 @@ describe('Van Sales Receipt Utilities', () => {
     expect(text).not.toContain('العنوان: بير مجدي');
   });
 
+  it('offline/unsynced sale prints the management-review line with the balance statement (HTML, WhatsApp, native/iOS lines); online prints none', () => {
+    const offline = { ...sampleReceipt, isOffline: true, customerTotalBalance: 1200 };
+    const online = { ...sampleReceipt, isOffline: false, customerTotalBalance: 1200 };
+
+    expect(vanOfflineBalanceReviewLine(offline)).toBe(VAN_OFFLINE_BALANCE_REVIEW_LINE);
+    expect(vanOfflineBalanceReviewLine(online)).toBeNull();
+    expect(vanOfflineBalanceReviewLine({})).toBeNull();
+
+    const offlineHtml = buildVanSaleThermalReceiptHtml(offline, { currency: 'ج.م' });
+    expect(offlineHtml).toContain('كشف حساب العميل');
+    expect(offlineHtml).toContain(VAN_OFFLINE_BALANCE_REVIEW_LINE);
+    const onlineHtml = buildVanSaleThermalReceiptHtml(online, { currency: 'ج.م' });
+    expect(onlineHtml).toContain('كشف حساب العميل');
+    expect(onlineHtml).not.toContain(VAN_OFFLINE_BALANCE_REVIEW_LINE);
+
+    // No balance statement known: the review line has nothing to
+    // qualify and stays off the paper.
+    const offlineNoBalance = buildVanSaleThermalReceiptHtml(
+      { ...sampleReceipt, isOffline: true },
+      { currency: 'ج.م' },
+    );
+    expect(offlineNoBalance).not.toContain(VAN_OFFLINE_BALANCE_REVIEW_LINE);
+
+    expect(formatVanSaleShareMessage(offline, 'ج.م')).toContain(VAN_OFFLINE_BALANCE_REVIEW_LINE);
+    expect(formatVanSaleShareMessage(online, 'ج.م')).not.toContain(VAN_OFFLINE_BALANCE_REVIEW_LINE);
+
+    const nativeData = {
+      companyName: 'شركة التوزيع المتحدة',
+      invoiceNo: 'VAN-OFF-1',
+      repName: 'سيد محمد',
+      customerName: 'عماد فخرى',
+      customerTotalBalance: 1200,
+      dateStr: '24/12/2026 09:30 ص',
+      items: [{ name: 'شاي', qty: 1, unitPrice: 50, lineTotal: 50 }],
+      subtotal: 50,
+      discount: 0,
+      total: 50,
+      paymentMethod: 'credit',
+    };
+    const offlineLines = buildReceiptPrintLines({ ...nativeData, isOffline: true }, '80mm')
+      .map((line) => line.text)
+      .join('\n');
+    expect(offlineLines).toContain('كشف حساب العميل');
+    expect(offlineLines).toContain(VAN_OFFLINE_BALANCE_REVIEW_LINE);
+    const onlineLines = buildReceiptPrintLines({ ...nativeData, isOffline: false }, '80mm')
+      .map((line) => line.text)
+      .join('\n');
+    expect(onlineLines).not.toContain(VAN_OFFLINE_BALANCE_REVIEW_LINE);
+  });
 });

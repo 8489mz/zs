@@ -18,7 +18,10 @@ import {
   isCustomerScheduledForDay,
 } from '../../van-routes-schedule.util';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
-import { recordCustomerLocationObservation } from '../van-customer-location.helper';
+import {
+  recordCustomerLocationObservation,
+  recordLocationClusterAlertIfConfirmed,
+} from '../van-customer-location.helper';
 import { isCreditUnlimited } from '../../../../common/utils/customer-credit-limit';
 
 export class VanRoutesVisitsSlice {
@@ -481,7 +484,7 @@ export class VanRoutesVisitsSlice {
     // is a candidate observation for a customer with no confirmed
     // location. Best-effort; never fails the visit.
     try {
-      await recordCustomerLocationObservation(this.anyDb, {
+      const locationResult = await recordCustomerLocationObservation(this.anyDb, {
         tenantId,
         accountId,
         customerId: payload.customerId,
@@ -491,6 +494,15 @@ export class VanRoutesVisitsSlice {
         source: 'field_visit',
         lat: payload.gpsLat != null ? Number(payload.gpsLat) : null,
         lng: payload.gpsLng != null ? Number(payload.gpsLng) : null,
+      });
+      await recordLocationClusterAlertIfConfirmed(this.anyDb, this.fraudRadar, {
+        tenantId,
+        accountId,
+        customerId: payload.customerId,
+        customerName: custRow?.name,
+        repId,
+        tripId: payload.tripId,
+        result: locationResult,
       });
     } catch {
       // Location learning is best-effort.

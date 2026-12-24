@@ -28,6 +28,7 @@ import { PRE_SALES_ORDER_SOURCE } from './pre-sales-order-source';
 import { findTenantCustomerByPhoneOrName } from '../../../../common/utils/customer-credit-permissions.util';
 import { loadRepPermissions } from '../../../../common/utils/rep-settings.slice';
 import { assertRepRouteForSale } from '../../../../common/utils/rep-route-gate';
+import { assertCustomerPhoneIsNotRepPhone } from '../../../../common/utils/rep-linked-user.util';
 
 export class CreatePreSalesOrderSlice {
   private get anyDb(): any {
@@ -177,6 +178,9 @@ export class CreatePreSalesOrderSlice {
               403,
             );
           }
+          // The rep's own phone can never become the auto-created
+          // customer's phone (invented-customer shape).
+          await assertCustomerPhoneIsNotRepPhone(trxAny, tenantId, repId, payload.customerPhone);
           const [created] = await trxAny
             .insertInto('customers')
             .values({

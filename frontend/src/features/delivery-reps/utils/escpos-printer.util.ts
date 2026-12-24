@@ -9,6 +9,7 @@ import {
   formatVanReceiptTotalQty,
   pairVanReceiptLines,
   resolveVanReceiptPrintOptions,
+  vanOfflineBalanceReviewLine,
   type VanReceiptPrintOptions,
 } from './van-sales-receipt.utils';
 import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
@@ -120,6 +121,9 @@ export interface VanSaleReceiptData {
   cashPaid?: number;
   customerTotalBalance?: number;
   remainingBalance?: number;
+  // Queued offline/unsynced sale: the printed balance statement
+  // carries the management-review line (owner Neon 2026-12-24).
+  isOffline?: boolean;
   qrCodeData?: string;
 }
 
@@ -368,6 +372,8 @@ export class EscPosPrinterUtil {
         charsPerLine,
       ))
         pushLine(line);
+      const offlineReviewLine = vanOfflineBalanceReviewLine(data);
+      if (offlineReviewLine) pushLine(offlineReviewLine);
       pushBytes(0x1b, 0x45, 0x00);
     }
 
@@ -658,6 +664,7 @@ export class EscPosPrinterUtil {
           ${print.showPaymentMethod ? `<span>طريقة الدفع: ${data.paymentMethod === 'cash' ? 'نقداً (كاش)' : 'آجل'}</span>` : '<span></span>'}
           ${print.showPaymentBreakdown && data.remainingBalance != null ? `<span style="color: #b91c1c;">المتبقي: ${data.remainingBalance.toFixed(2)} ج.م</span>` : ''}
         </div>` : ''}
+        ${vanOfflineBalanceReviewLine(data) ? `<div class="center bold" style="font-size: 10px;">${escapeHtml(vanOfflineBalanceReviewLine(data) as string)}</div>` : ''}
         <div class="divider"></div>
         <div class="center" style="font-size: 10px;">شكراً لتعاملكم معنا<br/>منظومة زد لإدارة التوزيع</div>
         <script>

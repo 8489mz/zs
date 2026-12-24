@@ -192,6 +192,9 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
     paidAmount: receipt.paidAmount ?? receipt.cashPaid,
     customerTotalBalance: receipt.customerTotalBalance,
     remainingBalance: receipt.remainingCredit,
+    // Offline/unsynced sale: native/iOS/ESC-POS balance statement
+    // carries the management-review line, same as HTML/WhatsApp.
+    isOffline: receipt.isOffline,
     };
   };
 

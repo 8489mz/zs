@@ -18,6 +18,40 @@ export function normalizePhoneMatchKey(raw: unknown): string {
   return digits;
 }
 
+/**
+ * A rep may never register his OWN phone as a customer's phone
+ * (owner Neon package 2026-12-24): that is the classic invented-
+ * customer shape — the "shop" that answers on the rep's handset.
+ * Every van customer-creation path refuses it with a clear Arabic
+ * message, comparing normalized keys (+20 / 0020 / 01… are one
+ * number, via phoneIdentifiersMatch). An empty customer phone, a
+ * rep with no phone on file, or a different number all pass.
+ * Tenant-scoped rep read; the caller passes its transaction
+ * handle when the creation runs inside one.
+ */
+export async function assertCustomerPhoneIsNotRepPhone(
+  db: any,
+  tenantId: string,
+  repId: number,
+  customerPhone: unknown,
+): Promise<void> {
+  const phone = String(customerPhone ?? '').trim();
+  if (!phone || !Number.isInteger(Number(repId)) || Number(repId) <= 0) return;
+  const rep = await db
+    .selectFrom('delivery_representatives')
+    .select(['phone'])
+    .where('id', '=', Number(repId))
+    .where('tenant_id', '=', tenantId)
+    .executeTakeFirst();
+  if (rep?.phone && phoneIdentifiersMatch(phone, rep.phone)) {
+    throw new AppError(
+      'لا يمكن تسجيل رقم تليفون المندوب نفسه كرقم تليفون للعميل — اكتب رقم تليفون المحل الحقيقي',
+      'CUSTOMER_PHONE_IS_REP_PHONE',
+      400,
+    );
+  }
+}
+
 export function phoneIdentifiersMatch(a: unknown, b: unknown): boolean {
   const ta = String(a || '').trim();
   const tb = String(b || '').trim();

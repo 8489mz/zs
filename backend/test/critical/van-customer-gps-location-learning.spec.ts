@@ -6,7 +6,9 @@
  * location from the rep's own GPS: candidate observations on every
  * van visit/sale, confirmation only after >=3 observations on >=2
  * different tenant-local days (tenant timezone, never UTC dates)
- * within 200m of their median, far points after
+ * within 100m of their median (tightened from 200m, owner Neon
+ * package 2026-12-24), a 3+ customers / same-50m cluster alert
+ * on confirmation, far points after
  * confirmation warn+log (never block, never PIN), and fake-customer
  * signals surface to the manager/fraud radar.
  *
@@ -27,11 +29,16 @@ import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
 import { up as migration0382 } from '../../src/database/migrations/2040000000382_van_customer_gps_location_learning';
 import {
+  evaluateConfirmedLocationCluster,
   evaluateFakeCustomerSignals,
   evaluateLocationConfirmation,
+  findConfirmedLocationCluster,
   getCustomerLocationState,
   recordCustomerLocationObservation,
+  recordLocationClusterAlertIfConfirmed,
   resetCustomerLearnedLocation,
+  VAN_LOCATION_CONFIRM_RADIUS_METERS,
+  VAN_LOCATION_FAR_METERS,
 } from '../../src/modules/delivery-reps/services/van-customer-location.helper';
 
 const SHOP = { lat: 30.05, lng: 31.24 };
@@ -144,6 +151,23 @@ describe('van customer GPS location learning', () => {
     assert.equal(result.observationCount, 3);
     assert.equal(result.dayCount, 2);
     assert.ok(Math.abs(result.lat - SHOP.lat) < 0.001);
+  });
+
+  it('pure rule: confirmation radius is 100m — a 150m spread that confirmed at 200m no longer confirms', () => {
+    assert.equal(VAN_LOCATION_CONFIRM_RADIUS_METERS, 100);
+    assert.equal(VAN_LOCATION_FAR_METERS, 200);
+    // Median is SHOP; the outer points sit ~150m away on 2 days.
+    // Inside the old 200m radius all three clustered and confirmed;
+    // inside 100m only the median point remains, so no confirmation.
+    const spread = evaluateLocationConfirmation(
+      [
+        { lat: SHOP.lat + 0.00135, lng: SHOP.lng, observedAt: '2026-12-20T10:00:00Z' },
+        { ...SHOP, observedAt: '2026-12-21T10:00:00Z' },
+        { lat: SHOP.lat - 0.00135, lng: SHOP.lng, observedAt: '2026-12-21T15:00:00Z' },
+      ],
+      'Africa/Cairo',
+    );
+    assert.equal(spread, null);
   });
 
   it('candidate is recorded, then consistent repeats across days confirm and lock', async () => {
@@ -268,6 +292,68 @@ describe('van customer GPS location learning', () => {
     assert.ok(noLocation.some((s) => s.signal === 'sales_without_consistent_location'));
   });
 
+  it('cluster alert: 3+ different customers confirmed within the same 50m names them all, tenant-scoped, warn only', async () => {
+    await pg.exec(`
+      INSERT INTO customers (id, tenant_id, name, phone, gps_lat, gps_lng, gps_location_source) VALUES
+        (201, 'emad', 'محل التجمع الأول', '01020000001', ${SHOP.lat}, ${SHOP.lng}, 'gps_learned'),
+        (202, 'emad', 'محل التجمع الثاني', '01020000002', ${SHOP.lat + 0.0002}, ${SHOP.lng}, 'gps_learned'),
+        (203, 'emad', 'محل التجمع الثالث', '01020000003', ${SHOP.lat}, ${SHOP.lng + 0.0002}, 'gps_learned'),
+        (204, 'emad', 'محل بعيد عن التجمع', '01020000004', ${FAR.lat}, ${FAR.lng}, 'gps_learned'),
+        (205, 'other-tenant', 'نفس النقطة مستأجر آخر', '01020000005', ${SHOP.lat}, ${SHOP.lng}, 'gps_learned');
+    `);
+    const clustered = await evaluateConfirmedLocationCluster(anyDb(), {
+      tenantId: 'emad',
+      customerId: 201,
+      ...SHOP,
+    });
+    assert.deepEqual(
+      clustered.map((c) => c.customerId).sort((a, b) => a - b),
+      [201, 202, 203],
+    );
+
+    // Pure rule: two customers at one spot is not a cluster.
+    assert.deepEqual(
+      findConfirmedLocationCluster({ customerId: 201, ...SHOP }, clustered.slice(0, 2)),
+      [],
+    );
+
+    const events: any[] = [];
+    const radar = { recordSuspicionEvent: async (params: any) => { events.push(params); } };
+    const confirmedResult = {
+      status: 'confirmed_now' as const,
+      distanceMeters: 0,
+      isFarFromConfirmed: false,
+      confirmedLat: SHOP.lat,
+      confirmedLng: SHOP.lng,
+      observationCount: 3,
+    };
+    const alerted = await recordLocationClusterAlertIfConfirmed(anyDb(), radar, {
+      tenantId: 'emad',
+      accountId: 'acc-1',
+      customerId: 201,
+      customerName: 'محل التجمع الأول',
+      repId: 7,
+      result: confirmedResult,
+    });
+    assert.equal(alerted.length, 3);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].eventCode, 'VAN_SUSPICION_LOCATION_CLUSTER');
+    assert.equal(events[0].wasBlocked, false);
+    assert.deepEqual(events[0].metadata.clusteredCustomerIds.sort((a: number, b: number) => a - b), [201, 202, 203]);
+    assert.ok(events[0].detailsAr.includes('محل التجمع الثاني'));
+    assert.ok(events[0].detailsAr.includes('محل التجمع الثالث'));
+    assert.ok(!events[0].detailsAr.includes('محل بعيد عن التجمع'));
+
+    // No confirmation event, no alert (once per confirmation only).
+    await recordLocationClusterAlertIfConfirmed(anyDb(), radar, {
+      tenantId: 'emad',
+      customerId: 201,
+      repId: 7,
+      result: { ...confirmedResult, status: 'candidate' as const },
+    });
+    assert.equal(events.length, 1);
+  });
+
   it('manager reset clears the learned location and observations', async () => {
     const result = await resetCustomerLearnedLocation(anyDb(), 'emad', 1);
     assert.deepEqual(result, { ok: true, reset: true });
@@ -289,6 +375,7 @@ describe('van customer GPS location learning', () => {
     );
     assert.ok(helperSource.includes('recordCustomerLocationObservation'));
     assert.ok(helperSource.includes('VAN_SUSPICION_FAKE_CUSTOMER'));
+    assert.ok(helperSource.includes('VAN_SUSPICION_LOCATION_CLUSTER'));
     assert.ok(helperSource.includes('isFarFromConfirmed'));
   });
 

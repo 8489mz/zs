@@ -36,7 +36,10 @@ import {
   findTenantCustomerByPhoneOrName,
   sanitizeDriverCustomerMetadata,
 } from '../../../common/utils/customer-credit-permissions.util';
-import { normalizePhoneMatchKey } from '../../../common/utils/rep-linked-user.util';
+import {
+  assertCustomerPhoneIsNotRepPhone,
+  normalizePhoneMatchKey,
+} from '../../../common/utils/rep-linked-user.util';
 import { loadCustomerOverdueFromLedger } from '../../../common/utils/customer-overdue-ledger.util';
 import {
   getCustomerPackagingBalance,
@@ -452,6 +455,9 @@ export class VanExpensesPackagingCustomersService {
     const district = (body.district || body.metadata?.district || '').trim();
     const route = (body.route || body.metadata?.route || '').trim();
     const phone = (body.phone || '').trim();
+    // The rep's own phone can never become a customer's phone —
+    // refused before any match/link/insert on this path.
+    await assertCustomerPhoneIsNotRepPhone(this.anyDb, tenantId, repId, phone);
     const address = (body.address || district || '').trim();
 
     const rawDays =

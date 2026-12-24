@@ -50,6 +50,25 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
     expect(text).toContain('الرصيد الحالي: 3686.00');
   });
 
+  it('offline/unsynced sale prints the management-review line in the ESC/POS balance statement; online prints none', () => {
+    const offline = decode(
+      EscPosPrinterUtil.generateReceiptBytes(
+        { ...sampleReceipt, customerTotalBalance: 1200, isOffline: true },
+        '80mm',
+      ),
+    );
+    expect(offline).toContain('كشف حساب العميل');
+    expect(offline).toContain('الرصيد خاضع لمراجعة الإدارة');
+    const online = decode(
+      EscPosPrinterUtil.generateReceiptBytes(
+        { ...sampleReceipt, customerTotalBalance: 1200, isOffline: false },
+        '80mm',
+      ),
+    );
+    expect(online).toContain('كشف حساب العميل');
+    expect(online).not.toContain('الرصيد خاضع لمراجعة الإدارة');
+  });
+
   it('derives the current balance from the pre-sale balance (INV-INVOICE-PARITY-BALANCE-BLOCK-1)', () => {
     const text = decode(
       EscPosPrinterUtil.generateReceiptBytes({ ...sampleReceipt, total: 450, customerTotalBalance: 1200 }, '80mm'),

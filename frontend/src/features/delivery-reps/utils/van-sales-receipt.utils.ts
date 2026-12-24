@@ -107,6 +107,23 @@ export function deriveVanSaleBalanceBlock(
   return { previous, currentInvoice, paid, currentBalance: previous + currentInvoice - paid };
 }
 
+/**
+ * Offline printed balance (owner Neon package 2026-12-24): a
+ * receipt printed from a queued/unsynced offline sale carries a
+ * balance computed from the device snapshot, which management
+ * has not seen yet — the balance statement must say so on paper
+ * instead of presenting it as final. No last-sync timestamp is
+ * carried in the receipt data (census 2026-12-24), so the line
+ * stands alone. Online/synced receipts print nothing extra.
+ */
+export const VAN_OFFLINE_BALANCE_REVIEW_LINE = 'الرصيد خاضع لمراجعة الإدارة';
+
+export function vanOfflineBalanceReviewLine(
+  receipt: Pick<VanSaleReceiptData, 'isOffline'>,
+): string | null {
+  return receipt.isOffline ? VAN_OFFLINE_BALANCE_REVIEW_LINE : null;
+}
+
 export interface VanReceiptIdentity {
   storeName: string;
   logoData?: string;
@@ -586,6 +603,7 @@ export function buildVanSaleThermalReceiptHtml(
         <span>المدفوع: <b>${balance.paid.toFixed(2)}</b></span>
         <span style="font-size: 10.5px; font-weight: 800;">الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ${escapeHtml(currency)}</span>
       </div>
+      ${vanOfflineBalanceReviewLine(receipt) ? `<div style="text-align: center; font-size: 9.5px; font-weight: 800; border-top: 1px dashed #000; padding-top: 2px; margin-top: 2px;">${escapeHtml(VAN_OFFLINE_BALANCE_REVIEW_LINE)}</div>` : ''}
     </div>
     ` : ''}
 
@@ -746,6 +764,8 @@ export function formatVanSaleShareMessage(
     lines.push(
       `المدفوع: ${balance.paid.toFixed(2)} | *الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ${currency}*`,
     );
+    const offlineReviewLine = vanOfflineBalanceReviewLine(receipt);
+    if (offlineReviewLine) lines.push(offlineReviewLine);
   }
 
   lines.push('', ...print.transferLines, ...(print.showFooter ? [print.footerText || 'شكراً لتعاملكم معنا!'] : []));

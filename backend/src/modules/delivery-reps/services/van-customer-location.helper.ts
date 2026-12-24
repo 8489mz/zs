@@ -20,7 +20,9 @@ import {
  * 2. The location is confirmed/locked only after at least 3
  *    observations on at least 2 different tenant-local days
  *    (tenant timezone, never UTC dates) that sit within
- *    200m of their median point — same-day repeats alone never
+ *    100m of their median point (owner Neon package 2026-12-24:
+ *    tightened from 200m so one coffee-shop seat cannot confirm
+ *    several invented shops around it) — same-day repeats alone never
  *    confirm (one parked afternoon is not a shop), and scattered
  *    points never confirm. The confirmed point is the median of
  *    the consistent cluster, written to customers.gps_lat/gps_lng
@@ -34,15 +36,22 @@ import {
  *    never overwrites it.
  * 5. A manager can reset a learned location; the columns and the
  *    observations are cleared and learning starts again.
+ * 6. Anti-coffee-shop cluster alert (owner Neon package
+ *    2026-12-24): when a location confirms and 3+ different
+ *    customers of the same tenant now hold confirmed locations
+ *    within 50m of the new point, a radar alert names them.
+ *    Signal only — never a block, never a PIN.
  *
  * Every read/write is tenant-scoped. Callers wrap this in
  * try/catch: location learning must never fail a visit or a sale.
  */
 
-export const VAN_LOCATION_CONFIRM_RADIUS_METERS = 200;
+export const VAN_LOCATION_CONFIRM_RADIUS_METERS = 100;
 export const VAN_LOCATION_CONFIRM_MIN_OBSERVATIONS = 3;
 export const VAN_LOCATION_CONFIRM_MIN_DAYS = 2;
 export const VAN_LOCATION_FAR_METERS = 200;
+export const VAN_LOCATION_CLUSTER_RADIUS_METERS = 50;
+export const VAN_LOCATION_CLUSTER_MIN_CUSTOMERS = 3;
 
 export interface LocationObservationPoint {
   lat: number;
@@ -77,7 +86,7 @@ function dayKey(value: string | Date, timezone: string): string {
 /**
  * Pure confirmation rule: at least 3 observations on at least 2
  * different tenant-local days (in `timezone`, resolved by the
- * caller via getTenantTimezone) within 200m of the median point
+ * caller via getTenantTimezone) within 100m of the median point
  * of all observations. Returns the cluster median, or null.
  */
 export function evaluateLocationConfirmation(
@@ -513,6 +522,137 @@ export async function evaluateFakeCustomerSignals(
   return signals;
 }
 
+export interface ConfirmedCustomerLocation {
+  customerId: number;
+  customerName: string;
+  lat: number;
+  lng: number;
+}
+
+/**
+ * Pure cluster rule (anti-coffee-shop, owner Neon package
+ * 2026-12-24): the confirmed locations sitting within
+ * VAN_LOCATION_CLUSTER_RADIUS_METERS (50m) of the newly confirmed
+ * point, the new customer included. Returns the clustered
+ * customers only when at least VAN_LOCATION_CLUSTER_MIN_CUSTOMERS
+ * (3) DIFFERENT customers share that spot, else an empty list.
+ */
+export function findConfirmedLocationCluster(
+  center: { customerId: number; lat: number; lng: number },
+  confirmed: ConfirmedCustomerLocation[],
+): ConfirmedCustomerLocation[] {
+  const byId = new Map<number, ConfirmedCustomerLocation>();
+  for (const row of confirmed) {
+    if (!isValidCoordinatePair(Number(row.lat), Number(row.lng))) continue;
+    if (
+      calculateHaversineDistanceMeters(center.lat, center.lng, Number(row.lat), Number(row.lng)) <=
+      VAN_LOCATION_CLUSTER_RADIUS_METERS
+    ) {
+      byId.set(Number(row.customerId), row);
+    }
+  }
+  const clustered = [...byId.values()];
+  return clustered.length >= VAN_LOCATION_CLUSTER_MIN_CUSTOMERS ? clustered : [];
+}
+
+/**
+ * Tenant-scoped read of confirmed (learned-column) customer
+ * locations around a point, judged by the pure cluster rule. The
+ * bounding box (~±0.001° ≈ 111m) only pre-filters; the haversine
+ * 50m check in findConfirmedLocationCluster decides.
+ */
+export async function evaluateConfirmedLocationCluster(
+  db: any,
+  params: { tenantId: string; customerId: number; lat: number; lng: number },
+): Promise<ConfirmedCustomerLocation[]> {
+  const rows = await db
+    .selectFrom('customers')
+    .select([
+      'id',
+      'name',
+      sql<number | null>`to_jsonb(customers)->>'gps_lat'`.as('gps_lat'),
+      sql<number | null>`to_jsonb(customers)->>'gps_lng'`.as('gps_lng'),
+    ])
+    .where('tenant_id', '=', params.tenantId)
+    .where(sql<boolean>`(to_jsonb(customers)->>'gps_lat')::double precision BETWEEN ${params.lat - 0.001} AND ${params.lat + 0.001}`)
+    .where(sql<boolean>`(to_jsonb(customers)->>'gps_lng')::double precision BETWEEN ${params.lng - 0.001} AND ${params.lng + 0.001}`)
+    .limit(100)
+    .execute();
+  return findConfirmedLocationCluster(
+    { customerId: params.customerId, lat: params.lat, lng: params.lng },
+    rows
+      .filter((r: any) => r.gps_lat != null && r.gps_lng != null)
+      .map((r: any) => ({
+        customerId: Number(r.id),
+        customerName: String(r.name ?? ''),
+        lat: Number(r.gps_lat),
+        lng: Number(r.gps_lng),
+      })),
+  );
+}
+
+/**
+ * Anti-coffee-shop radar alert, raised once per confirmation
+ * event: when a customer's location has just confirmed and 3+
+ * different customers of the tenant hold confirmed locations
+ * within the same 50m, record VAN_SUSPICION_LOCATION_CLUSTER
+ * naming every clustered customer. Warn only — this never blocks
+ * a visit or a sale and never asks for a PIN. Best-effort: a
+ * failure here never fails the caller.
+ */
+export async function recordLocationClusterAlertIfConfirmed(
+  db: any,
+  fraudRadar: { recordSuspicionEvent(params: any): Promise<void> } | null | undefined,
+  params: {
+    tenantId: string;
+    accountId?: number | string | null;
+    customerId: number;
+    customerName?: string;
+    repId?: number | null;
+    tripId?: number | null;
+    result: RecordObservationResult;
+  },
+): Promise<ConfirmedCustomerLocation[]> {
+  try {
+    if (!fraudRadar) return [];
+    if (params.result.status !== 'confirmed_now') return [];
+    if (params.result.confirmedLat == null || params.result.confirmedLng == null) return [];
+    const clustered = await evaluateConfirmedLocationCluster(db, {
+      tenantId: params.tenantId,
+      customerId: params.customerId,
+      lat: params.result.confirmedLat,
+      lng: params.result.confirmedLng,
+    });
+    if (clustered.length === 0) return [];
+    await fraudRadar.recordSuspicionEvent({
+      tenantId: params.tenantId,
+      accountId: params.accountId,
+      repId: params.repId ?? undefined,
+      tripId: params.tripId,
+      customerId: params.customerId,
+      customerName: params.customerName,
+      eventCode: 'VAN_SUSPICION_LOCATION_CLUSTER',
+      severity: 'medium',
+      wasBlocked: false,
+      titleAr: 'تجمع مواقع عملاء متأكدة في نفس النقطة لمراجعة الإدارة',
+      detailsAr: `تأكد موقع العميل "${params.customerName || clustered.find((c) => c.customerId === params.customerId)?.customerName || params.customerId}" بالـ GPS، وبقى فيه ${clustered.length} عملاء مختلفين مواقعهم المتأكدة جوه ${VAN_LOCATION_CLUSTER_RADIUS_METERS} متر من نفس النقطة (${clustered
+        .map((c) => `"${c.customerName}"`)
+        .join('، ')}). ده ممكن يكون محلات حقيقية متجاورة أو عملاء وهميين من نفس مكان القعدة — التنبيه للمراجعة بس، ومفيش حاجة اتمنعت.`,
+      metadata: {
+        clusterRadiusMeters: VAN_LOCATION_CLUSTER_RADIUS_METERS,
+        clusteredCustomerIds: clustered.map((c) => c.customerId),
+        clusteredCustomerNames: clustered.map((c) => c.customerName),
+        confirmedLat: params.result.confirmedLat,
+        confirmedLng: params.result.confirmedLng,
+      },
+    });
+    return clustered;
+  } catch {
+    // Cluster alerting is best-effort after confirmation.
+    return [];
+  }
+}
+
 /**
  * Post-sale location learning (owner decision 2026-12-23): after a
  * field sale has posted, record the sale point as a candidate
@@ -552,6 +692,15 @@ export async function recordSaleLocationLearning(
       source: 'sale',
       lat: params.lat != null ? Number(params.lat) : null,
       lng: params.lng != null ? Number(params.lng) : null,
+    });
+    await recordLocationClusterAlertIfConfirmed(db, fraudRadar, {
+      tenantId: params.tenantId,
+      accountId: params.accountId,
+      customerId: params.customerId,
+      customerName: params.customerName,
+      repId: params.repId,
+      tripId: params.tripId,
+      result: locationResult,
     });
     // A far CREDIT sale already raised this alert inside the sale
     // transaction (existing geofence warn-and-log); raising it

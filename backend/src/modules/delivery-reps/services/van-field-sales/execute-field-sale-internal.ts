@@ -26,6 +26,7 @@ import type { VanFieldSalesDeps } from '../van-field-sales.service';
 import type { ExecuteFieldSaleInternalPayload } from './van-field-sales-types';
 import { VanBonusEntitlementGate } from './van-bonus-entitlement-gate.helper';
 import { recordSaleLocationLearning } from '../van-customer-location.helper';
+import { assertCustomerPhoneIsNotRepPhone } from '../../../../common/utils/rep-linked-user.util';
 import { findTenantCustomerByPhoneOrName } from '../../../../common/utils/customer-credit-permissions.util';
 import { loadCustomerOverdueFromLedger } from '../../../../common/utils/customer-overdue-ledger.util';
 
@@ -411,6 +412,10 @@ export class ExecuteFieldSaleInternalSlice {
       // supervisor PIN — the ad-hoc customer is created and the sale
       // proceeds; control is the admin's post-close review.
       if (isNewCustomer && !resolvedCustomerId) {
+        // The rep's own phone can never become the new customer's
+        // phone (invented-customer shape) — refused inside the sale
+        // transaction, before the customer row exists.
+        await assertCustomerPhoneIsNotRepPhone(trxAny, tenantId, repId, payload.customerPhone);
         const initMeta = {
           assigned_rep_id: Number(repId),
           assigned_rep_ids: [Number(repId)],

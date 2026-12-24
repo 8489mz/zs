@@ -75,6 +75,9 @@ export const AUDIT_EVENT_CODES = {
   // signals (duplicate phone, first credit sale without GPS, sales
   // with no consistent learned location). Signal only, never a block.
   VAN_SUSPICION_FAKE_CUSTOMER: 'VAN_SUSPICION_FAKE_CUSTOMER',
+  // Anti-coffee-shop cluster (owner Neon package 2026-12-24): 3+
+  // different customers confirmed within the same 50m. Signal only.
+  VAN_SUSPICION_LOCATION_CLUSTER: 'VAN_SUSPICION_LOCATION_CLUSTER',
   // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): one audit row per van
   // money action, naming the real actor — the van money actions
   // previously wrote no audit.log row at all.
