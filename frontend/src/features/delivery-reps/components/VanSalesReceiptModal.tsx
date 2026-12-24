@@ -400,12 +400,10 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
         <StandardDialogFooter
           onClose={onClose}
           cancelText={t('delivery_reps.van_sales_receipt_modal.s2', "إغلاق")}
-          // Footer is ~452px wide but holds 4 buttons (~580px); without wrap the
-          // excess clips the WhatsApp share button in RTL. Wrap locally — the
-          // global .standard-dialog-footer class is shared by every dialog.
-          style={{ flexWrap: 'wrap', position: 'sticky', bottom: 0, backgroundColor: '#ffffff', zIndex: 2, paddingTop: '6px' }}
+          // Owner 2026-12-24: Bluetooth + WhatsApp + close on ONE row.
+          style={{ flexWrap: 'nowrap', width: '100%', gap: '6px', position: 'sticky', bottom: 0, backgroundColor: '#ffffff', zIndex: 2, paddingTop: '6px' }}
           extraActions={
-            <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: '6px', flex: 1, minWidth: 0 }}>
               <Button
                 variant="secondary"
                 onClick={handleWhatsAppShare}
@@ -416,9 +414,13 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                   borderColor: '#16a34a',
                   color: '#16a34a',
                   backgroundColor: '#f0fdf4',
-                  fontSize: '12px',
+                  fontSize: '11.5px',
                   fontWeight: 700,
                   height: '38px',
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '0 6px',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 <SendIcon size={14} color="#16a34a" />
@@ -435,9 +437,13 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                   borderColor: '#0284c7',
                   color: '#0369a1',
                   backgroundColor: '#f0f9ff',
-                  fontSize: '12px',
+                  fontSize: '11.5px',
                   fontWeight: 700,
                   height: '38px',
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '0 6px',
+                  whiteSpace: 'nowrap',
                 }}
                 title={t('delivery_reps.van_sales_receipt_modal.s4', "طباعة مباشرة لطابعة البلوتوث المحمولة على الحزام (ESC/POS)")}
               >
@@ -448,7 +454,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 <Button
                   variant="secondary"
                   onClick={handleIosSharePrint}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', borderColor: '#7c3aed', color: '#6d28d9', backgroundColor: '#f5f3ff', fontSize: '12px', fontWeight: 700, height: '38px' }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', borderColor: '#7c3aed', color: '#6d28d9', backgroundColor: '#f5f3ff', fontSize: '11.5px', fontWeight: 700, height: '38px', flex: 1, minWidth: 0, padding: '0 6px', whiteSpace: 'nowrap' }}
                 >
                   <PrinterIcon size={14} color="#6d28d9" />
                   <span>{`مشاركة للطباعة (${bluetoothWidth})`}</span>
@@ -464,9 +470,13 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                   gap: '6px',
                   backgroundColor: '#170e5e',
                   color: '#ffffff',
-                  fontSize: '12.5px',
+                  fontSize: '11.5px',
                   fontWeight: 800,
                   height: '38px',
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '0 6px',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 <PrinterIcon size={15} />

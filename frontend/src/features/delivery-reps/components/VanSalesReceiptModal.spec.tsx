@@ -5,6 +5,8 @@
  * success header is one small line, WhatsApp is one row, print
  * buttons stay in the sticky footer.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VanSalesReceiptModal } from './VanSalesReceiptModal';
@@ -79,6 +81,17 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
     expect(screen.queryByText(/طباعة حرارية/)).toBeNull(); // rep/mobile: no thermal button
     expect(screen.getByText('مشاركة واتساب')).toBeTruthy();
     expect(screen.getByText('إغلاق')).toBeTruthy();
+    // Owner 2026-12-24: Bluetooth + WhatsApp + close on ONE row.
+    const footer = screen.getByText('إغلاق').closest('.standard-dialog-footer') as HTMLElement;
+    expect(footer.style.flexWrap).toBe('nowrap');
+  });
+
+  it('dialog shell respects Android nav-bar safe area (dvh, short-screen rule)', () => {
+    const css = readFileSync(join(process.cwd(), 'src/styles/partials/global-dialog-shell.css'), 'utf8');
+    expect(css).toContain('height: 100dvh');
+    expect(css).toContain('max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px)');
+    expect(css).toContain('max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 76px)');
+    expect(css).toContain('padding-bottom: env(safe-area-inset-bottom, 0px)');
   });
 
   it('thermal button only on clear desktop (cashier-for-rep)', () => {

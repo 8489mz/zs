@@ -63,6 +63,8 @@ body.dialog-shell-open .pos-body {
   display: flex !important;
   align-items: center;
   justify-content: center;
+  height: 100dvh;
+  box-sizing: border-box;
   padding: max(20px, calc(env(safe-area-inset-top, 0px) + 16px)) 16px max(20px, calc(env(safe-area-inset-bottom, 0px) + 16px)) !important;
   overflow-x: hidden;
   overflow-y: auto;
@@ -76,7 +78,7 @@ body.dialog-shell-open .pos-body {
   position: relative;
   width: min(720px, calc(100vw - 36px));
   max-width: calc(100vw - 36px);
-  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 40px);
   overflow-y: auto;
   overscroll-behavior: contain !important;
   border: 1px solid rgba(148, 163, 184, 0.25);
@@ -233,10 +235,13 @@ body.dialog-shell-open .pos-body {
 /* Automatic scaling for standard 14" laptop viewports (height <= 820px or width <= 1366px) */
 @media (max-height: 820px) {
   .dialog-overlay {
-    padding: 12px 10px !important;
+    /* Keep safe-area insets: on short Android handhelds (Sunmi) the plain
+       12px padding let the shell slide under the system nav bar and clip
+       footer buttons (owner photos 2026-12-24). */
+    padding: max(12px, calc(env(safe-area-inset-top, 0px) + 8px)) 10px max(12px, calc(env(safe-area-inset-bottom, 0px) + 8px)) !important;
   }
   .dialog-shell {
-    max-height: calc(100vh - 24px) !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px) !important;
   }
   .dialog-shell > form,
   .dialog-shell > .dialog-content,
@@ -383,6 +388,7 @@ body.dialog-shell-open .pos-body {
 }
 
 .standard-dialog-footer {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -499,7 +505,7 @@ body.dialog-shell-open .pos-body {
   .dialog-shell {
     width: calc(100vw - 20px);
     max-width: calc(100vw - 20px);
-    max-height: calc(100vh - max(env(safe-area-inset-top, 0px) + 60px, 80px));
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 76px);
     border-radius: 16px;
   }
 

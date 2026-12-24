@@ -106,7 +106,7 @@ export function StandardDialog({
         : minHeight
       : resolvedHeight
       ? undefined
-      : 'min(560px, 85vh)';
+      : 'min(560px, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 40px))';
 
   const finalShellClass = [compact ? 'dialog-compact' : '', shellClassName].filter(Boolean).join(' ');
 
