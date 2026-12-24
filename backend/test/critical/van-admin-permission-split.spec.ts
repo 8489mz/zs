@@ -15,8 +15,10 @@
  * 1. The new supervisor-only key 'deliveryRepsAdmin' is registered
  *    in SUPER_ADMIN_PERMISSIONS (so the activation owner and the
  *    platform super_admin hold it) and has an Arabic label.
- * 2. The full 69-route admin-controller table: 68 routes require
- *    exactly ['deliveryRepsAdmin']; financial-ledger/push-to-payroll
+ * 2. The full 71-route admin-controller table: 68 routes require
+ *    exactly ['deliveryRepsAdmin']; the transfer-review pair
+ *    (migration 0383) requires supervisor-or-accounting;
+ *    financial-ledger/push-to-payroll
  *    keeps its already-narrow ('hrPayrollManage', 'accounting') gate;
  *    the class-level @RequireFeature('deliveryReps') is unchanged.
  *    This SUPERSEDES M17/D12 (van-sales-admin-feature-gate.spec.ts),
@@ -24,8 +26,8 @@
  *    holder — that openness is exactly the trial leak (a rep reading
  *    another rep's trips and figures).
  * 3. A rep holding only 'deliveryReps' (even with 'sales' +
- *    'inventory') is 403 on ALL 69 admin routes; a sales-only user
- *    is 403 on all 69.
+ *    'inventory') is 403 on ALL 71 admin routes; a sales-only user
+ *    is 403 on all 71.
  * 4. A supervisor holding 'deliveryRepsAdmin' passes the 68 routes
  *    (payroll push still needs its HR gate); the platform
  *    super_admin carve-out still holds.
@@ -144,9 +146,10 @@ async function main(): Promise<void> {
     console.log('1. deliveryRepsAdmin registered (SUPER_ADMIN_PERMISSIONS + Arabic label), passed');
   }
 
-  // 2. The full 69-route admin table: 68 supervisor-only, payroll push keeps its HR gate.
+  // 2. The full 71-route admin table: 68 supervisor-only, transfer-review
+  // pair supervisor-or-accounting, payroll push keeps its HR gate.
   {
-    assert.equal(handlerMethods.length, 69, `expected 69 admin routes, found ${handlerMethods.length}`);
+    assert.equal(handlerMethods.length, 71, `expected 71 admin routes, found ${handlerMethods.length}`);
     assert.equal(
       Reflect.getMetadata(REQUIRED_FEATURE_KEY, VanSalesAdminController),
       'deliveryReps',
@@ -154,6 +157,19 @@ async function main(): Promise<void> {
     );
     for (const method of handlerMethods) {
       if (method === 'pushRepShortagesToPayroll') continue;
+      if (method === 'listPendingTransferReviews' || method === 'confirmTransferReview') {
+        assert.deepEqual(
+          Reflect.getMetadata(REQUIRED_ANY_PERMISSIONS_KEY, proto[method]) || [],
+          ['deliveryRepsAdmin', 'accounting'],
+          `${method} must require supervisor-or-accounting (transfer-under-review queue)`,
+        );
+        assert.equal(
+          Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, proto[method]),
+          undefined,
+          `${method} must not gain a supervisor-only gate that locks the accountant out`,
+        );
+        continue;
+      }
       assert.deepEqual(
         Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, proto[method]) || [],
         ['deliveryRepsAdmin'],
@@ -175,10 +191,10 @@ async function main(): Promise<void> {
       undefined,
       'financial-ledger/push-to-payroll must not gain a deliveryRepsAdmin gate',
     );
-    console.log('2. admin-controller table (68 supervisor-only + payroll HR gate), passed');
+    console.log('2. admin-controller table (68 supervisor-only + 2 transfer-review + payroll HR gate), passed');
   }
 
-  // 3. A rep is 403 on ALL 69 admin routes — even with sales + inventory.
+  // 3. A rep is 403 on ALL 71 admin routes — even with sales + inventory.
   {
     const rep = authContext({ permissions: ['deliveryReps'] });
     const repWide = authContext({ permissions: ['deliveryReps', 'sales', 'inventory'] });
@@ -199,7 +215,7 @@ async function main(): Promise<void> {
         `sales-only user must be 403 on ${method}`,
       );
     }
-    console.log('3. rep (deliveryReps / +sales+inventory) and sales-only: 403 on all 69 admin routes, passed');
+    console.log('3. rep (deliveryReps / +sales+inventory) and sales-only: 403 on all 71 admin routes, passed');
   }
 
   // 4. A supervisor holding deliveryRepsAdmin passes; payroll push still needs its HR gate.
@@ -211,6 +227,19 @@ async function main(): Promise<void> {
     });
     for (const method of handlerMethods) {
       if (method === 'pushRepShortagesToPayroll') continue;
+      if (method === 'listPendingTransferReviews' || method === 'confirmTransferReview') {
+        assert.deepEqual(
+          Reflect.getMetadata(REQUIRED_ANY_PERMISSIONS_KEY, proto[method]) || [],
+          ['deliveryRepsAdmin', 'accounting'],
+          `${method} must require supervisor-or-accounting (transfer-under-review queue)`,
+        );
+        assert.equal(
+          Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, proto[method]),
+          undefined,
+          `${method} must not gain a supervisor-only gate that locks the accountant out`,
+        );
+        continue;
+      }
       assert.equal(
         guard.canActivate(guardContext(VanSalesAdminController, supervisor, method)),
         true,

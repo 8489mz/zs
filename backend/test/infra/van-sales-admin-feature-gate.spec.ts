@@ -39,7 +39,10 @@ import {
 } from '../../src/core/auth/decorators/permissions.decorator';
 import { VanSalesAdminController } from '../../src/modules/delivery-reps/van-sales-admin.controller';
 
-/* Every admin route except push-to-payroll requires the supervisor-only key. */
+/* Every admin route except push-to-payroll and the transfer-review
+ * pair requires the supervisor-only key. Transfer reviews (migration
+ * 0383) are the accountant's queue: supervisor OR accounting. */
+const ACCOUNTANT_METHODS = ['listPendingTransferReviews', 'confirmTransferReview'];
 const SUPERVISOR_METHODS = [
   'listPreSalesOrders',
   'getPreSalesOrderDetails',
@@ -166,13 +169,13 @@ async function run(): Promise<void> {
     );
   }
 
-  /* Phase 2: the full 69-route permission table (F12). A route added later
+  /* Phase 2: the full 71-route permission table (F12). A route added later
    * without a table entry fails here, forcing its classification. */
   {
     const handlerMethods = Object.getOwnPropertyNames(proto).filter((name) => name !== 'constructor');
-    const tabled = [...SUPERVISOR_METHODS, 'pushRepShortagesToPayroll'];
-    assert.equal(handlerMethods.length, 69, `expected 69 admin routes, found ${handlerMethods.length}`);
-    assert.equal(tabled.length, 69, `expected 69 classified routes, found ${tabled.length}`);
+    const tabled = [...SUPERVISOR_METHODS, ...ACCOUNTANT_METHODS, 'pushRepShortagesToPayroll'];
+    assert.equal(handlerMethods.length, 71, `expected 71 admin routes, found ${handlerMethods.length}`);
+    assert.equal(tabled.length, 71, `expected 71 classified routes, found ${tabled.length}`);
     assert.deepEqual(
       [...handlerMethods].sort(),
       [...tabled].sort(),
@@ -191,12 +194,24 @@ async function run(): Promise<void> {
         `${method} must not keep a broad RequireAnyPermission gate`,
       );
     }
+    for (const method of ACCOUNTANT_METHODS) {
+      assert.deepEqual(
+        Reflect.getMetadata(REQUIRED_ANY_PERMISSIONS_KEY, proto[method]) || [],
+        ['deliveryRepsAdmin', 'accounting'],
+        `${method} must require supervisor-or-accounting (transfer-under-review queue)`,
+      );
+      assert.equal(
+        Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, proto[method]),
+        undefined,
+        `${method} must not gain a supervisor-only gate that locks the accountant out`,
+      );
+    }
     assert.deepEqual(
       Reflect.getMetadata(REQUIRED_ANY_PERMISSIONS_KEY, proto.pushRepShortagesToPayroll) || [],
       ['hrPayrollManage', 'accounting'],
       'financial-ledger/push-to-payroll keeps its already-narrow gate',
     );
-    console.log('van-sales-admin-feature-gate.spec: phase 1-2 (metadata, 69 routes) OK');
+    console.log('van-sales-admin-feature-gate.spec: phase 1-2 (metadata, 71 routes) OK');
   }
 
   /* Phase 3: the real guard — a rep (deliveryReps, even with sales +
@@ -205,7 +220,7 @@ async function run(): Promise<void> {
     const rep = authContext({ permissions: ['deliveryReps'] });
     const repWide = authContext({ permissions: ['deliveryReps', 'sales', 'inventory'] });
     const salesOnly = authContext({ permissions: ['sales'] });
-    for (const method of [...SUPERVISOR_METHODS, 'pushRepShortagesToPayroll']) {
+    for (const method of [...SUPERVISOR_METHODS, ...ACCOUNTANT_METHODS, 'pushRepShortagesToPayroll']) {
       assert.throws(
         () => guard.canActivate(guardContext(rep, method)),
         ForbiddenException,
@@ -226,6 +241,8 @@ async function run(): Promise<void> {
   }
 
   /* Phase 4: a deliveryRepsAdmin holder passes the 68 supervisor routes
+   * and the 2 transfer-review routes; an accounting holder passes
+   * only the transfer-review pair
    * (payroll push still needs its HR gate). */
   {
     const supervisor = authContext({
@@ -233,7 +250,7 @@ async function run(): Promise<void> {
       role: 'admin',
       username: 'supervisor',
     });
-    for (const method of SUPERVISOR_METHODS) {
+    for (const method of [...SUPERVISOR_METHODS, ...ACCOUNTANT_METHODS]) {
       assert.equal(
         guard.canActivate(guardContext(supervisor, method)),
         true,

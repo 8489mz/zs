@@ -1037,10 +1037,7 @@ async function main(): Promise<void> {
       assert.equal(errorCode(thrown), 'DISCOUNT_ABOVE_ITEM_LIMIT');
       assert.match(String((thrown as any).message), /كود المشرف/);
       assert.match(String((thrown as any).message), /تقلّل الخصم/);
-      assert.ok(
-        !String((thrown as any).message).includes('98'),
-        'the message must never reveal cost or margin',
-      );
+      assert.ok(!String((thrown as any).message).includes('98'), 'the message must never reveal cost or margin');
       assert.equal(await salesCount(db), 0);
       const withPin = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 2,

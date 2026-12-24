@@ -188,21 +188,32 @@ export class VanTransferReviewService {
       throw new AppError('نوع التحويل غير صالح — sale أو collection فقط', 'TRANSFER_REVIEW_KIND_INVALID', 400);
     }
     const amountColumn = kind === 'sale' ? 'total' : 'amount';
-    // Literal table names (not a variable) so the financial-tables
-    // writer census sees this sales/customer_payments update.
-    const updated = await (kind === 'sale'
-      ? this.anyDb.updateTable('sales')
-      : this.anyDb.updateTable('customer_payments'))
-      .set({
-        transfer_review_status: 'confirmed',
-        transfer_reviewed_by: reviewerUserId > 0 ? reviewerUserId : null,
-        transfer_reviewed_at: sql`NOW()`,
-      })
-      .where('id', '=', id)
-      .where('tenant_id', '=', tenantId)
-      .where('transfer_review_status', '=', 'pending_review')
-      .returning(['id', amountColumn, 'transfer_review_status', 'transfer_reviewed_by', 'transfer_reviewed_at'])
-      .executeTakeFirst();
+    // Literal table names with the full tenant-scoped chain in each
+    // branch (not a variable/ternary root) so the financial-tables
+    // writer census and tenant-isolation AST see both updates.
+    const confirmSet = {
+      transfer_review_status: 'confirmed',
+      transfer_reviewed_by: reviewerUserId > 0 ? reviewerUserId : null,
+      transfer_reviewed_at: sql`NOW()`,
+    };
+    const updated =
+      kind === 'sale'
+        ? await this.anyDb
+            .updateTable('sales')
+            .set(confirmSet)
+            .where('id', '=', id)
+            .where('tenant_id', '=', tenantId)
+            .where('transfer_review_status', '=', 'pending_review')
+            .returning(['id', amountColumn, 'transfer_review_status', 'transfer_reviewed_by', 'transfer_reviewed_at'])
+            .executeTakeFirst()
+        : await this.anyDb
+            .updateTable('customer_payments')
+            .set(confirmSet)
+            .where('id', '=', id)
+            .where('tenant_id', '=', tenantId)
+            .where('transfer_review_status', '=', 'pending_review')
+            .returning(['id', amountColumn, 'transfer_review_status', 'transfer_reviewed_by', 'transfer_reviewed_at'])
+            .executeTakeFirst();
     if (updated) {
       return {
         ok: true,
@@ -215,13 +226,20 @@ export class VanTransferReviewService {
         alreadyConfirmed: false,
       };
     }
-    const existing = await (kind === 'sale'
-      ? this.anyDb.selectFrom('sales')
-      : this.anyDb.selectFrom('customer_payments'))
-      .select(['id', amountColumn, 'transfer_review_status', 'transfer_reviewed_by', 'transfer_reviewed_at'])
-      .where('id', '=', id)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
+    const existing =
+      kind === 'sale'
+        ? await this.anyDb
+            .selectFrom('sales')
+            .select(['id', amountColumn, 'transfer_review_status', 'transfer_reviewed_by', 'transfer_reviewed_at'])
+            .where('id', '=', id)
+            .where('tenant_id', '=', tenantId)
+            .executeTakeFirst()
+        : await this.anyDb
+            .selectFrom('customer_payments')
+            .select(['id', amountColumn, 'transfer_review_status', 'transfer_reviewed_by', 'transfer_reviewed_at'])
+            .where('id', '=', id)
+            .where('tenant_id', '=', tenantId)
+            .executeTakeFirst();
     if (!existing) {
       throw new AppError('التحويل غير موجود', 'TRANSFER_REVIEW_NOT_FOUND', 404);
     }

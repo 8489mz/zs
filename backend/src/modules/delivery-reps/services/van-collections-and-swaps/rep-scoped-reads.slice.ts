@@ -1,9 +1,9 @@
 import { sql } from '../../../../database/kysely';
-import type { RepRouteGateResult } from '../../../../common/utils/rep-route-gate';
 import { AppError } from '../../../../common/errors/app-error';
 import {
   assertRepRouteForSale as assertRepRouteForSaleShared,
   listCustomerServingRepIds as listCustomerServingRepIdsShared,
+  type RepRouteGateResult,
 } from '../../../../common/utils/rep-route-gate';
 import { extractAssignedRepIdsFromMetadata } from '../../../../common/utils/rep-linked-user.util';
 import type { VanCollectionsAndSwapsDeps } from './van-collections-and-swaps.types';

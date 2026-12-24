@@ -306,19 +306,22 @@ describe('van customer GPS location learning', () => {
       customerId: 201,
       ...SHOP,
     });
+    // Customer 1 was confirmed at SHOP earlier in this suite, so the
+    // cluster names it too — four customers at one spot, not three.
     assert.deepEqual(
       clustered.map((c) => c.customerId).sort((a, b) => a - b),
-      [201, 202, 203],
+      [1, 201, 202, 203],
     );
 
     // Pure rule: two customers at one spot is not a cluster.
-    assert.deepEqual(
-      findConfirmedLocationCluster({ customerId: 201, ...SHOP }, clustered.slice(0, 2)),
-      [],
-    );
+    assert.deepEqual(findConfirmedLocationCluster({ customerId: 201, ...SHOP }, clustered.slice(0, 2)), []);
 
     const events: any[] = [];
-    const radar = { recordSuspicionEvent: async (params: any) => { events.push(params); } };
+    const radar = {
+      recordSuspicionEvent: async (params: any) => {
+        events.push(params);
+      },
+    };
     const confirmedResult = {
       status: 'confirmed_now' as const,
       distanceMeters: 0,
@@ -335,11 +338,14 @@ describe('van customer GPS location learning', () => {
       repId: 7,
       result: confirmedResult,
     });
-    assert.equal(alerted.length, 3);
+    assert.equal(alerted.length, 4);
     assert.equal(events.length, 1);
     assert.equal(events[0].eventCode, 'VAN_SUSPICION_LOCATION_CLUSTER');
     assert.equal(events[0].wasBlocked, false);
-    assert.deepEqual(events[0].metadata.clusteredCustomerIds.sort((a: number, b: number) => a - b), [201, 202, 203]);
+    assert.deepEqual(
+      events[0].metadata.clusteredCustomerIds.sort((a: number, b: number) => a - b),
+      [1, 201, 202, 203],
+    );
     assert.ok(events[0].detailsAr.includes('محل التجمع الثاني'));
     assert.ok(events[0].detailsAr.includes('محل التجمع الثالث'));
     assert.ok(!events[0].detailsAr.includes('محل بعيد عن التجمع'));

@@ -36,10 +36,7 @@ import {
   findTenantCustomerByPhoneOrName,
   sanitizeDriverCustomerMetadata,
 } from '../../../common/utils/customer-credit-permissions.util';
-import {
-  assertCustomerPhoneIsNotRepPhone,
-  normalizePhoneMatchKey,
-} from '../../../common/utils/rep-linked-user.util';
+import { assertCustomerPhoneIsNotRepPhone, normalizePhoneMatchKey } from '../../../common/utils/rep-linked-user.util';
 import { loadCustomerOverdueFromLedger } from '../../../common/utils/customer-overdue-ledger.util';
 import {
   getCustomerPackagingBalance,

@@ -525,7 +525,10 @@ async function main(): Promise<void> {
     // 0020 spelling of the rep's own number refuses.
     await assertCustomerPhoneIsNotRepPhone(anyDb, TENANT, 7, '01099990005');
     await assertCustomerPhoneIsNotRepPhone(anyDb, TENANT, 7, '');
-    await expectCode(assertCustomerPhoneIsNotRepPhone(anyDb, TENANT, 7, '00201011111111'), 'CUSTOMER_PHONE_IS_REP_PHONE');
+    await expectCode(
+      assertCustomerPhoneIsNotRepPhone(anyDb, TENANT, 7, '00201011111111'),
+      'CUSTOMER_PHONE_IS_REP_PHONE',
+    );
     // The other two van customer-creation paths (field-sale new
     // customer, pre-sales auto-create) call the same guard before
     // their customers insert — census: these are the only three

@@ -574,8 +574,12 @@ export async function evaluateConfirmedLocationCluster(
       sql<number | null>`to_jsonb(customers)->>'gps_lng'`.as('gps_lng'),
     ])
     .where('tenant_id', '=', params.tenantId)
-    .where(sql<boolean>`(to_jsonb(customers)->>'gps_lat')::double precision BETWEEN ${params.lat - 0.001} AND ${params.lat + 0.001}`)
-    .where(sql<boolean>`(to_jsonb(customers)->>'gps_lng')::double precision BETWEEN ${params.lng - 0.001} AND ${params.lng + 0.001}`)
+    .where(
+      sql<boolean>`(to_jsonb(customers)->>'gps_lat')::double precision BETWEEN ${params.lat - 0.001} AND ${params.lat + 0.001}`,
+    )
+    .where(
+      sql<boolean>`(to_jsonb(customers)->>'gps_lng')::double precision BETWEEN ${params.lng - 0.001} AND ${params.lng + 0.001}`,
+    )
     .limit(100)
     .execute();
   return findConfirmedLocationCluster(
@@ -637,7 +641,9 @@ export async function recordLocationClusterAlertIfConfirmed(
       titleAr: 'تجمع مواقع عملاء متأكدة في نفس النقطة لمراجعة الإدارة',
       detailsAr: `تأكد موقع العميل "${params.customerName || clustered.find((c) => c.customerId === params.customerId)?.customerName || params.customerId}" بالـ GPS، وبقى فيه ${clustered.length} عملاء مختلفين مواقعهم المتأكدة جوه ${VAN_LOCATION_CLUSTER_RADIUS_METERS} متر من نفس النقطة (${clustered
         .map((c) => `"${c.customerName}"`)
-        .join('، ')}). ده ممكن يكون محلات حقيقية متجاورة أو عملاء وهميين من نفس مكان القعدة — التنبيه للمراجعة بس، ومفيش حاجة اتمنعت.`,
+        .join(
+          '، ',
+        )}). ده ممكن يكون محلات حقيقية متجاورة أو عملاء وهميين من نفس مكان القعدة — التنبيه للمراجعة بس، ومفيش حاجة اتمنعت.`,
       metadata: {
         clusterRadiusMeters: VAN_LOCATION_CLUSTER_RADIUS_METERS,
         clusteredCustomerIds: clustered.map((c) => c.customerId),

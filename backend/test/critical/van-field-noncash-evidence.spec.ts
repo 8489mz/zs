@@ -670,7 +670,11 @@ async function main(): Promise<void> {
         'cash collection not queued',
       );
       const trip3Before = await loadTripTransferReviewTotals(db, TENANT, 3);
-      assert.deepEqual(trip3Before, { pendingReviewTotal: 200, confirmedReviewTotal: 0, pendingBankTransfersTotal: 200 });
+      assert.deepEqual(trip3Before, {
+        pendingReviewTotal: 200,
+        confirmedReviewTotal: 0,
+        pendingBankTransfersTotal: 200,
+      });
       const trip6Card = await loadTripTransferReviewTotals(db, TENANT, 6);
       assert.equal(trip6Card.pendingReviewTotal, 200, 'card counts in pending review');
       assert.equal(trip6Card.pendingBankTransfersTotal, 0, 'card never entered the bank-transfer base');

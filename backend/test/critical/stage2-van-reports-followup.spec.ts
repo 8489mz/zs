@@ -92,7 +92,7 @@ async function makeReportsDb(): Promise<Kysely<Database>> {
     INSERT INTO sale_items (tenant_id, sale_id, product_id, product_name, qty, line_total, cost_price) VALUES ('${TENANT}', 1, 1, 'A', 10, 1000, 50);
     INSERT INTO products VALUES (1, '${TENANT}', 50);
     INSERT INTO van_field_returns VALUES (1, '${TENANT}', 1, 1, 7, 'approved', 228, '[{"productId":1,"qty":2,"saleItemId":1}]', '2026-04-02T10:00:00Z', '2026-04-02T09:00:00Z');
-    INSERT INTO customer_payments VALUES (1, '${TENANT}', 300, 'col', 5, 1, 'van_col_tx-1');
+    INSERT INTO customer_payments (id, tenant_id, amount, note, customer_id, van_trip_id, client_tx_id) VALUES (1, '${TENANT}', 300, 'col', 5, 1, 'van_col_tx-1');
   `);
   return db;
 }
