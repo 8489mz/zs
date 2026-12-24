@@ -59,7 +59,7 @@ async function main(): Promise<void> {
       CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, visit_type text, sale_id bigint, created_at timestamptz DEFAULT NOW());
       CREATE TABLE sales_orders (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, customer_id bigint, rep_id bigint, status text, load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, sale_id bigint, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, notes text, customer_phone text, customer_address text, payment_terms text, discount_amount numeric DEFAULT 0, tax_amount numeric DEFAULT 0);
       CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, total numeric DEFAULT 0, paid_amount numeric DEFAULT 0, status text, payment_type text, customer_id bigint, delivery_rep_id bigint, van_trip_id bigint, created_at timestamptz DEFAULT NOW());
-      CREATE TABLE sale_items (id bigserial PRIMARY KEY, sale_id bigint, tenant_id text, account_id text, product_id bigint, product_name text, unit_name text, unit_multiplier numeric DEFAULT 1, quantity numeric DEFAULT 0, unit_price numeric DEFAULT 0, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE sale_items (id bigserial PRIMARY KEY, sale_id bigint, tenant_id text, account_id text, product_id bigint, product_name text, unit_name text, unit_multiplier numeric DEFAULT 1, qty numeric DEFAULT 0, unit_price numeric DEFAULT 0, created_at timestamptz DEFAULT NOW());
     `);
 
     const postingStub = {
@@ -179,7 +179,7 @@ async function main(): Promise<void> {
         product_name: 'Product 5',
         unit_name: 'قطعة',
         unit_multiplier: 1,
-        quantity: 2,
+        qty: 2,
         unit_price: 123,
       })
       .execute();
@@ -232,6 +232,7 @@ async function main(): Promise<void> {
     assert.equal((otherSuggested as any).hasPreviousOrders, true);
     assert.equal((otherSuggested as any).lastOrderDocNo, 'INV-70');
     assert.equal((otherSuggested as any).items.length, 1);
+    assert.equal(Number((otherSuggested as any).items[0].suggestedQty), 2);
     assert.equal(Number((otherSuggested as any).items[0].unitPrice), 123);
     assert.equal((otherSuggested as any).items[0].unitName, 'قطعة');
     assert.equal(Number((otherSuggested as any).items[0].availableVanQty), 4);

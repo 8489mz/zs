@@ -658,7 +658,7 @@ export class VanExpensesPackagingCustomersService {
       .select([
         'si.product_id as productId',
         sql<string>`coalesce(si.product_name, p.name, '')`.as('productName'),
-        sql<number>`cast(coalesce(si.quantity, 0) as numeric)`.as('qty'),
+        sql<number>`cast(coalesce(si.qty, 0) as numeric)`.as('qty'),
         sql<number>`cast(coalesce(si.unit_price, 0) as numeric)`.as('unitPrice'),
         sql<string>`coalesce(si.unit_name, 'قطعة')`.as('unitName'),
         sql<number>`cast(coalesce(si.unit_multiplier, 1) as numeric)`.as('unitMultiplier'),
