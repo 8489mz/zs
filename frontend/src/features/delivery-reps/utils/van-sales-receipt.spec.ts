@@ -144,8 +144,8 @@ describe('Van Sales Receipt Utilities', () => {
     expect(message).toContain('*فاتورة مبيعات*');
     expect(message).toContain('VAN-260928-64989');
     expect(message).toContain('م. حازم عبد الصمد');
-    expect(message).toContain('• شاي العروسة 250جم × 1 = 50.00 ج.م');
-    expect(message).toContain('• سكر أبيض 1كجم × 2 = 400.00 ج.م');
+    expect(message).toContain('• شاي العروسة 250جم × 1 وحدة = 50.00 ج.م');
+    expect(message).toContain('• سكر أبيض 1كجم × 2 وحدة = 400.00 ج.م');
     expect(message).toContain('450.00 ج.م');
   });
 
@@ -233,7 +233,7 @@ describe('Van Sales Receipt Utilities', () => {
     const html = buildVanSaleThermalReceiptHtml(sampleReceipt, { currency: 'ج.م' });
     // Sample receipt: 2 items, quantities 1 + 2 = 3 (Quick Sell photo: 15 items / 28 qty).
     expect(html).toContain('عدد الأصناف: <b>2</b>');
-    expect(html).toContain('إجمالي الكمية: <b>3</b>');
+    expect(html).toContain('إجمالي الكمية: <b>3 وحدة</b>');
   });
 
   it('renders the net total as a big boxed line (INV-INVOICE-PARITY-NET-TOTAL-1)', () => {

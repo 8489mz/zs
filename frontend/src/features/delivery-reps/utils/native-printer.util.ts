@@ -266,8 +266,13 @@ export function buildReceiptPrintLines(
   // sizes; boxed frames sections with full-width '=' rules; classic plain.
   const ultra = print.theme === 'ultra-compact';
   const boxed = print.theme === 'boxed';
-  const sep = '-'.repeat(charsPerLine);
-  const dbl = '='.repeat(charsPerLine);
+  // INV-VAN-RECEIPT-SEPARATOR-FITS-WIDTH: the native raster renderer
+  // wraps text at ~38 chars on 80mm, so a 48-char rule broke onto a
+  // second line (owner Android photo). Rules stay inside the
+  // printable width: 36 chars on 80mm, 24 on 58mm, never wrapping.
+  const ruleChars = width === '80mm' ? 36 : 24;
+  const sep = '-'.repeat(ruleChars);
+  const dbl = '='.repeat(ruleChars);
   const showConsumerPrice = options.showConsumerPrice === true;
   const lines: ReceiptPrintLine[] = [];
   const push = (text: string, extra: Partial<ReceiptPrintLine> = {}) =>

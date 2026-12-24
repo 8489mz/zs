@@ -443,8 +443,8 @@ describe('buildCollectionPrintLines', () => {
     expect(text).toContain('ملاحظات: دفعة سداد حساب نقدي');
     expect(text).toContain('إبراءً لذمة العميل');
     expect(text).toContain('Z-Systems ERP');
-    expect(lines.some((line) => line.text === '-'.repeat(48))).toBe(true);
-    expect(lines.some((line) => line.text === '='.repeat(48))).toBe(true);
+    expect(lines.some((line) => line.text === '-'.repeat(36))).toBe(true);
+    expect(lines.some((line) => line.text === '='.repeat(36))).toBe(true);
 
     const amountLine = lines.find((line) => line.text === '15000.00 ج.م');
     expect(amountLine).toEqual(
@@ -454,12 +454,12 @@ describe('buildCollectionPrintLines', () => {
     expect(remainingLine?.bold).toBe(true);
   });
 
-  it('uses 32-char separators at 58mm and marks offline receipts', () => {
+  it('uses 24-char separators at 58mm and marks offline receipts', () => {
     const lines = buildCollectionPrintLines({ ...sampleReceipt, isOffline: true }, '58mm', {
       currency: 'ج.م',
     });
     const text = lines.map((line) => line.text).join('\n');
-    expect(lines.some((line) => line.text === '-'.repeat(32))).toBe(true);
+    expect(lines.some((line) => line.text === '-'.repeat(24))).toBe(true);
     expect(text).toContain('إثبات محلي معتمد (أوفلاين)');
     // Default store name matches the HTML builder default.
     expect(text).toContain('إدارة التوزيع والتحصيل الميداني');

@@ -94,8 +94,10 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
     expect(text).not.toContain('شكراً لتعاملكم معنا');
     const branding = lines.find((l) => l.text === 'منظومة زد لإدارة التوزيع والجملة');
     expect(branding?.size).toBe('small');
-    // 80mm separators span the full 48 chars.
-    expect(lines.some((l) => l.text === '-'.repeat(48))).toBe(true);
+    // INV-VAN-RECEIPT-SEPARATOR-FITS-WIDTH: 80mm rules are 36 chars so
+    // the native raster renderer never wraps them onto a second line.
+    expect(lines.some((l) => l.text === '-'.repeat(36))).toBe(true);
+    expect(lines.some((l) => /^[=-]{37,}$/.test(l.text))).toBe(false);
   });
 
   it('one line per item: 20 items add 20 lines, long name ellipsizes with qty/price/total kept (INV-VAN-RECEIPT-ONE-LINE-ITEM)', () => {
@@ -144,6 +146,24 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
     expect(narrowItem).toHaveLength(1);
     expect(narrowItem[0].text.length).toBeLessThanOrEqual(32);
     expect(narrowItem[0].text).toContain('1علبة 125 125');
+  });
+
+  it('item qty always carries its unit, generic وحدة when unknown (INV-VAN-RECEIPT-SEPARATOR-FITS-WIDTH)', () => {
+    const lines = buildReceiptPrintLines(
+      {
+        ...sampleReceipt,
+        items: [
+          { name: 'باتر بايتس هيمتو', qty: 1, unitName: 'علبة', unitPrice: 200, lineTotal: 200 },
+          { name: 'صنف بلا وحدة', qty: 3, unitPrice: 10, lineTotal: 30 },
+        ],
+        total: 230,
+      },
+      '80mm',
+    );
+    const text = lines.map((l) => l.text).join('\n');
+    expect(text).toContain('1علبة 200 200');
+    expect(text).toContain('3وحدة 10 30');
+    expect(text).not.toMatch(/إجمالي الكمية: 4\s*$/m);
   });
 
   it('test receipt lines are a complete printable receipt', () => {

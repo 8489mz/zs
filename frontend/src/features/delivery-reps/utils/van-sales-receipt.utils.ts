@@ -332,7 +332,8 @@ export function formatVanReceiptTotalQty(
   const units = new Set(
     items.map((it) => String(it.unitName || '').trim()).filter(Boolean),
   );
-  const unit = units.size === 1 ? [...units][0] : '';
+  // Qty always carries a unit; generic وحدة only when none is known.
+  const unit = units.size === 1 ? [...units][0] : units.size === 0 && items.length > 0 ? 'وحدة' : '';
   return unit ? `${totalQty} ${unit}` : `${totalQty}`;
 }
 
@@ -366,7 +367,7 @@ export function formatVanReceiptItemLine(
   charsPerLine: number,
   options: { showConsumerPrice?: boolean } = {},
 ): string {
-  const qtyStr = `${item.qty}${item.unitName ? String(item.unitName).trim() : ''}`;
+  const qtyStr = `${item.qty}${String(item.unitName || '').trim() || 'وحدة'}`;
   const priceStr = item.isBonus
     ? '0'
     : formatVanReceiptCompactMoney(item.unitPrice);
@@ -454,7 +455,7 @@ export function buildVanSaleThermalReceiptHtml(
             ${escapeHtml(it.name)}${marker}
           </td>
           <td style="text-align: center; padding: ${ultra ? '0' : '2px 0'}; font-size: ${ultra ? '7.5' : '8.5'}px; white-space: nowrap;">
-            ${it.qty}${it.unitName ? escapeHtml(it.unitName) : ''}
+            ${it.qty}${escapeHtml(String(it.unitName || '').trim() || 'وحدة')}
           </td>
           <td style="text-align: center; padding: ${ultra ? '0' : '2px 0'}; font-size: ${ultra ? '7.5' : '8.5'}px; white-space: nowrap;">
             ${it.isBonus ? '0' : formatVanReceiptCompactMoney(Number(it.unitPrice))}
@@ -797,7 +798,7 @@ export function formatVanSaleShareMessage(
     lines.push('', '*الأصناف والبنود:*');
     receipt.items.forEach((it) => {
       const lineTot = Number(it.lineTotal != null ? it.lineTotal : it.qty * it.unitPrice).toFixed(2);
-      const unitLabel = it.unitName ? ` ${it.unitName}` : '';
+      const unitLabel = ` ${String(it.unitName || '').trim() || 'وحدة'}`;
       if (it.isBonus) {
         lines.push(`• ${it.name} × ${it.qty}${unitLabel} [بونص مجاني 0.00]`);
       } else {

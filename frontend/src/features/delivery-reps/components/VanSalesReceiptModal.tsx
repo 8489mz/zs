@@ -197,7 +197,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
       qty: Number(it.qty || 1),
       unitPrice: Number(it.unitPrice || 0),
       lineTotal: Number(it.lineTotal || (it.qty * it.unitPrice) || 0),
-      unitName: it.unitName,
+      unitName: it.unitName || it.unit || it.packagingUnitName || it.saleUnitName,
       isBonus: Boolean(it.isBonus),
       consumerPrice: it.consumerPrice,
     })),

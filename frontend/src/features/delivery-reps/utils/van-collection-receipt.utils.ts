@@ -232,8 +232,11 @@ export function buildCollectionPrintLines(
   const currency = options.currency || getGlobalCurrencySymbol();
   const print = resolveVanReceiptPrintOptions(options.settings);
   const charsPerLine = width === '80mm' ? 48 : 32;
-  const sep = '-'.repeat(charsPerLine);
-  const dbl = '='.repeat(charsPerLine);
+  // INV-VAN-RECEIPT-SEPARATOR-FITS-WIDTH: rules fit the native raster
+  // printable width (36 on 80mm, 24 on 58mm), never wrap.
+  const ruleChars = width === '80mm' ? 36 : 24;
+  const sep = '-'.repeat(ruleChars);
+  const dbl = '='.repeat(ruleChars);
 
   const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
 
