@@ -1,6 +1,4 @@
-import type React from 'react';
-import { useState } from 'react';
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import React, { useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { TFunction } from 'i18next';
 import { CameraIcon, CheckCircleIcon, ChevronDownIcon, ChevronUpIcon, EditIcon, PackageIcon, SendIcon } from '@/shared/components/icons/AppIcons';
 import type { RecipientSignatureData } from '../VanSignaturePadModal';
