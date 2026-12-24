@@ -5,6 +5,7 @@ import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
 import {
   formatVanReceiptDateTime,
   resolveVanReceiptIdentity,
+  resolveVanReceiptPrintOptions,
   type VanReceiptIdentity,
 } from './van-sales-receipt.utils';
 import type { AppSettings } from '@/types/domain';
@@ -63,10 +64,11 @@ export function buildVanSettlementThermalReceiptHtml(
     options.identity ??
     resolveVanReceiptIdentity(options.settings, 'إدارة مبيعات وتوزيع الفان');
   const currency = options.currency || getGlobalCurrencySymbol();
+  const print = resolveVanReceiptPrintOptions(options.settings);
   const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.settledAt);
 
   let barcodeSvg = '';
-  if (receipt.receiptNo) {
+  if (receipt.receiptNo && print.showInvoiceBarcode) {
     try {
       barcodeSvg = buildCode128Svg(receipt.receiptNo);
     } catch {}
@@ -231,6 +233,8 @@ export function buildVanSettlementThermalReceiptHtml(
     ` : ''}
 
     <div style="text-align: center; font-size: 8px; color: #666; margin-top: 6px; border-top: 1px dashed #ccc; padding-top: 4px;">
+      ${print.transferLines.map((line) => `<div style="font-weight: 700; color: #222;">${escapeHtml(line)}</div>`).join('')}
+      ${print.footerText ? `<div>${escapeHtml(print.footerText)}</div>` : ''}
       وثيقة إخلاء طرف رسمية صادرة آلياً من منظومة زد سيستمز للتوزيع الميداني
     </div>
   `;

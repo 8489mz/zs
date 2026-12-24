@@ -7,6 +7,7 @@ import type { ReceiptPrintLine } from './native-printer.util';
 import {
   formatVanReceiptDateTime,
   resolveVanReceiptIdentity,
+  resolveVanReceiptPrintOptions,
   type VanReceiptIdentity,
 } from './van-sales-receipt.utils';
 import type { AppSettings } from '@/types/domain';
@@ -44,10 +45,11 @@ export function buildVanCollectionThermalReceiptHtml(
     resolveVanReceiptIdentity(options.settings, 'إدارة التوزيع والتحصيل الميداني');
   const warehouseName = (options.warehouseName || receipt.warehouseName || '').trim();
   const currency = options.currency || getGlobalCurrencySymbol();
+  const print = resolveVanReceiptPrintOptions(options.settings);
   const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
 
   let barcodeSvg = '';
-  if (receipt.receiptNo) {
+  if (receipt.receiptNo && print.showInvoiceBarcode) {
     try {
       barcodeSvg = buildCode128Svg(receipt.receiptNo);
     } catch {}
@@ -63,13 +65,13 @@ export function buildVanCollectionThermalReceiptHtml(
       ${identity.address ? `<div style="font-size: 9.5px; color: #333;">${escapeHtml(identity.address)}</div>` : ''}
       ${identity.phone ? `<div style="font-size: 9.5px; color: #333;">هاتف: ${escapeHtml(identity.phone)}</div>` : ''}
       ${identity.taxNumber ? `<div style="font-size: 9.5px; color: #333;">الرقم الضريبي: ${escapeHtml(identity.taxNumber)}</div>` : ''}
-      ${warehouseName && warehouseName !== identity.storeName ? `<div style="font-size: 9px; color: #555;">المستودع: ${escapeHtml(warehouseName)}</div>` : ''}
-      <div style="font-size: 11.5px; font-weight: 800; color: #170e5e; padding: 2px 0;">
+      ${print.showBranch && warehouseName && warehouseName !== identity.storeName ? `<div style="font-size: 9px; color: #555;">المستودع: ${escapeHtml(warehouseName)}</div>` : ''}
+      ${print.showDocumentType ? `<div style="font-size: 11.5px; font-weight: 800; color: #170e5e; padding: 2px 0;">
         سند قبض نقدي رسمي معتمد
-      </div>
-      <div style="font-size: 12.5px; font-weight: 800; font-family: monospace; letter-spacing: 0.5px; margin-top: 2px;">
+      </div>` : ''}
+      ${print.showDocumentNumber ? `<div style="font-size: 12.5px; font-weight: 800; font-family: monospace; letter-spacing: 0.5px; margin-top: 2px;">
         #${escapeHtml(receipt.receiptNo)}
-      </div>
+      </div>` : ''}
       ${receipt.isOffline ? `
         <div style="display: inline-block; font-size: 8.5px; font-weight: 800; color: #b45309; background: #fef3c7; border: 1px dashed #f59e0b; padding: 1px 6px; border-radius: 3px; margin-top: 3px;">
           إثبات محلي معتمد (أوفلاين)
@@ -79,18 +81,18 @@ export function buildVanCollectionThermalReceiptHtml(
 
     <!-- METADATA -->
     <div style="font-size: 10px; line-height: 1.45; border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 6px;">
-      <div style="display: flex; justify-content: space-between;">
+      ${print.showDate ? `<div style="display: flex; justify-content: space-between;">
         <span><b>التاريخ:</b> ${dateStr}</span>
         <span><b>الوقت:</b> ${timeStr}</span>
-      </div>
-      <div style="display: flex; justify-content: space-between; margin-top: 2px;">
+      </div>` : ''}
+      ${print.showCustomer ? `<div style="display: flex; justify-content: space-between; margin-top: 2px;">
         <span><b>العميل:</b> ${escapeHtml(receipt.customerName)}</span>
         ${receipt.customerCode ? `<span><b>الكود:</b> ${escapeHtml(receipt.customerCode)}</span>` : ''}
-      </div>
-      ${receipt.customerPhone ? `<div style="margin-top: 2px;"><b>الهاتف:</b> ${escapeHtml(receipt.customerPhone)}</div>` : ''}
-      ${receipt.customerAddress ? `<div style="margin-top: 2px;"><b>العنوان/الخط:</b> ${escapeHtml(receipt.customerAddress)}</div>` : ''}
+      </div>` : ''}
+      ${print.showDeliveryCustomerDetails && receipt.customerPhone ? `<div style="margin-top: 2px;"><b>الهاتف:</b> ${escapeHtml(receipt.customerPhone)}</div>` : ''}
+      ${print.showDeliveryCustomerDetails && receipt.customerAddress ? `<div style="margin-top: 2px;"><b>العنوان/الخط:</b> ${escapeHtml(receipt.customerAddress)}</div>` : ''}
       <div style="display: flex; justify-content: space-between; margin-top: 2px;">
-        <span><b>المندوب المستلم:</b> ${escapeHtml(receipt.repName || 'مندوب التوزيع')}</span>
+        ${print.showCashier ? `<span><b>المندوب المستلم:</b> ${escapeHtml(receipt.repName || 'مندوب التوزيع')}</span>` : '<span></span>'}
         ${receipt.vehiclePlate ? `<span><b>السيارة:</b> ${escapeHtml(receipt.vehiclePlate)}</span>` : ''}
       </div>
     </div>
@@ -140,6 +142,8 @@ export function buildVanCollectionThermalReceiptHtml(
 
     <!-- LEGAL ATTESTATION & FOOTER -->
     <div style="text-align: center; font-size: 8.5px; color: #444; border-top: 1px dashed #000; padding-top: 4px; margin-top: 4px; line-height: 1.35;">
+      ${print.transferLines.map((line) => `<div style="font-weight: 700; color: #222;">${escapeHtml(line)}</div>`).join('')}
+      ${print.footerText ? `<div>${escapeHtml(print.footerText)}</div>` : ''}
       <div>هذا السند إلكتروني معتمد ومثبت بالحسابات المركزية، ويعتبر إبراءً لذمة العميل بالمبلغ الموضح أعلاه فقط.</div>
       <div style="font-size: 8px; color: #777; margin-top: 2px;">نظام التوزيع الميداني المحكم - Z-Systems ERP</div>
     </div>
@@ -153,7 +157,9 @@ export function formatVanCollectionShareMessage(
     undefined,
     'إدارة التوزيع والتحصيل الميداني',
   ),
+  settings?: Partial<AppSettings> | null,
 ): string {
+  const print = resolveVanReceiptPrintOptions(settings);
   const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
 
   const lines: string[] = [
@@ -184,8 +190,9 @@ export function formatVanCollectionShareMessage(
 
   lines.push(
     ``,
+    ...print.transferLines,
     `هذا السند إلكتروني معتمد ومثبت بالدفاتر المحاسبية الرسمية.`,
-    `شكراً لتعاملكم معنا!`
+    ...(print.showFooter ? [print.footerText || `شكراً لتعاملكم معنا!`] : [])
   );
 
   return lines.join('\n');
@@ -224,6 +231,7 @@ export function buildCollectionPrintLines(
     resolveVanReceiptIdentity(options.settings, 'إدارة التوزيع والتحصيل الميداني');
   const warehouseName = (options.warehouseName || receipt.warehouseName || '').trim();
   const currency = options.currency || getGlobalCurrencySymbol();
+  const print = resolveVanReceiptPrintOptions(options.settings);
   const charsPerLine = width === '80mm' ? 48 : 32;
   const sep = '-'.repeat(charsPerLine);
   const dbl = '='.repeat(charsPerLine);
@@ -240,29 +248,35 @@ export function buildCollectionPrintLines(
   if (identity.phone) push(`هاتف: ${identity.phone}`, { align: 'center' });
   if (identity.taxNumber)
     push(`الرقم الضريبي: ${identity.taxNumber}`, { align: 'center' });
-  if (warehouseName && warehouseName !== identity.storeName)
+  if (print.showBranch && warehouseName && warehouseName !== identity.storeName)
     push(`المستودع: ${warehouseName}`, { align: 'center' });
-  push('سند قبض نقدي رسمي معتمد', { bold: true, align: 'center' });
-  push(`#${receipt.receiptNo}`, { bold: true, align: 'center' });
+  if (print.showDocumentType)
+    push('سند قبض نقدي رسمي معتمد', { bold: true, align: 'center' });
+  if (print.showDocumentNumber)
+    push(`#${receipt.receiptNo}`, { bold: true, align: 'center' });
   if (receipt.isOffline) {
     push('إثبات محلي معتمد (أوفلاين)', { align: 'center' });
   }
   push(sep, { align: 'center' });
-  push(`التاريخ: ${dateStr} | الوقت: ${timeStr}`);
-  push(
-    `العميل: ${receipt.customerName}${
-      receipt.customerCode ? ` | الكود: ${receipt.customerCode}` : ''
-    }`,
-  );
-  if (receipt.customerPhone) push(`الهاتف: ${receipt.customerPhone}`);
-  if (receipt.customerAddress) {
+  if (print.showDate) push(`التاريخ: ${dateStr} | الوقت: ${timeStr}`);
+  if (print.showCustomer)
+    push(
+      `العميل: ${receipt.customerName}${
+        receipt.customerCode ? ` | الكود: ${receipt.customerCode}` : ''
+      }`,
+    );
+  if (print.showDeliveryCustomerDetails && receipt.customerPhone)
+    push(`الهاتف: ${receipt.customerPhone}`);
+  if (print.showDeliveryCustomerDetails && receipt.customerAddress) {
     push(`العنوان/الخط: ${receipt.customerAddress}`);
   }
-  push(
-    `المندوب المستلم: ${receipt.repName || 'مندوب التوزيع'}${
-      receipt.vehiclePlate ? ` | السيارة: ${receipt.vehiclePlate}` : ''
-    }`,
-  );
+  if (print.showCashier)
+    push(
+      `المندوب المستلم: ${receipt.repName || 'مندوب التوزيع'}${
+        receipt.vehiclePlate ? ` | السيارة: ${receipt.vehiclePlate}` : ''
+      }`,
+    );
+  else if (receipt.vehiclePlate) push(`السيارة: ${receipt.vehiclePlate}`);
   push(dbl, { align: 'center' });
   push('المبلغ المقبوض نقداً', { align: 'center' });
   push(`${Number(receipt.amount).toFixed(2)} ${currency}`, {
@@ -278,6 +292,8 @@ export function buildCollectionPrintLines(
   push(dbl, { align: 'center' });
   if (receipt.notes) push(`ملاحظات: ${receipt.notes}`);
   push(sep, { align: 'center' });
+  for (const line of print.transferLines) push(line, { bold: true, align: 'center' });
+  if (print.footerText) push(print.footerText, { align: 'center' });
   push(
     'هذا السند إلكتروني معتمد ومثبت بالحسابات المركزية، ويعتبر إبراءً لذمة العميل بالمبلغ الموضح أعلاه فقط.',
     { align: 'center' },

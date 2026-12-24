@@ -171,6 +171,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
     repName: receipt.repName || 'مندوب التوزيع',
     customerName: receipt.customerName || 'عميل نقدي',
     customerPhone: receipt.customerPhone,
+    customerAddress: receipt.customerAddress,
     dateStr: formatVanReceiptDateTime(receipt.date).dateTimeStr,
     items: (receipt.items || []).map((it: any) => ({
       name: it.name || it.productName || 'صنف',

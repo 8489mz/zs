@@ -6,6 +6,8 @@
 import {
   deriveVanSaleBalanceBlock,
   formatVanReceiptTotalQty,
+  resolveVanReceiptPrintOptions,
+  type VanReceiptPrintOptions,
 } from './van-sales-receipt.utils';
 import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
@@ -80,6 +82,7 @@ export interface VanSaleReceiptData {
   repName: string;
   customerName: string;
   customerPhone?: string;
+  customerAddress?: string;
   dateStr: string;
   items: VanSaleReceiptItem[];
   subtotal: number;
@@ -105,8 +108,9 @@ export class EscPosPrinterUtil {
   static generateReceiptBytes(
     data: VanSaleReceiptData,
     width: BluetoothPrinterWidth = '58mm',
-    options: { showConsumerPrice?: boolean } = {},
+    options: { showConsumerPrice?: boolean; print?: VanReceiptPrintOptions } = {},
   ): Uint8Array {
+    const print = options.print ?? resolveVanReceiptPrintOptions();
     // INV-INVOICE-PARITY-NET-TOTAL-1: separators span the full paper width —
     // 48 chars on 80mm, 32 on 58mm (the old code printed 32-char separators
     // even on 80mm paper).
@@ -147,22 +151,29 @@ export class EscPosPrinterUtil {
     if (data.taxNumber) {
       pushLine(`الرقم الضريبي: ${data.taxNumber}`);
     }
-    if (data.warehouseName && data.warehouseName !== data.companyName) {
+    if (print.showBranch && data.warehouseName && data.warehouseName !== data.companyName) {
       pushLine(`المستودع: ${data.warehouseName}`);
     }
+    if (print.showDocumentType) pushLine('فاتورة مبيعات');
     pushLine(sep);
 
     // 3. Invoice Metadata
     pushBytes(0x1b, 0x61, 0x00); // Left/Start align
-    pushLine(`رقم الفاتورة: ${data.invoiceNo}`);
-    pushLine(
-      `المندوب: ${data.repName}${data.vehiclePlate ? ` | السيارة: ${data.vehiclePlate}` : ''}`,
-    );
-    pushLine(
-      `العميل: ${data.customerName}${data.customerCode ? ` | الكود: ${data.customerCode}` : ''}`,
-    );
-    if (data.customerPhone) pushLine(`هاتف: ${data.customerPhone}`);
-    pushLine(`التاريخ: ${data.dateStr}`);
+    if (print.showDocumentNumber) pushLine(`رقم الفاتورة: ${data.invoiceNo}`);
+    if (print.showCashier)
+      pushLine(
+        `المندوب: ${data.repName}${data.vehiclePlate ? ` | السيارة: ${data.vehiclePlate}` : ''}`,
+      );
+    else if (data.vehiclePlate) pushLine(`السيارة: ${data.vehiclePlate}`);
+    if (print.showCustomer)
+      pushLine(
+        `العميل: ${data.customerName}${data.customerCode ? ` | الكود: ${data.customerCode}` : ''}`,
+      );
+    if (print.showDeliveryCustomerDetails && data.customerPhone)
+      pushLine(`هاتف: ${data.customerPhone}`);
+    if (print.showDeliveryCustomerDetails && data.customerAddress)
+      pushLine(`العنوان: ${data.customerAddress}`);
+    if (print.showDate) pushLine(`التاريخ: ${data.dateStr}`);
     pushLine(dbl);
 
     // 4. Table Header
@@ -199,14 +210,20 @@ export class EscPosPrinterUtil {
       }
     }
     // INV-INVOICE-PARITY-ITEM-COUNT-1: item count + total quantity line.
-    pushLine(
-      `عدد الأصناف: ${data.items.length} | إجمالي الكمية: ${formatVanReceiptTotalQty(data.items)}`,
-    );
+    if (print.showItemCount || print.showPiecesCount)
+      pushLine(
+        [
+          ...(print.showItemCount ? [`عدد الأصناف: ${data.items.length}`] : []),
+          ...(print.showPiecesCount
+            ? [`إجمالي الكمية: ${formatVanReceiptTotalQty(data.items)}`]
+            : []),
+        ].join(' | '),
+      );
     pushLine(dbl);
 
     // 6. Summary Totals (Right Aligned)
     pushBytes(0x1b, 0x61, 0x02); // Right align
-    if (data.discount > 0) {
+    if (print.showDiscountBreakdown && data.discount > 0) {
       pushLine(`الإجمالي قبل الخصم: ${data.subtotal.toFixed(2)} ج.م`);
       pushLine(`خصم / وفر العروض: ${data.discount.toFixed(2)} ج.م`);
     }
@@ -223,9 +240,9 @@ export class EscPosPrinterUtil {
     pushLine(dbl);
 
     const paymentLabel = data.paymentMethod === 'cash' ? 'نقداً (كاش)' : data.paymentMethod === 'credit' ? 'آجل' : 'شبكة / بطاقة';
-    pushLine(`طريقة الدفع: ${paymentLabel}`);
+    if (print.showPaymentMethod) pushLine(`طريقة الدفع: ${paymentLabel}`);
 
-    if (data.remainingBalance != null && data.remainingBalance > 0) {
+    if (print.showPaymentBreakdown && data.remainingBalance != null && data.remainingBalance > 0) {
       pushLine(`الرصيد المتبقي على العميل: ${data.remainingBalance.toFixed(2)} ج.م`);
     }
 
@@ -255,7 +272,7 @@ export class EscPosPrinterUtil {
         return code >= 0x20 && code <= 0x7e;
       })
       .join('');
-    if (rawBarcodeText.length > 0 && rawBarcodeText.length <= 48) {
+    if (print.showInvoiceBarcode && rawBarcodeText.length > 0 && rawBarcodeText.length <= 48) {
       pushLine(sep);
       pushBytes(0x1d, 0x48, 0x02); // GS H 2: HRI human-readable below barcode
       pushBytes(0x1d, 0x68, 50);   // GS h 50: height 50 dots
@@ -266,7 +283,8 @@ export class EscPosPrinterUtil {
       pushBytes(EscPosPrinterUtil.LF);
     }
     pushLine(sep);
-    pushLine('شكراً لتعاملكم معنا');
+    for (const line of print.transferLines) pushLine(line);
+    if (print.showFooter) pushLine(print.footerText || 'شكراً لتعاملكم معنا');
     pushLine('منظومة زد لإدارة التوزيع والجملة');
 
     // Feed lines & Cut paper

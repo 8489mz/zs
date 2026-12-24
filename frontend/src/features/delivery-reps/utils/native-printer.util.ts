@@ -22,6 +22,8 @@ import {
   deriveVanSaleBalanceBlock,
   formatVanReceiptDateTime,
   formatVanReceiptTotalQty,
+  resolveVanReceiptPrintOptions,
+  type VanReceiptPrintOptions,
 } from './van-sales-receipt.utils';
 
 export type NativePrinterTransport = 'auto' | 'classic' | 'ble';
@@ -251,8 +253,9 @@ export function printEscPosNative(bytes: Uint8Array): NativePrinterResult {
 export function buildReceiptPrintLines(
   data: VanSaleReceiptData,
   width: BluetoothPrinterWidth = '80mm',
-  options: { showConsumerPrice?: boolean } = {},
+  options: { showConsumerPrice?: boolean; print?: VanReceiptPrintOptions } = {},
 ): ReceiptPrintLine[] {
+  const print = options.print ?? resolveVanReceiptPrintOptions();
   const charsPerLine = width === '80mm' ? 48 : 32;
   const sep = '-'.repeat(charsPerLine);
   const dbl = '='.repeat(charsPerLine);
@@ -273,18 +276,26 @@ export function buildReceiptPrintLines(
     push(`هاتف: ${data.companyPhone}`, { align: 'center' });
   if (data.taxNumber)
     push(`الرقم الضريبي: ${data.taxNumber}`, { align: 'center' });
-  if (data.warehouseName && data.warehouseName !== data.companyName)
+  if (print.showBranch && data.warehouseName && data.warehouseName !== data.companyName)
     push(`المستودع: ${data.warehouseName}`, { align: 'center' });
+  if (print.showDocumentType)
+    push('فاتورة مبيعات', { bold: true, align: 'center' });
   push(sep, { align: 'center' });
-  push(`رقم الفاتورة: ${data.invoiceNo}`);
-  push(
-    `المندوب: ${data.repName}${data.vehiclePlate ? ` | السيارة: ${data.vehiclePlate}` : ''}`,
-  );
-  push(
-    `العميل: ${data.customerName}${data.customerCode ? ` | الكود: ${data.customerCode}` : ''}`,
-  );
-  if (data.customerPhone) push(`هاتف: ${data.customerPhone}`);
-  push(`التاريخ: ${data.dateStr}`);
+  if (print.showDocumentNumber) push(`رقم الفاتورة: ${data.invoiceNo}`);
+  if (print.showCashier)
+    push(
+      `المندوب: ${data.repName}${data.vehiclePlate ? ` | السيارة: ${data.vehiclePlate}` : ''}`,
+    );
+  else if (data.vehiclePlate) push(`السيارة: ${data.vehiclePlate}`);
+  if (print.showCustomer)
+    push(
+      `العميل: ${data.customerName}${data.customerCode ? ` | الكود: ${data.customerCode}` : ''}`,
+    );
+  if (print.showDeliveryCustomerDetails && data.customerPhone)
+    push(`هاتف: ${data.customerPhone}`);
+  if (print.showDeliveryCustomerDetails && data.customerAddress)
+    push(`العنوان: ${data.customerAddress}`);
+  if (print.showDate) push(`التاريخ: ${data.dateStr}`);
   push(dbl, { align: 'center' });
   push('الصنف                    الكمية   السعر  الإجمالي', { bold: true });
   push(sep, { align: 'center' });
@@ -308,12 +319,18 @@ export function buildReceiptPrintLines(
       );
     }
   }
-  push(
-    `عدد الأصناف: ${data.items.length} | إجمالي الكمية: ${formatVanReceiptTotalQty(data.items)}`,
-  );
+  if (print.showItemCount || print.showPiecesCount)
+    push(
+      [
+        ...(print.showItemCount ? [`عدد الأصناف: ${data.items.length}`] : []),
+        ...(print.showPiecesCount
+          ? [`إجمالي الكمية: ${formatVanReceiptTotalQty(data.items)}`]
+          : []),
+      ].join(' | '),
+    );
   push(dbl, { align: 'center' });
 
-  if (data.discount > 0) {
+  if (print.showDiscountBreakdown && data.discount > 0) {
     push(`الإجمالي قبل الخصم: ${data.subtotal.toFixed(2)} ج.م`);
     push(`خصم / وفر العروض: ${data.discount.toFixed(2)} ج.م`);
   }
@@ -329,8 +346,8 @@ export function buildReceiptPrintLines(
       : data.paymentMethod === 'credit'
         ? 'آجل'
         : 'شبكة / بطاقة';
-  push(`طريقة الدفع: ${paymentLabel}`);
-  if (data.remainingBalance != null && data.remainingBalance > 0) {
+  if (print.showPaymentMethod) push(`طريقة الدفع: ${paymentLabel}`);
+  if (print.showPaymentBreakdown && data.remainingBalance != null && data.remainingBalance > 0) {
     push(`الرصيد المتبقي على العميل: ${data.remainingBalance.toFixed(2)} ج.م`);
   }
   const balance = deriveVanSaleBalanceBlock(data);
@@ -345,7 +362,9 @@ export function buildReceiptPrintLines(
     });
   }
   push(sep, { align: 'center' });
-  push('شكراً لتعاملكم معنا', { align: 'center' });
+  for (const line of print.transferLines) push(line, { bold: true, align: 'center' });
+  if (print.showFooter)
+    push(print.footerText || 'شكراً لتعاملكم معنا', { align: 'center' });
   push('منظومة زد لإدارة التوزيع والجملة', { align: 'center' });
   return lines;
 }
@@ -358,7 +377,7 @@ export function buildReceiptPrintLines(
 export function printVanSaleReceiptNative(
   data: VanSaleReceiptData,
   width: BluetoothPrinterWidth = '80mm',
-  options: { showConsumerPrice?: boolean } = {},
+  options: { showConsumerPrice?: boolean; print?: VanReceiptPrintOptions } = {},
 ): NativePrinterResult {
   const bridge = getBridge();
   if (!bridge) return { ok: false, error: 'native-bridge-absent' };

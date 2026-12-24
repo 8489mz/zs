@@ -6,6 +6,7 @@ import {
   formatVanReceiptDateTime,
   formatVanSaleShareMessage,
   resolveVanReceiptIdentity,
+  resolveVanReceiptPrintOptions,
   VanSaleReceiptData,
 } from './van-sales-receipt.utils';
 import { buildReceiptPrintLines } from './native-printer.util';
@@ -66,7 +67,7 @@ describe('Van Sales Receipt Utilities', () => {
     const html = buildVanSaleThermalReceiptHtml(receiptWithoutItems, { currency: 'ج.م' });
     expect(html).toContain('VAN-260928-11111');
     expect(html).toContain('عميل نقدي سريع');
-    expect(html).toContain('إجمالي البنود المباعة: <b>2</b>');
+    expect(html).toContain('عدد الأصناف: <b>2</b>');
     expect(html).toContain('100.00 ج.م');
     expect(html).toContain('تم التحصيل نقداً');
   });
@@ -89,7 +90,7 @@ describe('Van Sales Receipt Utilities', () => {
 
   it('formats WhatsApp sharing message accurately', () => {
     const message = formatVanSaleShareMessage(sampleReceipt, 'ج.م');
-    expect(message).toContain('*فاتورة بيع مباشر (Van Sale)*');
+    expect(message).toContain('*فاتورة مبيعات*');
     expect(message).toContain('VAN-260928-64989');
     expect(message).toContain('م. حازم عبد الصمد');
     expect(message).toContain('• شاي العروسة 250جم × 1 = 50.00 ج.م');
@@ -372,4 +373,107 @@ describe('Van Sales Receipt Utilities', () => {
     expect(identity.taxNumber).toBeUndefined();
     expect(resolveVanReceiptIdentity({}).storeName).toBe('مبيعات التوزيع الميداني');
   });
+  // INV-VAN-RECEIPT-POS-PRINT-SETTINGS: one general printing-settings
+  // place controls cashier and van receipts (owner 2026-12-24).
+  it('honours the POS printing toggles on the van sale receipt', () => {
+    const receipt: VanSaleReceiptData = {
+      ...sampleReceipt,
+      customerAddress: 'بير مجدي، شارع السوق',
+      subtotal: 500,
+      discount: 50,
+    };
+    const off = buildVanSaleThermalReceiptHtml(receipt, {
+      settings: {
+        storeName: 'عماد فخري للتجارة والتوكيلات',
+        printShowItemCount: false,
+        printShowPiecesCount: false,
+        printShowDiscountBreakdown: false,
+        printShowPaymentMethod: false,
+        printShowDocumentNumber: false,
+        printShowDate: false,
+        printShowCustomer: false,
+        printShowCashier: false,
+      },
+      currency: 'ج.م',
+    });
+    expect(off).not.toContain('عدد الأصناف');
+    expect(off).not.toContain('إجمالي الكمية');
+    expect(off).not.toContain('إجمالي الخصومات');
+    expect(off).not.toContain('طريقة الدفع');
+    // Document number hidden; the barcode (its own toggle, still on) may
+    // still encode it.
+    expect(off).not.toContain('#VAN-260928-64989');
+    expect(off).not.toContain('م. حازم عبد الصمد');
+    expect(off).not.toContain('سيد محمد');
+    // Van-only vehicle plate survives the cashier toggle.
+    expect(off).toContain('س ط أ 1234');
+
+    const on = buildVanSaleThermalReceiptHtml(receipt, {
+      settings: { storeName: 'عماد فخري للتجارة والتوكيلات' },
+      currency: 'ج.م',
+    });
+    expect(on).toContain('فاتورة مبيعات');
+    expect(on).toContain('عدد الأصناف: <b>2</b>');
+    expect(on).toContain('العنوان:</b> بير مجدي، شارع السوق');
+  });
+
+  it('prints transfer numbers only when genuinely set, never the schema placeholder', () => {
+    const placeholder = resolveVanReceiptPrintOptions({
+      walletNumber: '01018017523',
+      instapayAddress: '01018017523',
+    });
+    expect(placeholder.transferLines).toEqual([]);
+
+    const settings = {
+      storeName: 'عماد فخري للتجارة والتوكيلات',
+      walletNumber: '01227170089',
+      walletProviderName: 'فودافون كاش',
+      instapayAddress: '01096095516',
+      invoiceFooter: 'شكراً لتعاملكم معنا',
+    };
+    const html = buildVanSaleThermalReceiptHtml(sampleReceipt, { settings, currency: 'ج.م' });
+    expect(html).toContain('تحويل فودافون كاش: 01227170089');
+    expect(html).toContain('تحويل إنستاباي: 01096095516');
+    const message = formatVanSaleShareMessage(sampleReceipt, { settings, currency: 'ج.م' });
+    expect(message).toContain('تحويل فودافون كاش: 01227170089');
+    expect(message).toContain('عدد الأصناف: 2');
+    // Footer toggle off hides the footer phrase.
+    const noFooter = buildVanSaleThermalReceiptHtml(sampleReceipt, {
+      settings: { ...settings, printShowFooter: false },
+      currency: 'ج.م',
+    });
+    expect(noFooter).not.toContain('شكراً لتعاملكم معنا');
+  });
+
+  it('applies the same toggles to the native/iOS print lines', () => {
+    const print = resolveVanReceiptPrintOptions({
+      printShowItemCount: false,
+      walletNumber: '01227170089',
+      walletProviderName: 'فودافون كاش',
+    });
+    const lines = buildReceiptPrintLines(
+      {
+        companyName: 'عماد فخري للتجارة والتوكيلات',
+        invoiceNo: 'VAN-1',
+        repName: 'حسين',
+        customerName: 'بقالة الأمانة',
+        customerAddress: 'بير مجدي',
+        dateStr: '24/12/2026 09:30 ص',
+        items: [{ name: 'باونتي', qty: 1, unitPrice: 125, lineTotal: 125, unitName: 'علبة' }],
+        subtotal: 125,
+        discount: 0,
+        total: 125,
+        paymentMethod: 'cash',
+      },
+      '80mm',
+      { print },
+    );
+    const text = lines.map((line) => line.text).join('\n');
+    expect(text).toContain('فاتورة مبيعات');
+    expect(text).toContain('العنوان: بير مجدي');
+    expect(text).not.toContain('عدد الأصناف');
+    expect(text).toContain('إجمالي الكمية: 1 علبة');
+    expect(text).toContain('تحويل فودافون كاش: 01227170089');
+  });
+
 });
