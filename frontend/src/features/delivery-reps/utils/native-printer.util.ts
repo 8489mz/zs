@@ -21,6 +21,7 @@ import type {
 import {
   deriveVanSaleBalanceBlock,
   formatVanReceiptDateTime,
+  formatVanReceiptItemLine,
   formatVanReceiptTotalQty,
   pairVanReceiptLines,
   resolveVanReceiptPrintOptions,
@@ -37,6 +38,8 @@ export interface ReceiptPrintLine {
   bold?: boolean;
   align?: 'center' | 'right' | 'left';
   size?: 'normal' | 'large';
+  /** INV-VAN-RECEIPT-ONE-LINE-ITEM: shrink to fit, never wrap (iOS PNG). */
+  noWrap?: boolean;
 }
 
 export interface NativePrinterInfo {
@@ -311,27 +314,12 @@ export function buildReceiptPrintLines(
   if (print.showCustomerAddress && data.customerAddress)
     push(`العنوان: ${data.customerAddress}`);
   push(dbl, { align: 'center' });
-  push('الصنف                    الكمية   السعر  الإجمالي', { bold: true });
+  push('الصنف | الكمية السعر الإجمالي', { bold: true });
   push(sep, { align: 'center' });
 
+  // INV-VAN-RECEIPT-ONE-LINE-ITEM: exactly one line per item.
   for (const item of data.items) {
-    const bonusTag = item.isBonus ? ' [بونص]' : '';
-    const qtyStr = `${item.qty} ${item.unitName || ''}`.trim();
-    const priceStr = item.isBonus ? '0.00' : Number(item.unitPrice).toFixed(2);
-    const totalStr = item.isBonus ? '0.00' : Number(item.lineTotal).toFixed(2);
-    push(`${item.name}${bonusTag}`);
-    push(`   ${qtyStr} x ${priceStr} = ${totalStr} ج.م`);
-    if (
-      showConsumerPrice &&
-      item.consumerPrice != null &&
-      Number(item.consumerPrice) > 0
-    ) {
-      const consumerPrice = Number(item.consumerPrice);
-      const margin = consumerPrice - Number(item.unitPrice);
-      push(
-        `   سعر المستهلك: ${consumerPrice.toFixed(2)} ج.م${margin > 0 ? ` | هامش المحل: ${margin.toFixed(2)}` : ''}`,
-      );
-    }
+    push(formatVanReceiptItemLine(item, charsPerLine, { showConsumerPrice }), { noWrap: true });
   }
   if (print.showItemCount || print.showPiecesCount)
     push(
@@ -370,7 +358,6 @@ export function buildReceiptPrintLines(
     push(line);
   const balance = deriveVanSaleBalanceBlock(data);
   if (balance && print.showCustomerBalance) {
-    push(dbl, { align: 'center' });
     push('كشف حساب العميل:');
     for (const line of pairVanReceiptLines(
       `رصيد سابق: ${balance.previous.toFixed(2)}`,

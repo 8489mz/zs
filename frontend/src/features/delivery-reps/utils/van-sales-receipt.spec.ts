@@ -56,6 +56,28 @@ describe('Van Sales Receipt Utilities', () => {
     expect(html).toContain('svg'); // barcode SVG was generated
   });
 
+  it('one row per item: name ellipsizes, qty/price/total stay on the row (INV-VAN-RECEIPT-ONE-LINE-ITEM)', () => {
+    const html = buildVanSaleThermalReceiptHtml(
+      {
+        ...sampleReceipt,
+        items: Array.from({ length: 20 }, (_, i) => ({
+          productId: i + 1,
+          name: `باونتي - تويكس- فلوتس رول 2 صابع 12 قطعه ${i + 1}`,
+          qty: 1,
+          unitName: 'علبة',
+          unitPrice: 125,
+          lineTotal: 125,
+        })),
+      },
+      { currency: 'ج.م' },
+    );
+    // 20 item rows + 1 header row, each item row nowrap/ellipsis.
+    expect(html.match(/<tr style="border-bottom: 1px dotted/g)).toHaveLength(20);
+    expect(html.match(/text-overflow: ellipsis/g)).toHaveLength(20);
+    expect(html).toContain('1علبة');
+    expect(html).toContain('125');
+  });
+
   it('handles receipt without items array gracefully using itemsCount fallback', () => {
     const receiptWithoutItems: VanSaleReceiptData = {
       docNo: 'VAN-260928-11111',
@@ -203,12 +225,11 @@ describe('Van Sales Receipt Utilities', () => {
     };
     // Default (setting off): the customer's paper shows no consumer price.
     const hidden = buildVanSaleThermalReceiptHtml(pricedReceipt, { currency: 'ج.م' });
-    expect(hidden).not.toContain('سعر المستهلك');
-    expect(hidden).not.toContain('هامش المحل');
+    expect(hidden).not.toContain('مستهلك');
+    expect(hidden).not.toContain('هامش');
     // Setting on: exactly as today, price + margin.
     const shown = buildVanSaleThermalReceiptHtml(pricedReceipt, { currency: 'ج.م', showConsumerPrice: true });
-    expect(shown).toContain('سعر المستهلك: 60.00 ج.م');
-    expect(shown).toContain('هامش المحل: 10.00');
+    expect(shown).toContain('(مستهلك 60 هامش 10)');
   });
 
   it('shows no shop margin when the consumer price is not above the selling price (INV-INVOICE-PARITY-CONSUMER-PRICE-1)', () => {
@@ -220,8 +241,8 @@ describe('Van Sales Receipt Utilities', () => {
       items: [{ productId: 1, name: 'شاي العروسة 250جم', qty: 1, unitPrice: 50, consumerPrice: 50, lineTotal: 50 }],
     };
     const html = buildVanSaleThermalReceiptHtml(flatReceipt, { currency: 'ج.م', showConsumerPrice: true });
-    expect(html).toContain('سعر المستهلك: 50.00 ج.م');
-    expect(html).not.toContain('هامش المحل');
+    expect(html).toContain('(مستهلك 50)');
+    expect(html).not.toContain('هامش');
   });
 
   it('derives the sync status from the offline flag and server sale id (INV-VAN-REP-RECEIPT-SYNC-STATUS)', () => {

@@ -218,6 +218,24 @@ function layoutReceiptLines(
         separator,
       };
     }
+    // INV-VAN-RECEIPT-ONE-LINE-ITEM: item rows shrink their font to
+    // fit one printed line instead of wrapping to a second line.
+    if (line.noWrap) {
+      const width = measure(line.text, line);
+      const shrunk =
+        width > contentWidthPx
+          ? Math.max(16, Math.floor((fontSizePx * contentWidthPx) / width))
+          : fontSizePx;
+      const shrunkLineHeight = lineHeightForFontSize(shrunk);
+      return {
+        line,
+        segments: [line.text],
+        fontSizePx: shrunk,
+        lineHeightPx: shrunkLineHeight,
+        blockHeightPx: shrunkLineHeight,
+        separator: null,
+      };
+    }
     const segments = wrapLineText(line.text, contentWidthPx, (text) => measure(text, line));
     return {
       line,
@@ -337,7 +355,7 @@ export async function renderReceiptLinesToCanvas(
       }
       ctx.setLineDash([]);
     } else {
-      ctx.font = fontForLine(entry.line, metrics);
+      ctx.font = `${entry.line.bold ? 700 : 400} ${entry.fontSizePx}px ${FONT_STACK}`;
       const align = entry.line.align ?? 'right';
       ctx.textAlign = align;
       const x =

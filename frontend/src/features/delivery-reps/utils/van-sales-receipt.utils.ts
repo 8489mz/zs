@@ -301,6 +301,62 @@ export function formatVanReceiptTotalQty(
   return unit ? `${totalQty} ${unit}` : `${totalQty}`;
 }
 
+/** Compact money for item columns: 125 / 105.5 / 99.75, never 125.00. */
+export function formatVanReceiptCompactMoney(value: number): string {
+  return Number(value || 0)
+    .toFixed(2)
+    .replace(/\.?0+$/, '');
+}
+
+/**
+ * INV-VAN-RECEIPT-ONE-LINE-ITEM (owner order 2026-12-24, photo of the
+ * printed receipt): every item is exactly ONE printed line in table
+ * columns (الصنف | الكمية | السعر | الإجمالي) on the native/iOS lines
+ * and ESC/POS bytes — the old two-line item (name, then qty x price =
+ * total) made a 10-20 item invoice very long. The name ellipsizes
+ * inside its column; qty (with its unit attached), price and total
+ * always stay on the line. Bonus/consumer markers ride inline in the
+ * name field, never on a second line.
+ */
+export function formatVanReceiptItemLine(
+  item: {
+    name: string;
+    qty: number;
+    unitName?: string;
+    unitPrice: number;
+    lineTotal?: number;
+    isBonus?: boolean;
+    consumerPrice?: number | null;
+  },
+  charsPerLine: number,
+  options: { showConsumerPrice?: boolean } = {},
+): string {
+  const qtyStr = `${item.qty}${item.unitName ? String(item.unitName).trim() : ''}`;
+  const priceStr = item.isBonus
+    ? '0'
+    : formatVanReceiptCompactMoney(item.unitPrice);
+  const totalStr = item.isBonus
+    ? '0'
+    : formatVanReceiptCompactMoney(
+        item.lineTotal != null ? item.lineTotal : item.qty * item.unitPrice,
+      );
+  const suffix = `${qtyStr} ${priceStr} ${totalStr}`;
+  const marker = item.isBonus
+    ? ' [بونص]'
+    : options.showConsumerPrice &&
+        item.consumerPrice != null &&
+        Number(item.consumerPrice) > 0
+      ? ` (مستهلك ${formatVanReceiptCompactMoney(Number(item.consumerPrice))}${Number(item.consumerPrice) > Number(item.unitPrice) ? ` هامش ${formatVanReceiptCompactMoney(Number(item.consumerPrice) - Number(item.unitPrice))}` : ''})`
+      : '';
+  const nameWidth = Math.max(4, charsPerLine - suffix.length - 1 - marker.length);
+  const rawName = String(item.name || '').trim();
+  const name =
+    rawName.length > nameWidth
+      ? `${rawName.slice(0, Math.max(1, nameWidth - 1)).trimEnd()}…`
+      : rawName;
+  return `${`${name}${marker}`.padEnd(nameWidth + marker.length)} ${suffix}`;
+}
+
 export function buildVanSaleThermalReceiptHtml(
   receipt: VanSaleReceiptData,
   options: {
@@ -327,30 +383,28 @@ export function buildVanSaleThermalReceiptHtml(
     const rows = receipt.items
       .map((it) => {
         const itemLineTotal = Number(it.lineTotal != null ? it.lineTotal : it.qty * it.unitPrice);
+        // INV-VAN-RECEIPT-ONE-LINE-ITEM: one row per item, name
+        // ellipsizes inside its column, markers inline, never wraps.
+        const marker = it.isBonus
+          ? ' <span style="font-size: 8.5px; color: #15803d;">[بونص]</span>'
+          : showConsumerPrice && it.consumerPrice != null && Number(it.consumerPrice) > 0
+            ? ` <span style="font-size: 8.5px; color: #1d4ed8;">(مستهلك ${formatVanReceiptCompactMoney(Number(it.consumerPrice))}${Number(it.consumerPrice) > Number(it.unitPrice) ? ` هامش ${formatVanReceiptCompactMoney(Number(it.consumerPrice) - Number(it.unitPrice))}` : ''})</span>`
+            : it.unitOfferSavings != null && Number(it.unitOfferSavings) > 0
+              ? ` <span style="font-size: 8.5px; color: #15803d;">(وفر ${formatVanReceiptCompactMoney(Number(it.unitOfferSavings))})</span>`
+              : '';
         return `
         <tr style="border-bottom: 1px dotted #ccc;">
-          <td style="text-align: right; padding: 3px 0; font-weight: 700; font-size: 10px; line-height: 1.25;">
-            ${escapeHtml(it.name)}
-            ${showConsumerPrice && it.consumerPrice != null && Number(it.consumerPrice) > 0 ? `
-              <div style="font-size: 8.5px; color: #1d4ed8; font-weight: 600; margin-top: 1px;">
-                سعر المستهلك: ${Number(it.consumerPrice).toFixed(2)} ${escapeHtml(currency)}
-                ${Number(it.consumerPrice) > Number(it.unitPrice) ? ` | هامش المحل: ${(Number(it.consumerPrice) - Number(it.unitPrice)).toFixed(2)}` : ''}
-              </div>
-            ` : ''}
-            ${it.unitOfferSavings != null && Number(it.unitOfferSavings) > 0 ? `
-              <div style="font-size: 8.5px; color: #15803d; font-weight: 600; margin-top: 1px;">
-                وفر العرض: ${Number(it.unitOfferSavings).toFixed(2)} ${escapeHtml(currency)}
-              </div>
-            ` : ''}
+          <td style="text-align: right; padding: 2px 0; font-weight: 700; font-size: 9.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            ${escapeHtml(it.name)}${marker}
           </td>
-          <td style="text-align: center; padding: 3px 0; font-size: 10px;">
-            ${it.qty}${it.unitName ? ' ' + escapeHtml(it.unitName) : ''}
+          <td style="text-align: center; padding: 2px 0; font-size: 9.5px; white-space: nowrap;">
+            ${it.qty}${it.unitName ? escapeHtml(it.unitName) : ''}
           </td>
-          <td style="text-align: center; padding: 3px 0; font-size: 10px;">
-            ${Number(it.unitPrice).toFixed(2)}
+          <td style="text-align: center; padding: 2px 0; font-size: 9.5px; white-space: nowrap;">
+            ${it.isBonus ? '0' : formatVanReceiptCompactMoney(Number(it.unitPrice))}
           </td>
-          <td style="text-align: left; padding: 3px 0; font-weight: 700; font-size: 10px;">
-            ${itemLineTotal.toFixed(2)}
+          <td style="text-align: left; padding: 2px 0; font-weight: 700; font-size: 9.5px; white-space: nowrap;">
+            ${it.isBonus ? '0' : formatVanReceiptCompactMoney(itemLineTotal)}
           </td>
         </tr>`;
       })
@@ -360,11 +414,11 @@ export function buildVanSaleThermalReceiptHtml(
     // (Quick Sell receipt photo: 15 items / 28 qty).
     const totalQty = formatVanReceiptTotalQty(receipt.items);
     itemsHtml = `
-      <table style="width: 100%; border-collapse: collapse; margin: 4px 0;">
+      <table style="width: 100%; border-collapse: collapse; margin: 2px 0; table-layout: fixed;">
         <thead>
           <tr style="border-bottom: 1px solid #000; font-size: 9.5px; font-weight: 800;">
             <th style="text-align: right; padding: 2px 0;">الصنف</th>
-            <th style="text-align: center; padding: 2px 0; width: 42px;">الكمية</th>
+            <th style="text-align: center; padding: 2px 0; width: 52px;">الكمية</th>
             <th style="text-align: center; padding: 2px 0; width: 48px;">السعر</th>
             <th style="text-align: left; padding: 2px 0; width: 54px;">الإجمالي</th>
           </tr>
@@ -431,7 +485,7 @@ export function buildVanSaleThermalReceiptHtml(
 
   return `
     <!-- HEADER -->
-    <div style="text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 5px; margin-bottom: 6px;">
+    <div style="text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 3px; margin-bottom: 4px;">
       ${identity.logoData ? `<img src="${escapeHtml(identity.logoData)}" alt="${escapeHtml(identity.storeName)}" style="max-width: 120px; max-height: 64px; object-fit: contain; margin: 0 auto 3px; display: block;" />` : ''}
       <div style="font-size: 13.5px; font-weight: 800; margin-bottom: 2px; line-height: 1.2;">
         ${escapeHtml(identity.storeName)}
@@ -443,7 +497,7 @@ export function buildVanSaleThermalReceiptHtml(
     </div>
 
     <!-- METADATA (compressed pairs: INV-VAN-PRINT-SETTINGS-SECTION) -->
-    <div style="font-size: 10px; line-height: 1.4; border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 5px;">
+    <div style="font-size: 10px; line-height: 1.35; border-bottom: 1px dashed #000; padding-bottom: 3px; margin-bottom: 3px;">
       <div style="display: flex; justify-content: space-between; gap: 6px;">
         <span style="font-weight: 800;">${print.showDocumentType ? 'فاتورة مبيعات' : ''}${print.showDocumentNumber ? ` <span style="font-family: monospace;">#${escapeHtml(receipt.docNo)}</span>` : ''}</span>
         ${print.showDate ? `<span><b>التاريخ:</b> ${dateStr} ${timeStr}</span>` : ''}
@@ -476,12 +530,12 @@ export function buildVanSaleThermalReceiptHtml(
     ` : ''}
 
     <!-- ITEMS -->
-    <div style="margin-bottom: 6px;">
+    <div style="margin-bottom: 3px;">
       ${itemsHtml}
     </div>
 
     <!-- FINANCIAL SUMMARY -->
-    <div style="border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 4px 0; margin-bottom: 6px;">
+    <div style="border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 3px 0; margin-bottom: 4px;">
       ${print.showDiscountBreakdown && receipt.subtotal != null && (receipt.discount ?? 0) > 0 ? `
         <div style="display: flex; justify-content: space-between; font-size: 9.5px; color: #444; margin-bottom: 2px;">
           <span>المجموع الفرعي (قبل الخصم):</span>
@@ -508,8 +562,8 @@ export function buildVanSaleThermalReceiptHtml(
 
     <!-- CUSTOMER BALANCE BLOCK (INV-INVOICE-PARITY-BALANCE-BLOCK-1) -->
     ${balance && print.showCustomerBalance ? `
-    <div style="border: 1px solid #000; border-radius: 4px; padding: 4px 6px; margin-bottom: 6px;">
-      <div style="font-size: 10.5px; font-weight: 800; text-align: center; border-bottom: 1px dashed #000; padding-bottom: 2px; margin-bottom: 3px;">كشف حساب العميل</div>
+    <div style="border: 1px solid #000; border-radius: 4px; padding: 3px 6px; margin-bottom: 4px;">
+      <div style="font-size: 10.5px; font-weight: 800; text-align: center; border-bottom: 1px dashed #000; padding-bottom: 1px; margin-bottom: 2px;">كشف حساب العميل</div>
       <div style="display: flex; justify-content: space-between; gap: 6px; font-size: 9.5px; margin-top: 1px;">
         <span>رصيد سابق: <b>${balance.previous.toFixed(2)}</b></span>
         <span>فاتورة حالية: <b>${balance.currentInvoice.toFixed(2)}</b></span>

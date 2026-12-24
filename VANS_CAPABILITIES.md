@@ -972,3 +972,6 @@
 - Card/bank/InstaPay/e-wallet van sales and field collections proceed with or without a transfer reference (owner decision: optional, never block the sale); a typed reference is stored as evidence, labels say optional. Selling to another rep's customer posts on field and POS rep paths with no PIN and records a manager-visible cross-rep-sale alert (assigned rep may be sick). Evidence: `van-field-noncash-evidence.spec.ts`, `van-route-sale-gate.spec.ts`, `van-trip-reconciliation-engine.spec.ts`, `VanSaleCheckoutModal.spec.tsx` (written, CI is the judge).
 ### 2026-12-24 — Chrome Web Bluetooth printer memory
 - Chrome printing reuses the previously granted belt printer via getDevices() matched by saved id/name, no picker popup on later prints; picker only when none granted/unreachable or via «تغيير الطابعة», and the choice is saved. Evidence: `escpos-printer.spec.ts` (written, CI is the judge).
+
+### 2026-12-24 — One-line receipt items
+- Every van sale item prints as exactly one line/row (item | qty+unit | price | total) on HTML thermal, native/iOS lines and ESC/POS at 80/58mm; long names ellipsize inside their column, bonus/consumer markers inline, compact money, iOS PNG shrinks the row font instead of wrapping, separator/spacing waste tightened. Evidence: `native-printer.util.spec.ts`, `van-sales-receipt.spec.ts` (written, CI is the judge).

@@ -5,6 +5,7 @@
 
 import {
   deriveVanSaleBalanceBlock,
+  formatVanReceiptItemLine,
   formatVanReceiptTotalQty,
   pairVanReceiptLines,
   resolveVanReceiptPrintOptions,
@@ -217,36 +218,14 @@ export class EscPosPrinterUtil {
 
     // 4. Table Header
     pushBytes(0x1b, 0x45, 0x01); // Bold
-    if (width === '80mm') {
-      pushLine('الصنف                    الكمية   السعر  الإجمالي');
-    } else {
-      pushLine('الصنف             الكمية  السعر  الإجمالي');
-    }
+    pushLine('الصنف | الكمية السعر الإجمالي');
     pushBytes(0x1b, 0x45, 0x00); // Normal
     pushLine(sep);
 
-    // 5. Items Lines
+    // 5. Items Lines — INV-VAN-RECEIPT-ONE-LINE-ITEM: exactly one
+    // printed line per item (name ellipsizes, qty/price/total stay).
     for (const item of data.items) {
-      const bonusTag = item.isBonus ? ' [بونص]' : '';
-      const name = `${item.name}${bonusTag}`;
-      const qtyStr = `${item.qty} ${item.unitName || ''}`.trim();
-      const priceStr = item.isBonus ? '0.00' : Number(item.unitPrice).toFixed(2);
-      const totalStr = item.isBonus ? '0.00' : Number(item.lineTotal).toFixed(2);
-
-      // Line 1: Item Name
-      pushLine(name);
-      // Line 2: Qty x Price = Total
-      const detailLine = `   ${qtyStr} x ${priceStr} = ${totalStr} ج.م`;
-      pushLine(detailLine);
-      // INV-INVOICE-PARITY-CONSUMER-PRICE-1: consumer price + shop margin,
-      // same setting and same wording as the HTML receipt.
-      if (showConsumerPrice && item.consumerPrice != null && Number(item.consumerPrice) > 0) {
-        const consumerPrice = Number(item.consumerPrice);
-        const margin = consumerPrice - Number(item.unitPrice);
-        pushLine(
-          `   سعر المستهلك: ${consumerPrice.toFixed(2)} ج.م${margin > 0 ? ` | هامش المحل: ${margin.toFixed(2)}` : ''}`,
-        );
-      }
+      pushLine(formatVanReceiptItemLine(item, charsPerLine, { showConsumerPrice }));
     }
     // INV-INVOICE-PARITY-ITEM-COUNT-1: item count + total quantity line.
     if (print.showItemCount || print.showPiecesCount)
@@ -294,7 +273,6 @@ export class EscPosPrinterUtil {
     // barcode is emitted in footer section 7 (GS k 73).
     const balance = deriveVanSaleBalanceBlock(data);
     if (balance && print.showCustomerBalance) {
-      pushLine(dbl);
       pushLine('كشف حساب العميل:');
       for (const line of pairVanReceiptLines(
         `رصيد سابق: ${balance.previous.toFixed(2)}`,

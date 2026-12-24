@@ -90,13 +90,12 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       items: [{ name: 'شاي العروسة 250جم', qty: 1, unitPrice: 50, consumerPrice: 60, lineTotal: 50 }],
     };
     const hidden = decode(EscPosPrinterUtil.generateReceiptBytes(priced, '80mm'));
-    expect(hidden).not.toContain('سعر المستهلك');
-    expect(hidden).not.toContain('هامش المحل');
+    expect(hidden).not.toContain('مستهلك');
+    expect(hidden).not.toContain('هامش');
     const shown = decode(
       EscPosPrinterUtil.generateReceiptBytes(priced, '80mm', { showConsumerPrice: true }),
     );
-    expect(shown).toContain('سعر المستهلك: 60.00');
-    expect(shown).toContain('هامش المحل: 10.00');
+    expect(shown).toContain('(مستهلك 60 هامش 10)');
   });
 
   it('shows no shop margin when the consumer price is not above the selling price (INV-INVOICE-PARITY-CONSUMER-PRICE-1)', () => {
@@ -108,8 +107,8 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
     const text = decode(
       EscPosPrinterUtil.generateReceiptBytes(flat, '80mm', { showConsumerPrice: true }),
     );
-    expect(text).toContain('سعر المستهلك: 50.00');
-    expect(text).not.toContain('هامش المحل');
+    expect(text).toContain('(مستهلك 50)');
+    expect(text).not.toContain('هامش');
   });
 
   it('defaults the remembered Bluetooth width to 80mm and round-trips a saved choice (INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1)', () => {

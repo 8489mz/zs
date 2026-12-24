@@ -92,6 +92,54 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
     expect(lines.some((l) => l.text === '-'.repeat(48))).toBe(true);
   });
 
+  it('one line per item: 20 items add 20 lines, long name ellipsizes with qty/price/total kept (INV-VAN-RECEIPT-ONE-LINE-ITEM)', () => {
+    const longName = 'باونتي - تويكس- فلوتس رول 2 صابع 12 قطعه';
+    const one = buildReceiptPrintLines(
+      {
+        ...sampleReceipt,
+        items: [{ name: longName, qty: 1, unitName: 'علبة', unitPrice: 125, lineTotal: 125 }],
+        total: 125,
+        customerTotalBalance: 0,
+      },
+      '80mm',
+    );
+    const itemLines = one.filter((l) => l.noWrap);
+    expect(itemLines).toHaveLength(1);
+    expect(itemLines[0].text.length).toBeLessThanOrEqual(48);
+    expect(itemLines[0].text).toContain('…');
+    expect(itemLines[0].text).toContain('1علبة 125 125');
+    const twenty = buildReceiptPrintLines(
+      {
+        ...sampleReceipt,
+        items: Array.from({ length: 20 }, (_, i) => ({
+          name: `${longName} ${i + 1}`,
+          qty: 2,
+          unitName: 'علبة',
+          unitPrice: 125,
+          lineTotal: 250,
+        })),
+        total: 5000,
+        customerTotalBalance: 0,
+      },
+      '80mm',
+    );
+    expect(twenty.filter((l) => l.noWrap)).toHaveLength(20);
+    // Exactly 19 more printed lines than the 1-item invoice.
+    expect(twenty.length - one.length).toBe(19);
+    const narrow = buildReceiptPrintLines(
+      {
+        ...sampleReceipt,
+        items: [{ name: longName, qty: 1, unitName: 'علبة', unitPrice: 125, lineTotal: 125 }],
+        total: 125,
+      },
+      '58mm',
+    );
+    const narrowItem = narrow.filter((l) => l.noWrap);
+    expect(narrowItem).toHaveLength(1);
+    expect(narrowItem[0].text.length).toBeLessThanOrEqual(32);
+    expect(narrowItem[0].text).toContain('1علبة 125 125');
+  });
+
   it('test receipt lines are a complete printable receipt', () => {
     const lines = buildTestReceiptLines('80mm');
     const text = lines.map((l) => l.text).join('\n');
