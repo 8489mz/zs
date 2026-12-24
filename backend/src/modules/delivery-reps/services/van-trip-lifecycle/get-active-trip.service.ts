@@ -38,6 +38,10 @@ export class GetActiveTripService {
     return this.db;
   }
 
+  async getReceiptSettings(tenantId: string): Promise<VanReceiptSettings> {
+    return loadVanReceiptSettings(this.anyDb, tenantId);
+  }
+
   /**
    * Retrieves active open trip and current car inventory for a delivery representative.
    */

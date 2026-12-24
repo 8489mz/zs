@@ -672,7 +672,6 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           cartTotal={cartTotal}
           setCashDiscountAmount={setCashDiscountAmount}
           hasCustomer={hasCustomer}
-          customer={customer}
           customerBalanceAfter={customerBalanceAfter}
           taxRate={taxRate}
           taxMode={taxMode}

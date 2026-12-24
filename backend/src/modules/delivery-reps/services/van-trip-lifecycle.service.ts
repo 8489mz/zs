@@ -167,6 +167,10 @@ export class VanTripLifecycleService {
     return this.activeTrip.getActiveTrip(repId, tenantId, accountId);
   }
 
+  async getReceiptSettings(tenantId: string) {
+    return this.activeTrip.getReceiptSettings(tenantId);
+  }
+
   async openTripAndLoad(
     repId: number,
     tenantId: string,

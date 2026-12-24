@@ -23,7 +23,6 @@ export interface VanCheckoutPaymentBodyProps {
   cartTotal: number;
   setCashDiscountAmount: Dispatch<SetStateAction<number>>;
   hasCustomer: boolean;
-  customer?: { id: number; name: string; phone?: string; balance: number; totalCompanyBalance?: number; creditLimit?: number; creditUnlimited?: boolean; customerCode?: string; route?: string } | null;
   customerBalanceAfter: number;
   taxRate?: number;
   taxMode?: 'inclusive' | 'exclusive';
@@ -51,7 +50,6 @@ export function VanCheckoutPaymentBody({
   cartTotal,
   setCashDiscountAmount,
   hasCustomer,
-  customer,
   customerBalanceAfter,
   taxRate = 0,
   taxMode = 'exclusive',

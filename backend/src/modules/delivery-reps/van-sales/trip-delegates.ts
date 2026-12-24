@@ -26,6 +26,10 @@ export class TripDelegatesService {
     return this.getTripLifecycle().getActiveTrip(repId, tenantId, accountId);
   }
 
+  async getReceiptSettings(tenantId: string) {
+    return this.getTripLifecycle().getReceiptSettings(tenantId);
+  }
+
   async openTripAndLoad(
     repId: number,
     tenantId: string,

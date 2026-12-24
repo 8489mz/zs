@@ -42,9 +42,9 @@ describe('van customer total debt before confirmation', () => {
       />,
     );
     expect(screen.getByText(/مديونيته معك/)).toBeTruthy();
-    expect(screen.getByText(/إجمالي مديونية العميل/)).toBeTruthy();
+    expect(screen.getByText(/إجمالي المديونية/)).toBeTruthy();
     expect(screen.getAllByText(/100\.00/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/المتاح من سقف الائتمان/)).toBeTruthy();
+    expect(screen.getByText(/المتاح من السقف/)).toBeTruthy();
 
     fireEvent.click(screen.getByText('آجل (بالكامل)'));
     expect(screen.getByText(/العميل عدى سقف الائتمان — البيع الآجل مقفول/)).toBeTruthy();
