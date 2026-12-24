@@ -431,8 +431,14 @@ export class EscPosPrinterUtil {
   static async generateReceiptRasterBytes(
     data: VanSaleReceiptData,
     width: BluetoothPrinterWidth = '80mm',
-    options: { showConsumerPrice?: boolean; print?: VanReceiptPrintOptions } = {},
+    options: { showConsumerPrice?: boolean; print?: VanReceiptPrintOptions; receiptLines?: import('./native-printer.util').ReceiptPrintLine[] } = {},
   ): Promise<Uint8Array> {
+    // INV-VAN-BLUETOOTH-POS-ENGINE: lines built from the POS cashier
+    // document model (same builder/settings/theme as HTML) when the
+    // caller supplies them; legacy line builder only as fallback.
+    if (options.receiptLines?.length) {
+      return EscPosPrinterUtil.generateLinesRasterBytes(options.receiptLines, width);
+    }
     const { buildReceiptPrintLines } = await import('./native-printer.util');
     const lines = buildReceiptPrintLines(data, width, options);
     return EscPosPrinterUtil.generateLinesRasterBytes(lines, width);

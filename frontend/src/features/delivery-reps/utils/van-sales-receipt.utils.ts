@@ -429,7 +429,7 @@ export function vanReceiptItemNameFontSizePx(name: string): number {
  * section model (same order, labels, toggles) feeding both the
  * native lines and the ESC/POS bytes.
  */
-export function buildVanSaleThermalReceiptHtml(
+export function buildVanSalePosDocument(
   receipt: VanSaleReceiptData,
   options: {
     identity?: VanReceiptIdentity;
@@ -438,7 +438,7 @@ export function buildVanSaleThermalReceiptHtml(
     currency?: string;
     showConsumerPrice?: boolean;
   } = {},
-): string {
+) {
   const identity = options.identity ?? resolveVanReceiptIdentity(options.settings);
   const warehouseName = (options.warehouseName || receipt.warehouseName || '').trim();
   const currency = options.currency || getGlobalCurrencySymbol();
@@ -564,7 +564,113 @@ export function buildVanSaleThermalReceiptHtml(
     })(),
   });
 
+  return { document, print, identity, warehouseName, balance, paidCash, remainingDebt };
+}
+
+export function buildVanSaleThermalReceiptHtml(
+  receipt: VanSaleReceiptData,
+  options: {
+    identity?: VanReceiptIdentity;
+    settings?: Partial<AppSettings> | null;
+    warehouseName?: string;
+    currency?: string;
+    showConsumerPrice?: boolean;
+  } = {},
+): string {
+  const { document, print } = buildVanSalePosDocument(receipt, options);
   return `<style>${getInvoiceStyles(document.compact)}</style><div data-van-receipt-theme="${print.theme}">${document.html}</div>`;
+}
+
+/**
+ * INV-VAN-BLUETOOTH-POS-ENGINE (owner correction 2026-12-24: no
+ * image-render hack): Bluetooth raster lines are built from the
+ * SAME POS cashier document model that produces the HTML — same
+ * builder, same settings object, same theme/meta/items/totals —
+ * with the boxed theme drawn as section frames, exactly the
+ * sections the cashier template frames. Van-only balance/transfer
+ * sections come from the shared section model. No divergent
+ * van-specific rendering remains on this path.
+ */
+export function buildVanReceiptPrintLinesFromPosEngine(
+  receipt: VanSaleReceiptData,
+  width: '58mm' | '80mm',
+  options: { warehouseName?: string; showConsumerPrice?: boolean; settings?: Partial<AppSettings> | null } = {},
+): Array<{ text: string; align?: 'left' | 'center' | 'right'; bold?: boolean; size?: 'small' | 'normal' | 'large'; noWrap?: boolean; imageData?: string }> {
+  const { document, print, identity } = buildVanSalePosDocument(receipt, options);
+  const model = document.model;
+  const chars = width === '80mm' ? 48 : 32;
+  const frame = '+'.concat('-'.repeat(chars - 2), '+');
+  const boxed = model.theme === 'boxed';
+  const ultra = model.theme === 'ultra-compact';
+  const lines: Array<{ text: string; align?: 'left' | 'center' | 'right'; bold?: boolean; size?: 'small' | 'normal' | 'large'; noWrap?: boolean; imageData?: string }> = [];
+  const push = (text: string, extra: Record<string, unknown> = {}) => lines.push({ text, align: 'right', ...extra });
+  const section = (body: () => void) => {
+    if (boxed) push(frame, { align: 'center', size: 'small' });
+    body();
+    if (boxed) push(frame, { align: 'center', size: 'small' });
+    else if (!ultra) push('-'.repeat(width === '80mm' ? 36 : 24), { align: 'center' });
+  };
+  if (identity.logoData) push('', { align: 'center', imageData: identity.logoData });
+  section(() => {
+    push(identity.storeName, { bold: true, align: 'center', size: 'large', noWrap: true });
+    if (identity.phone) push(`هاتف: ${identity.phone}`, { align: 'center', size: 'small' });
+    if (identity.address) push(identity.address, { align: 'center', size: 'small' });
+    if (identity.taxNumber) push(`الرقم الضريبي: ${identity.taxNumber}`, { align: 'center', size: 'small' });
+  });
+  section(() => {
+    // Meta rows straight from the POS model, paired two per line.
+    const rows = model.metaRows.filter((r) => r.label || r.value);
+    for (let i = 0; i < rows.length; i += 2) {
+      const a = `${rows[i].label}: ${rows[i].value}`;
+      const b = rows[i + 1] ? `${rows[i + 1].label}: ${rows[i + 1].value}` : '';
+      for (const line of pairVanReceiptLines(a, b, chars + 16)) push(line, { size: 'small', noWrap: true });
+    }
+  });
+  section(() => {
+    push('الصنف | الكمية السعر الإجمالي', { bold: true });
+    for (const it of model.items) {
+      push(formatVanReceiptItemLine(
+        { name: String(it.name || ''), qty: Number(it.qty || 0), unitName: it.unitName, unitPrice: Number(it.price || 0), lineTotal: Number(it.total || 0) },
+        chars,
+        { showConsumerPrice: options.showConsumerPrice === true },
+      ), { noWrap: true });
+    }
+    if (print.showItemCount || print.showPiecesCount) {
+      push([
+        ...(print.showItemCount ? [`عدد الأصناف: ${model.items.length}`] : []),
+        ...(print.showPiecesCount ? [`إجمالي الكمية: ${formatVanReceiptTotalQty(model.items.map((it) => ({ qty: Number(it.qty || 0), unitName: it.unitName })))}`] : []),
+      ].join(' | '));
+    }
+  });
+  section(() => {
+    if (print.showDiscountBreakdown && model.discount > 0) {
+      push(`الإجمالي قبل الخصم: ${model.subtotal.toFixed(2)} ج.م`);
+      push(`خصم / وفر العروض: ${model.discount.toFixed(2)} ج.م`);
+    }
+    push(`صافي الفاتورة: ${model.total.toFixed(2)} ج.م`, { bold: true, size: ultra ? 'normal' : 'large' });
+    if (print.showPaymentMethod) push(`الدفع: ${model.paymentText}`);
+  });
+  const sections = buildVanReceiptSectionLines(
+    {
+      companyName: identity.storeName, warehouseName: options.warehouseName || receipt.warehouseName,
+      invoiceNo: receipt.docNo, repName: receipt.repName || '', customerName: receipt.customerName,
+      dateStr: '', items: [], subtotal: model.subtotal, discount: model.discount, total: model.total,
+      paymentMethod: receipt.paymentMethod, paidAmount: receipt.paidAmount ?? receipt.cashPaid,
+      customerTotalBalance: receipt.customerTotalBalance, remainingBalance: receipt.remainingCredit,
+      isOffline: receipt.isOffline,
+    },
+    print, chars, options.showConsumerPrice === true,
+  );
+  if (sections.balance.length || sections.balanceBold.length) {
+    section(() => {
+      sections.balance.forEach((line) => push(line, { size: 'small' }));
+      sections.balanceBold.forEach((line) => push(line, { bold: true }));
+    });
+  }
+  sections.transfer.forEach((line) => push(line, { bold: true, align: 'center' }));
+  if (print.footerText) push(print.footerText, { align: 'center' });
+  push(sections.branding, { align: 'center', size: 'small' });
+  return lines;
 }
 
 export interface VanReceiptSectionLineData {

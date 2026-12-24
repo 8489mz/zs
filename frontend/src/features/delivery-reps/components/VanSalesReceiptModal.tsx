@@ -14,6 +14,7 @@ import {
   deriveVanSaleSyncStatus,
   formatVanReceiptDateTime,
   resolveVanReceiptIdentity,
+  buildVanReceiptPrintLinesFromPosEngine,
 } from '../utils/van-sales-receipt.utils';
 import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE, WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, webBluetoothPrintProgressMessage, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
 import {
@@ -253,7 +254,18 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
 
       // Raster first (Arabic-safe on belt printers); text bytes only
       // when Canvas rendering is unavailable.
-      const receiptBytes = await EscPosPrinterUtil.generateReceiptRasterBytes(receiptData, bluetoothWidth, { showConsumerPrice })
+      // Refresh receipt settings before printing: a toggle changed in
+      // settings (e.g. إظهار المستودع off) must reach this print, not
+      // the up-to-60s-old active-trip cache (owner photo 2026-12-24).
+      try {
+        const { vanSalesApi } = await import('../api/van-sales.api');
+        await Promise.race([
+          vanSalesApi.getActiveTrip(),
+          new Promise((resolve) => setTimeout(resolve, 2500)),
+        ]);
+      } catch { /* offline: print with cached settings */ }
+      const receiptLines = buildVanReceiptPrintLinesFromPosEngine(receipt, bluetoothWidth, { warehouseName, showConsumerPrice });
+      const receiptBytes = await EscPosPrinterUtil.generateReceiptRasterBytes(receiptData, bluetoothWidth, { showConsumerPrice, receiptLines })
         .catch(() => EscPosPrinterUtil.generateReceiptBytes(receiptData, bluetoothWidth, { showConsumerPrice }));
       // Manual reprint after an interruption starts clean from the
       // beginning on a fresh connection: ESC @ + ESC d 3 first, then

@@ -427,7 +427,7 @@ export function buildSettingsUpdatePayload(
     vanPrintShowCustomerAddress: values.vanPrintShowCustomerAddress !== undefined ? values.vanPrintShowCustomerAddress !== false : current?.vanPrintShowCustomerAddress !== false,
     vanPrintShowItemCount: values.vanPrintShowItemCount !== undefined ? values.vanPrintShowItemCount !== false : current?.vanPrintShowItemCount !== false,
     vanPrintShowRepVehicle: values.vanPrintShowRepVehicle !== undefined ? values.vanPrintShowRepVehicle !== false : current?.vanPrintShowRepVehicle !== false,
-    vanPrintShowWarehouse: values.vanPrintShowWarehouse !== undefined ? values.vanPrintShowWarehouse !== false : current?.vanPrintShowWarehouse !== false,
+    vanPrintShowWarehouse: values.vanPrintShowWarehouse !== undefined ? (values.vanPrintShowWarehouse as unknown) !== false && (values.vanPrintShowWarehouse as unknown) !== 'false' : (current?.vanPrintShowWarehouse as unknown) !== false && (current?.vanPrintShowWarehouse as unknown) !== 'false',
     printCompactReceipt: values.printCompactReceipt !== undefined ? values.printCompactReceipt !== false : current?.printCompactReceipt !== false,
     posReceiptTheme: values.posReceiptTheme || current?.posReceiptTheme || 'classic',
     receiptItemLanguageMode: values.receiptItemLanguageMode || current?.receiptItemLanguageMode || 'ar_only',

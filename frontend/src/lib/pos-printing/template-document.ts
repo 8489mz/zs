@@ -261,5 +261,25 @@ export function buildReceiptDocument(options: {
   return {
     html: finalHtml,
     compact,
+    // INV-VAN-BLUETOOTH-POS-ENGINE: the structured model behind the
+    // HTML — same settings/theme/meta/items/totals — so non-HTML
+    // renderers (van Bluetooth raster lines, ESC/POS) render the
+    // SAME cashier document instead of a divergent van engine.
+    model: {
+      theme,
+      metaRows: metaRows.map((row) => ({
+        label: String(row.label || ''),
+        value: String(row.value ?? '').replace(/<[^>]*>/g, ''),
+      })),
+      items: renderedItems,
+      subtotal: options.subtotal,
+      discount: options.discount,
+      taxAmount: options.taxAmount,
+      total: options.total,
+      paidAmount: options.paidAmount,
+      paymentText: options.paymentText || 'نقدي',
+      documentLabel: options.documentLabel,
+      documentNumber: options.documentNumber,
+    },
   };
 }

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   buildVanSaleThermalReceiptHtml,
+  buildVanReceiptPrintLinesFromPosEngine,
   deriveVanSaleBalanceBlock,
   deriveVanSaleSyncStatus,
   formatVanReceiptDateTime,
@@ -805,5 +806,28 @@ describe('Van Sales Receipt Utilities', () => {
     }
     expect(html.indexOf('invoice-items-table')).toBeLessThan(html.indexOf('كشف حساب العميل'));
     expect(lines.indexOf('شاي العروسة')).toBeLessThan(lines.indexOf('كشف حساب العميل'));
+  });
+
+  // INV-VAN-BLUETOOTH-POS-ENGINE: Bluetooth lines come from the POS
+  // document model; boxed frames sections; warehouse toggle off
+  // (boolean or string) hides the warehouse line.
+  it('bluetooth lines from POS engine: boxed frames, warehouse toggle off hides', () => {
+    const receipt: VanSaleReceiptData = { ...sampleReceipt, warehouseName: 'رصيد الفرع الرئيسي', customerTotalBalance: 0 };
+    const settings = {
+      storeName: 'عماد فخري للتجارة والتوكيلات',
+      posReceiptTheme: 'boxed' as const,
+      vanPrintShowWarehouse: 'false' as unknown as boolean,
+    };
+    const lines = buildVanReceiptPrintLinesFromPosEngine(receipt, '80mm', { settings, warehouseName: 'رصيد الفرع الرئيسي' });
+    const text = lines.map((l) => l.text).join('\n');
+    expect(text).toContain('+----------------------------------------------+');
+    expect(text).toContain('عماد فخري للتجارة والتوكيلات');
+    expect(text).toContain('فاتورة مبيعات');
+    expect(text).not.toContain('رصيد الفرع الرئيسي');
+    const shown = buildVanReceiptPrintLinesFromPosEngine(receipt, '80mm', {
+      settings: { ...settings, vanPrintShowWarehouse: true },
+      warehouseName: 'رصيد الفرع الرئيسي',
+    }).map((l) => l.text).join('\n');
+    expect(shown).toContain('رصيد الفرع الرئيسي');
   });
 });
