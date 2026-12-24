@@ -11,6 +11,7 @@ import {
   PrinterIcon,
   RefreshCwIcon,
   ShieldCheckIcon,
+  TruckIcon,
 } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
 import { usePublicDownloads } from '@/features/activation/hooks/usePublicDownloads';
@@ -375,6 +376,53 @@ export function PublicDownloadsPage() {
               </a>
             </div>
           </section>
+
+          <section style={CARD_STYLE}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={SECTION_BAR} />
+                <TruckIcon size={18} color="#170e5e" />
+                <h2 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700, color: '#1e293b' }}>
+                  تطبيق مناديب الفان (Android)
+                </h2>
+              </div>
+              <span
+                style={{
+                  backgroundColor: '#eef2ff',
+                  color: '#170e5e',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  padding: '3px 10px',
+                  borderRadius: '999px',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Android
+              </span>
+            </div>
+
+            <p style={{ margin: 0, fontSize: '0.8125rem', color: '#475569', lineHeight: 1.65, textAlign: 'right' }}>
+              نسخة مخصصة لموزعين ومناديب الفان: بيع ميداني وتحصيل وتسوية يومية وطباعة بلوتوث من موبايل المندوب،
+              وتعمل بدون إنترنت وتزامن عند عودة الاتصال.
+            </p>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+              <a
+                href="/downloads/zsystems-van-rep.apk"
+                download="zsystems-van-rep.apk"
+                style={{ ...PRIMARY_BTN, flex: '1 1 170px' }}
+              >
+                <DownloadIcon size={16} />
+                <span>تحميل تطبيق المندوب (APK)</span>
+              </a>
+            </div>
+
+            <div style={{ ...SUB_CARD_STYLE, fontSize: '0.75rem', color: '#475569', marginTop: 'auto' }}>
+              <span>
+                <span style={LTR_CHIP}>zsystems-van-rep.apk</span> — رابط ثابت، دائماً آخر نسخة مبنية.
+              </span>
+            </div>
+          </section>
         </div>
 
         <section style={CARD_STYLE}>
@@ -435,6 +483,7 @@ export function PublicDownloadsPage() {
             <span>روابط التحميل الثابتة:</span>
             <span style={LTR_CHIP}>/downloads/z-systems-bridge.exe</span>
             <span style={LTR_CHIP}>/downloads/z-systems-bridge.zip</span>
+            <span style={LTR_CHIP}>/downloads/zsystems-van-rep.apk</span>
             <span>— تتحدث تلقائياً بنفس الرابط مع كل إصدار جديد.</span>
           </div>
         </section>

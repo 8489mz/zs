@@ -16,5 +16,5 @@
 - **Outbound (3):** `dashboard` (1), `pos` (1), `settings` (8)
 - **Inbound (0):** none
 
-## Linked Feature Tests (2)
-- `__tests__/FirstRunImportPackageDialog.spec.tsx`, `hooks/usePublicDownloads.spec.ts`
+## Linked Feature Tests (3)
+- `__tests__/FirstRunImportPackageDialog.spec.tsx`, `hooks/usePublicDownloads.spec.ts`, `pages/PublicDownloadsPage.spec.tsx`

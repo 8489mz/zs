@@ -52,7 +52,7 @@
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | [`accounting`](frontend/accounting.md) | DAG | 71 | 20 | 5 | 6 | accounting |
 | [`accounts`](frontend/accounts.md) | DAG | 35 | 1 | 3 | 5 | partners |
-| [`activation`](frontend/activation.md) | DAG | 22 | 4 | 1 | 2 | activation |
+| [`activation`](frontend/activation.md) | DAG | 22 | 4 | 1 | 3 | activation |
 | [`ai-copilot`](frontend/ai-copilot.md) | DAG | 9 | 0 | 0 | 0 | ai-copilot |
 | [`approvals`](frontend/approvals.md) | DAG | 8 | 1 | 1 | 1 | approvals, manager-actions |
 | [`apps-store`](frontend/apps-store.md) | DAG | 9 | 1 | 0 | 5 | settings |
