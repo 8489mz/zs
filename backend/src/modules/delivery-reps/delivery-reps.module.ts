@@ -18,6 +18,7 @@ import { VanFraudRadarService } from './services/van-fraud-radar.service';
 import { VanPromotionsService } from './services/van-promotions.service';
 import { VanFieldExecutionService } from './services/van-field-execution.service';
 import { VanOfflineQuarantineAlertService } from './services/van-offline-quarantine-alert.service';
+import { VanTransferReviewService } from './services/van-transfer-review.service';
 import { VanReportsController } from './van-reports/van-reports.controller';
 import { VanReportsOverviewService } from './van-reports/van-reports-overview.service';
 import { VanReportsTabsService } from './van-reports/van-reports-tabs.service';
@@ -50,6 +51,7 @@ import { SettingsModule } from '../settings/settings.module';
     VanPromotionsService,
     VanFieldExecutionService,
     VanOfflineQuarantineAlertService,
+    VanTransferReviewService,
     VanReportsOverviewService,
     VanReportsTabsService,
   ],

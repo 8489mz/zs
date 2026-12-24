@@ -22,6 +22,7 @@ import {
 } from './services/van-promotions.service';
 import { VanRoutesService } from './services/van-routes.service';
 import { VanFieldExecutionService } from './services/van-field-execution.service';
+import { VanTransferReviewService } from './services/van-transfer-review.service';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
@@ -77,11 +78,12 @@ export class VanSalesAdminController {
     private readonly vanPromotionsService: VanPromotionsService,
     private readonly vanRoutesService: VanRoutesService,
     private readonly vanFieldExecutionService: VanFieldExecutionService,
+    private readonly vanTransferReviewService: VanTransferReviewService,
   ) {
     this.adminPreSalesTrips = new VanSalesAdminPreSalesTripsSlice(this.vanSalesService, this.vanPreSalesService);
     this.adminFleet = new VanSalesAdminFleetSlice(this.vanSalesService);
     this.adminTargets = new VanSalesAdminTargetsSlice(this.vanSalesService, this.vanRoutesService);
-    this.adminOps = new VanSalesAdminOpsSlice(this.vanSalesService);
+    this.adminOps = new VanSalesAdminOpsSlice(this.vanSalesService, this.vanTransferReviewService);
     this.adminPromotionsLedger = new VanSalesAdminPromotionsLedgerSlice(
       this.vanSalesService,
       this.vanPromotionsService,
@@ -508,6 +510,29 @@ export class VanSalesAdminController {
   @RequirePermissions('deliveryRepsAdmin')
   async getAdminCustomerPackaging(@Req() req: RequestWithAuth, @Param('customerId', ParseIntPipe) customerId: number) {
     return this.adminOps.getAdminCustomerPackaging(req, customerId);
+  }
+
+  // Transfer-under-review (migration 0383): the accountant matches
+  // pending non-cash van amounts against the bank/wallet statement.
+  @Get('transfer-reviews')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  async listPendingTransferReviews(
+    @Req() req: RequestWithAuth,
+    @Query('repId') repId?: string,
+    @Query('tripId') tripId?: string,
+  ) {
+    return this.adminOps.listPendingTransferReviews(req, repId, tripId);
+  }
+
+  @Post('transfer-reviews/:kind/:id/confirm')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  @UseInterceptors(IdempotencyInterceptor)
+  async confirmTransferReview(
+    @Req() req: RequestWithAuth,
+    @Param('kind') kind: string,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.adminOps.confirmTransferReview(req, kind, id);
   }
 
   @Get('fraud-radar/summary')

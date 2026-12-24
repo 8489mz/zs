@@ -8,7 +8,7 @@
  *   - treasury_transactions ( 1 business site  /  1 file  / treasury-transaction-writer ONLY)
  *   - customer_ledger       ( 1 business site  /  1 file  / partner-ledger-writer ONLY)
  *   - supplier_ledger       ( 1 business site  /  1 file  / partner-ledger-writer ONLY)
- *   - sales                 (31 business sites / 21 files /  7 modules)
+ *   - sales                 (32 business sites / 22 files /  7 modules)
  *   - cashier_shifts        (10 business sites /  1 file  / cashier-shift-writer ONLY)
  *   - journal_entries       (16 business sites /  6 files / accounting ONLY)
  *   - journal_entry_lines   ( 5 business sites /  3 files / accounting ONLY)
@@ -88,6 +88,10 @@ const PINNED_BUSINESS_WRITES: Record<TableName, Record<string, number>> = {
     'backend/src/modules/delivery-reps/delivery-reps-settlements.service.ts': 3,
     'backend/src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts': 2,
     'backend/src/modules/delivery-reps/services/van-trip-lifecycle/settle-trip.service.ts': 1,
+    // Transfer under accountant review (migration 0383): confirm
+    // flips only transfer_review_status/reviewed_by/reviewed_at on
+    // a pending non-cash van sale — no money column moves.
+    'backend/src/modules/delivery-reps/services/van-transfer-review.service.ts': 1,
     'backend/src/modules/import-sales/services/import-container-preorders.service.ts': 2,
     'backend/src/modules/sales/services/commercial-subscription.service.ts': 1,
     'backend/src/modules/sales/services/create-sale/finalize-sale.ts': 1,

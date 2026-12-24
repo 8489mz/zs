@@ -90,6 +90,12 @@
  * automatic /api/v1/... twins); additions only, no route removed or
  * renamed, no @Controller path changed.
  *
+ * RE-PIN (Van transfer under accountant review, 2026-12-24): added 2
+ * dual-served routes — GET /api/van-sales/admin/transfer-reviews,
+ * POST /api/van-sales/admin/transfer-reviews/:kind/:id/confirm (plus
+ * their automatic /api/v1/... twins); additions only, no route
+ * removed or renamed, no @Controller path changed.
+ *
  * PRE-EXISTING DUPLICATE ROUTES (recorded, NOT fixed in D11 — first-wins
  * Express semantics, preserved exactly, their v1 twins equally duplicated):
  * GET /api/branches (branches.controller.ts + settings.controller.ts).
@@ -372,7 +378,12 @@ const CONTROLLERS = [
 // POST /api/van-sales/admin/customers/:id/location/reset
 // (+ automatic /api/v1/... twins); additions only, zero routes
 // removed/renamed — 1770 legacy routes.
-const LEGACY_SHA256 = 'fee98d9c28be7434ab001ab47686d5983850a3993cbf68a616d0904b994df73c';
+// Repinned 2026-12-24 van transfer under accountant review: added 2
+// dual-served routes — GET /api/van-sales/admin/transfer-reviews,
+// POST /api/van-sales/admin/transfer-reviews/:kind/:id/confirm
+// (+ automatic /api/v1/... twins); additions only, zero routes
+// removed/renamed — 1772 legacy routes.
+const LEGACY_SHA256 = '2cdaf6d5f37dc4be15a1ea5d11169311dd8719b48515dee20177b69293bd7d48';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

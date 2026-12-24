@@ -27,10 +27,15 @@ import {
 } from '../../van-settlement-split.engine';
 import { computeCashDrawerVariance } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
-import type { VanTripLifecycleDeps } from './van-trip-types';
+import type { VanTripLifecycleDeps, SettleTripServiceResult } from './van-trip-types';
 import { resolveSettlementBranchId, type SettlementHelpersService } from './settlement-helpers.service';
 import { finishActiveVisitOnSettlement, updateSettledVehicleOdometer } from './settle-trip-side-effects.helper';
 import { assertNoPendingTripApprovals } from './assert-no-pending-trip-approvals.slice';
+import {
+  loadTripTransferReviewTotals,
+  buildTransferReviewSettlementEcho,
+  type TripTransferReviewTotals,
+} from '../van-transfer-review.service';
 @Injectable()
 export class SettleTripService {
   constructor(
@@ -96,38 +101,7 @@ export class SettleTripService {
       supervisorId?: number | null;
     },
     authContext?: AuthContext,
-  ): Promise<{
-    ok: boolean;
-    tripId: number;
-    expectedCash: number;
-    countedCash: number;
-    // INV-VAN-DAILY-SPLIT-SETTLEMENT: the per-day split as settled
-    // (one entry per day with counted cash, including zero days).
-    dailySplit?: Array<{ businessDay: string; due: number; countedCash: number; remittedCash: number }>;
-    tripExpenses?: number;
-    variance: number;
-    expenseReimbursementDue?: number;
-    stockVarianceAmount: number;
-    stockOverageAmount?: number;
-    unloadedItemsCount: number;
-    distanceKm: number;
-    status: 'settled';
-    cashierName?: string;
-    cashierId?: number | null;
-    repName?: string;
-    settledAt?: string;
-    salesAmount?: number;
-    cashSales?: number;
-    creditSales?: number;
-    collectionsTotal?: number;
-    returnsAmount?: number;
-    cashRefunds?: number;
-    creditReturns?: number;
-    totalInstapaySales?: number;
-    totalInstapayCollections?: number;
-    expectedBankTransfers?: number;
-    stockVariances?: any[];
-  }> {
+  ): Promise<SettleTripServiceResult> {
     const trip = await this.anyDb
       .selectFrom('van_sales_trips as vt')
       .selectAll()
@@ -306,6 +280,7 @@ export class SettleTripService {
     let cashOverageAmount = 0;
     let bookDigits: MoneyDigits = 2;
     let lockedTripTotals: any = null;
+    let transferReviewTotals: TripTransferReviewTotals | null = null;
     const countedCash = Number(payload.countedCash || 0);
     // INV-VAN-DAILY-SPLIT-SETTLEMENT: the settled per-day split, for
     // the return echo — assigned inside the transaction below.
@@ -382,6 +357,10 @@ export class SettleTripService {
       totalTripExpenses = Number(lockedExpensesRow?.totalExpenses || 0);
       grossCashCollected = Number(lockedTrip.cash_collected || 0);
       lockedTripTotals = lockedTrip;
+      // Transfer-under-review totals (0383), read inside the locked
+      // transaction: pending amounts are shown separately and split
+      // expectedBankTransfers; settlement itself is never blocked.
+      transferReviewTotals = await loadTripTransferReviewTotals(trxAny, tenantId, payload.tripId);
       expectedCash = roundMoney(grossCashCollected - totalTripExpenses, bookDigits);
       cashVariance = computeCashDrawerVariance(countedCash, expectedCash, bookDigits);
       expenseReimbursementDue = roundMoney(Math.max(0, -expectedCash), bookDigits);
@@ -1064,6 +1043,13 @@ export class SettleTripService {
     const cashRefunds = Number(lockedTripTotals.cash_refunds || 0);
     const creditReturns = Math.max(0, returnsAmount - cashRefunds);
     const collectionsTotal = Math.max(0, roundMoney(grossCashCollected - cashSales + cashRefunds, bookDigits));
+    const expectedBankTransfers = roundMoney(
+      Number(lockedTripTotals.total_instapay_sales || 0) + Number(lockedTripTotals.total_instapay_collections || 0),
+      bookDigits,
+    );
+    const transferReviewEcho = buildTransferReviewSettlementEcho(transferReviewTotals, expectedBankTransfers, (v) =>
+      roundMoney(v, bookDigits),
+    );
 
     return {
       ok: true,
@@ -1092,10 +1078,8 @@ export class SettleTripService {
       creditReturns,
       totalInstapaySales: Number(lockedTripTotals.total_instapay_sales || 0),
       totalInstapayCollections: Number(lockedTripTotals.total_instapay_collections || 0),
-      expectedBankTransfers: roundMoney(
-        Number(lockedTripTotals.total_instapay_sales || 0) + Number(lockedTripTotals.total_instapay_collections || 0),
-        bookDigits,
-      ),
+      expectedBankTransfers,
+      ...transferReviewEcho,
       stockVariances: (stockAuditResult as any)?.itemVariances || [],
     };
   }

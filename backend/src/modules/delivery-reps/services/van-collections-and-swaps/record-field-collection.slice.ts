@@ -390,6 +390,11 @@ export class RecordFieldCollectionSlice {
           note: payload.notes || defaultColNote,
           transfer_reference: payload.transferReference || null,
           transfer_receipt_url: payload.transferReceiptUrl || null,
+          // Transfer under accountant review (migration 0383): a
+          // non-cash collection posts and drops the customer balance
+          // now, but does not close as confirmed collected until an
+          // accountant matches it. Cash keeps NULL (spread omitted).
+          ...(isInstapayCollection ? { transfer_review_status: 'pending_review' } : {}),
           // INV-VAN-COLLECTION-GPS: the voucher carries the
           // collection coordinates itself, next to the ledger row —
           // NULL when the rep collected without GPS (flag off or

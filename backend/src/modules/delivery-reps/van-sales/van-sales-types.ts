@@ -377,6 +377,10 @@ export type SettleTripResult = {
   totalInstapaySales?: number;
   totalInstapayCollections?: number;
   expectedBankTransfers?: number;
+  pendingReviewTotal?: number;
+  confirmedReviewTotal?: number;
+  expectedBankTransfersPending?: number;
+  expectedBankTransfersConfirmed?: number;
   stockVariances?: any[];
 };
 

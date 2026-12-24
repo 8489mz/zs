@@ -136,7 +136,7 @@ async function main(): Promise<void> {
   const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await sql`
-    CREATE TABLE customer_payments (
+    CREATE TABLE customer_payments (van_trip_id bigint, transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, 
       id SERIAL PRIMARY KEY,
       tenant_id TEXT NOT NULL,
       customer_id INTEGER NOT NULL,

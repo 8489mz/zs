@@ -224,7 +224,7 @@ function buildServices(db: Kysely<Database>): { controller: VanSalesAdminControl
     undefined,
     fraudRadarStub,
   );
-  const controller = new VanSalesAdminController(van, {} as never, {} as never, {} as never, {} as never);
+  const controller = new VanSalesAdminController(van, {} as never, {} as never, {} as never, {} as never, {} as never);
   return { controller };
 }
 

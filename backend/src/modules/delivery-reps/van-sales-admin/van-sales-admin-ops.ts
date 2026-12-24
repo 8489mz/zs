@@ -1,9 +1,13 @@
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { VanSalesService } from '../van-sales.service';
+import { VanTransferReviewService, type VanTransferReviewKind } from '../services/van-transfer-review.service';
 
 export class VanSalesAdminOpsSlice {
-  constructor(private readonly vanSalesService: VanSalesService) {}
+  constructor(
+    private readonly vanSalesService: VanSalesService,
+    private readonly vanTransferReviewService: VanTransferReviewService,
+  ) {}
 
   async listOilChanges(req: RequestWithAuth, vehicleId?: string) {
     const { tenantId } = requireTenantScope(req.authContext!);
@@ -102,6 +106,26 @@ export class VanSalesAdminOpsSlice {
       repId: repId ? Number(repId) : undefined,
     });
     return { ok: true, ...summary };
+  }
+
+  // Transfer-under-review queue (migration 0383): non-cash van
+  // amounts awaiting the accountant's bank/wallet match.
+  async listPendingTransferReviews(req: RequestWithAuth, repId?: string, tripId?: string) {
+    const { tenantId } = requireTenantScope(req.authContext!);
+    return this.vanTransferReviewService.listPendingTransferReviews(tenantId, {
+      repId: repId ? Number(repId) : undefined,
+      tripId: tripId ? Number(tripId) : undefined,
+    });
+  }
+
+  async confirmTransferReview(req: RequestWithAuth, kind: string, id: number) {
+    const { tenantId } = requireTenantScope(req.authContext!);
+    return this.vanTransferReviewService.confirmTransferReview(
+      tenantId,
+      kind as VanTransferReviewKind,
+      id,
+      req.authContext!.userId,
+    );
   }
 
   async getFraudRadarEvents(req: RequestWithAuth, days?: string, repId?: string, eventCode?: string, limit?: string) {

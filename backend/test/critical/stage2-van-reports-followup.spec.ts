@@ -71,7 +71,7 @@ async function makeReportsDb(): Promise<Kysely<Database>> {
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
     CREATE TABLE settings (tenant_id text, key text, value text);
-    CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, account_id text, doc_no text, total numeric, tax_amount numeric DEFAULT 0, discount numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, delivery_rep_id bigint, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, status text, payment_type text, note text, client_tx_id text);
+    CREATE TABLE sales (van_trip_id bigint, payment_channel text, transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, id bigint PRIMARY KEY, tenant_id text, account_id text, doc_no text, total numeric, tax_amount numeric DEFAULT 0, discount numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, delivery_rep_id bigint, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, status text, payment_type text, note text, client_tx_id text);
     CREATE TABLE purchases (id bigint PRIMARY KEY, tenant_id text, account_id text, total numeric, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, status text);
     CREATE TABLE services (id bigint PRIMARY KEY, tenant_id text, account_id text, amount numeric, branch_id bigint, location_id bigint, created_by bigint, service_date timestamptz, is_active boolean DEFAULT true);
     CREATE TABLE expenses (id bigint PRIMARY KEY, tenant_id text, account_id text, amount numeric, branch_id bigint, location_id bigint, created_by bigint, expense_date timestamptz);
@@ -84,7 +84,7 @@ async function makeReportsDb(): Promise<Kysely<Database>> {
     CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, van_location_id bigint);
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, branch_id bigint);
     CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, sale_id bigint, trip_id bigint, rep_id bigint, status text, total_amount numeric, items_json text, approved_at timestamptz, created_at timestamptz);
-    CREATE TABLE customer_payments (id bigint PRIMARY KEY, tenant_id text, amount numeric, note text, customer_id bigint, van_trip_id bigint, client_tx_id text);
+    CREATE TABLE customer_payments (transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, id bigint PRIMARY KEY, tenant_id text, amount numeric, note text, customer_id bigint, van_trip_id bigint, client_tx_id text);
     INSERT INTO stock_locations VALUES (1, '${TENANT}', 1);
     INSERT INTO van_sales_trips VALUES (1, '${TENANT}', 1);
     INSERT INTO sales (id, tenant_id, account_id, doc_no, total, tax_amount, discount, delivery_fee, delivery_rep_id, branch_id, location_id, created_by, created_at, status, payment_type, client_tx_id)
@@ -259,7 +259,7 @@ async function testUnassignedTransferIntegrity(): Promise<void> {
       CREATE TABLE pharmacy_drugs (id bigint PRIMARY KEY, tenant_id text, product_id bigint);
       CREATE TABLE audit_logs (id bigserial PRIMARY KEY, action text, details text, event_code text, target_tenant_id text, created_by bigint, impersonated_by bigint, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW());
       CREATE TABLE import_inventory_lots (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, status text, remaining_quantity numeric, location_id bigint, receipt_date date);
-CREATE TABLE sales (
+CREATE TABLE sales (van_trip_id bigint, transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, 
       id bigint PRIMARY KEY,
       tenant_id text,
       doc_no text,
@@ -392,7 +392,7 @@ CREATE TABLE services (
       created_by bigint,
       created_at timestamptz
     );
-CREATE TABLE customer_payments (
+CREATE TABLE customer_payments (transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, 
       id bigserial PRIMARY KEY,
       tenant_id text,
       amount numeric,

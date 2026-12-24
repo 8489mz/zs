@@ -177,3 +177,42 @@ export type VanTripLifecycleDeps = {
   listRepServedCustomerIds: (tenantId: string, repId: number) => Promise<Set<number>>;
   resolveRepLinkedUserId: (dbConn: any, tenantId: string, repId: number | null) => Promise<number | null>;
 };
+
+// SettleTripService.settleTrip result (extracted verbatim from the
+// inline signature; transfer-review fields added with migration 0383).
+export interface SettleTripServiceResult {
+  ok: boolean;
+  tripId: number;
+  expectedCash: number;
+  countedCash: number;
+  // INV-VAN-DAILY-SPLIT-SETTLEMENT: the per-day split as settled
+  // (one entry per day with counted cash, including zero days).
+  dailySplit?: Array<{ businessDay: string; due: number; countedCash: number; remittedCash: number }>;
+  tripExpenses?: number;
+  variance: number;
+  expenseReimbursementDue?: number;
+  stockVarianceAmount: number;
+  stockOverageAmount?: number;
+  unloadedItemsCount: number;
+  distanceKm: number;
+  status: 'settled';
+  cashierName?: string;
+  cashierId?: number | null;
+  repName?: string;
+  settledAt?: string;
+  salesAmount?: number;
+  cashSales?: number;
+  creditSales?: number;
+  collectionsTotal?: number;
+  returnsAmount?: number;
+  cashRefunds?: number;
+  creditReturns?: number;
+  totalInstapaySales?: number;
+  totalInstapayCollections?: number;
+  expectedBankTransfers?: number;
+  pendingReviewTotal?: number;
+  confirmedReviewTotal?: number;
+  expectedBankTransfersPending?: number;
+  expectedBankTransfersConfirmed?: number;
+  stockVariances?: any[];
+}

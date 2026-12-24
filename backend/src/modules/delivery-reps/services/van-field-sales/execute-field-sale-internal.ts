@@ -1422,15 +1422,15 @@ export class ExecuteFieldSaleInternalSlice {
           system_cash_discount_amount: systemCashDiscountAmount,
           tax_rate: vanTaxRate,
           tax_amount: vanTaxAmount,
-          // Cash/Credit collected in the field sits with the rep (or customer receivable) until settleTrip,
-          // whereas verified Card/Bank/InstaPay payments settle directly to Bank via sale_payments.
+          // Cash/Credit collected in the field sits with the rep (or customer receivable) until settleTrip, whereas
+          // Card/Bank/InstaPay settle to Bank via sale_payments but stay 'pending_review' until matched (0383).
           paid_amount: (isCard || isInstapay) ? totalSale : 0,
           store_credit_used: 0,
           prices_include_tax: vanPricesIncludeTax,
           status: 'posted',
           payment_type: payload.paymentMethod,
           payment_channel: isCash ? 'cash' : (isCard ? 'card' : (isInstapay ? (payload.paymentMethod === 'vodafone_cash' ? 'vodafone_cash' : 'bank_transfer') : (isCredit ? 'credit' : 'mixed'))),
-          collection_status: isCash ? 'prepaid_by_rep' : ((isCard || isInstapay) ? 'settled_to_bank' : (isSplit && cashPaid > 0 ? 'prepaid_by_rep' : null)),
+          collection_status: isCash ? 'prepaid_by_rep' : ((isCard || isInstapay) ? 'settled_to_bank' : (isSplit && cashPaid > 0 ? 'prepaid_by_rep' : null)), ...((isCard || isInstapay) && totalSale > 0 ? { transfer_review_status: 'pending_review' } : {}),
           customer_id: resolvedCustomerId,
           branch_id: branchId,
           location_id: vanLocId,

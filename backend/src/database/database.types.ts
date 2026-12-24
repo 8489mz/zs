@@ -1104,6 +1104,13 @@ export interface SalesTable {
   van_trip_id?: number | null;
   transfer_reference?: string | null;
   transfer_receipt_url?: string | null;
+  // Van transfer under accountant review (migration 0383):
+  // 'pending_review' on a new non-cash van sale until an accountant
+  // matches it to the bank/wallet statement, then 'confirmed' with
+  // reviewer + time. NULL on cash/credit and historical rows.
+  transfer_review_status?: 'pending_review' | 'confirmed' | null;
+  transfer_reviewed_by?: number | null;
+  transfer_reviewed_at?: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
   recipient_name?: string | null;
   recipient_phone?: string | null;
   recipient_role?: string | null;
@@ -1396,6 +1403,12 @@ export interface CustomerPaymentTable {
   /** InstaPay account number (IPA) of this receipt; set only when payment_channel is 'instapay'. */
   instapay_address?: ColumnType<string | null, string | null | undefined, string | null | undefined>;
   transfer_receipt_url?: string | null;
+  // Van transfer under accountant review (migration 0383): same
+  // lifecycle as sales.transfer_review_status, for a non-cash field
+  // collection. NULL on cash and historical rows.
+  transfer_review_status?: 'pending_review' | 'confirmed' | null;
+  transfer_reviewed_by?: number | null;
+  transfer_reviewed_at?: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
   van_trip_id?: number | null;
   rep_id?: number | null;
   client_tx_id?: string | null;

@@ -321,7 +321,7 @@ function buildServices(db: Kysely<Database>): {
   const audit = new AuditService(db);
   const van = new VanSalesService(db, audit, {} as never, posting);
   const drawer = new CashDrawerService(db, new TransactionHelper(), posting);
-  const controller = new VanSalesAdminController(van, {} as never, {} as never, {} as never, {} as never);
+  const controller = new VanSalesAdminController(van, {} as never, {} as never, {} as never, {} as never, {} as never);
   return { van, drawer, posting, controller };
 }
 

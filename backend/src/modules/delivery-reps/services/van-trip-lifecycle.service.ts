@@ -278,6 +278,10 @@ export class VanTripLifecycleService {
     totalInstapaySales?: number;
     totalInstapayCollections?: number;
     expectedBankTransfers?: number;
+    pendingReviewTotal?: number;
+    confirmedReviewTotal?: number;
+    expectedBankTransfersPending?: number;
+    expectedBankTransfersConfirmed?: number;
     stockVariances?: any[];
   }> {
     return this.settleTripService.settleTrip(repId, tenantId, accountId, payload, authContext);

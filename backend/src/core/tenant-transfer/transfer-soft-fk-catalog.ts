@@ -43,6 +43,7 @@ export const USER_ACTOR_COLUMN_NAMES = new Set<string>([
   'override_approved_by',
   'supervisor_approved_by',
   'variance_approved_by',
+  'transfer_reviewed_by',
 ]);
 
 /**

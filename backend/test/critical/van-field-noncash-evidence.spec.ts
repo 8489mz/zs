@@ -38,6 +38,10 @@
  * INV-VAN-TRIP-LOCKED-STATE-RECHECK locked-trip re-read — a refused
  * collection therefore rolls the whole transaction back.
  *
+ * TRANSFER UNDER REVIEW (migration 0383, case 15): every non-cash
+ * sale/collection above is stamped pending_review until an
+ * accountant confirms the bank/wallet match; cash stays NULL.
+ *
  * LIMITS (recorded, not fixed here): the driver collection UI today
  * sends cash only (no paymentMethod, no reference, no PIN field), so
  * no existing UI flow breaks — but a rep cannot complete a non-cash
@@ -57,6 +61,11 @@ import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
 import { VanSalesService } from '../../src/modules/delivery-reps/van-sales.service';
+import {
+  VanTransferReviewService,
+  loadTripTransferReviewTotals,
+  buildTransferReviewSettlementEcho,
+} from '../../src/modules/delivery-reps/services/van-transfer-review.service';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
 import { hashManagerPin } from '../../src/common/utils/manager-approval';
 
@@ -89,7 +98,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, drug_id bigint, batch_number varchar(100) NOT NULL, expiry_date varchar(30) NOT NULL, quantity numeric(14,3) DEFAULT 0 NOT NULL, unit_cost numeric(14,3) DEFAULT 0 NOT NULL, location_id integer, supplier_name varchar(150), status varchar(50) DEFAULT 'active' NOT NULL, notes text, created_at timestamptz DEFAULT NOW() NOT NULL, updated_at timestamptz DEFAULT NOW() NOT NULL);
       CREATE TABLE inventory_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, batch_number varchar(100) NOT NULL, expiry_date varchar(30), quantity numeric(14,3) DEFAULT 0 NOT NULL, unit_cost numeric(14,3) DEFAULT 0 NOT NULL, location_id integer, supplier_name varchar(150), status varchar(50) DEFAULT 'active' NOT NULL, notes text, created_at timestamptz DEFAULT NOW() NOT NULL, updated_at timestamptz DEFAULT NOW() NOT NULL);
       CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, start_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, cash_collected numeric DEFAULT 0, credit_sales numeric DEFAULT 0, returns_amount numeric DEFAULT 0, variance numeric DEFAULT 0, notes text, opened_at timestamptz, updated_at timestamptz, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0);
-      CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, total numeric DEFAULT 0, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, system_cash_discount_amount numeric, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, service_charge numeric DEFAULT 0, tip_amount numeric DEFAULT 0, paid_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, status text, payment_type text, payment_channel text, collection_status text, customer_id bigint, branch_id bigint, location_id bigint, created_by bigint, delivery_rep_id bigint, van_trip_id bigint, sale_origin text, exchange_return_id bigint, is_credit_overridden boolean DEFAULT false, credit_override_by_user_id bigint, credit_override_reason text, transfer_reference text, transfer_receipt_url text, recipient_name text, recipient_phone text, recipient_role text, recipient_signature text, note text, delivery_gps_lat numeric, delivery_gps_lng numeric, gps_missing_reason text, delivery_proof_photo text, packaging_breakdown text, created_at timestamptz DEFAULT NOW(), received_at timestamptz, delivery_status text, driver_cash_settled boolean DEFAULT false, settled_at timestamptz, settled_by bigint, updated_at timestamptz);
+      CREATE TABLE sales (transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, total numeric DEFAULT 0, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, system_cash_discount_amount numeric, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, service_charge numeric DEFAULT 0, tip_amount numeric DEFAULT 0, paid_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, status text, payment_type text, payment_channel text, collection_status text, customer_id bigint, branch_id bigint, location_id bigint, created_by bigint, delivery_rep_id bigint, van_trip_id bigint, sale_origin text, exchange_return_id bigint, is_credit_overridden boolean DEFAULT false, credit_override_by_user_id bigint, credit_override_reason text, transfer_reference text, transfer_receipt_url text, recipient_name text, recipient_phone text, recipient_role text, recipient_signature text, note text, delivery_gps_lat numeric, delivery_gps_lng numeric, gps_missing_reason text, delivery_proof_photo text, packaging_breakdown text, created_at timestamptz DEFAULT NOW(), received_at timestamptz, delivery_status text, driver_cash_settled boolean DEFAULT false, settled_at timestamptz, settled_by bigint, updated_at timestamptz);
       CREATE TABLE sale_items (id bigserial PRIMARY KEY, sale_id bigint, product_id bigint, product_name text, qty numeric, unit_price numeric, line_total numeric, net_unit_price numeric, net_line_total numeric, allocated_discount numeric DEFAULT 0, allocated_tax numeric DEFAULT 0, line_discount numeric DEFAULT 0, cost_price numeric, consumer_price numeric, pricing_tier_type text, unit_offer_savings numeric, unit_name text, unit_multiplier numeric, is_bonus boolean DEFAULT false, bonus_reason text, tenant_id text, account_id text, modifiers jsonb);
       CREATE TABLE sale_pharmacy_batch_allocations (id bigserial PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, sale_item_id bigint, product_id bigint, pharmacy_batch_id bigint, quantity numeric);
       CREATE TABLE sale_inventory_batch_allocations (id bigserial PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, sale_item_id bigint, product_id bigint, inventory_batch_id bigint, quantity numeric);
@@ -98,7 +107,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       CREATE TABLE product_offers (id bigserial PRIMARY KEY, product_id bigint, offer_type text, value numeric, min_qty numeric, start_date text, end_date text, bogo_buy_qty numeric, bogo_get_qty numeric, bogo_discount_percent numeric, happy_hour_start text, happy_hour_end text, days_of_week text, tenant_id text, is_active boolean DEFAULT true);
       CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_credit_blocked boolean DEFAULT false, credit_block_reason text, customer_type text, price_list_id bigint, location_url text, metadata text, is_active boolean DEFAULT true, updated_at timestamptz, address text);
       CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, gps_lat numeric, gps_lng numeric, tenant_id text, account_id text, created_at timestamptz DEFAULT now());
-      CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, note text, transfer_reference text, transfer_receipt_url text, payment_channel text, van_trip_id bigint, rep_id bigint, client_tx_id text, gps_lat double precision, gps_lng double precision, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE customer_payments (transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, note text, transfer_reference text, transfer_receipt_url text, payment_channel text, van_trip_id bigint, rep_id bigint, client_tx_id text, gps_lat double precision, gps_lng double precision, created_at timestamptz DEFAULT NOW());
       CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
       CREATE TABLE price_lists (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, code text, currency text, type text, default_discount_percent numeric DEFAULT 0, is_default boolean DEFAULT false, is_active boolean DEFAULT true, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
       CREATE TABLE price_list_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, price_list_id bigint, product_id bigint, product_name text, category_id bigint, min_quantity numeric DEFAULT 1, fixed_price numeric, discount_percent numeric, created_at timestamptz DEFAULT NOW());
@@ -346,6 +355,11 @@ async function main(): Promise<void> {
   try {
     await seedFoundation(db);
     const service = buildService(db);
+    // Transfer-under-review ids captured across cases (case 15).
+    let instapaySaleId = 0;
+    let cashSaleId = 0;
+    let instapayCollectionId = 0;
+    let cashCollectionId = 0;
 
     // 1. InstaPay sale, no reference (optional since 2026-12-24):
     // posts settled_to_bank with no card_rrn.
@@ -389,8 +403,11 @@ async function main(): Promise<void> {
         items: [{ productId: 103, qty: 2 }],
       });
       assert.equal(res.total, 200);
+      instapaySaleId = res.saleId;
       const sale = await saleRow(db, res.saleId);
       assert.equal(sale.collection_status, 'settled_to_bank');
+      assert.equal(sale.transfer_review_status, 'pending_review', 'non-cash sale awaits accountant match');
+      assert.equal(sale.transfer_reviewed_by, null);
       const payment = (await (db as any)
         .selectFrom('sale_payments')
         .select(['amount', 'payment_channel', 'card_rrn'])
@@ -444,6 +461,7 @@ async function main(): Promise<void> {
       assert.equal(res.total, 200);
       const sale = await saleRow(db, res.saleId);
       assert.equal(sale.collection_status, 'settled_to_bank');
+      assert.equal(sale.transfer_review_status, 'pending_review', 'card sale awaits accountant match');
       const payment = (await (db as any)
         .selectFrom('sale_payments')
         .select(['amount', 'payment_channel'])
@@ -463,8 +481,10 @@ async function main(): Promise<void> {
         items: [{ productId: 107, qty: 2 }],
       });
       assert.equal(res.total, 200);
+      cashSaleId = res.saleId;
       const sale = await saleRow(db, res.saleId);
       assert.equal(sale.collection_status, 'prepaid_by_rep');
+      assert.equal(sale.transfer_review_status, null, 'cash sale has nothing to match');
       console.log('  (7) cash sale without evidence still posts passed');
     }
 
@@ -545,9 +565,11 @@ async function main(): Promise<void> {
       assert.equal(await customerBalance(db, 10), 350, '150 collected off the 500 balance');
       const payment = (await (db as any)
         .selectFrom('customer_payments')
-        .select(['amount', 'transfer_reference', 'payment_channel'])
+        .select(['id', 'amount', 'transfer_reference', 'payment_channel', 'transfer_review_status'])
         .where('customer_id', '=', 10)
         .executeTakeFirstOrThrow()) as any;
+      instapayCollectionId = Number(payment.id);
+      assert.equal(payment.transfer_review_status, 'pending_review', 'non-cash collection awaits accountant match');
       assert.equal(Number(payment.amount), 150);
       assert.equal(payment.transfer_reference, 'IP-7788');
       assert.equal(payment.payment_channel, 'instapay');
@@ -620,14 +642,89 @@ async function main(): Promise<void> {
       );
       const paymentRow = (await (db as any)
         .selectFrom('customer_payments')
-        .select(['id'])
+        .select(['id', 'transfer_review_status'])
         .where('customer_id', '=', 12)
         .executeTakeFirstOrThrow()) as any;
+      cashCollectionId = Number(paymentRow.id);
+      assert.equal(paymentRow.transfer_review_status, null, 'cash collection has nothing to match');
       const lines = await journalLines(db, 'van_field_collection', Number(paymentRow.id));
       assert.equal(lineFor(lines, 1130).debit, 100, 'cash collection debits the pooled receivable, not the bank');
       assert.equal(lineFor(lines, 1130).credit, 100, 'receivable 1130 credited');
       assert.equal(lineFor(lines, 1120).debit, 0, 'no bank 1120 debit for a cash collection');
       console.log('  (13) cash collection without evidence still posts passed');
+    }
+
+    // 15. Transfer under accountant review (migration 0383): the
+    // pending queue lists every non-cash amount and no cash row;
+    // confirming flips status with reviewer + time, is idempotent,
+    // refuses a cash row and a foreign tenant; trip totals split
+    // pending vs confirmed and exclude card from the bank base.
+    {
+      const review = new VanTransferReviewService(db as never);
+      const queue = await review.listPendingTransferReviews(TENANT);
+      assert.equal(queue.count, 11, '6 non-cash sales + 5 non-cash collections pending');
+      assert.equal(queue.pendingTotal, 1900, '1200 sales + 700 collections pending');
+      assert.ok(!queue.items.some((i: any) => i.kind === 'sale' && i.id === cashSaleId), 'cash sale not queued');
+      assert.ok(
+        !queue.items.some((i: any) => i.kind === 'collection' && i.id === cashCollectionId),
+        'cash collection not queued',
+      );
+      const trip3Before = await loadTripTransferReviewTotals(db, TENANT, 3);
+      assert.deepEqual(trip3Before, { pendingReviewTotal: 200, confirmedReviewTotal: 0, pendingBankTransfersTotal: 200 });
+      const trip6Card = await loadTripTransferReviewTotals(db, TENANT, 6);
+      assert.equal(trip6Card.pendingReviewTotal, 200, 'card counts in pending review');
+      assert.equal(trip6Card.pendingBankTransfersTotal, 0, 'card never entered the bank-transfer base');
+
+      const confirmedSale = await review.confirmTransferReview(TENANT, 'sale', instapaySaleId, 2);
+      assert.equal(confirmedSale.transferReviewStatus, 'confirmed');
+      assert.equal(confirmedSale.reviewedBy, 2);
+      assert.ok(confirmedSale.reviewedAt, 'review time stamped');
+      assert.equal(confirmedSale.alreadyConfirmed, false);
+      const saleAfter = await saleRow(db, instapaySaleId);
+      assert.equal(saleAfter.transfer_review_status, 'confirmed');
+      assert.equal(Number(saleAfter.transfer_reviewed_by), 2);
+      assert.ok(saleAfter.transfer_reviewed_at, 'row carries the review time');
+
+      const again = await review.confirmTransferReview(TENANT, 'sale', instapaySaleId, 99);
+      assert.equal(again.alreadyConfirmed, true, 'second confirm is an idempotent no-op');
+      assert.equal(again.reviewedBy, 2, 'original reviewer kept');
+
+      const confirmedCollection = await review.confirmTransferReview(TENANT, 'collection', instapayCollectionId, 2);
+      assert.equal(confirmedCollection.amount, 150);
+      assert.equal(confirmedCollection.alreadyConfirmed, false);
+
+      await assert.rejects(
+        () => review.confirmTransferReview(TENANT, 'sale', cashSaleId, 2),
+        (e: any) => e.code === 'TRANSFER_REVIEW_NOT_PENDING',
+        'a cash row is refused, never silently confirmed',
+      );
+      await assert.rejects(
+        () => review.confirmTransferReview('other-tenant', 'sale', instapaySaleId, 2),
+        (e: any) => e.code === 'TRANSFER_REVIEW_NOT_FOUND',
+        'confirm is tenant-scoped',
+      );
+      await assert.rejects(
+        () => review.confirmTransferReview(TENANT, 'bogus' as never, instapaySaleId, 2),
+        (e: any) => e.code === 'TRANSFER_REVIEW_KIND_INVALID',
+      );
+
+      const queueAfter = await review.listPendingTransferReviews(TENANT);
+      assert.equal(queueAfter.count, 9);
+      assert.equal(queueAfter.pendingTotal, 1550, 'confirmed 200 + 150 leave the queue');
+      const trip3After = await loadTripTransferReviewTotals(db, TENANT, 3);
+      assert.deepEqual(trip3After, { pendingReviewTotal: 0, confirmedReviewTotal: 200, pendingBankTransfersTotal: 0 });
+      const echo = buildTransferReviewSettlementEcho(
+        { pendingReviewTotal: 350, confirmedReviewTotal: 200, pendingBankTransfersTotal: 150 },
+        350,
+        (v) => Math.round(v * 100) / 100,
+      );
+      assert.deepEqual(echo, {
+        pendingReviewTotal: 350,
+        confirmedReviewTotal: 200,
+        expectedBankTransfersPending: 150,
+        expectedBankTransfersConfirmed: 200,
+      });
+      console.log('  (15) transfer-under-review queue + confirm + totals passed');
     }
 
     // 14. Source pins: the invariant name is present at every
