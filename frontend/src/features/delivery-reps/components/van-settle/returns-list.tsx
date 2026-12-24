@@ -44,7 +44,7 @@ export const ReturnsList: React.FC<ReturnsListProps> = ({ returns, getReturnStat
                         <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#170e5e' }}>
                           {t('delivery_reps.van_settle_tab.s77', "إذن مرتجع #")}{ret.docNo}
                         </span>
-                        <span style={{ fontSize: '13.5px', fontWeight: 900, color: '#dc2626' }}>
+                        <span style={{ fontSize: '12.5px', fontWeight: 900, color: '#dc2626' }}>
                           {Number(ret.totalAmount).toFixed(2)} <CurrencySymbol />
                         </span>
                       </div>

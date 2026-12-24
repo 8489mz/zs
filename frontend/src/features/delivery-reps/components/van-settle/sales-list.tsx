@@ -44,7 +44,7 @@ export const SalesList: React.FC<SalesListProps> = ({ sales = [], formatTime, ge
                   <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#170e5e' }}>
                     {t('delivery_reps.van_settle_tab.s70', "فاتورة #")}{sale.docNo}
                   </span>
-                  <span style={{ fontSize: '13.5px', fontWeight: 900, color: '#0f172a' }}>
+                  <span style={{ fontSize: '12.5px', fontWeight: 900, color: '#0f172a' }}>
                     {Number(sale.total || 0).toFixed(2)} <CurrencySymbol />
                   </span>
                 </div>

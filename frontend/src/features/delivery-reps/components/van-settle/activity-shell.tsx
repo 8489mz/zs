@@ -61,7 +61,7 @@ export const ActivityShell: React.FC<ActivityShellProps> = ({
           <FileTextIcon size={18} color="#170e5e" strokeWidth={2} />
         </div>
         <div>
-          <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+          <h3 style={{ margin: 0, fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
             {t('delivery_reps.van_settle_tab.s61', "حركة رحلة اليوم وسجل العمليات")}
           </h3>
           <p style={{ margin: '1px 0 0', fontSize: '11px', color: '#64748b' }}>

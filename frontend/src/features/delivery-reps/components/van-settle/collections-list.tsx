@@ -43,7 +43,7 @@ export const CollectionsList: React.FC<CollectionsListProps> = ({
                 <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>
                   {col.customerName}
                 </span>
-                <span style={{ fontSize: '13.5px', fontWeight: 900, color: '#0284c7' }}>
+                <span style={{ fontSize: '12.5px', fontWeight: 900, color: '#0284c7' }}>
                   +{Number(col.amount).toFixed(2)} <CurrencySymbol />
                 </span>
               </div>

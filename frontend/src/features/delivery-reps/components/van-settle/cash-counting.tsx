@@ -49,7 +49,7 @@ export const CashCounting: React.FC<CashCountingProps> = ({
             <label
               htmlFor="counted_physical_cash_input"
               style={{
-                fontSize: 'clamp(11px, 3.2vw, 12.5px)',
+                fontSize: '12px',
                 fontWeight: 700,
                 color: '#1e293b',
                 whiteSpace: 'nowrap',
@@ -81,7 +81,7 @@ export const CashCounting: React.FC<CashCountingProps> = ({
                   border: '1px solid #cbd5e1',
                   borderRadius: '6px',
                   padding: '3px 8px',
-                  fontSize: 'clamp(10px, 2.8vw, 11px)',
+                  fontSize: '11px',
                   fontWeight: 700,
                   color: '#170e5e',
                   cursor: 'pointer',
@@ -99,7 +99,7 @@ export const CashCounting: React.FC<CashCountingProps> = ({
                   border: '1px solid #e2e8f0',
                   borderRadius: '6px',
                   padding: '2px 7px',
-                  fontSize: 'clamp(9.5px, 2.7vw, 10.5px)',
+                  fontSize: '10.5px',
                   fontWeight: 700,
                   color: '#64748b',
                   whiteSpace: 'nowrap',
@@ -119,11 +119,11 @@ export const CashCounting: React.FC<CashCountingProps> = ({
           {perDayMode && perDayDue && (
             <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {perDayDue.map((day) => (
-                <div key={day.businessDay} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155', minWidth: '92px', whiteSpace: 'nowrap' }}>
+                <div key={day.businessDay} style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>
                     {t('delivery_reps.van_settle_tab.perDayLabel', "يوم")} {day.businessDay}
                   </span>
-                  <span style={{ fontSize: '11px', color: '#64748b', whiteSpace: 'nowrap' }}>
+                  <span style={{ fontSize: '10.5px', color: '#64748b', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }}>
                     {t('delivery_reps.van_settle_tab.perDayDue', "مستحق")} {Number(day.due || 0).toFixed(2)} <CurrencySymbol />
                   </span>
                   <input
@@ -134,7 +134,7 @@ export const CashCounting: React.FC<CashCountingProps> = ({
                     value={perDayCash?.[day.businessDay] ?? ''}
                     onChange={(e) => onPerDayCashChange?.(day.businessDay, e.target.value)}
                     placeholder={t('delivery_reps.van_settle_tab.perDayPlaceholder', "المعدود...")}
-                    style={{ flex: 1, minWidth: 0, height: '34px', border: '1.5px solid #cbd5e1', borderRadius: '8px', padding: '0 10px', fontSize: '13px', fontWeight: 800, color: '#0f172a', boxSizing: 'border-box', outline: 'none' }}
+                    style={{ width: '104px', flex: '0 0 104px', height: '34px', border: '1.5px solid #cbd5e1', borderRadius: '8px', padding: '0 10px', fontSize: '13px', fontWeight: 800, color: '#0f172a', boxSizing: 'border-box', outline: 'none' }}
                   />
                 </div>
               ))}
@@ -159,12 +159,12 @@ export const CashCounting: React.FC<CashCountingProps> = ({
             }
             style={{
               width: '100%',
-              height: '38px',
+              height: '36px',
               backgroundColor: '#ffffff',
               border: '1.5px solid #cbd5e1',
               borderRadius: '8px',
               padding: '0 10px',
-              fontSize: '14px',
+              fontSize: '13px',
               fontWeight: 800,
               color: '#0f172a',
               boxSizing: 'border-box',

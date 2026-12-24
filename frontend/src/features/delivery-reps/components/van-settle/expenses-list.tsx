@@ -53,7 +53,7 @@ export const ExpensesList: React.FC<ExpensesListProps> = ({ safeExpenses = [], f
                   </span>
                 )}
               </div>
-              <span style={{ fontSize: '14px', fontWeight: 900, color: '#b91c1c' }}>
+              <span style={{ fontSize: '13px', fontWeight: 900, color: '#b91c1c' }}>
                 -{Number(exp.amount).toFixed(2)} <CurrencySymbol />
               </span>
             </div>

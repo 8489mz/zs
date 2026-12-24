@@ -74,7 +74,7 @@ export function SettleLedger({
             <span style={{ color: '#475569', fontWeight: 700, fontSize: '12px' }}>
               {t('delivery_reps.van_settle_tab.s6', "إجمالي مبيعات اليوم المحققة:")}
             </span>
-            <span style={{ fontWeight: 800, color: '#0f172a', fontSize: '13px' }}>
+            <span style={{ fontWeight: 800, color: '#0f172a', fontSize: '12.5px', whiteSpace: 'nowrap' }}>
               {salesAmount.toFixed(2)} <CurrencySymbol />
             </span>
           </div>
@@ -94,10 +94,10 @@ export function SettleLedger({
                 minWidth: 0,
               }}
             >
-              <span style={{ color: '#15803d', fontWeight: 700, fontSize: 'clamp(10px, 2.7vw, 11px)', whiteSpace: 'nowrap' }}>
+              <span style={{ color: '#15803d', fontWeight: 700, fontSize: '11px', whiteSpace: 'nowrap' }}>
                 {t('delivery_reps.van_settle_tab.s7', "• كاش:")}
               </span>
-              <span style={{ fontWeight: 800, color: isBlindSettlement ? '#64748b' : '#15803d', fontSize: 'clamp(10.5px, 2.9vw, 12px)', whiteSpace: 'nowrap' }}>
+              <span style={{ fontWeight: 800, color: isBlindSettlement ? '#64748b' : '#15803d', fontSize: '12px', whiteSpace: 'nowrap' }}>
                 {isBlindSettlement ? t('delivery_reps.van_settle_tab.s8', "محجوب (عمياني)") : `+${cashSales.toFixed(2)}`} {!isBlindSettlement && <CurrencySymbol />}
               </span>
             </div>
@@ -115,10 +115,10 @@ export function SettleLedger({
                 minWidth: 0,
               }}
             >
-              <span style={{ color: '#b45309', fontWeight: 700, fontSize: 'clamp(10px, 2.7vw, 11px)', whiteSpace: 'nowrap' }}>
+              <span style={{ color: '#b45309', fontWeight: 700, fontSize: '11px', whiteSpace: 'nowrap' }}>
                 {t('delivery_reps.van_settle_tab.s9', "• آجل:")}
               </span>
-              <span style={{ fontWeight: 800, color: '#b45309', fontSize: 'clamp(10.5px, 2.9vw, 12px)', whiteSpace: 'nowrap' }}>
+              <span style={{ fontWeight: 800, color: '#b45309', fontSize: '12px', whiteSpace: 'nowrap' }}>
                 {creditSales.toFixed(2)} <CurrencySymbol />
               </span>
             </div>
@@ -136,10 +136,10 @@ export function SettleLedger({
                 minWidth: 0,
               }}
             >
-              <span style={{ color: '#0284c7', fontWeight: 700, fontSize: 'clamp(10px, 2.7vw, 11px)', whiteSpace: 'nowrap' }}>
+              <span style={{ color: '#0284c7', fontWeight: 700, fontSize: '11px', whiteSpace: 'nowrap' }}>
                 {t('delivery_reps.van_settle_tab.s10', "• تحصيلات:")}
               </span>
-              <span style={{ fontWeight: 800, color: isBlindSettlement ? '#64748b' : '#0284c7', fontSize: 'clamp(10.5px, 2.9vw, 12px)', whiteSpace: 'nowrap' }}>
+              <span style={{ fontWeight: 800, color: isBlindSettlement ? '#64748b' : '#0284c7', fontSize: '12px', whiteSpace: 'nowrap' }}>
                 {isBlindSettlement ? t('delivery_reps.van_settle_tab.s11', "محجوب (عمياني)") : `+${collectionsTotal.toFixed(2)}`} {!isBlindSettlement && <CurrencySymbol />}
               </span>
             </div>
@@ -157,10 +157,10 @@ export function SettleLedger({
                 minWidth: 0,
               }}
             >
-              <span style={{ color: '#64748b', fontWeight: 700, fontSize: 'clamp(10px, 2.7vw, 11px)', whiteSpace: 'nowrap' }}>
+              <span style={{ color: '#64748b', fontWeight: 700, fontSize: '11px', whiteSpace: 'nowrap' }}>
                 {t('delivery_reps.van_settle_tab.s12', "• مرتجعات:")}
               </span>
-              <span style={{ fontWeight: 800, color: returnsAmount > 0 ? '#dc2626' : '#64748b', fontSize: 'clamp(10.5px, 2.9vw, 12px)', whiteSpace: 'nowrap' }}>
+              <span style={{ fontWeight: 800, color: returnsAmount > 0 ? '#dc2626' : '#64748b', fontSize: '12px', whiteSpace: 'nowrap' }}>
                 {returnsAmount > 0 ? `-${returnsAmount.toFixed(2)}` : '0.00'} <CurrencySymbol />
               </span>
             </div>
@@ -240,10 +240,10 @@ export function SettleLedger({
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#166534' }}>
+                <span style={{ fontSize: '12px', fontWeight: 800, color: '#166534', minWidth: 0 }}>
                   {t('delivery_reps.van_settle_tab.s19', "صافي النقدية المتوقع تسليمها (كاش الدرج):")}
                 </span>
-                <span style={{ fontSize: '15px', fontWeight: 900, color: '#166534', whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: '14px', fontWeight: 900, color: '#166534', whiteSpace: 'nowrap' }}>
                   {cashCollected.toFixed(2)} <CurrencySymbol />
                 </span>
               </div>
@@ -252,7 +252,7 @@ export function SettleLedger({
                   exact piasters (max 2dp, trailing zeros trimmed). */}
               <span
                 data-testid="van-settle-formula"
-                style={{ fontSize: 'clamp(8.5px, 2.5vw, 10px)', color: '#15803d', whiteSpace: 'nowrap' }}
+                style={{ fontSize: '10px', color: '#15803d', whiteSpace: 'nowrap' }}
               >
                 {t('delivery_reps.van_settle_tab.s20', "= كاش المبيعات (")}{formatFormulaLeg(cashSales)}{t('delivery_reps.van_settle_tab.s21', ") + التحصيلات (")}{formatFormulaLeg(collectionsTotal)}{t('delivery_reps.van_settle_tab.s22', ") - المنصرف (")}{formatFormulaLeg(cashRefunds + totalTripExpenses)})
               </span>
@@ -309,7 +309,7 @@ export function SettleLedger({
                 border: '1px solid #e2e8f0',
                 backgroundColor: '#ffffff',
                 color: '#170e5e',
-                fontSize: 'clamp(10.5px, 2.9vw, 12px)',
+                fontSize: '12px',
                 fontWeight: 700,
                 cursor: 'pointer',
                 display: 'inline-flex',
@@ -339,7 +339,7 @@ export function SettleLedger({
                 border: '1px solid #e2e8f0',
                 backgroundColor: '#ffffff',
                 color: '#047857',
-                fontSize: 'clamp(10.5px, 2.9vw, 12px)',
+                fontSize: '12px',
                 fontWeight: 700,
                 cursor: 'pointer',
                 display: 'inline-flex',

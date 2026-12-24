@@ -127,7 +127,7 @@ export const VanSettleTab: React.FC<VanSettleTabProps> = ({
             backgroundColor: '#ffffff',
             borderRadius: '14px',
             border: '1px solid #e2e8f0',
-            padding: '12px 14px',
+            padding: '10px 12px',
             display: 'flex',
             flexDirection: 'column',
             gap: '10px',
@@ -136,11 +136,11 @@ export const VanSettleTab: React.FC<VanSettleTabProps> = ({
         >
           {/* Card Header */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
-            <div style={{ width: '34px', height: '34px', backgroundColor: '#eef2ff', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <div style={{ width: '30px', height: '30px', backgroundColor: '#eef2ff', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <ReceiptIcon size={18} color="#170e5e" strokeWidth={2} />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: '#0f172a' }}>
+              <h3 style={{ margin: 0, fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
                 {t('delivery_reps.van_settle_tab.s2', "تصفية اليومية ومطابقة العهدة النقدية")}
               </h3>
               <p style={{ margin: '1px 0 0', fontSize: '11px', color: '#64748b' }}>

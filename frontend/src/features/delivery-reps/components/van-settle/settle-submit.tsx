@@ -172,8 +172,8 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
           style={{
             backgroundColor: '#170e5e',
             color: '#ffffff',
-            height: '42px',
-            fontSize: '13px',
+            height: '40px',
+            fontSize: '12.5px',
             fontWeight: 800,
             borderRadius: '8px',
           }}

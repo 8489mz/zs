@@ -166,10 +166,10 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                         }}
                       >
                         <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', lineHeight: 1.35, overflowWrap: 'anywhere' }}>
+                          <div style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a', lineHeight: 1.3, overflowWrap: 'anywhere' }}>
                             {item.productName}
                           </div>
-                          <div style={{ fontSize: '10px', color: '#64748b', display: 'flex', gap: '6px', alignItems: 'center' }}>
+                          <div style={{ fontSize: '10.5px', color: '#64748b', display: 'flex', gap: '6px', alignItems: 'center', whiteSpace: 'nowrap', overflow: 'hidden' }}>
                             <span>{t('delivery_reps.van_settle_tab.s46', "دفتري بالسيارة:")} <b>{sysQty}</b></span>
                             {item.barcode && <span>• {item.barcode}</span>}
                             {item.ceilingQty !== undefined && item.ceilingQty !== null && (
@@ -194,8 +194,8 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                               handleSetItemCount(item.productId, String(cur + 1));
                             }}
                             style={{
-                              width: '26px',
-                              height: '26px',
+                              width: '28px',
+                              height: '28px',
                               borderRadius: '4px',
                               border: '1px solid #cbd5e1',
                               backgroundColor: '#ffffff',
@@ -218,9 +218,9 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                             placeholder={String(sysQty)}
                             onChange={(e) => handleSetItemCount(item.productId, e.target.value)}
                             style={{
-                              width: '64px',
-                              flex: '0 0 64px',
-                              height: '26px',
+                              width: '54px',
+                              flex: '0 0 54px',
+                              height: '28px',
                               borderRadius: '4px',
                               border: `1px solid ${isShort ? '#ef4444' : '#cbd5e1'}`,
                               textAlign: 'center',
@@ -236,8 +236,8 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                               handleSetItemCount(item.productId, String(Math.max(0, cur - 1)));
                             }}
                             style={{
-                              width: '26px',
-                              height: '26px',
+                              width: '28px',
+                              height: '28px',
                               borderRadius: '4px',
                               border: '1px solid #cbd5e1',
                               backgroundColor: '#ffffff',
@@ -254,25 +254,25 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                         </div>
 
                         {/* Status Badge */}
-                        <div style={{ width: '60px', textAlign: 'center', flexShrink: 0 }}>
+                        <div style={{ width: '54px', textAlign: 'center', flexShrink: 0 }}>
                           {isImplausible ? (
-                            <span style={{ fontSize: '9.5px', fontWeight: 800, color: '#ffffff', backgroundColor: '#dc2626', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
+                            <span style={{ fontSize: '10px', fontWeight: 800, color: '#ffffff', backgroundColor: '#dc2626', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
                               {t('delivery_reps.van_settle_tab.countCeilingExceededShort', "تجاوز السقف")}
                             </span>
                           ) : isShort ? (
-                            <span style={{ fontSize: '9.5px', fontWeight: 800, color: '#b91c1c', backgroundColor: '#fee2e2', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
+                            <span style={{ fontSize: '10px', fontWeight: 800, color: '#b91c1c', backgroundColor: '#fee2e2', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
                               {t('delivery_reps.van_settle_tab.s47', "عجز")} {sysQty - countedNum}
                             </span>
                           ) : isOver ? (
-                            <span style={{ fontSize: '9.5px', fontWeight: 800, color: '#0369a1', backgroundColor: '#e0f2fe', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
+                            <span style={{ fontSize: '10px', fontWeight: 800, color: '#0369a1', backgroundColor: '#e0f2fe', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
                               +{countedNum - sysQty}
                             </span>
                           ) : isExact ? (
-                            <span style={{ fontSize: '9.5px', fontWeight: 800, color: '#15803d', backgroundColor: '#dcfce7', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
+                            <span style={{ fontSize: '10px', fontWeight: 800, color: '#15803d', backgroundColor: '#dcfce7', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
                               {t('delivery_reps.van_settle_tab.s48', "مطابق")}
                             </span>
                           ) : (
-                            <span style={{ fontSize: '9.5px', color: '#94a3b8' }}>{t('delivery_reps.van_settle_tab.s49', "دفتري")}</span>
+                            <span style={{ fontSize: '10px', color: '#94a3b8' }}>{t('delivery_reps.van_settle_tab.s49', "دفتري")}</span>
                           )}
                         </div>
                       </div>
