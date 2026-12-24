@@ -172,13 +172,16 @@ export const WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS = [
 // flush, or timer-drift detection — the rep alone reprints manually
 // from the start on a fresh connection (ESC @ + ESC d 3 first).
 export const WEB_BLUETOOTH_CHUNK_BYTES = 180;
-// Proven on owner iPhone/Bluefy 2026-12-24 (3719bfae3): 100-byte
-// WithResponse chunks printed clean. The 180-byte WithoutResponse
-// hybrid silently dropped packets on Bluefy (stuck 12%, disconnect,
-// Chinese garble) — Neon verdict: iOS WithResponse on EVERY chunk
-// with 0ms artificial delays (the ACK itself is flow control),
-// Android Chrome keeps the fast hybrid.
-export const WEB_BLUETOOTH_IOS_CHUNK_BYTES = 100;
+// Proven on owner iPhone/Bluefy 2026-12-24 (3719bfae3): WithResponse
+// chunks printed clean. The 180-byte WithoutResponse hybrid silently
+// dropped packets on Bluefy (stuck 12%, disconnect, Chinese garble)
+// — Neon verdict: iOS WithResponse on EVERY chunk with 0ms artificial
+// delays (the ACK itself is flow control), Android Chrome keeps the
+// fast hybrid. Chunk raised 100 -> 180 (Neon trial step, owner
+// 2026-12-24: 100-byte ACKs made a ~100KB receipt take ~1000 round
+// trips and print very slowly); WithResponse long-write splits
+// safely at the negotiated MTU, unlike WithoutResponse truncation.
+export const WEB_BLUETOOTH_IOS_CHUNK_BYTES = 180;
 export function isIosWebBluetooth(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
@@ -247,7 +250,16 @@ export function pixelsToRasterBytes(
   };
   while (top < heightPx && !rowHasBlack(top)) top++;
   while (bottom > top && !rowHasBlack(bottom)) bottom--;
-  const out: number[] = [0x1b, 0x40]; // ESC @ init
+  // Sacrificial zero preamble (owner iPhone photo 2026-12-24: header
+  // garbled Chinese, rest clean from the warehouse line): a printer
+  // left mid-GS v 0 band by an earlier interrupted attempt swallows
+  // the next job's first bytes as pixel data, then prints the rest
+  // of that band as GBK text until a band header resyncs it. One
+  // full band of zero bytes closes any pending band with white
+  // rows; in text mode NUL bytes are ignored, and if the link drops
+  // the first writes after connect they are zeros, not the header.
+  const out: number[] = new Array(widthBytes * RASTER_BAND_ROWS).fill(0);
+  out.push(0x1b, 0x40); // ESC @ init
   // Neon verdict 2026-12-24: NO white-row ESC J compression — white
   // rows travel as plain zero raster rows inside 48-row GS v 0 bands,
   // so the byte stream is one uniform raster with no feed commands

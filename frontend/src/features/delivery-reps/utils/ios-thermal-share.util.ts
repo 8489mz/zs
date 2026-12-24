@@ -40,20 +40,20 @@ export const IOS_THERMAL_METRICS: Record<IosThermalWidthMm, IosThermalMetrics> =
   80: {
     canvasWidthPx: 576,
     paddingXPx: 16,
-    paddingYPx: 20,
+    paddingYPx: 10,
     normalFontSizePx: 28,
     largeFontSizePx: 38,
     separatorHeightPx: 20,
-    logoHeightPx: 128,
+    logoHeightPx: 72,
   },
   58: {
     canvasWidthPx: 384,
     paddingXPx: 12,
-    paddingYPx: 16,
+    paddingYPx: 8,
     normalFontSizePx: 24,
     largeFontSizePx: 32,
     separatorHeightPx: 16,
-    logoHeightPx: 96,
+    logoHeightPx: 56,
   },
 };
 
@@ -66,7 +66,10 @@ const FONT_STACK = '-apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial
  * lines keep their fixed-char truncation (formatVanReceiptItemLine).
  */
 export const IOS_THERMAL_NO_WRAP_MIN_FONT_PX = 12;
-const LINE_HEIGHT_RATIO = 1.5;
+// 1.3 not 1.5 (owner 2026-12-24: receipt too long/slow to send):
+// every row is 72 raster bytes on the wire at 80mm, so line height
+// is send time, not just paper.
+const LINE_HEIGHT_RATIO = 1.3;
 /** Cap the font wait so the share call keeps the tap's transient activation. */
 const FONT_READY_TIMEOUT_MS = 300;
 const OBJECT_URL_REVOKE_DELAY_MS = 60_000;

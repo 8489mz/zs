@@ -224,12 +224,16 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
         const rgba = new Uint8ClampedArray(widthPx * 4).fill(255);
         rgba[3] = 255; rgba[0] = rgba[1] = rgba[2] = 0; // first pixel black
         const bytes = pixelsToRasterBytes(widthPx, 1, rgba);
-        expect(Array.from(bytes.slice(0, 2))).toEqual([0x1b, 0x40]);
-        expect(Array.from(bytes.slice(2, 10))).toEqual(
+        // Sacrificial zero preamble: one full 48-row band of zeros
+        // closes any pending GS v 0 band from an interrupted job.
+        const preamble = widthBytes * 48;
+        expect(bytes.slice(0, preamble).every((b) => b === 0)).toBe(true);
+        expect(Array.from(bytes.slice(preamble, preamble + 2))).toEqual([0x1b, 0x40]);
+        expect(Array.from(bytes.slice(preamble + 2, preamble + 10))).toEqual(
           [0x1d, 0x76, 0x30, 0x00, widthBytes, 0x00, 0x01, 0x00],
         );
-        expect(bytes[10]).toBe(0x80);
-        expect(bytes.length).toBe(2 + 8 + widthBytes + 7);
+        expect(bytes[preamble + 10]).toBe(0x80);
+        expect(bytes.length).toBe(preamble + 2 + 8 + widthBytes + 7);
       }
     });
 
@@ -256,7 +260,7 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       expect(Math.max(...sizes)).toBeLessThanOrEqual(WEB_BLUETOOTH_CHUNK_BYTES);
     });
 
-    it('iOS/Bluefy proven send: 100-byte WithResponse chunks only, never WithoutResponse', async () => {
+    it('iOS/Bluefy proven send: 180-byte WithResponse chunks only, never WithoutResponse', async () => {
       const ackSizes: number[] = [];
       const writeValueWithResponse = vi.fn(async (c: Uint8Array) => { ackSizes.push(c.length); });
       const writeValueWithoutResponse = vi.fn(async () => undefined);
@@ -265,9 +269,9 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       vi.stubGlobal('navigator', { ...navigator, bluetooth: (navigator as any).bluetooth, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Bluefy' });
       const timeoutSpy = vi.spyOn(globalThis, 'setTimeout');
       try {
-        const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(250));
+        const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(500));
         expect(res.ok).toBe(true);
-        expect(ackSizes).toEqual([100, 100, 50]);
+        expect(ackSizes).toEqual([180, 180, 140]);
         expect(writeValueWithoutResponse).not.toHaveBeenCalled();
         // Neon verdict: 0ms artificial delays on iOS — no 40ms band
         // delay, no 15ms pacing (only the 11s write timeout timers).
@@ -286,9 +290,10 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       const bytes = pixelsToRasterBytes(widthPx, heightPx, rgba);
       // No ESC J anywhere: one 30-row GS v 0 band, white rows are zeros.
       expect(bytes.some((b, i) => b === 0x1b && bytes[i+1] === 0x4a)).toBe(false);
-      expect(Array.from(bytes.slice(2, 10))).toEqual([0x1d, 0x76, 0x30, 0x00, 72, 0x00, 30, 0x00]);
-      expect(bytes.length).toBe(2 + 8 + 30 * 72 + 7);
-      expect(bytes.slice(10 + 72, 10 + 29 * 72).every((b) => b === 0)).toBe(true);
+      const preamble = 72 * 48;
+      expect(Array.from(bytes.slice(preamble + 2, preamble + 10))).toEqual([0x1d, 0x76, 0x30, 0x00, 72, 0x00, 30, 0x00]);
+      expect(bytes.length).toBe(preamble + 2 + 8 + 30 * 72 + 7);
+      expect(bytes.slice(preamble + 10 + 72, preamble + 10 + 29 * 72).every((b) => b === 0)).toBe(true);
     });
 
     it('band valve: last chunk of each raster band ACKed, progress reaches 100', async () => {

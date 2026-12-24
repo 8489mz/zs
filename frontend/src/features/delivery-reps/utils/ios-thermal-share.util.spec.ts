@@ -122,7 +122,7 @@ describe('computeCanvasHeight', () => {
     text.length * (line.size === 'large' ? 20 : 10);
 
   it('sums padding, line heights and separator blocks at 80mm', () => {
-    // 40 padding + 57 large + 20 separator + 42 normal.
+    // 20 padding + 49 large + 20 separator + 36 normal (1.3 line ratio).
     expect(
       computeCanvasHeight(
         [
@@ -133,24 +133,24 @@ describe('computeCanvasHeight', () => {
         80,
         measure,
       ),
-    ).toBe(159);
+    ).toBe(125);
   });
 
   it('counts wrapped segments at 80mm content width (544px)', () => {
     const longLine = `${'a'.repeat(30)} ${'b'.repeat(30)}`;
-    // 40 padding + 2 wrapped segments * 42.
-    expect(computeCanvasHeight([{ text: longLine }], 80, measure)).toBe(124);
+    // 20 padding + 2 wrapped segments * 36.
+    expect(computeCanvasHeight([{ text: longLine }], 80, measure)).toBe(92);
   });
 
   it('uses the tighter 58mm metrics', () => {
-    // 32 padding + 36 normal + 16 separator.
+    // 16 padding + 31 normal + 16 separator.
     expect(
       computeCanvasHeight(
         [{ text: 'سطر' }, { text: '-'.repeat(32), align: 'center' }],
         58,
         measure,
       ),
-    ).toBe(84);
+    ).toBe(63);
     expect(resolveCanvasWidthPx(80)).toBe(576);
     expect(resolveCanvasWidthPx(58)).toBe(384);
   });
@@ -159,14 +159,13 @@ describe('computeCanvasHeight', () => {
     expect(IOS_THERMAL_NO_WRAP_MIN_FONT_PX).toBe(12);
     // 200 chars at 10px/char = 2000px wide on a 544px content
     // width: proportional shrink would be 7px, floored at 12px ->
-    // line height round(12 * 1.5) = 18; 40 padding + 18 = 58.
-    // (The old 16px floor gave 40 + 24 = 64 and overflowed.)
-    expect(computeCanvasHeight([{ text: 'أ'.repeat(200), noWrap: true }], 80, measure)).toBe(58);
+    // line height round(12 * 1.3) = 16; 20 padding + 16 = 36.
+    expect(computeCanvasHeight([{ text: 'أ'.repeat(200), noWrap: true }], 80, measure)).toBe(36);
   });
 
   it('is just the vertical padding for no lines', () => {
-    expect(computeCanvasHeight([], 80, measure)).toBe(40);
-    expect(computeCanvasHeight([], 58, measure)).toBe(32);
+    expect(computeCanvasHeight([], 80, measure)).toBe(20);
+    expect(computeCanvasHeight([], 58, measure)).toBe(16);
   });
 });
 
@@ -233,11 +232,11 @@ describe('renderReceiptLinesToCanvas', () => {
       80,
     );
     expect(canvas.width).toBe(576);
-    // 40 padding + 57 large + 20 dashed + 42 normal + 20 double + 42 normal.
-    expect(canvas.height).toBe(221);
+    // 20 padding + 49 large + 20 dashed + 36 normal + 20 double + 36 normal.
+    expect(canvas.height).toBe(181);
     expect(ctx.direction).toBe('rtl');
     expect(ctx.fillStyle).toBe('#000000');
-    expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 576, 221);
+    expect(ctx.fillRect).toHaveBeenCalledWith(0, 0, 576, 181);
     expect(ctx.setLineDash).toHaveBeenCalledWith([6, 4]);
     expect(ctx.setLineDash).toHaveBeenCalledWith([]);
     // One dashed stroke plus the two strokes of the double rule.
