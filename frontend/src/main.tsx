@@ -107,9 +107,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isElectron
         // (2026-12-23: a broken precache made the worker throw during
         // evaluation and the swallowed rejection hid it for days).
         // Report it to the server log; never show the user an error.
-        wb.register({ immediate: true }).catch((error: unknown) => {
-          reportGlobalError(error, 'service-worker-register');
-        });
+        import('@/lib/pwa-offline-shell').then(({ ensureOfflineShellReady }) => ensureOfflineShellReady(() => wb.register({ immediate: true }))).then((ready) => { if (ready) window.dispatchEvent(new CustomEvent('pwa-offline-ready')); }).catch((error: unknown) => { reportGlobalError(error, 'service-worker-register'); });
       })
       .catch((error: unknown) => {
         reportGlobalError(error, 'service-worker-register');
