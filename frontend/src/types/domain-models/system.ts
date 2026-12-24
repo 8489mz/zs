@@ -318,6 +318,9 @@ export interface AppSettings {
   posMaxDiscountThresholdType?: 'percentage' | 'fixed' | string;
   posMaxDiscountThresholdValue?: number;
   enablePharmacyModule?: boolean;
+  /** Legacy pharmacy switch spelling, still honoured read-only by the
+   * route guard alongside enablePharmacyModule. */
+  pharmacyModuleEnabled?: boolean;
   servicesModuleEnabled?: boolean;
   storefrontModuleEnabled?: boolean;
   installmentsModuleEnabled?: boolean;

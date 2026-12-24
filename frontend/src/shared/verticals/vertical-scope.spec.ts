@@ -488,17 +488,17 @@ describe('visibility batch 3: activity is not a module key (route matrix)', () =
 
 describe('visibility batch 4: dead mobile entries', () => {
   it('maritime bottom nav secondary opens quotations, never the blocked sales list', () => {
-    const config = getMobileBottomNavConfig('maritime' as any);
+    const config = getMobileBottomNavConfig('maritime');
     expect(config.secondary.to).toBe('/maritime/quotations');
-    expect(isRouteAllowedInVertical('maritime' as any, config.secondary.to)).toBe(true);
+    expect(isRouteAllowedInVertical('maritime', config.secondary.to)).toBe(true);
   });
 
   it('quick actions keep ?action=new only where a layout honours it', () => {
-    const maritime = getMobileQuickActionsConfig('maritime' as any).map((a: any) => a.to);
+    const maritime = getMobileQuickActionsConfig('maritime').map((a) => a.to);
     expect(maritime).toContain('/maritime/inquiries?action=new');
     expect(maritime).toContain('/maritime/jobs?action=new');
     expect(maritime).toContain('/maritime/quotations');
-    const contracting = getMobileQuickActionsConfig('contracting' as any).map((a: any) => a.to);
+    const contracting = getMobileQuickActionsConfig('contracting').map((a) => a.to);
     expect(contracting).toContain('/contracting/projects?action=new');
     expect(contracting).toContain('/contracting/invoices');
     expect(contracting).toContain('/contracting/daily-logs');

@@ -7,6 +7,7 @@ import { useAuthStore } from '@/stores/auth-store';
 import { useToolbarStore } from '@/stores/toolbar-store';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import type { AuthTenant, AuthUser } from '@/types/auth';
+import type { AppSettings } from '@/types/domain';
 
 vi.mock('@/shared/hooks/use-catalog-queries', () => ({
   useSettingsQuery: vi.fn(),
@@ -22,6 +23,12 @@ vi.mock('@/features/customers/api/customers.api', () => ({
 }));
 
 const settingsMock = vi.mocked(useSettingsQuery);
+
+function mockSettings(data: Partial<AppSettings>) {
+  settingsMock.mockReturnValue({
+    data,
+  } as unknown as ReturnType<typeof useSettingsQuery>);
+}
 
 function makeUser(role: AuthUser['role'], permissions: string[]): AuthUser {
   return {
@@ -104,9 +111,7 @@ describe('GlobalSearchModal visibility parity', () => {
         'deliveryReps',
       ]),
     });
-    settingsMock.mockReturnValue({
-      data: { activityType: 'retail_general', vanSalesModuleEnabled: false },
-    } as any);
+    mockSettings({ activityType: 'retail_general', vanSalesModuleEnabled: false });
     renderSearch('سيارات التوزيع');
     expect(screen.queryByText('سيارات التوزيع (الفان)')).toBeNull();
   });
@@ -121,9 +126,7 @@ describe('GlobalSearchModal visibility parity', () => {
         'reports',
       ]),
     });
-    settingsMock.mockReturnValue({
-      data: { activityType: 'wholesale_van', vanSalesModuleEnabled: true },
-    } as any);
+    mockSettings({ activityType: 'wholesale_van', vanSalesModuleEnabled: true });
     renderSearch('سيارات التوزيع');
     expect(screen.getByText('سيارات التوزيع (الفان)')).toBeTruthy();
   });
@@ -141,9 +144,7 @@ describe('GlobalSearchModal visibility parity', () => {
         'deliveryReps',
       ]),
     });
-    settingsMock.mockReturnValue({
-      data: { activityType: 'retail_general' },
-    } as any);
+    mockSettings({ activityType: 'retail_general' });
     const first = renderSearch('الموافقات');
     expect(screen.queryByText('مركز الموافقات والاعتماد')).toBeNull();
     first.unmount();
@@ -162,9 +163,7 @@ describe('GlobalSearchModal visibility parity', () => {
         'reports',
       ]),
     });
-    settingsMock.mockReturnValue({
-      data: { activityType: 'retail_general' },
-    } as any);
+    mockSettings({ activityType: 'retail_general' });
     renderSearch('شاشات العروض');
     expect(screen.getByText('شاشات العروض والأسعار')).toBeTruthy();
   });

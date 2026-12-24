@@ -20,8 +20,39 @@ import type {
   SettingsFormInput,
   SettingsFormOutput,
 } from "@/features/settings/schemas/settings.schema";
+import type { AppSettings, Sale } from "@/types/domain";
+import type { AuthTenant, AuthUser } from "@/types/auth";
 
-const hoisted = vi.hoisted(() => ({ settings: undefined as any }));
+const hoisted = vi.hoisted(() => ({
+  settings: undefined as Partial<AppSettings> | undefined,
+}));
+
+function makeUser(
+  overrides: Partial<AuthUser> & Pick<AuthUser, "id" | "role" | "permissions">,
+): AuthUser {
+  return {
+    username: "user",
+    displayName: "User",
+    branchIds: [],
+    defaultBranchId: "",
+    ...overrides,
+  };
+}
+
+function makeTenant(
+  overrides: Partial<AuthTenant> & Pick<AuthTenant, "id">,
+): AuthTenant {
+  return {
+    accountId: "a-1",
+    slug: "shop",
+    businessName: "Shop",
+    status: "active",
+    isTrial: false,
+    trialEndsAt: null,
+    trialDaysRemaining: null,
+    ...overrides,
+  };
+}
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
@@ -61,7 +92,7 @@ window.HTMLElement.prototype.scrollIntoView =
 
 beforeEach(() => {
   hoisted.settings = undefined;
-  useAuthStore.setState({ user: null, tenant: null } as any);
+  useAuthStore.setState({ user: null, tenant: null });
 });
 
 describe("wrong boxes: storefront table QR", () => {
@@ -106,7 +137,7 @@ describe("wrong boxes: kitchen button in the sale success dialog", () => {
     paidAmount: 120,
     items: [],
     payments: [],
-  } as any;
+  } as unknown as Sale;
   const dialogProps = {
     open: true,
     sale,
@@ -127,7 +158,7 @@ describe("wrong boxes: kitchen button in the sale success dialog", () => {
               storeName: "Shop",
               activityType: "retail_general",
               posKitchenPrinterEnabled: true,
-            } as any
+            }
           }
         />
       </MemoryRouter>,
@@ -146,7 +177,7 @@ describe("wrong boxes: kitchen button in the sale success dialog", () => {
               activityType: "restaurant",
               restaurantModuleEnabled: true,
               posKitchenPrinterEnabled: true,
-            } as any
+            }
           }
         />
       </MemoryRouter>,
@@ -209,7 +240,7 @@ describe("wrong boxes: pricing centre clothing filter", () => {
     operation: { type: "percent", value: 0 },
     rounding: { mode: "none", ending: "", nearestStep: 0 },
     targets: [],
-  } as any;
+  };
 
   it("market hides the clothing item-kind filter, clothes keeps it", () => {
     hoisted.settings = { activityType: "supermarket" };
@@ -245,13 +276,13 @@ describe("wrong boxes: displays portal open to retail", () => {
       posModuleEnabled: true,
     };
     useAuthStore.setState({
-      user: { id: "u1", role: "admin", permissions: ["sales"] },
-      tenant: {
+      user: makeUser({ id: "u1", role: "admin", permissions: ["sales"] }),
+      tenant: makeTenant({
         id: "t1",
         activityType: "retail_general",
         features: ["sales", "pos", "catalog"],
-      },
-    } as any);
+      }),
+    });
     render(
       <MemoryRouter>
         <DisplaysPortalPage />
@@ -271,13 +302,13 @@ describe("wrong boxes: displays portal open to retail", () => {
       posModuleEnabled: true,
     };
     useAuthStore.setState({
-      user: { id: "u1", role: "admin", permissions: ["sales"] },
-      tenant: {
+      user: makeUser({ id: "u1", role: "admin", permissions: ["sales"] }),
+      tenant: makeTenant({
         id: "t1",
         activityType: "restaurant",
         features: ["sales", "pos", "restaurant"],
-      },
-    } as any);
+      }),
+    });
     render(
       <MemoryRouter>
         <DisplaysPortalPage />
@@ -292,7 +323,7 @@ describe("wrong boxes: anti-theft box", () => {
   function renderTab(
     businessIndustry: string,
     posModuleEnabled: boolean,
-    extra: Record<string, unknown> = {},
+    extra: Partial<SettingsFormInput> = {},
   ) {
     const TestHost = () => {
       const form = useForm<SettingsFormInput, undefined, SettingsFormOutput>({
@@ -309,7 +340,7 @@ describe("wrong boxes: anti-theft box", () => {
           loyaltyPointsPer100Egp: 10,
           loyaltyPointRedeemValue: 0.1,
           ...extra,
-        } as any,
+        },
       });
       return (
         <MemoryRouter>
@@ -317,7 +348,18 @@ describe("wrong boxes: anti-theft box", () => {
             form={form}
             disabled={false}
             activeTab="sales_inventory"
-            settings={{ businessIndustry, posModuleEnabled, ...extra } as any}
+            settings={{
+              storeName: "Shop",
+              businessIndustry,
+              posModuleEnabled,
+              vanSalesModuleEnabled: extra.vanSalesModuleEnabled,
+              deliveryRepsModuleEnabled: extra.deliveryRepsModuleEnabled,
+              restaurantModuleEnabled: extra.restaurantModuleEnabled,
+              contractingModuleEnabled: extra.contractingModuleEnabled,
+              maritimeFreightModuleEnabled: extra.maritimeFreightModuleEnabled,
+              manufacturingModuleEnabled: extra.manufacturingModuleEnabled,
+              weightedBarcodeEnabled: extra.weightedBarcodeEnabled,
+            }}
           />
         </MemoryRouter>
       );
@@ -347,7 +389,7 @@ describe("wrong boxes: anti-theft box", () => {
 describe("wrong boxes: owner activity settings section", () => {
   function renderOwner(
     activityType: string,
-    values: Record<string, unknown> = {},
+    values: Partial<SettingsFormInput> = {},
   ) {
     const TestHost = () => {
       const form = useForm<SettingsFormInput, undefined, SettingsFormOutput>({
@@ -356,9 +398,9 @@ describe("wrong boxes: owner activity settings section", () => {
           posModuleEnabled: true,
           weightedBarcodeEnabled: false,
           technicianCommissionRate: 30,
-          defaultProductKind: "standard",
+          defaultProductKind: "standard" as const,
           ...values,
-        } as any,
+        },
       });
       return (
         <ModulesSettingsOwnerActivity

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { IndustryModeSelectorCard } from './IndustryModeSelectorCard';
 import { settingsApi } from '@/features/settings/api/settings.api';
+import type { AppSettings } from '@/types/domain';
 
 vi.mock('@/features/settings/api/settings.api', () => ({
   settingsApi: {
@@ -10,11 +11,11 @@ vi.mock('@/features/settings/api/settings.api', () => ({
   },
 }));
 
-function renderCard(settings: Record<string, unknown>) {
+function renderCard(settings: AppSettings) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <IndustryModeSelectorCard settings={settings as any} canManageSettings />
+      <IndustryModeSelectorCard settings={settings} canManageSettings />
     </QueryClientProvider>,
   );
 }
@@ -24,6 +25,7 @@ describe('IndustryModeSelectorCard activity lock', () => {
     const reason =
       'تغيير نشاط المنشأة مقفول بعد وجود بيانات حقيقية — تواصل مع إدارة المنصة وهي تغيّره من عندها.';
     renderCard({
+      storeName: 'Shop',
       activityType: 'retail_general',
       activitySwitchAllowed: false,
       activitySwitchReason: reason,
@@ -36,7 +38,7 @@ describe('IndustryModeSelectorCard activity lock', () => {
   });
 
   it('shows no lock notice while the switch is allowed', () => {
-    renderCard({ activityType: 'retail_general', activitySwitchAllowed: true, activitySwitchReason: null });
+    renderCard({ storeName: 'Shop', activityType: 'retail_general', activitySwitchAllowed: true, activitySwitchReason: null });
     expect(screen.queryByTestId('activity-switch-locked')).not.toBeInTheDocument();
   });
 });

@@ -70,6 +70,15 @@ async function main(): Promise<void> {
         ('t-alpha', 'alpha', 'Alpha', 'trial', NOW() + INTERVAL '30 days', 'plan_ultimate', 'maritime_freight'),
         ('t-beta', 'beta', 'Beta', 'trial', NOW() + INTERVAL '30 days', 'plan_ultimate', 'maritime_freight')
     `.execute(db);
+    // Delivery reps are hidden for maritime by default (visibility
+    // matrix 2026-12-24); this spec exercises candidate scoping, so
+    // grant the feature by super-admin override like a grandfathered
+    // tenant. Assertions below are unchanged.
+    await sql`
+      INSERT INTO tenant_feature_overrides (tenant_id, feature_code, granted) VALUES
+        ('t-alpha', 'deliveryReps', true),
+        ('t-beta', 'deliveryReps', true)
+    `.execute(db);
 
     const password = await createPasswordRecord('correct-password-1');
     const pin = await createPasswordRecord('5829');

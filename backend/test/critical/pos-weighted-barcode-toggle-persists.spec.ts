@@ -1,11 +1,13 @@
 /*
  * INV-SAAS-ONLY-MODULE-CONTROL:
- * Only platform `super_admin` (or an active `sessions.impersonated_by` SaaS
- * session) may flip module toggles (`weightedBarcodeEnabled`,
- * `clothingModuleEnabled`, `posModuleEnabled`, `inventoryModuleEnabled`, etc.).
- * Regular tenant admins (`admin`) cannot modify module toggles via
- * SettingsService.saveSettings, while their operational settings (such as
- * `weightedBarcodePrefix`) still persist normally.
+ * Only a platform operator (platform-tenant `super_admin`, an active
+ * `sessions.impersonated_by` SaaS session, or a desktop copy's own
+ * super_admin) may flip module toggles (`clothingModuleEnabled`,
+ * `posModuleEnabled`, `inventoryModuleEnabled`, etc.). Regular tenant
+ * admins and a tenant's own super_admin cannot modify module toggles
+ * via SettingsService.saveSettings, while operational settings (such
+ * as `weightedBarcodePrefix`) and the owner-open weighted-barcode
+ * switch still persist normally.
  *
  * Run: npx ts-node test/critical/pos-weighted-barcode-toggle-persists.spec.ts
  */
@@ -93,7 +95,9 @@ async function main(): Promise<void> {
       return row?.value as string | undefined;
     }
 
-    // 1. Regular tenant admin cannot alter any module toggle, while operational format fields still save.
+    // 1. Regular tenant admin cannot alter module toggles, while the
+    // owner-open weighted-barcode carve-out and operational format
+    // fields still save (Mahmoud visibility matrix 2026-12-24).
     const returned = await service.saveSettings(
       {
         weightedBarcodeEnabled: true,
@@ -110,10 +114,11 @@ async function main(): Promise<void> {
       'operational barcode format field must still persist for tenant admin',
     );
     assert.equal(await rawSetting('t1', 'weightedBarcodePrefix'), '"23"');
+    assert.equal(returned.weightedBarcodeEnabled, true, 'owner-open weighted barcode must save for tenant admin');
     assert.equal(
       await rawSetting('t1', 'weightedBarcodeEnabled'),
-      undefined,
-      'weightedBarcodeEnabled must be protected for tenant admin',
+      'true',
+      'weightedBarcodeEnabled is owner-open for tenant admin',
     );
     assert.equal(
       await rawSetting('t1', 'clothingModuleEnabled'),
@@ -140,16 +145,18 @@ async function main(): Promise<void> {
     assert.equal(await rawSetting('t1', 'weightedBarcodeEnabled'), 'false');
     console.log('  platform impersonation toggles persist (true & false): passed');
 
-    // 3. Direct super_admin toggle works cleanly.
+    // 3. A tenant's own super_admin is not a platform operator:
+    // the owner-open weighted barcode saves, protected module
+    // toggles stay platform-only (visibility matrix 2026-12-24).
     const returnedSuper = await service.saveSettings(
       { weightedBarcodeEnabled: true, clothingModuleEnabled: true },
       superAdminAuth('t2'),
     );
     assert.equal(returnedSuper.weightedBarcodeEnabled, true);
-    assert.equal(returnedSuper.clothingModuleEnabled, true);
+    assert.equal(returnedSuper.clothingModuleEnabled, false);
     assert.equal(await rawSetting('t2', 'weightedBarcodeEnabled'), 'true');
-    assert.equal(await rawSetting('t2', 'clothingModuleEnabled'), 'true');
-    console.log('  super_admin toggles still work: passed');
+    assert.equal(await rawSetting('t2', 'clothingModuleEnabled'), undefined);
+    console.log('  tenant super_admin: weighted owner-open, module toggles protected: passed');
 
     console.log('pos-weighted-barcode-toggle-persists.spec: ok');
   } finally {

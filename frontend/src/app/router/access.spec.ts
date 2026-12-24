@@ -18,7 +18,8 @@ import { normalizeArabicSearchKey } from '@/lib/arabic-normalization';
 import { deliveryRepsRoutes } from '@/features/delivery-reps/routes';
 import { useAuthStore } from '@/stores/auth-store';
 import { clearSettingsSnapshot, setSettingsSnapshot } from '@/shared/settings-snapshot-store';
-import type { AuthUser } from '@/types/auth';
+import type { AuthTenant, AuthUser } from '@/types/auth';
+import type { AppSettings } from '@/types/domain';
 
 const adminUser: AuthUser = {
   id: 'u-admin',
@@ -39,6 +40,21 @@ const superAdminUser: AuthUser = {
   tenantId: 'default',
   accountId: 'default',
 };
+
+function makeTenant(
+  overrides: Partial<AuthTenant> &
+    Pick<AuthTenant, 'id' | 'businessName'> & { features: string[] },
+): AuthTenant & { features: string[] } {
+  return {
+    accountId: 'a-1',
+    slug: 'shop',
+    status: 'active',
+    isTrial: false,
+    trialEndsAt: null,
+    trialDaysRemaining: null,
+    ...overrides,
+  };
+}
 
 const navigationItems: NavigationItemDefinition[] = [
   { key: 'dashboard', label: 'الرئيسية', to: '/' },
@@ -476,14 +492,14 @@ describe('INV-HR-ATTENDANCE-SCOPE-AND-OWNER-ROUTE-GUARD', () => {
 
 describe('visibility batch: restaurant displays, approvals, delivery permissions', () => {
   const displayPaths = ['/kds', '/pos/waiter', '/pos/order-status', '/pos/kiosk'];
-  const restaurantTenant = {
-    id: 't-rest', name: 'Restaurant', activityType: 'restaurant', plan_id: 'plan_pro',
+  const restaurantTenant = makeTenant({
+    id: 't-rest', businessName: 'Restaurant', activityType: 'restaurant',
     features: ['sales', 'catalog', 'pos', 'cashDrawer', 'restaurant'],
-  } as any;
-  const retailTenant = {
-    id: 't-retail', name: 'Retail', activityType: 'retail_general', plan_id: 'plan_pro',
+  });
+  const retailTenant = makeTenant({
+    id: 't-retail', businessName: 'Retail', activityType: 'retail_general',
     features: ['sales', 'catalog', 'pos', 'cashDrawer'],
-  } as any;
+  });
   const salesUser: AuthUser = { ...adminUser, permissions: ['sales'] };
 
   it('restaurant tenant with sales opens every display screen', () => {
@@ -564,10 +580,10 @@ describe('visibility batch: restaurant displays, approvals, delivery permissions
 
 describe('visibility batch 3: settings snapshot drives the route guard', () => {
   const fullAdminUser: AuthUser = { ...adminUser, permissions: ['*'] };
-  const retailTenant = {
-    id: 't-snap', name: 'Snapshot Shop', activityType: 'retail_general', plan_id: 'plan_pro',
+  const retailTenant = makeTenant({
+    id: 't-snap', businessName: 'Snapshot Shop', activityType: 'retail_general',
     features: ['sales', 'catalog', 'pos', 'cashDrawer', 'pharmacy', 'maritime_freight'],
-  } as any;
+  });
 
   it('pharmacy add-on: fail-closed before load, module off closed, module on + feature open', () => {
     useAuthStore.setState({ user: fullAdminUser, tenant: retailTenant });
@@ -576,16 +592,16 @@ describe('visibility batch 3: settings snapshot drives the route guard', () => {
       expect(hasRequiredFeature('/pharmacy/drugs', fullAdminUser)).toBe(false);
       expect(canAccessPath(fullAdminUser, '/pos')).toBe(true);
 
-      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, enablePharmacyModule: false } as any);
+      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, enablePharmacyModule: false });
       expect(canAccessPath(fullAdminUser, '/pharmacy/drugs')).toBe(false);
       expect(canAccessNavigationItem(fullAdminUser, { key: 'pharmacy-drugs', label: 'الأدوية', to: '/pharmacy/drugs' })).toBe(false);
 
-      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, enablePharmacyModule: true } as any);
+      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, enablePharmacyModule: true });
       expect(canAccessPath(fullAdminUser, '/pharmacy/drugs')).toBe(true);
       expect(canAccessNavigationItem(fullAdminUser, { key: 'pharmacy-drugs', label: 'الأدوية', to: '/pharmacy/drugs' })).toBe(true);
 
       // Legacy key spelling honoured read-only.
-      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, pharmacyModuleEnabled: true } as any);
+      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, pharmacyModuleEnabled: true });
       expect(canAccessPath(fullAdminUser, '/pharmacy/drugs')).toBe(true);
     } finally {
       clearSettingsSnapshot();
@@ -596,11 +612,11 @@ describe('visibility batch 3: settings snapshot drives the route guard', () => {
   it('retail + maritime key: POS stays open, suite follows the key', () => {
     useAuthStore.setState({ user: fullAdminUser, tenant: retailTenant });
     try {
-      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, maritimeFreightModuleEnabled: true } as any);
+      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, maritimeFreightModuleEnabled: true });
       expect(canAccessPath(fullAdminUser, '/pos')).toBe(true);
       expect(canAccessPath(fullAdminUser, '/maritime/jobs')).toBe(true);
 
-      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, maritimeFreightModuleEnabled: false } as any);
+      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, maritimeFreightModuleEnabled: false });
       expect(canAccessPath(fullAdminUser, '/pos')).toBe(true);
       expect(canAccessPath(fullAdminUser, '/maritime/jobs')).toBe(false);
     } finally {
@@ -613,7 +629,7 @@ describe('visibility batch 3: settings snapshot drives the route guard', () => {
     const pharmacyTenant = { ...retailTenant, id: 't-ph', activityType: 'pharmacy' };
     useAuthStore.setState({ user: fullAdminUser, tenant: pharmacyTenant });
     try {
-      setSettingsSnapshot({ storeName: 'Pharmacy', activityType: 'pharmacy', posModuleEnabled: true, enablePharmacyModule: false } as any);
+      setSettingsSnapshot({ storeName: 'Pharmacy', activityType: 'pharmacy', posModuleEnabled: true, enablePharmacyModule: false });
       expect(canAccessPath(fullAdminUser, '/pharmacy/drugs')).toBe(true);
       expect(canAccessPath(fullAdminUser, '/pos')).toBe(true);
     } finally {
@@ -626,14 +642,14 @@ describe('visibility batch 3: settings snapshot drives the route guard', () => {
     const noGrantTenant = { ...retailTenant, id: 't-posoff', features: [] };
     useAuthStore.setState({ user: fullAdminUser, tenant: noGrantTenant });
     try {
-      setSettingsSnapshot({ storeName: 'Shop', activityType: 'retail_general', posModuleEnabled: false } as any);
+      setSettingsSnapshot({ storeName: 'Shop', activityType: 'retail_general', posModuleEnabled: false });
       expect(hasRequiredFeature('/pos', fullAdminUser)).toBe(false);
-      setSettingsSnapshot({ storeName: 'Shop', activityType: 'retail_general', posModuleEnabled: true } as any);
+      setSettingsSnapshot({ storeName: 'Shop', activityType: 'retail_general', posModuleEnabled: true });
       expect(hasRequiredFeature('/pos', fullAdminUser)).toBe(true);
 
       // Granted feature (override-aware tenant.features) wins over the switch.
       useAuthStore.setState({ user: fullAdminUser, tenant: retailTenant });
-      setSettingsSnapshot({ storeName: 'Shop', activityType: 'retail_general', posModuleEnabled: false } as any);
+      setSettingsSnapshot({ storeName: 'Shop', activityType: 'retail_general', posModuleEnabled: false });
       expect(hasRequiredFeature('/pos', fullAdminUser)).toBe(true);
     } finally {
       clearSettingsSnapshot();
@@ -666,30 +682,30 @@ describe('visibility batch 3: settings snapshot drives the route guard', () => {
   });
 
   it('services feature: identity for services/maintenance, plan-gated retail add-on', () => {
-    const retailSettings = { activityType: 'retail_general', posModuleEnabled: true } as any;
-    const retailNoServices = {
-      id: 't-retail', name: 'Retail', activityType: 'retail_general', plan_id: 'plan_basic',
+    const retailSettings: AppSettings = { storeName: 'Shop', activityType: 'retail_general', posModuleEnabled: true };
+    const retailNoServices = makeTenant({
+      id: 't-retail', businessName: 'Retail', activityType: 'retail_general',
       features: ['sales', 'catalog', 'pos', 'cashDrawer'],
-    } as any;
+    });
     expect(tenantHasFeature('services', retailNoServices, adminUser, retailSettings)).toBe(false);
     const retailWithServices = { ...retailNoServices, features: [...retailNoServices.features, 'services'] };
     expect(tenantHasFeature('services', retailWithServices, adminUser, retailSettings)).toBe(true);
 
-    const maintenanceSettings = {
-      activityType: 'maintenance', posModuleEnabled: true, enableMobileStoreFeatures: true,
-    } as any;
-    const maintenanceLegacy = {
-      id: 't-maint', name: 'Maintenance', activityType: 'maintenance', plan_id: 'plan_basic', features: [],
-    } as any;
+    const maintenanceSettings: AppSettings = {
+      storeName: 'Shop', activityType: 'maintenance', posModuleEnabled: true, enableMobileStoreFeatures: true,
+    };
+    const maintenanceLegacy = makeTenant({
+      id: 't-maint', businessName: 'Maintenance', activityType: 'maintenance', features: [],
+    });
     expect(tenantHasFeature('maintenance', maintenanceLegacy, adminUser, maintenanceSettings)).toBe(true);
     expect(tenantHasFeature('services', maintenanceLegacy, adminUser, maintenanceSettings)).toBe(true);
     const maintenanceHidden = { ...maintenanceLegacy, features: ['sales', 'catalog'] };
     expect(tenantHasFeature('services', maintenanceHidden, adminUser, maintenanceSettings)).toBe(false);
 
-    const servicesSettings = { activityType: 'services', posModuleEnabled: false, servicesModuleEnabled: true } as any;
-    const servicesLegacy = {
-      id: 't-svc', name: 'Services', activityType: 'services', plan_id: 'plan_basic', features: [],
-    } as any;
+    const servicesSettings: AppSettings = { storeName: 'Shop', activityType: 'services', posModuleEnabled: false, servicesModuleEnabled: true };
+    const servicesLegacy = makeTenant({
+      id: 't-svc', businessName: 'Services', activityType: 'services', features: [],
+    });
     expect(tenantHasFeature('services', servicesLegacy, adminUser, servicesSettings)).toBe(true);
   });
 });

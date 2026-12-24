@@ -125,7 +125,7 @@ async function seedTenant(db: Kysely<Database>): Promise<void> {
     .values({
       id: TENANT,
       slug: 'test-shop',
-      activity_type: 'restaurant',
+      activity_type: 'wholesale_van',
       plan_id: null,
       extra_features: '[]',
       business_name: 'متجر الاختبار',

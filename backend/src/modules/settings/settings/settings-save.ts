@@ -372,6 +372,7 @@ export class SettingsSave {
     const storedRows = await this.db
       .selectFrom('settings')
       .select(['key', 'value'])
+      .where('tenant_id', '=', scope.tenantId)
       .where(this.tenantPredicate(actor))
       .execute()
       .catch(() => [] as Array<{ key: string; value: string }>);

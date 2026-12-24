@@ -105,7 +105,7 @@ interface FashionVariantsBuilderProps {
 }
 
 export function FashionVariantsBuilder({
-  mode,
+  mode: _mode,
   initialTemplate,
   name: _name,
   styleCode,

@@ -28,7 +28,7 @@ export const SalesInventorySettingsTab = memo(function SalesInventorySettingsTab
   settings,
 }: SalesInventoryTabProps) {
   const loyalty = useSalesInventoryLoyalty({ form });
-  const rawActivity = String(form.watch('businessIndustry') || settings?.businessIndustry || (settings as any)?.activityType || 'retail_general').trim().toLowerCase();
+  const rawActivity = String(form.watch('businessIndustry') || settings?.businessIndustry || settings?.activityType || 'retail_general').trim().toLowerCase();
   const isContractingVertical = rawActivity === 'contracting' || rawActivity === 'construction' || rawActivity === 'مقاولات' || Boolean(form.watch('contractingModuleEnabled'));
   const isMaritimeVertical = rawActivity === 'maritime_freight' || rawActivity === 'maritime' || rawActivity === 'freight' || rawActivity === 'shipping' || rawActivity === 'شحن' || Boolean(form.watch('maritimeFreightModuleEnabled'));
   const isManufacturingVertical = rawActivity === 'manufacturing' || rawActivity === 'production' || rawActivity === 'تصنيع' || rawActivity === 'مصنع' || Boolean(form.watch('manufacturingModuleEnabled'));
@@ -43,7 +43,7 @@ export const SalesInventorySettingsTab = memo(function SalesInventorySettingsTab
   // settlement / rep cap / cash discount cards even with POS forced
   // off — same van signals as the van printing box.
   const showVanSettings =
-    Boolean(form.watch('vanSalesModuleEnabled') ?? (settings as any)?.vanSalesModuleEnabled) ||
+    Boolean(form.watch('vanSalesModuleEnabled') ?? settings?.vanSalesModuleEnabled) ||
     Boolean(form.watch('deliveryRepsModuleEnabled') ?? settings?.deliveryRepsModuleEnabled) ||
     rawActivity === 'wholesale_van' || rawActivity === 'wholesale' || rawActivity === 'distribution' ||
     rawActivity.includes('توزيع') || rawActivity.includes('فان') || rawActivity.includes('جمل');

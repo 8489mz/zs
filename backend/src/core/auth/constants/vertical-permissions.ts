@@ -84,6 +84,7 @@ export async function grantVerticalPermissionsToTenantAdmins(
     await db
       .updateTable('users')
       .set({ permissions_json: JSON.stringify(merged) })
+      .where('tenant_id', '=', tenantId)
       .where('id', '=', admin.id)
       .execute();
     changed += 1;

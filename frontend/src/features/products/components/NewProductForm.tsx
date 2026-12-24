@@ -32,7 +32,6 @@ import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 
 const normalizeLookupText = (value: unknown) => normalizeArabicSearchKey(value);
-
 const findCreatedCategoryId = (categories: Category[], name: string) => {
   const normalizedName = normalizeLookupText(name);
   if (!normalizedName) return '';

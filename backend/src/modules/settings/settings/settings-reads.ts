@@ -8,6 +8,7 @@ import {
   isUnknownIndustryProfileKey,
   normalizeIndustryProfileKey,
   weightedBarcodeDefaultForActivity,
+  type IndustryProfile,
 } from '../../../core/tenant/industry-profiles';
 import { isEnterpriseOrUltimatePlan, isOmnichannelPlanId } from '../../../core/tenant/plan-tier.util';
 import { isSettingKeyReadable, MANAGER_PIN_READ_KEYS } from './settings-read-allowlist';
@@ -325,7 +326,7 @@ export class SettingsReads {
         settings.clothingModuleEnabled = (settings.industryProfile as any)?.subVertical === 'clothing';
       }
       if (settings.weightedBarcodeEnabled === undefined) {
-        settings.weightedBarcodeEnabled = weightedBarcodeDefaultForActivity((settings.industryProfile as any)?.key);
+        settings.weightedBarcodeEnabled = weightedBarcodeDefaultForActivity(profileKey);
       }
 
       const isOmnichannelPlan = isOmnichannelPlanId(tenant?.plan_id);
@@ -393,7 +394,9 @@ export class SettingsReads {
     }
 
     if (settings.weightedBarcodeEnabled === undefined) {
-      settings.weightedBarcodeEnabled = weightedBarcodeDefaultForActivity((settings.industryProfile as any)?.key);
+      settings.weightedBarcodeEnabled = weightedBarcodeDefaultForActivity(
+        (settings.industryProfile as IndustryProfile | undefined)?.key,
+      );
     }
 
     // P10 (INV-VAN-GENERAL-FEATURE-OVERRIDES): a super-admin POS grant

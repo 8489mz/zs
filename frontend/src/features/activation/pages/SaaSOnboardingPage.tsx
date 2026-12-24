@@ -69,7 +69,7 @@ export function SaaSOnboardingPage() {
   // this page is closed like any other onboarding entry.
   const isPreview =
     previewRequested &&
-    (isPlatformAdmin(user) || (currentSettings as any)?.activitySwitchAllowed !== false);
+    (isPlatformAdmin(user) || currentSettings?.activitySwitchAllowed !== false);
 
   if (!isPreview && !user) {
     return <Navigate to="/login" replace />;

@@ -83,7 +83,7 @@ function renderTab(options: {
         cashDiscountPercent: 0,
         loyaltyPointsPer100Egp: 10,
         loyaltyPointRedeemValue: 0.1,
-      } as any,
+      },
     });
     return (
       <MemoryRouter>
@@ -93,11 +93,12 @@ function renderTab(options: {
           activeTab="sales_inventory"
           settings={
             {
+              storeName: 'Shop',
               businessIndustry,
               posModuleEnabled,
               vanSalesModuleEnabled,
               deliveryRepsModuleEnabled,
-            } as any
+            }
           }
         />
       </MemoryRouter>

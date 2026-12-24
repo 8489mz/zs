@@ -122,7 +122,7 @@ describe('DisplayRouteGuard', () => {
       activityType: 'retail_general',
       posModuleEnabled: true,
       restaurantModuleEnabled: false,
-    } as any);
+    });
     renderGuard('/pos/kiosk');
     expect(screen.queryByText('kiosk-screen')).toBeNull();
     expect(screen.getByTestId('location').textContent).not.toBe('/pos/kiosk');
@@ -154,7 +154,7 @@ describe('DisplayRouteGuard', () => {
         activityType: 'retail_general',
         posModuleEnabled: true,
         restaurantModuleEnabled: true,
-      } as any);
+      });
     });
     expect(screen.getByText('kiosk-screen')).toBeTruthy();
     expect(screen.getByTestId('location').textContent).toBe('/pos/kiosk');

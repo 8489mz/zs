@@ -5,12 +5,19 @@ import { MobileHubPage } from '@/features/dashboard/pages/MobileHubPage';
 import { useAuthStore } from '@/stores/auth-store';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import type { AuthTenant, AuthUser } from '@/types/auth';
+import type { AppSettings } from '@/types/domain';
 
 vi.mock('@/shared/hooks/use-catalog-queries', () => ({
   useSettingsQuery: vi.fn(),
 }));
 
 const settingsMock = vi.mocked(useSettingsQuery);
+
+function mockSettings(data: Partial<AppSettings>) {
+  settingsMock.mockReturnValue({
+    data,
+  } as unknown as ReturnType<typeof useSettingsQuery>);
+}
 
 function makeUser(role: AuthUser['role'], permissions: string[]): AuthUser {
   return {
@@ -65,9 +72,7 @@ describe('MobileHubPage tile visibility', () => {
         'deliveryReps',
       ]),
     });
-    settingsMock.mockReturnValue({
-      data: { activityType: 'retail_general', vanSalesModuleEnabled: false },
-    } as any);
+    mockSettings({ activityType: 'retail_general', vanSalesModuleEnabled: false });
     renderHub();
     expect(screen.queryByText('البيع الميداني (الفان)')).toBeNull();
     expect(screen.queryByText('الفان سيلز')).toBeNull();
@@ -84,9 +89,7 @@ describe('MobileHubPage tile visibility', () => {
         'reports',
       ]),
     });
-    settingsMock.mockReturnValue({
-      data: { activityType: 'wholesale_van', vanSalesModuleEnabled: true },
-    } as any);
+    mockSettings({ activityType: 'wholesale_van', vanSalesModuleEnabled: true });
     renderHub();
     expect(screen.getByText('البيع الميداني (الفان)')).toBeTruthy();
     expect(screen.getByText('الفان سيلز')).toBeTruthy();
@@ -104,9 +107,7 @@ describe('MobileHubPage tile visibility', () => {
         'deliveryReps',
       ]),
     });
-    settingsMock.mockReturnValue({
-      data: { activityType: 'retail_general', vanSalesModuleEnabled: true },
-    } as any);
+    mockSettings({ activityType: 'retail_general', vanSalesModuleEnabled: true });
     renderHub();
     expect(screen.queryByText('البيع الميداني (الفان)')).toBeNull();
     expect(screen.queryByText('الفان سيلز')).toBeNull();
