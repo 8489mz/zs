@@ -17,6 +17,7 @@ import {
 import { normalizeArabicSearchKey } from '@/lib/arabic-normalization';
 import { deliveryRepsRoutes } from '@/features/delivery-reps/routes';
 import { useAuthStore } from '@/stores/auth-store';
+import { clearSettingsSnapshot, setSettingsSnapshot } from '@/shared/settings-snapshot-store';
 import type { AuthUser } from '@/types/auth';
 
 const adminUser: AuthUser = {
@@ -552,6 +553,86 @@ describe('visibility batch: restaurant displays, approvals, delivery permissions
       useAuthStore.setState({ user: repUser, tenant: retailTenant });
       for (const path of paths) expect(canAccessPath(repUser, path)).toBe(true);
     } finally {
+      useAuthStore.setState({ user: null, tenant: null });
+    }
+  });
+});
+
+describe('visibility batch 3: settings snapshot drives the route guard', () => {
+  const fullAdminUser: AuthUser = { ...adminUser, permissions: ['*'] };
+  const retailTenant = {
+    id: 't-snap', name: 'Snapshot Shop', activityType: 'retail_general', plan_id: 'plan_pro',
+    features: ['sales', 'catalog', 'pos', 'cashDrawer', 'pharmacy', 'maritime_freight'],
+  } as any;
+
+  it('pharmacy add-on: fail-closed before load, module off closed, module on + feature open', () => {
+    useAuthStore.setState({ user: fullAdminUser, tenant: retailTenant });
+    try {
+      clearSettingsSnapshot();
+      expect(hasRequiredFeature('/pharmacy/drugs', fullAdminUser)).toBe(false);
+      expect(canAccessPath(fullAdminUser, '/pos')).toBe(true);
+
+      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, enablePharmacyModule: false } as any);
+      expect(canAccessPath(fullAdminUser, '/pharmacy/drugs')).toBe(false);
+      expect(canAccessNavigationItem(fullAdminUser, { key: 'pharmacy-drugs', label: 'الأدوية', to: '/pharmacy/drugs' })).toBe(false);
+
+      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, enablePharmacyModule: true } as any);
+      expect(canAccessPath(fullAdminUser, '/pharmacy/drugs')).toBe(true);
+      expect(canAccessNavigationItem(fullAdminUser, { key: 'pharmacy-drugs', label: 'الأدوية', to: '/pharmacy/drugs' })).toBe(true);
+
+      // Legacy key spelling honoured read-only.
+      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, pharmacyModuleEnabled: true } as any);
+      expect(canAccessPath(fullAdminUser, '/pharmacy/drugs')).toBe(true);
+    } finally {
+      clearSettingsSnapshot();
+      useAuthStore.setState({ user: null, tenant: null });
+    }
+  });
+
+  it('retail + maritime key: POS stays open, suite follows the key', () => {
+    useAuthStore.setState({ user: fullAdminUser, tenant: retailTenant });
+    try {
+      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, maritimeFreightModuleEnabled: true } as any);
+      expect(canAccessPath(fullAdminUser, '/pos')).toBe(true);
+      expect(canAccessPath(fullAdminUser, '/maritime/jobs')).toBe(true);
+
+      setSettingsSnapshot({ storeName: 'Snapshot Shop', activityType: 'retail_general', posModuleEnabled: true, maritimeFreightModuleEnabled: false } as any);
+      expect(canAccessPath(fullAdminUser, '/pos')).toBe(true);
+      expect(canAccessPath(fullAdminUser, '/maritime/jobs')).toBe(false);
+    } finally {
+      clearSettingsSnapshot();
+      useAuthStore.setState({ user: null, tenant: null });
+    }
+  });
+
+  it('pharmacy home tenant: own screens open even with the module switch off', () => {
+    const pharmacyTenant = { ...retailTenant, id: 't-ph', activityType: 'pharmacy' };
+    useAuthStore.setState({ user: fullAdminUser, tenant: pharmacyTenant });
+    try {
+      setSettingsSnapshot({ storeName: 'Pharmacy', activityType: 'pharmacy', posModuleEnabled: true, enablePharmacyModule: false } as any);
+      expect(canAccessPath(fullAdminUser, '/pharmacy/drugs')).toBe(true);
+      expect(canAccessPath(fullAdminUser, '/pos')).toBe(true);
+    } finally {
+      clearSettingsSnapshot();
+      useAuthStore.setState({ user: null, tenant: null });
+    }
+  });
+
+  it('pos module off closes POS; a granted pos feature lifts it', () => {
+    const noGrantTenant = { ...retailTenant, id: 't-posoff', features: [] };
+    useAuthStore.setState({ user: fullAdminUser, tenant: noGrantTenant });
+    try {
+      setSettingsSnapshot({ storeName: 'Shop', activityType: 'retail_general', posModuleEnabled: false } as any);
+      expect(hasRequiredFeature('/pos', fullAdminUser)).toBe(false);
+      setSettingsSnapshot({ storeName: 'Shop', activityType: 'retail_general', posModuleEnabled: true } as any);
+      expect(hasRequiredFeature('/pos', fullAdminUser)).toBe(true);
+
+      // Granted feature (override-aware tenant.features) wins over the switch.
+      useAuthStore.setState({ user: fullAdminUser, tenant: retailTenant });
+      setSettingsSnapshot({ storeName: 'Shop', activityType: 'retail_general', posModuleEnabled: false } as any);
+      expect(hasRequiredFeature('/pos', fullAdminUser)).toBe(true);
+    } finally {
+      clearSettingsSnapshot();
       useAuthStore.setState({ user: null, tenant: null });
     }
   });

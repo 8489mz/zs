@@ -1,12 +1,19 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DisplayRouteGuard } from '@/app/router/display-route-guard';
 import { useAuthStore } from '@/stores/auth-store';
 import type { AuthTenant, AuthUser } from '@/types/auth';
+import { clearSettingsSnapshot, setSettingsSnapshot } from '@/shared/settings-snapshot-store';
 
 vi.mock('@/features/auth/useBootstrapAuth', () => ({
   useBootstrapAuth: () => undefined,
+}));
+
+// The snapshot gate fetches settings on a cold deep link; keep that
+// fetch pending so the test drives the snapshot landing itself.
+vi.mock('@/shared/api/settings.api', () => ({
+  settingsApi: { settings: () => new Promise(() => undefined) },
 }));
 
 const salesUser: AuthUser = {
@@ -71,6 +78,7 @@ function renderGuard(path: string) {
 }
 
 afterEach(() => {
+  clearSettingsSnapshot();
   useAuthStore.setState({
     user: null,
     tenant: null,
@@ -108,9 +116,48 @@ describe('DisplayRouteGuard', () => {
       initialized: true,
       appGate: 'ready',
     });
+    // Settings loaded with the restaurant module off: closed.
+    setSettingsSnapshot({
+      storeName: 'Shop',
+      activityType: 'retail_general',
+      posModuleEnabled: true,
+      restaurantModuleEnabled: false,
+    } as any);
     renderGuard('/pos/kiosk');
     expect(screen.queryByText('kiosk-screen')).toBeNull();
     expect(screen.getByTestId('location').textContent).not.toBe('/pos/kiosk');
+  });
+
+  it('cold deep link waits for the settings snapshot instead of bouncing', () => {
+    useAuthStore.setState({
+      user: salesUser,
+      tenant: makeTenant('retail_general', [
+        'sales',
+        'catalog',
+        'pos',
+        'cashDrawer',
+        'reports',
+        'restaurant',
+      ]),
+      initialized: true,
+      appGate: 'ready',
+    });
+    clearSettingsSnapshot();
+    renderGuard('/pos/kiosk');
+    // Not bounced, not rendered yet: waiting for settings.
+    expect(screen.queryByText('kiosk-screen')).toBeNull();
+    expect(screen.getByTestId('location').textContent).toBe('/pos/kiosk');
+
+    act(() => {
+      setSettingsSnapshot({
+        storeName: 'Shop',
+        activityType: 'retail_general',
+        posModuleEnabled: true,
+        restaurantModuleEnabled: true,
+      } as any);
+    });
+    expect(screen.getByText('kiosk-screen')).toBeTruthy();
+    expect(screen.getByTestId('location').textContent).toBe('/pos/kiosk');
   });
 
   it('renders the screen for a restaurant user with sales', () => {

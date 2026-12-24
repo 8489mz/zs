@@ -9,6 +9,7 @@ import {
   readCachedAppSettingsRecord,
   writeCachedAppSettingsRecord,
 } from '@/shared/api/cached-app-settings-storage';
+import { getSettingsSnapshot, setSettingsSnapshot } from '@/shared/settings-snapshot-store';
 
 const BACKUP_RESTORE_TIMEOUT_MS = 300_000;
 const CSV_IMPORT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -255,7 +256,10 @@ async function fetchSettingsPayload(): Promise<AppSettings | { settings: AppSett
   const isDesktop = isElectronOrSelfContainedDesktop();
   if (!isDesktop && (isCloudBrowserWanOffline() || isFastOfflineMode())) {
     const cached = getCachedAppSettingsSync();
-    if (cached) return { settings: cached };
+    if (cached) {
+      setSettingsSnapshot(cached);
+      return { settings: cached };
+    }
   }
   try {
     const raw = await http<AppSettings | { settings: AppSettings }>('/api/settings', {
@@ -266,11 +270,17 @@ async function fetchSettingsPayload(): Promise<AppSettings | { settings: AppSett
     if (!isDesktop) {
       saveCachedAppSettings(settings);
     }
+    // Route-guard snapshot: written on every fetch, Electron included
+    // (the offline cache above is skipped there by design).
+    setSettingsSnapshot(settings);
     return { settings };
   } catch (error) {
     if (isOfflineSettingsError(error)) {
       const cached = getCachedAppSettingsSync();
-      if (cached) return { settings: cached };
+      if (cached) {
+        setSettingsSnapshot(cached);
+        return { settings: cached };
+      }
     }
     throw error;
   }
@@ -282,11 +292,26 @@ export const settingsApi = {
     http<{ profiles: Array<{ key: string; pillar: string; labelAr: string; labelEn: string; descriptionAr: string; defaultRoute: string }> }>(
       '/api/settings/industry-profiles',
     ),
-  setActivityProfile: (activityType: string) =>
-    http<{ ok: boolean; activityType: string; pillar: string; message: string; settingsPatch?: Record<string, boolean> }>('/api/settings/activity-profile', {
+  setActivityProfile: async (activityType: string) => {
+    const result = await http<{ ok: boolean; activityType: string; pillar: string; message: string; settingsPatch?: Record<string, boolean> }>('/api/settings/activity-profile', {
       method: 'PUT',
       body: JSON.stringify({ activityType }),
-    }),
+    });
+    // Keep the route-guard snapshot in step with the activity switch;
+    // only merge into an already-loaded snapshot, never fabricate a
+    // partial one that would fail-close deep suites.
+    const snapshot = getSettingsSnapshot();
+    if (snapshot) {
+      setSettingsSnapshot({
+        ...snapshot,
+        activityType: result.activityType,
+        businessIndustry: result.activityType,
+        pillar: result.pillar,
+        ...(result.settingsPatch || {}),
+      } as AppSettings);
+    }
+    return result;
+  },
   branches: async () => unwrapArray<Branch>(await http<Branch[] | { branches: Branch[] }>('/api/branches'), 'branches'),
   locations: async () => unwrapArray<Location>(await http<Location[] | { locations: Location[] }>('/api/settings/locations'), 'locations'),
   update: async (payload: unknown) => {
@@ -301,6 +326,7 @@ export const settingsApi = {
       {} as AppSettings,
     );
     saveCachedAppSettings(updated);
+    setSettingsSnapshot(updated);
     return updated;
   },
   createBranch: (payload: unknown) => http<CreateBranchResponse>('/api/branches', { method: 'POST', body: JSON.stringify(payload) }),

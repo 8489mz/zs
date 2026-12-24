@@ -117,8 +117,14 @@ export class SaasAdminSync {
       ].includes(verticalKey);
 
       // Strict vertical isolation + respect explicit SaaS Admin add-ons where permitted
-      if (verticalKey !== 'maritime_freight') modulesToSet['maritimeFreightModuleEnabled'] = false;
-      if (verticalKey !== 'contracting') modulesToSet['contractingModuleEnabled'] = false;
+      // Granted add-on keys survive the sync on a commerce tenant:
+      // the key gates the suite, it does not flip the activity.
+      // Revocation still happens through the excluded-feature loop
+      // and the previously-granted marker below.
+      if (verticalKey !== 'maritime_freight' && !effectiveFeatures.has('maritime_freight'))
+        modulesToSet['maritimeFreightModuleEnabled'] = false;
+      if (verticalKey !== 'contracting' && !effectiveFeatures.has('contracting'))
+        modulesToSet['contractingModuleEnabled'] = false;
       if (verticalKey !== 'import_export' && !effectiveFeatures.has('import'))
         modulesToSet['importModuleEnabled'] = false;
       if (verticalKey !== 'manufacturing' && !effectiveFeatures.has('manufacturing'))

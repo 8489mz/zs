@@ -51,7 +51,7 @@ export function isNavigationItemVisible(
       if (isPlatformAdminUser) return true;
       if (feat === 'import' && (isImportVertical || settings?.importModuleEnabled === true)) return true;
 
-      if (feat === 'deliveryReps') return tenantHasFeature('deliveryReps', tenant, user);
+      if (feat === 'deliveryReps') return tenantHasFeature('deliveryReps', tenant, user, settings);
       // 1. Strict Plan-Tier Entitlement: if tenant has an explicit features payload from the active plan
       if (Array.isArray(tenant?.features) && tenant.features.length > 0 && !isImportVertical) {
         if (['catalog', 'products', 'sales'].includes(feat)) return true;
@@ -112,7 +112,7 @@ export function isNavigationItemVisible(
           item.key === 'pos' && settings?.posGrantedByOverride === true;
         if (bypassedByPosOverride) {
           if (!hasAnyPermission(user, getRoutePermissionRequirement(item.key || item.to))) return false;
-        } else if (!canAccessNavigationItem(user, item)) {
+        } else if (!canAccessNavigationItem(user, item, settings)) {
           return false;
         }
         if (isDesktopOfflineApp() && (item.key === 'saas-admin-tenants' || item.key === 'saas-admin-plans' || item.key?.startsWith('saas-admin'))) return false;
@@ -120,7 +120,7 @@ export function isNavigationItemVisible(
 
         // Strict bidirectional vertical isolation:
         if (isContractingVertical) {
-          if (['pos', 'cash-drawer', 'kds', 'displays', 'signage', 'product-modifiers', 'delivery-reps', 'trade-in', 'imei-history', 'maintenance', 'sales', 'returns', 'sales-orders', 'price-lists'].includes(item.key)) return false;
+          if (['pos', 'cash-drawer', 'kds', 'displays', 'signage', 'product-modifiers', 'delivery-reps', 'driver-mobile', 'van-sales-mobile', 'van-sales-reports', 'van-sales-admin', 'trade-in', 'imei-history', 'maintenance', 'sales', 'returns', 'sales-orders', 'price-lists'].includes(item.key)) return false;
           if (item.key?.startsWith('maritime-') || item.key === 'maritime' || item.key === 'maritime-freight' || item.key?.startsWith('pharmacy-') || item.key?.startsWith('manufacturing-') || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
         }
 
@@ -133,6 +133,10 @@ export function isNavigationItemVisible(
             'signage',
             'product-modifiers',
             'delivery-reps',
+            'driver-mobile',
+            'van-sales-mobile',
+            'van-sales-reports',
+            'van-sales-admin',
             'trade-in',
             'imei-history',
             'maintenance',
@@ -159,23 +163,23 @@ export function isNavigationItemVisible(
         }
 
         if (isRetailOrMarketVertical) {
-          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || item.key?.startsWith('pharmacy-') || item.key === 'maintenance' || item.key === 'trade-in' || item.key === 'imei-history' || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
+          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || (item.key?.startsWith('pharmacy-') && settings?.enablePharmacyModule !== true && settings?.pharmacyModuleEnabled !== true) || ((item.key === 'maintenance' || item.key === 'trade-in' || item.key === 'imei-history') && settings?.enableMobileStoreFeatures !== true) || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
         }
 
         if (isRestaurantVertical) {
-          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || item.key?.startsWith('pharmacy-') || item.key === 'maintenance' || item.key === 'trade-in' || item.key === 'imei-history' || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
+          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || (item.key?.startsWith('pharmacy-') && settings?.enablePharmacyModule !== true && settings?.pharmacyModuleEnabled !== true) || ((item.key === 'maintenance' || item.key === 'trade-in' || item.key === 'imei-history') && settings?.enableMobileStoreFeatures !== true) || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
         }
 
         if (isPharmacyVertical) {
-          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || item.key === 'kds' || item.key === 'displays' || item.key === 'signage' || item.key === 'maintenance' || item.key === 'trade-in' || item.key === 'imei-history' || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
+          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || item.key === 'kds' || item.key === 'displays' || item.key === 'signage' || ((item.key === 'maintenance' || item.key === 'trade-in' || item.key === 'imei-history') && settings?.enableMobileStoreFeatures !== true) || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
         }
 
         if (isElectronicsVertical) {
-          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || item.key?.startsWith('pharmacy-') || item.key === 'kds' || item.key === 'displays' || item.key === 'signage' || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
+          if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || (item.key?.startsWith('pharmacy-') && settings?.enablePharmacyModule !== true && settings?.pharmacyModuleEnabled !== true) || item.key === 'kds' || item.key === 'displays' || item.key === 'signage' || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
         }
 
         if (isManufacturingVertical) {
-          if (['pos', 'cash-drawer', 'kds', 'displays', 'signage', 'product-modifiers', 'delivery-reps', 'trade-in', 'imei-history', 'maintenance', 'clothing'].includes(item.key)) return false;
+          if (['pos', 'cash-drawer', 'kds', 'displays', 'signage', 'product-modifiers', 'delivery-reps', 'driver-mobile', 'van-sales-mobile', 'van-sales-reports', 'van-sales-admin', 'trade-in', 'imei-history', 'maintenance', 'clothing'].includes(item.key)) return false;
           if ((item.key?.startsWith('contracting-') && settings?.contractingModuleEnabled !== true) || (item.key?.startsWith('maritime-') && settings?.maritimeFreightModuleEnabled !== true) || item.key?.startsWith('pharmacy-') || (item.key?.startsWith('import-') && settings?.importModuleEnabled !== true)) return false;
         }
 
@@ -209,9 +213,9 @@ export function isNavigationItemVisible(
 
         // Feature & Setting gating:
         if (item.key?.startsWith('import-') && !isImportVertical && (settings?.importModuleEnabled !== true || !hasFeature('import'))) return false;
-        if ((item.key === 'maintenance' || item.key === 'trade-in' || item.key === 'imei-history') && (settings?.enableMobileStoreFeatures !== true || !hasFeature('maintenance'))) return false;
-        if (item.key?.startsWith('pharmacy-') && (settings?.enablePharmacyModule !== true || !hasFeature('pharmacy'))) return false;
-        if (item.key?.startsWith('manufacturing-') && (settings?.manufacturingModuleEnabled !== true || !hasFeature('manufacturing'))) return false;
+        if ((item.key === 'maintenance' || item.key === 'trade-in' || item.key === 'imei-history') && ((!isElectronicsVertical && settings?.enableMobileStoreFeatures !== true) || !hasFeature('maintenance'))) return false;
+        if (item.key?.startsWith('pharmacy-') && ((!isPharmacyVertical && settings?.enablePharmacyModule !== true && settings?.pharmacyModuleEnabled !== true) || !hasFeature('pharmacy'))) return false;
+        if (item.key?.startsWith('manufacturing-') && ((!isManufacturingVertical && settings?.manufacturingModuleEnabled !== true) || !hasFeature('manufacturing'))) return false;
         if (item.key === 'services' && (settings?.servicesModuleEnabled !== true || (!hasFeature('purchases') && !hasFeature('services')))) return false;
         // INV-STOREFRONT-ORDERS: /online-orders route stays reachable directly (vertical + 'sales' permission)
         // without requiring the Storefront feature on the route itself, while the sidebar menu entry is shown
@@ -236,15 +240,15 @@ export function isNavigationItemVisible(
         if (item.key === 'van-sales-reports' && (!isVanSalesEnabled || (!hasFeature('deliveryReps') && !isWholesaleVanVertical))) return false;
         if (item.key === 'van-sales-mobile' && (!isVanSalesEnabled || (!hasFeature('deliveryReps') && !isWholesaleVanVertical))) return false;
         if (item.key === 'driver-mobile' && (settings?.deliveryRepsModuleEnabled === false || !hasFeature('deliveryReps'))) return false;
-        if (item.key === 'kds' && (settings?.restaurantModuleEnabled !== true || !hasFeature('restaurant'))) return false;
-        if (item.key === 'product-modifiers' && (settings?.restaurantModuleEnabled !== true || !hasFeature('restaurant'))) return false;
+        if (item.key === 'kds' && ((!isRestaurantVertical && settings?.restaurantModuleEnabled !== true) || !hasFeature('restaurant'))) return false;
+        if (item.key === 'product-modifiers' && ((!isRestaurantVertical && settings?.restaurantModuleEnabled !== true) || !hasFeature('restaurant'))) return false;
         // kds is accessed via the /displays portal - hide it as a direct item.
         // Signage is a retail screen with no feature requirement and no
         // sidebar group, so it stays findable in search for retail tenants;
         // the vertical blocks above still hide it where it does not belong.
         if (item.key === 'kds') return false;
         // displays portal: only visible when restaurant module is enabled and plan includes restaurant
-        if (item.key === 'displays' && (settings?.restaurantModuleEnabled !== true || !hasFeature('restaurant'))) return false;
+        if (item.key === 'displays' && ((!isRestaurantVertical && settings?.restaurantModuleEnabled !== true) || !hasFeature('restaurant'))) return false;
         // POS & Retail Sales gating:
         // P10 (INV-VAN-GENERAL-FEATURE-OVERRIDES): a super-admin override
         // grant (visible in tenant.features or settings.posGrantedByOverride)

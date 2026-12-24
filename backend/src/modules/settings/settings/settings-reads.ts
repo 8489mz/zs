@@ -3,7 +3,11 @@ import type { Database } from '../../../database/database.types';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import type { TenantScope } from '../../../core/auth/utils/tenant-boundary';
 import type { RawBuilder } from 'kysely';
-import { getIndustryProfile, normalizeIndustryProfileKey } from '../../../core/tenant/industry-profiles';
+import {
+  getIndustryProfile,
+  isUnknownIndustryProfileKey,
+  normalizeIndustryProfileKey,
+} from '../../../core/tenant/industry-profiles';
 import { isEnterpriseOrUltimatePlan, isOmnichannelPlanId } from '../../../core/tenant/plan-tier.util';
 import { isSettingKeyReadable, MANAGER_PIN_READ_KEYS } from './settings-read-allowlist';
 
@@ -122,38 +126,32 @@ export class SettingsReads {
       if (!settings.ownerName && tenant.owner_name) settings.ownerName = tenant.owner_name;
       if (!settings.email && tenant.owner_email) settings.email = tenant.owner_email;
 
-      let primaryActivity = tenant.activity_type;
-      if (isAlmhnds) {
-        primaryActivity = 'retail_general';
-      } else if (settings.maritimeFreightModuleEnabled === true || settings.maritimeFreightModuleEnabled === 'true') {
-        primaryActivity = 'maritime_freight';
-      } else if (settings.contractingModuleEnabled === true || settings.contractingModuleEnabled === 'true') {
-        primaryActivity = 'contracting';
-      } else if (!primaryActivity || primaryActivity === 'retail_general' || primaryActivity === 'general') {
-        // INV-POS-RETAIL-FEATURE-GATE: no services→retail_general rewrite — it showed POS while the backend gate refused the sale (cashDrawer is in every plan).
-        // A services tenant stays services; only a super-admin 'pos' override opens POS for it.
-        primaryActivity = (settings.activityType ||
-          settings.businessIndustry ||
-          primaryActivity ||
-          'retail_general') as string;
-      }
+      // The recorded tenant activity is the only identity source.
+      // A maritime/contracting module key is an add-on gate for that
+      // suite, never an activity flip: it must not rewrite
+      // activityType/pillar/industryProfile, and the commerce branch
+      // below must not zero the key or force POS/inventory off for
+      // it. Activation of a dedicated suite stays a platform/owner
+      // activity switch.
+      const recordedActivity = isAlmhnds ? 'retail_general' : tenant.activity_type;
+      const primaryActivity = recordedActivity || 'retail_general';
       const effectiveType = normalizeIndustryProfileKey(primaryActivity as string);
       const profile = getIndustryProfile(effectiveType);
-      settings.activityType = profile.key;
+      // Unrecorded activity stays empty in the read so the frontend
+      // shop-name fallback (empty-activity only) can still run; the
+      // profile itself defaults to retail.
+      settings.activityType = recordedActivity ? profile.key : '';
       settings.pillar = profile.pillar;
       settings.industryProfile = profile;
+      settings.activityProfileUnknown = isUnknownIndustryProfileKey(tenant.activity_type);
     } else {
-      let primaryActivity = settings.businessIndustry || settings.activityType || 'retail_general';
-      if (settings.maritimeFreightModuleEnabled === true || settings.maritimeFreightModuleEnabled === 'true') {
-        primaryActivity = 'maritime_freight';
-      } else if (settings.contractingModuleEnabled === true || settings.contractingModuleEnabled === 'true') {
-        primaryActivity = 'contracting';
-      }
+      const primaryActivity = settings.businessIndustry || settings.activityType || 'retail_general';
       const effectiveType = normalizeIndustryProfileKey(primaryActivity as string);
       const profile = getIndustryProfile(effectiveType);
       settings.activityType = profile.key;
       settings.pillar = profile.pillar;
       settings.industryProfile = profile;
+      settings.activityProfileUnknown = isUnknownIndustryProfileKey(primaryActivity as string);
     }
 
     if (settings.pillar === 'contracting') {
@@ -197,8 +195,9 @@ export class SettingsReads {
       settings.posModuleEnabled = false;
       settings.requireCashierShiftForSales = false;
     } else {
-      settings.contractingModuleEnabled = false;
-      settings.maritimeFreightModuleEnabled = false;
+      // Commerce pillar: maritime/contracting add-on keys keep their
+      // stored value (granted add-on stays granted; the route gate
+      // decides suite access). Never zero them here.
 
       // Determine which core modules this vertical's industry profile mandates.
       // The industry profile's defaultFeatures are the authoritative source of truth for

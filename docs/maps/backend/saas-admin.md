@@ -25,5 +25,5 @@
 - **Outbound (2):** `settings` (6), `storefront` (3)
 - **Inbound (1):** `public` (4)
 
-## Linked Critical Tests (20)
-- `api-docs.spec.ts`, `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `delivery-reps-retail-self-install.spec.ts`, `developer-master-password.spec.ts`, `diagnostics-upload-hardening.spec.ts`, `dto-tail-rest.spec.ts`, `pos-plan-sync-module-durability.spec.ts`, `pos-retail-feature-gate.spec.ts`, `prompt2-subscriptions-paymob-developer.spec.ts`, `prompt3-infra-hardening.spec.ts`, `saas-admin-impersonation.spec.ts` *(+8 more)*
+## Linked Critical Tests (21)
+- `api-docs.spec.ts`, `api-versioning.spec.ts`, `apps-store-plan-compatibility.spec.ts`, `delivery-reps-retail-self-install.spec.ts`, `developer-master-password.spec.ts`, `diagnostics-upload-hardening.spec.ts`, `dto-tail-rest.spec.ts`, `pos-plan-sync-module-durability.spec.ts`, `pos-retail-feature-gate.spec.ts`, `prompt2-subscriptions-paymob-developer.spec.ts`, `prompt3-infra-hardening.spec.ts`, `saas-admin-impersonation.spec.ts` *(+9 more)*

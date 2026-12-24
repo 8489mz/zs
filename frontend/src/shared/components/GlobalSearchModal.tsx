@@ -88,7 +88,7 @@ export function GlobalSearchModal() {
       hasQuery &&
       isGlobalSearchOpen &&
       currentVertical !== 'maritime' &&
-      isRouteAllowedInVertical(currentVertical, 'products', settings) &&
+      isRouteAllowedInVertical(currentVertical, 'products', settings, tenant?.features) &&
       settings?.inventoryModuleEnabled !== false,
   });
 
@@ -99,7 +99,7 @@ export function GlobalSearchModal() {
       hasQuery &&
       isGlobalSearchOpen &&
       currentVertical !== 'contracting' &&
-      isRouteAllowedInVertical(currentVertical, 'sales', settings) &&
+      isRouteAllowedInVertical(currentVertical, 'sales', settings, tenant?.features) &&
       settings?.posModuleEnabled !== false,
   });
 
@@ -109,7 +109,7 @@ export function GlobalSearchModal() {
     enabled:
       hasQuery &&
       isGlobalSearchOpen &&
-      isRouteAllowedInVertical(currentVertical, 'customers', settings) &&
+      isRouteAllowedInVertical(currentVertical, 'customers', settings, tenant?.features) &&
       (settings?.posModuleEnabled !== false || settings?.enableEnterpriseFeatures === true || settings?.installmentsModuleEnabled === true),
   });
 

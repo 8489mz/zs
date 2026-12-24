@@ -88,7 +88,7 @@ describe('Vertical Scope & Enterprise Isolation Constitution', () => {
     expect(isRouteAllowedInVertical(vertical, '/cash-drawer', undefined, ['pos'])).toBe(false);
   });
 
-  it('resolves maritime when settings.maritimeFreightModuleEnabled is true even if tenant.activityType is retail_general', () => {
+  it('retail + maritime key: activity and POS unchanged, maritime suite opens as an add-on', () => {
     const tenant = {
       id: 'default',
       slug: 'almhnds',
@@ -98,11 +98,21 @@ describe('Vertical Scope & Enterprise Isolation Constitution', () => {
     const settings = {
       maritimeFreightModuleEnabled: true,
       businessIndustry: 'general',
+      posModuleEnabled: true,
     };
     const vertical = resolveCurrentVertical(tenant, settings);
-    expect(vertical).toBe('maritime');
-    expect(isRouteAllowedInVertical(vertical, '/maritime/jobs')).toBe(true);
-    expect(isRouteAllowedInVertical(vertical, '/pos')).toBe(false);
+    expect(vertical).toBe('retail_general');
+    expect(isRouteAllowedInVertical(vertical, '/maritime/jobs', settings)).toBe(true);
+    expect(isRouteAllowedInVertical(vertical, '/pos', settings)).toBe(true);
+    // Key off: the add-on suite closes, the shop does not move.
+    const off = { ...settings, maritimeFreightModuleEnabled: false };
+    expect(isRouteAllowedInVertical(vertical, '/maritime/jobs', off)).toBe(false);
+    expect(isRouteAllowedInVertical(vertical, '/pos', off)).toBe(true);
+    // Contracting key behaves the same way.
+    const contractingOn = { ...settings, maritimeFreightModuleEnabled: false, contractingModuleEnabled: true };
+    expect(resolveCurrentVertical(tenant, contractingOn)).toBe('retail_general');
+    expect(isRouteAllowedInVertical(vertical, '/contracting/projects', contractingOn)).toBe(true);
+    expect(isRouteAllowedInVertical(vertical, '/pos', contractingOn)).toBe(true);
   });
 
   it('resolves wholesale_van even when tenant has omnichannel plan with manufacturing feature', () => {
@@ -327,3 +337,148 @@ describe('Vertical Scope & Enterprise Isolation Constitution', () => {
   });
 });
 
+describe('visibility batch 3: activity is not a module key (route matrix)', () => {
+  const retailTenant = { id: 'r1', slug: 'r1', businessName: 'محل', activityType: 'retail_general' };
+
+  it('retail core unchanged; module-off suites closed, add-on module on opens', () => {
+    const off = { businessIndustry: 'retail_general', posModuleEnabled: true };
+    const vertical = resolveCurrentVertical(retailTenant, off);
+    expect(vertical).toBe('retail_general');
+    for (const core of ['/pos', '/cash-drawer', '/sales', '/products', '/inventory', '/customers', '/delivery-reps', '/driver-mobile', '/online-orders', '/settings', '/signage']) {
+      expect(isRouteAllowedInVertical(vertical, core, off)).toBe(true);
+    }
+    for (const suite of ['/pharmacy/drugs', '/maintenance', '/trade-in', '/imei-history', '/displays', '/kds', '/product-modifiers', '/manufacturing/work-orders', '/import/shipments', '/maritime/jobs', '/contracting/projects', '/van-sales/admin', '/inventory/van-sales/reports']) {
+      expect(isRouteAllowedInVertical(vertical, suite, off)).toBe(false);
+    }
+    const on = {
+      ...off,
+      enablePharmacyModule: true,
+      enableMobileStoreFeatures: true,
+      restaurantModuleEnabled: true,
+      manufacturingModuleEnabled: true,
+      importModuleEnabled: true,
+      maritimeFreightModuleEnabled: true,
+      contractingModuleEnabled: true,
+      vanSalesModuleEnabled: true,
+    };
+    for (const suite of ['/pharmacy/drugs', '/maintenance', '/trade-in', '/imei-history', '/displays', '/kds', '/product-modifiers', '/manufacturing/work-orders', '/import/shipments', '/maritime/jobs', '/contracting/projects', '/van-sales/admin', '/inventory/van-sales/reports']) {
+      expect(isRouteAllowedInVertical(vertical, suite, on)).toBe(true);
+    }
+    // Legacy pharmacy key spelling opens the suite read-only.
+    expect(isRouteAllowedInVertical(vertical, '/pharmacy/drugs', { ...off, pharmacyModuleEnabled: true })).toBe(true);
+  });
+
+  it('before settings load: core legacy, deep suites fail closed, home suite open', () => {
+    expect(isRouteAllowedInVertical('retail_general', '/pos')).toBe(true);
+    expect(isRouteAllowedInVertical('retail_general', '/sales')).toBe(true);
+    expect(isRouteAllowedInVertical('retail_general', '/pharmacy/drugs')).toBe(false);
+    expect(isRouteAllowedInVertical('retail_general', '/maritime/jobs')).toBe(false);
+    expect(isRouteAllowedInVertical('retail_general', '/van-sales/admin')).toBe(false);
+    expect(isRouteAllowedInVertical('pharmacy', '/pharmacy/drugs')).toBe(true);
+    expect(isRouteAllowedInVertical('maritime', '/maritime/jobs')).toBe(true);
+    expect(isRouteAllowedInVertical('wholesale_van', '/van-sales/admin')).toBe(true);
+    expect(isRouteAllowedInVertical('restaurant', '/kds')).toBe(true);
+    expect(isRouteAllowedInVertical('maintenance', '/maintenance')).toBe(true);
+  });
+
+  it('restaurant: displays/modifiers open at home, other suites need their add-on', () => {
+    const tenant = { id: 'rest', slug: 'rest', businessName: 'مطعم النور', activityType: 'restaurant' };
+    const settings = { businessIndustry: 'restaurant', posModuleEnabled: true };
+    const vertical = resolveCurrentVertical(tenant, settings);
+    expect(vertical).toBe('restaurant');
+    for (const route of ['/pos', '/displays', '/kds', '/signage', '/product-modifiers', '/delivery-reps', '/online-orders']) {
+      expect(isRouteAllowedInVertical(vertical, route, settings)).toBe(true);
+    }
+    for (const route of ['/pharmacy/drugs', '/maintenance', '/maritime/jobs', '/contracting/projects', '/import/shipments']) {
+      expect(isRouteAllowedInVertical(vertical, route, settings)).toBe(false);
+    }
+    expect(isRouteAllowedInVertical(vertical, '/pharmacy/drugs', { ...settings, enablePharmacyModule: true })).toBe(true);
+  });
+
+  it('pharmacy: own screens open at home even with the module switch off', () => {
+    const tenant = { id: 'ph', slug: 'ph', businessName: 'صيدلية الشفا', activityType: 'pharmacy' };
+    const settings = { businessIndustry: 'pharmacy', posModuleEnabled: true, enablePharmacyModule: false };
+    const vertical = resolveCurrentVertical(tenant, settings);
+    expect(vertical).toBe('pharmacy');
+    for (const route of ['/pos', '/pharmacy', '/pharmacy/drugs', '/pharmacy/prescriptions', '/delivery-reps', '/online-orders']) {
+      expect(isRouteAllowedInVertical(vertical, route, settings)).toBe(true);
+    }
+    for (const route of ['/kds', '/displays', '/signage', '/maintenance', '/trade-in']) {
+      expect(isRouteAllowedInVertical(vertical, route, settings)).toBe(false);
+    }
+    expect(isRouteAllowedInVertical(vertical, '/maintenance', { ...settings, enableMobileStoreFeatures: true })).toBe(true);
+  });
+
+  it('maintenance: own screens open at home, restaurant/pharmacy suites gated', () => {
+    const tenant = { id: 'mt', slug: 'mt', businessName: 'صيانة موبايل', activityType: 'maintenance' };
+    const settings = { businessIndustry: 'maintenance', posModuleEnabled: true, enableMobileStoreFeatures: false };
+    const vertical = resolveCurrentVertical(tenant, settings);
+    expect(vertical).toBe('maintenance');
+    for (const route of ['/pos', '/maintenance', '/trade-in', '/imei-history', '/delivery-reps']) {
+      expect(isRouteAllowedInVertical(vertical, route, settings)).toBe(true);
+    }
+    for (const route of ['/kds', '/displays', '/signage', '/pharmacy/drugs']) {
+      expect(isRouteAllowedInVertical(vertical, route, settings)).toBe(false);
+    }
+    expect(isRouteAllowedInVertical(vertical, '/pharmacy/drugs', { ...settings, enablePharmacyModule: true })).toBe(true);
+  });
+
+  it('dedicated maritime/contracting: POS closed, own suite open, delivery family closed', () => {
+    for (const [activity, suite] of [['maritime', '/maritime/jobs'], ['contracting', '/contracting/projects']] as const) {
+      const tenant = { id: activity, slug: activity, businessName: activity, activityType: activity };
+      const settings = { businessIndustry: activity, posModuleEnabled: false };
+      const vertical = resolveCurrentVertical(tenant, settings);
+      expect(vertical).toBe(activity);
+      expect(isRouteAllowedInVertical(vertical, suite, settings)).toBe(true);
+      expect(isRouteAllowedInVertical(vertical, '/pos', settings)).toBe(false);
+      for (const route of ['/delivery-reps', '/driver-mobile', '/van-sales-mobile', '/van-sales-reports', '/van-sales/admin']) {
+        expect(isRouteAllowedInVertical(vertical, route, settings)).toBe(false);
+      }
+      expect(isRouteAllowedInVertical(vertical, '/online-orders', settings)).toBe(true);
+      expect(isRouteAllowedInVertical(vertical, '/settings', settings)).toBe(true);
+    }
+  });
+
+  it('manufacturing: delivery family closed, own suite open at home', () => {
+    const settings = { businessIndustry: 'manufacturing', posModuleEnabled: false, manufacturingModuleEnabled: false };
+    expect(isRouteAllowedInVertical('manufacturing', '/manufacturing/work-orders', settings)).toBe(true);
+    for (const route of ['/delivery-reps', '/driver-mobile', '/van-sales-mobile', '/van-sales-reports', '/van-sales/admin', '/pos']) {
+      expect(isRouteAllowedInVertical('manufacturing', route, settings)).toBe(false);
+    }
+  });
+
+  it('wholesale_van: POS closed, P10 grant opens it, van admin/reports open at home', () => {
+    const settings = { businessIndustry: 'wholesale_van', posModuleEnabled: false };
+    expect(isRouteAllowedInVertical('wholesale_van', '/pos', settings)).toBe(false);
+    expect(isRouteAllowedInVertical('wholesale_van', '/pos', settings, ['pos'])).toBe(true);
+    expect(isRouteAllowedInVertical('wholesale_van', '/van-sales/admin', settings)).toBe(true);
+    expect(isRouteAllowedInVertical('wholesale_van', '/inventory/van-sales/reports', settings)).toBe(true);
+    expect(isRouteAllowedInVertical('wholesale_van', '/delivery-reps', settings)).toBe(true);
+  });
+
+  it('pos module off closes pos/cash-drawer unless granted', () => {
+    const settings = { businessIndustry: 'retail_general', posModuleEnabled: false };
+    expect(isRouteAllowedInVertical('retail_general', '/pos', settings)).toBe(false);
+    expect(isRouteAllowedInVertical('retail_general', '/cash-drawer', settings)).toBe(false);
+    expect(isRouteAllowedInVertical('retail_general', '/pos', settings, ['pos'])).toBe(true);
+    expect(isRouteAllowedInVertical('retail_general', '/cash-drawer', settings, ['cashDrawer'])).toBe(true);
+  });
+
+  it('shop-name guessing only when activity is empty, with token traps', () => {
+    // Recorded activity wins over the name, always.
+    expect(resolveCurrentVertical({ businessName: 'مطعم النور', activityType: 'retail_general' })).toBe('retail_general');
+    expect(resolveCurrentVertical({ businessName: 'مطعم النور', activityType: 'unknown_activity_xyz' })).toBe('retail_general');
+    // Empty activity: the fallback still runs.
+    expect(resolveCurrentVertical({ businessName: 'مطعم النور', activityType: '' })).toBe('restaurant');
+    expect(resolveCurrentVertical({ businessName: 'مطاعم الشام', activityType: null })).toBe('restaurant');
+    // A derived generic pillar is not a recorded activity.
+    expect(resolveCurrentVertical({ businessName: 'مطعم النور', activityType: null, pillar: 'commerce' })).toBe('restaurant');
+    expect(resolveCurrentVertical({ businessName: 'توزيع فان البركة', activityType: null })).toBe('wholesale_van');
+    expect(resolveCurrentVertical({ businessName: 'تجارة جملة', activityType: null })).toBe('wholesale_van');
+    // Traps: the letters inside a longer word guess nothing.
+    expect(resolveCurrentVertical({ businessName: 'فانوس رمضان', activityType: null })).toBe('retail_general');
+    expect(resolveCurrentVertical({ businessName: 'فانيليا للحلويات', activityType: null })).toBe('retail_general');
+    expect(resolveCurrentVertical({ businessName: 'إيفان للملابس', activityType: null })).toBe('retail_general');
+    expect(resolveCurrentVertical({ businessName: 'جمل الصحراء', activityType: null })).toBe('retail_general');
+  });
+});

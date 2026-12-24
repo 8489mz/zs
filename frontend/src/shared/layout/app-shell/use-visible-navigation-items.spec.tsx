@@ -184,3 +184,64 @@ describe('F17: sidebar follows feature overrides (trial problem 29)', () => {
     expect(keys).toContain('pos');
   });
 });
+
+describe('visibility batch 3: retail add-on groups follow module + feature', () => {
+  const retailFeatures = [...BASE_FEATURES, 'pos', 'cashDrawer', 'pharmacy', 'maritime_freight'];
+
+  it('retail + pharmacy module on + feature shows the pharmacy group, POS stays', () => {
+    const keys = visibleKeys(
+      adminUser,
+      makeTenant('retail_general', retailFeatures),
+      makeSettings('retail_general', { posModuleEnabled: true, enablePharmacyModule: true }),
+    );
+    expect(keys).toContain('pharmacy-dashboard');
+    expect(keys).toContain('pharmacy-drugs');
+    expect(keys).toContain('pos');
+    expect(keys).toContain('delivery-reps');
+  });
+
+  it('retail + pharmacy module off hides the pharmacy group', () => {
+    const keys = visibleKeys(
+      adminUser,
+      makeTenant('retail_general', retailFeatures),
+      makeSettings('retail_general', { posModuleEnabled: true, enablePharmacyModule: false }),
+    );
+    expect(keys).not.toContain('pharmacy-dashboard');
+    expect(keys).not.toContain('pharmacy-drugs');
+    expect(keys).toContain('pos');
+  });
+
+  it('retail + maritime key on + feature shows the maritime group, POS and delivery stay', () => {
+    const keys = visibleKeys(
+      adminUser,
+      makeTenant('retail_general', retailFeatures),
+      makeSettings('retail_general', { posModuleEnabled: true, maritimeFreightModuleEnabled: true }),
+    );
+    expect(keys).toContain('maritime-jobs');
+    expect(keys).toContain('maritime-inquiries');
+    expect(keys).toContain('pos');
+    expect(keys).toContain('delivery-reps');
+  });
+
+  it('retail + maritime key off hides the maritime group', () => {
+    const keys = visibleKeys(
+      adminUser,
+      makeTenant('retail_general', retailFeatures),
+      makeSettings('retail_general', { posModuleEnabled: true, maritimeFreightModuleEnabled: false }),
+    );
+    expect(keys).not.toContain('maritime-jobs');
+    expect(keys).toContain('pos');
+  });
+
+  it('dedicated maritime hides the delivery family', () => {
+    const keys = visibleKeys(
+      adminUser,
+      makeTenant('maritime', [...BASE_FEATURES, 'maritime_freight']),
+      makeSettings('maritime', { maritimeFreightModuleEnabled: true }),
+    );
+    expect(keys).toContain('maritime-jobs');
+    for (const key of ['delivery-reps', 'driver-mobile', 'van-sales-mobile', 'van-sales-reports', 'van-sales-admin', 'pos']) {
+      expect(keys).not.toContain(key);
+    }
+  });
+});

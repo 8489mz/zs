@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { canAccessPath, findWorkspaceFallbackRoute } from '@/app/router/access';
+import { useSettingsSnapshotGate } from '@/app/router/settings-snapshot-gate';
 import { navigationItems } from '@/app/router/registry';
 import { useBootstrapAuth } from '@/features/auth/useBootstrapAuth';
 import { useAuthStore } from '@/stores/auth-store';
@@ -28,6 +29,7 @@ export function DisplayRouteGuard({ children }: { children: ReactNode }) {
   const clearSession = useAuthStore((state) => state.clearSession);
   const location = useLocation();
   const navigate = useNavigate();
+  const waitingForSettings = useSettingsSnapshotGate(location.pathname);
   useBootstrapAuth();
 
   if (!initialized || appGate === 'loading') {
@@ -45,6 +47,7 @@ export function DisplayRouteGuard({ children }: { children: ReactNode }) {
   }
 
   if (!canAccessPath(user, location.pathname)) {
+    if (waitingForSettings) return <SeasonalBootSplash />;
     const fallbackRoute = findWorkspaceFallbackRoute(user, navigationItems);
     if (fallbackRoute && fallbackRoute !== location.pathname) {
       return <Navigate to={fallbackRoute} replace />;

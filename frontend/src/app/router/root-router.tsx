@@ -9,6 +9,7 @@ import { useBootstrapAuth } from '@/features/auth/useBootstrapAuth';
 import { useAuthStore } from '@/stores/auth-store';
 import { appRoutes, navigationItems } from '@/app/router/registry';
 import { canAccessPath, findWorkspaceFallbackRoute } from '@/app/router/access';
+import { useSettingsSnapshotGate } from '@/app/router/settings-snapshot-gate';
 import { getPostLoginRoute } from '@/features/auth/lib/post-login-route';
 import { DisplayRouteGuard } from '@/app/router/display-route-guard';
 import { resolveSafeReturnTo } from '@/app/router/post-login-route';
@@ -145,6 +146,9 @@ function AppGateGuard({ expected, children }: { expected: 'activation' | 'setup'
 function ProtectedLayout() {
   const { initialized, user, appGate } = useAuthStore();
   const location = useLocation();
+  // Re-evaluate the guard when the settings snapshot lands; a cold
+  // deep link into a module suite waits for it instead of bouncing.
+  const waitingForSettings = useSettingsSnapshotGate(location.pathname);
   useBootstrapAuth();
 
   if (!initialized || appGate === 'loading') {
@@ -178,6 +182,7 @@ function ProtectedLayout() {
   const fallbackRoute = findWorkspaceFallbackRoute(user, navigationItems);
 
   if (!canAccessPath(user, location.pathname)) {
+    if (waitingForSettings) return <AppSplashLoading />;
     if (!fallbackRoute) return <NoWorkspaceAccess />;
     return <Navigate to={fallbackRoute} replace />;
   }

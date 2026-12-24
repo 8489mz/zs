@@ -249,7 +249,15 @@ export class SettingsSave {
 
     // Allow Super Admin to switch the tenant's activity profile via settings save
     const isSuperAdminActor = actor.role === 'super_admin';
-    if (isSuperAdminActor && rawRequestedActivity && rawRequestedActivity !== tenantRow?.activity_type) {
+    // A round-tripped read payload carries the normalized profile key,
+    // which may differ as a string from a recorded alias — that is not
+    // a switch. Only a different normalized profile counts.
+    const explicitlySwitchingActivity = Boolean(
+      isSuperAdminActor &&
+      rawRequestedActivity &&
+      normalizeIndustryProfileKey(rawRequestedActivity) !== normalizeIndustryProfileKey(tenantRow?.activity_type),
+    );
+    if (explicitlySwitchingActivity) {
       const normalizedKey = normalizeIndustryProfileKey(rawRequestedActivity);
       await this.db
         .updateTable('tenants')
@@ -304,8 +312,10 @@ export class SettingsSave {
       normalizedPayload.posModuleEnabled = false;
       normalizedPayload.requireCashierShiftForSales = false;
     } else if (profile.key === 'import_export' || profile.subVertical === 'import_export') {
-      normalizedPayload.contractingModuleEnabled = false;
-      normalizedPayload.maritimeFreightModuleEnabled = false;
+      if (explicitlySwitchingActivity) {
+        normalizedPayload.contractingModuleEnabled = false;
+        normalizedPayload.maritimeFreightModuleEnabled = false;
+      }
       normalizedPayload.manufacturingModuleEnabled = false;
       normalizedPayload.importModuleEnabled = true;
       normalizedPayload.inventoryModuleEnabled = true;
@@ -315,16 +325,25 @@ export class SettingsSave {
       normalizedPayload.posModuleEnabled = false;
       normalizedPayload.requireCashierShiftForSales = false;
     } else if (profile.key === 'warehousing' || profile.key === 'wholesale_van') {
-      normalizedPayload.contractingModuleEnabled = false;
-      normalizedPayload.maritimeFreightModuleEnabled = false;
+      if (explicitlySwitchingActivity) {
+        normalizedPayload.contractingModuleEnabled = false;
+        normalizedPayload.maritimeFreightModuleEnabled = false;
+      }
       normalizedPayload.posModuleEnabled = false;
       normalizedPayload.requireCashierShiftForSales = false;
     } else if (profile.key === 'services') {
-      normalizedPayload.contractingModuleEnabled = false;
-      normalizedPayload.maritimeFreightModuleEnabled = false;
+      if (explicitlySwitchingActivity) {
+        normalizedPayload.contractingModuleEnabled = false;
+        normalizedPayload.maritimeFreightModuleEnabled = false;
+      }
     } else {
-      normalizedPayload.contractingModuleEnabled = false;
-      normalizedPayload.maritimeFreightModuleEnabled = false;
+      // Commerce save: a granted maritime/contracting add-on key is
+      // preserved as sent/stored. Only a platform actor explicitly
+      // switching the tenant activity zeroes the dedicated keys.
+      if (explicitlySwitchingActivity) {
+        normalizedPayload.contractingModuleEnabled = false;
+        normalizedPayload.maritimeFreightModuleEnabled = false;
+      }
       normalizedPayload.posModuleEnabled = true;
     }
 
@@ -365,6 +384,9 @@ export class SettingsSave {
     // persisted setting — a round-tripped value must not land in the
     // settings table.
     delete normalizedPayload['posGrantedByOverride'];
+
+    // Computed read-path flag, never a persisted setting.
+    delete normalizedPayload['activityProfileUnknown'];
 
     // The developer master-password hash is set ONLY through the
     // guarded POST /api/developer/master-password endpoint, by the

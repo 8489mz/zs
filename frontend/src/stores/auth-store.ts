@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DEFAULT_STORE_NAME, DEFAULT_THEME } from '@/config/app-defaults';
 import type { AuthTenant, AuthUser } from '@/types/auth';
 import type { ActivationStatusResponse } from '@/types/activation';
+import { clearSettingsSnapshot } from '@/shared/settings-snapshot-store';
 
 export { DEFAULT_STORE_NAME, DEFAULT_THEME };
 
@@ -52,7 +53,7 @@ export function getStoredOfflineSession(): {
   }
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   tenant: null,
   storeName: DEFAULT_STORE_NAME,
@@ -63,6 +64,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   appGate: 'loading',
   activationStatus: null,
   setSession: ({ user, tenant = null, storeName, theme, language = 'ar', isEtaActive = false }) => {
+    // A different tenant must never inherit the previous tenant's
+    // settings snapshot in the route guard before its own fetch lands.
+    if ((get().tenant?.id || null) !== (tenant?.id || null)) clearSettingsSnapshot();
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(OFFLINE_SESSION_STORAGE_KEY, JSON.stringify({ user, tenant, storeName, theme, language, isEtaActive }));
@@ -90,6 +94,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     isEtaActive: patch.isEtaActive !== undefined ? patch.isEtaActive : state.isEtaActive,
   })),
   clearSession: () => {
+    clearSettingsSnapshot();
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.removeItem(OFFLINE_SESSION_STORAGE_KEY);

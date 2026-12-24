@@ -355,6 +355,14 @@ export const INDUSTRY_PROFILES: Record<IndustryProfileKey, IndustryProfile> = {
  * Normalizes an arbitrary activity string to a recognized IndustryProfileKey.
  * Defaults safely to 'retail_general' to ensure zero disruptions.
  */
+// Word-boundary token check for the Arabic trap words: a bare
+// substring match reads the van word inside lantern/vanilla names
+// and the restaurant word inside longer words.
+function hasActivityToken(value: string, tokens: string[]): boolean {
+  const parts = value.split(/[^\p{L}\p{N}_]+/u).filter(Boolean);
+  return parts.some((part) => tokens.includes(part));
+}
+
 export function normalizeIndustryProfileKey(raw?: string | null): IndustryProfileKey {
   if (!raw || typeof raw !== 'string') return 'retail_general';
   const trimmed = raw.trim().toLowerCase();
@@ -369,9 +377,9 @@ export function normalizeIndustryProfileKey(raw?: string | null): IndustryProfil
     trimmed === 'جملة' ||
     trimmed === 'جملة_وتوزيع' ||
     trimmed.includes('توزيع') ||
-    trimmed.includes('فان') ||
+    hasActivityToken(trimmed, ['فان', 'الفان']) ||
     trimmed.includes('مناديب') ||
-    trimmed.includes('جملة') ||
+    hasActivityToken(trimmed, ['جملة', 'الجملة']) ||
     trimmed.includes('موزعون') ||
     trimmed.includes('وكلاء') ||
     trimmed.includes('wholesale') ||
@@ -437,8 +445,7 @@ export function normalizeIndustryProfileKey(raw?: string | null): IndustryProfil
     trimmed === 'cafe' ||
     trimmed === 'مطعم' ||
     trimmed === 'كافيه' ||
-    trimmed.includes('مطعم') ||
-    trimmed.includes('مطاعم') ||
+    hasActivityToken(trimmed, ['مطعم', 'المطعم', 'مطاعم', 'المطاعم']) ||
     trimmed.includes('كافيه') ||
     trimmed.includes('أغذية مجهزة')
   ) {
@@ -580,6 +587,29 @@ export function normalizeIndustryProfileKey(raw?: string | null): IndustryProfil
 export function getIndustryProfile(activityType?: string | null): IndustryProfile {
   const key = normalizeIndustryProfileKey(activityType);
   return INDUSTRY_PROFILES[key] || INDUSTRY_PROFILES.retail_general;
+}
+
+const KNOWN_RETAIL_ACTIVITY_ALIASES = new Set([
+  'retail',
+  'retail_general',
+  'general',
+  'store',
+  'commerce',
+  'تجزئة',
+  'متاجر',
+]);
+
+/**
+ * True when a recorded activity string is not a recognized profile.
+ * Behaviour stays retail_general; the flag only surfaces the unknown
+ * value so it can be corrected instead of silently guessed from.
+ * Empty/null is not unknown — it is simply unrecorded.
+ */
+export function isUnknownIndustryProfileKey(raw?: string | null): boolean {
+  if (!raw || typeof raw !== 'string' || !raw.trim()) return false;
+  const trimmed = raw.trim().toLowerCase();
+  if (KNOWN_RETAIL_ACTIVITY_ALIASES.has(trimmed)) return false;
+  return normalizeIndustryProfileKey(trimmed) === 'retail_general';
 }
 
 export function listSupportedIndustryProfiles(): IndustryProfile[] {

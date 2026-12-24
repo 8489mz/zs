@@ -8,6 +8,8 @@ import type { AuthUser } from '@/types/auth';
 
 import { useAuthStore } from '@/stores/auth-store';
 import { resolveCurrentVertical, isRouteAllowedInVertical } from '@/shared/verticals/vertical-scope';
+import { getSettingsSnapshot } from '@/shared/settings-snapshot-store';
+import type { AppSettings } from '@/types/domain';
 
 type RoutePermissionRequirement = string | string[] | null;
 
@@ -769,11 +771,15 @@ export function tenantHasFeature(
   feature: string,
   tenant: ReturnType<typeof useAuthStore.getState>['tenant'],
   user?: AuthUser | null,
+  settingsOverride?: AppSettings,
 ): boolean {
   if (isPlatformAdmin(user)) return true;
   if (!tenant) return true;
 
-  const vertical = resolveCurrentVertical(tenant);
+  // Real settings, synchronously: the caller's object when it has
+  // one (sidebar/search predicate), else the snapshot written by
+  // every settings fetch/mutation. Never tenant-only.
+  const vertical = resolveCurrentVertical(tenant, settingsOverride ?? getSettingsSnapshot());
   const verticalFeatures = VERTICAL_SUITE_FEATURES[vertical];
   const hasExplicitFeatures = Array.isArray(tenant.features) && tenant.features.length > 0;
   if (verticalFeatures) {
@@ -811,21 +817,22 @@ export function tenantHasFeature(
   return tenant.features.includes(feature);
 }
 
-export function hasRequiredFeature(target: string, user?: AuthUser | null): boolean {
+export function hasRequiredFeature(target: string, user?: AuthUser | null, settingsOverride?: AppSettings): boolean {
   if (isPlatformAdmin(user)) return true;
 
   const tenant = useAuthStore.getState().tenant;
-  const vertical = resolveCurrentVertical(tenant);
+  const settings = settingsOverride ?? getSettingsSnapshot();
+  const vertical = resolveCurrentVertical(tenant, settings);
   // P10: tenant.features is built override-aware by the backend, so the
   // granted features ride along as the route guard's 4th argument.
-  if (!isRouteAllowedInVertical(vertical, target, undefined, tenant?.features)) {
+  if (!isRouteAllowedInVertical(vertical, target, settings, tenant?.features)) {
     return false;
   }
 
   const requiredFeature = getRouteFeatureRequirement(target);
   if (!requiredFeature) return true;
 
-  return tenantHasFeature(requiredFeature, tenant, user);
+  return tenantHasFeature(requiredFeature, tenant, user, settings);
 }
 
 // The approvals center has no permission key of its own: the backend
@@ -840,22 +847,22 @@ function isApprovalsTarget(target: string): boolean {
   return normalized === 'approvals' || normalized.startsWith('approvals/');
 }
 
-export function canAccessPath(user: AuthUser | null | undefined, target: string) {
+export function canAccessPath(user: AuthUser | null | undefined, target: string, settingsOverride?: AppSettings) {
   const normalized = normalizeAccessKey(target);
   if (normalized === 'saas-admin' || normalized === 'saas-admin/tenants' || normalized.startsWith('saas-admin/')) {
     if (isDesktopOfflineApp()) return false;
     return isPlatformAdmin(user);
   }
   if (isPlatformAdmin(user)) return true;
-  if (!hasRequiredFeature(target, user)) return false;
+  if (!hasRequiredFeature(target, user, settingsOverride)) return false;
   if (isApprovalsTarget(target) && !isApprovalsManager(user)) return false;
   return hasAnyPermission(user, getRoutePermissionRequirement(target));
 }
 
-export function canAccessNavigationItem(user: AuthUser | null | undefined, item: NavigationItemDefinition) {
+export function canAccessNavigationItem(user: AuthUser | null | undefined, item: NavigationItemDefinition, settingsOverride?: AppSettings) {
   if (item.platformOnly) return isPlatformAdmin(user);
   if (isPlatformAdmin(user)) return true;
-  if (!hasRequiredFeature(item.to, user) || (item.key && !hasRequiredFeature(item.key, user))) return false;
+  if (!hasRequiredFeature(item.to, user, settingsOverride) || (item.key && !hasRequiredFeature(item.key, user, settingsOverride))) return false;
   if ((item.key === 'approvals' || isApprovalsTarget(item.to)) && !isApprovalsManager(user)) return false;
   return hasAnyPermission(user, getRoutePermissionRequirement(item.key || item.to));
 }
@@ -873,12 +880,12 @@ export function matchesNavigationSearch(item: NavigationItemDefinition, normaliz
   return (item.keywords || []).some((keyword) => normalizeArabicSearchKey(keyword).includes(normalizedQuery));
 }
 
-export function findFirstAccessibleRoute(user: AuthUser | null | undefined, navigationItems: NavigationItemDefinition[]) {
-  return navigationItems.find((item) => canAccessNavigationItem(user, item))?.to ?? null;
+export function findFirstAccessibleRoute(user: AuthUser | null | undefined, navigationItems: NavigationItemDefinition[], settingsOverride?: AppSettings) {
+  return navigationItems.find((item) => canAccessNavigationItem(user, item, settingsOverride))?.to ?? null;
 }
 
-export function getFirstAccessibleRoute(user: AuthUser | null | undefined, navigationItems: NavigationItemDefinition[]) {
-  return findFirstAccessibleRoute(user, navigationItems) || '/';
+export function getFirstAccessibleRoute(user: AuthUser | null | undefined, navigationItems: NavigationItemDefinition[], settingsOverride?: AppSettings) {
+  return findFirstAccessibleRoute(user, navigationItems, settingsOverride) || '/';
 }
 
 const HR_MANAGEMENT_PERMISSIONS = [
@@ -916,12 +923,12 @@ const ROLE_WORKSPACE_FALLBACKS: Record<AuthUser['role'], string[]> = {
   super_admin: ['/', '/pos', '/settings', '/sales', '/inventory', '/reports/overview', '/accounts', '/treasury', '/purchases'],
 };
 
-export function findWorkspaceFallbackRoute(user: AuthUser | null | undefined, navigationItems: NavigationItemDefinition[]): string | null {
+export function findWorkspaceFallbackRoute(user: AuthUser | null | undefined, navigationItems: NavigationItemDefinition[], settingsOverride?: AppSettings): string | null {
   if (!user) return null;
   const preferred = ROLE_WORKSPACE_FALLBACKS[user.role] || ROLE_WORKSPACE_FALLBACKS.admin;
-  const preferredMatch = preferred.find((route) => canAccessPath(user, route));
+  const preferredMatch = preferred.find((route) => canAccessPath(user, route, settingsOverride));
   if (preferredMatch) return preferredMatch;
 
   const workspaceNavItems = navigationItems.filter((item) => !NON_WORKSPACE_FALLBACK_KEYS.has(item.key));
-  return findFirstAccessibleRoute(user, workspaceNavItems);
+  return findFirstAccessibleRoute(user, workspaceNavItems, settingsOverride);
 }
