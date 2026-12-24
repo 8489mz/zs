@@ -255,6 +255,21 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       expect(Math.max(...sizes)).toBeLessThanOrEqual(WEB_BLUETOOTH_CHUNK_BYTES);
     });
 
+    it('iOS/Bluefy proven send: 100-byte WithResponse chunks only, never WithoutResponse', async () => {
+      const ackSizes: number[] = [];
+      const writeValueWithResponse = vi.fn(async (c: Uint8Array) => { ackSizes.push(c.length); });
+      const writeValueWithoutResponse = vi.fn(async () => undefined);
+      const printer = { id: 'dev-ios', name: 'XP-P323B', gatt: { connect: async () => ({ getPrimaryServices: async () => [{ getCharacteristics: async () => [{ uuid: '00002af1-0000-1000-8000-00805f9b34fb', properties: { write: true, writeWithoutResponse: true }, writeValueWithResponse, writeValueWithoutResponse }] }] }) } };
+      setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
+      vi.stubGlobal('navigator', { ...navigator, bluetooth: (navigator as any).bluetooth, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Bluefy' });
+      try {
+        const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(250));
+        expect(res.ok).toBe(true);
+        expect(ackSizes).toEqual([100, 100, 50]);
+        expect(writeValueWithoutResponse).not.toHaveBeenCalled();
+      } finally { vi.unstubAllGlobals(); }
+    });
+
     it('white rows stay zero raster rows — no ESC J compression (Neon verdict)', () => {
       const widthPx = 576;
       const heightPx = 30;

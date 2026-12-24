@@ -172,6 +172,18 @@ export const WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS = [
 // flush, or timer-drift detection — the rep alone reprints manually
 // from the start on a fresh connection (ESC @ + ESC d 3 first).
 export const WEB_BLUETOOTH_CHUNK_BYTES = 180;
+// Proven on owner iPhone/Bluefy 2026-12-24 (3719bfae3): 100-byte
+// WithResponse chunks + 40ms between bands printed clean. The 180-byte
+// WithoutResponse hybrid silently dropped packets on Bluefy (stuck
+// 12%, disconnect, Chinese garble) — iOS stays on proven parameters,
+// Android Chrome keeps the fast hybrid.
+export const WEB_BLUETOOTH_IOS_CHUNK_BYTES = 100;
+export const WEB_BLUETOOTH_IOS_BAND_DELAY_MS = 40;
+export function isIosWebBluetooth(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /iPhone|iPad|iPod|Bluefy/i.test(ua) || (/Macintosh/i.test(ua) && (navigator as any).maxTouchPoints > 1);
+}
 export const WEB_BLUETOOTH_CHUNK_PACING_MS = 15;
 export const RASTER_BAND_ROWS = 48;
 export const WEB_BLUETOOTH_WITH_RESPONSE_TIMEOUT_MS = 11000;
@@ -633,8 +645,9 @@ export class EscPosPrinterUtil {
           typeof writeChar.writeValueWithoutResponse === 'function';
         const canWithResponse =
           writeChar.properties.write && typeof writeChar.writeValueWithResponse === 'function';
+        const iosProven = isIosWebBluetooth();
         const writeChunk = async (chunk: Uint8Array, ack: boolean): Promise<void> => {
-          const useWithResponse = (ack && canWithResponse) || (!canWithoutResponse && canWithResponse);
+          const useWithResponse = (iosProven && canWithResponse) || (ack && canWithResponse) || (!canWithoutResponse && canWithResponse);
           const write = useWithResponse
             ? writeChar.writeValueWithResponse(chunk)
             : canWithoutResponse
@@ -668,7 +681,7 @@ export class EscPosPrinterUtil {
           // carrying the final feed/cut bytes is the barrier.
           const nextBandEnd = bandEnds.find((end) => end > i);
           const limit = Math.min(
-            i + WEB_BLUETOOTH_CHUNK_BYTES,
+            i + (iosProven ? WEB_BLUETOOTH_IOS_CHUNK_BYTES : WEB_BLUETOOTH_CHUNK_BYTES),
             receiptBytes.length,
             nextBandEnd ?? receiptBytes.length,
           );
@@ -684,7 +697,9 @@ export class EscPosPrinterUtil {
             assertNotHidden();
             // Pace WithoutResponse bursts so the iOS queue and the
             // printer UART bridge never silently drop packets.
-            if (!ack && canWithoutResponse) {
+            if (iosProven && ack) {
+              await new Promise((resolve) => setTimeout(resolve, WEB_BLUETOOTH_IOS_BAND_DELAY_MS));
+            } else if (!ack && canWithoutResponse && !iosProven) {
               await new Promise((resolve) => setTimeout(resolve, WEB_BLUETOOTH_CHUNK_PACING_MS));
             }
           }
