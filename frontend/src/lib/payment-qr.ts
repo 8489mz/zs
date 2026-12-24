@@ -8,6 +8,30 @@
 
 import { buildQrSvg } from '@/lib/qrcode';
 
+// The settings schema/contracts seed walletNumber/instapayAddress with
+// these placeholder numbers when the tenant never set them; they name
+// nobody the tenant configured, so they count as UNSET on every POS
+// surface (receipt QR, kiosk QR) and must never print or be paid.
+// Only the 523 placeholder counts as unset, in local, +20 and 0020
+// forms; the 522 number is a genuine typed number and prints normally.
+export const TRANSFER_PLACEHOLDER_NUMBERS = ['01018017523'];
+
+export function isTransferPlaceholderNumber(value: unknown): boolean {
+  const digits = String(value || '').replace(/[^0-9]/g, '');
+  const local = digits.startsWith('0020')
+    ? `0${digits.slice(4)}`
+    : digits.startsWith('20') && digits.length === 12
+      ? `0${digits.slice(2)}`
+      : digits;
+  return TRANSFER_PLACEHOLDER_NUMBERS.includes(local);
+}
+
+/** Genuine tenant transfer address/number, or '' when unset/placeholder. */
+export function cleanTransferNumber(value: unknown): string {
+  const text = String(value || '').trim();
+  return text && !isTransferPlaceholderNumber(text) ? text : '';
+}
+
 export interface InstaPayQrParams {
   address: string;
   amount: number;
@@ -70,11 +94,14 @@ export interface PaymentLinkQrResult {
  * Builds dynamic QR code for Egyptian InstaPay instant bank transfers.
  */
 export function buildInstaPayQrPayload(params: InstaPayQrParams): InstaPayQrResult {
-  const address = String(params.address || '').trim() || '01018017523';
+  const address = cleanTransferNumber(params.address);
   const amount = Number(params.amount || 0);
   const currency = params.currency || 'EGP';
   const invoiceRef = params.invoiceRef || `INV-${Date.now().toString().slice(-6)}`;
   const size = params.size || 140;
+  // Unset/placeholder payee: no QR at all — a QR paying a seeded
+  // placeholder number is worse than no QR option.
+  if (!address) return { payload: '', qrSvg: '', address: '', amount, currency, invoiceRef };
 
   // Formatted InstaPay deep-link URI
   const formattedAmount = amount > 0 ? amount.toFixed(2) : '0.00';
@@ -101,12 +128,15 @@ export function buildInstaPayQrPayload(params: InstaPayQrParams): InstaPayQrResu
  * Builds dynamic QR code for Egyptian Mobile Wallets (Vodafone Cash, Orange, Etisalat, WE, Meeza Digital).
  */
 export function buildWalletQrPayload(params: WalletQrParams): WalletQrResult {
-  const walletNumber = String(params.walletNumber || '').trim() || '01018017523';
+  const walletNumber = cleanTransferNumber(params.walletNumber);
   const providerName = params.providerName || 'فودافون كاش';
   const amount = Number(params.amount || 0);
   const currency = params.currency || 'EGP';
   const invoiceRef = params.invoiceRef || `INV-${Date.now().toString().slice(-6)}`;
   const size = params.size || 140;
+  if (!walletNumber) {
+    return { payload: '', qrSvg: '', walletNumber: '', providerName, amount, currency, invoiceRef };
+  }
 
   const formattedAmount = amount > 0 ? amount.toFixed(2) : '0.00';
   const payload = `TEL:${walletNumber}|AMT:${formattedAmount}|CUR:${currency}|REF:${encodeURIComponent(invoiceRef)}|PROVIDER:${encodeURIComponent(providerName)}`;

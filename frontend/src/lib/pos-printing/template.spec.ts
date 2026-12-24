@@ -66,12 +66,12 @@ describe('Receipt Printing Payment QR Section', () => {
       payments: [{ paymentChannel: 'instapay', amount: 300 } as any],
       settings: {
         printPaymentQrOnReceipt: true,
-        instapayAddress: '01018017523',
+        instapayAddress: '01001234567',
       },
     });
     expect(doc.html).toContain('invoice-payment-qr-card');
     expect(doc.html).toContain('انستاباي');
-    expect(doc.html).toContain('01018017523');
+    expect(doc.html).toContain('01001234567');
     expect(doc.html).toContain('<svg');
   });
 
@@ -81,13 +81,44 @@ describe('Receipt Printing Payment QR Section', () => {
       payments: [{ paymentChannel: 'wallet', amount: 300 } as any],
       settings: {
         printPaymentQrOnReceipt: true,
-        walletNumber: '01018017523',
+        walletNumber: '01001234567',
         walletProviderName: 'فودافون كاش',
       },
     });
     expect(doc.html).toContain('invoice-payment-qr-card');
     expect(doc.html).toContain('فودافون كاش');
-    expect(doc.html).toContain('01018017523');
+    expect(doc.html).toContain('01001234567');
+  });
+
+  it('never prints the seeded placeholder transfer number on the POS receipt', () => {
+    for (const placeholder of ['01018017523', '+201018017523', '00201018017523']) {
+      const insta = buildReceiptDocument({
+        ...baseOptions,
+        payments: [{ paymentChannel: 'instapay', amount: 300 } as any],
+        settings: { printPaymentQrOnReceipt: true, instapayAddress: placeholder },
+      });
+      expect(insta.html).not.toContain('invoice-payment-qr-card');
+      expect(insta.html).not.toContain(placeholder);
+
+      const wallet = buildReceiptDocument({
+        ...baseOptions,
+        payments: [{ paymentChannel: 'wallet', amount: 300 } as any],
+        settings: {
+          printPaymentQrOnReceipt: true,
+          walletNumber: placeholder,
+          walletProviderName: 'فودافون كاش',
+        },
+      });
+      expect(wallet.html).not.toContain('invoice-payment-qr-card');
+      expect(wallet.html).not.toContain(placeholder);
+    }
+    const unset = buildReceiptDocument({
+      ...baseOptions,
+      payments: [{ paymentChannel: 'instapay', amount: 300 } as any],
+      settings: { printPaymentQrOnReceipt: true },
+    });
+    expect(unset.html).not.toContain('invoice-payment-qr-card');
+    expect(unset.html).not.toContain('0101801752');
   });
 
   it('should render bilingual English item name when printBilingualItemNames is true', () => {

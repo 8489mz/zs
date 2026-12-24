@@ -472,10 +472,14 @@ describe('Van Sales Receipt Utilities', () => {
       instapayAddress: '01018017523',
     });
     expect(placeholder.transferLines).toEqual([]);
-    // Stored 522 variant (owner screenshot) and +20 form are unset too.
-    for (const variant of ['01018017522', '+201018017522', '00201018017523']) {
+    // +20/0020 forms of the placeholder are unset too; the owner's own
+    // 522 number is genuine and prints.
+    for (const variant of ['+201018017523', '00201018017523']) {
       expect(resolveVanReceiptPrintOptions({ walletNumber: variant, instapayAddress: variant }).transferLines).toEqual([]);
     }
+    expect(
+      resolveVanReceiptPrintOptions({ walletNumber: '01018017522' }).transferLines.join(' '),
+    ).toContain('01018017522');
 
     const settings = {
       storeName: 'عماد فخري للتجارة والتوكيلات',

@@ -3,7 +3,7 @@ import { escapeHtml } from '@/lib/browser';
 import type { AppSettings, Sale } from '@/types/domain';
 import { getPrintOption } from '@/lib/pos-printing/shared';
 import { buildCode128Svg } from '@/lib/barcode';
-import { buildInstaPayQrPayload, buildWalletQrPayload, buildPaymentLinkQrPayload } from '@/lib/payment-qr';
+import { buildInstaPayQrPayload, buildWalletQrPayload, buildPaymentLinkQrPayload, cleanTransferNumber } from '@/lib/payment-qr';
 import { formatReceiptMoney } from './template-helpers';
 
 export function renderPaymentBreakdown(payments?: Sale['payments'], settings?: Partial<AppSettings> | null, compact = false) {
@@ -135,8 +135,13 @@ export function renderPaymentQrSection(options: {
   let detailLabel = '';
   let detailValue = '';
 
-  if (isInstapay || (!isWallet && options.settings?.instapayAddress)) {
-    const address = String(options.settings?.instapayAddress || '01018017523').trim();
+  // Seeded placeholder numbers count as unset: they never print on the
+  // cashier receipt and never become a payable QR (same rule as van).
+  const instapayAddress = cleanTransferNumber(options.settings?.instapayAddress);
+  const walletNumber = cleanTransferNumber(options.settings?.walletNumber);
+
+  if ((isInstapay || (!isWallet && instapayAddress)) && instapayAddress) {
+    const address = instapayAddress;
     const result = buildInstaPayQrPayload({
       address,
       amount: total,
@@ -149,8 +154,8 @@ export function renderPaymentQrSection(options: {
     title = 'امسح للدفع عبر انستاباي (InstaPay)';
     detailLabel = 'حساب / هاتف التحويل';
     detailValue = address;
-  } else if (isWallet || options.settings?.walletNumber) {
-    const walletNo = String(options.settings?.walletNumber || '01018017523').trim();
+  } else if ((isWallet || walletNumber) && walletNumber) {
+    const walletNo = walletNumber;
     const provider = String(options.settings?.walletProviderName || 'فودافون كاش').trim();
     const result = buildWalletQrPayload({
       walletNumber: walletNo,

@@ -40,7 +40,7 @@ import { KioskCategorySidebar } from '@/features/pos/components/kiosk/KioskCateg
 import { KioskWelcomeScreen } from '@/features/pos/components/kiosk/KioskWelcomeScreen';
 import { getStoreHostSlug } from '@/lib/store-public-url';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
-import { buildInstaPayQrPayload } from '@/lib/payment-qr';
+import { buildInstaPayQrPayload, cleanTransferNumber } from '@/lib/payment-qr';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
 
 /**
@@ -72,9 +72,8 @@ export function getKioskProductImage(product: any): string {
 export const KIOSK_INSTAPAY_PLACEHOLDER = '01018017523';
 
 export function resolveKioskInstapayPayee(instapayAddress?: string | null): string | null {
-  const address = String(instapayAddress || '').trim();
-  if (!address || address === KIOSK_INSTAPAY_PLACEHOLDER) return null;
-  return address;
+  // Only the seeded 523 placeholder (+20/0020 forms) is unset; 522 is genuine.
+  return cleanTransferNumber(instapayAddress) || null;
 }
 
 export function SelfOrderingKioskPage() {

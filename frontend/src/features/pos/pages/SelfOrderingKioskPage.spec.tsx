@@ -154,6 +154,9 @@ describe('resolveKioskInstapayPayee (T14-B)', () => {
     expect(resolveKioskInstapayPayee('')).toBeNull();
     expect(resolveKioskInstapayPayee(undefined)).toBeNull();
     expect(resolveKioskInstapayPayee('01018017523')).toBeNull();
+    expect(resolveKioskInstapayPayee('+201018017523')).toBeNull();
+    expect(resolveKioskInstapayPayee('00201018017523')).toBeNull();
+    expect(resolveKioskInstapayPayee('01018017522')).toBe('01018017522');
   });
 });
 

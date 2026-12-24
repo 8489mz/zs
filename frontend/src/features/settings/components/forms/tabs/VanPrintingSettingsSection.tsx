@@ -72,7 +72,7 @@ export function VanPrintingSettingsSection({ form, disabled, settings, rawActivi
   // The schema/contracts seed walletNumber/instapayAddress with this
   // placeholder when unset; it is NOT the tenant's number, so the fields
   // below show empty until he types his own (and it never prints).
-  const transferPlaceholders = ['01018017523', '01018017522'];
+  const transferPlaceholders = ['01018017523']; // 522 is a genuine typed number, never hidden
   const genuineTransferValue = (value: unknown) => {
     const text = String(value || '').trim();
     const digits = text.replace(/[^0-9]/g, '');
