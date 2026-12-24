@@ -22,6 +22,7 @@ import {
   assertVanTripNotSettled,
   lockVanTripRow,
   resolveSalePriorCustomerDebtAndRepCash,
+  isReceivableInCourierCustody,
 } from './sales-edit-and-cancel-types';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
 
@@ -374,7 +375,9 @@ export class CancelSaleService {
         recordedPaid: originalPaid,
         moneyDigits,
       });
-      if (sale.customer_id && remainingDebt > 0) {
+      // Read before reverseSaleJournal: it also reverses the custody reclassification.
+      const inCourierCustody = await isReceivableInCourierCustody(trx, this.accountingPosting, sale, saleId, auth);
+      if (sale.customer_id && remainingDebt > 0 && !inCourierCustody) {
         await this.finance.createCustomerLedgerEntry(
           trx,
           sale.customer_id,
@@ -404,7 +407,21 @@ export class CancelSaleService {
       // its trip counter was already decremented above), so cancelling it
       // must not withdraw cash from a drawer or demand an open shift.
       const isUnsettledVanRepCash = Boolean(tripOpen && String(sale.collection_status || '') === 'prepaid_by_rep');
-      if (cashRefundTotal > 0 && !isUnsettledVanRepCash) {
+      // A rep-prepaid delivery's cash never entered a drawer (the rep holds
+      // it and shift expected cash excludes it): mirror the sale-linked row
+      // written at creation, with no shift and no drawer requirement.
+      const isRepHeldDeliveryCash = !tripId && String(sale.collection_status || '') === 'prepaid_by_rep';
+      if (cashRefundTotal > 0 && isRepHeldDeliveryCash) {
+        await this.finance.addTreasuryTransaction(
+          trx,
+          -roundSaleResidual(cashRefundTotal, moneyDigits),
+          `إلغاء فاتورة بيع S-${saleId}`,
+          saleId,
+          auth,
+          sale.branch_id,
+          sale.location_id,
+        );
+      } else if (cashRefundTotal > 0 && !isUnsettledVanRepCash) {
         // INV-CROSS-SHIFT-CANCEL-CASH-ATTRIBUTION: the refund belongs
         // to the shift that took the sale's cash — the opener's shift
         // whose window contains the sale, branch-scoped like the
@@ -500,7 +517,7 @@ export class CancelSaleService {
             .selectFrom('customer_loyalty_logs')
             .select(sql<number>`COALESCE(SUM(ABS(points_change)), 0)`.as('total_clawed'))
             .where('sale_id', '=', saleId)
-            .where('action_type', 'in', ['return_clawback', 'cancel_clawback'])
+            .where('action_type', 'in', ['return_clawback', 'cancel_clawback', 'edit_clawback'])
             .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
             .executeTakeFirst();
           const alreadyClawed = Number(previousClawbacks?.total_clawed || 0);
@@ -556,7 +573,7 @@ export class CancelSaleService {
             .selectFrom('customer_loyalty_logs')
             .select(sql<number>`COALESCE(SUM(points_change), 0)`.as('total_refunded'))
             .where('sale_id', '=', saleId)
-            .where('action_type', 'in', ['return_refund', 'cancel_refund'])
+            .where('action_type', 'in', ['return_refund', 'cancel_refund', 'edit_refund'])
             .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
             .executeTakeFirst();
           const alreadyRefunded = Number(previousRefunds?.total_refunded || 0);

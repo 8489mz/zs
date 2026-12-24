@@ -11,6 +11,7 @@ import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import { useAuthStore } from '@/stores/auth-store';
 import type { Sale } from '@/types/domain';
 import { useTranslation } from "react-i18next";
+import { saleEditLineTotal, toSaleEditDraftItem, toSaleEditItem, type SaleEditDraftItem, type SaleEditItem } from '@/features/sales/contracts';
 
 interface SaleEditDialogProps {
   open: boolean;
@@ -25,7 +26,7 @@ interface SaleEditDialogProps {
     note: string;
     editReason: string;
     managerPin: string;
-    items: Array<{ productId: string; qty: number; price: number; unitName: string; unitMultiplier: number; priceType: string }>;
+    items: SaleEditItem[];
   }) => Promise<void> | void;
   // INV-VAN-RETURN-LINKAGE-PAYMENT-LOCK: payment corrections arrive
   // through the dedicated endpoint, never through onSave — the edit
@@ -48,7 +49,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
   const isAdminUser = user?.role === 'admin' || user?.role === 'super_admin';
   const [discount, setDiscount] = useState(0);
   const [note, setNote] = useState('');
-  const [items, setItems] = useState<Array<{ productId: string; name: string; qty: number; price: number; unitName: string; unitMultiplier: number; priceType: string }>>([]);
+  const [items, setItems] = useState<SaleEditDraftItem[]>([]);
   const [editReason, setEditReason] = useState('');
   const [managerPin, setManagerPin] = useState('');
   const [localError, setLocalError] = useState('');
@@ -64,15 +65,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
     if (!open || !sale) return;
     setDiscount(Number(sale.discount || 0));
     setNote(sale.note || '');
-    setItems((sale.items || []).map((item) => ({
-      productId: String(item.productId),
-      name: item.name,
-      qty: Number(item.qty || 0),
-      price: Number(item.price || 0),
-      unitName: item.unitName || t('sales.5d16c3'),
-      unitMultiplier: Number(item.unitMultiplier || 1),
-      priceType: item.priceType || 'retail'
-    })));
+    setItems((sale.items || []).map((item) => toSaleEditDraftItem(item, t('sales.5d16c3'))));
     setEditReason('');
     setManagerPin('');
     setLocalError('');
@@ -82,23 +75,16 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
     setAdjustLocalError('');
   }, [open, sale, t]);
 
-  const baselineItems = useMemo(() => (sale?.items || []).map((item) => ({
-    productId: String(item.productId),
-    qty: Number(item.qty || 0),
-    price: Number(item.price || 0),
-    unitName: item.unitName || t('sales.5d16c3'),
-    unitMultiplier: Number(item.unitMultiplier || 1),
-    priceType: item.priceType || 'retail'
-  })), [sale, t]);
+  // INV-FE1-FRONTEND-BOOK-DIGITS: edit-dialog previews round at the
+  // tenant's book digits (global system currency; no settings here).
+  const bookDigits = currencyMoneyDigits(getGlobalSystemCurrency());
 
-  const normalizedItems = useMemo(() => items.map((item) => ({
-    productId: item.productId,
-    qty: Number(item.qty || 0),
-    price: Number(item.price || 0),
-    unitName: item.unitName,
-    unitMultiplier: item.unitMultiplier,
-    priceType: item.priceType
-  })), [items]);
+  const baselineItems = useMemo(
+    () => (sale?.items || []).map((item) => toSaleEditItem(toSaleEditDraftItem(item, t('sales.5d16c3')), bookDigits)),
+    [sale, t, bookDigits],
+  );
+
+  const normalizedItems = useMemo(() => items.map((item) => toSaleEditItem(item, bookDigits)), [items, bookDigits]);
 
   const isDirty = useMemo(() => {
     if (!sale) return false;
@@ -111,10 +97,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
 
   const canNavigateAway = useUnsavedChangesGuard(open && isDirty && !isBusy);
 
-  // INV-FE1-FRONTEND-BOOK-DIGITS: edit-dialog previews round at the
-  // tenant's book digits (global system currency; no settings here).
-  const bookDigits = currencyMoneyDigits(getGlobalSystemCurrency());
-  const computedSubTotal = useMemo(() => roundMoneyValue(items.reduce((sum, item) => sum + item.qty * item.price, 0), bookDigits), [items, bookDigits]);
+  const computedSubTotal = useMemo(() => roundMoneyValue(normalizedItems.reduce((sum, item) => sum + saleEditLineTotal(item), 0), bookDigits), [normalizedItems, bookDigits]);
   const computedTax = useMemo(() => {
     if (!sale) return 0;
     const taxable = Math.max(0, computedSubTotal - discount);
@@ -127,7 +110,8 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
   const computedTotal = useMemo(() => {
     if (!sale) return 0;
     const taxable = Math.max(0, computedSubTotal - discount);
-    return sale.pricesIncludeTax ? roundMoneyValue(taxable, bookDigits) : roundMoneyValue(taxable + computedTax, bookDigits);
+    const deliveryFee = Number(sale.deliveryFee || 0);
+    return roundMoneyValue(taxable + (sale.pricesIncludeTax ? 0 : computedTax) + deliveryFee, bookDigits);
   }, [computedSubTotal, computedTax, discount, sale, bookDigits]);
 
   const adjustChannelOptions = useMemo(() => [
@@ -156,15 +140,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
     if (!sale) return;
     setDiscount(Number(sale.discount || 0));
     setNote(sale.note || '');
-    setItems((sale.items || []).map((item) => ({
-      productId: String(item.productId),
-      name: item.name,
-      qty: Number(item.qty || 0),
-      price: Number(item.price || 0),
-      unitName: item.unitName || t('sales.5d16c3'),
-      unitMultiplier: Number(item.unitMultiplier || 1),
-      priceType: item.priceType || 'retail'
-    })));
+    setItems((sale.items || []).map((item) => toSaleEditDraftItem(item, t('sales.5d16c3'))));
     setEditReason('');
     setManagerPin('');
     setLocalError('');
@@ -409,7 +385,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
                     />
                   </td>
                   <td style={{ padding: '10px 12px', textAlign: 'left', fontWeight: 700, color: '#170e5e' }}>
-                    {formatCurrency(Number((item.qty * item.price).toFixed(2)))}
+                    {formatCurrency(roundMoneyValue(saleEditLineTotal(normalizedItems[index] ?? item), bookDigits))}
                   </td>
                 </tr>
               ))}

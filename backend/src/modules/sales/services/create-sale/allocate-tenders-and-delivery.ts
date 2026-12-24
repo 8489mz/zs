@@ -230,7 +230,11 @@ export class AllocateTendersAndDeliveryService {
       const rawCollectionStatus = payload.collectionStatus;
       const isCod = rawCollectionStatus === 'cod' || (!rawCollectionStatus && paidAmount + 0.0001 < collectibleTotal);
 
-      if (isCod && (!parsedRepId || Number.isNaN(parsedRepId) || parsedRepId <= 0)) {
+      // 'prepaid_by_rep' says a rep holds the cash: shift expected cash excludes
+      // it, so with no rep (payload or van trip) nobody would answer for it.
+      const repHoldsCashWithoutRep =
+        rawCollectionStatus === 'prepaid_by_rep' && !(Number(ctx.vanTripAttribution?.repId || 0) > 0);
+      if ((isCod || repHoldsCashWithoutRep) && (!parsedRepId || Number.isNaN(parsedRepId) || parsedRepId <= 0)) {
         throw new AppError(
           'يجب اختيار مندوب التوصيل لطلبات الدليفري لتسجيل عهدة التحصيل عليه',
           'DELIVERY_REP_REQUIRED',

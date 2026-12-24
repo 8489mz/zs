@@ -24,7 +24,9 @@ import { posSellsFromAllOperationalLocations } from '../../../../common/engines/
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { formatCreditLimitExceededMessage } from '../credit-limit-message';
 import { exceedsCreditLimit } from '../../../../common/utils/customer-credit-limit';
-import { type SalesEditAndCancelDeps, applyTripCounterDelta, assertVanTripNotSettled, lockVanTripRow, resolveSalePriorCustomerDebtAndRepCash } from './sales-edit-and-cancel-types';
+import { type SalesEditAndCancelDeps, applyTripCounterDelta, assertVanTripNotSettled, lockVanTripRow, resolveSalePriorCustomerDebtAndRepCash, isReceivableInCourierCustody } from './sales-edit-and-cancel-types';
+import { reconcileEditLoyalty } from './edit-loyalty-reconcile';
+import { fillOmittedFieldsFromStoredSale, serializeSaleLineModifiers } from './edit-stored-fields';
 import { buildManualPriceReductionLine, emitSaleOwnerAlertsInTrx, recordSalePostCommitVelocity, type SaleOwnerAlertVelocityMeta } from '../../helpers/sales-owner-alert.helper';
 import type { ManualPriceReductionLine } from '../../../../common/utils/owner-alert.port';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
@@ -94,11 +96,23 @@ export class UpdateSaleService {
       if (!sale) throw new AppError('الفاتورة غير موجودة.', 'SALE_NOT_FOUND', 404);
       if (sale.exchange_return_id) throw new AppError('فاتورة استبدال مترابطة؛ استخدم مرتجعاً بدلاً من تعديلها', 'EXCHANGE_IMMUTABLE', 422);
       if (sale.status !== 'posted') throw new AppError('لا يمكن تعديل فاتورة غير مرحّلة أو ملغاة.', 'SALE_EDIT_STATUS_FORBIDDEN', 400);
+      if (sale.delivery_status === 'settled') {
+        throw new AppError('لا يمكن تعديل فاتورة توصيل تم تسويتها مع المندوب', 'SALE_DELIVERY_SETTLED', 400);
+      }
       assertSaleNotZatcaSigned((sale).zatca_status);
 
+      const currentItems = await trx
+        .selectFrom('sale_items')
+        .selectAll()
+        .where('sale_id', '=', saleId)
+        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+        .execute();
+      // Inherit what the edit screen did not send, before anything reads it.
+      const carried = fillOmittedFieldsFromStoredSale({ payload, normalized, sale, storedItems: currentItems, moneyDigits });
       await this.enforceRestaurantModifierContract(
         trx, normalized.items, scope.tenantId,
         this.planFeatureService.hasFeatureForAuth(auth, 'restaurant'),
+        carried.approvedModifierPrices,
       );
 
       // A field sale's trip counters were raised at creation time and
@@ -238,11 +252,22 @@ export class UpdateSaleService {
         normalized.locationId = branch.default_stock_location_id;
       }
 
+      // Same gate as createSale: a dashboard branch id is never trusted as sent.
+      if (normalized.source !== 'pos' && normalized.branchId) {
+        branch = await trx
+          .selectFrom('branches')
+          .select(['id', 'name', 'default_stock_location_id', 'sales_stock_mode', 'allow_external_sales_stock'])
+          .where('id', '=', normalized.branchId)
+          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+          .executeTakeFirst();
+        if (!branch) throw new AppError('فرع الفاتورة غير موجود', 'SALE_BRANCH_NOT_FOUND', 404);
+      }
+
       // Validate an explicitly selected sale warehouse too: the default branch
       // guard alone does not protect manually entered or edited invoices.
       if (normalized.locationId) {
         const selectedLocation = await trx.selectFrom('stock_locations')
-          .select(['id', 'is_active', 'location_type'])
+          .select(['id', 'is_active', 'location_type', 'branch_id'])
           .where('id', '=', normalized.locationId)
           .where('tenant_id', '=', scope.tenantId)
           .where('account_id', '=', scope.accountId)
@@ -252,6 +277,9 @@ export class UpdateSaleService {
         }
         if (['damaged', 'in_transit', 'quarantine'].includes(selectedLocation.location_type || '')) {
           throw new AppError('لا يمكن بيع المخزون التالف أو البضاعة بالطريق أو المحجوز صحياً', 'SALE_LOCATION_NOT_SELLABLE', 409);
+        }
+        if (normalized.branchId && selectedLocation.branch_id != null && Number(selectedLocation.branch_id) !== Number(normalized.branchId)) {
+          throw new AppError('مخزن البيع يتبع فرعاً آخر', 'SALE_LOCATION_BRANCH_MISMATCH', 409);
         }
       }
 
@@ -307,12 +335,6 @@ export class UpdateSaleService {
         throw new AppError('تم تعديل هذه الفاتورة سابقًا. أنشئ فاتورة جديدة بدلًا من إعادة التعديل.', 'SALE_EDIT_ALREADY_APPLIED', 400);
       }
 
-      const currentItems = await trx
-        .selectFrom('sale_items')
-        .selectAll()
-        .where('sale_id', '=', saleId)
-        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-        .execute();
       const currentPayments = await trx
         .selectFrom('sale_payments')
         .select(['id', 'amount', 'payment_channel', 'tendered_amount', 'change_amount'])
@@ -515,7 +537,9 @@ export class UpdateSaleService {
         tenantId: scope.tenantId, saleId, saleOrigin: sale.sale_origin, paymentType: sale.payment_type,
         collectibleTotal: oldCollectibleTotal, recordedPaid: oldPaid, moneyDigits,
       });
-      if (sale.customer_id && oldCustomerDebt > 0) {
+      // Read before postSaleEdit reverses the sale + custody journals.
+      const inCourierCustody = await isReceivableInCourierCustody(trx, this.accountingPosting, sale, saleId, auth);
+      if (sale.customer_id && oldCustomerDebt > 0 && !inCourierCustody) {
         await this.finance.createCustomerLedgerEntry(trx, sale.customer_id, -oldCustomerDebt, `عكس تعديل فاتورة بيع S-${saleId}`, saleId, auth);
       }
       for (const payment of currentPayments) {
@@ -526,109 +550,6 @@ export class UpdateSaleService {
       if (Number(sale.store_credit_used || 0) > 0 && sale.customer_id) {
         // Canonical wallet owner: atomic restore of the old spend (edit journal re-posts the 2150 leg).
         await applyCustomerStoreCreditEntry(trx, { tenantId: scope.tenantId, customerId: Number(sale.customer_id), amount: Number(sale.store_credit_used || 0), moneyDigits });
-      }
-
-      // Reconcile Customer Loyalty Points on Edit (ZS-078)
-      if (sale.customer_id) {
-        const customerId = Number(sale.customer_id);
-
-        const earnLog = await trx
-          .selectFrom('customer_loyalty_logs')
-          .select(['points_change'])
-          .where('sale_id', '=', saleId)
-          .where('action_type', '=', 'earn')
-          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-          .executeTakeFirst();
-
-        if (earnLog && Number(earnLog.points_change) > 0) {
-          const earnedPoints = Number(earnLog.points_change);
-          const previousClawbacks = await trx
-            .selectFrom('customer_loyalty_logs')
-            .select(sql<number>`COALESCE(SUM(ABS(points_change)), 0)`.as('total_clawed'))
-            .where('sale_id', '=', saleId)
-            .where('action_type', 'in', ['return_clawback', 'cancel_clawback', 'edit_clawback'])
-            .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-            .executeTakeFirst();
-          const alreadyClawed = Number(previousClawbacks?.total_clawed || 0);
-          const clawbackDelta = Math.max(0, earnedPoints - alreadyClawed);
-
-          if (clawbackDelta > 0) {
-            const cust = await trx.selectFrom('customers').select(['loyalty_points']).where('id', '=', customerId).where(sql<boolean>`tenant_id = ${scope.tenantId}`).executeTakeFirst();
-            const currentBal = Number(cust?.loyalty_points || 0);
-            const balanceAfter = Math.max(0, Number((currentBal - clawbackDelta).toFixed(2)));
-
-            await trx
-              .updateTable('customers')
-              .set({ loyalty_points: balanceAfter, updated_at: sql`NOW()` })
-              .where('id', '=', customerId)
-              .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-              .execute();
-
-            await trx
-              .insertInto('customer_loyalty_logs')
-              .values({
-                tenant_id: scope.tenantId,
-                account_id: scope.accountId,
-                customer_id: customerId,
-                points_change: -clawbackDelta,
-                balance_after: balanceAfter,
-                action_type: 'edit_clawback',
-                sale_id: saleId,
-                notes: `عكس ${clawbackDelta} نقطة ولاء مكتسبة بسبب تعديل الفاتورة S-${saleId}`,
-                created_at: sql`NOW()`,
-              })
-              .execute();
-          }
-        }
-
-        const redeemLog = await trx
-          .selectFrom('customer_loyalty_logs')
-          .select(['points_change'])
-          .where('sale_id', '=', saleId)
-          .where('action_type', '=', 'redeem')
-          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-          .executeTakeFirst();
-
-        if (redeemLog && Number(redeemLog.points_change) < 0) {
-          const totalRedeemed = Math.abs(Number(redeemLog.points_change));
-          const previousRefunds = await trx
-            .selectFrom('customer_loyalty_logs')
-            .select(sql<number>`COALESCE(SUM(points_change), 0)`.as('total_refunded'))
-            .where('sale_id', '=', saleId)
-            .where('action_type', 'in', ['return_refund', 'cancel_refund', 'edit_refund'])
-            .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-            .executeTakeFirst();
-          const alreadyRefunded = Number(previousRefunds?.total_refunded || 0);
-          const refundDelta = Math.max(0, totalRedeemed - alreadyRefunded);
-
-          if (refundDelta > 0) {
-            const cust = await trx.selectFrom('customers').select(['loyalty_points']).where('id', '=', customerId).where(sql<boolean>`tenant_id = ${scope.tenantId}`).executeTakeFirst();
-            const currentBal = Number(cust?.loyalty_points || 0);
-            const balanceAfter = Number((currentBal + refundDelta).toFixed(2));
-
-            await trx
-              .updateTable('customers')
-              .set({ loyalty_points: balanceAfter, updated_at: sql`NOW()` })
-              .where('id', '=', customerId)
-              .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-              .execute();
-
-            await trx
-              .insertInto('customer_loyalty_logs')
-              .values({
-                tenant_id: scope.tenantId,
-                account_id: scope.accountId,
-                customer_id: customerId,
-                points_change: refundDelta,
-                balance_after: balanceAfter,
-                action_type: 'edit_refund',
-                sale_id: saleId,
-                notes: `رد ${refundDelta} نقطة ولاء مستبدلة سابقاً بسبب تعديل الفاتورة S-${saleId}`,
-                created_at: sql`NOW()`,
-              })
-              .execute();
-          }
-        }
       }
 
       // NOTE (Risk #1 / Risk #2): do NOT reverse the sale journal here.
@@ -791,7 +712,10 @@ export class UpdateSaleService {
         netBase: subtotal - normalized.discount,
         digits: moneyDigits,
       });
-      if (recomputedEditServiceCharge !== null) normalized.serviceCharge = recomputedEditServiceCharge;
+      // An inherited (not sent) charge on a non dine-in invoice stays as stored.
+      if (recomputedEditServiceCharge !== null && (payload.serviceCharge !== undefined || normalized.orderType === 'dine_in')) {
+        normalized.serviceCharge = recomputedEditServiceCharge;
+      }
       const { taxAmount, total } = roundSaleInvoiceTotals(
         computeInvoiceTotals(subtotal, normalized.discount, normalized.taxRate, normalized.pricesIncludeTax, normalized.deliveryFee, normalized.serviceCharge, Number((normalized).tipAmount || 0)),
         moneyDigits,
@@ -885,11 +809,20 @@ export class UpdateSaleService {
         if (customer.is_credit_blocked) throw new AppError('Customer credit is blocked', 'CUSTOMER_CREDIT_BLOCKED', 400);
       }
 
+      await reconcileEditLoyalty(trx, {
+        tenantId: scope.tenantId, accountId: scope.accountId, saleId,
+        oldCustomerId: Number(sale.customer_id || 0), newCustomerId: Number(normalized.customerId || 0),
+        oldDiscount: Number(sale.discount || 0), newDiscount: normalized.discount,
+        oldTotal: Number(sale.total || 0), newTotal: total,
+        roundClawedBalance: (points) => Math.max(0, Number(points.toFixed(2))),
+        roundRefundedBalance: (points) => Number(points.toFixed(2)),
+      });
+
       await trx.updateTable('sales').set({
         customer_id: normalized.customerId,
         customer_name: customer?.name || 'عميل نقدي',
-        customer_phone: payload.customerPhone || null,
-        customer_address: payload.customerAddress || null,
+        customer_phone: carried.customerPhone,
+        customer_address: carried.customerAddress,
         payment_type: effectivePaymentType,
         payment_channel: effectivePaymentChannel,
         subtotal: roundMoney(subtotal, moneyDigits),
@@ -1021,7 +954,8 @@ export class UpdateSaleService {
           unit_multiplier: item.unitMultiplier,
           cost_price: item.costPrice,
           price_type: item.priceType as 'retail' | 'wholesale' | 'half_wholesale' | 'credit',
-          modifiers: item.modifiers ? JSON.stringify(item.modifiers) : '[]',
+          ...(item.notes ? { notes: item.notes } : {}),
+          modifiers: serializeSaleLineModifiers(item),
           serials: itemSerials.length > 0 ? JSON.stringify(itemSerials) : '[]',
           tenant_id: scope.tenantId,
           account_id: scope.accountId,

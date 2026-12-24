@@ -139,6 +139,22 @@ export class CustomerInstallmentsService {
       { table: 'branches', ids: [dto.branchId] },
     ]);
 
+    // A plan may only finance the same customer's posted invoice.
+    if (dto.saleId) {
+      const sale = await this.db
+        .selectFrom('sales')
+        .select(['customer_id', 'status'])
+        .where('id', '=', Number(dto.saleId))
+        .where(this.tenantPredicate(auth))
+        .executeTakeFirst();
+      if (Number(sale?.customer_id || 0) !== Number(dto.customerId)) {
+        throw new AppError('الفاتورة المحددة لا تخص هذا العميل', 'INSTALLMENT_SALE_CUSTOMER_MISMATCH', 409);
+      }
+      if (sale?.status !== 'posted') {
+        throw new AppError('لا يمكن تقسيط فاتورة غير مرحّلة', 'INSTALLMENT_SALE_NOT_POSTED', 409);
+      }
+    }
+
     // Single-server-clock rule (P6, RC-5): startDate was not even
     // parse-checked while firstDueDate was — asymmetric. Both are now
     // checked against the tenant day: the plan starts inside
@@ -223,6 +239,13 @@ export class CustomerInstallmentsService {
       }
       const scheduleAmounts = splitInstallmentSchedule(totalWithInterest, installmentCount, bookDigits);
       const monthlyAmount = scheduleAmounts[0];
+
+      // INV-DRAWER-DOCUMENT-CASH-LINK: the down payment belongs to the collector's branch
+      // (their open shift), not the plan's. Locked before any write.
+      const shift =
+        downPayment > 0
+          ? await lockOwnOpenShift(trx, { tenantId: scope.tenantId, userId: Number(auth.userId) })
+          : null;
       // 1. Insert temporary plan to obtain collision-proof identity (Invariant #10 & #13)
       const tempNumber = `INST-TMP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const inserted = await trx
@@ -315,6 +338,10 @@ export class CustomerInstallmentsService {
 
       // If there is a down payment, record in customer payments, subledger, treasury, and accounting
       if (downPayment > 0) {
+        const planBranchId = dto.branchId ? Number(dto.branchId) : null;
+        const branchId = shift?.branchId ?? planBranchId;
+        const locationId = shift?.branchId ? shift.locationId : null;
+
         const insertedPayment = await trx
           .insertInto('customer_payments')
           .values({
@@ -323,14 +350,14 @@ export class CustomerInstallmentsService {
             customer_id: Number(dto.customerId),
             amount: downPayment,
             note: `دفعة مقدمة لخطة تقسيط #${planNumber}`,
-            branch_id: dto.branchId ? Number(dto.branchId) : null,
+            branch_id: branchId,
+            ...(locationId ? { location_id: locationId } : {}),
             created_by: auth.userId || null,
           })
           .returning('id')
           .executeTakeFirstOrThrow();
 
         const paymentId = Number(insertedPayment.id);
-        const branchId = dto.branchId ? Number(dto.branchId) : null;
         const fullDesc = `دفعة مقدمة لخطة تقسيط #${planNumber}`;
 
         // 1. Customer Subledger & Balance
@@ -343,7 +370,7 @@ export class CustomerInstallmentsService {
           paymentId,
           auth,
           branchId,
-          null,
+          locationId,
         );
 
         // 2. Treasury Transaction
@@ -356,7 +383,7 @@ export class CustomerInstallmentsService {
           paymentId,
           auth,
           branchId,
-          null,
+          locationId,
         );
 
         // 3. General Ledger Double-Entry Posting

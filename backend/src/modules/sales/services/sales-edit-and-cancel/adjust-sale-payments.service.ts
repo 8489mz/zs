@@ -26,6 +26,7 @@ import {
   lockVanTripRow,
   applyTripCounterDelta,
   resolveSalePriorCustomerDebtAndRepCash,
+  isReceivableInCourierCustody,
 } from './sales-edit-and-cancel-types';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
 
@@ -285,8 +286,14 @@ export class AdjustSalePaymentsService {
         recordedPaid: oldPaid,
         moneyDigits,
       });
+      // Read before postSaleEdit reverses the sale + custody journals.
+      const inCourierCustody = await isReceivableInCourierCustody(trx, this.accountingPosting, sale, saleId, auth);
+      const customerOldDebt = inCourierCustody ? 0 : oldDebt;
       if (remainingReceivable > 0 && customer) {
-        const balanceAfterReversal = roundMoney(Math.max(0, Number(customer.balance || 0) - oldDebt), moneyDigits);
+        const balanceAfterReversal = roundMoney(
+          Math.max(0, Number(customer.balance || 0) - customerOldDebt),
+          moneyDigits,
+        );
         if (
           exceedsCreditLimit(
             balanceAfterReversal + remainingReceivable,
@@ -311,11 +318,11 @@ export class AdjustSalePaymentsService {
 
       // Reverse the OLD money side, exactly like updateSale: the old
       // receivable (if any) and the old cash treasury legs.
-      if (sale.customer_id && oldDebt > 0) {
+      if (sale.customer_id && customerOldDebt > 0) {
         await this.finance.createCustomerLedgerEntry(
           trx,
           sale.customer_id,
-          -oldDebt,
+          -customerOldDebt,
           `عكس تعديل دفعات فاتورة بيع S-${saleId}`,
           saleId,
           auth,
