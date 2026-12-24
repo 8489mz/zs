@@ -11,6 +11,7 @@ import {
   type OperationalSellableStockSnapshot,
 } from '../../../common/utils/operational-sellable-stock';
 import { runReadOnlyReport } from '../../../common/utils/read-only-report-tx';
+import { isBranchRestricted, reportBranchPredicate } from '../../../common/utils/report-branch-scope.util';
 import { ReportRangeQueryDto } from '../dto/report-query.dto';
 import { buildPagination } from './reports-range.helper';
 import { buildReportListState, buildTenantPredicate } from './reports-query.helper';
@@ -41,6 +42,10 @@ export async function executeInventoryReport(
   const tenantId = scope.tenantId;
   const tenantPredicate = (alias?: string) => buildTenantPredicate(tenantId, alias);
   const { search, searchPattern, filter, page, pageSize } = buildReportListState(query, 20, { includeRange: false });
+
+  const byBranch = Number(query.branchId || 0) > 0 || isBranchRestricted(query);
+  // Per-location stock reads only; product-level totals (products.stock_qty) stay tenant-wide.
+  const scopeStock = (qb: any) => (byBranch ? qb.where(reportBranchPredicate(query, 'pls.branch_id')) : qb);
 
   return runReadOnlyReport(rootDb, async (db) => {
     const canExecuteRawSql = typeof (db as unknown as { getExecutor?: unknown })?.getExecutor === 'function';
@@ -83,11 +88,13 @@ export async function executeInventoryReport(
           join.onRef('pls.product_id', '=', 'p.id').onRef('pls.tenant_id', '=', 'p.tenant_id'),
         )
         .where('pls.location_id', '=', query.locationId);
+      countQuery = scopeStock(countQuery);
       rowsQuery = rowsQuery
         .leftJoin('product_location_stock as pls', (join: any) =>
           join.onRef('pls.product_id', '=', 'p.id').onRef('pls.tenant_id', '=', 'p.tenant_id'),
         )
         .where('pls.location_id', '=', query.locationId);
+      rowsQuery = scopeStock(rowsQuery);
     }
 
     if (search) {
@@ -199,6 +206,7 @@ export async function executeInventoryReport(
         if (query.locationId) {
           locationBreakdownQuery = locationBreakdownQuery.where('pls.location_id', '=', query.locationId);
         }
+        locationBreakdownQuery = scopeStock(locationBreakdownQuery);
 
         locationBreakdownRows = (await locationBreakdownQuery
           .orderBy('pls.product_id', 'asc')
@@ -246,6 +254,7 @@ export async function executeInventoryReport(
         left join branches b on b.id = pls.branch_id and b.tenant_id = pls.tenant_id
         where pls.tenant_id = ${tenantId} and pls.location_id is not null and p.is_active = true
         ${locationCondition}
+        ${byBranch ? sql`and ${reportBranchPredicate(query, 'pls.branch_id')}` : sql``}
         group by pls.location_id, l.name, to_jsonb(l)->>'location_type', (to_jsonb(l)->>'is_active')::boolean, pls.branch_id, b.name
         order by attention_items desc, total_qty desc, location_name asc
         limit 5
@@ -290,6 +299,7 @@ export async function executeInventoryReport(
         )
         .where('pls.location_id', '=', query.locationId)
         .where((eb: any) => eb.or([eb('pls.qty', '<=', 0), eb('pls.qty', 'is', null)]));
+      outOfStockQuery = scopeStock(outOfStockQuery);
     } else {
       outOfStockQuery = outOfStockQuery.where('p.stock_qty', '<=', 0);
     }
@@ -309,6 +319,7 @@ export async function executeInventoryReport(
         .where('pls.location_id', '=', query.locationId)
         .where('pls.qty', '>', 0)
         .whereRef('pls.qty', '<=', 'p.min_stock_qty');
+      lowStockQuery = scopeStock(lowStockQuery);
     } else {
       lowStockQuery = lowStockQuery.where('p.stock_qty', '>', 0).whereRef('p.stock_qty', '<=', 'p.min_stock_qty');
     }
@@ -326,6 +337,7 @@ export async function executeInventoryReport(
           join.onRef('pls.product_id', '=', 'p.id').onRef('pls.tenant_id', '=', 'p.tenant_id'),
         )
         .where('pls.location_id', '=', query.locationId);
+      totalActiveQuery = scopeStock(totalActiveQuery);
     }
     const totalActiveRow = await totalActiveQuery.executeTakeFirst();
 

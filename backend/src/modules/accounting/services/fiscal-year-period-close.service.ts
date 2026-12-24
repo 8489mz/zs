@@ -5,7 +5,12 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { CloseFiscalPeriodDto, ReopenFiscalPeriodDto } from '../dto/fiscal-period.dto';
 import { type AccountingPostingService } from '../accounting-posting.service';
 import { lockAccountingPeriod } from '../accounting-period-lock';
-import { nextAccountingDay, resolveBusinessDateKey } from '../engines/accounting-date.engine';
+import { resolveBusinessDateKey } from '../engines/accounting-date.engine';
+import {
+  getTenantTimezone,
+  tenantDayEndInstant,
+  tenantDayStartInstant,
+} from '../../../common/utils/tenant-timezone.util';
 import { assertAccountingCloseReady } from '../accounting-close-readiness';
 
 /**
@@ -136,13 +141,14 @@ export class FiscalYearPeriodCloseService {
       await assertAccountingCloseReady(trx, tenantId, startDateStr, endDateStr);
 
       // 2. التحقق من القيود المعلقة (Draft entries)
+      const tz = await getTenantTimezone(trx, tenantId);
       const draftEntries = await trx
         .selectFrom('journal_entries')
         .select(trx.fn.count('id').as('cnt'))
         .where('tenant_id', '=', tenantId)
         .where('status', '=', 'draft')
-        .where('entry_date', '>=', startDateStr as any)
-        .where('entry_date', '<', nextAccountingDay(endDateStr))
+        .where('entry_date', '>=', tenantDayStartInstant(startDateStr, tz))
+        .where('entry_date', '<', new Date(tenantDayEndInstant(endDateStr, tz).getTime() + 1))
         .executeTakeFirst();
 
       const draftCount = Number(draftEntries?.cnt || 0);

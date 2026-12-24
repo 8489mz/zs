@@ -4,8 +4,23 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { ReportRangeQueryDto } from '../dto/report-query.dto';
 import { parseRange } from './reports-range.helper';
+import { reportBranchPredicate, scopeReportQuery } from '../../../common/utils/report-branch-scope.util';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
+
+// Sale-side legs, signed: outflows negative, their reversals positive.
+const SALE_MOVEMENT_TYPES = [
+  'sale',
+  'van_sale',
+  'sale_cancel',
+  'sale_return',
+  'van_sale_return',
+  'sale_edit',
+  'sale_edit_reversal',
+];
+const PRODUCTION_MOVEMENT_TYPES = ['manufacturing_consumption', 'manufacturing_unbuild_recovery', 'damaged'];
+// Counted only when negative (a positive correction is not consumption).
+const LOSS_ADJUSTMENT_TYPES = ['adjust', 'deduct', 'inventory_adjustment', 'stock_count_loss'];
 
 export async function buildFoodCostVarianceReport(
   db: Kysely<Database>,
@@ -17,6 +32,7 @@ export async function buildFoodCostVarianceReport(
   timezone?: string,
 ): Promise<Record<string, unknown>> {
   const scope = requireTenantScope(auth);
+  query = await scopeReportQuery(db, auth, query);
   const digits = currencyMoneyDigits(await tenantBaseCurrency(db, scope.tenantId));
   const range = parseRange(query, timezone);
   const fromDate = new Date(range.from);
@@ -27,11 +43,17 @@ export async function buildFoodCostVarianceReport(
   const saleItems = await db
     .selectFrom('sale_items as si')
     .innerJoin('sales as s', (j) => j.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'))
-    .select(['si.product_id', sql<number>`coalesce(sum(si.qty), 0)`.as('qty'), 'si.modifiers'])
+    .select([
+      'si.product_id',
+      sql<number>`coalesce(sum(si.qty), 0)`.as('qty'),
+      sql<number>`coalesce(sum(si.qty * coalesce(si.unit_multiplier, 1)), 0)`.as('base_qty'),
+      'si.modifiers',
+    ])
     .where('si.tenant_id', '=', scope.tenantId)
     .where('s.status', '=', 'posted')
     .where('s.created_at', '>=', fromDate)
     .where('s.created_at', '<=', toDate)
+    .where(reportBranchPredicate(query, 's.branch_id'))
     .groupBy(['si.product_id', 'si.modifiers'])
     .limit(10000)
     .execute();
@@ -89,17 +111,19 @@ export async function buildFoodCostVarianceReport(
 
   for (const item of saleItems) {
     const pId = Number(item.product_id);
+    // Recipes and stock are in base pieces; modifiers deduct per sold unit.
     const soldQty = Number(item.qty || 0);
+    const baseQty = Number(item.base_qty || 0);
 
     const components = bomByProduct.get(pId);
     if (components && components.length > 0) {
       for (const comp of components) {
         const prev = theoreticalMap.get(comp.componentProductId) || 0;
-        theoreticalMap.set(comp.componentProductId, prev + soldQty * comp.qty);
+        theoreticalMap.set(comp.componentProductId, prev + baseQty * comp.qty);
       }
     } else {
       const prev = theoreticalMap.get(pId) || 0;
-      theoreticalMap.set(pId, prev + soldQty);
+      theoreticalMap.set(pId, prev + baseQty);
     }
 
     let mods: any[] = [];
@@ -137,6 +161,7 @@ export async function buildFoodCostVarianceReport(
     .where('tenant_id', '=', scope.tenantId)
     .where('created_at', '>=', fromDate)
     .where('created_at', '<=', toDate)
+    .where(reportBranchPredicate(query, 'branch_id'))
     .groupBy('product_id')
     .limit(5000)
     .execute();
@@ -151,25 +176,37 @@ export async function buildFoodCostVarianceReport(
     });
   }
 
-  // 6. Fetch stock deductions during the range
+  // 6. Actual consumption: signed outflow net of its own reversals.
+  // Food-waste movements are left out; waste is added once from its log below,
+  // which also covers pending incidents and late reconciliations.
   const stockOut = await db
     .selectFrom('stock_movements')
-    .select(['product_id', sql<number>`coalesce(sum(abs(qty)), 0)`.as('qty')])
+    .select(['product_id', 'movement_type', sql<number>`coalesce(sum(qty), 0)`.as('qty')])
     .where('tenant_id', '=', scope.tenantId)
     .where('created_at', '>=', fromDate)
     .where('created_at', '<=', toDate)
-    .groupBy('product_id')
-    .limit(10000)
+    .where(reportBranchPredicate(query, 'branch_id'))
+    .where(sql<boolean>`reference_type is distinct from 'food_waste'`)
+    .where((eb) =>
+      eb.or([
+        eb('movement_type', 'in', [...SALE_MOVEMENT_TYPES, ...PRODUCTION_MOVEMENT_TYPES]),
+        eb.and([eb('movement_type', 'in', LOSS_ADJUSTMENT_TYPES), eb('qty', '<', 0)]),
+      ]),
+    )
+    .groupBy(['product_id', 'movement_type'])
+    .limit(50000)
     .execute();
 
-  const actualStockMap = new Map<number, number>();
+  const signedStockMap = new Map<number, number>();
   for (const sm of stockOut) {
-    if (sm.product_id) {
-      const pId = Number(sm.product_id);
-      const qtyVal = Math.abs(Number(sm.qty || 0));
-      actualStockMap.set(pId, (actualStockMap.get(pId) || 0) + qtyVal);
-    }
+    if (!sm.product_id) continue;
+    const pId = Number(sm.product_id);
+    // A recipe product is measured on its components, not on its own sale legs.
+    if (bomByProduct.has(pId) && SALE_MOVEMENT_TYPES.includes(sm.movement_type)) continue;
+    signedStockMap.set(pId, (signedStockMap.get(pId) || 0) + Number(sm.qty || 0));
   }
+  const actualStockMap = new Map<number, number>();
+  for (const [pId, signedQty] of signedStockMap) actualStockMap.set(pId, Math.max(0, -signedQty));
 
   // 7. Get products info for all involved products
   const allProductIds = Array.from(
@@ -223,8 +260,7 @@ export async function buildFoodCostVarianceReport(
     const wasteCost = roundMoney(waste.cost, digits);
 
     const recordedActual = actualStockMap.get(pId);
-    const actualQty =
-      recordedActual !== undefined ? Number(recordedActual.toFixed(3)) : Number((theoreticalQty + wasteQty).toFixed(3));
+    const actualQty = Number(((recordedActual ?? theoreticalQty) + wasteQty).toFixed(3));
     const actualCost = roundMoney(actualQty * costPrice, digits);
 
     const varianceQty = Number((actualQty - (theoreticalQty + wasteQty)).toFixed(3));

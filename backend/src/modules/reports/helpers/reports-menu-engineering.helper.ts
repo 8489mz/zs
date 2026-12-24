@@ -4,6 +4,9 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { ReportRangeQueryDto } from '../dto/report-query.dto';
 import { parseRange } from './reports-range.helper';
+import { reportBranchPredicate, scopeReportQuery } from '../../../common/utils/report-branch-scope.util';
+import { tenantBaseCurrency } from '../../accounting/accounting-currency';
+import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 
 export interface MenuEngineeringItem {
   productId: number;
@@ -92,12 +95,15 @@ export async function buildMenuEngineeringReport(
   timezone?: string,
 ): Promise<{ summary: MenuEngineeringSummary; items: MenuEngineeringItem[] }> {
   const scope = requireTenantScope(auth);
+  query = await scopeReportQuery(db, auth, query);
+  const digits = currencyMoneyDigits(await tenantBaseCurrency(db, scope.tenantId));
+  const money = (value: number) => roundMoney(value, digits);
   const range = parseRange(query, timezone);
   const fromDate = new Date(range.from);
   const toDate = new Date(range.to);
 
   // 1. Fetch sales items during the range with product & category info
-  let salesQuery = db
+  const salesQuery = db
     .selectFrom('sale_items as si')
     .innerJoin('sales as s', (j) => j.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'))
     .innerJoin('products as p', (j) => j.onRef('p.id', '=', 'si.product_id').onRef('p.tenant_id', '=', 'si.tenant_id'))
@@ -108,8 +114,9 @@ export async function buildMenuEngineeringReport(
     // enter Node memory, however wide the (capped) range is.
     .select([
       'si.product_id',
-      sql<number>`coalesce(sum(si.qty), 0)`.as('qty'),
-      sql<number>`coalesce(max(si.unit_price), 0)`.as('unit_price'),
+      // Base pieces: products.cost_price is per piece, so qty and unit price are too.
+      sql<number>`coalesce(sum(si.qty * coalesce(si.unit_multiplier, 1)), 0)`.as('qty'),
+      sql<number>`coalesce(max(si.unit_price / coalesce(nullif(si.unit_multiplier, 0), 1)), 0)`.as('unit_price'),
       sql<number>`coalesce(sum(si.line_total), 0)`.as('line_total'),
       'p.name as product_name',
       'p.cost_price',
@@ -122,11 +129,8 @@ export async function buildMenuEngineeringReport(
     .where('si.tenant_id', '=', scope.tenantId)
     .where('s.status', '=', 'posted')
     .where('s.created_at', '>=', fromDate)
-    .where('s.created_at', '<=', toDate);
-
-  if (query.branchId) {
-    salesQuery = salesQuery.where('s.branch_id', '=', Number(query.branchId));
-  }
+    .where('s.created_at', '<=', toDate)
+    .where(reportBranchPredicate(query, 's.branch_id'));
 
   const rawRows = await salesQuery.execute();
 
@@ -249,12 +253,12 @@ export async function buildMenuEngineeringReport(
       productName: item.productName,
       categoryName: item.categoryName,
       qtySold: Math.round(item.qtySold * 100) / 100,
-      unitPrice: Math.round(effectiveUnitPrice * 100) / 100,
-      unitCost: Math.round(item.costPrice * 100) / 100,
-      unitMargin: Math.round(unitMargin * 100) / 100,
-      totalRevenue: Math.round(item.totalRevenue * 100) / 100,
-      totalCost: Math.round(totalCost * 100) / 100,
-      totalMargin: Math.round(totalMargin * 100) / 100,
+      unitPrice: money(effectiveUnitPrice),
+      unitCost: money(item.costPrice),
+      unitMargin: money(unitMargin),
+      totalRevenue: money(item.totalRevenue),
+      totalCost: money(totalCost),
+      totalMargin: money(totalMargin),
       foodCostPercentage: Math.round(foodCostPercentage * 10) / 10,
       popularityShare: Math.round(popularityShare * 10) / 10,
       quadrant,
@@ -269,17 +273,17 @@ export async function buildMenuEngineeringReport(
   const summary: MenuEngineeringSummary = {
     totalItems: distinctCount,
     totalUnitsSold: Math.round(totalUnitsSold * 100) / 100,
-    totalRevenue: Math.round(totalRevenueAll * 100) / 100,
-    totalCost: Math.round(totalCostAll * 100) / 100,
-    totalMargin: Math.round(totalMarginAll * 100) / 100,
+    totalRevenue: money(totalRevenueAll),
+    totalCost: money(totalCostAll),
+    totalMargin: money(totalMarginAll),
     overallFoodCostPercentage: Math.round(overallFoodCostPct * 10) / 10,
-    averageUnitMargin: Math.round(avgMarginPerUnit * 100) / 100,
+    averageUnitMargin: money(avgMarginPerUnit),
     popularityHurdleRate: Math.round(hurdlePopularity * 10) / 10,
     starCount,
     plowhorseCount,
     puzzleCount,
     dogCount,
-    potentialProfitUplift: Math.round(potentialProfitUplift * 100) / 100,
+    potentialProfitUplift: money(potentialProfitUplift),
   };
 
   return { summary, items };

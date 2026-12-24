@@ -1,4 +1,5 @@
 import { tenantBaseCurrency } from '../accounting-currency';
+import { getTenantTimezone, normalizePgDateOnly, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
 import { bankStatementAmountsEqual } from '../accounting-types';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../engines/money-minor-units.engine';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
@@ -122,7 +123,7 @@ export class AccountingBankStatementsService {
       accountCode: r.account_code,
       accountNameAr: r.account_name_ar,
       statementNo: r.statement_no,
-      statementDate: String(r.statement_date).slice(0, 10),
+      statementDate: normalizePgDateOnly(r.statement_date),
       startingBalance: Number(r.starting_balance || 0),
       endingBalance: Number(r.ending_balance || 0),
       status: r.status,
@@ -175,7 +176,7 @@ export class AccountingBankStatementsService {
         accountCode: statement.account_code,
         accountNameAr: statement.account_name_ar,
         statementNo: statement.statement_no,
-        statementDate: String(statement.statement_date).slice(0, 10),
+        statementDate: normalizePgDateOnly(statement.statement_date),
         startingBalance: Number(statement.starting_balance || 0),
         endingBalance: Number(statement.ending_balance || 0),
         status: statement.status,
@@ -184,7 +185,7 @@ export class AccountingBankStatementsService {
       lines: lines.map((l: any) => ({
         id: Number(l.id),
         statementId: Number(l.statement_id),
-        lineDate: String(l.line_date).slice(0, 10),
+        lineDate: normalizePgDateOnly(l.line_date),
         description: l.description,
         reference: l.reference || '',
         amount: Number(l.amount || 0),
@@ -278,11 +279,12 @@ export class AccountingBankStatementsService {
       .orderBy('je.entry_date', 'asc')
       .execute();
 
+    const tz = await getTenantTimezone(this.db, scope.tenantId);
     const formattedGlLines = glLines.map((gl: any) => ({
       id: Number(gl.id),
       journalEntryId: Number(gl.journal_entry_id),
       entryNo: gl.entry_no,
-      entryDate: String(gl.entry_date).slice(0, 10),
+      entryDate: todayTenantDate(tz, new Date(gl.entry_date)),
       description: gl.description,
       debit: Number(gl.debit || 0),
       credit: Number(gl.credit || 0),
@@ -552,7 +554,7 @@ export class AccountingBankStatementsService {
 
       const entryResult = await this.createManualJournalEntry(
         {
-          entryDate: String(sLine.line_date).slice(0, 10),
+          entryDate: normalizePgDateOnly(sLine.line_date),
           description: dto.description || `مصاريف وعمولات بنكية - كشف حساب (${sLine.description})`,
           lines: [
             {

@@ -22,6 +22,8 @@ import { buildCustomerBalancesPayload, buildCustomerLedgerPayload, buildSupplier
 import { buildCustomerLedgerTotals, buildSupplierLedgerTotals } from './helpers/reports-partner-ledger.helper';
 import { executeInventoryReport } from './helpers/reports-inventory.helper';
 import { runReadOnlyReport } from '../../common/utils/read-only-report-tx';
+import { isBranchRestricted, reportBranchPredicate, reportBranchScopeKey, scopeReportQuery } from '../../common/utils/report-branch-scope.util';
+import { toMoney } from './helpers/reports-math.helper';
 import { applyDeliveryRepReturnsFilter, applyDeliveryRepSalesFilter, applyDiscountedOnlyReturnsFilter, applyDiscountedOnlySalesFilter, applyReportScopeFilter, buildReportListState, buildTenantPredicate } from './helpers/reports-query.helper';
 import { applyPartnerLedgerSearch, applySignedAmountFilter } from './helpers/reports-query-pipeline.helper';
 import { buildFoodCostVarianceReport } from './helpers/reports-food-waste.helper';
@@ -88,6 +90,8 @@ export class ReportsService {
 
   async reportSummary(query: ReportRangeQueryDto, auth: AuthContext, dbHandle: Kysely<Database> = this.db): Promise<Record<string, unknown>> {
     return runReadOnlyReport(dbHandle, async (db) => {
+    query = await scopeReportQuery(db, auth, query);
+    const digits = currencyMoneyDigits(await tenantBaseCurrency(db, this.scope(auth).tenantId));
     const timezone = await this.tenantTimezone(auth, db);
     const range = parseRange(query, timezone);
     const fromDate = new Date(range.from);
@@ -181,6 +185,7 @@ export class ReportsService {
         topProductsLimit: resolveSummaryProductsLimit(query),
         deliveryFeeMode,
         storeFleetCommissionRate,
+        digits,
       });
       const rowSeries = buildSalesPurchasesSeries({
         fromDate: fromDate!,
@@ -196,6 +201,7 @@ export class ReportsService {
         }),
         netSalesTotal: rowPayload.sales.netSales,
         netPurchasesTotal: rowPayload.purchases.netPurchases,
+        digits,
       });
 
       return this.withScope({
@@ -234,6 +240,7 @@ export class ReportsService {
       topProductsLimit: resolveSummaryProductsLimit(query),
       deliveryFeeMode,
       storeFleetCommissionRate,
+      digits,
     });
     const series = buildSalesPurchasesSeries({
       fromDate,
@@ -242,6 +249,7 @@ export class ReportsService {
       dayComponents,
       netSalesTotal: payload.sales.netSales,
       netPurchasesTotal: payload.purchases.netPurchases,
+      digits,
     });
 
     return this.withScope({
@@ -271,7 +279,7 @@ export class ReportsService {
     return {
       range: summary.range,
       scope: summary.scope ?? {},
-      ...buildNetProfitLines(summary),
+      ...buildNetProfitLines(summary, currencyMoneyDigits(await tenantBaseCurrency(this.db, this.scope(auth).tenantId))),
     };
   }
 
@@ -286,6 +294,8 @@ export class ReportsService {
   // with the range totals instead of silently dropping rows.
   async repSupplierSummary(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     return runReadOnlyReport(this.db, async (db) => {
+    query = await scopeReportQuery(db, auth, query);
+    const digits = currencyMoneyDigits(await tenantBaseCurrency(db, this.scope(auth).tenantId));
     const timezone = await this.tenantTimezone(auth, db);
     const defaultRange = parseRange(query, timezone);
     const explicit = resolveTenantDayRange(query.from, query.to, timezone);
@@ -355,9 +365,9 @@ export class ReportsService {
       purchasesBySupplier,
       totals: {
         salesCount: salesByRep.reduce((sum, row) => sum + row.salesCount, 0),
-        salesTotal: salesByRep.reduce((sum, row) => sum + row.totalAmount, 0),
+        salesTotal: toMoney(salesByRep.reduce((sum, row) => sum + row.totalAmount, 0), digits),
         purchasesCount: purchasesBySupplier.reduce((sum, row) => sum + row.purchasesCount, 0),
-        purchasesTotal: purchasesBySupplier.reduce((sum, row) => sum + row.totalAmount, 0),
+        purchasesTotal: toMoney(purchasesBySupplier.reduce((sum, row) => sum + row.totalAmount, 0), digits),
       },
     };
     });
@@ -366,13 +376,16 @@ export class ReportsService {
   async dashboardOverview(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     const { tenantId } = this.scope(auth);
     const { result, cacheKey, nowMs } = await runReadOnlyReport(this.db, async (db) => {
+    query = await scopeReportQuery(db, auth, query);
+    const restricted = isBranchRestricted(query);
+    const byBranch = Number(query.branchId || 0) > 0 || restricted;
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(db, tenantId));
     const businessTimezone = await this.tenantTimezone(auth, db);
     const range = parseRange(query, businessTimezone);
     if (auth.role === 'cashier') {
       return { result: this.withScope(buildBlindedCashierDashboardOverview(range), auth), cacheKey: '', nowMs: 0 };
     }
-    const cacheKey = `${tenantId}:${businessTimezone}:${moneyDigits}:${range.from}:${range.to}:${query.branchId || ''}:${query.locationId || ''}`;
+    const cacheKey = `${tenantId}:${businessTimezone}:${moneyDigits}:${range.from}:${range.to}:${reportBranchScopeKey(query)}:${query.locationId || ''}`;
     const nowMs = Date.now();
     const cached = this.overviewCache.get(cacheKey);
     if (cached && nowMs < cached.expiresAt) {
@@ -394,6 +407,7 @@ export class ReportsService {
         tenantId,
         branchId: query.branchId,
         locationId: query.locationId,
+        branchScope: query,
       }),
     );
 
@@ -537,7 +551,7 @@ export class ReportsService {
         .where('created_at', '>=', trendStart)
         .where('created_at', '<=', todayEnd)
         .where(this.tenantPredicate(auth))
-        .$if(query.branchId != null, (qb) => qb.where('branch_id', '=', Number(query.branchId)))
+        .$if(byBranch, (qb) => qb.where(reportBranchPredicate(query, 'branch_id')))
         .$if(query.locationId != null, (qb) => qb.where('location_id', '=', Number(query.locationId)))
         .groupBy(sql`1`)
         .execute(),
@@ -552,7 +566,7 @@ export class ReportsService {
         .where('created_at', '>=', trendStart)
         .where('created_at', '<=', todayEnd)
         .where(this.tenantPredicate(auth))
-        .$if(query.branchId != null, (qb) => qb.where('branch_id', '=', Number(query.branchId)))
+        .$if(byBranch, (qb) => qb.where(reportBranchPredicate(query, 'branch_id')))
         .$if(query.locationId != null, (qb) => qb.where('location_id', '=', Number(query.locationId)))
         .groupBy(sql`1`)
         .execute(),
@@ -578,6 +592,7 @@ export class ReportsService {
         .where('s.created_at', '>=', todayWindow.start)
         .where('s.created_at', '<=', todayEnd)
         .where(this.tenantPredicate(auth, 's'))
+        .$if(byBranch, (qb) => qb.where(reportBranchPredicate(query, 's.branch_id')))
         .groupBy(['si.product_id', 'si.product_name', 's.branch_id', 's.location_id'])
         .orderBy('sales_total', 'desc')
         .limit(100) // headroom: rows are merged per product after filterScope, then sliced to 5
@@ -603,6 +618,7 @@ export class ReportsService {
         tenantId,
         branchId: query.branchId,
         locationId: query.locationId,
+        branchScope: query,
         start: todayWindow.start,
         end: todayWindow.end,
       });
@@ -618,23 +634,40 @@ export class ReportsService {
       todayWindowTotals,
     });
 
+    // A branch-restricted user values only the stock held in their branches.
+    const branchStockValue = restricted
+      ? await db
+          .selectFrom('product_location_stock as pls')
+          .innerJoin('products as p', (join: any) => join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'))
+          .select([
+            sql<number>`coalesce(sum(pls.qty * p.cost_price), 0)`.as('inventory_cost'),
+            sql<number>`coalesce(sum(pls.qty * p.retail_price), 0)`.as('inventory_sale_value'),
+          ])
+          .where('p.is_active', '=', true)
+          .where(this.tenantPredicate(auth, 'pls'))
+          .where(this.tenantPredicate(auth, 'p'))
+          .where(reportBranchPredicate(query, 'pls.branch_id'))
+          .executeTakeFirstOrThrow()
+      : productAgg;
+
     const inventorySnapshot = buildInventorySnapshot({
       lowStockRows,
       lowStockCount: Number(productAgg.low_stock_count),
       outOfStockCount: Number(productAgg.out_of_stock_count),
-      inventoryCost: Number(productAgg.inventory_cost),
-      inventorySaleValue: Number(productAgg.inventory_sale_value),
-    });
+      inventoryCost: Number(branchStockValue.inventory_cost),
+      inventorySaleValue: Number(branchStockValue.inventory_sale_value),
+    }, moneyDigits);
 
+    // Partner balances are company-wide: never shown to a branch-restricted user.
     const partnerExposure = buildPartnerExposureSnapshot({
-      customerDebt: Number(customerDebtRow.total),
-      supplierDebt: Number(supplierDebtRow.total),
-      nearCreditLimit: Number(creditLimitAgg.near || 0),
-      aboveCreditLimit: Number(creditLimitAgg.above || 0),
-      highSupplierBalances: Number(highSupplierBalancesRow.n || 0),
-      topCustomerRows,
-      topSupplierRows,
-    });
+      customerDebt: restricted ? 0 : Number(customerDebtRow.total),
+      supplierDebt: restricted ? 0 : Number(supplierDebtRow.total),
+      nearCreditLimit: restricted ? 0 : Number(creditLimitAgg.near || 0),
+      aboveCreditLimit: restricted ? 0 : Number(creditLimitAgg.above || 0),
+      highSupplierBalances: restricted ? 0 : Number(highSupplierBalancesRow.n || 0),
+      topCustomerRows: restricted ? [] : topCustomerRows,
+      topSupplierRows: restricted ? [] : topSupplierRows,
+    }, moneyDigits);
 
     // Financial dashboard: actual checkout tenders, not guessed percentages.
     // Join invoice-level preaggregated payments so mixed tenders never multiply
@@ -664,7 +697,7 @@ export class ReportsService {
         where sales_src.tenant_id = ${tenantId} and sales_src.status = 'posted'
           and created_at >= ${new Date(range.from)}
           and created_at <= ${new Date(range.to)}
-          and (${query.branchId == null} or branch_id = ${Number(query.branchId || 0)})
+          and ${reportBranchPredicate(query, 'branch_id')}
           and (${query.locationId == null} or location_id = ${Number(query.locationId || 0)})
       ), tenders as (
         select sp.sale_id,
@@ -747,6 +780,7 @@ export class ReportsService {
   }
 
   async inventoryReport(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
+    query = await scopeReportQuery(this.db, auth, query);
     return executeInventoryReport(this.db, query, auth, async (db, productIds) => {
       let locationBreakdownQuery = db
         .selectFrom('product_location_stock as pls')
@@ -762,6 +796,9 @@ export class ReportsService {
         .where(this.tenantPredicate(auth, 'pls'));
       if (query.locationId) {
         locationBreakdownQuery = locationBreakdownQuery.where('pls.location_id', '=', query.locationId);
+      }
+      if (Number(query.branchId || 0) > 0 || isBranchRestricted(query)) {
+        locationBreakdownQuery = locationBreakdownQuery.where(reportBranchPredicate(query, 'pls.branch_id'));
       }
       return locationBreakdownQuery.orderBy('pls.product_id', 'asc').orderBy('pls.qty', 'desc').execute();
     });

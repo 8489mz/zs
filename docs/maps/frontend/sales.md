@@ -14,7 +14,7 @@
 
 ## Feature Neighbors
 - **Outbound (3):** `manufacturing` (1), `pos` (3), `storefront` (1)
-- **Inbound (4):** `accounts` (1), `customers` (2), `delivery-reps` (2), `reports` (2)
+- **Inbound (5):** `accounts` (1), `customers` (2), `dashboard` (1), `delivery-reps` (2), `reports` (2)
 
 ## Linked Feature Tests (13)
 - `components/InstallmentsScheduleTable.spec.tsx`, `components/OrderItemProductPicker.spec.tsx`, `components/sale-detail-card.spec.tsx`, `components/sales-workspace-header.spec.tsx`, `contracts.spec.ts`, `lib/sales-order-barcode-scan.spec.ts`, `lib/sales-workspace.helpers.spec.ts`, `pages/CreateQuotationPage.spec.tsx`, `pages/CreateQuotationPageReservedStock.spec.tsx`, `pages/CreateSalesOrderPage.spec.tsx`, `pages/CreateSalesOrderPageReservedStock.spec.tsx`, `pages/VatDeclarationPage.spec.tsx` *(+1 more)*

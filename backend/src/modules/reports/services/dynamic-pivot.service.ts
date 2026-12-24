@@ -11,6 +11,9 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { buildDynamicPivotMatrix, type PivotResult } from '../engines/pivot-aggregation.engine';
 import { runReadOnlyReport } from '../../../common/utils/read-only-report-tx';
+import { reportBranchPredicate, scopeReportQuery } from '../../../common/utils/report-branch-scope.util';
+import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import { resolveTenantDayRange } from '../helpers/reports-range.helper';
 
 @Injectable()
 export class DynamicPivotService {
@@ -30,7 +33,24 @@ export class DynamicPivotService {
     }
     const tenantId = scope.tenantId;
 
+    // The endpoint also admits sales-only users: cost, profit and expense
+    // figures need a reporting permission.
+    const canSeeCost =
+      ['owner', 'admin', 'super_admin'].includes(String(auth.role)) ||
+      ['*', 'reports', 'accounting', 'dashboard'].some((p) => auth.permissions?.includes(p));
+    if (
+      !canSeeCost &&
+      (dto.dataset === 'inventory' ||
+        dto.dataset === 'expenses' ||
+        [dto.metric, dto.rowDimension, dto.colDimension].some((v) => String(v || '').startsWith('net_profit')))
+    ) {
+      throw new AppError('لا تملك صلاحية عرض بيانات التكلفة أو الربح أو المصروفات', 'FORBIDDEN', 403);
+    }
+
     return runReadOnlyReport(this.db, async (db) => {
+      const scoped = await scopeReportQuery(db, auth, dto);
+      const tz = await getTenantTimezone(db, tenantId);
+      const range = resolveTenantDayRange(dto.dateFrom, dto.dateTo, tz, { allowFullHistoryRange: true });
       let records: Array<Record<string, any>> = [];
 
       if (dto.dataset === 'sales') {
@@ -90,7 +110,10 @@ export class DynamicPivotService {
                   and vfr.sale_id = s.id
                   and (
                     nullif(it->>'saleItemId', '')::bigint = si.id
-                    or (nullif(it->>'saleItemId', '') is null and nullif(it->>'productId', '')::bigint = si.product_id)
+                    or (nullif(it->>'saleItemId', '') is null and nullif(it->>'productId', '')::bigint = si.product_id
+                      -- the product may sit on two lines of one sale: count the return once
+                      and si.id = (select min(x.id) from sale_items x where x.tenant_id = si.tenant_id
+                        and x.sale_id = si.sale_id and x.product_id = si.product_id))
                   )
               ), 0)`
             : sql<number>`0`;
@@ -105,7 +128,11 @@ export class DynamicPivotService {
                         case when si.qty > 0 then coalesce(si.net_line_total, si.line_total) / si.qty else 0 end
                       )
                       * case when coalesce(s.total, 0) > 0 then greatest(0, 1 - coalesce(s.tax_amount, 0) / s.total) else 1 end
-                      - coalesce(nullif(it->>'costPrice', '')::numeric, si.cost_price, 0)
+                      - coalesce(
+                        si.cost_price,
+                        coalesce(nullif(greatest(nullif(it->>'unitMultiplier', '')::numeric, 0), 0), 1)
+                          * coalesce(nullif(it->>'costPrice', '')::numeric, p.cost_price, 0)
+                      )
                     )
                 )
                 from van_field_returns vfr
@@ -117,7 +144,10 @@ export class DynamicPivotService {
                   and vfr.sale_id = s.id
                   and (
                     nullif(it->>'saleItemId', '')::bigint = si.id
-                    or (nullif(it->>'saleItemId', '') is null and nullif(it->>'productId', '')::bigint = si.product_id)
+                    or (nullif(it->>'saleItemId', '') is null and nullif(it->>'productId', '')::bigint = si.product_id
+                      -- the product may sit on two lines of one sale: count the return once
+                      and si.id = (select min(x.id) from sale_items x where x.tenant_id = si.tenant_id
+                        and x.sale_id = si.sale_id and x.product_id = si.product_id))
                   )
               ), 0)`
             : sql<number>`0`;
@@ -134,7 +164,10 @@ export class DynamicPivotService {
                   and vfr.sale_id = s.id
                   and (
                     nullif(it->>'saleItemId', '')::bigint = si.id
-                    or (nullif(it->>'saleItemId', '') is null and nullif(it->>'productId', '')::bigint = si.product_id)
+                    or (nullif(it->>'saleItemId', '') is null and nullif(it->>'productId', '')::bigint = si.product_id
+                      -- the product may sit on two lines of one sale: count the return once
+                      and si.id = (select min(x.id) from sale_items x where x.tenant_id = si.tenant_id
+                        and x.sale_id = si.sale_id and x.product_id = si.product_id))
                   )
               ), 0)`
             : sql<number>`0`;
@@ -169,8 +202,8 @@ export class DynamicPivotService {
               j.onRef('dr.id', '=', 's.delivery_rep_id').onRef('dr.tenant_id', '=', 's.tenant_id'),
             )
             .select([
-              sql`to_char(s.created_at, 'YYYY-MM')`.as('date_month'),
-              sql`to_char(s.created_at, 'YYYY-MM-DD')`.as('date_day'),
+              sql`to_char(s.created_at AT TIME ZONE ${tz}, 'YYYY-MM')`.as('date_month'),
+              sql`to_char(s.created_at AT TIME ZONE ${tz}, 'YYYY-MM-DD')`.as('date_day'),
               'b.name as branch',
               'c.name as customer',
               'u.display_name as rep',
@@ -206,13 +239,9 @@ export class DynamicPivotService {
             .where('si.tenant_id', '=', tenantId)
             .where('s.status', '=', 'posted');
 
-          if (dto.dateFrom) query = query.where('s.created_at', '>=', new Date(dto.dateFrom));
-          if (dto.dateTo) {
-            const to = new Date(dto.dateTo);
-            to.setHours(23, 59, 59, 999);
-            query = query.where('s.created_at', '<=', to);
-          }
-          if (dto.branchId) query = query.where('s.branch_id', '=', dto.branchId);
+          if (range.from) query = query.where('s.created_at', '>=', range.from);
+          if (range.to) query = query.where('s.created_at', '<=', range.to);
+          query = query.where(reportBranchPredicate(scoped, 's.branch_id'));
 
           records = await query.limit(10001).execute();
           if (records.length > 10000)
@@ -236,14 +265,24 @@ export class DynamicPivotService {
             ? sql<number>`coalesce((
                 select sum(
                   coalesce(nullif(it->>'qty', '')::numeric, 0)
-                  * coalesce(nullif(it->>'unitMultiplier', '')::numeric, 1)
-                  * coalesce(nullif(it->>'costPrice', '')::numeric, si2.cost_price, p2.cost_price, 0)
+                  * coalesce(
+                      si2.cost_price,
+                      si3.cost_price,
+                      coalesce(nullif(greatest(nullif(it->>'unitMultiplier', '')::numeric, 0), 0), 1)
+                        * coalesce(nullif(it->>'costPrice', '')::numeric, p2.cost_price, 0)
+                    )
                 )
                 from van_field_returns vfr
                 cross join lateral jsonb_array_elements(
                   case when jsonb_typeof(vfr.items_json) = 'array' then vfr.items_json else '[]'::jsonb end
                 ) as it
                 left join sale_items si2 on si2.id = nullif(it->>'saleItemId', '')::bigint and si2.tenant_id = vfr.tenant_id
+                  and si2.sale_id = vfr.sale_id and si2.product_id = nullif(it->>'productId', '')::bigint
+                left join lateral (
+                  select case when count(*) = 1 then max(x.cost_price) end as cost_price from sale_items x
+                  where x.tenant_id = vfr.tenant_id and x.sale_id = vfr.sale_id
+                    and x.product_id = nullif(it->>'productId', '')::bigint
+                ) si3 on true
                 left join products p2 on p2.id = nullif(it->>'productId', '')::bigint and p2.tenant_id = vfr.tenant_id
                 where vfr.tenant_id = s.tenant_id and vfr.status = 'approved' and vfr.sale_id = s.id
               ), 0)`
@@ -267,8 +306,8 @@ export class DynamicPivotService {
               j.onRef('dr.id', '=', 's.delivery_rep_id').onRef('dr.tenant_id', '=', 's.tenant_id'),
             )
             .select([
-              sql`to_char(s.created_at, 'YYYY-MM')`.as('date_month'),
-              sql`to_char(s.created_at, 'YYYY-MM-DD')`.as('date_day'),
+              sql`to_char(s.created_at AT TIME ZONE ${tz}, 'YYYY-MM')`.as('date_month'),
+              sql`to_char(s.created_at AT TIME ZONE ${tz}, 'YYYY-MM-DD')`.as('date_day'),
               'b.name as branch',
               'c.name as customer',
               'u.display_name as rep',
@@ -295,13 +334,9 @@ export class DynamicPivotService {
             .where('s.tenant_id', '=', tenantId)
             .where('s.status', '=', 'posted');
 
-          if (dto.dateFrom) query = query.where('s.created_at', '>=', new Date(dto.dateFrom));
-          if (dto.dateTo) {
-            const to = new Date(dto.dateTo);
-            to.setHours(23, 59, 59, 999);
-            query = query.where('s.created_at', '<=', to);
-          }
-          if (dto.branchId) query = query.where('s.branch_id', '=', dto.branchId);
+          if (range.from) query = query.where('s.created_at', '>=', range.from);
+          if (range.to) query = query.where('s.created_at', '<=', range.to);
+          query = query.where(reportBranchPredicate(scoped, 's.branch_id'));
 
           records = await query.limit(10001).execute();
           if (records.length > 10000)
@@ -319,8 +354,8 @@ export class DynamicPivotService {
             j.onRef('b.id', '=', 'p.branch_id').onRef('b.tenant_id', '=', 'p.tenant_id'),
           )
           .select([
-            sql`to_char(p.created_at, 'YYYY-MM')`.as('date_month'),
-            sql`to_char(p.created_at, 'YYYY-MM-DD')`.as('date_day'),
+            sql`to_char(p.created_at AT TIME ZONE ${tz}, 'YYYY-MM')`.as('date_month'),
+            sql`to_char(p.created_at AT TIME ZONE ${tz}, 'YYYY-MM-DD')`.as('date_day'),
             'sup.name as supplier',
             'b.name as branch',
             'p.status as status',
@@ -331,12 +366,9 @@ export class DynamicPivotService {
           .where('p.tenant_id', '=', tenantId)
           .where('p.status', '=', 'posted');
 
-        if (dto.dateFrom) query = query.where('p.created_at', '>=', new Date(dto.dateFrom));
-        if (dto.dateTo) {
-          const to = new Date(dto.dateTo);
-          to.setHours(23, 59, 59, 999);
-          query = query.where('p.created_at', '<=', to);
-        }
+        if (range.from) query = query.where('p.created_at', '>=', range.from);
+        if (range.to) query = query.where('p.created_at', '<=', range.to);
+        query = query.where(reportBranchPredicate(scoped, 'p.branch_id'));
 
         records = await query.limit(10001).execute();
         if (records.length > 10000)
@@ -362,7 +394,8 @@ export class DynamicPivotService {
             sql<number>`(pls.qty * COALESCE(p.cost_price, 0))`.as('total_amount'),
             sql<number>`pls.qty`.as('quantity'),
           ])
-          .where('pls.tenant_id', '=', tenantId);
+          .where('pls.tenant_id', '=', tenantId)
+          .where(reportBranchPredicate(scoped, sql`coalesce(pls.branch_id, loc.branch_id)`));
 
         records = await query.limit(10001).execute();
         if (records.length > 10000)
@@ -376,8 +409,8 @@ export class DynamicPivotService {
             j.onRef('b.id', '=', 'e.branch_id').onRef('b.tenant_id', '=', 'e.tenant_id'),
           )
           .select([
-            sql`to_char(e.expense_date, 'YYYY-MM')`.as('date_month'),
-            sql`to_char(e.expense_date, 'YYYY-MM-DD')`.as('date_day'),
+            sql`to_char(e.expense_date AT TIME ZONE ${tz}, 'YYYY-MM')`.as('date_month'),
+            sql`to_char(e.expense_date AT TIME ZONE ${tz}, 'YYYY-MM-DD')`.as('date_day'),
             'b.name as branch',
             'e.title as category',
             'e.note as description',
@@ -388,12 +421,9 @@ export class DynamicPivotService {
           .where('e.tenant_id', '=', tenantId)
           .where(sql<boolean>`NULLIF(to_jsonb(e)->>'cancelled_at', '') IS NULL`);
 
-        if (dto.dateFrom) query = query.where('e.expense_date', '>=', new Date(dto.dateFrom));
-        if (dto.dateTo) {
-          const to = new Date(dto.dateTo);
-          to.setHours(23, 59, 59, 999);
-          query = query.where('e.expense_date', '<=', to);
-        }
+        if (range.from) query = query.where('e.expense_date', '>=', range.from);
+        if (range.to) query = query.where('e.expense_date', '<=', range.to);
+        query = query.where(reportBranchPredicate(scoped, 'e.branch_id'));
 
         records = await query.limit(10001).execute();
         if (records.length > 10000)

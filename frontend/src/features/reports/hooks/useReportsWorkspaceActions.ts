@@ -1,6 +1,6 @@
 import { toast } from '@/shared/components/system-alert';
 import { downloadExcelFile, escapeHtml, printHtmlDocument } from '@/lib/browser';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, todayLocalDateKey } from '@/lib/format';
 import { reportsApi, type ReportInventoryRow } from '@/features/reports/api/reports.api';
 import type { Customer, ReportSummary } from '@/types/domain';
 import {
@@ -28,6 +28,7 @@ export function useReportsWorkspaceActions({
   locations,
   userId,
   users,
+  discountedOnly,
 }: {
   report: ReportSummary | null;
   submittedRange: { from: string; to: string };
@@ -43,6 +44,7 @@ export function useReportsWorkspaceActions({
   locations?: Array<{ id: number | string; name: string }>;
   userId?: string;
   users?: Array<{ id?: string | number | null; username?: string; displayName?: string; name?: string }>;
+  discountedOnly?: boolean;
 }) {
   const shortDateRange = formatRangeDisplay(submittedRange.from, submittedRange.to) || `${new Date(submittedRange.from).toLocaleDateString('en-GB').replace(/\//g, '-')} إلى ${new Date(submittedRange.to).toLocaleDateString('en-GB').replace(/\//g, '-')}`;
   const todayDate = new Date().toLocaleDateString('en-GB').replace(/\//g, '-');
@@ -313,10 +315,16 @@ export function useReportsWorkspaceActions({
   const printSalesRegisterReport = async (detailed: boolean = false, format: 'A4' | 'receipt' = 'A4') => {
     const { salesApi } = await import('@/features/sales/api/sales.api');
     const { getSalePaymentLabel } = await import('@/features/sales/lib/sales-workspace.helpers');
-    const allSales = await salesApi.listAll();
+    const allSales = await salesApi.listAll({
+      dateFrom: todayLocalDateKey(new Date(submittedRange.from)),
+      dateTo: todayLocalDateKey(new Date(submittedRange.to)),
+      ...(userId && userId !== 'all' ? { cashier: userId } : {}),
+    });
     
     const sales = allSales.rows.filter(s => {
-      if (!s.date) return false;
+      if (!s.date || s.status !== 'posted') return false;
+      if (locationId && locationId !== 'all' && String(s.locationId) !== locationId) return false;
+      if (discountedOnly && !(Number(s.discount || 0) > 0 || s.items?.some((item) => Number(item.lineDiscount || 0) > 0))) return false;
       const sTime = new Date(s.date).getTime();
       const fromTime = new Date(submittedRange.from).getTime();
       const toTime = new Date(submittedRange.to).getTime();
@@ -383,10 +391,18 @@ export function useReportsWorkspaceActions({
 
   const printPurchasesRegisterReport = async (detailed: boolean = false, format: 'A4' | 'receipt' = 'A4') => {
     const { purchasesApi } = await import('@/features/purchases/api/purchases.api');
+    // Purchase rows carry the creator's username only, not the user id.
+    const username = userId && userId !== 'all' ? users?.find((u) => String(u.id) === userId)?.username : undefined;
+    if (userId && userId !== 'all' && !username) {
+      toast.info('تعذر تطبيق فلتر المستخدم على سجل المشتريات.');
+      return;
+    }
     const allPurchases = await purchasesApi.listAll();
     
     const purchases = allPurchases.rows.filter(p => {
-      if (!p.date) return false;
+      if (!p.date || p.status !== 'posted') return false;
+      if (locationId && locationId !== 'all' && String(p.locationId) !== locationId) return false;
+      if (username && p.createdBy !== username) return false;
       const pTime = new Date(p.date).getTime();
       const fromTime = new Date(submittedRange.from).getTime();
       const toTime = new Date(submittedRange.to).getTime();

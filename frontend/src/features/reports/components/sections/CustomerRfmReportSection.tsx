@@ -5,7 +5,7 @@ import { reportsApi, type CustomerRfmItem, type CustomerRfmSegment } from '@/fea
 import { Button } from '@/shared/ui/button';
 import { Field } from '@/shared/ui/field';
 import { DataTable } from '@/shared/ui/data-table';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, todayLocalDateKey } from '@/lib/format';
 import { downloadExcelFile } from '@/lib/browser';
 import { DownloadIcon, MessageSquareIcon } from '@/shared/components/icons/AppIcons';
 
@@ -46,7 +46,7 @@ export function CustomerRfmReportSection() {
   }, [items, segmentFilter, search]);
 
   const handleExportExcel = async () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayLocalDateKey();
     const headers = [
       'اسم العميل',
       'رقم الهاتف',

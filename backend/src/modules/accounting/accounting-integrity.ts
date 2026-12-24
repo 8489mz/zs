@@ -47,13 +47,9 @@ export interface AccountingIntegrityReport {
 }
 
 /** Shared by the read-only audit and the locked fiscal-close gate. */
-export function missingSourcePostingIssues(
-  tenantId: string,
-  start?: string,
-  endExclusive?: string | Date,
-): RawBuilder<unknown> {
-  const range = (column: string) => sql`(${start ? sql`${sql.ref(column)} >= ${start}::date` : sql`true`}
-    AND ${endExclusive ? sql`${sql.ref(column)} < ${endExclusive}::date` : sql`true`})`;
+export function missingSourcePostingIssues(tenantId: string, start?: Date, endExclusive?: Date): RawBuilder<unknown> {
+  const range = (column: string) => sql`(${start ? sql`${sql.ref(column)} >= ${start}` : sql`true`}
+    AND ${endExclusive ? sql`${sql.ref(column)} < ${endExclusive}` : sql`true`})`;
   return sql`
     SELECT 'sale' AS source_type,s.id FROM sales s WHERE s.tenant_id=${tenantId} AND s.status='posted' AND ${range('s.created_at')} AND (s.total>0 OR EXISTS (SELECT 1 FROM sale_items i WHERE i.tenant_id=s.tenant_id AND i.sale_id=s.id AND i.qty*i.cost_price>0)) AND NOT EXISTS (
       SELECT 1 FROM journal_entries j WHERE j.tenant_id=s.tenant_id AND j.source_id=s.id AND j.status='posted'

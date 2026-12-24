@@ -2,6 +2,7 @@ import { ReportRangeQueryDto } from '../dto/report-query.dto';
 import { getPagination, parseRange, resolveTenantDayRange } from './reports-range.helper';
 import { discountedReturnInvoiceSql, discountedSaleSql } from '../../../common/utils/sales-discount-filter.helper';
 import { sql } from '../../../database/kysely';
+import { isBranchRestricted, reportBranchPredicate } from '../../../common/utils/report-branch-scope.util';
 
 export function applyReportScopeFilter<T extends object>(
   queryBuilder: T,
@@ -13,11 +14,8 @@ export function applyReportScopeFilter<T extends object>(
   const locCol = tableAlias ? `${tableAlias}.location_id` : 'location_id';
   const userCol = tableAlias ? `${tableAlias}.created_by` : 'created_by';
 
-  if (query.branchId != null) {
-    const branchIdNum = Number(query.branchId);
-    if (Number.isFinite(branchIdNum) && branchIdNum > 0) {
-      qb = qb.where(sql.ref(branchCol), '=', branchIdNum);
-    }
+  if (Number(query.branchId || 0) > 0 || isBranchRestricted(query)) {
+    qb = qb.where(reportBranchPredicate(query, branchCol));
   }
   if (query.locationId != null) {
     const locIdNum = Number(query.locationId);

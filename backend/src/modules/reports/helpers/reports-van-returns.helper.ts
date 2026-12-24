@@ -2,6 +2,7 @@ import { type Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { discountedSaleSql } from '../../../common/utils/sales-discount-filter.helper';
 import { todayTenantDate } from '../../../common/utils/tenant-timezone.util';
+import { isBranchRestricted, reportBranchPredicate } from '../../../common/utils/report-branch-scope.util';
 import { ReportRangeQueryDto } from '../dto/report-query.dto';
 
 export interface ApprovedVanFieldReturnsSummary {
@@ -102,8 +103,10 @@ export async function fetchApprovedVanFieldReturnsSummary(args: {
     .where(sql<boolean>`coalesce(vfr.approved_at, vfr.created_at) >= ${fromDate}`)
     .where(sql<boolean>`coalesce(vfr.approved_at, vfr.created_at) <= ${toDate}`);
 
-  if (branchIdNum != null) {
-    qb = qb.where(sql<boolean>`coalesce(s.branch_id, van_loc.branch_id) = ${branchIdNum}`);
+  if (branchIdNum != null || isBranchRestricted(query)) {
+    qb = qb.where(
+      reportBranchPredicate({ ...query, branchId: branchIdNum }, sql`coalesce(s.branch_id, van_loc.branch_id)`),
+    );
   }
   if (locationIdNum != null) {
     qb = qb.where(sql<boolean>`coalesce(s.location_id, vt.van_location_id) = ${locationIdNum}`);

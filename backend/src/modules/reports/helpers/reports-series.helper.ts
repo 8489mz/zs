@@ -4,6 +4,7 @@ import { ReportRangeQueryDto } from '../dto/report-query.dto';
 import { applyReportScopeFilter, buildTenantPredicate } from './reports-query.helper';
 import { dateKey } from './reports-range.helper';
 import { toMoney } from './reports-math.helper';
+import { type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { fetchApprovedVanFieldReturnsSummary } from './reports-van-returns.helper';
 
 // INV-REPORTS-REAL-SALES-PURCHASES-SERIES: the /reports/overview
@@ -113,8 +114,9 @@ export function combineSalesPurchasesSeries(args: {
   dayComponents: SeriesDayComponents[];
   netSalesTotal: number;
   netPurchasesTotal: number;
+  digits?: MoneyDigits;
 }): SalesPurchasesSeriesPoint[] {
-  const { buckets, granularity, dayComponents, netSalesTotal, netPurchasesTotal } = args;
+  const { buckets, granularity, dayComponents, netSalesTotal, netPurchasesTotal, digits = 2 } = args;
   const byBucket = new Map<string, SeriesDayComponents>();
   for (const day of dayComponents) {
     const key = granularity === 'month' ? day.bucket.slice(0, 7) : day.bucket;
@@ -131,11 +133,11 @@ export function combineSalesPurchasesSeries(args: {
 
   const salesRounded = buckets.map((bucket) => {
     const c = byBucket.get(bucket) || emptyDayComponents(bucket);
-    return toMoney(c.salesTotal + c.servicesTotal - c.salesTax - (c.saleReturns - c.saleReturnTax));
+    return toMoney(c.salesTotal + c.servicesTotal - c.salesTax - (c.saleReturns - c.saleReturnTax), digits);
   });
   const purchasesRounded = buckets.map((bucket) => {
     const c = byBucket.get(bucket) || emptyDayComponents(bucket);
-    return toMoney(c.purchasesTotal - c.purchaseReturns);
+    return toMoney(c.purchasesTotal - c.purchaseReturns, digits);
   });
 
   // Rounding drift (at most a few cents when an input carries a
@@ -143,7 +145,7 @@ export function combineSalesPurchasesSeries(args: {
   // the points sum exactly to the card totals. With 2dp inputs the
   // drift is 0 and no bucket is touched.
   const applyRemainder = (rounded: number[], controlTotal: number): void => {
-    const drift = toMoney(controlTotal - rounded.reduce((sum, value) => sum + value, 0));
+    const drift = toMoney(controlTotal - rounded.reduce((sum, value) => sum + value, 0), digits);
     if (drift === 0 || rounded.length === 0) return;
     let target = rounded.length - 1;
     for (let index = rounded.length - 1; index >= 0; index -= 1) {
@@ -152,7 +154,7 @@ export function combineSalesPurchasesSeries(args: {
         break;
       }
     }
-    rounded[target] = toMoney(rounded[target] + drift);
+    rounded[target] = toMoney(rounded[target] + drift, digits);
   };
   applyRemainder(salesRounded, netSalesTotal);
   applyRemainder(purchasesRounded, netPurchasesTotal);
@@ -171,8 +173,9 @@ export function buildSalesPurchasesSeries(args: {
   dayComponents: SeriesDayComponents[];
   netSalesTotal: number;
   netPurchasesTotal: number;
+  digits?: MoneyDigits;
 }): SalesPurchasesSeries {
-  const { fromDate, toDate, timezone, dayComponents, netSalesTotal, netPurchasesTotal } = args;
+  const { fromDate, toDate, timezone, dayComponents, netSalesTotal, netPurchasesTotal, digits } = args;
   const { granularity, buckets } = buildSeriesBuckets(fromDate, toDate, timezone);
   // No dated row at all means the series cannot be built honestly
   // (e.g. a mock row set without dates): return no points and let
@@ -190,6 +193,7 @@ export function buildSalesPurchasesSeries(args: {
       dayComponents,
       netSalesTotal,
       netPurchasesTotal,
+      digits,
     }),
   };
 }

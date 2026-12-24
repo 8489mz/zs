@@ -20,6 +20,10 @@ import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-min
 // shows the same figure on both sides of the cross-link.
 export const OPERATING_MATERIALS_ACCOUNT_CODE = '6900';
 export const OPERATING_MATERIALS_LABEL = 'مواد تشغيل مصروفة (6900)';
+// A reversal stores a positive total_cost: net it off, dated by its own created_at.
+const NET_MATERIALS_COST = sql<number>`case when m.movement_type = 'transfer_final_issue_reversal' then -m.total_cost else m.total_cost end`;
+const MATERIALS_MOVEMENTS = ['transfer_final_issue', 'transfer_final_issue_reversal'];
+const MATERIALS_REASONS = ['final_issue', 'final_issue_reversal'];
 
 export type SummaryCounts = {
   salesCount: number;
@@ -131,11 +135,8 @@ export function buildTopProducts(
   for (const row of rows) {
     const key = String(row.product_name || row.product_id || '');
     const item = topProductsMap.get(key) || { name: String(row.product_name || ''), qty: 0, revenue: 0, total: 0 };
-    // F13 (trial problem 39): quantity in BASE pieces — qty is stored in
-    // sold units (1 carton) and unit_multiplier is the pack size (12).
-    // Stock moves in base pieces and revenue already reflects them, so a
-    // bare sold-unit count (1 next to 288.00) misreads the sale. Rows
-    // without a multiplier count as pieces (multiplier defaults to 1).
+    // F13 (trial problem 39): quantity in BASE pieces (sold units x pack size, multiplier defaults to 1),
+    // because stock and revenue move in base pieces.
     item.qty += Number(row.qty || 0) * Number(row.unit_multiplier ?? 1);
     item.revenue += Number(row.line_total || 0);
     item.total += Number(row.line_total || 0);
@@ -145,37 +146,32 @@ export function buildTopProducts(
   return [...topProductsMap.values()].sort((a, b) => b.revenue - a.revenue || b.qty - a.qty).slice(0, limit);
 }
 
-export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTotals) {
-  // INV-SALES-REPORT-RETURNS-CARD: the returns-and-discounts card is sales
-  // returns + sales discounts only. Adding purchase returns here showed
-  // 250.00 (150.00 sale returns + 100.00 purchase returns) for a card whose
-  // correct value is 165.00 (150.00 + 15.00 discounts). Purchase returns
+export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTotals, digits: MoneyDigits = 2) {
+  const money = (value: number | string) => toMoney(value, digits);
+  // INV-SALES-REPORT-RETURNS-CARD: the card is sales returns + sales discounts only. Purchase returns
   // stay visible separately as returns.purchasesTotal.
-  const salesDiscountsTotal = toMoney(totals.salesDiscountsTotal || 0);
-  const returnsTotal = toMoney(totals.salesReturnsTotal + salesDiscountsTotal);
-  const merchandiseSalesTotal = toMoney(totals.salesTotal);
-  const servicesTotal = toMoney(totals.servicesTotal);
-  const revenueTotal = toMoney(merchandiseSalesTotal + servicesTotal);
+  const salesDiscountsTotal = money(totals.salesDiscountsTotal || 0);
+  const returnsTotal = money(totals.salesReturnsTotal + salesDiscountsTotal);
+  const merchandiseSalesTotal = money(totals.salesTotal);
+  const servicesTotal = money(totals.servicesTotal);
+  const revenueTotal = money(merchandiseSalesTotal + servicesTotal);
   // Recognise revenue net of output VAT, pass-through liabilities (2115 freelance
   // courier delivery & 2147 employee tips), and net returned sales (post-sale.ts parity).
-  const freelanceDeliveryLiability = toMoney(totals.freelanceTotal || 0);
-  const tipsLiability = toMoney(totals.tipsTotal || 0);
-  const passThroughLiabilities = toMoney(freelanceDeliveryLiability + tipsLiability);
-  const salesNetOfTax = toMoney(revenueTotal - Number(totals.salesTaxTotal || 0) - passThroughLiabilities);
-  const returnedNetOfTax = toMoney(totals.salesReturnsTotal - Number(totals.salesReturnTaxTotal || 0));
-  const netSales = toMoney(salesNetOfTax - returnedNetOfTax);
-  const netPurchases = toMoney(totals.purchasesTotal - totals.purchaseReturnsTotal);
-  const grossProfit = toMoney(netSales - totals.cogs);
+  const freelanceDeliveryLiability = money(totals.freelanceTotal || 0);
+  const tipsLiability = money(totals.tipsTotal || 0);
+  const passThroughLiabilities = money(freelanceDeliveryLiability + tipsLiability);
+  const salesNetOfTax = money(revenueTotal - Number(totals.salesTaxTotal || 0) - passThroughLiabilities);
+  const returnedNetOfTax = money(totals.salesReturnsTotal - Number(totals.salesReturnTaxTotal || 0));
+  const netSales = money(salesNetOfTax - returnedNetOfTax);
+  const netPurchases = money(totals.purchasesTotal - totals.purchaseReturnsTotal);
+  const grossProfit = money(netSales - totals.cogs);
   const grossMarginPercent = netSales > 0 ? toMoney((grossProfit / netSales) * 100) : 0;
-  const netOperatingProfit = toMoney(grossProfit - totals.expensesTotal);
+  const netOperatingProfit = money(grossProfit - totals.expensesTotal);
 
   return {
     sales: {
-      // INV-REPORTS-OVERVIEW-FIGURES: the overview "sales movement" card must
-      // count and total merchandise sales invoices only. Services are their own
-      // revenue line (services.total); folding them into sales.count and
-      // sales.total counted the 75.00 services invoice twice (5 invoices
-      // instead of 4, 1,000.80 instead of 925.80) on /reports/overview.
+      // INV-REPORTS-OVERVIEW-FIGURES: the overview "sales movement" card counts and totals merchandise
+      // invoices only. Services are their own revenue line (services.total); folding them in counted them twice.
       count: counts.salesCount,
       invoiceCount: counts.salesCount,
       servicesCount: counts.servicesCount,
@@ -196,13 +192,10 @@ export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTot
     expenses: {
       count: counts.expensesCount,
       total: totals.expensesTotal,
-      // INV-REPORTS-OPERATING-MATERIALS-6900: total is the recorded
-      // expenses-table figure PLUS the final-issue 6900 amount (which
-      // has no expenses row). The split below is the only place the
-      // 760.00 is visible on its own; recordedTotal is derived, never
-      // stored, so the three figures always reconcile exactly.
-      recordedTotal: toMoney(totals.expensesTotal - toMoney(totals.operatingMaterialsTotal || 0)),
-      operatingMaterialsTotal: toMoney(totals.operatingMaterialsTotal || 0),
+      // INV-REPORTS-OPERATING-MATERIALS-6900: total = expenses table PLUS final-issue 6900 (no expenses row).
+      // recordedTotal is derived, never stored, so the three figures always reconcile exactly.
+      recordedTotal: money(totals.expensesTotal - money(totals.operatingMaterialsTotal || 0)),
+      operatingMaterialsTotal: money(totals.operatingMaterialsTotal || 0),
       operatingMaterialsAccountCode: OPERATING_MATERIALS_ACCOUNT_CODE,
       operatingMaterialsLabel: OPERATING_MATERIALS_LABEL,
     },
@@ -218,7 +211,7 @@ export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTot
     treasury: {
       cashIn: totals.cashIn,
       cashOut: totals.cashOut,
-      net: toMoney(totals.cashIn - totals.cashOut),
+      net: money(totals.cashIn - totals.cashOut),
     },
     commercial: {
       cogs: totals.cogs,
@@ -231,8 +224,8 @@ export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTot
     // components explicitly (the summary previously exposed only the
     // netted figures). Additive — no existing consumer changes.
     tax: {
-      salesTaxTotal: toMoney(totals.salesTaxTotal || 0),
-      salesReturnTaxTotal: toMoney(totals.salesReturnTaxTotal || 0),
+      salesTaxTotal: money(totals.salesTaxTotal || 0),
+      salesReturnTaxTotal: money(totals.salesReturnTaxTotal || 0),
       returnsNetOfTax: returnedNetOfTax,
     },
     delivery: {
@@ -251,13 +244,12 @@ export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTot
   };
 }
 
-// INV-REPORTS-OPERATING-MATERIALS-6900: the net-profit view is a reshape
-// of the summary payload, never a second computation — so its 6900 line
-// is read off summary.expenses, the same source the summary report
-// renders. expensesTotal already contains the 6900 amount; the split
-// below only breaks it out, and the reconciliation pins
-// recorded + operating materials = expensesTotal.
-export function buildNetProfitLines(summary: Record<string, any>): {
+// INV-REPORTS-OPERATING-MATERIALS-6900: the net-profit view reshapes the summary payload, never a second
+// computation. expensesTotal already contains 6900; the split below pins recorded + materials = expensesTotal.
+export function buildNetProfitLines(
+  summary: Record<string, any>,
+  digits: MoneyDigits = 2,
+): {
   lines: {
     revenue: number;
     salesTaxTotal: number;
@@ -289,6 +281,7 @@ export function buildNetProfitLines(summary: Record<string, any>): {
   const salesTaxTotal = Number(tax.salesTaxTotal ?? 0);
   const passThroughLiabilities = toMoney(
     Number(summary.delivery?.freelanceTotal ?? 0) + Number(summary.tips?.total ?? 0),
+    digits,
   );
   const returnsNetOfTax = Number(tax.returnsNetOfTax ?? 0);
   // Informational only — already netted inside revenue.
@@ -320,6 +313,7 @@ export function buildNetProfitLines(summary: Record<string, any>): {
     reconciliation: {
       expectedNetOperatingProfit: toMoney(
         revenue - salesTaxTotal - passThroughLiabilities - returnsNetOfTax - cogs - expensesTotal,
+        digits,
       ),
       netOperatingProfit,
       recordedExpensesTotal,
@@ -355,6 +349,7 @@ export function buildReportSummaryPayload(args: {
   topProductsLimit?: number;
   deliveryFeeMode?: string;
   storeFleetCommissionRate?: number;
+  digits?: MoneyDigits;
 }) {
   const {
     salesRows = [],
@@ -373,57 +368,56 @@ export function buildReportSummaryPayload(args: {
     topProductsLimit = 10,
     deliveryFeeMode = 'freelance_courier',
     storeFleetCommissionRate = 0,
+    digits = 2,
   } = args;
+  const money = (value: number | string) => toMoney(value, digits);
+  const sum = <T>(rows: T[], selector: (row: T) => number | string | null | undefined) =>
+    sumMoney(rows, selector, digits);
   const splitReturns = splitReturnRowsByType(returnsRows);
 
   const salesTotal =
-    totalsOverride?.salesTotal != null ? toMoney(totalsOverride.salesTotal) : sumMoney(salesRows, (row) => row.total);
+    totalsOverride?.salesTotal != null ? money(totalsOverride.salesTotal) : sum(salesRows, (row) => row.total);
   const servicesTotal =
-    totalsOverride?.servicesTotal != null
-      ? toMoney(totalsOverride.servicesTotal)
-      : sumMoney(servicesRows, (row) => row.total);
+    totalsOverride?.servicesTotal != null ? money(totalsOverride.servicesTotal) : sum(servicesRows, (row) => row.total);
   const purchasesTotal =
     totalsOverride?.purchasesTotal != null
-      ? toMoney(totalsOverride.purchasesTotal)
-      : sumMoney(purchasesRows, (row) => row.total);
-  // INV-REPORTS-OPERATING-MATERIALS-6900: the row-evaluation path must
-  // count the final-issue 6900 amount exactly like the aggregate path
-  // does (expenses table + stock_movements transfer_final_issue). Before
-  // this the row path silently dropped it, so the same range reported a
-  // different expenses.total depending on which path ran.
+      ? money(totalsOverride.purchasesTotal)
+      : sum(purchasesRows, (row) => row.total);
+  // INV-REPORTS-OPERATING-MATERIALS-6900: the row path must count the final-issue 6900 amount exactly like
+  // the aggregate path (expenses table + final-issue movements), or expenses.total differs by path.
   const operatingMaterialsTotal =
     totalsOverride?.operatingMaterialsTotal != null
-      ? toMoney(totalsOverride.operatingMaterialsTotal)
-      : sumMoney(operatingMaterialsRows, (row) => row.total_cost);
+      ? money(totalsOverride.operatingMaterialsTotal)
+      : sum(operatingMaterialsRows, (row) => row.total_cost);
   const activeExpensesRows = expensesRows.filter((row) => !row.cancelled_at);
   const expensesTotal =
     totalsOverride?.expensesTotal != null
-      ? toMoney(totalsOverride.expensesTotal)
-      : toMoney(sumMoney(activeExpensesRows, (row) => row.amount) + operatingMaterialsTotal);
+      ? money(totalsOverride.expensesTotal)
+      : money(sum(activeExpensesRows, (row) => row.amount) + operatingMaterialsTotal);
   const salesReturnsTotal =
     totalsOverride?.salesReturnsTotal != null
-      ? toMoney(totalsOverride.salesReturnsTotal)
-      : sumMoney(splitReturns.sales, (row) => row.total);
+      ? money(totalsOverride.salesReturnsTotal)
+      : sum(splitReturns.sales, (row) => row.total);
   const purchaseReturnsTotal =
     totalsOverride?.purchaseReturnsTotal != null
-      ? toMoney(totalsOverride.purchaseReturnsTotal)
-      : sumMoney(splitReturns.purchases, (row) => row.total);
+      ? money(totalsOverride.purchaseReturnsTotal)
+      : sum(splitReturns.purchases, (row) => row.total);
   // INV-SALES-REPORT-RETURNS-CARD: sum the invoice discount granted on
   // posted sales in the period (sales.discount, already selected by the
   // row-evaluation path). The aggregate path supplies it via override.
   const salesDiscountsTotal =
     totalsOverride?.salesDiscountsTotal != null
-      ? toMoney(totalsOverride.salesDiscountsTotal)
-      : sumMoney(salesRows, (row) => row.discount);
+      ? money(totalsOverride.salesDiscountsTotal)
+      : sum(salesRows, (row) => row.discount);
 
   const salesTaxTotal =
     totalsOverride?.salesTaxTotal != null
-      ? toMoney(totalsOverride.salesTaxTotal)
-      : sumMoney(salesRows as Array<{ tax_amount?: number | string | null }>, (row) => row.tax_amount);
+      ? money(totalsOverride.salesTaxTotal)
+      : sum(salesRows as Array<{ tax_amount?: number | string | null }>, (row) => row.tax_amount);
   const salesReturnTaxTotal =
     totalsOverride?.salesReturnTaxTotal != null
-      ? toMoney(totalsOverride.salesReturnTaxTotal)
-      : sumMoney(returnedSaleItemsRows, (row) => row.allocated_tax);
+      ? money(totalsOverride.salesReturnTaxTotal)
+      : sum(returnedSaleItemsRows, (row) => row.allocated_tax);
   const rawCogs = saleItemsRows.reduce((sum, row) => sum + Number(row.qty || 0) * Number(row.cost_price || 0), 0);
   const returnedCogs = returnedSaleItemsRows.reduce(
     (sum, row) => sum + Number(row.qty || 0) * Number(row.cost_price || 0),
@@ -431,23 +425,23 @@ export function buildReportSummaryPayload(args: {
   );
   const cogs =
     cogsOverride != null
-      ? toMoney(cogsOverride)
+      ? money(cogsOverride)
       : totalsOverride?.cogs != null
-        ? toMoney(totalsOverride.cogs)
-        : toMoney(rawCogs - returnedCogs);
+        ? money(totalsOverride.cogs)
+        : money(rawCogs - returnedCogs);
 
   const cashIn =
     totalsOverride?.cashIn != null
-      ? toMoney(totalsOverride.cashIn)
-      : sumMoney(
+      ? money(totalsOverride.cashIn)
+      : sum(
           treasuryRows.filter((row) => Number(row.amount || 0) > 0),
           (row) => row.amount,
         );
   const cashOut =
     totalsOverride?.cashOut != null
-      ? toMoney(totalsOverride.cashOut)
+      ? money(totalsOverride.cashOut)
       : Math.abs(
-          sumMoney(
+          sum(
             treasuryRows.filter((row) => Number(row.amount || 0) < 0),
             (row) => row.amount,
           ),
@@ -468,28 +462,26 @@ export function buildReportSummaryPayload(args: {
 
   const freelanceTotal =
     totalsOverride?.freelanceTotal != null
-      ? toMoney(totalsOverride.freelanceTotal)
-      : toMoney(freelanceRows.reduce((sum, row) => sum + Number(row.delivery_fee || 0), 0));
+      ? money(totalsOverride.freelanceTotal)
+      : money(freelanceRows.reduce((sum, row) => sum + Number(row.delivery_fee || 0), 0));
   const freelanceCount =
     totalsOverride?.freelanceCount != null ? Number(totalsOverride.freelanceCount) : freelanceRows.length;
 
   const storeFleetTotal =
     totalsOverride?.storeFleetTotal != null
-      ? toMoney(totalsOverride.storeFleetTotal)
-      : toMoney(storeFleetRows.reduce((sum, row) => sum + Number(row.delivery_fee || 0), 0));
+      ? money(totalsOverride.storeFleetTotal)
+      : money(storeFleetRows.reduce((sum, row) => sum + Number(row.delivery_fee || 0), 0));
   const storeFleetCount =
     totalsOverride?.storeFleetCount != null ? Number(totalsOverride.storeFleetCount) : storeFleetRows.length;
 
   const commissionRate = Math.max(0, Math.min(100, Number(storeFleetCommissionRate || 0)));
-  const storeFleetCourierShare = toMoney(storeFleetTotal * (commissionRate / 100));
-  const deliveryStoreProfit = toMoney(Math.max(0, storeFleetTotal - storeFleetCourierShare));
+  const storeFleetCourierShare = money(storeFleetTotal * (commissionRate / 100));
+  const deliveryStoreProfit = money(Math.max(0, storeFleetTotal - storeFleetCourierShare));
 
-  const deliveryTotal = toMoney(freelanceTotal + storeFleetTotal);
+  const deliveryTotal = money(freelanceTotal + storeFleetTotal);
   const deliveryCount = freelanceCount + storeFleetCount;
   const tipsTotal =
-    totalsOverride?.tipsTotal != null
-      ? toMoney(totalsOverride.tipsTotal)
-      : sumMoney(salesRows, (row) => row.tip_amount);
+    totalsOverride?.tipsTotal != null ? money(totalsOverride.tipsTotal) : sum(salesRows, (row) => row.tip_amount);
 
   return {
     ...buildCommercialSummary(
@@ -528,17 +520,14 @@ export function buildReportSummaryPayload(args: {
         storeFleetCommissionRate: commissionRate,
         tipsTotal,
       },
+      digits,
     ),
     topProducts: topProductsOverride != null ? topProductsOverride : buildTopProducts(saleItemsRows, topProductsLimit),
   };
 }
 
-// INV-REPORTS-OPERATING-MATERIALS-6900: the row-evaluation twin of the
-// aggregate path's operating-materials query below — same table, same
-// movement_type/reason, same tenant-day window — so the FakeDb-backed
-// spec (and any non-aggregate caller) sees the same 6900 figure the
-// production SQL path reports. Display only: it reads stock_movements,
-// never the journal.
+// INV-REPORTS-OPERATING-MATERIALS-6900: the row-evaluation twin of the aggregate query below (same table,
+// movements and tenant-day window), so non-aggregate callers see the same 6900 figure. It never reads the journal.
 export function selectOperatingMaterialsRows(args: {
   db: Kysely<Database>;
   query: ReportRangeQueryDto;
@@ -550,9 +539,9 @@ export function selectOperatingMaterialsRows(args: {
   return applyReportScopeFilter(
     db
       .selectFrom('stock_movements as m')
-      .select(['m.total_cost', 'm.branch_id', 'm.location_id', 'm.created_by', 'm.created_at'])
-      .where('m.movement_type', '=', 'transfer_final_issue')
-      .where('m.reason', '=', 'final_issue')
+      .select([NET_MATERIALS_COST.as('total_cost'), 'm.branch_id', 'm.location_id', 'm.created_by', 'm.created_at'])
+      .where('m.movement_type', 'in', MATERIALS_MOVEMENTS)
+      .where('m.reason', 'in', MATERIALS_REASONS)
       .where('m.created_at', '>=', fromDate)
       .where('m.created_at', '<=', toDate)
       .where(buildTenantPredicate(tenantId, 'm')),
@@ -657,9 +646,9 @@ export async function buildReportSummaryAggregates(args: {
   const operatingMaterialsQuery = applyReportScopeFilter(
     db
       .selectFrom('stock_movements as m')
-      .select(sql<number>`coalesce(sum(m.total_cost), 0)`.as('materials_total'))
-      .where('m.movement_type', '=', 'transfer_final_issue')
-      .where('m.reason', '=', 'final_issue')
+      .select(sql<number>`coalesce(sum(${NET_MATERIALS_COST}), 0)`.as('materials_total'))
+      .where('m.movement_type', 'in', MATERIALS_MOVEMENTS)
+      .where('m.reason', 'in', MATERIALS_REASONS)
       .where('m.created_at', '>=', fromDate)
       .where('m.created_at', '<=', toDate)
       .where(buildTenantPredicate(tenantId, 'm')),

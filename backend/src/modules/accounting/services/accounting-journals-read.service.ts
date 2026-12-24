@@ -1,5 +1,9 @@
 import { tenantBaseCurrency } from '../accounting-currency';
-import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import {
+  getTenantTimezone,
+  tenantDayEndInstant,
+  tenantDayStartInstant,
+} from '../../../common/utils/tenant-timezone.util';
 import { type MoneyDigits, currencyMoneyDigits } from '../engines/money-minor-units.engine';
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { Kysely, sql } from '../../../database/kysely';
@@ -153,8 +157,18 @@ export class AccountingJournalsReadService {
     const pageSize = Math.min(200, Math.max(1, Number(filters.pageSize || 20)));
     const offset = (page - 1) * pageSize;
 
-    const dateFrom = filters.dateFrom ? new Date(filters.dateFrom) : null;
-    const dateTo = filters.dateTo ? new Date(filters.dateTo) : null;
+    // Bare YYYY-MM-DD bounds are tenant calendar days; full datetimes keep their handling.
+    const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const dateFrom = !filters.dateFrom
+      ? null
+      : isDay(filters.dateFrom)
+        ? tenantDayStartInstant(filters.dateFrom, tenantTimezone)
+        : new Date(filters.dateFrom);
+    const dateToExclusive = !filters.dateTo
+      ? null
+      : isDay(filters.dateTo)
+        ? new Date(tenantDayEndInstant(filters.dateTo, tenantTimezone).getTime() + 1)
+        : nextAccountingDay(new Date(filters.dateTo));
 
     let countQuery = this.db.selectFrom('journal_entries').where(this.tenantPredicate(auth));
     let rowsQuery = this.db
@@ -226,9 +240,9 @@ export class AccountingJournalsReadService {
       countQuery = countQuery.where('entry_date', '>=', dateFrom);
       rowsQuery = rowsQuery.where('je.entry_date', '>=', dateFrom);
     }
-    if (dateTo) {
-      countQuery = countQuery.where('entry_date', '<', nextAccountingDay(dateTo));
-      rowsQuery = rowsQuery.where('je.entry_date', '<', nextAccountingDay(dateTo));
+    if (dateToExclusive) {
+      countQuery = countQuery.where('entry_date', '<', dateToExclusive);
+      rowsQuery = rowsQuery.where('je.entry_date', '<', dateToExclusive);
     }
     if (filters.status) {
       countQuery = countQuery.where('status', '=', filters.status);

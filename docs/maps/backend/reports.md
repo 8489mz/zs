@@ -20,8 +20,8 @@
 - **Reads (34):** `cashier_shifts`[FIN], `customer_ledger`[FIN], `sales`[FIN], `supplier_ledger`[FIN], `treasury_transactions`[FIN], `audit_logs`, `branches`, `custom_bi_pivot_reports`, `customers`, `daily_commercial_rollups`, `delivery_representatives`, `expenses`, `manufacturing_bom_lines`, `manufacturing_boms`, `pos_modifier_options`, `product_categories`, `product_location_stock`, `product_offers`, `products`, `purchases`, `restaurant_food_waste_logs`, `return_documents`, `return_items`, `sale_items` *(+10 more)*
 
 ## Module Neighbors
-- **Outbound (1):** `accounting` (18)
-- **Inbound (2):** `delivery-reps` (2), `sales` (1)
+- **Outbound (1):** `accounting` (24)
+- **Inbound (3):** `delivery-reps` (2), `manager-actions` (2), `sales` (1)
 
 ## Linked Critical Tests (32)
 - `api-versioning.spec.ts`, `audit-search-arabic-normalization.spec.ts`, `category-1a-money-dates.spec.ts`, `core-hardening-package4.spec.ts`, `customer-supplier-statements.spec.ts`, `dashboard-payment-breakdown.spec.ts`, `manager-dashboard-services-profit.spec.ts`, `operational-flows.spec.ts`, `operational-rounders-book-digits.spec.ts`, `prompt9-memory-pagination.spec.ts`, `reporting-gl-parity-pack3.spec.ts`, `reports-audit-logs-pagination.spec.ts` *(+20 more)*

@@ -1,6 +1,11 @@
 import { type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { type Kysely, sql } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
+import {
+  isBranchRestricted,
+  reportBranchPredicate,
+  type ReportBranchScope,
+} from '../../../common/utils/report-branch-scope.util';
 import { TrendPoint, buildLastNDays, dateKey, getBusinessDayBounds } from './reports-range.helper';
 import { buildTenantPredicate } from './reports-query.helper';
 import { buildTrendMap, sumMoney, toMoney } from './reports-math.helper';
@@ -111,13 +116,17 @@ export async function fetchEarliestOpenShiftOpenedAt(args: {
   tenantId: string;
   branchId?: number | string | null;
   locationId?: number | string | null;
+  branchScope?: ReportBranchScope & { branchId?: number | string | null };
 }): Promise<Date | null> {
+  const branchQuery = { ...args.branchScope, branchId: args.branchId };
   const row = await args.db
     .selectFrom('cashier_shifts')
     .select(sql<Date | null>`min(created_at)`.as('opened_at'))
     .where('status', '=', 'open')
     .where(buildTenantPredicate(args.tenantId))
-    .$if(args.branchId != null, (qb) => qb.where('branch_id', '=', Number(args.branchId)))
+    .$if(args.branchId != null || isBranchRestricted(branchQuery), (qb) =>
+      qb.where(reportBranchPredicate(branchQuery, 'branch_id')),
+    )
     .$if(args.locationId != null, (qb) => qb.where('location_id', '=', Number(args.locationId)))
     .executeTakeFirst();
   return row?.opened_at ? new Date(row.opened_at) : null;
@@ -138,7 +147,9 @@ export async function fetchTodayWindowTotals(args: {
   locationId?: number | string | null;
   start: Date;
   end: Date;
+  branchScope?: ReportBranchScope & { branchId?: number | string | null };
 }): Promise<TodayWindowTotals> {
+  const branchQuery = { ...args.branchScope, branchId: args.branchId };
   const windowQuery = (table: 'sales' | 'purchases') =>
     args.db
       .selectFrom(table)
@@ -147,7 +158,9 @@ export async function fetchTodayWindowTotals(args: {
       .where('created_at', '>=', args.start)
       .where('created_at', '<=', args.end)
       .where(buildTenantPredicate(args.tenantId))
-      .$if(args.branchId != null, (qb) => qb.where('branch_id', '=', Number(args.branchId)))
+      .$if(args.branchId != null || isBranchRestricted(branchQuery), (qb) =>
+        qb.where(reportBranchPredicate(branchQuery, 'branch_id')),
+      )
       .$if(args.locationId != null, (qb) => qb.where('location_id', '=', Number(args.locationId)))
       .executeTakeFirstOrThrow();
   const [salesWindowRow, purchasesWindowRow] = await Promise.all([windowQuery('sales'), windowQuery('purchases')]);
@@ -179,6 +192,7 @@ export function buildDashboardComputedState(args: {
     todayPurchasesRows,
     args.topTodayRows,
     args.todayWindowTotals,
+    args.moneyDigits,
   );
   const trends = buildSevenDayTrends(
     args.recentSalesRows,
@@ -198,13 +212,16 @@ export function buildDashboardComputedState(args: {
 // now computed in SQL (COUNT/SUM with FILTER) — this function only shapes the already-aggregated
 // numbers and the already-limited (top 8) low-stock rows into the response, so it stays O(8) no
 // matter how large the catalog is.
-export function buildInventorySnapshot(args: {
-  lowStockRows: ProductRow[];
-  lowStockCount: number;
-  outOfStockCount: number;
-  inventoryCost: number;
-  inventorySaleValue: number;
-}) {
+export function buildInventorySnapshot(
+  args: {
+    lowStockRows: ProductRow[];
+    lowStockCount: number;
+    outOfStockCount: number;
+    inventoryCost: number;
+    inventorySaleValue: number;
+  },
+  digits: MoneyDigits = 2,
+) {
   const lowStock = args.lowStockRows.map((row) => ({
     id: String(row.id),
     name: row.name || '',
@@ -219,8 +236,8 @@ export function buildInventorySnapshot(args: {
     lowStock,
     lowStockCount: args.lowStockCount,
     outOfStockCount: args.outOfStockCount,
-    inventoryCost: toMoney(args.inventoryCost),
-    inventorySaleValue: toMoney(args.inventorySaleValue),
+    inventoryCost: toMoney(args.inventoryCost, digits),
+    inventorySaleValue: toMoney(args.inventorySaleValue, digits),
   };
 }
 
@@ -229,15 +246,18 @@ export function buildInventorySnapshot(args: {
 // tables, joined against active customers/suppliers only where the original JS did the same active
 // filter), and `topCustomerRows`/`topSupplierRows` are already the top-5-by-balance SQL result — this
 // function only shapes them, it does not scan every partner.
-export function buildPartnerExposureSnapshot(args: {
-  customerDebt: number;
-  supplierDebt: number;
-  nearCreditLimit: number;
-  aboveCreditLimit: number;
-  highSupplierBalances: number;
-  topCustomerRows: PartnerBalanceRow[];
-  topSupplierRows: PartnerBalanceRow[];
-}) {
+export function buildPartnerExposureSnapshot(
+  args: {
+    customerDebt: number;
+    supplierDebt: number;
+    nearCreditLimit: number;
+    aboveCreditLimit: number;
+    highSupplierBalances: number;
+    topCustomerRows: PartnerBalanceRow[];
+    topSupplierRows: PartnerBalanceRow[];
+  },
+  digits: MoneyDigits = 2,
+) {
   const topCustomers = args.topCustomerRows.map((row) => ({
     key: String(row.id),
     name: row.name || '',
@@ -253,8 +273,8 @@ export function buildPartnerExposureSnapshot(args: {
   }));
 
   return {
-    customerDebt: toMoney(args.customerDebt),
-    supplierDebt: toMoney(args.supplierDebt),
+    customerDebt: toMoney(args.customerDebt, digits),
+    supplierDebt: toMoney(args.supplierDebt, digits),
     nearCreditLimit: args.nearCreditLimit,
     aboveCreditLimit: args.aboveCreditLimit,
     highSupplierBalances: args.highSupplierBalances,
@@ -289,6 +309,7 @@ export function buildTodayOperationsSnapshot(
   // the window (a prior-day row's dateKey is yesterday), so the caller
   // passes the window aggregates instead. Trends never use these.
   windowTotals?: TodayWindowTotals,
+  digits: MoneyDigits = 2,
 ) {
   // When pre-aggregated by day, invoice_count holds the real invoice count.
   // Fallback to 1 per row for backwards compat with raw row format.
@@ -298,9 +319,9 @@ export function buildTodayOperationsSnapshot(
     windowTotals?.purchasesCount ?? todayPurchasesRows.reduce((sum, r) => sum + Number(r.invoice_count ?? 1), 0);
   return {
     todaySalesCount,
-    todaySalesAmount: windowTotals?.salesAmount ?? sumMoney(todaySalesRows, (row) => row.total),
+    todaySalesAmount: windowTotals?.salesAmount ?? sumMoney(todaySalesRows, (row) => row.total, digits),
     todayPurchasesCount,
-    todayPurchasesAmount: windowTotals?.purchasesAmount ?? sumMoney(todayPurchasesRows, (row) => row.total),
+    todayPurchasesAmount: windowTotals?.purchasesAmount ?? sumMoney(todayPurchasesRows, (row) => row.total, digits),
     // The SQL rows are grouped by product AND branch/location, so the
     // same product sold under two branches/locations arrives as two
     // rows. The merge happens here, AFTER the service ran filterScope

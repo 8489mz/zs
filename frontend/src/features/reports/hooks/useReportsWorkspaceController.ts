@@ -126,6 +126,7 @@ export function useReportsWorkspaceController(currentSection: ReportsSectionKey)
     locations: locationsQuery.data,
     userId: state.submittedUserId,
     users: usersQuery.data,
+    discountedOnly: state.submittedDiscountedOnly,
   });
 
   return {
