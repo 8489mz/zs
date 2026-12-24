@@ -15,6 +15,7 @@ import {
   AlertTriangleIcon,
 } from '@/shared/components/icons/AppIcons';
 import type { VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
+import { vanDebtBadge, VAN_DEBT_BADGE_COLORS } from '@/features/delivery-reps/utils/van-money.utils';
 
 interface VanItineraryCustomerListProps {
   currentPage: number;
@@ -458,15 +459,9 @@ export const VanItineraryCustomerList: React.FC<VanItineraryCustomerListProps> =
                             )}
                             <span style={{ fontSize: '10.5px', color: '#64748b' }}>{item.route}</span>
                           </div>
-                          <div>
-                            <span style={{ color: '#64748b', fontSize: '10.5px' }}>{t('delivery_reps.van_itinerary_tab.s84', "المديونية:")} </span>
-                            <strong style={{ color: item.balance > 0 ? '#b91c1c' : item.balance < 0 ? '#0284c7' : '#475569', fontSize: '11.5px' }}>
-                              {item.balance === 0
-                                ? t('delivery_reps.van_itinerary_tab.s85', "خالص (0)")
-                                : item.balance < 0
-                                ? `دائن (${Math.abs(item.balance).toFixed(0)})`
-                                : item.balance.toFixed(0)}{' '}
-                              <CurrencySymbol />
+                          <div style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            <strong dir="ltr" style={{ color: VAN_DEBT_BADGE_COLORS[vanDebtBadge(item.balance).tone], fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+                              {vanDebtBadge(item.balance).text} <CurrencySymbol />
                             </strong>
                           </div>
                         </div>

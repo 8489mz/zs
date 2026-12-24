@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { roundMoney } from './van-money.utils';
+import { roundMoney, vanDebtBadge, VAN_DEBT_BADGE_COLORS } from './van-money.utils';
 
 /*
  * FE4: numeric proof for the shared van money rounder.
@@ -46,5 +46,20 @@ describe('van money rounding (FE4)', () => {
 
   it('passes NaN through exactly like the inline sites did', () => {
     expect(Number.isNaN(roundMoney(NaN))).toBe(true);
+  });
+});
+
+describe('vanDebtBadge (INV-VAN-CUSTOMER-DEBT-BADGE-SIGN)', () => {
+  it('owing is red with a minus, no label needed', () => {
+    expect(vanDebtBadge(350)).toEqual({ text: '-350', tone: 'owing' });
+    expect(VAN_DEBT_BADGE_COLORS.owing).toBe('#b91c1c');
+  });
+  it('settled is green zero with no minus', () => {
+    expect(vanDebtBadge(0)).toEqual({ text: '0', tone: 'settled' });
+    expect(vanDebtBadge(0, 2)).toEqual({ text: '0.00', tone: 'settled' });
+    expect(VAN_DEBT_BADGE_COLORS.settled).toBe('#15803d');
+  });
+  it('in-credit is blue with a plus, never reads as settled', () => {
+    expect(vanDebtBadge(-50)).toEqual({ text: '+50', tone: 'credit' });
   });
 });

@@ -302,3 +302,23 @@ export function buildVanExecuteSaleSyncPayload(raw: Record<string, unknown>): Re
 
   return payload;
 }
+
+/**
+ * Customer-card debt badge (owner 2026-12-24): no «المديونية» label — the
+ * sign and colour say it. Owing is red with a minus (-350), settled is
+ * green with no minus (0), in-credit stays blue with a plus (+50) so it
+ * never reads as settled. Callers render it nowrap so the currency never
+ * wraps to a second line. INV-VAN-CUSTOMER-DEBT-BADGE-SIGN
+ */
+export type VanDebtBadgeTone = 'owing' | 'settled' | 'credit';
+export function vanDebtBadge(balance: number, digits = 0): { text: string; tone: VanDebtBadgeTone } {
+  const value = Number(balance || 0);
+  if (value > 0) return { text: `-${value.toFixed(digits)}`, tone: 'owing' };
+  if (value < 0) return { text: `+${Math.abs(value).toFixed(digits)}`, tone: 'credit' };
+  return { text: (0).toFixed(digits), tone: 'settled' };
+}
+export const VAN_DEBT_BADGE_COLORS: Record<VanDebtBadgeTone, string> = {
+  owing: '#b91c1c',
+  settled: '#15803d',
+  credit: '#0284c7',
+};
