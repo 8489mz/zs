@@ -75,18 +75,22 @@ export function useRequisitionCart({
     const wh = warehouses.find((w) => w.id === whId);
     if (!wh) return;
 
+    // A line whose stock does not sit in the newly selected source
+    // warehouse leaves the cart: keeping qty 1 against avail 0 made
+    // an impossible permit that only failed at submit (owner photo).
     setLines((prev) =>
-      prev.map((line) => {
-        if (!line.productId) return line;
+      prev.flatMap((line) => {
+        if (!line.productId) return [line];
         const matchingStock = line.warehouseStocks.find((s) => s.warehouseId === whId);
         const avail = matchingStock?.availableQty ?? matchingStock?.qty ?? 0;
-        return {
+        if (avail <= 0) return [];
+        return [{
           ...line,
           sourceWarehouseId: whId,
           sourceWarehouseName: wh.name,
           availableInWarehouse: avail,
-          qty: Math.min(line.qty, Math.max(1, avail)),
-        };
+          qty: Math.min(line.qty, avail),
+        }];
       }),
     );
   }, [selectedWarehouseFilter, warehouses]);
@@ -97,10 +101,10 @@ export function useRequisitionCart({
 
     setLines((prevLines) => {
       let hasChanges = false;
-      const updated = prevLines.map((line) => {
-        if (!line.productId) return line;
+      const updated = prevLines.flatMap((line) => {
+        if (!line.productId) return [line];
         const prod = availableProducts.find((p) => p.id === Number(line.productId));
-        if (!prod) return line;
+        if (!prod) return [line];
 
         const whId = line.sourceWarehouseId !== '' ? Number(line.sourceWarehouseId) : undefined;
         let freshAvail = prod.availableQty ?? prod.totalStock;
@@ -119,16 +123,17 @@ export function useRequisitionCart({
           line.warehouseStocks !== freshStocks
         ) {
           hasChanges = true;
-          return {
+          if (freshAvail <= 0) return [];
+          return [{
             ...line,
             availableInWarehouse: freshAvail,
             unitPrice: freshPrice,
             unit: prod.unit || line.unit,
             warehouseStocks: freshStocks,
-            qty: freshAvail > 0 ? Math.min(line.qty, freshAvail) : line.qty,
-          };
+            qty: Math.min(line.qty, freshAvail),
+          }];
         }
-        return line;
+        return [line];
       });
 
       return hasChanges ? updated : prevLines;
@@ -188,6 +193,10 @@ export function useRequisitionCart({
     // the available number (the server 400s anything above it, so an
     // unclamped cart could never submit). availStock 0 means the
     // warehouse is unknown/empty here, so leave it to the server.
+    if (totalQty > 0 && availStock <= 0) {
+      toast.warning(`الصنف "${product.name}" غير متاح للتحميل من "${sourceWhName}"`);
+      return;
+    }
     if (availStock > 0 && totalQty > availStock) {
       toast.warning(`الكمية المطلوبة من "${product.name}" تتجاوز المتاح بالمخزن (${availStock})`);
       totalQty = availStock;
@@ -222,8 +231,12 @@ export function useRequisitionCart({
         isWeight: Boolean(product.isWeight),
         cartons: isCartonItem ? safeCartons : undefined,
         pieces: isCartonItem ? safePieces : undefined,
-        sourceWarehouseId: existingIdx >= 0 ? prev[existingIdx].sourceWarehouseId : sourceWhId,
-        sourceWarehouseName: existingIdx >= 0 ? prev[existingIdx].sourceWarehouseName : sourceWhName,
+        // Source and available must describe the SAME warehouse:
+        // keeping a stale line source while availStock came from
+        // the filter/best warehouse passed the UI gate and failed
+        // server-side with avail 0.
+        sourceWarehouseId: sourceWhId,
+        sourceWarehouseName: sourceWhName,
         availableInWarehouse: availStock,
         warehouseStocks: product.warehouseStocks || [],
         qty: totalQty,
@@ -287,18 +300,19 @@ export function useRequisitionCart({
   const handleChangeLineWarehouse = useCallback((lineId: string, warehouseIdStr: string) => {
     const whId = Number(warehouseIdStr);
     setLines((prev) =>
-      prev.map((line) => {
-        if (line.id !== lineId) return line;
+      prev.flatMap((line) => {
+        if (line.id !== lineId) return [line];
         const matchingStock = line.warehouseStocks.find((s) => s.warehouseId === whId);
         const whObj = warehouses.find((w) => w.id === whId);
         const newAvail = matchingStock?.availableQty ?? matchingStock?.qty ?? 0;
-        return {
+        if (newAvail <= 0) return [];
+        return [{
           ...line,
           sourceWarehouseId: whId,
           sourceWarehouseName: matchingStock?.warehouseName || whObj?.name || 'مستودع الصرف',
           availableInWarehouse: newAvail,
-          qty: Math.min(line.qty, Math.max(1, newAvail)),
-        };
+          qty: Math.min(line.qty, newAvail),
+        }];
       }),
     );
   }, [warehouses]);

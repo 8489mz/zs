@@ -1006,3 +1006,5 @@
 - Van receipt on POS template (2026-12-24, owner): van sale HTML receipt renders through the cashier buildReceiptDocument template (same header/meta/items/totals/theme/toggles, paired meta, van extras balance/transfer/rep/vehicle as template hooks); native raster + ESC/POS share one section-lines model with the same order/labels/toggles. INV-VAN-RECEIPT-POS-TEMPLATE.
 - Checkout delivery-confirmation card (2026-12-24, owner): parcels/photo/receiver ID-signature inside one closed-by-default «تأكيد الاستلام» collapsible line in van checkout, expands on tap, filled summary on header; notes/WhatsApp stay outside. INV-VAN-CHECKOUT-DELIVERY-CONFIRMATION-CARD.
 - Admin review tabs (2026-12-24): transfer-review accountant queue + customer GPS location view/reset screens in van admin console, existing APIs. INV-VAN-ADMIN-REVIEW-TABS.
+
+- Load-requisition availability refusal names the product, and cart lines never carry a source warehouse with zero available (source and available always same warehouse). Evidence: `backend/test/critical/van-pack3-ledger-pool.spec.ts`, `frontend/src/features/delivery-reps/components/load-requisition/useRequisitionCart.spec.tsx`.

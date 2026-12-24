@@ -178,7 +178,7 @@ export function LoadRequisitionSelectedTab({
 
                       {/* Middle: Warehouse picker (if 'all') & Available stock */}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px' }}>
-                        {selectedWarehouseFilter === 'all' && (line.warehouseStocks || []).filter((w) => w.qty > 0).length > 1 ? (
+                        {selectedWarehouseFilter === 'all' && (line.warehouseStocks || []).filter((w) => (w.availableQty ?? w.qty) > 0).length > 1 ? (
                           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                             <span style={{ color: '#64748b', fontWeight: 700 }}>{t('delivery_reps.driver_new_load_requisition_view.s87', "المخزن:")}</span>
                             <select
@@ -195,10 +195,10 @@ export function LoadRequisitionSelectedTab({
                               }}
                             >
                               {(line.warehouseStocks || [])
-                                .filter((w) => w.qty > 0)
+                                .filter((w) => (w.availableQty ?? w.qty) > 0)
                                 .map((w) => (
                                   <option key={w.warehouseId} value={w.warehouseId}>
-                                    {w.warehouseName} {t('delivery_reps.driver_new_load_requisition_view.s88', "(متاح:")} {w.qty})
+                                    {w.warehouseName} {t('delivery_reps.driver_new_load_requisition_view.s88', "(متاح:")} {w.availableQty ?? w.qty})
                                   </option>
                                 ))}
                             </select>

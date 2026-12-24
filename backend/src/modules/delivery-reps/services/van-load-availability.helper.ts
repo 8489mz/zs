@@ -28,11 +28,30 @@ export async function assertVanLoadItemsWithinAvailable(
   items: { productId: number; qty: number; sourceWarehouseId?: number }[],
   resolveWarehouseId: (item: { productId: number; qty: number; sourceWarehouseId?: number }) => number,
 ): Promise<void> {
+  // Refusals name the product, never a bare #id the rep/admin
+  // cannot map back to a card on screen (owner photo 2026-12-24).
+  const productIds = [...new Set(items.map((it) => Number(it.productId)).filter((id) => id > 0))];
+  const nameById = new Map<number, string>();
+  if (productIds.length > 0) {
+    const rows = await dbHandle
+      .selectFrom('products')
+      .select(['id', 'name'])
+      .where('tenant_id', '=', tenantId)
+      .where('account_id', '=', accountId)
+      .where('id', 'in', productIds)
+      .execute()
+      .catch(() => []);
+    for (const row of rows || []) nameById.set(Number(row.id), String(row.name || ''));
+  }
   for (const item of items) {
     const pid = Number(item.productId);
     const qty = Number(item.qty);
     if (!Number.isFinite(qty) || qty <= 0) {
-      throw new AppError(`الكمية المطلوبة للصنف #${pid} يجب أن تكون أكبر من صفر`, 'INVALID_LOAD_QTY', 400);
+      throw new AppError(
+        `الكمية المطلوبة للصنف "${nameById.get(pid) || `#${pid}`}" يجب أن تكون أكبر من صفر`,
+        'INVALID_LOAD_QTY',
+        400,
+      );
     }
     // Source row only: pool and drift units are not loadable from a
     // warehouse they do not physically sit in.
@@ -48,7 +67,7 @@ export async function assertVanLoadItemsWithinAvailable(
       const driftNote =
         Math.abs(availability.driftQty) > 0.001 ? `، فرق مخزني غير مخصص (drift): ${availability.driftQty}` : '';
       throw new AppError(
-        `رصيد المستودع المصدر لا يكفي للصنف #${pid}. المتوفر للتحميل: ${avail}، المطلوب: ${qty}${driftNote}`,
+        `رصيد المستودع المصدر لا يكفي للصنف "${nameById.get(pid) || `#${pid}`}". المتوفر للتحميل: ${avail}، المطلوب: ${qty}${driftNote}`,
         'INSUFFICIENT_SOURCE_STOCK',
         400,
       );

@@ -278,6 +278,7 @@ async function main(): Promise<void> {
             'gate availability is the source row, not 30+40+30',
           );
           assert.match(String(e?.message || ''), /\(drift\): 30/, 'refusal names the drift');
+          assert.match(String(e?.message || ''), /"P7"/, 'refusal names the product, not a bare #id');
           return true;
         },
       );
