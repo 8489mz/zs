@@ -248,7 +248,12 @@ export function resolveVanReceiptPrintOptions(
   settings?: Partial<AppSettings> | null,
 ): VanReceiptPrintOptions {
   const cached = settings ?? getCachedAppSettings();
-  const on = (value: boolean | undefined) => value !== false;
+  // A toggle OFF can arrive as boolean false or, from older/imported
+  // settings rows, the string/number forms "false"/0 — all mean off.
+  // In particular vanPrintShowWarehouse=false hides the warehouse
+  // line even when the general branch/warehouse toggles stay on.
+  const on = (value: unknown) =>
+    value !== false && value !== 'false' && value !== 0 && value !== '0';
   const cleanTransfer = (value: unknown) => {
     const text = String(value || '').trim();
     return text && !isVanTransferPlaceholder(text) ? text : '';

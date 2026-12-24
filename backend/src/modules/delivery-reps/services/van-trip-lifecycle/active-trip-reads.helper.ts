@@ -177,16 +177,27 @@ export async function loadVanReceiptSettings(queryable: any, tenantId: string): 
       .execute();
     const settings: VanReceiptSettings = {};
     for (const row of rows) {
+      const key = String(row.key);
       let parsed: unknown = row.value;
-      if (typeof parsed === 'string') {
+      // Settings rows are JSON-encoded, but older/imported rows can be
+      // double-encoded (\"false\") or carry a bare boolean string.
+      // A van toggle saved OFF must never reach the rep as the truthy
+      // string "false" (owner photo 2026-12-24: إظهار المستودع
+      // unchecked, general warehouse/branch on, warehouse still
+      // printed), so unwrap and coerce boolean print keys here.
+      for (let depth = 0; depth < 3 && typeof parsed === 'string'; depth += 1) {
         try {
           parsed = JSON.parse(parsed);
         } catch {
-          parsed = row.value;
+          break;
         }
       }
+      if (/^(printShow|vanPrintShow)/.test(key)) {
+        if (parsed === 'false' || parsed === '0' || parsed === 0) parsed = false;
+        else if (parsed === 'true' || parsed === '1' || parsed === 1) parsed = true;
+      }
       if (typeof parsed === 'string' || typeof parsed === 'boolean' || typeof parsed === 'number') {
-        settings[String(row.key)] = parsed;
+        settings[key] = parsed;
       }
     }
     return settings;

@@ -25,6 +25,12 @@ const RECEIPT_SETTINGS = {
   printShowPhone: true,
   posReceiptTheme: 'ultra-compact' as const,
   vanPrintShowCustomerBalance: false,
+  printShowBranch: true,
+  printShowLocation: true,
+  // Owner photo 2026-12-24: van warehouse unchecked while general
+  // branch/warehouse stay checked — warehouse must not print, even
+  // if the OFF value arrives in string form.
+  vanPrintShowWarehouse: 'false' as unknown as boolean,
 };
 
 function setDriverSession(tenantId: string) {
@@ -61,6 +67,7 @@ describe('van receipt settings cache (active-trip -> rep device)', () => {
     const print = resolveVanReceiptPrintOptions();
     expect(print.theme).toBe('ultra-compact');
     expect(print.showCustomerBalance).toBe(false);
+    expect(print.showWarehouse).toBe(false);
   });
 
   it('persists under the driver tenant scope so an offline reload still prints the shop identity', () => {

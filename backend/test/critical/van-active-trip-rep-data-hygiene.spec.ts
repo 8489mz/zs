@@ -105,6 +105,8 @@ async function main(): Promise<void> {
         ($1, 'posReceiptTheme', '"ultra-compact"'),
         ($1, 'printShowLogo', 'true'),
         ($1, 'vanPrintShowCustomerBalance', 'false'),
+        ($1, 'printShowBranch', 'true'),
+        ($1, 'vanPrintShowWarehouse', '"false"'),
         ($1, 'receiptWidthMm', '80'),
         ($1, 'walletNumber', '{"planted":true}'),
         ($1, 'managerPin', '"secret-hash"'),
@@ -251,6 +253,11 @@ async function main(): Promise<void> {
           posReceiptTheme: 'ultra-compact',
           printShowLogo: true,
           vanPrintShowCustomerBalance: false,
+          printShowBranch: true,
+          // Double-encoded OFF must arrive as boolean false, never
+          // the truthy string "false" (warehouse printed while the
+          // van toggle was unchecked, general toggles on).
+          vanPrintShowWarehouse: false,
           receiptWidthMm: 80,
         },
         `${label}: receiptSettings is exactly the whitelisted scalar subset`,
