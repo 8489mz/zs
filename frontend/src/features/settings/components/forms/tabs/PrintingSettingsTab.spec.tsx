@@ -332,8 +332,8 @@ describe('PrintingSettingsTab electron direct printers', () => {
         vanPrintShowRepVehicle: true,
         vanPrintShowWarehouse: true,
         // Schema placeholder seeded when unset — must not prefill.
-        walletNumber: '01018017523',
-        instapayAddress: '01018017523',
+        walletNumber: '01018017522',
+        instapayAddress: '+201018017523',
         walletProviderName: 'فودافون كاش',
       },
     });

@@ -216,6 +216,15 @@ export function pairVanReceiptLines(
 // this placeholder when the tenant never set them (same value the POS
 // kiosk treats as unset); it must never print as the shop's number.
 export const VAN_RECEIPT_TRANSFER_PLACEHOLDER = '01018017523';
+// Owner screenshot 2026-12-24: a stored variant ending 522 prefilled the
+// van transfer fields — every seeded placeholder variant counts as unset,
+// in local, +20 and 0020 forms, and never prints.
+export const VAN_RECEIPT_TRANSFER_PLACEHOLDERS = ['01018017523', '01018017522'];
+export function isVanTransferPlaceholder(value: unknown): boolean {
+  const digits = String(value || '').replace(/[^0-9]/g, '');
+  const local = digits.startsWith('0020') ? `0${digits.slice(4)}` : digits.startsWith('20') && digits.length === 12 ? `0${digits.slice(2)}` : digits;
+  return VAN_RECEIPT_TRANSFER_PLACEHOLDERS.includes(local);
+}
 
 /**
  * The van receipt honours the SAME general printing settings as the
@@ -238,7 +247,7 @@ export function resolveVanReceiptPrintOptions(
   const on = (value: boolean | undefined) => value !== false;
   const cleanTransfer = (value: unknown) => {
     const text = String(value || '').trim();
-    return text && text !== VAN_RECEIPT_TRANSFER_PLACEHOLDER ? text : '';
+    return text && !isVanTransferPlaceholder(text) ? text : '';
   };
   const wallet = cleanTransfer(cached.walletNumber);
   const instapay = cleanTransfer(cached.instapayAddress);

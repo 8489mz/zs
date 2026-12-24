@@ -72,10 +72,12 @@ export function VanPrintingSettingsSection({ form, disabled, settings, rawActivi
   // The schema/contracts seed walletNumber/instapayAddress with this
   // placeholder when unset; it is NOT the tenant's number, so the fields
   // below show empty until he types his own (and it never prints).
-  const transferPlaceholder = '01018017523';
+  const transferPlaceholders = ['01018017523', '01018017522'];
   const genuineTransferValue = (value: unknown) => {
     const text = String(value || '').trim();
-    return text && text !== transferPlaceholder ? text : '';
+    const digits = text.replace(/[^0-9]/g, '');
+    const local = digits.startsWith('0020') ? `0${digits.slice(4)}` : digits.startsWith('20') && digits.length === 12 ? `0${digits.slice(2)}` : digits;
+    return text && !transferPlaceholders.includes(local) ? text : '';
   };
   const vanWalletNumber = genuineTransferValue(form.watch('walletNumber'));
   const vanInstapayAddress = genuineTransferValue(form.watch('instapayAddress'));
