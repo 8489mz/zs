@@ -15,7 +15,7 @@ import {
   formatVanReceiptDateTime,
   resolveVanReceiptIdentity,
 } from '../utils/van-sales-receipt.utils';
-import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE, WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
+import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE, WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, webBluetoothPrintProgressMessage, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
 import {
   connectNativePrinter,
   getNativePrinterStatus,
@@ -260,7 +260,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
       // the whole receipt. The util enforces the 500ms reconnect
       // settle after the dropped link.
       const bytes = manualReprint
-        ? new Uint8Array([...WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, ...receiptBytes])
+        ? new Uint8Array([...WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, webBluetoothPrintProgressMessage, ...receiptBytes])
         : receiptBytes;
       setBluetoothPrintPercent(0);
       const res = await EscPosPrinterUtil.printViaBluetooth(bytes, { forcePicker, onProgress: setBluetoothPrintPercent });
@@ -389,7 +389,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 title={t('delivery_reps.van_sales_receipt_modal.s4', "طباعة مباشرة لطابعة البلوتوث المحمولة على الحزام (ESC/POS)")}
               >
                 <PrinterIcon size={14} color="#0369a1" />
-                <span>{isBluetoothPrinting ? `جاري الإرسال للطابعة ${bluetoothPrintPercent}% — انتظر ثواني` : `${t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "بلوتوث ESC/POS")} (${bluetoothWidth})`}</span>
+                <span>{isBluetoothPrinting ? webBluetoothPrintProgressMessage(bluetoothPrintPercent) : `${t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "بلوتوث ESC/POS")} (${bluetoothWidth})`}</span>
               </Button>
               {canIosShare && (
                 <Button
@@ -497,7 +497,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
             }}
           >
             <PrinterIcon size={15} color="#b91c1c" />
-            <span>{isBluetoothPrinting ? `جاري الإرسال للطابعة ${bluetoothPrintPercent}% — انتظر ثواني` : WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE}</span>
+            <span>{isBluetoothPrinting ? webBluetoothPrintProgressMessage(bluetoothPrintPercent) : WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE}</span>
           </button>
         )}
 

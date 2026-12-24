@@ -16,6 +16,7 @@ import {
   WEB_BLUETOOTH_REPRINT_PREFIX_BYTES,
   WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS,
   clearWebBluetoothSessionDevice,
+  webBluetoothPrintProgressMessage,
   type VanSaleReceiptData,
 } from './escpos-printer.util';
 
@@ -547,6 +548,74 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       expect(requestDevice).toHaveBeenCalledTimes(1);
       expect(requestDevice.mock.calls[0][0].acceptAllDevices).toBe(true);
       expect(requestDevice.mock.calls[0][0].optionalServices).toEqual(WEB_BLUETOOTH_SERVICE_UUIDS);
+    });
+
+    it('wake lock: screen held during print, released after, re-acquired on visibility return', async () => {
+      expect(webBluetoothPrintProgressMessage(42)).toBe('جاري الإرسال للطابعة 42% — ما تخرجش من المتصفح لحد ما يخلص');
+      const sentinels: any[] = [];
+      const wakeRequest = vi.fn(async () => {
+        const listeners: Record<string, () => void> = {};
+        const sentinel = {
+          released: false,
+          release: vi.fn(async () => { sentinel.released = true; listeners.release?.(); }),
+          addEventListener: (name: string, fn: () => void) => { listeners[name] = fn; },
+          fireRelease: () => { sentinel.released = true; listeners.release?.(); },
+        };
+        sentinels.push(sentinel);
+        return sentinel;
+      });
+      Object.defineProperty(navigator, 'wakeLock', { value: { request: wakeRequest }, configurable: true });
+      let finishWrite!: () => void;
+      const writeValue = vi.fn(() => new Promise<void>((resolve) => { finishWrite = resolve; }));
+      const printer = {
+        id: 'dev-w', name: 'XP-P323B',
+        gatt: { connect: async () => ({ getPrimaryServices: async () => [{
+          getCharacteristics: async () => [{ uuid: '00002af1-0000-1000-8000-00805f9b34fb', properties: { write: true }, writeValue }],
+        }] }) },
+      };
+      setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
+      try {
+        const pending = EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1]));
+        await vi.waitFor(() => expect(writeValue).toHaveBeenCalled());
+        expect(wakeRequest).toHaveBeenCalledTimes(1);
+        expect(wakeRequest).toHaveBeenCalledWith('screen');
+        expect(sentinels[0].release).not.toHaveBeenCalled();
+        // System releases the lock (page hid during picker/connect,
+        // before bytes flowed); returning visible re-acquires it.
+        sentinels[0].fireRelease();
+        Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.waitFor(() => expect(wakeRequest).toHaveBeenCalledTimes(2));
+        finishWrite();
+        const res = await pending;
+        expect(res.ok).toBe(true);
+        expect(sentinels[1].release).toHaveBeenCalledTimes(1);
+      } finally {
+        Object.defineProperty(navigator, 'wakeLock', { value: undefined, configurable: true });
+      }
+    });
+
+    it('wake lock unsupported or rejected never blocks the print', async () => {
+      const writeValue = vi.fn(async () => undefined);
+      const printer = {
+        id: 'dev-w2', name: 'XP-P323B',
+        gatt: { connect: async () => ({ getPrimaryServices: async () => [{
+          getCharacteristics: async () => [{ uuid: '00002af1-0000-1000-8000-00805f9b34fb', properties: { write: true }, writeValue }],
+        }] }) },
+      };
+      setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
+      Object.defineProperty(navigator, 'wakeLock', { value: undefined, configurable: true });
+      expect((await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1]))).ok).toBe(true);
+      Object.defineProperty(navigator, 'wakeLock', {
+        value: { request: vi.fn(async () => { throw new Error('not allowed'); }) },
+        configurable: true,
+      });
+      try {
+        expect((await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1]))).ok).toBe(true);
+        expect(writeValue).toHaveBeenCalledTimes(2);
+      } finally {
+        Object.defineProperty(navigator, 'wakeLock', { value: undefined, configurable: true });
+      }
     });
   });
 });

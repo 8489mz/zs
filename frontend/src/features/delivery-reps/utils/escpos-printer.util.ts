@@ -190,6 +190,12 @@ export const WEB_BLUETOOTH_WITH_RESPONSE_TIMEOUT_MS = 11000;
 export const WEB_BLUETOOTH_WITHOUT_RESPONSE_TIMEOUT_MS = 3500;
 export const WEB_BLUETOOTH_RECONNECT_DELAY_MS = 500;
 export const WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE = 'انقطعت الطباعة — اضغط لإعادة الطباعة';
+// Owner 2026-12-24: a long receipt (20-30 items) sends for seconds;
+// the rep must stay in the browser and the screen must not sleep
+// mid-send (a sleeping screen suspends the WebView like leaving).
+export function webBluetoothPrintProgressMessage(percent: number): string {
+  return `جاري الإرسال للطابعة ${percent}% — ما تخرجش من المتصفح لحد ما يخلص`;
+}
 export const WEB_BLUETOOTH_REPRINT_PREFIX_BYTES = new Uint8Array([0x1b, 0x40, 0x1b, 0x64, 0x03]);
 
 class WebBluetoothPrintInterruptedError extends Error {}
@@ -548,6 +554,36 @@ export class EscPosPrinterUtil {
     }
     webBluetoothPrintInFlight = true;
     const guard: WebBluetoothPrintGuard = { hiddenMidPrint: false, writeStarted: false, abortPendingWrite: null };
+    // Screen wake lock for the whole send: a rep phone whose screen
+    // sleeps fast would suspend the WebView mid-receipt exactly like
+    // leaving the browser. Best-effort only — unsupported browsers
+    // (older Bluefy/WebViews) or a rejected request never block or
+    // fail the print; the progress message still tells the rep to
+    // stay. The system auto-releases the lock when the page hides,
+    // so returning to visible while still printing re-acquires it.
+    let printing = true;
+    let wakeLockSentinel: any = null;
+    let wakeLockAcquiring: Promise<void> | null = null;
+    const acquireWakeLock = (): void => {
+      if (!printing || wakeLockSentinel || wakeLockAcquiring) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const wakeLock = (navigator as any).wakeLock;
+      if (!wakeLock || typeof wakeLock.request !== 'function') return;
+      wakeLockAcquiring = wakeLock.request('screen')
+        .then((sentinel: any) => {
+          if (!printing) {
+            // Print finished while the request was in flight.
+            try { sentinel?.release?.()?.catch?.(() => undefined); } catch { /* already gone */ }
+            return;
+          }
+          wakeLockSentinel = sentinel;
+          sentinel?.addEventListener?.('release', () => {
+            if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+          });
+        })
+        .catch(() => undefined)
+        .finally(() => { wakeLockAcquiring = null; });
+    };
     const onVisibilityChange = () => {
       // Only a hide AFTER bytes started flowing corrupts the receipt;
       // hiding during picker/connect (system UI) is normal. A hide
@@ -556,17 +592,23 @@ export class EscPosPrinterUtil {
       if (typeof document !== 'undefined' && document.hidden && guard.writeStarted) {
         guard.hiddenMidPrint = true;
         guard.abortPendingWrite?.();
+      } else if (typeof document !== 'undefined' && !document.hidden) {
+        acquireWakeLock();
       }
     };
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibilityChange);
     }
+    acquireWakeLock();
     try {
       return await EscPosPrinterUtil.printViaBluetoothLocked(receiptBytes, options, guard);
     } finally {
+      printing = false;
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }
+      try { wakeLockSentinel?.release?.()?.catch?.(() => undefined); } catch { /* already gone */ }
+      wakeLockSentinel = null;
       webBluetoothPrintInFlight = false;
     }
   }
