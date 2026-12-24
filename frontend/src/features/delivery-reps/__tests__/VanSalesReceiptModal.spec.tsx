@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { VanSalesReceiptModal } from './VanSalesReceiptModal';
+import { VanSalesReceiptModal } from '../components/VanSalesReceiptModal';
 import type { VanSaleReceiptData } from '../utils/van-sales-receipt.utils';
 import { cacheVanReceiptSettings } from '../api/van-sales/van-receipt-settings-cache';
 import { queryClient } from '@/app/providers';

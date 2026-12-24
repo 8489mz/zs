@@ -441,7 +441,7 @@ export async function renderPosReceiptModelToCanvas(
         c.textAlign = 'right';
         c.fillText('الصنف', right - 4, cy + thH / 2);
         c.textAlign = 'center';
-        c.fillText('الكمية', priceRight + qtyColW / 2, cy + thH / 2);
+        c.fillText('الكمية', qtyRight - qtyColW / 2, cy + thH / 2);
         c.fillText('السعر', totalRight + priceColW / 2, cy + thH / 2);
         c.fillText('الإجمالي', left + totalColW / 2, cy + thH / 2);
         c.fillStyle = '#000000';
@@ -462,7 +462,7 @@ export async function renderPosReceiptModelToCanvas(
 
           c.font = fontSpec(row.fittedQty.sizePx, 700);
           c.textAlign = 'center';
-          c.fillText(row.fittedQty.text, priceRight + qtyColW / 2, midY);
+          c.fillText(row.fittedQty.text, qtyRight - qtyColW / 2, midY);
 
           c.font = fontSpec(row.fittedPrice.sizePx, 600);
           c.textAlign = 'center';
