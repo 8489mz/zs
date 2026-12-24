@@ -22,6 +22,7 @@ import {
   deriveVanSaleBalanceBlock,
   formatVanReceiptDateTime,
   formatVanReceiptTotalQty,
+  pairVanReceiptLines,
   resolveVanReceiptPrintOptions,
   type VanReceiptPrintOptions,
 } from './van-sales-receipt.utils';
@@ -276,26 +277,39 @@ export function buildReceiptPrintLines(
     push(`هاتف: ${data.companyPhone}`, { align: 'center' });
   if (data.taxNumber)
     push(`الرقم الضريبي: ${data.taxNumber}`, { align: 'center' });
-  if (print.showBranch && data.warehouseName && data.warehouseName !== data.companyName)
+  if (print.showWarehouse && data.warehouseName && data.warehouseName !== data.companyName)
     push(`المستودع: ${data.warehouseName}`, { align: 'center' });
   if (print.showDocumentType)
     push('فاتورة مبيعات', { bold: true, align: 'center' });
   push(sep, { align: 'center' });
-  if (print.showDocumentNumber) push(`رقم الفاتورة: ${data.invoiceNo}`);
-  if (print.showCashier)
-    push(
-      `المندوب: ${data.repName}${data.vehiclePlate ? ` | السيارة: ${data.vehiclePlate}` : ''}`,
-    );
-  else if (data.vehiclePlate) push(`السيارة: ${data.vehiclePlate}`);
-  if (print.showCustomer)
-    push(
-      `العميل: ${data.customerName}${data.customerCode ? ` | الكود: ${data.customerCode}` : ''}`,
-    );
-  if (print.showDeliveryCustomerDetails && data.customerPhone)
-    push(`هاتف: ${data.customerPhone}`);
-  if (print.showDeliveryCustomerDetails && data.customerAddress)
+  // Compressed pairs (INV-VAN-PRINT-SETTINGS-SECTION): invoice+date,
+  // customer+rep, phone+vehicle; 58mm stacks a pair that overflows.
+  for (const line of pairVanReceiptLines(
+    print.showDocumentNumber ? `فاتورة #${data.invoiceNo}` : '',
+    print.showDate ? `${data.dateStr}` : '',
+    charsPerLine,
+  ))
+    push(line);
+  for (const line of pairVanReceiptLines(
+    print.showCustomer
+      ? `العميل: ${data.customerName}${data.customerCode ? ` (الكود: ${data.customerCode})` : ''}`
+      : '',
+    print.showCashier ? `المندوب: ${data.repName}` : '',
+    charsPerLine,
+  ))
+    push(line);
+  for (const line of pairVanReceiptLines(
+    print.showDeliveryCustomerDetails && data.customerPhone
+      ? `هاتف: ${data.customerPhone}`
+      : '',
+    print.showRepVehicle && data.vehiclePlate
+      ? `السيارة: ${data.vehiclePlate}`
+      : '',
+    charsPerLine,
+  ))
+    push(line);
+  if (print.showCustomerAddress && data.customerAddress)
     push(`العنوان: ${data.customerAddress}`);
-  if (print.showDate) push(`التاريخ: ${data.dateStr}`);
   push(dbl, { align: 'center' });
   push('الصنف                    الكمية   السعر  الإجمالي', { bold: true });
   push(sep, { align: 'center' });
@@ -346,20 +360,30 @@ export function buildReceiptPrintLines(
       : data.paymentMethod === 'credit'
         ? 'آجل'
         : 'شبكة / بطاقة';
-  if (print.showPaymentMethod) push(`طريقة الدفع: ${paymentLabel}`);
-  if (print.showPaymentBreakdown && data.remainingBalance != null && data.remainingBalance > 0) {
-    push(`الرصيد المتبقي على العميل: ${data.remainingBalance.toFixed(2)} ج.م`);
-  }
+  for (const line of pairVanReceiptLines(
+    print.showPaymentMethod ? `طريقة الدفع: ${paymentLabel}` : '',
+    print.showPaymentBreakdown && data.remainingBalance != null && data.remainingBalance > 0
+      ? `المتبقي: ${data.remainingBalance.toFixed(2)} ج.م`
+      : '',
+    charsPerLine,
+  ))
+    push(line);
   const balance = deriveVanSaleBalanceBlock(data);
-  if (balance) {
+  if (balance && print.showCustomerBalance) {
     push(dbl, { align: 'center' });
     push('كشف حساب العميل:');
-    push(`رصيد سابق: ${balance.previous.toFixed(2)} ج.م`);
-    push(`فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ج.م`);
-    push(`المدفوع: ${balance.paid.toFixed(2)} ج.م`);
-    push(`الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ج.م`, {
-      bold: true,
-    });
+    for (const line of pairVanReceiptLines(
+      `رصيد سابق: ${balance.previous.toFixed(2)}`,
+      `فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ج.م`,
+      charsPerLine,
+    ))
+      push(line);
+    for (const line of pairVanReceiptLines(
+      `المدفوع: ${balance.paid.toFixed(2)}`,
+      `الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ج.م`,
+      charsPerLine,
+    ))
+      push(line, { bold: true });
   }
   push(sep, { align: 'center' });
   for (const line of print.transferLines) push(line, { bold: true, align: 'center' });

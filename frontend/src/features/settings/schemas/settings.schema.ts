@@ -181,6 +181,16 @@ export const settingsFormSchema = z.object({
   printShowSavingsBanner: z.boolean().default(true),
   printShowInvoiceBarcode: z.boolean().default(true),
   printShowFooter: z.boolean().default(true),
+  // INV-VAN-PRINT-SETTINGS-SECTION: van-rep receipt toggles inside the
+  // one printing-settings place, shown only for van tenants. All
+  // default ON (today's receipt content); unchecking hides the item
+  // from van printing only, never from the cashier receipt.
+  vanPrintShowCustomerBalance: z.boolean().default(true),
+  vanPrintShowTransferNumbers: z.boolean().default(true),
+  vanPrintShowCustomerAddress: z.boolean().default(true),
+  vanPrintShowItemCount: z.boolean().default(true),
+  vanPrintShowRepVehicle: z.boolean().default(true),
+  vanPrintShowWarehouse: z.boolean().default(true),
   printCompactReceipt: z.boolean().default(true),
   posReceiptTheme: z.string().default('classic'),
   receiptItemLanguageMode: z.enum(['ar_primary', 'en_primary', 'ar_only', 'en_only']).default('ar_only'),

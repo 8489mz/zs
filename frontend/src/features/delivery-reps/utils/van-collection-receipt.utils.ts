@@ -6,6 +6,7 @@ import type { BluetoothPrinterWidth } from './escpos-printer.util';
 import type { ReceiptPrintLine } from './native-printer.util';
 import {
   formatVanReceiptDateTime,
+  pairVanReceiptLines,
   resolveVanReceiptIdentity,
   resolveVanReceiptPrintOptions,
   type VanReceiptIdentity,
@@ -65,7 +66,7 @@ export function buildVanCollectionThermalReceiptHtml(
       ${identity.address ? `<div style="font-size: 9.5px; color: #333;">${escapeHtml(identity.address)}</div>` : ''}
       ${identity.phone ? `<div style="font-size: 9.5px; color: #333;">هاتف: ${escapeHtml(identity.phone)}</div>` : ''}
       ${identity.taxNumber ? `<div style="font-size: 9.5px; color: #333;">الرقم الضريبي: ${escapeHtml(identity.taxNumber)}</div>` : ''}
-      ${print.showBranch && warehouseName && warehouseName !== identity.storeName ? `<div style="font-size: 9px; color: #555;">المستودع: ${escapeHtml(warehouseName)}</div>` : ''}
+      ${print.showWarehouse && warehouseName && warehouseName !== identity.storeName ? `<div style="font-size: 9px; color: #555;">المستودع: ${escapeHtml(warehouseName)}</div>` : ''}
       ${print.showDocumentType ? `<div style="font-size: 11.5px; font-weight: 800; color: #170e5e; padding: 2px 0;">
         سند قبض نقدي رسمي معتمد
       </div>` : ''}
@@ -89,12 +90,12 @@ export function buildVanCollectionThermalReceiptHtml(
         <span><b>العميل:</b> ${escapeHtml(receipt.customerName)}</span>
         ${receipt.customerCode ? `<span><b>الكود:</b> ${escapeHtml(receipt.customerCode)}</span>` : ''}
       </div>` : ''}
-      ${print.showDeliveryCustomerDetails && receipt.customerPhone ? `<div style="margin-top: 2px;"><b>الهاتف:</b> ${escapeHtml(receipt.customerPhone)}</div>` : ''}
-      ${print.showDeliveryCustomerDetails && receipt.customerAddress ? `<div style="margin-top: 2px;"><b>العنوان/الخط:</b> ${escapeHtml(receipt.customerAddress)}</div>` : ''}
-      <div style="display: flex; justify-content: space-between; margin-top: 2px;">
-        ${print.showCashier ? `<span><b>المندوب المستلم:</b> ${escapeHtml(receipt.repName || 'مندوب التوزيع')}</span>` : '<span></span>'}
-        ${receipt.vehiclePlate ? `<span><b>السيارة:</b> ${escapeHtml(receipt.vehiclePlate)}</span>` : ''}
-      </div>
+      ${(print.showDeliveryCustomerDetails && receipt.customerPhone) || (print.showRepVehicle && receipt.vehiclePlate) ? `<div style="display: flex; justify-content: space-between; gap: 6px; margin-top: 2px;">
+        ${print.showDeliveryCustomerDetails && receipt.customerPhone ? `<span><b>الهاتف:</b> ${escapeHtml(receipt.customerPhone)}</span>` : '<span></span>'}
+        ${print.showRepVehicle && receipt.vehiclePlate ? `<span><b>السيارة:</b> ${escapeHtml(receipt.vehiclePlate)}</span>` : ''}
+      </div>` : ''}
+      ${print.showCustomerAddress && receipt.customerAddress ? `<div style="margin-top: 2px;"><b>العنوان/الخط:</b> ${escapeHtml(receipt.customerAddress)}</div>` : ''}
+      ${print.showCashier ? `<div style="margin-top: 2px;"><b>المندوب المستلم:</b> ${escapeHtml(receipt.repName || 'مندوب التوزيع')}</div>` : ''}
     </div>
 
     <!-- FINANCIAL SUMMARY CARD -->
@@ -106,20 +107,15 @@ export function buildVanCollectionThermalReceiptHtml(
         </div>
       </div>
 
-      <div style="display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 3px; color: #333;">
-        <span>الرصيد السابق للمحل:</span>
-        <span style="font-weight: 700;">${Number(receipt.previousBalance).toFixed(2)} ${escapeHtml(currency)}</span>
+      ${print.showCustomerBalance ? `
+      <div style="display: flex; justify-content: space-between; gap: 6px; font-size: 10px; margin-bottom: 3px; color: #333;">
+        <span>الرصيد السابق: <b>${Number(receipt.previousBalance).toFixed(2)} ${escapeHtml(currency)}</b></span>
+        <span style="color: #15803d; font-weight: 700;">المسدد الآن: - ${Number(receipt.amount).toFixed(2)} ${escapeHtml(currency)}</span>
       </div>
-
-      <div style="display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 3px; color: #15803d; font-weight: 700;">
-        <span>المبلغ المسدد الآن:</span>
-        <span>- ${Number(receipt.amount).toFixed(2)} ${escapeHtml(currency)}</span>
-      </div>
-
       <div style="display: flex; justify-content: space-between; font-size: 11px; border-top: 1px dashed #666; padding-top: 3px; font-weight: 800; color: #000;">
         <span>الرصيد المتبقي بذمة العميل:</span>
         <span>${Number(receipt.newBalance).toFixed(2)} ${escapeHtml(currency)}</span>
-      </div>
+      </div>` : ''}
     </div>
 
     ${receipt.notes ? `
@@ -170,14 +166,17 @@ export function formatVanCollectionShareMessage(
     `*سند قبض نقدي رسمي معتمد*`,
     `رقم السند: #${receipt.receiptNo}`,
     `━━━━━━━━━━━━━━━━━━━━`,
-    `العميل: ${receipt.customerName}${receipt.customerCode ? ` [${receipt.customerCode.replace(/^#/, '')}]` : ''}`,
-    `المندوب المستلم: ${receipt.repName || 'مندوب التوزيع'}${receipt.vehiclePlate ? ` (${receipt.vehiclePlate})` : ''}`,
+    `العميل: ${receipt.customerName}${receipt.customerCode ? ` [${receipt.customerCode.replace(/^#/, '')}]` : ''} | المندوب المستلم: ${receipt.repName || 'مندوب التوزيع'}${print.showRepVehicle && receipt.vehiclePlate ? ` (${receipt.vehiclePlate})` : ''}`,
     `التاريخ والوقت: ${dateStr} - ${timeStr}`,
     ``,
     `*التفاصيل المالية للتحصيل:*`,
-    `• الرصيد السابق للمحل: ${Number(receipt.previousBalance).toFixed(2)} ${currency}`,
+    ...(print.showCustomerBalance
+      ? [`• الرصيد السابق للمحل: ${Number(receipt.previousBalance).toFixed(2)} ${currency}`]
+      : []),
     `• *المبلغ المقبوض نقداً:* ${Number(receipt.amount).toFixed(2)} ${currency}`,
-    `• *الرصيد المتبقي بعد السداد:* ${Number(receipt.newBalance).toFixed(2)} ${currency}`,
+    ...(print.showCustomerBalance
+      ? [`• *الرصيد المتبقي بعد السداد:* ${Number(receipt.newBalance).toFixed(2)} ${currency}`]
+      : []),
   ];
 
   if (receipt.notes) {
@@ -248,7 +247,7 @@ export function buildCollectionPrintLines(
   if (identity.phone) push(`هاتف: ${identity.phone}`, { align: 'center' });
   if (identity.taxNumber)
     push(`الرقم الضريبي: ${identity.taxNumber}`, { align: 'center' });
-  if (print.showBranch && warehouseName && warehouseName !== identity.storeName)
+  if (print.showWarehouse && warehouseName && warehouseName !== identity.storeName)
     push(`المستودع: ${warehouseName}`, { align: 'center' });
   if (print.showDocumentType)
     push('سند قبض نقدي رسمي معتمد', { bold: true, align: 'center' });
@@ -265,18 +264,21 @@ export function buildCollectionPrintLines(
         receipt.customerCode ? ` | الكود: ${receipt.customerCode}` : ''
       }`,
     );
-  if (print.showDeliveryCustomerDetails && receipt.customerPhone)
-    push(`الهاتف: ${receipt.customerPhone}`);
-  if (print.showDeliveryCustomerDetails && receipt.customerAddress) {
+  for (const line of pairVanReceiptLines(
+    print.showDeliveryCustomerDetails && receipt.customerPhone
+      ? `الهاتف: ${receipt.customerPhone}`
+      : '',
+    print.showRepVehicle && receipt.vehiclePlate
+      ? `السيارة: ${receipt.vehiclePlate}`
+      : '',
+    charsPerLine,
+  ))
+    push(line);
+  if (print.showCustomerAddress && receipt.customerAddress) {
     push(`العنوان/الخط: ${receipt.customerAddress}`);
   }
   if (print.showCashier)
-    push(
-      `المندوب المستلم: ${receipt.repName || 'مندوب التوزيع'}${
-        receipt.vehiclePlate ? ` | السيارة: ${receipt.vehiclePlate}` : ''
-      }`,
-    );
-  else if (receipt.vehiclePlate) push(`السيارة: ${receipt.vehiclePlate}`);
+    push(`المندوب المستلم: ${receipt.repName || 'مندوب التوزيع'}`);
   push(dbl, { align: 'center' });
   push('المبلغ المقبوض نقداً', { align: 'center' });
   push(`${Number(receipt.amount).toFixed(2)} ${currency}`, {
@@ -284,11 +286,17 @@ export function buildCollectionPrintLines(
     align: 'center',
     size: 'large',
   });
-  push(`الرصيد السابق للمحل: ${Number(receipt.previousBalance).toFixed(2)} ${currency}`);
-  push(`المبلغ المسدد الآن: - ${Number(receipt.amount).toFixed(2)} ${currency}`);
-  push(`الرصيد المتبقي بذمة العميل: ${Number(receipt.newBalance).toFixed(2)} ${currency}`, {
-    bold: true,
-  });
+  if (print.showCustomerBalance) {
+    for (const line of pairVanReceiptLines(
+      `الرصيد السابق للمحل: ${Number(receipt.previousBalance).toFixed(2)} ${currency}`,
+      `المبلغ المسدد الآن: - ${Number(receipt.amount).toFixed(2)} ${currency}`,
+      charsPerLine,
+    ))
+      push(line);
+    push(`الرصيد المتبقي بذمة العميل: ${Number(receipt.newBalance).toFixed(2)} ${currency}`, {
+      bold: true,
+    });
+  }
   push(dbl, { align: 'center' });
   if (receipt.notes) push(`ملاحظات: ${receipt.notes}`);
   push(sep, { align: 'center' });

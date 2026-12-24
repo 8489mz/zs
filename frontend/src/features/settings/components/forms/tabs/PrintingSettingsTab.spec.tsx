@@ -307,4 +307,72 @@ describe('PrintingSettingsTab electron direct printers', () => {
     });
     expect(screen.getByText('عرض ورق الإيصال لهذا الجهاز (اختياري)')).toBeInTheDocument();
   });
+
+  // INV-VAN-PRINT-SETTINGS-SECTION: the van printing box renders only
+  // for van tenants, toggles pre-checked, transfer fields appear only
+  // while the transfer toggle is on and never prefill the placeholder.
+  it('hides the van printing box for a retail tenant without van mode', () => {
+    renderTab({ businessIndustry: 'retail_general', kitchenEnabled: false, electron: false });
+    expect(screen.queryByText('إعدادات طباعة مندوب الفان')).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/إظهار سعر المستهلك وهامش المحل في فاتورة المندوب/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the van printing box for a wholesale_van tenant with toggles on and empty transfer fields', () => {
+    renderTab({
+      businessIndustry: 'wholesale_van',
+      kitchenEnabled: false,
+      electron: false,
+      formOverrides: {
+        vanPrintShowCustomerBalance: true,
+        vanPrintShowTransferNumbers: true,
+        vanPrintShowCustomerAddress: true,
+        vanPrintShowItemCount: true,
+        vanPrintShowRepVehicle: true,
+        vanPrintShowWarehouse: true,
+        // Schema placeholder seeded when unset — must not prefill.
+        walletNumber: '01018017523',
+        instapayAddress: '01018017523',
+        walletProviderName: 'فودافون كاش',
+      },
+    });
+    expect(screen.getByText('إعدادات طباعة مندوب الفان')).toBeInTheDocument();
+    for (const label of [
+      /إظهار كشف حساب العميل/,
+      /إظهار عنوان العميل/,
+      /عدد الأصناف في فاتورة المندوب/,
+      /إظهار سيارة المندوب/,
+      /إظهار المستودع/,
+      /إظهار أرقام التحويل/,
+    ]) {
+      expect(screen.getByLabelText(label)).toBeChecked();
+    }
+    const instapay = screen.getByLabelText('إنستاباي') as HTMLInputElement;
+    const wallet = screen.getByLabelText('محفظة') as HTMLInputElement;
+    expect(instapay.value).toBe('');
+    expect(wallet.value).toBe('');
+    // He types his own numbers; they stay in the form for saving.
+    fireEvent.change(instapay, { target: { value: 'emad@instapay' } });
+    fireEvent.change(wallet, { target: { value: '01227170089' } });
+    expect((screen.getByLabelText('إنستاباي') as HTMLInputElement).value).toBe('emad@instapay');
+    expect((screen.getByLabelText('محفظة') as HTMLInputElement).value).toBe('01227170089');
+    // Unticking transfer hides the fields again.
+    fireEvent.click(screen.getByLabelText(/إظهار أرقام التحويل/));
+    expect(screen.queryByLabelText('إنستاباي')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('محفظة')).not.toBeInTheDocument();
+  });
+
+  it('shows the van printing box when the delivery-reps module is enabled on a retail tenant', () => {
+    renderTab({
+      businessIndustry: 'retail_general',
+      kitchenEnabled: false,
+      electron: false,
+      settingsOverrides: { deliveryRepsModuleEnabled: true },
+      formOverrides: { vanPrintShowTransferNumbers: false },
+    });
+    expect(screen.getByText('إعدادات طباعة مندوب الفان')).toBeInTheDocument();
+    // Transfer toggle off: no number fields.
+    expect(screen.queryByLabelText('إنستاباي')).not.toBeInTheDocument();
+  });
 });

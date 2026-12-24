@@ -109,11 +109,11 @@ export function buildVanSettlementThermalReceiptHtml(
       </div>
       <div style="display: flex; justify-content: space-between; margin-top: 2px;">
         <span><b>المندوب المسلِّم:</b> ${escapeHtml(receipt.repName || 'مندوب التوزيع')}</span>
-        ${receipt.vehiclePlate ? `<span><b>السيارة:</b> ${escapeHtml(receipt.vehiclePlate)}</span>` : ''}
+        ${print.showRepVehicle && receipt.vehiclePlate ? `<span><b>السيارة:</b> ${escapeHtml(receipt.vehiclePlate)}</span>` : ''}
       </div>
       <div style="display: flex; justify-content: space-between; margin-top: 2px;">
         <span><b>أمين الخزينة المستلم:</b> ${escapeHtml(receipt.cashierName || 'أمين الخزينة')}</span>
-        ${receipt.warehouseName ? `<span><b>المستودع:</b> ${escapeHtml(receipt.warehouseName)}</span>` : ''}
+        ${print.showWarehouse && receipt.warehouseName ? `<span><b>المستودع:</b> ${escapeHtml(receipt.warehouseName)}</span>` : ''}
       </div>
       ${receipt.distanceKm != null ? `<div style="margin-top: 2px;"><b>مسافة خط السير:</b> ${Number(receipt.distanceKm).toFixed(1)} كم</div>` : ''}
     </div>

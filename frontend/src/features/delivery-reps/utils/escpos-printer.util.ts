@@ -6,6 +6,7 @@
 import {
   deriveVanSaleBalanceBlock,
   formatVanReceiptTotalQty,
+  pairVanReceiptLines,
   resolveVanReceiptPrintOptions,
   type VanReceiptPrintOptions,
 } from './van-sales-receipt.utils';
@@ -151,7 +152,7 @@ export class EscPosPrinterUtil {
     if (data.taxNumber) {
       pushLine(`الرقم الضريبي: ${data.taxNumber}`);
     }
-    if (print.showBranch && data.warehouseName && data.warehouseName !== data.companyName) {
+    if (print.showWarehouse && data.warehouseName && data.warehouseName !== data.companyName) {
       pushLine(`المستودع: ${data.warehouseName}`);
     }
     if (print.showDocumentType) pushLine('فاتورة مبيعات');
@@ -159,21 +160,34 @@ export class EscPosPrinterUtil {
 
     // 3. Invoice Metadata
     pushBytes(0x1b, 0x61, 0x00); // Left/Start align
-    if (print.showDocumentNumber) pushLine(`رقم الفاتورة: ${data.invoiceNo}`);
-    if (print.showCashier)
-      pushLine(
-        `المندوب: ${data.repName}${data.vehiclePlate ? ` | السيارة: ${data.vehiclePlate}` : ''}`,
-      );
-    else if (data.vehiclePlate) pushLine(`السيارة: ${data.vehiclePlate}`);
-    if (print.showCustomer)
-      pushLine(
-        `العميل: ${data.customerName}${data.customerCode ? ` | الكود: ${data.customerCode}` : ''}`,
-      );
-    if (print.showDeliveryCustomerDetails && data.customerPhone)
-      pushLine(`هاتف: ${data.customerPhone}`);
-    if (print.showDeliveryCustomerDetails && data.customerAddress)
+    // Compressed pairs (INV-VAN-PRINT-SETTINGS-SECTION): invoice+date,
+    // customer+rep, phone+vehicle; 58mm stacks a pair that overflows.
+    for (const line of pairVanReceiptLines(
+      print.showDocumentNumber ? `فاتورة #${data.invoiceNo}` : '',
+      print.showDate ? `${data.dateStr}` : '',
+      charsPerLine,
+    ))
+      pushLine(line);
+    for (const line of pairVanReceiptLines(
+      print.showCustomer
+        ? `العميل: ${data.customerName}${data.customerCode ? ` (الكود: ${data.customerCode})` : ''}`
+        : '',
+      print.showCashier ? `المندوب: ${data.repName}` : '',
+      charsPerLine,
+    ))
+      pushLine(line);
+    for (const line of pairVanReceiptLines(
+      print.showDeliveryCustomerDetails && data.customerPhone
+        ? `هاتف: ${data.customerPhone}`
+        : '',
+      print.showRepVehicle && data.vehiclePlate
+        ? `السيارة: ${data.vehiclePlate}`
+        : '',
+      charsPerLine,
+    ))
+      pushLine(line);
+    if (print.showCustomerAddress && data.customerAddress)
       pushLine(`العنوان: ${data.customerAddress}`);
-    if (print.showDate) pushLine(`التاريخ: ${data.dateStr}`);
     pushLine(dbl);
 
     // 4. Table Header
@@ -240,25 +254,36 @@ export class EscPosPrinterUtil {
     pushLine(dbl);
 
     const paymentLabel = data.paymentMethod === 'cash' ? 'نقداً (كاش)' : data.paymentMethod === 'credit' ? 'آجل' : 'شبكة / بطاقة';
-    if (print.showPaymentMethod) pushLine(`طريقة الدفع: ${paymentLabel}`);
-
-    if (print.showPaymentBreakdown && data.remainingBalance != null && data.remainingBalance > 0) {
-      pushLine(`الرصيد المتبقي على العميل: ${data.remainingBalance.toFixed(2)} ج.م`);
-    }
+    for (const line of pairVanReceiptLines(
+      print.showPaymentMethod ? `طريقة الدفع: ${paymentLabel}` : '',
+      print.showPaymentBreakdown && data.remainingBalance != null && data.remainingBalance > 0
+        ? `المتبقي: ${data.remainingBalance.toFixed(2)} ج.م`
+        : '',
+      charsPerLine,
+    ))
+      pushLine(line);
 
     // INV-INVOICE-PARITY-BALANCE-BLOCK-1: same four-line block as the HTML
     // receipt, derived by the same pure helper (customerTotalBalance is the
     // PRE-SALE balance). Hidden when no balance is known; invoice CODE128
     // barcode is emitted in footer section 7 (GS k 73).
     const balance = deriveVanSaleBalanceBlock(data);
-    if (balance) {
+    if (balance && print.showCustomerBalance) {
       pushLine(dbl);
       pushLine('كشف حساب العميل:');
-      pushLine(`رصيد سابق: ${balance.previous.toFixed(2)} ج.م`);
-      pushLine(`فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ج.م`);
-      pushLine(`المدفوع: ${balance.paid.toFixed(2)} ج.م`);
+      for (const line of pairVanReceiptLines(
+        `رصيد سابق: ${balance.previous.toFixed(2)}`,
+        `فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ج.م`,
+        charsPerLine,
+      ))
+        pushLine(line);
       pushBytes(0x1b, 0x45, 0x01); // Bold
-      pushLine(`الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ج.م`);
+      for (const line of pairVanReceiptLines(
+        `المدفوع: ${balance.paid.toFixed(2)}`,
+        `الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ج.م`,
+        charsPerLine,
+      ))
+        pushLine(line);
       pushBytes(0x1b, 0x45, 0x00);
     }
 
@@ -366,6 +391,7 @@ export class EscPosPrinterUtil {
    */
   static printViaBrowserThermal(data: VanSaleReceiptData) {
     const width = resolveThermalPrinterWidth();
+    const print = resolveVanReceiptPrintOptions();
 
     const itemsHtml = data.items
       .map(
@@ -400,12 +426,17 @@ export class EscPosPrinterUtil {
         ${data.companyAddress ? `<div class="center" style="font-size: 10px;">${escapeHtml(data.companyAddress)}</div>` : ''}
         ${data.companyPhone ? `<div class="center" style="font-size: 10px;">هاتف: ${escapeHtml(data.companyPhone)}</div>` : ''}
         ${data.taxNumber ? `<div class="center" style="font-size: 10px;">الرقم الضريبي: ${escapeHtml(data.taxNumber)}</div>` : ''}
-        ${data.warehouseName && data.warehouseName !== data.companyName ? `<div class="center" style="font-size: 9px;">المستودع: ${escapeHtml(data.warehouseName)}</div>` : ''}
+        ${print.showWarehouse && data.warehouseName && data.warehouseName !== data.companyName ? `<div class="center" style="font-size: 9px;">المستودع: ${escapeHtml(data.warehouseName)}</div>` : ''}
         <div class="divider"></div>
-        <div>رقم الفاتورة: <b>${escapeHtml(data.invoiceNo)}</b></div>
-        <div>المندوب: ${escapeHtml(data.repName)}${data.vehiclePlate ? ` | السيارة: ${escapeHtml(data.vehiclePlate)}` : ''}</div>
-        <div>العميل: <b>${escapeHtml(data.customerName)}</b>${data.customerCode ? ` | الكود: ${escapeHtml(data.customerCode)}` : ''}</div>
-        <div>التاريخ: ${escapeHtml(data.dateStr)}</div>
+        <div style="display:flex; justify-content:space-between; gap:6px;">
+          ${print.showDocumentNumber ? `<span>رقم الفاتورة: <b>${escapeHtml(data.invoiceNo)}</b></span>` : '<span></span>'}
+          ${print.showDate ? `<span>التاريخ: ${escapeHtml(data.dateStr)}</span>` : ''}
+        </div>
+        <div style="display:flex; justify-content:space-between; gap:6px;">
+          ${print.showCustomer ? `<span>العميل: <b>${escapeHtml(data.customerName)}</b>${data.customerCode ? ` (الكود: ${escapeHtml(data.customerCode)})` : ''}</span>` : '<span></span>'}
+          ${print.showCashier ? `<span>المندوب: ${escapeHtml(data.repName)}</span>` : ''}
+        </div>
+        ${print.showRepVehicle && data.vehiclePlate ? `<div>السيارة: ${escapeHtml(data.vehiclePlate)}</div>` : ''}
         <div class="divider"></div>
         ${itemsHtml}
         <div class="divider"></div>
@@ -413,16 +444,11 @@ export class EscPosPrinterUtil {
           <span>صافي الفاتورة:</span>
           <span class="bold" style="font-size: 13px;">${data.total.toFixed(2)} ج.م</span>
         </div>
-        <div style="display:flex; justify-content:space-between; font-size: 10px;">
-          <span>طريقة الدفع:</span>
-          <span>${data.paymentMethod === 'cash' ? 'نقداً (كاش)' : 'آجل'}</span>
-        </div>
-        ${data.remainingBalance != null ? `
-          <div style="display:flex; justify-content:space-between; font-size: 10px; color: #b91c1c;">
-            <span>المتبقي على العميل:</span>
-            <span>${data.remainingBalance.toFixed(2)} ج.م</span>
-          </div>
-        ` : ''}
+        ${print.showPaymentMethod || (print.showPaymentBreakdown && data.remainingBalance != null) ? `
+        <div style="display:flex; justify-content:space-between; gap:6px; font-size: 10px;">
+          ${print.showPaymentMethod ? `<span>طريقة الدفع: ${data.paymentMethod === 'cash' ? 'نقداً (كاش)' : 'آجل'}</span>` : '<span></span>'}
+          ${print.showPaymentBreakdown && data.remainingBalance != null ? `<span style="color: #b91c1c;">المتبقي: ${data.remainingBalance.toFixed(2)} ج.م</span>` : ''}
+        </div>` : ''}
         <div class="divider"></div>
         <div class="center" style="font-size: 10px;">شكراً لتعاملكم معنا<br/>منظومة زد لإدارة التوزيع</div>
         <script>

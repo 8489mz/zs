@@ -80,7 +80,7 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
     );
     const text = lines.map((l) => l.text).join('\n');
     expect(text).toContain('شركة التوزيع المتحدة');
-    expect(text).toContain('رقم الفاتورة: VAN-261201-0001');
+    expect(text).toContain('فاتورة #VAN-261201-0001');
     expect(text).toContain('شاي العروسة 250جم');
     expect(text).toContain('سكر أبيض 1كجم');
     expect(text).toContain('صافي الفاتورة: 3686.00 ج.م');

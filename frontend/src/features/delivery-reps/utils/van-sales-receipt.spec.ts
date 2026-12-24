@@ -5,6 +5,7 @@ import {
   deriveVanSaleSyncStatus,
   formatVanReceiptDateTime,
   formatVanSaleShareMessage,
+  pairVanReceiptLines,
   resolveVanReceiptIdentity,
   resolveVanReceiptPrintOptions,
   VanSaleReceiptData,
@@ -128,10 +129,9 @@ describe('Van Sales Receipt Utilities', () => {
     // INV-INVOICE-PARITY-BALANCE-BLOCK-1: the share line must agree with the
     // printed block — customerTotalBalance is the PRE-SALE (previous) balance,
     // so the message shows previous / current invoice / paid / current balance.
-    expect(message).toContain('رصيد سابق: 1200.00 ج.م');
-    expect(message).toContain('فاتورة حالية: 350.00 ج.م');
-    expect(message).toContain('المدفوع: 0.00 ج.م');
-    expect(message).toContain('الرصيد الحالي: 1550.00 ج.م');
+    // Compressed pairs: previous+current invoice, paid+current balance.
+    expect(message).toContain('رصيد سابق: 1200.00 | فاتورة حالية: 350.00 ج.م');
+    expect(message).toContain('المدفوع: 0.00 | *الرصيد الحالي: 1550.00 ج.م*');
   });
 
   it('derives the balance block from the pre-sale customer balance (INV-INVOICE-PARITY-BALANCE-BLOCK-1)', () => {
@@ -346,7 +346,7 @@ describe('Van Sales Receipt Utilities', () => {
     expect(text).toContain('السيارة: أ ب ج 1234');
     expect(text).toContain('إجمالي الكمية: 1 علبة');
     // Western digits, no seconds.
-    expect(text).toMatch(/التاريخ: \d{2}\/\d{2}\/\d{4}/);
+    expect(text).toMatch(/فاتورة #VAN-261223-0009 \| \d{2}\/\d{2}\/\d{4}/);
     expect(text).not.toMatch(/[٠-٩]/);
     expect(formatVanReceiptDateTime('2026-12-23T20:13:02.000Z').dateTimeStr).not.toMatch(
       /:\d{2}:\d{2}/,
@@ -385,7 +385,7 @@ describe('Van Sales Receipt Utilities', () => {
     const off = buildVanSaleThermalReceiptHtml(receipt, {
       settings: {
         storeName: 'عماد فخري للتجارة والتوكيلات',
-        printShowItemCount: false,
+        vanPrintShowItemCount: false,
         printShowPiecesCount: false,
         printShowDiscountBreakdown: false,
         printShowPaymentMethod: false,
@@ -447,7 +447,7 @@ describe('Van Sales Receipt Utilities', () => {
 
   it('applies the same toggles to the native/iOS print lines', () => {
     const print = resolveVanReceiptPrintOptions({
-      printShowItemCount: false,
+      vanPrintShowItemCount: false,
       walletNumber: '01227170089',
       walletProviderName: 'فودافون كاش',
     });
@@ -474,6 +474,135 @@ describe('Van Sales Receipt Utilities', () => {
     expect(text).not.toContain('عدد الأصناف');
     expect(text).toContain('إجمالي الكمية: 1 علبة');
     expect(text).toContain('تحويل فودافون كاش: 01227170089');
+  });
+
+  // INV-VAN-PRINT-SETTINGS-SECTION: van-only toggles, default ON,
+  // unchecking hides from van printing only; compressed paired lines.
+  it('defaults every van print toggle on and hides each item when unchecked', () => {
+    const defaults = resolveVanReceiptPrintOptions({});
+    expect(defaults.showCustomerBalance).toBe(true);
+    expect(defaults.showTransferNumbers).toBe(true);
+    expect(defaults.showCustomerAddress).toBe(true);
+    expect(defaults.showItemCount).toBe(true);
+    expect(defaults.showRepVehicle).toBe(true);
+    expect(defaults.showWarehouse).toBe(true);
+
+    const receipt: VanSaleReceiptData = {
+      ...sampleReceipt,
+      customerAddress: 'بير مجدي، شارع السوق',
+      customerTotalBalance: 1200,
+      paidAmount: 0,
+      warehouseName: 'مخزن بورسعيد الرئيسي',
+    };
+    const settings = {
+      storeName: 'عماد فخري للتجارة والتوكيلات',
+      walletNumber: '01227170089',
+      walletProviderName: 'محفظة المحل',
+      instapayAddress: 'emad@instapay',
+    };
+    const onHtml = buildVanSaleThermalReceiptHtml(receipt, { settings, currency: 'ج.م' });
+    expect(onHtml).toContain('كشف حساب العميل');
+    expect(onHtml).toContain('تحويل محفظة المحل: 01227170089');
+    expect(onHtml).toContain('تحويل إنستاباي: emad@instapay');
+    expect(onHtml).toContain('بير مجدي، شارع السوق');
+    expect(onHtml).toContain('عدد الأصناف: <b>2</b>');
+    expect(onHtml).toContain('س ط أ 1234');
+    expect(onHtml).toContain('المستودع: مخزن بورسعيد الرئيسي');
+
+    const offHtml = buildVanSaleThermalReceiptHtml(receipt, {
+      settings: {
+        ...settings,
+        vanPrintShowCustomerBalance: false,
+        vanPrintShowTransferNumbers: false,
+        vanPrintShowCustomerAddress: false,
+        vanPrintShowItemCount: false,
+        vanPrintShowRepVehicle: false,
+        vanPrintShowWarehouse: false,
+      },
+      currency: 'ج.م',
+    });
+    expect(offHtml).not.toContain('كشف حساب العميل');
+    expect(offHtml).not.toContain('01227170089');
+    expect(offHtml).not.toContain('emad@instapay');
+    expect(offHtml).not.toContain('بير مجدي، شارع السوق');
+    expect(offHtml).not.toContain('عدد الأصناف');
+    expect(offHtml).not.toContain('س ط أ 1234');
+    expect(offHtml).not.toContain('مخزن بورسعيد الرئيسي');
+    // Total quantity (general toggle) still prints.
+    expect(offHtml).toContain('إجمالي الكمية');
+
+    const offMessage = formatVanSaleShareMessage(receipt, {
+      settings: {
+        ...settings,
+        vanPrintShowCustomerBalance: false,
+        vanPrintShowTransferNumbers: false,
+        vanPrintShowCustomerAddress: false,
+        vanPrintShowItemCount: false,
+        vanPrintShowRepVehicle: false,
+      },
+      currency: 'ج.م',
+    });
+    expect(offMessage).not.toContain('رصيد سابق');
+    expect(offMessage).not.toContain('01227170089');
+    expect(offMessage).not.toContain('بير مجدي، شارع السوق');
+    expect(offMessage).not.toContain('عدد الأصناف');
+    expect(offMessage).not.toContain('س ط أ 1234');
+
+    // The general item-count toggle governs the cashier receipt only:
+    // turning it off alone must NOT hide the van item count.
+    const generalOff = buildVanSaleThermalReceiptHtml(receipt, {
+      settings: { ...settings, printShowItemCount: false },
+      currency: 'ج.م',
+    });
+    expect(generalOff).toContain('عدد الأصناف: <b>2</b>');
+  });
+
+  it('pairs short facts on one line and stacks them on 58mm when they overflow', () => {
+    expect(pairVanReceiptLines('رصيد سابق: 1200.00', 'فاتورة حالية: 450.00 ج.م', 48)).toEqual([
+      'رصيد سابق: 1200.00 | فاتورة حالية: 450.00 ج.م',
+    ]);
+    expect(
+      pairVanReceiptLines('العميل: سوبرماركت المدينة الكبير', 'المندوب: حسين محمد', 32),
+    ).toEqual(['العميل: سوبرماركت المدينة الكبير', 'المندوب: حسين محمد']);
+    expect(pairVanReceiptLines('', 'السيارة: أ ب ج 1234', 32)).toEqual([
+      'السيارة: أ ب ج 1234',
+    ]);
+
+    // Native/iOS lines carry the same pairs and the same toggles.
+    const print = resolveVanReceiptPrintOptions({
+      vanPrintShowCustomerBalance: false,
+      vanPrintShowRepVehicle: false,
+      vanPrintShowWarehouse: false,
+      vanPrintShowCustomerAddress: false,
+    });
+    const lines = buildReceiptPrintLines(
+      {
+        companyName: 'عماد فخري للتجارة والتوكيلات',
+        invoiceNo: 'VAN-2',
+        repName: 'حسين',
+        vehiclePlate: 'أ ب ج 1234',
+        warehouseName: 'مخزن بورسعيد الرئيسي',
+        customerName: 'بقالة الأمانة',
+        customerPhone: '01112345005',
+        customerAddress: 'بير مجدي',
+        customerTotalBalance: 1200,
+        dateStr: '24/12/2026 09:30 ص',
+        items: [{ name: 'باونتي', qty: 1, unitPrice: 125, lineTotal: 125, unitName: 'علبة' }],
+        subtotal: 125,
+        discount: 0,
+        total: 125,
+        paymentMethod: 'credit',
+      },
+      '80mm',
+      { print },
+    );
+    const text = lines.map((line) => line.text).join('\n');
+    expect(text).toContain('فاتورة #VAN-2 | 24/12/2026 09:30 ص');
+    expect(text).toContain('العميل: بقالة الأمانة | المندوب: حسين');
+    expect(text).not.toContain('كشف حساب العميل');
+    expect(text).not.toContain('أ ب ج 1234');
+    expect(text).not.toContain('مخزن بورسعيد الرئيسي');
+    expect(text).not.toContain('العنوان: بير مجدي');
   });
 
 });

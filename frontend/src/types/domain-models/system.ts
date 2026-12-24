@@ -263,6 +263,13 @@ export interface AppSettings {
   printShowSavingsBanner?: boolean;
   printShowInvoiceBarcode?: boolean;
   printShowFooter?: boolean;
+  // INV-VAN-PRINT-SETTINGS-SECTION: van-rep receipt toggles, default ON.
+  vanPrintShowCustomerBalance?: boolean;
+  vanPrintShowTransferNumbers?: boolean;
+  vanPrintShowCustomerAddress?: boolean;
+  vanPrintShowItemCount?: boolean;
+  vanPrintShowRepVehicle?: boolean;
+  vanPrintShowWarehouse?: boolean;
   printCompactReceipt?: boolean;
   posReceiptTheme?: 'boxed' | 'classic' | 'ultra-compact' | string;
   printNumberFormat?: 'arabic' | 'english' | string;
