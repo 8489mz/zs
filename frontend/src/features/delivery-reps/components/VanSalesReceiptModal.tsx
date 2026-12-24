@@ -70,6 +70,17 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   const [isTestPrinting, setIsTestPrinting] = React.useState(false);
   const bleScanTimerRef = React.useRef<number | null>(null);
   const [canIosShare, setCanIosShare] = React.useState(false);
+  // Owner 2026-12-24: «طباعة حرارية» HTML preview is useless on the
+  // rep's phone (Android/iPhone) and traps him full-screen; Bluetooth
+  // is the rep path. Keep thermal only on a clear desktop (cashier
+  // printing for a rep): wide screen + fine pointer, never native APK.
+  const [showThermalPrint] = React.useState(() => {
+    try {
+      return !hasNativeVanPrinter()
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches;
+    } catch { return false; }
+  });
   // Printer setup collapsed by default on narrow handhelds (Sunmi V2
   // Pro owner photos: receipt modal needed 3 scrolls); choice remembered.
   const [printerSettingsOpen, setPrinterSettingsOpen] = React.useState<boolean>(() => {
@@ -390,6 +401,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                   <span>{`مشاركة للطباعة (${bluetoothWidth})`}</span>
                 </Button>
               )}
+              {showThermalPrint && (
               <Button
                 variant="primary"
                 onClick={handlePrint}
@@ -407,6 +419,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 <PrinterIcon size={15} />
                 <span>{t('delivery_reps.van_sales_receipt_modal.s7', "طباعة حرارية (80mm)").replace('80', bluetoothWidth === '58mm' ? '58' : '80')}</span>
               </Button>
+              )}
             </div>
           }
         />

@@ -53,8 +53,29 @@ describe('VanSalesReceiptModal compact layout', () => {
     expect(screen.queryByText(/أدخل أو راجع رقم هاتف العميل/)).toBeNull();
     expect(screen.getByText('إرسال واتساب')).toBeTruthy();
     expect(screen.getByText(/بلوتوث ESC\/POS/)).toBeTruthy();
-    expect(screen.getByText(/طباعة حرارية/)).toBeTruthy();
+    expect(screen.queryByText(/طباعة حرارية/)).toBeNull(); // rep/mobile: no thermal button
     expect(screen.getByText('مشاركة واتساب')).toBeTruthy();
     expect(screen.getByText('إغلاق')).toBeTruthy();
+  });
+
+  it('thermal button only on clear desktop (cashier-for-rep)', () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('min-width: 1024px'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+      onchange: null,
+    })) as any;
+    try {
+      render(<VanSalesReceiptModal receipt={receipt as any} onClose={() => {}} />);
+      expect(screen.getByText(/طباعة حرارية/)).toBeTruthy();
+      expect(screen.getByText(/بلوتوث ESC\/POS/)).toBeTruthy();
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

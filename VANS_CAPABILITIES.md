@@ -995,3 +995,4 @@
 - Receipt separator rules fit printable width (36 chars 80mm / 24 chars 58mm, never wrap) and item qty always prints with its unit (INV-VAN-RECEIPT-SEPARATOR-FITS-WIDTH).
 - Invoice history refetches on every tab entry and a failed fetch shows retry, never a fake empty history (INV-VAN-SALES-HISTORY-REFETCH-ON-ENTRY).
 - History-card actions sit on one row; reprint is «إعادة طباعة بلوتوث» opening the receipt modal, and the thermal print preview carries a screen-only back bar plus a history entry so Android back returns to the app (INV-VAN-HISTORY-REPRINT-BLUETOOTH, 2026-12-24).
+- Van receipt modal hides «طباعة حرارية» on rep phones (Android/iPhone/APK); Bluetooth + WhatsApp + close only, thermal kept on clear desktop cashier screens (INV-VAN-RECEIPT-NO-THERMAL-ON-REP-PHONE, 2026-12-24).
