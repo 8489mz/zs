@@ -25,7 +25,8 @@ export type OwnerAlertEventType =
   | 'stock_purchase_needed'
   | 'stock_imminent_out'
   | 'stock_radar'
-  | 'stock_zero_replenish';
+  | 'stock_zero_replenish'
+  | 'van_radar';
 
 export type OwnerAlertSeverity = 'info' | 'warning' | 'critical';
 
@@ -176,6 +177,24 @@ export interface ShiftCloseAlertInput {
   occurredAt: Date;
 }
 
+export interface VanRadarAlertInput {
+  tenantId: string;
+  accountId: string;
+  /** Canonical VAN_SUSPICION_* audit event code. */
+  eventCode: string;
+  repId: number;
+  repName: string;
+  customerName?: string | null;
+  titleAr: string;
+  detailsAr: string;
+  amountInvolved?: number | null;
+  /** true = the system stopped it; false = it posted and is evidence. */
+  wasBlocked: boolean;
+  severity: 'medium' | 'high' | 'critical';
+  moneyDigits?: number;
+  occurredAt?: Date;
+}
+
 export interface VelocityPostCommitInput {
   tenantId: string;
   accountId: string;
@@ -213,6 +232,7 @@ export abstract class OwnerAlertPort {
   abstract enqueueNegativeStock(trx: OwnerAlertDbHandle, input: NegativeStockAlertInput): Promise<void>;
   abstract enqueueShiftCloseAndShortage(trx: OwnerAlertDbHandle, input: ShiftCloseAlertInput): Promise<void>;
   abstract recordPostCommitVelocity(input: VelocityPostCommitInput): void;
+  abstract enqueueVanRadar(trx: OwnerAlertDbHandle, input: VanRadarAlertInput): Promise<void>;
   abstract consumeShiftVelocitySummary(
     tenantId: string,
     userId: number,

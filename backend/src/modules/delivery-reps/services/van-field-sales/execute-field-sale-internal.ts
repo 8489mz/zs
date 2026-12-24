@@ -71,7 +71,22 @@ export class ExecuteFieldSaleInternalSlice {
 
     // INV-VAN-OFFLINE-TIMESTAMPS: the gate runs first, before any read — a tampered
     // or stale offline stamp fails fast and writes nothing.
-    const offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
+    let offlineCreatedAt: Date | null;
+    try {
+      offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
+    } catch (err) {
+      // Owner radar: a future/stale claimed instant = phone clock moved.
+      // Record the attempt, then the gate's rejection stands unchanged.
+      await this.vanFraudRadarService.checkDateChangeAttempt({
+        tenantId,
+        accountId,
+        repId,
+        tripId: payload.tripId,
+        offlineCreatedAt: payload.offlineCreatedAt,
+        movementAr: 'فاتورة بيع ميداني',
+      });
+      throw err;
+    }
     const trip = await this.anyDb
       .selectFrom('van_sales_trips as vt')
       .leftJoin('stock_locations as van', (join: any) => join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'))
@@ -1591,6 +1606,16 @@ export class ExecuteFieldSaleInternalSlice {
         lng: payload.deliveryGpsLng,
       });
     }
+
+    // Owner radar: many invoices from one spot (signal only).
+    await this.vanFraudRadarService.checkManyInvoicesSamePlace({
+      tenantId,
+      accountId,
+      repId,
+      tripId: payload.tripId,
+      lat: payload.deliveryGpsLat,
+      lng: payload.deliveryGpsLng,
+    });
 
     return {
       ok: true,

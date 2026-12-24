@@ -504,6 +504,7 @@
     "test/critical/accounting-integrity-scheduler.spec.ts",
     "test/critical/van-sale-credit-edit-subledger.spec.ts",
     "test/critical/owner-alerts-engine.spec.ts",
+    "test/critical/van-owner-radar-telegram.spec.ts",
     "test/critical/owner-alerts-outbox.spec.ts",
     "test/critical/owner-alerts-phase2-engine.spec.ts",
     "test/critical/owner-alerts-phase2-integration.spec.ts",

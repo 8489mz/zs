@@ -155,7 +155,20 @@ export class SubmitFieldReturnSlice {
 
     // INV-VAN-OFFLINE-TIMESTAMPS: the gate runs first, before any
     // read — a tampered or stale offline stamp fails fast.
-    const offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
+    let offlineCreatedAt: Date | null;
+    try {
+      offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
+    } catch (err) {
+      await this.fraudRadar?.checkDateChangeAttempt({
+        tenantId,
+        accountId,
+        repId,
+        tripId: payload.tripId,
+        offlineCreatedAt: payload.offlineCreatedAt,
+        movementAr: 'مرتجع ميداني',
+      });
+      throw err;
+    }
 
     // INV-VAN-RETURN-LINKAGE-PAYMENT-LOCK: every NEW field return must
     // name its original sale. Historical rows keep sale_id NULL (no

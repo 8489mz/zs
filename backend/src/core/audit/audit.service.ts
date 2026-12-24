@@ -78,6 +78,17 @@ export const AUDIT_EVENT_CODES = {
   // Anti-coffee-shop cluster (owner Neon package 2026-12-24): 3+
   // different customers confirmed within the same 50m. Signal only.
   VAN_SUSPICION_LOCATION_CLUSTER: 'VAN_SUSPICION_LOCATION_CLUSTER',
+  // Owner radar Telegram round (2026-12-25): codes the van gates
+  // already emitted as literals, now canonical, plus the three new
+  // aggregate detectors (same-place invoices, device-date change,
+  // repeated settlement shortage). Signal only, never a block.
+  VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT: 'VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT',
+  VAN_SUSPICION_UNAUTHORIZED_CASH_DISCOUNT: 'VAN_SUSPICION_UNAUTHORIZED_CASH_DISCOUNT',
+  VAN_SUSPICION_CASH_COLLECTION_FLAG: 'VAN_SUSPICION_CASH_COLLECTION_FLAG',
+  VAN_SUSPICION_CREDIT_LIMIT_FLAG: 'VAN_SUSPICION_CREDIT_LIMIT_FLAG',
+  VAN_SUSPICION_MANY_INVOICES_SAME_PLACE: 'VAN_SUSPICION_MANY_INVOICES_SAME_PLACE',
+  VAN_SUSPICION_DATE_CHANGE_ATTEMPT: 'VAN_SUSPICION_DATE_CHANGE_ATTEMPT',
+  VAN_SUSPICION_REPEATED_SETTLEMENT_SHORTAGE: 'VAN_SUSPICION_REPEATED_SETTLEMENT_SHORTAGE',
   // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): one audit row per van
   // money action, naming the real actor — the van money actions
   // previously wrote no audit.log row at all.

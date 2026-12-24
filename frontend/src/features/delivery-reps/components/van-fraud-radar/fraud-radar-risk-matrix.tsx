@@ -176,6 +176,11 @@ export function FraudRadarRiskMatrix({
                     </td>
                     <td style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 800, color: p.totalSuspicionEvents > 0 ? '#dc2626' : '#64748b' }}>
                       {p.totalSuspicionEvents}
+                      {p.totalSuspicionEvents > 0 && (
+                        <div style={{ fontSize: '10px', fontWeight: 600, color: '#64748b', whiteSpace: 'nowrap' }}>
+                          موقوفة {p.blockedAttemptsCount ?? 0} · تمت {p.committedSignalsCount ?? 0}
+                        </div>
+                      )}
                     </td>
                     <td style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 600 }}>
                       {p.priceManipulationCount + p.unauthorizedBonusCount || '—'}

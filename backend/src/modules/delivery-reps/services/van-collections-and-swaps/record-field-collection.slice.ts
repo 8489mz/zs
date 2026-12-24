@@ -57,7 +57,20 @@ export class RecordFieldCollectionSlice {
 
     // INV-VAN-OFFLINE-TIMESTAMPS: the gate runs first, before any
     // read — a tampered or stale offline stamp fails fast.
-    const offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
+    let offlineCreatedAt: Date | null;
+    try {
+      offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
+    } catch (err) {
+      await this.deps.vanFraudRadarService?.checkDateChangeAttempt({
+        tenantId,
+        accountId,
+        repId,
+        tripId: payload.tripId,
+        offlineCreatedAt: payload.offlineCreatedAt,
+        movementAr: 'تحصيل ميداني',
+      });
+      throw err;
+    }
 
     // INV-VAN-COLLECTION-GPS: the acting rep's flags are loaded
     // once, lazily, on the pool handle before any read — the GPS gate
