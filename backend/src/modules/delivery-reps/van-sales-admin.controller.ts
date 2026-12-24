@@ -381,8 +381,9 @@ export class VanSalesAdminController {
     @Query('visitType') visitType?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
+    @Query('tripId') tripId?: string,
   ) {
-    return this.adminTargets.listFieldVisits(req, repId, customerId, visitType, dateFrom, dateTo);
+    return this.adminTargets.listFieldVisits(req, repId, customerId, visitType, dateFrom, dateTo, tripId);
   }
 
   @Get('customers/:id/location')

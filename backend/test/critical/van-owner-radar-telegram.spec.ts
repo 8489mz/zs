@@ -15,7 +15,7 @@ import {
 } from '../../src/modules/delivery-reps/services/van-fraud-radar.service';
 
 /**
- * INV-VAN-OPEN-SCROLL-TOP: every van suspicion event the gates
+ * INV-VAN-GPS-MANAGER-POLISH: every van suspicion event the gates
  * record reaches the owner's Telegram through the platform
  * owner-alerts outbox, gated by the van_radar recipient pref (owner
  * role only). New aggregate detectors: many invoices same place,

@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NEGATIVE_REASON_LABELS } from './van-routes-kpi-consts';
 import type { SupervisorRouteKpiSummary } from '../../api/van-sales.api';
@@ -14,6 +15,61 @@ export function RoutesKpiVisits({
   kpiData,
 }: RoutesKpiVisitsProps) {
   const { t: __t } = useTranslation();
+  const [repFilter, setRepFilter] = useState('');
+  const [tripFilter, setTripFilter] = useState('');
+  const [customerFilter, setCustomerFilter] = useState('');
+  const repOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    fieldVisits.forEach((v) => {
+      if (v.repId != null) map.set(String(v.repId), v.repName || `مندوب #${v.repId}`);
+    });
+    return Array.from(map.entries());
+  }, [fieldVisits]);
+  const tripOptions = useMemo(
+    () => Array.from(new Set(fieldVisits.map((v) => v.tripId).filter((x) => x != null))),
+    [fieldVisits],
+  );
+  const visibleVisits = fieldVisits.filter((v) => {
+    if (repFilter && String(v.repId ?? '') !== repFilter) return false;
+    if (tripFilter && String(v.tripId ?? '') !== tripFilter) return false;
+    if (customerFilter && !String(v.customerName || '').includes(customerFilter.trim())) return false;
+    return true;
+  });
+  // Route line: visit/sale GPS points connected in time order.
+  // Instants only — no continuous live tracking exists or is implied.
+  const routePoints = useMemo(
+    () =>
+      visibleVisits
+        .filter((v) => v.gpsLat != null && v.gpsLng != null)
+        .slice()
+        .sort((a, b) => new Date(a.visitedAt).getTime() - new Date(b.visitedAt).getTime()),
+    [visibleVisits],
+  );
+  const routeSvg = useMemo(() => {
+    if (routePoints.length < 2) return null;
+    const lats = routePoints.map((v) => Number(v.gpsLat));
+    const lngs = routePoints.map((v) => Number(v.gpsLng));
+    const minLat = Math.min(...lats);
+    const maxLat = Math.max(...lats);
+    const minLng = Math.min(...lngs);
+    const maxLng = Math.max(...lngs);
+    const spanLat = Math.max(maxLat - minLat, 0.0001);
+    const spanLng = Math.max(maxLng - minLng, 0.0001);
+    const pts = routePoints.map((v) => ({
+      x: 20 + ((Number(v.gpsLng) - minLng) / spanLng) * 560,
+      y: 180 - ((Number(v.gpsLat) - minLat) / spanLat) * 160,
+      label: `${v.customerName || ''} · ${new Date(v.visitedAt).toLocaleTimeString('ar-EG-u-nu-latn')}`,
+    }));
+    return pts;
+  }, [routePoints]);
+  const mapsRouteUrl =
+    routePoints.length >= 2
+      ? `https://www.google.com/maps/dir/${routePoints
+          .slice(0, 10)
+          .map((v) => `${v.gpsLat},${v.gpsLng}`)
+          .join('/')}`
+      : null;
+  const filterInputStyle = { height: 32, border: '1px solid #cbd5e1', borderRadius: 8, padding: '0 8px', fontSize: 12 } as const;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       {/* Negative Reasons Breakdown Cards */}
@@ -52,6 +108,73 @@ export function RoutesKpiVisits({
         </div>
       )}
 
+      {/* Filters: trip / rep / customer */}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <select value={repFilter} onChange={(e) => setRepFilter(e.target.value)} style={filterInputStyle}>
+          <option value="">كل المناديب</option>
+          {repOptions.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select value={tripFilter} onChange={(e) => setTripFilter(e.target.value)} style={filterInputStyle}>
+          <option value="">كل الرحلات</option>
+          {tripOptions.map((tripId) => (
+            <option key={String(tripId)} value={String(tripId)}>
+              رحلة #{String(tripId)}
+            </option>
+          ))}
+        </select>
+        <input
+          value={customerFilter}
+          onChange={(e) => setCustomerFilter(e.target.value)}
+          placeholder="ابحث باسم العميل"
+          style={{ ...filterInputStyle, minWidth: 180 }}
+        />
+        <span style={{ fontSize: 12, color: '#64748b' }}>
+          المعروض {visibleVisits.length} من {fieldVisits.length} زيارة
+        </span>
+      </div>
+
+      {/* Route line over visit/sale GPS instants, in time order */}
+      {routeSvg && (
+        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '14px 18px', border: '1px solid #e2e8f0' }}>
+          <h4 style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
+            خط سير النقاط المسجلة ({routePoints.length} نقطة بالترتيب الزمني)
+          </h4>
+          <p style={{ margin: '0 0 8px', fontSize: 11.5, color: '#64748b' }}>
+            الخط بيوصل لحظات الزيارة والبيع المسجلة بس — مفيش تتبع مباشر مستمر بين النقاط.
+            {mapsRouteUrl ? (
+              <>
+                {' '}
+                <a href={mapsRouteUrl} target="_blank" rel="noreferrer">
+                  فتح المسار على خرائط جوجل
+                </a>
+              </>
+            ) : null}
+          </p>
+          <svg viewBox="0 0 600 200" style={{ width: '100%', height: 200, background: '#f8fafc', borderRadius: 8 }}>
+            <polyline
+              points={routeSvg.map((p) => `${p.x},${p.y}`).join(' ')}
+              fill="none"
+              stroke="#170e5e"
+              strokeWidth="2.5"
+              strokeLinejoin="round"
+            />
+            {routeSvg.map((p, i) => (
+              <g key={i}>
+                <circle cx={p.x} cy={p.y} r={i === 0 || i === routeSvg.length - 1 ? 6 : 4} fill={i === 0 ? '#059669' : i === routeSvg.length - 1 ? '#dc2626' : '#170e5e'} />
+                <text x={p.x} y={p.y - 10} textAnchor="middle" fontSize="10" fontWeight="700" fill="#334155">
+                  {i + 1}
+                </text>
+                <title>{p.label}</title>
+              </g>
+            ))}
+          </svg>
+        </div>
+      )}
+
       {/* Visits Table */}
       <div
         style={{
@@ -64,7 +187,7 @@ export function RoutesKpiVisits({
       >
         {isVisitsLoading ? (
           <div style={{ padding: '50px', textAlign: 'center', color: '#94a3b8' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s52', __t('delivery_reps.van_routes_kpi_admin_tab.s52', "جاري تحميل الزيارات..."))}</div>
-        ) : fieldVisits.length === 0 ? (
+        ) : visibleVisits.length === 0 ? (
           <div style={{ padding: '50px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
             {__t('delivery_reps.van_routes_kpi_admin_tab.s53', __t('delivery_reps.van_routes_kpi_admin_tab.s53', "لا توجد زيارات ميدانية مسجلة خلال الفترة المحددة."))}
           </div>
@@ -83,7 +206,7 @@ export function RoutesKpiVisits({
               </tr>
             </thead>
             <tbody>
-              {fieldVisits.map((v) => (
+              {visibleVisits.map((v) => (
                 <tr key={v.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                   <td style={{ padding: '10px 14px' }}>
                     <div style={{ fontWeight: 800, color: '#0f172a' }}>{v.customerName}</div>

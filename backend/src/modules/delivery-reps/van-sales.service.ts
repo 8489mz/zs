@@ -933,7 +933,7 @@ export class VanSalesService {
 
   async listFieldVisits(
     tenantId: string,
-    filters?: { repId?: number; customerId?: number; visitType?: string; dateFrom?: string; dateTo?: string },
+    filters?: { repId?: number; customerId?: number; tripId?: number; visitType?: string; dateFrom?: string; dateTo?: string },
   ) {
     return this.routes.listFieldVisits(tenantId, filters);
   }

@@ -558,7 +558,7 @@ export class VanRoutesVisitsSlice {
 
   async listFieldVisits(
     tenantId: string,
-    filters?: { repId?: number; customerId?: number; visitType?: string; dateFrom?: string; dateTo?: string },
+    filters?: { repId?: number; customerId?: number; tripId?: number; visitType?: string; dateFrom?: string; dateTo?: string },
   ) {
     let query = this.anyDb
       .selectFrom('van_field_visits as vfv')
@@ -593,6 +593,7 @@ export class VanRoutesVisitsSlice {
 
     if (filters?.repId) query = query.where('vfv.rep_id', '=', filters.repId);
     if (filters?.customerId) query = query.where('vfv.customer_id', '=', filters.customerId);
+    if (filters?.tripId) query = query.where('vfv.trip_id', '=', filters.tripId);
     if (filters?.visitType) query = query.where('vfv.visit_type', '=', filters.visitType);
     if (filters?.dateFrom) query = query.where('vfv.visited_at', '>=', filters.dateFrom);
     if (filters?.dateTo) query = query.where('vfv.visited_at', '<=', `${filters.dateTo} 23:59:59`);
@@ -634,6 +635,7 @@ export class VanRoutesVisitsSlice {
 
       if (filters?.repId) sq = sq.where('s.delivery_rep_id', '=', filters.repId);
       if (filters?.customerId) sq = sq.where('s.customer_id', '=', filters.customerId);
+      if (filters?.tripId) sq = sq.where('s.van_trip_id', '=', filters.tripId);
       if (filters?.dateFrom) sq = sq.where('s.created_at', '>=', new Date(filters.dateFrom));
       if (filters?.dateTo) sq = sq.where('s.created_at', '<=', new Date(`${filters.dateTo} 23:59:59`));
       if (linkedSaleIds.length > 0) {

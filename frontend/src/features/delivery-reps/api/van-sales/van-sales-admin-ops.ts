@@ -13,7 +13,7 @@ import type {
 } from './van-sales-types-c';
 
 export interface VanTransferReviewItem { kind: 'sale'|'collection'; id: number; docNo: string|null; amount: number; paymentChannel: string|null; transferReference: string|null; customerId: number|null; customerName: string|null; repId: number|null; repName: string|null; tripId: number|null; createdAt: string|null; }
-export interface VanCustomerLocationState { customerId: number; confirmedLat: number|null; confirmedLng: number|null; source: string|null; confirmedAt: string|null; observationCount: number; observations: Array<{id:number;lat:number;lng:number;source:string;repId:number|null;saleId:number|null;visitId:number|null;observedAt:string}>; }
+export interface VanCustomerLocationState { customerId: number; customerName?: string; confirmedLat: number|null; confirmedLng: number|null; source: string|null; confirmedAt: string|null; observationCount: number; observations: Array<{id:number;lat:number;lng:number;source:string;repId:number|null;repName?:string|null;tripId?:number|null;saleId:number|null;visitId:number|null;observedAt:string}>; }
 
 export const vanAdminOpsApi = {
   // Admin Rep Targets API
@@ -104,6 +104,7 @@ export const vanAdminOpsApi = {
   fetchAdminFieldVisits: async (filters?: {
     repId?: number;
     customerId?: number;
+    tripId?: number;
     visitType?: string;
     dateFrom?: string;
     dateTo?: string;
@@ -111,6 +112,7 @@ export const vanAdminOpsApi = {
     const sp = new URLSearchParams();
     if (filters?.repId) sp.set('repId', String(filters.repId));
     if (filters?.customerId) sp.set('customerId', String(filters.customerId));
+    if (filters?.tripId) sp.set('tripId', String(filters.tripId));
     if (filters?.visitType) sp.set('visitType', filters.visitType);
     if (filters?.dateFrom) sp.set('dateFrom', filters.dateFrom);
     if (filters?.dateTo) sp.set('dateTo', filters.dateTo);
@@ -260,6 +262,11 @@ export const vanAdminOpsApi = {
 
   listPendingTransferReviews: async () => http<{ok:boolean;count:number;pendingTotal:number;items:VanTransferReviewItem[]}>('/api/van-sales/admin/transfer-reviews'),
   confirmTransferReview: async (kind: 'sale'|'collection', id: number) => http(`/api/van-sales/admin/transfer-reviews/${kind}/${id}/confirm`, { method: 'POST', headers: buildIdempotencyHeaders(crypto.randomUUID()) }),
-  getCustomerLocation: async (customerId: number) => http<VanCustomerLocationState>(`/api/van-sales/admin/customers/${customerId}/location`),
+  getCustomerLocation: async (customerId: number) => {
+    const res = await http<{ ok: boolean; location: VanCustomerLocationState }>(
+      `/api/van-sales/admin/customers/${customerId}/location`,
+    );
+    return res.location;
+  },
   resetCustomerLocation: async (customerId: number) => http<{ok:boolean;reset:boolean}>(`/api/van-sales/admin/customers/${customerId}/location/reset`, { method: 'POST' }),
 };

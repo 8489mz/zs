@@ -285,6 +285,7 @@ export async function recordCustomerLocationObservation(
 
 export interface CustomerLocationState {
   customerId: number;
+  customerName: string;
   confirmedLat: number | null;
   confirmedLng: number | null;
   source: string | null;
@@ -296,6 +297,8 @@ export interface CustomerLocationState {
     lng: number;
     source: string;
     repId: number | null;
+    repName: string | null;
+    tripId: number | null;
     saleId: number | null;
     visitId: number | null;
     observedAt: string;
@@ -312,6 +315,7 @@ export async function getCustomerLocationState(
     .selectFrom('customers')
     .select([
       'id',
+      'name',
       sql<number | null>`to_jsonb(customers)->>'gps_lat'`.as('gps_lat'),
       sql<number | null>`to_jsonb(customers)->>'gps_lng'`.as('gps_lng'),
       sql<string | null>`to_jsonb(customers)->>'gps_location_source'`.as('gps_location_source'),
@@ -323,16 +327,34 @@ export async function getCustomerLocationState(
   if (!customer) return null;
 
   const observations = await db
-    .selectFrom('van_customer_location_observations')
-    .select(['id', 'lat', 'lng', 'source', 'rep_id', 'sale_id', 'visit_id', 'observed_at'])
-    .where('tenant_id', '=', tenantId)
-    .where('customer_id', '=', customerId)
-    .orderBy('observed_at', 'desc')
-    .limit(50)
+    .selectFrom('van_customer_location_observations as obs')
+    .leftJoin('delivery_representatives as dr', (join: any) =>
+      join.onRef('dr.id', '=', 'obs.rep_id').onRef('dr.tenant_id', '=', 'obs.tenant_id'),
+    )
+    .leftJoin('van_field_visits as vfv', (join: any) =>
+      join.onRef('vfv.id', '=', 'obs.visit_id').onRef('vfv.tenant_id', '=', 'obs.tenant_id'),
+    )
+    .select([
+      'obs.id',
+      'obs.lat',
+      'obs.lng',
+      'obs.source',
+      'obs.rep_id',
+      'dr.name as rep_name',
+      'vfv.trip_id as trip_id',
+      'obs.sale_id',
+      'obs.visit_id',
+      'obs.observed_at',
+    ])
+    .where('obs.tenant_id', '=', tenantId)
+    .where('obs.customer_id', '=', customerId)
+    .orderBy('obs.observed_at', 'desc')
+    .limit(200)
     .execute();
 
   return {
     customerId,
+    customerName: String(customer.name || ''),
     confirmedLat: customer.gps_lat != null ? Number(customer.gps_lat) : null,
     confirmedLng: customer.gps_lng != null ? Number(customer.gps_lng) : null,
     source: customer.gps_location_source ?? null,
@@ -344,6 +366,8 @@ export async function getCustomerLocationState(
       lng: Number(o.lng),
       source: String(o.source),
       repId: o.rep_id != null ? Number(o.rep_id) : null,
+      repName: o.rep_name ? String(o.rep_name) : null,
+      tripId: o.trip_id != null ? Number(o.trip_id) : null,
       saleId: o.sale_id != null ? Number(o.sale_id) : null,
       visitId: o.visit_id != null ? Number(o.visit_id) : null,
       observedAt: o.observed_at instanceof Date ? o.observed_at.toISOString() : String(o.observed_at),
