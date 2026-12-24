@@ -6,6 +6,7 @@ import { driverPortalApi } from '@/shared/api/delivery-reps.api';
 import { purgeLegacyDriverLocalStorage } from '@/shared/api/driver-session-storage';
 import { isVanRepShell } from '@/lib/van-rep-shell';
 import { VanAboutBrandLine } from './VanAboutBrandLine';
+import { VanApkDownloadBanner } from './VanApkDownloadBanner';
 
 interface VanSalesLoginProps {
   onLoginSuccess: (session: any) => void;
@@ -288,6 +289,10 @@ export const VanSalesLogin: React.FC<VanSalesLoginProps> = ({ onLoginSuccess }) 
           </Link>
         </div>
         )}
+      </div>
+
+      <div style={{ maxWidth: '440px', width: '100%' }}>
+        <VanApkDownloadBanner />
       </div>
 
       <VanAboutBrandLine />

@@ -107,3 +107,43 @@ jobs:
           path: ${{ env.APK_OUT }}
           if-no-files-found: error
           retention-days: 30
+
+      # INV-VAN-APK-DOWNLOAD-BANNER: publish the built APK to the
+      # stable public URL https://app.zsystemai.com/downloads/zsystems-van-rep.apk
+      # using the same Oracle SSH secrets as deploy-oracle.yml.
+      # The file lands in a persistent dir OUTSIDE the swapped
+      # frontend/dist (/var/www/zsystems/downloads/) and is also
+      # installed into the live dist immediately; oracle-remote.sh
+      # restores it into every fresh dist so deploys never wipe it.
+      - name: Publish APK to stable server download URL
+        env:
+          ORACLE_SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+          ORACLE_SSH_KNOWN_HOSTS: ${{ secrets.ORACLE_SSH_KNOWN_HOSTS }}
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST || '92.5.178.54' }}
+          ORACLE_USER: ${{ secrets.ORACLE_USER || 'ubuntu' }}
+          ORACLE_PORT: ${{ secrets.ORACLE_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          test -n "$ORACLE_SSH_KEY"
+          test -n "$ORACLE_SSH_KNOWN_HOSTS"
+          mkdir -p ~/.ssh
+          echo "$ORACLE_SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          printf '%s\n' "$ORACLE_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          scp -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -P "$ORACLE_PORT" \
+            "$APK_OUT" "$ORACLE_USER@$ORACLE_HOST:/tmp/zsystems-van-rep.apk.upload"
+          ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$ORACLE_PORT" "$ORACLE_USER@$ORACLE_HOST" '
+            set -euo pipefail
+            mkdir -p /var/www/zsystems/downloads
+            mv /tmp/zsystems-van-rep.apk.upload /var/www/zsystems/downloads/zsystems-van-rep.apk
+            chmod 644 /var/www/zsystems/downloads/zsystems-van-rep.apk
+            for dist in /var/www/zsystems/app/frontend/dist /var/www/zsystems/frontend/dist; do
+              if [ -d "$dist" ]; then
+                mkdir -p "$dist/downloads"
+                cp /var/www/zsystems/downloads/zsystems-van-rep.apk "$dist/downloads/zsystems-van-rep.apk"
+              fi
+            done
+            ls -lh /var/www/zsystems/downloads/zsystems-van-rep.apk
+          '
+          curl -fsSI --max-time 20 https://app.zsystemai.com/downloads/zsystems-van-rep.apk | head -n 5

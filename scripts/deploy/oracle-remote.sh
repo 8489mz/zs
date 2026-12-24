@@ -798,6 +798,17 @@ fi
 echo "Preflight healthy on loopback; opening external traffic via swap + reload"
 stage "6-swap"
 echo "=== 6. Swap in the new build ==="
+# INV-VAN-APK-DOWNLOAD-BANNER: the van rep APK lives in a
+# persistent downloads dir outside the swapped dist (published by
+# build-van-rep-apk.yml); restore it into the fresh frontend dist
+# so the stable /downloads/zsystems-van-rep.apk URL survives
+# every deploy. Missing file = no APK published yet, deploy
+# proceeds (banner link 404s until the first APK publish).
+if [ -f /var/www/zsystems/downloads/zsystems-van-rep.apk ]; then
+  mkdir -p "$STAGE_DIR/frontend/dist/downloads"
+  cp /var/www/zsystems/downloads/zsystems-van-rep.apk "$STAGE_DIR/frontend/dist/downloads/zsystems-van-rep.apk"
+  echo "Van rep APK restored into fresh dist downloads"
+fi
 swap_in "$TARGET_DIR/backend/dist" "$STAGE_DIR/backend/dist"
 swap_in "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist"
 DEPLOY_SWAPPED=1

@@ -21,6 +21,7 @@ import { CollectionTab, CollectionReceiptModal, useVanCollection } from '@/featu
 import { SettleTab, SettlementReceiptModal, TripExpenseModal, TripPackagingModal, useVanSettle } from '@/features/delivery-reps/pages/van-sales-mobile/useVanSettle';
 import { TopNav, BottomNav } from '@/features/delivery-reps/pages/van-sales-mobile/VanMobileNav';
 import { VanFailedOutboxBanner } from '@/features/delivery-reps/components/VanFailedOutboxBanner';
+import { VanApkDownloadBanner } from '../components/VanApkDownloadBanner';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { isVanRepShell } from '@/lib/van-rep-shell';
 import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, installVanRepSwipeBack } from '../utils/van-rep-device-guards';
@@ -340,6 +341,8 @@ export default function VanSalesMobilePage() {
           </button>
         </div>
       </header>
+
+      <VanApkDownloadBanner />
 
       {/* Offline & Sync Status Banner */}
       {(!isOnline || pendingSyncCount > 0) && (
