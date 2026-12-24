@@ -17,4 +17,4 @@
 - **Inbound (0):** none
 
 ## Linked Feature Tests (3)
-- `__tests__/FirstRunImportPackageDialog.spec.tsx`, `hooks/usePublicDownloads.spec.ts`, `pages/PublicDownloadsPage.spec.tsx`
+- `__tests__/FirstRunImportPackageDialog.spec.tsx`, `__tests__/PublicDownloadsPage.spec.tsx`, `hooks/usePublicDownloads.spec.ts`

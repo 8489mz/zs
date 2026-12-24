@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { PublicDownloadsPage } from './PublicDownloadsPage';
+import { PublicDownloadsPage } from '../pages/PublicDownloadsPage';
 
 vi.mock('@/features/activation/hooks/usePublicDownloads', () => ({
   usePublicDownloads: () => ({
