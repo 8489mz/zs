@@ -54,19 +54,20 @@ export function VanCheckoutOperationalCard({
     parcels > 0 ? `${t('delivery_reps.van_sale_checkout_modal.s59', "عدد الطرود:")} ${parcels}` : null,
     deliveryProofPhoto ? t('delivery_reps.van_sale_checkout_modal.s60', "تم التوثيق") : null,
     recipientSignatureData ? `${t('delivery_reps.van_sale_checkout_modal.s63', "مستلم:")} ${recipientSignatureData.recipientName}` : null,
+    localNotes.trim() ? t('delivery_reps.van_sale_checkout_modal.s66_badge', "ملاحظة") : null,
   ].filter(Boolean).join(' · ');
   return (
     <>
-      {/* Operational Card: Cartons, Proof Photo, Signature, Notes */}
+      {/* Operational Card: Cartons, Proof Photo, Signature, Notes (all collapsed inside by default) */}
       <div
         style={{
           backgroundColor: '#f8fafc',
           border: '1px solid #e2e8f0',
           borderRadius: '8px',
-          padding: '7px 8px',
+          padding: '6px 8px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '6px',
+          gap: '5px',
         }}
       >
         <button
@@ -260,8 +261,7 @@ export function VanCheckoutOperationalCard({
             />
           </div>
         )}
-        </>)}
-        {/* Row 2: Full Width Notes Input */}
+        {/* Row 2: Notes Input — collapsed inside delivery confirmation card */}
         <input
           type="text"
           value={localNotes}
@@ -281,20 +281,21 @@ export function VanCheckoutOperationalCard({
             boxSizing: 'border-box',
           }}
         />
+        </>)}
 
         {/* Quick WhatsApp Share Switch */}
         <label
           style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '8px',
+            gap: '6px',
             fontSize: '11px',
             fontWeight: 700,
             color: autoShareWhatsApp ? '#15803d' : '#64748b',
             backgroundColor: autoShareWhatsApp ? '#f0fdf4' : '#f8fafc',
             border: `1px solid ${autoShareWhatsApp ? '#bbf7d0' : '#e2e8f0'}`,
             borderRadius: '6px',
-            padding: '6px 10px',
+            padding: '5px 8px',
             cursor: 'pointer',
             userSelect: 'none',
             boxSizing: 'border-box',

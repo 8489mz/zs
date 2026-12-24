@@ -177,7 +177,7 @@ export default function VanSalesMobilePage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#f8fafc', paddingBottom: 'calc(88px + env(safe-area-inset-bottom, 0px) * 0.8)', fontFamily: 'inherit', overflowX: 'clip' }} dir="rtl">
+    <div style={{ minHeight: '100dvh', backgroundColor: '#f8fafc', paddingBottom: 'calc(96px + env(safe-area-inset-bottom, 0px))', fontFamily: 'inherit', overflowX: 'clip' }} dir="rtl">
       {/* Responsive Styles for Mobile vs Desktop */}
       <style>{`
         @media (max-width: 640px) {
@@ -455,7 +455,7 @@ export default function VanSalesMobilePage() {
       />
 
       {/* Main Container */}
-      <main style={{ padding: '8px 10px 85px', maxWidth: '1280px', width: '100%', margin: '0 auto', boxSizing: 'border-box', minWidth: 0 }}>
+      <main style={{ padding: '8px 10px calc(92px + env(safe-area-inset-bottom, 0px))', maxWidth: '1280px', width: '100%', margin: '0 auto', boxSizing: 'border-box', minWidth: 0 }}>
         <TargetMetricsCard data={data} isTargetMetricsExpanded={isTargetMetricsExpanded} setIsTargetMetricsExpanded={setIsTargetMetricsExpanded} />
         {isLoading ? (
           <div style={{ textAlign: 'center', padding: '60px 0', color: '#94a3b8', fontWeight: 700 }}>{__t('delivery_reps.van_sales_mobile_page.s52', __t('delivery_reps.van_sales_mobile_page.s52', "جاري تحميل بيانات رحلة الفان..."))}</div>

@@ -121,7 +121,8 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
       expect(text).toContain('هاتف: 01227170089');
       expect(text).toContain('نوع المستند: فاتورة مبيعات | رقم الفاتورة: VAN-261201-0001');
       expect(text).toContain('التاريخ: 01/12/2026 | العميل: عماد فخرى (PS-1003)');
-      expect(text).toContain('عنوان العميل: شارع طرح البحر أمام حديقة المنتزه، بورسعيد');
+      expect(text).toContain('شارع طرح البحر أمام حديقة المنتزه، بورسعيد');
+      expect(text).not.toContain('عنوان العميل:');
       expect(text).toContain('السيارة: س ط أ 1234');
       const meta = lines.filter((l) => l.size === 'small' && l.noWrap);
       expect(meta.length).toBeGreaterThanOrEqual(4);
@@ -152,11 +153,11 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
       },
       '80mm',
     );
-    const itemLines = one.filter((l) => l.noWrap && l.text.includes('1علبة'));
+    const itemLines = one.filter((l) => l.noWrap && l.text.includes('1 علبة'));
     expect(itemLines).toHaveLength(1);
     expect(itemLines[0].text.length).toBeLessThanOrEqual(48);
     expect(itemLines[0].text).toContain('…');
-    expect(itemLines[0].text).toContain('1علبة 125.00 125.00');
+    expect(itemLines[0].text).toContain('1 علبة 125.00 125.00');
     const twenty = buildReceiptPrintLines(
       {
         ...sampleReceipt,
@@ -172,7 +173,7 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
       },
       '80mm',
     );
-    expect(twenty.filter((l) => l.noWrap && l.text.includes('2علبة'))).toHaveLength(20);
+    expect(twenty.filter((l) => l.noWrap && l.text.includes('2 علبة'))).toHaveLength(20);
     // Exactly 19 more printed lines than the 1-item invoice.
     expect(twenty.length - one.length).toBe(19);
     const narrow = buildReceiptPrintLines(
@@ -183,10 +184,10 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
       },
       '58mm',
     );
-    const narrowItem = narrow.filter((l) => l.noWrap && l.text.includes('1علبة'));
+    const narrowItem = narrow.filter((l) => l.noWrap && l.text.includes('1 علبة'));
     expect(narrowItem).toHaveLength(1);
     expect(narrowItem[0].text.length).toBeLessThanOrEqual(32);
-    expect(narrowItem[0].text).toContain('1علبة 125.00 125.00');
+    expect(narrowItem[0].text).toContain('1 علبة 125.00 125.00');
   });
 
   it('item qty always carries its unit, generic وحدة when unknown (INV-VAN-RECEIPT-SEPARATOR-FITS-WIDTH)', () => {
@@ -202,8 +203,8 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
       '80mm',
     );
     const text = lines.map((l) => l.text).join('\n');
-    expect(text).toContain('1علبة 200.00 200.00');
-    expect(text).toContain('3وحدة 10.00 30.00');
+    expect(text).toContain('1 علبة 200.00 200.00');
+    expect(text).toContain('3 وحدة 10.00 30.00');
     expect(text).not.toMatch(/إجمالي الكمية: 4\s*$/m);
   });
 

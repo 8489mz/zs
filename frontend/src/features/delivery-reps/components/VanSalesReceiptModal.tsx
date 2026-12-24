@@ -7,6 +7,7 @@ import { CheckIcon, PrinterIcon, SendIcon } from '@/shared/components/icons/AppI
 import { toast } from '@/shared/components/system-alert';
 import { cleanWhatsAppPhone } from '@/lib/whatsapp';
 import { getCachedAppSettings } from '@/lib/browser';
+import { refreshVanReceiptSettingsLive } from '../api/van-sales/van-receipt-settings-cache';
 import {
   VanSaleReceiptData,
   buildVanSalePosDocument,
@@ -71,8 +72,6 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   const [isNativeScanning, setIsNativeScanning] = React.useState(false);
   const [isTestPrinting, setIsTestPrinting] = React.useState(false);
   const bleScanTimerRef = React.useRef<number | null>(null);
-  const settingsRefreshPromiseRef = React.useRef<Promise<void> | null>(null);
-  const settingsRefreshedRef = React.useRef(false);
   const [canIosShare, setCanIosShare] = React.useState(false);
   // Owner 2026-12-24: «طباعة حرارية» HTML preview is useless on the
   // rep's phone (Android/iPhone) and traps him full-screen; Bluetooth
@@ -155,35 +154,18 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
     }
   };
 
-  const startReceiptSettingsRefresh = React.useCallback(() => {
-    const p = import('../api/van-sales.api')
-      .then(({ vanSalesApi }) => vanSalesApi.getActiveTrip())
-      .then(() => {
-        settingsRefreshedRef.current = true;
-      })
-      .catch(() => undefined);
-    settingsRefreshPromiseRef.current = p;
-    return p;
-  }, []);
-
-  // Pre-warm receipt settings in the background as soon as the modal opens
-  // so clicking Print incurs 0ms network wait while STILL delivering fresh
-  // toggles (e.g. vanPrintShowWarehouse OFF) to Native APK, Web Bluetooth,
-  // iOS Share, Desktop HTML, and WhatsApp share alike.
+  // INV-VAN-RECEIPT-LIVE-SETTINGS-SYNC: pre-warm on modal open AND re-fetch
+  // via the fast (~5ms) /receipt-settings endpoint on EVERY print tap (no
+  // permanent ref lock) so toggling e.g. vanPrintShowWarehouse OFF in PC
+  // Settings takes effect immediately on the very next print.
   React.useEffect(() => {
     if (!receipt) return;
-    settingsRefreshedRef.current = false;
-    startReceiptSettingsRefresh();
-  }, [receipt?.docNo, startReceiptSettingsRefresh]);
+    void refreshVanReceiptSettingsLive(2000);
+  }, [receipt?.docNo]);
 
-  const ensureFreshReceiptSettings = async (maxWaitMs = 1200) => {
-    if (settingsRefreshedRef.current) return;
-    const inflight = settingsRefreshPromiseRef.current ?? startReceiptSettingsRefresh();
+  const ensureFreshReceiptSettings = async (maxWaitMs = 2000) => {
     try {
-      await Promise.race([
-        inflight,
-        new Promise<void>((resolve) => setTimeout(resolve, maxWaitMs)),
-      ]);
+      await refreshVanReceiptSettingsLive(maxWaitMs);
     } catch {
       /* offline: continue with cached settings */
     }
@@ -271,9 +253,8 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
     setIsBluetoothPrinting(true);
     try {
       // Refresh receipt settings BEFORE building the POS document model on
-      // BOTH Android Native APK and Web Bluetooth (0ms wait when pre-warmed
-      // on modal open, capped at 1.2s otherwise).
-      await ensureFreshReceiptSettings(1200);
+      // BOTH Android Native APK and Web Bluetooth via fast /receipt-settings.
+      await ensureFreshReceiptSettings(2000);
 
       // INV-INVOICE-PARITY-CONSUMER-PRICE-1: same setting as the HTML print.
       const showConsumerPrice = getCachedAppSettings()?.printShowConsumerPriceOnReceipt === true;
@@ -344,8 +325,9 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
     }
   };
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     try {
+      await ensureFreshReceiptSettings(1500);
       const widthMm = bluetoothWidth === '58mm' ? 58 : 80;
       printVanSaleThermalReceipt(receipt, { warehouseName, widthMm });
       toast.success(`تم تجهيز وإرسال الإيصال الحراري لطابعة الـ ${widthMm} مم`);
@@ -397,13 +379,14 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
       title={t('delivery_reps.van_sales_receipt_modal.s0', "إيصال الفاتورة الميدانية")}
       subtitle={`رقم الفاتورة: #${receipt.docNo || '—'}`}
       badge={t('delivery_reps.van_sales_receipt_modal.s1', "مبيعات الفان")}
+      compact={true}
       width="min(500px, 96vw)"
       footerActions={
         <StandardDialogFooter
           onClose={onClose}
           cancelText={t('delivery_reps.van_sales_receipt_modal.s2', "إغلاق")}
-          // Owner 2026-12-24: Bluetooth + WhatsApp + close on ONE row.
-          style={{ flexWrap: 'nowrap', width: '100%', gap: '6px', position: 'sticky', bottom: 0, backgroundColor: '#ffffff', zIndex: 2, paddingTop: '6px' }}
+          // Owner 2026-12-24: Bluetooth + WhatsApp + close on ONE unclipped row.
+          style={{ flexWrap: 'nowrap', width: '100%', gap: '6px' }}
           extraActions={
             <div style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: '6px', flex: 1, minWidth: 0 }}>
               <Button
@@ -412,21 +395,22 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  justifyContent: 'center',
+                  gap: '4px',
                   borderColor: '#16a34a',
                   color: '#16a34a',
                   backgroundColor: '#f0fdf4',
                   fontSize: '11.5px',
                   fontWeight: 700,
-                  height: '38px',
+                  height: '36px',
                   flex: 1,
                   minWidth: 0,
                   padding: '0 6px',
                   whiteSpace: 'nowrap',
                 }}
               >
-                <SendIcon size={14} color="#16a34a" />
-                <span>{t('delivery_reps.van_sales_receipt_modal.s3', "مشاركة واتساب")}</span>
+                <SendIcon size={13} color="#16a34a" />
+                <span>{t('delivery_reps.van_sales_receipt_modal.s3', "واتساب")}</span>
               </Button>
               <Button
                 variant="secondary"
@@ -435,13 +419,14 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  justifyContent: 'center',
+                  gap: '4px',
                   borderColor: '#0284c7',
                   color: '#0369a1',
                   backgroundColor: '#f0f9ff',
                   fontSize: '11.5px',
-                  fontWeight: 700,
-                  height: '38px',
+                  fontWeight: 800,
+                  height: '36px',
                   flex: 1,
                   minWidth: 0,
                   padding: '0 6px',
@@ -449,17 +434,17 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 }}
                 title={t('delivery_reps.van_sales_receipt_modal.s4', "طباعة مباشرة لطابعة البلوتوث المحمولة على الحزام (ESC/POS)")}
               >
-                <PrinterIcon size={14} color="#0369a1" />
-                <span>{isBluetoothPrinting ? webBluetoothPrintProgressMessage(bluetoothPrintPercent) : `${t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "بلوتوث ESC/POS")} (${bluetoothWidth})`}</span>
+                <PrinterIcon size={13} color="#0369a1" />
+                <span>{isBluetoothPrinting ? t('delivery_reps.van_sales_receipt_modal.printing_short', "جاري الطباعة...") : `${t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "بلوتوث ESC/POS")} (${bluetoothWidth})`}</span>
               </Button>
               {canIosShare && (
                 <Button
                   variant="secondary"
                   onClick={handleIosSharePrint}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', borderColor: '#7c3aed', color: '#6d28d9', backgroundColor: '#f5f3ff', fontSize: '11.5px', fontWeight: 700, height: '38px', flex: 1, minWidth: 0, padding: '0 6px', whiteSpace: 'nowrap' }}
+                  style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', borderColor: '#7c3aed', color: '#6d28d9', backgroundColor: '#f5f3ff', fontSize: '11.5px', fontWeight: 700, height: '36px', flex: 1, minWidth: 0, padding: '0 6px', whiteSpace: 'nowrap' }}
                 >
-                  <PrinterIcon size={14} color="#6d28d9" />
-                  <span>{`مشاركة للطباعة (${bluetoothWidth})`}</span>
+                  <PrinterIcon size={13} color="#6d28d9" />
+                  <span>{`مشاركة (${bluetoothWidth})`}</span>
                 </Button>
               )}
               {showThermalPrint && (
@@ -469,19 +454,20 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  justifyContent: 'center',
+                  gap: '4px',
                   backgroundColor: '#170e5e',
                   color: '#ffffff',
                   fontSize: '11.5px',
                   fontWeight: 800,
-                  height: '38px',
+                  height: '36px',
                   flex: 1,
                   minWidth: 0,
                   padding: '0 6px',
                   whiteSpace: 'nowrap',
                 }}
               >
-                <PrinterIcon size={15} />
+                <PrinterIcon size={14} />
                 <span>{t('delivery_reps.van_sales_receipt_modal.s7', "طباعة حرارية (80mm)").replace('80', bluetoothWidth === '58mm' ? '58' : '80')}</span>
               </Button>
               )}
@@ -491,6 +477,57 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
       }
     >
       <div dir="rtl" style={{ textAlign: 'center', width: '100%', boxSizing: 'border-box' }}>
+        {/* Centered Bluetooth printing progress overlay (never overflows the footer button) */}
+        {isBluetoothPrinting && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="van-bluetooth-print-progress-overlay"
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 10050,
+              backgroundColor: 'rgba(15, 23, 42, 0.5)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '16px',
+            }}
+          >
+            <div
+              style={{
+                backgroundColor: '#ffffff',
+                border: '1.5px solid #cbd5e1',
+                borderRadius: '14px',
+                padding: '18px 20px',
+                width: 'min(320px, 90vw)',
+                boxShadow: '0 20px 45px rgba(15, 23, 42, 0.25)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '10px',
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ width: '40px', height: '40px', borderRadius: '12px', backgroundColor: '#e0f2fe', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <PrinterIcon size={20} color="#0369a1" />
+              </div>
+              <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#0f172a', lineHeight: 1.5 }}>
+                {webBluetoothPrintProgressMessage(bluetoothPrintPercent)}
+              </div>
+              <div style={{ width: '100%', height: '8px', backgroundColor: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    width: `${Math.max(5, Math.min(100, bluetoothPrintPercent))}%`,
+                    height: '100%',
+                    backgroundColor: '#170e5e',
+                    borderRadius: '999px',
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
         {/* Anti-fullscreen-print shield */}
         <style>{`
           @media print {
@@ -499,16 +536,16 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
           }
         `}</style>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', margin: '0 0 8px' }}>
-          <span style={{ width: '26px', height: '26px', borderRadius: '13px', backgroundColor: '#dcfce7', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-            <CheckIcon size={15} color="#059669" strokeWidth={2.5} />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: '0 0 6px' }}>
+          <span style={{ width: '22px', height: '22px', borderRadius: '11px', backgroundColor: '#dcfce7', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <CheckIcon size={13} color="#059669" strokeWidth={2.5} />
           </span>
-          <h3 style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+          <h3 style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', margin: 0 }}>
             {t('delivery_reps.van_sales_receipt_modal.s8', "تم إصدار الفاتورة الميدانية بنجاح")}
           </h3>
         </div>
 
-        <button type="button" onClick={togglePrinterSettings} aria-expanded={printerSettingsOpen} style={{ display: 'flex', width: '100%', boxSizing: 'border-box', alignItems: 'center', justifyContent: 'space-between', border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', borderRadius: '8px', padding: '6px 10px', margin: '0 0 8px', fontSize: '12px', fontWeight: 800, color: '#334155', cursor: 'pointer' }}>
+        <button type="button" onClick={togglePrinterSettings} aria-expanded={printerSettingsOpen} style={{ display: 'flex', width: '100%', boxSizing: 'border-box', alignItems: 'center', justifyContent: 'space-between', border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', borderRadius: '8px', padding: '5px 9px', margin: '0 0 6px', fontSize: '11.5px', fontWeight: 800, color: '#334155', cursor: 'pointer' }}>
           <span>إعدادات الطابعة</span>
           <span>{printerSettingsOpen ? '▲' : '▼'}</span>
         </button>
@@ -562,7 +599,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
             }}
           >
             <PrinterIcon size={15} color="#b91c1c" />
-            <span>{isBluetoothPrinting ? webBluetoothPrintProgressMessage(bluetoothPrintPercent) : WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE}</span>
+            <span>{isBluetoothPrinting ? t('delivery_reps.van_sales_receipt_modal.printing_short', "جاري الطباعة...") : WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE}</span>
           </button>
         )}
 
@@ -617,14 +654,14 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
         <div
           style={{
             backgroundColor: '#f8fafc',
-            padding: '10px',
-            borderRadius: '12px',
-            fontSize: '12px',
+            padding: '8px 9px',
+            borderRadius: '10px',
+            fontSize: '11.5px',
             textAlign: 'right',
             border: '1px solid #e2e8f0',
             display: 'grid',
             gridTemplateColumns: '1fr 1fr',
-            gap: '6px 10px',
+            gap: '4px 8px',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -766,11 +803,11 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
               </div>
               <div
                 style={{
-                  maxHeight: '110px',
+                  maxHeight: '88px',
                   overflowY: 'auto',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '4px',
+                  gap: '3px',
                   paddingLeft: '2px',
                 }}
                 className="thin-scrollbar"
@@ -808,7 +845,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                         </span>
                       ) : null}
                     </div>
-                    <span style={{ fontWeight: 700, color: '#170e5e' }}>
+                    <span style={{ fontWeight: 700, color: '#170e5e', whiteSpace: 'nowrap' }}>
                       {(it.lineTotal != null ? it.lineTotal : it.qty * it.unitPrice).toFixed(2)}{' '}
                       <CurrencySymbol />
                     </span>
@@ -910,13 +947,13 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
               alignItems: 'center',
               color: '#0f172a',
               fontWeight: 800,
-              paddingTop: '8px',
+              paddingTop: '6px',
               borderTop: '1.5px solid #cbd5e1',
-              fontSize: '14px', gridColumn: '1 / -1',
+              fontSize: '13.5px', gridColumn: '1 / -1',
             }}
           >
             <span>{t('delivery_reps.van_sales_receipt_modal.s30', "الإجمالي المستحق:")}</span>
-            <span style={{ color: '#166534', fontSize: '15px' }}>
+            <span style={{ color: '#166534', fontSize: '14.5px', whiteSpace: 'nowrap' }}>
               {Number(receipt.total).toFixed(2)} <CurrencySymbol />
             </span>
           </div>

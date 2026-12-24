@@ -20,7 +20,20 @@ export const vanDriverCoreApi = {
     });
     // Shop identity/print settings ride this response; cache them
     // before any receipt can print from this load.
-    cacheVanReceiptSettings(response?.receiptSettings);
+    cacheVanReceiptSettings(response?.receiptSettings, { source: 'live', replaceReceiptKeys: true });
+    return response;
+  },
+
+  getReceiptSettings: async (): Promise<{ ok: boolean; receiptSettings: Partial<import('@/types/domain').AppSettings> }> => {
+    const response = await http<{ ok: boolean; receiptSettings: Partial<import('@/types/domain').AppSettings> }>(
+      `/api/driver-portal/van-sales/receipt-settings?_ts=${Date.now()}`,
+      {
+        headers: getDriverAuthHeaders(),
+        cache: 'no-store',
+        timeoutMs: 3500,
+      },
+    );
+    cacheVanReceiptSettings(response?.receiptSettings, { source: 'live', replaceReceiptKeys: true });
     return response;
   },
 

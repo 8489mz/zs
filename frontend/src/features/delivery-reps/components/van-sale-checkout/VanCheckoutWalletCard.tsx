@@ -68,25 +68,25 @@ export function VanCheckoutWalletCard({
         </div>
       )}
 
-      {/* InstaPay / Mobile Wallet Details Card */}
+      {/* InstaPay / Mobile Wallet Details Card - Single-Page Compact */}
       {(paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash') && (
         <div
           style={{
             backgroundColor: '#f5f3ff',
             border: '1px solid #ddd6fe',
             borderRadius: '8px',
-            padding: '10px 12px',
+            padding: '7px 9px',
             display: 'flex',
             flexDirection: 'column',
-            gap: '8px',
+            gap: '6px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#5b21b6', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <SmartphoneIcon size={14} color="#7c3aed" />
-              <span>{t('delivery_reps.van_sale_checkout_modal.s28', "تحويل إلكتروني مباشر لحساب الشركة:")}</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', flexWrap: 'nowrap' }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#5b21b6', display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+              <SmartphoneIcon size={13} color="#7c3aed" />
+              <span>{t('delivery_reps.van_sale_checkout_modal.s28_short', "تحويل لحساب الشركة:")}</span>
             </span>
-            <span style={{ fontSize: '14px', fontWeight: 900, color: '#5b21b6' }}>
+            <span style={{ fontSize: '14px', fontWeight: 900, color: '#5b21b6', whiteSpace: 'nowrap' }}>
               {cartTotal.toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s29', "ج.م")}
             </span>
           </div>
@@ -104,12 +104,13 @@ export function VanCheckoutWalletCard({
                 border: paymentMethod === 'instapay' ? '2px solid #7c3aed' : '1px solid #c4b5fd',
                 backgroundColor: paymentMethod === 'instapay' ? '#ffffff' : '#f5f3ff',
                 color: paymentMethod === 'instapay' ? '#6d28d9' : '#6b21a8',
-                fontSize: '11px',
+                fontSize: '11.5px',
                 fontWeight: 800,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
-              {t('delivery_reps.van_sale_checkout_modal.s30', "إنستاباي (InstaPay)")}
+              {t('delivery_reps.van_sale_checkout_modal.s30_short', "إنستاباي")}
             </button>
 
             <button
@@ -124,53 +125,54 @@ export function VanCheckoutWalletCard({
                 border: paymentMethod === 'vodafone_cash' ? '2px solid #e11d48' : '1px solid #c4b5fd',
                 backgroundColor: paymentMethod === 'vodafone_cash' ? '#ffffff' : '#f5f3ff',
                 color: paymentMethod === 'vodafone_cash' ? '#be123c' : '#6b21a8',
-                fontSize: '11px',
+                fontSize: '11.5px',
                 fontWeight: 800,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
-              {t('delivery_reps.van_sale_checkout_modal.s31', "فودافون كاش / محفظة")}
+              {t('delivery_reps.van_sale_checkout_modal.s31_short', "فودافون كاش")}
             </button>
           </div>
 
-          <div>
-            <label style={{ fontSize: '11px', fontWeight: 700, color: '#4c1d95', display: 'block', marginBottom: '2px' }}>
-              {t('delivery_reps.van_sale_checkout_modal.s32', "رقم العملية / المرجع البنكي (اختياري)")}
-            </label>
-            <input
-              type="text"
-              value={transferReference}
-              onChange={(e) => {
-                setTransferReference(e.target.value);
-                setValidationError('');
-              }}
-              placeholder={t('delivery_reps.van_sale_checkout_modal.s33', "رقم مرجع التحويل أو آخر 6 أرقام من الإشعار")}
-              style={{
-                width: '100%',
-                height: '32px',
-                padding: '0 8px',
-                borderRadius: '6px',
-                border: '1px solid #c4b5fd',
-                fontSize: '12px',
-                backgroundColor: '#ffffff',
-                boxSizing: 'border-box',
-                direction: 'ltr',
-                textAlign: 'right',
-              }}
-            />
-          </div>
+          <input
+            type="text"
+            aria-label={t('delivery_reps.van_sale_checkout_modal.s32', "رقم العملية / المرجع البنكي (اختياري)")}
+            value={transferReference}
+            onChange={(e) => {
+              setTransferReference(e.target.value);
+              setValidationError('');
+            }}
+            placeholder={t('delivery_reps.van_sale_checkout_modal.s33_short', "رقم مرجع التحويل (اختياري)")}
+            style={{
+              width: '100%',
+              height: '32px',
+              padding: '0 8px',
+              borderRadius: '6px',
+              border: '1px solid #c4b5fd',
+              fontSize: '12px',
+              backgroundColor: '#ffffff',
+              boxSizing: 'border-box',
+              direction: 'ltr',
+              textAlign: 'right',
+            }}
+          />
 
           <div
             style={{
               fontSize: '10.5px',
               color: '#5b21b6',
               backgroundColor: '#ede9fe',
-              padding: '4px 8px',
+              padding: '3px 7px',
               borderRadius: '5px',
-              fontWeight: 600,
+              fontWeight: 700,
+              textAlign: 'center',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
             }}
           >
-            {t('delivery_reps.van_sale_checkout_modal.s34', "فصل مالي تلقائي: المبلغ محول مباشرة لحساب الشركة/المحفظة، ولا يُطالب به المندوب ككاش في تصفية اليوم.")}
+            {t('delivery_reps.van_sale_checkout_modal.s34_short', "فصل مالي: محول للشركة ولا يُحتسب كاش على المندوب")}
           </div>
         </div>
       )}

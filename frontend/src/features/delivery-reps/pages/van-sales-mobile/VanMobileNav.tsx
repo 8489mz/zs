@@ -351,7 +351,7 @@ export const BottomNav: React.FC<VanMobileNavProps> = ({
             alignItems: 'center',
             justifyContent: 'space-around',
             paddingTop: '5px',
-            paddingBottom: 'calc(3px + env(safe-area-inset-bottom, 0px) * 0.4)',
+            paddingBottom: 'max(6px, env(safe-area-inset-bottom, 0px))',
             paddingLeft: '4px',
             paddingRight: '4px',
             boxSizing: 'border-box',

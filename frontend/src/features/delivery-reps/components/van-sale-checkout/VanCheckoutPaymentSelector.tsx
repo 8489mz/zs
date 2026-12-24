@@ -36,7 +36,7 @@ export function VanCheckoutPaymentSelector({
             style={{
               flex: '1 1 0%',
               minWidth: 0,
-              height: '38px',
+              height: '34px',
               borderRadius: '8px',
               border: paymentMethod === 'cash' ? '2px solid #059669' : '1px solid #cbd5e1',
               backgroundColor: paymentMethod === 'cash' ? '#ecfdf5' : '#ffffff',
@@ -62,7 +62,7 @@ export function VanCheckoutPaymentSelector({
             style={{
               flex: '1 1 0%',
               minWidth: 0,
-              height: '38px',
+              height: '34px',
               borderRadius: '8px',
               border: (paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash') ? '2px solid #7c3aed' : '1px solid #cbd5e1',
               backgroundColor: (paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash') ? '#f5f3ff' : '#ffffff',
@@ -90,7 +90,7 @@ export function VanCheckoutPaymentSelector({
             style={{
               flex: '1 1 0%',
               minWidth: 0,
-              height: '38px',
+              height: '34px',
               borderRadius: '8px',
               border: paymentMethod === 'credit' ? '2px solid #d97706' : '1px solid #cbd5e1',
               backgroundColor: paymentMethod === 'credit' ? '#fffbeb' : '#ffffff',

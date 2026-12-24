@@ -75,18 +75,17 @@ describe('Van Sales Receipt Utilities', () => {
       },
       { currency: 'ج.م' },
     );
-    // 20 item rows + 1 header row, each item row nowrap/ellipsis.
+    // 20 item rows, each wrapped cleanly to at most 2 lines at uniform legible font size.
     expect(html.match(/<td class="name-cell"/g)).toHaveLength(20);
-    expect(html.match(/text-overflow:\s*ellipsis/g)?.length).toBeGreaterThanOrEqual(20);
-    expect(html).toContain('1علبة');
+    expect(html.match(/-webkit-line-clamp:\s*2/g)?.length).toBeGreaterThanOrEqual(20);
+    expect(html).toContain('1 علبة');
     expect(html).toContain('125');
   });
 
-  it('shrinks the item name font as the name grows, before truncation (one-line item)', () => {
-    expect(vanReceiptItemNameFontSizePx('سكر')).toBe(8.5);
-    expect(vanReceiptItemNameFontSizePx('أ'.repeat(30))).toBe(8);
-    expect(vanReceiptItemNameFontSizePx('أ'.repeat(40))).toBe(7.5);
-    expect(vanReceiptItemNameFontSizePx('أ'.repeat(60))).toBe(7);
+  it('keeps one uniform legible item-name font size and wraps long names across 2 lines instead of shrinking (INV-VAN-RECEIPT-CLARITY-AND-HANDHELD-MODALS)', () => {
+    expect(vanReceiptItemNameFontSizePx('سكر')).toBe(9.5);
+    expect(vanReceiptItemNameFontSizePx('أ'.repeat(30))).toBe(9.5);
+    expect(vanReceiptItemNameFontSizePx('أ'.repeat(60))).toBe(9.5);
     const longName = 'زيت خليط عباد الشمس المكرر عالي الجودة عبوة عائلية كبيرة الحجم';
     const html = buildVanSaleThermalReceiptHtml(
       {
@@ -96,15 +95,13 @@ describe('Van Sales Receipt Utilities', () => {
           { productId: 2, name: longName, qty: 1, unitPrice: 50, lineTotal: 50 },
         ],
       },
-      { settings: { storeName: 'شركة' }, currency: 'ج.م' },
+      { settings: { storeName: 'شركة', printNumberFormat: 'arabic' }, currency: 'ج.م' },
     );
-    // Item table base is 8.5px (was 9.5px); the long name steps down.
-    expect(html).toContain('font-size:8.5px');
-    expect(html).toContain(`font-size:${vanReceiptItemNameFontSizePx(longName)}px`);
-    expect(vanReceiptItemNameFontSizePx(longName)).toBeLessThan(8.5);
-    // Still exactly one row per item, name ellipsized in its column.
-    expect(html.match(/<td class="name-cell"/g)).toHaveLength(2);
-    expect(html).toMatch(/text-overflow:\s*ellipsis/);
+    // Uniform 9.5px across short & long items; 2-line wrap; unified English digits even if general printNumberFormat was arabic.
+    expect(html.match(/font-size:9\.5px/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html).not.toContain('font-size:7px');
+    expect(html).toMatch(/-webkit-line-clamp:\s*2/);
+    expect(html).not.toMatch(/[٠-٩]/);
   });
 
   it('handles receipt without items array gracefully using itemsCount fallback', () => {
@@ -466,7 +463,9 @@ describe('Van Sales Receipt Utilities', () => {
     });
     expect(on).toContain('فاتورة مبيعات');
     expect(on).toContain('الأصناف والقطع');
-    expect(on).toContain('عنوان العميل');
+    expect(on).toContain('العميل:');
+    expect(on).toContain('هاتف العميل:');
+    expect(on).not.toContain('عنوان العميل');
     expect(on).toContain('بير مجدي، شارع السوق');
   });
 
@@ -545,7 +544,8 @@ describe('Van Sales Receipt Utilities', () => {
     );
     const text = lines.map((line) => line.text).join('\n');
     expect(text).toContain('فاتورة مبيعات');
-    expect(text).toContain('عنوان العميل: بير مجدي');
+    expect(text).toContain('بير مجدي');
+    expect(text).not.toContain('عنوان العميل:');
     expect(text).not.toContain('عدد الأصناف');
     expect(text).toContain('إجمالي القطع: 1 علبة');
     expect(text).toContain('تحويل فودافون كاش: 01227170089');

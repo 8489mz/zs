@@ -105,15 +105,32 @@ export function buildReceiptLinesFromPosModel(
   const visibleMeta = model.metaRows.filter((row) => String(row.value || '').trim());
   if (visibleMeta.length > 0) {
     section(() => {
-      const formatMeta = (row: (typeof visibleMeta)[number]) =>
-        row.noColon ? `${row.label} ${row.value}`.trim() : `${row.label}: ${row.value}`;
+      const formatMeta = (row: (typeof visibleMeta)[number]) => {
+        const cleanLabel = String(row.label || '').trim();
+        const cleanValue = String(row.value || '').trim();
+        if (row.noColon) return cleanLabel ? `${cleanLabel} ${cleanValue}`.trim() : cleanValue;
+        return `${cleanLabel}: ${cleanValue}`;
+      };
       if (model.metaPaired || ultra) {
-        for (let i = 0; i < visibleMeta.length; i += 2) {
-          const left = formatMeta(visibleMeta[i]);
-          const right = visibleMeta[i + 1] ? formatMeta(visibleMeta[i + 1]) : '';
-          for (const pairedLine of pairTwo(left, right, chars + 16)) {
-            push(pairedLine, { size: 'small', noWrap: true });
+        let pending: (typeof visibleMeta)[number] | null = null;
+        for (const row of visibleMeta) {
+          if (row.fullWidth) {
+            if (pending) {
+              push(formatMeta(pending), { size: 'small', noWrap: true });
+              pending = null;
+            }
+            push(formatMeta(row), { size: 'small' });
+          } else if (!pending) {
+            pending = row;
+          } else {
+            for (const pairedLine of pairTwo(formatMeta(pending), formatMeta(row), chars + 16)) {
+              push(pairedLine, { size: 'small', noWrap: true });
+            }
+            pending = null;
           }
+        }
+        if (pending) {
+          push(formatMeta(pending), { size: 'small', noWrap: true });
         }
       } else {
         for (const row of visibleMeta) {

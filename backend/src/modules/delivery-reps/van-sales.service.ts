@@ -8,6 +8,10 @@ import { DeliveryRepsService } from './delivery-reps.service';
 import { AccountingPostingService } from '../accounting/accounting-posting.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { FLEET_VEHICLE_STATUSES } from './services/van-common.util';
+import {
+  loadVanReceiptSettings,
+  type VanReceiptSettings,
+} from './services/van-trip-lifecycle/active-trip-reads.helper';
 import { VanFleetService } from './services/van-fleet.service';
 import { VanRequisitionsService } from './services/van-requisitions.service';
 import { VanReturnsService } from './services/van-returns.service';
@@ -534,6 +538,10 @@ export class VanSalesService {
 
   async getActiveTrip(repId: number, tenantId: string, accountId: string): Promise<GetActiveTripResult> {
     return this.tripDelegates.getActiveTrip(repId, tenantId, accountId);
+  }
+
+  async getReceiptSettings(tenantId: string): Promise<VanReceiptSettings> {
+    return loadVanReceiptSettings(this.db, tenantId);
   }
 
   async openTripAndLoad(

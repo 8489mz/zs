@@ -31,20 +31,22 @@ function renderCard() {
 }
 
 describe('VanCheckoutOperationalCard delivery confirmation', () => {
-  it('is one closed line by default and expands on tap', () => {
+  it('is one closed line by default (including notes) and expands on tap', () => {
     renderCard();
     const header = screen.getByRole('button', { name: /تأكيد الاستلام/ });
     expect(header.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText('عدد الطرود:')).toBeNull();
     expect(screen.queryByText('+ صورة')).toBeNull();
     expect(screen.queryByText('+ هوية وتوقيع المستلم')).toBeNull();
-    // notes stay visible outside the closed card
-    expect(screen.getByPlaceholderText(/ملاحظات على الفاتورة/)).toBeTruthy();
+    // INV-VAN-RECEIPT-CLARITY-AND-HANDHELD-MODALS: notes stay collapsed inside
+    // «تأكيد الاستلام» so checkout fits on a single handheld screen without scroll.
+    expect(screen.queryByPlaceholderText(/ملاحظات على الفاتورة/)).toBeNull();
 
     fireEvent.click(header);
     expect(header.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('عدد الطرود:')).toBeTruthy();
     expect(screen.getByText('+ صورة')).toBeTruthy();
     expect(screen.getByText('+ هوية وتوقيع المستلم')).toBeTruthy();
+    expect(screen.getByPlaceholderText(/ملاحظات على الفاتورة/)).toBeTruthy();
   });
 });

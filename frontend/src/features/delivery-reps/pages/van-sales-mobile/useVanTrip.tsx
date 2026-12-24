@@ -73,7 +73,7 @@ export function useVanTrip({
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         const offlineData = await vanOfflineDb.getOfflineActiveTrip();
         if (offlineData) {
-          cacheVanReceiptSettings(offlineData.receiptSettings);
+          cacheVanReceiptSettings(offlineData.receiptSettings, { source: 'offline-snapshot' });
           return offlineData;
         }
       }
@@ -103,7 +103,7 @@ export function useVanTrip({
         // Fallback to offline cached snapshot from IndexedDB
         const offlineData = await vanOfflineDb.getOfflineActiveTrip();
         if (offlineData) {
-          cacheVanReceiptSettings(offlineData.receiptSettings);
+          cacheVanReceiptSettings(offlineData.receiptSettings, { source: 'offline-snapshot' });
           return offlineData;
         }
         throw err;

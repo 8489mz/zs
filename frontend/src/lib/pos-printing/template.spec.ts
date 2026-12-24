@@ -296,7 +296,7 @@ describe('Receipt Printing A4 invoice parity (Quick Sell)', () => {
     expect(van.html).toContain('meta-pair-row');
     expect(van.html).toContain('المندوب');
     expect(van.html).toContain('كشف حساب العميل');
-    expect(van.html).toContain('1علبة');
+    expect(van.html).toContain('1 علبة');
     expect(van.html).toContain('1 صنف  -  1 علبة');
     expect(van.html).not.toContain('يرجى الاحتفاظ بالفاتورة');
   });

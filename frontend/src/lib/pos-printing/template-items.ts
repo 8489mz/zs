@@ -40,7 +40,7 @@ export function buildItemsModel(
     const comboComponentsText = isComboOffer && item.offerName?.includes('(') ? item.offerName.replace(/^عرض مجمع\s*/, '').trim() : '';
     const englishName = resolveItemEnglishName(item);
     const showBilingualName = getPrintOption(settings, 'printBilingualItemNames', false) || Boolean(settings?.currency === 'KWD' && englishName);
-    const qtyText = `${formatReceiptQuantity(qty, settings)}${options.compactQtyUnitInline && compact ? (item.unitName || 'وحدة') : ''}`;
+    const qtyText = `${formatReceiptQuantity(qty, settings)}${options.compactQtyUnitInline && compact ? ` ${item.unitName || 'وحدة'}` : ''}`;
     const priceText = formatReceiptMoney(price, settings);
     const totalText = formatReceiptMoney(total, settings);
     const modifiersText = item.modifiers?.length
@@ -141,10 +141,10 @@ export function renderItemsTable(items: Array<{ name?: string; productCode?: str
     <tr>
       ${compact ? '' : `<td class="index-cell">${formatReceiptNumber(index + 1, settings)}</td>`}
       ${showCode ? `<td class="code-cell">${escapeHtml(item.productCode || '—')}</td>` : ''}
-      <td class="name-cell"${options.compactQtyUnitInline && compact ? ` style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${options.compactItemNameFontSizePx ? `font-size:${options.compactItemNameFontSizePx(item.name || '')}px;` : ''}"` : ''}>${escapeHtml(item.name || '—')}${englishNameHtml}${inlineOfferBadge}${componentsHtml}${lineDiscountHtml}${modifiersHtml}${serialsHtml}</td>
+      <td class="name-cell"${options.compactQtyUnitInline && compact ? ` style="white-space:normal;word-break:break-word;line-height:1.28;${options.compactItemNameFontSizePx ? `font-size:${options.compactItemNameFontSizePx(item.name || '')}px;` : ''}"` : ''}>${options.compactQtyUnitInline && compact ? `<div style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(item.name || '—')}</div>` : escapeHtml(item.name || '—')}${englishNameHtml}${inlineOfferBadge}${componentsHtml}${lineDiscountHtml}${modifiersHtml}${serialsHtml}</td>
       ${showType ? `<td class="type-cell">${escapeHtml(item.categoryName || '—')}</td>` : ''}
       ${compact ? '' : `<td class="unit-cell">${escapeHtml(item.unitName || 'قطعة')}</td>`}
-      <td class="qty-cell">${formatReceiptQuantity(Number(item.qty || 0), settings)}${options.compactQtyUnitInline && compact ? escapeHtml(item.unitName || 'وحدة') : ''}</td>
+      <td class="qty-cell">${formatReceiptQuantity(Number(item.qty || 0), settings)}${options.compactQtyUnitInline && compact ? ` ${escapeHtml(item.unitName || 'وحدة')}` : ''}</td>
       <td class="price-cell">${priceCellContent}</td>
       <td class="total-cell">${formatReceiptMoney(Number(item.total || 0), settings)}</td>
     </tr>

@@ -407,17 +407,12 @@ export function formatVanReceiptItemLine(
 }
 
 /**
- * One-line item, shrink before truncation (owner order 2026-12-24):
- * the HTML item name steps its font down as the name grows, so as
- * much of the name as possible fits its column before the ellipsis
- * cuts it. Short names keep the table's base size.
+ * Uniform legible item-name font size on HTML van receipts (owner feedback
+ * 2026-12-24: never shrink long names down to 7px — keep one uniform font
+ * size and wrap long names cleanly across up to 2 lines).
  */
-export function vanReceiptItemNameFontSizePx(name: string): number {
-  const length = String(name || '').trim().length;
-  if (length <= 26) return 8.5;
-  if (length <= 34) return 8;
-  if (length <= 44) return 7.5;
-  return 7;
+export function vanReceiptItemNameFontSizePx(_name: string): number {
+  return 9.5;
 }
 
 /**
@@ -552,7 +547,10 @@ export function buildVanSalePosDocument(
     printShowFooter: Boolean(print.footerText),
     invoiceFooter: print.footerText || '',
     printShowTax: false,
-    printNumberFormat: baseSettings.printNumberFormat || 'english',
+    // Unify all van receipt numerals to English digits (0-9) so item
+    // tables, totals, dates, phones, and customer balance never mix
+    // Arabic-Indic and Western digits on the same thermal slip.
+    printNumberFormat: 'english',
   };
 
   const items = (receipt.items || []).map((it) => ({
@@ -595,6 +593,7 @@ export function buildVanSalePosDocument(
     ],
     extraSections,
     metaPaired: true,
+    hideCustomerAddressLabel: true,
     footerOverride: print.footerText ?? null,
     compactQtyUnitInline: true,
     compactItemNameFontSizePx: vanReceiptItemNameFontSizePx,

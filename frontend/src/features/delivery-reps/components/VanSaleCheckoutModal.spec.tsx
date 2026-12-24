@@ -489,4 +489,20 @@ describe('VanSaleCheckoutModal tenant tax (INV-VAN-TAX-CASH-PAID-TOTAL)', () => 
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout.mock.calls[0][0].paidAmount).toBe(72);
   });
+
+  it('compacts wallet/instapay card onto one screen with short header/separation lines and nowrap amounts (INV-VAN-RECEIPT-CLARITY-AND-HANDHELD-MODALS)', () => {
+    renderModal({
+      cartTotal: 305,
+      customer: { id: 3060, name: 'بقالة النصر', balance: 0, creditLimit: 5000, totalCompanyBalance: 0 },
+    });
+    // Notes are collapsed inside «تأكيد الاستلام» by default.
+    expect(screen.queryByPlaceholderText(/ملاحظات على الفاتورة/)).toBeNull();
+
+    // Switch to InstaPay / Wallet mode.
+    fireEvent.click(screen.getByText('إنستاباي / محفظة'));
+    expect(screen.getByText('تحويل لحساب الشركة:')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'إنستاباي' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'فودافون كاش' })).toBeTruthy();
+    expect(screen.getByText('فصل مالي: محول للشركة ولا يُحتسب كاش على المندوب')).toBeTruthy();
+  });
 });

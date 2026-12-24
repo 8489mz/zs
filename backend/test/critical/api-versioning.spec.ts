@@ -383,7 +383,11 @@ const CONTROLLERS = [
 // POST /api/van-sales/admin/transfer-reviews/:kind/:id/confirm
 // (+ automatic /api/v1/... twins); additions only, zero routes
 // removed/renamed — 1772 legacy routes.
-const LEGACY_SHA256 = '2cdaf6d5f37dc4be15a1ea5d11169311dd8719b48515dee20177b69293bd7d48';
+// RE-PIN (INV-VAN-RECEIPT-CLARITY-AND-HANDHELD-MODALS, 2026-12-24):
+// added 1 dual-served route — GET /api/driver-portal/van-sales/receipt-settings
+// (+ automatic /api/v1/... twin); additions only, zero routes removed/renamed
+// — 1773 legacy routes.
+const LEGACY_SHA256 = '89c92df29c0525368369403419b519e4a14984fe8abc22bc3f3964ca39e2a765';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

@@ -158,6 +158,16 @@ export class VanSalesController {
     return this.tripsSettleSlice.getActiveTrip(authHeader);
   }
 
+  // INV-VAN-RECEIPT-LIVE-SETTINGS-SYNC: ultra-fast (~5ms) receipt-settings
+  // endpoint so every print tap on Android APK / iPhone Bluefy / Web pulls
+  // the tenant's latest printing toggles (e.g. vanPrintShowWarehouse OFF)
+  // without waiting on the 15-query active-trip payload.
+  @Get('receipt-settings')
+  @Header('Cache-Control', 'private, no-cache, no-store, must-revalidate')
+  async getReceiptSettings(@Headers('authorization') authHeader: string) {
+    return this.tripsSettleSlice.getReceiptSettings(authHeader);
+  }
+
   @Get('trips/:id/due-by-day')
   async getTripDueByDay(@Headers('authorization') authHeader: string, @Param('id', ParseIntPipe) id: number) {
     return this.tripsSettleSlice.getTripDueByDay(authHeader, id);

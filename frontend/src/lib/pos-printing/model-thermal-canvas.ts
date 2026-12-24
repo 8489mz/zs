@@ -27,52 +27,53 @@ export interface ThermalModelMetrics {
 
 /**
  * Compact 203-DPI metrics (576px for 80mm / 384px for 58mm) faithful to
- * the POS cashier HTML stylesheet while keeping vertical pixel height
- * 30-40% tighter than the legacy flat-line renderer for fast Bluetooth
- * raster transfer on both Android APK and iPhone Bluefy.
+ * the POS cashier HTML stylesheet with ONE uniform crisp bold font size
+ * across the receipt (zero shrinking of long item names; 2-line wrap
+ * instead), comfortable breathing room around meta rows, and tight outer
+ * vertical margins for fast Bluetooth raster transfer.
  */
 export const THERMAL_MODEL_METRICS: Record<ThermalModelWidthMm, ThermalModelMetrics> = {
   80: {
     canvasWidthPx: 576,
     outerPadX: 6,
-    outerPadY: 6,
+    outerPadY: 3,
     cardPadX: 8,
-    cardPadY: 5,
-    cardGap: 4,
-    brandFontPx: 26,
+    cardPadY: 6,
+    cardGap: 3,
+    brandFontPx: 25,
     detailFontPx: 18,
     metaFontPx: 18,
     tableHeaderFontPx: 18,
-    itemFontPx: 20,
-    itemMinFontPx: 13,
-    totalFontPx: 20,
-    totalStrongFontPx: 23,
+    itemFontPx: 18,
+    itemMinFontPx: 18,
+    totalFontPx: 18,
+    totalStrongFontPx: 20,
     smallFontPx: 17,
-    logoMaxW: 108,
-    logoMaxH: 56,
-    barcodeHeightPx: 36,
-    lineHeightRatio: 1.22,
+    logoMaxW: 100,
+    logoMaxH: 50,
+    barcodeHeightPx: 28,
+    lineHeightRatio: 1.3,
   },
   58: {
     canvasWidthPx: 384,
     outerPadX: 4,
-    outerPadY: 4,
+    outerPadY: 3,
     cardPadX: 5,
-    cardPadY: 4,
+    cardPadY: 5,
     cardGap: 3,
-    brandFontPx: 21,
-    detailFontPx: 14,
-    metaFontPx: 14,
-    tableHeaderFontPx: 14,
-    itemFontPx: 16,
-    itemMinFontPx: 11,
-    totalFontPx: 16,
-    totalStrongFontPx: 19,
+    brandFontPx: 20,
+    detailFontPx: 15,
+    metaFontPx: 15,
+    tableHeaderFontPx: 15,
+    itemFontPx: 15,
+    itemMinFontPx: 15,
+    totalFontPx: 15,
+    totalStrongFontPx: 17,
     smallFontPx: 14,
-    logoMaxW: 78,
-    logoMaxH: 42,
-    barcodeHeightPx: 30,
-    lineHeightRatio: 1.22,
+    logoMaxW: 74,
+    logoMaxH: 38,
+    barcodeHeightPx: 24,
+    lineHeightRatio: 1.28,
   },
 };
 
@@ -126,6 +127,19 @@ function fitSingleLineText(
   return { text: `${clean.slice(0, lo).trimEnd()}…`, sizePx };
 }
 
+function truncateToWidth(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  const clean = String(text || '').trim();
+  if (!clean || maxWidth <= 0 || ctx.measureText(clean).width <= maxWidth) return clean;
+  let lo = 1;
+  let hi = clean.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(`${clean.slice(0, mid).trimEnd()}…`).width <= maxWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${clean.slice(0, lo).trimEnd()}…`;
+}
+
 function wrapTextLines(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -148,6 +162,28 @@ function wrapTextLines(
   }
   if (cur) out.push(cur);
   return out.length ? out : [clean];
+}
+
+/**
+ * Wraps text cleanly at a FIXED font size up to `maxLines` lines without
+ * ever shrinking the font. Only if content still exceeds `maxLines` does
+ * the last line end with an ellipsis.
+ */
+function wrapTextMaxLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const clean = String(text || '').trim();
+  if (!clean) return [];
+  const wrapped = wrapTextLines(ctx, clean, maxWidth);
+  if (wrapped.length <= maxLines) {
+    return wrapped.map((seg) => truncateToWidth(ctx, seg, maxWidth));
+  }
+  const head = wrapped.slice(0, maxLines - 1).map((seg) => truncateToWidth(ctx, seg, maxWidth));
+  const tailRaw = wrapped.slice(maxLines - 1).join(' ');
+  return [...head, truncateToWidth(ctx, tailRaw, maxWidth)];
 }
 
 async function waitForFonts(): Promise<void> {
@@ -259,17 +295,17 @@ export async function renderPosReceiptModelToCanvas(
     const detailLines: string[] = [];
     if (model.store.phone) detailLines.push(model.store.phone);
     if (model.store.address) {
-      ctx.font = fontSpec(detailSize, 600);
+      ctx.font = fontSpec(detailSize, 700);
       detailLines.push(...wrapTextLines(ctx, model.store.address, innerW - (logoImg ? base.logoMaxW + 10 : 0)));
     }
     if (model.store.taxNumber) detailLines.push(`الرقم الضريبي: ${model.store.taxNumber}`);
 
     const brandAreaW = logoImg ? innerW - base.logoMaxW - 10 : innerW;
-    const fittedBrand = fitSingleLineText(ctx, model.store.name, brandAreaW, brandSize, 15, 800);
+    const fittedBrand = fitSingleLineText(ctx, model.store.name, brandAreaW, brandSize, 17, 800);
     const brandH = lineH(fittedBrand.sizePx, base.lineHeightRatio);
     const detailsH = detailLines.length * lineH(detailSize, base.lineHeightRatio);
     const copyH = brandH + detailsH;
-    const logoH = logoImg ? Math.min(base.logoMaxH, Math.max(copyH, ultra ? 36 : 48)) : 0;
+    const logoH = logoImg ? Math.min(base.logoMaxH, Math.max(copyH, ultra ? 34 : 44)) : 0;
     const bodyH = Math.max(copyH, logoH);
     const totalH = padY * 2 + bodyH;
 
@@ -296,7 +332,7 @@ export async function renderPosReceiptModelToCanvas(
         c.fillText(fittedBrand.text, copyCenterX, cy + brandH / 2);
         cy += brandH;
         const dLineH = lineH(detailSize, base.lineHeightRatio);
-        c.font = fontSpec(detailSize, 600);
+        c.font = fontSpec(detailSize, 700);
         for (const d of detailLines) {
           c.fillText(d, copyCenterX, cy + dLineH / 2);
           cy += dLineH;
@@ -305,118 +341,195 @@ export async function renderPosReceiptModelToCanvas(
     });
   }
 
-  // 2. Meta Panel Card
+  // 2. Meta Panel Card (uniform crisp bold font, breathing room, full-width wrap for long rows like address)
   const visibleMeta = model.metaRows.filter((r) => String(r.value || '').trim());
   if (visibleMeta.length > 0) {
-    const mSize = ultra ? Math.max(13, base.metaFontPx - 2) : base.metaFontPx;
+    const mSize = ultra ? Math.max(14, base.metaFontPx - 2) : base.metaFontPx;
     const mLineH = lineH(mSize, base.lineHeightRatio);
-    const formatMeta = (row: (typeof visibleMeta)[number]) =>
-      row.noColon ? `${row.label} ${row.value}`.trim() : `${row.label}: ${row.value}`;
+    const formatMeta = (row: (typeof visibleMeta)[number]) => {
+      const cleanLabel = String(row.label || '').trim();
+      const cleanValue = String(row.value || '').trim();
+      if (row.noColon) return cleanLabel ? `${cleanLabel} ${cleanValue}`.trim() : cleanValue;
+      return `${cleanLabel}: ${cleanValue}`;
+    };
 
     if (ultra) {
       // Ultra-compact: inline ' | '-separated wrapped meta lines
       const joined = visibleMeta.map(formatMeta).join(' | ');
-      ctx.font = fontSpec(mSize, 600);
+      ctx.font = fontSpec(mSize, 700);
       const wrapped = wrapTextLines(ctx, joined, innerW);
       const h = padY * 2 + wrapped.length * mLineH;
       blocks.push({
         framed: false,
         height: h,
         draw: (c, x, y, w) => {
-          c.font = fontSpec(mSize, 600);
+          c.font = fontSpec(mSize, 700);
           c.textAlign = 'right';
           wrapped.forEach((seg, i) => c.fillText(seg, x + w - padX, y + padY + i * mLineH + mLineH / 2));
         },
       });
     } else if (model.metaPaired) {
-      const pairs: Array<[(typeof visibleMeta)[number], (typeof visibleMeta)[number] | null]> = [];
-      for (let i = 0; i < visibleMeta.length; i += 2) {
-        pairs.push([visibleMeta[i], visibleMeta[i + 1] ?? null]);
+      const pairGap = 12;
+      const halfW = Math.floor((innerW - pairGap) / 2);
+      type MetaLayoutRow =
+        | { kind: 'pair'; left: { text: string; weight: 700 | 800 }; right: { text: string; weight: 700 | 800 }; height: number }
+        | { kind: 'full'; lines: string[]; weight: 700 | 800; height: number };
+
+      const layoutRows: MetaLayoutRow[] = [];
+      let i = 0;
+      while (i < visibleMeta.length) {
+        const r1 = visibleMeta[i];
+        const t1 = formatMeta(r1);
+        const w1: 700 | 800 = r1.isBadge ? 800 : 700;
+        ctx.font = fontSpec(mSize, w1);
+        const fitsHalf1 = !r1.fullWidth && ctx.measureText(t1).width <= halfW;
+
+        if (fitsHalf1 && i + 1 < visibleMeta.length) {
+          const r2 = visibleMeta[i + 1];
+          const t2 = formatMeta(r2);
+          const w2: 700 | 800 = r2.isBadge ? 800 : 700;
+          ctx.font = fontSpec(mSize, w2);
+          const fitsHalf2 = !r2.fullWidth && ctx.measureText(t2).width <= halfW;
+          if (fitsHalf2) {
+            layoutRows.push({
+              kind: 'pair',
+              right: { text: t1, weight: w1 },
+              left: { text: t2, weight: w2 },
+              height: mLineH,
+            });
+            i += 2;
+            continue;
+          }
+        }
+
+        ctx.font = fontSpec(mSize, w1);
+        const wrapped = wrapTextMaxLines(ctx, t1, innerW, 2);
+        layoutRows.push({
+          kind: 'full',
+          lines: wrapped,
+          weight: w1,
+          height: wrapped.length * mLineH,
+        });
+        i += 1;
       }
-      const rowGap = boxed ? 3 : 2;
-      const h = padY * 2 + pairs.length * mLineH + Math.max(0, pairs.length - 1) * rowGap;
+
+      const rowGap = boxed ? 6 : 4;
+      const h =
+        padY * 2 +
+        layoutRows.reduce((s, r) => s + r.height, 0) +
+        Math.max(0, layoutRows.length - 1) * rowGap;
+
       blocks.push({
         framed: boxed,
         dashedTop: !boxed,
         height: h,
         draw: (c, x, y, w) => {
-          const halfW = Math.floor((w - padX * 2 - 10) / 2);
           const rightEdge = x + w - padX;
           const leftHalfRightEdge = x + padX + halfW;
           let cy = y + padY;
-          pairs.forEach(([r1, r2], idx) => {
-            const f1 = fitSingleLineText(c, formatMeta(r1), r2 ? halfW : w - padX * 2, mSize, 12, r1.isBadge ? 800 : 600);
-            c.font = fontSpec(f1.sizePx, r1.isBadge ? 800 : 600);
-            c.textAlign = 'right';
-            c.fillText(f1.text, rightEdge, cy + mLineH / 2);
-            if (r2) {
-              const f2 = fitSingleLineText(c, formatMeta(r2), halfW, mSize, 12, r2.isBadge ? 800 : 600);
-              c.font = fontSpec(f2.sizePx, r2.isBadge ? 800 : 600);
+          layoutRows.forEach((row, idx) => {
+            if (row.kind === 'pair') {
+              c.font = fontSpec(mSize, row.right.weight);
               c.textAlign = 'right';
-              c.fillText(f2.text, leftHalfRightEdge, cy + mLineH / 2);
+              c.fillText(row.right.text, rightEdge, cy + mLineH / 2);
+              c.font = fontSpec(mSize, row.left.weight);
+              c.textAlign = 'right';
+              c.fillText(row.left.text, leftHalfRightEdge, cy + mLineH / 2);
+            } else {
+              c.font = fontSpec(mSize, row.weight);
+              c.textAlign = 'right';
+              row.lines.forEach((seg, lineIdx) => {
+                c.fillText(seg, rightEdge, cy + lineIdx * mLineH + mLineH / 2);
+              });
             }
-            if (boxed && idx < pairs.length - 1) {
-              drawDashedHLine(c, x + padX, x + w - padX, cy + mLineH + 1);
+            if (boxed && idx < layoutRows.length - 1) {
+              drawDashedHLine(c, x + padX, x + w - padX, cy + row.height + Math.floor(rowGap / 2));
             }
-            cy += mLineH + rowGap;
+            cy += row.height + rowGap;
           });
         },
       });
     } else {
-      const rowGap = boxed ? 3 : 2;
-      const h = padY * 2 + visibleMeta.length * mLineH + Math.max(0, visibleMeta.length - 1) * rowGap;
+      const rowGap = boxed ? 6 : 4;
+      const preparedMeta = visibleMeta.map((row) => {
+        const w: 700 | 800 = row.isBadge ? 800 : 700;
+        if (row.fullWidth || (!String(row.label || '').trim() && row.noColon)) {
+          ctx.font = fontSpec(mSize, w);
+          const wrapped = wrapTextMaxLines(ctx, formatMeta(row), innerW, 2);
+          return { full: true as const, lines: wrapped, weight: w, height: wrapped.length * mLineH };
+        }
+        return {
+          full: false as const,
+          labelText: row.noColon ? row.label : `${row.label}:`,
+          valueText: row.value,
+          weight: w,
+          height: mLineH,
+        };
+      });
+      const h =
+        padY * 2 +
+        preparedMeta.reduce((s, r) => s + r.height, 0) +
+        Math.max(0, preparedMeta.length - 1) * rowGap;
       blocks.push({
         framed: boxed,
         dashedTop: !boxed,
         height: h,
         draw: (c, x, y, w) => {
           let cy = y + padY;
-          visibleMeta.forEach((row, idx) => {
-            const labelText = row.noColon ? row.label : `${row.label}:`;
-            c.font = fontSpec(mSize, row.isBadge ? 800 : 600);
-            c.textAlign = 'right';
-            c.fillText(labelText, x + w - padX, cy + mLineH / 2);
-            c.font = fontSpec(mSize, row.isBadge ? 800 : 600);
-            c.textAlign = 'left';
-            c.fillText(row.value, x + padX, cy + mLineH / 2);
-            if (boxed && idx < visibleMeta.length - 1) {
-              drawDashedHLine(c, x + padX, x + w - padX, cy + mLineH + 1);
+          preparedMeta.forEach((row, idx) => {
+            c.font = fontSpec(mSize, row.weight);
+            if (row.full) {
+              c.textAlign = 'right';
+              row.lines.forEach((seg, lineIdx) => {
+                c.fillText(seg, x + w - padX, cy + lineIdx * mLineH + mLineH / 2);
+              });
+            } else {
+              c.textAlign = 'right';
+              c.fillText(row.labelText, x + w - padX, cy + mLineH / 2);
+              c.textAlign = 'left';
+              c.fillText(row.valueText, x + padX, cy + mLineH / 2);
             }
-            cy += mLineH + rowGap;
+            if (boxed && idx < preparedMeta.length - 1) {
+              drawDashedHLine(c, x + padX, x + w - padX, cy + row.height + Math.floor(rowGap / 2));
+            }
+            cy += row.height + rowGap;
           });
         },
       });
     }
   }
 
-  // 3. Items Table Card (real black inverted header bar + laser-aligned RTL columns)
+  // 3. Items Table Card (uniform fixed bold font — long item names wrap cleanly onto 2 lines instead of shrinking)
   {
-    const thSize = ultra ? Math.max(13, base.tableHeaderFontPx - 2) : base.tableHeaderFontPx;
-    const thH = lineH(thSize, 1.3);
+    const thSize = ultra ? Math.max(14, base.tableHeaderFontPx - 2) : base.tableHeaderFontPx;
+    const thH = lineH(thSize, 1.32);
     const itSize = ultra ? Math.max(14, base.itemFontPx - 2) : base.itemFontPx;
-    const subSize = Math.max(12, base.smallFontPx - 2);
-    const subLineH = lineH(subSize, 1.18);
+    const itLineH = lineH(itSize, base.lineHeightRatio);
+    const subSize = Math.max(14, base.smallFontPx - 1);
+    const subLineH = lineH(subSize, 1.22);
+    const numMinSize = Math.max(14, itSize - 2);
 
-    // Fixed RTL column widths: Name 48%, Qty 16%, Price 16%, Total 20%
-    const nameColW = Math.floor(innerW * 0.48);
+    // Fixed RTL column widths: Name 50%, Qty 16%, Price 16%, Total 18%
+    const nameColW = Math.floor(innerW * 0.5);
     const qtyColW = Math.floor(innerW * 0.16);
     const priceColW = Math.floor(innerW * 0.16);
     const totalColW = innerW - nameColW - qtyColW - priceColW;
 
     const preparedItems = model.items.map((item) => {
-      const fittedName = fitSingleLineText(ctx, item.name, nameColW - 4, itSize, base.itemMinFontPx, 700);
-      const fittedQty = fitSingleLineText(ctx, item.qtyText, qtyColW - 2, itSize - 1, base.itemMinFontPx, 700);
-      const fittedPrice = fitSingleLineText(ctx, item.priceText, priceColW - 2, itSize - 1, base.itemMinFontPx, 600);
-      const fittedTotal = fitSingleLineText(ctx, item.totalText, totalColW - 2, itSize, base.itemMinFontPx, 800);
+      ctx.font = fontSpec(itSize, 700);
+      const nameLines = wrapTextMaxLines(ctx, item.name, nameColW - 6, 2);
+      const fittedQty = fitSingleLineText(ctx, item.qtyText, qtyColW - 2, itSize, numMinSize, 700);
+      const fittedPrice = fitSingleLineText(ctx, item.priceText, priceColW - 2, itSize, numMinSize, 700);
+      const fittedTotal = fitSingleLineText(ctx, item.totalText, totalColW - 2, itSize, numMinSize, 800);
       const subs = [item.nameEn, item.offerText, item.lineDiscountText, item.modifiersText, item.serialsText].filter(
         (s): s is string => Boolean(s),
       );
-      const mainH = lineH(Math.max(fittedName.sizePx, fittedTotal.sizePx), base.lineHeightRatio);
-      const rowH = mainH + subs.length * subLineH + 3;
-      return { fittedName, fittedQty, fittedPrice, fittedTotal, subs, mainH, rowH };
+      const mainH = Math.max(1, nameLines.length) * itLineH;
+      const rowH = mainH + subs.length * subLineH + 6;
+      return { nameLines, fittedQty, fittedPrice, fittedTotal, subs, mainH, rowH };
     });
 
-    const emptyRowH = preparedItems.length === 0 ? lineH(itSize, base.lineHeightRatio) + 4 : 0;
+    const emptyRowH = preparedItems.length === 0 ? itLineH + 6 : 0;
     const rowsHeight = preparedItems.reduce((sum, r) => sum + r.rowH, 0) + emptyRowH;
     const totalH = padY * 2 + thH + rowsHeight;
 
@@ -445,10 +558,10 @@ export async function renderPosReceiptModelToCanvas(
         c.fillText('السعر', totalRight + priceColW / 2, cy + thH / 2);
         c.fillText('الإجمالي', left + totalColW / 2, cy + thH / 2);
         c.fillStyle = '#000000';
-        cy += thH;
+        cy += thH + 2;
 
         if (preparedItems.length === 0) {
-          c.font = fontSpec(itSize, 600);
+          c.font = fontSpec(itSize, 700);
           c.textAlign = 'center';
           c.fillText('لا توجد أصناف', x + w / 2, cy + emptyRowH / 2);
           return;
@@ -456,15 +569,17 @@ export async function renderPosReceiptModelToCanvas(
 
         preparedItems.forEach((row, idx) => {
           const midY = cy + row.mainH / 2;
-          c.font = fontSpec(row.fittedName.sizePx, 700);
+          c.font = fontSpec(itSize, 700);
           c.textAlign = 'right';
-          c.fillText(row.fittedName.text, right - 2, midY);
+          row.nameLines.forEach((seg, lineIdx) => {
+            c.fillText(seg, right - 2, cy + lineIdx * itLineH + itLineH / 2);
+          });
 
           c.font = fontSpec(row.fittedQty.sizePx, 700);
           c.textAlign = 'center';
           c.fillText(row.fittedQty.text, qtyRight - qtyColW / 2, midY);
 
-          c.font = fontSpec(row.fittedPrice.sizePx, 600);
+          c.font = fontSpec(row.fittedPrice.sizePx, 700);
           c.textAlign = 'center';
           c.fillText(row.fittedPrice.text, totalRight + priceColW / 2, midY);
 
@@ -473,7 +588,7 @@ export async function renderPosReceiptModelToCanvas(
           c.fillText(row.fittedTotal.text, left + totalColW / 2, midY);
 
           let subY = cy + row.mainH;
-          c.font = fontSpec(subSize, 400);
+          c.font = fontSpec(subSize, 700);
           for (const sub of row.subs) {
             c.textAlign = 'right';
             c.fillText(sub, right - 4, subY + subLineH / 2);
@@ -481,7 +596,7 @@ export async function renderPosReceiptModelToCanvas(
           }
 
           if (idx < preparedItems.length - 1) {
-            drawDashedHLine(c, left, right, cy + row.rowH - 1);
+            drawDashedHLine(c, left, right, cy + row.rowH - 3);
           }
           cy += row.rowH;
         });
@@ -489,13 +604,13 @@ export async function renderPosReceiptModelToCanvas(
     });
   }
 
-  // 4. Totals Card + Savings Banner
+  // 4. Totals Card + Savings Banner (uniform crisp bold + zero double colliding solid borders)
   if (model.totalsRows.length > 0 || model.savingsBanner) {
     const tSize = ultra ? Math.max(14, base.totalFontPx - 2) : base.totalFontPx;
-    const strongSize = ultra ? Math.max(16, base.totalStrongFontPx - 3) : base.totalStrongFontPx;
+    const strongSize = ultra ? Math.max(16, base.totalStrongFontPx - 2) : base.totalStrongFontPx;
     const rowMetrics = model.totalsRows.map((row) => {
       const sz = row.strong ? strongSize : tSize;
-      const rh = lineH(sz, base.lineHeightRatio) + (row.strong ? 6 : 2);
+      const rh = lineH(sz, base.lineHeightRatio) + (row.strong ? 7 : 4);
       return { row, sz, rh };
     });
     const savingsH = model.savingsBanner ? lineH(base.smallFontPx, base.lineHeightRatio) + 10 : 0;
@@ -509,24 +624,28 @@ export async function renderPosReceiptModelToCanvas(
         const left = x + padX;
         const right = x + w - padX;
         let cy = y + padY;
-        for (const { row, sz, rh } of rowMetrics) {
-          if (row.strong && boxed) {
+        rowMetrics.forEach(({ row, sz, rh }, idx) => {
+          const prevStrong = idx > 0 && Boolean(rowMetrics[idx - 1].row.strong);
+          const nextStrong = idx < rowMetrics.length - 1 && Boolean(rowMetrics[idx + 1].row.strong);
+          if (row.strong && boxed && !prevStrong) {
             c.lineWidth = 1.5;
             c.beginPath();
             c.moveTo(left, cy + 1);
             c.lineTo(right, cy + 1);
             c.stroke();
+          } else if (row.strong && boxed && prevStrong) {
+            drawDashedHLine(c, left, right, cy + 1);
           }
           const labelStr = row.noColon ? row.label : `${row.label}:`;
-          const fitL = fitSingleLineText(c, labelStr, Math.floor(innerW * 0.56), sz, 12, row.strong ? 800 : 600);
-          const fitV = fitSingleLineText(c, row.value, Math.floor(innerW * 0.42), sz, 12, row.strong ? 800 : 700);
-          c.font = fontSpec(fitL.sizePx, row.strong ? 800 : 600);
+          const fitL = fitSingleLineText(c, labelStr, Math.floor(innerW * 0.56), sz, Math.max(14, sz - 2), row.strong ? 800 : 700);
+          const fitV = fitSingleLineText(c, row.value, Math.floor(innerW * 0.42), sz, Math.max(14, sz - 2), 800);
+          c.font = fontSpec(fitL.sizePx, row.strong ? 800 : 700);
           c.textAlign = 'right';
           c.fillText(fitL.text, right, cy + rh / 2);
-          c.font = fontSpec(fitV.sizePx, row.strong ? 800 : 700);
+          c.font = fontSpec(fitV.sizePx, 800);
           c.textAlign = 'left';
           c.fillText(fitV.text, left, cy + rh / 2);
-          if (row.strong && boxed) {
+          if (row.strong && boxed && !nextStrong) {
             c.lineWidth = 1.5;
             c.beginPath();
             c.moveTo(left, cy + rh - 1);
@@ -534,14 +653,14 @@ export async function renderPosReceiptModelToCanvas(
             c.stroke();
           }
           cy += rh;
-        }
+        });
         if (model.savingsBanner && savingsH > 0) {
           cy += 4;
           c.lineWidth = 1.2;
           c.setLineDash([5, 3]);
           c.strokeRect(left, cy, innerW, savingsH);
           c.setLineDash([]);
-          const fitS = fitSingleLineText(c, model.savingsBanner, innerW - 8, base.smallFontPx, 12, 700);
+          const fitS = fitSingleLineText(c, model.savingsBanner, innerW - 8, base.smallFontPx, 14, 700);
           c.font = fontSpec(fitS.sizePx, 700);
           c.textAlign = 'center';
           c.fillText(fitS.text, x + w / 2, cy + savingsH / 2);
@@ -630,19 +749,19 @@ export async function renderPosReceiptModelToCanvas(
             const leftText = `${row.leftLabel}: ${row.leftValue}`;
             const rightText = `${row.rightLabel}: ${row.rightValue}`;
             const halfW = Math.floor((innerW - 8) / 2);
-            const fitRight = fitSingleLineText(c, leftText, halfW, rowSize, 12, 600);
+            const fitRight = fitSingleLineText(c, leftText, halfW, rowSize, Math.max(14, rowSize - 2), 700);
             const fitLeft = fitSingleLineText(
               c,
               rightText,
               halfW,
               row.emphasizeRight ? rowSize + 1 : rowSize,
-              12,
-              row.emphasizeRight ? 800 : 700,
+              Math.max(14, rowSize - 2),
+              800,
             );
-            c.font = fontSpec(fitRight.sizePx, 600);
+            c.font = fontSpec(fitRight.sizePx, 700);
             c.textAlign = 'right';
             c.fillText(fitRight.text, right, cy + rowH / 2);
-            c.font = fontSpec(fitLeft.sizePx, row.emphasizeRight ? 800 : 700);
+            c.font = fontSpec(fitLeft.sizePx, 800);
             c.textAlign = 'left';
             c.fillText(fitLeft.text, left, cy + rowH / 2);
             cy += rowH;
@@ -650,7 +769,7 @@ export async function renderPosReceiptModelToCanvas(
 
           if (extra.notice) {
             drawDashedHLine(c, left, right, cy);
-            const fitNotice = fitSingleLineText(c, extra.notice, innerW, rowSize, 12, 800);
+            const fitNotice = fitSingleLineText(c, extra.notice, innerW, rowSize, Math.max(14, rowSize - 2), 800);
             c.font = fontSpec(fitNotice.sizePx, 800);
             c.textAlign = 'center';
             c.fillText(fitNotice.text, x + w / 2, cy + noticeH / 2);
@@ -663,7 +782,7 @@ export async function renderPosReceiptModelToCanvas(
     const visibleLines = extra.lines.filter((l) => String(l.text || '').trim());
     if (visibleLines.length === 0) return;
     const entries = visibleLines.map((l) => {
-      const sz = l.size === 'small' ? Math.max(13, base.smallFontPx - 2) : base.smallFontPx;
+      const sz = l.size === 'small' ? Math.max(14, base.smallFontPx - 1) : base.smallFontPx;
       return { l, sz, rh: lineH(sz, base.lineHeightRatio) };
     });
     const h = padY * 2 + entries.reduce((s, e) => s + e.rh, 0);
@@ -674,8 +793,9 @@ export async function renderPosReceiptModelToCanvas(
       draw: (c, x, y, w) => {
         let cy = y + padY;
         for (const { l, sz, rh } of entries) {
-          const fit = fitSingleLineText(c, l.text, innerW, sz, 11, l.bold ? 700 : 400);
-          c.font = fontSpec(fit.sizePx, l.bold ? 700 : 400);
+          const weight: 700 | 800 = l.bold ? 800 : 700;
+          const fit = fitSingleLineText(c, l.text, innerW, sz, Math.max(14, sz - 2), weight);
+          c.font = fontSpec(fit.sizePx, weight);
           c.textAlign = 'center';
           c.fillText(fit.text, x + w / 2, cy + rh / 2);
           cy += rh;

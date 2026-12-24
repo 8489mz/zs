@@ -546,7 +546,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       badge={t('delivery_reps.van_sale_checkout_modal.s2', "نقطة توزيع الفان")}
       compact={true}
       width="min(500px, 96vw)"
-      bodyStyle={{ padding: '7px 9px' }}
+      bodyStyle={{ padding: '4px 6px' }}
       footer={
         <div
           dir="rtl"
@@ -555,7 +555,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
             alignItems: 'center',
             justifyContent: 'space-between',
             width: '100%',
-            gap: '8px', position: 'sticky', bottom: 0, backgroundColor: '#ffffff', paddingTop: '6px', zIndex: 2,
+            gap: '8px',
           }}
         >
           <Button
@@ -564,10 +564,10 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
             onClick={onClose}
             disabled={isSubmitting}
             style={{
-              height: '40px',
-              fontSize: '12.5px',
+              height: '38px',
+              fontSize: '12px',
               fontWeight: 700,
-              padding: '0 16px',
+              padding: '0 14px',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
@@ -578,7 +578,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
               borderRadius: '8px',
             }}
           >
-            <SlidersIcon size={15} color="#475569" />
+            <SlidersIcon size={14} color="#475569" />
             <span>{t('delivery_reps.van_sale_checkout_modal.s3', "تعديل السلة")}</span>
           </Button>
 
@@ -589,28 +589,28 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
             disabled={isSubmitting}
             style={{
               flex: 1,
-              height: '42px',
+              height: '38px',
               backgroundColor: '#170e5e',
               color: '#ffffff',
-              fontSize: '13.5px',
+              fontSize: '13px',
               fontWeight: 800,
-              padding: '0 18px',
+              padding: '0 14px',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               gap: '6px',
-              boxShadow: '0 2px 8px rgba(23, 14, 94, 0.25)',
+              boxShadow: '0 2px 6px rgba(23, 14, 94, 0.2)',
               borderRadius: '8px',
               whiteSpace: 'nowrap',
             }}
           >
-            <CheckCircleIcon size={16} color="#ffffff" />
+            <CheckCircleIcon size={15} color="#ffffff" />
             <span>{isSubmitting ? t('delivery_reps.van_sale_checkout_modal.s4', "جاري الإصدار...") : t('delivery_reps.van_sale_checkout_modal.s5', "تأكيد وإصدار الفاتورة")}</span>
           </Button>
         </div>
       }
     >
-      <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+      <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
         <VanCheckoutCustomerHeader
           t={t}
           customerDisplayName={customerDisplayName}

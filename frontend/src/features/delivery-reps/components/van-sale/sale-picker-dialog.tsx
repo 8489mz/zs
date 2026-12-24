@@ -46,21 +46,22 @@ export function SalePickerDialog({
       width="min(540px, 95vw)"
       compact={true}
       footer={
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', flexWrap: 'wrap', gap: '8px' }}>
-          <div style={{ fontSize: '12px', fontWeight: 700, color: '#1e293b' }}>
-            {t('delivery_reps.van_sale_tab.s52', "السلة:")} <strong style={{ color: '#170e5e' }}>{cart.length} {cart.length === 1 ? t('delivery_reps.van_sale_tab.s53', "صنف") : cart.length === 2 ? t('delivery_reps.van_sale_tab.s54', "صنفان") : cart.length <= 10 ? t('delivery_reps.van_sale_tab.s55', "أصناف") : t('delivery_reps.van_sale_tab.s56', "صنف")}</strong> ({totalPieces} {totalPieces === 1 ? t('delivery_reps.van_sale_tab.s57', "قطعة") : totalPieces === 2 ? t('delivery_reps.van_sale_tab.s58', "قطعتان") : totalPieces <= 10 ? t('delivery_reps.van_sale_tab.s59', "قطع") : t('delivery_reps.van_sale_tab.s60', "قطعة")}{t('delivery_reps.van_sale_tab.s61', ") | الإجمالي:")} <strong style={{ color: '#059669' }}>{cartTotal.toFixed(2)}</strong> <CurrencySymbol />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '6px', flexWrap: 'wrap' }}>
+          <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#1e293b', minWidth: 0 }}>
+            {t('delivery_reps.van_sale_tab.s52', "السلة:")} <strong style={{ color: '#170e5e' }}>{cart.length} {cart.length === 1 ? t('delivery_reps.van_sale_tab.s53', "صنف") : cart.length === 2 ? t('delivery_reps.van_sale_tab.s54', "صنفان") : cart.length <= 10 ? t('delivery_reps.van_sale_tab.s55', "أصناف") : t('delivery_reps.van_sale_tab.s56', "صنف")}</strong> ({totalPieces} {totalPieces === 1 ? t('delivery_reps.van_sale_tab.s57', "قطعة") : totalPieces === 2 ? t('delivery_reps.van_sale_tab.s58', "قطعتان") : totalPieces <= 10 ? t('delivery_reps.van_sale_tab.s59', "قطع") : t('delivery_reps.van_sale_tab.s60', "قطعة")}{t('delivery_reps.van_sale_tab.s61', ") | الإجمالي:")}{' '}
+            <strong style={{ color: '#059669', whiteSpace: 'nowrap' }}>{cartTotal.toFixed(2)} <CurrencySymbol /></strong>
           </div>
           <Button
             variant="primary"
             onClick={() => setIsPickerOpen(false)}
-            style={{ backgroundColor: '#170e5e', color: '#ffffff', fontWeight: 800, fontSize: '12px', padding: '7px 16px', borderRadius: '6px' }}
+            style={{ backgroundColor: '#170e5e', color: '#ffffff', fontWeight: 800, fontSize: '12px', height: '36px', padding: '0 14px', borderRadius: '7px', whiteSpace: 'nowrap', flexShrink: 0 }}
           >
             {t('delivery_reps.van_sale_tab.s62', "حفظ والعودة للفاتورة (")}{cart.length})
           </Button>
         </div>
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', flex: 1, minHeight: 0, overflow: 'hidden' }}>
         <input
           type="text"
           value={pickerSearch}
@@ -75,10 +76,11 @@ export function SalePickerDialog({
             padding: '0 10px',
             fontSize: '12px',
             boxSizing: 'border-box',
+            flexShrink: 0,
           }}
         />
 
-        <div style={{ maxHeight: 'min(420px, 62vh)', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px', paddingRight: '2px' }}>
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '5px', paddingRight: '2px' }}>
           {filteredPickerInventory.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '24px 10px', color: '#94a3b8', fontSize: '12px' }}>
               {t('delivery_reps.van_sale_tab.s64', "لا توجد أصناف مطابقة في بضاعة السيارة الحالية")}

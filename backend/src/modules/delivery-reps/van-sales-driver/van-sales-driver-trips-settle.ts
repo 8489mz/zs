@@ -23,6 +23,12 @@ export class VanSalesDriverTripsSettleSlice {
     return this.vanSalesService.getActiveTrip(driver.repId, driver.tenantId, driver.accountId);
   }
 
+  async getReceiptSettings(authHeader: string) {
+    const driver = await this.verifyDriver(authHeader);
+    const receiptSettings = await this.vanSalesService.getReceiptSettings(driver.tenantId);
+    return { ok: true, receiptSettings };
+  }
+
   // INV-VAN-DAILY-SPLIT-SETTLEMENT: per-day cash due for one trip —
   // the settle tab's per-day inputs read this; the server settles
   // from the same buckets, so the two can never disagree.

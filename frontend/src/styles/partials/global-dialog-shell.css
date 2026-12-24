@@ -90,6 +90,40 @@ body.dialog-shell-open .pos-body {
   transition: none !important;
 }
 
+/* INV-VAN-RECEIPT-CLARITY-AND-HANDHELD-MODALS: StandardDialog shells lock
+   header and footer in a strict flex column with overflow hidden on the outer
+   shell and scrolling confined strictly to .standard-dialog-body, so footer
+   buttons can NEVER be clipped or pushed below the viewport on small handhelds. */
+.dialog-shell.standard-dialog-shell-frame {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.dialog-shell.standard-dialog-shell-frame > .standard-dialog-container {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+}
+
+.dialog-shell.standard-dialog-shell-frame .standard-dialog-header {
+  flex-shrink: 0 !important;
+}
+
+.dialog-shell.standard-dialog-shell-frame .standard-dialog-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dialog-shell.standard-dialog-shell-frame .standard-dialog-footer {
+  flex-shrink: 0 !important;
+}
+
 .dialog-shell:focus {
   outline: none;
 }
@@ -495,11 +529,12 @@ body.dialog-shell-open .pos-body {
 
 @media (max-width: 640px) {
   .dialog-overlay {
-    align-items: flex-start;
-    padding-top: max(env(safe-area-inset-top, 0px) + 28px, 48px) !important;
-    padding-bottom: max(env(safe-area-inset-bottom, 0px) + 24px, 24px) !important;
-    padding-left: 10px !important;
-    padding-right: 10px !important;
+    align-items: center !important;
+    padding-top: max(env(safe-area-inset-top, 0px) + 6px, 8px) !important;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px) + 6px, 8px) !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+    overflow: hidden !important;
   }
 
   .dialog-shell {
@@ -509,12 +544,48 @@ body.dialog-shell-open .pos-body {
     border-radius: 16px;
   }
 
-  .dialog-card,
-  .dialog-shell > form,
-  .dialog-shell > .dialog-content,
-  .dialog-shell > .dialog-body,
-  .dialog-shell > div:not(.pos-workspace):not(.full-bleed):not(.dialog-card):not(.page-stack):not(.mobile-quick-action-sheet) {
-    padding: 18px 16px !important;
+  .dialog-shell.standard-dialog-shell-frame {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 20px) !important;
+    border-radius: 14px;
+  }
+
+  .dialog-shell .standard-dialog-container {
+    min-height: 0 !important;
+  }
+
+  .dialog-shell:not(.dialog-compact) > .dialog-card,
+  .dialog-shell:not(.dialog-compact) > form,
+  .dialog-shell:not(.dialog-compact) > .dialog-content,
+  .dialog-shell:not(.dialog-compact) > .dialog-body,
+  .dialog-shell:not(.dialog-compact) > div:not(.pos-workspace):not(.full-bleed):not(.dialog-card):not(.page-stack):not(.mobile-quick-action-sheet) {
+    padding: 12px 12px !important;
+  }
+
+  .dialog-shell.dialog-compact > .dialog-card,
+  .dialog-shell.dialog-compact > form,
+  .dialog-shell.dialog-compact > .dialog-content,
+  .dialog-shell.dialog-compact > .dialog-body,
+  .dialog-shell.dialog-compact > div:not(.pos-workspace):not(.full-bleed):not(.page-stack) {
+    padding: 10px 10px !important;
+  }
+
+  .dialog-shell .standard-dialog-header {
+    padding-bottom: 6px !important;
+    margin-bottom: 6px !important;
+  }
+
+  .dialog-shell .standard-dialog-body {
+    min-height: 0 !important;
+    gap: 6px !important;
+  }
+
+  .dialog-shell .standard-dialog-footer {
+    padding-top: 8px !important;
+    margin-top: 6px !important;
+    padding-bottom: max(4px, env(safe-area-inset-bottom, 0px)) !important;
+    gap: 6px !important;
   }
 }
 

@@ -57,23 +57,60 @@ export function renderStoreHeader(settings?: Partial<AppSettings> | null, compac
   `;
 }
 
-export function renderMetaPanel(rows: Array<{ label: string; value?: string | number | null; isBadge?: boolean; isHtml?: boolean; noColon?: boolean; customClass?: string }>, compact = false, settings?: Partial<AppSettings> | null, paired = false) {
+export function renderMetaPanel(
+  rows: Array<{ label: string; value?: string | number | null; isBadge?: boolean; isHtml?: boolean; noColon?: boolean; fullWidth?: boolean; customClass?: string }>,
+  compact = false,
+  settings?: Partial<AppSettings> | null,
+  paired = false,
+) {
   const visibleRows = rows.filter((row) => String(row.value ?? '').trim());
   if (!visibleRows.length) return '';
-  const renderRow = (row: (typeof visibleRows)[number]) => `
-        <div class="meta-line${row.isBadge ? ' meta-document-badge' : ''}${row.customClass ? ` ${row.customClass}` : ''}"${paired ? ' style="flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"' : ''}>
-          <span class="meta-label">${escapeHtml(row.label)}${row.noColon ? '' : ':'}</span>
-          <span class="meta-value">${row.isHtml ? row.value : escapeHtml(formatReceiptText(row.value ?? '—', settings))}</span>
+  const renderRow = (row: (typeof visibleRows)[number], isPairedHalf = false) => {
+    const cleanLabel = String(row.label || '').trim();
+    const labelHtml =
+      cleanLabel || !row.noColon
+        ? `<span class="meta-label">${escapeHtml(row.label)}${row.noColon ? '' : ':'}</span>`
+        : '';
+    const rowStyle = row.fullWidth
+      ? ' style="flex:1 1 100%;min-width:0;white-space:normal;word-break:break-word;"'
+      : isPairedHalf
+        ? ' style="flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"'
+        : '';
+    return `
+        <div class="meta-line${row.isBadge ? ' meta-document-badge' : ''}${row.fullWidth ? ' meta-line-full' : ''}${row.customClass ? ` ${row.customClass}` : ''}"${rowStyle}>
+          ${labelHtml}
+          <span class="meta-value"${!labelHtml ? ' style="text-align:right;width:100%;"' : ''}>${row.isHtml ? row.value : escapeHtml(formatReceiptText(row.value ?? '—', settings))}</span>
         </div>
       `;
+  };
   // INV-VAN-RECEIPT-POS-TEMPLATE: paired meta (van receipt) puts two
-  // facts on one smaller line; default single-column POS layout is
-  // byte-identical when paired is off.
-  const body = paired
-    ? Array.from({ length: Math.ceil(visibleRows.length / 2) }, (_, i) =>
-        `<div class="meta-pair-row" style="display:flex;gap:8px;">${visibleRows.slice(i * 2, i * 2 + 2).map(renderRow).join('')}</div>`,
-      ).join('')
-    : visibleRows.map(renderRow).join('');
+  // short facts on one line while fullWidth rows (e.g. customer address
+  // without label prefix) span the full card width without truncation.
+  let body: string;
+  if (paired) {
+    const groupedHtml: string[] = [];
+    let pending: (typeof visibleRows)[number] | null = null;
+    for (const row of visibleRows) {
+      if (row.fullWidth) {
+        if (pending) {
+          groupedHtml.push(`<div class="meta-pair-row" style="display:flex;gap:8px;">${renderRow(pending, true)}</div>`);
+          pending = null;
+        }
+        groupedHtml.push(`<div class="meta-pair-row meta-full-row" style="display:flex;gap:8px;">${renderRow(row, false)}</div>`);
+      } else if (!pending) {
+        pending = row;
+      } else {
+        groupedHtml.push(`<div class="meta-pair-row" style="display:flex;gap:8px;">${renderRow(pending, true)}${renderRow(row, true)}</div>`);
+        pending = null;
+      }
+    }
+    if (pending) {
+      groupedHtml.push(`<div class="meta-pair-row" style="display:flex;gap:8px;">${renderRow(pending, true)}</div>`);
+    }
+    body = groupedHtml.join('');
+  } else {
+    body = visibleRows.map((row) => renderRow(row, false)).join('');
+  }
   return `
     <section class="invoice-card invoice-meta-panel${compact ? ' compact' : ''}">
       ${body}

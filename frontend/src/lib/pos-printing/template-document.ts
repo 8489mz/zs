@@ -57,7 +57,7 @@ export interface PosReceiptDocumentModel {
   documentLabel: string;
   documentNumber?: string | number;
   metaPaired: boolean;
-  metaRows: Array<{ label: string; value: string; isBadge?: boolean; noColon?: boolean }>;
+  metaRows: Array<{ label: string; value: string; isBadge?: boolean; noColon?: boolean; fullWidth?: boolean }>;
   items: PosReceiptItemModel[];
   subtotal: number;
   discount: number;
@@ -177,10 +177,11 @@ export function buildReceiptDocument(options: {
    * meta two facts per line, footerOverride null suppresses the
    * default footer text, compactQtyUnitInline keeps the selling
    * unit attached to the quantity on compact receipts. */
-  extraMetaRows?: Array<{ label: string; value?: string | number | null; isBadge?: boolean; isHtml?: boolean; noColon?: boolean; customClass?: string }>;
+  extraMetaRows?: Array<{ label: string; value?: string | number | null; isBadge?: boolean; isHtml?: boolean; noColon?: boolean; fullWidth?: boolean; customClass?: string }>;
   extraSections?: PosReceiptExtraSection[];
   extraSectionsHtml?: string;
   metaPaired?: boolean;
+  hideCustomerAddressLabel?: boolean;
   footerOverride?: string | null;
   compactQtyUnitInline?: boolean;
   compactItemNameFontSizePx?: (name: string) => number;
@@ -253,7 +254,13 @@ export function buildReceiptDocument(options: {
     ...(shouldShowParty ? [{ label: partyLabel, value: partyValue }] : []),
     ...(showDeliveryCustomerDetails && (options.orderType === 'delivery' || options.customerPhone || options.customerAddress) ? [
       ...(options.customerPhone ? [{ label: 'هاتف العميل', value: options.customerPhone }] : []),
-      ...(options.customerAddress ? [{ label: 'عنوان العميل', value: options.customerAddress }] : []),
+      ...(options.customerAddress
+        ? [
+            options.hideCustomerAddressLabel
+              ? { label: '', value: options.customerAddress, noColon: true, fullWidth: true }
+              : { label: 'عنوان العميل', value: options.customerAddress },
+          ]
+        : []),
     ] : []),
     ...(showBranch ? [{ label: 'الفرع', value: options.branchName || 'المتجر الرئيسي' }] : []),
     ...(showLocation ? [{ label: 'المخزن', value: options.locationName || 'المخزن الأساسي' }] : []),
@@ -406,10 +413,11 @@ export function buildReceiptDocument(options: {
     metaRows: metaRows
       .filter((row) => String(row.value ?? '').trim())
       .map((row) => ({
-        label: String(row.label || ''),
-        value: String(row.value ?? '').replace(/<[^>]*>/g, ''),
+        label: formatReceiptText(String(row.label || ''), options.settings),
+        value: formatReceiptText(String(row.value ?? '').replace(/<[^>]*>/g, ''), options.settings),
         ...(row.isBadge ? { isBadge: true } : {}),
         ...(row.noColon ? { noColon: true } : {}),
+        ...((row as { fullWidth?: boolean }).fullWidth ? { fullWidth: true } : {}),
       })),
     items: buildItemsModel(renderedItems, compact, options.settings, {
       compactQtyUnitInline: options.compactQtyUnitInline === true,

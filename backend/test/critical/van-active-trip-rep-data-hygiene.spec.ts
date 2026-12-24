@@ -42,6 +42,9 @@ import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { loadVanReceiptSettings } from '../../src/modules/delivery-reps/services/van-trip-lifecycle/active-trip-reads.helper';
 import { GetActiveTripService } from '../../src/modules/delivery-reps/services/van-trip-lifecycle/get-active-trip.service';
 
 const TENANT = 't-rep-hygiene';
@@ -286,6 +289,21 @@ async function main(): Promise<void> {
     assert.equal(withoutTrip.hasActiveTrip, false);
     assertHygiene(withoutTrip, 'no active trip');
     console.log('5. no-active-trip response obeys the same hygiene, passed');
+
+    // 6. Fast /receipt-settings read uses the exact same whitelisted loader & no-store header (INV-VAN-RECEIPT-CLARITY-AND-HANDHELD-MODALS).
+    const fastSlice = await loadVanReceiptSettings(db as never, TENANT);
+    assert.deepEqual(fastSlice, withoutTrip.receiptSettings, 'fast receipt-settings slice matches active-trip slice');
+    assert.equal(fastSlice.vanPrintShowWarehouse, false, 'fast slice coerces double-encoded false to boolean false');
+    const controllerSrc = readFileSync(
+      resolve(__dirname, '../../src/modules/delivery-reps/van-sales.controller.ts'),
+      'utf8',
+    );
+    assert.match(
+      controllerSrc,
+      /@Get\('receipt-settings'\)[\s\S]*?@Header\('Cache-Control',\s*'private, no-cache, no-store, must-revalidate'\)/,
+      'VanSalesController exposes GET receipt-settings with Cache-Control no-store',
+    );
+    console.log('6. fast GET /receipt-settings endpoint hygiene and no-store header, passed');
 
     console.log('van-active-trip-rep-data-hygiene: all cases passed');
   } finally {

@@ -7,7 +7,10 @@ import {
   resolveVanReceiptIdentity,
   resolveVanReceiptPrintOptions,
 } from '../../utils/van-sales-receipt.utils';
-import { cacheVanReceiptSettings } from './van-receipt-settings-cache';
+import {
+  cacheVanReceiptSettings,
+  __resetVanReceiptSettingsCacheStateForTests,
+} from './van-receipt-settings-cache';
 
 /**
  * The rep device never loads the settings query, so the receipt
@@ -46,6 +49,7 @@ describe('van receipt settings cache (active-trip -> rep device)', () => {
     localStorage.clear();
     sessionStorage.clear();
     queryClient.clear();
+    __resetVanReceiptSettingsCacheStateForTests();
     setDriverSession('tenant-emad');
   });
 
@@ -117,5 +121,22 @@ describe('van receipt settings cache (active-trip -> rep device)', () => {
     cacheVanReceiptSettings({});
     expect(queryClient.getQueryData(queryKeys.settings)).toBeUndefined();
     expect(localStorage.getItem(CACHED_APP_SETTINGS_KEY)).toBeNull();
+  });
+
+  it('never allows a stale offline IndexedDB snapshot to overwrite fresher live receipt settings (INV-VAN-RECEIPT-CLARITY-AND-HANDHELD-MODALS)', () => {
+    // Live server response turns warehouse OFF.
+    cacheVanReceiptSettings(
+      { brandName: 'عماد فخرى', posReceiptTheme: 'boxed', vanPrintShowWarehouse: false },
+      { source: 'live', replaceReceiptKeys: true },
+    );
+    expect(resolveVanReceiptPrintOptions().showWarehouse).toBe(false);
+
+    // Later transient offline fallback replays an older morning snapshot with warehouse ON.
+    cacheVanReceiptSettings(
+      { brandName: 'عماد فخرى', posReceiptTheme: 'classic', vanPrintShowWarehouse: true },
+      { source: 'offline-snapshot' },
+    );
+    expect(resolveVanReceiptPrintOptions().showWarehouse).toBe(false);
+    expect(resolveVanReceiptPrintOptions().theme).toBe('boxed');
   });
 });

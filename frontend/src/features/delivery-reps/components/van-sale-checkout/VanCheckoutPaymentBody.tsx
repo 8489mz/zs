@@ -2,7 +2,6 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { TFunction } from 'i18next';
 import { CreditCardIcon } from '@/shared/components/icons/AppIcons';
 import { applyVanTax, roundMoney } from '../../utils/van-money.utils';
-import { VanCustomerCreditLines } from '../van-customer-credit-lines';
 
 export interface VanCheckoutPaymentBodyProps {
   paymentMethod: 'cash' | 'credit' | 'card' | 'instapay' | 'vodafone_cash';
@@ -59,6 +58,12 @@ export function VanCheckoutPaymentBody({
   taxAmount = 0,
   dueTotal,
 }: VanCheckoutPaymentBodyProps) {
+  // In wallet/instapay mode with no tax line, VanCheckoutWalletCard already renders the complete body —
+  // returning null removes the empty white dead box so checkout fits cleanly in one screen.
+  if ((paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash') && taxRate <= 0) {
+    return null;
+  }
+
   return (
     <>
       {/* Dynamic Payment Body Section */}
@@ -67,10 +72,10 @@ export function VanCheckoutPaymentBody({
           backgroundColor: '#ffffff',
           border: '1px solid #e2e8f0',
           borderRadius: '8px',
-          padding: '10px 12px',
+          padding: '7px 9px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '8px',
+          gap: '6px',
         }}
       >
         {/* Tenant tax line: the due the rep charges is tax-inclusive
@@ -148,7 +153,7 @@ export function VanCheckoutPaymentBody({
                 }}
               >
                 <span>خصم الدفع النقدي التلقائي ({systemCashDiscountPercent}%):</span>
-                <strong style={{ color: '#047857', fontSize: '12px' }}>
+                <strong style={{ color: '#047857', fontSize: '12px', whiteSpace: 'nowrap' }}>
                   -{systemCashDiscountAmount.toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s38', "ج.م")} (الصافي: {netCashDue.toFixed(2)})
                 </strong>
               </div>
@@ -170,7 +175,7 @@ export function VanCheckoutPaymentBody({
                 }}
               >
                 <span>{t('delivery_reps.van_sale_checkout_modal.s37', "سداد جزئي (المتبقي آجل على الحساب):")}</span>
-                <strong style={{ color: '#b91c1c', fontSize: '12.5px' }}>
+                <strong style={{ color: '#b91c1c', fontSize: '12.5px', whiteSpace: 'nowrap' }}>
                   {splitCreditDebt.toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s38', "ج.م")}
                 </strong>
               </div>
@@ -322,12 +327,9 @@ export function VanCheckoutPaymentBody({
                 <strong>{t('delivery_reps.van_sale_checkout_modal.s45', "تنبيه:")}</strong> {t('delivery_reps.van_sale_checkout_modal.s46', "لم يتم تحديد عميل. البيع الآجل يتطلب تحديد العميل لتسجيل المديونية.")}
               </div>
             ) : (
-              <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '6px', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11.5px' }}>
-                {customer && <VanCustomerCreditLines customer={customer} />}
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed #86efac', paddingTop: '3px' }}>
-                  <span style={{ color: '#166534', fontWeight: 800 }}>{t('delivery_reps.van_sale_checkout_modal.s49', "الرصيد بعد إضافة الفاتورة:")}</span>
-                  <strong style={{ color: '#b91c1c', fontSize: '12.5px' }}>{customerBalanceAfter.toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s50', "ج.م")}</strong>
-                </div>
+              <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '6px', padding: '7px 9px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
+                <span style={{ color: '#166534', fontWeight: 800 }}>{t('delivery_reps.van_sale_checkout_modal.s49', "الرصيد بعد إضافة الفاتورة:")}</span>
+                <strong style={{ color: '#b91c1c', fontSize: '13px', whiteSpace: 'nowrap' }}>{customerBalanceAfter.toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s50', "ج.م")}</strong>
               </div>
             )}
           </div>

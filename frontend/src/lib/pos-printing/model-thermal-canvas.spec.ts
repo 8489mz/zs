@@ -29,12 +29,12 @@ interface MockCanvasCtx {
   stroke: ReturnType<typeof vi.fn>;
   setLineDash: ReturnType<typeof vi.fn>;
   drawImage: ReturnType<typeof vi.fn>;
-  fillTextColors: Array<{ text: string; fillStyle: string }>;
-  fillRectCalls: Array<{ x: number; y: number; w: number; h: number; fillStyle: string }>;
+  fillTextColors: Array<{ text: string; fillStyle: string; font: string }>;
+  fillRectCalls: Array<{ x: number, y: number, w: number, h: number, fillStyle: string }>;
 }
 
 function makeMockCtx(): MockCanvasCtx {
-  const fillTextColors: Array<{ text: string; fillStyle: string }> = [];
+  const fillTextColors: Array<{ text: string; fillStyle: string; font: string }> = [];
   const fillRectCalls: Array<{ x: number; y: number; w: number; h: number; fillStyle: string }> = [];
   const ctx: MockCanvasCtx = {
     font: '',
@@ -62,7 +62,7 @@ function makeMockCtx(): MockCanvasCtx {
     return { width: text.length * size * 0.48 };
   }) as MockCanvasCtx['measureText'];
   ctx.fillText = vi.fn((text: string) => {
-    fillTextColors.push({ text, fillStyle: ctx.fillStyle });
+    fillTextColors.push({ text, fillStyle: ctx.fillStyle, font: ctx.font });
   }) as MockCanvasCtx['fillText'];
   ctx.fillRect = vi.fn((x: number, y: number, w: number, h: number) => {
     fillRectCalls.push({ x, y, w, h, fillStyle: ctx.fillStyle });
@@ -230,5 +230,54 @@ describe('renderPosReceiptModelToCanvas (INV-VAN-RECEIPT-UNIFIED-POS-MODEL)', ()
     const legacyCanvas = await renderReceiptLinesToCanvas(lines, 80);
 
     expect(modelCanvas.height).toBeLessThan(legacyCanvas.height);
+  });
+
+  it('uses ONE uniform bold font size across short & long item names (2-line wrap, no shrinking), hides address label, and unifies English digits (INV-VAN-RECEIPT-CLARITY-AND-HANDHELD-MODALS)', async () => {
+    const ctx = makeMockCtx();
+    attachMockCanvas(ctx);
+    const { document } = buildVanSalePosDocument(
+      {
+        ...sampleVanReceipt,
+        items: [
+          { productId: 1, name: 'باونتي فلوتس سنجل', qty: 1, unitName: 'علبة', unitPrice: 125, lineTotal: 125 },
+          { productId: 2, name: 'باونتي تويكس فلوتس رول 2 صابع 12 قطعة عبوة عائلية فاخرة', qty: 1, unitName: 'علبة', unitPrice: 200, lineTotal: 200 },
+        ],
+        subtotal: 325,
+        discount: 0,
+        total: 325,
+      },
+      {
+        settings: {
+          storeName: 'عماد فخري للتوزيع',
+          posReceiptTheme: 'boxed',
+          printNumberFormat: 'arabic',
+          vanPrintShowWarehouse: false,
+        },
+        currency: 'ج.م',
+      },
+    );
+
+    await renderPosReceiptModelToCanvas(document.model, 80);
+
+    // 1. Short & long item name lines render at the EXACT same fixed 18px bold font (never shrunk to 13px).
+    const shortDraw = ctx.fillTextColors.find((c) => c.text.includes('باونتي فلوتس سنجل'));
+    const longDraws = ctx.fillTextColors.filter((c) => c.text.includes('باونتي تويكس') || c.text.includes('عائلية'));
+    expect(shortDraw?.font).toContain('700 18px');
+    expect(longDraws.length).toBeGreaterThanOrEqual(2); // wrapped onto 2 lines
+    for (const draw of longDraws) {
+      expect(draw.font).toContain('700 18px');
+    }
+
+    // 2. Customer address prints directly without «عنوان العميل:», while customer name & phone keep labels.
+    const allText = ctx.fillTextColors.map((c) => c.text).join('\n');
+    expect(allText).toContain('شارع الجمهورية، بورسعيد');
+    expect(allText).not.toContain('عنوان العميل:');
+    expect(allText).toContain('العميل:');
+    expect(allText).toContain('هاتف العميل:');
+
+    // 3. ZERO Arabic-Indic digits anywhere on the van receipt (even when general setting was arabic).
+    expect(allText).not.toMatch(/[٠-٩]/);
+    expect(allText).toContain('125.00');
+    expect(allText).toContain('325.00');
   });
 });

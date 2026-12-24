@@ -13,31 +13,33 @@ export function VanCustomerCreditLines({ customer }: { customer: VanCustomerCred
   const { t } = useTranslation();
   const view = vanCustomerCreditView(customer);
   return (
-    <span dir="rtl" style={{ display: 'contents', fontSize: '10.5px', lineHeight: 1.5 }}>
-      <span>
-        {t('van.customerCredit.ownShare', 'مديونيته معك')}: <strong>{view.ownShare.toFixed(2)}</strong>{' '}
-        <CurrencySymbol />
+    <span dir="rtl" style={{ display: 'contents', fontSize: '11px', lineHeight: 1.45 }}>
+      <span style={{ whiteSpace: 'nowrap' }}>
+        {t('van.customerCredit.ownShare', 'مديونيته معك')}:{' '}
+        <strong style={{ whiteSpace: 'nowrap' }}>
+          {view.ownShare.toFixed(2)} <CurrencySymbol />
+        </strong>
       </span>{' '}
-      <span>
-        {t('van.customerCredit.totalDebt', 'إجمالي مديونية العميل')}:{' '}
+      <span style={{ whiteSpace: 'nowrap' }}>
+        {t('van.customerCredit.totalDebt', 'إجمالي المديونية')}:{' '}
         {view.totalKnown ? (
-          <>
-            <strong>{Number(view.totalDebt).toFixed(2)}</strong> <CurrencySymbol />
-          </>
+          <strong style={{ whiteSpace: 'nowrap' }}>
+            {Number(view.totalDebt).toFixed(2)} <CurrencySymbol />
+          </strong>
         ) : (
           <strong>{t('van.customerCredit.unconfirmed', 'غير مؤكد')}</strong>
         )}
       </span>{' '}
-      <span>
-        {t('van.customerCredit.available', 'المتاح من سقف الائتمان')}:{' '}
+      <span style={{ whiteSpace: 'nowrap' }}>
+        {t('van.customerCredit.available', 'المتاح من السقف')}:{' '}
         {view.unlimited ? (
           <strong>{t('van.customerCredit.unlimited', 'ائتمان غير محدود')}</strong>
         ) : view.availableCredit === null ? (
           <strong>{t('van.customerCredit.unconfirmed', 'غير مؤكد')}</strong>
         ) : (
-          <>
-            <strong>{view.availableCredit.toFixed(2)}</strong> <CurrencySymbol />
-          </>
+          <strong style={{ whiteSpace: 'nowrap' }}>
+            {view.availableCredit.toFixed(2)} <CurrencySymbol />
+          </strong>
         )}
       </span>
     </span>

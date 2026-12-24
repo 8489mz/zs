@@ -11,13 +11,22 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VanSalesReceiptModal } from '../components/VanSalesReceiptModal';
 import type { VanSaleReceiptData } from '../utils/van-sales-receipt.utils';
-import { cacheVanReceiptSettings } from '../api/van-sales/van-receipt-settings-cache';
+import {
+  cacheVanReceiptSettings,
+  __resetVanReceiptSettingsCacheStateForTests,
+} from '../api/van-sales/van-receipt-settings-cache';
+import { EscPosPrinterUtil } from '../utils/escpos-printer.util';
 import { queryClient } from '@/app/providers';
 
 const getActiveTripMock = vi.fn(async () => ({ hasActiveTrip: true }));
+const getReceiptSettingsMock = vi.fn(async (): Promise<{ ok: boolean; receiptSettings: Record<string, unknown> }> => ({
+  ok: true,
+  receiptSettings: {},
+}));
 vi.mock('../api/van-sales.api', () => ({
   vanSalesApi: {
     getActiveTrip: () => getActiveTripMock(),
+    getReceiptSettings: () => getReceiptSettingsMock(),
   },
 }));
 
@@ -52,8 +61,11 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     queryClient.clear();
+    __resetVanReceiptSettingsCacheStateForTests();
     getActiveTripMock.mockReset();
     getActiveTripMock.mockResolvedValue({ hasActiveTrip: true });
+    getReceiptSettingsMock.mockReset();
+    getReceiptSettingsMock.mockResolvedValue({ ok: true, receiptSettings: {} });
     delete (window as unknown as { VanPrinter?: unknown }).VanPrinter;
   });
 
@@ -72,14 +84,14 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
     expect(window.localStorage.getItem('zs_van_receipt_printer_settings_open')).toBe('1');
   });
 
-  it('one-line success, WhatsApp row without long explanation, print buttons present', () => {
+  it('one-line success, compact WhatsApp row, print buttons present', () => {
     render(<VanSalesReceiptModal receipt={receipt} onClose={() => {}} />);
     expect(screen.getByText('تم إصدار الفاتورة الميدانية بنجاح')).toBeTruthy();
     expect(screen.queryByText(/أدخل أو راجع رقم هاتف العميل/)).toBeNull();
     expect(screen.getByText('إرسال واتساب')).toBeTruthy();
     expect(screen.getByText(/بلوتوث ESC\/POS/)).toBeTruthy();
     expect(screen.queryByText(/طباعة حرارية/)).toBeNull(); // rep/mobile: no thermal button
-    expect(screen.getByText('مشاركة واتساب')).toBeTruthy();
+    expect(screen.getByText('واتساب')).toBeTruthy();
     expect(screen.getByText('إغلاق')).toBeTruthy();
     // Owner 2026-12-24: Bluetooth + WhatsApp + close on ONE row.
     const footer = screen.getByText('إغلاق').closest('.standard-dialog-footer') as HTMLElement;
@@ -115,8 +127,7 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
     }
   });
 
-  it('Native Android APK refreshes active-trip receipt settings BEFORE printing and honours vanPrintShowWarehouse=false through POS model (INV-VAN-RECEIPT-UNIFIED-POS-MODEL)', async () => {
-    // Seed stale settings where warehouse was ON; active-trip refresh flips it OFF and sets boxed theme.
+  it('Native Android APK refreshes fast /receipt-settings BEFORE EVERY print tap and honours vanPrintShowWarehouse=false immediately (INV-VAN-RECEIPT-CLARITY-AND-HANDHELD-MODALS)', async () => {
     localStorage.setItem('zs_driver_portal_token', 'tok');
     localStorage.setItem('zs_driver_portal_rep', JSON.stringify({ id: 4, name: 'محسن', tenantId: 't-emad' }));
     cacheVanReceiptSettings({
@@ -124,17 +135,17 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
       posReceiptTheme: 'classic',
       vanPrintShowWarehouse: true,
     });
-    // Use codepage mode in jsdom so we can inspect the exact POS-model lines delivered to VanPrinter.
     localStorage.setItem('zs_van_native_printer_method', 'codepage');
 
-    getActiveTripMock.mockImplementation(async () => {
-      cacheVanReceiptSettings({
+    let serverWarehouseFlag = true;
+    getReceiptSettingsMock.mockImplementation(async () => ({
+      ok: true,
+      receiptSettings: {
         brandName: 'عماد فخري للتوزيع',
         posReceiptTheme: 'boxed',
-        vanPrintShowWarehouse: false,
-      });
-      return { hasActiveTrip: true };
-    });
+        vanPrintShowWarehouse: serverWarehouseFlag,
+      },
+    }));
 
     const printReceiptLines = vi.fn(() => JSON.stringify({ ok: true, bytes: 420, method: 'codepage', transport: 'classic' }));
     const printEscPos = vi.fn(() => JSON.stringify({ ok: true, bytes: 900, transport: 'classic' }));
@@ -150,18 +161,47 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
     };
 
     render(<VanSalesReceiptModal receipt={receipt} warehouseName="رصيد الفرع الرئيسي" onClose={() => {}} />);
+    await waitFor(() => expect(getReceiptSettingsMock).toHaveBeenCalledTimes(1));
 
-    // Pre-warm refresh fires on mount; clicking Print uses the refreshed settings with zero stale warehouse.
+    // Owner flips «إظهار المستودع» OFF on PC while modal is STILL open on the phone!
+    serverWarehouseFlag = false;
     fireEvent.click(screen.getByText(/بلوتوث ESC\/POS/));
 
     await waitFor(() => {
       expect(printReceiptLines).toHaveBeenCalledTimes(1);
     });
-    expect(getActiveTripMock).toHaveBeenCalledTimes(1);
+    expect(getReceiptSettingsMock.mock.calls.length).toBeGreaterThanOrEqual(2);
     const sentLines = JSON.parse((printReceiptLines.mock.calls as unknown as string[][])[0][0]) as Array<{ text: string }>;
     const joined = sentLines.map((l) => l.text).join('\n');
     expect(joined).toContain('+----------------------------------------------+');
     expect(joined).not.toMatch(/^={8,}$/m);
     expect(joined).not.toContain('رصيد الفرع الرئيسي');
+  });
+
+  it('shows centered progress overlay during Bluetooth print while keeping button label concise (INV-VAN-RECEIPT-CLARITY-AND-HANDHELD-MODALS)', async () => {
+    let resolvePrint!: (res: { ok: boolean; message: string }) => void;
+    vi.spyOn(EscPosPrinterUtil, 'generatePosModelRasterBytes').mockResolvedValue(new Uint8Array([0x1b, 0x40]));
+    vi.spyOn(EscPosPrinterUtil, 'printViaBluetooth').mockImplementation(
+      (_bytes, opts) =>
+        new Promise((resolve) => {
+          opts?.onProgress?.(42);
+          resolvePrint = resolve;
+        }),
+    );
+
+    render(<VanSalesReceiptModal receipt={receipt} onClose={() => {}} />);
+    fireEvent.click(screen.getByText(/بلوتوث ESC\/POS/));
+
+    const overlay = await screen.findByTestId('van-bluetooth-print-progress-overlay');
+    expect(overlay.textContent).toContain('جاري الإرسال للطابعة 42%');
+    // Footer print button stays concise and never overflows with the long progress string.
+    const printBtn = screen.getByRole('button', { name: 'جاري الطباعة...' });
+    expect(printBtn).toBeTruthy();
+    expect(printBtn.textContent).toBe('جاري الطباعة...');
+
+    resolvePrint({ ok: true, message: 'تمت الطباعة' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('van-bluetooth-print-progress-overlay')).toBeNull();
+    });
   });
 });

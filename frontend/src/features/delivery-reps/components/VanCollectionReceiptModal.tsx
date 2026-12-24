@@ -13,6 +13,7 @@ import {
 } from '../utils/van-collection-receipt.utils';
 import { mapPrinterError } from '../utils/printer-error.util';
 import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
+import { refreshVanReceiptSettingsLive } from '../api/van-sales/van-receipt-settings-cache';
 
 interface VanCollectionReceiptModalProps {
   receipt: VanCollectionReceiptData | null;
@@ -36,10 +37,16 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
     return () => { alive = false; };
   }, []);
 
+  useEffect(() => {
+    if (!receipt) return;
+    void refreshVanReceiptSettingsLive(2000);
+  }, [receipt?.receiptNo]);
+
   if (!receipt) return null;
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     try {
+      await refreshVanReceiptSettingsLive(1500);
       const widthMm = resolveThermalPrinterWidthMm();
       printVanCollectionThermalReceipt(receipt, { warehouseName, widthMm });
       toast.success(`تم إرسال سند القبض لطابعة الإيصالات الحرارية (${widthMm} مم)`);
@@ -50,12 +57,13 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
 
   const handleIosSharePrint = async () => {
     try {
+      await refreshVanReceiptSettingsLive(500);
       const m = await import('../utils/ios-thermal-share.util');
       const widthMm = resolveThermalPrinterWidthMm();
       const lines = buildCollectionPrintLines(receipt, widthMm === 58 ? '58mm' : '80mm', { warehouseName });
       await m.shareReceiptPng(lines, widthMm, receipt.receiptNo || 'receipt', handlePrint);
     } catch {
-      handlePrint();
+      void handlePrint();
     }
   };
 
@@ -79,37 +87,41 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
       title={t('delivery_reps.van_collection_receipt_modal.s0', "سند قبض نقدي ميداني")}
       subtitle={`رقم السند: #${receipt.receiptNo || '—'}`}
       badge={t('delivery_reps.van_collection_receipt_modal.s1', "تحصيل نقدية")}
+      compact={true}
       width="min(460px, 96vw)"
       footerActions={
         <StandardDialogFooter
           onClose={onClose}
           cancelText={t('delivery_reps.van_collection_receipt_modal.s2', "إغلاق")}
+          style={{ flexWrap: 'nowrap', gap: '6px' }}
           extraActions={
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap' }}>
               <Button
                 variant="secondary"
                 onClick={handleWhatsAppShare}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  gap: '4px',
                   borderColor: '#16a34a',
                   color: '#16a34a',
-                  fontSize: '12px',
+                  fontSize: '11.5px',
                   fontWeight: 700,
-                  height: '38px',
+                  height: '36px',
+                  padding: '0 10px',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <span>{t('delivery_reps.van_collection_receipt_modal.s3', "مشاركة واتساب")}</span>
+                <span>{t('delivery_reps.van_collection_receipt_modal.s3', "واتساب")}</span>
               </Button>
               {canIosShare && (
                 <Button
                   variant="secondary"
                   onClick={handleIosSharePrint}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', borderColor: '#7c3aed', color: '#6d28d9', fontSize: '12px', fontWeight: 700, height: '38px' }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', borderColor: '#7c3aed', color: '#6d28d9', fontSize: '11.5px', fontWeight: 700, height: '36px', padding: '0 8px', whiteSpace: 'nowrap' }}
                 >
-                  <PrinterIcon size={14} color="#6d28d9" />
-                  <span>{`مشاركة للطباعة (${resolveThermalPrinterWidthMm()}mm)`}</span>
+                  <PrinterIcon size={13} color="#6d28d9" />
+                  <span>{`مشاركة (${resolveThermalPrinterWidthMm()}mm)`}</span>
                 </Button>
               )}
               <Button
@@ -118,15 +130,17 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  gap: '5px',
                   backgroundColor: '#170e5e',
                   color: '#ffffff',
-                  fontSize: '12.5px',
+                  fontSize: '12px',
                   fontWeight: 800,
-                  height: '38px',
+                  height: '36px',
+                  padding: '0 12px',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <PrinterIcon size={15} />
+                <PrinterIcon size={14} />
                 <span>{t('delivery_reps.van_collection_receipt_modal.s4', "طباعة السند (80mm)").replace('80', String(resolveThermalPrinterWidthMm()))}</span>
               </Button>
             </div>
@@ -142,39 +156,37 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
           }
         `}</style>
 
-        {/* Top Check Icon */}
-        <div
-          style={{
-            width: '46px',
-            height: '46px',
-            borderRadius: '23px',
-            backgroundColor: '#dcfce7',
-            color: '#16a34a',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 10px',
-          }}
-        >
-          <CheckIcon size={24} color="#059669" strokeWidth={2.5} />
+        {/* Compact 1-Line Success Header */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: '0 0 8px' }}>
+          <span
+            style={{
+              width: '24px',
+              height: '24px',
+              borderRadius: '12px',
+              backgroundColor: '#dcfce7',
+              color: '#16a34a',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <CheckIcon size={14} color="#059669" strokeWidth={2.5} />
+          </span>
+          <h3 style={{ fontSize: '13.5px', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+            {t('delivery_reps.van_collection_receipt_modal.s5', "تم تسجيل وقيد التحصيل الميداني بنجاح")}
+          </h3>
         </div>
-
-        <h3 style={{ fontSize: '15.5px', fontWeight: 800, color: '#0f172a', margin: '0 0 4px' }}>
-          {t('delivery_reps.van_collection_receipt_modal.s5', "تم تسجيل وقيد التحصيل الميداني بنجاح")}
-        </h3>
-        <p style={{ fontSize: '12px', color: '#64748b', margin: '0 0 14px' }}>
-          {t('delivery_reps.van_collection_receipt_modal.s6', "تم ترحيل السند للدفاتر المحاسبية وتحديث رصيد العميل المتبقي فورياً")}
-        </p>
 
         {/* FINANCIAL SUMMARY CARD */}
         <div
           style={{
             backgroundColor: '#f8fafc',
-            padding: '14px',
-            borderRadius: '12px',
-            fontSize: '12px',
+            padding: '10px',
+            borderRadius: '10px',
+            fontSize: '11.5px',
             textAlign: 'right',
-            marginBottom: '12px',
+            marginBottom: '8px',
             border: '1px solid #e2e8f0',
           }}
         >
@@ -184,31 +196,33 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'flex-start',
+              gap: '8px',
               borderBottom: '1px solid #e2e8f0',
-              paddingBottom: '10px',
-              marginBottom: '10px',
+              paddingBottom: '7px',
+              marginBottom: '7px',
             }}
           >
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '13.5px', color: '#0f172a' }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 800, fontSize: '13px', color: '#0f172a' }}>
                 {receipt.customerName}
               </div>
-              <div style={{ color: '#64748b', fontSize: '11px', marginTop: '2px' }}>
+              <div style={{ color: '#64748b', fontSize: '11px', marginTop: '1px' }}>
                 {receipt.customerAddress ? receipt.customerAddress : t('delivery_reps.van_collection_receipt_modal.s7', "عميل معتمد")}
                 {receipt.customerCode ? ` • كود: ${receipt.customerCode}` : ''}
               </div>
             </div>
-            <div style={{ textAlign: 'left' }}>
+            <div style={{ textAlign: 'left', flexShrink: 0 }}>
               <span
                 style={{
                   display: 'inline-block',
                   backgroundColor: '#eef2ff',
                   color: '#170e5e',
-                  padding: '3px 8px',
+                  padding: '2px 7px',
                   borderRadius: '6px',
                   fontWeight: 800,
                   fontSize: '11px',
                   fontFamily: 'monospace',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 #{receipt.receiptNo}
@@ -221,38 +235,38 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
             </div>
           </div>
 
-          {/* Large Paid Amount Banner */}
+          {/* Paid Amount Banner */}
           <div
             style={{
               backgroundColor: '#ecfdf5',
               border: '1px solid #a7f3d0',
               borderRadius: '8px',
-              padding: '10px 12px',
+              padding: '7px 10px',
               textAlign: 'center',
-              marginBottom: '10px',
+              marginBottom: '7px',
             }}
           >
             <div style={{ fontSize: '11px', color: '#065f46', fontWeight: 700 }}>
               {t('delivery_reps.van_collection_receipt_modal.s9', "المبلغ المقبوض نقداً بواسطة المندوب")}
             </div>
-            <div style={{ fontSize: '20px', fontWeight: 900, color: '#047857', marginTop: '2px' }}>
+            <div style={{ fontSize: '18px', fontWeight: 900, color: '#047857', marginTop: '1px', whiteSpace: 'nowrap' }}>
               {Number(receipt.amount).toFixed(2)} <CurrencySymbol />
             </div>
           </div>
 
-          {/* Balance Comparison Chips */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '10px' }}>
+          {/* Balance Comparison Chips — side-by-side */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '7px' }}>
             <div
               style={{
                 backgroundColor: '#ffffff',
                 border: '1px solid #e2e8f0',
                 borderRadius: '8px',
-                padding: '8px 10px',
+                padding: '6px 8px',
                 textAlign: 'center',
               }}
             >
               <div style={{ fontSize: '10.5px', color: '#64748b', fontWeight: 700 }}>{t('delivery_reps.van_collection_receipt_modal.s10', "الرصيد السابق")}</div>
-              <div style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', marginTop: '2px' }}>
+              <div style={{ fontSize: '13.5px', fontWeight: 800, color: '#0f172a', marginTop: '1px', whiteSpace: 'nowrap' }}>
                 {Number(receipt.previousBalance).toFixed(2)} <CurrencySymbol />
               </div>
             </div>
@@ -262,7 +276,7 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
                 backgroundColor: Number(receipt.newBalance) > 0 ? '#fff1f2' : '#f0fdf4',
                 border: Number(receipt.newBalance) > 0 ? '1px solid #fecdd3' : '1px solid #bbf7d0',
                 borderRadius: '8px',
-                padding: '8px 10px',
+                padding: '6px 8px',
                 textAlign: 'center',
               }}
             >
@@ -273,14 +287,15 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
                   fontWeight: 700,
                 }}
               >
-                {t('delivery_reps.van_collection_receipt_modal.s11', "الرصيد المتبقي بذمة العميل")}
+                {t('delivery_reps.van_collection_receipt_modal.s11', "الرصيد المتبقي")}
               </div>
               <div
                 style={{
-                  fontSize: '14px',
+                  fontSize: '13.5px',
                   fontWeight: 900,
                   color: Number(receipt.newBalance) > 0 ? '#be123c' : '#15803d',
-                  marginTop: '2px',
+                  marginTop: '1px',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 {Number(receipt.newBalance).toFixed(2)} <CurrencySymbol />
@@ -295,7 +310,7 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
               justifyContent: 'space-between',
               fontSize: '11px',
               color: '#475569',
-              paddingTop: '6px',
+              paddingTop: '5px',
               borderTop: '1px dashed #cbd5e1',
             }}
           >
@@ -313,8 +328,7 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
             backgroundColor: '#ffffff',
             border: '1px solid #cbd5e1',
             borderRadius: '8px',
-            padding: '4px 8px',
-            marginBottom: '10px',
+            padding: '2px 8px',
           }}
         >
           <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, whiteSpace: 'nowrap' }}>

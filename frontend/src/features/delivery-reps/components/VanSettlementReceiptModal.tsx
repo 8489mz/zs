@@ -13,6 +13,7 @@ import {
 import { mapPrinterError } from '../utils/printer-error.util';
 import { EscPosPrinterUtil, resolveBluetoothPrinterWidth } from '../utils/escpos-printer.util';
 import { hasNativeVanPrinter, printReceiptLinesNative } from '../utils/native-printer.util';
+import { refreshVanReceiptSettingsLive } from '../api/van-sales/van-receipt-settings-cache';
 
 interface VanSettlementReceiptModalProps {
   receipt: VanSettlementReceiptData | null;
@@ -26,6 +27,11 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
   warehouseName,
 }) => {
   const { t } = useTranslation();
+  React.useEffect(() => {
+    if (!receipt) return;
+    void refreshVanReceiptSettingsLive(2000);
+  }, [receipt?.receiptNo]);
+
   if (!receipt) return null;
 
   const isShortage = receipt.variance < -0.05;
@@ -36,6 +42,7 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
     // Bluetooth only on the rep device: the thermal HTML preview
     // stacked a second clipped copy under this modal in the WebView.
     try {
+      await refreshVanReceiptSettingsLive(2000);
       const width = resolveBluetoothPrinterWidth();
       const lines = buildVanSettlementPrintLines(receipt, width, { warehouseName });
       if (hasNativeVanPrinter()) {
@@ -73,28 +80,29 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
       title={t('delivery_reps.van_settlement_receipt_modal.s0', "سند توريد واستلام نقدية الخزينة")}
       subtitle={`سند إخلاء طرف للرحلة #${receipt.tripId} | رقم السند: #${receipt.receiptNo}`}
       badge={t('delivery_reps.van_settlement_receipt_modal.s1', "إبراء عهدة معتمد")}
-      width="min(480px, 94vw)"
-      height="min(94dvh, 900px)"
-      maxHeight="94dvh"
+      compact={true}
+      width="min(480px, 96vw)"
       footerActions={
         <StandardDialogFooter
-          style={{ position: 'sticky', bottom: 0, backgroundColor: '#ffffff', zIndex: 2, flexWrap: 'wrap', gap: '8px' }}
+          style={{ flexWrap: 'nowrap', gap: '6px' }}
           onClose={onClose}
-          cancelText={t('delivery_reps.van_settlement_receipt_modal.s2', "إغلاق ومتابعة")}
+          cancelText={t('delivery_reps.van_settlement_receipt_modal.s2', "إغلاق")}
           extraActions={
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap' }}>
               <Button
                 variant="secondary"
                 onClick={handleWhatsAppShare}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  gap: '4px',
                   borderColor: '#16a34a',
                   color: '#16a34a',
-                  fontSize: '12px',
+                  fontSize: '11.5px',
                   fontWeight: 700,
-                  height: '38px',
+                  height: '36px',
+                  padding: '0 10px',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 <span>{t('delivery_reps.van_settlement_receipt_modal.s3', "مشاركة السند")}</span>
@@ -105,15 +113,17 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px',
+                  gap: '5px',
                   backgroundColor: '#170e5e',
                   color: '#ffffff',
-                  fontSize: '12.5px',
+                  fontSize: '12px',
                   fontWeight: 800,
-                  height: '38px',
+                  height: '36px',
+                  padding: '0 12px',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <PrinterIcon size={15} />
+                <PrinterIcon size={14} />
                 <span>{t('delivery_reps.van_settlement_receipt_modal.s4', "طباعة السند بلوتوث")}</span>
               </Button>
             </div>
@@ -129,36 +139,33 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
           }
         `}</style>
 
-        {/* Top Status Icon */}
-        <div
-          style={{
-            width: '48px',
-            height: '48px',
-            borderRadius: '24px',
-            backgroundColor: isMatched ? '#dcfce7' : isShortage ? '#fee2e2' : '#e0f2fe',
-            color: isMatched ? '#16a34a' : isShortage ? '#dc2626' : '#0284c7',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 10px',
-            boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
-          }}
-        >
-          {isMatched ? (
-            <CheckIcon size={24} strokeWidth={3} />
-          ) : isShortage ? (
-            <AlertTriangleIcon size={24} strokeWidth={2.5} />
-          ) : (
-            <ReceiptIcon size={24} strokeWidth={2.5} />
-          )}
+        {/* Compact 1-Line Status Header */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', margin: '0 0 8px' }}>
+          <span
+            style={{
+              width: '26px',
+              height: '26px',
+              borderRadius: '13px',
+              backgroundColor: isMatched ? '#dcfce7' : isShortage ? '#fee2e2' : '#e0f2fe',
+              color: isMatched ? '#16a34a' : isShortage ? '#dc2626' : '#0284c7',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            {isMatched ? (
+              <CheckIcon size={14} strokeWidth={3} />
+            ) : isShortage ? (
+              <AlertTriangleIcon size={14} strokeWidth={2.5} />
+            ) : (
+              <ReceiptIcon size={14} strokeWidth={2.5} />
+            )}
+          </span>
+          <h3 style={{ fontSize: '13.5px', fontWeight: 900, color: '#0f172a', margin: 0 }}>
+            {t('delivery_reps.van_settlement_receipt_modal.s5', "تم استلام النقدية واعتماد تصفية اليومية")}
+          </h3>
         </div>
-
-        <h3 style={{ fontSize: '15px', fontWeight: 900, color: '#0f172a', margin: '0 0 2px' }}>
-          {t('delivery_reps.van_settlement_receipt_modal.s5', "تم استلام النقدية واعتماد تصفية اليومية")}
-        </h3>
-        <p style={{ fontSize: '11.5px', color: '#64748b', margin: '0 0 12px' }}>
-          {t('delivery_reps.van_settlement_receipt_modal.s6', "وثيقة رسمية ثنائية التوقيع تثبت استلام أمين الخزينة للمبالغ المورَّدة من المندوب")}
-        </p>
 
         {/* Official Voucher Preview Card */}
         <div
