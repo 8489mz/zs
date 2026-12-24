@@ -12,6 +12,7 @@ import { PackageIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
+import { resolveVanReceiptPrintOptions } from '../utils/van-sales-receipt.utils';
 
 interface OfflineQueueItem {
   orderId: number;
@@ -219,7 +220,8 @@ export function DeliveryDriverMobilePage() {
           <div class="row"><span>العنوان:</span><span>${escapeHtml(order.customerAddress || order.deliveryStatus || '—')}</span></div>
           <div class="row total"><span>المبلغ المطلوب:</span><span>${Number(order.total).toLocaleString('ar-EG')} ${escapeHtml(getGlobalCurrencySymbol())}</span></div>
           ${order.settledAt ? '<div class="row" style="color: green;"><span>حالة التحصيل:</span><strong>تم التحصيل بالكامل</strong></div>' : ''}
-          <div class="footer">شكراً لتعاملكم معنا!</div>
+          ${resolveVanReceiptPrintOptions().footerText ? `<div class="footer">${escapeHtml(resolveVanReceiptPrintOptions().footerText as string)}</div>` : ''}
+          <div class="footer" style="font-size: 8px; color: #777; margin-top: 2px;">منظومة زد لإدارة التوزيع والجملة</div>
           <script>window.print(); window.close();</script>
         </body>
       </html>

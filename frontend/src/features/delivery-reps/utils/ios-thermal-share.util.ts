@@ -104,7 +104,9 @@ export function resolveCanvasWidthPx(widthMm: IosThermalWidthMm): number {
 }
 
 function fontSizeForLine(line: ReceiptPrintLine, metrics: IosThermalMetrics): number {
-  return line.size === 'large' ? metrics.largeFontSizePx : metrics.normalFontSizePx;
+  if (line.size === 'large') return metrics.largeFontSizePx;
+  if (line.size === 'small') return Math.round(metrics.normalFontSizePx * 0.75);
+  return metrics.normalFontSizePx;
 }
 
 function lineHeightForFontSize(fontSizePx: number): number {

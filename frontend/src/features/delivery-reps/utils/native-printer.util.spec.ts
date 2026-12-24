@@ -88,7 +88,10 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
     expect(text).toContain('كشف حساب العميل');
     expect(text).toContain('رصيد سابق: 0.00');
     expect(text).toContain('الرصيد الحالي: 3686.00');
-    expect(text).toContain('شكراً لتعاملكم معنا');
+    // No tenant footer set: no hardcoded thanks line; branding stays, small.
+    expect(text).not.toContain('شكراً لتعاملكم معنا');
+    const branding = lines.find((l) => l.text === 'منظومة زد لإدارة التوزيع والجملة');
+    expect(branding?.size).toBe('small');
     // 80mm separators span the full 48 chars.
     expect(lines.some((l) => l.text === '-'.repeat(48))).toBe(true);
   });

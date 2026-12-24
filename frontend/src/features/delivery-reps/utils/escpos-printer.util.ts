@@ -486,8 +486,11 @@ export class EscPosPrinterUtil {
     }
     if (!ultra) pushLine(sep);
     for (const line of print.transferLines) pushLine(line);
-    if (print.showFooter) pushLine(print.footerText || 'شكراً لتعاملكم معنا');
+    if (print.footerText) pushLine(print.footerText);
+    // Branding mandatory but small: ESC ! 0x01 = Font B (smaller).
+    pushBytes(0x1b, 0x21, 0x01);
     pushLine('منظومة زد لإدارة التوزيع والجملة');
+    pushBytes(0x1b, 0x21, 0x00);
 
     // Feed lines & Cut paper
     pushBytes(EscPosPrinterUtil.LF, EscPosPrinterUtil.LF, EscPosPrinterUtil.LF);
@@ -893,7 +896,8 @@ export class EscPosPrinterUtil {
         </div>` : ''}
         ${vanOfflineBalanceReviewLine(data) ? `<div class="center bold" style="font-size: 10px;">${escapeHtml(vanOfflineBalanceReviewLine(data) as string)}</div>` : ''}
         <div class="divider"></div>
-        <div class="center" style="font-size: 10px;">شكراً لتعاملكم معنا<br/>منظومة زد لإدارة التوزيع</div>
+        ${print.footerText ? `<div class="center" style="font-size: 10px;">${escapeHtml(print.footerText)}</div>` : ''}
+        <div class="center" style="font-size: 8px; color: #777;">منظومة زد لإدارة التوزيع والجملة</div>
         <script>
           window.onload = function() { window.print(); window.close(); };
         </script>

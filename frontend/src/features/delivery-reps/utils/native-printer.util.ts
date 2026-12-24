@@ -38,7 +38,7 @@ export interface ReceiptPrintLine {
   imageData?: string;
   bold?: boolean;
   align?: 'center' | 'right' | 'left';
-  size?: 'normal' | 'large';
+  size?: 'small' | 'normal' | 'large';
   /** INV-VAN-RECEIPT-ONE-LINE-ITEM: shrink to fit, never wrap (iOS PNG). */
   noWrap?: boolean;
 }
@@ -384,9 +384,8 @@ export function buildReceiptPrintLines(
   }
   rule(sep);
   for (const line of print.transferLines) push(line, { bold: true, align: 'center' });
-  if (print.showFooter)
-    push(print.footerText || 'شكراً لتعاملكم معنا', { align: 'center' });
-  push('منظومة زد لإدارة التوزيع والجملة', { align: 'center' });
+  if (print.footerText) push(print.footerText, { align: 'center' });
+  push('منظومة زد لإدارة التوزيع والجملة', { align: 'center', size: 'small' });
   return lines;
 }
 

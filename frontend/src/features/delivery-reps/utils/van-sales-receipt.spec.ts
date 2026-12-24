@@ -500,6 +500,20 @@ describe('Van Sales Receipt Utilities', () => {
       currency: 'ج.م',
     });
     expect(noFooter).not.toContain('شكراً لتعاملكم معنا');
+    // Empty invoiceFooter: no hardcoded thanks on HTML or share message;
+    // small branding line stays mandatory.
+    const emptyFooter = buildVanSaleThermalReceiptHtml(sampleReceipt, {
+      settings: { ...settings, invoiceFooter: '' },
+      currency: 'ج.م',
+    });
+    expect(emptyFooter).not.toContain('شكراً لتعاملكم معنا');
+    expect(emptyFooter).toContain('منظومة زد لإدارة التوزيع والجملة');
+    expect(
+      formatVanSaleShareMessage(sampleReceipt, {
+        settings: { ...settings, invoiceFooter: '' },
+        currency: 'ج.م',
+      }),
+    ).not.toContain('شكراً لتعاملكم معنا');
   });
 
   it('applies the same toggles to the native/iOS print lines', () => {

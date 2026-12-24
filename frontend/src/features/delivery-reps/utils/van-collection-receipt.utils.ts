@@ -191,7 +191,7 @@ export function formatVanCollectionShareMessage(
     ``,
     ...print.transferLines,
     `هذا السند إلكتروني معتمد ومثبت بالدفاتر المحاسبية الرسمية.`,
-    ...(print.showFooter ? [print.footerText || `شكراً لتعاملكم معنا!`] : [])
+    ...(print.footerText ? [print.footerText] : [])
   );
 
   return lines.join('\n');

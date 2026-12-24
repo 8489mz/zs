@@ -647,8 +647,8 @@ export function buildVanSaleThermalReceiptHtml(
     <!-- FOOTER -->
     <div style="text-align: center; font-size: 9px; color: #444; border-top: 1px dashed #000; padding-top: 4px; margin-top: 4px;">
       ${print.transferLines.map((line) => `<div style="font-weight: 700; color: #222;">${escapeHtml(line)}</div>`).join('')}
-      ${print.showFooter ? `<div>${escapeHtml(print.footerText || 'شكراً لتعاملكم معنا!')}</div>` : ''}
-      <div style="font-size: 8px; color: #777; margin-top: 1px;">إيصال تسليم معتمد - Z-Systems ERP</div>
+      ${print.footerText ? `<div>${escapeHtml(print.footerText)}</div>` : ''}
+      <div style="font-size: 8px; color: #777; margin-top: 1px;">منظومة زد لإدارة التوزيع والجملة</div>
     </div>
   `;
 }
@@ -793,7 +793,7 @@ export function formatVanSaleShareMessage(
     if (offlineReviewLine) lines.push(offlineReviewLine);
   }
 
-  lines.push('', ...print.transferLines, ...(print.showFooter ? [print.footerText || 'شكراً لتعاملكم معنا!'] : []));
+  lines.push('', ...print.transferLines, ...(print.footerText ? [print.footerText] : []));
 
   return lines.join('\n');
 }

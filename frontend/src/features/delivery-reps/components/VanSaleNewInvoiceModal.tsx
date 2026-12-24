@@ -15,7 +15,9 @@ import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-k
 import { CameraBarcodeScannerModal } from '@/shared/components/CameraBarcodeScannerModal';
 import { openWhatsAppChat, formatInvoiceShareMessage } from '@/lib/whatsapp';
 import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
+import { escapeHtml } from '@/shared/utils/safe-print';
 import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
+import { resolveVanReceiptPrintOptions } from '../utils/van-sales-receipt.utils';
 import type { Product, Customer } from '@/types/domain';
 import {
   CheckCircleIcon,
@@ -320,9 +322,8 @@ export function VanSaleNewInvoiceModal({
         <span>الإجمالي المدفوع:</span>
         <span>${completedSale.total.toLocaleString()} ${getGlobalCurrencySymbol()}</span>
       </div>
-      <div style="text-align: center; font-size: 10px; color: #555;">
-        شكراً لتعاملكم معنا!
-      </div>
+      ${resolveVanReceiptPrintOptions().footerText ? `<div style="text-align: center; font-size: 10px; color: #555;">${escapeHtml(resolveVanReceiptPrintOptions().footerText as string)}</div>` : ''}
+      <div style="text-align: center; font-size: 8px; color: #777;">منظومة زد لإدارة التوزيع والجملة</div>
     `;
     printSmallReceiptDocument(html, { title: `فاتورة #${completedSale.docNo}`, widthMm: resolveThermalPrinterWidthMm() });
   };
