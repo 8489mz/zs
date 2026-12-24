@@ -4,6 +4,7 @@ import type { SettingsService } from '../../settings/settings.service';
 import { PLAN_MANAGED_MODULES_SETTING_KEY } from '../../../common/constants/platform-settings-keys';
 import { normalizeIndustryProfileKey, getIndustryProfile } from '../../../core/tenant/industry-profiles';
 import { getFallbackPlanFeatures, isOmnichannelPlanId } from '../../../core/tenant/plan-tier.util';
+import { FEATURE_TO_MODULE_MAP } from '../../../core/tenant/feature-module-map';
 
 export class SaasAdminSync {
   constructor(
@@ -65,37 +66,6 @@ export class SaasAdminSync {
         ...baseFeatures.filter((f) => !excluded.has(f)),
         ...added,
       ]);
-
-      const FEATURE_TO_MODULE_MAP: Record<string, string[]> = {
-        sales: ['posModuleEnabled'],
-        pos: ['posModuleEnabled'],
-        purchases: ['purchasesModuleEnabled'],
-        inventory: ['inventoryModuleEnabled'],
-        hr: ['hrModuleEnabled'],
-        deliveryReps: ['deliveryRepsModuleEnabled', 'deliveryFleetModuleEnabled'],
-        vanSales: ['vanSalesModuleEnabled'],
-        maintenance: ['enableMobileStoreFeatures'],
-        services: ['servicesModuleEnabled'],
-        clothing: ['clothingModuleEnabled'],
-        restaurant: ['restaurantModuleEnabled', 'posShowCartMeta'],
-        accounting: ['enableEnterpriseFeatures'],
-        fixed_assets: ['fixedAssetsModuleEnabled'],
-        installments: ['installmentsModuleEnabled'],
-        taxIntegration: ['taxDeclarationModuleEnabled'],
-        vat_declaration: ['taxDeclarationModuleEnabled'],
-        manufacturing: ['manufacturingModuleEnabled'],
-        import: ['importModuleEnabled'],
-        maritime_freight: ['maritimeFreightModuleEnabled'],
-        contracting: ['contractingModuleEnabled'],
-        pharmacy: ['enablePharmacyModule'],
-        storefront: ['storefrontModuleEnabled'],
-        weightedBarcode: ['weightedBarcodeEnabled'],
-        combo: ['comboModuleEnabled'],
-        crm: ['crmModuleEnabled'],
-        posShowCartMeta: ['posShowCartMeta'],
-        phoneOrders: ['phoneOrdersModuleEnabled'],
-        autoParts: ['autoPartsModuleEnabled'],
-      };
 
       const modulesToSet: Record<string, boolean> = {};
 

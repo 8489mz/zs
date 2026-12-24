@@ -220,6 +220,8 @@ export interface AppSettings {
   logoData?: string;
   businessIndustry?: string;
   activityType?: string;
+  activitySwitchAllowed?: boolean;
+  activitySwitchReason?: string | null;
   pillar?: string;
   currentBranchId?: string;
   currentLocationId?: string;

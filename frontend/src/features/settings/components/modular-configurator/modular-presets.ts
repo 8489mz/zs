@@ -19,6 +19,25 @@ export type IndustryPresetId =
   | 'supermarket'
   | 'custom';
 
+/** Onboarding preset id -> recorded activity profile key (the backend DTO accepts only profile keys). */
+export function industryPresetToActivityProfile(presetId: IndustryPresetId | string): string {
+  switch (presetId) {
+    case 'retail':
+    case 'custom':
+      return 'retail_general';
+    case 'wholesale':
+      return 'wholesale_van';
+    case 'maritime':
+      return 'maritime_freight';
+    case 'fashion':
+      return 'clothing';
+    case 'electronics':
+      return 'maintenance';
+    default:
+      return presetId;
+  }
+}
+
 export type PlanTierKey = 'plan_basic' | 'plan_pro' | 'plan_ultimate' | 'plan_omnichannel';
 
 export interface PlanTierInfo {

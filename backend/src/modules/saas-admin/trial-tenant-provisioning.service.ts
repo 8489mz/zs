@@ -10,6 +10,7 @@ import { TenantAccountingFoundationPort } from '../../common/utils/tenant-accoun
 import { DEFAULT_TRIAL_DAYS } from './trial.constants';
 import { formatBranchStockLocationName } from '../../common/utils/branch-stock.util';
 import { SUPER_ADMIN_PERMISSIONS } from '../../core/auth/constants/super-admin-permissions';
+import { verticalPermissionsForActivity } from '../../core/auth/constants/vertical-permissions';
 import { normalizeIndustryProfileKey } from '../../core/tenant/industry-profiles';
 
 export type TrialTenantProvisioningInput = {
@@ -393,8 +394,11 @@ export class TrialTenantProvisioningService {
     return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
   }
 
-  private defaultPermissions(): string[] {
-    return [...SUPER_ADMIN_PERMISSIONS];
+  private defaultPermissions(activityType?: string | null): string[] {
+    // A maritime/contracting owner also holds his own vertical's
+    // keys; they are not part of the shared super-admin set, so a
+    // retail owner never carries them.
+    return [...new Set([...SUPER_ADMIN_PERMISSIONS, ...verticalPermissionsForActivity(activityType)])];
   }
 
   private trialDaysRemaining(trialEndsAt: Date): number {
@@ -595,7 +599,7 @@ export class TrialTenantProvisioningService {
           password_salt: passwordRecord.salt,
           role: 'admin',
           is_active: true,
-          permissions_json: JSON.stringify(this.defaultPermissions()),
+          permissions_json: JSON.stringify(this.defaultPermissions(activityType)),
           default_branch_id: branchId,
           display_name: ownerName,
           phone: ownerPhone,

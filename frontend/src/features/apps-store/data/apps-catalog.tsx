@@ -460,6 +460,7 @@ export const APPS_CATALOG: AppItemDefinition[] = [
     accentColor: '#6366f1',
     accentBg: '#eef2ff',
     routePath: '/services',
+    featureFlag: 'services',
   },
   {
     key: 'importModuleEnabled',

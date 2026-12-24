@@ -288,7 +288,19 @@ export function IndustryModeSelectorCard({ settings, canManageSettings }: Indust
       ? 'perfumes'
       : 'retail_general';
 
+  // Server-decided lock: after real data exists the activity is
+  // platform-only. The card renders disabled with the server's
+  // reason instead of offering a switch that would 403.
+  const switchLocked = settings?.activitySwitchAllowed === false;
+  const switchLockReason =
+    settings?.activitySwitchReason ||
+    'تغيير نشاط المنشأة مقفول بعد وجود بيانات حقيقية — تواصل مع إدارة المنصة لتغييره.';
+
   const handleSelectMode = async (targetActivityType: string, labelAr: string) => {
+    if (switchLocked) {
+      toast.warning(switchLockReason);
+      return;
+    }
     if (!canManageSettings) {
       toast.warning('صلاحية تعديل نمط المنظومة مخصصة للمدير العام أو إدارة المنشأة فقط.');
       return;
@@ -427,6 +439,28 @@ export function IndustryModeSelectorCard({ settings, canManageSettings }: Indust
         </div>
       </div>
 
+      {switchLocked && (
+        <div
+          role="note"
+          data-testid="activity-switch-locked"
+          style={{
+            padding: '10px 14px',
+            borderRadius: '8px',
+            background: '#fff7ed',
+            border: '1px solid #fed7aa',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            fontSize: '0.78rem',
+            color: '#9a3412',
+            fontWeight: 700,
+          }}
+        >
+          <AlertCircleIcon size={16} color="#ea580c" />
+          <span>{switchLockReason}</span>
+        </div>
+      )}
+
       {/* 4 Core Pillars Grid */}
       <style>{`
         .industry-pillars-grid {
@@ -471,7 +505,8 @@ export function IndustryModeSelectorCard({ settings, canManageSettings }: Indust
                 borderRadius: '12px',
                 border: isPillarActive ? `2px solid ${pillar.color}` : '1px solid #e2e8f0',
                 background: isPillarActive ? pillar.accentBg : '#ffffff',
-                cursor: canManageSettings ? 'pointer' : 'default',
+                cursor: canManageSettings && !switchLocked ? 'pointer' : 'default',
+                opacity: switchLocked && !isPillarActive ? 0.55 : 1,
                 transition: 'all 0.2s ease',
                 display: 'flex',
                 flexDirection: 'column',
@@ -653,7 +688,8 @@ export function IndustryModeSelectorCard({ settings, canManageSettings }: Indust
                     borderRadius: '10px',
                     border: isSubActive ? '2px solid #170e5e' : '1px solid #cbd5e1',
                     background: isSubActive ? '#ffffff' : '#ffffff',
-                    cursor: canManageSettings ? 'pointer' : 'default',
+                    cursor: canManageSettings && !switchLocked ? 'pointer' : 'default',
+                    opacity: switchLocked && !isSubActive ? 0.55 : 1,
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '6px',

@@ -640,4 +640,56 @@ describe('visibility batch 3: settings snapshot drives the route guard', () => {
       useAuthStore.setState({ user: null, tenant: null });
     }
   });
+
+  it('maritime/contracting routes require their vertical permission keys', () => {
+    const jobsOnly: AuthUser = { ...adminUser, permissions: ['maritimeJobs'] };
+    expect(hasAnyPermission(jobsOnly, getRoutePermissionRequirement('/maritime'))).toBe(true);
+    expect(hasAnyPermission(jobsOnly, getRoutePermissionRequirement('maritime-jobs'))).toBe(true);
+    expect(hasAnyPermission(jobsOnly, getRoutePermissionRequirement('maritime-rfqs'))).toBe(false);
+    expect(hasAnyPermission(jobsOnly, getRoutePermissionRequirement('maritime-settings'))).toBe(false);
+
+    const policiesOnly: AuthUser = { ...adminUser, permissions: ['maritimePolicies'] };
+    expect(hasAnyPermission(policiesOnly, getRoutePermissionRequirement('maritime-settings'))).toBe(false);
+    const policiesManager: AuthUser = { ...adminUser, permissions: ['maritimePolicies', 'canManageSettings'] };
+    expect(getRoutePermissionRequirement('maritime-settings')).toEqual({
+      all: ['maritimePolicies', 'canManageSettings'],
+    });
+    expect(hasAnyPermission(policiesManager, getRoutePermissionRequirement('maritime-settings'))).toBe(true);
+
+    const boqOnly: AuthUser = { ...adminUser, permissions: ['contractingBoq'] };
+    expect(hasAnyPermission(boqOnly, getRoutePermissionRequirement('/contracting'))).toBe(true);
+    expect(hasAnyPermission(boqOnly, getRoutePermissionRequirement('contracting-boq'))).toBe(true);
+    expect(hasAnyPermission(boqOnly, getRoutePermissionRequirement('contracting-invoices'))).toBe(false);
+    const noKeys: AuthUser = { ...adminUser, permissions: ['dashboard', 'sales'] };
+    expect(hasAnyPermission(noKeys, getRoutePermissionRequirement('/contracting'))).toBe(false);
+    expect(hasAnyPermission(noKeys, getRoutePermissionRequirement('/maritime'))).toBe(false);
+  });
+
+  it('services feature: identity for services/maintenance, plan-gated retail add-on', () => {
+    const retailSettings = { activityType: 'retail_general', posModuleEnabled: true } as any;
+    const retailNoServices = {
+      id: 't-retail', name: 'Retail', activityType: 'retail_general', plan_id: 'plan_basic',
+      features: ['sales', 'catalog', 'pos', 'cashDrawer'],
+    } as any;
+    expect(tenantHasFeature('services', retailNoServices, adminUser, retailSettings)).toBe(false);
+    const retailWithServices = { ...retailNoServices, features: [...retailNoServices.features, 'services'] };
+    expect(tenantHasFeature('services', retailWithServices, adminUser, retailSettings)).toBe(true);
+
+    const maintenanceSettings = {
+      activityType: 'maintenance', posModuleEnabled: true, enableMobileStoreFeatures: true,
+    } as any;
+    const maintenanceLegacy = {
+      id: 't-maint', name: 'Maintenance', activityType: 'maintenance', plan_id: 'plan_basic', features: [],
+    } as any;
+    expect(tenantHasFeature('maintenance', maintenanceLegacy, adminUser, maintenanceSettings)).toBe(true);
+    expect(tenantHasFeature('services', maintenanceLegacy, adminUser, maintenanceSettings)).toBe(true);
+    const maintenanceHidden = { ...maintenanceLegacy, features: ['sales', 'catalog'] };
+    expect(tenantHasFeature('services', maintenanceHidden, adminUser, maintenanceSettings)).toBe(false);
+
+    const servicesSettings = { activityType: 'services', posModuleEnabled: false, servicesModuleEnabled: true } as any;
+    const servicesLegacy = {
+      id: 't-svc', name: 'Services', activityType: 'services', plan_id: 'plan_basic', features: [],
+    } as any;
+    expect(tenantHasFeature('services', servicesLegacy, adminUser, servicesSettings)).toBe(true);
+  });
 });

@@ -28,6 +28,7 @@ import { InitializeAppDto } from './dto/initialize-app.dto';
 import { createPasswordRecord } from '../../core/auth/utils/password-hasher';
 import { assertStrongPassword } from '../../core/auth/utils/password-policy';
 import { SUPER_ADMIN_PERMISSIONS } from '../../core/auth/constants/super-admin-permissions';
+import { verticalPermissionsForActivity } from '../../core/auth/constants/vertical-permissions';
 import { formatBranchStockLocationName } from '../../common/utils/branch-stock.util';
 import { isPlatformTenantId } from '../../core/auth/utils/tenant-boundary';
 import { AccountingIntegrityPort } from '../../common/utils/accounting-integrity.port';
@@ -544,7 +545,9 @@ export class ActivationService implements OnModuleInit {
           password_salt: passwordRecord.salt,
           role: isPlatform ? 'super_admin' : 'admin',
           is_active: true,
-          permissions_json: JSON.stringify(SUPER_ADMIN_PERMISSIONS),
+          permissions_json: JSON.stringify([
+            ...new Set([...SUPER_ADMIN_PERMISSIONS, ...verticalPermissionsForActivity(dto.businessIndustry)]),
+          ]),
           default_branch_id: Number(branch.id),
           display_name: dto.adminDisplayName.trim(),
           failed_login_count: 0,

@@ -5,6 +5,9 @@ import type { AuthCacheService } from '../../../core/auth/services/auth-cache.se
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import type { TenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { getIndustryProfile, normalizeIndustryProfileKey } from '../../../core/tenant/industry-profiles';
+import { AppError } from '../../../common/errors/app-error';
+import { grantVerticalPermissionsToTenantAdmins } from '../../../core/auth/constants/vertical-permissions';
+import { evaluateActivitySwitch, intersectModulePatchWithPlan } from './activity-switch-eligibility';
 
 export class SettingsActivityProfile {
   constructor(
@@ -41,6 +44,25 @@ export class SettingsActivityProfile {
     const normalizedKey = normalizeIndustryProfileKey(activityType);
     const profile = getIndustryProfile(normalizedKey);
 
+    // The recorded activity is the tenant's identity. Switching is
+    // open only in the initial-setup window (settings permission +
+    // zero products/sales/posted journals, server-side), to the
+    // platform, or to a desktop copy's own super_admin. After real
+    // data on the cloud it is platform-only, with the remedy named.
+    const eligibility = await evaluateActivitySwitch(this.db, actor, scope.tenantId);
+    if (!eligibility.allowed) {
+      throw new AppError(
+        eligibility.reason || 'تغيير نشاط المنشأة غير متاح لهذا الحساب.',
+        'ACTIVITY_SWITCH_LOCKED',
+        403,
+      );
+    }
+    const tenantRow = await this.db
+      .selectFrom('tenants')
+      .select(['id', 'plan_id', 'extra_features'])
+      .where('id', '=', scope.tenantId)
+      .executeTakeFirst();
+
     // 1. Update tenants table
     await this.db
       .updateTable('tenants')
@@ -49,7 +71,7 @@ export class SettingsActivityProfile {
       .execute();
 
     // 2. Also persist in settings table and reconcile mutually-exclusive module flags
-    const modulePatch: Record<string, boolean> = {};
+    let modulePatch: Record<string, boolean> = {};
     if (profile.pillar === 'contracting') {
       modulePatch.contractingModuleEnabled = true;
       modulePatch.crmModuleEnabled = true;
@@ -206,6 +228,26 @@ export class SettingsActivityProfile {
       modulePatch.requireCashierShiftForSales = false;
     }
 
+    // No paid module beyond the plan: the patch is intersected
+    // with plan features + extra features + overrides + the new
+    // profile's identity defaults (desktop copies keep the full
+    // patch). The POS override re-applies after, as before.
+    modulePatch = await intersectModulePatchWithPlan(
+      this.db,
+      { id: scope.tenantId, plan_id: tenantRow?.plan_id, extra_features: tenantRow?.extra_features },
+      profile,
+      modulePatch,
+      { desktop: eligibility.isDesktopSuperAdmin },
+    );
+    const posOverrideAfterIntersect = await this.loadFeatureOverride(scope.tenantId, 'pos');
+    if (posOverrideAfterIntersect === true) {
+      modulePatch.posModuleEnabled = true;
+      modulePatch.requireCashierShiftForSales = true;
+    } else if (posOverrideAfterIntersect === false) {
+      modulePatch.posModuleEnabled = false;
+      modulePatch.requireCashierShiftForSales = false;
+    }
+
     const defaultProductKind = normalizedKey === 'clothing' ? 'fashion' : 'standard';
     const settingsEntries: Array<[string, any]> = [
       ['activityType', normalizedKey],
@@ -218,6 +260,10 @@ export class SettingsActivityProfile {
         this.db,
       );
     }
+
+    // A maritime/contracting tenant's admins hold that vertical's
+    // permission keys (union-only, never removed on switch-away).
+    await grantVerticalPermissionsToTenantAdmins(this.db, scope.tenantId, normalizedKey);
 
     // 3. Invalidate caches
     this.invalidateSettingsCache(scope.tenantId);

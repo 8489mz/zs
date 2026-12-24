@@ -176,7 +176,17 @@ export const INDUSTRY_PROFILES: Record<IndustryProfileKey, IndustryProfile> = {
     labelEn: 'Maintenance & Service Center',
     descriptionAr: 'كروت استلام وفحص الأجهزة، قطع الغيار المستهلكة، تتبع أرقام السيريال والـ IMEI وتسليم الأجهزة.',
     defaultRoute: '/maintenance',
-    defaultFeatures: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer', 'pos', 'maintenance', 'deliveryReps'],
+    defaultFeatures: [
+      'catalog',
+      'products',
+      'sales',
+      'sessions',
+      'cashDrawer',
+      'pos',
+      'maintenance',
+      'services',
+      'deliveryReps',
+    ],
     allowedExtraFeatures: ['storefront'],
     pricingBand: 2,
   },
@@ -280,7 +290,7 @@ export const INDUSTRY_PROFILES: Record<IndustryProfileKey, IndustryProfile> = {
     labelEn: 'Professional Services & Consulting',
     descriptionAr: 'إدارة عقود الخدمات والاستشارات، مطالبات العملاء، المشاريع والمهام والتحصيلات بدون مخزون سلعي.',
     defaultRoute: '/dashboard',
-    defaultFeatures: ['catalog', 'sales', 'customers', 'treasury', 'accounting', 'reports'],
+    defaultFeatures: ['catalog', 'sales', 'customers', 'treasury', 'accounting', 'reports', 'services'],
     allowedExtraFeatures: ['crm', 'installments'],
     pricingBand: 4,
   },
@@ -733,6 +743,15 @@ export function resolvePillarScopedFeatures(
       candidates.delete('signage');
       candidates.delete('deliveryReps');
       candidates.delete('cashDrawer');
+    }
+    // Free delivery reps belong to commerce activities (retail,
+    // market, attar, clothes, restaurant, pharmacy, maintenance,
+    // van). Manufacturing is not one: a plan row naming
+    // deliveryReps must not open the reps suite there. Only an
+    // explicit grant (extraFeatures +code, or a super-admin
+    // override applied below) wins.
+    if (profile.subVertical === 'manufacturing' && !explicitPlus.includes('deliveryReps')) {
+      candidates.delete('deliveryReps');
     }
   }
 

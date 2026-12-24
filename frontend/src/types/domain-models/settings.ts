@@ -26,6 +26,8 @@ export interface AppSettings {
   /** Computed by the backend settings read: the recorded activity is
    * not a recognized profile (behaviour stays retail). Never persisted. */
   activityProfileUnknown?: boolean;
+  activitySwitchAllowed?: boolean;
+  activitySwitchReason?: string | null;
   /** Legacy pharmacy switch spelling, still honoured read-only by the
    * route guard alongside enablePharmacyModule. */
   pharmacyModuleEnabled?: boolean;

@@ -2,7 +2,8 @@
  * Proves strict SaaS-Only Module Control (INV-SAAS-ONLY-MODULE-CONTROL) + cross-plan compatibility:
  * 1) Real SettingsService.saveSettings + getSettings on PGlite:
  *    - Regular tenant admins ('admin', impersonatedBy=null) cannot enable OR disable any module
- *      switch (vanSalesModuleEnabled, deliveryRepsModuleEnabled, weightedBarcodeEnabled, etc.),
+ *      switch (vanSalesModuleEnabled, deliveryRepsModuleEnabled, etc.; weightedBarcodeEnabled
+ *      is the owner operational carve-out and persists),
  *      while operational settings (weightedBarcodePrefix, invoicePrefix) still persist cleanly.
  *    - Active platform impersonation sessions (role='admin', impersonatedBy=1) AND super_admin
  *      CAN install and uninstall module switches freely (including turning off an accidentally
@@ -213,8 +214,8 @@ async function main(): Promise<void> {
     );
     assert.equal(
       await rawSetting(anyDb, 't-ult-retail', 'weightedBarcodeEnabled'),
-      undefined,
-      'tenant admin cannot enable weightedBarcodeEnabled',
+      'true',
+      'weighted barcode is the owner operational carve-out and persists',
     );
     assert.equal(
       await rawSetting(anyDb, 't-ult-retail', 'clothingModuleEnabled'),

@@ -5,6 +5,7 @@ import {
   INDUSTRY_PRESETS,
   PLAN_TIERS,
   buildSettingsFromIndustry,
+  industryPresetToActivityProfile,
   type IndustryPresetId,
 } from './modular-presets';
 import { useSettingsUpdateMutation } from '@/features/settings/hooks/useSettingsMutations';
@@ -179,7 +180,7 @@ export function FirstLoginOnboardingModal({
     try {
       const patch = buildSettingsFromIndustry(selectedIndustry);
       await updateSettingsMutation.mutateAsync(patch as any);
-      await settingsApi.setActivityProfile(selectedIndustry).catch(() => undefined);
+      await settingsApi.setActivityProfile(industryPresetToActivityProfile(selectedIndustry)).catch(() => undefined);
     } catch {
       // Handled by mutation error toast
     } finally {

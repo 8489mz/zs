@@ -10,8 +10,11 @@ import { lockAccountingPeriod } from '../../accounting/accounting-period-lock';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { isValidTimezone } from '../../../common/utils/tenant-timezone.util';
 import { getIndustryProfile, normalizeIndustryProfileKey } from '../../../core/tenant/industry-profiles';
-import { filterProtectedModuleKeysForActor } from '../settings-module-entitlement.engine';
-import { PLAN_MANAGED_MODULES_SETTING_KEY } from '../../../common/constants/platform-settings-keys';
+import { PROTECTED_MODULE_KEYS } from '../settings-module-entitlement.engine';
+import { grantVerticalPermissionsToTenantAdmins } from '../../../core/auth/constants/vertical-permissions';
+import { FEATURE_TO_MODULE_MAP } from '../../../core/tenant/feature-module-map';
+import { evaluateActivitySwitch, intersectModulePatchWithPlan } from './activity-switch-eligibility';
+import { assertNoSecretWriteKeys, filterSettingsWritePayload } from './settings-write-allowlist';
 import { hashManagerPin, isBcryptHash, MANAGER_PIN_SETTING_KEYS } from '../../../common/utils/manager-approval';
 import { VAN_REP_DISCOUNT_CAP_SETTING_KEYS } from '../../../common/utils/rep-settings.slice';
 import {
@@ -71,6 +74,10 @@ export class SettingsSave {
         throw new AppError('ترخيص التفعيل لا يُعدَّل من الإعدادات', 'ACTIVATION_SETTING_FORBIDDEN', 400);
       }
     }
+    // Tier A: secrets are refused loudly, whoever sends them; their
+    // dedicated masked endpoints own them.
+    assertNoSecretWriteKeys(payload);
+    const sentKeys = new Set(Object.keys(payload));
     const scope = this.scope(actor);
     const currentBranchIdRaw = String(payload.currentBranchId ?? '').trim();
     const currentLocationIdRaw = String(payload.currentLocationId ?? '').trim();
@@ -245,15 +252,18 @@ export class SettingsSave {
       .trim()
       .toLowerCase();
 
-    let effectiveType = tenantRow?.activity_type || rawRequestedActivity || 'retail_general';
+    let effectiveType = tenantRow?.activity_type || 'retail_general';
 
-    // Allow Super Admin to switch the tenant's activity profile via settings save
-    const isSuperAdminActor = actor.role === 'super_admin';
-    // A round-tripped read payload carries the normalized profile key,
-    // which may differ as a string from a recorded alias — that is not
-    // a switch. Only a different normalized profile counts.
+    // The recorded activity switches only for a switch-eligible
+    // actor (initial-setup window, platform, desktop super_admin).
+    // A round-tripped read payload carries the normalized profile
+    // key, which may differ as a string from a recorded alias —
+    // that is not a switch. Only a different normalized profile
+    // counts, and a non-eligible flip is stripped by the write
+    // allowlist below instead of persisting.
+    const eligibility = await evaluateActivitySwitch(this.db, actor, scope.tenantId);
     const explicitlySwitchingActivity = Boolean(
-      isSuperAdminActor &&
+      eligibility.allowed &&
       rawRequestedActivity &&
       normalizeIndustryProfileKey(rawRequestedActivity) !== normalizeIndustryProfileKey(tenantRow?.activity_type),
     );
@@ -264,11 +274,18 @@ export class SettingsSave {
         .set({ activity_type: normalizedKey })
         .where('id', '=', scope.tenantId)
         .execute();
+      await grantVerticalPermissionsToTenantAdmins(this.db, scope.tenantId, normalizedKey);
       this.authCache.invalidateTenant(scope.tenantId);
       this.invalidatePlanFeaturesCache(scope.tenantId);
       effectiveType = normalizedKey;
       normalizedPayload.activityType = normalizedKey;
       normalizedPayload.businessIndustry = normalizedKey;
+    } else if (rawRequestedActivity) {
+      // Same profile (or a stripped flip): normalize the identity
+      // keys to the recorded profile so an alias never persists.
+      const recordedKey = normalizeIndustryProfileKey(tenantRow?.activity_type);
+      if ('activityType' in normalizedPayload) normalizedPayload.activityType = recordedKey;
+      if ('businessIndustry' in normalizedPayload) normalizedPayload.businessIndustry = recordedKey;
     }
 
     const profile = getIndustryProfile(effectiveType);
@@ -347,23 +364,70 @@ export class SettingsSave {
       normalizedPayload.posModuleEnabled = true;
     }
 
-    // Only platform super_admin or an active SaaS impersonation session may flip module switches;
-    // regular tenant admins retain operational settings (prefixes, VAT, receipts, printers).
-    const isPlatformModuleOperator = isSuperAdminActor || Boolean(actor.impersonatedBy);
-    if (!isPlatformModuleOperator) {
-      filterProtectedModuleKeysForActor(normalizedPayload, {
-        isSuperAdmin: false,
-        profile,
-      });
+    // Three-tier write allowlist: computed/platform keys strip,
+    // activity identity strips unless switch-eligible, protected
+    // module keys strip for non-platform actors (weighted-barcode
+    // carve-out survives), foreign activity-scoped changes strip
+    // and report, unknown keys strip and audit-log.
+    const storedRows = await this.db
+      .selectFrom('settings')
+      .select(['key', 'value'])
+      .where(this.tenantPredicate(actor))
+      .execute()
+      .catch(() => [] as Array<{ key: string; value: string }>);
+    const storedSettings: Record<string, unknown> = {};
+    for (const row of storedRows) {
+      try {
+        storedSettings[row.key] = JSON.parse(String(row.value));
+      } catch {
+        storedSettings[row.key] = row.value;
+      }
+    }
+    const isPlatformModuleOperator = eligibility.isPlatformActor || eligibility.isDesktopSuperAdmin;
+    const { overriddenKeys, unknownKeys } = filterSettingsWritePayload(normalizedPayload, {
+      activityKey: effectiveType,
+      stored: storedSettings,
+      isPlatformOperator: isPlatformModuleOperator,
+      switchEligible: eligibility.allowed,
+      sentKeys,
+      profile,
+    });
+    if (unknownKeys.length > 0) {
+      await this.audit
+        .log(
+          'مفاتيح إعدادات غير معروفة',
+          `تم تجاهل مفاتيح غير معروفة في حفظ الإعدادات: ${unknownKeys.join(', ')}`,
+          actor,
+        )
+        .catch(() => undefined);
     }
 
-    // P10 (INV-VAN-GENERAL-FEATURE-OVERRIDES): a super-admin POS override
-    // is re-applied AFTER the protected-keys filter, because the override
-    // is super-admin authority and wins over it (posModuleEnabled is in
-    // ALWAYS_PROTECTED_SWITCHES, so the filter would otherwise strip a
-    // grant a tenant admin's save round-tripped). A grant keeps POS + the
-    // cashier-shift gate on; a hide keeps them off; no row leaves the
-    // profile branch's values alone.
+    // After a switch, no paid module beyond the plan: intersect the
+    // module switches this save carries with plan + extra features
+    // + overrides + identity defaults.
+    if (explicitlySwitchingActivity) {
+      const moduleKeys = new Set<string>([
+        ...Object.values(FEATURE_TO_MODULE_MAP).flat(),
+        ...(PROTECTED_MODULE_KEYS as readonly string[]),
+        'requireCashierShiftForSales',
+      ]);
+      const patch: Record<string, boolean> = {};
+      for (const key of moduleKeys) {
+        if (typeof normalizedPayload[key] === 'boolean') patch[key] = normalizedPayload[key] as boolean;
+      }
+      const intersected = await intersectModulePatchWithPlan(
+        this.db,
+        { id: scope.tenantId, plan_id: tenantRow?.plan_id, extra_features: tenantRow?.extra_features },
+        profile,
+        patch,
+        { desktop: eligibility.isDesktopSuperAdmin },
+      );
+      for (const [key, value] of Object.entries(intersected)) normalizedPayload[key] = value;
+    }
+
+    // P10: a super-admin POS override re-applies after the filter
+    // and the intersect, because the override is super-admin
+    // authority and wins over both.
     const posOverride = await this.loadFeatureOverride(scope.tenantId, 'pos');
     if (posOverride === true) {
       normalizedPayload.posModuleEnabled = true;
@@ -372,28 +436,6 @@ export class SettingsSave {
       normalizedPayload.posModuleEnabled = false;
       normalizedPayload.requireCashierShiftForSales = false;
     }
-
-    // Platform bookkeeping, never a tenant setting: this records which module switches the
-    // last plan sync granted, and the next sync takes its revocation list from it. It is
-    // returned by getSettings like any other row, so a full round-trip of the settings
-    // object would otherwise write it straight back — and a crafted value would steer what
-    // the next sync switches off.
-    delete normalizedPayload[PLAN_MANAGED_MODULES_SETTING_KEY];
-
-    // P10: posGrantedByOverride is a computed read-path flag, never a
-    // persisted setting — a round-tripped value must not land in the
-    // settings table.
-    delete normalizedPayload['posGrantedByOverride'];
-
-    // Computed read-path flag, never a persisted setting.
-    delete normalizedPayload['activityProfileUnknown'];
-
-    // The developer master-password hash is set ONLY through the
-    // guarded POST /api/developer/master-password endpoint, by the
-    // super_admin, as a bcrypt hash. A generic settings payload must
-    // never create or overwrite it — a settings manager writing a
-    // chosen hash here would take over the developer panel.
-    delete normalizedPayload['developerMasterPasswordHash'];
 
     // INV-REST-MANAGER-PIN-HASHED: the shared manager PIN is stored as a
     // bcrypt hash, never plaintext (same mechanism as
@@ -447,6 +489,9 @@ export class SettingsSave {
     });
     this.invalidateSettingsCache(scope.tenantId);
     await this.audit.log('تعديل الإعدادات', `تم تعديل الإعدادات بواسطة ${actor.username}`, actor);
-    return this.getSettings(actor);
+    const saved = await this.getSettings(actor);
+    // Feedback truth: the caller learns exactly which sent keys the
+    // server overrode, instead of claiming they saved.
+    return { ...saved, overriddenKeys };
   }
 }

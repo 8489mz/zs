@@ -717,7 +717,12 @@ async function main(): Promise<void> {
   // forces POS off; the override flips it back).
   await freshCase(async (db, svc) => {
     await grantPos(db, svc);
-    await svc.settings.setActivityProfile('wholesale_van', tenantAdminAuth);
+    // The tenant already has real data, so the activity switch is
+    // platform-only: drive it as an impersonation session.
+    await svc.settings.setActivityProfile('wholesale_van', {
+      ...tenantAdminAuth,
+      impersonatedBy: 99,
+    } as AuthContext);
     const settings: any = await svc.settings.getSettings(tenantAdminAuth);
     assert.equal(settings.posModuleEnabled, true, 'POS on after the activity change');
     assert.equal(settings.requireCashierShiftForSales, true, 'shift gate on after the activity change');

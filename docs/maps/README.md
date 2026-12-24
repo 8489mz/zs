@@ -38,7 +38,7 @@
 | [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 120 | 113 | 48/76 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 16 | 4/4 | auth |
-| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 84 | 80 | 13/33 | apps-store, settings, updates |
+| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 86 | 80 | 13/33 | apps-store, settings, updates |
 | [`storefront`](backend/storefront.md) | Primary (Tier 1) | DAG | 64 | 88 | 14/29 | storefront |
 | [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 22 | 4/13 | tax-integration |
 | [`tenant-subscription`](backend/tenant-subscription.md) | Core (Tier 1) | DAG | 16 | 7 | 5/11 | saas-admin, settings |
@@ -83,7 +83,7 @@
 | [`saas-admin`](frontend/saas-admin.md) | DAG | 30 | 4 | 1 | 3 | saas-admin, tenant-subscription |
 | [`sales`](frontend/sales.md) | DAG | 73 | 20 | 9 | 13 | sales |
 | [`services`](frontend/services.md) | DAG | 12 | 1 | 1 | 0 | services |
-| [`settings`](frontend/settings.md) | DAG | 192 | 7 | 6 | 24 | settings, tenant-subscription |
+| [`settings`](frontend/settings.md) | DAG | 192 | 7 | 6 | 25 | settings, tenant-subscription |
 | [`storefront`](frontend/storefront.md) | DAG | 135 | 15 | 4 | 7 | bosta, gcc-shipping, storefront |
 | [`suppliers`](frontend/suppliers.md) | DAG | 22 | 3 | 4 | 4 | partners |
 | [`tax-integration`](frontend/tax-integration.md) | DAG | 3 | 0 | 0 | 0 | tax-integration |

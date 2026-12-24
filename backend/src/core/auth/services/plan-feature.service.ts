@@ -141,16 +141,26 @@ export class PlanFeatureService implements OnModuleInit {
     const isMaritime = pillar === 'maritime_freight' || activityType === 'maritime_freight';
     const isDedicatedPillar = isContracting || isMaritime;
 
+    // Free delivery reps are a commerce-activity feature (retail,
+    // market, attar, clothes, restaurant, pharmacy, maintenance,
+    // van): contracting, maritime and manufacturing tenants never
+    // gain it from a plan row. A super-admin override grant above
+    // still wins; warehousing/services blocks sit below.
     if (
       isContracting &&
-      ['pharmacy', 'restaurant', 'maritime_freight', 'storefront', 'kds'].includes(requiredFeature)
+      ['pharmacy', 'restaurant', 'maritime_freight', 'storefront', 'kds', 'deliveryReps'].includes(requiredFeature)
     ) {
       return false;
     }
     if (
       isMaritime &&
-      ['pharmacy', 'restaurant', 'contracting', 'manufacturing', 'storefront', 'pos', 'kds'].includes(requiredFeature)
+      ['pharmacy', 'restaurant', 'contracting', 'manufacturing', 'storefront', 'pos', 'kds', 'deliveryReps'].includes(
+        requiredFeature,
+      )
     ) {
+      return false;
+    }
+    if (!isDedicatedPillar && profile.subVertical === 'manufacturing' && requiredFeature === 'deliveryReps') {
       return false;
     }
     if (!isDedicatedPillar) {
@@ -206,6 +216,7 @@ export class PlanFeatureService implements OnModuleInit {
       'restaurant',
       'manufacturing',
       'maintenance',
+      'services',
       'clothing',
       'import',
       'vanSales',

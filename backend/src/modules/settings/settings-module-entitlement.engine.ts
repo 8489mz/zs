@@ -30,6 +30,7 @@ export const PROTECTED_MODULE_KEYS = [
   'weightedBarcodeEnabled',
   'clothingModuleEnabled',
   'enableEnterpriseFeatures',
+  'hrModuleEnabled',
 ] as const;
 
 export interface ModuleToggleAuthContext {

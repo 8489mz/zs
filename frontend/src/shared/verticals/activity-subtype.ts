@@ -339,7 +339,7 @@ const ACTIVITY_CARD_OWNER: Record<
     subtypes: ["maintenance"],
     feature: "maintenance",
   },
-  servicesModuleEnabled: { subtypes: ["services"], feature: "services" },
+  servicesModuleEnabled: { subtypes: ["services", "maintenance"], feature: "services" },
   vanSalesModuleEnabled: { subtypes: ["wholesale_van"], feature: "vanSales" },
 };
 

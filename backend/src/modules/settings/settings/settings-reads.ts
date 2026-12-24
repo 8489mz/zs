@@ -11,6 +11,7 @@ import {
 } from '../../../core/tenant/industry-profiles';
 import { isEnterpriseOrUltimatePlan, isOmnichannelPlanId } from '../../../core/tenant/plan-tier.util';
 import { isSettingKeyReadable, MANAGER_PIN_READ_KEYS } from './settings-read-allowlist';
+import { evaluateActivitySwitch } from './activity-switch-eligibility';
 
 export class SettingsReads {
   constructor(
@@ -44,6 +45,22 @@ export class SettingsReads {
     return this.bound._settingsCache;
   }
 
+  /**
+   * Server-decided activity-switch state for the selector UI:
+   * computed fresh per actor (never cached with the settings, it
+   * depends on who is asking and on live established data).
+   */
+  private async activitySwitchState(
+    actor: AuthContext,
+    tenantId: string,
+  ): Promise<{ activitySwitchAllowed: boolean; activitySwitchReason: string | null }> {
+    const eligibility = await evaluateActivitySwitch(this.db, actor, tenantId);
+    return {
+      activitySwitchAllowed: eligibility.allowed,
+      activitySwitchReason: eligibility.reason,
+    };
+  }
+
   async getSettings(actor: AuthContext): Promise<Record<string, unknown>> {
     const scope = this.scope(actor);
     const canManageSettings =
@@ -56,7 +73,7 @@ export class SettingsReads {
     if (cached && cached.expiresAt > Date.now()) {
       this._settingsCache.delete(cacheKey);
       this._settingsCache.set(cacheKey, cached);
-      return { ...cached.data, scope };
+      return { ...cached.data, ...(await this.activitySwitchState(actor, scope.tenantId)), scope };
     }
 
     const rows = await this.db.selectFrom('settings').selectAll().where(this.tenantPredicate(actor)).execute();
@@ -235,7 +252,9 @@ export class SettingsReads {
         settings.requireCashierShiftForSales = true;
         settings.inventoryModuleEnabled = true;
         settings.servicesModuleEnabled = false;
-      } else if (isServiceVertical && settings.servicesModuleEnabled === undefined) {
+      } else if ((isServiceVertical || profileKey === 'maintenance') && settings.servicesModuleEnabled === undefined) {
+        // Services identity: the services activity and maintenance
+        // both carry the services feature by identity.
         settings.servicesModuleEnabled = true;
       }
 
@@ -306,9 +325,7 @@ export class SettingsReads {
         settings.clothingModuleEnabled = (settings.industryProfile as any)?.subVertical === 'clothing';
       }
       if (settings.weightedBarcodeEnabled === undefined) {
-        settings.weightedBarcodeEnabled = weightedBarcodeDefaultForActivity(
-          (settings.industryProfile as any)?.key,
-        );
+        settings.weightedBarcodeEnabled = weightedBarcodeDefaultForActivity((settings.industryProfile as any)?.key);
       }
 
       const isOmnichannelPlan = isOmnichannelPlanId(tenant?.plan_id);
@@ -376,9 +393,7 @@ export class SettingsReads {
     }
 
     if (settings.weightedBarcodeEnabled === undefined) {
-      settings.weightedBarcodeEnabled = weightedBarcodeDefaultForActivity(
-        (settings.industryProfile as any)?.key,
-      );
+      settings.weightedBarcodeEnabled = weightedBarcodeDefaultForActivity((settings.industryProfile as any)?.key);
     }
 
     // P10 (INV-VAN-GENERAL-FEATURE-OVERRIDES): a super-admin POS grant
@@ -399,6 +414,6 @@ export class SettingsReads {
     }
 
     this.remember(this._settingsCache, cacheKey, settings);
-    return { ...settings, scope };
+    return { ...settings, ...(await this.activitySwitchState(actor, scope.tenantId)), scope };
   }
 }

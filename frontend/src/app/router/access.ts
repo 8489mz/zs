@@ -11,7 +11,25 @@ import { resolveCurrentVertical, isRouteAllowedInVertical } from '@/shared/verti
 import { getSettingsSnapshot } from '@/shared/settings-snapshot-store';
 import type { AppSettings } from '@/types/domain';
 
-type RoutePermissionRequirement = string | string[] | null;
+type RoutePermissionRequirement = string | string[] | { all: string[] } | null;
+
+const CONTRACTING_ROUTE_PERMISSIONS = [
+  'contractingProjects',
+  'contractingBoq',
+  'contractingInvoices',
+  'contractingSubcontractors',
+  'contractingDailyLogs',
+  'contractingChangeOrders',
+];
+
+const MARITIME_ROUTE_PERMISSIONS = [
+  'maritimeJobs',
+  'maritimePolicies',
+  'maritimeRfqs',
+  'maritimeQuotations',
+  'maritimeContainers',
+  'maritimeInquiries',
+];
 
 export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   dashboard: 'dashboard',
@@ -298,31 +316,35 @@ export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   '/manufacturing/components': 'manufacturing',
   'purchase-returns': 'returns',
   '/purchase-returns': 'returns',
-  maritime: null,
-  '/maritime': null,
-  'maritime-freight': null,
-  '/maritime-freight': null,
-  'maritime-inquiries': null,
-  'maritime-rfqs': null,
-  'maritime-matrix': null,
-  'maritime-quotations': null,
-  'maritime-jobs': null,
-  'maritime-containers': null,
-  'maritime-lines': null,
-  'maritime-settings': null,
-  contracting: null,
-  '/contracting': null,
-  'contracting-projects': null,
-  'contracting-boq': null,
-  'contracting-financials': null,
-  'contracting-procurement': null,
-  'contracting-field': null,
-  'contracting-master-boq': null,
-  'contracting-change-orders': null,
-  'contracting-invoices': null,
-  'contracting-subcontracts': null,
-  'contracting-daily-logs': null,
-  'contracting-rfis': null,
+  // Dedicated verticals: the suite root opens for any of the
+  // vertical's keys; subroutes carry the specific key the backend
+  // requires there. Maritime settings mirrors the backend mail
+  // settings rule: maritimePolicies AND canManageSettings.
+  maritime: MARITIME_ROUTE_PERMISSIONS,
+  '/maritime': MARITIME_ROUTE_PERMISSIONS,
+  'maritime-freight': MARITIME_ROUTE_PERMISSIONS,
+  '/maritime-freight': MARITIME_ROUTE_PERMISSIONS,
+  'maritime-inquiries': 'maritimeInquiries',
+  'maritime-rfqs': 'maritimeRfqs',
+  'maritime-matrix': 'maritimeRfqs',
+  'maritime-quotations': 'maritimeQuotations',
+  'maritime-jobs': 'maritimeJobs',
+  'maritime-containers': 'maritimeContainers',
+  'maritime-lines': 'maritimePolicies',
+  'maritime-settings': { all: ['maritimePolicies', 'canManageSettings'] },
+  contracting: CONTRACTING_ROUTE_PERMISSIONS,
+  '/contracting': CONTRACTING_ROUTE_PERMISSIONS,
+  'contracting-projects': 'contractingProjects',
+  'contracting-boq': 'contractingBoq',
+  'contracting-financials': 'contractingInvoices',
+  'contracting-procurement': 'contractingProjects',
+  'contracting-field': 'contractingDailyLogs',
+  'contracting-master-boq': 'contractingBoq',
+  'contracting-change-orders': 'contractingChangeOrders',
+  'contracting-invoices': 'contractingInvoices',
+  'contracting-subcontracts': 'contractingSubcontractors',
+  'contracting-daily-logs': 'contractingDailyLogs',
+  'contracting-rfis': 'contractingProjects',
   qz: null,
   '/qz': null,
 };
@@ -342,7 +364,8 @@ export const routeFeatureMap: Record<string, string | null> = {
   'products/new': 'catalog',
   '/products/new': 'catalog',
   'product-categories': 'catalog',
-  services: 'catalog',
+  services: 'services',
+  '/services': 'services',
   'sales-orders': 'sales',
   '/sales-orders': 'sales',
   '/sales/orders': 'sales',
@@ -660,6 +683,9 @@ function normalizeAccessKey(value: string) {
 
 function normalizePermissionList(input: RoutePermissionRequirement): string[] {
   if (!input) return [];
+  if (typeof input === 'object' && !Array.isArray(input)) {
+    return input.all.map((entry) => String(entry || '').trim()).filter(Boolean);
+  }
   return Array.isArray(input) ? input.map((entry) => String(entry || '').trim()).filter(Boolean) : [String(input).trim()].filter(Boolean);
 }
 
@@ -674,6 +700,9 @@ export function hasAnyPermission(user: AuthUser | null | undefined, required: Ro
   if (!needed.length) return true;
   const userPermissions = new Set((user.permissions || []).map((permission) => String(permission || '').trim()).filter(Boolean));
   if (userPermissions.has('*')) return true;
+  if (typeof required === 'object' && !Array.isArray(required)) {
+    return needed.every((permission) => userPermissions.has(permission));
+  }
   return needed.some((permission) => userPermissions.has(permission));
 }
 
@@ -798,7 +827,18 @@ export function tenantHasFeature(
     // deliveryReps must be respected (the old hardcoded grant ignored
     // tenant.features entirely and defeated the hide).
     if (vertical === 'wholesale_van' && feature === 'deliveryReps' && (!hasExplicitFeatures || (tenant.features?.includes('deliveryReps') ?? false))) return true;
-  } else {
+  }
+  // Identity features: maintenance and services tenants carry the
+  // maintenance/services features by activity, not by plan. Legacy
+  // fallback only — once the server supplies tenant.features, a
+  // hide override there is respected.
+  if (
+    (vertical === 'maintenance' && (feature === 'maintenance' || feature === 'services')) ||
+    (vertical === 'services' && feature === 'services')
+  ) {
+    if (!hasExplicitFeatures || (tenant.features?.includes(feature) ?? false)) return true;
+  }
+  if (!verticalFeatures) {
     // Retail/commerce tiers retain core selling primitives while keeping tier-gated modules
     // (hr, accounting, purchases, inventory, reports, installments, storefront) strictly bound to tenant.features.
     if (COMMERCE_CORE_FEATURES.has(feature)) return true;

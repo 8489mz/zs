@@ -10,6 +10,7 @@ import {
   SYSTEM_MODULES,
   type IndustryPresetId,
   buildSettingsFromIndustry,
+  industryPresetToActivityProfile,
   resolveModuleDependencies,
   calculateRecommendedPlan,
 } from '@/features/settings/components/modular-configurator/modular-presets';
@@ -59,10 +60,16 @@ export function SaaSOnboardingPage() {
     return initial;
   });
 
-  const isPreview =
+  const previewRequested =
     new URLSearchParams(location.search).get('preview') === '1' ||
     new URLSearchParams(location.search).get('onboarding') === '1' ||
     new URLSearchParams(location.search).get('reconfigure') === '1';
+  // Preview params never bypass the established-data gate for a
+  // non-platform user: once the server locks the activity switch,
+  // this page is closed like any other onboarding entry.
+  const isPreview =
+    previewRequested &&
+    (isPlatformAdmin(user) || (currentSettings as any)?.activitySwitchAllowed !== false);
 
   if (!isPreview && !user) {
     return <Navigate to="/login" replace />;
@@ -123,7 +130,7 @@ export function SaaSOnboardingPage() {
 
   const handleApplyIndustry = async () => {
     setIsSubmitting(true);
-    const normalizedActivity = selectedIndustry === 'maritime' ? 'maritime_freight' : selectedIndustry;
+    const normalizedActivity = industryPresetToActivityProfile(selectedIndustry);
     try {
       try {
         await settingsApi.setActivityProfile(normalizedActivity);

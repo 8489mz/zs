@@ -9,6 +9,7 @@ import { isReservedStoreSlug } from '../../storefront/engines/store-public-url.e
 import { normalizeIndustryProfileKey } from '../../../core/tenant/industry-profiles';
 import { isEnterpriseOrUltimatePlan, isOmnichannelPlanId } from '../../../core/tenant/plan-tier.util';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
+import { grantVerticalPermissionsToTenantAdmins } from '../../../core/auth/constants/vertical-permissions';
 
 export interface SaasAdminPlanMutationsBoundDeps {
   assertPlatformAccess(auth: AuthContext): void;
@@ -117,7 +118,7 @@ export class SaasAdminPlanMutations {
 
     const tenant = await this.db
       .selectFrom('tenants')
-      .select(['id', 'slug', 'plan_id', 'extra_features'])
+      .select(['id', 'slug', 'plan_id', 'extra_features', 'activity_type'])
       .where('id', '=', id)
       .executeTakeFirst();
     if (!tenant) throw new NotFoundException('Tenant not found');
@@ -198,6 +199,17 @@ export class SaasAdminPlanMutations {
       this.settingsService.invalidateSettingsCache(id);
       this.settingsService.invalidatePlanFeaturesCache(id);
     }
+
+    // A maritime/contracting tenant's admins hold that vertical's
+    // keys (union-only). Runs on every plan mutation so a tenant
+    // switched or provisioned before the keys existed heals here;
+    // the auth cache drops when a grant actually changed a user.
+    const effectiveActivity =
+      dto.activityType !== undefined && String(dto.activityType).trim().length > 0
+        ? normalizeIndustryProfileKey(dto.activityType)
+        : tenant.activity_type;
+    const grantedUsers = await grantVerticalPermissionsToTenantAdmins(this.db, id, effectiveActivity);
+    if (grantedUsers > 0) this.authCache.invalidateTenant(id);
 
     return { ok: true };
   }

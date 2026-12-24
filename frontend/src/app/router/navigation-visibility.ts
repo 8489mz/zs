@@ -52,6 +52,9 @@ export function isNavigationItemVisible(
       if (feat === 'import' && (isImportVertical || settings?.importModuleEnabled === true)) return true;
 
       if (feat === 'deliveryReps') return tenantHasFeature('deliveryReps', tenant, user, settings);
+      // Identity features resolve through the same helper as the
+      // route guard, so sidebar and route never disagree.
+      if (feat === 'maintenance' || feat === 'services') return tenantHasFeature(feat, tenant, user, settings);
       // 1. Strict Plan-Tier Entitlement: if tenant has an explicit features payload from the active plan
       if (Array.isArray(tenant?.features) && tenant.features.length > 0 && !isImportVertical) {
         if (['catalog', 'products', 'sales'].includes(feat)) return true;
@@ -216,7 +219,7 @@ export function isNavigationItemVisible(
         if ((item.key === 'maintenance' || item.key === 'trade-in' || item.key === 'imei-history') && ((!isElectronicsVertical && settings?.enableMobileStoreFeatures !== true) || !hasFeature('maintenance'))) return false;
         if (item.key?.startsWith('pharmacy-') && ((!isPharmacyVertical && settings?.enablePharmacyModule !== true && settings?.pharmacyModuleEnabled !== true) || !hasFeature('pharmacy'))) return false;
         if (item.key?.startsWith('manufacturing-') && ((!isManufacturingVertical && settings?.manufacturingModuleEnabled !== true) || !hasFeature('manufacturing'))) return false;
-        if (item.key === 'services' && (settings?.servicesModuleEnabled !== true || (!hasFeature('purchases') && !hasFeature('services')))) return false;
+        if (item.key === 'services' && (settings?.servicesModuleEnabled !== true || !hasFeature('services'))) return false;
         // INV-STOREFRONT-ORDERS: /online-orders route stays reachable directly (vertical + 'sales' permission)
         // without requiring the Storefront feature on the route itself, while the sidebar menu entry is shown
         // only if the tenant is entitled to 'storefront' OR already has recorded online orders in the database.
