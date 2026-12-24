@@ -269,19 +269,11 @@ export class CreateSaleService {
       vanTripAttribution = null;
     }
 
-    // F3 (trial problem 3): the route gate for a rep sale. The
-    // attribution above resolved the seller's rep + active trip; a
-    // rep sale to a customer served by a DIFFERENT rep is refused
-    // here, BEFORE the transaction opens, so a refusal writes
-    // nothing. A customer with no history anywhere posts (the first
-    // sale creates the association) and the rep's own served customer
-    // posts; a supervisor PIN (managerPin, the existing override
-    // path) approves a genuine off-route sale. Ordinary retail
-    // counter sales — no attribution, or no customer on the invoice —
-    // never reach the gate.
-    // Pack 4: a loaded pre-sales delivery was booked and assigned by
-    // the supervisor; the route gate already had its say at booking
-    // and must not re-block the door delivery.
+    // F3 + owner decision 2026-12-24: a rep sale to another rep's
+    // customer posts with no PIN (assigned rep may be sick); the
+    // shared predicate flags it for management visibility. Ordinary
+    // retail counter sales never reach the gate. Pack 4: a loaded
+    // pre-sales delivery was booked and assigned by the supervisor.
     if (vanTripAttribution && Number(normalized.customerId) > 0 && !effectiveTerms?.vanTripDeliveryRepId) {
       await assertPosRepRouteForSale(this.db, {
         tenantId: scope.tenantId,

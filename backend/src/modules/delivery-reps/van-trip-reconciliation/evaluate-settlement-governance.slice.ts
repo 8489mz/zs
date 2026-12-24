@@ -70,26 +70,17 @@ export function evaluateNightStockRetention(params: NightStockEvaluationParams):
 
 /**
  * Evaluates field card/bank transfer payment governance.
- * Prevents a field rep from collecting cash from a customer while marking the invoice as "card"
- * without a verified POS receipt/bank transfer reference.
- * Owner decision 2026-12-24: no supervisor PIN in any van flow —
- * the transfer reference is the only evidence required.
+ * Owner decision 2026-12-24: the transfer reference is OPTIONAL —
+ * a card/bank/InstaPay/e-wallet sale or collection proceeds with or
+ * without it («خليه اختياري ما يتوقفش البيع»); no supervisor PIN
+ * either. A typed reference is recorded as audit evidence.
  */
 export function evaluateFieldCardPayment(params: FieldCardPaymentEvaluationParams): FieldCardPaymentEvaluationResult {
   const reference = String(params.referenceReason || params.supervisorOverride?.reason || '').trim();
 
-  if (reference.length < 3) {
-    return {
-      allowed: false,
-      reasonCode: 'CARD_PAYMENT_REFERENCE_REQUIRED',
-      errorMessageAr:
-        'يرجى تدوين رقم مرجع إيصال الشبكة أو الحوالة البنكية (3 أحرف/أرقام على الأقل) لاعتماد عملية الدفع بالبطاقة',
-    };
-  }
-
   return {
     allowed: true,
-    reasonCode: 'REFERENCE_RECORDED',
-    approvedReference: reference,
+    reasonCode: reference ? 'REFERENCE_RECORDED' : 'REFERENCE_OPTIONAL_OMITTED',
+    approvedReference: reference || undefined,
   };
 }

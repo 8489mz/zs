@@ -11,27 +11,14 @@
  * A rep could settle a customer debt as "instapay arrived" with zero
  * reference, and no cash was ever expected from him at settlement.
  *
- * THE RULE: every non-cash field payment / collection (card,
- * instapay, vodafone_cash — plus bank_transfer on collections)
- * requires evidence mirroring the card gate — supervisor approval
- * (verified PIN, maker-checker enforced) + a reference of at least
- * 3 chars — or it is refused fail-closed (403) before any balance
- * moves. The gate is evaluateFieldCardPayment itself, reused, not a
- * second copy. postVanFieldCollection additionally refuses to debit
- * bank 1120 for an electronic collection without a reference, as the
- * last line of defence for any future caller.
- *
- * CONTRACT NOTE (deliberate, recorded): the card leg is
- * byte-identical to the pre-existing card contract — reference =
- * reason || notes, with the approval note as the fallback reference,
- * so a PIN-approved card sale still passes without an explicit
- * reference. The instapay / vodafone_cash leg has NO invented
- * fallback: it needs a real transfer reference (or note) of at
- * least 3 chars on top of the PIN. Collections likewise need a real
- * reference — a collection settles a pre-existing customer debt
- * straight to bank 1120, so the reference is the only audit trail
- * tying the bank receipt to the customer. Cash is untouched on both
- * paths: cash stays in rep custody until settleTrip.
+ * THE RULE (owner decision 2026-12-24, superseding the evidence
+ * gate): the transfer reference is OPTIONAL on every non-cash field
+ * sale and collection (card, instapay, vodafone_cash, bank_transfer)
+ * and no supervisor PIN exists in any van flow. A typed reference is
+ * stored as audit evidence (card_rrn / transfer_reference); a missing
+ * reference never blocks the sale or the collection, and
+ * postVanFieldCollection debits bank 1120 either way. Cash is
+ * untouched on both paths.
  *
  * HARNESS: the real VanSalesService + the real
  * AccountingPostingService on ONE shared PGlite database (a fresh
@@ -360,44 +347,33 @@ async function main(): Promise<void> {
     await seedFoundation(db);
     const service = buildService(db);
 
-    // 1. InstaPay sale, zero evidence (no reference; no PIN exists
-    // in van selling since 2026-12-23): refused with the reference
-    // code, and nothing is written.
+    // 1. InstaPay sale, no reference (optional since 2026-12-24):
+    // posts settled_to_bank with no card_rrn.
     {
-      await assert.rejects(
-        () =>
-          service.executeFieldSale(1, TENANT, ACCOUNT, {
-            tripId: 1,
-            paymentMethod: 'instapay',
-            items: [{ productId: 101, qty: 2 }],
-          }),
-        (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
-        'an unevidenced instapay sale must be refused',
-      );
-      assert.equal(await tripSalesCount(db, 1), 0, 'no sale row was written');
+      const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+        tripId: 1,
+        paymentMethod: 'instapay',
+        items: [{ productId: 101, qty: 2 }],
+      });
+      assert.equal(res.total, 200);
+      assert.equal(await tripSalesCount(db, 1), 1, 'sale row written without a reference');
       const trip = await tripRow(db, 1);
-      assert.equal(Number(trip.sales_amount), 0, 'trip sales total untouched');
-      assert.equal(Number(trip.total_instapay_sales), 0, 'trip instapay total untouched');
-      console.log('  (1) instapay sale without evidence refused passed');
+      assert.equal(Number(trip.total_instapay_sales), 200, 'trip instapay total rises');
+      console.log('  (1) instapay sale without reference posts passed');
     }
 
-    // 2. InstaPay sale, a PIN sent by an old client but no reference
-    // at all: the PIN is ignored and the sale is refused with the
-    // reference code.
+    // 2. InstaPay sale, legacy PIN and no reference: PIN ignored,
+    // reference optional, sale posts.
     {
-      await assert.rejects(
-        () =>
-          service.executeFieldSale(1, TENANT, ACCOUNT, {
-            tripId: 2,
-            paymentMethod: 'instapay',
-            supervisorOverridePin: SUPERVISOR_PIN,
-            items: [{ productId: 102, qty: 2 }],
-          }),
-        (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
-        'an instapay sale with only a PIN and no reference must be refused',
-      );
-      assert.equal(await tripSalesCount(db, 2), 0, 'no sale row was written');
-      console.log('  (2) instapay sale with only a PIN and no reference refused passed');
+      const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+        tripId: 2,
+        paymentMethod: 'instapay',
+        supervisorOverridePin: SUPERVISOR_PIN,
+        items: [{ productId: 102, qty: 2 }],
+      });
+      assert.equal(res.total, 200);
+      assert.equal(await tripSalesCount(db, 2), 1, 'sale row written');
+      console.log('  (2) instapay sale with legacy PIN and no reference posts passed');
     }
 
     // 3. InstaPay sale, transfer reference only (no PIN): posts
@@ -433,37 +409,28 @@ async function main(): Promise<void> {
       console.log('  (3) instapay sale with reference only posts settled_to_bank passed');
     }
 
-    // 4. Vodafone Cash sale, zero evidence: refused exactly like InstaPay.
+    // 4. Vodafone Cash sale, no reference: posts like InstaPay.
     {
-      await assert.rejects(
-        () =>
-          service.executeFieldSale(1, TENANT, ACCOUNT, {
-            tripId: 4,
-            paymentMethod: 'vodafone_cash',
-            items: [{ productId: 104, qty: 2 }],
-          }),
-        (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
-        'an unevidenced vodafone_cash sale must be refused',
-      );
-      assert.equal(await tripSalesCount(db, 4), 0, 'no sale row was written');
-      console.log('  (4) vodafone_cash sale without evidence refused passed');
+      const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+        tripId: 4,
+        paymentMethod: 'vodafone_cash',
+        items: [{ productId: 104, qty: 2 }],
+      });
+      assert.equal(res.total, 200);
+      assert.equal(await tripSalesCount(db, 4), 1, 'sale row written without a reference');
+      console.log('  (4) vodafone_cash sale without reference posts passed');
     }
 
-    // 5. Card sale, zero evidence: the pre-existing gate still
-    // refuses it (unchanged behaviour).
+    // 5. Card sale, no reference: posts (reference optional).
     {
-      await assert.rejects(
-        () =>
-          service.executeFieldSale(1, TENANT, ACCOUNT, {
-            tripId: 5,
-            paymentMethod: 'card',
-            items: [{ productId: 105, qty: 2 }],
-          }),
-        (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
-        'an unevidenced card sale must still be refused',
-      );
-      assert.equal(await tripSalesCount(db, 5), 0, 'no sale row was written');
-      console.log('  (5) card sale without evidence still refused passed');
+      const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+        tripId: 5,
+        paymentMethod: 'card',
+        items: [{ productId: 105, qty: 2 }],
+      });
+      assert.equal(res.total, 200);
+      assert.equal(await tripSalesCount(db, 5), 1, 'sale row written without a reference');
+      console.log('  (5) card sale without reference posts passed');
     }
 
     // 6. Card sale, transfer reference only (no PIN): posts.
@@ -501,54 +468,44 @@ async function main(): Promise<void> {
       console.log('  (7) cash sale without evidence still posts passed');
     }
 
-    // 8. InstaPay collection, zero evidence: refused, and the
-    // customer balance, the payments table and the journal are all
-    // untouched — no bank 1120 debit for an unevidenced collection.
+    // 8. InstaPay collection, no reference (optional since
+    // 2026-12-24): posts, balance drops, bank journal written.
     {
       clearCollectionCaches();
       const journalsBefore = await journalCount(db, 'van_field_collection');
       const paymentsBefore = await paymentsCount(db);
-      await assert.rejects(
-        () =>
-          service.recordFieldCollection(1, TENANT, ACCOUNT, {
-            tripId: 8,
-            customerId: 7,
-            amount: 150,
-            paymentMethod: 'instapay',
-          }),
-        (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
-        'an unevidenced instapay collection must be refused',
-      );
-      assert.equal(await customerBalance(db, 7), 500, 'customer balance untouched');
-      assert.equal(await paymentsCount(db), paymentsBefore, 'no customer_payments row was written');
-      assert.equal(await journalCount(db, 'van_field_collection'), journalsBefore, 'no collection journal was posted');
+      const res = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 8,
+        customerId: 7,
+        amount: 150,
+        paymentMethod: 'instapay',
+      });
+      assert.equal(res.ok, true);
+      assert.equal(await customerBalance(db, 7), 350, '150 collected off the 500 balance');
+      assert.equal(await paymentsCount(db), paymentsBefore + 1, 'customer_payments row written');
+      assert.equal(await journalCount(db, 'van_field_collection'), journalsBefore + 1, 'collection journal posted');
       const trip = await tripRow(db, 8);
-      assert.equal(Number(trip.total_instapay_collections), 0, 'trip instapay total untouched');
+      assert.equal(Number(trip.total_instapay_collections), 150, 'trip instapay total rises');
       assert.equal(Number(trip.cash_collected), 0, 'trip cash total untouched');
-      console.log('  (8) instapay collection without evidence refused passed');
+      console.log('  (8) instapay collection without reference posts passed');
     }
 
-    // 9. InstaPay collection, legacy PIN but no reference:
-    // refused with the reference code — the PIN is ignored
-    // (owner 2026-12-24) and there is no fallback reference.
+    // 9. InstaPay collection, legacy PIN but no reference: PIN
+    // ignored, reference optional, collection posts.
     {
       clearCollectionCaches();
       const paymentsBefore = await paymentsCount(db);
-      await assert.rejects(
-        () =>
-          service.recordFieldCollection(1, TENANT, ACCOUNT, {
-            tripId: 9,
-            customerId: 8,
-            amount: 150,
-            paymentMethod: 'instapay',
-            supervisorOverridePin: SUPERVISOR_PIN,
-          }),
-        (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
-        'an instapay collection with no reference must be refused',
-      );
-      assert.equal(await customerBalance(db, 8), 500, 'customer balance untouched');
-      assert.equal(await paymentsCount(db), paymentsBefore, 'no customer_payments row was written');
-      console.log('  (9) instapay collection with no reference refused passed');
+      const res = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 9,
+        customerId: 8,
+        amount: 150,
+        paymentMethod: 'instapay',
+        supervisorOverridePin: SUPERVISOR_PIN,
+      });
+      assert.equal(res.ok, true);
+      assert.equal(await customerBalance(db, 8), 350, '150 collected off the 500 balance');
+      assert.equal(await paymentsCount(db), paymentsBefore + 1, 'customer_payments row written');
+      console.log('  (9) instapay collection with legacy PIN and no reference posts passed');
     }
 
     // 10. InstaPay collection, wrong legacy PIN + reference: the
@@ -694,9 +651,9 @@ async function main(): Promise<void> {
         ),
         'utf8',
       );
-      assert.ok(collectionsSource.includes('INV-VAN-FIELD-NONCASH-EVIDENCE-GATE'), 'van-sales names the invariant');
+      assert.ok(collectionsSource.includes('transfer reference is OPTIONAL'), 'collection slice names the optional-reference rule');
       assert.ok(fieldSalesSource.includes('(isCard || isInstapay) && totalSale > 0'), 'the sale gate covers instapay');
-      assert.ok(collectionsSource.includes('isNonCashCollection'), 'the collection gate exists');
+      assert.ok(!collectionsSource.includes('CARD_PAYMENT_REFERENCE_REQUIRED'), 'collection never refuses for a missing reference');
       assert.ok(
         collectionsSource.includes('transferReference: payload.transferReference'),
         'the posting call hands the reference over',
@@ -710,7 +667,7 @@ async function main(): Promise<void> {
         ),
         'utf8',
       );
-      assert.ok(s7Source.includes('INV-VAN-FIELD-NONCASH-EVIDENCE-GATE'), 'the posting service names the invariant');
+      assert.ok(s7Source.includes('transfer reference is OPTIONAL'), 'the posting service names the optional-reference rule');
       const postingSource = readFileSync(
         resolve(here, '../../src/modules/accounting/services/van-and-delivery-posting.service.ts'),
         'utf8',

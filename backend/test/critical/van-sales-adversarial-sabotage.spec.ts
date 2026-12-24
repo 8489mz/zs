@@ -333,7 +333,8 @@ const cardNoPin = evaluateFieldCardPayment({
 assert.equal(cardNoPin.allowed, true);
 assert.equal(cardNoPin.reasonCode, 'REFERENCE_RECORDED');
 
-// Case 6.2: Rep has supervisor PIN verified but entered invalid/empty slip reference (< 3 chars)
+// Case 6.2: Reference is OPTIONAL (owner 2026-12-24) — a short or
+// missing reference never blocks; a typed one is recorded as-is.
 const cardNoRef = evaluateFieldCardPayment({
   totalSaleAmount: 3000,
   referenceReason: 'x',
@@ -343,8 +344,9 @@ const cardNoRef = evaluateFieldCardPayment({
     supervisorName: 'مشرف المبيعات',
   },
 });
-assert.equal(cardNoRef.allowed, false);
-assert.equal(cardNoRef.reasonCode, 'CARD_PAYMENT_REFERENCE_REQUIRED');
+assert.equal(cardNoRef.allowed, true);
+assert.equal(cardNoRef.reasonCode, 'REFERENCE_RECORDED');
+assert.equal(cardNoRef.approvedReference, 'x');
 
 // Case 6.3: Valid bank authorization with supervisor PIN and valid slip verified
 const validCardCheck = evaluateFieldCardPayment({

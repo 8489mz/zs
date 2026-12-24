@@ -335,12 +335,13 @@ describe('VanSaleCheckoutModal no supervisor PIN in selling (owner decision 2026
     expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBeUndefined();
   });
 
-  it('card sale without a reference is refused (evidence stays)', () => {
+  it('card sale without a reference confirms (reference optional, owner 2026-12-24)', () => {
     const { onConfirmCheckout } = renderModal({ customer: customerNoPhone });
     fireEvent.click(screen.getByText('سداد عبر بطاقة بنكية / شبكة POS'));
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
-    expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/يرجى تدوين رقم مرجع إيصال الشبكة/)).toBeTruthy();
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+    expect(onConfirmCheckout.mock.calls[0][0].paymentMethod).toBe('card');
+    expect(onConfirmCheckout.mock.calls[0][0].transferReference).toBeUndefined();
   });
 
   it('credit sale over the customer ceiling hard-blocks with contact-company message', () => {

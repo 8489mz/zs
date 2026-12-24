@@ -545,7 +545,8 @@ const cardNoPin = evaluateFieldCardPayment({
 assert.equal(cardNoPin.allowed, true);
 assert.equal(cardNoPin.reasonCode, 'REFERENCE_RECORDED');
 
-// Test 9.2: Card payment with supervisor PIN but missing receipt/transfer reference rejected
+// Test 9.2: Reference is OPTIONAL (owner 2026-12-24) — missing
+// receipt/transfer reference still allowed, nothing recorded.
 const cardNoRef = evaluateFieldCardPayment({
   totalSaleAmount: 2500,
   referenceReason: '  ',
@@ -555,8 +556,9 @@ const cardNoRef = evaluateFieldCardPayment({
     supervisorName: 'مشرف المبيعات',
   },
 });
-assert.equal(cardNoRef.allowed, false);
-assert.equal(cardNoRef.reasonCode, 'CARD_PAYMENT_REFERENCE_REQUIRED');
+assert.equal(cardNoRef.allowed, true);
+assert.equal(cardNoRef.reasonCode, 'REFERENCE_OPTIONAL_OMITTED');
+assert.equal(cardNoRef.approvedReference, undefined);
 
 // Test 9.3: Card payment with supervisor PIN and valid reference approved
 const cardApproved = evaluateFieldCardPayment({

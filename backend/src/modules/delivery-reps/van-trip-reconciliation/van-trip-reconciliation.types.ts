@@ -183,7 +183,7 @@ export interface FieldCardPaymentEvaluationParams {
 
 export interface FieldCardPaymentEvaluationResult {
   allowed: boolean;
-  reasonCode?: 'CARD_PAYMENT_REFERENCE_REQUIRED' | 'REFERENCE_RECORDED';
+  reasonCode?: 'REFERENCE_RECORDED' | 'REFERENCE_OPTIONAL_OMITTED';
   errorMessageAr?: string;
   approvedReference?: string;
 }

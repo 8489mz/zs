@@ -114,20 +114,10 @@ export class PostVanFieldCollectionSlice {
     const branchId = params.branchId;
     const locationId = params.locationId;
     const electronic = params.paymentMethod != null && params.paymentMethod !== 'cash';
-    // INV-VAN-FIELD-NONCASH-EVIDENCE-GATE: an electronic collection
-    // debits bank 1120 below, so it must carry a transfer
-    // reference — the field service enforces supervisor PIN +
-    // reference before this point, and this is the last line of
-    // defence for any future caller that reaches the posting
-    // without evidence. Cash collections are untouched.
-    if (electronic) {
-      const reference = String(params.transferReference || '').trim();
-      if (reference.length < 3) {
-        throw new Error(
-          `Van field collection ${collectionId}: refusing to debit bank 1120 for an electronic collection without a transfer reference of at least 3 characters`,
-        );
-      }
-    }
+    // Owner decision 2026-12-24: transfer reference is OPTIONAL —
+    // an electronic collection debits bank 1120 with or without a
+    // reference; a typed reference is stored as audit evidence.
+
     const debitAccountId = electronic
       ? await this.resolveAccountWithFallback(queryable, scope.tenantId, settings.bank_account_id, '1120')
       : receivableAccountId;

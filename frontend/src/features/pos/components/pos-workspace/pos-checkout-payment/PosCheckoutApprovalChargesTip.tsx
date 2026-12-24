@@ -53,7 +53,7 @@ export function PosCheckoutApprovalChargesTip({
       {managerApprovalOpen && !pos.discountApprovalGranted ? (
         <div className="pos-checkout-manager-approval" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onInlineManagerApproval(); } }}>
           <label className="field field-wide"><span>رمز اعتماد المدير / المشرف أو كلمة المرور</span><input ref={managerPinInputRef} type="password" inputMode="numeric" autoComplete="new-password" data-form-type="other" data-1p-ignore="true" data-lpignore="true" value={managerPinDraft} onChange={(event) => { onManagerPinDraftChange(event.target.value); if (managerPinError) onManagerPinErrorChange(''); }} placeholder="أدخل رمز اعتماد المدير أو كلمة المرور" disabled={pos.discountAuthorizationMutation.isPending} /></label>
-          <div className="surface-note">يُستخدم PIN للاعتماد داخل هذه الفاتورة فقط (تجاوز سقف الخصم، خصم غير مصرح، أو بيع خارج خط السير)، ثم يُمسح ولا يُحفظ في المسودة.</div>
+          <div className="surface-note">يُستخدم PIN للاعتماد داخل هذه الفاتورة فقط (تجاوز سقف الخصم أو خصم غير مصرح)، ثم يُمسح ولا يُحفظ في المسودة.</div>
           {managerPinError ? <div className="error-box">{managerPinError}</div> : null}
           <div className="actions compact-actions">
             <Button type="button" disabled={pos.discountAuthorizationMutation.isPending} onClick={() => onInlineManagerApproval()}>{pos.discountAuthorizationMutation.isPending ? 'جاري التحقق...' : 'اعتماد المشرف'}</Button>

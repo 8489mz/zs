@@ -2,7 +2,6 @@ import { sql } from '../../../../database/kysely';
 import { AUDIT_EVENT_CODES } from '../../../../core/audit/audit.service';
 import { AppError } from '../../../../common/errors/app-error';
 import { applyCustomerSubledgerEntry } from '../../../../common/utils/partner-ledger-writer';
-import { evaluateFieldCardPayment } from '../../van-trip-reconciliation.engine';
 import {
   getCustomerRepBalancesMap,
   fieldCollectionPaymentScope,
@@ -245,46 +244,10 @@ export class RecordFieldCollectionSlice {
         }
       }
 
-      // INV-VAN-FIELD-NONCASH-EVIDENCE-GATE: a non-cash field
-      // collection (instapay / vodafone_cash / bank_transfer) is
-      // posted straight to bank 1120 by postVanFieldCollection, so
-      // it needs the same evidence as a card sale — a transfer
-      // reference of at least 3 chars — or it is refused here,
-      // inside the same transaction and after the locked-trip
-      // recheck above, before any balance moves. Owner decision
-      // 2026-12-24: no supervisor PIN in any van flow; a PIN sent
-      // by an older phone build is ignored. Cash collections are
-      // untouched: the cash stays in rep custody until settleTrip.
-      const isNonCashCollection =
-        payload.paymentMethod === 'instapay' ||
-        payload.paymentMethod === 'vodafone_cash' ||
-        payload.paymentMethod === 'bank_transfer';
-      if (isNonCashCollection && amount > 0) {
-        const evidenceCheck = evaluateFieldCardPayment({
-          totalSaleAmount: amount,
-          referenceReason: payload.transferReference || payload.notes,
-        });
-        if (!evidenceCheck.allowed) {
-          await this.deps.vanFraudRadarService.recordSuspicionEvent({
-            tenantId,
-            accountId,
-            repId,
-            tripId: payload.tripId,
-            customerId: payload.customerId,
-            customerName: cust.name,
-            eventCode: 'VAN_SUSPICION_FAKE_ELECTRONIC_COLLECTION',
-            severity: 'critical',
-            titleAr: 'محاولة تسجيل تحصيل إلكتروني وهمي بدون رقم مرجع تحويل',
-            detailsAr: `حاول المندوب تسجيل تحصيل بقيمة ${amount} ج.م كدفع إلكتروني (${payload.paymentMethod}) لتجنب مطالبته بتوريد الكاش بالتصفية، دون رقم مرجع تحويل.`,
-            attemptedAmount: amount,
-          });
-          throw new AppError(
-            evidenceCheck.errorMessageAr || 'التحصيل الإلكتروني في الميدان يتطلب رقم مرجع التحويل',
-            evidenceCheck.reasonCode || 'CARD_PAYMENT_REFERENCE_REQUIRED',
-            403,
-          );
-        }
-      }
+      // Owner decision 2026-12-24: transfer reference is OPTIONAL
+      // for non-cash field collections too — a typed reference is
+      // stored below (transfer_reference), a missing one never
+      // blocks the collection. No supervisor PIN either.
 
       const lockedCust = await trxAny
         .selectFrom('customers')

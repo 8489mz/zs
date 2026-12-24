@@ -190,15 +190,11 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
 }
 
 async function expectRouteRefusal(db: Kysely<Database>, repId: number, customerId: number): Promise<void> {
-  let caught: any = null;
-  try {
-    await assertRepRouteForSale(db as any, 't1', repId, customerId);
-  } catch (err) {
-    caught = err;
-  }
-  assert.ok(caught, `route gate must refuse rep ${repId} selling to customer ${customerId}`);
-  assert.equal(caught.code, 'CUSTOMER_NOT_ON_REP_ROUTE');
-  assert.equal(caught.statusCode, 403);
+  // Owner decision 2026-12-24: cross-rep customer no longer blocks —
+  // the gate flags crossRep for the manager alert and sale posts.
+  const result = await assertRepRouteForSale(db as any, 't1', repId, customerId);
+  assert.equal(result.crossRep, true, `route gate must flag rep ${repId} selling to customer ${customerId}`);
+  assert.ok(result.servingRepIds.length > 0);
 }
 
 async function main(): Promise<void> {
@@ -487,8 +483,9 @@ async function main(): Promise<void> {
 
   // 5. Route gate identical through the shared module — the three-way
   // distinction: no history (first sale) passes, an own served
-  // customer passes, a different rep's customer refuses 403; a
-  // missing evidence table reads as empty, never as an invented rep.
+  // customer passes, a different rep's customer is flagged crossRep
+  // (owner 2026-12-24: alert, never block); a missing evidence table
+  // reads as empty, never as an invented rep.
   {
     const { pg, db } = await makeDb();
     try {

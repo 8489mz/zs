@@ -41,7 +41,7 @@ export function VanCheckoutWalletCard({
         >
           <div>
             <label style={{ fontSize: '11px', fontWeight: 700, color: '#4c1d95', display: 'block', marginBottom: '2px' }}>
-              رقم مرجع إيصال الشبكة / الحوالة البنكية *
+              رقم مرجع إيصال الشبكة / الحوالة البنكية (اختياري)
             </label>
             <input
               type="text"
@@ -135,7 +135,7 @@ export function VanCheckoutWalletCard({
 
           <div>
             <label style={{ fontSize: '11px', fontWeight: 700, color: '#4c1d95', display: 'block', marginBottom: '2px' }}>
-              {t('delivery_reps.van_sale_checkout_modal.s32', "رقم العملية / المرجع البنكي (Reference No) *")}
+              {t('delivery_reps.van_sale_checkout_modal.s32', "رقم العملية / المرجع البنكي (اختياري)")}
             </label>
             <input
               type="text"

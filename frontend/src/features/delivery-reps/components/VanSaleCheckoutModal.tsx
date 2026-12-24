@@ -448,19 +448,10 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     // Owner decision 2026-12-23: NO supervisor PIN anywhere in van
     // selling — the rep is alone in the street. Gates are hard block
     // (discount above cap, credit over ceiling, bonus outside BOGO),
-    // reference-only (card/wallet), or warn-and-log (geofence).
+    // warn-and-log (geofence). Transfer reference is OPTIONAL
+    // (owner decision 2026-12-24) — card/wallet never block on it.
     if (isCreditExceeded) {
       setValidationError('العميل عدى سقف الائتمان، فالبيع الآجل مقفول. ارجع للشركة أو حصّل منه الأول، أو بيع نقدي. رفع السقف من إعدادات الشركة.');
-      return;
-    }
-
-    if (isCardPayment && transferReference.trim().length < 3) {
-      setValidationError('يرجى تدوين رقم مرجع إيصال الشبكة أو الحوالة البنكية (3 أحرف/أرقام على الأقل).');
-      return;
-    }
-
-    if (isElectronicWalletPayment && transferReference.trim().length < 3) {
-      setValidationError('يرجى إدخال رقم العملية أو المرجع البنكي للتحقق من وصول التحويل الإلكتروني.');
       return;
     }
 
@@ -492,7 +483,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       geofenceWarning: isGeofenceWarning
         ? `بيع آجل خارج نطاق موقع العميل (المسافة: ${geofenceDistance} متر، المسموح 200م) — تحذير مسجل بدون قفل`
         : undefined,
-      transferReference: (isCardPayment || isElectronicWalletPayment) ? transferReference.trim() : undefined,
+      transferReference: (isCardPayment || isElectronicWalletPayment) && transferReference.trim() ? transferReference.trim() : undefined,
       transferReceiptUrl: transferReceiptUrl.trim() || undefined,
       recipientName: recipientSignatureData?.recipientName || undefined,
       recipientPhone: recipientSignatureData?.recipientPhone || undefined,

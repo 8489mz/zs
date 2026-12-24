@@ -1,4 +1,3 @@
-import { AppError } from '../errors/app-error';
 import { extractAssignedRepIdsFromMetadata } from './rep-linked-user.util';
 
 /**
@@ -21,10 +20,10 @@ import { extractAssignedRepIdsFromMetadata } from './rep-linked-user.util';
  * CREATES the association, so it is allowed. Non-empty set containing
  * this rep = his own served customer, allowed. Non-empty set NOT
  * containing this rep = served by a DIFFERENT rep / on a different
- * route, refused with CUSTOMER_NOT_ON_REP_ROUTE (403) unless a
- * supervisor PIN approves it (the override lives in the callers —
- * the field-sale slice and the POS gate — because each path verifies
- * its PIN through its own existing override channel).
+ * route. Owner decision 2026-12-24: that no longer blocks the sale
+ * (the assigned rep may be sick at home and the customer still
+ * needs goods) — the gate reports crossRep so the caller records a
+ * manager-visible alert and the sale posts.
  *
  * FAULT TOLERANCE: each evidence source is queried independently and
  * a failed source reads as empty. The gate runs on the hot sale path
@@ -101,35 +100,37 @@ export async function listCustomerServingRepIds(
   return ids;
 }
 
+export interface RepRouteGateResult {
+  /** True when the customer is served/assigned to a different rep. */
+  crossRep: boolean;
+  servingRepIds: number[];
+}
+
 export async function assertRepRouteForSale(
   queryable: any,
   tenantId: string,
   repId: number,
   customerId: number,
-): Promise<void> {
+): Promise<RepRouteGateResult> {
   const serving = await listCustomerServingRepIds(queryable, tenantId, customerId);
-  if (serving.size === 0) return;
-  if (serving.has(Number(repId))) return;
-  throw new AppError(
-    `العميل رقم #${Number(customerId)} غير مسجل على خط سير المندوب — البيع لعميل يتبع مندوباً آخر مقفول، ارجع للشركة لنقل العميل لخطك`,
-    'CUSTOMER_NOT_ON_REP_ROUTE',
-    403,
-  );
+  const servingRepIds = [...serving];
+  if (serving.size === 0) return { crossRep: false, servingRepIds };
+  if (serving.has(Number(repId))) return { crossRep: false, servingRepIds };
+  return { crossRep: true, servingRepIds };
 }
 
 /**
  * F3 (trial problem 3): the field-sale route gate. Runs BEFORE the
- * transaction opens, so a refusal writes nothing. Owner decision
- * 2026-12-23: no supervisor PIN anywhere in van selling, so a
- * customer served by a DIFFERENT rep is a hard block — the company
- * reassigns the customer to this rep's route if it wants the sale.
- * No-history (first sale) and own-served customers pass.
+ * transaction opens. Owner decision 2026-12-24: a customer served
+ * by a DIFFERENT rep no longer blocks — the result flags crossRep
+ * so the caller logs a manager alert after the sale posts.
+ * No-history (first sale) and own-served customers pass silently.
  */
 export async function assertRouteGate(
   queryable: any,
   repId: number,
   tenantId: string,
   customerId: number,
-): Promise<void> {
-  await assertRepRouteForSale(queryable, tenantId, repId, customerId);
+): Promise<RepRouteGateResult> {
+  return assertRepRouteForSale(queryable, tenantId, repId, customerId);
 }

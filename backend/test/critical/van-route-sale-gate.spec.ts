@@ -5,21 +5,14 @@
  * portal picker only OFFERS route customers; no server-side gate
  * stood on the sale itself.
  *
- * THE RULE: on BOTH sale paths (portal field sale and POS
- * createSale, when the seller is a rep with an active trip), a sale
- * to a customer served by a DIFFERENT rep is refused with the named
- * error CUSTOMER_NOT_ON_REP_ROUTE (403) and posts nothing. The gate
- * distinguishes, from the SAME canonical history predicate as
- * assertRepServedCustomer (field visit / pre-sale order / delivered
- * sale — no static customer-to-rep assignment exists, so history is
- * the association): (a) another rep's customer -> refused; (b) a
- * customer with NO history anywhere -> allowed, the first sale
- * creates the association; (c) the rep's own served customer ->
- * allowed. A supervisor PIN approves a genuine off-route sale
- * (field: payload.supervisorOverridePin through verifySupervisorPin;
- * POS: managerPin through authorizeDiscountOverride — the existing
- * override channels, F1a pattern). Ordinary non-rep counter sales
- * are never gated.
+ * THE RULE (owner decision 2026-12-24, superseding the refusal): on
+ * BOTH sale paths (portal field sale and POS createSale, when the
+ * seller is a rep with an active trip), a sale to a customer served
+ * by a DIFFERENT rep POSTS — the assigned rep may be sick at home —
+ * and the field path records a manager-visible cross-rep-sale alert.
+ * No supervisor/manager PIN is involved. A customer with NO history
+ * anywhere and the rep's own served customer post silently. Ordinary
+ * non-rep counter sales are never gated.
  *
  * HOW THIS IS DRIVEN: the real VanSalesService.executeFieldSale and
  * the real SalesWriteService.createSale on PGlite, reusing the
@@ -305,7 +298,14 @@ function buildFieldService(db: Kysely<Database>, pinApproved: boolean): VanSales
     ensureForAuth: async () => {},
     ensureForScope: async () => {},
   } as never);
-  const fraudStub = { recordSuspicionEvent: async () => {}, getSummary: async () => ({}), getEvents: async () => [] };
+  const fraudStub = {
+    events: [] as any[],
+    recordSuspicionEvent: async (params: any) => {
+      fraudStub.events.push(params);
+    },
+    getSummary: async () => ({}),
+    getEvents: async () => [],
+  };
   const service = new VanSalesService(
     db,
     {} as never,
@@ -333,6 +333,7 @@ function buildFieldService(db: Kysely<Database>, pinApproved: boolean): VanSales
     supervisorId: 2,
     supervisorName: 'Supervisor',
   });
+  (service as any).__fraudEvents = fraudStub.events;
   return service;
 }
 
@@ -733,109 +734,77 @@ async function posSaleRow(db: Kysely<Database>, id: number): Promise<any> {
 
 async function main(): Promise<void> {
   // FIELD (a): rep sale to another rep's customer (delivered-sale
-  // leg) is refused with the named error and posts nothing — and the
-  // refusal happens before the assigned_rep_ids metadata link, so
-  // the refused customer keeps no trace of this rep.
+  // leg) POSTS and records the cross-rep alert (owner 2026-12-24).
   {
     const { pg, db } = await makeFieldDb();
     try {
       await seedFieldFoundation(db);
       const service = buildFieldService(db, false);
-      await expectCode(
-        service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
-          tripId: 1,
-          paymentMethod: 'cash',
-          paidAmount: 100,
-          customerId: CUST_OTHER_SALE,
-          items: [{ productId: 101, qty: 1 }],
-        }),
-        'CUSTOMER_NOT_ON_REP_ROUTE',
-      );
-      assert.equal(await fieldSaleCount(db), 1, 'refused off-route sale posts nothing (only the history seed row)');
-      const cust = (await (db as any)
-        .selectFrom('customers')
-        .select('metadata')
-        .where('id', '=', CUST_OTHER_SALE)
-        .executeTakeFirstOrThrow()) as any;
-      assert.equal(String(cust.metadata || ''), '{}', 'refused sale records no rep link on the customer');
+      const res = await service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
+        tripId: 1,
+        paymentMethod: 'cash',
+        paidAmount: 100,
+        customerId: CUST_OTHER_SALE,
+        items: [{ productId: 101, qty: 1 }],
+      });
+      assert.equal(res.total, 100);
+      assert.equal(await fieldSaleCount(db), 2, 'cross-rep sale posts (history seed + this sale)');
+      const events = (service as any).__fraudEvents as any[];
+      const alert = events.find((e) => e.eventCode === 'VAN_SUSPICION_CROSS_REP_SALE');
+      assert.ok(alert, 'cross-rep sale alert recorded for management');
+      assert.equal(alert.repId, REP_OWN);
+      assert.equal(alert.customerId, CUST_OTHER_SALE);
+      assert.deepEqual(alert.metadata.servingRepIds, [REP_OTHER]);
     } finally {
       await db.destroy();
     }
-    console.log('  field other-rep customer (sale leg) refused, posts nothing passed');
+    console.log('  field other-rep customer (sale leg) posts + alert passed');
   }
 
-  // FIELD (a2): same refusal through the pre-sale-order leg.
+  // FIELD (a2): same through the pre-sale-order leg: posts + alert.
   {
     const { pg, db } = await makeFieldDb();
     try {
       await seedFieldFoundation(db);
       const service = buildFieldService(db, false);
-      await expectCode(
-        service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
-          tripId: 1,
-          paymentMethod: 'cash',
-          paidAmount: 100,
-          customerId: CUST_OTHER_ORDER,
-          items: [{ productId: 101, qty: 1 }],
-        }),
-        'CUSTOMER_NOT_ON_REP_ROUTE',
-      );
-      assert.equal(await fieldSaleCount(db), 1);
+      const res = await service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
+        tripId: 1,
+        paymentMethod: 'cash',
+        paidAmount: 100,
+        customerId: CUST_OTHER_ORDER,
+        items: [{ productId: 101, qty: 1 }],
+      });
+      assert.equal(res.total, 100);
+      assert.equal(await fieldSaleCount(db), 2);
+      const events = (service as any).__fraudEvents as any[];
+      assert.ok(events.some((e) => e.eventCode === 'VAN_SUSPICION_CROSS_REP_SALE'), 'alert recorded');
     } finally {
       await db.destroy();
     }
-    console.log('  field other-rep customer (order leg) refused passed');
+    console.log('  field other-rep customer (order leg) posts + alert passed');
   }
 
-  // FIELD (b): the same sale WITH an approved supervisor PIN is
-  // STILL refused (owner decision 2026-12-23: no PIN in van
-  // selling — the company reassigns the customer instead).
-  {
-    const { pg, db } = await makeFieldDb();
-    try {
-      await seedFieldFoundation(db);
-      const service = buildFieldService(db, true);
-      await expectCode(
-        service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
-          tripId: 1,
-          paymentMethod: 'cash',
-          paidAmount: 100,
-          customerId: CUST_OTHER_SALE,
-          supervisorOverridePin: '4321',
-          items: [{ productId: 101, qty: 1 }],
-        }),
-        'CUSTOMER_NOT_ON_REP_ROUTE',
-      );
-      assert.equal(await fieldSaleCount(db), 1);
-    } finally {
-      await db.destroy();
-    }
-    console.log('  field other-rep customer with approved supervisor PIN still refused passed');
-  }
-
-  // FIELD (b2): any PIN sent with the off-route sale is ignored
-  // — the refusal keeps the route code.
+  // FIELD (b): a legacy PIN sent with the cross-rep sale is ignored
+  // — the sale posts either way, no PIN approves or blocks it.
   {
     const { pg, db } = await makeFieldDb();
     try {
       await seedFieldFoundation(db);
       const service = buildFieldService(db, false);
-      await expectCode(
-        service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
-          tripId: 1,
-          paymentMethod: 'cash',
-          paidAmount: 100,
-          customerId: CUST_OTHER_SALE,
-          supervisorOverridePin: '0000',
-          items: [{ productId: 101, qty: 1 }],
-        }),
-        'CUSTOMER_NOT_ON_REP_ROUTE',
-      );
-      assert.equal(await fieldSaleCount(db), 1);
+      const res = await service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
+        tripId: 1,
+        paymentMethod: 'cash',
+        paidAmount: 100,
+        customerId: CUST_OTHER_SALE,
+        supervisorOverridePin: '0000',
+        items: [{ productId: 101, qty: 1 }],
+      });
+      assert.equal(res.total, 100);
+      assert.equal(await fieldSaleCount(db), 2);
     } finally {
       await db.destroy();
     }
-    console.log('  field other-rep customer with refused PIN is refused passed');
+    console.log('  field other-rep customer with legacy PIN posts (PIN ignored) passed');
   }
 
   // FIELD (c): a customer with NO history anywhere posts — the first
@@ -894,9 +863,8 @@ async function main(): Promise<void> {
     console.log('  field own served customer posts passed');
   }
 
-  // FIELD (e): Wave 2 (#12) — Day-1 assigned_rep_ids isolation before any
-  // sale history exists: assigning CUST_NOBODY to REP_OTHER blocks REP_OWN
-  // even when zero sales/orders/visits exist yet.
+  // FIELD (e): Day-1 assigned_rep_ids with no sale history: selling
+  // to a customer assigned to another rep posts + alerts.
   {
     const { pg, db } = await makeFieldDb();
     try {
@@ -908,50 +876,33 @@ async function main(): Promise<void> {
         .where('tenant_id', '=', TENANT)
         .execute();
       const service = buildFieldService(db, false);
-      await expectCode(
-        service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
-          tripId: 1,
-          paymentMethod: 'cash',
-          paidAmount: 100,
-          customerId: CUST_NOBODY,
-          items: [{ productId: 101, qty: 1 }],
-        }),
-        'CUSTOMER_NOT_ON_REP_ROUTE',
-      );
-      assert.equal(await fieldSaleCount(db), 1);
+      const res = await service.executeFieldSale(REP_OWN, TENANT, ACCOUNT, {
+        tripId: 1,
+        paymentMethod: 'cash',
+        paidAmount: 100,
+        customerId: CUST_NOBODY,
+        items: [{ productId: 101, qty: 1 }],
+      });
+      assert.equal(res.total, 100);
+      assert.equal(await fieldSaleCount(db), 2);
+      const events = (service as any).__fraudEvents as any[];
+      assert.ok(events.some((e) => e.eventCode === 'VAN_SUSPICION_CROSS_REP_SALE'), 'alert recorded');
     } finally {
       await db.destroy();
     }
-    console.log('  field day-1 assigned_rep_ids isolation without prior history passed');
+    console.log('  field day-1 assigned_rep_ids cross-rep sale posts + alert passed');
   }
 
-  // POS (a): rep counter sale to another rep's customer is refused
-  // with the named error and posts nothing (only the history seed
-  // row remains).
+  // POS (a): rep counter sale to another rep's customer POSTS with
+  // no PIN (owner 2026-12-24), stamped to the rep's active trip.
   {
     const { pg, db } = await makePosDb();
     try {
       SalesWriteService.invalidateSettingsCache(TENANT);
       await seedPosFoundation(db);
       const { sales } = buildPosServices(db);
-      await expectCode(sales.createSale(posPayload(CUST_OTHER_SALE), repAuth), 'CUSTOMER_NOT_ON_REP_ROUTE');
-      assert.equal(await posSaleCount(db), 1);
-    } finally {
-      await db.destroy();
-    }
-    console.log('  pos other-rep customer refused, posts nothing passed');
-  }
-
-  // POS (b): the same rep sale with the supervisor PIN (managerPin)
-  // posts, stamped to the rep's active trip.
-  {
-    const { pg, db } = await makePosDb();
-    try {
-      SalesWriteService.invalidateSettingsCache(TENANT);
-      await seedPosFoundation(db);
-      const { sales } = buildPosServices(db);
-      const created: any = await sales.createSale(posPayload(CUST_OTHER_SALE, MANAGER_PIN), repAuth);
-      assert.ok(Number(created?.sale?.id) > 0, 'override sale must create the sale');
+      const created: any = await sales.createSale(posPayload(CUST_OTHER_SALE), repAuth);
+      assert.ok(Number(created?.sale?.id) > 0, 'cross-rep POS sale must create the sale');
       const sale = await posSaleRow(db, Number(created.sale.id));
       assert.equal(Number(sale.customer_id), CUST_OTHER_SALE);
       assert.equal(Number(sale.delivery_rep_id), POS_REP_OWN);
@@ -959,23 +910,7 @@ async function main(): Promise<void> {
     } finally {
       await db.destroy();
     }
-    console.log('  pos other-rep customer with supervisor PIN posts passed');
-  }
-
-  // POS (b2): a wrong manager PIN does not approve the off-route
-  // sale — the refusal keeps the route code.
-  {
-    const { pg, db } = await makePosDb();
-    try {
-      SalesWriteService.invalidateSettingsCache(TENANT);
-      await seedPosFoundation(db);
-      const { sales } = buildPosServices(db);
-      await expectCode(sales.createSale(posPayload(CUST_OTHER_SALE, '9999'), repAuth), 'CUSTOMER_NOT_ON_REP_ROUTE');
-      assert.equal(await posSaleCount(db), 1);
-    } finally {
-      await db.destroy();
-    }
-    console.log('  pos other-rep customer with wrong PIN is refused passed');
+    console.log('  pos other-rep customer posts without PIN passed');
   }
 
   // POS (c): rep sale to a no-history customer posts.
@@ -1057,7 +992,7 @@ async function main(): Promise<void> {
   // is the history transpose (empty serving set = first sale).
   {
     const gate = readFileSync(resolve(__dirname, '../../src/common/utils/rep-route-gate.ts'), 'utf8');
-    assert.ok(gate.includes("'CUSTOMER_NOT_ON_REP_ROUTE'"), 'shared gate names the refusal code');
+    assert.ok(gate.includes('crossRep'), 'shared gate flags cross-rep instead of refusing');
     assert.ok(gate.includes('serving.size === 0'), 'empty serving set (no history anywhere) allows the first sale');
     assert.ok(gate.includes('serving.has(Number(repId))'), 'own served customer allows the sale');
     assert.ok(gate.includes("selectFrom('van_field_visits')"), 'field-visit evidence in the gate');
@@ -1077,7 +1012,7 @@ async function main(): Promise<void> {
       'utf8',
     );
     assert.ok(posGate.includes('assertRepRouteForSale'), 'POS gate calls the shared predicate');
-    assert.ok(posGate.includes('authorizeDiscountOverride'), 'POS override uses the existing manager-PIN path');
+    assert.ok(!posGate.includes('authorizeDiscountOverride'), 'POS route gate needs no manager PIN');
     const orchestrator = readFileSync(
       resolve(__dirname, '../../src/modules/sales/services/create-sale.service.ts'),
       'utf8',

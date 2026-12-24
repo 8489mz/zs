@@ -36,8 +36,9 @@ export function CollectionActiveBox({
 }: CollectionActiveBoxProps) {
   const { t } = useTranslation();
   const isNonCash = colPaymentMethod !== 'cash';
-  const missingElectronicEvidence =
-    isNonCash && colTransferRef.trim().length < 3;
+  // Owner decision 2026-12-24: transfer reference is optional —
+  // a non-cash collection never blocks on a missing reference.
+  const missingElectronicEvidence = false;
   // INV-VAN-OVER-COLLECTION-FUEL-GUARDS (WC2d): the box accepted 9,999
   // against a 460 debt with no warning and a live proof button (the
   // server refuses with 422, but the UI invited the attempt). An amount
@@ -316,7 +317,7 @@ export function CollectionActiveBox({
               }}
             >
               <div style={{ fontSize: '11px', fontWeight: 800, color: '#c2410c' }}>
-                التحصيل الإلكتروني يتطلب رقم مرجع التحويل (3 أحرف على الأقل)
+                رقم مرجع التحويل (اختياري)
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '6px' }}>
                 <input

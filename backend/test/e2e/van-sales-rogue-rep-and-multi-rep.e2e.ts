@@ -1319,18 +1319,15 @@ async function main(): Promise<void> {
       'A PIN must not override the bonus gate',
     );
 
-    // 5.5 Fake Card / Network Payment without reference number
-    await assert.rejects(
-      () =>
-        vanSales.executeFieldSale(rep1Id, TENANT, ACCOUNT, {
-          tripId: trip1.tripId,
-          customerId: sharedCustomerId,
-          paymentMethod: 'card',
-          items: [{ productId: Number(productA.id), qty: 1, unitPrice: 100 }],
-        }),
-      (err: any) => err.code === 'CARD_PAYMENT_REFERENCE_REQUIRED',
-      'Card payment without terminal/transfer reference must be blocked',
-    );
+    // 5.5 Card payment without reference number: reference is
+    // OPTIONAL (owner 2026-12-24) — the sale posts.
+    const cardNoRefSale: any = await vanSales.executeFieldSale(rep1Id, TENANT, ACCOUNT, {
+      tripId: trip1.tripId,
+      customerId: sharedCustomerId,
+      paymentMethod: 'card',
+      items: [{ productId: Number(productA.id), qty: 1, unitPrice: 100 }],
+    });
+    assert.ok(Number(cardNoRefSale.saleId) > 0, 'Card payment without reference must post (reference optional)');
 
     // 5.6 Credit Sale to Cash-Only Customer (credit_limit = 0) without supervisor PIN
     await assert.rejects(

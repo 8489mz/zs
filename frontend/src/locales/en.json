@@ -6969,7 +6969,7 @@
       "s16": "Show items ▼",
       "s26": "Cancel the network and return to cash",
       "s27": "Payment via bank card / POS network",
-      "s32": "Transaction number / bank reference (Reference No) *",
+      "s32": "Transaction number / bank reference (optional)",
       "s35": "Recipient cash:",
       "s36": "Exact amount",
       "s37": "Partial payment (remaining on account):",

@@ -97,6 +97,9 @@ export class ExecuteFieldSaleInternalSlice {
     }
 
     let isNewCustomer = false;
+    // Owner decision 2026-12-24: cross-rep customer sale posts; the
+    // alert is recorded inside the sale transaction below.
+    let crossRepServingIds: number[] = [];
     if (!resolvedCustomerId && payload.customerName && payload.customerName.trim() && payload.customerName !== 'عميل نقدي ميداني') {
       // Van Package 4 slice B (P1-08): the shared tenant-scoped match
       // — phone-normalized first, then exact name — instead of the
@@ -111,7 +114,8 @@ export class ExecuteFieldSaleInternalSlice {
         resolvedCustomerId = Number(existing.id);
         customerName = existing.name;
         customerType = (existing).customer_type || null;
-        await assertRouteGate(this.anyDb, repId, tenantId, resolvedCustomerId);
+        const routeGate = await assertRouteGate(this.anyDb, repId, tenantId, resolvedCustomerId);
+        if (routeGate.crossRep) crossRepServingIds = routeGate.servingRepIds;
       } else {
         isNewCustomer = true;
         customerName = payload.customerName.trim();
@@ -127,13 +131,12 @@ export class ExecuteFieldSaleInternalSlice {
       customerName = cust.name;
       customerType = (cust).customer_type || null;
 
-      // F3: the route gate refuses another rep's customer (hard
-      // block, owner decision 2026-12-23 — no PIN in van selling).
-      // Van Package 4 slice B (P1-08): selling by
-      // customerId NEVER auto-appends this rep to the customer's
-      // assignment — assignment is a supervisor act; the sale itself
-      // is the history, not a silent reassignment.
-      await assertRouteGate(this.anyDb, repId, tenantId, resolvedCustomerId);
+      // F3 + owner decision 2026-12-24: another rep's customer no
+      // longer blocks (assigned rep may be sick); the sale posts and
+      // a manager alert is recorded. Selling by customerId NEVER
+      // auto-appends this rep to the customer's assignment.
+      const routeGate = await assertRouteGate(this.anyDb, repId, tenantId, resolvedCustomerId);
+      if (routeGate.crossRep) crossRepServingIds = routeGate.servingRepIds;
     }
 
     let docNo = '';
@@ -1050,39 +1053,36 @@ export class ExecuteFieldSaleInternalSlice {
       const creditOverrideUserId: number | null = null;
       let creditOverrideReason: string | null = null;
 
-      // INV-VAN-FIELD-NONCASH-EVIDENCE-GATE: instapay / vodafone_cash
-      // settle straight to bank 1120 exactly like a card sale, so
-      // they run the same evidence gate. Owner decision 2026-12-23:
-      // the evidence is the transfer reference (>= 3 chars) ONLY —
-      // no supervisor PIN in van selling. A missing reference still
-      // refuses, so a rep cannot mark a debt "instapay arrived"
-      // with zero evidence while no cash was expected of him.
+      // Owner decision 2026-12-24: transfer reference is OPTIONAL
+      // for card/InstaPay/wallet sales — typed reference is stored
+      // as evidence, missing reference never blocks the sale.
       if ((isCard || isInstapay) && totalSale > 0) {
         const cardCheck = evaluateFieldCardPayment({
           totalSaleAmount: totalSale,
           referenceReason: payload.transferReference || payload.notes,
         });
-        if (!cardCheck.allowed) {
-          await this.vanFraudRadarService.recordSuspicionEvent({
-            tenantId,
-            accountId,
-            repId,
-            tripId: payload.tripId,
-            customerId: resolvedCustomerId,
-            customerName,
-            eventCode: 'VAN_SUSPICION_FAKE_CARD_PAYMENT',
-            severity: 'critical',
-            titleAr: 'محاولة تسجيل دفع إلكتروني وهمي بدون رقم إيصال',
-            detailsAr: `حاول المندوب تسجيل فاتورة بقيمة ${totalSale} ج.م كدفع ${isCard ? 'بالشبكة/الفيزا' : 'إلكتروني (إنستاباي/فودافون كاش)'} لتجنب مطالبته بتوريد الكاش بالتصفية، دون رقم إيصال.`,
-            attemptedAmount: totalSale,
-          });
-          throw new AppError(
-            cardCheck.errorMessageAr || 'الدفع بالشبكة في الميدان يتطلب رقم إيصال الشبكة',
-            cardCheck.reasonCode || 'CARD_PAYMENT_REFERENCE_REQUIRED',
-            403,
-          );
+        if (cardCheck.approvedReference) {
+          creditOverrideReason = `دفع شبكة/تحويل بنكي برقم مرجع: ${cardCheck.approvedReference}`;
         }
-        creditOverrideReason = `دفع شبكة/تحويل بنكي برقم مرجع: ${cardCheck.approvedReference || ''}`;
+      }
+
+      // Owner decision 2026-12-24: cross-rep customer sale alert —
+      // management sees rep X sold to rep Y's customer; sale posts.
+      if (crossRepServingIds.length > 0 && resolvedCustomerId) {
+        await this.vanFraudRadarService.recordSuspicionEvent({
+          tenantId,
+          accountId,
+          repId,
+          tripId: payload.tripId,
+          customerId: resolvedCustomerId,
+          customerName,
+          eventCode: 'VAN_SUSPICION_CROSS_REP_SALE',
+          severity: 'medium',
+          titleAr: 'بيع لعميل يتبع مندوباً آخر',
+          detailsAr: `باع المندوب للعميل "${customerName}" المسجل على خط مندوب آخر (${crossRepServingIds.join(', ')}) بقيمة ${totalSale} ج.م. البيع تم ولم يُمنع.`,
+          amountInvolved: totalSale,
+          metadata: { servingRepIds: crossRepServingIds },
+        });
       }
 
       if ((isCredit || isSplit) && creditOwed > 0 && resolvedCustomerId) {
