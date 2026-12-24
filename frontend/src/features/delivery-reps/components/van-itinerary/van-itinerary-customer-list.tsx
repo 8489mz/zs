@@ -418,6 +418,33 @@ export const VanItineraryCustomerList: React.FC<VanItineraryCustomerListProps> =
                           </div>
                         </div>
 
+                        {/* Loaded pre-sale badge: order on this van ready to deliver */}
+                        {item.loadedPreSale && item.loadedPreSale.count > 0 && (
+                          <div
+                            style={{
+                              backgroundColor: '#eef2ff',
+                              border: '1px solid #c7d2fe',
+                              borderRadius: '6px',
+                              padding: '3px 8px',
+                              fontSize: '10.5px',
+                              fontWeight: 800,
+                              color: '#170e5e',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <span>
+                              حجز محمل على العربية: {item.loadedPreSale.count} طلبية
+                              {item.loadedPreSale.orderNumbers.length > 0
+                                ? ` (${item.loadedPreSale.orderNumbers.map((n) => `#${n}`).join('، ')})`
+                                : ''}
+                              {' '}· {Number(item.loadedPreSale.totalAmount).toFixed(2)} <CurrencySymbol />
+                            </span>
+                          </div>
+                        )}
+
                         {/* Repeated Negative Alert Badge */}
                         {item.hasRepeatedNegativeAlert && (
                           <div

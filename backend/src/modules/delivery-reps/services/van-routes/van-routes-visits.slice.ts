@@ -23,6 +23,7 @@ import {
   recordLocationClusterAlertIfConfirmed,
 } from '../van-customer-location.helper';
 import { isCreditUnlimited } from '../../../../common/utils/customer-credit-limit';
+import { isVanFeatureEnabled } from '../van-feature-lock.helper';
 
 export class VanRoutesVisitsSlice {
   constructor(
@@ -239,6 +240,31 @@ export class VanRoutesVisitsSlice {
       .groupBy('customer_id')
       .execute();
 
+    // Route-card badge: customer has a pre-sale order loaded on this
+    // rep's van ready for door delivery. Locked feature = no query,
+    // no badge (week-1 default stays off).
+    const loadedPreSaleMap = new Map<number, { count: number; totalAmount: number; orderNumbers: string[] }>();
+    if (await isVanFeatureEnabled(this.anyDb, tenantId, 'preSales')) {
+      const loadedRows = await this.anyDb
+        .selectFrom('sales_orders')
+        .select(['customer_id as customerId', 'order_number as orderNumber', 'total_amount as totalAmount'])
+        .where('tenant_id', '=', tenantId)
+        .where('order_source', '=', 'pre_sales_rep')
+        .where('status', '=', 'loaded')
+        .where((eb: any) => eb.or([eb('assigned_rep_id', '=', numRepId), eb('rep_id', '=', numRepId)]))
+        .execute()
+        .catch(() => []);
+      for (const row of loadedRows) {
+        const key = Number(row.customerId);
+        if (!key) continue;
+        const entry = loadedPreSaleMap.get(key) || { count: 0, totalAmount: 0, orderNumbers: [] };
+        entry.count += 1;
+        entry.totalAmount += Number(row.totalAmount || 0);
+        if (row.orderNumber) entry.orderNumbers.push(String(row.orderNumber));
+        loadedPreSaleMap.set(key, entry);
+      }
+    }
+
     const negativeMap = new Map<number, number>();
     for (const r of recentNegativeCounts) {
       negativeMap.set(Number(r.customerId), Number(r.negativeCount || 0));
@@ -323,6 +349,7 @@ export class VanRoutesVisitsSlice {
           todayVisit: todayVisit || null,
           repeatedNegativesCount: totalNegatives,
           hasRepeatedNegativeAlert: totalNegatives >= 3,
+          loadedPreSale: loadedPreSaleMap.get(cId) || null,
         };
       })
       .sort((a: any, b: any) => {

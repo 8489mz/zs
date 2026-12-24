@@ -141,6 +141,7 @@ export interface VanCustomerItineraryItem {
     notes?: string;
   } | null;
   repeatedNegativesCount: number;
+  loadedPreSale?: { count: number; totalAmount: number; orderNumbers: string[] } | null;
   hasRepeatedNegativeAlert: boolean;
 }
 
