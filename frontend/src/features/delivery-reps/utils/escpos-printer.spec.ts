@@ -9,6 +9,11 @@ import {
   pixelsToRasterBytes,
   WEB_BLUETOOTH_SERVICE_UUIDS,
   WEB_BLUETOOTH_CHUNK_BYTES,
+  WEB_BLUETOOTH_CHUNK_PACING_MS,
+  WEB_BLUETOOTH_WITH_RESPONSE_TIMEOUT_MS,
+  WEB_BLUETOOTH_RECONNECT_DELAY_MS,
+  WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE,
+  WEB_BLUETOOTH_REPRINT_PREFIX_BYTES,
   WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS,
   clearWebBluetoothSessionDevice,
   type VanSaleReceiptData,
@@ -250,17 +255,18 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       expect(Math.max(...sizes)).toBeLessThanOrEqual(WEB_BLUETOOTH_CHUNK_BYTES);
     });
 
-    it('white-row runs compress to ESC J feed instead of zero raster rows', () => {
+    it('white rows stay zero raster rows — no ESC J compression (Neon verdict)', () => {
       const widthPx = 576;
       const heightPx = 30;
       const rgba = new Uint8ClampedArray(widthPx * heightPx * 4).fill(255);
       const blackAt = (y: number) => { const i = y * widthPx * 4; rgba[i] = rgba[i+1] = rgba[i+2] = 0; rgba[i+3] = 255; };
       blackAt(0); blackAt(29); // 28 white rows between
       const bytes = pixelsToRasterBytes(widthPx, heightPx, rgba);
-      const escJ = bytes.findIndex((b, i) => b === 0x1b && bytes[i+1] === 0x4a);
-      expect(escJ).toBeGreaterThan(0);
-      expect(bytes[escJ + 2]).toBe(28);
-      expect(bytes.length).toBeLessThan(2 + 8 + 72 + 3 + 8 + 72 + 7 + 1);
+      // No ESC J anywhere: one 30-row GS v 0 band, white rows are zeros.
+      expect(bytes.some((b, i) => b === 0x1b && bytes[i+1] === 0x4a)).toBe(false);
+      expect(Array.from(bytes.slice(2, 10))).toEqual([0x1d, 0x76, 0x30, 0x00, 72, 0x00, 30, 0x00]);
+      expect(bytes.length).toBe(2 + 8 + 30 * 72 + 7);
+      expect(bytes.slice(10 + 72, 10 + 29 * 72).every((b) => b === 0)).toBe(true);
     });
 
     it('band valve: last chunk of each raster band ACKed, progress reaches 100', async () => {
@@ -289,32 +295,49 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       expect(progress[progress.length - 1]).toBe(100);
     });
 
-    it('chunk ladder falls back 180 -> 128 -> 100 -> 20 on write error', async () => {
-      const sizes: number[] = [];
-      let failuresLeft = 3;
+    it('write error stops immediately, disconnects, no retry on same connection; manual reprint prefixes ESC @ + ESC d 3', async () => {
+      const attempts: number[] = [];
+      const firstBytes: number[][] = [];
+      let failSecondChunk = true;
       const writeValueWithoutResponse = vi.fn(async (c: Uint8Array) => {
-        if (failuresLeft > 0) { failuresLeft--; throw new Error('mtu'); }
-        sizes.push(c.length);
+        attempts.push(c.length);
+        firstBytes.push(Array.from(c.slice(0, 5)));
+        if (failSecondChunk && attempts.length === 2) throw new Error('gatt dropped');
       });
+      const disconnect = vi.fn();
       const printer = {
-        id: 'dev-l', name: 'XP-P323B',
-        gatt: { connect: async () => ({ getPrimaryServices: async () => [{
-          getCharacteristics: async () => [{
-            uuid: '00002af1-0000-1000-8000-00805f9b34fb',
-            properties: { write: true, writeWithoutResponse: true },
-            writeValueWithoutResponse,
-            writeValueWithResponse: vi.fn(async (c: Uint8Array) => { sizes.push(c.length); }),
-          }],
-        }] }) },
+        id: 'dev-e', name: 'XP-P323B',
+        gatt: {
+          connect: async () => ({ getPrimaryServices: async () => [{
+            getCharacteristics: async () => [{
+              uuid: '00002af1-0000-1000-8000-00805f9b34fb',
+              properties: { write: true, writeWithoutResponse: true },
+              writeValueWithoutResponse,
+              writeValueWithResponse: vi.fn(async (c: Uint8Array) => { attempts.push(c.length); }),
+            }],
+          }] }),
+          disconnect,
+        },
       };
-      setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
-      // 500 bytes: a short payload would be one final ACK chunk and
-      // never reach the WithoutResponse ladder. First attempts fail
-      // at 180/128/100, then the whole payload goes in 20s.
+      const requestDevice = vi.fn();
+      setBluetooth({ getDevices: async () => [printer], requestDevice });
       const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(500));
-      expect(res.ok).toBe(true);
-      expect(failuresLeft).toBe(0);
-      expect(sizes).toEqual(new Array(25).fill(20));
+      expect(res.ok).toBe(false);
+      expect(res.interrupted).toBe(true);
+      expect(res.message).toBe('انقطعت الطباعة — اضغط لإعادة الطباعة');
+      expect(attempts).toEqual([180, 180]); // loop stopped: no retry, no smaller chunk, no tail
+      expect(disconnect).toHaveBeenCalledTimes(1);
+      expect(requestDevice).not.toHaveBeenCalled(); // no auto reprint / picker fallthrough
+      // Manual reprint only: fresh connection, ESC @ + ESC d 3 first,
+      // whole receipt from the start (500ms reconnect settle applies).
+      failSecondChunk = false;
+      attempts.length = 0;
+      firstBytes.length = 0;
+      const reprint = new Uint8Array([...WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, ...new Uint8Array(500)]);
+      const res2 = await EscPosPrinterUtil.printViaBluetooth(reprint);
+      expect(res2.ok).toBe(true);
+      expect(firstBytes[0]).toEqual([0x1b, 0x40, 0x1b, 0x64, 0x03]);
+      expect(attempts).toEqual([180, 180, 145]);
     });
 
     it('hidden mid-print aborts cleanly, disconnects, mutex resets for reprint', async () => {
@@ -347,7 +370,8 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       try {
         const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(500));
         expect(res.ok).toBe(false);
-        expect(res.message).toBe('الطباعة اتقطعت، اطبع تاني');
+        expect(res.message).toBe('انقطعت الطباعة — اضغط لإعادة الطباعة');
+        expect(res.interrupted).toBe(true);
         expect(sizes).toEqual([180]); // remaining chunks never resumed
         expect(disconnect).toHaveBeenCalledTimes(1);
         expect(requestDevice).not.toHaveBeenCalled(); // no picker fallthrough
@@ -361,13 +385,13 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       expect(sizes).toEqual([180, 180, 140]); // no WithResponse on this fake: barrier falls back
     });
 
-    it('>2s gap between chunks aborts instead of resuming stale bytes', async () => {
-      let now = 1_000_000;
+    it('slow chunks do not abort — no timer-drift detection (Neon verdict)', async () => {
+      let now = Date.now() + 60_000;
       const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
       const sizes: number[] = [];
       const writeValueWithoutResponse = vi.fn(async (c: Uint8Array) => {
         sizes.push(c.length);
-        now += 3000; // suspension-length gap after first chunk
+        now += 5000; // 5s per chunk would trip any gap/drift guard
       });
       const printer = {
         id: 'dev-g', name: 'XP-P323B',
@@ -385,11 +409,68 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
       try {
         const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(500));
-        expect(res.ok).toBe(false);
-        expect(res.message).toBe('الطباعة اتقطعت، اطبع تاني');
-        expect(sizes).toEqual([180]);
+        expect(res.ok).toBe(true);
+        expect(sizes).toEqual([180, 180, 140]);
       } finally {
         nowSpy.mockRestore();
+      }
+    });
+
+    it('WithResponse timeout is 11s, then disconnect + 500ms before reconnect, no bytes after timeout', async () => {
+      expect(WEB_BLUETOOTH_WITH_RESPONSE_TIMEOUT_MS).toBe(11000);
+      expect(WEB_BLUETOOTH_CHUNK_PACING_MS).toBe(15);
+      expect(WEB_BLUETOOTH_RECONNECT_DELAY_MS).toBe(500);
+      expect(WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE).toBe('انقطعت الطباعة — اضغط لإعادة الطباعة');
+      expect(Array.from(WEB_BLUETOOTH_REPRINT_PREFIX_BYTES)).toEqual([0x1b, 0x40, 0x1b, 0x64, 0x03]);
+      vi.useFakeTimers();
+      try {
+        let hang = true;
+        let connects = 0;
+        const disconnect = vi.fn();
+        const writeValueWithResponse = vi.fn(async (_c: Uint8Array) => {
+          if (hang) return new Promise<void>(() => undefined);
+        });
+        const printer = {
+          id: 'dev-t', name: 'XP-P323B',
+          gatt: {
+            connect: async () => {
+              connects++;
+              return { getPrimaryServices: async () => [{
+                getCharacteristics: async () => [{
+                  uuid: '00002af1-0000-1000-8000-00805f9b34fb',
+                  properties: { write: true, writeWithoutResponse: true },
+                  writeValueWithResponse,
+                  writeValueWithoutResponse: vi.fn(async () => undefined),
+                }],
+              }] };
+            },
+            disconnect,
+          },
+        };
+        setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
+        let settled = false;
+        const pending = EscPosPrinterUtil.printViaBluetooth(new Uint8Array(10));
+        pending.then(() => { settled = true; });
+        await vi.advanceTimersByTimeAsync(3500); // old timeout: still waiting
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(7500); // past 11s: interrupted
+        const res = await pending;
+        expect(res.ok).toBe(false);
+        expect(res.interrupted).toBe(true);
+        expect(res.message).toBe('انقطعت الطباعة — اضغط لإعادة الطباعة');
+        expect(writeValueWithResponse).toHaveBeenCalledTimes(1); // nothing sent after timeout
+        expect(disconnect).toHaveBeenCalledTimes(1);
+        // Reconnect blocked for 500ms after the disconnect.
+        hang = false;
+        const reprint = EscPosPrinterUtil.printViaBluetooth(new Uint8Array(10));
+        await vi.advanceTimersByTimeAsync(499);
+        expect(connects).toBe(1);
+        await vi.advanceTimersByTimeAsync(1);
+        const res2 = await reprint;
+        expect(res2.ok).toBe(true);
+        expect(connects).toBe(2);
+      } finally {
+        vi.useRealTimers();
       }
     });
 

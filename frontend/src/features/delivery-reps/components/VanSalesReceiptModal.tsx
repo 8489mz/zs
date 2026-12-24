@@ -15,7 +15,7 @@ import {
   formatVanReceiptDateTime,
   resolveVanReceiptIdentity,
 } from '../utils/van-sales-receipt.utils';
-import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
+import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE, WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
 import {
   connectNativePrinter,
   getNativePrinterStatus,
@@ -50,6 +50,9 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   const [targetPhone, setTargetPhone] = React.useState(receipt?.customerPhone || '');
   const [isBluetoothPrinting, setIsBluetoothPrinting] = React.useState(false);
   const [bluetoothPrintPercent, setBluetoothPrintPercent] = React.useState(0);
+  // Interrupted Web Bluetooth print: manual reprint affordance only,
+  // never an automatic retry (Neon verdict 2026-12-24).
+  const [bluetoothPrintInterrupted, setBluetoothPrintInterrupted] = React.useState(false);
   // INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1: remembered per device, default
   // 80mm (the reps' actual printer). The choice survives across sales.
   const [bluetoothWidth, setBluetoothWidth] = React.useState<BluetoothPrinterWidth>(() => resolveBluetoothPrinterWidth());
@@ -144,6 +147,10 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   };
 
   React.useEffect(() => {
+    setBluetoothPrintInterrupted(false);
+  }, [receipt?.docNo]);
+
+  React.useEffect(() => {
     if (!receipt) return;
     if (receipt.autoShareWhatsApp && targetPhone.trim()) {
       const timer = setTimeout(() => {
@@ -199,7 +206,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
     };
   };
 
-  const handleBluetoothEscPosPrint = async (forcePicker = false) => {
+  const handleBluetoothEscPosPrint = async (forcePicker = false, manualReprint = false) => {
     setIsBluetoothPrinting(true);
     try {
       const receiptData = buildEscPosReceiptData();
@@ -224,13 +231,22 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
 
       // Raster first (Arabic-safe on belt printers); text bytes only
       // when Canvas rendering is unavailable.
-      const bytes = await EscPosPrinterUtil.generateReceiptRasterBytes(receiptData, bluetoothWidth, { showConsumerPrice })
+      const receiptBytes = await EscPosPrinterUtil.generateReceiptRasterBytes(receiptData, bluetoothWidth, { showConsumerPrice })
         .catch(() => EscPosPrinterUtil.generateReceiptBytes(receiptData, bluetoothWidth, { showConsumerPrice }));
+      // Manual reprint after an interruption starts clean from the
+      // beginning on a fresh connection: ESC @ + ESC d 3 first, then
+      // the whole receipt. The util enforces the 500ms reconnect
+      // settle after the dropped link.
+      const bytes = manualReprint
+        ? new Uint8Array([...WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, ...receiptBytes])
+        : receiptBytes;
       setBluetoothPrintPercent(0);
       const res = await EscPosPrinterUtil.printViaBluetooth(bytes, { forcePicker, onProgress: setBluetoothPrintPercent });
       if (res.ok) {
+        setBluetoothPrintInterrupted(false);
         toast.success(res.message);
       } else {
+        if (res.interrupted) setBluetoothPrintInterrupted(true);
         toast.error(res.message);
       }
     } catch (err: any) {
@@ -450,6 +466,35 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
             </button>
           ))}
         </div>
+
+        {/* INTERRUPTED WEB BLUETOOTH PRINT — manual reprint only. */}
+        {bluetoothPrintInterrupted && !isNativePrinter && (
+          <button
+            type="button"
+            onClick={() => handleBluetoothEscPosPrint(false, true)}
+            disabled={isBluetoothPrinting}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              width: '100%',
+              boxSizing: 'border-box',
+              border: '1px solid #fca5a5',
+              backgroundColor: '#fef2f2',
+              color: '#b91c1c',
+              borderRadius: '10px',
+              padding: '10px 12px',
+              margin: '0 0 12px',
+              fontSize: '13px',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            <PrinterIcon size={15} color="#b91c1c" />
+            <span>{isBluetoothPrinting ? `جاري الإرسال للطابعة ${bluetoothPrintPercent}% — انتظر ثواني` : WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE}</span>
+          </button>
+        )}
 
         {/* NATIVE APP PRINTER (INV-VANREP-PRINTER-BRIDGE-1) — APK only. */}
         {isNativePrinter && (
