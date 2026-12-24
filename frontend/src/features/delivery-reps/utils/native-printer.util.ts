@@ -262,19 +262,25 @@ export function buildReceiptPrintLines(
 ): ReceiptPrintLine[] {
   const print = options.print ?? resolveVanReceiptPrintOptions();
   const charsPerLine = width === '80mm' ? 48 : 32;
+  // INV-VAN-RECEIPT-THEME: ultra-compact drops separator lines and large
+  // sizes; boxed frames sections with full-width '=' rules; classic plain.
+  const ultra = print.theme === 'ultra-compact';
+  const boxed = print.theme === 'boxed';
   const sep = '-'.repeat(charsPerLine);
   const dbl = '='.repeat(charsPerLine);
   const showConsumerPrice = options.showConsumerPrice === true;
   const lines: ReceiptPrintLine[] = [];
   const push = (text: string, extra: Partial<ReceiptPrintLine> = {}) =>
     lines.push({ text, align: 'right', ...extra });
+  const rule = (line: string) => { if (!ultra) push(line, { align: 'center' }); };
 
   if (data.logoData)
     push('', { align: 'center', imageData: data.logoData });
+  if (boxed) rule(dbl);
   push(data.companyName || 'فاتورة مبيعات التوزيع', {
     bold: true,
     align: 'center',
-    size: 'large',
+    size: ultra ? 'normal' : 'large',
   });
   if (data.companyAddress) push(data.companyAddress, { align: 'center' });
   if (data.companyPhone)
@@ -285,7 +291,7 @@ export function buildReceiptPrintLines(
     push(`المستودع: ${data.warehouseName}`, { align: 'center' });
   if (print.showDocumentType)
     push('فاتورة مبيعات', { bold: true, align: 'center' });
-  push(sep, { align: 'center' });
+  rule(sep);
   // Compressed pairs (INV-VAN-PRINT-SETTINGS-SECTION): invoice+date,
   // customer+rep, phone+vehicle; 58mm stacks a pair that overflows.
   for (const line of pairVanReceiptLines(
@@ -314,9 +320,9 @@ export function buildReceiptPrintLines(
     push(line);
   if (print.showCustomerAddress && data.customerAddress)
     push(`العنوان: ${data.customerAddress}`);
-  push(dbl, { align: 'center' });
+  rule(dbl);
   push('الصنف | الكمية السعر الإجمالي', { bold: true });
-  push(sep, { align: 'center' });
+  rule(sep);
 
   // INV-VAN-RECEIPT-ONE-LINE-ITEM: exactly one line per item.
   for (const item of data.items) {
@@ -331,7 +337,7 @@ export function buildReceiptPrintLines(
           : []),
       ].join(' | '),
     );
-  push(dbl, { align: 'center' });
+  rule(dbl);
 
   if (print.showDiscountBreakdown && data.discount > 0) {
     push(`الإجمالي قبل الخصم: ${data.subtotal.toFixed(2)} ج.م`);
@@ -339,9 +345,9 @@ export function buildReceiptPrintLines(
   }
   push(`صافي الفاتورة: ${data.total.toFixed(2)} ج.م`, {
     bold: true,
-    size: 'large',
+    size: ultra ? 'normal' : 'large',
   });
-  push(dbl, { align: 'center' });
+  rule(dbl);
 
   const paymentLabel =
     data.paymentMethod === 'cash'
@@ -359,6 +365,7 @@ export function buildReceiptPrintLines(
     push(line);
   const balance = deriveVanSaleBalanceBlock(data);
   if (balance && print.showCustomerBalance) {
+    if (boxed) rule(dbl);
     push('كشف حساب العميل:');
     for (const line of pairVanReceiptLines(
       `رصيد سابق: ${balance.previous.toFixed(2)}`,
@@ -375,7 +382,7 @@ export function buildReceiptPrintLines(
     const offlineReviewLine = vanOfflineBalanceReviewLine(data);
     if (offlineReviewLine) push(offlineReviewLine, { bold: true, align: 'center' });
   }
-  push(sep, { align: 'center' });
+  rule(sep);
   for (const line of print.transferLines) push(line, { bold: true, align: 'center' });
   if (print.showFooter)
     push(print.footerText || 'شكراً لتعاملكم معنا', { align: 'center' });

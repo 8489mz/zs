@@ -309,6 +309,10 @@ export class EscPosPrinterUtil {
     // 48 chars on 80mm, 32 on 58mm (the old code printed 32-char separators
     // even on 80mm paper).
     const charsPerLine = width === '80mm' ? 48 : 32;
+    // INV-VAN-RECEIPT-THEME: ultra-compact drops separator lines and
+    // double sizes; boxed frames with '=' rules; classic plain.
+    const ultra = print.theme === 'ultra-compact';
+    const boxed = print.theme === 'boxed';
     const sep = '-'.repeat(charsPerLine);
     const dbl = '='.repeat(charsPerLine);
     // INV-INVOICE-PARITY-CONSUMER-PRICE-1: same setting as the HTML receipt
@@ -334,8 +338,9 @@ export class EscPosPrinterUtil {
     pushBytes(0x1b, 0x61, 0x01);
 
     // Header: Company Name in Double-Height Bold
+    if (boxed) pushLine(dbl);
     pushBytes(0x1b, 0x45, 0x01); // Bold ON
-    pushBytes(0x1d, 0x21, 0x11); // Double size
+    if (!ultra) pushBytes(0x1d, 0x21, 0x11); // Double size
     pushLine(data.companyName || 'فاتورة مبيعات التوزيع');
     pushBytes(0x1d, 0x21, 0x00); // Normal size
     pushBytes(0x1b, 0x45, 0x00); // Bold OFF
@@ -349,7 +354,7 @@ export class EscPosPrinterUtil {
       pushLine(`المستودع: ${data.warehouseName}`);
     }
     if (print.showDocumentType) pushLine('فاتورة مبيعات');
-    pushLine(sep);
+    if (!ultra) pushLine(sep);
 
     // 3. Invoice Metadata
     pushBytes(0x1b, 0x61, 0x00); // Left/Start align
@@ -381,13 +386,13 @@ export class EscPosPrinterUtil {
       pushLine(line);
     if (print.showCustomerAddress && data.customerAddress)
       pushLine(`العنوان: ${data.customerAddress}`);
-    pushLine(dbl);
+    if (!ultra) pushLine(dbl);
 
     // 4. Table Header
     pushBytes(0x1b, 0x45, 0x01); // Bold
     pushLine('الصنف | الكمية السعر الإجمالي');
     pushBytes(0x1b, 0x45, 0x00); // Normal
-    pushLine(sep);
+    if (!ultra) pushLine(sep);
 
     // 5. Items Lines — INV-VAN-RECEIPT-ONE-LINE-ITEM: exactly one
     // printed line per item (name ellipsizes, qty/price/total stay).
@@ -404,7 +409,7 @@ export class EscPosPrinterUtil {
             : []),
         ].join(' | '),
       );
-    pushLine(dbl);
+    if (!ultra) pushLine(dbl);
 
     // 6. Summary Totals (Right Aligned)
     pushBytes(0x1b, 0x61, 0x02); // Right align
@@ -414,7 +419,7 @@ export class EscPosPrinterUtil {
     }
 
     pushBytes(0x1b, 0x45, 0x01); // Bold
-    pushBytes(0x1d, 0x21, 0x01); // Double height
+    if (!ultra) pushBytes(0x1d, 0x21, 0x01); // Double height
     pushLine(`صافي الفاتورة: ${data.total.toFixed(2)} ج.م`);
     pushBytes(0x1d, 0x21, 0x00); // Normal
     pushBytes(0x1b, 0x45, 0x00);
@@ -422,7 +427,7 @@ export class EscPosPrinterUtil {
     // total is framed by full-width '=' lines above (after the items) and
     // below, in double-height bold. That is the byte equivalent of the
     // boxed NET TOTAL on the HTML receipt.
-    pushLine(dbl);
+    if (!ultra) pushLine(dbl);
 
     const paymentLabel = data.paymentMethod === 'cash' ? 'نقداً (كاش)' : data.paymentMethod === 'credit' ? 'آجل' : 'شبكة / بطاقة';
     for (const line of pairVanReceiptLines(
@@ -470,7 +475,7 @@ export class EscPosPrinterUtil {
       })
       .join('');
     if (print.showInvoiceBarcode && rawBarcodeText.length > 0 && rawBarcodeText.length <= 48) {
-      pushLine(sep);
+      if (!ultra) pushLine(sep);
       pushBytes(0x1d, 0x48, 0x02); // GS H 2: HRI human-readable below barcode
       pushBytes(0x1d, 0x68, 50);   // GS h 50: height 50 dots
       pushBytes(0x1d, 0x77, 0x02); // GS w 2: module width 2
@@ -479,7 +484,7 @@ export class EscPosPrinterUtil {
       pushBytes(0x1d, 0x6b, 73, payloadBytes.length, ...payloadBytes);
       pushBytes(EscPosPrinterUtil.LF);
     }
-    pushLine(sep);
+    if (!ultra) pushLine(sep);
     for (const line of print.transferLines) pushLine(line);
     if (print.showFooter) pushLine(print.footerText || 'شكراً لتعاملكم معنا');
     pushLine('منظومة زد لإدارة التوزيع والجملة');

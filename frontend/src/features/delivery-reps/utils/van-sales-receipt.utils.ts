@@ -168,7 +168,11 @@ export function resolveVanReceiptIdentity(
 }
 
 
+export type VanReceiptTheme = 'boxed' | 'classic' | 'ultra-compact';
+
 export interface VanReceiptPrintOptions {
+  // INV-VAN-RECEIPT-THEME: same posReceiptTheme as the cashier receipt.
+  theme: VanReceiptTheme;
   showDocumentType: boolean;
   showDocumentNumber: boolean;
   showDate: boolean;
@@ -253,7 +257,12 @@ export function resolveVanReceiptPrintOptions(
   const instapay = cleanTransfer(cached.instapayAddress);
   const walletLabel = String(cached.walletProviderName || '').trim() || 'محفظة إلكترونية';
   const showTransferNumbers = on(cached.vanPrintShowTransferNumbers);
+  const theme: VanReceiptTheme =
+    cached.posReceiptTheme === 'boxed' || cached.posReceiptTheme === 'ultra-compact'
+      ? cached.posReceiptTheme
+      : 'classic';
   return {
+    theme,
     showDocumentType: on(cached.printShowDocumentType),
     showDocumentNumber: on(cached.printShowDocumentNumber),
     showDate: on(cached.printShowDate),
@@ -415,6 +424,13 @@ export function buildVanSaleThermalReceiptHtml(
   // printShowConsumerPriceOnReceipt setting (resolved by the print wrapper).
   const showConsumerPrice = options.showConsumerPrice === true;
   const print = resolveVanReceiptPrintOptions(options.settings);
+  // INV-VAN-RECEIPT-THEME: ultra-compact tightens spacing/fonts and drops
+  // boxed borders; boxed wraps sections in borders; classic is unchanged.
+  const ultra = print.theme === 'ultra-compact';
+  const boxed = print.theme === 'boxed';
+  const sectionBox = boxed
+    ? 'border: 1px solid #000; border-radius: 4px; padding: 3px 6px; margin-bottom: 4px;'
+    : '';
 
   const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
 
@@ -434,16 +450,16 @@ export function buildVanSaleThermalReceiptHtml(
               : '';
         return `
         <tr style="border-bottom: 1px dotted #ccc;">
-          <td style="text-align: right; padding: 2px 0; font-weight: 700; font-size: ${vanReceiptItemNameFontSizePx(it.name)}px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+          <td style="text-align: right; padding: ${ultra ? '0' : '2px 0'}; font-weight: 700; font-size: ${ultra ? Math.max(6.5, vanReceiptItemNameFontSizePx(it.name) - 1) : vanReceiptItemNameFontSizePx(it.name)}px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
             ${escapeHtml(it.name)}${marker}
           </td>
-          <td style="text-align: center; padding: 2px 0; font-size: 8.5px; white-space: nowrap;">
+          <td style="text-align: center; padding: ${ultra ? '0' : '2px 0'}; font-size: ${ultra ? '7.5' : '8.5'}px; white-space: nowrap;">
             ${it.qty}${it.unitName ? escapeHtml(it.unitName) : ''}
           </td>
-          <td style="text-align: center; padding: 2px 0; font-size: 8.5px; white-space: nowrap;">
+          <td style="text-align: center; padding: ${ultra ? '0' : '2px 0'}; font-size: ${ultra ? '7.5' : '8.5'}px; white-space: nowrap;">
             ${it.isBonus ? '0' : formatVanReceiptCompactMoney(Number(it.unitPrice))}
           </td>
-          <td style="text-align: left; padding: 2px 0; font-weight: 700; font-size: 8.5px; white-space: nowrap;">
+          <td style="text-align: left; padding: ${ultra ? '0' : '2px 0'}; font-weight: 700; font-size: ${ultra ? '7.5' : '8.5'}px; white-space: nowrap;">
             ${it.isBonus ? '0' : formatVanReceiptCompactMoney(itemLineTotal)}
           </td>
         </tr>`;
@@ -525,9 +541,9 @@ export function buildVanSaleThermalReceiptHtml(
 
   return `
     <!-- HEADER -->
-    <div style="text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: 3px; margin-bottom: 4px;">
+    <div data-van-receipt-theme="${print.theme}" style="text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: ${ultra ? '1px' : '3px'}; margin-bottom: ${ultra ? '2px' : '4px'}; ${sectionBox}">
       ${identity.logoData ? `<img src="${escapeHtml(identity.logoData)}" alt="${escapeHtml(identity.storeName)}" style="max-width: 120px; max-height: 64px; object-fit: contain; margin: 0 auto 3px; display: block;" />` : ''}
-      <div style="font-size: 13.5px; font-weight: 800; margin-bottom: 2px; line-height: 1.2;">
+      <div style="font-size: ${ultra ? '11' : '13.5'}px; font-weight: 800; margin-bottom: 2px; line-height: 1.2;">
         ${escapeHtml(identity.storeName)}
       </div>
       ${identity.address ? `<div style="font-size: 9.5px; color: #333;">${escapeHtml(identity.address)}</div>` : ''}
@@ -537,7 +553,7 @@ export function buildVanSaleThermalReceiptHtml(
     </div>
 
     <!-- METADATA (compressed pairs: INV-VAN-PRINT-SETTINGS-SECTION) -->
-    <div style="font-size: 10px; line-height: 1.35; border-bottom: 1px dashed #000; padding-bottom: 3px; margin-bottom: 3px;">
+    <div style="font-size: ${ultra ? '9' : '10'}px; line-height: ${ultra ? '1.2' : '1.35'}; border-bottom: 1px dashed #000; padding-bottom: ${ultra ? '1px' : '3px'}; margin-bottom: ${ultra ? '1px' : '3px'}; ${sectionBox}">
       <div style="display: flex; justify-content: space-between; gap: 6px;">
         <span style="font-weight: 800;">${print.showDocumentType ? 'فاتورة مبيعات' : ''}${print.showDocumentNumber ? ` <span style="font-family: monospace;">#${escapeHtml(receipt.docNo)}</span>` : ''}</span>
         ${print.showDate ? `<span><b>التاريخ:</b> ${dateStr} ${timeStr}</span>` : ''}
@@ -575,7 +591,7 @@ export function buildVanSaleThermalReceiptHtml(
     </div>
 
     <!-- FINANCIAL SUMMARY -->
-    <div style="border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 3px 0; margin-bottom: 4px;">
+    <div style="border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: ${ultra ? '1px 0' : '3px 0'}; margin-bottom: ${ultra ? '2px' : '4px'}; ${sectionBox}">
       ${print.showDiscountBreakdown && receipt.subtotal != null && (receipt.discount ?? 0) > 0 ? `
         <div style="display: flex; justify-content: space-between; font-size: 9.5px; color: #444; margin-bottom: 2px;">
           <span>المجموع الفرعي (قبل الخصم):</span>
@@ -588,7 +604,7 @@ export function buildVanSaleThermalReceiptHtml(
       </div>` : ''}
       <!-- INV-INVOICE-PARITY-NET-TOTAL-1: the net total is a big boxed line
            (Quick Sell receipt photo: boxed NET TOTAL). -->
-      <div style="display: flex; justify-content: space-between; font-size: 15px; font-weight: 800; border: 2px solid #000; border-radius: 4px; padding: 4px 6px; margin-top: 3px;">
+      <div style="display: flex; justify-content: space-between; font-size: ${ultra ? '12' : '15'}px; font-weight: 800; ${ultra ? 'border-top: 1px solid #000; padding: 2px 0;' : 'border: 2px solid #000; border-radius: 4px; padding: 4px 6px;'} margin-top: ${ultra ? '1px' : '3px'};">
         <span>الإجمالي المطلوب:</span>
         <span>${Number(receipt.total).toFixed(2)} ${escapeHtml(currency)}</span>
       </div>
@@ -602,8 +618,8 @@ export function buildVanSaleThermalReceiptHtml(
 
     <!-- CUSTOMER BALANCE BLOCK (INV-INVOICE-PARITY-BALANCE-BLOCK-1) -->
     ${balance && print.showCustomerBalance ? `
-    <div style="border: 1px solid #000; border-radius: 4px; padding: 3px 6px; margin-bottom: 4px;">
-      <div style="font-size: 10.5px; font-weight: 800; text-align: center; border-bottom: 1px dashed #000; padding-bottom: 1px; margin-bottom: 2px;">كشف حساب العميل</div>
+    <div style="${ultra ? 'border-top: 1px dashed #000; padding: 1px 0; margin-bottom: 2px;' : 'border: 1px solid #000; border-radius: 4px; padding: 3px 6px; margin-bottom: 4px;'}">
+      <div style="font-size: ${ultra ? '9.5' : '10.5'}px; font-weight: 800; text-align: center; border-bottom: 1px dashed #000; padding-bottom: 1px; margin-bottom: 2px;">كشف حساب العميل</div>
       <div style="display: flex; justify-content: space-between; gap: 6px; font-size: 9.5px; margin-top: 1px;">
         <span>رصيد سابق: <b>${balance.previous.toFixed(2)}</b></span>
         <span>فاتورة حالية: <b>${balance.currentInvoice.toFixed(2)}</b></span>

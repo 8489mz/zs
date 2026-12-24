@@ -19,6 +19,7 @@ import {
   NATIVE_PRINTER_TRANSPORT_KEY,
 } from './native-printer.util';
 import type { VanSaleReceiptData } from './escpos-printer.util';
+import { resolveVanReceiptPrintOptions } from './van-sales-receipt.utils';
 import { isVanRepShell, clearVanRepShellFlag } from '@/lib/van-rep-shell';
 
 const sampleReceipt: VanSaleReceiptData = {
@@ -273,5 +274,23 @@ describe('van-rep shell flag (INV-VANREP-SHELL-1)', () => {
     clearVanRepShellFlag();
     window.history.replaceState({}, '', '/dashboard');
     expect(isVanRepShell()).toBe(true);
+  });
+
+  // INV-VAN-RECEIPT-THEME: native/iOS lines follow the theme.
+  it('ultra-compact lines drop separators and large sizes, boxed frames with rules', () => {
+    const ultra = buildReceiptPrintLines(sampleReceipt, '80mm', {
+      print: resolveVanReceiptPrintOptions({ posReceiptTheme: 'ultra-compact' }),
+    });
+    expect(ultra.some((l) => /^-{10,}$/.test(l.text) || /^={10,}$/.test(l.text))).toBe(false);
+    expect(ultra.some((l) => l.size === 'large')).toBe(false);
+    const boxed = buildReceiptPrintLines(sampleReceipt, '80mm', {
+      print: resolveVanReceiptPrintOptions({ posReceiptTheme: 'boxed' }),
+    });
+    expect(boxed[0].text).toMatch(/^={10,}$/);
+    const classic = buildReceiptPrintLines(sampleReceipt, '80mm', {
+      print: resolveVanReceiptPrintOptions({}),
+    });
+    expect(classic.some((l) => /^-{10,}$/.test(l.text))).toBe(true);
+    expect(classic.some((l) => l.size === 'large')).toBe(true);
   });
 });

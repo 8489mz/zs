@@ -149,6 +149,13 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
   const isPosModuleEnabled = Boolean(form.watch('posModuleEnabled') ?? settings?.posModuleEnabled ?? true);
   const isInventoryModuleEnabled = Boolean(form.watch('inventoryModuleEnabled') ?? settings?.inventoryModuleEnabled ?? true);
   const showPosSettings = isPosModuleEnabled && !isNonPosVertical;
+  // INV-VAN-RECEIPT-THEME: van tenants get the receipt theme selector too,
+  // even with the POS module off — the van receipt honours the same theme.
+  const isVanTenant =
+    Boolean(form.watch('deliveryRepsModuleEnabled') ?? settings?.deliveryRepsModuleEnabled) ||
+    Boolean(form.watch('vanSalesModuleEnabled') ?? (settings as any)?.vanSalesModuleEnabled) ||
+    rawActivity === 'wholesale_van' || rawActivity === 'wholesale' || rawActivity === 'distribution' ||
+    rawActivity.includes('توزيع') || rawActivity.includes('فان') || rawActivity.includes('جمل');
   const showElectronBarcodePrinter = showPosSettings || (!isContractingVertical && !isMaritimeVertical && !isServicesVertical && isInventoryModuleEnabled);
   const [bridgePrinters, setBridgePrinters] = useState<string[] | null>(null);
   const [bridgeConfig, setBridgeConfig] = useState<BridgePrinterConfigResponse | null>(null);
@@ -260,7 +267,7 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
             />
           </div>}
 
-          {showPosSettings && (
+          {(showPosSettings || isVanTenant) && (
             <div className="field">
               <label>{t('settings.forms.tabs.printing_settings_tab.s12', "شكل وتصميم الإيصال (Receipt Theme)")}</label>
               <CustomSelect

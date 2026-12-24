@@ -711,4 +711,31 @@ describe('Van Sales Receipt Utilities', () => {
       .join('\n');
     expect(onlineLines).not.toContain(VAN_OFFLINE_BALANCE_REVIEW_LINE);
   });
+
+  // INV-VAN-RECEIPT-THEME: van receipt honours posReceiptTheme.
+  it('resolves theme from settings, classic by default', () => {
+    expect(resolveVanReceiptPrintOptions({}).theme).toBe('classic');
+    expect(resolveVanReceiptPrintOptions({ posReceiptTheme: 'boxed' }).theme).toBe('boxed');
+    expect(resolveVanReceiptPrintOptions({ posReceiptTheme: 'ultra-compact' }).theme).toBe('ultra-compact');
+    expect(resolveVanReceiptPrintOptions({ posReceiptTheme: 'weird' }).theme).toBe('classic');
+  });
+
+  it('ultra-compact html is tighter and unboxed, boxed html frames sections', () => {
+    const ultra = buildVanSaleThermalReceiptHtml(sampleReceipt, {
+      settings: { storeName: 'محل', posReceiptTheme: 'ultra-compact' }, currency: 'ج.م',
+    });
+    expect(ultra).toContain('data-van-receipt-theme="ultra-compact"');
+    expect(ultra).toContain('font-size: 11px');
+    expect(ultra).not.toContain('border: 2px solid #000');
+    const boxed = buildVanSaleThermalReceiptHtml(sampleReceipt, {
+      settings: { storeName: 'محل', posReceiptTheme: 'boxed' }, currency: 'ج.م',
+    });
+    expect(boxed).toContain('data-van-receipt-theme="boxed"');
+    expect(boxed).toContain('border: 1px solid #000; border-radius: 4px; padding: 3px 6px');
+    const classic = buildVanSaleThermalReceiptHtml(sampleReceipt, {
+      settings: { storeName: 'محل' }, currency: 'ج.م',
+    });
+    expect(classic).toContain('data-van-receipt-theme="classic"');
+    expect(classic).toContain('font-size: 13.5px');
+  });
 });

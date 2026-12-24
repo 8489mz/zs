@@ -375,4 +375,17 @@ describe('PrintingSettingsTab electron direct printers', () => {
     // Transfer toggle off: no number fields.
     expect(screen.queryByLabelText('إنستاباي')).not.toBeInTheDocument();
   });
+
+  // INV-VAN-RECEIPT-THEME: theme selector shows for van tenants even
+  // with the POS module off.
+  it('shows receipt theme selector for a van tenant without POS', () => {
+    renderTab({
+      businessIndustry: 'wholesale_van',
+      kitchenEnabled: false,
+      electron: false,
+      posModuleEnabled: false,
+      formOverrides: { vanPrintShowTransferNumbers: false },
+    });
+    expect(screen.getByText(/شكل وتصميم الإيصال/)).toBeInTheDocument();
+  });
 });
