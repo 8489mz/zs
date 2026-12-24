@@ -357,6 +357,20 @@ export function formatVanReceiptItemLine(
   return `${`${name}${marker}`.padEnd(nameWidth + marker.length)} ${suffix}`;
 }
 
+/**
+ * One-line item, shrink before truncation (owner order 2026-12-24):
+ * the HTML item name steps its font down as the name grows, so as
+ * much of the name as possible fits its column before the ellipsis
+ * cuts it. Short names keep the table's base size.
+ */
+export function vanReceiptItemNameFontSizePx(name: string): number {
+  const length = String(name || '').trim().length;
+  if (length <= 26) return 8.5;
+  if (length <= 34) return 8;
+  if (length <= 44) return 7.5;
+  return 7;
+}
+
 export function buildVanSaleThermalReceiptHtml(
   receipt: VanSaleReceiptData,
   options: {
@@ -386,24 +400,24 @@ export function buildVanSaleThermalReceiptHtml(
         // INV-VAN-RECEIPT-ONE-LINE-ITEM: one row per item, name
         // ellipsizes inside its column, markers inline, never wraps.
         const marker = it.isBonus
-          ? ' <span style="font-size: 8.5px; color: #15803d;">[بونص]</span>'
+          ? ' <span style="font-size: 7.5px; color: #15803d;">[بونص]</span>'
           : showConsumerPrice && it.consumerPrice != null && Number(it.consumerPrice) > 0
-            ? ` <span style="font-size: 8.5px; color: #1d4ed8;">(مستهلك ${formatVanReceiptCompactMoney(Number(it.consumerPrice))}${Number(it.consumerPrice) > Number(it.unitPrice) ? ` هامش ${formatVanReceiptCompactMoney(Number(it.consumerPrice) - Number(it.unitPrice))}` : ''})</span>`
+            ? ` <span style="font-size: 7.5px; color: #1d4ed8;">(مستهلك ${formatVanReceiptCompactMoney(Number(it.consumerPrice))}${Number(it.consumerPrice) > Number(it.unitPrice) ? ` هامش ${formatVanReceiptCompactMoney(Number(it.consumerPrice) - Number(it.unitPrice))}` : ''})</span>`
             : it.unitOfferSavings != null && Number(it.unitOfferSavings) > 0
-              ? ` <span style="font-size: 8.5px; color: #15803d;">(وفر ${formatVanReceiptCompactMoney(Number(it.unitOfferSavings))})</span>`
+              ? ` <span style="font-size: 7.5px; color: #15803d;">(وفر ${formatVanReceiptCompactMoney(Number(it.unitOfferSavings))})</span>`
               : '';
         return `
         <tr style="border-bottom: 1px dotted #ccc;">
-          <td style="text-align: right; padding: 2px 0; font-weight: 700; font-size: 9.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+          <td style="text-align: right; padding: 2px 0; font-weight: 700; font-size: ${vanReceiptItemNameFontSizePx(it.name)}px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
             ${escapeHtml(it.name)}${marker}
           </td>
-          <td style="text-align: center; padding: 2px 0; font-size: 9.5px; white-space: nowrap;">
+          <td style="text-align: center; padding: 2px 0; font-size: 8.5px; white-space: nowrap;">
             ${it.qty}${it.unitName ? escapeHtml(it.unitName) : ''}
           </td>
-          <td style="text-align: center; padding: 2px 0; font-size: 9.5px; white-space: nowrap;">
+          <td style="text-align: center; padding: 2px 0; font-size: 8.5px; white-space: nowrap;">
             ${it.isBonus ? '0' : formatVanReceiptCompactMoney(Number(it.unitPrice))}
           </td>
-          <td style="text-align: left; padding: 2px 0; font-weight: 700; font-size: 9.5px; white-space: nowrap;">
+          <td style="text-align: left; padding: 2px 0; font-weight: 700; font-size: 8.5px; white-space: nowrap;">
             ${it.isBonus ? '0' : formatVanReceiptCompactMoney(itemLineTotal)}
           </td>
         </tr>`;
@@ -416,7 +430,7 @@ export function buildVanSaleThermalReceiptHtml(
     itemsHtml = `
       <table style="width: 100%; border-collapse: collapse; margin: 2px 0; table-layout: fixed;">
         <thead>
-          <tr style="border-bottom: 1px solid #000; font-size: 9.5px; font-weight: 800;">
+          <tr style="border-bottom: 1px solid #000; font-size: 8.5px; font-weight: 800;">
             <th style="text-align: right; padding: 2px 0;">الصنف</th>
             <th style="text-align: center; padding: 2px 0; width: 52px;">الكمية</th>
             <th style="text-align: center; padding: 2px 0; width: 48px;">السعر</th>

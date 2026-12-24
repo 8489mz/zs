@@ -473,7 +473,7 @@ export class EscPosPrinterUtil {
     };
 
     const writeToDevice = async (device: any): Promise<void> => {
-      const server = await withTimeout(
+      const server: any = await withTimeout(
         device.gatt.connect(),
         5000,
         'انتهت مهلة الاتصال بالطابعة (5 ثواني) — تأكد إنها شغالة وقريبة',

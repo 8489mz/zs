@@ -8,6 +8,7 @@ import {
   pairVanReceiptLines,
   resolveVanReceiptIdentity,
   resolveVanReceiptPrintOptions,
+  vanReceiptItemNameFontSizePx,
   VanSaleReceiptData,
 } from './van-sales-receipt.utils';
 import { buildReceiptPrintLines } from './native-printer.util';
@@ -76,6 +77,31 @@ describe('Van Sales Receipt Utilities', () => {
     expect(html.match(/text-overflow: ellipsis/g)).toHaveLength(20);
     expect(html).toContain('1علبة');
     expect(html).toContain('125');
+  });
+
+  it('shrinks the item name font as the name grows, before truncation (one-line item)', () => {
+    expect(vanReceiptItemNameFontSizePx('سكر')).toBe(8.5);
+    expect(vanReceiptItemNameFontSizePx('أ'.repeat(30))).toBe(8);
+    expect(vanReceiptItemNameFontSizePx('أ'.repeat(40))).toBe(7.5);
+    expect(vanReceiptItemNameFontSizePx('أ'.repeat(60))).toBe(7);
+    const longName = 'زيت خليط عباد الشمس المكرر عالي الجودة عبوة عائلية كبيرة الحجم';
+    const html = buildVanSaleThermalReceiptHtml(
+      {
+        ...sampleReceipt,
+        items: [
+          { productId: 1, name: 'سكر', qty: 1, unitPrice: 50, lineTotal: 50 },
+          { productId: 2, name: longName, qty: 1, unitPrice: 50, lineTotal: 50 },
+        ],
+      },
+      { settings: { storeName: 'شركة' }, currency: 'ج.م' },
+    );
+    // Item table base is 8.5px (was 9.5px); the long name steps down.
+    expect(html).toContain('font-size: 8.5px');
+    expect(html).toContain(`font-size: ${vanReceiptItemNameFontSizePx(longName)}px`);
+    expect(vanReceiptItemNameFontSizePx(longName)).toBeLessThan(8.5);
+    // Still exactly one row per item, name ellipsized in its column.
+    expect(html.match(/<tr style="border-bottom: 1px dotted/g)).toHaveLength(2);
+    expect(html).toContain('text-overflow: ellipsis');
   });
 
   it('handles receipt without items array gracefully using itemsCount fallback', () => {

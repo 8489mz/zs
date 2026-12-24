@@ -182,21 +182,68 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBeUndefined();
   });
 
-  it('no-sale-PIN (control): a line discount above the cap hard-blocks, no PIN field anywhere', () => {
+  it('smart discount: a line discount above the cap shows the PIN field; confirm without it blocks with both options', () => {
     const { onConfirmCheckout } = renderModal({
       cartTotal: 100,
       cart: [{ productId: 1, name: 'صنف', qty: 1, unitPrice: 100, lineDiscount: 10 }],
       discountCapPercent: 5,
     });
 
-    // 10% line discount against a 5% cap: hard block telling the
-    // rep to reduce the discount (owner decision 2026-12-23) — and
-    // no PIN field exists to override it.
+    // 10% line discount against a 5% cap (owner decision
+    // 2026-12-24): two options — supervisor code by phone, or
+    // reduce the discount.
     expect(screen.getByText(/عدى الحد المسموح/)).toBeTruthy();
-    expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
+    expect(screen.getByPlaceholderText(/PIN/)).toBeTruthy();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/قلّل الخصم لحد الحد المسموح/)).toBeTruthy();
+    expect(screen.getByText(/تاخده منه بالتليفون/)).toBeTruthy();
+    expect(screen.getByText(/تقلّل الخصم لحد الحد المسموح/)).toBeTruthy();
+  });
+
+  it('smart discount: entering the supervisor code confirms and passes supervisorOverridePin', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 100,
+      cart: [{ productId: 1, name: 'صنف', qty: 1, unitPrice: 100, lineDiscount: 10 }],
+      discountCapPercent: 5,
+    });
+    fireEvent.change(screen.getByPlaceholderText(/PIN/), { target: { value: '1234' } });
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+    expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBe('1234');
+  });
+
+  it('smart discount cost floor: 3% discount on a 2%-margin item shows the PIN field without revealing cost', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 1000,
+      cartItemsCount: 1,
+      cartTotalPieces: 10,
+      // Sugar: price 100, frozen cost 98 (never displayed), 3%
+      // line discount inside the 5% cap but below the item limit.
+      cart: [{ productId: 1, name: 'سكر', qty: 10, unitPrice: 100, lineDiscount: 30, costPrice: 98 }],
+      discountCapPercent: 5,
+    });
+    expect(screen.getByText(/الحد المسموح لصنف/)).toBeTruthy();
+    expect(screen.queryByText(/98/)).toBeNull();
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByPlaceholderText(/PIN/), { target: { value: '4321' } });
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+    expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBe('4321');
+  });
+
+  it('smart discount: within cap and above the item limit shows no PIN field', () => {
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 1000,
+      cartItemsCount: 1,
+      cartTotalPieces: 10,
+      cart: [{ productId: 1, name: 'سكر', qty: 10, unitPrice: 100, lineDiscount: 10, costPrice: 98 }],
+      discountCapPercent: 5,
+    });
+    expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
+    expect(onConfirmCheckout.mock.calls[0][0].supervisorOverridePin).toBeUndefined();
   });
 });
 

@@ -40,6 +40,11 @@ export type ExecuteFieldSaleInternalPayload = {
   packagingBreakdown?: { cartonsCount?: number; piecesCount?: number; itemsCount?: number };
   clientTxId?: string;
   cashDiscountAmount?: number;
+  // Smart-discount gate (owner decision 2026-12-24): supervisor
+  // code for a discount above the tenant cap % or below the item's
+  // frozen cost. Verified online only, never stored.
+  supervisorOverridePin?: string;
+  supervisorOverrideReason?: string;
   // INV-VAN-OFFLINE-TIMESTAMPS: the instant the sale was made
   // offline (outbox createdAt, ISO with offset). Absent on the
   // online path, where the server clock stamps the row instead.

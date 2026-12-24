@@ -20,6 +20,9 @@ export interface CartItem {
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: per-line TOTAL
   // discount amount (POS lineDiscount semantics).
   lineDiscount?: number;
+  // Smart-discount cost floor preview (never displayed): frozen
+  // cost per charged unit, from the rep inventory payload.
+  costPrice?: number;
   availableUnits?: { id: number; name: string; multiplier: number; isBase: boolean }[];
 }
 

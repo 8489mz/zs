@@ -58,6 +58,14 @@ export const IOS_THERMAL_METRICS: Record<IosThermalWidthMm, IosThermalMetrics> =
 };
 
 const FONT_STACK = '-apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif';
+/**
+ * One-line item rows shrink to fit before any truncation (owner
+ * order 2026-12-24): the floor dropped 16 -> 12px at the printer's
+ * dot width, so a full 48-char item line actually fits the paper
+ * instead of overflowing at the old minimum. Native/ESC-POS text
+ * lines keep their fixed-char truncation (formatVanReceiptItemLine).
+ */
+export const IOS_THERMAL_NO_WRAP_MIN_FONT_PX = 12;
 const LINE_HEIGHT_RATIO = 1.5;
 /** Cap the font wait so the share call keeps the tap's transient activation. */
 const FONT_READY_TIMEOUT_MS = 300;
@@ -224,7 +232,10 @@ function layoutReceiptLines(
       const width = measure(line.text, line);
       const shrunk =
         width > contentWidthPx
-          ? Math.max(16, Math.floor((fontSizePx * contentWidthPx) / width))
+          ? Math.max(
+              IOS_THERMAL_NO_WRAP_MIN_FONT_PX,
+              Math.floor((fontSizePx * contentWidthPx) / width),
+            )
           : fontSizePx;
       const shrunkLineHeight = lineHeightForFontSize(shrunk);
       return {

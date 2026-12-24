@@ -25,6 +25,15 @@
  * stays bcrypt-hashed (F6 was already fixed — pinned here, not
  * re-fixed).
  *
+ * SMART DISCOUNT (owner decision 2026-12-24, supersedes the
+ * 2026-12-23 no-PIN discount block): a discount above the cap % OR
+ * pushing a line net below its frozen cost stops with two options
+ * — supervisor code (by phone) or reduce. A correct PIN posts and
+ * records the approver on the invoice note (never the PIN, never
+ * the cost in the rep-facing message); a wrong/absent PIN keeps
+ * the same hard block. The PIN approval also satisfies the
+ * selling-floor check it caused (clearance below cost).
+ *
  * HARNESS: the real VanSalesService facade + the real
  * AccountingPostingService + a RECORDING fraud-radar stub on
  * PGlite. The real radar cannot be used inside the sale path:
@@ -579,6 +588,8 @@ async function main(): Promise<void> {
       }
       assert.ok(thrown, 'a 6% line without PIN must throw');
       assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
+      assert.match(String((thrown as any).message), /كود المشرف/);
+      assert.match(String((thrown as any).message), /تقلّل الخصم/);
       assert.equal(await salesCount(db), 0);
       assert.equal(await vanStockQty(db, 101), 10);
       assert.equal(await stockMovementsCount(db), 0);
@@ -590,8 +601,9 @@ async function main(): Promise<void> {
     }
   }
 
-  // 3. 6% on one line WITH a supervisor PIN -> still refused
-  // (owner decision 2026-12-23: no PIN overrides the cap).
+  // 3. 6% on one line WITH the supervisor PIN -> posts (smart
+  // discount, owner decision 2026-12-24); the approver is recorded
+  // on the invoice note and the PIN itself never is.
   {
     const { pg, db } = await makeDb();
     try {
@@ -600,22 +612,18 @@ async function main(): Promise<void> {
       await seedProduct(db, 101, 100, 50, 10);
       await seedTrip(db, 1, 1);
       const service = buildService(db);
-      let thrown: unknown = null;
-      try {
-        await service.executeFieldSale(1, TENANT, ACCOUNT, {
-          tripId: 1,
-          paymentMethod: 'cash',
-          paidAmount: 940,
-          items: [{ productId: 101, qty: 10, lineDiscount: 60 }],
-          supervisorOverridePin: '1234',
-        });
-      } catch (e) {
-        thrown = e;
-      }
-      assert.ok(thrown, 'a correct PIN must NOT override the discount cap');
-      assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
-      assert.equal(await salesCount(db), 0);
-      console.log('3. 6% line with PIN still refused passed');
+      const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+        tripId: 1,
+        paymentMethod: 'cash',
+        paidAmount: 940,
+        items: [{ productId: 101, qty: 10, lineDiscount: 60 }],
+        supervisorOverridePin: '1234',
+      });
+      assert.equal(res.total, 940);
+      const sale = await saleRow(db, res.saleId);
+      assert.match(String(sale.note), /معتمد من المشرف/);
+      assert.ok(!String(sale.note).includes('1234'), 'the PIN must never be stored');
+      console.log('3. 6% line with PIN posts + approver recorded passed');
     } finally {
       await db.destroy();
     }
@@ -643,9 +651,9 @@ async function main(): Promise<void> {
     }
   }
 
-  // 5. PIN storage stays hashed (settlement still uses it), and a
-  // wrong PIN sent with an over-cap sale changes nothing: the
-  // refusal is the cap, never a PIN error.
+  // 5. PIN storage stays hashed, and a WRONG PIN sent with an
+  // over-cap sale keeps the same hard block with the two-options
+  // message (never a bare PIN error).
   {
     const { pg, db } = await makeDb();
     try {
@@ -674,10 +682,12 @@ async function main(): Promise<void> {
       } catch (e) {
         thrown = e;
       }
-      assert.ok(thrown, 'an over-cap sale must fail');
+      assert.ok(thrown, 'an over-cap sale with a wrong PIN must fail');
       assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
+      assert.match(String((thrown as any).message), /كود المشرف/);
+      assert.match(String((thrown as any).message), /تقلّل الخصم/);
       assert.equal(await salesCount(db), 0);
-      console.log('5. PIN stays hashed passed');
+      console.log('5. PIN stays hashed + wrong PIN blocks passed');
     } finally {
       await db.destroy();
     }
@@ -896,23 +906,20 @@ async function main(): Promise<void> {
       assert.ok(thrown, 'line 4% + invoice 4% must throw');
       assert.equal(errorCode(thrown), 'DISCOUNT_ABOVE_LIMIT');
       assert.equal(await salesCount(db), 0);
-      // Even with the correct PIN the combined over-cap sale refuses.
-      let thrownWithPin: unknown = null;
-      try {
-        await service.executeFieldSale(1, TENANT, ACCOUNT, {
-          tripId: 1,
-          paymentMethod: 'cash',
-          paidAmount: 920,
-          items: [{ productId: 101, qty: 10, lineDiscount: 40 }],
-          cashDiscountAmount: 40,
-          supervisorOverridePin: '1234',
-        });
-      } catch (e) {
-        thrownWithPin = e;
-      }
-      assert.ok(thrownWithPin, 'a correct PIN must NOT override the combined cap');
-      assert.equal(errorCode(thrownWithPin), 'DISCOUNT_ABOVE_LIMIT');
-      assert.equal(await salesCount(db), 0);
+      // With the correct PIN the combined over-cap sale posts
+      // (smart discount) and records the approver.
+      const withPin = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+        tripId: 1,
+        paymentMethod: 'cash',
+        paidAmount: 920,
+        items: [{ productId: 101, qty: 10, lineDiscount: 40 }],
+        cashDiscountAmount: 40,
+        supervisorOverridePin: '1234',
+      });
+      assert.equal(withPin.total, 920);
+      const pinSale = await saleRow(db, withPin.saleId);
+      assert.match(String(pinSale.note), /معتمد من المشرف/);
+      assert.ok(!String(pinSale.note).includes('1234'), 'the PIN must never be stored');
       const boundary = await service.executeFieldSale(1, TENANT, ACCOUNT, {
         tripId: 2,
         paymentMethod: 'cash',
@@ -994,6 +1001,109 @@ async function main(): Promise<void> {
       assert.ok(thrown);
       assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
       console.log('12. price cut + line discount sum against cap passed');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // 13. COST FLOOR (smart discount): sugar at 2% margin (price
+  // 100, frozen cost 98). A 3% line discount is INSIDE the 5% cap
+  // but pushes the net (970) below cost (980): blocked without PIN
+  // with a cost-hiding message; with the PIN it posts (clearance
+  // path — the floor check must not double-block the approval).
+  // A 1% discount (net 990, above cost, inside cap) posts PIN-free.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedPin(db, '1234');
+      await seedProduct(db, 102, 100, 98, 30);
+      await seedTrip(db, 1, 1);
+      await seedTrip(db, 2, 1);
+      await seedTrip(db, 3, 1);
+      const service = buildService(db);
+      let thrown: unknown = null;
+      try {
+        await service.executeFieldSale(1, TENANT, ACCOUNT, {
+          tripId: 1,
+          paymentMethod: 'cash',
+          paidAmount: 970,
+          items: [{ productId: 102, qty: 10, lineDiscount: 30 }],
+        });
+      } catch (e) {
+        thrown = e;
+      }
+      assert.ok(thrown, 'a 3% discount on a 2%-margin item must stop without PIN');
+      assert.equal(errorCode(thrown), 'DISCOUNT_ABOVE_ITEM_LIMIT');
+      assert.match(String((thrown as any).message), /كود المشرف/);
+      assert.match(String((thrown as any).message), /تقلّل الخصم/);
+      assert.ok(
+        !String((thrown as any).message).includes('98'),
+        'the message must never reveal cost or margin',
+      );
+      assert.equal(await salesCount(db), 0);
+      const withPin = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+        tripId: 2,
+        paymentMethod: 'cash',
+        paidAmount: 970,
+        items: [{ productId: 102, qty: 10, lineDiscount: 30 }],
+        supervisorOverridePin: '1234',
+      });
+      assert.equal(withPin.total, 970);
+      const pinSale = await saleRow(db, withPin.saleId);
+      assert.match(String(pinSale.note), /معتمد من المشرف/);
+      assert.ok(!String(pinSale.note).includes('1234'), 'the PIN must never be stored');
+      const within = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+        tripId: 3,
+        paymentMethod: 'cash',
+        paidAmount: 990,
+        items: [{ productId: 102, qty: 10, lineDiscount: 10 }],
+      });
+      assert.equal(within.total, 990);
+      console.log('13. cost floor line discount (sugar) passed');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // 14. COST FLOOR via the invoice discount: same sugar, 3%
+  // invoice discount inside the cap allocates below cost — blocked
+  // without PIN, posts with it.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedPin(db, '1234');
+      await seedProduct(db, 102, 100, 98, 20);
+      await seedTrip(db, 1, 1);
+      await seedTrip(db, 2, 1);
+      const service = buildService(db);
+      let thrown: unknown = null;
+      try {
+        await service.executeFieldSale(1, TENANT, ACCOUNT, {
+          tripId: 1,
+          paymentMethod: 'cash',
+          paidAmount: 970,
+          items: [{ productId: 102, qty: 10 }],
+          cashDiscountAmount: 30,
+        });
+      } catch (e) {
+        thrown = e;
+      }
+      assert.ok(thrown, 'a 3% invoice discount on a 2%-margin item must stop without PIN');
+      assert.equal(errorCode(thrown), 'DISCOUNT_ABOVE_ITEM_LIMIT');
+      assert.ok(!String((thrown as any).message).includes('98'));
+      assert.equal(await salesCount(db), 0);
+      const withPin = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+        tripId: 2,
+        paymentMethod: 'cash',
+        paidAmount: 970,
+        items: [{ productId: 102, qty: 10 }],
+        cashDiscountAmount: 30,
+        supervisorOverridePin: '1234',
+      });
+      assert.equal(withPin.total, 970);
+      console.log('14. cost floor invoice discount (sugar) passed');
     } finally {
       await db.destroy();
     }

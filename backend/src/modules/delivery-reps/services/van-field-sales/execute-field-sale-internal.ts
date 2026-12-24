@@ -40,6 +40,7 @@ export class ExecuteFieldSaleInternalSlice {
   private readonly moveVanStock: (...args: any[]) => any;
   private readonly resolveSystemAuthContext: (...args: any[]) => any;
   private readonly sortItemsByProductId: <T extends { productId: number }>(items: T[]) => T[];
+  private readonly verifySupervisorPin: (...args: any[]) => any;
 
   constructor(deps: VanFieldSalesDeps) {
     this.db = deps.db;
@@ -52,6 +53,7 @@ export class ExecuteFieldSaleInternalSlice {
     this.moveVanStock = deps.moveVanStock;
     this.resolveSystemAuthContext = deps.resolveSystemAuthContext;
     this.sortItemsByProductId = deps.sortItemsByProductId;
+    this.verifySupervisorPin = deps.verifySupervisorPin;
   }
 
   private get anyDb(): any {
@@ -251,6 +253,56 @@ export class ExecuteFieldSaleInternalSlice {
     const systemAuth = await this.resolveSystemAuthContext(tenantId, accountId, repId);
     const auditActor = await resolveVanMoneyAuditActor(this.anyDb, tenantId, repId);
 
+    // Owner decision 2026-12-24 (smart discount): the supervisor PIN
+    // is back for ONE gate only — a rep discount that exceeds the
+    // tenant cap % OR pushes a line's net below its frozen cost.
+    // The sale then stops with two options: enter the supervisor
+    // code (given by phone) or reduce the discount. Every other PIN
+    // removal stands (credit ceiling, bonus, card/wallet, geofence,
+    // settlement). A sent PIN is verified ONCE here, on the pool
+    // handle before the transaction (same hoist reason as the rep
+    // flags: the pin gate records suspicion on the pool, which must
+    // never run inside the open sale transaction). Only the discount
+    // gates below consume the approval: a wrong/absent PIN blocks
+    // exactly there, with the two-options message; a PIN sent with
+    // an in-limit sale is verified but unused and changes nothing.
+    // The PIN itself is never stored — only the approver is recorded
+    // (invoice note + audit) when the approval is actually used.
+    let discountOverrideApprover: { name: string; id: number | null; mode: string } | null = null;
+    let discountOverrideUsed = false;
+    const supervisorPinInput = String(payload.supervisorOverridePin || '').trim();
+    if (supervisorPinInput) {
+      try {
+        const approval = await this.verifySupervisorPin(
+          tenantId,
+          supervisorPinInput,
+          repId,
+          undefined,
+          accountId,
+        );
+        if (approval?.approved) {
+          discountOverrideApprover = {
+            name: String(approval.supervisorName || 'اعتماد المدير'),
+            id: approval.supervisorId != null ? Number(approval.supervisorId) : null,
+            mode: String(approval.approvalMode || 'pin'),
+          };
+        }
+      } catch {
+        // Wrong PIN / self-approval: the pin gate already recorded
+        // the suspicion event. The discount gates below refuse with
+        // the two-options message; nothing else changes.
+        discountOverrideApprover = null;
+      }
+    }
+    // True when a triggered discount gate may pass on the verified
+    // supervisor approval (marks it used, so the approver is
+    // recorded and the selling-floor check below is satisfied).
+    const discountOverrideApproved = (): boolean => {
+      if (!discountOverrideApprover) return false;
+      discountOverrideUsed = true;
+      return true;
+    };
+
     await this.db.transaction().execute(async (trx) => {
       const trxAny = trx as any;
       // INV-VAN-TRIP-LOCKED-STATE-RECHECK: the trip read above runs on
@@ -305,6 +357,12 @@ export class ExecuteFieldSaleInternalSlice {
         qty: number;
         minSellingPrice: number;
         effectiveAllowedUnitPrice: number;
+        // Smart-discount cost floor: the line's frozen cost total
+        // and the rep discount already on the line (price-cut delta
+        // + explicit line discount), judged again after the invoice
+        // discount is allocated.
+        costLineTotal: number;
+        repLineDiscount: number;
       }> = [];
       // INV-VAN-FEFO-BATCHES: batch allocations per sale item, in the same
       // order as saleItemRecords (one entry per loop iteration).
@@ -342,11 +400,11 @@ export class ExecuteFieldSaleInternalSlice {
         offersByProduct.get(pId)!.push(off);
       }
 
-      // Owner decision 2026-12-23: NO supervisor PIN anywhere in
-      // van selling. A PIN sent by an old client is ignored — it
-      // overrides nothing (discount cap, credit ceiling, bonus,
-      // route, price list and floor are hard blocks; card/wallet
-      // need the reference only; geofence warns and logs).
+      // Owner decisions 2026-12-23/24: no supervisor PIN in van
+      // selling EXCEPT the smart-discount gate (cap % / cost floor,
+      // verified before this transaction above). Credit ceiling,
+      // bonus, route and price list stay hard blocks; card/wallet
+      // need the reference only; geofence warns and logs.
 
       // INV-VAN-REP-SELF-SETTLE-NO-PIN (user order 2026-12-03): a credit
       // sale to a new (unregistered) customer no longer demands a
@@ -727,7 +785,7 @@ export class ExecuteFieldSaleInternalSlice {
         const lineDiscountPercent = toBookMoney(lineGrossAuthorized > 0
           ? ((priceCutDelta + lineDiscount) / lineGrossAuthorized) * 100
           : 0);
-        if (lineDiscountPercent > discountCapPercent) {
+        if (lineDiscountPercent > discountCapPercent && !discountOverrideApproved()) {
           await this.vanFraudRadarService.recordSuspicionEvent({
             tenantId,
             accountId,
@@ -738,12 +796,51 @@ export class ExecuteFieldSaleInternalSlice {
             eventCode: 'VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT',
             severity: 'high',
             titleAr: 'محاولة خصم على سطر فوق سقف خصم المناديب',
-            detailsAr: `حاول المندوب منح خصم على الصنف "${prod.name || pid}" بقيمة ${toBookMoney(priceCutDelta + lineDiscount)} ج.م (${lineDiscountPercent}%) متجاوزاً سقف خصم المناديب (${discountCapPercent}%).`,
+            detailsAr: `حاول المندوب منح خصم على الصنف "${prod.name || pid}" بقيمة ${toBookMoney(priceCutDelta + lineDiscount)} ج.م (${lineDiscountPercent}%) متجاوزاً سقف خصم المناديب (${discountCapPercent}%) بدون كود مشرف صحيح.`,
             attemptedAmount: toBookMoney(priceCutDelta + lineDiscount),
           });
           throw new AppError(
-            `الخصم على الصنف "${prod.name || pid}" (${lineDiscountPercent}%) عدى الحد المسموح للمندوب (${discountCapPercent}%). قلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي`,
+            `الخصم على الصنف "${prod.name || pid}" (${lineDiscountPercent}%) عدى الحد المسموح للمندوب (${discountCapPercent}%). يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي`,
             'LINE_DISCOUNT_ABOVE_LIMIT',
+            403,
+          );
+        }
+        // Smart-discount cost floor (owner decision 2026-12-24): a
+        // rep discount may not push the line's net below the item's
+        // frozen cost (products.cost_price x multiplier — the same
+        // cost frozen onto the sale line below) without the
+        // supervisor code. A thin-margin item (sugar: 2% margin)
+        // therefore stops at a 3% discount even inside the cap, and
+        // a deliberate clearance below cost goes through the PIN.
+        // The rep-facing message never reveals cost or margin. A
+        // system price already below cost with NO rep discount is
+        // management's pricing and is not judged here.
+        const costLineTotal = toBookMoney(Number(prod.cost_price || 0) * multiplier * inputQty);
+        const repLineDiscount = toBookMoney(priceCutDelta + lineDiscount);
+        const netLineAfterRepDiscount = toBookMoney(lineGrossCharged - lineDiscount);
+        if (
+          !isBonus &&
+          repLineDiscount > 0 &&
+          costLineTotal > 0 &&
+          netLineAfterRepDiscount + 0.001 < costLineTotal &&
+          !discountOverrideApproved()
+        ) {
+          await this.vanFraudRadarService.recordSuspicionEvent({
+            tenantId,
+            accountId,
+            repId,
+            tripId: payload.tripId,
+            customerId: resolvedCustomerId,
+            customerName,
+            eventCode: 'VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT',
+            severity: 'high',
+            titleAr: 'محاولة خصم ينزّل بصافي سطر تحت تكلفته',
+            detailsAr: `حاول المندوب منح خصم على الصنف "${prod.name || pid}" بقيمة ${repLineDiscount} ج.م ينزّل بصافي السطر تحت تكلفته المجمدة بدون كود مشرف صحيح.`,
+            attemptedAmount: repLineDiscount,
+          });
+          throw new AppError(
+            `الخصم على الصنف "${prod.name || pid}" عدى الحد المسموح للصنف ده. يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم عشان الفاتورة تعدي`,
+            'DISCOUNT_ABOVE_ITEM_LIMIT',
             403,
           );
         }
@@ -774,6 +871,8 @@ export class ExecuteFieldSaleInternalSlice {
           effectiveAllowedUnitPrice: listVerdict?.needsManagerPin
             ? toBookMoney(defaultBasePrice * multiplier)
             : systemAuthorizedPrice,
+          costLineTotal,
+          repLineDiscount,
         });
         saleItemRecords.push({
           product_id: pid,
@@ -851,7 +950,7 @@ export class ExecuteFieldSaleInternalSlice {
         }
         const combinedDiscount = toBookMoney(repLineDiscountTotal + invoiceCashDiscount);
         const combinedDiscountPercent = toBookMoney(capBaseTotal > 0 ? (combinedDiscount / capBaseTotal) * 100 : 0);
-        if (combinedDiscountPercent > discountCapPercent) {
+        if (combinedDiscountPercent > discountCapPercent && !discountOverrideApproved()) {
           await this.vanFraudRadarService.recordSuspicionEvent({
             tenantId,
             accountId,
@@ -862,11 +961,11 @@ export class ExecuteFieldSaleInternalSlice {
             eventCode: 'VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT',
             severity: 'high',
             titleAr: 'محاولة خصم إجمالي فوق سقف خصم المناديب',
-            detailsAr: `حاول المندوب منح خصم إجمالي بقيمة ${combinedDiscount} ج.م (${combinedDiscountPercent}%) — خصم السطور ${repLineDiscountTotal} ج.م + خصم فاتورة ${invoiceCashDiscount} ج.م — متجاوزاً سقف خصم المناديب (${discountCapPercent}%).`,
+            detailsAr: `حاول المندوب منح خصم إجمالي بقيمة ${combinedDiscount} ج.م (${combinedDiscountPercent}%) — خصم السطور ${repLineDiscountTotal} ج.م + خصم فاتورة ${invoiceCashDiscount} ج.م — متجاوزاً سقف خصم المناديب (${discountCapPercent}%) بدون كود مشرف صحيح.`,
             attemptedAmount: combinedDiscount,
           });
           throw new AppError(
-            `الخصم الإجمالي على الفاتورة (${combinedDiscountPercent}%) عدى الحد المسموح للمندوب (${discountCapPercent}%). قلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي`,
+            `الخصم الإجمالي على الفاتورة (${combinedDiscountPercent}%) عدى الحد المسموح للمندوب (${discountCapPercent}%). يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي`,
             'DISCOUNT_ABOVE_LIMIT',
             403,
           );
@@ -878,6 +977,59 @@ export class ExecuteFieldSaleInternalSlice {
         }
       }
 
+      // Smart-discount cost floor, invoice stage: the allocated
+      // share of the rep invoice discount can push a line's net
+      // below its frozen cost even when every line discount alone
+      // stayed above it (sugar at 2% margin + 3% invoice discount,
+      // inside the cap). Same two options, same cost-hiding message.
+      const floorAllocations =
+        appliedInvoiceDiscount > 0
+          ? allocateVanSaleLinePricing({
+              lines: saleItemRecords.map((it) => ({
+                lineTotal: Number(it.line_total || 0),
+                qty: Number(it.qty || 0),
+              })),
+              invoiceDiscount: appliedInvoiceDiscount,
+              invoiceTax: 0,
+              pricesIncludeTax: false,
+              digits: bookDigits,
+            })
+          : null;
+      if (floorAllocations) {
+        for (let index = 0; index < floorLineInputs.length; index++) {
+          const line = floorLineInputs[index];
+          const allocatedShare = toBookMoney(
+            Number(saleItemRecords[index].line_total || 0) - floorAllocations[index].netLineTotal,
+          );
+          if (
+            !line.isService &&
+            line.repLineDiscount + allocatedShare > 0 &&
+            line.costLineTotal > 0 &&
+            floorAllocations[index].netLineTotal + 0.001 < line.costLineTotal &&
+            !discountOverrideApproved()
+          ) {
+            await this.vanFraudRadarService.recordSuspicionEvent({
+              tenantId,
+              accountId,
+              repId,
+              tripId: payload.tripId,
+              customerId: resolvedCustomerId,
+              customerName,
+              eventCode: 'VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT',
+              severity: 'high',
+              titleAr: 'محاولة خصم فاتورة ينزّل بصافي سطر تحت تكلفته',
+              detailsAr: `حاول المندوب منح خصم فاتورة بقيمة ${appliedInvoiceDiscount} ج.م ينزّل بصافي سطر الصنف "${line.productName}" تحت تكلفته المجمدة بدون كود مشرف صحيح.`,
+              attemptedAmount: appliedInvoiceDiscount,
+            });
+            throw new AppError(
+              `الخصم على الصنف "${line.productName}" عدى الحد المسموح للصنف ده. يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم عشان الفاتورة تعدي`,
+              'DISCOUNT_ABOVE_ITEM_LIMIT',
+              403,
+            );
+          }
+        }
+      }
+
       // Van critical P1 item 2: the selling-floor check the van path
       // never had, in the exact POS shape (findBelowFloorSaleItems):
       // each line's net total — after its line discount and its
@@ -885,22 +1037,16 @@ export class ExecuteFieldSaleInternalSlice {
       // min(max(cost, min_selling x multiplier), approved-terms
       // price) x qty. The SYSTEM cash discount below is excluded,
       // exactly as POS applies it after its floor check. Below the
-      // floor the sale is refused explicitly (no PIN override) and
-      // the transaction rolls back (stock included).
-      if (floorLineInputs.length > 0) {
-        const floorAllocations =
-          appliedInvoiceDiscount > 0
-            ? allocateVanSaleLinePricing({
-                lines: saleItemRecords.map((it) => ({
-                  lineTotal: Number(it.line_total || 0),
-                  qty: Number(it.qty || 0),
-                })),
-                invoiceDiscount: appliedInvoiceDiscount,
-                invoiceTax: 0,
-                pricesIncludeTax: false,
-                digits: bookDigits,
-              })
-            : null;
+      // floor the sale is refused explicitly and the transaction
+      // rolls back (stock included) — UNLESS the supervisor PIN
+      // approval was actually used at a smart-discount gate above:
+      // the floor is min(standard, approved-terms price), so a
+      // below-floor net is always caused by the rep discount the
+      // supervisor just approved (clearance below cost included),
+      // and double-blocking it would make the PIN approval useless.
+      // A verified-but-unused PIN (in-limit discount) does not
+      // satisfy the floor.
+      if (floorLineInputs.length > 0 && !discountOverrideUsed) {
         const belowFloorIds = findBelowFloorSaleItems(
           floorLineInputs.map((line, index) => ({
             ...line,
@@ -1298,7 +1444,17 @@ export class ExecuteFieldSaleInternalSlice {
           recipient_signature: payload.recipientSignature || null,
           // INV-VAN-TX-TAG-NEVER-DISPLAYED: clientTxId lives in
           // its column below; never in the user-visible note.
-          note: payload.notes || `فاتورة بيع ميداني من سيارة المندوب`,
+          // Smart-discount: a used supervisor approval is recorded
+          // on the invoice note with the approver (name, and id in
+          // account mode) — never the PIN, never the cost.
+          note: [
+            payload.notes || `فاتورة بيع ميداني من سيارة المندوب`,
+            discountOverrideUsed && discountOverrideApprover
+              ? `خصم فوق الحد المسموح معتمد من المشرف: ${discountOverrideApprover.name}${discountOverrideApprover.id ? ` (#${discountOverrideApprover.id})` : ''}`
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' — '),
           // INV-VAN-OFFLINE-PAYLOAD-PARITY: persist the offline
           // identity in its own column inside this same sale
           // transaction (unique per tenant, migration
@@ -1533,7 +1689,7 @@ export class ExecuteFieldSaleInternalSlice {
         await this.audit.logWithExecutor(
           trx,
           'بيع ميداني',
-          `باع المندوب ${auditActor.repName} (#${Number(repId)}) الفاتورة ${docNo} للعميل ${customerName} بقيمة ${toBookMoney(totalSale)} (${payload.paymentMethod}) — نقداً ${toBookMoney(cashPaid)}، آجل ${toBookMoney(creditOwed)}`,
+          `باع المندوب ${auditActor.repName} (#${Number(repId)}) الفاتورة ${docNo} للعميل ${customerName} بقيمة ${toBookMoney(totalSale)} (${payload.paymentMethod}) — نقداً ${toBookMoney(cashPaid)}، آجل ${toBookMoney(creditOwed)}${discountOverrideUsed && discountOverrideApprover ? ` — خصم فوق الحد المسموح باعتماد المشرف ${discountOverrideApprover.name}${discountOverrideApprover.id ? ` (#${discountOverrideApprover.id})` : ''} (${discountOverrideApprover.mode})` : ''}`,
           { userId: auditActor.userId, tenantId, accountId },
           { eventCode: AUDIT_EVENT_CODES.VAN_FIELD_SALE },
         );

@@ -645,11 +645,6 @@ const expHighApproved = evaluateTripExpenseGovernance({
   amount: 450,
   notes: 'إصلاح إطار داخلي وتغيير بلية عجل طارئ',
   existingTripExpenses: 180,
-  supervisorOverride: {
-    approved: true,
-    supervisorId: 2,
-    supervisorName: 'مدير الحركة',
-  },
 });
 assert.equal(expHighApproved.allowed, true);
 assert.equal(expHighApproved.requiresSupervisorPin, false);

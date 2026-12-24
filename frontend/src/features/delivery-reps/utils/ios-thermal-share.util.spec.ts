@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   canUseIosThermalShare,
   computeCanvasHeight,
+  IOS_THERMAL_NO_WRAP_MIN_FONT_PX,
   renderReceiptLinesToCanvas,
   resolveCanvasWidthPx,
   separatorKind,
@@ -152,6 +153,15 @@ describe('computeCanvasHeight', () => {
     ).toBe(84);
     expect(resolveCanvasWidthPx(80)).toBe(576);
     expect(resolveCanvasWidthPx(58)).toBe(384);
+  });
+
+  it('noWrap item rows shrink to the lowered 12px floor instead of wrapping', () => {
+    expect(IOS_THERMAL_NO_WRAP_MIN_FONT_PX).toBe(12);
+    // 200 chars at 10px/char = 2000px wide on a 544px content
+    // width: proportional shrink would be 7px, floored at 12px ->
+    // line height round(12 * 1.5) = 18; 40 padding + 18 = 58.
+    // (The old 16px floor gave 40 + 24 = 64 and overflowed.)
+    expect(computeCanvasHeight([{ text: 'أ'.repeat(200), noWrap: true }], 80, measure)).toBe(58);
   });
 
   it('is just the vertical padding for no lines', () => {

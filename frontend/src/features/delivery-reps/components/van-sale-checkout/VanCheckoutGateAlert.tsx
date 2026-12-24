@@ -3,6 +3,9 @@ import { AlertTriangleIcon } from '@/shared/components/icons/AppIcons';
 export interface VanCheckoutGateAlertProps {
   isCreditExceeded: boolean;
   isDiscountAboveCap?: boolean;
+  // Smart-discount cost floor: a line discount pushed a net below
+  // the item's allowed limit (cost is never named to the rep).
+  isDiscountBelowItemLimit?: boolean;
   discountCapPercent?: number;
   combinedDiscountPercent?: number;
   hasBonusItems: boolean;
@@ -12,14 +15,18 @@ export interface VanCheckoutGateAlertProps {
 }
 
 /**
- * Owner decision 2026-12-23: no supervisor PIN anywhere in van
- * selling. This box only explains the gate that will stop the sale
- * (discount above cap, credit over ceiling, bonus outside BOGO) or
- * warn-and-log (geofence) — there is no PIN field to enter.
+ * Owner decisions 2026-12-23/24: no supervisor PIN in van selling
+ * EXCEPT the smart-discount gate — a discount above the tenant cap
+ * % or below an item's allowed limit stops with two options (enter
+ * the supervisor code, given by phone, or reduce the discount; the
+ * PIN field itself renders in the modal under this box). Credit
+ * over ceiling and bonus outside BOGO stay hard blocks; geofence
+ * warns and logs.
  */
 export function VanCheckoutGateAlert({
   isCreditExceeded,
   isDiscountAboveCap = false,
+  isDiscountBelowItemLimit = false,
   discountCapPercent = 5,
   combinedDiscountPercent,
   hasBonusItems,
@@ -30,7 +37,12 @@ export function VanCheckoutGateAlert({
   const lines: string[] = [];
   if (isDiscountAboveCap) {
     lines.push(
-      `الخصم (${(combinedDiscountPercent ?? 0).toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent}%) — قلّل الخصم عشان الفاتورة تعدي.`,
+      `الخصم (${(combinedDiscountPercent ?? 0).toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent}%) — يا تدخّل كود المشرف يا تقلّل الخصم عشان الفاتورة تعدي.`,
+    );
+  }
+  if (isDiscountBelowItemLimit) {
+    lines.push(
+      'الخصم عدى الحد المسموح لصنف في الفاتورة — يا تدخّل كود المشرف يا تقلّل الخصم عشان الفاتورة تعدي.',
     );
   }
   if (isCreditExceeded) {

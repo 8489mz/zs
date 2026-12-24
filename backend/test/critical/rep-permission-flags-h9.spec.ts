@@ -536,19 +536,17 @@ async function main(): Promise<void> {
       isCode('DISCOUNT_ABOVE_LIMIT', 403),
     );
 
-    // 4. (D3) Above the tenant cap WITH a supervisor PIN: STILL
-    // refused (owner decision 2026-12-23 — no PIN in van selling).
-    await assert.rejects(
-      service.executeFieldSale(REP_DISC10, TENANT, ACCOUNT, {
-        tripId: 4,
-        paymentMethod: 'cash',
-        paidAmount: 80,
-        cashDiscountAmount: 20,
-        supervisorOverridePin: PIN,
-        items: [{ productId: 101, qty: 1 }],
-      }),
-      isCode('DISCOUNT_ABOVE_LIMIT', 403),
-    );
+    // 4. (D3) Above the tenant cap WITH the supervisor PIN: posts
+    // (smart discount, owner decision 2026-12-24 — PIN-or-reduce).
+    const aboveCapWithPin = await service.executeFieldSale(REP_DISC10, TENANT, ACCOUNT, {
+      tripId: 4,
+      paymentMethod: 'cash',
+      paidAmount: 80,
+      cashDiscountAmount: 20,
+      supervisorOverridePin: PIN,
+      items: [{ productId: 101, qty: 1 }],
+    });
+    assert.equal(aboveCapWithPin.total, 80);
 
     // 5. (D3) The stored per-rep max (0 here) is inert: the tenant
     // cap binds this rep too, so 20% without a PIN is refused.

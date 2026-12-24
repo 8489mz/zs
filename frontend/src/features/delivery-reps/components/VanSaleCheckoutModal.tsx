@@ -35,6 +35,10 @@ export interface VanSaleCheckoutModalProps {
     bonusReason?: string;
     originalPrice?: number;
     lineDiscount?: number;
+    // Smart-discount cost floor (preview only, never displayed):
+    // frozen cost per charged unit from the rep inventory payload;
+    // the server re-judges with its own cost.
+    costPrice?: number;
   }>;
   customer?: {
     id: number;
@@ -68,8 +72,8 @@ export interface VanSaleCheckoutModalProps {
   discountCapPercent?: number;
   // True when the cart promotion evaluation shows an active BOGO —
   // only then may a bonus line sell (owner decision 2026-12-23: free
-  // goods only via a manager-defined promotion, no supervisor PIN
-  // anywhere in van selling).
+  // goods only via a manager-defined promotion; the only supervisor
+  // PIN in van selling is the smart-discount gate below).
   hasActiveBogoPromotion?: boolean;
   systemCashDiscountPercent?: number;
   // INV-VAN-TAX-CASH-PAID-TOTAL: tenant tax from the active-trip
@@ -92,6 +96,10 @@ export interface VanSaleCheckoutModalProps {
     recipientRole?: string;
     recipientSignature?: string;
     autoShareWhatsApp?: boolean;
+    // Smart-discount gate only: sent solely when the discount is
+    // above the cap % or below an item's allowed limit and the rep
+    // entered the supervisor code. Verified online, never stored.
+    supervisorOverridePin?: string;
   }) => void;
 }
 
@@ -184,6 +192,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   // whenever the customer had a phone, opening an unprompted WhatsApp
   // tab per issued invoice.
   const [autoShareWhatsApp, setAutoShareWhatsApp] = useState<boolean>(false);
+  const [supervisorPin, setSupervisorPin] = useState<string>('');
 
   useEffect(() => {
     if (open) {
@@ -212,6 +221,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       // opens, so the opt-in must be reset per sale — otherwise a rep
       // who ticks it once keeps auto-sharing for every later sale.
       setAutoShareWhatsApp(false);
+      setSupervisorPin('');
 
       const custCoords = parseCustomerCoords(customer);
       if (custCoords && typeof navigator !== 'undefined' && navigator.geolocation) {
@@ -391,6 +401,31 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     });
   }, [cart, cashDiscountAmount, discountCapPercent]);
 
+  // Smart-discount cost floor preview: a rep discount (line +
+  // allocated invoice share) pushing a line net below its frozen
+  // cost needs the supervisor code, exactly like the cap. Cost is
+  // judged silently — the rep only sees "above the item's allowed
+  // limit", never cost or margin. Absent cost data (old snapshot)
+  // previews nothing; the server stays the authority.
+  const isDiscountBelowItemLimit = useMemo(() => {
+    const lines = (cart || []).filter((c) => !c.isBonus && c.qty > 0);
+    const cartNet = lines.reduce(
+      (sum, c) => sum + Math.max(0, c.qty * c.unitPrice - Number(c.lineDiscount || 0)),
+      0,
+    );
+    return lines.some((c) => {
+      const cost = Number(c.costPrice || 0);
+      if (!(cost > 0)) return false;
+      const lineNet = Math.max(0, c.qty * c.unitPrice - Number(c.lineDiscount || 0));
+      const invoiceShare =
+        cashDiscountAmount > 0 && cartNet > 0 ? (cashDiscountAmount * lineNet) / cartNet : 0;
+      const repDiscount = Number(c.lineDiscount || 0) + invoiceShare;
+      return repDiscount > 0 && lineNet - invoiceShare + 0.001 < cost * c.qty;
+    });
+  }, [cart, cashDiscountAmount]);
+
+  const needsSupervisorPin = isDiscountAboveCap || isDiscountBelowItemLimit;
+
   const isGeofenceWarning = useMemo(() => {
     return isGeofenceViolation && isCreditOrSplitDebt;
   }, [isGeofenceViolation, isCreditOrSplitDebt]);
@@ -445,18 +480,23 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       return;
     }
 
-    // Owner decision 2026-12-23: NO supervisor PIN anywhere in van
-    // selling — the rep is alone in the street. Gates are hard block
-    // (discount above cap, credit over ceiling, bonus outside BOGO),
-    // warn-and-log (geofence). Transfer reference is OPTIONAL
+    // Owner decisions 2026-12-23/24: the supervisor PIN exists for
+    // the smart-discount gate only (above cap % / below an item's
+    // allowed limit — two options: code by phone, or reduce).
+    // Credit over ceiling and bonus outside BOGO stay hard blocks,
+    // geofence warns and logs. Transfer reference is OPTIONAL
     // (owner decision 2026-12-24) — card/wallet never block on it.
     if (isCreditExceeded) {
       setValidationError('العميل عدى سقف الائتمان، فالبيع الآجل مقفول. ارجع للشركة أو حصّل منه الأول، أو بيع نقدي. رفع السقف من إعدادات الشركة.');
       return;
     }
 
-    if (isDiscountAboveCap) {
-      setValidationError(`الخصم (${combinedDiscountPercent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent ?? 5}%). قلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي.`);
+    if (needsSupervisorPin && !supervisorPin.trim()) {
+      setValidationError(
+        isDiscountAboveCap
+          ? `الخصم (${combinedDiscountPercent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent ?? 5}%). يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي.`
+          : 'الخصم عدى الحد المسموح لصنف في الفاتورة. يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم عشان الفاتورة تعدي.',
+      );
       return;
     }
 
@@ -490,6 +530,10 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       recipientRole: recipientSignatureData?.recipientRole || undefined,
       recipientSignature: recipientSignatureData?.recipientSignature || undefined,
       autoShareWhatsApp,
+      // Sent only while a smart-discount gate is actually triggered:
+      // a code typed then made unnecessary by reducing the discount
+      // never leaves the device.
+      supervisorOverridePin: needsSupervisorPin ? supervisorPin.trim() : undefined,
     });
   };
 
@@ -639,6 +683,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         <VanCheckoutGateAlert
           isCreditExceeded={isCreditExceeded}
           isDiscountAboveCap={isDiscountAboveCap}
+          isDiscountBelowItemLimit={isDiscountBelowItemLimit}
           discountCapPercent={discountCapPercent}
           combinedDiscountPercent={combinedDiscountPercent}
           hasBonusItems={hasBonusItems}
@@ -646,6 +691,52 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           isGeofenceWarning={isGeofenceWarning}
           geofenceDistance={geofenceDistance}
           />
+
+        {needsSupervisorPin && (
+          <div
+            style={{
+              backgroundColor: '#fff7ed',
+              border: '1px solid #fdba74',
+              borderRadius: '7px',
+              padding: '8px 10px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+            }}
+          >
+            <label
+              htmlFor="van-supervisor-pin"
+              style={{ color: '#c2410c', fontWeight: 800, fontSize: '12px' }}
+            >
+              كود المشرف (PIN) — كلّم المشرف وخد الكود منه بالتليفون، أو قلّل الخصم
+            </label>
+            <input
+              id="van-supervisor-pin"
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              value={supervisorPin}
+              onChange={(e) => {
+                setSupervisorPin(e.target.value);
+                setValidationError('');
+              }}
+              placeholder="كود المشرف PIN"
+              style={{
+                height: '38px',
+                borderRadius: '7px',
+                border: '1px solid #fdba74',
+                padding: '0 10px',
+                fontSize: '14px',
+                fontWeight: 700,
+                textAlign: 'center',
+                letterSpacing: '2px',
+              }}
+            />
+            <span style={{ color: '#9a3412', fontSize: '11px', fontWeight: 600 }}>
+              الكود بيتحقق منه على السيرفر ومش بيتحفظ على الجهاز — اعتماد الخصم فوق الحد محتاج إنترنت، ولو مفيش اتصال قلّل الخصم.
+            </span>
+          </div>
+        )}
 
         <VanCheckoutOperationalCard
           t={t}

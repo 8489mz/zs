@@ -62,6 +62,9 @@ export const vanDriverCoreApi = {
     // useVanSale's useStableIdempotencyKey (retry reuses it).
     clientTxId: string;
     cashDiscountAmount?: number;
+    // Smart-discount gate (above cap % / below item limit):
+    // supervisor code, verified online only, never stored.
+    supervisorOverridePin?: string;
     // INV-DRIVER-EXECUTE-SALE-TOTALS: the checkout always sends the
     // client-computed totals alongside the items; the DTO accepts
     // them, the service recomputes and ignores them.

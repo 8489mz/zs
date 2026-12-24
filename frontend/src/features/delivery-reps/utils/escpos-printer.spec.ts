@@ -273,7 +273,9 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
           getCharacteristics: async () => [{ uuid: '00002af1-0000-1000-8000-00805f9b34fb', properties: { write: true }, writeValue }],
         }] }) },
       };
-      const requestDevice = vi.fn(async () => printer);
+      const requestDevice = vi.fn(
+        async (_options: { acceptAllDevices?: boolean; optionalServices?: unknown }) => printer,
+      );
       setBluetooth({ getDevices: async () => [], requestDevice });
       const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1]));
       expect(res.ok).toBe(true);

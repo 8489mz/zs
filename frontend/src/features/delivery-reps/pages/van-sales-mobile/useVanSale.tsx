@@ -248,6 +248,7 @@ export function useVanSale({
           unitName: initialUnit?.name || (typeof item.packagingUnit === 'string' ? item.packagingUnit : item.packagingUnit?.name) || 'قطعة',
           unitMultiplier: mult,
           availableUnits: item.availableUnits,
+          costPrice: Number(item.costPrice || 0) * mult,
           isBonus: false,
         },
       ];
@@ -309,6 +310,7 @@ export function useVanSale({
             unitName,
             unitMultiplier: mult,
             unitPrice: newUnitPrice,
+            costPrice: stockItem ? Number(stockItem.costPrice || 0) * mult : c.costPrice,
             lineDiscount: c.lineDiscount
               ? Math.min(c.lineDiscount, convertedQty * newUnitPrice) || undefined
               : undefined,
@@ -898,6 +900,10 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
                 paymentMethod: checkoutData.paymentMethod,
                 paidAmount: checkoutData.paidAmount,
                 cashDiscountAmount: checkoutData.cashDiscountAmount,
+                // Smart-discount gate only; the offline fallback
+                // refuses to queue a sale carrying it (PIN is
+                // verified online, never stored on the device).
+                supervisorOverridePin: checkoutData.supervisorOverridePin,
                 subtotal: cartSubtotal,
                 discount: cartDiscount,
                 notes: [checkoutData.notes, checkoutData.geofenceWarning].filter(Boolean).join(' — ') || undefined,
