@@ -2,6 +2,13 @@ import { DEFAULT_STORE_NAME } from '@/config/app-defaults';
 import { canAccessPath, isPlatformAdmin } from '@/app/router/access';
 import type { AuthTenant, AuthUser } from '@/types/auth';
 
+interface NativeBridgeWindow extends Window {
+  AndroidBridge?: { isPosLite?: () => boolean };
+  SmartPos?: { isPosLite?: () => boolean };
+  SunmiPrinter?: { isPosLite?: () => boolean };
+  Capacitor?: { isNativePlatform?: () => boolean };
+}
+
 const SETUP_ENTRY_ROUTE = '/settings/core?setup=1';
 const ONBOARDING_ROUTE = '/onboarding';
 
@@ -33,9 +40,9 @@ function pickOperationalLandingRoute(user: AuthUser, tenant?: AuthTenant | null)
 
   // Standalone POS Terminal Landing: Direct POS terminal users straight to /pos
   const isPosTerminal = typeof window !== 'undefined' && (
-    Boolean((window as any).AndroidBridge?.isPosLite?.()) ||
-    Boolean((window as any).SmartPos?.isPosLite?.()) ||
-    Boolean((window as any).SunmiPrinter?.isPosLite?.()) ||
+    Boolean((window as NativeBridgeWindow).AndroidBridge?.isPosLite?.()) ||
+    Boolean((window as NativeBridgeWindow).SmartPos?.isPosLite?.()) ||
+    Boolean((window as NativeBridgeWindow).SunmiPrinter?.isPosLite?.()) ||
     window.location.search.includes('standalone=pos') ||
     window.location.search.includes('kiosk=1') ||
     window.localStorage.getItem('zsystems.pos.standalone') === 'true'
@@ -45,7 +52,7 @@ function pickOperationalLandingRoute(user: AuthUser, tenant?: AuthTenant | null)
   }
 
   // Native Mobile Device Landing: Direct native app users to mobile suite
-  const isNative = typeof window !== 'undefined' && Boolean((window as any).Capacitor?.isNativePlatform?.());
+  const isNative = typeof window !== 'undefined' && Boolean((window as NativeBridgeWindow).Capacitor?.isNativePlatform?.());
   if (isNative) {
     if ((user.role === 'admin' || user.role === 'super_admin') && canAccessPath(user, '/owner-mobile')) {
       return '/owner-mobile';
