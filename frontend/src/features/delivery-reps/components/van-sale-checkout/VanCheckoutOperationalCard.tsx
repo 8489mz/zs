@@ -57,14 +57,14 @@ export function VanCheckoutOperationalCard({
           backgroundColor: '#f8fafc',
           border: '1px solid #e2e8f0',
           borderRadius: '8px',
-          padding: '8px 10px',
+          padding: '7px 8px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '8px',
+          gap: '6px',
         }}
       >
         {/* Row 1: Cartons on Right, Photo & Signature on Left */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', flexWrap: 'wrap', gap: '6px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <PackageIcon size={14} color="#170e5e" />
             <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155' }}>{t('delivery_reps.van_sale_checkout_modal.s59', "عدد الطرود:")}</span>
@@ -179,7 +179,7 @@ export function VanCheckoutOperationalCard({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '4px',
-                  whiteSpace: 'nowrap',
+                  whiteSpace: 'normal', lineHeight: 1.2,
                 }}
               >
                 <EditIcon size={12} color={isCreditOrSplitDebt ? '#92400e' : '#170e5e'} />

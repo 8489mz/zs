@@ -23,15 +23,14 @@ export function VanCheckoutCustomerHeader({
           backgroundColor: '#f8fafc',
           border: '1px solid #e2e8f0',
           borderRadius: '9px',
-          padding: '9px 12px',
+          padding: '7px 9px',
           display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '10px',
+          flexDirection: 'column',
+          gap: '5px',
         }}
       >
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', minWidth: 0 }}>
             <span style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 700 }}>{t('delivery_reps.van_sale_checkout_modal.s6', "العميل:")}</span>
             <strong style={{ fontSize: '13px', color: '#0f172a', fontWeight: 800 }}>
               {customerDisplayName}
@@ -42,8 +41,15 @@ export function VanCheckoutCustomerHeader({
               </span>
             )}
           </div>
+          <div style={{ textAlign: 'left', flexShrink: 0 }}>
+            <span style={{ fontSize: '10px', color: '#64748b', display: 'block' }}>{t('delivery_reps.van_sale_checkout_modal.s11', "المطلوب سداده")}</span>
+            <span style={{ fontSize: '15px', fontWeight: 900, color: '#170e5e', whiteSpace: 'nowrap' }}>
+              {cartTotal.toFixed(2)} <CurrencySymbol />
+            </span>
+          </div>
+        </div>
           {customer && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '2px', fontSize: '11px', color: '#475569' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: '3px 8px', fontSize: '10.5px', color: '#475569', lineHeight: 1.5 }}>
               <span>
                 {t('delivery_reps.van_sale_checkout_modal.s7', "المديونية:")} <strong style={{ color: customer.balance > 0 ? '#b91c1c' : '#15803d' }}>{customer.balance.toFixed(2)} {t('delivery_reps.van_sale_checkout_modal.s8', "ج.م")}</strong>
               </span>
@@ -53,14 +59,6 @@ export function VanCheckoutCustomerHeader({
               <VanCustomerCreditLines customer={customer} />
             </div>
           )}
-        </div>
-
-        <div style={{ textAlign: 'left' }}>
-          <span style={{ fontSize: '10.5px', color: '#64748b', display: 'block' }}>{t('delivery_reps.van_sale_checkout_modal.s11', "المطلوب سداده")}</span>
-          <span style={{ fontSize: '16px', fontWeight: 900, color: '#170e5e' }}>
-            {cartTotal.toFixed(2)} <CurrencySymbol />
-          </span>
-        </div>
       </div>
     </>
   );

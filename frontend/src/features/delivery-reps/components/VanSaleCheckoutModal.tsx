@@ -545,8 +545,8 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       subtitle={t('delivery_reps.van_sale_checkout_modal.s1', "تأكيد طريقة الدفع وإصدار الفاتورة فورياً")}
       badge={t('delivery_reps.van_sale_checkout_modal.s2', "نقطة توزيع الفان")}
       compact={true}
-      width="min(500px, 95vw)"
-      bodyStyle={{ padding: '10px 14px' }}
+      width="min(500px, 96vw)"
+      bodyStyle={{ padding: '7px 9px' }}
       footer={
         <div
           dir="rtl"
@@ -555,7 +555,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
             alignItems: 'center',
             justifyContent: 'space-between',
             width: '100%',
-            gap: '10px',
+            gap: '8px', position: 'sticky', bottom: 0, backgroundColor: '#ffffff', paddingTop: '6px', zIndex: 2,
           }}
         >
           <Button
@@ -610,7 +610,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         </div>
       }
     >
-      <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+      <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
         <VanCheckoutCustomerHeader
           t={t}
           customerDisplayName={customerDisplayName}

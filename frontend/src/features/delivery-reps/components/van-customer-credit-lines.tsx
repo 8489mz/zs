@@ -13,7 +13,7 @@ export function VanCustomerCreditLines({ customer }: { customer: VanCustomerCred
   const { t } = useTranslation();
   const view = vanCustomerCreditView(customer);
   return (
-    <span dir="rtl" style={{ display: 'block', fontSize: '11.5px', lineHeight: 1.6 }}>
+    <span dir="rtl" style={{ display: 'contents', fontSize: '10.5px', lineHeight: 1.5 }}>
       <span>
         {t('van.customerCredit.ownShare', 'مديونيته معك')}: <strong>{view.ownShare.toFixed(2)}</strong>{' '}
         <CurrencySymbol />
