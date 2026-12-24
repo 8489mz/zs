@@ -70,6 +70,17 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   const [isTestPrinting, setIsTestPrinting] = React.useState(false);
   const bleScanTimerRef = React.useRef<number | null>(null);
   const [canIosShare, setCanIosShare] = React.useState(false);
+  // Printer setup collapsed by default on narrow handhelds (Sunmi V2
+  // Pro owner photos: receipt modal needed 3 scrolls); choice remembered.
+  const [printerSettingsOpen, setPrinterSettingsOpen] = React.useState<boolean>(() => {
+    try { return window.localStorage.getItem('zs_van_receipt_printer_settings_open') === '1'; } catch { return false; }
+  });
+  const togglePrinterSettings = () => {
+    setPrinterSettingsOpen((prev) => {
+      try { window.localStorage.setItem('zs_van_receipt_printer_settings_open', prev ? '0' : '1'); } catch { /* ignore */ }
+      return !prev;
+    });
+  };
   React.useEffect(() => {
     let alive = true;
     import('../utils/ios-thermal-share.util')
@@ -328,7 +339,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
           // Footer is ~452px wide but holds 4 buttons (~580px); without wrap the
           // excess clips the WhatsApp share button in RTL. Wrap locally — the
           // global .standard-dialog-footer class is shared by every dialog.
-          style={{ flexWrap: 'wrap' }}
+          style={{ flexWrap: 'wrap', position: 'sticky', bottom: 0, backgroundColor: '#ffffff', zIndex: 2, paddingTop: '6px' }}
           extraActions={
             <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
               <Button
@@ -369,17 +380,6 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 <PrinterIcon size={14} color="#0369a1" />
                 <span>{isBluetoothPrinting ? `جاري الإرسال للطابعة ${bluetoothPrintPercent}% — انتظر ثواني` : `${t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "بلوتوث ESC/POS")} (${bluetoothWidth})`}</span>
               </Button>
-              {!isNativePrinter && (
-                <Button
-                  variant="secondary"
-                  onClick={() => handleBluetoothEscPosPrint(true)}
-                  disabled={isBluetoothPrinting}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, height: '38px' }}
-                  title="اختيار طابعة بلوتوث أخرى وحفظها للطباعة التالية"
-                >
-                  <span>تغيير الطابعة</span>
-                </Button>
-              )}
               {canIosShare && (
                 <Button
                   variant="secondary"
@@ -421,28 +421,20 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
           }
         `}</style>
 
-        <div
-          style={{
-            width: '46px',
-            height: '46px',
-            borderRadius: '23px',
-            backgroundColor: '#dcfce7',
-            color: '#16a34a',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 10px',
-          }}
-        >
-          <CheckIcon size={24} color="#059669" strokeWidth={2.5} />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', margin: '0 0 8px' }}>
+          <span style={{ width: '26px', height: '26px', borderRadius: '13px', backgroundColor: '#dcfce7', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <CheckIcon size={15} color="#059669" strokeWidth={2.5} />
+          </span>
+          <h3 style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', margin: 0 }}>
+            {t('delivery_reps.van_sales_receipt_modal.s8', "تم إصدار الفاتورة الميدانية بنجاح")}
+          </h3>
         </div>
-        <h3 style={{ fontSize: '15.5px', fontWeight: 800, color: '#0f172a', margin: '0 0 4px' }}>
-          {t('delivery_reps.van_sales_receipt_modal.s8', "تم إصدار الفاتورة الميدانية بنجاح")}
-        </h3>
-        <p style={{ fontSize: '12px', color: '#64748b', margin: '0 0 14px' }}>
-          {t('delivery_reps.van_sales_receipt_modal.s9', "تم تسجيل الفاتورة بالسجل الميداني وإرسالها للحسابات ويمكن طباعتها فورياً")}
-        </p>
 
+        <button type="button" onClick={togglePrinterSettings} aria-expanded={printerSettingsOpen} style={{ display: 'flex', width: '100%', boxSizing: 'border-box', alignItems: 'center', justifyContent: 'space-between', border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', borderRadius: '8px', padding: '6px 10px', margin: '0 0 8px', fontSize: '12px', fontWeight: 800, color: '#334155', cursor: 'pointer' }}>
+          <span>إعدادات الطابعة</span>
+          <span>{printerSettingsOpen ? '▲' : '▼'}</span>
+        </button>
+        {printerSettingsOpen && (<>
         {/* BLUETOOTH PAPER WIDTH (INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1) */}
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', margin: '0 0 12px', fontSize: '12px' }}>
           <span style={{ color: '#64748b', fontWeight: 700 }}>{t('delivery_reps.van_sales_receipt_modal.bluetooth_width', "مقاس طابعة البلوتوث:")}</span>
@@ -539,18 +531,22 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
           </div>
         )}
 
+        {!isNativePrinter && (
+          <button type="button" onClick={() => handleBluetoothEscPosPrint(true)} disabled={isBluetoothPrinting} style={{ border: '1px solid #e2e8f0', backgroundColor: '#ffffff', borderRadius: '6px', padding: '5px 12px', margin: '0 0 8px', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}>تغيير الطابعة</button>
+        )}
+        </>)}
         {/* RECEIPT SUMMARY CARD */}
         <div
           style={{
             backgroundColor: '#f8fafc',
-            padding: '14px',
+            padding: '10px',
             borderRadius: '12px',
             fontSize: '12px',
             textAlign: 'right',
             border: '1px solid #e2e8f0',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '6px 10px',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -648,7 +644,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 backgroundColor: '#faf5ff',
                 padding: '6px 10px',
                 borderRadius: '8px',
-                border: '1px dashed #d8b4fe',
+                border: '1px dashed #d8b4fe', gridColumn: '1 / -1',
                 fontSize: '11.5px',
               }}
             >
@@ -672,7 +668,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 borderRadius: '8px',
                 fontSize: '11.5px',
                 color: '#170e5e',
-                fontWeight: 700,
+                fontWeight: 700, gridColumn: '1 / -1',
               }}
             >
               <span>{t('delivery_reps.van_sales_receipt_modal.s22', "تفقيط الطرود:")}</span>
@@ -686,13 +682,13 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
 
           {/* ITEM LIST PREVIEW */}
           {receipt.items && receipt.items.length > 0 && (
-            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '8px', marginTop: '2px' }}>
+            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '6px', gridColumn: '1 / -1' }}>
               <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', marginBottom: '5px' }}>
                 {t('delivery_reps.van_sales_receipt_modal.s24', "بيان الأصناف المباعة (")}{receipt.items.length}):
               </div>
               <div
                 style={{
-                  maxHeight: '140px',
+                  maxHeight: '110px',
                   overflowY: 'auto',
                   display: 'flex',
                   flexDirection: 'column',
@@ -798,7 +794,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
               borderRadius: '6px',
               fontSize: '11.5px',
               color: (receipt.discount ?? 0) > 0 ? '#b91c1c' : '#475569',
-              fontWeight: 700,
+              fontWeight: 700, gridColumn: '1 / -1',
             }}
           >
             <span>{t('delivery_reps.van_sales_receipt_modal.s29', "إجمالي الخصومات والعروض:")}</span>
@@ -838,7 +834,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
               fontWeight: 800,
               paddingTop: '8px',
               borderTop: '1.5px solid #cbd5e1',
-              fontSize: '14px',
+              fontSize: '14px', gridColumn: '1 / -1',
             }}
           >
             <span>{t('delivery_reps.van_sales_receipt_modal.s30', "الإجمالي المستحق:")}</span>
@@ -854,13 +850,13 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
             backgroundColor: '#f0fdf4',
             border: '1.5px solid #86efac',
             borderRadius: '12px',
-            padding: '12px 14px',
-            marginTop: '12px',
+            padding: '8px 10px',
+            marginTop: '8px',
             textAlign: 'right',
             boxSizing: 'border-box',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <SendIcon size={16} color="#15803d" />
               <span style={{ fontSize: '13px', fontWeight: 800, color: '#166534' }}>
@@ -889,10 +885,6 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
               <span>{t('delivery_reps.van_sales_receipt_modal.s33', "نسخ النص")}</span>
             </button>
           </div>
-
-          <p style={{ fontSize: '11px', color: '#166534', margin: '0 0 10px', lineHeight: 1.4 }}>
-            {t('delivery_reps.van_sales_receipt_modal.s34', "أدخل أو راجع رقم هاتف العميل واضغط إرسال لفتح محادثة واتساب بنص منسق يشمل رقم الفاتورة والأصناف والإجمالي:")}
-          </p>
 
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <input
