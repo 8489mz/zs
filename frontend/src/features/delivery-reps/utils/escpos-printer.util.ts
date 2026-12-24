@@ -153,9 +153,34 @@ export const WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS = [
   '0000ffe1-0000-1000-8000-00805f9b34fb',
   '6e400002-b5a3-f393-e0a9-e50e24dcca9e',
 ];
-export const WEB_BLUETOOTH_CHUNK_BYTES = 100;
-export const WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES = 20;
+// Fast send (owner order 2026-12-24): the whole receipt must reach the
+// printer before the rep switches apps, because iOS suspends the
+// WebView mid-write and a resumed chunk loop prints a garbled tail.
+// 180 bytes fits the iOS-negotiated MTU (182-185 on BLE 4.2+); the
+// ladder drops 180 -> 100 -> 20 on write error. No pacing delays:
+// the BLE link itself is slower than the print head consumes raster
+// rows, so the link is the throttle and the printer buffer cannot be
+// flooded faster than it drains; sequential awaited writes give
+// natural backpressure. writeValueWithoutResponse is preferred
+// because an ACK round-trip per chunk was the real slowness
+// (~15-30ms x hundreds of chunks).
+export const WEB_BLUETOOTH_CHUNK_BYTES = 180;
+export const WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES = 100;
+export const WEB_BLUETOOTH_MIN_CHUNK_BYTES = 20;
 export const RASTER_BAND_ROWS = 48;
+// Safety net only: if suspension still interrupts mid-print (page
+// hidden, or >2s gap between chunks), abort instead of resuming
+// stale chunks into a corrupted receipt tail.
+export const WEB_BLUETOOTH_MAX_CHUNK_GAP_MS = 2000;
+export const WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE = 'الطباعة اتقطعت، اطبع تاني';
+
+class WebBluetoothPrintInterruptedError extends Error {}
+
+interface WebBluetoothPrintGuard {
+  hiddenMidPrint: boolean;
+  chunksSent: number;
+  lastChunkAt: number;
+}
 
 /** RGBA pixels -> ESC/POS GS v 0 raster bands (1-bit, black = 1).
  * Neon pacing spec: 48-row bands, white top/bottom margins trimmed,
@@ -437,7 +462,10 @@ export class EscPosPrinterUtil {
    * Chinese printers that do not advertise a service UUID), dynamic
    * service/characteristic discovery with known-write priority, session
    * device singleton (Bluefy has no getDevices), 5s connect timeout with
-   * picker fallback, print mutex, per-write timeout, ACK pacing.
+   * picker fallback, print mutex, per-write timeout. Fast send first
+   * (180-byte writeValueWithoutResponse, no pacing) so the receipt
+   * lands before the rep switches apps; visibility/gap abort is only
+   * the safety net when iOS suspension still interrupts mid-print.
    */
   static async printViaBluetooth(
     receiptBytes: Uint8Array,
@@ -450,9 +478,23 @@ export class EscPosPrinterUtil {
       return { ok: false, message: 'الطباعة شغالة بالفعل، استنى لما تخلص' };
     }
     webBluetoothPrintInFlight = true;
+    const guard: WebBluetoothPrintGuard = { hiddenMidPrint: false, chunksSent: 0, lastChunkAt: 0 };
+    const onVisibilityChange = () => {
+      // Only a hide AFTER bytes started flowing corrupts the receipt;
+      // hiding during picker/connect (system UI) is normal.
+      if (typeof document !== 'undefined' && document.hidden && guard.chunksSent > 0) {
+        guard.hiddenMidPrint = true;
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
     try {
-      return await EscPosPrinterUtil.printViaBluetoothLocked(receiptBytes, options);
+      return await EscPosPrinterUtil.printViaBluetoothLocked(receiptBytes, options, guard);
     } finally {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
       webBluetoothPrintInFlight = false;
     }
   }
@@ -460,10 +502,10 @@ export class EscPosPrinterUtil {
   private static async printViaBluetoothLocked(
     receiptBytes: Uint8Array,
     options: { forcePicker?: boolean },
+    guard: WebBluetoothPrintGuard,
   ): Promise<{ ok: boolean; message: string }> {
     const bluetooth = (navigator as any).bluetooth;
     const serviceUuids = WEB_BLUETOOTH_SERVICE_UUIDS;
-    const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const withTimeout = async <T,>(promise: Promise<T>, ms: number, message: string): Promise<T> => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -510,49 +552,66 @@ export class EscPosPrinterUtil {
           .map((uuid) => writable.find((c: any) => String(c.uuid).toLowerCase() === uuid))
           .find(Boolean) || writable[0];
       if (!writeChar) throw new Error('طابعة البلوتوث لا تسمح بأوامر الإرسال المباشرة.');
-      // Prefer writeValueWithResponse (ACK flow control); WithoutResponse
-      // only when that is all the characteristic offers, paced 20ms/chunk.
-      const useWithResponse =
-        writeChar.properties.write && typeof writeChar.writeValueWithResponse === 'function';
+      // Fast send: writeValueWithoutResponse preferred (no ACK
+      // round-trip per chunk), 180-byte chunks, no pacing delays —
+      // the BLE link throttles below print-head consumption.
+      const useWithoutResponse =
+        writeChar.properties.writeWithoutResponse &&
+        typeof writeChar.writeValueWithoutResponse === 'function';
       const writeChunk = async (chunk: Uint8Array): Promise<void> => {
-        const write = useWithResponse
-          ? writeChar.writeValueWithResponse(chunk)
-          : writeChar.properties.writeWithoutResponse &&
-              typeof writeChar.writeValueWithoutResponse === 'function'
-            ? writeChar.writeValueWithoutResponse(chunk)
+        const write = useWithoutResponse
+          ? writeChar.writeValueWithoutResponse(chunk)
+          : writeChar.properties.write && typeof writeChar.writeValueWithResponse === 'function'
+            ? writeChar.writeValueWithResponse(chunk)
             : writeChar.writeValue(chunk);
         await withTimeout(write, 3500, 'انتهت مهلة إرسال البيانات للطابعة — جرّب تاني');
       };
-      // Segment by GS v 0 band headers so bands pace 40ms apart; inside a
-      // band, 100-byte chunks (20 on failure).
-      const segments: Array<[number, number]> = [];
-      let segStart = 0;
-      for (let i = 0; i + 8 <= receiptBytes.length; i++) {
+      const assertNotInterrupted = (): void => {
         if (
-          receiptBytes[i] === 0x1d && receiptBytes[i + 1] === 0x76 &&
-          receiptBytes[i + 2] === 0x30 && i > segStart
+          guard.chunksSent > 0 &&
+          (guard.hiddenMidPrint || Date.now() - guard.lastChunkAt > WEB_BLUETOOTH_MAX_CHUNK_GAP_MS)
         ) {
-          segments.push([segStart, i]);
-          segStart = i;
+          throw new WebBluetoothPrintInterruptedError(WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE);
         }
-      }
-      segments.push([segStart, receiptBytes.length]);
-      for (let sIdx = 0; sIdx < segments.length; sIdx++) {
-        const [from, to] = segments[sIdx];
-        let chunkSize = WEB_BLUETOOTH_CHUNK_BYTES;
-        for (let i = from; i < to;) {
-          const chunk = receiptBytes.slice(i, Math.min(i + chunkSize, to));
+      };
+      const chunkLadder = [
+        WEB_BLUETOOTH_CHUNK_BYTES,
+        WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES,
+        WEB_BLUETOOTH_MIN_CHUNK_BYTES,
+      ];
+      let ladderIdx = 0;
+      try {
+        for (let i = 0; i < receiptBytes.length;) {
+          assertNotInterrupted();
+          const chunk = receiptBytes.slice(i, Math.min(i + chunkLadder[ladderIdx], receiptBytes.length));
+          const writeStartedAt = Date.now();
           try {
             await writeChunk(chunk);
-            i += chunk.length;
           } catch (err) {
-            if (chunkSize <= WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES) throw err;
-            chunkSize = WEB_BLUETOOTH_FALLBACK_CHUNK_BYTES;
+            // A suspension can surface as a write failure: never retry
+            // stale bytes after it, and never shrink-and-resume.
+            assertNotInterrupted();
+            if (ladderIdx >= chunkLadder.length - 1) throw err;
+            ladderIdx++;
             continue;
           }
-          if (!useWithResponse && i < to) await delay(20);
+          i += chunk.length;
+          guard.chunksSent++;
+          guard.lastChunkAt = Date.now();
+          // Suspension during the write itself: the chunk took >2s
+          // and bytes remain — do not resume the stale remainder.
+          if (i < receiptBytes.length && guard.lastChunkAt - writeStartedAt > WEB_BLUETOOTH_MAX_CHUNK_GAP_MS) {
+            throw new WebBluetoothPrintInterruptedError(WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE);
+          }
+          if (i < receiptBytes.length) assertNotInterrupted();
         }
-        if (sIdx < segments.length - 1) await delay(40);
+      } catch (err) {
+        if (err instanceof WebBluetoothPrintInterruptedError) {
+          // Reset connection state so the reprint starts fresh
+          // (receipt bytes always begin with ESC @).
+          try { device.gatt?.disconnect?.(); } catch { /* already gone */ }
+        }
+        throw err;
       }
     };
 
@@ -568,7 +627,10 @@ export class EscPosPrinterUtil {
       if (webBluetoothSessionDevice) {
         try {
           return await printAndRemember(webBluetoothSessionDevice);
-        } catch {
+        } catch (err) {
+          if (err instanceof WebBluetoothPrintInterruptedError) {
+            return { ok: false, message: WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE };
+          }
           webBluetoothSessionDevice = null; // stale — fall through to picker
         }
       }
@@ -581,7 +643,10 @@ export class EscPosPrinterUtil {
             granted.find((d) => saved?.name && d.name === saved.name) ||
             granted[0];
           if (remembered) return await printAndRemember(remembered);
-        } catch {
+        } catch (err) {
+          if (err instanceof WebBluetoothPrintInterruptedError) {
+            return { ok: false, message: WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE };
+          }
           // Granted device unreachable — fall through to the picker.
         }
       }
@@ -594,6 +659,9 @@ export class EscPosPrinterUtil {
       });
       return await printAndRemember(device);
     } catch (err: any) {
+      if (err instanceof WebBluetoothPrintInterruptedError) {
+        return { ok: false, message: WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE };
+      }
       if (err.name === 'NotFoundError') {
         return { ok: false, message: 'تم إلغاء اختيار الطابعة' };
       }

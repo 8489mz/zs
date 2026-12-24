@@ -228,6 +228,8 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
       const res = await EscPosPrinterUtil.printViaBluetooth(bytes, { forcePicker });
       if (res.ok) {
         toast.success(res.message);
+      } else {
+        toast.error(res.message);
       }
     } catch (err: any) {
       toast.error(err?.message || 'تعذر الاتصال بطابعة البلوتوث المحمولة. يمكنك استخدام زر الطباعة العادي.');
