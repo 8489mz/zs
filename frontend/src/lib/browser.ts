@@ -12,6 +12,8 @@ import {
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
 import { enqueueReprint } from '@/lib/pos-printing/reprint-queue';
 import type { AppSettings } from '@/types/domain';
+import { readCachedAppSettingsRecord } from '@/shared/api/cached-app-settings-storage';
+import { getStoredDriverSession } from '@/shared/api/driver-session-storage';
 
 export function escapeHtml(value: unknown) {
   return String(value ?? '')
@@ -236,10 +238,38 @@ function normalizeCachedSettings(raw: unknown): Partial<AppSettings> {
 
 export function getCachedAppSettings(): Partial<AppSettings> {
   const getQueryData = typeof queryClient?.getQueryData === 'function' ? queryClient.getQueryData.bind(queryClient) : null;
-  if (!getQueryData) return {};
-  return normalizeCachedSettings(
-    getQueryData(queryKeys.settings) ?? getQueryData(queryKeys.posSettings)
-  );
+  const fromQuery = getQueryData
+    ? normalizeCachedSettings(getQueryData(queryKeys.settings) ?? getQueryData(queryKeys.posSettings))
+    : {};
+  if (Object.keys(fromQuery).length > 0) return fromQuery;
+  // Offline-reload fallback: the rep device never loads the settings
+  // query (driver token, excluded routes), so after a reload the
+  // query cache is empty and the receipt would print the generic
+  // identity again. The localStorage record written from the
+  // active-trip receipt settings (or the signed-in session's full
+  // settings) carries it — but only under a scope matching the
+  // CURRENT identity: the signed-in tenant::account when a session
+  // exists, otherwise the driver session's tenant::driver. A record
+  // from another tenant on the same device is ignored.
+  const record = readCachedAppSettingsRecord();
+  if (!record) return {};
+  try {
+    const auth = useAuthStore.getState();
+    const tenantId = String(auth.tenant?.id || auth.user?.tenantId || '').trim();
+    const accountId = String(auth.tenant?.accountId || auth.user?.accountId || '').trim();
+    if (tenantId && accountId) {
+      return record.scopeKey === `${tenantId}::${accountId}` ? record.settings : {};
+    }
+    const driverTenantId = String(getStoredDriverSession()?.rep?.tenantId || '').trim();
+    if (driverTenantId) {
+      // Driver scope, or the same tenant's session record on a
+      // shared device — same shop identity either way.
+      return record.scopeKey.startsWith(`${driverTenantId}::`) ? record.settings : {};
+    }
+  } catch {
+    return {};
+  }
+  return {};
 }
 
 export function resolvePrintSettings() {

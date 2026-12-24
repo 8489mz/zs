@@ -23,6 +23,10 @@
  *    88 at every tier; product 2 (cost 50, no rule, list default
  *    +25%) resolves to 62.50.
  * 5. The no-active-trip response obeys the same rules.
+ * 6. receiptSettings carries ONLY the whitelisted shop-identity /
+ *    print keys for THIS tenant (JSON values parsed) — a secret key,
+ *    an unrelated operational key, another tenant's identity and a
+ *    planted object value under a whitelisted key never ship.
  *
  * RED-PROVEN by construction: before the fix the inventory item
  * carried costPrice, priceLists held all four seeded lists with
@@ -89,6 +93,23 @@ async function main(): Promise<void> {
 
     await pg.query(
       `INSERT INTO settings (tenant_id, key, value) VALUES ($1, 'currency', 'EGP'), ($1, 'timezone', 'Africa/Cairo')`,
+      [TENANT],
+    );
+    // Receipt identity/print settings (JSON-stored like the real
+    // settings save) plus rows that must never reach the rep.
+    await pg.query(
+      `INSERT INTO settings (tenant_id, key, value) VALUES
+        ($1, 'brandName', '"عماد فخرى"'),
+        ($1, 'phone', '"01001234567"'),
+        ($1, 'logoData', '"data:image/png;base64,AAA"'),
+        ($1, 'posReceiptTheme', '"ultra-compact"'),
+        ($1, 'printShowLogo', 'true'),
+        ($1, 'vanPrintShowCustomerBalance', 'false'),
+        ($1, 'receiptWidthMm', '80'),
+        ($1, 'walletNumber', '{"planted":true}'),
+        ($1, 'managerPin', '"secret-hash"'),
+        ($1, 'posModuleEnabled', 'true'),
+        ('t-other-tenant', 'brandName', '"محل آخر"')`,
       [TENANT],
     );
     await pg.query(
@@ -218,6 +239,24 @@ async function main(): Promise<void> {
         fallback.items.some((it) => it.productId === null && it.categoryId === 8 && it.discountPercent === 10),
         `${label}: van category rule survives`,
       );
+
+      // 6. Receipt settings: whitelist only, this tenant only,
+      // JSON values parsed, planted object value dropped.
+      assert.deepEqual(
+        result.receiptSettings,
+        {
+          brandName: 'عماد فخرى',
+          phone: '01001234567',
+          logoData: 'data:image/png;base64,AAA',
+          posReceiptTheme: 'ultra-compact',
+          printShowLogo: true,
+          vanPrintShowCustomerBalance: false,
+          receiptWidthMm: 80,
+        },
+        `${label}: receiptSettings is exactly the whitelisted scalar subset`,
+      );
+      assert.ok(!JSON.stringify(result).includes('secret-hash'), `${label}: secret setting leaked`);
+      assert.ok(!JSON.stringify(result).includes('محل آخر'), `${label}: other tenant identity leaked`);
     };
 
     const withTrip = await service.getActiveTrip(REP_ID, TENANT, ACCOUNT);

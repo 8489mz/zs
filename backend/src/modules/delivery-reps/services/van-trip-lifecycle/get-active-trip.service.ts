@@ -17,7 +17,12 @@ import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../../../ac
 import { type VanTripLifecycleDeps, type VanStockItem, type VanTripSummary } from './van-trip-types';
 import { collectPackagingUnits, pickDefaultPackagingUnit } from '../../../../common/utils/packaging-units.util';
 import { getVanFeatureFlags, type VanFeatureFlags } from '../van-feature-lock.helper';
-import { getVanTenantTax, loadAssignedVehicle } from './active-trip-reads.helper';
+import {
+  getVanTenantTax,
+  loadAssignedVehicle,
+  loadVanReceiptSettings,
+  type VanReceiptSettings,
+} from './active-trip-reads.helper';
 import { isCreditUnlimited } from '../../../../common/utils/customer-credit-limit';
 @Injectable()
 export class GetActiveTripService {
@@ -95,6 +100,10 @@ export class GetActiveTripService {
     taxRate: number;
     taxMode: 'inclusive' | 'exclusive';
     vanFeatures: VanFeatureFlags;
+    // Whitelisted shop-identity/print settings for the rep device
+    // receipt (see loadVanReceiptSettings) — sent with AND without
+    // an active trip so identity is cached before the first sale.
+    receiptSettings: VanReceiptSettings;
     priceLists: Array<{
       id: number;
       name: string;
@@ -118,6 +127,7 @@ export class GetActiveTripService {
     const cashDiscountPercent = await getCashDiscountPercent(this.anyDb, tenantId);
     const vanFeatures = await getVanFeatureFlags(this.anyDb, tenantId);
     const { taxRate, taxMode } = await getVanTenantTax(this.anyDb, tenantId);
+    const receiptSettings = await loadVanReceiptSettings(this.anyDb, tenantId);
     const vanLoc = await this.getOrCreateVanLocation(repId, tenantId, accountId);
 
     const assignedVehicle = await loadAssignedVehicle(this.anyDb, tenantId, repId, vanLoc.id);
@@ -924,6 +934,7 @@ export class GetActiveTripService {
         taxRate,
         taxMode,
         vanFeatures,
+        receiptSettings,
         priceLists,
       };
     }
@@ -978,6 +989,7 @@ export class GetActiveTripService {
       taxRate,
       taxMode,
       vanFeatures,
+      receiptSettings,
       priceLists,
     };
   }

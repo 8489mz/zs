@@ -3,8 +3,9 @@ import { AppError } from '../../../../common/errors/app-error';
 
 /**
  * Reads split out of GetActiveTripService (file-size cap): the tenant
- * tax resolution the driver checkout declares against, and the rep's
- * assigned vehicle.
+ * tax resolution the driver checkout declares against, the rep's
+ * assigned vehicle, and the whitelisted receipt settings the rep
+ * device prints with.
  */
 
 // INV-VAN-TAX-CASH-PAID-TOTAL: same settings keys and parsing as
@@ -101,4 +102,95 @@ export async function loadAssignedVehicle(queryable: any, tenantId: string, repI
         status: String(assignedVehicleRow.status || 'assigned'),
       }
     : null;
+}
+
+/**
+ * INV-VAN-RECEIPT-SETTINGS-TO-REP: the ONLY settings keys that ride
+ * the active-trip response to the rep device — shop identity, the
+ * general print toggles/theme the van receipt honours, the van-only
+ * print toggles, transfer numbers and paper width. Every key here is
+ * already in the public operational settings allowlist; anything
+ * else in the settings table (secrets, module flags, admin blobs)
+ * never leaves the server on this path. The rep phone cannot read
+ * the settings endpoint (driver token, settings query excluded on
+ * the van routes), so without this the receipt printed the generic
+ * field-sales title with default theme/toggles while the owner's
+ * POS preview showed the real shop identity.
+ */
+export const VAN_RECEIPT_SETTINGS_KEYS = [
+  'brandName',
+  'storeName',
+  'logoData',
+  'address',
+  'phone',
+  'taxNumber',
+  'printShowLogo',
+  'printShowAddress',
+  'printShowPhone',
+  'printShowTaxNumber',
+  'posReceiptTheme',
+  'printShowDocumentType',
+  'printShowDocumentNumber',
+  'printShowDate',
+  'printShowBranch',
+  'printShowCashier',
+  'printShowCustomer',
+  'printShowDeliveryCustomerDetails',
+  'printShowPiecesCount',
+  'printShowDiscountBreakdown',
+  'printShowPaymentMethod',
+  'printShowPaymentBreakdown',
+  'printShowInvoiceBarcode',
+  'printShowFooter',
+  'printShowConsumerPriceOnReceipt',
+  'invoiceFooter',
+  'walletNumber',
+  'walletProviderName',
+  'instapayAddress',
+  'vanPrintShowCustomerBalance',
+  'vanPrintShowTransferNumbers',
+  'vanPrintShowCustomerAddress',
+  'vanPrintShowItemCount',
+  'vanPrintShowRepVehicle',
+  'vanPrintShowWarehouse',
+  'receiptWidthMm',
+] as const;
+
+export type VanReceiptSettings = Record<string, string | boolean | number>;
+
+/**
+ * Tenant-scoped whitelist read from the settings key/value rows,
+ * JSON-parsing stored values like the other settings slices. Only
+ * scalar values pass (a planted object/array under a whitelisted key
+ * is dropped, never shipped). A read failure returns {} — receipt
+ * identity is cosmetic next to the trip load itself, and the rep
+ * must never be blocked from working over it; the next successful
+ * active-trip load re-sends the settings.
+ */
+export async function loadVanReceiptSettings(queryable: any, tenantId: string): Promise<VanReceiptSettings> {
+  try {
+    const rows = await queryable
+      .selectFrom('settings')
+      .select(['key', 'value'])
+      .where('tenant_id', '=', tenantId)
+      .where('key', 'in', [...VAN_RECEIPT_SETTINGS_KEYS])
+      .execute();
+    const settings: VanReceiptSettings = {};
+    for (const row of rows) {
+      let parsed: unknown = row.value;
+      if (typeof parsed === 'string') {
+        try {
+          parsed = JSON.parse(parsed);
+        } catch {
+          parsed = row.value;
+        }
+      }
+      if (typeof parsed === 'string' || typeof parsed === 'boolean' || typeof parsed === 'number') {
+        settings[String(row.key)] = parsed;
+      }
+    }
+    return settings;
+  } catch {
+    return {};
+  }
 }

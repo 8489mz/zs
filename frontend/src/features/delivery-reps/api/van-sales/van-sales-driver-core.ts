@@ -1,6 +1,7 @@
 import { http } from '@/lib/http';
 import { buildIdempotencyHeaders } from '@/lib/idempotency';
 import { getDriverAuthHeaders } from './van-sales-driver-auth';
+import { cacheVanReceiptSettings } from './van-receipt-settings-cache';
 import type { RepTargetMetrics } from './van-sales-types-a';
 import type {
   CustomerEligibleSale,
@@ -13,9 +14,13 @@ import type {
 
 export const vanDriverCoreApi = {
   getActiveTrip: async (): Promise<VanActiveTripResponse> => {
-    return http<VanActiveTripResponse>('/api/driver-portal/van-sales/active-trip', {
+    const response = await http<VanActiveTripResponse>('/api/driver-portal/van-sales/active-trip', {
       headers: getDriverAuthHeaders(),
     });
+    // Shop identity/print settings ride this response; cache them
+    // before any receipt can print from this load.
+    cacheVanReceiptSettings(response?.receiptSettings);
+    return response;
   },
 
   openTrip: async (payload?: {

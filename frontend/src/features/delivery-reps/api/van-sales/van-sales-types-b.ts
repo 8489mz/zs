@@ -1,3 +1,4 @@
+import type { AppSettings } from '@/types/domain';
 import type {
   RepTargetMetrics,
   VanAssignedVehicle,
@@ -21,6 +22,10 @@ export interface VanActiveTripResponse {
   taxMode?: 'inclusive' | 'exclusive';
   // Week-1 feature lock flags (default off server-side).
   vanFeatures?: { preSales: boolean; bogo: boolean; autoCommission: boolean };
+  // Whitelisted shop-identity/print settings for the rep receipt —
+  // merged into the settings cache on every active-trip load (the
+  // rep device cannot read the settings endpoint itself).
+  receiptSettings?: Partial<AppSettings>;
   priceLists?: Array<{
     id: number;
     name: string;

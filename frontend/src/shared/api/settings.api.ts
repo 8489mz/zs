@@ -5,10 +5,13 @@ import {
   isElectronOrSelfContainedDesktop,
 } from '@/lib/runtime-environment';
 import { useAuthStore } from '@/stores/auth-store';
+import {
+  readCachedAppSettingsRecord,
+  writeCachedAppSettingsRecord,
+} from '@/shared/api/cached-app-settings-storage';
 
 const BACKUP_RESTORE_TIMEOUT_MS = 300_000;
 const CSV_IMPORT_TIMEOUT_MS = 10 * 60 * 1000;
-const CACHED_APP_SETTINGS_KEY = 'zs_cached_app_settings_v1';
 import { unwrapArray, unwrapByKey, type PaginationMeta } from '@/lib/api/contracts';
 import type { AppSettings, Branch, Location } from '@/types/domain';
 import { buildQueryString } from '@/lib/query-string';
@@ -215,31 +218,21 @@ function getActiveSettingsScopeKey(): string | null {
 }
 
 export function getCachedAppSettingsSync(): AppSettings | undefined {
-  try {
-    if (typeof localStorage === 'undefined') return undefined;
-    const scopeKey = getActiveSettingsScopeKey();
-    if (!scopeKey) return undefined;
-    const raw = localStorage.getItem(CACHED_APP_SETTINGS_KEY);
-    if (!raw) return undefined;
-    const parsed = JSON.parse(raw) as { scopeKey?: string; settings?: AppSettings } | null;
-    if (parsed && parsed.scopeKey === scopeKey && parsed.settings && typeof parsed.settings === 'object') {
-      return parsed.settings;
-    }
-    return undefined;
-  } catch {
-    return undefined;
-  }
+  const scopeKey = getActiveSettingsScopeKey();
+  if (!scopeKey) return undefined;
+  const record = readCachedAppSettingsRecord();
+  // Exact session scope only: a driver-scoped receipt-settings record
+  // (tenant::driver) must never pose as the signed-in session's full
+  // settings placeholder.
+  if (record && record.scopeKey === scopeKey) return record.settings as AppSettings;
+  return undefined;
 }
 
 function saveCachedAppSettings(settings: AppSettings | null | undefined): void {
-  try {
-    if (typeof localStorage === 'undefined' || !settings) return;
-    const scopeKey = getActiveSettingsScopeKey();
-    if (!scopeKey) return;
-    localStorage.setItem(CACHED_APP_SETTINGS_KEY, JSON.stringify({ scopeKey, settings }));
-  } catch {
-    // Non-fatal
-  }
+  if (!settings) return;
+  const scopeKey = getActiveSettingsScopeKey();
+  if (!scopeKey) return;
+  writeCachedAppSettingsRecord(scopeKey, settings);
 }
 
 function isOfflineSettingsError(error: unknown): boolean {
