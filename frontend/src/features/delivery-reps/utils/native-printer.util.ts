@@ -27,6 +27,7 @@ import {
 } from './van-sales-receipt.utils';
 import { buildReceiptLinesFromPosModel } from '@/lib/pos-printing/model-lines';
 import type { PosReceiptDocumentModel } from '@/lib/pos-printing/template-document';
+import { mapPrinterError } from './printer-error.util';
 
 export type NativePrinterTransport = 'auto' | 'classic' | 'ble';
 export type NativeArabicMethod = 'raster' | 'codepage';
@@ -99,7 +100,11 @@ function parseResult(raw: string): NativePrinterResult {
   try {
     const parsed = JSON.parse(raw) as NativePrinterResult;
     const { ok, ...rest } = parsed;
-    return { ...rest, ok: ok === true };
+    return {
+      ...rest,
+      ok: ok === true,
+      error: rest.error ? mapPrinterError(rest.error) : rest.error,
+    };
   } catch {
     return { ok: false, error: 'bad-bridge-response' };
   }
@@ -173,7 +178,7 @@ export function getNativePrinterStatus(): NativePrinterResult & {
       transport: parsed.transport,
       address: parsed.address,
       name: parsed.name,
-      error: parsed.lastError || undefined,
+      error: parsed.lastError ? mapPrinterError(parsed.lastError) : undefined,
     };
   } catch {
     return { ok: false, error: 'bad-bridge-response' };

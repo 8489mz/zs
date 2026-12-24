@@ -10,6 +10,7 @@ import {
   buildVanSettlementPrintLines,
   formatVanSettlementShareMessage,
 } from '../utils/van-settlement-receipt.utils';
+import { mapPrinterError } from '../utils/printer-error.util';
 import { EscPosPrinterUtil, resolveBluetoothPrinterWidth } from '../utils/escpos-printer.util';
 import { hasNativeVanPrinter, printReceiptLinesNative } from '../utils/native-printer.util';
 
@@ -48,7 +49,7 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
       if (res.ok) toast.success('تم إرسال سند التوريد للطابعة بلوتوث');
       else toast.error(res.message || 'تعذرت الطباعة بلوتوث');
     } catch (err: any) {
-      toast.error(err?.message || 'تعذرت الطباعة بلوتوث');
+      toast.error(mapPrinterError(err));
     }
   };
 

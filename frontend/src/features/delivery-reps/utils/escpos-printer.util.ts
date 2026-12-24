@@ -11,6 +11,7 @@ import {
 } from './van-sales-receipt.utils';
 import { buildReceiptLinesFromPosModel } from '@/lib/pos-printing/model-lines';
 import type { PosReceiptDocumentModel } from '@/lib/pos-printing/template-document';
+import { mapPrinterError } from './printer-error.util';
 
 export type BluetoothPrinterWidth = '58mm' | '80mm';
 
@@ -726,7 +727,7 @@ export class EscPosPrinterUtil {
       if (err.name === 'NotFoundError') {
         return { ok: false, message: 'تم إلغاء اختيار الطابعة' };
       }
-      throw err;
+      return { ok: false, message: mapPrinterError(err) };
     }
   }
 

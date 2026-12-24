@@ -16,6 +16,7 @@ import {
   formatVanReceiptDateTime,
   resolveVanReceiptIdentity,
 } from '../utils/van-sales-receipt.utils';
+import { mapPrinterError } from '../utils/printer-error.util';
 import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE, WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, webBluetoothPrintProgressMessage, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
 import {
   connectNativePrinter,
@@ -322,7 +323,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
         toast.error(res.message);
       }
     } catch (err: any) {
-      toast.error(err?.message || 'تعذر الاتصال بطابعة البلوتوث المحمولة. يمكنك استخدام زر الطباعة العادي.');
+      toast.error(mapPrinterError(err));
     } finally {
       setIsBluetoothPrinting(false);
     }
@@ -348,7 +349,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
       printVanSaleThermalReceipt(receipt, { warehouseName, widthMm });
       toast.success(`تم تجهيز وإرسال الإيصال الحراري لطابعة الـ ${widthMm} مم`);
     } catch (err: any) {
-      toast.error(err?.message || 'تعذر فتح نافذة الطباعة الحرارية');
+      toast.error(mapPrinterError(err));
     }
   };
 

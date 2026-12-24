@@ -11,6 +11,7 @@ import {
   formatVanCollectionShareMessage,
   buildCollectionPrintLines,
 } from '../utils/van-collection-receipt.utils';
+import { mapPrinterError } from '../utils/printer-error.util';
 import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
 
 interface VanCollectionReceiptModalProps {
@@ -43,7 +44,7 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
       printVanCollectionThermalReceipt(receipt, { warehouseName, widthMm });
       toast.success(`تم إرسال سند القبض لطابعة الإيصالات الحرارية (${widthMm} مم)`);
     } catch (err: any) {
-      toast.error(err?.message || 'تعذر فتح نافذة الطباعة الحرارية');
+      toast.error(mapPrinterError(err));
     }
   };
 
