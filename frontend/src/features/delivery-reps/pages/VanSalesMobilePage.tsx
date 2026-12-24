@@ -23,6 +23,7 @@ import { TopNav, BottomNav } from '@/features/delivery-reps/pages/van-sales-mobi
 import { VanFailedOutboxBanner } from '@/features/delivery-reps/components/VanFailedOutboxBanner';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { isVanRepShell } from '@/lib/van-rep-shell';
+import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, installVanRepSwipeBack } from '../utils/van-rep-device-guards';
 
 export default function VanSalesMobilePage() {
   const { t: __t } = useTranslation();
@@ -50,6 +51,37 @@ export default function VanSalesMobilePage() {
   const canAccessVanAdmin = useHasAnyPermission('deliveryRepsAdmin') && !isVanRepShell();
 
   const [activeTab, setActiveTab] = useState<'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions'>('cockpit');
+  // Owner device rules: double-tap keyboard, no text selection, and
+  // Android hardware back stays in-app (modal -> previous tab).
+  const tabHistoryRef = useRef<string[]>([]);
+  const prevTabRef = useRef(activeTab);
+  const backPopRef = useRef(false);
+  useEffect(() => {
+    if (prevTabRef.current !== activeTab) {
+      if (!backPopRef.current) tabHistoryRef.current.push(prevTabRef.current);
+      backPopRef.current = false;
+      prevTabRef.current = activeTab;
+    }
+  }, [activeTab]);
+  useEffect(() => {
+    const offKeyboard = installVanRepKeyboardGuard();
+    const offSelect = installVanRepNoSelect();
+    const back = () => handleVanRepBackStep(document, tabHistoryRef.current, (tab) => {
+      backPopRef.current = true;
+      setActiveTab(tab as typeof activeTab);
+    });
+    (window as any).__zsVanBack = back;
+    const offSwipe = installVanRepSwipeBack(() => { back(); });
+    const onHardwareBack = () => { back(); };
+    window.addEventListener('hardwareBackButton', onHardwareBack);
+    return () => {
+      offKeyboard();
+      offSelect();
+      offSwipe();
+      window.removeEventListener('hardwareBackButton', onHardwareBack);
+      if ((window as any).__zsVanBack === back) delete (window as any).__zsVanBack;
+    };
+  }, []);
   const { showFleetInCockpit, setShowFleetInCockpit } = useVanCockpit();
 
   const {

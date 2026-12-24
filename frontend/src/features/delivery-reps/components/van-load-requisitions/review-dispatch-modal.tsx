@@ -719,7 +719,6 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                           fontSize: '12px',
                           boxSizing: 'border-box',
                         }}
-                        autoFocus
                       />
 
                       <div

@@ -449,7 +449,23 @@ export function printVanSaleReceiptNative(
     );
     if (!connected.ok) return connected;
   }
-  const lines = buildReceiptPrintLines(data, width, options);
+  return printReceiptLinesNative(buildReceiptPrintLines(data, width, options), width);
+}
+
+/** Send ready print lines to the APK native printer bridge. */
+export function printReceiptLinesNative(
+  lines: ReceiptPrintLine[],
+  width: BluetoothPrinterWidth = '80mm',
+): NativePrinterResult {
+  const bridge = getBridge();
+  if (!bridge) return { ok: false, error: 'native-bridge-absent' };
+  const status = getNativePrinterStatus();
+  if (!status.connected) {
+    const address = resolveNativePrinterAddress();
+    if (!address) return { ok: false, error: 'printer-not-connected' };
+    const connected = connectNativePrinter(address, resolveNativePrinterTransport());
+    if (!connected.ok) return connected;
+  }
   const method = resolveNativeArabicMethod();
   return parseResult(
     bridge.printReceiptLines(

@@ -341,33 +341,40 @@ public class MainActivity extends AppCompatActivity {
     @Override
     public void onBackPressed() {
         if (webView != null) {
+            // INV-VAN-REP-DEVICE-GUARDS: in-app back first (close modal,
+            // then previous tab). Only when the page reports unhandled
+            // may the shell step back in WebView history, and at the
+            // root it minimizes instead of exiting to the home screen.
             webView.evaluateJavascript(
-                "(function(){ window.dispatchEvent(new CustomEvent('hardwareBackButton')); })()",
-                null
-            );
-
-            if (webView.canGoBack()) {
-                if (BuildConfig.VAN_REP_ONLY) {
-                    WebBackForwardList list = webView.copyBackForwardList();
-                    int prevIndex = list.getCurrentIndex() - 1;
-                    if (prevIndex >= 0) {
-                        WebHistoryItem prevItem = list.getItemAtIndex(prevIndex);
-                        String prevUrl = prevItem != null ? prevItem.getUrl() : null;
-                        if (prevUrl != null && !prevUrl.startsWith("about:")) {
-                            Uri prevUri = Uri.parse(prevUrl);
-                            String host = prevUri.getHost() != null ? prevUri.getHost().toLowerCase(Locale.US) : "";
-                            if (host.equals(allowedVanRepHost) && isAllowedVanRepPath(prevUri.getPath())) {
-                                webView.goBack();
-                                return;
+                "(function(){ try { return window.__zsVanBack ? String(!!window.__zsVanBack()) : 'false'; } catch(e) { return 'false'; } })()",
+                value -> {
+                    if ("\"true\"".equals(value)) return;
+                    if (webView.canGoBack()) {
+                        if (BuildConfig.VAN_REP_ONLY) {
+                            WebBackForwardList list = webView.copyBackForwardList();
+                            int prevIndex = list.getCurrentIndex() - 1;
+                            if (prevIndex >= 0) {
+                                WebHistoryItem prevItem = list.getItemAtIndex(prevIndex);
+                                String prevUrl = prevItem != null ? prevItem.getUrl() : null;
+                                if (prevUrl != null && !prevUrl.startsWith("about:")) {
+                                    Uri prevUri = Uri.parse(prevUrl);
+                                    String host = prevUri.getHost() != null ? prevUri.getHost().toLowerCase(Locale.US) : "";
+                                    if (host.equals(allowedVanRepHost) && isAllowedVanRepPath(prevUri.getPath())) {
+                                        webView.goBack();
+                                        return;
+                                    }
+                                }
                             }
+                        } else {
+                            webView.goBack();
+                            return;
                         }
                     }
-                } else {
-                    webView.goBack();
-                    return;
+                    moveTaskToBack(true);
                 }
-            }
+            );
+            return;
         }
-        super.onBackPressed();
+        moveTaskToBack(true);
     }
 }

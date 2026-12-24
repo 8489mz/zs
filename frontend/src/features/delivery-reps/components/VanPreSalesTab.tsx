@@ -235,7 +235,6 @@ export const VanPreSalesTab: React.FC<VanPreSalesTabProps> = ({
       toast.warning('يرجى اختيار العميل المطلوب حجز الطلبية له أولاً');
       const cartSelect = document.getElementById('cart-customer-select');
       if (cartSelect) {
-        cartSelect.focus();
         cartSelect.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
       return;
@@ -379,7 +378,6 @@ export const VanPreSalesTab: React.FC<VanPreSalesTabProps> = ({
             toast.warning(t('delivery_reps.van_pre_sales_tab.s94', "يرجى اختيار العميل المطلوب حجز الطلبية له أولاً"));
             const el = document.getElementById('cart-customer-select');
             if (el) {
-              el.focus();
               el.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
           } else {

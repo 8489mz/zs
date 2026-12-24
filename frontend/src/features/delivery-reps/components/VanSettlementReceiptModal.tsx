@@ -7,10 +7,11 @@ import { CheckIcon, PrinterIcon, ReceiptIcon, AlertTriangleIcon } from '@/shared
 import { toast } from '@/shared/components/system-alert';
 import {
   VanSettlementReceiptData,
-  printVanSettlementThermalReceipt,
+  buildVanSettlementPrintLines,
   formatVanSettlementShareMessage,
 } from '../utils/van-settlement-receipt.utils';
-import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
+import { EscPosPrinterUtil, resolveBluetoothPrinterWidth } from '../utils/escpos-printer.util';
+import { hasNativeVanPrinter, printReceiptLinesNative } from '../utils/native-printer.util';
 
 interface VanSettlementReceiptModalProps {
   receipt: VanSettlementReceiptData | null;
@@ -30,13 +31,24 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
   const isSurplus = receipt.variance > 0.05;
   const isMatched = !isShortage && !isSurplus;
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
+    // Bluetooth only on the rep device: the thermal HTML preview
+    // stacked a second clipped copy under this modal in the WebView.
     try {
-      const widthMm = resolveThermalPrinterWidthMm();
-      printVanSettlementThermalReceipt(receipt, { warehouseName, widthMm });
-      toast.success(`تم إرسال سند توريد العهدة لطابعة الإيصالات الحرارية (${widthMm} مم)`);
+      const width = resolveBluetoothPrinterWidth();
+      const lines = buildVanSettlementPrintLines(receipt, width, { warehouseName });
+      if (hasNativeVanPrinter()) {
+        const res = printReceiptLinesNative(lines, width);
+        if (res.ok) toast.success('تم إرسال سند التوريد للطابعة بلوتوث');
+        else toast.error(res.error === 'printer-not-connected' ? 'اتصل بالطابعة الأول من قسم طابعة التطبيق' : res.error || 'تعذرت الطباعة بلوتوث');
+        return;
+      }
+      const bytes = await EscPosPrinterUtil.generateLinesRasterBytes(lines, width);
+      const res = await EscPosPrinterUtil.printViaBluetooth(bytes);
+      if (res.ok) toast.success('تم إرسال سند التوريد للطابعة بلوتوث');
+      else toast.error(res.message || 'تعذرت الطباعة بلوتوث');
     } catch (err: any) {
-      toast.error(err?.message || 'تعذر فتح نافذة الطباعة الحرارية');
+      toast.error(err?.message || 'تعذرت الطباعة بلوتوث');
     }
   };
 
@@ -60,9 +72,12 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
       title={t('delivery_reps.van_settlement_receipt_modal.s0', "سند توريد واستلام نقدية الخزينة")}
       subtitle={`سند إخلاء طرف للرحلة #${receipt.tripId} | رقم السند: #${receipt.receiptNo}`}
       badge={t('delivery_reps.van_settlement_receipt_modal.s1', "إبراء عهدة معتمد")}
-      width="min(480px, 96vw)"
+      width="min(480px, 94vw)"
+      height="min(94dvh, 900px)"
+      maxHeight="94dvh"
       footerActions={
         <StandardDialogFooter
+          style={{ position: 'sticky', bottom: 0, backgroundColor: '#ffffff', zIndex: 2, flexWrap: 'wrap', gap: '8px' }}
           onClose={onClose}
           cancelText={t('delivery_reps.van_settlement_receipt_modal.s2', "إغلاق ومتابعة")}
           extraActions={
@@ -98,7 +113,7 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
                 }}
               >
                 <PrinterIcon size={15} />
-                <span>{t('delivery_reps.van_settlement_receipt_modal.s4', "طباعة السند الحراري (80mm)").replace('80', String(resolveThermalPrinterWidthMm()))}</span>
+                <span>{t('delivery_reps.van_settlement_receipt_modal.s4', "طباعة السند بلوتوث")}</span>
               </Button>
             </div>
           }
@@ -224,7 +239,7 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
               <span style={{ fontSize: '13px', fontWeight: 900, color: '#0f172a' }}>
                 {t('delivery_reps.van_settlement_receipt_modal.s16', "المبلغ المسلَّم فعلياً للخزينة:")}
               </span>
-              <span style={{ fontSize: '17px', fontWeight: 900, color: '#0f172a' }}>
+              <span style={{ fontSize: '17px', fontWeight: 900, color: '#0f172a', whiteSpace: 'nowrap', flexShrink: 0 }}>
                 {receipt.countedCash.toFixed(2)} <CurrencySymbol />
               </span>
             </div>
@@ -246,8 +261,8 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
               {isMatched
                 ? t('delivery_reps.van_settlement_receipt_modal.s17', "الكاش مطابق تماماً للعهدة بنسبة 100% (إبراء ذمة المندوب)")
                 : isShortage
-                ? `عجز نقدي مثبت: ${Math.abs(receipt.variance).toFixed(2)} ${receipt.variance < 0 ? t('delivery_reps.van_settlement_receipt_modal.s18', "ج.م") : ''} (تم قيده محاسبياً على عهدة المندوب)`
-                : `فائض نقدي مثبت: +${receipt.variance.toFixed(2)} ج.م (تم قيده لحساب المنشأة)`}
+                ? <><span style={{ display: 'block', whiteSpace: 'nowrap' }}>عجز نقدي مثبت: {Math.abs(receipt.variance).toFixed(2)} ج.م</span><span style={{ display: 'block' }}>(تم قيده محاسبياً على عهدة المندوب)</span></>
+                : <><span style={{ display: 'block', whiteSpace: 'nowrap' }}>فائض نقدي مثبت: +{receipt.variance.toFixed(2)} ج.م</span><span style={{ display: 'block' }}>(تم قيده لحساب المنشأة)</span></>}
             </div>
           </div>
 

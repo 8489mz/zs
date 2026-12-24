@@ -1,0 +1,102 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import {
+  installVanRepKeyboardGuard,
+  installVanRepNoSelect,
+  installVanRepSwipeBack,
+  handleVanRepBackStep,
+  VAN_REP_NO_SELECT_CLASS,
+} from './van-rep-device-guards';
+import { buildVanSettlementPrintLines, buildVanSettlementThermalReceiptHtml } from './van-settlement-receipt.utils';
+
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+  cleanups.splice(0).forEach((fn) => fn());
+  document.body.innerHTML = '';
+});
+
+function tap(el: HTMLElement) {
+  el.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+}
+
+describe('van rep device guards (INV-VAN-REP-DEVICE-GUARDS)', () => {
+  it('keyboard: single tap / autofocus blurred, double-tap keeps focus', () => {
+    cleanups.push(installVanRepKeyboardGuard());
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.focus();
+    expect(document.activeElement).not.toBe(input);
+    tap(input);
+    input.focus();
+    expect(document.activeElement).not.toBe(input);
+    tap(input);
+    tap(input);
+    input.focus();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('no-select class applied and removed, inputs exempt in CSS', () => {
+    const off = installVanRepNoSelect();
+    cleanups.push(off);
+    expect(document.body.classList.contains(VAN_REP_NO_SELECT_CLASS)).toBe(true);
+    const style = document.querySelector('style[data-van-rep-no-select]');
+    expect(style?.textContent).toContain('-webkit-touch-callout: none');
+    expect(style?.textContent).toContain('input');
+    off();
+    expect(document.body.classList.contains(VAN_REP_NO_SELECT_CLASS)).toBe(false);
+  });
+
+  it('back: closes top modal first, then previous tab, then unhandled', () => {
+    document.body.innerHTML =
+      '<div class="standard-dialog-container"><button class="standard-dialog-close-btn">x</button></div>';
+    const close = vi.fn();
+    document.querySelector('.standard-dialog-close-btn')!.addEventListener('click', close);
+    const go = vi.fn();
+    expect(handleVanRepBackStep(document, ['itinerary'], go)).toBe(true);
+    expect(close).toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
+    document.body.innerHTML = '';
+    expect(handleVanRepBackStep(document, ['itinerary'], go)).toBe(true);
+    expect(go).toHaveBeenCalledWith('itinerary');
+    expect(handleVanRepBackStep(document, [], go)).toBe(false);
+  });
+
+  it('swipe left-to-right = back; vertical/short swipes ignored', () => {
+    const onBack = vi.fn();
+    cleanups.push(installVanRepSwipeBack(onBack));
+    const swipe = (x1: number, y1: number, x2: number, y2: number) => {
+      const start = new Event('touchstart', { bubbles: true }) as any;
+      start.touches = [{ clientX: x1, clientY: y1 }];
+      document.body.dispatchEvent(start);
+      const end = new Event('touchend', { bubbles: true }) as any;
+      end.changedTouches = [{ clientX: x2, clientY: y2 }];
+      document.body.dispatchEvent(end);
+    };
+    swipe(20, 300, 160, 310);
+    expect(onBack).toHaveBeenCalledTimes(1);
+    swipe(20, 300, 60, 300);
+    swipe(20, 100, 160, 320);
+    swipe(300, 300, 100, 300);
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('settlement doc never prints transfer numbers (internal doc)', () => {
+    const receipt: any = {
+      tripId: 19, receiptNo: 'SETTLE-TRIP-19', repName: 'محسن', cashierName: 'أمين الخزينة',
+      salesAmount: 1870, cashSales: 1870, creditSales: 0, collectionsTotal: 0,
+      returnsAmount: 0, cashRefunds: 0, creditReturns: 0, tripExpenses: 0,
+      expectedCash: 1870, countedCash: 1800, variance: -70,
+      stockVarianceAmount: 0, unloadedItemsCount: 0,
+    };
+    const settings: any = {
+      storeName: 'عماد فخري', vanPrintShowTransferNumbers: true,
+      walletNumber: '01018017522', walletProviderName: 'فودافون كاش', instapayAddress: '01018017522',
+    };
+    const lines = buildVanSettlementPrintLines(receipt, '80mm', { settings });
+    const text = lines.map((l) => l.text).join('\n');
+    expect(text).not.toContain('01018017522');
+    expect(text).toContain('1800.00');
+    expect(text).toContain('(مقيد على عهدة المندوب)');
+    const html = buildVanSettlementThermalReceiptHtml(receipt, { settings });
+    expect(html).not.toContain('01018017522');
+  });
+});

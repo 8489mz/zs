@@ -493,6 +493,15 @@ export class EscPosPrinterUtil {
       import('./ios-thermal-share.util'),
     ]);
     const lines = buildReceiptPrintLines(data, width, options);
+    return EscPosPrinterUtil.generateLinesRasterBytes(lines, width);
+  }
+
+  /** Raster bytes for ready print lines (settlement/collection docs). */
+  static async generateLinesRasterBytes(
+    lines: import('./native-printer.util').ReceiptPrintLine[],
+    width: BluetoothPrinterWidth = '80mm',
+  ): Promise<Uint8Array> {
+    const { renderReceiptLinesToCanvas } = await import('./ios-thermal-share.util');
     const canvas = await renderReceiptLinesToCanvas(lines, width === '58mm' ? 58 : 80);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('canvas-2d-unavailable');

@@ -9,6 +9,8 @@ import {
   type VanReceiptIdentity,
 } from './van-sales-receipt.utils';
 import type { AppSettings } from '@/types/domain';
+import type { ReceiptPrintLine } from './native-printer.util';
+import type { BluetoothPrinterWidth } from './escpos-printer.util';
 
 export interface VanSettlementReceiptOptions {
   identity?: VanReceiptIdentity;
@@ -233,11 +235,67 @@ export function buildVanSettlementThermalReceiptHtml(
     ` : ''}
 
     <div style="text-align: center; font-size: 8px; color: #666; margin-top: 6px; border-top: 1px dashed #ccc; padding-top: 4px;">
-      ${print.transferLines.map((line) => `<div style="font-weight: 700; color: #222;">${escapeHtml(line)}</div>`).join('')}
       ${print.footerText ? `<div>${escapeHtml(print.footerText)}</div>` : ''}
       وثيقة إخلاء طرف رسمية صادرة آلياً من منظومة زد سيستمز للتوزيع الميداني
     </div>
   `;
+}
+
+/**
+ * Bluetooth/native print lines for the settlement voucher. Internal
+ * document between rep and treasury: transfer numbers never print
+ * here (they belong on the customer sale invoice only).
+ */
+export function buildVanSettlementPrintLines(
+  receipt: VanSettlementReceiptData,
+  width: BluetoothPrinterWidth = '80mm',
+  options: VanSettlementReceiptOptions = {},
+): ReceiptPrintLine[] {
+  const identity = options.identity ?? resolveVanReceiptIdentity(options.settings, 'إدارة مبيعات وتوزيع الفان');
+  const currency = options.currency || getGlobalCurrencySymbol();
+  const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.settledAt);
+  const rule = '='.repeat(width === '58mm' ? 24 : 36);
+  const money = (n: number) => `${Number(n).toFixed(2)} ${currency}`;
+  const isShortage = receipt.variance < -0.05;
+  const isSurplus = receipt.variance > 0.05;
+  const lines: ReceiptPrintLine[] = [];
+  if (identity.logoData) lines.push({ text: '', imageData: identity.logoData, align: 'center' });
+  lines.push(
+    { text: identity.storeName, bold: true, align: 'center', size: 'large' },
+    ...(identity.phone ? [{ text: `هاتف: ${identity.phone}`, align: 'center' as const }] : []),
+    { text: 'سند توريد واستلام نقدية الخزينة وإخلاء طرف', bold: true, align: 'center' },
+    { text: `#${receipt.receiptNo}`, bold: true, align: 'center' },
+    { text: `تصفية رحلة توزيع #${receipt.tripId}`, align: 'center', size: 'small' },
+    { text: rule, align: 'center' },
+    { text: `التاريخ: ${dateStr}  الوقت: ${timeStr}` },
+    { text: `المندوب المسلّم: ${receipt.repName}` },
+    { text: `أمين الخزينة المستلم: ${receipt.cashierName}` },
+    { text: rule, align: 'center' },
+    { text: `إجمالي مبيعات اليوم: ${money(receipt.salesAmount)}` },
+    { text: `مبيعات كاش: +${Number(receipt.cashSales).toFixed(2)}` },
+    { text: `مبيعات آجلة: ${Number(receipt.creditSales).toFixed(2)}` },
+    { text: `تحصيلات نقدية: +${money(receipt.collectionsTotal)}` },
+    ...(receipt.cashRefunds > 0 ? [{ text: `مرتجعات نقدية: -${money(receipt.cashRefunds)}` }] : []),
+    ...(receipt.tripExpenses > 0 ? [{ text: `مصروفات الرحلة: -${money(receipt.tripExpenses)}` }] : []),
+    { text: rule, align: 'center' },
+    { text: `صافي النقدية المطلوب توريدها: ${money(receipt.expectedCash)}`, bold: true },
+    { text: `المبلغ المستلم فعلياً بالخزينة: ${money(receipt.countedCash)}`, bold: true, size: 'large' },
+    {
+      text: isShortage
+        ? `عجز نقدي مثبت: ${money(Math.abs(receipt.variance))}`
+        : isSurplus
+          ? `فائض نقدي مثبت: +${money(receipt.variance)}`
+          : 'الكاش مطابق تماماً بنسبة 100%',
+      bold: true,
+      align: 'center',
+    },
+    ...(isShortage ? [{ text: '(مقيد على عهدة المندوب)', align: 'center' as const }] : []),
+    { text: rule, align: 'center' },
+    { text: `توقيع المندوب المسلّم: ${receipt.repName}` },
+    { text: `توقيع أمين الخزينة المستلم: ${receipt.cashierName}` },
+    { text: 'وثيقة إخلاء طرف رسمية صادرة آلياً من منظومة زد', align: 'center', size: 'small' },
+  );
+  return lines;
 }
 
 export function printVanSettlementThermalReceipt(
