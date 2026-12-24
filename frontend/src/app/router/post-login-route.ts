@@ -91,3 +91,14 @@ export function getPostLoginRoute(user: AuthUser | null | undefined, storeName: 
   }
   return pickOperationalLandingRoute(user, context?.tenant);
 }
+
+/*
+ * A return-to target is honoured only when it is a plain internal
+ * path: no protocol-relative or absolute URL, never back to /login.
+ */
+export function resolveSafeReturnTo(value: string | null | undefined): string | null {
+  const trimmed = String(value || '').trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) return null;
+  if (trimmed === '/login' || trimmed.startsWith('/login?') || trimmed.startsWith('/login/')) return null;
+  return trimmed;
+}

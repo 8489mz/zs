@@ -472,3 +472,87 @@ describe('INV-HR-ATTENDANCE-SCOPE-AND-OWNER-ROUTE-GUARD', () => {
     }
   });
 });
+
+describe('visibility batch: restaurant displays, approvals, delivery permissions', () => {
+  const displayPaths = ['/kds', '/pos/waiter', '/pos/order-status', '/pos/kiosk'];
+  const restaurantTenant = {
+    id: 't-rest', name: 'Restaurant', activityType: 'restaurant', plan_id: 'plan_pro',
+    features: ['sales', 'catalog', 'pos', 'cashDrawer', 'restaurant'],
+  } as any;
+  const retailTenant = {
+    id: 't-retail', name: 'Retail', activityType: 'retail_general', plan_id: 'plan_pro',
+    features: ['sales', 'catalog', 'pos', 'cashDrawer'],
+  } as any;
+  const salesUser: AuthUser = { ...adminUser, permissions: ['sales'] };
+
+  it('restaurant tenant with sales opens every display screen', () => {
+    useAuthStore.setState({ user: salesUser, tenant: restaurantTenant });
+    try {
+      for (const path of displayPaths) expect(canAccessPath(salesUser, path)).toBe(true);
+    } finally {
+      useAuthStore.setState({ user: null, tenant: null });
+    }
+  });
+
+  it('retail tenant without the restaurant feature is denied every display screen', () => {
+    useAuthStore.setState({ user: salesUser, tenant: retailTenant });
+    try {
+      for (const path of displayPaths) expect(canAccessPath(salesUser, path)).toBe(false);
+      // Signage stays a retail screen: no restaurant feature needed.
+      expect(hasRequiredFeature('/signage', salesUser)).toBe(true);
+      expect(hasRequiredFeature('/pos/customer-display', salesUser)).toBe(true);
+    } finally {
+      useAuthStore.setState({ user: null, tenant: null });
+    }
+  });
+
+  it('restaurant user without sales is denied the display screens', () => {
+    const noSalesUser: AuthUser = { ...adminUser, permissions: ['inventory'] };
+    useAuthStore.setState({ user: noSalesUser, tenant: restaurantTenant });
+    try {
+      for (const path of displayPaths) expect(canAccessPath(noSalesUser, path)).toBe(false);
+    } finally {
+      useAuthStore.setState({ user: null, tenant: null });
+    }
+  });
+
+  it('approvals needs the plan feature AND a manager role, no permission key', () => {
+    const starterAdmin: AuthUser = { ...adminUser, permissions: ['*'] };
+    const approvalsCashier: AuthUser = { ...adminUser, id: 'u-cash', role: 'cashier', permissions: ['*'] };
+    const approvalsItem = { key: 'approvals', label: 'مركز الموافقات والاعتماد', to: '/approvals' };
+    try {
+      // Starter plan (no approvals feature): even a full admin is denied.
+      useAuthStore.setState({ user: starterAdmin, tenant: retailTenant });
+      expect(canAccessPath(starterAdmin, '/approvals')).toBe(false);
+      expect(canAccessNavigationItem(starterAdmin, approvalsItem)).toBe(false);
+
+      // Approvals plan: cashier denied by role, admin admitted.
+      const approvalsTenant = { ...retailTenant, features: [...retailTenant.features, 'approvals'] };
+      useAuthStore.setState({ user: approvalsCashier, tenant: approvalsTenant });
+      expect(canAccessPath(approvalsCashier, '/approvals')).toBe(false);
+      expect(canAccessNavigationItem(approvalsCashier, approvalsItem)).toBe(false);
+      useAuthStore.setState({ user: starterAdmin, tenant: approvalsTenant });
+      expect(canAccessPath(starterAdmin, '/approvals')).toBe(true);
+      expect(canAccessNavigationItem(starterAdmin, approvalsItem)).toBe(true);
+    } finally {
+      useAuthStore.setState({ user: null, tenant: null });
+    }
+  });
+
+  it('delivery screens require the deliveryReps permission', () => {
+    const noPermUser: AuthUser = { ...adminUser, permissions: ['sales', 'dashboard'] };
+    const repUser: AuthUser = { ...adminUser, permissions: ['sales', 'deliveryReps'] };
+    const paths = ['/delivery-reps', '/driver-mobile', '/van-sales/mobile', '/mobile/van-sales'];
+    try {
+      useAuthStore.setState({ user: noPermUser, tenant: retailTenant });
+      for (const path of paths) expect(canAccessPath(noPermUser, path)).toBe(false);
+      expect(canAccessNavigationItem(noPermUser, { key: 'driver-mobile', label: 'شاشة المندوب', to: '/driver-mobile' })).toBe(false);
+      expect(canAccessNavigationItem(noPermUser, { key: 'van-sales-mobile', label: 'البيع الميداني (موبايل)', to: '/van-sales/mobile' })).toBe(false);
+
+      useAuthStore.setState({ user: repUser, tenant: retailTenant });
+      for (const path of paths) expect(canAccessPath(repUser, path)).toBe(true);
+    } finally {
+      useAuthStore.setState({ user: null, tenant: null });
+    }
+  });
+});

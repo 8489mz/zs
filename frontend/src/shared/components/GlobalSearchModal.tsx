@@ -7,7 +7,8 @@ import { ClientPortal } from '@/shared/components/ClientPortal';
 import { useToolbarStore } from '@/stores/toolbar-store';
 import { useAuthStore } from '@/stores/auth-store';
 import { navigationItems } from '@/app/router/registry';
-import { canAccessNavigationItem, matchesNavigationSearch } from '@/app/router/access';
+import { matchesNavigationSearch } from '@/app/router/access';
+import { isNavigationItemVisible } from '@/app/router/navigation-visibility';
 import { normalizeArabicSearchKey } from '@/lib/arabic-normalization';
 import { productsApi } from '@/features/products/api/products.api';
 import { salesApi } from '@/features/sales/api/sales.api';
@@ -60,15 +61,24 @@ export function GlobalSearchModal() {
 
   const tenant = useAuthStore((state) => state.tenant);
   const currentVertical = resolveCurrentVertical(tenant, settings);
+  // Same context sources the app shell feeds the sidebar: ETA state
+  // from the auth store, recorded-orders total from the shell's own
+  // counts query cache (read-only here, never a second fetch).
+  const isEtaActive = useAuthStore((state) => state.isEtaActive);
+  const { data: onlineOrdersCounts } = useQuery({
+    queryKey: ['storefront-admin-orders-count'],
+    queryFn: async () => ({ pending: 0, total: 0 }),
+    enabled: false,
+  });
+  const totalOnlineOrdersCount = onlineOrdersCounts?.total || 0;
 
   const navMatches = useMemo(() => {
     if (!hasQuery || !user) return [];
     return navigationItems
-      .filter((item) => canAccessNavigationItem(user, item))
-      .filter((item) => isRouteAllowedInVertical(currentVertical, item.key || item.to, settings))
+      .filter((item) => isNavigationItemVisible(item, { user, tenant, settings, isEtaActive, totalOnlineOrdersCount }))
       .filter((item) => matchesNavigationSearch(item, normalizedQuery))
       .slice(0, 6);
-  }, [hasQuery, user, currentVertical, settings, normalizedQuery]);
+  }, [hasQuery, user, tenant, settings, isEtaActive, totalOnlineOrdersCount, normalizedQuery]);
 
   // Real API queries
   const { data: productsData, isLoading: isLoadingProducts } = useQuery({

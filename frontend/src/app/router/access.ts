@@ -40,15 +40,40 @@ export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   '/vat-declaration': 'sales',
   displays: 'sales',
   '/displays': 'sales',
+  // Restaurant display screens: the backend read permission is 'sales'
+  // (kitchen write actions keep their own checks), so opening the page
+  // requires 'sales' on top of the restaurant feature below.
+  kds: 'sales',
+  '/kds': 'sales',
+  'pos-waiter': 'sales',
+  'pos/waiter': 'sales',
+  '/pos/waiter': 'sales',
+  'pos-order-status': 'sales',
+  'pos/order-status': 'sales',
+  '/pos/order-status': 'sales',
+  'pos-kiosk': 'sales',
+  'pos/kiosk': 'sales',
+  '/pos/kiosk': 'sales',
   pos: 'sales',
   '/pos': 'sales',
   'cash-drawer': ['cashDrawer', 'treasury'],
   '/cash-drawer': ['cashDrawer', 'treasury'],
   // F12 (trial problem 15): the van supervisor console is NOT the
-  // rep's screen. The rep's own flows live on delivery-reps /
-  // driver-mobile / van-sales/mobile (feature deliveryReps, no extra
-  // permission); every admin-console path requires the supervisor-only
+  // rep's screen. The rep's own ERP flows live on delivery-reps /
+  // driver-mobile / van-sales/mobile and require the 'deliveryReps'
+  // permission on top of the deliveryReps feature (the public rep
+  // portals /driver and /van-sales keep their own driver session);
+  // every admin-console path requires the supervisor-only
   // 'deliveryRepsAdmin' key on top of the deliveryReps feature.
+  'delivery-reps': 'deliveryReps',
+  '/delivery-reps': 'deliveryReps',
+  'driver-mobile': 'deliveryReps',
+  '/driver-mobile': 'deliveryReps',
+  'van-sales-mobile': 'deliveryReps',
+  'van-sales/mobile': 'deliveryReps',
+  '/van-sales/mobile': 'deliveryReps',
+  'mobile/van-sales': 'deliveryReps',
+  '/mobile/van-sales': 'deliveryReps',
   'van-sales-admin': 'deliveryRepsAdmin',
   '/van-sales/admin': 'deliveryRepsAdmin',
   'van-sales/management': 'deliveryRepsAdmin',
@@ -338,9 +363,23 @@ export const routeFeatureMap: Record<string, string | null> = {
   '/displays': 'restaurant',
   kds: 'restaurant',
   '/kds': 'restaurant',
-  signage: 'restaurant',
-  '/signage': 'restaurant',
-  '/pos/customer-display': 'restaurant',
+  'pos-waiter': 'restaurant',
+  'pos/waiter': 'restaurant',
+  '/pos/waiter': 'restaurant',
+  'pos-order-status': 'restaurant',
+  'pos/order-status': 'restaurant',
+  '/pos/order-status': 'restaurant',
+  'pos-kiosk': 'restaurant',
+  'pos/kiosk': 'restaurant',
+  '/pos/kiosk': 'restaurant',
+  // Signage and the customer-facing display are retail screens too:
+  // no feature requirement, so search/sidebar never hide them from a
+  // retail tenant for lacking the restaurant feature.
+  signage: null,
+  '/signage': null,
+  'customer-display': null,
+  'pos/customer-display': null,
+  '/pos/customer-display': null,
   pos: 'sales',
   '/pos': 'sales',
   returns: 'sales',
@@ -479,6 +518,21 @@ export const routeFeatureMap: Record<string, string | null> = {
   'van-sales-reports': 'deliveryReps',
   'inventory/van-sales/reports': 'deliveryReps',
   '/inventory/van-sales/reports': 'deliveryReps',
+  'van-sales-mobile': 'deliveryReps',
+  'van-sales/mobile': 'deliveryReps',
+  '/van-sales/mobile': 'deliveryReps',
+  'mobile/van-sales': 'deliveryReps',
+  '/mobile/van-sales': 'deliveryReps',
+
+  // Approvals center: plan feature here, manager role in canAccess*.
+  approvals: 'approvals',
+  '/approvals': 'approvals',
+
+  // Mobile hub is the native landing screen: open to any signed-in
+  // user, its tiles carry their own gates.
+  mobile: null,
+  '/mobile': null,
+  'mobile-hub': null,
 
   // Tax & Reference
   'tax-dispatcher': 'taxIntegration',
@@ -774,6 +828,18 @@ export function hasRequiredFeature(target: string, user?: AuthUser | null): bool
   return tenantHasFeature(requiredFeature, tenant, user);
 }
 
+// The approvals center has no permission key of its own: the backend
+// workflow service admits only admin / super_admin (requireManager),
+// so the frontend mirrors that role rule instead of inventing a key.
+export function isApprovalsManager(user: AuthUser | null | undefined): boolean {
+  return user?.role === 'admin' || user?.role === 'super_admin';
+}
+
+function isApprovalsTarget(target: string): boolean {
+  const normalized = normalizeAccessKey(target);
+  return normalized === 'approvals' || normalized.startsWith('approvals/');
+}
+
 export function canAccessPath(user: AuthUser | null | undefined, target: string) {
   const normalized = normalizeAccessKey(target);
   if (normalized === 'saas-admin' || normalized === 'saas-admin/tenants' || normalized.startsWith('saas-admin/')) {
@@ -782,6 +848,7 @@ export function canAccessPath(user: AuthUser | null | undefined, target: string)
   }
   if (isPlatformAdmin(user)) return true;
   if (!hasRequiredFeature(target, user)) return false;
+  if (isApprovalsTarget(target) && !isApprovalsManager(user)) return false;
   return hasAnyPermission(user, getRoutePermissionRequirement(target));
 }
 
@@ -789,6 +856,7 @@ export function canAccessNavigationItem(user: AuthUser | null | undefined, item:
   if (item.platformOnly) return isPlatformAdmin(user);
   if (isPlatformAdmin(user)) return true;
   if (!hasRequiredFeature(item.to, user) || (item.key && !hasRequiredFeature(item.key, user))) return false;
+  if ((item.key === 'approvals' || isApprovalsTarget(item.to)) && !isApprovalsManager(user)) return false;
   return hasAnyPermission(user, getRoutePermissionRequirement(item.key || item.to));
 }
 

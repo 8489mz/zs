@@ -8,6 +8,7 @@ import { DEFAULT_STORE_NAME, DEFAULT_THEME, useAuthStore } from '@/stores/auth-s
 import { authApi } from '@/features/auth/api/auth.api';
 import type { LoginResponse } from '@/shared/api/auth';
 import { getPostLoginRoute } from '@/features/auth/lib/post-login-route';
+import { resolveSafeReturnTo } from '@/app/router/post-login-route';
 import { clearQueryClientData } from '@/lib/query-client-session';
 import { ApiError, setLocalSessionFallback } from '@/lib/http';
 import type { AuthTenant } from '@/types/auth';
@@ -175,7 +176,8 @@ export function useLoginForm() {
       }
       setDisambiguationTenants(null);
       setMfaChallenge(null);
-      navigate(getPostLoginRoute(user, storeName, { tenant, deploymentMode: useAuthStore.getState().activationStatus?.deploymentMode, onboardingCompleted }), { replace: true });
+      const returnTo = resolveSafeReturnTo(new URLSearchParams(window.location.search).get('returnTo'));
+      navigate(returnTo || getPostLoginRoute(user, storeName, { tenant, deploymentMode: useAuthStore.getState().activationStatus?.deploymentMode, onboardingCompleted }), { replace: true });
   }
 
   /** الخطوة الثانية: رمز تطبيق المصادقة أو رمز استرداد. */

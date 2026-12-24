@@ -10,6 +10,8 @@ import { useAuthStore } from '@/stores/auth-store';
 import { appRoutes, navigationItems } from '@/app/router/registry';
 import { canAccessPath, findWorkspaceFallbackRoute } from '@/app/router/access';
 import { getPostLoginRoute } from '@/features/auth/lib/post-login-route';
+import { DisplayRouteGuard } from '@/app/router/display-route-guard';
+import { resolveSafeReturnTo } from '@/app/router/post-login-route';
 import { AppCloseGuard } from '@/shared/layout/AppCloseGuard';
 import { getStoreHostSlug } from '@/lib/store-public-url';
 import { getStoredDriverSession } from '@/shared/api/driver-session-storage';
@@ -200,6 +202,7 @@ function ProtectedLayout() {
 
 function LoginRoute() {
   const { initialized, user, appGate } = useAuthStore();
+  const location = useLocation();
 
   if (isVanRepShell()) {
     return <Navigate to="/van-sales" replace />;
@@ -212,6 +215,8 @@ function LoginRoute() {
   if (appGate === 'activation') return <Navigate to="/activate" replace />;
   if (appGate === 'setup') return <Navigate to="/setup" replace />;
   if (user) {
+    const returnTo = resolveSafeReturnTo(new URLSearchParams(location.search).get('returnTo'));
+    if (returnTo) return <Navigate to={returnTo} replace />;
     const state = useAuthStore.getState();
     return <Navigate to={getPostLoginRoute(user, state.storeName, { tenant: state.tenant, deploymentMode: state.activationStatus?.deploymentMode })} replace />;
   }
@@ -420,7 +425,7 @@ const router = storeHostSlug
   },
   {
     path: '/kds',
-    element: createLazyRoute(() => import('@/features/pos/pages/KitchenDisplayPage').then((module) => ({ default: module.KitchenDisplayPage }))),
+    element: <DisplayRouteGuard>{createLazyRoute(() => import('@/features/pos/pages/KitchenDisplayPage').then((module) => ({ default: module.KitchenDisplayPage })))}</DisplayRouteGuard>,
   },
   {
     path: '/kitchen',
@@ -436,7 +441,7 @@ const router = storeHostSlug
   },
   {
     path: '/pos/order-status',
-    element: createLazyRoute(() => import('@/features/pos/pages/OrderStatusBoardPage').then((module) => ({ default: module.OrderStatusBoardPage }))),
+    element: <DisplayRouteGuard>{createLazyRoute(() => import('@/features/pos/pages/OrderStatusBoardPage').then((module) => ({ default: module.OrderStatusBoardPage })))}</DisplayRouteGuard>,
   },
   {
     path: '/order-status',
@@ -448,15 +453,19 @@ const router = storeHostSlug
   },
   {
     path: '/pos/waiter',
-    element: createLazyRoute(() => import('@/features/pos/pages/WaiterStationPage').then((module) => ({ default: module.WaiterStationPage }))),
+    element: <DisplayRouteGuard>{createLazyRoute(() => import('@/features/pos/pages/WaiterStationPage').then((module) => ({ default: module.WaiterStationPage })))}</DisplayRouteGuard>,
   },
   {
     path: '/waiter',
     element: <Navigate to="/pos/waiter" replace />,
   },
   {
+    // Bare kiosk (no store slug) is a staff display: gated like the
+    // other restaurant screens. The slug routes below stay public —
+    // a customer self-orders by slug and the page fails closed
+    // without a resolved slug.
     path: '/pos/kiosk',
-    element: createLazyRoute(() => import('@/features/pos/pages/SelfOrderingKioskPage').then((module) => ({ default: module.SelfOrderingKioskPage }))),
+    element: <DisplayRouteGuard>{createLazyRoute(() => import('@/features/pos/pages/SelfOrderingKioskPage').then((module) => ({ default: module.SelfOrderingKioskPage })))}</DisplayRouteGuard>,
   },
   {
     path: '/pos/kiosk/:slug',

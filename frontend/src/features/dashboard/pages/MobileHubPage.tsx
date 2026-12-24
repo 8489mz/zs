@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/stores/auth-store';
 import { clearLocalSessionFallback } from '@/lib/http';
 import { clearDashboardOverviewCache } from '@/lib/dashboard-overview-cache';
-import { canAccessPath } from '@/app/router/access';
+import { isNavigationItemVisible } from '@/app/router/navigation-visibility';
+import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { mobileBridge } from '@/shared/native/mobile-bridge';
 import {
   SmartphoneIcon,
@@ -19,6 +20,7 @@ import {
 
 interface MobileModuleTile {
   id: string;
+  navKey: string;
   title: string;
   subtitle: string;
   path: string;
@@ -32,6 +34,16 @@ export function MobileHubPage() {
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const tenant = useAuthStore((s) => s.tenant);
+  const isEtaActive = useAuthStore((s) => s.isEtaActive);
+  const { data: settings } = useSettingsQuery();
+  // Tiles and bottom-nav use the same visibility decision as the
+  // sidebar/search; the hub route itself stays open as the native
+  // landing screen. ETA/orders context cannot gate any tile here.
+  const isTileVisible = (navKey: string, path: string) =>
+    isNavigationItemVisible(
+      { key: navKey, label: navKey, to: path },
+      { user, tenant, settings, isEtaActive, totalOnlineOrdersCount: 0 },
+    );
   const clearSession = useAuthStore((s) => s.clearSession);
 
   const [isOnline, setIsOnline] = useState(true);
@@ -56,6 +68,7 @@ export function MobileHubPage() {
   const modules: MobileModuleTile[] = [
     {
       id: 'owner-dashboard',
+      navKey: 'owner-mobile',
       title: 'لوحة تحكم المالك',
       subtitle: 'الأرباح والخزائن لحظة بلحظة',
       path: '/owner-mobile',
@@ -65,6 +78,7 @@ export function MobileHubPage() {
     },
     {
       id: 'van-sales',
+      navKey: 'van-sales-mobile',
       title: 'البيع الميداني (الفان)',
       subtitle: 'فواتير التوزيع والتحصيل والجرد',
       path: '/van-sales/mobile',
@@ -74,6 +88,7 @@ export function MobileHubPage() {
     },
     {
       id: 'delivery-driver',
+      navKey: 'driver-mobile',
       title: 'سائقي التوصيل',
       subtitle: 'خطوط السير وإثبات التسليم',
       path: '/driver-mobile',
@@ -83,6 +98,7 @@ export function MobileHubPage() {
     },
     {
       id: 'mobile-punch',
+      navKey: 'mobile-punch',
       title: 'بصمة الحضور الذاتية',
       subtitle: 'تسجيل الحضور بالكاميرا والـ GPS',
       path: '/mobile/punch',
@@ -92,6 +108,7 @@ export function MobileHubPage() {
     },
     {
       id: 'pos-cashier',
+      navKey: 'pos',
       title: 'نقطة البيع (POS)',
       subtitle: 'الكاشير وإصدار الفواتير السريعة',
       path: '/pos',
@@ -101,6 +118,7 @@ export function MobileHubPage() {
     },
     {
       id: 'inventory-check',
+      navKey: 'inventory',
       title: 'المخزون والجرد',
       subtitle: 'فحص الأرصدة والباركود المحمول',
       path: '/inventory',
@@ -230,7 +248,7 @@ export function MobileHubPage() {
           }}
         >
           {modules
-            .filter((m) => m.path === '/mobile/punch' || canAccessPath(user, m.path))
+            .filter((m) => m.path === '/mobile/punch' || isTileVisible(m.navKey, m.path))
             .map((m) => {
             const Icon = m.IconComponent;
             return (
@@ -344,7 +362,7 @@ export function MobileHubPage() {
           <SmartphoneIcon size={20} color="#170e5e" strokeWidth={2.4} />
           <span style={{ fontSize: '11px', fontWeight: 800 }}>{t('dashboard.mobile_hub_page.s14', "الرئيسية")}</span>
         </Link>
-        {canAccessPath(user, '/owner-mobile') && (
+        {isTileVisible('owner-mobile', '/owner-mobile') && (
         <Link
           to="/owner-mobile"
           style={{
@@ -361,6 +379,7 @@ export function MobileHubPage() {
           <span style={{ fontSize: '11px', fontWeight: 600 }}>{t('dashboard.mobile_hub_page.s15', "المالك")}</span>
         </Link>
         )}
+        {isTileVisible('van-sales-mobile', '/van-sales/mobile') && (
         <Link
           to="/van-sales/mobile"
           style={{
@@ -376,6 +395,7 @@ export function MobileHubPage() {
           <TruckIcon size={20} color="#64748b" strokeWidth={2} />
           <span style={{ fontSize: '11px', fontWeight: 600 }}>{t('dashboard.mobile_hub_page.s16', "الفان سيلز")}</span>
         </Link>
+        )}
         <Link
           to="/mobile/punch"
           style={{
