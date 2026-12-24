@@ -24,7 +24,7 @@ import { VanFailedOutboxBanner } from '@/features/delivery-reps/components/VanFa
 import { VanApkDownloadBanner } from '../components/VanApkDownloadBanner';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { isVanRepShell } from '@/lib/van-rep-shell';
-import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, installVanRepSwipeBack } from '../utils/van-rep-device-guards';
+import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, installVanRepSwipeBack, installVanRepOpenScrollGuard } from '../utils/van-rep-device-guards';
 
 declare global {
   interface Window {
@@ -79,12 +79,14 @@ export default function VanSalesMobilePage() {
     });
     window.__zsVanBack = back;
     const offSwipe = installVanRepSwipeBack(() => { back(); });
+    const offOpenScroll = installVanRepOpenScrollGuard();
     const onHardwareBack = () => { back(); };
     window.addEventListener('hardwareBackButton', onHardwareBack);
     return () => {
       offKeyboard();
       offSelect();
       offSwipe();
+      offOpenScroll();
       window.removeEventListener('hardwareBackButton', onHardwareBack);
       if (window.__zsVanBack === back) delete window.__zsVanBack;
     };

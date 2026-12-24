@@ -3,6 +3,7 @@ import {
   installVanRepKeyboardGuard,
   installVanRepNoSelect,
   installVanRepSwipeBack,
+  installVanRepOpenScrollGuard,
   handleVanRepBackStep,
   VAN_REP_NO_SELECT_CLASS,
 } from './van-rep-device-guards';
@@ -122,6 +123,36 @@ describe('van rep device guards (INV-VAN-REP-DEVICE-GUARDS)', () => {
     fire('touchend', 70, 305);
     expect(document.querySelector('.van-swipe-back-indicator')).toBeNull();
     expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it('opened dialog starts at top; expansion below fold scrolls its start up (INV-VAN-OPEN-SCROLL-TOP)', async () => {
+    cleanups.push(installVanRepOpenScrollGuard());
+    const dialog = document.createElement('div');
+    dialog.className = 'standard-dialog-container';
+    dialog.innerHTML = '<div style="height:900px">محتوى</div>';
+    const scrollSpy = vi.fn();
+    dialog.scrollIntoView = scrollSpy;
+    Object.defineProperty(dialog, 'getBoundingClientRect', {
+      value: () => ({ top: 900, bottom: 1800, height: 900, left: 0, right: 300, width: 300 }),
+    });
+    document.body.appendChild(dialog);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(scrollSpy).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' }));
+
+    const btn = document.createElement('button');
+    btn.setAttribute('aria-expanded', 'true');
+    btn.setAttribute('aria-controls', 'exp-region');
+    const region = document.createElement('div');
+    region.id = 'exp-region';
+    const regionScroll = vi.fn();
+    region.scrollIntoView = regionScroll;
+    Object.defineProperty(region, 'getBoundingClientRect', {
+      value: () => ({ top: 950, bottom: 1400, height: 450, left: 0, right: 300, width: 300 }),
+    });
+    document.body.append(btn, region);
+    btn.dispatchEvent(new Event('click', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 120));
+    expect(regionScroll).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' }));
   });
 
   it('settlement doc never prints transfer numbers (internal doc)', () => {

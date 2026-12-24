@@ -267,3 +267,73 @@ export function installVanRepSwipeBack(onBack: () => void, doc: Document = docum
     hideIndicator();
   };
 }
+
+/**
+ * Anything the rep opens starts at its beginning (owner): a dialog
+ * or popup opens scrolled to its top, and an inline expansion /
+ * section opened by a button below the fold auto-scrolls so its
+ * start sits at the top of the screen — no manual scrolling to find
+ * where it begins. Android APK and Bluefy alike (plain DOM).
+ *
+ * Dialogs: a MutationObserver spots a newly added dialog, resets
+ * every scrollable inside it to the top, and brings its start into
+ * view. Expansions: a click on a button that flips aria-expanded to
+ * true (or carries data-van-scroll-open) scrolls the controlled
+ * region — aria-controls target, else the next sibling — to the top
+ * when it opens below the fold.
+ */
+export function installVanRepOpenScrollGuard(doc: Document = document): () => void {
+  const view = doc.defaultView;
+  const scrollStartIntoView = (el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    const viewportH = view?.innerHeight || 0;
+    if (viewportH > 0 && rect.top >= 0 && rect.top < viewportH * 0.5) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const resetDialogScroll = (root: HTMLElement) => {
+    root.scrollTop = 0;
+    root.querySelectorAll<HTMLElement>('*').forEach((node) => {
+      if (node.scrollHeight > node.clientHeight) node.scrollTop = 0;
+    });
+    scrollStartIntoView(root);
+  };
+
+  const observer =
+    typeof MutationObserver !== 'undefined'
+      ? new MutationObserver((mutations) => {
+          for (const mutation of mutations) {
+            mutation.addedNodes.forEach((node) => {
+              if (!(node instanceof HTMLElement)) return;
+              const dialog = node.matches('.standard-dialog-container, [role="dialog"]')
+                ? node
+                : node.querySelector<HTMLElement>('.standard-dialog-container, [role="dialog"]');
+              if (dialog) resetDialogScroll(dialog);
+            });
+          }
+        })
+      : null;
+  observer?.observe(doc.body, { childList: true, subtree: true });
+
+  const onClick = (e: Event) => {
+    const target = e.target instanceof HTMLElement ? e.target.closest('button, [role="button"]') : null;
+    if (!(target instanceof HTMLElement)) return;
+    const wantsScroll = target.hasAttribute('data-van-scroll-open') || target.hasAttribute('aria-expanded');
+    if (!wantsScroll) return;
+    // Let React render the expansion first, then bring its start up.
+    setTimeout(() => {
+      if (target.getAttribute('aria-expanded') === 'false') return;
+      const controlsId = target.getAttribute('aria-controls');
+      const region =
+        (controlsId ? doc.getElementById(controlsId) : null) ||
+        (target.nextElementSibling instanceof HTMLElement ? target.nextElementSibling : null);
+      if (region) scrollStartIntoView(region);
+    }, 60);
+  };
+  doc.addEventListener('click', onClick, true);
+
+  return () => {
+    observer?.disconnect();
+    doc.removeEventListener('click', onClick, true);
+  };
+}
