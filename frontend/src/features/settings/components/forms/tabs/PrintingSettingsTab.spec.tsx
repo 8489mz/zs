@@ -191,6 +191,12 @@ describe('PrintingSettingsTab electron direct printers', () => {
     expect(screen.queryByText(KITCHEN_LABEL)).not.toBeInTheDocument();
   });
 
+  it('hides the whole KOT section for a van tenant even with kitchen printing enabled', () => {
+    renderTab({ businessIndustry: 'wholesale_van', kitchenEnabled: true, electron: true });
+    expect(screen.queryByText(KITCHEN_LABEL)).not.toBeInTheDocument();
+    expect(screen.queryByText(/طابعة وشيت المطبخ/)).not.toBeInTheDocument();
+  });
+
   it('shows cashier, barcode, and kitchen pickers for a restaurant tenant in Electron', () => {
     renderTab({ businessIndustry: 'restaurant', kitchenEnabled: false, electron: true });
     expect(screen.getByText(CASHIER_LABEL)).toBeInTheDocument();

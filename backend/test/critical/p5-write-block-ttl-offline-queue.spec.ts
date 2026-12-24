@@ -290,7 +290,7 @@ async function main(): Promise<void> {
   );
   const pins = read('backend/test/pins.ts');
   assert.ok(
-    pins.includes("GUARD_TAIL_INV = 'INV-VAN-RECEIPT-POS-LOOK-PARITY'"),
+    pins.includes("GUARD_TAIL_INV = 'INV-PRINTING-KOT-RESTAURANT-ONLY'"),
     'guard tail pin moved',
   );
   const specs = (JSON.parse(read('backend/scripts/critical-specs.json')) as { specs: string[] }).specs;

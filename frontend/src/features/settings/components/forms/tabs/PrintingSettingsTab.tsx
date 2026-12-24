@@ -581,7 +581,7 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
       />
 
       {/* ===== 3. طابعة وشيت المطبخ ومناداة العميل (KOT) ===== */}
-      {(isRestaurantVertical || posKitchenPrinterEnabled) && (
+      {isRestaurantVertical && (
         <FormSection
           title={t('settings.forms.tabs.printing_settings_tab.s58', "طابعة وشيت المطبخ ومناداة العميل (KOT)")}
           description={t('settings.forms.tabs.printing_settings_tab.s59', "إعدادات طباعة تذكرة التحضير بالمطبخ أو إيصال المناداة الصغير للعميل.")}
