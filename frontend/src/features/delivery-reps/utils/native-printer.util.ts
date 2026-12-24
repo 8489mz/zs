@@ -282,75 +282,51 @@ export function buildReceiptPrintLines(
   if (data.logoData)
     push('', { align: 'center', imageData: data.logoData });
   if (boxed) rule(dbl);
-  push(data.companyName || 'فاتورة مبيعات التوزيع', {
-    bold: true,
-    align: 'center',
-    size: ultra ? 'normal' : 'large',
-  });
-  if (data.companyAddress) push(data.companyAddress, { align: 'center' });
-  if (data.companyPhone)
-    push(`هاتف: ${data.companyPhone}`, { align: 'center' });
-  if (data.taxNumber)
-    push(`الرقم الضريبي: ${data.taxNumber}`, { align: 'center' });
+  // Owner compression (all themes incl. boxed): shop name + phone on
+  // one smaller line, identity details paired, meta 2-3 facts per
+  // small no-wrap line with shortened labels. Toggles still govern
+  // every fact; boxed keeps its frame rules around the same lines.
+  push(
+    [data.companyName || 'فاتورة مبيعات التوزيع', data.companyPhone ? `هاتف: ${data.companyPhone}` : '']
+      .filter(Boolean)
+      .join(' | '),
+    { bold: true, align: 'center', size: 'normal', noWrap: true },
+  );
+  for (const line of pairVanReceiptLines(
+    data.companyAddress || '',
+    data.taxNumber ? `ضريبي: ${data.taxNumber}` : '',
+    charsPerLine,
+  ))
+    push(line, { align: 'center', size: 'small', noWrap: true });
   if (print.showWarehouse && data.warehouseName && data.warehouseName !== data.companyName)
-    push(`المستودع: ${data.warehouseName}`, { align: 'center' });
-  // INV-VAN-RECEIPT-POS-LOOK-PARITY: cashier label/value meta rows for
-  // boxed/classic; ultra-compact keeps compressed paired rows.
-  if (ultra) {
-    if (print.showDocumentType)
-      push('فاتورة مبيعات', { bold: true, align: 'center' });
-    rule(sep);
-    // Compressed pairs (INV-VAN-PRINT-SETTINGS-SECTION): invoice+date,
-    // customer+rep, phone+vehicle; 58mm stacks a pair that overflows.
-    for (const line of pairVanReceiptLines(
-      print.showDocumentNumber ? `فاتورة #${data.invoiceNo}` : '',
-      print.showDate ? `${data.dateStr}` : '',
-      charsPerLine,
-    ))
-      push(line);
-    for (const line of pairVanReceiptLines(
+    push(`المستودع: ${data.warehouseName}`, { align: 'center', size: 'small', noWrap: true });
+  if (boxed) rule(dbl);
+  const metaLines = [
+    ...pairVanReceiptLines(
+      [print.showDocumentType ? 'فاتورة مبيعات' : '', print.showDocumentNumber ? `#${data.invoiceNo}` : '']
+        .filter(Boolean)
+        .join(' '),
+      print.showDate ? data.dateStr : '',
+      charsPerLine + 16,
+    ),
+    ...pairVanReceiptLines(
       print.showCustomer
-        ? `العميل: ${data.customerName}${data.customerCode ? ` (الكود: ${data.customerCode})` : ''}`
+        ? `العميل: ${data.customerName}${data.customerCode ? ` (${data.customerCode})` : ''}`
         : '',
       print.showCashier ? `المندوب: ${data.repName}` : '',
-      charsPerLine,
-    ))
-      push(line);
-    for (const line of pairVanReceiptLines(
-      print.showDeliveryCustomerDetails && data.customerPhone
-        ? `هاتف: ${data.customerPhone}`
-        : '',
-      print.showRepVehicle && data.vehiclePlate
-        ? `السيارة: ${data.vehiclePlate}`
-        : '',
-      charsPerLine,
-    ))
-      push(line);
-    if (print.showCustomerAddress && data.customerAddress)
-      push(`العنوان: ${data.customerAddress}`);
-  } else {
-    const metaRows: Array<[string, string]> = [
-      ...(print.showDocumentType ? [['نوع المستند', 'فاتورة مبيعات'] as [string, string]] : []),
-      ...(print.showDocumentNumber ? [['رقم الفاتورة', data.invoiceNo] as [string, string]] : []),
-      ...(print.showDate ? [['التاريخ', data.dateStr] as [string, string]] : []),
-      ...(print.showCustomer
-        ? [['العميل', `${data.customerName}${data.customerCode ? ` (الكود: ${data.customerCode})` : ''}`] as [string, string]]
-        : []),
-      ...(print.showCashier ? [['المندوب', data.repName] as [string, string]] : []),
-      ...(print.showDeliveryCustomerDetails && data.customerPhone
-        ? [['الهاتف', data.customerPhone] as [string, string]]
-        : []),
-      ...(print.showCustomerAddress && data.customerAddress
-        ? [['العنوان', data.customerAddress] as [string, string]]
-        : []),
-      ...(print.showRepVehicle && data.vehiclePlate
-        ? [['السيارة', data.vehiclePlate] as [string, string]]
-        : []),
-    ];
-    if (boxed) rule(dbl);
-    for (const [label, value] of metaRows) push(`${label}: ${value}`);
-    if (boxed) rule(dbl); else rule(sep);
-  }
+      charsPerLine + 16,
+    ),
+    ...pairVanReceiptLines(
+      print.showDeliveryCustomerDetails && data.customerPhone ? `هاتف: ${data.customerPhone}` : '',
+      print.showRepVehicle && data.vehiclePlate ? `السيارة: ${data.vehiclePlate}` : '',
+      charsPerLine + 16,
+    ),
+    ...(print.showCustomerAddress && data.customerAddress
+      ? [`العنوان: ${data.customerAddress}`]
+      : []),
+  ];
+  for (const line of metaLines) push(line, { size: 'small', noWrap: true });
+  if (boxed) rule(dbl); else rule(sep);
   rule(dbl);
   push('الصنف | الكمية السعر الإجمالي', { bold: true });
   rule(sep);
@@ -388,7 +364,7 @@ export function buildReceiptPrintLines(
         ? 'آجل'
         : 'شبكة / بطاقة';
   for (const line of pairVanReceiptLines(
-    print.showPaymentMethod ? `طريقة الدفع: ${paymentLabel}` : '',
+    print.showPaymentMethod ? `الدفع: ${paymentLabel}` : '',
     print.showPaymentBreakdown && data.remainingBalance != null && data.remainingBalance > 0
       ? `المتبقي: ${data.remainingBalance.toFixed(2)} ج.م`
       : '',
@@ -396,15 +372,12 @@ export function buildReceiptPrintLines(
   ))
     push(line);
   if (print.showPaymentBreakdown) {
-    if (boxed) rule(dbl);
-    push('تفصيل المدفوعات', { bold: true, align: 'center' });
-    push(`${paymentLabel}: ${data.total.toFixed(2)} ج.م`);
-    if (boxed) rule(dbl);
+    push('تفصيل المدفوعات', { bold: true, align: 'center', size: 'small' });
+    push(`${paymentLabel}: ${data.total.toFixed(2)} ج.م`, { size: 'small', noWrap: true });
   }
   const balance = deriveVanSaleBalanceBlock(data);
   if (balance && print.showCustomerBalance) {
-    if (boxed) rule(dbl);
-    push('كشف حساب العميل:');
+    push('كشف حساب العميل:', { size: 'small' });
     for (const line of pairVanReceiptLines(
       `رصيد سابق: ${balance.previous.toFixed(2)}`,
       `فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ج.م`,

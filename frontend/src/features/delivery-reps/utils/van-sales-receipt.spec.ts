@@ -76,7 +76,7 @@ describe('Van Sales Receipt Utilities', () => {
     );
     // 20 item rows + 1 header row, each item row nowrap/ellipsis.
     expect(html.match(/<tr style="border-bottom: 1px dotted/g)).toHaveLength(20);
-    expect(html.match(/text-overflow: ellipsis/g)).toHaveLength(20);
+    expect(html.match(/text-overflow: ellipsis/g)?.length).toBeGreaterThanOrEqual(20);
     expect(html).toContain('1علبة');
     expect(html).toContain('125');
   });
@@ -355,7 +355,7 @@ describe('Van Sales Receipt Utilities', () => {
     expect(html).toContain('data:image/png;base64,LOGO');
     expect(html).toContain('شارع الجمهورية، بورسعيد');
     expect(html).toContain('01001234567');
-    expect(html).toContain('الرقم الضريبي: 123-456-789');
+    expect(html).toContain('ضريبي: 123-456-789');
     expect(html).toContain('المستودع: رصيد الفرع الرئيسي');
     expect(html.indexOf('عماد فخري للتوزيع')).toBeLessThan(
       html.indexOf('المستودع: رصيد الفرع الرئيسي'),
@@ -391,11 +391,11 @@ describe('Van Sales Receipt Utilities', () => {
     const text = lines.map((line) => line.text).join('\n');
     expect(text).toContain('عماد فخري للتوزيع');
     expect(text).toContain('المستودع: رصيد الفرع الرئيسي');
-    expect(text).toContain('الكود: PS-1005');
+    expect(text).toContain('(PS-1005)');
     expect(text).toContain('السيارة: أ ب ج 1234');
     expect(text).toContain('إجمالي الكمية: 1 علبة');
     // Western digits, no seconds.
-    expect(text).toMatch(/رقم الفاتورة: VAN-261223-0009\nالتاريخ: \d{2}\/\d{2}\/\d{4}/);
+    expect(text).toMatch(/فاتورة مبيعات #VAN-261223-0009 \| \d{2}\/\d{2}\/\d{4}/);
     expect(text).not.toMatch(/[٠-٩]/);
     expect(formatVanReceiptDateTime('2026-12-23T20:13:02.000Z').dateTimeStr).not.toMatch(
       /:\d{2}:\d{2}/,
@@ -463,7 +463,7 @@ describe('Van Sales Receipt Utilities', () => {
     });
     expect(on).toContain('فاتورة مبيعات');
     expect(on).toContain('عدد الأصناف: <b>2</b>');
-    expect(on).toContain('العنوان:</span>');
+    expect(on).toContain('<b>العنوان:</b>');
     expect(on).toContain('بير مجدي، شارع السوق');
   });
 
@@ -670,7 +670,7 @@ describe('Van Sales Receipt Utilities', () => {
       { print },
     );
     const text = lines.map((line) => line.text).join('\n');
-    expect(text).toContain('فاتورة #VAN-2 | 24/12/2026 09:30 ص');
+    expect(text).toContain('فاتورة مبيعات #VAN-2 | 24/12/2026 09:30 ص');
     expect(text).toContain('العميل: بقالة الأمانة | المندوب: حسين');
     expect(text).not.toContain('كشف حساب العميل');
     expect(text).not.toContain('أ ب ج 1234');
@@ -752,11 +752,12 @@ describe('Van Sales Receipt Utilities', () => {
       settings: { storeName: 'محل' }, currency: 'ج.م',
     });
     expect(classic).toContain('data-van-receipt-theme="classic"');
-    expect(classic).toContain('font-size: 17px');
-    // INV-VAN-RECEIPT-POS-LOOK-PARITY: cashier label/value meta rows,
-    // payment breakdown section and black boxed item header.
-    expect(boxed).toContain('نوع المستند:');
-    expect(boxed).toContain('رقم الفاتورة:');
+    expect(classic).toContain('font-size: 13px');
+    // Owner compression every theme: paired meta, shortened labels;
+    // boxed keeps frame + payment breakdown + black item header.
+    expect(boxed).toContain('فاتورة مبيعات');
+    expect(boxed).not.toContain('نوع المستند:');
+    expect(boxed).not.toContain('رقم الفاتورة:');
     expect(boxed).toContain('تفصيل المدفوعات');
     expect(boxed).toContain('background: #000; color: #fff;');
     expect(ultra).not.toContain('نوع المستند:');

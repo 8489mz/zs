@@ -81,8 +81,9 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
     );
     const text = lines.map((l) => l.text).join('\n');
     expect(text).toContain('شركة التوزيع المتحدة');
-    expect(text).toContain('نوع المستند: فاتورة مبيعات');
-    expect(text).toContain('رقم الفاتورة: VAN-261201-0001');
+    expect(text).toContain('فاتورة مبيعات #VAN-261201-0001');
+    expect(text).not.toContain('نوع المستند:');
+    expect(text).not.toContain('رقم الفاتورة:');
     expect(text).toContain('تفصيل المدفوعات');
     expect(text).toContain('شاي العروسة 250جم');
     expect(text).toContain('سكر أبيض 1كجم');
@@ -100,6 +101,50 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
     expect(lines.some((l) => /^[=-]{37,}$/.test(l.text))).toBe(false);
   });
 
+  it('compresses meta in every theme incl. boxed: paired small lines, toggles respected', () => {
+    const data = {
+      ...sampleReceipt,
+      companyPhone: '01227170089',
+      companyAddress: 'بير مجدي، بورسعيد',
+      taxNumber: '123-456-789',
+      warehouseName: 'رصيد الفرع الرئيسي',
+      customerCode: 'PS-1003',
+      customerAddress: 'شارع طرح البحر أمام حديقة المنتزه، بورسعيد',
+      vehiclePlate: 'س ط أ 1234',
+      customerTotalBalance: 0,
+    };
+    for (const theme of ['classic', 'boxed', 'ultra-compact'] as const) {
+      const lines = buildReceiptPrintLines(data, '80mm', {
+        print: resolveVanReceiptPrintOptions({ posReceiptTheme: theme }),
+      });
+      const text = lines.map((l) => l.text).join('\n');
+      expect(text).toContain('شركة التوزيع المتحدة | هاتف: 01227170089');
+      expect(text).toContain('فاتورة مبيعات #VAN-261201-0001 | 01/12/2026');
+      expect(text).toContain('العميل: عماد فخرى (PS-1003) | المندوب: سيد محمد');
+      expect(text).toContain('هاتف: 01012345678 | السيارة: س ط أ 1234');
+      expect(text).toContain('العنوان: شارع طرح البحر أمام حديقة المنتزه، بورسعيد');
+      expect(text).not.toContain('نوع المستند:');
+      expect(text).not.toContain('رقم الفاتورة:');
+      expect(text).not.toContain('الكود:');
+      const meta = lines.filter((l) => l.size === 'small' && l.noWrap);
+      expect(meta.length).toBeGreaterThanOrEqual(4);
+      // Full-data 1..2 item receipt stays short in every theme
+      // (boxed adds only its frame rules over classic).
+      expect(lines.length).toBeLessThanOrEqual(theme === 'boxed' ? 28 : 25);
+    }
+    const off = buildReceiptPrintLines(data, '80mm', {
+      print: resolveVanReceiptPrintOptions({
+        posReceiptTheme: 'boxed',
+        vanPrintShowWarehouse: false,
+        vanPrintShowCustomerAddress: false,
+        printShowCustomer: false,
+      }),
+    }).map((l) => l.text).join('\n');
+    expect(off).not.toContain('رصيد الفرع الرئيسي');
+    expect(off).not.toContain('شارع طرح البحر');
+    expect(off).not.toContain('العميل: عماد فخرى');
+  });
+
   it('one line per item: 20 items add 20 lines, long name ellipsizes with qty/price/total kept (INV-VAN-RECEIPT-ONE-LINE-ITEM)', () => {
     const longName = 'باونتي - تويكس- فلوتس رول 2 صابع 12 قطعه';
     const one = buildReceiptPrintLines(
@@ -111,7 +156,7 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
       },
       '80mm',
     );
-    const itemLines = one.filter((l) => l.noWrap);
+    const itemLines = one.filter((l) => l.noWrap && l.text.includes('1علبة'));
     expect(itemLines).toHaveLength(1);
     expect(itemLines[0].text.length).toBeLessThanOrEqual(48);
     expect(itemLines[0].text).toContain('…');
@@ -131,7 +176,7 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
       },
       '80mm',
     );
-    expect(twenty.filter((l) => l.noWrap)).toHaveLength(20);
+    expect(twenty.filter((l) => l.noWrap && l.text.includes('2علبة'))).toHaveLength(20);
     // Exactly 19 more printed lines than the 1-item invoice.
     expect(twenty.length - one.length).toBe(19);
     const narrow = buildReceiptPrintLines(
@@ -142,7 +187,7 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
       },
       '58mm',
     );
-    const narrowItem = narrow.filter((l) => l.noWrap);
+    const narrowItem = narrow.filter((l) => l.noWrap && l.text.includes('1علبة'));
     expect(narrowItem).toHaveLength(1);
     expect(narrowItem[0].text.length).toBeLessThanOrEqual(32);
     expect(narrowItem[0].text).toContain('1علبة 125 125');
