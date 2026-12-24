@@ -21,6 +21,31 @@ export function normalizePhoneForRateLimit(rawPhone: string): string {
   return digits;
 }
 
+/**
+ * Invariant: every spelling that the login matches must land in one bucket,
+ * so limiter keys are built from the normalized identifier and company scope,
+ * never from the raw request text.
+ */
+function normalizeCompanyScope(companyScope?: string | null): string {
+  return String(companyScope || '').trim().toLowerCase();
+}
+
+export function buildPhoneLoginLimiterKey(portal: string, rawPhone: string, companyScope?: string | null): string {
+  const phone = normalizePhoneForRateLimit(rawPhone) || String(rawPhone || '').trim().toLowerCase();
+  return `${portal}:${phone}:${normalizeCompanyScope(companyScope)}`;
+}
+
+/** For logins whose identifier is a phone OR an employee number. */
+export function buildIdentifierLoginLimiterKey(
+  portal: string,
+  rawIdentifier: string,
+  companyScope?: string | null,
+): string {
+  const phone = normalizePhoneForRateLimit(rawIdentifier);
+  const identifier = phone.length >= 8 ? `phone-${phone}` : String(rawIdentifier || '').trim().toLowerCase();
+  return `${portal}:${identifier}:${normalizeCompanyScope(companyScope)}`;
+}
+
 /** Default ceiling on tracked keys; see the memory bound note below. */
 export const LOGIN_ATTEMPT_LIMITER_DEFAULT_MAX_SIZE = 10_000;
 

@@ -15,7 +15,7 @@ import {
 import { currencyMoneyDigits } from '../accounting/engines/money-minor-units.engine';
 import { formatDailyDocumentNumber } from '../../common/utils/document-number.util';
 import { getTenantTimezone, todayTenantDate } from '../../common/utils/tenant-timezone.util';
-import { LoginAttemptLimiter } from '../../common/utils/login-attempt-limiter';
+import { buildIdentifierLoginLimiterKey, LoginAttemptLimiter } from '../../common/utils/login-attempt-limiter';
 import { RequestAdvanceDto } from './dto/employee-portal-write.dto';
 import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/password-hasher';
 import {
@@ -142,7 +142,11 @@ export class EmployeePortalService {
       throw new AppError('يرجى إدخال رقم الهاتف المحمول ورمز الدخول السري (PIN)', 'INVALID_CREDENTIALS', 400);
     }
 
-    const rateLimitKey = `employee-portal:${rawIdentifier.toLowerCase()}:${(payload?.companyCode || payload?.tenantId || '').toLowerCase()}`;
+    const rateLimitKey = buildIdentifierLoginLimiterKey(
+      'employee-portal',
+      rawIdentifier,
+      payload?.companyCode || payload?.tenantId,
+    );
     this.loginLimiter.assertNotLocked(rateLimitKey);
 
     try {
@@ -374,7 +378,11 @@ export class EmployeePortalService {
       ? (await verifyPassword('1234', String(matched.pin_hash), String(matched.pin_salt || ''))).valid
       : false;
 
-    const rateLimitKey = `employee-portal:${rawIdentifier.toLowerCase()}:${(payload?.companyCode || payload?.tenantId || '').toLowerCase()}`;
+    const rateLimitKey = buildIdentifierLoginLimiterKey(
+      'employee-portal',
+      rawIdentifier,
+      payload?.companyCode || payload?.tenantId,
+    );
     this.loginLimiter.recordSuccess(rateLimitKey);
 
     const token = this.generateToken(employeeUser);

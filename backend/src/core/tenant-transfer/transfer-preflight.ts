@@ -4,6 +4,7 @@ import {
   latestMigration,
   listAppliedMigrations,
   ownedRows,
+  PLATFORM_TENANT_TABLES,
   REMAP_SKIP_TABLES,
   type TableSpec,
 } from './transfer-schema';
@@ -112,6 +113,11 @@ export async function validateSchemaCompatibility(
   for (const [table, info] of Object.entries(manifest.tables)) {
     const spec = specs.get(table);
     if (!spec) {
+      if (PLATFORM_TENANT_TABLES.has(table)) {
+        // Older packages may carry platform-owned rows: never imported.
+        if (info.rows > 0) warnings.push(`Platform-owned table ${table} in package was ignored (${info.rows} rows).`);
+        continue;
+      }
       if (info.rows > 0) {
         throw new TenantPackageError('TABLE_MISSING', `This installation has no table ${table}`);
       }

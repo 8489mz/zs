@@ -12,6 +12,7 @@ import { SINGLE_STORE_MODE } from '@/config/product-scope';
 import { Controller, type UseFormReturn } from 'react-hook-form';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
+import { PasswordReveal } from '@/shared/components/password-reveal';
 import { SubmitButton } from '@/shared/components/submit-button';
 import type { Branch, Location } from '@/types/domain';
 import type { OpenShiftValues } from '@/features/cash-drawer/hooks/useCashDrawerPageController';
@@ -111,15 +112,18 @@ export function CashDrawerOpenForm({
           </Field>}
           {requirePasswordOnShiftOpen ? (
             <Field label={t('cash_drawer.cash_drawer_forms_panel.open_password', "كلمة مرور المستخدم الحالي (تأكيد الفتح)")}>
-              <input
-                type="password"
-                placeholder={t('cash_drawer.cash_drawer_forms_panel.open_password_ph', "أدخل كلمة المرور لتأكيد فتح الوردية")}
-                required
-                {...openForm.register('password', { required: requirePasswordOnShiftOpen })}
-                disabled={openMutation.isPending}
-                autoComplete="off"
-                data-lpignore="true"
-              />
+              <PasswordReveal>
+                <input
+                  type="password"
+                  aria-label={t('cash_drawer.cash_drawer_forms_panel.open_password', "كلمة مرور المستخدم الحالي (تأكيد الفتح)")}
+                  placeholder={t('cash_drawer.cash_drawer_forms_panel.open_password_ph', "أدخل كلمة المرور لتأكيد فتح الوردية")}
+                  required
+                  {...openForm.register('password', { required: requirePasswordOnShiftOpen })}
+                  disabled={openMutation.isPending}
+                  autoComplete="off"
+                  data-lpignore="true"
+                />
+              </PasswordReveal>
             </Field>
           ) : null}
           <Field label={t('cash_drawer.cash_drawer_forms_panel.s21', "ملاحظة الافتتاح")}><textarea rows={2} {...openForm.register('note')} disabled={openMutation.isPending} /></Field>
