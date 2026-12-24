@@ -395,7 +395,7 @@ describe('Van Sales Receipt Utilities', () => {
     expect(text).toContain('السيارة: أ ب ج 1234');
     expect(text).toContain('إجمالي الكمية: 1 علبة');
     // Western digits, no seconds.
-    expect(text).toMatch(/فاتورة #VAN-261223-0009 \| \d{2}\/\d{2}\/\d{4}/);
+    expect(text).toMatch(/رقم الفاتورة: VAN-261223-0009\nالتاريخ: \d{2}\/\d{2}\/\d{4}/);
     expect(text).not.toMatch(/[٠-٩]/);
     expect(formatVanReceiptDateTime('2026-12-23T20:13:02.000Z').dateTimeStr).not.toMatch(
       /:\d{2}:\d{2}/,
@@ -463,7 +463,8 @@ describe('Van Sales Receipt Utilities', () => {
     });
     expect(on).toContain('فاتورة مبيعات');
     expect(on).toContain('عدد الأصناف: <b>2</b>');
-    expect(on).toContain('العنوان:</b> بير مجدي، شارع السوق');
+    expect(on).toContain('العنوان:</span>');
+    expect(on).toContain('بير مجدي، شارع السوق');
   });
 
   it('prints transfer numbers only when genuinely set, never the schema placeholder', () => {
@@ -641,6 +642,7 @@ describe('Van Sales Receipt Utilities', () => {
 
     // Native/iOS lines carry the same pairs and the same toggles.
     const print = resolveVanReceiptPrintOptions({
+      posReceiptTheme: 'ultra-compact',
       vanPrintShowCustomerBalance: false,
       vanPrintShowRepVehicle: false,
       vanPrintShowWarehouse: false,
@@ -739,7 +741,7 @@ describe('Van Sales Receipt Utilities', () => {
       settings: { storeName: 'محل', posReceiptTheme: 'ultra-compact' }, currency: 'ج.م',
     });
     expect(ultra).toContain('data-van-receipt-theme="ultra-compact"');
-    expect(ultra).toContain('font-size: 11px');
+    expect(ultra).toContain('font-size: 13px');
     expect(ultra).not.toContain('border: 2px solid #000');
     const boxed = buildVanSaleThermalReceiptHtml(sampleReceipt, {
       settings: { storeName: 'محل', posReceiptTheme: 'boxed' }, currency: 'ج.م',
@@ -750,6 +752,13 @@ describe('Van Sales Receipt Utilities', () => {
       settings: { storeName: 'محل' }, currency: 'ج.م',
     });
     expect(classic).toContain('data-van-receipt-theme="classic"');
-    expect(classic).toContain('font-size: 13.5px');
+    expect(classic).toContain('font-size: 17px');
+    // INV-VAN-RECEIPT-POS-LOOK-PARITY: cashier label/value meta rows,
+    // payment breakdown section and black boxed item header.
+    expect(boxed).toContain('نوع المستند:');
+    expect(boxed).toContain('رقم الفاتورة:');
+    expect(boxed).toContain('تفصيل المدفوعات');
+    expect(boxed).toContain('background: #000; color: #fff;');
+    expect(ultra).not.toContain('نوع المستند:');
   });
 });

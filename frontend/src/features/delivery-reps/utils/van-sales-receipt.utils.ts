@@ -472,7 +472,7 @@ export function buildVanSaleThermalReceiptHtml(
     itemsHtml = `
       <table style="width: 100%; border-collapse: collapse; margin: 2px 0; table-layout: fixed;">
         <thead>
-          <tr style="border-bottom: 1px solid #000; font-size: 8.5px; font-weight: 800;">
+          <tr style="border-bottom: 1px solid #000; font-size: 8.5px; font-weight: 800; ${boxed ? 'background: #000; color: #fff;' : ''}">
             <th style="text-align: right; padding: 2px 0;">الصنف</th>
             <th style="text-align: center; padding: 2px 0; width: 52px;">الكمية</th>
             <th style="text-align: center; padding: 2px 0; width: 48px;">السعر</th>
@@ -539,21 +539,71 @@ export function buildVanSaleThermalReceiptHtml(
             ? 'دفع مركب (جزء كاش)'
             : 'سجلت كمديونية آجلة';
 
+  // INV-VAN-RECEIPT-POS-LOOK-PARITY: cashier-style label/value meta rows
+  // (نوع المستند / رقم الفاتورة / التاريخ / العميل / المندوب ...) for
+  // boxed/classic; ultra-compact keeps the compressed paired rows.
+  const metaRows: Array<[string, string]> = [
+    ...(print.showDocumentType ? [['نوع المستند', 'فاتورة مبيعات'] as [string, string]] : []),
+    ...(print.showDocumentNumber ? [['رقم الفاتورة', receipt.docNo] as [string, string]] : []),
+    ...(print.showDate ? [['التاريخ', `${dateStr} ${timeStr}`] as [string, string]] : []),
+    ...(print.showCustomer
+      ? [['العميل', `${receipt.customerName}${receipt.customerCode ? ` (الكود: ${receipt.customerCode})` : ''}`] as [string, string]]
+      : []),
+    ...(print.showCashier ? [['المندوب', receipt.repName || 'مندوب التوزيع'] as [string, string]] : []),
+    ...(print.showDeliveryCustomerDetails && receipt.customerPhone
+      ? [['الهاتف', receipt.customerPhone] as [string, string]]
+      : []),
+    ...(print.showCustomerAddress && receipt.customerAddress
+      ? [['العنوان', receipt.customerAddress] as [string, string]]
+      : []),
+    ...(print.showRepVehicle && receipt.vehiclePlate
+      ? [['السيارة', receipt.vehiclePlate] as [string, string]]
+      : []),
+    ...(print.showPaymentMethod ? [['طريقة الدفع', paymentMethodLabel] as [string, string]] : []),
+    ...(print.showPaymentBreakdown ? [['حالة السداد', paymentStatusLabel] as [string, string]] : []),
+  ];
+  const metaRowsHtml = metaRows
+    .map(
+      ([label, value], index) =>
+        `<div style="display: flex; justify-content: space-between; gap: 6px; padding: 1px 0; ${index < metaRows.length - 1 ? `border-bottom: 1px ${boxed ? 'dashed' : 'dotted'} #999;` : ''}"><span style="font-weight: 600;">${escapeHtml(label)}:</span><span style="font-weight: 700; text-align: left;">${escapeHtml(value)}</span></div>`,
+    )
+    .join('');
+  // Cashier «تفصيل المدفوعات» boxed payment rows.
+  const paymentRows: Array<[string, number]> = print.showPaymentBreakdown
+    ? [
+        [paymentMethodLabel, isSplit ? paidCash : Number(receipt.total)],
+        ...(isSplit && remainingDebt > 0 ? [['آجل (على حساب العميل)', remainingDebt] as [string, number]] : []),
+      ]
+    : [];
+  const paymentBreakdownHtml = paymentRows.length
+    ? `<div style="${boxed ? 'border: 1px solid #000; border-radius: 4px; padding: 3px 6px; margin-bottom: 4px;' : 'border-top: 1px dashed #000; padding-top: 2px; margin-bottom: 3px;'}">
+        <div style="font-size: 10.5px; font-weight: 800; text-align: center; border-bottom: 1px dashed #000; padding-bottom: 1px; margin-bottom: 2px;">تفصيل المدفوعات</div>
+        ${paymentRows.map(([label, amount]) => `<div style="display: flex; justify-content: space-between; font-size: 9.5px; padding: 1px 0;"><span>${escapeHtml(label)}</span><b>${amount.toFixed(2)} ${escapeHtml(currency)}</b></div>`).join('')}
+      </div>`
+    : '';
+
   return `
     <!-- HEADER -->
-    <div data-van-receipt-theme="${print.theme}" style="text-align: center; border-bottom: 1.5px dashed #000; padding-bottom: ${ultra ? '1px' : '3px'}; margin-bottom: ${ultra ? '2px' : '4px'}; ${sectionBox}">
-      ${identity.logoData ? `<img src="${escapeHtml(identity.logoData)}" alt="${escapeHtml(identity.storeName)}" style="max-width: 120px; max-height: 64px; object-fit: contain; margin: 0 auto 3px; display: block;" />` : ''}
-      <div style="font-size: ${ultra ? '11' : '13.5'}px; font-weight: 800; margin-bottom: 2px; line-height: 1.2;">
-        ${escapeHtml(identity.storeName)}
+    <div data-van-receipt-theme="${print.theme}" style="text-align: center; ${boxed ? '' : 'border-bottom: 1.5px dashed #000;'} padding-bottom: ${ultra ? '1px' : '3px'}; margin-bottom: ${ultra ? '2px' : '4px'}; ${sectionBox}">
+      <!-- INV-VAN-RECEIPT-POS-LOOK-PARITY: same brand row as the cashier
+           receipt (logo beside the shop name, phone/address/tax centred
+           under it) instead of the old centred stack. -->
+      <div style="display: flex; align-items: center; justify-content: ${identity.logoData ? 'space-between' : 'center'}; gap: 8px;">
+        ${identity.logoData ? `<img src="${escapeHtml(identity.logoData)}" alt="${escapeHtml(identity.storeName)}" style="max-width: 68px; max-height: 44px; object-fit: contain; display: block;" />` : ''}
+        <div style="flex: 1; min-width: 0;">
+          <div style="font-size: ${ultra ? '13' : '17'}px; font-weight: 900; line-height: 1.15;">
+            ${escapeHtml(identity.storeName)}
+          </div>
+          ${identity.phone ? `<div style="font-size: 9.5px; font-weight: 700;">${escapeHtml(identity.phone)}</div>` : ''}
+          ${identity.address ? `<div style="font-size: 9px;">${escapeHtml(identity.address)}</div>` : ''}
+          ${identity.taxNumber ? `<div style="font-size: 9px;">الرقم الضريبي: ${escapeHtml(identity.taxNumber)}</div>` : ''}
+          ${print.showWarehouse && warehouseName && warehouseName !== identity.storeName ? `<div style="font-size: 8.5px; color: #555;">المستودع: ${escapeHtml(warehouseName)}</div>` : ''}
+        </div>
       </div>
-      ${identity.address ? `<div style="font-size: 9.5px; color: #333;">${escapeHtml(identity.address)}</div>` : ''}
-      ${identity.phone ? `<div style="font-size: 9.5px; color: #333;">هاتف: ${escapeHtml(identity.phone)}</div>` : ''}
-      ${identity.taxNumber ? `<div style="font-size: 9.5px; color: #333;">الرقم الضريبي: ${escapeHtml(identity.taxNumber)}</div>` : ''}
-      ${print.showWarehouse && warehouseName && warehouseName !== identity.storeName ? `<div style="font-size: 9px; color: #555;">المستودع: ${escapeHtml(warehouseName)}</div>` : ''}
     </div>
 
-    <!-- METADATA (compressed pairs: INV-VAN-PRINT-SETTINGS-SECTION) -->
-    <div style="font-size: ${ultra ? '9' : '10'}px; line-height: ${ultra ? '1.2' : '1.35'}; border-bottom: 1px dashed #000; padding-bottom: ${ultra ? '1px' : '3px'}; margin-bottom: ${ultra ? '1px' : '3px'}; ${sectionBox}">
+    <!-- METADATA: cashier label/value rows; ultra keeps compressed pairs -->
+    ${ultra ? `<div style="font-size: ${ultra ? '9' : '10'}px; line-height: ${ultra ? '1.2' : '1.35'}; border-bottom: 1px dashed #000; padding-bottom: ${ultra ? '1px' : '3px'}; margin-bottom: ${ultra ? '1px' : '3px'}; ${sectionBox}">
       <div style="display: flex; justify-content: space-between; gap: 6px;">
         <span style="font-weight: 800;">${print.showDocumentType ? 'فاتورة مبيعات' : ''}${print.showDocumentNumber ? ` <span style="font-family: monospace;">#${escapeHtml(receipt.docNo)}</span>` : ''}</span>
         ${print.showDate ? `<span><b>التاريخ:</b> ${dateStr} ${timeStr}</span>` : ''}
@@ -571,7 +621,7 @@ export function buildVanSaleThermalReceiptHtml(
         ${print.showPaymentMethod ? `<span><b>طريقة الدفع:</b> ${escapeHtml(paymentMethodLabel)}</span>` : '<span></span>'}
         ${print.showPaymentBreakdown ? `<span><b>حالة السداد:</b> ${paymentStatusLabel}</span>` : ''}
       </div>` : ''}
-    </div>
+    </div>` : `<div style="font-size: 10px; line-height: 1.35; margin-bottom: 4px; ${sectionBox}">${metaRowsHtml}</div>`}
 
     <!-- PACKAGING BREAKDOWN -->
     ${packaging ? `
@@ -616,6 +666,9 @@ export function buildVanSaleThermalReceiptHtml(
       ` : ''}
     </div>
 
+    ${print.showDiscountBreakdown && (receipt.discount ?? 0) > 0 ? `<div style="border: 1px dashed #000; border-radius: 4px; text-align: center; font-weight: 700; font-size: 9.5px; padding: 3px 6px; margin-bottom: 4px;">إجمالي ما وفّرته في هذه الفاتورة: ${Number(receipt.discount).toFixed(2)} ${escapeHtml(currency)}</div>` : ''}
+    ${paymentBreakdownHtml}
+
     <!-- CUSTOMER BALANCE BLOCK (INV-INVOICE-PARITY-BALANCE-BLOCK-1) -->
     ${balance && print.showCustomerBalance ? `
     <div style="${ultra ? 'border-top: 1px dashed #000; padding: 1px 0; margin-bottom: 2px;' : 'border: 1px solid #000; border-radius: 4px; padding: 3px 6px; margin-bottom: 4px;'}">
@@ -635,7 +688,7 @@ export function buildVanSaleThermalReceiptHtml(
     <!-- BARCODE -->
     ${barcodeSvg ? `
       <div style="text-align: center; margin: 4px 0 3px;">
-        <div style="display: flex; justify-content: center; height: 36px; max-width: 240px; margin: 0 auto; overflow: hidden;">
+        <div style="display: flex; justify-content: center; height: 48px; max-width: 280px; margin: 0 auto; overflow: hidden;">
           ${barcodeSvg}
         </div>
         ${print.showDocumentNumber ? `<div style="font-size: 8.5px; font-family: monospace; letter-spacing: 1px; margin-top: 1px;">
