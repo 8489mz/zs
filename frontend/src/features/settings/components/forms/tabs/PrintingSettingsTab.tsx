@@ -153,7 +153,7 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
   // even with the POS module off — the van receipt honours the same theme.
   const isVanTenant =
     Boolean(form.watch('deliveryRepsModuleEnabled') ?? settings?.deliveryRepsModuleEnabled) ||
-    Boolean(form.watch('vanSalesModuleEnabled') ?? (settings as any)?.vanSalesModuleEnabled) ||
+    Boolean(form.watch('vanSalesModuleEnabled') ?? settings?.vanSalesModuleEnabled) ||
     rawActivity === 'wholesale_van' || rawActivity === 'wholesale' || rawActivity === 'distribution' ||
     rawActivity.includes('توزيع') || rawActivity.includes('فان') || rawActivity.includes('جمل');
   const showElectronBarcodePrinter = showPosSettings || (!isContractingVertical && !isMaritimeVertical && !isServicesVertical && isInventoryModuleEnabled);

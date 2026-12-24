@@ -63,7 +63,7 @@ describe('Receipt Printing Payment QR Section', () => {
   it('should render InstaPay QR on receipt when printPaymentQrOnReceipt is true', () => {
     const doc = buildReceiptDocument({
       ...baseOptions,
-      payments: [{ paymentChannel: 'instapay', amount: 300 } as any],
+      payments: [{ paymentChannel: 'instapay', amount: 300 }],
       settings: {
         printPaymentQrOnReceipt: true,
         instapayAddress: '01001234567',
@@ -78,7 +78,7 @@ describe('Receipt Printing Payment QR Section', () => {
   it('should render Mobile Wallet QR on receipt when wallet payment is selected', () => {
     const doc = buildReceiptDocument({
       ...baseOptions,
-      payments: [{ paymentChannel: 'wallet', amount: 300 } as any],
+      payments: [{ paymentChannel: 'wallet', amount: 300 }],
       settings: {
         printPaymentQrOnReceipt: true,
         walletNumber: '01001234567',
@@ -94,7 +94,7 @@ describe('Receipt Printing Payment QR Section', () => {
     for (const placeholder of ['01018017523', '+201018017523', '00201018017523']) {
       const insta = buildReceiptDocument({
         ...baseOptions,
-        payments: [{ paymentChannel: 'instapay', amount: 300 } as any],
+        payments: [{ paymentChannel: 'instapay', amount: 300 }],
         settings: { printPaymentQrOnReceipt: true, instapayAddress: placeholder },
       });
       expect(insta.html).not.toContain('invoice-payment-qr-card');
@@ -102,7 +102,7 @@ describe('Receipt Printing Payment QR Section', () => {
 
       const wallet = buildReceiptDocument({
         ...baseOptions,
-        payments: [{ paymentChannel: 'wallet', amount: 300 } as any],
+        payments: [{ paymentChannel: 'wallet', amount: 300 }],
         settings: {
           printPaymentQrOnReceipt: true,
           walletNumber: placeholder,
@@ -114,7 +114,7 @@ describe('Receipt Printing Payment QR Section', () => {
     }
     const unset = buildReceiptDocument({
       ...baseOptions,
-      payments: [{ paymentChannel: 'instapay', amount: 300 } as any],
+      payments: [{ paymentChannel: 'instapay', amount: 300 }],
       settings: { printPaymentQrOnReceipt: true },
     });
     expect(unset.html).not.toContain('invoice-payment-qr-card');
