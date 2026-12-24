@@ -25,6 +25,12 @@ import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { isVanRepShell } from '@/lib/van-rep-shell';
 import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, installVanRepSwipeBack } from '../utils/van-rep-device-guards';
 
+declare global {
+  interface Window {
+    __zsVanBack?: () => boolean;
+  }
+}
+
 export default function VanSalesMobilePage() {
   const { t: __t } = useTranslation();
   const {
@@ -70,7 +76,7 @@ export default function VanSalesMobilePage() {
       backPopRef.current = true;
       setActiveTab(tab as typeof activeTab);
     });
-    (window as any).__zsVanBack = back;
+    window.__zsVanBack = back;
     const offSwipe = installVanRepSwipeBack(() => { back(); });
     const onHardwareBack = () => { back(); };
     window.addEventListener('hardwareBackButton', onHardwareBack);
@@ -79,7 +85,7 @@ export default function VanSalesMobilePage() {
       offSelect();
       offSwipe();
       window.removeEventListener('hardwareBackButton', onHardwareBack);
-      if ((window as any).__zsVanBack === back) delete (window as any).__zsVanBack;
+      if (window.__zsVanBack === back) delete window.__zsVanBack;
     };
   }, []);
   const { showFleetInCockpit, setShowFleetInCockpit } = useVanCockpit();

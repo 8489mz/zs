@@ -182,7 +182,7 @@ export const WEB_BLUETOOTH_IOS_CHUNK_BYTES = 100;
 export function isIosWebBluetooth(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
-  return /iPhone|iPad|iPod|Bluefy/i.test(ua) || (/Macintosh/i.test(ua) && (navigator as any).maxTouchPoints > 1);
+  return /iPhone|iPad|iPod|Bluefy/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
 }
 export const WEB_BLUETOOTH_CHUNK_PACING_MS = 15;
 export const RASTER_BAND_ROWS = 48;
@@ -506,10 +506,7 @@ export class EscPosPrinterUtil {
     width: BluetoothPrinterWidth = '80mm',
     options: { showConsumerPrice?: boolean; print?: VanReceiptPrintOptions } = {},
   ): Promise<Uint8Array> {
-    const [{ buildReceiptPrintLines }, { renderReceiptLinesToCanvas }] = await Promise.all([
-      import('./native-printer.util'),
-      import('./ios-thermal-share.util'),
-    ]);
+    const { buildReceiptPrintLines } = await import('./native-printer.util');
     const lines = buildReceiptPrintLines(data, width, options);
     return EscPosPrinterUtil.generateLinesRasterBytes(lines, width);
   }
@@ -546,7 +543,7 @@ export class EscPosPrinterUtil {
     receiptBytes: Uint8Array,
     options: { forcePicker?: boolean; onProgress?: (percent: number) => void } = {},
   ): Promise<{ ok: boolean; message: string; interrupted?: boolean }> {
-    if (typeof navigator === 'undefined' || !(navigator as any).bluetooth) {
+    if (typeof navigator === 'undefined' || !(navigator as Navigator & { bluetooth?: unknown }).bluetooth) {
       throw new Error('المتصفح أو الجهاز الحالي لا يدعم تقنية Web Bluetooth. يرجى تفعيل البلوتوث واستخدام متصفح Chrome/Edge.');
     }
     if (webBluetoothPrintInFlight) {
@@ -567,7 +564,7 @@ export class EscPosPrinterUtil {
     const acquireWakeLock = (): void => {
       if (!printing || wakeLockSentinel || wakeLockAcquiring) return;
       if (typeof document !== 'undefined' && document.hidden) return;
-      const wakeLock = (navigator as any).wakeLock;
+      const wakeLock = (navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<any> } }).wakeLock;
       if (!wakeLock || typeof wakeLock.request !== 'function') return;
       wakeLockAcquiring = wakeLock.request('screen')
         .then((sentinel: any) => {
@@ -618,7 +615,7 @@ export class EscPosPrinterUtil {
     options: { forcePicker?: boolean; onProgress?: (percent: number) => void },
     guard: WebBluetoothPrintGuard,
   ): Promise<{ ok: boolean; message: string; interrupted?: boolean }> {
-    const bluetooth = (navigator as any).bluetooth;
+    const bluetooth: any = (navigator as Navigator & { bluetooth?: unknown }).bluetooth;
     const serviceUuids = WEB_BLUETOOTH_SERVICE_UUIDS;
     const interruptedResult = { ok: false, message: WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE, interrupted: true };
     const withTimeout = async <T,>(promise: Promise<T>, ms: number, message: string): Promise<T> => {

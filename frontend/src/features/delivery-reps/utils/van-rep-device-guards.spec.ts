@@ -64,10 +64,10 @@ describe('van rep device guards (INV-VAN-REP-DEVICE-GUARDS)', () => {
     const onBack = vi.fn();
     cleanups.push(installVanRepSwipeBack(onBack));
     const swipe = (x1: number, y1: number, x2: number, y2: number) => {
-      const start = new Event('touchstart', { bubbles: true }) as any;
+      const start = new Event('touchstart', { bubbles: true }) as Event & { touches: { clientX: number; clientY: number }[] };
       start.touches = [{ clientX: x1, clientY: y1 }];
       document.body.dispatchEvent(start);
-      const end = new Event('touchend', { bubbles: true }) as any;
+      const end = new Event('touchend', { bubbles: true }) as Event & { changedTouches: { clientX: number; clientY: number }[] };
       end.changedTouches = [{ clientX: x2, clientY: y2 }];
       document.body.dispatchEvent(end);
     };

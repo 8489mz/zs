@@ -8,6 +8,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { VanSalesReceiptModal } from './VanSalesReceiptModal';
+import type { VanSaleReceiptData } from '../utils/van-sales-receipt.utils';
 
 vi.mock('react-i18next', () => ({
   initReactI18next: { type: '3rdParty', init: () => {} },
@@ -17,7 +18,7 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
-const receipt = {
+const receipt: VanSaleReceiptData = {
   docNo: 'VAN-261224-0004',
   saleId: 16701,
   total: 1010,
@@ -27,8 +28,8 @@ const receipt = {
   customerCode: 'PS-1001',
   repName: 'محسن',
   items: [
-    { name: 'اوزمو 4 صابع 20 قطعه', qty: 1, unitName: 'علبة', unitPrice: 860, lineTotal: 860 },
-    { name: 'اوريو مغطس 20 جنيه 9 قطع', qty: 1, unitName: 'علبة', unitPrice: 150, lineTotal: 150 },
+    { productId: 1, name: 'اوزمو 4 صابع 20 قطعه', qty: 1, unitName: 'علبة', unitPrice: 860, lineTotal: 860 },
+    { productId: 2, name: 'اوريو مغطس 20 جنيه 9 قطع', qty: 1, unitName: 'علبة', unitPrice: 150, lineTotal: 150 },
   ],
   subtotal: 1010,
   discount: 0,
@@ -38,7 +39,7 @@ describe('VanSalesReceiptModal compact layout', () => {
   beforeEach(() => window.localStorage.clear());
 
   it('printer setup collapsed by default, opens on toggle, choice remembered', () => {
-    render(<VanSalesReceiptModal receipt={receipt as any} onClose={() => {}} />);
+    render(<VanSalesReceiptModal receipt={receipt} onClose={() => {}} />);
     expect(screen.queryByText('مقاس طابعة البلوتوث:')).toBeNull();
     expect(screen.queryByText('تغيير الطابعة')).toBeNull();
     fireEvent.click(screen.getByText('إعدادات الطابعة'));
@@ -48,7 +49,7 @@ describe('VanSalesReceiptModal compact layout', () => {
   });
 
   it('one-line success, WhatsApp row without long explanation, print buttons present', () => {
-    render(<VanSalesReceiptModal receipt={receipt as any} onClose={() => {}} />);
+    render(<VanSalesReceiptModal receipt={receipt} onClose={() => {}} />);
     expect(screen.getByText('تم إصدار الفاتورة الميدانية بنجاح')).toBeTruthy();
     expect(screen.queryByText(/أدخل أو راجع رقم هاتف العميل/)).toBeNull();
     expect(screen.getByText('إرسال واتساب')).toBeTruthy();
@@ -69,9 +70,9 @@ describe('VanSalesReceiptModal compact layout', () => {
       removeListener: () => {},
       dispatchEvent: () => false,
       onchange: null,
-    })) as any;
+    })) as unknown as typeof window.matchMedia;
     try {
-      render(<VanSalesReceiptModal receipt={receipt as any} onClose={() => {}} />);
+      render(<VanSalesReceiptModal receipt={receipt} onClose={() => {}} />);
       expect(screen.getByText(/طباعة حرارية/)).toBeTruthy();
       expect(screen.getByText(/بلوتوث ESC\/POS/)).toBeTruthy();
     } finally {
