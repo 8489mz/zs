@@ -90,7 +90,7 @@ export function VanCheckoutOperationalCard({
             <PackageIcon size={14} color="#170e5e" />
             <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155' }}>{t('delivery_reps.van_sale_checkout_modal.s59', "عدد الطرود:")}</span>
             <input
-              type="number"
+              type="number" inputMode="numeric"
               min="0"
               value={cartonsCount}
               onChange={(e) => onCartonsCountChange(e.target.value)}

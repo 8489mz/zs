@@ -6,6 +6,8 @@ import {
   handleVanRepBackStep,
   VAN_REP_NO_SELECT_CLASS,
 } from './van-rep-device-guards';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { buildVanSettlementPrintLines, buildVanSettlementThermalReceiptHtml } from './van-settlement-receipt.utils';
 
 const cleanups: Array<() => void> = [];
@@ -32,6 +34,25 @@ describe('van rep device guards (INV-VAN-REP-DEVICE-GUARDS)', () => {
     tap(input);
     input.focus();
     expect(document.activeElement).toBe(input);
+  });
+
+  it('arming double-tap collapses selection, blocks selectstart, numeric pads pinned (INV-VAN-REP-NUMERIC-PAD-NO-SELECT-BAR)', () => {
+    cleanups.push(installVanRepKeyboardGuard());
+    const input = document.createElement('input');
+    input.value = '100';
+    document.body.appendChild(input);
+    tap(input); tap(input);
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(3);
+    expect(input.selectionEnd).toBe(3);
+    const sel = new Event('selectstart', { bubbles: true, cancelable: true });
+    input.dispatchEvent(sel);
+    expect(sel.defaultPrevented).toBe(true);
+    const collection = readFileSync(join(process.cwd(), 'src/features/delivery-reps/components/van-collection/collection-active-box.tsx'), 'utf8');
+    expect(collection).toContain('inputMode="decimal"');
+    const checkout = readFileSync(join(process.cwd(), 'src/features/delivery-reps/components/van-sale-checkout/VanCheckoutPaymentBody.tsx'), 'utf8');
+    expect(checkout).toContain('inputMode="decimal"');
   });
 
   it('no-select class applied and removed, inputs exempt in CSS', () => {

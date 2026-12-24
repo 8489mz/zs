@@ -189,7 +189,7 @@ export const VanStoreInventoryModal: React.FC<VanStoreInventoryModalProps> = ({
                   +
                 </button>
                 <input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min="1"
                   value={qtyInput}
                   onChange={(e) => setQtyInput(Math.max(1, Number(e.target.value) || 1))}

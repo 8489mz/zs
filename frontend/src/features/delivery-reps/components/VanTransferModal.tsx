@@ -370,7 +370,7 @@ export const VanTransferModal: React.FC<VanTransferModalProps> = ({
                     {__t('delivery_reps.van_transfer_modal.s20', __t('delivery_reps.van_transfer_modal.s20', "الكمية المحولة:"))}
                   </label>
                   <input
-                    type="number"
+                    type="number" inputMode="numeric"
                     min="1"
                     value={transferQty}
                     onChange={(e) => setTransferQty(e.target.value)}

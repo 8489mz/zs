@@ -59,7 +59,7 @@ export const CompactStepper: React.FC<CompactStepperProps> = ({
         </button>
 
         <input
-          type="number"
+          type="number" inputMode="decimal"
           step={step}
           className="no-spin-arrows"
           min={min}

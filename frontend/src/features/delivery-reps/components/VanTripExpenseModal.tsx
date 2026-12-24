@@ -185,7 +185,7 @@ export const VanTripExpenseModal: React.FC<VanTripExpenseModalProps> = ({
             {t('delivery_reps.van_trip_expense_modal.s7', "المبلغ المصروف (")}<CurrencySymbol />):
           </label>
           <input
-            type="number"
+            type="number" inputMode="decimal"
             step="0.5"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}

@@ -274,7 +274,7 @@ export const VanSignaturePadModal: React.FC<VanSignaturePadModalProps> = ({
               <span>{t('delivery_reps.van_signature_pad_modal.s10', "رقم هاتف المستلم")}</span>
             </label>
             <input
-              type="tel"
+              type="tel" inputMode="tel"
               value={recipientPhone}
               onChange={(e) => setRecipientPhone(e.target.value)}
               placeholder="01xxxxxxxxx"

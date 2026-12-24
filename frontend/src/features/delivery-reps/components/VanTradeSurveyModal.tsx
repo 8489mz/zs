@@ -193,7 +193,7 @@ export const VanTradeSurveyModal: React.FC<VanTradeSurveyModalProps> = ({
                   {t('delivery_reps.van_trade_survey_modal.s14', "درجة الحرارة التقديرية (°م)")}
                 </label>
                 <input
-                  type="number"
+                  type="number" inputMode="decimal"
                   placeholder={t('delivery_reps.van_trade_survey_modal.s15', "مثال: 4")}
                   value={temperature}
                   onChange={(e) => setTemperature(e.target.value)}
@@ -325,7 +325,7 @@ export const VanTradeSurveyModal: React.FC<VanTradeSurveyModalProps> = ({
                 {t('delivery_reps.van_trade_survey_modal.s31', "سعر بيع المنافس للتاجر (ج.م)")}
               </label>
               <input
-                type="number"
+                type="number" inputMode="decimal"
                 placeholder={t('delivery_reps.van_trade_survey_modal.s32', "السعر بالجنيه...")}
                 value={competitorPrice}
                 onChange={(e) => setCompetitorPrice(e.target.value)}

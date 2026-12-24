@@ -319,7 +319,7 @@ export function SaleProducts({
                       <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', fontWeight: 700, color: '#475569' }}>
                         {t('delivery_reps.van_sale_tab.s79', "خصم")}
                         <input
-                          type="number"
+                          type="number" inputMode="decimal"
                           min={0}
                           max={c.qty * c.unitPrice}
                           step="0.5"

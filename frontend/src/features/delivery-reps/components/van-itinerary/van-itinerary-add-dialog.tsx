@@ -131,7 +131,7 @@ export function VanItineraryAddDialog(props: VanItineraryAddDialogProps) {
                   {t('delivery_reps.van_itinerary_tab.s96', "رقم الهاتف / الموبايل")}
                 </label>
                 <input
-                  type="tel"
+                  type="tel" inputMode="tel"
                   value={newCustPhone}
                   onChange={(e) => setNewCustPhone(e.target.value)}
                   placeholder="01xxxxxxxxx"

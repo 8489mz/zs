@@ -46,16 +46,35 @@ export function installVanRepKeyboardGuard(doc: Document = document): () => void
   const onFocusIn = (e: Event) => {
     if (!isWriteField(e.target)) return;
     const field = e.target as HTMLElement;
-    if (field === armedField && Date.now() <= armedUntil) return;
+    if (field === armedField && Date.now() <= armedUntil) {
+      // The double-tap that arms the keyboard must not word-select the
+      // value (iOS Cut/Copy bar over the form): collapse to the end.
+      const input = field as HTMLInputElement;
+      try {
+        const end = input.value?.length ?? 0;
+        input.setSelectionRange?.(end, end);
+      } catch { /* number/date inputs reject selection ranges */ }
+      return;
+    }
     // Single tap / autofocus / programmatic focus: no keyboard.
     field.blur();
   };
 
+  const onSelectStart = (e: Event) => {
+    // Only the arming double-tap window: block the native word
+    // selection it triggers; deliberate selection later still works.
+    if (isWriteField(e.target) && e.target === armedField && Date.now() <= armedUntil) {
+      e.preventDefault();
+    }
+  };
+
   doc.addEventListener('pointerdown', onPointerDown, true);
   doc.addEventListener('focusin', onFocusIn, true);
+  doc.addEventListener('selectstart', onSelectStart, true);
   return () => {
     doc.removeEventListener('pointerdown', onPointerDown, true);
     doc.removeEventListener('focusin', onFocusIn, true);
+    doc.removeEventListener('selectstart', onSelectStart, true);
   };
 }
 
@@ -72,7 +91,7 @@ export const VAN_REP_NO_SELECT_CSS = `
   body.${VAN_REP_NO_SELECT_CLASS} [contenteditable="true"] {
     -webkit-user-select: text;
     user-select: text;
-    -webkit-touch-callout: default;
+    -webkit-touch-callout: none;
   }
 `;
 

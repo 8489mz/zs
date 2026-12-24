@@ -793,7 +793,7 @@ export function DriverLoadRequisitionModal({
                                     <PlusIcon size={13} />
                                   </button>
                                   <input
-                                    type="number"
+                                    type="number" inputMode="numeric"
                                     min="1"
                                     max={item.availableInWarehouse > 0 ? item.availableInWarehouse : undefined}
                                     value={item.qty}

@@ -372,7 +372,7 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
                   +
                 </button>
                 <input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min="1"
                   value={damagedQty}
                   onChange={(e) => setDamagedQty(Math.max(1, Number(e.target.value) || 1))}
@@ -502,7 +502,7 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
                   +
                 </button>
                 <input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min="1"
                   value={replacementQty}
                   onChange={(e) => setReplacementQty(Math.max(1, Number(e.target.value) || 1))}

@@ -335,7 +335,7 @@ export const VanCollectionReceiptModal: React.FC<VanCollectionReceiptModalProps>
             {t('delivery_reps.van_collection_receipt_modal.s16', "رقم واتساب العميل:")}
           </span>
           <input
-            type="tel"
+            type="tel" inputMode="tel"
             dir="ltr"
             value={targetPhone}
             onChange={(e) => setTargetPhone(e.target.value)}

@@ -172,7 +172,7 @@ export const DriverPortalLogin: React.FC<DriverPortalLoginProps> = ({ onLoginSuc
               {__t('delivery_reps.driver_portal_login.s2', __t('delivery_reps.driver_portal_login.s2', "رقم هاتف المندوب"))}
             </label>
             <input
-              type="text"
+              type="tel" inputMode="tel"
               placeholder={__t('delivery_reps.driver_portal_login.s3', __t('delivery_reps.driver_portal_login.s3', "مثال: 01012345678"))}
               value={phoneInput}
               onChange={(e) => setPhoneInput(e.target.value)}
