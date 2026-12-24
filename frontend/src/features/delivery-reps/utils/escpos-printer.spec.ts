@@ -308,9 +308,13 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
         }] }) },
       };
       setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
-      const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(50));
+      // 500 bytes: a short payload would be one final ACK chunk and
+      // never reach the WithoutResponse ladder. First attempts fail
+      // at 180/128/100, then the whole payload goes in 20s.
+      const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(500));
       expect(res.ok).toBe(true);
-      expect(sizes).toEqual([20, 20, 10]);
+      expect(failuresLeft).toBe(0);
+      expect(sizes).toEqual(new Array(25).fill(20));
     });
 
     it('hidden mid-print aborts cleanly, disconnects, mutex resets for reprint', async () => {
