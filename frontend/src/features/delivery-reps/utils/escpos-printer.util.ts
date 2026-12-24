@@ -4,15 +4,11 @@
  */
 
 import {
-  deriveVanSaleBalanceBlock,
-  formatVanReceiptItemLine,
-  formatVanReceiptTotalQty,
-  pairVanReceiptLines,
+  buildVanReceiptSectionLines,
+  printVanSaleThermalReceipt,
   resolveVanReceiptPrintOptions,
-  vanOfflineBalanceReviewLine,
   type VanReceiptPrintOptions,
 } from './van-sales-receipt.utils';
-import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 
 export type BluetoothPrinterWidth = '58mm' | '80mm';
 
@@ -343,138 +339,52 @@ export class EscPosPrinterUtil {
     // 1. Initialize Printer (ESC @)
     pushBytes(0x1b, 0x40);
 
+    // INV-VAN-RECEIPT-POS-TEMPLATE: content/order/labels from the one
+    // shared section model (native lines + POS-template HTML); this
+    // adapter only adds ESC/POS styling bytes.
+    const sections = buildVanReceiptSectionLines(data, print, charsPerLine, showConsumerPrice);
+
     // 2. Center Align (ESC a 1)
     pushBytes(0x1b, 0x61, 0x01);
-
-    // Header: Company Name in Double-Height Bold
     if (boxed) pushLine(dbl);
     pushBytes(0x1b, 0x45, 0x01); // Bold ON
-    // Owner compression all themes: shop name + phone paired, no
-    // double-size header; Font B (smaller) for identity + meta.
-    pushLine(
-      [data.companyName || 'فاتورة مبيعات التوزيع', data.companyPhone ? `هاتف: ${data.companyPhone}` : '']
-        .filter(Boolean)
-        .join(' | '),
-    );
+    pushLine(sections.header[0] || '');
     pushBytes(0x1b, 0x45, 0x00); // Bold OFF
     pushBytes(0x1b, 0x21, 0x01); // Font B smaller
-    for (const line of pairVanReceiptLines(
-      data.companyAddress || '',
-      data.taxNumber ? `ضريبي: ${data.taxNumber}` : '',
-      charsPerLine,
-    ))
-      pushLine(line);
-    if (print.showWarehouse && data.warehouseName && data.warehouseName !== data.companyName) {
-      pushLine(`المستودع: ${data.warehouseName}`);
-    }
+    for (const line of sections.header.slice(1)) pushLine(line);
     if (!ultra) pushLine(sep);
 
-    // 3. Invoice Metadata
-    pushBytes(0x1b, 0x61, 0x00); // Left/Start align
-    // Compressed pairs (INV-VAN-PRINT-SETTINGS-SECTION): invoice+date,
-    // customer+rep, phone+vehicle; 58mm stacks a pair that overflows.
-    for (const line of pairVanReceiptLines(
-      [print.showDocumentType ? 'فاتورة مبيعات' : '', print.showDocumentNumber ? `#${data.invoiceNo}` : ''].filter(Boolean).join(' '),
-      print.showDate ? `${data.dateStr}` : '',
-      charsPerLine + 16,
-    ))
-      pushLine(line);
-    for (const line of pairVanReceiptLines(
-      print.showCustomer
-        ? `العميل: ${data.customerName}${data.customerCode ? ` (${data.customerCode})` : ''}`
-        : '',
-      print.showCashier ? `المندوب: ${data.repName}` : '',
-      charsPerLine + 16,
-    ))
-      pushLine(line);
-    for (const line of pairVanReceiptLines(
-      print.showDeliveryCustomerDetails && data.customerPhone
-        ? `هاتف: ${data.customerPhone}`
-        : '',
-      print.showRepVehicle && data.vehiclePlate
-        ? `السيارة: ${data.vehiclePlate}`
-        : '',
-      charsPerLine + 16,
-    ))
-      pushLine(line);
-    if (print.showCustomerAddress && data.customerAddress)
-      pushLine(`العنوان: ${data.customerAddress}`);
-    pushBytes(0x1b, 0x21, 0x00); // back to normal font for items
+    // 3. Invoice Metadata (compressed pairs from the shared model)
+    pushBytes(0x1b, 0x61, 0x00);
+    for (const line of sections.meta) pushLine(line);
+    pushBytes(0x1b, 0x21, 0x00);
     if (!ultra) pushLine(dbl);
 
     // 4. Table Header
-    pushBytes(0x1b, 0x45, 0x01); // Bold
-    pushLine('الصنف | الكمية السعر الإجمالي');
-    pushBytes(0x1b, 0x45, 0x00); // Normal
+    pushBytes(0x1b, 0x45, 0x01);
+    pushLine(sections.itemHeader);
+    pushBytes(0x1b, 0x45, 0x00);
     if (!ultra) pushLine(sep);
 
-    // 5. Items Lines — INV-VAN-RECEIPT-ONE-LINE-ITEM: exactly one
-    // printed line per item (name ellipsizes, qty/price/total stay).
-    for (const item of data.items) {
-      pushLine(formatVanReceiptItemLine(item, charsPerLine, { showConsumerPrice }));
-    }
-    // INV-INVOICE-PARITY-ITEM-COUNT-1: item count + total quantity line.
-    if (print.showItemCount || print.showPiecesCount)
-      pushLine(
-        [
-          ...(print.showItemCount ? [`عدد الأصناف: ${data.items.length}`] : []),
-          ...(print.showPiecesCount
-            ? [`إجمالي الكمية: ${formatVanReceiptTotalQty(data.items)}`]
-            : []),
-        ].join(' | '),
-      );
+    // 5. Items — one line per item from the shared model.
+    for (const line of sections.items) pushLine(line);
+    for (const line of sections.count) pushLine(line);
     if (!ultra) pushLine(dbl);
 
     // 6. Summary Totals (Right Aligned)
-    pushBytes(0x1b, 0x61, 0x02); // Right align
-    if (print.showDiscountBreakdown && data.discount > 0) {
-      pushLine(`الإجمالي قبل الخصم: ${data.subtotal.toFixed(2)} ج.م`);
-      pushLine(`خصم / وفر العروض: ${data.discount.toFixed(2)} ج.م`);
-    }
-
-    pushBytes(0x1b, 0x45, 0x01); // Bold
+    pushBytes(0x1b, 0x61, 0x02);
+    for (const line of sections.discount) pushLine(line);
+    pushBytes(0x1b, 0x45, 0x01);
     if (!ultra) pushBytes(0x1d, 0x21, 0x01); // Double height
-    pushLine(`صافي الفاتورة: ${data.total.toFixed(2)} ج.م`);
-    pushBytes(0x1d, 0x21, 0x00); // Normal
+    pushLine(sections.netTotal);
+    pushBytes(0x1d, 0x21, 0x00);
     pushBytes(0x1b, 0x45, 0x00);
-    // INV-INVOICE-PARITY-NET-TOTAL-1: ESC/POS has no drawn box — the net
-    // total is framed by full-width '=' lines above (after the items) and
-    // below, in double-height bold. That is the byte equivalent of the
-    // boxed NET TOTAL on the HTML receipt.
     if (!ultra) pushLine(dbl);
-
-    const paymentLabel = data.paymentMethod === 'cash' ? 'نقداً (كاش)' : data.paymentMethod === 'credit' ? 'آجل' : 'شبكة / بطاقة';
-    for (const line of pairVanReceiptLines(
-      print.showPaymentMethod ? `الدفع: ${paymentLabel}` : '',
-      print.showPaymentBreakdown && data.remainingBalance != null && data.remainingBalance > 0
-        ? `المتبقي: ${data.remainingBalance.toFixed(2)} ج.م`
-        : '',
-      charsPerLine,
-    ))
-      pushLine(line);
-
-    // INV-INVOICE-PARITY-BALANCE-BLOCK-1: same four-line block as the HTML
-    // receipt, derived by the same pure helper (customerTotalBalance is the
-    // PRE-SALE balance). Hidden when no balance is known; invoice CODE128
-    // barcode is emitted in footer section 7 (GS k 73).
-    const balance = deriveVanSaleBalanceBlock(data);
-    if (balance && print.showCustomerBalance) {
-      pushLine('كشف حساب العميل:');
-      for (const line of pairVanReceiptLines(
-        `رصيد سابق: ${balance.previous.toFixed(2)}`,
-        `فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ج.م`,
-        charsPerLine,
-      ))
-        pushLine(line);
-      pushBytes(0x1b, 0x45, 0x01); // Bold
-      for (const line of pairVanReceiptLines(
-        `المدفوع: ${balance.paid.toFixed(2)}`,
-        `الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ج.م`,
-        charsPerLine,
-      ))
-        pushLine(line);
-      const offlineReviewLine = vanOfflineBalanceReviewLine(data);
-      if (offlineReviewLine) pushLine(offlineReviewLine);
+    for (const line of sections.payment) pushLine(line);
+    for (const line of sections.balance) pushLine(line);
+    if (sections.balanceBold.length) {
+      pushBytes(0x1b, 0x45, 0x01);
+      for (const line of sections.balanceBold) pushLine(line);
       pushBytes(0x1b, 0x45, 0x00);
     }
 
@@ -499,11 +409,11 @@ export class EscPosPrinterUtil {
       pushBytes(EscPosPrinterUtil.LF);
     }
     if (!ultra) pushLine(sep);
-    for (const line of print.transferLines) pushLine(line);
-    if (print.footerText) pushLine(print.footerText);
+    for (const line of sections.transfer) pushLine(line);
+    for (const line of sections.footer) pushLine(line);
     // Branding mandatory but small: ESC ! 0x01 = Font B (smaller).
     pushBytes(0x1b, 0x21, 0x01);
-    pushLine('منظومة زد لإدارة التوزيع والجملة');
+    pushLine(sections.branding);
     pushBytes(0x1b, 0x21, 0x00);
 
     // Feed lines & Cut paper
@@ -825,72 +735,41 @@ export class EscPosPrinterUtil {
    * Browser silent iframe fallback print
    */
   static printViaBrowserThermal(data: VanSaleReceiptData) {
-    const width = resolveThermalPrinterWidth();
-    const print = resolveVanReceiptPrintOptions();
-
-    const itemsHtml = data.items
-      .map(
-        (it) => `
-        <div style="display:flex; justify-content:space-between; margin-bottom: 2px;">
-          <span>${escapeHtml(it.name)} ${it.isBonus ? '<b style="color:green;">[بونص]</b>' : ''}</span>
-          <span>${it.isBonus ? '0.00' : it.lineTotal.toFixed(2)} ج.م</span>
-        </div>
-        <div style="font-size: 10px; color: #64748b; margin-bottom: 5px;">
-          ${escapeHtml(it.qty)} ${escapeHtml(it.unitName || '')} × ${it.isBonus ? '0.00' : it.unitPrice.toFixed(2)}
-        </div>
-      `,
-      )
-      .join('');
-
-    openSafePrintDocument(`
-      <!DOCTYPE html>
-      <html dir="rtl">
-      <head>
-        <title>فاتورة ${escapeHtml(data.invoiceNo)}</title>
-        <style>
-          @page { size: ${escapeHtml(width)} auto; margin: 0; }
-          body { font-family: system-ui, sans-serif; font-size: 11px; margin: 6px; padding: 0; color: #000; }
-          .center { text-align: center; }
-          .bold { font-weight: bold; }
-          .divider { border-top: 1px dashed #000; margin: 6px 0; }
-        </style>
-      </head>
-      <body>
-        ${data.logoData ? `<div class="center"><img src="${escapeHtml(data.logoData)}" alt="" style="max-width:120px;max-height:64px;object-fit:contain;" /></div>` : ''}
-        <div class="center bold" style="font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(data.companyName || 'فاتورة مبيعات التوزيع')}${data.companyPhone ? ` | هاتف: ${escapeHtml(data.companyPhone)}` : ''}</div>
-        ${(data.companyAddress || data.taxNumber) ? `<div class="center" style="font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${data.companyAddress ? escapeHtml(data.companyAddress) : ''}${data.companyAddress && data.taxNumber ? ' | ' : ''}${data.taxNumber ? `ضريبي: ${escapeHtml(data.taxNumber)}` : ''}</div>` : ''}
-        ${print.showWarehouse && data.warehouseName && data.warehouseName !== data.companyName ? `<div class="center" style="font-size: 9px;">المستودع: ${escapeHtml(data.warehouseName)}</div>` : ''}
-        <div class="divider"></div>
-        <div style="display:flex; justify-content:space-between; gap:6px;">
-          ${print.showDocumentType || print.showDocumentNumber ? `<span>${print.showDocumentType ? 'فاتورة مبيعات ' : ''}${print.showDocumentNumber ? `<b>#${escapeHtml(data.invoiceNo)}</b>` : ''}</span>` : '<span></span>'}
-          ${print.showDate ? `<span>${escapeHtml(data.dateStr)}</span>` : ''}
-        </div>
-        <div style="display:flex; justify-content:space-between; gap:6px;">
-          ${print.showCustomer ? `<span>العميل: <b>${escapeHtml(data.customerName)}</b>${data.customerCode ? ` (${escapeHtml(data.customerCode)})` : ''}</span>` : '<span></span>'}
-          ${print.showCashier ? `<span>المندوب: ${escapeHtml(data.repName)}</span>` : ''}
-        </div>
-        ${print.showRepVehicle && data.vehiclePlate ? `<div>السيارة: ${escapeHtml(data.vehiclePlate)}</div>` : ''}
-        <div class="divider"></div>
-        ${itemsHtml}
-        <div class="divider"></div>
-        <div style="display:flex; justify-content:space-between;">
-          <span>صافي الفاتورة:</span>
-          <span class="bold" style="font-size: 13px;">${data.total.toFixed(2)} ج.م</span>
-        </div>
-        ${print.showPaymentMethod || (print.showPaymentBreakdown && data.remainingBalance != null) ? `
-        <div style="display:flex; justify-content:space-between; gap:6px; font-size: 10px;">
-          ${print.showPaymentMethod ? `<span>طريقة الدفع: ${data.paymentMethod === 'cash' ? 'نقداً (كاش)' : 'آجل'}</span>` : '<span></span>'}
-          ${print.showPaymentBreakdown && data.remainingBalance != null ? `<span style="color: #b91c1c;">المتبقي: ${data.remainingBalance.toFixed(2)} ج.م</span>` : ''}
-        </div>` : ''}
-        ${vanOfflineBalanceReviewLine(data) ? `<div class="center bold" style="font-size: 10px;">${escapeHtml(vanOfflineBalanceReviewLine(data) as string)}</div>` : ''}
-        <div class="divider"></div>
-        ${print.footerText ? `<div class="center" style="font-size: 10px;">${escapeHtml(print.footerText)}</div>` : ''}
-        <div class="center" style="font-size: 8px; color: #777;">منظومة زد لإدارة التوزيع والجملة</div>
-        <script>
-          window.onload = function() { window.print(); window.close(); };
-        </script>
-      </body>
-      </html>
-    `, { windowFeatures: 'width=380,height=600' });
+    // INV-VAN-RECEIPT-POS-TEMPLATE: no third HTML engine — browser
+    // thermal renders the same POS cashier template as every van
+    // HTML receipt.
+    printVanSaleThermalReceipt(
+      {
+        docNo: data.invoiceNo,
+        total: data.total,
+        paymentMethod: data.paymentMethod,
+        paidAmount: data.paidAmount,
+        cashPaid: data.cashPaid,
+        remainingCredit: data.remainingBalance,
+        customerName: data.customerName,
+        customerCode: data.customerCode,
+        customerPhone: data.customerPhone,
+        customerAddress: data.customerAddress,
+        customerTotalBalance: data.customerTotalBalance,
+        isOffline: data.isOffline,
+        items: data.items.map((item, index) => ({ productId: index + 1, ...item })),
+        subtotal: data.subtotal,
+        discount: data.discount,
+        repName: data.repName,
+        vehiclePlate: data.vehiclePlate,
+        warehouseName: data.warehouseName,
+      },
+      {
+        identity: {
+          storeName: data.companyName || 'فاتورة مبيعات التوزيع',
+          logoData: data.logoData,
+          address: data.companyAddress,
+          phone: data.companyPhone,
+          taxNumber: data.taxNumber,
+        },
+        warehouseName: data.warehouseName,
+        widthMm: resolveThermalPrinterWidth() === '58mm' ? 58 : 80,
+      },
+    );
   }
 }

@@ -3,7 +3,7 @@ import { getCachedAppSettings, resolvePrintSettings } from '@/lib/browser';
 import { DEFAULT_STORE_NAME } from '@/config/app-defaults';
 import type { AppSettings } from '@/types/domain';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
-import { buildCode128Svg } from '@/lib/barcode';
+import { buildReceiptDocument, getInvoiceStyles } from '@/lib/pos-printing/template';
 import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
 
 export interface VanSaleReceiptItem {
@@ -412,6 +412,23 @@ export function vanReceiptItemNameFontSizePx(name: string): number {
   return 7;
 }
 
+/**
+ * INV-VAN-RECEIPT-POS-TEMPLATE (owner 2026-12-24: why does the rep
+ * receipt not use the cashier engine?): the van sale HTML receipt now
+ * renders through the SAME POS cashier template (buildReceiptDocument
+ * + getInvoiceStyles) — same header, meta panel, items table, totals,
+ * payment breakdown, barcode, theme and print toggles — instead of a
+ * second hand-built HTML engine that drifted from the cashier look
+ * on every change. Van-only facts ride the template's additive hooks:
+ * rep/vehicle/warehouse as extra meta rows (paired two per line),
+ * packaging + customer balance statement + transfer numbers +
+ * branding as extra sections, footerOverride so an empty tenant
+ * footer prints no default thanks line. Native raster / ESC-POS
+ * cannot consume HTML and the POS engine has no line builder, so
+ * those paths render buildVanReceiptSectionLines below — one shared
+ * section model (same order, labels, toggles) feeding both the
+ * native lines and the ESC/POS bytes.
+ */
 export function buildVanSaleThermalReceiptHtml(
   receipt: VanSaleReceiptData,
   options: {
@@ -425,262 +442,257 @@ export function buildVanSaleThermalReceiptHtml(
   const identity = options.identity ?? resolveVanReceiptIdentity(options.settings);
   const warehouseName = (options.warehouseName || receipt.warehouseName || '').trim();
   const currency = options.currency || getGlobalCurrencySymbol();
-  // INV-INVOICE-PARITY-CONSUMER-PRICE-1: consumer price + shop margin are
-  // hidden by default; the owner turns them on with the
-  // printShowConsumerPriceOnReceipt setting (resolved by the print wrapper).
   const showConsumerPrice = options.showConsumerPrice === true;
   const print = resolveVanReceiptPrintOptions(options.settings);
-  // INV-VAN-RECEIPT-THEME: ultra-compact tightens spacing/fonts and drops
-  // boxed borders; boxed wraps sections in borders; classic is unchanged.
-  const ultra = print.theme === 'ultra-compact';
-  const boxed = print.theme === 'boxed';
-  const sectionBox = boxed
-    ? 'border: 1px solid #000; border-radius: 4px; padding: 3px 6px; margin-bottom: 4px;'
-    : '';
-
+  const baseSettings = options.settings ?? getCachedAppSettings();
   const { dateStr, timeStr } = formatVanReceiptDateTime(receipt.date);
-
-  let itemsHtml = '';
-  if (receipt.items && receipt.items.length > 0) {
-    const rows = receipt.items
-      .map((it) => {
-        const itemLineTotal = Number(it.lineTotal != null ? it.lineTotal : it.qty * it.unitPrice);
-        // INV-VAN-RECEIPT-ONE-LINE-ITEM: one row per item, name
-        // ellipsizes inside its column, markers inline, never wraps.
-        const marker = it.isBonus
-          ? ' <span style="font-size: 7.5px; color: #15803d;">[بونص]</span>'
-          : showConsumerPrice && it.consumerPrice != null && Number(it.consumerPrice) > 0
-            ? ` <span style="font-size: 7.5px; color: #1d4ed8;">(مستهلك ${formatVanReceiptCompactMoney(Number(it.consumerPrice))}${Number(it.consumerPrice) > Number(it.unitPrice) ? ` هامش ${formatVanReceiptCompactMoney(Number(it.consumerPrice) - Number(it.unitPrice))}` : ''})</span>`
-            : it.unitOfferSavings != null && Number(it.unitOfferSavings) > 0
-              ? ` <span style="font-size: 7.5px; color: #15803d;">(وفر ${formatVanReceiptCompactMoney(Number(it.unitOfferSavings))})</span>`
-              : '';
-        return `
-        <tr style="border-bottom: 1px dotted #ccc;">
-          <td style="text-align: right; padding: ${ultra ? '0' : '2px 0'}; font-weight: 700; font-size: ${ultra ? Math.max(6.5, vanReceiptItemNameFontSizePx(it.name) - 1) : vanReceiptItemNameFontSizePx(it.name)}px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-            ${escapeHtml(it.name)}${marker}
-          </td>
-          <td style="text-align: center; padding: ${ultra ? '0' : '2px 0'}; font-size: ${ultra ? '7.5' : '8.5'}px; white-space: nowrap;">
-            ${it.qty}${escapeHtml(String(it.unitName || '').trim() || 'وحدة')}
-          </td>
-          <td style="text-align: center; padding: ${ultra ? '0' : '2px 0'}; font-size: ${ultra ? '7.5' : '8.5'}px; white-space: nowrap;">
-            ${it.isBonus ? '0' : formatVanReceiptCompactMoney(Number(it.unitPrice))}
-          </td>
-          <td style="text-align: left; padding: ${ultra ? '0' : '2px 0'}; font-weight: 700; font-size: ${ultra ? '7.5' : '8.5'}px; white-space: nowrap;">
-            ${it.isBonus ? '0' : formatVanReceiptCompactMoney(itemLineTotal)}
-          </td>
-        </tr>`;
-      })
-      .join('');
-
-    // INV-INVOICE-PARITY-ITEM-COUNT-1: item count + total quantity line
-    // (Quick Sell receipt photo: 15 items / 28 qty).
-    const totalQty = formatVanReceiptTotalQty(receipt.items);
-    itemsHtml = `
-      <table style="width: 100%; border-collapse: collapse; margin: 2px 0; table-layout: fixed;">
-        <thead>
-          <tr style="border-bottom: 1px solid #000; font-size: 8.5px; font-weight: 800; ${boxed ? 'background: #000; color: #fff;' : ''}">
-            <th style="text-align: right; padding: 2px 0;">الصنف</th>
-            <th style="text-align: center; padding: 2px 0; width: 52px;">الكمية</th>
-            <th style="text-align: center; padding: 2px 0; width: 48px;">السعر</th>
-            <th style="text-align: left; padding: 2px 0; width: 54px;">الإجمالي</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows}
-        </tbody>
-      </table>
-      ${print.showItemCount || print.showPiecesCount ? `
-      <div style="display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 700; padding: 2px 0; border-bottom: 1px dashed #000;">
-        ${print.showItemCount ? `<span>عدد الأصناف: <b>${receipt.items.length}</b></span>` : '<span></span>'}
-        ${print.showPiecesCount ? `<span>إجمالي الكمية: <b>${totalQty}</b></span>` : ''}
-      </div>` : ''}
-    `;
-  } else {
-    itemsHtml = `
-      <div style="text-align: center; font-size: 10px; color: #444; padding: 6px 0; border-bottom: 1px dashed #000;">
-        ${print.showItemCount ? `عدد الأصناف: <b>${receipt.itemsCount || 1}</b>` : ''}
-      </div>
-    `;
-  }
-
-  let barcodeSvg = '';
-  if (receipt.docNo && print.showInvoiceBarcode) {
-    try {
-      barcodeSvg = buildCode128Svg(receipt.docNo);
-    } catch {}
-  }
-
-  const packaging = receipt.packagingBreakdown;
-  const isCash = receipt.paymentMethod === 'cash';
-  const isCard = receipt.paymentMethod === 'card';
-  const isSplit = receipt.paymentMethod === 'split';
-  const isInstapay = receipt.paymentMethod === 'instapay';
-  const isVodafoneCash = receipt.paymentMethod === 'vodafone_cash';
+  const balance = deriveVanSaleBalanceBlock(receipt);
   const paidCash = receipt.paidAmount != null ? receipt.paidAmount : (receipt.cashPaid != null ? receipt.cashPaid : 0);
   const remainingDebt = receipt.remainingCredit != null ? receipt.remainingCredit : (receipt.creditOwed != null ? receipt.creditOwed : Math.max(0, Number(receipt.total) - paidCash));
-  const balance = deriveVanSaleBalanceBlock(receipt);
-
+  const isSplit = receipt.paymentMethod === 'split';
   const paymentMethodLabel =
-    isCash
-      ? 'نقدي (مسلم للمندوب)'
-      : isCard
-      ? 'شبكة / فيزا'
-      : isInstapay
-      ? `تحويل بنكي / إنستاباي${receipt.transferReference ? ` (${receipt.transferReference})` : ''}`
-      : isVodafoneCash
-      ? `محفظة إلكترونية${receipt.transferReference ? ` (${receipt.transferReference})` : ''}`
-      : isSplit
-      ? 'دفع مركب (نقدي + آجل)'
-      : 'آجل (على حساب العميل)';
+    receipt.paymentMethod === 'cash' ? 'نقدي (مسلم للمندوب)'
+    : receipt.paymentMethod === 'card' ? 'شبكة / فيزا'
+    : receipt.paymentMethod === 'instapay' ? `تحويل بنكي / إنستاباي${receipt.transferReference ? ` (${receipt.transferReference})` : ''}`
+    : receipt.paymentMethod === 'vodafone_cash' ? `محفظة إلكترونية${receipt.transferReference ? ` (${receipt.transferReference})` : ''}`
+    : isSplit ? 'دفع مركب (نقدي + آجل)'
+    : 'آجل (على حساب العميل)';
+  const paymentStatusLabel =
+    receipt.paymentMethod === 'cash' ? 'تم التحصيل نقداً'
+    : receipt.paymentMethod === 'card' ? 'مدفوع بالشبكة'
+    : receipt.paymentMethod === 'instapay' ? 'محول عبر إنستاباي'
+    : receipt.paymentMethod === 'vodafone_cash' ? 'محول عبر محفظة إلكترونية'
+    : isSplit ? 'دفع مركب (جزء كاش)'
+    : 'سجلت كمديونية آجلة';
 
-  const paymentStatusLabel = isCash
-    ? 'تم التحصيل نقداً'
-    : isCard
-      ? 'مدفوع بالشبكة'
-      : isInstapay
-        ? 'محول عبر إنستاباي'
-        : isVodafoneCash
-          ? 'محول عبر محفظة إلكترونية'
-          : isSplit
-            ? 'دفع مركب (جزء كاش)'
-            : 'سجلت كمديونية آجلة';
-
-  // Cashier «تفصيل المدفوعات» boxed payment rows.
-  const paymentRows: Array<[string, number]> = print.showPaymentBreakdown
-    ? [
-        [paymentMethodLabel, isSplit ? paidCash : Number(receipt.total)],
-        ...(isSplit && remainingDebt > 0 ? [['آجل (على حساب العميل)', remainingDebt] as [string, number]] : []),
-      ]
-    : [];
-  const paymentBreakdownHtml = paymentRows.length
-    ? `<div style="${boxed ? 'border: 1px solid #000; border-radius: 4px; padding: 3px 6px; margin-bottom: 4px;' : 'border-top: 1px dashed #000; padding-top: 2px; margin-bottom: 3px;'}">
-        <div style="font-size: 10.5px; font-weight: 800; text-align: center; border-bottom: 1px dashed #000; padding-bottom: 1px; margin-bottom: 2px;">تفصيل المدفوعات</div>
-        ${paymentRows.map(([label, amount]) => `<div style="display: flex; justify-content: space-between; font-size: 9.5px; padding: 1px 0;"><span>${escapeHtml(label)}</span><b>${amount.toFixed(2)} ${escapeHtml(currency)}</b></div>`).join('')}
-      </div>`
-    : '';
-
-  return `
-    <!-- HEADER -->
-    <div data-van-receipt-theme="${print.theme}" style="text-align: center; ${boxed ? '' : 'border-bottom: 1.5px dashed #000;'} padding-bottom: ${ultra ? '1px' : '3px'}; margin-bottom: ${ultra ? '2px' : '4px'}; ${sectionBox}">
-      <!-- INV-VAN-RECEIPT-POS-LOOK-PARITY: same brand row as the cashier
-           receipt (logo beside the shop name, phone/address/tax centred
-           under it) instead of the old centred stack. -->
-      <div style="display: flex; align-items: center; justify-content: ${identity.logoData ? 'space-between' : 'center'}; gap: 8px;">
-        ${identity.logoData ? `<img src="${escapeHtml(identity.logoData)}" alt="${escapeHtml(identity.storeName)}" style="max-width: 68px; max-height: 44px; object-fit: contain; display: block;" />` : ''}
-        <div style="flex: 1; min-width: 0;">
-          <div style="font-size: 13px; font-weight: 900; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-            ${escapeHtml(identity.storeName)}${identity.phone ? ` <span style="font-size: 9.5px; font-weight: 700;">| هاتف: ${escapeHtml(identity.phone)}</span>` : ''}
-          </div>
-          ${(identity.address || identity.taxNumber) ? `<div style="font-size: 8.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${identity.address ? escapeHtml(identity.address) : ''}${identity.address && identity.taxNumber ? ' | ' : ''}${identity.taxNumber ? `ضريبي: ${escapeHtml(identity.taxNumber)}` : ''}</div>` : ''}
-          ${print.showWarehouse && warehouseName && warehouseName !== identity.storeName ? `<div style="font-size: 8.5px; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">المستودع: ${escapeHtml(warehouseName)}</div>` : ''}
-        </div>
-      </div>
-    </div>
-
-    <!-- METADATA: owner compression in EVERY theme incl. boxed —
-         2-3 facts per smaller line, shortened labels, address one
-         shrinking line; boxed keeps its frame, toggles govern facts. -->
-    <div style="font-size: 8.5px; line-height: 1.25; border-bottom: 1px dashed #000; padding-bottom: 2px; margin-bottom: 2px; ${sectionBox}">
-      <div style="display: flex; justify-content: space-between; gap: 6px; white-space: nowrap;">
-        <span style="font-weight: 800;">${print.showDocumentType ? 'فاتورة مبيعات' : ''}${print.showDocumentNumber ? ` <span style="font-family: monospace;">#${escapeHtml(receipt.docNo)}</span>` : ''}</span>
-        ${print.showDate ? `<span>${dateStr} ${timeStr}</span>` : ''}
-      </div>
-      ${(print.showCustomer || print.showCashier) ? `<div style="display: flex; justify-content: space-between; gap: 6px; margin-top: 1px; white-space: nowrap; overflow: hidden;">
-        ${print.showCustomer ? `<span style="overflow: hidden; text-overflow: ellipsis;"><b>العميل:</b> ${escapeHtml(receipt.customerName)}${receipt.customerCode ? ` (${escapeHtml(receipt.customerCode)})` : ''}</span>` : '<span></span>'}
-        ${print.showCashier ? `<span><b>المندوب:</b> ${escapeHtml(receipt.repName || 'مندوب التوزيع')}</span>` : ''}
-      </div>` : ''}
-      ${(print.showDeliveryCustomerDetails && receipt.customerPhone) || (print.showRepVehicle && receipt.vehiclePlate) ? `<div style="display: flex; justify-content: space-between; gap: 6px; margin-top: 1px; white-space: nowrap;">
-        ${print.showDeliveryCustomerDetails && receipt.customerPhone ? `<span><b>هاتف:</b> ${escapeHtml(receipt.customerPhone)}</span>` : '<span></span>'}
-        ${print.showRepVehicle && receipt.vehiclePlate ? `<span><b>السيارة:</b> ${escapeHtml(receipt.vehiclePlate)}</span>` : ''}
-      </div>` : ''}
-      ${print.showCustomerAddress && receipt.customerAddress ? `<div style="margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 8px;"><b>العنوان:</b> ${escapeHtml(receipt.customerAddress)}</div>` : ''}
-      ${print.showPaymentMethod || print.showPaymentBreakdown ? `<div style="display: flex; justify-content: space-between; gap: 6px; margin-top: 1px; white-space: nowrap; overflow: hidden;">
-        ${print.showPaymentMethod ? `<span style="overflow: hidden; text-overflow: ellipsis;"><b>الدفع:</b> ${escapeHtml(paymentMethodLabel)}</span>` : '<span></span>'}
-        ${print.showPaymentBreakdown ? `<span>${paymentStatusLabel}</span>` : ''}
-      </div>` : ''}
-    </div>
-
-    <!-- PACKAGING BREAKDOWN -->
-    ${packaging ? `
-      <div style="display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 700; background: #f4f4f4; padding: 3px 5px; border-radius: 3px; margin-bottom: 5px; border: 1px dashed #999;">
-        <span>تفقيط الطرود:</span>
-        <span>
-          ${packaging.cartonsCount ? `${packaging.cartonsCount} كرتونة | ` : ''}
-          ${packaging.piecesCount ? `${packaging.piecesCount} قطعة | ` : ''}
-          ${packaging.itemsCount || (receipt.items?.length ?? 1)} بنود
-        </span>
-      </div>
-    ` : ''}
-
-    <!-- ITEMS -->
-    <div style="margin-bottom: 3px;">
-      ${itemsHtml}
-    </div>
-
-    <!-- FINANCIAL SUMMARY -->
-    <div style="border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: ${ultra ? '1px 0' : '3px 0'}; margin-bottom: ${ultra ? '2px' : '4px'}; ${sectionBox}">
-      ${print.showDiscountBreakdown && receipt.subtotal != null && (receipt.discount ?? 0) > 0 ? `
-        <div style="display: flex; justify-content: space-between; font-size: 9.5px; color: #444; margin-bottom: 2px;">
-          <span>المجموع الفرعي (قبل الخصم):</span>
-          <span>${Number(receipt.subtotal).toFixed(2)} ${escapeHtml(currency)}</span>
-        </div>
-      ` : ''}
-      ${print.showDiscountBreakdown ? `<div style="display: flex; justify-content: space-between; font-size: 9.5px; color: ${(receipt.discount ?? 0) > 0 ? '#b91c1c' : '#333'}; font-weight: 700; margin-bottom: 3px;">
-        <span>إجمالي الخصومات والعروض:</span>
-        <span>${Number(receipt.discount || 0).toFixed(2)} ${escapeHtml(currency)}</span>
-      </div>` : ''}
-      <!-- INV-INVOICE-PARITY-NET-TOTAL-1: the net total is a big boxed line
-           (Quick Sell receipt photo: boxed NET TOTAL). -->
-      <div style="display: flex; justify-content: space-between; font-size: ${ultra ? '12' : '15'}px; font-weight: 800; ${ultra ? 'border-top: 1px solid #000; padding: 2px 0;' : 'border: 2px solid #000; border-radius: 4px; padding: 4px 6px;'} margin-top: ${ultra ? '1px' : '3px'};">
-        <span>الإجمالي المطلوب:</span>
-        <span>${Number(receipt.total).toFixed(2)} ${escapeHtml(currency)}</span>
-      </div>
-      ${print.showPaymentBreakdown && isSplit ? `
-        <div style="display: flex; justify-content: space-between; gap: 6px; font-size: 9.5px; margin-top: 2px; color: #000;">
-          <span>المدفوع نقداً: <b>${paidCash.toFixed(2)} ${escapeHtml(currency)}</b></span>
-          <span>المتبقي آجل: <b>${remainingDebt.toFixed(2)} ${escapeHtml(currency)}</b></span>
-        </div>
-      ` : ''}
-    </div>
-
-    ${print.showDiscountBreakdown && (receipt.discount ?? 0) > 0 ? `<div style="border: 1px dashed #000; border-radius: 4px; text-align: center; font-weight: 700; font-size: 9.5px; padding: 3px 6px; margin-bottom: 4px;">إجمالي ما وفّرته في هذه الفاتورة: ${Number(receipt.discount).toFixed(2)} ${escapeHtml(currency)}</div>` : ''}
-    ${paymentBreakdownHtml}
-
-    <!-- CUSTOMER BALANCE BLOCK (INV-INVOICE-PARITY-BALANCE-BLOCK-1) -->
+  const packaging = receipt.packagingBreakdown;
+  const extraSectionsHtml = `
+    ${packaging ? `<section class="invoice-card compact"><div style="display:flex;justify-content:space-between;font-size:9.5px;font-weight:700;"><span>تفقيط الطرود:</span><span>${packaging.cartonsCount ? `${packaging.cartonsCount} كرتونة | ` : ''}${packaging.piecesCount ? `${packaging.piecesCount} قطعة | ` : ''}${packaging.itemsCount || (receipt.items?.length ?? 1)} بنود</span></div></section>` : ''}
     ${balance && print.showCustomerBalance ? `
-    <div style="${ultra ? 'border-top: 1px dashed #000; padding: 1px 0; margin-bottom: 2px;' : 'border: 1px solid #000; border-radius: 4px; padding: 3px 6px; margin-bottom: 4px;'}">
-      <div style="font-size: ${ultra ? '9.5' : '10.5'}px; font-weight: 800; text-align: center; border-bottom: 1px dashed #000; padding-bottom: 1px; margin-bottom: 2px;">كشف حساب العميل</div>
-      <div style="display: flex; justify-content: space-between; gap: 6px; font-size: 9.5px; margin-top: 1px;">
-        <span>رصيد سابق: <b>${balance.previous.toFixed(2)}</b></span>
-        <span>فاتورة حالية: <b>${balance.currentInvoice.toFixed(2)}</b></span>
-      </div>
-      <div style="display: flex; justify-content: space-between; gap: 6px; font-size: 9.5px; margin-top: 1px; border-top: 1px dashed #000; padding-top: 2px;">
-        <span>المدفوع: <b>${balance.paid.toFixed(2)}</b></span>
-        <span style="font-size: 10.5px; font-weight: 800;">الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ${escapeHtml(currency)}</span>
-      </div>
-      ${vanOfflineBalanceReviewLine(receipt) ? `<div style="text-align: center; font-size: 9.5px; font-weight: 800; border-top: 1px dashed #000; padding-top: 2px; margin-top: 2px;">${escapeHtml(VAN_OFFLINE_BALANCE_REVIEW_LINE)}</div>` : ''}
-    </div>
-    ` : ''}
+    <section class="invoice-card compact" style="border:1px solid #000;border-radius:4px;padding:3px 6px;">
+      <div style="font-size:10.5px;font-weight:800;text-align:center;border-bottom:1px dashed #000;padding-bottom:1px;margin-bottom:2px;">كشف حساب العميل</div>
+      <div style="display:flex;justify-content:space-between;gap:6px;font-size:9.5px;"><span>رصيد سابق: <b>${balance.previous.toFixed(2)}</b></span><span>فاتورة حالية: <b>${balance.currentInvoice.toFixed(2)}</b></span></div>
+      <div style="display:flex;justify-content:space-between;gap:6px;font-size:9.5px;border-top:1px dashed #000;padding-top:2px;"><span>المدفوع: <b>${balance.paid.toFixed(2)}</b></span><span style="font-size:10.5px;font-weight:800;">الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ${escapeHtml(currency)}</span></div>
+      ${vanOfflineBalanceReviewLine(receipt) ? `<div style="text-align:center;font-size:9.5px;font-weight:800;border-top:1px dashed #000;padding-top:2px;">${escapeHtml(VAN_OFFLINE_BALANCE_REVIEW_LINE)}</div>` : ''}
+    </section>` : ''}
+    <section class="invoice-card compact" style="text-align:center;">
+      ${print.transferLines.map((line) => `<div style="font-weight:700;">${escapeHtml(line)}</div>`).join('')}
+      <div style="font-size:8px;color:#777;">منظومة زد لإدارة التوزيع والجملة</div>
+    </section>`;
 
-    <!-- BARCODE -->
-    ${barcodeSvg ? `
-      <div style="text-align: center; margin: 4px 0 3px;">
-        <div style="display: flex; justify-content: center; height: 48px; max-width: 280px; margin: 0 auto; overflow: hidden;">
-          ${barcodeSvg}
-        </div>
-        ${print.showDocumentNumber ? `<div style="font-size: 8.5px; font-family: monospace; letter-spacing: 1px; margin-top: 1px;">
-          ${escapeHtml(receipt.docNo)}
-        </div>` : ''}
-      </div>
-    ` : ''}
+  const settings: Partial<AppSettings> = {
+    ...baseSettings,
+    brandName: identity.storeName,
+    storeName: identity.storeName,
+    logoData: identity.logoData || '',
+    phone: identity.phone || '',
+    address: identity.address || '',
+    taxNumber: identity.taxNumber || '',
+    printShowLogo: Boolean(identity.logoData),
+    printShowPhone: Boolean(identity.phone),
+    printShowAddress: Boolean(identity.address),
+    printShowTaxNumber: Boolean(identity.taxNumber),
+    posReceiptTheme: print.theme,
+    printCompactReceipt: true,
+    printShowDocumentType: print.showDocumentType,
+    printShowDocumentNumber: print.showDocumentNumber,
+    printShowDate: print.showDate,
+    printShowCustomer: print.showCustomer,
+    printShowDeliveryCustomerDetails: print.showDeliveryCustomerDetails,
+    printShowCashier: false,
+    printShowBranch: false,
+    printShowLocation: false,
+    printShowOrderType: false,
+    printShowItemCount: print.showItemCount,
+    printShowPiecesCount: print.showPiecesCount,
+    printShowDiscountBreakdown: print.showDiscountBreakdown,
+    printShowPaymentMethod: print.showPaymentMethod,
+    printShowPaymentBreakdown: print.showPaymentBreakdown,
+    printShowInvoiceBarcode: print.showInvoiceBarcode,
+    printShowFooter: Boolean(print.footerText),
+    invoiceFooter: print.footerText || '',
+    printShowTax: false,
+    printNumberFormat: baseSettings.printNumberFormat || 'english',
+  };
 
-    <!-- FOOTER -->
-    <div style="text-align: center; font-size: 9px; color: #444; border-top: 1px dashed #000; padding-top: 4px; margin-top: 4px;">
-      ${print.transferLines.map((line) => `<div style="font-weight: 700; color: #222;">${escapeHtml(line)}</div>`).join('')}
-      ${print.footerText ? `<div>${escapeHtml(print.footerText)}</div>` : ''}
-      <div style="font-size: 8px; color: #777; margin-top: 1px;">منظومة زد لإدارة التوزيع والجملة</div>
-    </div>
-  `;
+  const items = (receipt.items || []).map((it) => ({
+    name: `${it.name}${it.isBonus ? ' [بونص]' : showConsumerPrice && it.consumerPrice != null && Number(it.consumerPrice) > 0 ? ` (مستهلك ${formatVanReceiptCompactMoney(Number(it.consumerPrice))}${Number(it.consumerPrice) > Number(it.unitPrice) ? ` هامش ${formatVanReceiptCompactMoney(Number(it.consumerPrice) - Number(it.unitPrice))}` : ''})` : it.unitOfferSavings != null && Number(it.unitOfferSavings) > 0 ? ` (وفر ${formatVanReceiptCompactMoney(Number(it.unitOfferSavings))})` : ''}`,
+    qty: it.qty,
+    unitName: String(it.unitName || '').trim() || 'وحدة',
+    price: it.isBonus ? 0 : Number(it.unitPrice),
+    total: it.isBonus ? 0 : Number(it.lineTotal != null ? it.lineTotal : it.qty * it.unitPrice),
+  }));
+
+  const document = buildReceiptDocument({
+    pageSize: 'receipt',
+    settings,
+    documentLabel: 'فاتورة مبيعات',
+    documentNumber: receipt.docNo,
+    dateText: `${dateStr} ${timeStr}`,
+    customerName: `${receipt.customerName}${receipt.customerCode ? ` (${receipt.customerCode})` : ''}`,
+    customerPhone: receipt.customerPhone,
+    customerAddress: print.showCustomerAddress ? receipt.customerAddress : undefined,
+    paymentType: receipt.paymentMethod,
+    paymentText: paymentMethodLabel,
+    items,
+    subtotal: receipt.subtotal != null ? Number(receipt.subtotal) : Number(receipt.total) + Number(receipt.discount || 0),
+    discount: Number(receipt.discount || 0),
+    taxAmount: 0,
+    total: Number(receipt.total),
+    paidAmount: paidCash,
+    payments: isSplit
+      ? [
+          { paymentChannel: 'cash', amount: paidCash },
+          ...(remainingDebt > 0 ? [{ paymentChannel: 'credit', amount: remainingDebt }] : []),
+        ]
+      : undefined,
+    extraMetaRows: [
+      ...(print.showCashier ? [{ label: 'المندوب', value: receipt.repName || 'مندوب التوزيع' }] : []),
+      ...(print.showRepVehicle && receipt.vehiclePlate ? [{ label: 'السيارة', value: receipt.vehiclePlate }] : []),
+      ...(print.showWarehouse && warehouseName && warehouseName !== identity.storeName ? [{ label: 'المستودع', value: warehouseName }] : []),
+      ...(print.showPaymentBreakdown ? [{ label: 'حالة الدفع', value: paymentStatusLabel }] : []),
+      ...(!receipt.items?.length && print.showItemCount ? [{ label: 'عدد الأصناف', value: String(receipt.itemsCount || 1) }] : []),
+    ],
+    extraSectionsHtml,
+    metaPaired: true,
+    footerOverride: print.footerText ?? null,
+    compactQtyUnitInline: true,
+    compactItemNameFontSizePx: vanReceiptItemNameFontSizePx,
+    piecesUnitLabel: (() => {
+      const units = new Set((receipt.items || []).map((it) => String(it.unitName || '').trim()).filter(Boolean));
+      return units.size === 1 ? [...units][0] : 'وحدة';
+    })(),
+  });
+
+  return `<style>${getInvoiceStyles(document.compact)}</style><div data-van-receipt-theme="${print.theme}">${document.html}</div>`;
+}
+
+export interface VanReceiptSectionLineData {
+  companyName?: string;
+  companyAddress?: string;
+  companyPhone?: string;
+  taxNumber?: string;
+  warehouseName?: string;
+  invoiceNo: string;
+  repName: string;
+  customerName: string;
+  customerCode?: string;
+  customerPhone?: string;
+  customerAddress?: string;
+  vehiclePlate?: string;
+  dateStr: string;
+  items: Array<{ name: string; qty: number; unitName?: string; unitPrice: number; lineTotal: number; isBonus?: boolean; consumerPrice?: number | null }>;
+  subtotal: number;
+  discount: number;
+  total: number;
+  paymentMethod: string;
+  paidAmount?: number;
+  cashPaid?: number;
+  customerTotalBalance?: number;
+  remainingBalance?: number;
+  isOffline?: boolean;
+}
+
+export interface VanReceiptSectionLines {
+  header: string[];
+  meta: string[];
+  itemHeader: string;
+  items: string[];
+  count: string[];
+  discount: string[];
+  netTotal: string;
+  savings: string[];
+  payment: string[];
+  paymentBreakdown: string[];
+  balance: string[];
+  balanceBold: string[];
+  transfer: string[];
+  footer: string[];
+  branding: string;
+}
+
+/**
+ * One section model for every non-HTML van print path (native raster
+ * lines, iOS PNG, ESC/POS bytes): same section order, labels, paired
+ * compression and toggles as the POS-template HTML above, so the
+ * three renderers can no longer drift apart.
+ */
+export function buildVanReceiptSectionLines(
+  data: VanReceiptSectionLineData,
+  print: VanReceiptPrintOptions,
+  charsPerLine: number,
+  showConsumerPrice = false,
+): VanReceiptSectionLines {
+  const balance = deriveVanSaleBalanceBlock(data);
+  const paymentLabel =
+    data.paymentMethod === 'cash' ? 'نقداً (كاش)'
+    : data.paymentMethod === 'credit' ? 'آجل'
+    : 'شبكة / بطاقة';
+  return {
+    header: [
+      [data.companyName || 'فاتورة مبيعات التوزيع', data.companyPhone ? `هاتف: ${data.companyPhone}` : ''].filter(Boolean).join(' | '),
+      ...pairVanReceiptLines(data.companyAddress || '', data.taxNumber ? `ضريبي: ${data.taxNumber}` : '', charsPerLine),
+      ...(print.showWarehouse && data.warehouseName && data.warehouseName !== data.companyName ? [`المستودع: ${data.warehouseName}`] : []),
+    ],
+    meta: [
+      ...pairVanReceiptLines(
+        [print.showDocumentType ? 'فاتورة مبيعات' : '', print.showDocumentNumber ? `#${data.invoiceNo}` : ''].filter(Boolean).join(' '),
+        print.showDate ? data.dateStr : '',
+        charsPerLine + 16,
+      ),
+      ...pairVanReceiptLines(
+        print.showCustomer ? `العميل: ${data.customerName}${data.customerCode ? ` (${data.customerCode})` : ''}` : '',
+        print.showCashier ? `المندوب: ${data.repName}` : '',
+        charsPerLine + 16,
+      ),
+      ...pairVanReceiptLines(
+        print.showDeliveryCustomerDetails && data.customerPhone ? `هاتف: ${data.customerPhone}` : '',
+        print.showRepVehicle && data.vehiclePlate ? `السيارة: ${data.vehiclePlate}` : '',
+        charsPerLine + 16,
+      ),
+      ...(print.showCustomerAddress && data.customerAddress ? [`العنوان: ${data.customerAddress}`] : []),
+    ],
+    itemHeader: 'الصنف | الكمية السعر الإجمالي',
+    items: data.items.map((item) => formatVanReceiptItemLine(item, charsPerLine, { showConsumerPrice })),
+    count: print.showItemCount || print.showPiecesCount
+      ? [[
+          ...(print.showItemCount ? [`عدد الأصناف: ${data.items.length}`] : []),
+          ...(print.showPiecesCount ? [`إجمالي الكمية: ${formatVanReceiptTotalQty(data.items)}`] : []),
+        ].join(' | ')]
+      : [],
+    discount: print.showDiscountBreakdown && data.discount > 0
+      ? [`الإجمالي قبل الخصم: ${data.subtotal.toFixed(2)} ج.م`, `خصم / وفر العروض: ${data.discount.toFixed(2)} ج.م`]
+      : [],
+    netTotal: `صافي الفاتورة: ${data.total.toFixed(2)} ج.م`,
+    savings: print.showDiscountBreakdown && data.discount > 0
+      ? [`إجمالي ما وفّرته في هذه الفاتورة: ${data.discount.toFixed(2)} ج.م`]
+      : [],
+    payment: pairVanReceiptLines(
+      print.showPaymentMethod ? `الدفع: ${paymentLabel}` : '',
+      print.showPaymentBreakdown && data.remainingBalance != null && data.remainingBalance > 0
+        ? `المتبقي: ${data.remainingBalance.toFixed(2)} ج.م`
+        : '',
+      charsPerLine,
+    ),
+    paymentBreakdown: print.showPaymentBreakdown
+      ? ['تفصيل المدفوعات', `${paymentLabel}: ${data.total.toFixed(2)} ج.م`]
+      : [],
+    balance: balance && print.showCustomerBalance
+      ? [
+          'كشف حساب العميل:',
+          ...pairVanReceiptLines(`رصيد سابق: ${balance.previous.toFixed(2)}`, `فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ج.م`, charsPerLine),
+        ]
+      : [],
+    balanceBold: balance && print.showCustomerBalance
+      ? [
+          ...pairVanReceiptLines(`المدفوع: ${balance.paid.toFixed(2)}`, `الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ج.م`, charsPerLine),
+          ...(vanOfflineBalanceReviewLine(data) ? [VAN_OFFLINE_BALANCE_REVIEW_LINE] : []),
+        ]
+      : [],
+    transfer: [...print.transferLines],
+    footer: print.footerText ? [print.footerText] : [],
+    branding: 'منظومة زد لإدارة التوزيع والجملة',
+  };
 }
 
 export function formatVanSaleShareMessage(

@@ -264,4 +264,40 @@ describe('Receipt Printing A4 invoice parity (Quick Sell)', () => {
     expect(doc.html).toContain('الرصيد السابق');
     expect(doc.html).toContain('الرصيد الحالي');
   });
+
+  // INV-VAN-RECEIPT-POS-TEMPLATE: additive hooks for the van receipt;
+  // POS callers passing none render the classic single-column meta,
+  // default footer and bare quantity exactly as before.
+  it('paired meta, extra rows/sections, unit qty and footer override are opt-in', () => {
+    const base = {
+      documentLabel: 'فاتورة مبيعات',
+      documentNumber: 'VAN-1',
+      pageSize: 'receipt' as const,
+      settings: { printNumberFormat: 'english' as const },
+      items: [{ name: 'باونتي', qty: 1, unitName: 'علبة', price: 125, total: 125 }],
+      subtotal: 125,
+      discount: 0,
+      taxAmount: 0,
+      total: 125,
+    };
+    const plain = buildReceiptDocument(base);
+    expect(plain.html).not.toContain('meta-pair-row');
+    expect(plain.html).not.toContain('1علبة');
+    expect(plain.html).toContain('يرجى الاحتفاظ بالفاتورة');
+    const van = buildReceiptDocument({
+      ...base,
+      metaPaired: true,
+      extraMetaRows: [{ label: 'المندوب', value: 'حسين' }],
+      extraSectionsHtml: '<section>كشف حساب العميل</section>',
+      footerOverride: null,
+      compactQtyUnitInline: true,
+      piecesUnitLabel: 'علبة',
+    });
+    expect(van.html).toContain('meta-pair-row');
+    expect(van.html).toContain('المندوب');
+    expect(van.html).toContain('كشف حساب العميل');
+    expect(van.html).toContain('1علبة');
+    expect(van.html).toContain('1 صنف  -  1 علبة');
+    expect(van.html).not.toContain('يرجى الاحتفاظ بالفاتورة');
+  });
 });

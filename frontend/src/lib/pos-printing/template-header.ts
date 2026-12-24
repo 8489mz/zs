@@ -33,17 +33,26 @@ export function renderStoreHeader(settings?: Partial<AppSettings> | null, compac
   `;
 }
 
-export function renderMetaPanel(rows: Array<{ label: string; value?: string | number | null; isBadge?: boolean; isHtml?: boolean; noColon?: boolean; customClass?: string }>, compact = false, settings?: Partial<AppSettings> | null) {
+export function renderMetaPanel(rows: Array<{ label: string; value?: string | number | null; isBadge?: boolean; isHtml?: boolean; noColon?: boolean; customClass?: string }>, compact = false, settings?: Partial<AppSettings> | null, paired = false) {
   const visibleRows = rows.filter((row) => String(row.value ?? '').trim());
   if (!visibleRows.length) return '';
-  return `
-    <section class="invoice-card invoice-meta-panel${compact ? ' compact' : ''}">
-      ${visibleRows.map((row) => `
-        <div class="meta-line${row.isBadge ? ' meta-document-badge' : ''}${row.customClass ? ` ${row.customClass}` : ''}">
+  const renderRow = (row: (typeof visibleRows)[number]) => `
+        <div class="meta-line${row.isBadge ? ' meta-document-badge' : ''}${row.customClass ? ` ${row.customClass}` : ''}"${paired ? ' style="flex:1 1 0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"' : ''}>
           <span class="meta-label">${escapeHtml(row.label)}${row.noColon ? '' : ':'}</span>
           <span class="meta-value">${row.isHtml ? row.value : escapeHtml(formatReceiptText(row.value ?? '—', settings))}</span>
         </div>
-      `).join('')}
+      `;
+  // INV-VAN-RECEIPT-POS-TEMPLATE: paired meta (van receipt) puts two
+  // facts on one smaller line; default single-column POS layout is
+  // byte-identical when paired is off.
+  const body = paired
+    ? Array.from({ length: Math.ceil(visibleRows.length / 2) }, (_, i) =>
+        `<div class="meta-pair-row" style="display:flex;gap:8px;">${visibleRows.slice(i * 2, i * 2 + 2).map(renderRow).join('')}</div>`,
+      ).join('')
+    : visibleRows.map(renderRow).join('');
+  return `
+    <section class="invoice-card invoice-meta-panel${compact ? ' compact' : ''}">
+      ${body}
     </section>
   `;
 }

@@ -19,13 +19,9 @@ import type {
   VanSaleReceiptData,
 } from './escpos-printer.util';
 import {
-  deriveVanSaleBalanceBlock,
+  buildVanReceiptSectionLines,
   formatVanReceiptDateTime,
-  formatVanReceiptItemLine,
-  formatVanReceiptTotalQty,
-  pairVanReceiptLines,
   resolveVanReceiptPrintOptions,
-  vanOfflineBalanceReviewLine,
   type VanReceiptPrintOptions,
 } from './van-sales-receipt.utils';
 
@@ -262,141 +258,52 @@ export function buildReceiptPrintLines(
 ): ReceiptPrintLine[] {
   const print = options.print ?? resolveVanReceiptPrintOptions();
   const charsPerLine = width === '80mm' ? 48 : 32;
-  // INV-VAN-RECEIPT-THEME: ultra-compact drops separator lines and large
-  // sizes; boxed frames sections with full-width '=' rules; classic plain.
   const ultra = print.theme === 'ultra-compact';
   const boxed = print.theme === 'boxed';
-  // INV-VAN-RECEIPT-SEPARATOR-FITS-WIDTH: the native raster renderer
-  // wraps text at ~38 chars on 80mm, so a 48-char rule broke onto a
-  // second line (owner Android photo). Rules stay inside the
-  // printable width: 36 chars on 80mm, 24 on 58mm, never wrapping.
+  // INV-VAN-RECEIPT-SEPARATOR-FITS-WIDTH: rules fit printable width.
   const ruleChars = width === '80mm' ? 36 : 24;
   const sep = '-'.repeat(ruleChars);
   const dbl = '='.repeat(ruleChars);
-  const showConsumerPrice = options.showConsumerPrice === true;
   const lines: ReceiptPrintLine[] = [];
   const push = (text: string, extra: Partial<ReceiptPrintLine> = {}) =>
     lines.push({ text, align: 'right', ...extra });
   const rule = (line: string) => { if (!ultra) push(line, { align: 'center' }); };
+  // INV-VAN-RECEIPT-POS-TEMPLATE: content/order/labels come from the
+  // one shared section model (same as ESC/POS bytes and the
+  // POS-template HTML); this adapter only adds raster styling.
+  const sections = buildVanReceiptSectionLines(data, print, charsPerLine, options.showConsumerPrice === true);
 
   if (data.logoData)
     push('', { align: 'center', imageData: data.logoData });
   if (boxed) rule(dbl);
-  // Owner compression (all themes incl. boxed): shop name + phone on
-  // one smaller line, identity details paired, meta 2-3 facts per
-  // small no-wrap line with shortened labels. Toggles still govern
-  // every fact; boxed keeps its frame rules around the same lines.
-  push(
-    [data.companyName || 'فاتورة مبيعات التوزيع', data.companyPhone ? `هاتف: ${data.companyPhone}` : '']
-      .filter(Boolean)
-      .join(' | '),
-    { bold: true, align: 'center', size: 'normal', noWrap: true },
+  sections.header.forEach((line, index) =>
+    push(line, index === 0
+      ? { bold: true, align: 'center', size: 'normal', noWrap: true }
+      : { align: 'center', size: 'small', noWrap: true }),
   );
-  for (const line of pairVanReceiptLines(
-    data.companyAddress || '',
-    data.taxNumber ? `ضريبي: ${data.taxNumber}` : '',
-    charsPerLine,
-  ))
-    push(line, { align: 'center', size: 'small', noWrap: true });
-  if (print.showWarehouse && data.warehouseName && data.warehouseName !== data.companyName)
-    push(`المستودع: ${data.warehouseName}`, { align: 'center', size: 'small', noWrap: true });
   if (boxed) rule(dbl);
-  const metaLines = [
-    ...pairVanReceiptLines(
-      [print.showDocumentType ? 'فاتورة مبيعات' : '', print.showDocumentNumber ? `#${data.invoiceNo}` : '']
-        .filter(Boolean)
-        .join(' '),
-      print.showDate ? data.dateStr : '',
-      charsPerLine + 16,
-    ),
-    ...pairVanReceiptLines(
-      print.showCustomer
-        ? `العميل: ${data.customerName}${data.customerCode ? ` (${data.customerCode})` : ''}`
-        : '',
-      print.showCashier ? `المندوب: ${data.repName}` : '',
-      charsPerLine + 16,
-    ),
-    ...pairVanReceiptLines(
-      print.showDeliveryCustomerDetails && data.customerPhone ? `هاتف: ${data.customerPhone}` : '',
-      print.showRepVehicle && data.vehiclePlate ? `السيارة: ${data.vehiclePlate}` : '',
-      charsPerLine + 16,
-    ),
-    ...(print.showCustomerAddress && data.customerAddress
-      ? [`العنوان: ${data.customerAddress}`]
-      : []),
-  ];
-  for (const line of metaLines) push(line, { size: 'small', noWrap: true });
+  for (const line of sections.meta) push(line, { size: 'small', noWrap: true });
   if (boxed) rule(dbl); else rule(sep);
   rule(dbl);
-  push('الصنف | الكمية السعر الإجمالي', { bold: true });
+  push(sections.itemHeader, { bold: true });
   rule(sep);
-
-  // INV-VAN-RECEIPT-ONE-LINE-ITEM: exactly one line per item.
-  for (const item of data.items) {
-    push(formatVanReceiptItemLine(item, charsPerLine, { showConsumerPrice }), { noWrap: true });
-  }
-  if (print.showItemCount || print.showPiecesCount)
-    push(
-      [
-        ...(print.showItemCount ? [`عدد الأصناف: ${data.items.length}`] : []),
-        ...(print.showPiecesCount
-          ? [`إجمالي الكمية: ${formatVanReceiptTotalQty(data.items)}`]
-          : []),
-      ].join(' | '),
-    );
+  for (const line of sections.items) push(line, { noWrap: true });
+  for (const line of sections.count) push(line);
   rule(dbl);
-
-  if (print.showDiscountBreakdown && data.discount > 0) {
-    push(`الإجمالي قبل الخصم: ${data.subtotal.toFixed(2)} ج.م`);
-    push(`خصم / وفر العروض: ${data.discount.toFixed(2)} ج.م`);
-    push(`إجمالي ما وفّرته في هذه الفاتورة: ${data.discount.toFixed(2)} ج.م`, { bold: true, align: 'center' });
-  }
-  push(`صافي الفاتورة: ${data.total.toFixed(2)} ج.م`, {
-    bold: true,
-    size: ultra ? 'normal' : 'large',
-  });
+  for (const line of sections.discount) push(line);
+  for (const line of sections.savings) push(line, { bold: true, align: 'center' });
+  push(sections.netTotal, { bold: true, size: ultra ? 'normal' : 'large' });
   rule(dbl);
-
-  const paymentLabel =
-    data.paymentMethod === 'cash'
-      ? 'نقداً (كاش)'
-      : data.paymentMethod === 'credit'
-        ? 'آجل'
-        : 'شبكة / بطاقة';
-  for (const line of pairVanReceiptLines(
-    print.showPaymentMethod ? `الدفع: ${paymentLabel}` : '',
-    print.showPaymentBreakdown && data.remainingBalance != null && data.remainingBalance > 0
-      ? `المتبقي: ${data.remainingBalance.toFixed(2)} ج.م`
-      : '',
-    charsPerLine,
-  ))
-    push(line);
-  if (print.showPaymentBreakdown) {
-    push('تفصيل المدفوعات', { bold: true, align: 'center', size: 'small' });
-    push(`${paymentLabel}: ${data.total.toFixed(2)} ج.م`, { size: 'small', noWrap: true });
-  }
-  const balance = deriveVanSaleBalanceBlock(data);
-  if (balance && print.showCustomerBalance) {
-    push('كشف حساب العميل:', { size: 'small' });
-    for (const line of pairVanReceiptLines(
-      `رصيد سابق: ${balance.previous.toFixed(2)}`,
-      `فاتورة حالية: ${balance.currentInvoice.toFixed(2)} ج.م`,
-      charsPerLine,
-    ))
-      push(line);
-    for (const line of pairVanReceiptLines(
-      `المدفوع: ${balance.paid.toFixed(2)}`,
-      `الرصيد الحالي: ${balance.currentBalance.toFixed(2)} ج.م`,
-      charsPerLine,
-    ))
-      push(line, { bold: true });
-    const offlineReviewLine = vanOfflineBalanceReviewLine(data);
-    if (offlineReviewLine) push(offlineReviewLine, { bold: true, align: 'center' });
-  }
+  for (const line of sections.payment) push(line);
+  sections.paymentBreakdown.forEach((line, index) =>
+    push(line, index === 0 ? { bold: true, align: 'center', size: 'small' } : { size: 'small', noWrap: true }),
+  );
+  for (const line of sections.balance) push(line, { size: 'small' });
+  for (const line of sections.balanceBold) push(line, { bold: true });
   rule(sep);
-  for (const line of print.transferLines) push(line, { bold: true, align: 'center' });
-  if (print.footerText) push(print.footerText, { align: 'center' });
-  push('منظومة زد لإدارة التوزيع والجملة', { align: 'center', size: 'small' });
+  for (const line of sections.transfer) push(line, { bold: true, align: 'center' });
+  for (const line of sections.footer) push(line, { align: 'center' });
+  push(sections.branding, { align: 'center', size: 'small' });
   return lines;
 }
 

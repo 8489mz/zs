@@ -4,7 +4,7 @@ import type { AppSettings } from '@/types/domain';
 import { resolveItemEnglishName } from '@/features/pos/utils/kitchen-notes.util';
 import { formatReceiptNumber, formatReceiptMoney, formatReceiptQuantity } from './template-helpers';
 
-export function renderItemsTable(items: Array<{ name?: string; productCode?: string; categoryName?: string; unitName?: string; qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; offerName?: string; lineDiscount?: number; total?: number; modifiers?: any[]; serials?: string[] }>, compact = false, settings?: Partial<AppSettings> | null) {
+export function renderItemsTable(items: Array<{ name?: string; productCode?: string; categoryName?: string; unitName?: string; qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; offerName?: string; lineDiscount?: number; total?: number; modifiers?: any[]; serials?: string[] }>, compact = false, settings?: Partial<AppSettings> | null, options: { compactQtyUnitInline?: boolean; compactItemNameFontSizePx?: (name: string) => number } = {}) {
   // INV-INVOICE-PARITY-A4-ITEM-CODE-1: code + type columns on A4 only
   // (Quick Sell parity), and only when at least one item carries the
   // value — a service/free-text invoice gets no empty column.
@@ -61,10 +61,10 @@ export function renderItemsTable(items: Array<{ name?: string; productCode?: str
     <tr>
       ${compact ? '' : `<td class="index-cell">${formatReceiptNumber(index + 1, settings)}</td>`}
       ${showCode ? `<td class="code-cell">${escapeHtml(item.productCode || '—')}</td>` : ''}
-      <td class="name-cell">${escapeHtml(item.name || '—')}${englishNameHtml}${inlineOfferBadge}${componentsHtml}${lineDiscountHtml}${modifiersHtml}${serialsHtml}</td>
+      <td class="name-cell"${options.compactQtyUnitInline && compact ? ` style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${options.compactItemNameFontSizePx ? `font-size:${options.compactItemNameFontSizePx(item.name || '')}px;` : ''}"` : ''}>${escapeHtml(item.name || '—')}${englishNameHtml}${inlineOfferBadge}${componentsHtml}${lineDiscountHtml}${modifiersHtml}${serialsHtml}</td>
       ${showType ? `<td class="type-cell">${escapeHtml(item.categoryName || '—')}</td>` : ''}
       ${compact ? '' : `<td class="unit-cell">${escapeHtml(item.unitName || 'قطعة')}</td>`}
-      <td class="qty-cell">${formatReceiptQuantity(Number(item.qty || 0), settings)}</td>
+      <td class="qty-cell">${formatReceiptQuantity(Number(item.qty || 0), settings)}${options.compactQtyUnitInline && compact ? escapeHtml(item.unitName || 'وحدة') : ''}</td>
       <td class="price-cell">${priceCellContent}</td>
       <td class="total-cell">${formatReceiptMoney(Number(item.total || 0), settings)}</td>
     </tr>

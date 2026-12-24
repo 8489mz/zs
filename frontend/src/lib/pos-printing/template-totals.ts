@@ -5,9 +5,11 @@ import { getPrintOption } from '@/lib/pos-printing/shared';
 import { formatReceiptNumber, formatReceiptMoney, formatReceiptQuantity, formatReceiptText } from './template-helpers';
 import { formatAmountInWordsEGP } from './amount-in-words';
 
-export function renderFooter(settings?: Partial<AppSettings> | null, compact = false) {
+export function renderFooter(settings?: Partial<AppSettings> | null, compact = false, footerOverride?: string | null) {
+  if (footerOverride === null) return '';
   if (!getPrintOption(settings, 'printShowFooter', true)) return '';
-  const footerText = String(settings?.invoiceFooter || '').trim() || 'يرجى الاحتفاظ بالفاتورة، الاستبدال والاسترجاع حسب سياسة المتجر.';
+  const footerText = footerOverride !== undefined ? String(footerOverride).trim() : String(settings?.invoiceFooter || '').trim() || 'يرجى الاحتفاظ بالفاتورة، الاستبدال والاسترجاع حسب سياسة المتجر.';
+  if (!footerText) return '';
   return `
     <footer class="print-footer${compact ? ' compact' : ''}">
       ${escapeHtml(footerText)}
@@ -37,6 +39,7 @@ export function renderTotals(options: {
   orderType?: string | null;
   payments?: Sale['payments'];
   isMerchantCopy?: boolean;
+  piecesUnitLabel?: string;
 }) {
   /* INV-POS-LINE-DISCOUNT: options.subtotal is the NET subtotal
    * (gross minus per-line discounts) — the backend's stored subtotal
@@ -99,7 +102,7 @@ export function renderTotals(options: {
       strong: true,
     }]),
     ...(showItemCount && showPiecesCount ? [
-      { label: 'الأصناف والقطع', value: `${formatReceiptNumber(Number(options.items?.length || 0), options.settings)} صنف  -  ${formatReceiptQuantity(totalPieces, options.settings)} قطعة` },
+      { label: 'الأصناف والقطع', value: `${formatReceiptNumber(Number(options.items?.length || 0), options.settings)} صنف  -  ${formatReceiptQuantity(totalPieces, options.settings)} ${options.piecesUnitLabel || 'قطعة'}` },
     ] : showItemCount ? [
       { label: 'عدد الأصناف', value: formatReceiptNumber(Number(options.items?.length || 0), options.settings) },
     ] : showPiecesCount ? [
@@ -175,7 +178,7 @@ export function renderTotals(options: {
       { label: 'الباقي', value: `${formatReceiptMoney(changeAmount, options.settings)} ${currencySymbol}` },
     ] : []))),
     ...(showItemCount && showPiecesCount ? [
-      { label: 'الأصناف والقطع', value: `${formatReceiptNumber(Number(options.items?.length || 0), options.settings)} صنف  -  ${formatReceiptQuantity(totalPieces, options.settings)} قطعة` },
+      { label: 'الأصناف والقطع', value: `${formatReceiptNumber(Number(options.items?.length || 0), options.settings)} صنف  -  ${formatReceiptQuantity(totalPieces, options.settings)} ${options.piecesUnitLabel || 'قطعة'}` },
     ] : showItemCount ? [
       { label: 'عدد الأصناف', value: formatReceiptNumber(Number(options.items?.length || 0), options.settings) },
     ] : showPiecesCount ? [

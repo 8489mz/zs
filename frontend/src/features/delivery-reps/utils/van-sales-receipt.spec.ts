@@ -75,8 +75,8 @@ describe('Van Sales Receipt Utilities', () => {
       { currency: 'ج.م' },
     );
     // 20 item rows + 1 header row, each item row nowrap/ellipsis.
-    expect(html.match(/<tr style="border-bottom: 1px dotted/g)).toHaveLength(20);
-    expect(html.match(/text-overflow: ellipsis/g)?.length).toBeGreaterThanOrEqual(20);
+    expect(html.match(/<td class="name-cell"/g)).toHaveLength(20);
+    expect(html.match(/text-overflow:\s*ellipsis/g)?.length).toBeGreaterThanOrEqual(20);
     expect(html).toContain('1علبة');
     expect(html).toContain('125');
   });
@@ -98,12 +98,12 @@ describe('Van Sales Receipt Utilities', () => {
       { settings: { storeName: 'شركة' }, currency: 'ج.م' },
     );
     // Item table base is 8.5px (was 9.5px); the long name steps down.
-    expect(html).toContain('font-size: 8.5px');
-    expect(html).toContain(`font-size: ${vanReceiptItemNameFontSizePx(longName)}px`);
+    expect(html).toContain('font-size:8.5px');
+    expect(html).toContain(`font-size:${vanReceiptItemNameFontSizePx(longName)}px`);
     expect(vanReceiptItemNameFontSizePx(longName)).toBeLessThan(8.5);
     // Still exactly one row per item, name ellipsized in its column.
-    expect(html.match(/<tr style="border-bottom: 1px dotted/g)).toHaveLength(2);
-    expect(html).toContain('text-overflow: ellipsis');
+    expect(html.match(/<td class="name-cell"/g)).toHaveLength(2);
+    expect(html).toMatch(/text-overflow:\s*ellipsis/);
   });
 
   it('handles receipt without items array gracefully using itemsCount fallback', () => {
@@ -118,8 +118,9 @@ describe('Van Sales Receipt Utilities', () => {
     const html = buildVanSaleThermalReceiptHtml(receiptWithoutItems, { currency: 'ج.م' });
     expect(html).toContain('VAN-260928-11111');
     expect(html).toContain('عميل نقدي سريع');
-    expect(html).toContain('عدد الأصناف: <b>2</b>');
-    expect(html).toContain('100.00 ج.م');
+    expect(html).toContain('عدد الأصناف');
+    expect(html).toContain('total-line');
+    expect(html).toContain('100');
     expect(html).toContain('تم التحصيل نقداً');
   });
 
@@ -232,15 +233,15 @@ describe('Van Sales Receipt Utilities', () => {
   it('prints item count and total quantity (INV-INVOICE-PARITY-ITEM-COUNT-1)', () => {
     const html = buildVanSaleThermalReceiptHtml(sampleReceipt, { currency: 'ج.م' });
     // Sample receipt: 2 items, quantities 1 + 2 = 3 (Quick Sell photo: 15 items / 28 qty).
-    expect(html).toContain('عدد الأصناف: <b>2</b>');
-    expect(html).toContain('إجمالي الكمية: <b>3 وحدة</b>');
+    expect(html).toContain('الأصناف والقطع');
+    expect(html).toContain('2 صنف  -  3 وحدة');
   });
 
   it('renders the net total as a big boxed line (INV-INVOICE-PARITY-NET-TOTAL-1)', () => {
     const html = buildVanSaleThermalReceiptHtml(sampleReceipt, { currency: 'ج.م' });
-    expect(html).toContain('الإجمالي المطلوب:');
+    expect(html).toContain('total-line');
+    expect(html).toContain('الإجمالي:');
     expect(html).toContain('450.00 ج.م');
-    expect(html).toContain('border: 2px solid #000');
   });
 
   it('hides consumer price and shop margin by default, shows them when the setting is on (INV-INVOICE-PARITY-CONSUMER-PRICE-1)', () => {
@@ -355,14 +356,15 @@ describe('Van Sales Receipt Utilities', () => {
     expect(html).toContain('data:image/png;base64,LOGO');
     expect(html).toContain('شارع الجمهورية، بورسعيد');
     expect(html).toContain('01001234567');
-    expect(html).toContain('ضريبي: 123-456-789');
-    expect(html).toContain('المستودع: رصيد الفرع الرئيسي');
+    expect(html).toContain('الرقم الضريبي: 123-456-789');
+    expect(html).toContain('المستودع');
+    expect(html).toContain('رصيد الفرع الرئيسي');
     expect(html.indexOf('عماد فخري للتوزيع')).toBeLessThan(
-      html.indexOf('المستودع: رصيد الفرع الرئيسي'),
+      html.indexOf('رصيد الفرع الرئيسي'),
     );
     expect(html).toContain('PS-1005');
     expect(html).toContain('أ ب ج 1234');
-    expect(html).toContain('إجمالي الكمية: <b>1 علبة</b>');
+    expect(html).toContain('1 صنف  -  1 علبة');
 
     const lines = buildReceiptPrintLines(
       {
@@ -445,13 +447,12 @@ describe('Van Sales Receipt Utilities', () => {
       },
       currency: 'ج.م',
     });
-    expect(off).not.toContain('عدد الأصناف');
-    expect(off).not.toContain('إجمالي الكمية');
+    expect(off).not.toContain('الأصناف والقطع');
     expect(off).not.toContain('إجمالي الخصومات');
     expect(off).not.toContain('طريقة الدفع');
     // Document number hidden; the barcode (its own toggle, still on) may
     // still encode it.
-    expect(off).not.toContain('#VAN-260928-64989');
+    expect(off).not.toContain('meta-line meta-document-badge');
     expect(off).not.toContain('م. حازم عبد الصمد');
     expect(off).not.toContain('سيد محمد');
     // Van-only vehicle plate survives the cashier toggle.
@@ -462,8 +463,8 @@ describe('Van Sales Receipt Utilities', () => {
       currency: 'ج.م',
     });
     expect(on).toContain('فاتورة مبيعات');
-    expect(on).toContain('عدد الأصناف: <b>2</b>');
-    expect(on).toContain('<b>العنوان:</b>');
+    expect(on).toContain('الأصناف والقطع');
+    expect(on).toContain('عنوان العميل');
     expect(on).toContain('بير مجدي، شارع السوق');
   });
 
@@ -577,9 +578,9 @@ describe('Van Sales Receipt Utilities', () => {
     expect(onHtml).toContain('تحويل محفظة المحل: 01227170089');
     expect(onHtml).toContain('تحويل إنستاباي: emad@instapay');
     expect(onHtml).toContain('بير مجدي، شارع السوق');
-    expect(onHtml).toContain('عدد الأصناف: <b>2</b>');
+    expect(onHtml).toContain('الأصناف والقطع');
     expect(onHtml).toContain('س ط أ 1234');
-    expect(onHtml).toContain('المستودع: مخزن بورسعيد الرئيسي');
+    expect(onHtml).toContain('مخزن بورسعيد الرئيسي');
 
     const offHtml = buildVanSaleThermalReceiptHtml(receipt, {
       settings: {
@@ -597,11 +598,11 @@ describe('Van Sales Receipt Utilities', () => {
     expect(offHtml).not.toContain('01227170089');
     expect(offHtml).not.toContain('emad@instapay');
     expect(offHtml).not.toContain('بير مجدي، شارع السوق');
-    expect(offHtml).not.toContain('عدد الأصناف');
+    expect(offHtml).not.toContain('الأصناف والقطع');
     expect(offHtml).not.toContain('س ط أ 1234');
     expect(offHtml).not.toContain('مخزن بورسعيد الرئيسي');
     // Total quantity (general toggle) still prints.
-    expect(offHtml).toContain('إجمالي الكمية');
+    expect(offHtml).toContain('إجمالي القطع');
 
     const offMessage = formatVanSaleShareMessage(receipt, {
       settings: {
@@ -626,7 +627,7 @@ describe('Van Sales Receipt Utilities', () => {
       settings: { ...settings, printShowItemCount: false },
       currency: 'ج.م',
     });
-    expect(generalOff).toContain('عدد الأصناف: <b>2</b>');
+    expect(generalOff).toContain('الأصناف والقطع');
   });
 
   it('pairs short facts on one line and stacks them on 58mm when they overflow', () => {
@@ -740,26 +741,69 @@ describe('Van Sales Receipt Utilities', () => {
     const ultra = buildVanSaleThermalReceiptHtml(sampleReceipt, {
       settings: { storeName: 'محل', posReceiptTheme: 'ultra-compact' }, currency: 'ج.م',
     });
-    expect(ultra).toContain('data-van-receipt-theme="ultra-compact"');
-    expect(ultra).toContain('font-size: 13px');
-    expect(ultra).not.toContain('border: 2px solid #000');
+    expect(ultra).toContain('receipt-theme-ultra-compact');
+    expect(ultra).toContain('.receipt-theme-ultra-compact .invoice-card { padding: 1px 0; border: none;');
     const boxed = buildVanSaleThermalReceiptHtml(sampleReceipt, {
       settings: { storeName: 'محل', posReceiptTheme: 'boxed' }, currency: 'ج.م',
     });
-    expect(boxed).toContain('data-van-receipt-theme="boxed"');
-    expect(boxed).toContain('border: 1px solid #000; border-radius: 4px; padding: 3px 6px');
+    expect(boxed).toContain('receipt-theme-boxed');
+    expect(boxed).toContain('.receipt-theme-boxed .invoice-card { border: 1px solid #000;');
+    expect(boxed).toContain('.receipt-theme-boxed .invoice-items-table th { background: #000; color: #fff; }');
     const classic = buildVanSaleThermalReceiptHtml(sampleReceipt, {
       settings: { storeName: 'محل' }, currency: 'ج.م',
     });
-    expect(classic).toContain('data-van-receipt-theme="classic"');
-    expect(classic).toContain('font-size: 13px');
-    // Owner compression every theme: paired meta, shortened labels;
-    // boxed keeps frame + payment breakdown + black item header.
-    expect(boxed).toContain('فاتورة مبيعات');
-    expect(boxed).not.toContain('نوع المستند:');
-    expect(boxed).not.toContain('رقم الفاتورة:');
-    expect(boxed).toContain('تفصيل المدفوعات');
-    expect(boxed).toContain('background: #000; color: #fff;');
-    expect(ultra).not.toContain('نوع المستند:');
+    expect(classic).toContain('receipt-theme-classic');
+    // POS cashier template structure + paired meta compression.
+    for (const html of [ultra, boxed, classic]) {
+      expect(html).toContain('invoice-store-card');
+      expect(html).toContain('invoice-meta-panel');
+      expect(html).toContain('meta-pair-row');
+      expect(html).toContain('invoice-items-table');
+      expect(html).toContain('invoice-totals-card');
+      expect(html).toContain('فاتورة مبيعات');
+    }
+  });
+
+  // INV-VAN-RECEIPT-POS-TEMPLATE: HTML (POS engine) and native lines
+  // (shared section model) carry the same sections in the same order.
+  it('html and native lines share section order and van extras', () => {
+    const receipt: VanSaleReceiptData = {
+      ...sampleReceipt,
+      customerTotalBalance: 1200,
+      warehouseName: 'مخزن بورسعيد الرئيسي',
+    };
+    const settings = {
+      storeName: 'عماد فخري للتجارة والتوكيلات',
+      walletNumber: '01227170089',
+      walletProviderName: 'فودافون كاش',
+    };
+    const html = buildVanSaleThermalReceiptHtml(receipt, { settings, currency: 'ج.م' });
+    const lines = buildReceiptPrintLines(
+      {
+        companyName: settings.storeName,
+        invoiceNo: receipt.docNo,
+        repName: receipt.repName || '',
+        customerName: receipt.customerName,
+        customerCode: receipt.customerCode,
+        customerPhone: receipt.customerPhone,
+        vehiclePlate: receipt.vehiclePlate,
+        warehouseName: receipt.warehouseName,
+        customerTotalBalance: 1200,
+        dateStr: '24/12/2026 09:30 ص',
+        items: (receipt.items || []).map((it) => ({ name: it.name, qty: it.qty, unitName: it.unitName, unitPrice: it.unitPrice, lineTotal: it.lineTotal || 0 })),
+        subtotal: 450,
+        discount: 0,
+        total: 450,
+        paymentMethod: 'credit',
+      },
+      '80mm',
+      { print: resolveVanReceiptPrintOptions(settings) },
+    ).map((line) => line.text).join('\n');
+    for (const marker of ['عماد فخري للتجارة والتوكيلات', 'فاتورة مبيعات', 'شاي العروسة 250جم', 'كشف حساب العميل', 'تحويل فودافون كاش: 01227170089', 'منظومة زد لإدارة التوزيع والجملة']) {
+      expect(html).toContain(marker);
+      expect(lines).toContain(marker);
+    }
+    expect(html.indexOf('invoice-items-table')).toBeLessThan(html.indexOf('كشف حساب العميل'));
+    expect(lines.indexOf('شاي العروسة')).toBeLessThan(lines.indexOf('كشف حساب العميل'));
   });
 });

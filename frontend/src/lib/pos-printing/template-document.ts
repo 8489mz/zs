@@ -66,6 +66,22 @@ export function buildReceiptDocument(options: {
   /* Anti-theft draft preview banner: prevents an unpaid preview slip
    * from ever passing as a settled fiscal receipt. */
   isDraftPreview?: boolean;
+  /* INV-VAN-RECEIPT-POS-TEMPLATE: additive hooks so the van sale
+   * receipt renders through this same cashier template instead of a
+   * second engine. All optional; POS callers pass none and render
+   * exactly as before. extraMetaRows join the meta panel,
+   * extraSectionsHtml renders after payment breakdown (van balance
+   * statement / transfer numbers / branding), metaPaired compresses
+   * meta two facts per line, footerOverride null suppresses the
+   * default footer text, compactQtyUnitInline keeps the selling
+   * unit attached to the quantity on compact receipts. */
+  extraMetaRows?: Array<{ label: string; value?: string | number | null; isBadge?: boolean; isHtml?: boolean; noColon?: boolean; customClass?: string }>;
+  extraSectionsHtml?: string;
+  metaPaired?: boolean;
+  footerOverride?: string | null;
+  compactQtyUnitInline?: boolean;
+  compactItemNameFontSizePx?: (name: string) => number;
+  piecesUnitLabel?: string;
 }) {
   const compact = isCompactReceipt(options.pageSize, options.settings);
   const showCustomer = getPrintOption(options.settings, 'printShowCustomer', true);
@@ -145,6 +161,7 @@ export function buildReceiptDocument(options: {
     ...(!detectedOnlineOrderNumber && (options.note?.includes('متجر إلكتروني') || options.note?.includes('أونلاين')) ? [{ label: 'المصدر', value: 'طلب متجر أونلاين', isBadge: true }] : []),
     ...(showDeliveryRep && options.deliveryRepName ? [{ label: 'مندوب التوصيل', value: options.deliveryRepName }] : []),
     ...(cleanedNote ? [{ label: 'ملاحظة', value: cleanedNote }] : []),
+    ...(options.extraMetaRows || []),
   ];
 
   const theme = getReceiptTheme(options.pageSize, options.settings);
@@ -175,8 +192,8 @@ export function buildReceiptDocument(options: {
         ${reprintBanner}
         ${copyHeaderBanner}
         ${renderStoreHeader(options.settings, compact)}
-        ${renderMetaPanel(metaRows, compact, options.settings)}
-        ${renderItemsTable(renderedItems, compact, options.settings)}
+        ${renderMetaPanel(metaRows, compact, options.settings, options.metaPaired === true)}
+        ${renderItemsTable(renderedItems, compact, options.settings, { compactQtyUnitInline: options.compactQtyUnitInline === true, compactItemNameFontSizePx: options.compactItemNameFontSizePx })}
         ${renderTotals({
           subtotal: options.subtotal,
           discount: options.discount,
@@ -199,8 +216,10 @@ export function buildReceiptDocument(options: {
           orderType: options.orderType,
           payments: options.payments,
           isMerchantCopy: isMerchant,
+          piecesUnitLabel: options.piecesUnitLabel,
         })}
         ${renderPaymentBreakdown(options.payments, options.settings, compact)}
+        ${options.extraSectionsHtml || ''}
         ${renderEdcTerminalSlip({
           terminalId: options.terminalId,
           terminalAuthCode: options.terminalAuthCode,
@@ -227,7 +246,7 @@ export function buildReceiptDocument(options: {
           isPurchase: options.isPurchase,
         })}
         ${options.isDraftPreview ? '' : renderInvoiceBarcode(options.documentNumber, compact, options.settings)}
-        ${renderFooter(options.settings, compact)}
+        ${renderFooter(options.settings, compact, options.footerOverride)}
         ${draftPreviewBanner}
       </div>
     `;
