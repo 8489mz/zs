@@ -49,6 +49,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   const { t } = useTranslation();
   const [targetPhone, setTargetPhone] = React.useState(receipt?.customerPhone || '');
   const [isBluetoothPrinting, setIsBluetoothPrinting] = React.useState(false);
+  const [bluetoothPrintPercent, setBluetoothPrintPercent] = React.useState(0);
   // INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1: remembered per device, default
   // 80mm (the reps' actual printer). The choice survives across sales.
   const [bluetoothWidth, setBluetoothWidth] = React.useState<BluetoothPrinterWidth>(() => resolveBluetoothPrinterWidth());
@@ -225,7 +226,8 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
       // when Canvas rendering is unavailable.
       const bytes = await EscPosPrinterUtil.generateReceiptRasterBytes(receiptData, bluetoothWidth, { showConsumerPrice })
         .catch(() => EscPosPrinterUtil.generateReceiptBytes(receiptData, bluetoothWidth, { showConsumerPrice }));
-      const res = await EscPosPrinterUtil.printViaBluetooth(bytes, { forcePicker });
+      setBluetoothPrintPercent(0);
+      const res = await EscPosPrinterUtil.printViaBluetooth(bytes, { forcePicker, onProgress: setBluetoothPrintPercent });
       if (res.ok) {
         toast.success(res.message);
       } else {
@@ -349,7 +351,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 title={t('delivery_reps.van_sales_receipt_modal.s4', "طباعة مباشرة لطابعة البلوتوث المحمولة على الحزام (ESC/POS)")}
               >
                 <PrinterIcon size={14} color="#0369a1" />
-                <span>{isBluetoothPrinting ? t('delivery_reps.van_sales_receipt_modal.s5', "جاري الإرسال...") : `${t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "بلوتوث ESC/POS")} (${bluetoothWidth})`}</span>
+                <span>{isBluetoothPrinting ? `جاري الإرسال للطابعة ${bluetoothPrintPercent}% — انتظر ثواني` : `${t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "بلوتوث ESC/POS")} (${bluetoothWidth})`}</span>
               </Button>
               {!isNativePrinter && (
                 <Button

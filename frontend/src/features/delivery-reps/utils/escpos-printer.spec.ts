@@ -227,9 +227,10 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       }
     });
 
-    it('fast send: 180-byte chunks preferring writeValueWithoutResponse, no ACK pacing', async () => {
+    it('hybrid send: 180-byte WithoutResponse chunks, final chunk ACKed as completion barrier', async () => {
       const sizes: number[] = [];
-      const writeValueWithResponse = vi.fn(async () => undefined);
+      const ackSizes: number[] = [];
+      const writeValueWithResponse = vi.fn(async (c: Uint8Array) => { ackSizes.push(c.length); });
       const writeValueWithoutResponse = vi.fn(async (c: Uint8Array) => { sizes.push(c.length); });
       const printer = {
         id: 'dev-r', name: 'XP-P323B',
@@ -244,14 +245,53 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
       const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(250));
       expect(res.ok).toBe(true);
-      expect(sizes).toEqual([180, 70]);
+      expect(sizes).toEqual([180]);
+      expect(ackSizes).toEqual([70]); // final feed/cut barrier ACK
       expect(Math.max(...sizes)).toBeLessThanOrEqual(WEB_BLUETOOTH_CHUNK_BYTES);
-      expect(writeValueWithResponse).not.toHaveBeenCalled();
     });
 
-    it('chunk ladder falls back 180 -> 100 -> 20 on write error', async () => {
+    it('white-row runs compress to ESC J feed instead of zero raster rows', () => {
+      const widthPx = 576;
+      const heightPx = 30;
+      const rgba = new Uint8ClampedArray(widthPx * heightPx * 4).fill(255);
+      const blackAt = (y: number) => { const i = y * widthPx * 4; rgba[i] = rgba[i+1] = rgba[i+2] = 0; rgba[i+3] = 255; };
+      blackAt(0); blackAt(29); // 28 white rows between
+      const bytes = pixelsToRasterBytes(widthPx, heightPx, rgba);
+      const escJ = bytes.findIndex((b, i) => b === 0x1b && bytes[i+1] === 0x4a);
+      expect(escJ).toBeGreaterThan(0);
+      expect(bytes[escJ + 2]).toBe(28);
+      expect(bytes.length).toBeLessThan(2 + 8 + 72 + 3 + 8 + 72 + 7 + 1);
+    });
+
+    it('band valve: last chunk of each raster band ACKed, progress reaches 100', async () => {
+      const ackSizes: number[] = [];
+      const writeValueWithoutResponse = vi.fn(async () => undefined);
+      const writeValueWithResponse = vi.fn(async (c: Uint8Array) => { ackSizes.push(c.length); });
+      const printer = {
+        id: 'dev-v', name: 'XP-P323B',
+        gatt: { connect: async () => ({ getPrimaryServices: async () => [{
+          getCharacteristics: async () => [{
+            uuid: '00002af1-0000-1000-8000-00805f9b34fb',
+            properties: { write: true, writeWithoutResponse: true },
+            writeValueWithResponse, writeValueWithoutResponse,
+          }],
+        }] }) },
+      };
+      setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
+      // Two 1-row bands (72 width bytes) + final feed/cut.
+      const band = [0x1d,0x76,0x30,0x00,72,0x00,0x01,0x00, ...new Array(72).fill(0)];
+      const bytes = new Uint8Array([0x1b,0x40, ...band, ...band, 0x1b,0x64,0x04,0x1d,0x56,0x42,0x00]);
+      const progress: number[] = [];
+      const res = await EscPosPrinterUtil.printViaBluetooth(bytes, { onProgress: (p) => progress.push(p) });
+      expect(res.ok).toBe(true);
+      expect(res.message).toContain('تم الإرسال');
+      expect(ackSizes.length).toBe(3); // band1 valve, band2 valve, final barrier
+      expect(progress[progress.length - 1]).toBe(100);
+    });
+
+    it('chunk ladder falls back 180 -> 128 -> 100 -> 20 on write error', async () => {
       const sizes: number[] = [];
-      let failuresLeft = 2;
+      let failuresLeft = 3;
       const writeValueWithoutResponse = vi.fn(async (c: Uint8Array) => {
         if (failuresLeft > 0) { failuresLeft--; throw new Error('mtu'); }
         sizes.push(c.length);
@@ -263,6 +303,7 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
             uuid: '00002af1-0000-1000-8000-00805f9b34fb',
             properties: { write: true, writeWithoutResponse: true },
             writeValueWithoutResponse,
+            writeValueWithResponse: vi.fn(async (c: Uint8Array) => { sizes.push(c.length); }),
           }],
         }] }) },
       };
@@ -313,7 +354,7 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       sizes.length = 0;
       const res2 = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(500));
       expect(res2.ok).toBe(true);
-      expect(sizes).toEqual([180, 180, 140]);
+      expect(sizes).toEqual([180, 180, 140]); // no WithResponse on this fake: barrier falls back
     });
 
     it('>2s gap between chunks aborts instead of resuming stale bytes', async () => {
