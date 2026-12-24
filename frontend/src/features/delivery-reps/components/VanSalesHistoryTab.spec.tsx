@@ -21,7 +21,7 @@
  * via the receipt path in the page spec flow); already-stored
  * breakdowns keep their wrong count (prospective only).
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { vanSalesApi } from '../api/van-sales.api';
@@ -175,5 +175,21 @@ describe('VanSalesReceiptModal sync status (INV-VAN-REP-RECEIPT-SYNC-STATUS)', (
     expect(screen.getByText('بانتظار المزامنة')).toBeTruthy();
     expect(document.body.textContent).not.toContain('رقم القيد بالنظام:');
     expect(document.body.textContent).not.toContain('-1730000000000');
+  });
+});
+
+describe('VanSalesHistoryTab reprint (INV-VAN-HISTORY-REPRINT-BLUETOOTH)', () => {
+  it('reprint button says Bluetooth (not 80mm) and opens the receipt modal', async () => {
+    const onViewReceipt = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <VanSalesHistoryTab tripId={6} customers={[]} onViewReceipt={onViewReceipt} />
+      </QueryClientProvider>,
+    );
+    const buttons = await screen.findAllByText('إعادة طباعة بلوتوث');
+    expect(buttons.length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toContain('إعادة طباعة (80mm)');
+    fireEvent.click(buttons[0]);
+    expect(onViewReceipt).toHaveBeenCalled();
   });
 });

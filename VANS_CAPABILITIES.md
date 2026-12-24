@@ -994,3 +994,4 @@
 - Van receipt modal compact on narrow handhelds (2026-12-24, Sunmi V2 Pro photos): one-line success header, printer setup collapsed behind «إعدادات الطابعة» (default closed, remembered), paired meta grid, one-row WhatsApp, sticky print footer.
 - Receipt separator rules fit printable width (36 chars 80mm / 24 chars 58mm, never wrap) and item qty always prints with its unit (INV-VAN-RECEIPT-SEPARATOR-FITS-WIDTH).
 - Invoice history refetches on every tab entry and a failed fetch shows retry, never a fake empty history (INV-VAN-SALES-HISTORY-REFETCH-ON-ENTRY).
+- History-card actions sit on one row; reprint is «إعادة طباعة بلوتوث» opening the receipt modal, and the thermal print preview carries a screen-only back bar plus a history entry so Android back returns to the app (INV-VAN-HISTORY-REPRINT-BLUETOOTH, 2026-12-24).

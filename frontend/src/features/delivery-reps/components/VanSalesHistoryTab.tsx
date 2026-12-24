@@ -15,12 +15,10 @@ import { toast } from '@/shared/components/system-alert';
 import { cleanWhatsAppPhone } from '@/lib/whatsapp';
 import { vanSalesApi, DriverSaleHistoryItem } from '../api/van-sales.api';
 import {
-  printVanSaleThermalReceipt,
   formatVanSaleShareMessage,
   deriveVanSaleSyncStatus,
   VanSaleReceiptData,
 } from '../utils/van-sales-receipt.utils';
-import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
 
 interface CustomerOption {
   id: number;
@@ -43,7 +41,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
   customers = [],
   onViewReceipt,
   onGoToNewSale,
-  warehouseName,
+  warehouseName: _warehouseName,
 }) => {
   const { t } = useTranslation();
   const [dateScope, setDateScope] = useState<'today' | 'yesterday' | 'week' | 'all'>('today');
@@ -166,16 +164,11 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
     };
   };
 
+  // INV-VAN-HISTORY-REPRINT-BLUETOOTH: reprint opens the receipt modal,
+  // whose sticky footer carries the Bluetooth print button — never the
+  // full-screen thermal HTML preview that traps Android back.
   const handleReprintReceipt = (sale: DriverSaleHistoryItem) => {
-    try {
-      const receiptData = buildReceiptPayload(sale);
-
-      const widthMm = resolveThermalPrinterWidthMm();
-      printVanSaleThermalReceipt(receiptData, { warehouseName, widthMm });
-      toast.success(`تم إرسال إيصال الفاتورة #${sale.docNo} لطابعة الـ ${widthMm} مم`);
-    } catch (err: any) {
-      toast.error(err?.message || 'تعذر فتح أمر الطباعة الحرارية');
-    }
+    onViewReceipt(buildReceiptPayload(sale));
   };
 
   const handleOpenReceiptModal = (sale: DriverSaleHistoryItem) => {
@@ -599,7 +592,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '5px',
-              padding: '6px 14px',
+              padding: '6px 8px', flex: 1, justifyContent: 'center', whiteSpace: 'nowrap',
               borderRadius: '6px',
               border: 'none',
               backgroundColor: '#170e5e',
@@ -652,7 +645,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                padding: '6px 14px',
+                padding: '6px 8px', flex: 1, justifyContent: 'center', whiteSpace: 'nowrap',
                 borderRadius: '6px',
                 border: 'none',
                 backgroundColor: '#170e5e',
@@ -840,7 +833,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
                     gap: '8px',
                     paddingTop: '6px',
                     borderTop: '1px solid #f1f5f9',
-                    flexWrap: 'wrap',
+                    flexWrap: 'nowrap',
                   }}
                 >
                   {sale.customerPhone && (
@@ -851,7 +844,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '5px',
-                        padding: '6px 12px',
+                        padding: '6px 8px', flex: 1, justifyContent: 'center', whiteSpace: 'nowrap',
                         borderRadius: '8px',
                         border: '1px solid #86efac',
                         backgroundColor: '#f0fdf4',
@@ -873,7 +866,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '5px',
-                      padding: '6px 12px',
+                      padding: '6px 8px', flex: 1, justifyContent: 'center', whiteSpace: 'nowrap',
                       borderRadius: '8px',
                       border: '1px solid #cbd5e1',
                       backgroundColor: '#ffffff',
@@ -895,7 +888,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '6px',
-                      padding: '6px 14px',
+                      padding: '6px 8px', flex: 1, justifyContent: 'center', whiteSpace: 'nowrap',
                       borderRadius: '8px',
                       border: 'none',
                       backgroundColor: '#170e5e',
@@ -904,10 +897,10 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
                       fontWeight: 800,
                       cursor: 'pointer',
                     }}
-                    title={t('delivery_reps.van_sales_history_tab.s45', "إعادة طباعة الإيصال الحراري 80 مم فورياً").replace('80', String(resolveThermalPrinterWidthMm()))}
+                    title={t('delivery_reps.van_sales_history_tab.s45', "إعادة طباعة بلوتوث")}
                   >
                     <PrinterIcon size={14} color="#ffffff" />
-                    <span>{t('delivery_reps.van_sales_history_tab.s46', "إعادة طباعة (80mm)").replace('80', String(resolveThermalPrinterWidthMm()))}</span>
+                    <span>{t('delivery_reps.van_sales_history_tab.s46', "إعادة طباعة بلوتوث")}</span>
                   </button>
                 </div>
               </div>

@@ -91,6 +91,15 @@ export function printSmallReceiptDocument(htmlContent: string, options: SmallRec
     <style>${styles}</style>
   </head>
   <body>
+    <div class="no-print" style="position:sticky;top:0;z-index:10;background:#170e5e;padding:10px;display:flex;justify-content:flex-start;">
+      <button type="button" onclick="window.close();setTimeout(function(){history.back();},150);" style="background:#fff;color:#170e5e;border:none;border-radius:8px;padding:10px 22px;font-size:16px;font-weight:800;font-family:inherit;cursor:pointer;">&#8594; رجوع</button>
+    </div>
+    <script>
+      // INV-VAN-PRINT-PREVIEW-BACK: Android back from the full-screen print
+      // preview returns here instead of exiting the app to the home screen.
+      try { history.pushState({ zsPrintPreview: true }, ''); } catch (e) {}
+      window.addEventListener('popstate', function () { window.close(); });
+    </script>
     <div class="thermal-receipt-container">
       ${htmlContent}
     </div>
