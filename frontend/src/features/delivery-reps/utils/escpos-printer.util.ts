@@ -173,12 +173,12 @@ export const WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS = [
 // from the start on a fresh connection (ESC @ + ESC d 3 first).
 export const WEB_BLUETOOTH_CHUNK_BYTES = 180;
 // Proven on owner iPhone/Bluefy 2026-12-24 (3719bfae3): 100-byte
-// WithResponse chunks + 40ms between bands printed clean. The 180-byte
-// WithoutResponse hybrid silently dropped packets on Bluefy (stuck
-// 12%, disconnect, Chinese garble) — iOS stays on proven parameters,
+// WithResponse chunks printed clean. The 180-byte WithoutResponse
+// hybrid silently dropped packets on Bluefy (stuck 12%, disconnect,
+// Chinese garble) — Neon verdict: iOS WithResponse on EVERY chunk
+// with 0ms artificial delays (the ACK itself is flow control),
 // Android Chrome keeps the fast hybrid.
 export const WEB_BLUETOOTH_IOS_CHUNK_BYTES = 100;
-export const WEB_BLUETOOTH_IOS_BAND_DELAY_MS = 40;
 export function isIosWebBluetooth(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
@@ -695,11 +695,10 @@ export class EscPosPrinterUtil {
           options.onProgress?.(Math.round((i / receiptBytes.length) * 100));
           if (i < receiptBytes.length) {
             assertNotHidden();
-            // Pace WithoutResponse bursts so the iOS queue and the
-            // printer UART bridge never silently drop packets.
-            if (iosProven && ack) {
-              await new Promise((resolve) => setTimeout(resolve, WEB_BLUETOOTH_IOS_BAND_DELAY_MS));
-            } else if (!ack && canWithoutResponse && !iosProven) {
+            // Pace WithoutResponse bursts (Android hybrid only) so
+            // the printer UART bridge never silently drops packets.
+            // iOS: 0ms — every chunk already waits its ACK.
+            if (!ack && canWithoutResponse && !iosProven) {
               await new Promise((resolve) => setTimeout(resolve, WEB_BLUETOOTH_CHUNK_PACING_MS));
             }
           }

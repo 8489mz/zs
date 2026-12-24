@@ -262,12 +262,18 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       const printer = { id: 'dev-ios', name: 'XP-P323B', gatt: { connect: async () => ({ getPrimaryServices: async () => [{ getCharacteristics: async () => [{ uuid: '00002af1-0000-1000-8000-00805f9b34fb', properties: { write: true, writeWithoutResponse: true }, writeValueWithResponse, writeValueWithoutResponse }] }] }) } };
       setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
       vi.stubGlobal('navigator', { ...navigator, bluetooth: (navigator as any).bluetooth, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Bluefy' });
+      const timeoutSpy = vi.spyOn(globalThis, 'setTimeout');
       try {
         const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(250));
         expect(res.ok).toBe(true);
         expect(ackSizes).toEqual([100, 100, 50]);
         expect(writeValueWithoutResponse).not.toHaveBeenCalled();
-      } finally { vi.unstubAllGlobals(); }
+        // Neon verdict: 0ms artificial delays on iOS — no 40ms band
+        // delay, no 15ms pacing (only the 11s write timeout timers).
+        const delays = timeoutSpy.mock.calls.map((c) => c[1]);
+        expect(delays).not.toContain(40);
+        expect(delays).not.toContain(15);
+      } finally { timeoutSpy.mockRestore(); vi.unstubAllGlobals(); }
     });
 
     it('white rows stay zero raster rows — no ESC J compression (Neon verdict)', () => {
