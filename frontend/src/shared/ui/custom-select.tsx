@@ -22,6 +22,8 @@ export interface CustomSelectProps {
   className?: string;
   dropdownAlign?: 'right' | 'left';
   openOnFocus?: boolean;
+  /** Mobile (<=768px): tap opens the list only — no keyboard, no text selection. Desktop keeps select-all + type/search. */
+  mobileListOnly?: boolean;
   onCreateOption?: (query: string) => void | Promise<void>;
   createOptionLabel?: (query: string) => string;
 }
@@ -36,6 +38,7 @@ export function CustomSelect({
   className = '',
   dropdownAlign = 'right',
   openOnFocus = false,
+  mobileListOnly = false,
   onCreateOption,
   createOptionLabel,
 }: CustomSelectProps) {
@@ -52,6 +55,18 @@ export function CustomSelect({
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState<number>(0);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(
+    () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 768px)').matches,
+  );
+  useEffect(() => {
+    if (!mobileListOnly || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const onChange = () => setIsMobileViewport(mq.matches);
+    onChange();
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, [mobileListOnly]);
+  const listOnly = mobileListOnly && isMobileViewport;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
@@ -173,6 +188,7 @@ export function CustomSelect({
     onChange(String(opt.value));
     setQuery(getOptionLabel(opt.label));
     setIsOpen(false);
+    if (listOnly) inputRef.current?.blur();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -294,6 +310,8 @@ export function CustomSelect({
           aria-expanded={isOpen}
           aria-autocomplete="list"
           disabled={disabled}
+          readOnly={listOnly}
+          inputMode={listOnly ? 'none' : undefined}
           value={query}
           placeholder={effectivePlaceholder}
           className="purchase-prototype-field-input"
@@ -310,7 +328,7 @@ export function CustomSelect({
             fontSize: fontSize || '13px',
             color: color || '#0f172a',
             fontWeight: fontWeight || 500,
-            cursor: disabled ? 'not-allowed' : 'text',
+            cursor: disabled ? 'not-allowed' : (listOnly ? 'pointer' : 'text'),
             textAlign: textAlign || (isRtl ? 'right' : 'left'),
             textOverflow: 'ellipsis',
             overflow: 'hidden',
@@ -324,9 +342,10 @@ export function CustomSelect({
           }}
           onFocus={(e) => {
             if (disabled) return;
-            if (openOnFocus) {
+            if (openOnFocus || listOnly) {
               setIsOpen(true);
             }
+            if (listOnly) return;
             const target = e.currentTarget;
             target.select();
             requestAnimationFrame(() => {
@@ -336,6 +355,7 @@ export function CustomSelect({
           onClick={(e) => {
             if (disabled) return;
             if (!isOpen) setIsOpen(true);
+            if (listOnly) return;
             const target = e.currentTarget;
             target.select();
             requestAnimationFrame(() => {
@@ -354,7 +374,7 @@ export function CustomSelect({
             if (disabled) return;
             const next = !isOpen;
             setIsOpen(next);
-            if (next) {
+            if (next && !listOnly) {
               inputRef.current?.focus();
               inputRef.current?.select();
             }

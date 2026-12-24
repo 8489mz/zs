@@ -448,6 +448,7 @@ export const VanItineraryToolbar: React.FC<VanItineraryToolbarProps> = ({
                   value={routeFilter}
                   onChange={(val) => setRouteFilter(val || 'all')}
                   dropdownAlign="left"
+                  mobileListOnly
                   options={[
                     { value: 'all', label: t('delivery_reps.van_itinerary_tab.s52', "كافة الخطوط") },
                     ...routes.map((r) => ({ value: r, label: r })),

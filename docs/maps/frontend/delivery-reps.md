@@ -16,5 +16,5 @@
 - **Outbound (4):** `customers` (1), `products` (1), `sales` (2), `settings` (2)
 - **Inbound (0):** none
 
-## Linked Feature Tests (58)
-- `__tests__/VanSalesReceiptModal.spec.tsx`, `api/van-sales/van-receipt-settings-cache.spec.ts`, `api/van-sales/van-sales-admin-ops.spec.ts`, `components/AdminSettleTripModal.count-qty-layout.spec.tsx`, `components/AdminSettleTripModal.offline-sync-confirm.spec.tsx`, `components/VanAboutBrandLine.spec.tsx`, `components/VanAdminReviewTabs.spec.tsx`, `components/VanApkDownloadBanner.spec.tsx`, `components/VanCollectionTab.eligible-sales-error.spec.tsx`, `components/VanCollectionTab.spec.tsx`, `components/VanDamagedSwapModal.spec.tsx`, `components/VanDamagedSwapsAdminTab.spec.tsx` *(+46 more)*
+## Linked Feature Tests (59)
+- `__tests__/VanSalesReceiptModal.spec.tsx`, `api/van-sales/van-receipt-settings-cache.spec.ts`, `api/van-sales/van-sales-admin-ops.spec.ts`, `components/AdminSettleTripModal.count-qty-layout.spec.tsx`, `components/AdminSettleTripModal.offline-sync-confirm.spec.tsx`, `components/VanAboutBrandLine.spec.tsx`, `components/VanAdminReviewTabs.spec.tsx`, `components/VanApkDownloadBanner.spec.tsx`, `components/VanCollectionTab.eligible-sales-error.spec.tsx`, `components/VanCollectionTab.spec.tsx`, `components/VanDamagedSwapModal.spec.tsx`, `components/VanDamagedSwapsAdminTab.spec.tsx` *(+47 more)*

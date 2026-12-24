@@ -15,6 +15,18 @@ interface UseVanItineraryOptimizeParams {
   onRefreshItinerary: () => void;
 }
 
+/** Remaining (pending) customers are the only ones whose order can still change. */
+export function routeOptimizeTargets<T extends { visitStatus: string }>(filtered: T[]): T[] {
+  return filtered.filter((c) => c.visitStatus === 'pending');
+}
+
+export function routeOptimizeBlockMessage(filtered: { visitStatus: string }[]): string | null {
+  const pending = routeOptimizeTargets(filtered).length;
+  if (pending >= 2) return null;
+  if (pending === 1) return 'باقي عميل واحد بس لسه ما اتزار، مفيش ترتيب يتحسّن';
+  return 'مفيش عملاء لسه ما اتزاروش، خط السير خلص';
+}
+
 export function useVanItineraryOptimize({ filtered, setCustomCustomerOrder, onRefreshItinerary }: UseVanItineraryOptimizeParams) {
   // Dynamic Route Optimization (TSP)
   const [isOptimizeModalOpen, setIsOptimizeModalOpen] = useState(false);
@@ -22,11 +34,10 @@ export function useVanItineraryOptimize({ filtered, setCustomCustomerOrder, onRe
   const [routeOptimizationResult, setRouteOptimizationResult] = useState<RouteOptimizationResult | null>(null);
 
   const handleRunRouteOptimization = async () => {
-    const targetCustomers = filtered.filter((c) => c.visitStatus === 'pending');
-    const custsToOptimize = targetCustomers.length > 0 ? targetCustomers : filtered;
-
-    if (custsToOptimize.length <= 1) {
-      toast.info('يجب وجود عميلين على الأقل لتحسين خط السير');
+    const custsToOptimize = routeOptimizeTargets(filtered);
+    const blockMessage = routeOptimizeBlockMessage(filtered);
+    if (blockMessage) {
+      toast.info(blockMessage);
       return;
     }
 
