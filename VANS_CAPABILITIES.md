@@ -993,3 +993,4 @@
 - Van checkout fits narrow handheld screens (2026-12-24, owner photos): debt/credit figures in wrapping grid, payment buttons wrap labels, parcels/photo/signature row wraps, compact padding, sticky confirm footer always visible.
 - Van receipt modal compact on narrow handhelds (2026-12-24, Sunmi V2 Pro photos): one-line success header, printer setup collapsed behind «إعدادات الطابعة» (default closed, remembered), paired meta grid, one-row WhatsApp, sticky print footer.
 - Receipt separator rules fit printable width (36 chars 80mm / 24 chars 58mm, never wrap) and item qty always prints with its unit (INV-VAN-RECEIPT-SEPARATOR-FITS-WIDTH).
+- Invoice history refetches on every tab entry and a failed fetch shows retry, never a fake empty history (INV-VAN-SALES-HISTORY-REFETCH-ON-ENTRY).

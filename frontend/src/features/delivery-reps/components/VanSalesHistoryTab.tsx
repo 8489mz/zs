@@ -54,7 +54,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
   const [discountedOnly, setDiscountedOnly] = useState(false);
   const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
-  const { data, isLoading, isRefetching, refetch } = useQuery<{ ok: boolean; sales: DriverSaleHistoryItem[] }>({
+  const { data, isLoading, isError, isRefetching, refetch } = useQuery<{ ok: boolean; sales: DriverSaleHistoryItem[] }>({
     queryKey: ['driver-sales-history', dateScope, selectedCustomerId, paymentFilter, searchQuery, tripOnly ? tripId : undefined, discountedOnly],
     queryFn: () =>
       vanSalesApi.getDriverSales({
@@ -65,8 +65,19 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
         tripId: tripOnly && tripId ? tripId : undefined,
         discountedOnly: discountedOnly || undefined,
       }),
-    staleTime: 15000,
+    // INV-VAN-SALES-HISTORY-REFETCH-ON-ENTRY: the tab unmounts on
+    // every tab switch, so entry is a remount. A 15s staleTime let a
+    // quick return after a sale (or after one transient empty
+    // response) replay the cached list without asking the server —
+    // owner photo 2026-12-24: header sales 1,870, history empty,
+    // invoices back only after a longer navigation round-trip.
+    // History is the rep's proof of what he sold; it refetches on
+    // every entry and keeps the previous rows while loading instead
+    // of flashing an empty state.
+    staleTime: 0,
+    refetchOnMount: 'always',
     refetchOnWindowFocus: false,
+    placeholderData: (previousData) => previousData,
   });
 
   const handleRefresh = async () => {
@@ -560,6 +571,47 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
           <div style={{ fontSize: '12px', fontWeight: 700, color: '#475569' }}>
             {t('delivery_reps.van_sales_history_tab.s26', "جاري جلب سجل الفواتير والمبيعات...")}
           </div>
+        </div>
+      ) : isError && sales.length === 0 ? (
+        // A failed fetch is not an empty history: never tell the rep
+        // he sold nothing because the request failed (deploy swap,
+        // network blip) — say it failed and offer the retry.
+        <div
+          style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '10px',
+            border: '1px solid #fecaca',
+            padding: '24px 16px',
+            textAlign: 'center',
+          }}
+        >
+          <h3 style={{ fontSize: '13.5px', fontWeight: 800, color: '#991b1b', margin: '0 0 4px' }}>
+            {t('delivery_reps.van_sales_history_tab.load_error', "تعذر جلب سجل الفواتير")}
+          </h3>
+          <p style={{ fontSize: '11.5px', color: '#64748b', margin: '0 auto 12px', maxWidth: '320px' }}>
+            {t('delivery_reps.van_sales_history_tab.load_error_hint', "الفواتير موجودة، بس الطلب ما وصلش. جرّب تاني.")}
+          </p>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={isRefetching || isManualRefreshing}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '6px 14px',
+              borderRadius: '6px',
+              border: 'none',
+              backgroundColor: '#170e5e',
+              color: '#ffffff',
+              fontSize: '11.5px',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            <RefreshCwIcon size={13} color="#ffffff" />
+            <span>{t('delivery_reps.van_sales_history_tab.retry', "إعادة المحاولة")}</span>
+          </button>
         </div>
       ) : sales.length === 0 ? (
         <div

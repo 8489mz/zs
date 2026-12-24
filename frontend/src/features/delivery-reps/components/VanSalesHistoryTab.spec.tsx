@@ -21,9 +21,10 @@
  * via the receipt path in the page spec flow); already-stored
  * breakdowns keep their wrong count (prospective only).
  */
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { vanSalesApi } from '../api/van-sales.api';
 import { VanSalesHistoryTab } from './VanSalesHistoryTab';
 import { VanSalesReceiptModal } from './VanSalesReceiptModal';
 
@@ -88,14 +89,18 @@ vi.mock('../api/van-sales.api', async (importOriginal) => {
   };
 });
 
-function renderTab() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderTab(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={queryClient}>
       <VanSalesHistoryTab tripId={6} customers={[]} onViewReceipt={() => {}} />
     </QueryClientProvider>,
   );
 }
+
+beforeEach(() => {
+  vi.mocked(vanSalesApi.getDriverSales).mockReset();
+  vi.mocked(vanSalesApi.getDriverSales).mockResolvedValue({ ok: true, sales: mockSales } as any);
+});
 
 describe('VanSalesHistoryTab piece total', () => {
   it('counts cartons as pieces (qty x unitMultiplier), not as 1 piece', async () => {
@@ -115,6 +120,32 @@ describe('VanSalesHistoryTab sync status (INV-VAN-REP-RECEIPT-SYNC-STATUS)', () 
     expect(document.body.textContent).toContain('قيد #1');
     expect(document.body.textContent).toContain('قيد #2');
     expect(screen.getAllByText('مُرحّلة للنظام')).toHaveLength(2);
+  });
+});
+
+describe('VanSalesHistoryTab refetch on entry (INV-VAN-SALES-HISTORY-REFETCH-ON-ENTRY)', () => {
+  it('refetches on every tab entry instead of replaying a fresh cached list', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const first = renderTab(queryClient);
+    expect(await screen.findByText('#VAN-261113-0002')).toBeTruthy();
+    expect(vanSalesApi.getDriverSales).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    // Immediate re-entry (the tab unmounts on switch): the cached
+    // list is seconds old, yet entry must ask the server again —
+    // a sale issued meanwhile, or one transient empty response,
+    // must not stick. RED on the old 15s staleTime: no second call.
+    renderTab(queryClient);
+    await waitFor(() => expect(vanSalesApi.getDriverSales).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('#VAN-261113-0002')).toBeTruthy();
+  });
+
+  it('a failed fetch shows an error with retry, never the empty-history message', async () => {
+    vi.mocked(vanSalesApi.getDriverSales).mockRejectedValue(new Error('network down'));
+    renderTab();
+    expect(await screen.findByText('تعذر جلب سجل الفواتير')).toBeTruthy();
+    expect(screen.getByText('إعادة المحاولة')).toBeTruthy();
+    expect(screen.queryByText('لا توجد فواتير بيع مسجلة')).toBeNull();
   });
 });
 
