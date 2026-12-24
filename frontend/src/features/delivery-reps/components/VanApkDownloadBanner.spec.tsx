@@ -47,7 +47,7 @@ describe('VanApkDownloadBanner (INV-VAN-APK-DOWNLOAD-BANNER)', () => {
     setUserAgent(ANDROID_UA);
     render(<VanApkDownloadBanner />);
     const link = screen.getByTestId('van-apk-download-link');
-    expect(link.textContent).toContain('نزل تطبيق المندوب');
+    expect(link.textContent).toContain('تنزيل');
     expect(link.getAttribute('href')).toBe(VAN_APK_DOWNLOAD_URL);
     expect(VAN_APK_DOWNLOAD_URL).toBe('/downloads/zsystems-van-rep.apk');
   });

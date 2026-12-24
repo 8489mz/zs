@@ -75,7 +75,9 @@ export const VanApkDownloadBanner: React.FC = () => {
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '10px',
+        gap: '8px',
+        maxWidth: '100%',
+        overflow: 'hidden',
         backgroundColor: '#170e5e',
         color: '#ffffff',
         borderRadius: '12px',
@@ -84,10 +86,10 @@ export const VanApkDownloadBanner: React.FC = () => {
         boxSizing: 'border-box',
       }}
     >
-      <DownloadIcon size={20} color="#ffffff" />
+      <span style={{ flexShrink: 0, display: "inline-flex" }}><DownloadIcon size={18} color="#ffffff" /></span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: '13px', fontWeight: 800, lineHeight: 1.4 }}>في تطبيق للمندوب على أندرويد</div>
-        <div style={{ fontSize: '11px', opacity: 0.85, lineHeight: 1.4 }}>أسرع في الشغل والطباعة، وبيشتغل بدون إنترنت</div>
+        <div style={{ fontSize: '13px', fontWeight: 800, lineHeight: 1.35, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>تطبيق المندوب لأندرويد</div>
+        <div style={{ fontSize: '11px', opacity: 0.85, lineHeight: 1.35, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>أسرع، وبيشتغل بدون إنترنت</div>
       </div>
       <a
         href={VAN_APK_DOWNLOAD_URL}
@@ -97,7 +99,7 @@ export const VanApkDownloadBanner: React.FC = () => {
           backgroundColor: '#ffffff',
           color: '#170e5e',
           borderRadius: '8px',
-          padding: '7px 12px',
+          padding: '7px 10px',
           fontSize: '12px',
           fontWeight: 800,
           textDecoration: 'none',
@@ -105,7 +107,7 @@ export const VanApkDownloadBanner: React.FC = () => {
           flexShrink: 0,
         }}
       >
-        نزل تطبيق المندوب
+        تنزيل
       </a>
       <button
         type="button"
