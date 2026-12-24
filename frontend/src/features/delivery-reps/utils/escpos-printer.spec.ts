@@ -11,7 +11,6 @@ import {
   WEB_BLUETOOTH_CHUNK_BYTES,
   WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS,
   clearWebBluetoothSessionDevice,
-  RASTER_BAND_ROWS,
   type VanSaleReceiptData,
 } from './escpos-printer.util';
 
@@ -214,8 +213,7 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
     beforeEach(() => clearWebBluetoothSessionDevice());
     afterEach(() => setBluetooth(undefined));
 
-    it('emits GS v 0 raster at 576 dots (80mm) and 384 dots (58mm), 16-row slices', () => {
-      expect(RASTER_BAND_ROWS).toBe(16);
+    it('emits GS v 0 raster at 576 dots (80mm) and 384 dots (58mm)', () => {
       for (const [widthPx, widthBytes] of [[576, 72], [384, 48]] as const) {
         const rgba = new Uint8ClampedArray(widthPx * 4).fill(255);
         rgba[3] = 255; rgba[0] = rgba[1] = rgba[2] = 0; // first pixel black
@@ -319,119 +317,66 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       expect(sizes).toEqual(new Array(25).fill(20));
     });
 
-    it('clean pause between slices resumes automatically on return, reconnecting with a fresh characteristic', async () => {
-      const band = [0x1d,0x76,0x30,0x00,72,0x00,0x01,0x00, ...new Array(72).fill(0)];
-      const bytes = new Uint8Array([0x1b,0x40, ...band, ...band, 0x1b,0x64,0x04,0x1d,0x56,0x42,0x00]);
-      const written1: number[] = [];
-      const written2: number[] = [];
-      let connectCalls = 0;
-      const printer: any = {
-        id: 'dev-p', name: 'XP-P323B',
-        gatt: {
-          connected: true,
-          connect: async () => {
-            connectCalls++;
-            printer.gatt.connected = true;
-            const sink = connectCalls === 1 ? written1 : written2;
-            return { getPrimaryServices: async () => [{
-              getCharacteristics: async () => [{
-                uuid: '00002af1-0000-1000-8000-00805f9b34fb',
-                properties: { write: true, writeWithoutResponse: true },
-                writeValueWithoutResponse: async (c: Uint8Array) => { sink.push(...c); },
-                writeValueWithResponse: async (c: Uint8Array) => {
-                  sink.push(...c);
-                  if (connectCalls === 1) {
-                    // Rep leaves right as slice 1 ACKs: clean boundary.
-                    printer.gatt.connected = false;
-                    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-                    document.dispatchEvent(new Event('visibilitychange'));
-                    setTimeout(() => {
-                      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
-                      document.dispatchEvent(new Event('visibilitychange'));
-                    }, 30);
-                  }
-                },
-              }],
-            }] };
-          },
-          disconnect: vi.fn(),
-        },
-      };
-      setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
-      const res = await EscPosPrinterUtil.printViaBluetooth(bytes);
-      expect(res.ok).toBe(true);
-      expect(res.message).toContain('تم الإرسال');
-      expect(connectCalls).toBe(2); // reconnected, old handle not reused
-      expect(written1.length).toBe(2 + band.length); // ESC @ + slice 1 only
-      expect(written2.length).toBe(band.length + 7); // slice 2 + feed/cut
-      expect(printer.gatt.disconnect).not.toHaveBeenCalled();
-    });
-
-    it('dirty mid-slice freeze flushes zero bytes + ESC @ + ESC d 3, then reprints clean automatically', async () => {
-      const band = [0x1d,0x76,0x30,0x00,72,0x00,16,0x00, ...new Array(72 * 16).fill(1)];
-      const bytes = new Uint8Array([0x1b,0x40, ...band, 0x1b,0x64,0x04,0x1d,0x56,0x42,0x00]);
-      const written: number[] = [];
+    it('hidden mid-print aborts cleanly, disconnects, mutex resets for reprint', async () => {
       let hideOnFirstWrite = true;
+      const sizes: number[] = [];
+      const writeValueWithoutResponse = vi.fn(async (c: Uint8Array) => {
+        sizes.push(c.length);
+        if (hideOnFirstWrite) {
+          hideOnFirstWrite = false;
+          Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+          document.dispatchEvent(new Event('visibilitychange'));
+        }
+      });
+      const disconnect = vi.fn();
       const printer = {
-        id: 'dev-d', name: 'XP-P323B',
+        id: 'dev-h', name: 'XP-P323B',
         gatt: {
-          connected: true,
           connect: async () => ({ getPrimaryServices: async () => [{
             getCharacteristics: async () => [{
               uuid: '00002af1-0000-1000-8000-00805f9b34fb',
               properties: { write: true, writeWithoutResponse: true },
-              writeValueWithoutResponse: async (c: Uint8Array) => {
-                written.push(...c);
-                if (hideOnFirstWrite) {
-                  hideOnFirstWrite = false;
-                  Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-                  document.dispatchEvent(new Event('visibilitychange'));
-                  setTimeout(() => {
-                    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
-                    document.dispatchEvent(new Event('visibilitychange'));
-                  }, 30);
-                }
-              },
-              writeValueWithResponse: async (c: Uint8Array) => { written.push(...c); },
+              writeValueWithoutResponse,
             }],
           }] }),
-          disconnect: vi.fn(),
+          disconnect,
         },
       };
-      setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
-      const res = await EscPosPrinterUtil.printViaBluetooth(bytes);
-      expect(res.ok).toBe(true);
-      expect(res.message).toContain('أعدنا الطباعة نظيفة');
-      // First partial chunk, then flush: 16*72 zero bytes, ESC @, ESC d 3.
-      expect(written.slice(180, 180 + 72 * 16).every((b) => b === 0)).toBe(true);
-      expect(written.slice(180 + 72 * 16, 180 + 72 * 16 + 5)).toEqual([0x1b, 0x40, 0x1b, 0x64, 0x03]);
-      // Then the whole receipt reprinted from slice 0.
-      expect(written.slice(180 + 72 * 16 + 5)).toEqual(Array.from(bytes));
+      const requestDevice = vi.fn();
+      setBluetooth({ getDevices: async () => [printer], requestDevice });
+      try {
+        const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(500));
+        expect(res.ok).toBe(false);
+        expect(res.message).toBe('الطباعة اتقطعت، اطبع تاني');
+        expect(sizes).toEqual([180]); // remaining chunks never resumed
+        expect(disconnect).toHaveBeenCalledTimes(1);
+        expect(requestDevice).not.toHaveBeenCalled(); // no picker fallthrough
+      } finally {
+        Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+      }
+      // Mutex/connection reset: a fresh reprint sends the whole receipt.
+      sizes.length = 0;
+      const res2 = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(500));
+      expect(res2.ok).toBe(true);
+      expect(sizes).toEqual([180, 180, 140]); // no WithResponse on this fake: barrier falls back
     });
 
-    it('timer drift >250ms around the pacing sleep proves a mid-slice freeze (dirty flush + reprint)', async () => {
+    it('>2s gap between chunks aborts instead of resuming stale bytes', async () => {
       let now = 1_000_000;
       const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);
-      const realSetTimeout = globalThis.setTimeout;
-      let driftOnce = true;
-      const timeoutSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: any, ms?: number, ...args: any[]) => {
-        if (ms === 12 && driftOnce) {
-          driftOnce = false;
-          now += 300; // 12ms sleep actually took 300ms: page was frozen
-        }
-        return realSetTimeout(fn, ms, ...args);
-      }) as any);
-      const written: number[] = [];
+      const sizes: number[] = [];
+      const writeValueWithoutResponse = vi.fn(async (c: Uint8Array) => {
+        sizes.push(c.length);
+        now += 3000; // suspension-length gap after first chunk
+      });
       const printer = {
-        id: 'dev-t', name: 'XP-P323B',
+        id: 'dev-g', name: 'XP-P323B',
         gatt: {
-          connected: true,
           connect: async () => ({ getPrimaryServices: async () => [{
             getCharacteristics: async () => [{
               uuid: '00002af1-0000-1000-8000-00805f9b34fb',
               properties: { write: true, writeWithoutResponse: true },
-              writeValueWithoutResponse: async (c: Uint8Array) => { written.push(...c); },
-              writeValueWithResponse: async (c: Uint8Array) => { written.push(...c); },
+              writeValueWithoutResponse,
             }],
           }] }),
           disconnect: vi.fn(),
@@ -439,15 +384,11 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       };
       setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
       try {
-        const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(500).fill(7));
-        expect(res.ok).toBe(true);
-        expect(res.message).toContain('أعدنا الطباعة نظيفة');
-        // Partial first chunk, zero flush (default 16*72), ESC @ + ESC d 3, full reprint.
-        expect(written.slice(180, 180 + 72 * 16).every((b) => b === 0)).toBe(true);
-        expect(written.slice(180 + 72 * 16, 180 + 72 * 16 + 5)).toEqual([0x1b, 0x40, 0x1b, 0x64, 0x03]);
-        expect(written.length).toBe(180 + 72 * 16 + 5 + 500);
+        const res = await EscPosPrinterUtil.printViaBluetooth(new Uint8Array(500));
+        expect(res.ok).toBe(false);
+        expect(res.message).toBe('الطباعة اتقطعت، اطبع تاني');
+        expect(sizes).toEqual([180]);
       } finally {
-        timeoutSpy.mockRestore();
         nowSpy.mockRestore();
       }
     });
