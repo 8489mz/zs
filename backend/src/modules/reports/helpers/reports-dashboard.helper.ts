@@ -616,3 +616,28 @@ export function buildDashboardOverviewPayload({
     trends,
   };
 }
+
+/**
+ * Total partner debt: positive balances only, netted per partner first,
+ * over active partners. Same definition as the balances tab
+ * (ledger sum, falling back to the stored partner balance).
+ */
+export async function fetchPositivePartnerDebt(
+  db: Kysely<Database>,
+  kind: 'customers' | 'suppliers',
+  tenantId: string,
+): Promise<{ total: number }> {
+  const ledger = kind === 'customers' ? 'customer_ledger' : 'supplier_ledger';
+  const partnerColumn = kind === 'customers' ? 'customer_id' : 'supplier_id';
+  const result = await sql<{ total: number | string }>`
+    select coalesce(sum(greatest(coalesce(l.balance_total, p.balance, 0), 0)), 0) as total
+    from ${sql.table(kind)} p
+    left join (
+      select ${sql.ref(partnerColumn)} as partner_id, sum(amount) as balance_total
+      from ${sql.table(ledger)} lt where lt.tenant_id = ${tenantId}
+      group by ${sql.ref(partnerColumn)}
+    ) l on l.partner_id = p.id
+    where p.tenant_id = ${tenantId} and p.is_active = true
+  `.execute(db);
+  return { total: Number(result.rows[0]?.total || 0) };
+}

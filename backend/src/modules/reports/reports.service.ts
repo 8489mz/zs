@@ -12,12 +12,13 @@ import { ReportRangeQueryDto } from './dto/report-query.dto';
 import { filterScope, parseRange, resolveTenantDayRange } from './helpers/reports-range.helper';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { buildCustomerRfmPayload, buildNetProfitLines, buildReportSummaryAggregates, buildReportSummaryPayload, resolveSummaryProductsLimit, selectOperatingMaterialsRows } from './helpers/reports-summary.helper';
+import { excludeImportCapitalizedExpenses, fetchLedgerOperatingTotals } from './helpers/reports-gl-operating.helper';
 import {
   buildSalesPurchasesSeries,
   buildSalesPurchasesSeriesComponents,
   buildSeriesDayComponentsFromRows,
 } from './helpers/reports-series.helper';
-import { buildBlindedCashierDashboardOverview, buildDashboardComputedState, buildDashboardOverviewPayload, buildDashboardScope, buildInventorySnapshot, buildPartnerExposureSnapshot, fetchEarliestOpenShiftOpenedAt, fetchTodayWindowTotals, resolveOpenShiftTodayWindow, type TodayWindowTotals } from './helpers/reports-dashboard.helper';
+import { buildBlindedCashierDashboardOverview, buildDashboardComputedState, buildDashboardOverviewPayload, buildDashboardScope, buildInventorySnapshot, buildPartnerExposureSnapshot, fetchEarliestOpenShiftOpenedAt, fetchPositivePartnerDebt, fetchTodayWindowTotals, resolveOpenShiftTodayWindow, type TodayWindowTotals } from './helpers/reports-dashboard.helper';
 import { buildCustomerBalancesPayload, buildCustomerLedgerPayload, buildSupplierBalancesPayload, buildSupplierLedgerPayload, LedgerSummaryRow, PartnerLedgerEntryRow } from './helpers/reports-ledger.helper';
 import { buildCustomerLedgerTotals, buildSupplierLedgerTotals } from './helpers/reports-partner-ledger.helper';
 import { executeInventoryReport } from './helpers/reports-inventory.helper';
@@ -141,7 +142,7 @@ export class ReportsService {
       const salesQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(db.selectFrom('sales').select(['id', 'total', 'tax_amount', 'discount', 'delivery_fee', 'delivery_fee_mode', 'tip_amount', 'delivery_rep_id', 'branch_id', 'location_id', 'created_by', 'created_at']).where('status', '=', 'posted').where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query), query), query);
       const purchasesQuery = applyReportScopeFilter(db.selectFrom('purchases').select(['id', 'total', 'branch_id', 'location_id', 'created_by', 'created_at']).where('status', '=', 'posted').where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query);
       const servicesQuery = applyReportScopeFilter((db as any).selectFrom('services').select(['id', 'amount as total', 'branch_id', 'location_id', 'created_by', 'service_date as created_at']).where('is_active', '=', true).where('service_date', '>=', fromDate!).where('service_date', '<=', toDate!).where(this.tenantPredicate(auth)), query);
-      const expensesQuery = applyReportScopeFilter(db.selectFrom('expenses').select(['id', 'amount', 'branch_id', 'location_id', 'created_by', 'expense_date']).where(sql<boolean>`nullif(to_jsonb(expenses)->>'cancelled_at', '') is null`).where('expense_date', '>=', fromDate).where('expense_date', '<=', toDate).where(this.tenantPredicate(auth)), query);
+      const expensesQuery = applyReportScopeFilter(db.selectFrom('expenses').select(['id', 'amount', 'branch_id', 'location_id', 'created_by', 'expense_date']).where(sql<boolean>`nullif(to_jsonb(expenses)->>'cancelled_at', '') is null`).where(excludeImportCapitalizedExpenses()).where('expense_date', '>=', fromDate).where('expense_date', '<=', toDate).where(this.tenantPredicate(auth)), query);
       const returnsQuery = applyDiscountedOnlyReturnsFilter(applyDeliveryRepReturnsFilter(applyReportScopeFilter(db.selectFrom('return_documents').select(['id', 'return_type', 'total', 'branch_id', 'location_id', 'created_by', 'created_at']).where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query), query), query);
       const treasuryQuery = applyReportScopeFilter(db.selectFrom('treasury_transactions').select(['amount', 'branch_id', 'location_id', 'created_by', 'created_at']).where('created_at', '>=', fromDate!).where('created_at', '<=', toDate!).where(this.tenantPredicate(auth)), query);
       const saleItemsQuery = applyDiscountedOnlySalesFilter(applyDeliveryRepSalesFilter(applyReportScopeFilter(db.selectFrom('sale_items as si').innerJoin('sales as s', (join: any) => join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id')).select(['si.product_id', 'si.product_name', 'si.qty', 'si.line_total', 'si.cost_price', 'si.unit_multiplier', 's.branch_id', 's.location_id', 's.created_by', 's.created_at']).where('s.status', '=', 'posted').where('s.created_at', '>=', fromDate).where('s.created_at', '<=', toDate).where(this.tenantPredicate(auth, 's')).where(this.tenantPredicate(auth, 'si')), query, 's'), query, 's'), query, 's');
@@ -169,6 +170,10 @@ export class ReportsService {
         operatingMaterialsQuery.execute(),
       ]);
 
+      const ledgerOperating = await fetchLedgerOperatingTotals({
+        db, tenantId: this.scope(auth).tenantId, fromDate: fromDate!, toDate: toDate!, query, digits,
+      });
+
       // INV-REPORTS-REAL-SALES-PURCHASES-SERIES: the trend series is
       // built from the same rows the payload totals come from, with
       // the same netting, so its points sum to the card totals.
@@ -182,6 +187,7 @@ export class ReportsService {
         treasuryRows: treasuryRows,
         saleItemsRows: saleItemsRows,
         returnedSaleItemsRows: returnedSaleItemsRows,
+        totalsOverride: { ledgerExpensesTotal: ledgerOperating.expenses, ledgerOtherIncomeTotal: ledgerOperating.otherIncome },
         topProductsLimit: resolveSummaryProductsLimit(query),
         deliveryFeeMode,
         storeFleetCommissionRate,
@@ -222,6 +228,7 @@ export class ReportsService {
       toDate,
       tenantId: this.scope(auth).tenantId,
       deliveryFeeMode,
+      digits,
     });
 
     // INV-REPORTS-REAL-SALES-PURCHASES-SERIES: the trend series is
@@ -481,10 +488,8 @@ export class ReportsService {
         .execute(),
       db.selectFrom('customers').select(sql<number>`count(*)`.as('n')).where('is_active', '=', true).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
       db.selectFrom('suppliers').select(sql<number>`count(*)`.as('n')).where('is_active', '=', true).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
-      // customerDebt/supplierDebt: sum of ALL ledger rows for the tenant (matches the old code, which
-      // summed every customer/supplier that had any ledger row, not only the active ones).
-      db.selectFrom('customer_ledger').select(sql<number>`coalesce(sum(amount), 0)`.as('total')).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
-      db.selectFrom('supplier_ledger').select(sql<number>`coalesce(sum(amount), 0)`.as('total')).where(this.tenantPredicate(auth)).executeTakeFirstOrThrow(),
+      fetchPositivePartnerDebt(db, 'customers', tenantId),
+      fetchPositivePartnerDebt(db, 'suppliers', tenantId),
       db
         .selectFrom('customers as c')
         .leftJoin(
@@ -711,6 +716,8 @@ export class ReportsService {
         where sp.tenant_id = ${tenantId}
         group by sp.sale_id
       ), return_liability as (
+        select liability.invoice_id, sum(liability.reversed) as reversed
+        from (
         select rd.invoice_id,
           sum(case when rd.refund_allocations is not null then
             coalesce((
@@ -723,6 +730,15 @@ export class ReportsService {
         join scoped_sales s on s.id = rd.invoice_id
         where rd.tenant_id = ${tenantId} and rd.return_type = 'sale'
         group by rd.invoice_id
+        union all
+        -- Approved van field returns settled on account reverse the invoice debt too.
+        select vfr.sale_id as invoice_id, sum(vfr.total_amount) as reversed
+        from van_field_returns vfr
+        join scoped_sales s on s.id = vfr.sale_id
+        where vfr.tenant_id = ${tenantId} and vfr.status = 'approved' and vfr.refund_method = 'credit'
+        group by vfr.sale_id
+        ) as liability
+        group by liability.invoice_id
       )
       select
         coalesce(sum(coalesce(t.cash, case when t.sale_id is null and s.payment_type = 'cash' and s.payment_channel = 'cash' then greatest(coalesce(s.paid_amount, 0), coalesce(s.van_cash_amount, 0)) else 0 end)), 0) as cash,

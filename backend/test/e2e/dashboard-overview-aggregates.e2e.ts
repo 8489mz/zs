@@ -108,11 +108,11 @@ async function main(): Promise<void> {
       assert.equal(lowStock.length, 1);
       assert.equal(lowStock[0]?.name, 'P1 low');
 
-      // Customers: C5 is inactive and excluded from counts/top-list/credit-limit checks, but its
-      // ledger balance still counts toward customerDebt (matches the pre-migration behaviour, which
-      // summed every ledger row for the tenant regardless of the customer's active flag).
+      // Customers: C5 is inactive and excluded from counts/top-list/credit-limit checks and from
+      // customerDebt: partner debt is positive balances of active partners only, the same
+      // definition as the balances tab (REPORTS_CAPABILITIES.md, report/GL parity 2026-12-25).
       assert.equal(stats.customersCount, 4, 'C5 (inactive) excluded');
-      assert.equal(stats.customerDebt, 4450, '850+1200+500+0+1900 — sums ALL ledger rows, active or not');
+      assert.equal(stats.customerDebt, 2550, '850+1200+500+0 — active partners only, inactive C5 (1900) excluded');
       assert.equal(stats.nearCreditLimit, 1, 'only C1 sits in [80%, 100%] of its credit limit');
       assert.equal(stats.aboveCreditLimit, 1, 'only C2 exceeds its credit limit');
       assert.equal(topCustomers.length, 3, 'C4 (zero balance) and C5 (inactive) excluded');
@@ -124,7 +124,7 @@ async function main(): Promise<void> {
 
       // Suppliers: same active/inactive split as customers.
       assert.equal(stats.suppliersCount, 3, 'S4 (inactive) excluded');
-      assert.equal(stats.supplierDebt, 7499, '1500+999+0+5000 — sums ALL ledger rows, active or not');
+      assert.equal(stats.supplierDebt, 2499, '1500+999+0 — active partners only, inactive S4 (5000) excluded');
       assert.equal(stats.highSupplierBalances, 1, 'only S1 is >= 1000');
       assert.equal(topSuppliers.length, 2, 'S3 (zero balance) and S4 (inactive) excluded');
       assert.deepEqual(

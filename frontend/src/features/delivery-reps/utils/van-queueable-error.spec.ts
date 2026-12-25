@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isVanOfflineQueueableError } from './van-queueable-error';
+import { isVanOfflineQueueableError } from '@/features/delivery-reps/utils/van-queueable-error';
 
 describe('isVanOfflineQueueableError', () => {
   it.each([0, 408, 502, 503, 504])(

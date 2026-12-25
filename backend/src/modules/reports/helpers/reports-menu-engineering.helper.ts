@@ -4,6 +4,7 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { ReportRangeQueryDto } from '../dto/report-query.dto';
 import { parseRange } from './reports-range.helper';
+import { documentReturnedQtyForSaleLineSql, vanReturnedQtyForSaleLineSql } from './reports-van-returns.helper';
 import { reportBranchPredicate, scopeReportQuery } from '../../../common/utils/report-branch-scope.util';
 import { tenantBaseCurrency } from '../../../common/utils/tenant-base-currency.util';
 import { currencyMoneyDigits, roundMoney } from '../../../common/utils/money-minor-units.engine';
@@ -102,6 +103,17 @@ export async function buildMenuEngineeringReport(
   const fromDate = new Date(range.from);
   const toDate = new Date(range.to);
 
+  // Minimal in-memory harnesses have no raw query support, hence no van returns.
+  const vfr =
+    typeof (db as unknown as { executeQuery?: unknown }).executeQuery === 'function'
+      ? await sql<{ has_vfr: boolean }>`
+          select (to_regclass('public.van_field_returns') is not null) as has_vfr
+        `.execute(db)
+      : null;
+  // Per sale line, in sold units: what is left after both kinds of return.
+  const netQty = sql<number>`greatest(si.qty - ${documentReturnedQtyForSaleLineSql()} - ${vanReturnedQtyForSaleLineSql(Boolean(vfr?.rows?.[0]?.has_vfr))}, 0)`;
+  const netRevenue = sql<number>`coalesce(sum(si.line_total * ${netQty} / nullif(si.qty, 0)), 0)`;
+
   // 1. Fetch sales items during the range with product & category info
   const salesQuery = db
     .selectFrom('sale_items as si')
@@ -115,16 +127,20 @@ export async function buildMenuEngineeringReport(
     .select([
       'si.product_id',
       // Base pieces: products.cost_price is per piece, so qty and unit price are too.
-      sql<number>`coalesce(sum(si.qty * coalesce(si.unit_multiplier, 1)), 0)`.as('qty'),
+      sql<number>`coalesce(sum(${netQty} * coalesce(si.unit_multiplier, 1)), 0)`.as('qty'),
+      // Historical sale-line cost is per SOLD unit: no unit_multiplier on it. Lines that
+      // predate it fall back to the current per-piece cost.
+      sql<number>`coalesce(sum(${netQty} * coalesce(nullif(si.cost_price, 0),
+        p.cost_price * coalesce(si.unit_multiplier, 1), 0)), 0)`.as('line_cost'),
       sql<number>`coalesce(max(si.unit_price / coalesce(nullif(si.unit_multiplier, 0), 1)), 0)`.as('unit_price'),
-      sql<number>`coalesce(sum(si.line_total), 0)`.as('line_total'),
+      netRevenue.as('line_total'),
       'p.name as product_name',
       'p.cost_price',
       'p.retail_price as catalog_price',
       'c.name as category_name',
     ] as const)
     .groupBy(['si.product_id', 'p.name', 'p.cost_price', 'p.retail_price', 'c.name'])
-    .orderBy(sql`coalesce(sum(si.line_total), 0)`, 'desc')
+    .orderBy(netRevenue, 'desc')
     .limit(2000)
     .where('si.tenant_id', '=', scope.tenantId)
     .where('s.status', '=', 'posted')
@@ -143,7 +159,7 @@ export async function buildMenuEngineeringReport(
       categoryName: string;
       qtySold: number;
       totalRevenue: number;
-      costPrice: number;
+      totalCost: number;
       unitPrice: number;
     }
   >();
@@ -152,7 +168,7 @@ export async function buildMenuEngineeringReport(
     const pId = Number(row.product_id);
     const qty = Number(row.qty || 0);
     const total = Number(row.line_total || 0);
-    const costPrice = Number(row.cost_price || 0);
+    const lineCost = Number(row.line_cost || 0);
     const unitPrice = Number(row.unit_price || row.catalog_price || 0);
 
     if (!productAggMap.has(pId)) {
@@ -162,7 +178,7 @@ export async function buildMenuEngineeringReport(
         categoryName: row.category_name || 'أطباق رئيسية',
         qtySold: 0,
         totalRevenue: 0,
-        costPrice: costPrice > 0 ? costPrice : unitPrice * 0.35, // standard 35% food cost estimate if cost not set
+        totalCost: 0,
         unitPrice,
       });
     }
@@ -170,6 +186,13 @@ export async function buildMenuEngineeringReport(
     const current = productAggMap.get(pId)!;
     current.qtySold += qty;
     current.totalRevenue += total;
+    // Standard 35% food cost estimate when no cost is set anywhere.
+    current.totalCost += lineCost > 0 ? lineCost : total * 0.35;
+  }
+
+  // Lines returned in full leave nothing sold.
+  for (const [id, item] of productAggMap) {
+    if (item.qtySold <= 0) productAggMap.delete(id);
   }
 
   const distinctCount = productAggMap.size;
@@ -202,7 +225,7 @@ export async function buildMenuEngineeringReport(
   for (const item of productAggMap.values()) {
     totalUnitsSold += item.qtySold;
     totalRevenueAll += item.totalRevenue;
-    totalCostAll += item.qtySold * item.costPrice;
+    totalCostAll += item.totalCost;
   }
 
   const totalMarginAll = totalRevenueAll - totalCostAll;
@@ -221,7 +244,7 @@ export async function buildMenuEngineeringReport(
   const items: MenuEngineeringItem[] = [];
 
   for (const item of productAggMap.values()) {
-    const totalCost = item.qtySold * item.costPrice;
+    const totalCost = item.totalCost;
     const totalMargin = item.totalRevenue - totalCost;
     const unitMargin = item.qtySold > 0 ? totalMargin / item.qtySold : 0;
     const effectiveUnitPrice = item.qtySold > 0 ? item.totalRevenue / item.qtySold : item.unitPrice;
@@ -254,7 +277,7 @@ export async function buildMenuEngineeringReport(
       categoryName: item.categoryName,
       qtySold: Math.round(item.qtySold * 100) / 100,
       unitPrice: money(effectiveUnitPrice),
-      unitCost: money(item.costPrice),
+      unitCost: money(item.qtySold > 0 ? totalCost / item.qtySold : 0),
       unitMargin: money(unitMargin),
       totalRevenue: money(item.totalRevenue),
       totalCost: money(totalCost),

@@ -41,14 +41,11 @@ type ProductFormOutputWithoutStock = Omit<ProductFormOutput, 'stock' | 'variantS
   fashionColors?: string;
   fashionSizes?: string;
 };
-
 function omitStock(values: ProductFormOutput): ProductFormOutput {
   const { stock: _stock, variantStock: _variantStock, fashionColors: _fashionColors, fashionSizes: _fashionSizes, ...safeValues } = values as ProductFormOutputWithoutStock;
   return safeValues as ProductFormOutput;
 }
-
 const LazyFashionGroupEditorCard = lazy(() => import('@/features/products/components/workspace-sections/FashionGroupEditorCard').then((module) => ({ default: module.FashionGroupEditorCard })));
-
 export interface EditProductFormProps {
   productId: string;
   initialProduct?: Product;
@@ -56,7 +53,6 @@ export interface EditProductFormProps {
   onCancel?: () => void;
   onSuccess?: (product: Product) => void;
 }
-
 export function EditProductForm({
   productId,
   initialProduct,
@@ -67,18 +63,15 @@ export function EditProductForm({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-
   const settingsQuery = useSettingsQuery();
   const categoriesQuery = useCategoriesQuery();
   const suppliersQuery = useSuppliersQuery();
   const customersQuery = useCustomersQuery();
-  
   const categories = categoriesQuery.data || [];
   const suppliers = suppliersQuery.data || [];
   const customers = (customersQuery.data || []).map((customer) => ({ id: String(customer.id), name: customer.name }));
   const inventoryCatalog = useInventoryActionCatalog();
   const locations = inventoryCatalog.locationsQuery.data || [];
-
   const [isStockAdjustmentOpen, setIsStockAdjustmentOpen] = useState(false);
 
   const handleCloseStockAdjustment = () => {

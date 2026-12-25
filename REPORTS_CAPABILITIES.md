@@ -176,3 +176,10 @@
 - Prompt 9 (2026-12-22): 366-day report/recompute cap (partner statement exempt: bounded page + SQL totals, since-the-beginning stays); food-waste, menu-engineering, debt-aging and forecast aggregate in SQL with explicit ceilings. Pinned by prompt9-memory-pagination.spec.ts.
 
 - Van-critical P1 (2026-12-23): daily commercial rollup profit uses posted sales only (draft/pending/cancelled and their COGS excluded) and sales/returns net of tax in both prices-include-tax modes; cash/credit channel totals stay gross. Previously stored rollup rows need a range recompute to reflect this. Evidence: `backend/test/critical/van-critical-p1-price-list-floor-rollup.spec.ts` (written, not run locally).
+
+### Report/GL number parity (2026-12-25)
+
+- Net operating profit (summary, dashboard, manager overview) also takes the ledger-only operating entries (payroll accrual, stock losses and counts, depreciation, cash-drawer movements and similar) and ledger other income; capitalised import expenses are excluded from operating expenses (`reports-gl-operating.helper.ts`). Accounting financial summary shows 71xx revenue as «إيرادات أخرى», not as sales.
+- Dashboard customer/supplier debt is the sum of positive balances of active partners (same definition as the balances tab); the returns card and export show sale returns only; the invoice debt reversal includes approved on-account van field returns.
+- Manager actions follow the report branch scope (invoices, installments, online orders, pharmacy batches by stock location); branch-restricted users get no customer balance insights. The stagnant-product last-sale date stays company-wide because product stock is company-wide. Products and van suspicion alerts have no branch dimension and stay tenant-wide.
+- Menu engineering uses the historical sale-line cost (per sold unit) and nets both return documents and approved van field returns. The pivot sales «total_amount» is net of tax, freelance delivery and tips, after returns, at item and invoice level; pivot expenses exclude capitalised import expenses.

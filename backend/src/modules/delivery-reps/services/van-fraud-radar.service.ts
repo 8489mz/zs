@@ -666,14 +666,17 @@ export class VanFraudRadarService {
 
       totalSuspicionEvents++;
       if (ev.severity === 'critical') criticalEventsCount++;
-      if (ev.amountInvolved > 0) {
+      // A repeated-shortage event restates shortages already counted
+      // one by one, so its amount never adds to the money at risk.
+      const countsAmount =
+        ev.amountInvolved > 0 && ev.eventCode !== AUDIT_EVENT_CODES.VAN_SUSPICION_REPEATED_SETTLEMENT_SHORTAGE;
+      if (countsAmount) {
         totalAmountAtRisk = roundMoney(totalAmountAtRisk + ev.amountInvolved, moneyDigits);
       }
       if (ev.eventCode === AUDIT_EVENT_CODES.VAN_SUSPICION_SETTLEMENT_SHORTAGE) {
         settlementShortageEventsCount++;
-      } else {
-        blockedTamperAttemptsCount++;
       }
+      if (ev.wasBlocked === true) blockedTamperAttemptsCount++;
 
       let profile = repMap.get(ev.repId);
       if (!profile && ev.repId > 0) {
@@ -717,7 +720,7 @@ export class VanFraudRadarService {
         else if (ev.severity === 'high') profile.highEventsCount++;
         else profile.mediumEventsCount++;
 
-        if (ev.amountInvolved > 0) {
+        if (countsAmount) {
           profile.totalAmountAtRisk = roundMoney(profile.totalAmountAtRisk + ev.amountInvolved, moneyDigits);
         }
         if (!profile.lastEventAt || ev.createdAt > profile.lastEventAt) {

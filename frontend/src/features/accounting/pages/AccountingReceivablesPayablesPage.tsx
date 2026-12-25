@@ -8,6 +8,7 @@ import { QueryFeedback } from '@/shared/components/query-feedback';
 import { FormSection } from '@/shared/components/form-section';
 import { ReportMetricCard } from '@/shared/components/report-metric-card';
 import { formatCurrency } from '@/lib/format';
+import { getCurrencyDecimals } from '@/lib/currencies';
 
 import { accountingApi, type PayableRow, type ReceivableRow } from '@/features/accounting/api/accounting.api';
 
@@ -43,11 +44,11 @@ export function AccountingReceivablesPayablesPage() {
     const netPositionLabel = netPosition >= 0 ? 'صافي لصالحك' : 'صافي التزامات عليك';
     const netPositionDisplay = Math.abs(netPosition);
     return [
-      { key: 'customerReceivables', label: 'مستحق من العملاء', value: formatCurrency(totals.customerReceivables) },
-      { key: 'supplierPayables', label: 'مستحق للموردين', value: formatCurrency(totals.supplierPayables) },
-      { key: 'netPosition', label: netPositionLabel, value: formatCurrency(netPositionDisplay) },
-      { key: 'customersCount', label: 'عدد العملاء عليهم مبالغ', value: customers.filter((row) => Number(row.balance || 0) > 0).length },
-      { key: 'suppliersCount', label: 'عدد الموردين لهم مستحقات', value: suppliers.filter((row) => Number(row.balance || 0) > 0).length },
+      { key: 'customerReceivables', label: 'مستحق من العملاء', value: Number(totals.customerReceivables || 0), isMoney: true },
+      { key: 'supplierPayables', label: 'مستحق للموردين', value: Number(totals.supplierPayables || 0), isMoney: true },
+      { key: 'netPosition', label: netPositionLabel, value: Number(netPositionDisplay || 0), isMoney: true },
+      { key: 'customersCount', label: 'عدد العملاء عليهم مبالغ', value: customers.filter((row) => Number(row.balance || 0) > 0).length, isMoney: false },
+      { key: 'suppliersCount', label: 'عدد الموردين لهم مستحقات', value: suppliers.filter((row) => Number(row.balance || 0) > 0).length, isMoney: false },
     ];
   }, [customers, suppliers, totals]);
 
@@ -89,7 +90,9 @@ export function AccountingReceivablesPayablesPage() {
                   <ReportMetricCard 
                     key={stat.key} 
                     label={stat.label as string} 
-                    value={Number(stat.value) || 0} 
+                    value={stat.value}
+                    formatter={stat.isMoney ? formatCurrency : undefined}
+                    decimals={stat.isMoney ? getCurrencyDecimals() : 0}
                     tone={stat.key === 'netPosition' ? (Number(totals?.netPosition || 0) >= 0 ? 'success' : 'danger') : stat.key === 'customerReceivables' ? 'warning' : stat.key === 'supplierPayables' ? 'danger' : 'primary'} 
                   />
                 ))}

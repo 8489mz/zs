@@ -94,6 +94,7 @@ export class PurchasesFinanceService {
     actor: AuthContext,
     branchId: number | null,
     locationId: number | null,
+    vanTripId: number | null = null,
   ): Promise<void> {
     const scope = this.tenantScope(actor);
     // Canonical single-owner move: balance increment + ledger row in
@@ -113,6 +114,7 @@ export class PurchasesFinanceService {
       createdBy: actor.userId,
       tenantId: scope.tenantId,
       accountId: scope.accountId,
+      ...(vanTripId ? { vanTripId } : {}),
     });
   }
 

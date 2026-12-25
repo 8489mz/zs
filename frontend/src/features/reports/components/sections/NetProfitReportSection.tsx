@@ -14,8 +14,9 @@ import { CustomSelect } from '@/shared/ui/custom-select';
  * renders). The discount line is INFORMATIONAL: revenue is already
  * net of discounts, so it is shown to prove the deduction, not
  * subtracted again. The arithmetic chain is
- * revenue − sales tax − returns (net of tax) − COGS − expenses =
- * net operating profit.
+ * revenue − sales tax − pass-through (freelance delivery + tips) −
+ * returns (net of tax) − COGS − expenses − ledger-only expenses (net of
+ * other income) = net operating profit.
  * INV-REPORTS-OPERATING-MATERIALS-6900: the expenses line is broken
  * out below it — recorded expenses + مواد تشغيل مصروفة (6900) =
  * expensesTotal — with a cross-link to the treasury tab, which renders
@@ -75,9 +76,12 @@ export function NetProfitReportSection({ from, to }: { from?: string; to?: strin
   amount, so a reader must never add the sub-rows to it again. */
   const operatingMaterialsTotal = lines.operatingMaterialsTotal ?? 0;
   const recordedExpensesTotal = lines.recordedExpensesTotal ?? lines.expensesTotal - operatingMaterialsTotal;
+  const passThroughLiabilities = lines.passThroughLiabilities ?? 0;
+  const ledgerOperatingNet = lines.ledgerOperatingNet ?? 0;
   const rows: Array<{ label: string; value: number; sign: 1 | -1; bold?: boolean; note?: string; sub?: boolean }> = [
     { label: t('reports.net_profit_report.s2', 'الإيرادات (صافي بعد الخصومات)'), value: lines.revenue, sign: 1 },
     { label: t('reports.net_profit_report.s3', 'ضريبة المبيعات'), value: lines.salesTaxTotal, sign: -1 },
+    { label: t('reports.net_profit_report.s15', 'التوصيل الحر والإكراميات (أمانات للغير)'), value: passThroughLiabilities, sign: -1 },
     { label: t('reports.net_profit_report.s4', 'المرتجعات (صافي بعد الضريبة)'), value: lines.returnsNetOfTax, sign: -1 },
     { label: t('reports.net_profit_report.s5', 'منها: خصومات ممنوحة (معلومة فقط — مخصومة داخل الإيرادات)'), value: lines.discountsTotal, sign: 1, note: 'info' },
     { label: t('reports.net_profit_report.s6', 'صافي المبيعات'), value: lines.netSales, sign: 1, bold: true },
@@ -86,6 +90,7 @@ export function NetProfitReportSection({ from, to }: { from?: string; to?: strin
     { label: t('reports.net_profit_report.s9', 'المصروفات'), value: lines.expensesTotal, sign: -1 },
     { label: t('reports.net_profit_report.s13', 'منها: المصروفات المسجلة'), value: recordedExpensesTotal, sign: -1, note: 'info', sub: true },
     { label: lines.operatingMaterialsLabel ?? 'مواد تشغيل مصروفة (6900)', value: operatingMaterialsTotal, sign: -1, note: 'info', sub: true },
+    { label: t('reports.net_profit_report.s16', 'مصروفات وإيرادات أخرى مرحّلة في الأستاذ (صافي)'), value: Math.abs(ledgerOperatingNet), sign: ledgerOperatingNet < 0 ? 1 : -1 },
     { label: t('reports.net_profit_report.s10', 'صافي الربح التشغيلي'), value: lines.netOperatingProfit, sign: 1, bold: true },
   ];
 
@@ -99,7 +104,7 @@ export function NetProfitReportSection({ from, to }: { from?: string; to?: strin
           <div>
             <h3 style={{ margin: '0 0 4px', color: '#0f172a', fontSize: '15px', fontWeight: 800 }}>{t('reports.net_profit_report.s11', 'صافي الربح')}</h3>
             <p style={{ margin: 0, color: '#64748b', fontSize: '12px' }}>
-              {t('reports.net_profit_report.s12', 'الإيرادات − ضريبة المبيعات − المرتجعات (صافي) − تكلفة البضاعة − المصروفات = صافي الربح التشغيلي.')}
+              {t('reports.net_profit_report.s12', 'الإيرادات − ضريبة المبيعات − التوصيل الحر والإكراميات − المرتجعات (صافي) − تكلفة البضاعة − المصروفات − صافي المرحّل بالأستاذ = صافي الربح التشغيلي.')}
             </p>
           </div>
           {reps.length > 0 && (

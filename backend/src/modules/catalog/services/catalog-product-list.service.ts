@@ -52,12 +52,6 @@ import {
 export interface CatalogProductListDeps {
   db: Kysely<Database>;
   inventoryScope: InventoryScopeService;
-  // Bound kernel helpers (stay REAL private methods in the facade, HR kernel
-  // pattern): stored under their ORIGINAL names so the moved bodies stay
-  // byte-identical. productIdAny / tenantPredicate return RawBuilder<boolean>
-  // (the exact inferred type of the sql<boolean> template; P3-probed for
-  // tenantPredicate, same shape for productIdAny); getListProductStock
-  // returns number (Number(...) in its body).
   tenantPredicate: (actor: AuthContext, alias?: string) => RawBuilder<boolean>;
   tenantId: (actor: AuthContext) => string;
   canViewCostPrice: (actor: AuthContext) => boolean;

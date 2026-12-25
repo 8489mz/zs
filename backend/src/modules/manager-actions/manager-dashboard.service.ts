@@ -17,6 +17,10 @@ import {
   fetchApprovedVanFieldReturnsSummary,
   type VanReturnsScopeQuery,
 } from '../../common/utils/van-field-returns-summary.util';
+import {
+  excludeImportCapitalizedExpenses,
+  fetchLedgerOperatingTotals,
+} from '../../common/utils/ledger-operating-totals.util';
 
 type Row = Record<string, any>;
 function n(value: unknown): number {
@@ -83,6 +87,7 @@ export class ManagerDashboardService {
       customers,
       settingsRows,
       vanReturns,
+      ledgerOperating,
     ] = await Promise.all([
       // Financial queries must fail visibly instead of falling back to zeros.
       this.salesTotals(last30Start, now, tenantId, query),
@@ -100,6 +105,7 @@ export class ManagerDashboardService {
         this.db.selectFrom('settings').select(['key', 'value']).where(this.tenantClause(tenantId)).execute(),
       ),
       fetchApprovedVanFieldReturnsSummary({ db: this.db, tenantId, fromDate: last30Start, toDate: now, query }),
+      fetchLedgerOperatingTotals({ db: this.db, tenantId, fromDate: last30Start, toDate: now, query, digits }),
     ]);
     const settingsMap = settingsRows.reduce<Record<string, any>>((acc, row) => {
       try {
@@ -138,7 +144,8 @@ export class ManagerDashboardService {
     );
     const cogs = m(profitRows.reduce((total, row) => total + n(row.cost), 0) - vanReturns.returnedCogs);
     const grossProfit = m(netSales - cogs);
-    const expenses = m(n(expensesLast30?.total) + n(issuedMaterialsLast30?.total));
+    // Includes ledger-only expenses, net of other income, like reportSummary.
+    const expenses = m(n(expensesLast30?.total) + n(issuedMaterialsLast30?.total) + ledgerOperating.net);
     const productProfit = this.buildProductProfit(profitRows, digits);
     const categoryProfit = this.buildCategoryProfit(profitRows, digits);
     const result = {
@@ -232,6 +239,7 @@ export class ManagerDashboardService {
       .selectFrom('expenses')
       .select(sql<number>`coalesce(sum(amount), 0)`.as('total'))
       .where(sql<boolean>`NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL`)
+      .where(excludeImportCapitalizedExpenses())
       .where('expense_date', '>=', from)
       .where('expense_date', '<', to)
       .where(this.tenantClause(tenantId))

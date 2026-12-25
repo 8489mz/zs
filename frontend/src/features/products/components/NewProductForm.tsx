@@ -50,7 +50,6 @@ const findCreatedSupplierId = (suppliers: Supplier[], name: string, phone: strin
   });
   return matched?.id ? String(matched.id) : '';
 };
-
 function getDefaultValues(
   itemKind: 'standard' | 'fashion' = 'standard',
   defaultMinStock = 5,
@@ -89,14 +88,11 @@ function getDefaultValues(
     comboComponents: []
   };
 }
-
 const LazyFashionVariantsBuilder = lazy(() => import('@/features/products/components/FashionVariantsBuilder').then((module) => ({ default: module.FashionVariantsBuilder })));
-
 async function generateNextStyleCode() {
   const result = await productsApi.allocateStyleCode();
   return result.styleCode;
 }
-
 export interface NewProductFormProps {
   mode?: 'page' | 'modal';
   modalTitle?: string;
@@ -106,7 +102,6 @@ export interface NewProductFormProps {
   onCancel?: () => void;
   onSuccess?: (product: Product) => void;
 }
-
 export function NewProductForm({
   mode = 'page',
   modalTitle,
@@ -123,14 +118,11 @@ export function NewProductForm({
   const suppliersQuery = useSuppliersQuery();
   const productsQuery = useProductsQuery();
   const locationsQuery = useLocationsQuery();
-
   const defaultMinStock = Number(settingsQuery.data?.lowStockThreshold ?? 5);
   const allProducts = productsQuery.data || [];
-
   const rawCategories = categoriesQuery.data || [];
   const rawSuppliers = suppliersQuery.data || [];
   const rawLocations = locationsQuery.data || [];
-
   // Sort alphabetically
   const categories = useMemo(
     () => [...rawCategories].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar')),

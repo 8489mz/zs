@@ -14,6 +14,8 @@ import { runReadOnlyReport } from '../../../common/utils/read-only-report-tx';
 import { reportBranchPredicate, scopeReportQuery } from '../../../common/utils/report-branch-scope.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { resolveTenantDayRange } from '../helpers/reports-range.helper';
+import { documentReturnedQtyForSaleLineSql, vanReturnedQtyForSaleLineSql } from '../helpers/reports-van-returns.helper';
+import { excludeImportCapitalizedExpenses } from '../helpers/reports-gl-operating.helper';
 
 @Injectable()
 export class DynamicPivotService {
@@ -152,25 +154,7 @@ export class DynamicPivotService {
               ), 0)`
             : sql<number>`0`;
 
-          const vanItemReturnQtyExpr = hasVanFieldReturns
-            ? sql<number>`coalesce((
-                select sum(coalesce(nullif(it->>'qty', '')::numeric, 0))
-                from van_field_returns vfr
-                cross join lateral jsonb_array_elements(
-                  case when jsonb_typeof(vfr.items_json) = 'array' then vfr.items_json else '[]'::jsonb end
-                ) as it
-                where vfr.tenant_id = si.tenant_id
-                  and vfr.status = 'approved'
-                  and vfr.sale_id = s.id
-                  and (
-                    nullif(it->>'saleItemId', '')::bigint = si.id
-                    or (nullif(it->>'saleItemId', '') is null and nullif(it->>'productId', '')::bigint = si.product_id
-                      -- the product may sit on two lines of one sale: count the return once
-                      and si.id = (select min(x.id) from sale_items x where x.tenant_id = si.tenant_id
-                        and x.sale_id = si.sale_id and x.product_id = si.product_id))
-                  )
-              ), 0)`
-            : sql<number>`0`;
+          const vanItemReturnQtyExpr = vanReturnedQtyForSaleLineSql(hasVanFieldReturns);
 
           // Query at sale item level
           let query = (db as any)
@@ -229,11 +213,7 @@ export class DynamicPivotService {
                     and rd.return_type = 'sale' and rd.invoice_id = s.id), 0) - ${vanItemReturnProfitExpr})`.as(
                 'net_profit',
               ),
-              sql<number>`(si.qty - coalesce((select sum(ri.qty)
-                from return_items ri join return_documents rd
-                  on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id
-                where ri.tenant_id = si.tenant_id and ri.sale_item_id = si.id
-                  and rd.return_type = 'sale' and rd.invoice_id = s.id), 0) - ${vanItemReturnQtyExpr})`.as('quantity'),
+              sql<number>`(si.qty - ${documentReturnedQtyForSaleLineSql()} - ${vanItemReturnQtyExpr})`.as('quantity'),
             ])
             .where('s.tenant_id', '=', tenantId)
             .where('si.tenant_id', '=', tenantId)
@@ -249,9 +229,6 @@ export class DynamicPivotService {
               'التقرير يحتوي على أكثر من 10,000 سجل؛ يرجى تضييق الفترة حتى لا تظهر نتائج جزئية.',
             );
         } else {
-          const vanHeaderReturnTotalExpr = hasVanFieldReturns
-            ? sql<number>`coalesce((select sum(vfr.total_amount) from van_field_returns vfr where vfr.tenant_id = s.tenant_id and vfr.status = 'approved' and vfr.sale_id = s.id), 0)`
-            : sql<number>`0`;
           const vanHeaderReturnNetExpr = hasVanFieldReturns
             ? sql<number>`coalesce((
                 select sum(
@@ -288,6 +265,12 @@ export class DynamicPivotService {
               ), 0)`
             : sql<number>`0`;
 
+          // Freelance courier delivery and tips are pass-through money, not sales.
+          const passThroughExpr = sql<number>`(case when coalesce(nullif(s.delivery_fee_mode, ''), (
+              select case when st.value like '%store_fleet%' then 'store_fleet' else 'freelance_courier' end
+              from settings st where st.tenant_id = s.tenant_id and st.key = 'deliveryFeeMode' limit 1
+            ), 'freelance_courier') = 'store_fleet' then 0 else coalesce(s.delivery_fee, 0) end + coalesce(s.tip_amount, 0))`;
+
           // Query at sale header level
           let query = db
             .selectFrom('sales as s')
@@ -316,11 +299,15 @@ export class DynamicPivotService {
               paymentTypeExpr.as('payment_type'),
               's.order_type as order_type',
               's.status as status',
-              sql<number>`(s.total - coalesce((select sum(rd.total) from return_documents rd where rd.tenant_id = s.tenant_id and rd.return_type = 'sale' and rd.invoice_id = s.id), 0) - ${vanHeaderReturnTotalExpr})`.as(
-                'total_amount',
-              ),
+              // Same measure as the item level: net of tax and pass-through, after returns.
+              sql<number>`(s.total - coalesce(s.tax_amount, 0) - ${passThroughExpr}
+                - coalesce((select sum(ri.line_total - coalesce(ri.allocated_tax, 0))
+                  from return_documents rd join return_items ri
+                    on ri.return_document_id = rd.id and ri.tenant_id = rd.tenant_id
+                  where rd.tenant_id = s.tenant_id and rd.return_type = 'sale' and rd.invoice_id = s.id), 0)
+                - ${vanHeaderReturnNetExpr})`.as('total_amount'),
               paidAmountExpr.as('paid_amount'),
-              sql<number>`(s.total - coalesce(s.tax_amount, 0) - case when s.delivery_fee_mode = 'store_fleet' then 0 else coalesce(s.delivery_fee, 0) end - coalesce(s.tip_amount, 0)
+              sql<number>`(s.total - coalesce(s.tax_amount, 0) - ${passThroughExpr}
                 - coalesce((select sum(si.qty * coalesce(si.cost_price, 0))
                    from sale_items si where si.tenant_id = s.tenant_id and si.sale_id = s.id), 0)
                 - coalesce((select sum(ri.line_total - coalesce(ri.allocated_tax, 0) -
@@ -419,7 +406,8 @@ export class DynamicPivotService {
             sql<number>`1`.as('quantity'),
           ])
           .where('e.tenant_id', '=', tenantId)
-          .where(sql<boolean>`NULLIF(to_jsonb(e)->>'cancelled_at', '') IS NULL`);
+          .where(sql<boolean>`NULLIF(to_jsonb(e)->>'cancelled_at', '') IS NULL`)
+          .where(excludeImportCapitalizedExpenses('e'));
 
         if (range.from) query = query.where('e.expense_date', '>=', range.from);
         if (range.to) query = query.where('e.expense_date', '<=', range.to);

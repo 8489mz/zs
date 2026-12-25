@@ -151,6 +151,7 @@ export class AccountingReportsService {
     const CASH_BANK_CODES = ['1110', '1120'];
 
     let grossSales = 0;
+    let otherIncome = 0;
     let salesReturns = 0;
     let salesDiscounts = 0;
     let cogs = 0;
@@ -178,7 +179,12 @@ export class AccountingReportsService {
 
       if (this.inCodes(code, REVENUE_CODES) || accountType === 'revenue') {
         if (!this.inCodes(code, CONTRA_REVENUE_CODES) && accountType !== 'contra_revenue') {
-          grossSales = this.toMoney(grossSales + revenueMovement, digits);
+          // 71xx is non-operating income: kept out of sales, still part of net profit.
+          if (code.startsWith('71')) {
+            otherIncome = this.toMoney(otherIncome + revenueMovement, digits);
+          } else {
+            grossSales = this.toMoney(grossSales + revenueMovement, digits);
+          }
           const current = revenueBreakdown.get(code) || { accountCode: code, accountNameAr, amount: 0 };
           current.amount = this.toMoney(current.amount + revenueMovement, digits);
           revenueBreakdown.set(code, current);
@@ -235,7 +241,7 @@ export class AccountingReportsService {
 
     const netSales = this.toMoney(grossSales - salesReturns - salesDiscounts, digits);
     const grossProfit = this.toMoney(netSales - cogs, digits);
-    const netProfit = this.toMoney(grossProfit - operatingExpenses, digits);
+    const netProfit = this.toMoney(grossProfit - operatingExpenses + otherIncome, digits);
     // This is period movement only (not an opening/closing balance).
     const netCashMovement = this.toMoney(cashDebits - cashCredits, digits);
 
@@ -252,6 +258,7 @@ export class AccountingReportsService {
         cogs,
         grossProfit,
         operatingExpenses,
+        otherIncome,
         netProfit,
         customerCollections,
         supplierPayments,

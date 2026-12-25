@@ -105,8 +105,9 @@ export function aggregateVanReports(input: AggregateInput) {
     const rep = repOf(ret.repId);
     rep.approvedReturns += Number(ret.totalAmount || 0);
     scratchOf(ret.repId).returnTax += Number(ret.taxShare || 0);
-    if (ret.refundMethod === 'credit') scratchOf(ret.repId).creditReturns += Number(ret.totalAmount || 0);
-    if (ret.refundMethod === 'cash') scratchOf(ret.repId).cashReturns += Number(ret.totalAmount || 0);
+    const total = Number(ret.totalAmount || 0);
+    scratchOf(ret.repId).creditReturns += ret.creditAmount ?? (ret.refundMethod === 'credit' ? total : 0);
+    scratchOf(ret.repId).cashReturns += ret.cashAmount ?? (ret.refundMethod === 'cash' ? total : 0);
   }
   for (const collection of input.collections) {
     const rep = repOf(collection.repId);

@@ -216,9 +216,12 @@ export function ReturnsTable({ rows, timezone, canManageReturns, busyReturnId, o
       {rows.map((row) => {
         const pending = row.status === 'pending_approval' || row.status === 'pending';
         return (
-          <tr key={row.id}>
+          <tr key={`${row.source ?? 'field'}-${row.id}`}>
             <td style={td}>
               {formatDayTime(row.createdAt, timezone, isEn)}
+              {row.source === 'invoice' && (
+                <span style={sub}>{t('delivery_reps.van_reports.invoice_return', 'مرتجع فاتورة')}</span>
+              )}
               {row.approvedAt && (
                 <span style={sub}>
                   {t('delivery_reps.van_reports.approved_at', 'اعتُمد')}: {formatDayTime(row.approvedAt, timezone, isEn)}

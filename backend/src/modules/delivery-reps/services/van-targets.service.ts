@@ -6,6 +6,7 @@ import { AppError } from '../../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 import { calculateRepTargetMetrics, calculateRepCommissionMetrics } from '../rep-target.engine';
 import { getMonthlyOfficialHolidayDates } from './van-common.util';
+import { getRepMonthlyFigures, resolveRepMonthBounds } from './rep-month-figures.helper';
 import { assertVanFeatureEnabled } from './van-feature-lock.helper';
 import { loadVanBlindSettings } from './van-blind-settings.helper';
 import {
@@ -314,74 +315,6 @@ export class VanTargetsService {
     return this.getRepTarget(tenantId, repId, periodMonth);
   }
 
-  private async getRepSalesReturnsMap(
-    tenantId: string,
-    startOfMonth: Date,
-    endOfMonth: Date,
-    repId?: number,
-  ): Promise<Map<number, number>> {
-    const returnsMap = new Map<number, number>();
-    const flags = (
-      await sql<{ has_rd: boolean; has_vfr: boolean }>`
-        SELECT
-          (to_regclass('public.return_documents') IS NOT NULL) AS has_rd,
-          (to_regclass('public.van_field_returns') IS NOT NULL) AS has_vfr
-      `.execute(this.db)
-    ).rows[0];
-
-    if (flags?.has_rd) {
-      let rdQuery = this.anyDb
-        .selectFrom('return_documents as rd')
-        .innerJoin('sales as s', (j: any) =>
-          j.onRef('s.id', '=', 'rd.invoice_id').onRef('s.tenant_id', '=', 'rd.tenant_id'),
-        )
-        .select([
-          's.delivery_rep_id as rep_id',
-          sql<number>`coalesce(sum(cast(rd.total as numeric)), 0)`.as('returns_total'),
-        ])
-        .where('rd.tenant_id', '=', tenantId)
-        .where('rd.return_type', '=', 'sale')
-        .where('rd.created_at', '>=', startOfMonth)
-        .where('rd.created_at', '<=', endOfMonth)
-        .where(sql<boolean>`s.delivery_rep_id is not null`);
-      if (repId != null) {
-        rdQuery = rdQuery.where('s.delivery_rep_id', '=', repId);
-      }
-      const rdRows = await rdQuery.groupBy('s.delivery_rep_id').execute();
-      for (const row of rdRows || []) {
-        const id = Number(row.rep_id || 0);
-        if (id > 0) returnsMap.set(id, (returnsMap.get(id) || 0) + Number(row.returns_total || 0));
-      }
-    }
-
-    if (flags?.has_vfr) {
-      let vfrQuery = this.anyDb
-        .selectFrom('van_field_returns as vfr')
-        .leftJoin('sales as s', (j: any) =>
-          j.onRef('s.id', '=', 'vfr.sale_id').onRef('s.tenant_id', '=', 'vfr.tenant_id'),
-        )
-        .select([
-          sql<number>`coalesce(vfr.rep_id, s.delivery_rep_id)`.as('rep_id'),
-          sql<number>`coalesce(sum(cast(vfr.total_amount as numeric)), 0)`.as('returns_total'),
-        ])
-        .where('vfr.tenant_id', '=', tenantId)
-        .where('vfr.status', '=', 'approved')
-        .where(sql<boolean>`coalesce(vfr.approved_at, vfr.created_at) >= ${startOfMonth}`)
-        .where(sql<boolean>`coalesce(vfr.approved_at, vfr.created_at) <= ${endOfMonth}`)
-        .where(sql<boolean>`coalesce(vfr.rep_id, s.delivery_rep_id) is not null`);
-      if (repId != null) {
-        vfrQuery = vfrQuery.where(sql<boolean>`coalesce(vfr.rep_id, s.delivery_rep_id) = ${repId}`);
-      }
-      const vfrRows = await vfrQuery.groupBy(sql`coalesce(vfr.rep_id, s.delivery_rep_id)`).execute();
-      for (const row of vfrRows || []) {
-        const id = Number(row.rep_id || 0);
-        if (id > 0) returnsMap.set(id, (returnsMap.get(id) || 0) + Number(row.returns_total || 0));
-      }
-    }
-
-    return returnsMap;
-  }
-
   /**
    * Gets computed target & commission metrics for a representative.
    */
@@ -408,11 +341,8 @@ export class VanTargetsService {
         };
       }
     }
-    const now = new Date();
-    const month = periodMonth || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const [y, m] = month.split('-').map(Number);
-    const startOfMonth = new Date(y, m - 1, 1);
-    const endOfMonth = new Date(y, m, 0, 23, 59, 59);
+    const bounds = await resolveRepMonthBounds(this.db, tenantId, periodMonth);
+    const month = bounds.month;
 
     const rep = await this.anyDb
       .selectFrom('delivery_representatives')
@@ -439,29 +369,9 @@ export class VanTargetsService {
         ? Number(targetRow.visits_target)
         : null;
 
-    const [salesMtdRow, repReturnsMap] = await Promise.all([
-      this.anyDb
-        .selectFrom('sales')
-        .select([sql<number>`coalesce(sum(cast(total as numeric)), 0)`.as('total_mtd')])
-        .where('delivery_rep_id', '=', repId)
-        .where('tenant_id', '=', tenantId)
-        .where('status', '=', 'posted')
-        .where('created_at', '>=', startOfMonth)
-        .where('created_at', '<=', endOfMonth)
-        .executeTakeFirst(),
-      this.getRepSalesReturnsMap(tenantId, startOfMonth, endOfMonth, repId),
-    ]);
-    const actualSalesMtd = Math.max(0, Number(salesMtdRow?.total_mtd || 0) - (repReturnsMap.get(repId) || 0));
-
-    const collectionsMtdRow = await this.anyDb
-      .selectFrom('van_sales_trips')
-      .select([sql<number>`coalesce(sum(cast(cash_collected as numeric)), 0)`.as('total_collected')])
-      .where('rep_id', '=', repId)
-      .where('tenant_id', '=', tenantId)
-      .where('opened_at', '>=', startOfMonth)
-      .where('opened_at', '<=', endOfMonth)
-      .executeTakeFirst();
-    const actualCollections = Number(collectionsMtdRow?.total_collected || 0);
+    const figures = (await getRepMonthlyFigures(this.db, tenantId, bounds, repId)).get(repId);
+    const actualSalesMtd = figures?.netSales || 0;
+    const actualCollections = figures?.collections || 0;
 
     const [visitsFieldRow, visitsStoreRow] = await Promise.all([
       this.anyDb
@@ -469,22 +379,22 @@ export class VanTargetsService {
         .select([sql<number>`count(*)`.as('total_visits')])
         .where('rep_id', '=', repId)
         .where('tenant_id', '=', tenantId)
-        .where('visited_at', '>=', startOfMonth)
-        .where('visited_at', '<=', endOfMonth)
+        .where('visited_at', '>=', bounds.start)
+        .where('visited_at', '<=', bounds.end)
         .executeTakeFirst(),
       this.anyDb
         .selectFrom('van_store_visits')
         .select([sql<number>`count(*)`.as('total_visits')])
         .where('rep_id', '=', repId)
         .where('tenant_id', '=', tenantId)
-        .where('check_in_at', '>=', startOfMonth)
-        .where('check_in_at', '<=', endOfMonth)
+        .where('check_in_at', '>=', bounds.start)
+        .where('check_in_at', '<=', bounds.end)
         .executeTakeFirst(),
     ]);
     const actualVisits = Number(visitsFieldRow?.total_visits || 0) + Number(visitsStoreRow?.total_visits || 0);
 
     const [officialHolidays, commissionConfig, paidMap] = await Promise.all([
-      getMonthlyOfficialHolidayDates(this.anyDb, tenantId, startOfMonth, endOfMonth),
+      getMonthlyOfficialHolidayDates(this.anyDb, tenantId, bounds.calendarStart, bounds.calendarEnd),
       this.getCommissionConfig(tenantId),
       this.getPaidCommissionsMapForMonth(tenantId, month),
     ]);
@@ -498,7 +408,7 @@ export class VanTargetsService {
       actualCollectionsMTD: actualCollections,
       visitsTarget,
       actualVisitsMTD: actualVisits,
-      currentDate: now,
+      currentDate: bounds.todayKey,
       weekendDays: [5], // Friday
       officialHolidays,
       moneyDigits: metricsMoneyDigits,
@@ -552,11 +462,8 @@ export class VanTargetsService {
    * Lists all delivery representatives with their target & commission metrics for a given month.
    */
   async listAllRepTargets(tenantId: string, periodMonth?: string) {
-    const now = new Date();
-    const month = periodMonth || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const [y, m] = month.split('-').map(Number);
-    const startOfMonth = new Date(y, m - 1, 1);
-    const endOfMonth = new Date(y, m, 0, 23, 59, 59);
+    const bounds = await resolveRepMonthBounds(this.db, tenantId, periodMonth);
+    const month = bounds.month;
 
     const reps = await this.anyDb
       .selectFrom('delivery_representatives')
@@ -585,41 +492,15 @@ export class VanTargetsService {
       });
     }
 
-    const [salesMtd, returnsMap] = await Promise.all([
-      this.anyDb
-        .selectFrom('sales')
-        .select(['delivery_rep_id', sql<number>`coalesce(sum(cast(total as numeric)), 0)`.as('total_mtd')])
-        .where('tenant_id', '=', tenantId)
-        .where('status', '=', 'posted')
-        .where('created_at', '>=', startOfMonth)
-        .where('created_at', '<=', endOfMonth)
-        .where(sql<boolean>`delivery_rep_id is not null`)
-        .groupBy('delivery_rep_id')
-        .execute(),
-      this.getRepSalesReturnsMap(tenantId, startOfMonth, endOfMonth),
-    ]);
-    const salesMap = new Map<number, number>();
-    for (const s of salesMtd) salesMap.set(Number(s.delivery_rep_id), Number(s.total_mtd || 0));
-
-    const collectionsMtd = await this.anyDb
-      .selectFrom('van_sales_trips')
-      .select(['rep_id', sql<number>`coalesce(sum(cast(cash_collected as numeric)), 0)`.as('total_collected')])
-      .where('tenant_id', '=', tenantId)
-      .where('opened_at', '>=', startOfMonth)
-      .where('opened_at', '<=', endOfMonth)
-      .where(sql<boolean>`rep_id is not null`)
-      .groupBy('rep_id')
-      .execute();
-    const collectionsMap = new Map<number, number>();
-    for (const c of collectionsMtd) collectionsMap.set(Number(c.rep_id), Number(c.total_collected || 0));
+    const figuresMap = await getRepMonthlyFigures(this.db, tenantId, bounds);
 
     const [visitsFieldMtd, visitsStoreMtd] = await Promise.all([
       this.anyDb
         .selectFrom('van_field_visits')
         .select(['rep_id', sql<number>`count(*)`.as('total_visits')])
         .where('tenant_id', '=', tenantId)
-        .where('visited_at', '>=', startOfMonth)
-        .where('visited_at', '<=', endOfMonth)
+        .where('visited_at', '>=', bounds.start)
+        .where('visited_at', '<=', bounds.end)
         .where(sql<boolean>`rep_id is not null`)
         .groupBy('rep_id')
         .execute(),
@@ -627,8 +508,8 @@ export class VanTargetsService {
         .selectFrom('van_store_visits')
         .select(['rep_id', sql<number>`count(*)`.as('total_visits')])
         .where('tenant_id', '=', tenantId)
-        .where('check_in_at', '>=', startOfMonth)
-        .where('check_in_at', '<=', endOfMonth)
+        .where('check_in_at', '>=', bounds.start)
+        .where('check_in_at', '<=', bounds.end)
         .where(sql<boolean>`rep_id is not null`)
         .groupBy('rep_id')
         .execute(),
@@ -642,7 +523,7 @@ export class VanTargetsService {
     }
 
     const [officialHolidays, commissionConfig, paidMap] = await Promise.all([
-      getMonthlyOfficialHolidayDates(this.anyDb, tenantId, startOfMonth, endOfMonth),
+      getMonthlyOfficialHolidayDates(this.anyDb, tenantId, bounds.calendarStart, bounds.calendarEnd),
       this.getCommissionConfig(tenantId),
       this.getPaidCommissionsMapForMonth(tenantId, month),
     ]);
@@ -656,8 +537,8 @@ export class VanTargetsService {
       const targetAmount = repTargetInfo?.targetAmount || 0;
       const collectionTarget = repTargetInfo?.collectionTarget ?? null;
       const visitsTarget = repTargetInfo?.visitsTarget ?? null;
-      const actualSales = Math.max(0, (salesMap.get(repId) || 0) - (returnsMap.get(repId) || 0));
-      const actualCollections = collectionsMap.get(repId) || 0;
+      const actualSales = figuresMap.get(repId)?.netSales || 0;
+      const actualCollections = figuresMap.get(repId)?.collections || 0;
       const actualVisits = visitsMap.get(repId) || 0;
 
       const metrics = calculateRepTargetMetrics({
@@ -667,7 +548,7 @@ export class VanTargetsService {
         actualCollectionsMTD: actualCollections,
         visitsTarget,
         actualVisitsMTD: actualVisits,
-        currentDate: now,
+        currentDate: bounds.todayKey,
         weekendDays: [5],
         officialHolidays,
         moneyDigits,

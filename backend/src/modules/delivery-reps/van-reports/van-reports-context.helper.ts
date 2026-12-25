@@ -1,6 +1,7 @@
 import { sql, type Kysely } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import { reportBranchRowVisible } from '../../../common/utils/report-branch-scope.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import type { MoneyDigits } from './van-reports-money.helper';
 import { resolveVanBookDigits } from '../services/van-common.util';
@@ -41,6 +42,9 @@ export interface VanReportQuery {
   tab?: string;
   page?: string;
   pageSize?: string;
+  /** Server-only: always overwritten by scopeReportQuery. */
+  branchScopeIds?: number[];
+  branchScopeCentral?: boolean;
 }
 
 export interface VanReportFilters {
@@ -48,6 +52,9 @@ export interface VanReportFilters {
   warehouseId: number | null;
   vehicleId: number | null;
   branchId: number | null;
+  /** Enforced branch scope of a branch-restricted caller. */
+  branchScopeIds?: number[];
+  branchScopeCentral?: boolean;
 }
 
 export interface VanReportContext {
@@ -72,7 +79,18 @@ export function parseVanReportFilters(query: VanReportQuery): VanReportFilters {
     warehouseId: parseOptionalId(query.warehouseId, 'المخزن'),
     vehicleId: parseOptionalId(query.vehicleId, 'العربية'),
     branchId: parseOptionalId(query.branchId, 'الفرع'),
+    ...(query.branchScopeIds
+      ? { branchScopeIds: query.branchScopeIds, branchScopeCentral: query.branchScopeCentral }
+      : {}),
   };
+}
+
+/** The caller's enforced scope only (ignores the requested branch filter). */
+export function isBranchInScope(filters: VanReportFilters, branchId: number | null | undefined): boolean {
+  return reportBranchRowVisible(
+    { branchScopeIds: filters.branchScopeIds, branchScopeCentral: filters.branchScopeCentral },
+    branchId,
+  );
 }
 
 /** Settings values may be stored raw or JSON-encoded; accept both. */
@@ -125,6 +143,7 @@ export interface TripDims {
 }
 
 export function matchesFilters(row: TripDims, filters: VanReportFilters): boolean {
+  if (!isBranchInScope(filters, row.branchId)) return false;
   if (filters.repId != null && row.repId !== filters.repId) return false;
   if (filters.warehouseId != null && row.warehouseId !== filters.warehouseId) return false;
   if (filters.vehicleId != null && row.vehicleId !== filters.vehicleId) return false;
@@ -139,6 +158,7 @@ export function matchesFilters(row: TripDims, filters: VanReportFilters): boolea
  * belongs to a different warehouse/vehicle/branch.
  */
 export function isUnlinkedExcluded(row: TripDims, filters: VanReportFilters): boolean {
+  if (!isBranchInScope(filters, row.branchId)) return false;
   if (filters.repId != null && row.repId !== filters.repId) return false;
   const dims: Array<[number | null, number | null]> = [
     [filters.warehouseId, row.warehouseId],

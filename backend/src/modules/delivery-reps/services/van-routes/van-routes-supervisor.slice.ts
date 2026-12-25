@@ -12,6 +12,11 @@ import {
 } from '../../rep-target.engine';
 import { extractCustomerVisitDays, normalizeDayKey, DAY_KEY_TO_ARABIC } from '../../van-routes-schedule.util';
 import { VanFleetService } from '../van-fleet.service';
+import {
+  getTenantTimezone,
+  tenantDayEndInstant,
+  tenantDayStartInstant,
+} from '../../../../common/utils/tenant-timezone.util';
 
 export class VanRoutesSupervisorSlice {
   constructor(
@@ -24,6 +29,20 @@ export class VanRoutesSupervisorSlice {
   }
 
   async getSupervisorRouteKpis(tenantId: string, dateFrom?: string, dateTo?: string) {
+    // A bare date means the whole tenant day, never the server's day.
+    const timezone = await getTenantTimezone(this.db, tenantId);
+    const bare = /^\d{4}-\d{2}-\d{2}$/;
+    const fromInstant = !dateFrom
+      ? undefined
+      : bare.test(dateFrom)
+        ? tenantDayStartInstant(dateFrom, timezone)
+        : new Date(dateFrom);
+    const toInstant = !dateTo
+      ? undefined
+      : bare.test(dateTo)
+        ? tenantDayEndInstant(dateTo, timezone)
+        : new Date(dateTo);
+
     let visitQuery = this.anyDb
       .selectFrom('van_field_visits as vfv')
       .leftJoin('customers as c', (join: any) =>
@@ -41,8 +60,8 @@ export class VanRoutesSupervisorSlice {
       ])
       .where('vfv.tenant_id', '=', tenantId);
 
-    if (dateFrom) visitQuery = visitQuery.where('vfv.visited_at', '>=', dateFrom);
-    if (dateTo) visitQuery = visitQuery.where('vfv.visited_at', '<=', `${dateTo} 23:59:59`);
+    if (fromInstant) visitQuery = visitQuery.where('vfv.visited_at', '>=', fromInstant);
+    if (toInstant) visitQuery = visitQuery.where('vfv.visited_at', '<=', toInstant);
 
     const visits = await visitQuery.execute();
 
@@ -74,10 +93,11 @@ export class VanRoutesSupervisorSlice {
         'c.metadata as customerMetadata',
       ])
       .where('s.tenant_id', '=', tenantId)
+      .where('s.status', '=', 'posted')
       .where('s.van_trip_id', 'is not', null);
 
-    if (dateFrom) sq = sq.where('s.created_at', '>=', new Date(dateFrom));
-    if (dateTo) sq = sq.where('s.created_at', '<=', new Date(`${dateTo} 23:59:59`));
+    if (fromInstant) sq = sq.where('s.created_at', '>=', fromInstant);
+    if (toInstant) sq = sq.where('s.created_at', '<=', toInstant);
     if (linkedSaleIds.length > 0) {
       sq = sq.where('s.id', 'not in', linkedSaleIds);
     }
@@ -134,7 +154,10 @@ export class VanRoutesSupervisorSlice {
     }
     const repeatedNegativeCustomersCount = Object.values(custNegatives).filter((cnt) => cnt >= 3).length;
 
-    const fuelLogs = await this.vanFleetService.listFuelLogs(tenantId, { dateFrom, dateTo });
+    const fuelLogs = await this.vanFleetService.listFuelLogs(tenantId, {
+      createdFrom: fromInstant,
+      createdTo: toInstant,
+    });
     const totalFuelLiters = fuelLogs.reduce((sum: number, f: any) => sum + Number(f.liters || 0), 0);
     const totalFuelCost = fuelLogs.reduce((sum: number, f: any) => sum + Number(f.totalCost || 0), 0);
     const totalKmDriven = fuelLogs.reduce((sum: number, f: any) => sum + Number(f.kmSinceLastFuel || 0), 0);

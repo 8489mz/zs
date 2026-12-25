@@ -100,7 +100,13 @@ export const PivotBuilderPage: React.FC = () => {
   };
 
   const metricOptions = [
-    { value: 'total_amount', label: 'إجمالي القيمة المالية (Sum Amount)' },
+    {
+      value: 'total_amount',
+      label:
+        dataset === 'sales'
+          ? 'صافي المبيعات قبل الضريبة وبعد المرتجعات، دون توصيل المندوب الحر والإكرامية (Net Sales)'
+          : 'إجمالي القيمة المالية (Sum Amount)',
+    },
     { value: 'net_profit', label: 'صافي الربح (Net Profit)' },
     // INV-VAN-PROFIT-REP-REPORTING: ratio of sums per group
     // (SUM(net_profit) / SUM(total_amount) × 100), never an average

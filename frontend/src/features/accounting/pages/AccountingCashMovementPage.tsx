@@ -7,6 +7,7 @@ import { QueryFeedback } from '@/shared/components/query-feedback';
 import { FormSection } from '@/shared/components/form-section';
 import { ReportMetricCard } from '@/shared/components/report-metric-card';
 import { formatCurrency } from '@/lib/format';
+import { getCurrencyDecimals } from '@/lib/currencies';
 
 import { accountingApi } from '@/features/accounting/api/accounting.api';
 import { labelInternalCode } from '@/shared/lib/internal-code-labels';
@@ -46,9 +47,9 @@ export function AccountingCashMovementPage() {
   const stats = useMemo(() => {
     if (!totals) return [];
     return [
-      { key: 'in', label: 'إجمالي الداخل', value: formatCurrency(totals.totalIn) },
-      { key: 'out', label: 'إجمالي الخارج', value: formatCurrency(totals.totalOut) },
-      { key: 'net', label: 'صافي الحركة', value: formatCurrency(totals.netMovement) },
+      { key: 'in', label: 'إجمالي الداخل', value: Number(totals.totalIn || 0) },
+      { key: 'out', label: 'إجمالي الخارج', value: Number(totals.totalOut || 0) },
+      { key: 'net', label: 'صافي الحركة', value: Number(totals.netMovement || 0) },
     ];
   }, [totals]);
 
@@ -88,7 +89,7 @@ export function AccountingCashMovementPage() {
             <div className="reports-workspace">
               <div className="reports-spotlight-grid compact-spotlight-grid">
                 {stats.map((stat) => (
-                  <ReportMetricCard key={stat.key} label={stat.label as string} value={Number(stat.value) || 0} tone={stat.key === 'net' ? 'success' : 'primary'} />
+                  <ReportMetricCard key={stat.key} label={stat.label as string} value={stat.value} formatter={formatCurrency} decimals={getCurrencyDecimals()} tone={stat.key === 'net' ? 'success' : 'primary'} />
                 ))}
               </div>
             </div>
