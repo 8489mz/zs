@@ -700,7 +700,7 @@ export function VehicleMaintenanceModal({
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('delivery_reps.vehicle_maintenance_modal.s50', "قراءة العداد عند التغيير (كم)")} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   required
                   value={odometerAtChange}
@@ -789,7 +789,7 @@ export function VehicleMaintenanceModal({
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#170e5e', marginBottom: '4px' }}>
                   {t('delivery_reps.vehicle_maintenance_modal.s61', "تنبيه قبل الميعاد بـ (كم)")} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="50"
                   step="50"
@@ -815,7 +815,7 @@ export function VehicleMaintenanceModal({
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('delivery_reps.vehicle_maintenance_modal.s63', "التكلفة الإجمالية للغيّار")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   value={cost}
@@ -906,7 +906,7 @@ export function VehicleMaintenanceModal({
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('delivery_reps.vehicle_maintenance_modal.s72', "قراءة العداد عند التفويل (كم)")} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   required
                   value={fuelOdometer}
@@ -927,7 +927,7 @@ export function VehicleMaintenanceModal({
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('delivery_reps.vehicle_maintenance_modal.s74', "كمية الوقود (لتر)")} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   required
@@ -951,7 +951,7 @@ export function VehicleMaintenanceModal({
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('delivery_reps.vehicle_maintenance_modal.s76', "سعر اللتر الواحد")} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.001"
                   required

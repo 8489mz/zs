@@ -18,7 +18,18 @@ import {
 export { summarizeImportResult } from './import-workbench.utils';
 
 export function normalizeHeader(value: string) {
-  return String(value || '').trim().toLowerCase().replace(/\s+/g, '');
+  // Arabic spelling variants of the same header must resolve:
+  // الحى/الحي, الزياره/الزيارة, hamza forms, tatweel, Arabic digits.
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[ً-ٰٟ]/g, '')
+    .replace(/ـ/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/\s+/g, '');
 }
 
 export interface ImportTemplateOption {
@@ -94,6 +105,38 @@ export function ImportWorkbench({
   }, [normalizedFieldMappings, normalizedHeaderMap]);
 
   const missingRequiredFields = useMemo(() => requiredMappings.filter((field) => !resolvedHeaderByFieldKey[field.key]), [requiredMappings, resolvedHeaderByFieldKey]);
+
+  // INV-IMPORT-UNMAPPED-COLUMN-VISIBLE: a column that resolves to
+  // no field is dropped by normalizeImportRows — say so before
+  // import instead of silently losing e.g. a renamed balance
+  // column. Warning only: extra note columns stay importable.
+  const unmappedHeaders = useMemo(() => {
+    if (!headers.length) return [];
+    const resolved = new Set(Object.values(resolvedHeaderByFieldKey));
+    return headers.filter((header) => header.trim() && !resolved.has(header));
+  }, [headers, resolvedHeaderByFieldKey]);
+
+  // Preview totals for the money/qty columns so the owner can
+  // verify the sheet sum (opening debt, stock qty) before commit.
+  const previewTotals = useMemo(() => {
+    const totalKeys = ['openingBalance', 'creditLimit', 'stockQty', 'qty'];
+    const totals: Array<{ label: string; value: number }> = [];
+    for (const field of normalizedFieldMappings) {
+      if (!totalKeys.includes(field.key)) continue;
+      const header = resolvedHeaderByFieldKey[field.key];
+      if (!header) continue;
+      let sum = 0;
+      let seen = false;
+      for (const row of rows) {
+        const raw = String(row[header] ?? '').replace(/,/g, '').trim();
+        if (!raw) continue;
+        const value = Number(raw);
+        if (Number.isFinite(value)) { sum += value; seen = true; }
+      }
+      if (seen) totals.push({ label: field.label, value: sum });
+    }
+    return totals;
+  }, [normalizedFieldMappings, resolvedHeaderByFieldKey, rows]);
 
   const rowIssueCount = useMemo(() => {
     if (!rows.length) return 0;
@@ -409,6 +452,18 @@ export function ImportWorkbench({
           {rows.length > 0 && rowIssueCount > 0 && (
             <div style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', padding: '10px 14px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: 600 }}>
               {t('shared.import_workbench.s12', "يوجد")} {rowIssueCount} {t('shared.import_workbench.s13', "صف يفتقد قيمة واحدة أو أكثر من الحقول المطلوبة.")}
+            </div>
+          )}
+
+          {rows.length > 0 && unmappedHeaders.length > 0 && (
+            <div style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', padding: '10px 14px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: 600 }}>
+              أعمدة في الملف مش مربوطة بأي حقل وهتتتجاهل في الاستيراد: {unmappedHeaders.join('، ')} — لو عمود مهم (رصيد/سعر) راجع اسمه قبل الاستيراد.
+            </div>
+          )}
+
+          {rows.length > 0 && previewTotals.length > 0 && (
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', color: '#0f172a', padding: '10px 14px', borderRadius: '8px', fontSize: '0.82rem', fontWeight: 700 }}>
+              مجاميع الملف ({rows.length} صف): {previewTotals.map((total) => `${total.label}: ${total.value.toLocaleString('ar-EG-u-nu-latn')}`).join(' · ')}
             </div>
           )}
 

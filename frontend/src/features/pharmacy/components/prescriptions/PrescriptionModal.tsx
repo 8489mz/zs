@@ -165,7 +165,7 @@ export const PrescriptionModal: React.FC<PrescriptionModalProps> = ({
               <label style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>
                 {t('pharmacy.prescriptions.prescription_modal.s14', "إجمالي قيمة الأدوية (")}{getGlobalCurrencySymbol()}) <span style={{ color: '#dc2626' }}>*</span>
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 required
@@ -190,7 +190,7 @@ export const PrescriptionModal: React.FC<PrescriptionModalProps> = ({
               <label style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>
                 {t('pharmacy.prescriptions.prescription_modal.s15', "المطلوب سداده من المريض")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 className="purchase-prototype-field-input"
@@ -204,7 +204,7 @@ export const PrescriptionModal: React.FC<PrescriptionModalProps> = ({
               <label style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>
                 {t('pharmacy.prescriptions.prescription_modal.s16', "مطالبة التأمين")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 className="purchase-prototype-field-input"

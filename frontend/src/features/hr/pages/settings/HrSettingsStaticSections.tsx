@@ -200,7 +200,7 @@ export function HrSettingsAttendanceSection({ navigate }: { navigate: NavigateTo
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '12px' }}>
           <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <span>ساعات العمل المقررة يومياً (ساعات)</span>
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.5"
               min="1"
@@ -214,7 +214,7 @@ export function HrSettingsAttendanceSection({ navigate }: { navigate: NavigateTo
 
           <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <span>فترة السماح للتأخير (بالدقائق)</span>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               max="180"
@@ -228,7 +228,7 @@ export function HrSettingsAttendanceSection({ navigate }: { navigate: NavigateTo
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569' }}>مضاعف احتساب الوقت الإضافي (Overtime Multiplier)</span>
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.1"
                 min="1"
@@ -500,24 +500,24 @@ export function HrSettingsPayrollSection({ navigate }: { navigate: NavigateTo })
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
               <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <span>{t('hr.settings.hr_settings_static_sections.s34', "ساعات العمل اليومية")}</span>
-                <input type="number" step="0.5" value={draft.workHoursPerDay} onChange={(e) => setDraft({ ...draft, workHoursPerDay: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+                <input inputMode="decimal" type="number" step="0.5" value={draft.workHoursPerDay} onChange={(e) => setDraft({ ...draft, workHoursPerDay: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
               </label>
               <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <span>{t('hr.settings.hr_settings_static_sections.s35', "فترة السماح للتأخير (دقائق)")}</span>
-                <input type="number" value={draft.latenessGracePeriodMinutes} onChange={(e) => setDraft({ ...draft, latenessGracePeriodMinutes: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+                <input inputMode="decimal" type="number" value={draft.latenessGracePeriodMinutes} onChange={(e) => setDraft({ ...draft, latenessGracePeriodMinutes: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
               </label>
               <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <span>{t('hr.settings.hr_settings_static_sections.s36', "مُعامل خصم التأخير")}</span>
-                <input type="number" step="0.1" value={draft.latenessPenaltyMultiplier} onChange={(e) => setDraft({ ...draft, latenessPenaltyMultiplier: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+                <input inputMode="decimal" type="number" step="0.1" value={draft.latenessPenaltyMultiplier} onChange={(e) => setDraft({ ...draft, latenessPenaltyMultiplier: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
               </label>
               <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <span>{t('hr.settings.hr_settings_static_sections.s37', "مُعامل خصم الغياب")}</span>
-                <input type="number" step="0.1" value={draft.absencePenaltyMultiplier} onChange={(e) => setDraft({ ...draft, absencePenaltyMultiplier: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+                <input inputMode="decimal" type="number" step="0.1" value={draft.absencePenaltyMultiplier} onChange={(e) => setDraft({ ...draft, absencePenaltyMultiplier: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
               </label>
               <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <span>{t('hr.settings.hr_settings_static_sections.s38', "مضاعف الوقت الإضافي")}</span>
                 <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                  <input type="number" step="0.1" min="1" max="5" value={draft.overtimeMultiplier} onChange={(e) => setDraft({ ...draft, overtimeMultiplier: e.target.value })} style={{ width: '80px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+                  <input inputMode="decimal" type="number" step="0.1" min="1" max="5" value={draft.overtimeMultiplier} onChange={(e) => setDraft({ ...draft, overtimeMultiplier: e.target.value })} style={{ width: '80px', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
                   <div style={{ display: 'flex', gap: '3px' }}>
                     <button type="button" onClick={() => setDraft({ ...draft, overtimeMultiplier: '1' })} style={{ padding: '2px 6px', fontSize: '0.7rem', fontWeight: 600, borderRadius: '4px', border: '1px solid #cbd5e1', background: draft.overtimeMultiplier === '1' ? '#170c5c' : '#f8fafc', color: draft.overtimeMultiplier === '1' ? '#fff' : '#334155', cursor: 'pointer' }}>1.0x</button>
                     <button type="button" onClick={() => setDraft({ ...draft, overtimeMultiplier: '1.5' })} style={{ padding: '2px 6px', fontSize: '0.7rem', fontWeight: 600, borderRadius: '4px', border: '1px solid #cbd5e1', background: draft.overtimeMultiplier === '1.5' ? '#170c5c' : '#f8fafc', color: draft.overtimeMultiplier === '1.5' ? '#fff' : '#334155', cursor: 'pointer' }}>1.5x</button>
@@ -546,19 +546,19 @@ export function HrSettingsPayrollSection({ navigate }: { navigate: NavigateTo })
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px', marginTop: '6px' }}>
                 <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                   <span>{t('hr.settings.hr_settings_static_sections.s42', "خصم التأخير الأول (يوم)")}</span>
-                  <input type="number" step="0.1" value={draft.hrDelayPolicyFirstTimeDeduction} onChange={(e) => setDraft({ ...draft, hrDelayPolicyFirstTimeDeduction: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+                  <input inputMode="decimal" type="number" step="0.1" value={draft.hrDelayPolicyFirstTimeDeduction} onChange={(e) => setDraft({ ...draft, hrDelayPolicyFirstTimeDeduction: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
                 </label>
                 <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                   <span>{t('hr.settings.hr_settings_static_sections.s43', "خصم التأخير الثاني")}</span>
-                  <input type="number" step="0.1" value={draft.hrDelayPolicySecondTimeDeduction} onChange={(e) => setDraft({ ...draft, hrDelayPolicySecondTimeDeduction: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+                  <input inputMode="decimal" type="number" step="0.1" value={draft.hrDelayPolicySecondTimeDeduction} onChange={(e) => setDraft({ ...draft, hrDelayPolicySecondTimeDeduction: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
                 </label>
                 <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                   <span>{t('hr.settings.hr_settings_static_sections.s44', "خصم التأخير الثالث")}</span>
-                  <input type="number" step="0.1" value={draft.hrDelayPolicyThirdTimeDeduction} onChange={(e) => setDraft({ ...draft, hrDelayPolicyThirdTimeDeduction: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+                  <input inputMode="decimal" type="number" step="0.1" value={draft.hrDelayPolicyThirdTimeDeduction} onChange={(e) => setDraft({ ...draft, hrDelayPolicyThirdTimeDeduction: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
                 </label>
                 <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                   <span>{t('hr.settings.hr_settings_static_sections.s45', "خصم التأخير الرابع فأكثر")}</span>
-                  <input type="number" step="0.1" value={draft.hrDelayPolicyFourthTimeDeduction} onChange={(e) => setDraft({ ...draft, hrDelayPolicyFourthTimeDeduction: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+                  <input inputMode="decimal" type="number" step="0.1" value={draft.hrDelayPolicyFourthTimeDeduction} onChange={(e) => setDraft({ ...draft, hrDelayPolicyFourthTimeDeduction: e.target.value })} style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
                 </label>
               </div>
             )}
@@ -614,19 +614,19 @@ export function HrSettingsPayrollSection({ navigate }: { navigate: NavigateTo })
                 </label>
                 <label style={{ fontSize: '0.75rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '3px' }}>
                   <span>حصة الموظف (%)</span>
-                  <input type="number" min="0" max="100" step=".01" value={draft.insuranceConfig.employeePct} onChange={e => setDraft({ ...draft, insuranceConfig: { ...draft.insuranceConfig, employeePct: Number(e.target.value) } })} style={{ width: '100%', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.825rem' }}/>
+                  <input inputMode="decimal" type="number" min="0" max="100" step=".01" value={draft.insuranceConfig.employeePct} onChange={e => setDraft({ ...draft, insuranceConfig: { ...draft.insuranceConfig, employeePct: Number(e.target.value) } })} style={{ width: '100%', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.825rem' }}/>
                 </label>
                 <label style={{ fontSize: '0.75rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '3px' }}>
                   <span>حصة الشركة (%)</span>
-                  <input type="number" min="0" max="100" step=".01" value={draft.insuranceConfig.employerPct} onChange={e => setDraft({ ...draft, insuranceConfig: { ...draft.insuranceConfig, employerPct: Number(e.target.value) } })} style={{ width: '100%', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.825rem' }}/>
+                  <input inputMode="decimal" type="number" min="0" max="100" step=".01" value={draft.insuranceConfig.employerPct} onChange={e => setDraft({ ...draft, insuranceConfig: { ...draft.insuranceConfig, employerPct: Number(e.target.value) } })} style={{ width: '100%', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.825rem' }}/>
                 </label>
                 <label style={{ fontSize: '0.75rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '3px' }}>
                   <span>أدنى أجر تأميني</span>
-                  <input type="number" min="0" value={draft.insuranceConfig.minSalary} onChange={e => setDraft({ ...draft, insuranceConfig: { ...draft.insuranceConfig, minSalary: Number(e.target.value) } })} style={{ width: '100%', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.825rem' }}/>
+                  <input inputMode="decimal" type="number" min="0" value={draft.insuranceConfig.minSalary} onChange={e => setDraft({ ...draft, insuranceConfig: { ...draft.insuranceConfig, minSalary: Number(e.target.value) } })} style={{ width: '100%', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.825rem' }}/>
                 </label>
                 <label style={{ fontSize: '0.75rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '3px' }}>
                   <span>أعلى أجر تأميني (0 = بلا سقف)</span>
-                  <input type="number" min="0" value={draft.insuranceConfig.maxSalary} onChange={e => setDraft({ ...draft, insuranceConfig: { ...draft.insuranceConfig, maxSalary: Number(e.target.value) } })} style={{ width: '100%', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.825rem' }}/>
+                  <input inputMode="decimal" type="number" min="0" value={draft.insuranceConfig.maxSalary} onChange={e => setDraft({ ...draft, insuranceConfig: { ...draft.insuranceConfig, maxSalary: Number(e.target.value) } })} style={{ width: '100%', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.825rem' }}/>
                 </label>
                 <label style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.75rem', color: '#475569', cursor: 'pointer' }}>
                   <input type="checkbox" checked={statutoryDraft.insuranceProratePartialEmployment} onChange={e => setStatutoryDraft({ ...statutoryDraft, insuranceProratePartialEmployment: e.target.checked })} style={{ width: '15px', height: '15px' }}/>
@@ -648,7 +648,7 @@ export function HrSettingsPayrollSection({ navigate }: { navigate: NavigateTo })
                 </label>
                 <label style={{ fontSize: '0.75rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '3px' }}>
                   <span>الإعفاء السنوي الشخصي</span>
-                  <input type="number" min="0" value={draft.taxPersonalExemption} onChange={e => setDraft({ ...draft, taxPersonalExemption: e.target.value })} style={{ width: '100%', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.825rem' }}/>
+                  <input inputMode="decimal" type="number" min="0" value={draft.taxPersonalExemption} onChange={e => setDraft({ ...draft, taxPersonalExemption: e.target.value })} style={{ width: '100%', padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.825rem' }}/>
                 </label>
                 <label style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.75rem', color: '#475569', cursor: 'pointer' }}>
                   <input type="checkbox" checked={statutoryDraft.taxDeductEmployeeInsurance} onChange={e => setStatutoryDraft({ ...statutoryDraft, taxDeductEmployeeInsurance: e.target.checked })} style={{ width: '15px', height: '15px' }}/>
@@ -668,7 +668,7 @@ export function HrSettingsPayrollSection({ navigate }: { navigate: NavigateTo })
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
               <label style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <span>السقف (بعملة المنشأة) — فارغ = الافتراضي 2,000</span>
-                <input type="number" min="0" step="any" value={draft.directAdvanceCashCap} onChange={(e) => setDraft({ ...draft, directAdvanceCashCap: e.target.value })} placeholder="2000" style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
+                <input inputMode="decimal" type="number" min="0" step="any" value={draft.directAdvanceCashCap} onChange={(e) => setDraft({ ...draft, directAdvanceCashCap: e.target.value })} placeholder="2000" style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
               </label>
             </div>
             <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '8px 0 0' }}>الحد الأقصى الذي يصرفه الكاشير مباشرة دون اعتماد المدير (بجانب قاعدة 50% من الرصيد). يمكن ضبط سقف مختلف لكل عملة عبر واجهة السياسات؛ ويُحفظ أي سقف مضبوط لكل عملة عند الحفظ من هنا.</p>

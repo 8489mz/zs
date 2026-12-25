@@ -141,7 +141,7 @@ export const AddFixedAssetModal: React.FC<AddFixedAssetModalProps> = ({
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
               {t('accounting.fixed_assets.add_fixed_asset_modal.s10', "تكلفة الشراء الأصلية")} <span style={{ color: '#e11d48' }}>*</span>
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               placeholder="0.00"
               value={asset.purchaseCost}
@@ -154,7 +154,7 @@ export const AddFixedAssetModal: React.FC<AddFixedAssetModalProps> = ({
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
               {t('accounting.fixed_assets.add_fixed_asset_modal.s11', "القيمة التخريدية (الخردة)")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               placeholder="0.00"
               value={asset.salvageValue}
@@ -167,7 +167,7 @@ export const AddFixedAssetModal: React.FC<AddFixedAssetModalProps> = ({
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
               {t('accounting.fixed_assets.add_fixed_asset_modal.s12', "العمر الإنتاجي (بالأشهر)")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               placeholder={t('accounting.fixed_assets.add_fixed_asset_modal.s13', "60 (5 سنوات)")}
               value={asset.usefulLifeMonths}

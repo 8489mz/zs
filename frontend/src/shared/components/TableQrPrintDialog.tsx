@@ -369,7 +369,7 @@ export function TableQrPrintDialog({
             </span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ fontSize: '12px', color: '#64748b' }}>{t('pos.pos_workspace.table_qr_print_dialog.s5', "من طاولة:")}</span>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 max={toTable}
@@ -380,7 +380,7 @@ export function TableQrPrintDialog({
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ fontSize: '12px', color: '#64748b' }}>{t('pos.pos_workspace.table_qr_print_dialog.s6', "إلى طاولة:")}</span>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={fromTable}
                 max={configuredCount}

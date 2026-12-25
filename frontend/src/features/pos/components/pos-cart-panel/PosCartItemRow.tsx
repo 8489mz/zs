@@ -746,7 +746,7 @@ export const PosCartItemRow = memo(function PosCartItemRow({
               <span style={{ fontSize: '10px', color: hasLineDiscount ? '#047857' : '#64748b', fontWeight: 700, userSelect: 'none' }}>
                 {t('pos.line_discount_short', 'خصم')}
               </span>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 className="pos-cart-discount-input no-spin-arrows"
                 aria-label={t('pos.line_discount', 'خصم الصنف')}

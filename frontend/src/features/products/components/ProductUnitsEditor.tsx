@@ -146,7 +146,7 @@ export function ProductUnitsEditor({ units, onChange, disabled = false, title = 
                   const isInvalid = !unit.isBaseUnit && Number(unit.multiplier || 0) <= 1;
                   return (
                     <>
-                      <input
+                      <input inputMode="decimal"
                         className="purchase-prototype-field-input"
                         type="number"
                         min={unit.isBaseUnit ? 1 : 2}

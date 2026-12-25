@@ -391,10 +391,10 @@ export function UniversalDocumentFormTemplate() {
                       <input className="purchase-prototype-table-input" type="text" value={line.warehouse || warehouseName} onChange={(e) => handleUpdateLine(line.id, 'warehouse', e.target.value)} style={{ textAlign: 'center' }} />
                     </td>
                     <td className="purchase-prototype-table-cell" style={{ textAlign: 'center' }}>
-                      <input className="purchase-prototype-table-input" type="number" min="1" value={line.quantity} onChange={(e) => handleUpdateLine(line.id, 'quantity', Math.max(1, Number(e.target.value) || 1))} style={{ textAlign: 'center', fontWeight: 600 }} />
+                      <input inputMode="decimal" className="purchase-prototype-table-input" type="number" min="1" value={line.quantity} onChange={(e) => handleUpdateLine(line.id, 'quantity', Math.max(1, Number(e.target.value) || 1))} style={{ textAlign: 'center', fontWeight: 600 }} />
                     </td>
                     <td className="purchase-prototype-table-cell" style={{ textAlign: 'center' }}>
-                      <input className="purchase-prototype-table-input" type="number" min="0" step="0.01" value={line.unitPrice} onChange={(e) => handleUpdateLine(line.id, 'unitPrice', Math.max(0, Number(e.target.value) || 0))} style={{ textAlign: 'center', fontWeight: 600 }} />
+                      <input inputMode="decimal" className="purchase-prototype-table-input" type="number" min="0" step="0.01" value={line.unitPrice} onChange={(e) => handleUpdateLine(line.id, 'unitPrice', Math.max(0, Number(e.target.value) || 0))} style={{ textAlign: 'center', fontWeight: 600 }} />
                     </td>
                     <td className="line-total" style={{ textAlign: 'center', fontWeight: 700, color: '#170e5e' }}>
                       {formatCurrencyWithSymbol(line.total || 0, currency)}

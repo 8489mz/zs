@@ -185,7 +185,7 @@ export function StandardModalExample() {
               </Field>
 
               <Field label={t('shared.standard_modal_example.s18', "الكمية المستهدفة")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   dir="ltr"
                   value={formData.quantity}

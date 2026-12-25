@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/ui/button';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
-import { RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 import { VanFloatingActionBar } from '../VanFloatingActionBar';
 import type { RequisitionLineItem } from './LoadRequisitionTypes';
 import type { VanLoadRequisitionRecord } from '../../hooks/useDriverLoadRequisition';
@@ -38,13 +37,10 @@ export function LoadRequisitionSummaryBar({
   activeViewTab,
   setActiveViewTab,
   isAdmin,
-  pendingRequisition,
   isSubmitting,
-  isCancellingRequisition,
   hasDraftContent,
   hasSavedDraft,
   handleAdminSubmit,
-  handleCancelPendingAndRestore,
   handleSubmit,
   handleClearDraft,
   adminSubmitMutation,
@@ -183,32 +179,6 @@ export function LoadRequisitionSummaryBar({
                   {t('delivery_reps.driver_new_load_requisition_view.s107', "إذن معلق")}
                 </Button>
               </>
-            ) : pendingRequisition ? (
-              <Button
-                variant="primary"
-                type="button"
-                onClick={handleCancelPendingAndRestore}
-                disabled={isCancellingRequisition}
-                style={{
-                  flex: '1.4 1 auto',
-                  backgroundColor: '#b45309',
-                  color: '#ffffff',
-                  fontWeight: 800,
-                  fontSize: '12px',
-                  padding: '7px 12px',
-                  borderRadius: '7px',
-                  height: '34px',
-                  whiteSpace: 'nowrap',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '4px',
-                }}
-                title={`لديك طلب معلق #${pendingRequisition.docNo} - انقر لإلغائه وتعديل أصنافه`}
-              >
-                <RefreshCwIcon size={13} />
-                {isCancellingRequisition ? t('delivery_reps.driver_new_load_requisition_view.s108', "جاري الإلغاء...") : `إلغاء المعلق (#${pendingRequisition.docNo}) وتعديل الأصناف`}
-              </Button>
             ) : (
               <Button
                 variant="primary"

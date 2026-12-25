@@ -112,7 +112,7 @@ export function LedgerAddBonusModal({
               <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 800, color: '#0f172a', marginBottom: '4px' }}>
                 {t('delivery_reps.van_financial_ledger_admin_tab.s91', "المبلغ بالجنية (ج.م):")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={bonusAmount}

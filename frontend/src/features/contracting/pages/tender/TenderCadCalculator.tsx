@@ -67,7 +67,7 @@ export function TenderCadCalculator({
 
             <div>
               <label style={{ display: 'block', fontSize: 'var(--font-table-head)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('contracting.contracting_tender_page.s38', "الطول (م)")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={cadLength}
@@ -78,7 +78,7 @@ export function TenderCadCalculator({
 
             <div>
               <label style={{ display: 'block', fontSize: 'var(--font-table-head)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('contracting.contracting_tender_page.s39', "الارتفاع / السمك (م)")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={cadHeight}
@@ -89,7 +89,7 @@ export function TenderCadCalculator({
 
             <div>
               <label style={{ display: 'block', fontSize: 'var(--font-table-head)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('contracting.contracting_tender_page.s40', "عدد الحوائط / التكرار")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="1"
                 min="1"
@@ -101,7 +101,7 @@ export function TenderCadCalculator({
 
             <div>
               <label style={{ display: 'block', fontSize: 'var(--font-table-head)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('contracting.contracting_tender_page.s41', "خصومات الأبواب والشبابيك (م²)")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={cadDeductions}

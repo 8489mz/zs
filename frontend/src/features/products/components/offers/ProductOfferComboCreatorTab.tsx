@@ -136,7 +136,7 @@ export function ProductOfferComboCreatorTab({
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <Field label={`سعر بيع العرض (${getGlobalCurrencySymbol()}) *`}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     step="0.01"
                     min="0"

@@ -70,7 +70,8 @@ export async function downloadExcelFile(filename: string, headers: string[], row
 }
 
 export async function parseImportFile(file: File): Promise<Record<string, string>[]> {
-  const isExcel = file.name.endsWith('.xlsx') || file.name.endsWith('.xls');
+  const lowerName = file.name.toLowerCase();
+  const isExcel = lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls');
   if (isExcel) {
     const XLSX = await import('xlsx');
     const buffer = await file.arrayBuffer();

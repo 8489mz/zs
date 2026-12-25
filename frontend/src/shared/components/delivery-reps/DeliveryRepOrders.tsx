@@ -136,7 +136,7 @@ export function DeliveryRepOrders({ repId }: { repId: number | null }) {
         <div style={{ background: '#fef2f2', padding: '12px 16px', borderRadius: '10px', border: '1px solid #fecaca', display: 'flex', flexDirection: 'column', gap: '6px', flex: '1 1 300px' }}>
           <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 800, color: '#991b1b' }}>{__t('shared.delivery_reps.delivery_rep_orders.s4', "تسوية سريعة لكل الطلبات المعلقة")}</h4>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <input 
+            <input inputMode="decimal" 
               type="number" 
               placeholder={__t('shared.delivery_reps.delivery_rep_orders.s5', "المبلغ المستلم من المندوب")}
               value={expectedAmountInput}
@@ -510,7 +510,7 @@ export function DeliveryRepOrders({ repId }: { repId: number | null }) {
               ) : null}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', paddingTop: '16px', borderTop: '1px dashed #cbd5e1' }}>
                 <span style={{ color: '#64748b', alignSelf: 'center' }}>{__t('shared.delivery_reps.delivery_rep_orders.s66', "المبلغ المستلم فعلاً من المندوب:")}</span>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   step="0.01"

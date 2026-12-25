@@ -189,7 +189,7 @@ export const BinBarcodeAuditPanel: React.FC<BinBarcodeAuditPanelProps> = ({
                           {item.quantity}
                         </td>
                         <td style={{ padding: '12px' }}>
-                          <input
+                          <input inputMode="decimal"
                             type="number"
                             step="1"
                             value={countedVal}

@@ -746,7 +746,7 @@ export function StorefrontDeliveryZonesManager() {
                     <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                       {t('storefront.storefront_delivery_zones_manager.s37', "رسوم التوصيل (")}{getGlobalCurrencySymbol()}): <span style={{ color: '#ef4444' }}>*</span>
                     </label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       required
                       min="0"
@@ -773,7 +773,7 @@ export function StorefrontDeliveryZonesManager() {
                     <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                       {t('storefront.storefront_delivery_zones_manager.s41', "ترتيب الظهور:")}
                     </label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="0"
                       value={formSortOrder}

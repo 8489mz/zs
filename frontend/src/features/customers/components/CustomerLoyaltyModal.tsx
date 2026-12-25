@@ -161,7 +161,7 @@ export function CustomerLoyaltyModal({ customer, onClose }: CustomerLoyaltyModal
               </button>
             </div>
 
-            <input
+            <input inputMode="decimal"
               type="number"
               min="1"
               value={pointsChange}

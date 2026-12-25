@@ -598,7 +598,7 @@ export function GccShipmentModal({ order, onClose, onSuccess }: GccShipmentModal
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                     {t('storefront.gcc_shipment_modal.s42', "الوزن الإجمالي (كجم)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     step="0.1"
                     min="0.1"
@@ -618,7 +618,7 @@ export function GccShipmentModal({ order, onClose, onSuccess }: GccShipmentModal
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                     {t('storefront.gcc_shipment_modal.s43', "عدد الطرود (Pieces)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     value={piecesCount}
@@ -637,7 +637,7 @@ export function GccShipmentModal({ order, onClose, onSuccess }: GccShipmentModal
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                     {t('storefront.gcc_shipment_modal.s44', "مبلغ التحصيل عند الاستلام")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     value={codAmount}

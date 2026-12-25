@@ -181,7 +181,7 @@ export function OwnerAlertsStockCard({ settings, timeZone, onSaved }: OwnerAlert
 
           <div style={ROW_STYLE}>
             <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#0f172a' }}>هدف التغطية عند تزويد المحل (أيام):</span>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={2}
               max={14}
@@ -195,7 +195,7 @@ export function OwnerAlertsStockCard({ settings, timeZone, onSaved }: OwnerAlert
           <div style={ROW_STYLE}>
             <span style={{ fontSize: '0.82rem', fontWeight: 600, color: '#0f172a' }}>حد تنبيه النواقص الوشيكة (يكفي أقل من):</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={1}
                 max={30}

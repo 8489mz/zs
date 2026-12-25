@@ -319,7 +319,7 @@ export function SupplierEditorCard({ supplier, onSaved, canDelete = false, onReq
                 label={`الرصيد المسجل (${getGlobalCurrencySymbol()})`}
                 error={form.formState.errors.balance?.message}
               >
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   {...form.register('balance')}
@@ -335,7 +335,7 @@ export function SupplierEditorCard({ supplier, onSaved, canDelete = false, onReq
                   name="overdraftLimit"
                   control={form.control}
                   render={({ field }) => (
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.01"
                       min="0"

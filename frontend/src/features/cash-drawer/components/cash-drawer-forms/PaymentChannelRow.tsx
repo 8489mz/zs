@@ -147,7 +147,7 @@ export function PaymentChannelRow(props: PaymentChannelRowProps) {
             <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#334155' }}>{t('cash_drawer.cash_drawer_forms_panel.s3', "الإجمالي المعلن:")}</span>
             {props.count > 0 ? (<span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#dc2626' }}>{t('cash_drawer.cash_drawer_forms_panel.s127', "(مطلوب)")}</span>) : null}
             <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.01"
@@ -326,7 +326,7 @@ export function PaymentChannelRow(props: PaymentChannelRowProps) {
                     >
                       <span>{t('cash_drawer.cash_drawer_forms_panel.s11', "عملية #")}{formattedNum}</span>
                     </div>
-                    <input
+                    <input inputMode="decimal"
                       id={`${props.detailsFieldName}-${index}`}
                       type="number"
                       min="0"

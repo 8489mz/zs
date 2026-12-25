@@ -202,7 +202,7 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
               disabled={isBusy}
             />
           </Field>
-          <Field label={t('purchases.purchase_edit_dialog.s8', "خصم الفاتورة")}><input type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(Number(e.target.value || 0))} disabled={isBusy} /></Field>
+          <Field label={t('purchases.purchase_edit_dialog.s8', "خصم الفاتورة")}><input inputMode="decimal" type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(Number(e.target.value || 0))} disabled={isBusy} /></Field>
           <div style={{ gridColumn: '1 / -1' }}><Field label={t('purchases.purchase_edit_dialog.s9', "ملاحظات")}><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} disabled={isBusy} /></Field></div>
           <div style={{ gridColumn: '1 / -1' }}><Field label={t('purchases.purchase_edit_dialog.s10', "سبب التعديل")}><textarea rows={2} value={editReason} onChange={(e) => setEditReason(e.target.value)} disabled={isBusy} placeholder={t('purchases.purchase_edit_dialog.s11', "مثال: تعديل التكلفة بعد مراجعة فاتورة المورد")} /></Field></div>
           {!isAdmin && <Field label={t('purchases.purchase_edit_dialog.s12', "رمز اعتماد المدير أو كلمة مرور المدير")}><input type="password" inputMode="numeric" value={managerPin} onChange={(e) => setManagerPin(e.target.value)} disabled={isBusy} placeholder={t('purchases.purchase_edit_dialog.s13', "أدخل رمز اعتماد المدير أو كلمة مرور المدير")} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} /></Field>}
@@ -218,8 +218,8 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
                 <tr key={`${item.productId}-${item.unitName}-${index}`}>
                   <td>{item.name}</td>
                   <td>{item.unitName}</td>
-                  <td><input type="number" min="0.001" step="0.001" value={item.qty} onChange={(e) => setItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, qty: Number(e.target.value || 0) } : entry))} disabled={isBusy} /></td>
-                  <td><input type="number" min="0" step="0.01" value={item.cost} onChange={(e) => setItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, cost: Number(e.target.value || 0) } : entry))} disabled={isBusy} /></td>
+                  <td><input inputMode="decimal" type="number" min="0.001" step="0.001" value={item.qty} onChange={(e) => setItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, qty: Number(e.target.value || 0) } : entry))} disabled={isBusy} /></td>
+                  <td><input inputMode="decimal" type="number" min="0" step="0.01" value={item.cost} onChange={(e) => setItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, cost: Number(e.target.value || 0) } : entry))} disabled={isBusy} /></td>
                   <td>{formatCurrency(Number((item.qty * item.cost).toFixed(2)))}</td>
                 </tr>
               ))}

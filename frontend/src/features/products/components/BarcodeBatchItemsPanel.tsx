@@ -354,7 +354,7 @@ export function BarcodeBatchItemsPanel({
                   >
                     +
                   </button>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     max="500"

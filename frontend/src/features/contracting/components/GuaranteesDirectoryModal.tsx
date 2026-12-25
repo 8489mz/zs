@@ -567,7 +567,7 @@ export function GuaranteesDirectoryModal({
                   <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                     {t('contracting.guarantees_directory_modal.s55', "المبلغ المصادر/المسيّل")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     value={actionAmount}
                     onChange={(e) => setActionAmount(e.target.value)}

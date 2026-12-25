@@ -214,7 +214,7 @@ export function AntiTheftControlsTab({ initialSettings, onSaved }: Props) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '16px' }}>
         <div style={fieldBoxStyle}>
           <label style={labelStyle}>مهلة تسوية عهدة المندوب (بالساعات)</label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={1}
             max={168}
@@ -227,7 +227,7 @@ export function AntiTheftControlsTab({ initialSettings, onSaved }: Props) {
 
         <div style={fieldBoxStyle}>
           <label style={labelStyle}>مهلة إنذار البضاعة بالطريق (بالساعات)</label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={1}
             max={168}
@@ -240,7 +240,7 @@ export function AntiTheftControlsTab({ initialSettings, onSaved }: Props) {
 
         <div style={fieldBoxStyle}>
           <label style={labelStyle}>حد إنذار مسح السلة الفوري</label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={0}
             value={draft.cartClearAlertThreshold}
@@ -252,7 +252,7 @@ export function AntiTheftControlsTab({ initialSettings, onSaved }: Props) {
 
         <div style={fieldBoxStyle}>
           <label style={labelStyle}>حد إنذار التالف والتسوية السالبة</label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={0}
             value={draft.writeOffAlertThreshold}
@@ -264,7 +264,7 @@ export function AntiTheftControlsTab({ initialSettings, onSaved }: Props) {
 
         <div style={fieldBoxStyle}>
           <label style={labelStyle}>سقف نقدي اختياري لعهدة المندوب (0 = مفتوح)</label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={0}
             value={draft.defaultDeliveryCustodyCap}

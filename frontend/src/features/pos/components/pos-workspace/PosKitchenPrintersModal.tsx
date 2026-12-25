@@ -220,7 +220,7 @@ export const PosKitchenPrintersModal: React.FC<PosKitchenPrintersModalProps> = (
                 <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px' }}>
                   {t('pos.pos_workspace.pos_kitchen_printers_modal.s9', "المنفذ (Port):")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={port}
                   onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPort(Number(e.target.value))}

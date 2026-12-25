@@ -216,7 +216,7 @@ export function SalesInventoryAntiTheft({ form, disabled }: Props) {
       <div className="document-prototype-grid compact-grid-2" style={{ gap: '12px' }}>
         <div className="field">
           <label>حد إنذار مسح السلة الفوري (قيمة السلة)</label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={0}
             step="10"
@@ -231,7 +231,7 @@ export function SalesInventoryAntiTheft({ form, disabled }: Props) {
 
         <div className="field">
           <label>حد إنذار التالف والتسوية السالبة (تكلفة)</label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={0}
             step="50"
@@ -246,7 +246,7 @@ export function SalesInventoryAntiTheft({ form, disabled }: Props) {
 
         <div className="field">
           <label>مهلة تنبيه البضاعة بالطريق (بالساعات)</label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={1}
             max={168}
@@ -261,7 +261,7 @@ export function SalesInventoryAntiTheft({ form, disabled }: Props) {
 
         <div className="field">
           <label>مهلة تسوية عهدة المندوب قبل المنع والتنبيه (بالساعات)</label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={1}
             max={168}
@@ -276,7 +276,7 @@ export function SalesInventoryAntiTheft({ form, disabled }: Props) {
 
         <div className="field">
           <label>سقف نقدي اختياري لعهدة المندوب (0 = مفتوح بلا حد)</label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={0}
             step="100"

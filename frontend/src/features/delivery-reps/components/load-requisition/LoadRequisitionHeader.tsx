@@ -159,29 +159,6 @@ export function LoadRequisitionHeader({
                 >
                   {adminSubmitMutation.isPending ? t('delivery_reps.driver_new_load_requisition_view.s35', "جاري الصرف...") : `صرف وتحميل (${distinctItemsCount})`}
                 </Button>
-              ) : pendingRequisition ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={handleCancelPendingAndRestore}
-                  disabled={isCancellingRequisition}
-                  style={{
-                    backgroundColor: '#b45309',
-                    color: '#ffffff',
-                    fontSize: '11.5px',
-                    fontWeight: 800,
-                    padding: '6px 12px',
-                    whiteSpace: 'nowrap',
-                    height: '32px',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
-                  title={`لديك طلب معلق #${pendingRequisition.docNo} - انقر لإلغائه وتعديل أصنافه`}
-                >
-                  <RefreshCwIcon size={12} />
-                  {isCancellingRequisition ? t('delivery_reps.driver_new_load_requisition_view.s36', "جاري الإلغاء...") : t('delivery_reps.driver_new_load_requisition_view.s37', "إلغاء المعلق وتعديل الأصناف")}
-                </Button>
               ) : (
                 <Button
                   type="button"
@@ -246,7 +223,7 @@ export function LoadRequisitionHeader({
                   </span>
                 </div>
                 <div style={{ fontSize: '11.5px', color: '#78350f', marginTop: '3px' }}>
-                  {t('delivery_reps.driver_new_load_requisition_view.s41', "المستودع:")} <strong>{pendingRequisition.sourceWarehouseName || t('delivery_reps.driver_new_load_requisition_view.s42', "المستودع الرئيسي")}</strong> {t('delivery_reps.driver_new_load_requisition_view.s43', "| الأصناف:")} <strong>{pendingRequisition.requestedItems?.length || 0} {t('delivery_reps.driver_new_load_requisition_view.s44', "صنف")}</strong>{t('delivery_reps.driver_new_load_requisition_view.s45', ". لمنع تكرار الطلبات، يلزم إلغاء الطلب المعلق أولاً لتعديل كمياته أو انتظار اعتماده وصرفه.")}
+                  {t('delivery_reps.driver_new_load_requisition_view.s41', "المستودع:")} <strong>{pendingRequisition.sourceWarehouseName || t('delivery_reps.driver_new_load_requisition_view.s42', "المستودع الرئيسي")}</strong> {t('delivery_reps.driver_new_load_requisition_view.s43', "| الأصناف:")} <strong>{pendingRequisition.requestedItems?.length || 0} {t('delivery_reps.driver_new_load_requisition_view.s44', "صنف")}</strong>{t('delivery_reps.driver_new_load_requisition_view.s45', ". تقدر تعمل طلب جديد لعميل تاني من غير إلغاء ده، أو تلغيه لو عايز تعدل أصنافه.")}
                 </div>
               </div>
             </div>

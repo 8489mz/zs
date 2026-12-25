@@ -147,7 +147,7 @@ export function ChinaSourcingNewFactoryModal({ isNewSupplierModalOpen, setIsNewS
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', display: 'block', marginBottom: 4 }}>
               مدة دورة الإنتاج والتجهيز (بالأيام)
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={1}
               value={newLeadTime}

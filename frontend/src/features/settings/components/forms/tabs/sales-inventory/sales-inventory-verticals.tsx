@@ -112,7 +112,7 @@ export function ContractingVerticalSection({ form, disabled }: SalesInventoryVer
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.5"
                   min="0"
@@ -167,7 +167,7 @@ export function ContractingVerticalSection({ form, disabled }: SalesInventoryVer
                     {t('settings.forms.tabs.sales_inventory_settings_tab.s52', "هامش الربح المستهدف (Profit %)")}
                   </label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.5"
                       min="0"
@@ -187,7 +187,7 @@ export function ContractingVerticalSection({ form, disabled }: SalesInventoryVer
                     {t('settings.forms.tabs.sales_inventory_settings_tab.s53', "المصاريف الإدارية والعمومية (Overhead %)")}
                   </label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.5"
                       min="0"
@@ -207,7 +207,7 @@ export function ContractingVerticalSection({ form, disabled }: SalesInventoryVer
                     {t('settings.forms.tabs.sales_inventory_settings_tab.s54', "نسبة الهالك المتوقع للمواد (Waste %)")}
                   </label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.5"
                       min="0"
@@ -279,7 +279,7 @@ export function ContractingVerticalSection({ form, disabled }: SalesInventoryVer
                   </small>
                 </div>
               </div>
-              <input
+              <input inputMode="decimal"
                 className="purchase-prototype-field-input"
                 type="number"
                 min="0"
@@ -316,7 +316,7 @@ export function MaritimeVerticalSection({ form, disabled }: SalesInventoryVertic
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   max="365"
@@ -436,7 +436,7 @@ export function ImportVerticalSection({ form, disabled }: SalesInventoryVertical
                   <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>{t('settings.forms.tabs.sales_inventory_settings_tab.s90', "إشعار ببدء إجراءات فتح رسالة استيرادية جديدة عند وصول الرصيد لهذا الحد")}</small>
                 </div>
               </div>
-              <input
+              <input inputMode="decimal"
                 className="purchase-prototype-field-input"
                 type="number"
                 min="0"
@@ -481,7 +481,7 @@ export function ServicesVerticalSection({ form, disabled }: SalesInventoryVertic
               <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>{t('settings.forms.tabs.sales_inventory_settings_tab.s98', "فترة الإشعار لتجديد عقود الخدمات")}</strong>
               <span style={{ fontSize: '0.74rem', color: '#64748b' }}>{t('settings.forms.tabs.sales_inventory_settings_tab.s99', "أيام الإشعار التلقائي قبل انتهاء مدة العقد أو الاشتراك لطلب التجديد")}</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="1"
                   max="365"
@@ -530,7 +530,7 @@ export function ManufacturingVerticalSection({ form, disabled }: SalesInventoryV
               <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>{t('settings.forms.tabs.sales_inventory_settings_tab.s107', "حد التنبيه لنقص المواد الخام والمكونات")}</strong>
               <span style={{ fontSize: '0.74rem', color: '#64748b' }}>{t('settings.forms.tabs.sales_inventory_settings_tab.s108', "إظهار تنبيه نقص المواد الخام في لوحة التحكم عند وصول الرصيد لهذا الحد")}</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   className="purchase-prototype-field-input"

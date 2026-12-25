@@ -91,7 +91,8 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
     expect(screen.getByText('تم إصدار الفاتورة الميدانية بنجاح')).toBeTruthy();
     expect(screen.queryByText(/أدخل أو راجع رقم هاتف العميل/)).toBeNull();
     expect(screen.getByText('إرسال واتساب')).toBeTruthy();
-    expect(screen.getByText(/بلوتوث ESC\/POS/)).toBeTruthy();
+    expect(screen.getByText('طباعة بلوتوث')).toBeTruthy();
+    expect(screen.queryByText(/ESC\/POS \(80mm\)/)).toBeNull();
     expect(screen.queryByText(/طباعة حرارية/)).toBeNull(); // rep/mobile: no thermal button
     expect(screen.getByText('واتساب')).toBeTruthy();
     expect(screen.getByText('إغلاق')).toBeTruthy();
@@ -123,7 +124,8 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
     try {
       render(<VanSalesReceiptModal receipt={receipt} onClose={() => {}} />);
       expect(screen.getByText(/طباعة حرارية/)).toBeTruthy();
-      expect(screen.getByText(/بلوتوث ESC\/POS/)).toBeTruthy();
+      expect(screen.getByText('طباعة بلوتوث')).toBeTruthy();
+    expect(screen.queryByText(/ESC\/POS \(80mm\)/)).toBeNull();
     } finally {
       window.matchMedia = original;
     }
@@ -167,7 +169,7 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
 
     // Owner flips «إظهار المستودع» OFF on PC while modal is STILL open on the phone!
     serverWarehouseFlag = false;
-    fireEvent.click(screen.getByText(/بلوتوث ESC\/POS/));
+    fireEvent.click(screen.getByText('طباعة بلوتوث'));
 
     await waitFor(() => {
       expect(printReceiptLines).toHaveBeenCalledTimes(1);
@@ -192,7 +194,7 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
     );
 
     render(<VanSalesReceiptModal receipt={receipt} onClose={() => {}} />);
-    fireEvent.click(screen.getByText(/بلوتوث ESC\/POS/));
+    fireEvent.click(screen.getByText('طباعة بلوتوث'));
 
     const overlay = await screen.findByTestId('van-bluetooth-print-progress-overlay');
     expect(overlay.textContent).toContain('جاري الإرسال للطابعة 42%');

@@ -45,7 +45,7 @@ export function VanCheckoutWalletCard({
             </label>
             <input
               type="text"
-              value={transferReference}
+              inputMode="numeric" value={transferReference}
               onChange={(e) => {
                 setTransferReference(e.target.value);
                 setValidationError('');
@@ -138,7 +138,7 @@ export function VanCheckoutWalletCard({
           <input
             type="text"
             aria-label={t('delivery_reps.van_sale_checkout_modal.s32', "رقم العملية / المرجع البنكي (اختياري)")}
-            value={transferReference}
+            inputMode="numeric" value={transferReference}
             onChange={(e) => {
               setTransferReference(e.target.value);
               setValidationError('');

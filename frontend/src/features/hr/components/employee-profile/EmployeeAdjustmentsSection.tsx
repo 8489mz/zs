@@ -98,7 +98,7 @@ export function EmployeeAdjustmentsSection({ adjustments, canManage, onAddAdjust
 
           <label className="field">
             <span>{t('hr.employee_profile.employee_adjustments_section.s11', "القيمة")}</span>
-            <input 
+            <input inputMode="decimal" 
               type="number" 
               step={amountType === 'money' ? '0.01' : 'any'}
               min="0.01"

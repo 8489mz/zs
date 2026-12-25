@@ -36,7 +36,40 @@ export function normalizeArabicDigits(value: unknown): string {
 }
 
 export function normalizeNumberText(value: unknown): string {
-  return normalizeArabicDigits(value).replace(/[،,]/g, '.').trim();
+  // INV-IMPORT-NUMBER-PARSER: a thousands separator is not a decimal
+  // point. "63,833" is sixty-three thousand (the old blanket
+  // comma->dot turned it into 63.833), "1,250.50" keeps its cents,
+  // and a lone decimal comma ("12,5" / "12،5") still reads as 12.5.
+  let text = normalizeArabicDigits(value).replace(/[\s_]/g, '').trim();
+  if (/^[+-]?\d{1,3}([,\u066C]\d{3})+(\.\d+)?$/.test(text)) {
+    text = text.replace(/[,\u066C]/g, '');
+  } else {
+    text = text
+      .replace(/\u066C/g, '')
+      .replace(/،/g, '.')
+      .replace(/,/g, '.');
+  }
+  return text;
+}
+
+export function parseImportNumber(value: unknown): number {
+  return toNumber(normalizeNumberText(value));
+}
+
+/** Arabic-insensitive name key for import matching only (display
+ *  name is never rewritten): أبو/ابو, ة/ه, ى/ي and doubled spaces
+ *  are the same shop, not two customers splitting one debt. */
+export function normalizeArabicNameKey(value: unknown): string {
+  return cleanString(value)
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function digitsOnly(value: unknown): string {
@@ -44,7 +77,15 @@ export function digitsOnly(value: unknown): string {
 }
 
 export function normalizePhoneText(value: unknown): string {
-  return normalizeArabicDigits(value).replace(/\s+/g, '').trim();
+  // Egyptian mobiles arrive as 010..., +2010..., 002010... and with
+  // dashes/spaces; all are one phone for import matching.
+  let text = normalizeArabicDigits(value)
+    .replace(/[\s\-()]/g, '')
+    .trim();
+  if (/^\+20\d{10}$/.test(text)) text = `0${text.slice(3)}`;
+  else if (/^0020\d{10}$/.test(text)) text = `0${text.slice(4)}`;
+  else if (/^20\d{10}$/.test(text)) text = `0${text.slice(2)}`;
+  return text;
 }
 
 export function normalizeBarcodeText(value: unknown): string {

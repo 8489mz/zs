@@ -94,7 +94,7 @@ export const OpenInvoicesCard: React.FC<OpenInvoicesCardProps> = ({
                         {formatCurrency(inv.remainingAmount)}
                       </td>
                       <td style={{ padding: '10px' }}>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="0"
                           max={inv.remainingAmount}

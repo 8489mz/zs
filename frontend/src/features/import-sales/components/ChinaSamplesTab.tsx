@@ -330,7 +330,7 @@ export function ChinaSamplesTab() {
               <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
                 تكلفة العينة والشحن ($):
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 className="input"
                 style={{ width: '100%', padding: '7px 10px', fontSize: 13 }}
@@ -401,7 +401,7 @@ export function ChinaSamplesTab() {
               <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
                 درجة تقييم جودة العينة (من 10): *
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.1"
                 min="1"

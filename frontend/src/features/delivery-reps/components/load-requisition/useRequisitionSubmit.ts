@@ -72,7 +72,6 @@ export function useRequisitionSubmit({
   distinctItemsCount,
   totalUnitsCount,
   driverName,
-  isAdmin,
   notes,
   customerId,
   selectedRepId,
@@ -184,13 +183,6 @@ export function useRequisitionSubmit({
 
   // Handle submit in driver mode
   const handleSubmit = async () => {
-    if (pendingRequisition && !isAdmin) {
-      toast.warning(
-        `لديك طلب إذن تحميل معلق بالفعل برقم #${pendingRequisition.docNo}. يرجى إلغاؤه لتعديل كمياته أو انتظار اعتماده وصرفه.`,
-      );
-      return;
-    }
-
     if (validLines.length === 0) {
       toast.error('يرجى اختيار صنف واحد على الأقل لطلب التحميل');
       return;

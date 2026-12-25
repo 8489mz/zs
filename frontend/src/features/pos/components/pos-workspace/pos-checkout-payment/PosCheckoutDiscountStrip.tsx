@@ -168,7 +168,7 @@ export function PosCheckoutDiscountStrip({
         </div>
         <label className="field" style={{ margin: 0 }}>
           <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', marginBottom: '2px', display: 'block', textAlign: 'center', minHeight: '20px', lineHeight: '20px' }}>الخصم (%)</span>
-          <input
+          <input inputMode="decimal"
             className="no-spin-arrows"
             type="number"
             step="0.01"

@@ -293,7 +293,7 @@ export const MarketplaceCalculatorTab: React.FC<MarketplaceCalculatorTabProps> =
                 <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('settings.workspace_sections.settings_marketplaces_section.s126', "سعر البيع المستهدف للمستهلك *")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={calcInput.sellingPrice || ''}
                   onChange={(e) => {
@@ -309,7 +309,7 @@ export const MarketplaceCalculatorTab: React.FC<MarketplaceCalculatorTabProps> =
                 <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('settings.workspace_sections.settings_marketplaces_section.s127', "تكلفة شراء الصنف (ERP Cost) *")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={calcInput.itemCost || ''}
                   onChange={(e) => {
@@ -325,7 +325,7 @@ export const MarketplaceCalculatorTab: React.FC<MarketplaceCalculatorTabProps> =
                 <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('settings.workspace_sections.settings_marketplaces_section.s128', "شحن لمستودع المنصة + تغليف")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={(calcInput.inboundShippingCost || 0) + (calcInput.packagingCost || 0)}
                   onChange={(e) => {

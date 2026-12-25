@@ -764,7 +764,7 @@ export function FreightAuditTab({ onOpenJobModal }: FreightAuditTabProps) {
               <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>
                 {t('maritime_freight.freight_audit_tab.s58', "المبلغ المتنازع عليه (")}{disputeTarget.currency}) *
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={disputedAmount}
                 onChange={(e) => setDisputedAmount(e.target.value)}

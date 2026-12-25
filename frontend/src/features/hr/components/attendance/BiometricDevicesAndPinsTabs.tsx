@@ -322,7 +322,7 @@ export function BiometricDevicesCloudTab({
           <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#334155', marginBottom: '3px' }}>
             المنفذ (Port)
           </label>
-          <input
+          <input inputMode="decimal"
             type="number"
             value={port}
             onChange={(e) => setPort(e.target.value)}

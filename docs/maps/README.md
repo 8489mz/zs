@@ -18,7 +18,7 @@
 | [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 26 | 21 | 7/24 | products |
 | [`contracting`](backend/contracting.md) | Tier-2 Quarantine | DAG | 55 | 148 | 48/51 | contracting |
 | [`crm`](backend/crm.md) | Secondary | DAG | 4 | 9 | 3/4 | crm |
-| [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 180 | 149 | 39/65 | delivery-reps |
+| [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 181 | 149 | 39/65 | delivery-reps |
 | [`gcc-shipping`](backend/gcc-shipping.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
 | [`hr`](backend/hr.md) | Tier-2 Quarantine | DAG | 51 | 136 | 28/35 | hr |
 | [`import-sales`](backend/import-sales.md) | Primary (Tier 1) | DAG | 45 | 89 | 42/54 | import-sales |
@@ -63,7 +63,7 @@
 | [`crm`](frontend/crm.md) | DAG | 10 | 1 | 1 | 1 | crm |
 | [`customers`](frontend/customers.md) | DAG | 24 | 2 | 2 | 5 | partners |
 | [`dashboard`](frontend/dashboard.md) | DAG | 28 | 4 | 3 | 5 | reports |
-| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 274 | 19 | 17 | 64 | delivery-reps |
+| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 275 | 19 | 17 | 66 | delivery-reps |
 | [`hr`](frontend/hr.md) | DAG | 148 | 52 | 7 | 8 | hr |
 | [`import-sales`](frontend/import-sales.md) | DAG | 68 | 2 | 12 | 14 | import-sales |
 | [`inventory`](frontend/inventory.md) | DAG | 98 | 12 | 7 | 14 | inventory |

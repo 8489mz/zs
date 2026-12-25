@@ -616,7 +616,7 @@ export function CreateInquiryModal({ open, onClose, onCreated }: CreateInquiryMo
               </Field>
 
               <Field label={t('maritime_freight.create_inquiry_modal.s62', "عدد الطرود *")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={1}
                   value={formData.packageCount}
@@ -626,7 +626,7 @@ export function CreateInquiryModal({ open, onClose, onCreated }: CreateInquiryMo
               </Field>
 
               <Field label={t('maritime_freight.create_inquiry_modal.s63', "الوزن القائم (كجم) *")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={0}
                   step="0.1"
@@ -638,7 +638,7 @@ export function CreateInquiryModal({ open, onClose, onCreated }: CreateInquiryMo
               </Field>
 
               <Field label={t('maritime_freight.create_inquiry_modal.s65', "الحجم (CBM) *")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={0}
                   step="0.01"
@@ -716,7 +716,7 @@ export function CreateInquiryModal({ open, onClose, onCreated }: CreateInquiryMo
               </Field>
 
               <Field label={formData.transportMode === 'road' ? t('maritime_freight.create_inquiry_modal.s85', "عدد الشاحنات *") : t('maritime_freight.create_inquiry_modal.s86', "عدد الحاويات *")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={1}
                   value={formData.containerCount}
@@ -726,7 +726,7 @@ export function CreateInquiryModal({ open, onClose, onCreated }: CreateInquiryMo
               </Field>
 
               <Field label={t('maritime_freight.create_inquiry_modal.s87', "أيام السماح (يوم)")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={7}
                   value={formData.targetFreeDays}
@@ -736,7 +736,7 @@ export function CreateInquiryModal({ open, onClose, onCreated }: CreateInquiryMo
               </Field>
 
               <Field label={t('maritime_freight.create_inquiry_modal.s88', "الوزن القائم (كجم)")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={0}
                   value={formData.grossWeightKg}
@@ -747,7 +747,7 @@ export function CreateInquiryModal({ open, onClose, onCreated }: CreateInquiryMo
               </Field>
 
               <Field label={t('maritime_freight.create_inquiry_modal.s89', "الحجم (CBM)")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={0}
                   step="0.1"

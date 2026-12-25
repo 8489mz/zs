@@ -386,7 +386,7 @@ export default function PharmacyBatchesExpiryPage() {
                     <label style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>
                       {t('pharmacy.pharmacy_batches_expiry_page.s41', "الكمية (العلب)")}
                     </label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       className="purchase-prototype-field-input"
                       value={editingBatch.quantity ?? 1}
@@ -399,7 +399,7 @@ export default function PharmacyBatchesExpiryPage() {
                     <label style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>
                       {t('pharmacy.pharmacy_batches_expiry_page.s42', "سعر التكلفة / الشراء")}
                     </label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.01"
                       className="purchase-prototype-field-input"

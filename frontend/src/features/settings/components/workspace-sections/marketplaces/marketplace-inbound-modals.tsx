@@ -358,7 +358,7 @@ export const CreateInboundShipmentModal: React.FC<CreateInboundShipmentModalProp
 
                 <div>
                   <label style={{ display: 'block', fontSize: '12px', color: '#475569', marginBottom: '3px' }}>{t('settings.workspace_sections.settings_marketplaces_section.s607', "رقم الكرتونة")}</label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     value={inboundForm.boxNumber}
@@ -382,7 +382,7 @@ export const CreateInboundShipmentModal: React.FC<CreateInboundShipmentModalProp
                     >
                       +
                     </button>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="1"
                       value={inboundForm.quantity}
@@ -632,7 +632,7 @@ export const FnskuBarcodeModal: React.FC<FnskuBarcodeModalProps> = ({ inboundMod
                     >
                       +
                     </button>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min={1}
                       value={printFnskuModal.copies}

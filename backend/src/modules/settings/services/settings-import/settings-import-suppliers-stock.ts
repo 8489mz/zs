@@ -9,6 +9,9 @@ import {
   cleanString,
   toNumber,
   normalizeBarcodeText,
+  normalizeArabicNameKey,
+  normalizePhoneText,
+  parseImportNumber,
   type DbExecutor,
   type TenantScope,
 } from './settings-import-shared';
@@ -98,40 +101,57 @@ export class SettingsImportSuppliersStock {
       let inserted = 0;
       let updated = 0;
       let skipped = 0;
+      const warnings: string[] = [];
+      const existingSuppliers = await trx
+        .selectFrom('suppliers')
+        .select(['id', 'name', 'phone', 'address', 'notes'])
+        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+        .where('is_active', '=', true)
+        .orderBy('id', 'asc')
+        .execute();
 
-      for (const rawRow of rows) {
+      for (const [rowIndex, rawRow] of rows.entries()) {
         const row = rawRow as Record<string, unknown>;
-        const name = cleanString(row.name);
+        const name = cleanString(row.name || row['اسم المورد (إجباري)'] || row['اسم المورد']);
         if (!name) {
           skipped += 1;
           continue;
         }
-        const phone = cleanString(row.phone);
-        const existing = phone
-          ? await trx
-              .selectFrom('suppliers')
-              .select(['id'])
-              .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-              .where('phone', '=', phone)
-              .where('is_active', '=', true)
-              .executeTakeFirst()
-          : await trx
-              .selectFrom('suppliers')
-              .select(['id'])
-              .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-              .where(sql`LOWER(name)`, '=', name.toLowerCase())
-              .where('is_active', '=', true)
-              .executeTakeFirst();
-        const openingBalance = toNumber(row.openingBalance || row.balance || 0);
-        const payload = { name, phone, address: cleanString(row.address), notes: cleanString(row.notes) };
+        const phone = normalizePhoneText(row.phone || row['رقم الموبايل']);
+        const nameKey = normalizeArabicNameKey(name);
+        const existing =
+          (phone
+            ? existingSuppliers.find(
+                (x) => normalizePhoneText(x.phone) === phone && normalizeArabicNameKey(x.name) === nameKey,
+              )
+            : undefined) || existingSuppliers.find((x) => normalizeArabicNameKey(x.name) === nameKey);
+        const openingBalance = parseImportNumber(row.openingBalance ?? row.balance ?? row['رصيد افتتاحي'] ?? 0);
+        const payload = {
+          name,
+          phone,
+          address: cleanString(row.address || row['العنوان']),
+          notes: cleanString(row.notes || row['ملاحظات']),
+        };
 
         if (existing) {
+          if (Math.abs(openingBalance) > 0.0001) {
+            warnings.push(
+              `الصف ${rowIndex + 2} (${name}): المورد موجود مسبقًا، فتم تجاهل الرصيد الافتتاحي ${openingBalance} ولم يتغير رصيده الحالي.`,
+            );
+          }
           await trx
             .updateTable('suppliers')
-            .set({ ...payload, updated_at: sql`NOW()` })
+            .set({
+              name: payload.name,
+              phone: payload.phone || existing.phone,
+              address: payload.address || existing.address,
+              notes: payload.notes || existing.notes,
+              updated_at: sql`NOW()`,
+            })
             .where('id', '=', Number(existing.id))
             .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
             .execute();
+          Object.assign(existing, { name: payload.name, phone: payload.phone || existing.phone });
           updated += 1;
         } else {
           const insertedRow = await trx
@@ -140,11 +160,12 @@ export class SettingsImportSuppliersStock {
             .returning('id')
             .executeTakeFirstOrThrow();
           await this.addSupplierOpeningBalance(trx, Number(insertedRow.id), openingBalance, actor);
+          existingSuppliers.push({ id: insertedRow.id, ...payload } as never);
           inserted += 1;
         }
       }
 
-      return { inserted, updated, skipped };
+      return { inserted, updated, skipped, warnings };
     });
 
     await this.audit.log(
@@ -152,7 +173,13 @@ export class SettingsImportSuppliersStock {
       `تم استيراد/تحديث ${result.inserted + result.updated} مورد على يد ${actor.username}`,
       actor,
     );
-    return { ok: true, inserted: result.inserted, updated: result.updated, skipped: result.skipped };
+    return {
+      ok: true,
+      inserted: result.inserted,
+      updated: result.updated,
+      skipped: result.skipped,
+      warnings: result.warnings,
+    };
   }
 
   async importOpeningStock(rows: unknown[], actor: AuthContext): Promise<Record<string, unknown>> {
@@ -162,14 +189,20 @@ export class SettingsImportSuppliersStock {
     const scope = this.scope(actor);
     const result = await this.db.transaction().execute(async (trx) => {
       let updated = 0;
+      let skipped = 0;
+      const warnings: string[] = [];
       const locationsCache = new Map<string, { locationId: number; branchId: number | null }>();
 
-      for (const rawRow of rows) {
+      for (const [rowIndex, rawRow] of rows.entries()) {
         const row = rawRow as Record<string, unknown>;
         const productId = toNumber(row.productId || 0);
         const productName = cleanString(row.productName || row.name);
-        const qty = toNumber(row.qty || row.quantity || 0);
-        if (qty < 0) continue;
+        const qty = parseImportNumber(row.qty ?? row.quantity ?? row['الكمية'] ?? 0);
+        if (qty < 0) {
+          skipped += 1;
+          warnings.push(`الصف ${rowIndex + 2}: كمية سالبة (${qty}) — تم تخطي الصف.`);
+          continue;
+        }
 
         const barcode = normalizeBarcodeText(row.barcode);
 
@@ -188,7 +221,13 @@ export class SettingsImportSuppliersStock {
         }
 
         const product = await productQuery.executeTakeFirst();
-        if (!product) continue;
+        if (!product) {
+          skipped += 1;
+          warnings.push(
+            `الصف ${rowIndex + 2}: الصنف "${productName || barcode || productId}" غير موجود — تم تخطي الصف.`,
+          );
+          continue;
+        }
 
         const locInfo = await this.ensureLocation(
           trx,
@@ -259,7 +298,12 @@ export class SettingsImportSuppliersStock {
         updated += 1;
       }
 
-      return { updated };
+      if (updated > 0) {
+        warnings.push(
+          'تنبيه: استيراد المخزون الافتتاحي تعيين مطلق للكمية بالوحدة الأساسية، مش إضافة — إعادة تشغيله بعد بدء البيع بترجّع المخزون لقيمة الشيت.',
+        );
+      }
+      return { updated, skipped, warnings };
     });
 
     await this.audit.log(
@@ -267,6 +311,6 @@ export class SettingsImportSuppliersStock {
       `تم تحديث ${result.updated} سجل مخزون على يد ${actor.username}`,
       actor,
     );
-    return { ok: true, updated: result.updated };
+    return { ok: true, updated: result.updated, skipped: result.skipped, warnings: result.warnings };
   }
 }

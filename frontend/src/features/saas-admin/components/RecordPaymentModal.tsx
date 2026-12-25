@@ -72,7 +72,7 @@ export function RecordPaymentModal({
         <div className="stack gap-12">
           <div className="saas-modal-grid-2">
             <Field label={t('saas_admin.record_payment_modal.s3', "المبلغ *")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 required

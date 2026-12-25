@@ -427,7 +427,7 @@ export function ApplyMarginModal({ open, rfq, bid, onClose, onSuccess }: ApplyMa
             </Field>
 
             <Field label={marginType === 'fixed' ? t('maritime_freight.apply_margin_modal.s21', "قيمة الهامش الربحي ($)") : t('maritime_freight.apply_margin_modal.s22', "نسبة الهامش المضافة (%)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={0}
                 value={marginValue}
@@ -446,7 +446,7 @@ export function ApplyMarginModal({ open, rfq, bid, onClose, onSuccess }: ApplyMa
             </Field>
 
             <Field label={t('maritime_freight.apply_margin_modal.s23', "سعر صرف العملة المرجعي")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={exchangeRate}

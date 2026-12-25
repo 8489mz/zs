@@ -180,11 +180,11 @@ export function GovernmentLicensesModal({ open, onClose, projectId, projectName 
                   </div>
                   <div>
                     <label style={lbl}>{t('contracting.government_licenses_modal.s13', "قيمة الرسوم")}</label>
-                    <input type="number" value={form.feeAmount} onChange={e => setForm(p => ({ ...p, feeAmount: e.target.value }))} placeholder="0.00" style={inp} />
+                    <input inputMode="decimal" type="number" value={form.feeAmount} onChange={e => setForm(p => ({ ...p, feeAmount: e.target.value }))} placeholder="0.00" style={inp} />
                   </div>
                   <div>
                     <label style={lbl}>{t('contracting.government_licenses_modal.s14', "تنبيه قبل (يوم)")}</label>
-                    <input type="number" value={form.alertLeadDays} onChange={e => setForm(p => ({ ...p, alertLeadDays: e.target.value }))} style={inp} />
+                    <input inputMode="decimal" type="number" value={form.alertLeadDays} onChange={e => setForm(p => ({ ...p, alertLeadDays: e.target.value }))} style={inp} />
                   </div>
                 </div>
                 <div style={{ marginTop: '8px' }}>

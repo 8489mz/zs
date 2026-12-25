@@ -455,7 +455,7 @@ export function InlandTruckingTab() {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <Field label={__t('maritime_freight.inland_trucking_tab.s55', "تكلفة النقل (للسائق) ج.م")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder="0"
                 value={formData.costAmount}
@@ -465,7 +465,7 @@ export function InlandTruckingTab() {
             </Field>
 
             <Field label={__t('maritime_freight.inland_trucking_tab.s56', "سعر البيع (للعميل) ج.م")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder="0"
                 value={formData.sellAmount}

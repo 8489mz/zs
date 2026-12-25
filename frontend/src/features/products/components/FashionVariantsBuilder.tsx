@@ -583,7 +583,7 @@ export function FashionVariantsBuilder({
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
               <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>{t('products.fashion_variants_builder.s9', "مخزون افتراضي:")}</span>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={Number(defaultStock || 0)}
                 onChange={(event) => onDefaultStockChange(Number(event.target.value || 0))}
@@ -778,7 +778,7 @@ export function FashionVariantsBuilder({
                       />
                     </td>
                     <td style={{ padding: '4px 6px', verticalAlign: 'middle' }}>
-                      <input
+                      <input inputMode="decimal"
                         className="purchase-prototype-field-input"
                         type="number"
                         min={0}
@@ -791,7 +791,7 @@ export function FashionVariantsBuilder({
                       />
                     </td>
                     <td style={{ padding: '4px 6px', verticalAlign: 'middle' }}>
-                      <input
+                      <input inputMode="decimal"
                         className="purchase-prototype-field-input"
                         type="number"
                         min={0}
@@ -804,7 +804,7 @@ export function FashionVariantsBuilder({
                       />
                     </td>
                     <td style={{ padding: '4px 6px', textAlign: 'center', verticalAlign: 'middle' }}>
-                      <input
+                      <input inputMode="decimal"
                         className="purchase-prototype-field-input"
                         type="number"
                         min={0}

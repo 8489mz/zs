@@ -351,7 +351,7 @@ export function MarginProtectionModal({
                         </td>
                         <td style={{ padding: '10px 16px', textAlign: 'center', backgroundColor: '#f0f9ff' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                            <input
+                            <input inputMode="decimal"
                               type="number"
                               step="0.5"
                               value={item.effectivePrice}

@@ -270,7 +270,7 @@ export function ScalePluExportModal({
             </Field>
 
             <Field label={t('products.scale_plu_export_modal.s13', "بداية ترقيم الـ PLU")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={1}
                 value={pluStart}
@@ -279,7 +279,7 @@ export function ScalePluExportModal({
             </Field>
 
             <Field label={t('products.scale_plu_export_modal.s14', "رقم القسم (Dept)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={1}
                 value={departmentId}

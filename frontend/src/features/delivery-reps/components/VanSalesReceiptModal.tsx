@@ -438,7 +438,7 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
                 title={t('delivery_reps.van_sales_receipt_modal.s4', "طباعة مباشرة لطابعة البلوتوث المحمولة على الحزام (ESC/POS)")}
               >
                 <PrinterIcon size={13} color="#0369a1" />
-                <span>{isBluetoothPrinting ? t('delivery_reps.van_sales_receipt_modal.printing_short', "جاري الطباعة...") : `${t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "بلوتوث ESC/POS")} (${bluetoothWidth})`}</span>
+                <span>{isBluetoothPrinting ? t('delivery_reps.van_sales_receipt_modal.printing_short', "جاري الطباعة...") : t('delivery_reps.van_sales_receipt_modal.bluetooth_print', "طباعة بلوتوث")}</span>
               </Button>
               {canIosShare && (
                 <Button

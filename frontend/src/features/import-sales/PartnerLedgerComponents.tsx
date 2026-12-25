@@ -69,7 +69,7 @@ export function CapitalTransactionDialog({
           <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
             {t('import_sales.partner_ledger_components.s0', "المبلغ المطلوب")} {isDeposit ? t('import_sales.partner_ledger_components.s1', "إيداعه") : t('import_sales.partner_ledger_components.s2', "سحبه")} <span style={{ color: '#ef4444' }}>*</span>
           </label>
-          <input 
+          <input inputMode="decimal" 
             type="number" 
             min="0.01" 
             step="0.01" 

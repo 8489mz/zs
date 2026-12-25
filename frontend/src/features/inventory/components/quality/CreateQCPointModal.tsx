@@ -153,7 +153,7 @@ export const CreateQCPointModal: FC<CreateQCPointModalProps> = ({
               <label style={{ display: 'block', marginBottom: '4px', fontSize: '12px', fontWeight: 600, color: '#475569' }}>
                 {t('inventory.quality.create_q_c_point_modal.s8', "الحد الأدنى المسموح")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.001"
                 value={normMeasureMin}
@@ -166,7 +166,7 @@ export const CreateQCPointModal: FC<CreateQCPointModalProps> = ({
               <label style={{ display: 'block', marginBottom: '4px', fontSize: '12px', fontWeight: 600, color: '#475569' }}>
                 {t('inventory.quality.create_q_c_point_modal.s9', "الحد الأقصى المسموح")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.001"
                 value={normMeasureMax}

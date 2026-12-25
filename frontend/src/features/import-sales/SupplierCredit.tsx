@@ -412,7 +412,7 @@ export default function SupplierCredit() {
                 <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
                   المسحوب من الخزينة (ج.م) <span style={{ color: '#ef4444' }}>*</span>
                 </label>
-                <input 
+                <input inputMode="decimal" 
                   type="number" 
                   min="0" 
                   step="0.01" 
@@ -440,7 +440,7 @@ export default function SupplierCredit() {
                 <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
                   المبلغ المحول للمصنع ($) <span style={{ color: '#ef4444' }}>*</span>
                 </label>
-                <input 
+                <input inputMode="decimal" 
                   type="number" 
                   min="0" 
                   step="0.01" 

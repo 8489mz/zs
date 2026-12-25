@@ -149,7 +149,7 @@ export function PosCustomerPunchCardModal({
           </div>
         </div>
 
-        <input
+        <input inputMode="decimal"
           type="number"
           min={1}
           value={stampSaleId}

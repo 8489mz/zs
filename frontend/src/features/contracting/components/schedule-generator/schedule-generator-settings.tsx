@@ -46,7 +46,7 @@ export function ScheduleGeneratorSettings({ startDate, setStartDate, floorsCount
         <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
           {__t('contracting.schedule_generator_modal.s29', "عدد الأدوار المتكررة")}
         </label>
-        <input
+        <input inputMode="decimal"
           type="number"
           min="1"
           max="40"
@@ -69,7 +69,7 @@ export function ScheduleGeneratorSettings({ startDate, setStartDate, floorsCount
         <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
           {__t('contracting.schedule_generator_modal.s30', "مدة خرسانة الدور (أيام)")}
         </label>
-        <input
+        <input inputMode="decimal"
           type="number"
           min="1"
           value={concreteDaysPerFloor}
@@ -90,7 +90,7 @@ export function ScheduleGeneratorSettings({ startDate, setStartDate, floorsCount
         <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
           {__t('contracting.schedule_generator_modal.s31', "مدة مباني الدور (أيام)")}
         </label>
-        <input
+        <input inputMode="decimal"
           type="number"
           min="1"
           value={masonryDaysPerFloor}

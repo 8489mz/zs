@@ -130,7 +130,7 @@ export function InventoryTransferActionDialog({
                   <strong>{item.productName} ({transfer.docNo || transfer.id})</strong>
                   <div className="form-grid" style={{ marginTop: 6 }}>
                     <label>الكمية المستلمة من {item.qty}
-                      <input type="number" min={0} max={item.qty} step="0.001" value={draft?.receivedQty ?? String(item.qty)}
+                      <input inputMode="decimal" type="number" min={0} max={item.qty} step="0.001" value={draft?.receivedQty ?? String(item.qty)}
                         onChange={e => patch({ receivedQty: e.target.value })} disabled={isBusy} />
                     </label>
                     {item.serialTracking?.length ? <label>السيريالات المستلمة (رقم بكل سطر؛ المطلوب عند وجود فاقد)

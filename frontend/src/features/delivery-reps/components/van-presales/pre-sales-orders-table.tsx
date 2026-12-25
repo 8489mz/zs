@@ -51,7 +51,7 @@ export function PreSalesOrdersTable({
       <div style={{ overflowX: 'auto' }}>
         <table
           style={{
-            width: '100%',
+            width: '100%', minWidth: 820,
             borderCollapse: 'collapse',
             textAlign: 'right',
             fontSize: '12.5px',

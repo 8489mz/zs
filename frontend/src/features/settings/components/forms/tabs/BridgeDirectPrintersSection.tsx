@@ -296,7 +296,7 @@ export function BridgeDirectPrintersSection({
 
             <div className="field">
               <label>{t('settings.forms.tabs.printing_settings_tab.s186', 'منفذ طابعة الشبكة الحرارية')}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 className="purchase-prototype-field-input"
                 {...form.register('posNetworkThermalPrinterPort', { valueAsNumber: true })}

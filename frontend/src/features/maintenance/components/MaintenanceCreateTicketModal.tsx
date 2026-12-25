@@ -455,7 +455,7 @@ export function MaintenanceCreateTicketModal({
                   {t('maintenance.maintenance_create_ticket_modal.s28', "التكلفة التقديرية")}
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="0.01"
@@ -474,7 +474,7 @@ export function MaintenanceCreateTicketModal({
                   {t('maintenance.maintenance_create_ticket_modal.s29', "الدفعة المقدمة (عربون)")}
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="0.01"
@@ -503,7 +503,7 @@ export function MaintenanceCreateTicketModal({
                   {t('maintenance.maintenance_create_ticket_modal.s31', "أيام الضمان")}
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     className="purchase-prototype-field-input"

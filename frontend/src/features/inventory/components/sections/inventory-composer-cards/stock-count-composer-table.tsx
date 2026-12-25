@@ -70,7 +70,7 @@ export function StockCountComposerTable({ filteredItems, t, canShowExpectedCount
                   </td>
                 {canShowExpectedCount ? <td style={{ textAlign: 'center' }} className="muted">{item.expectedQty || 0}</td> : null}
                 <td style={{ textAlign: 'center' }}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="0.001"

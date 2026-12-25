@@ -500,7 +500,7 @@ export function CustomerBalanceInvoicesCard({ customer, disabled = false }: Cust
 
           <div className="form-grid">
             <Field label={`المبلغ المحصل (${getGlobalCurrencySymbol()})`}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0.01"
                 step="0.01"

@@ -1,4 +1,5 @@
 import { Kysely, sql } from '../../../../database/kysely';
+import type { SqlBool } from 'kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import { BreadcrumbPayload } from './van-field-execution.types';
@@ -63,7 +64,7 @@ export class VanFieldExecutionBreadcrumbsSlice {
       .execute();
 
     // Fetch trip sales with recorded GPS to attach operational details to waypoints
-    const salesWaypoints = await (this.db as any)
+    const salesWaypoints = await this.db
       .selectFrom('sales as s')
       .leftJoin('customers as c', (join: any) =>
         join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
@@ -82,64 +83,102 @@ export class VanFieldExecutionBreadcrumbsSlice {
       ])
       .where('s.tenant_id', '=', tenantId)
       .where('s.van_trip_id', '=', tripId)
-      .where('s.delivery_gps_lat', 'is not', null)
-      .where('s.delivery_gps_lng', 'is not', null)
+      .where(sql<SqlBool>`s.delivery_gps_lat is not null`)
+      .where(sql<SqlBool>`s.delivery_gps_lng is not null`)
       .orderBy('s.created_at', 'asc')
       .execute();
 
-    if (points.length > 0) {
-      // Enrich high-density breadcrumbs with nearby sale operational events
-      const enrichedBreadcrumbs = points.map((p) => {
-        const matchingSale = salesWaypoints.find((s: any) => {
-          const latDiff = Math.abs(Number(s.latitude) - Number(p.latitude));
-          const lngDiff = Math.abs(Number(s.longitude) - Number(p.longitude));
-          return latDiff < 0.003 && lngDiff < 0.003;
-        });
-        return {
-          id: p.id,
-          latitude: Number(p.latitude),
-          longitude: Number(p.longitude),
-          speedKmh: Number(p.speed_kmh || 0),
-          batteryLevel: Number(p.battery_level || 100),
-          recordedAt: p.recorded_at,
-          customerName: matchingSale?.customer_name || null,
-          customerPhone: matchingSale?.customer_phone || null,
-          docNo: matchingSale?.doc_no || null,
-          saleAmount: matchingSale ? Number(matchingSale.sale_amount || 0) : null,
-          paymentType: matchingSale?.payment_type || null,
-          notes: matchingSale?.note || null,
-          eventType: matchingSale ? 'sale' : 'waypoint',
-        };
-      });
+    // INV-VAN-BREADCRUMB-SALE-VISIT: merge recorded trail points
+    // with sale + visit instants, deduped — a trip full of sales
+    // must never read "no tracking points" because the phone's
+    // breadcrumb POST was offline or never fired.
+    const visitWaypoints = await this.db
+      .selectFrom('van_store_visits as v')
+      .select([
+        'v.id',
+        sql<number>`cast(v.check_in_lat as double precision)`.as('latitude'),
+        sql<number>`cast(v.check_in_lng as double precision)`.as('longitude'),
+        'v.check_in_at as recorded_at',
+        'v.customer_name',
+      ])
+      .where('v.tenant_id', '=', tenantId)
+      .where('v.trip_id', '=', tripId)
+      .where('v.check_in_lat', 'is not', null)
+      .where('v.check_in_lng', 'is not', null)
+      .orderBy('v.check_in_at', 'asc')
+      .execute()
+      .catch(() => []);
 
-      return {
-        ok: true,
-        tripId,
-        pointsCount: enrichedBreadcrumbs.length,
-        breadcrumbs: enrichedBreadcrumbs,
-      };
-    }
-
-    // Fallback: Waypoints from trip sales with recorded GPS
-    return {
-      ok: true,
-      tripId,
-      pointsCount: salesWaypoints.length,
-      breadcrumbs: salesWaypoints.map((p: any) => ({
-        id: -Number(p.id),
-        latitude: Number(p.latitude),
-        longitude: Number(p.longitude),
+    type Point = Record<string, any>;
+    const merged: Point[] = [
+      ...points.map((pt: any) => ({
+        id: pt.id,
+        latitude: Number(pt.latitude),
+        longitude: Number(pt.longitude),
+        speedKmh: Number(pt.speed_kmh || 0),
+        batteryLevel: Number(pt.battery_level || 100),
+        recordedAt: pt.recorded_at,
+        customerName: null,
+        customerPhone: null,
+        docNo: null,
+        saleAmount: null,
+        paymentType: null,
+        notes: null,
+        eventType: 'waypoint',
+      })),
+      ...visitWaypoints.map((v: any) => ({
+        id: `visit-${v.id}`,
+        latitude: Number(v.latitude),
+        longitude: Number(v.longitude),
         speedKmh: 0,
         batteryLevel: 100,
-        recordedAt: p.recorded_at,
-        customerName: p.customer_name || 'عميل نقدي عام',
-        customerPhone: p.customer_phone || null,
-        docNo: p.doc_no || `SALE-${p.id}`,
-        saleAmount: Number(p.sale_amount || 0),
-        paymentType: p.payment_type || 'cash',
-        notes: p.note || null,
+        recordedAt: v.recorded_at,
+        customerName: v.customer_name || null,
+        customerPhone: null,
+        docNo: null,
+        saleAmount: null,
+        paymentType: null,
+        notes: null,
+        eventType: 'visit',
+      })),
+      ...salesWaypoints.map((sp: any) => ({
+        id: -Number(sp.id),
+        latitude: Number(sp.latitude),
+        longitude: Number(sp.longitude),
+        speedKmh: 0,
+        batteryLevel: 100,
+        recordedAt: sp.recorded_at,
+        customerName: sp.customer_name || 'عميل نقدي عام',
+        customerPhone: sp.customer_phone || null,
+        docNo: sp.doc_no || `SALE-${sp.id}`,
+        saleAmount: Number(sp.sale_amount || 0),
+        paymentType: sp.payment_type || 'cash',
+        notes: sp.note || null,
         eventType: 'sale',
       })),
-    };
+    ]
+      .filter((pt) => Number.isFinite(pt.latitude) && Number.isFinite(pt.longitude))
+      .sort((a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime());
+
+    // Dedupe same-instant same-place points (check-in breadcrumb +
+    // visit row + sale row are one stop, not three stations);
+    // keep the richest record (sale > visit > waypoint).
+    const rank = (pt: Point) => (pt.eventType === 'sale' ? 3 : pt.eventType === 'visit' ? 2 : 1);
+    const deduped: Point[] = [];
+    for (const pt of merged) {
+      const prev = deduped[deduped.length - 1];
+      const sameStop =
+        prev &&
+        Math.abs(new Date(pt.recordedAt).getTime() - new Date(prev.recordedAt).getTime()) <= 120_000 &&
+        Math.abs(pt.latitude - prev.latitude) < 0.0005 &&
+        Math.abs(pt.longitude - prev.longitude) < 0.0005;
+      if (sameStop) {
+        if (rank(pt) > rank(prev)) deduped[deduped.length - 1] = { ...prev, ...pt };
+        continue;
+      }
+      deduped.push(pt);
+    }
+
+    return { ok: true, tripId, pointsCount: deduped.length, breadcrumbs: deduped };
   }
 }

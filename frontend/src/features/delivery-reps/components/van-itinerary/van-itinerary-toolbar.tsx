@@ -4,7 +4,6 @@
 
 import React, {type Dispatch, type RefObject, type SetStateAction} from 'react';
 import { useTranslation } from 'react-i18next';
-import { VanLiveTargetBoosterWidget } from '@/features/delivery-reps/components/VanLiveTargetBoosterWidget';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { normalizeDayKey } from '@/features/delivery-reps/components/van-itinerary/van-itinerary-day';
 import {
@@ -19,10 +18,9 @@ import {
   SlidersIcon,
   RotateCcwIcon,
 } from '@/shared/components/icons/AppIcons';
-import type { RepTargetMetrics, VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
+import type { VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
 
 interface VanItineraryToolbarProps {
-  targetMetrics?: RepTargetMetrics;
   searchTerm: string;
   setSearchTerm: Dispatch<SetStateAction<string>>;
   routeFilter: string;
@@ -52,7 +50,6 @@ interface VanItineraryToolbarProps {
 }
 
 export const VanItineraryToolbar: React.FC<VanItineraryToolbarProps> = ({
-  targetMetrics,
   searchTerm,
   setSearchTerm,
   routeFilter,
@@ -84,9 +81,6 @@ export const VanItineraryToolbar: React.FC<VanItineraryToolbarProps> = ({
 
   return (
     <>
-          {/* Live Commission & Target Booster Widget */}
-          {targetMetrics && <VanLiveTargetBoosterWidget metrics={targetMetrics} compact={false} />}
-
           {/* Unified High-Density Itinerary Toolbar */}
       <div
         style={{

@@ -312,7 +312,7 @@ export const CreateBankStatementModal: React.FC<CreateBankStatementModalProps> =
                 <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('accounting.bank_reconciliation.create_bank_statement_modal.s8', "رصيد بداية الفترة (")}{currencySymbol}) *
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   value={newStmtStartBal}
@@ -332,7 +332,7 @@ export const CreateBankStatementModal: React.FC<CreateBankStatementModalProps> =
                 <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('accounting.bank_reconciliation.create_bank_statement_modal.s9', "رصيد نهاية الفترة المطلوب (")}{currencySymbol}) *
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   value={newStmtEndBal}
@@ -809,7 +809,7 @@ export const CreateBankStatementModal: React.FC<CreateBankStatementModalProps> =
                         }}
                         style={{ padding: '6px', fontSize: '0.78rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
                       />
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="0.01"
                         placeholder={t('accounting.bank_reconciliation.create_bank_statement_modal.s55', "المبلغ (+ أو -)")}

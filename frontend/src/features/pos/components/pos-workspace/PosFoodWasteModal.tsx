@@ -195,7 +195,7 @@ export function PosFoodWasteModal({ open, onClose, branchId = 1, onBack }: PosFo
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('pos.pos_workspace.pos_food_waste_modal.s8', "رقم الصنف أو المادة الخام (Product ID) *")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   className="no-spin-arrows"
                   placeholder={t('pos.pos_workspace.pos_food_waste_modal.s9', "مثال: 104")}
@@ -218,7 +218,7 @@ export function PosFoodWasteModal({ open, onClose, branchId = 1, onBack }: PosFo
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('pos.pos_workspace.pos_food_waste_modal.s10', "الكمية التالفة / المهدورة *")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   className="no-spin-arrows"
                   step="0.01"

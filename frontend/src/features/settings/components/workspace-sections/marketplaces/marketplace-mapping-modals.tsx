@@ -244,7 +244,7 @@ export const AddSkuMappingModal: React.FC<AddSkuMappingModalProps> = ({ mappingM
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('settings.workspace_sections.settings_marketplaces_section.s478', "سعر مخصص على المنصة (اختياري)")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={newMapping.customPrice}
                   onChange={(e) => setNewMapping({ ...newMapping, customPrice: e.target.value })}
@@ -257,7 +257,7 @@ export const AddSkuMappingModal: React.FC<AddSkuMappingModalProps> = ({ mappingM
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('settings.workspace_sections.settings_marketplaces_section.s480', "سعر صندوق الشراء (Buy Box Price)")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={newMapping.buyBoxPrice}
                   onChange={(e) => setNewMapping({ ...newMapping, buyBoxPrice: e.target.value })}
@@ -349,7 +349,7 @@ export const EditCompetitorPriceModal: React.FC<EditCompetitorPriceModalProps> =
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('settings.workspace_sections.settings_marketplaces_section.s491', "سعر صندوق الشراء الحائز على المبيعات (Buy Box Price)")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={editBuyBoxPrice}
                   onChange={(e) => setEditBuyBoxPrice(e.target.value)}
@@ -362,7 +362,7 @@ export const EditCompetitorPriceModal: React.FC<EditCompetitorPriceModalProps> =
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('settings.workspace_sections.settings_marketplaces_section.s493', "سعر أدنى منافس (Lowest Competitor Price)")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={editCompetitorPrice}
                   onChange={(e) => setEditCompetitorPrice(e.target.value)}
@@ -776,7 +776,7 @@ export const RepricingSettingsModal: React.FC<RepricingSettingsModalProps> = ({ 
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                     {t('settings.workspace_sections.settings_marketplaces_section.s583', "الفارق السعري (Delta - ج.م)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0.25"
                     step="0.5"
@@ -791,7 +791,7 @@ export const RepricingSettingsModal: React.FC<RepricingSettingsModalProps> = ({ 
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                     {t('settings.workspace_sections.settings_marketplaces_section.s584', "الحد الأدنى (Floor - ج.م)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     value={repricingForm.minPrice}
@@ -805,7 +805,7 @@ export const RepricingSettingsModal: React.FC<RepricingSettingsModalProps> = ({ 
                   <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                     {t('settings.workspace_sections.settings_marketplaces_section.s585', "الحد الأقصى (Ceiling - ج.م)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     value={repricingForm.maxPrice}

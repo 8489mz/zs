@@ -334,7 +334,7 @@ export const AccountingForexRevaluationPage: React.FC = () => {
                 <label style={{ fontSize: 'var(--font-body)', fontWeight: 600, color: '#334155' }}>
                   {t('accounting.accounting_forex_revaluation_page.s45', "سعر الصرف المسجل (ج.م لكل وحدة):")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.0001"
                   min="0"
@@ -453,7 +453,7 @@ export const AccountingForexRevaluationPage: React.FC = () => {
                   {t('accounting.accounting_forex_revaluation_page.s9', "سعر الصرف الإقفالي (سعر البنك المركزي):")}
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     step="0.01"
                     value={closingRate}
@@ -490,7 +490,7 @@ export const AccountingForexRevaluationPage: React.FC = () => {
               {monetaryAccounts.map((account) => (
                 <label key={account.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
                   <span>{account.code} — {account.nameAr}</span>
-                  <input type="number" step="0.01" value={foreignBalances[account.id] ?? ''}
+                  <input inputMode="decimal" type="number" step="0.01" value={foreignBalances[account.id] ?? ''}
                     onChange={(event) => {
                       setForeignBalances((prior) => ({ ...prior, [account.id]: event.target.value }));
                       setPreviewData(null);

@@ -208,7 +208,7 @@ export const ApplicantDetailsModal: FC<ApplicantDetailsModalProps> = ({
         {applicant.stage !== 'hired' && canHireWithSalary && (
           <label style={{ display: 'block', fontSize: '12px', fontWeight: 600 }}>
             الراتب الأساسي المعتمد عند التعيين
-            <input type="number" min="0.01" step="0.01" value={hireSalary}
+            <input inputMode="decimal" type="number" min="0.01" step="0.01" value={hireSalary}
               onChange={(event) => setHireSalary(event.target.value)}
               style={{ display: 'block', width: '100%', marginTop: '5px', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '8px' }} />
           </label>

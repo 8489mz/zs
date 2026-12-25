@@ -432,7 +432,7 @@ export function PosManagerCompModal({
             {!isFullComp && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <div style={{ display: 'flex', gap: '6px' }}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     className="no-spin-arrows"
                     min="0.01"

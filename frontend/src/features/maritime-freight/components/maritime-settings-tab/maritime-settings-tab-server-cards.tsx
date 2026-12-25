@@ -80,7 +80,7 @@ export function MaritimeSettingsTabServerCards({ __t, smtpCardLocked, setSmtpCar
                   {config.smtpPort}
                 </div>
               ) : (
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={config.smtpPort}
                   onChange={(e) => setConfig({ ...config, smtpPort: parseInt(e.target.value, 10) || 465 })}
@@ -257,7 +257,7 @@ export function MaritimeSettingsTabServerCards({ __t, smtpCardLocked, setSmtpCar
                   {config.imapPort}
                 </div>
               ) : (
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={config.imapPort}
                   onChange={(e) => setConfig({ ...config, imapPort: parseInt(e.target.value, 10) || 993 })}

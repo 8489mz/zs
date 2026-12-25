@@ -323,7 +323,7 @@ export function SuppliersDirectoryModal({
                 <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                   {__t('contracting.suppliers_directory_modal.s16', "سعر الوحدة الأخير (")}{currencySymbol}) *
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0.01"
                   step="any"
@@ -392,7 +392,7 @@ export function SuppliersDirectoryModal({
                 <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                   {__t('contracting.suppliers_directory_modal.s22', "تقييم الجودة (1-5)")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="1"
                   max="5"
@@ -414,7 +414,7 @@ export function SuppliersDirectoryModal({
                 <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                   {__t('contracting.suppliers_directory_modal.s23', "سرعة التوريد (1-5)")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="1"
                   max="5"

@@ -142,7 +142,7 @@ export function BiometricFileImportTab({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#475569' }}>فلتر التكرار (دقائق):</span>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={0}
             max={30}

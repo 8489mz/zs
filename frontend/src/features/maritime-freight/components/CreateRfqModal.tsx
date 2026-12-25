@@ -612,7 +612,7 @@ export function CreateRfqModal({ open, onClose, onCreated }: CreateRfqModalProps
               </Field>
 
               <Field label={t('maritime_freight.create_rfq_modal.s49', "عدد الطرود *")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={1}
                   value={formData.packageCount}
@@ -622,7 +622,7 @@ export function CreateRfqModal({ open, onClose, onCreated }: CreateRfqModalProps
               </Field>
 
               <Field label={t('maritime_freight.create_rfq_modal.s50', "الوزن القائم (كجم) *")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={0}
                   step="0.1"
@@ -634,7 +634,7 @@ export function CreateRfqModal({ open, onClose, onCreated }: CreateRfqModalProps
               </Field>
 
               <Field label={t('maritime_freight.create_rfq_modal.s52', "الحجم (CBM م³) *")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={0}
                   step="0.01"
@@ -759,7 +759,7 @@ export function CreateRfqModal({ open, onClose, onCreated }: CreateRfqModalProps
               </Field>
 
               <Field label={t('maritime_freight.create_rfq_modal.s74', "عدد الحاويات *")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={1}
                   value={formData.containerCount}
@@ -769,7 +769,7 @@ export function CreateRfqModal({ open, onClose, onCreated }: CreateRfqModalProps
               </Field>
 
               <Field label={t('maritime_freight.create_rfq_modal.s75', "أيام السماح (Free Days)")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={7}
                   value={formData.targetFreeDays}
@@ -857,7 +857,7 @@ export function CreateRfqModal({ open, onClose, onCreated }: CreateRfqModalProps
                   <span className="desktop-only-inline"> {t('maritime_freight.create_rfq_modal.s89', "(بالساعات)")}</span> *
                 </span>
               )}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={1}
                   max={168}
@@ -875,7 +875,7 @@ export function CreateRfqModal({ open, onClose, onCreated }: CreateRfqModalProps
                   <span className="desktop-only-inline"> {t('maritime_freight.create_rfq_modal.s91', "المبكرة ($ USD)")}</span> {t('maritime_freight.create_rfq_modal.s92', "- اختياري")}
                 </span>
               )}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={0}
                   placeholder={t('maritime_freight.create_rfq_modal.s93', "مثال: 1900 (للترسية الفورية إن توفر)")}

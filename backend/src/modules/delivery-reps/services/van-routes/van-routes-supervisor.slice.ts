@@ -555,6 +555,7 @@ export class VanRoutesSupervisorSlice {
         customerAddress: r.address || '',
         customerCode: normalizeCustomerCode(meta.customer_code || meta.code, cid),
         route: meta.route || 'غير محدد',
+        routes: Array.isArray(meta.routes) && meta.routes.length ? meta.routes : [meta.route || 'غير محدد'],
         routeSequence: Number(meta.route_sequence || 1),
         visitDays,
         visitDay,
@@ -587,7 +588,9 @@ export class VanRoutesSupervisorSlice {
     }
 
     if (filters?.route && filters.route !== 'all') {
-      results = results.filter((c: any) => c.route === filters.route);
+      results = results.filter(
+        (c: any) => c.route === filters.route || (Array.isArray(c.routes) && c.routes.includes(filters.route)),
+      );
     }
 
     return results;

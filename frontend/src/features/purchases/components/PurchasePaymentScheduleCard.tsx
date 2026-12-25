@@ -173,16 +173,16 @@ export function PurchasePaymentScheduleCard({ purchase }: PurchasePaymentSchedul
           </Field>
           {mode === 'count' ? (
             <Field label={t('purchases.purchase_payment_schedule_card.s9', "عدد الدفعات")}>
-              <input type="number" min="1" value={installmentCount} onChange={(event) => setInstallmentCount(event.target.value)} />
+              <input inputMode="decimal" type="number" min="1" value={installmentCount} onChange={(event) => setInstallmentCount(event.target.value)} />
             </Field>
           ) : (
             <Field label={t('purchases.purchase_payment_schedule_card.s10', "مبلغ كل دفعة")}>
-              <input type="number" min="1" step="0.01" value={installmentAmount} onChange={(event) => setInstallmentAmount(event.target.value)} />
+              <input inputMode="decimal" type="number" min="1" step="0.01" value={installmentAmount} onChange={(event) => setInstallmentAmount(event.target.value)} />
             </Field>
           )}
           <Field label={t('purchases.purchase_payment_schedule_card.s11', "تاريخ أول دفعة")}><input type="date" value={firstDueDate} onChange={(event) => setFirstDueDate(event.target.value)} /></Field>
-          <Field label={t('purchases.purchase_payment_schedule_card.s12', "تكرار الاستحقاق (أيام)")}><input type="number" min="1" value={intervalDays} onChange={(event) => setIntervalDays(event.target.value)} /></Field>
-          <Field label={t('purchases.purchase_payment_schedule_card.s13', "تقريب الدفعات لأقرب")}><input type="number" min="1" value={roundingStep} onChange={(event) => setRoundingStep(event.target.value)} /></Field>
+          <Field label={t('purchases.purchase_payment_schedule_card.s12', "تكرار الاستحقاق (أيام)")}><input inputMode="decimal" type="number" min="1" value={intervalDays} onChange={(event) => setIntervalDays(event.target.value)} /></Field>
+          <Field label={t('purchases.purchase_payment_schedule_card.s13', "تقريب الدفعات لأقرب")}><input inputMode="decimal" type="number" min="1" value={roundingStep} onChange={(event) => setRoundingStep(event.target.value)} /></Field>
           <Field label={t('purchases.purchase_payment_schedule_card.s14', "ملاحظة")}><input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t('purchases.purchase_payment_schedule_card.s15', "مثال: اتفاق دفع مع المورد")} /></Field>
           <div className="field field-full-span" style={{ gridColumn: '1 / -1', marginTop: '4px' }}>
             <Button type="button" onClick={() => createMutation.mutate()} disabled={createMutation.isPending} style={{ width: '100%', justifyContent: 'center' }}>
@@ -257,7 +257,7 @@ export function PurchasePaymentScheduleCard({ purchase }: PurchasePaymentSchedul
                     <td>{formatCurrency(row.paidAmount)}</td>
                     <td>{formatCurrency(row.remainingAmount)}</td>
                     <td>{statusLabel(row.status)}</td>
-                    <td><div className="actions compact-actions"><input type="number" min="0.01" step="0.01" value={amountValue} onChange={(event) => setSettleAmounts((current) => ({ ...current, [row.id]: event.target.value }))} placeholder={String(row.remainingAmount || '')} disabled={isSettled || !isCreditPurchase} style={{ maxWidth: 110 }} /><Button type="button" variant="secondary" disabled={isSettled || !isCreditPurchase || settleMutation.isPending || rowGuard.blocked} onClick={() => settleMutation.mutate({ row, amount: amountValue ? Number(amountValue) : undefined })}>{t('purchases.purchase_payment_schedule_card.s26', "دفع")}</Button></div></td>
+                    <td><div className="actions compact-actions"><input inputMode="decimal" type="number" min="0.01" step="0.01" value={amountValue} onChange={(event) => setSettleAmounts((current) => ({ ...current, [row.id]: event.target.value }))} placeholder={String(row.remainingAmount || '')} disabled={isSettled || !isCreditPurchase} style={{ maxWidth: 110 }} /><Button type="button" variant="secondary" disabled={isSettled || !isCreditPurchase || settleMutation.isPending || rowGuard.blocked} onClick={() => settleMutation.mutate({ row, amount: amountValue ? Number(amountValue) : undefined })}>{t('purchases.purchase_payment_schedule_card.s26', "دفع")}</Button></div></td>
                   </tr>
                 );
               })}

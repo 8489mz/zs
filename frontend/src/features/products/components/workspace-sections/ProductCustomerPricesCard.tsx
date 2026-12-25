@@ -51,7 +51,7 @@ export function ProductCustomerPricesCard({
                     </select>
                   </Field>
                   <Field label={t('products.workspace_sections.product_customer_prices_card.s7', "السعر الخاص")}>
-                    <input type="number" min="0" step="0.01" value={entry.price} onChange={(event) => patch(index, { price: Number(event.target.value || 0) })} disabled={isSaving} />
+                    <input inputMode="decimal" type="number" min="0" step="0.01" value={entry.price} onChange={(event) => patch(index, { price: Number(event.target.value || 0) })} disabled={isSaving} />
                   </Field>
                 </div>
                 <Button type="button" variant="danger" onClick={() => removeRow(index)} disabled={isSaving}>{t('products.workspace_sections.product_customer_prices_card.s8', "حذف")}</Button>

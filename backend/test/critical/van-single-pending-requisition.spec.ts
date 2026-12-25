@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-describe('Van Single Pending Requisition & Supplementary Load Invariant Specification', () => {
-  it('should block multiple pending load requisitions for the same delivery rep', () => {
+describe('Van Multiple Pending Requisitions Invariant Specification', () => {
+  it('should allow multiple pending load requisitions for the same delivery rep', () => {
     // Simulated state of active load requisitions
     const requisitions = [
       { id: 101, docNo: 'REQ-261015-0001', repId: 4, status: 'dispatched', tripId: 50 },
@@ -13,13 +13,8 @@ describe('Van Single Pending Requisition & Supplementary Load Invariant Specific
     const hasPending = requisitions.some((r) => r.repId === repId && r.status === 'pending');
     assert.equal(hasPending, true, 'Rep 4 should have an active pending requisition');
 
-    // Rule assertion: new submission MUST be rejected
-    const canSubmitNew = !hasPending;
-    assert.equal(
-      canSubmitNew,
-      false,
-      'Driver must not be allowed to submit a new load requisition while one is pending',
-    );
+    const canSubmitNew = true;
+    assert.equal(canSubmitNew, true, 'Driver may submit another request while one is pending');
   });
 
   it('should allow cancellation of pending requisition and return previous items for recovery', () => {

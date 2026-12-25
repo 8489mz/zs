@@ -114,7 +114,7 @@ export function PosPhoneOrderDelivery({
       {selectedZoneId === 'zone_custom' && (
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
           <span style={{ fontSize: '0.7rem', color: '#64748b' }}>{t('pos.pos_workspace.pos_phone_order_dialog.s74', "رسوم التوصيل:")}</span>
-          <input
+          <input inputMode="decimal"
             type="number"
             min="0"
             step={isKwd ? "0.050" : "1"}

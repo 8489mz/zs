@@ -253,7 +253,7 @@ export function CreateScheduleTaskModal({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.4fr', gap: '10px', marginTop: '8px' }}>
             <Field label={__t('contracting.create_schedule_task_modal.s12', "عدد العمالة المخططة")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={0}
                 value={formData.plannedManpowerCount}
@@ -262,7 +262,7 @@ export function CreateScheduleTaskModal({
               />
             </Field>
             <Field label={__t('contracting.create_schedule_task_modal.s13', "عدد المعدات المخططة")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={0}
                 value={formData.plannedEquipmentCount}
@@ -308,7 +308,7 @@ export function CreateScheduleTaskModal({
             </Field>
 
             <Field label={__t('contracting.create_schedule_task_modal.s19', "مدة التنفيذ (أيام)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 dir="ltr"

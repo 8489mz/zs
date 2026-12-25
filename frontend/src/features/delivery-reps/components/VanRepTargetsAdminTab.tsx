@@ -329,7 +329,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
           background: '#ffffff',
           borderRadius: '12px',
           border: '1px solid #e2e8f0',
-          overflow: 'hidden',
+          overflowX: 'auto',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           width: '100%',
           boxSizing: 'border-box',
@@ -346,7 +346,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
         ) : (
           <table
             style={{
-              width: '100%',
+              width: '100%', minWidth: 980,
               borderCollapse: 'collapse',
               textAlign: 'right',
               fontSize: '12px',
@@ -588,7 +588,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {__t('delivery_reps.van_rep_targets_admin_tab.s48', __t('delivery_reps.van_rep_targets_admin_tab.s48', "مستهدف المبيعات"))} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   step="100"
@@ -611,7 +611,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {__t('delivery_reps.van_rep_targets_admin_tab.s49', __t('delivery_reps.van_rep_targets_admin_tab.s49', "مستهدف التحصيل"))}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   step="100"
@@ -634,7 +634,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {__t('delivery_reps.van_rep_targets_admin_tab.s50', __t('delivery_reps.van_rep_targets_admin_tab.s50', "مستهدف الزيارات"))}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   step="1"
@@ -664,7 +664,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#4c1d95', marginBottom: '3px' }}>
                     {__t('delivery_reps.van_rep_targets_admin_tab.s52', __t('delivery_reps.van_rep_targets_admin_tab.s52', "عمولة المبيعات (%)"))}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     max="100"
@@ -686,7 +686,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#4c1d95', marginBottom: '3px' }}>
                     {__t('delivery_reps.van_rep_targets_admin_tab.s53', __t('delivery_reps.van_rep_targets_admin_tab.s53', "عمولة التحصيل النقدي (%)"))}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     max="100"
@@ -708,7 +708,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#4c1d95', marginBottom: '3px' }}>
                     {__t('delivery_reps.van_rep_targets_admin_tab.s54', __t('delivery_reps.van_rep_targets_admin_tab.s54', "مكافأة تحقيق التارجت (%)"))}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     max="100"
@@ -852,7 +852,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                 {__t('delivery_reps.van_rep_targets_admin_tab.s70', __t('delivery_reps.van_rep_targets_admin_tab.s70', "المبلغ المراد صرفه الآن"))} <span style={{ color: '#dc2626' }}>*</span>
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0.01"
                 step="0.01"

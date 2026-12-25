@@ -478,6 +478,19 @@ export function DriverNewLoadRequisitionView({
           -webkit-appearance: none !important;
           margin: 0 !important;
         }
+        @media (max-width: 767px) {
+          .driver-requisition-view button {
+            max-width: 100% !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+            word-break: break-word !important;
+            height: auto !important;
+            min-height: 34px;
+            line-height: 1.35 !important;
+            flex-shrink: 1 !important;
+            min-width: 0 !important;
+          }
+        }
         input.no-spin-arrows {
           -moz-appearance: textfield !important;
           appearance: textfield !important;

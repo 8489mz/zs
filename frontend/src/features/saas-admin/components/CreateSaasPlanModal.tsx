@@ -103,7 +103,7 @@ export function CreateSaasPlanModal({
             </div>
             <div className="saas-modal-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
               <Field label={t('saas_admin.create_saas_plan_modal.s10', "السعر *")}>
-                <input 
+                <input inputMode="decimal" 
                   required 
                   type="number"
                   min="0"
@@ -147,7 +147,7 @@ export function CreateSaasPlanModal({
             </div>
             <div className="saas-modal-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
               <Field label={t('saas_admin.create_saas_plan_modal.s23', "الحد الأقصى للمستخدمين (0 = غير محدود)")}>
-                <input 
+                <input inputMode="decimal" 
                   type="number"
                   min="0"
                   value={newPlan.max_users === 0 ? '' : newPlan.max_users} 
@@ -157,7 +157,7 @@ export function CreateSaasPlanModal({
                 />
               </Field>
               <Field label={t('saas_admin.create_saas_plan_modal.s25', "الحد الأقصى للفروع (0 = غير محدود)")}>
-                <input 
+                <input inputMode="decimal" 
                   type="number"
                   min="0"
                   value={newPlan.max_branches === 0 ? '' : newPlan.max_branches} 

@@ -724,25 +724,25 @@ export function EditProductForm({
             <div className="product-form-grid-3">
               <div className="field">
                 <label>{t('products.edit_product_form.s40', "سعر الشراء (التكلفة)")}</label>
-                <input className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('costPrice')} disabled={isFormDisabled} />
+                <input inputMode="decimal" className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('costPrice')} disabled={isFormDisabled} />
               </div>
               <div className="field product-retail-price-field">
                 <label style={{ color: '#1e3a8a', fontWeight: 700 }}>{t('products.edit_product_form.s41', "سعر البيع (قطاعي)")}</label>
-                <input className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('retailPrice')} disabled={isFormDisabled} />
+                <input inputMode="decimal" className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('retailPrice')} disabled={isFormDisabled} />
               </div>
               <Field label={t('products.edit_product_form.s42', "سعر الجملة")}>
-                <input className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('wholesalePrice')} disabled={isFormDisabled} />
+                <input inputMode="decimal" className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('wholesalePrice')} disabled={isFormDisabled} />
               </Field>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', marginTop: '0.65rem' }}>
               <Field label={t('products.edit_product_form.half_wholesale_price', "سعر نصف الجملة")}>
-                <input className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('halfWholesalePrice')} disabled={isFormDisabled} placeholder={t('products.edit_product_form.half_wholesale_price_placeholder', "اختياري - افتراضياً نفس الجملة")} />
+                <input inputMode="decimal" className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('halfWholesalePrice')} disabled={isFormDisabled} placeholder={t('products.edit_product_form.half_wholesale_price_placeholder', "اختياري - افتراضياً نفس الجملة")} />
               </Field>
               <Field label={t('products.edit_product_form.s43', "سعر البيع الآجل (التوزيع والجملة)")}>
-                <input className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('creditPrice')} disabled={isFormDisabled} placeholder={t('products.edit_product_form.s44', "اختياري - افتراضياً نفس الكاش")} />
+                <input inputMode="decimal" className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('creditPrice')} disabled={isFormDisabled} placeholder={t('products.edit_product_form.s44', "اختياري - افتراضياً نفس الكاش")} />
               </Field>
               <Field label={t('products.edit_product_form.s45', "سعر المستهلك / الجمهور (SRP)")}>
-                <input className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('consumerPrice')} disabled={isFormDisabled} placeholder={t('products.edit_product_form.s46', "سعر بيع المحل للجمهور لطباعته بالفاتورة")} />
+                <input inputMode="decimal" className="purchase-prototype-field-input" type="number" step="0.01" {...form.register('consumerPrice')} disabled={isFormDisabled} placeholder={t('products.edit_product_form.s46', "سعر بيع المحل للجمهور لطباعته بالفاتورة")} />
               </Field>
             </div>
           </div>
@@ -853,7 +853,7 @@ export function EditProductForm({
                 </div>
               </Field>
               <Field label={t('products.edit_product_form.s60', "الحد الأدنى للتنبيه (نواقص)")}>
-                <input className="purchase-prototype-field-input" type="number" {...form.register('minStock')} disabled={isFormDisabled} />
+                <input inputMode="decimal" className="purchase-prototype-field-input" type="number" {...form.register('minStock')} disabled={isFormDisabled} />
               </Field>
               {showExpiryDate && (
                 <Field label={t('products.edit_product_form.s61', "تاريخ الصلاحية")}>
@@ -886,7 +886,7 @@ export function EditProductForm({
             </div>
             <div className="product-form-grid-3" style={{ marginBottom: '0.85rem' }}>
               <Field label={t('products.edit_product_form.s66', "السعرات الحرارية (Calories / Kcal)")}>
-                <input
+                <input inputMode="decimal"
                   className="purchase-prototype-field-input"
                   type="number"
                   placeholder={t('products.edit_product_form.s67', "مثال: 450")}
@@ -999,8 +999,8 @@ export function EditProductForm({
               <Field label={t('products.edit_product_form.s81', "الموديل")}><input className="purchase-prototype-field-input" {...form.register('metadata.carModel')} disabled={isFormDisabled} placeholder="Corolla" /></Field>
               <Field label="بلد المنشأ والتصنيع"><input className="purchase-prototype-field-input" {...form.register('metadata.origin')} disabled={isFormDisabled} placeholder="الصين" /></Field>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                <Field label={t('products.edit_product_form.s82', "من سنة")}><input className="purchase-prototype-field-input" type="number" {...form.register('metadata.carYearFrom')} disabled={isFormDisabled} placeholder="2015" /></Field>
-                <Field label={t('products.edit_product_form.s83', "إلى سنة")}><input className="purchase-prototype-field-input" type="number" {...form.register('metadata.carYearTo')} disabled={isFormDisabled} placeholder="2020" /></Field>
+                <Field label={t('products.edit_product_form.s82', "من سنة")}><input inputMode="decimal" className="purchase-prototype-field-input" type="number" {...form.register('metadata.carYearFrom')} disabled={isFormDisabled} placeholder="2015" /></Field>
+                <Field label={t('products.edit_product_form.s83', "إلى سنة")}><input inputMode="decimal" className="purchase-prototype-field-input" type="number" {...form.register('metadata.carYearTo')} disabled={isFormDisabled} placeholder="2020" /></Field>
               </div>
             </div>
           </div>

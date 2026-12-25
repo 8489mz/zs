@@ -192,7 +192,7 @@ function PartnerPayoutModal({
               </button>
             )}
           </div>
-          <input 
+          <input inputMode="decimal" 
             type="number" 
             min="0.01" 
             step="0.01" 

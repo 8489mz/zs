@@ -237,7 +237,7 @@ export function RecordSubcontractorPaymentModal({
         <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '12px' }}>
 
           <Field label={`مبلغ الدفعة (${currencySymbol}) *`}>
-            <input
+            <input inputMode="decimal"
               type="number"
               step="any"
               min="0.01"

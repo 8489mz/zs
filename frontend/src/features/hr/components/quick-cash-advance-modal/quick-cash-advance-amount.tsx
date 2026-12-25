@@ -126,7 +126,7 @@ export function QuickCashAdvanceAmount({ activeTab, hasCredit, netAvailable, set
         )}
       </div>
 
-      <input
+      <input inputMode="decimal"
         type="number"
         min="0.01"
         step="0.01"

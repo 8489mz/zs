@@ -709,7 +709,7 @@ export function StorefrontCouponsManager() {
                       <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                         {formDiscountType === 'percentage' ? t('storefront.storefront_coupons_manager.s43', "نسبة الخصم (%):") : `مبلغ الخصم (${getGlobalCurrencySymbol()}):`}
                       </label>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         min="1"
                         max={formDiscountType === 'percentage' ? 100 : undefined}
@@ -732,7 +732,7 @@ export function StorefrontCouponsManager() {
                         <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                           {t('storefront.storefront_coupons_manager.s44', "أقصى خصم (")}{getGlobalCurrencySymbol()}{t('storefront.storefront_coupons_manager.s45', ") [اختياري]:")}
                         </label>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="0"
                           placeholder={t('storefront.storefront_coupons_manager.s46', "مثال: 50")}
@@ -758,7 +758,7 @@ export function StorefrontCouponsManager() {
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                       {t('storefront.storefront_coupons_manager.s47', "الحد الأدنى للطلب (")}{getGlobalCurrencySymbol()}):
                     </label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="0"
                       value={formMinOrderAmount}
@@ -779,7 +779,7 @@ export function StorefrontCouponsManager() {
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                       {t('storefront.storefront_coupons_manager.s49', "أقصى عدد مرات استخدام:")}
                     </label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="1"
                       value={formUsageLimit}

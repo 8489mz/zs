@@ -133,7 +133,7 @@ export function CompleteWorkOrderModal({
                     options={workCenterOptions}
                     placeholder={t('manufacturing.work_orders.complete_work_order_modal.s11', "مركز العمل...")}
                   />
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     placeholder={t('manufacturing.work_orders.complete_work_order_modal.s12', "ساعات")}
                     value={op.durationHours}
@@ -144,7 +144,7 @@ export function CompleteWorkOrderModal({
                     }}
                     style={{ padding: '6px 8px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', textAlign: 'center', boxSizing: 'border-box' }}
                   />
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     placeholder={t('manufacturing.work_orders.complete_work_order_modal.s13', "تكلفة")}
                     value={op.cost ?? 0}

@@ -310,7 +310,7 @@ export function ProductOfferItemEditorTab({
               }}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <Field label={t('products.offers.product_offer_item_editor_tab.s8', "اشترِ كمية (X) *")}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="1"
                       value={bogoBuyQty}
@@ -319,7 +319,7 @@ export function ProductOfferItemEditorTab({
                     />
                   </Field>
                   <Field label={t('products.offers.product_offer_item_editor_tab.s9', "واحصل على كمية (Y) *")}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="1"
                       value={bogoGetQty}
@@ -330,7 +330,7 @@ export function ProductOfferItemEditorTab({
                 </div>
                 <Field label={t('products.offers.product_offer_item_editor_tab.s10', "نسبة الخصم على الكمية الإضافية Y (%)")}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="1"
                       max="100"
@@ -385,7 +385,7 @@ export function ProductOfferItemEditorTab({
                         ? `إجمالي سعر الباقة (${getGlobalCurrencySymbol()})`
                         : `سعر القطعة بالعرض (${getGlobalCurrencySymbol()})`
                 }>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0.01"
                     step="0.01"
@@ -397,7 +397,7 @@ export function ProductOfferItemEditorTab({
                 </Field>
 
                 <Field label={offerType === 'bundle' ? t('products.offers.product_offer_item_editor_tab.s18', "عدد قطع الباقة *") : t('products.offers.product_offer_item_editor_tab.s19', "الكمية الأدنى")}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     step="1"

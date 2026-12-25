@@ -480,7 +480,7 @@ export function ImportTenantPackageModal({
                       <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                         عدد أيام الفترة التجريبية
                       </label>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         min={1}
                         max={365}
@@ -509,7 +509,7 @@ export function ImportTenantPackageModal({
                         <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                           مدة الاشتراك (بالشهور)
                         </label>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min={1}
                           max={60}

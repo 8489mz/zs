@@ -164,7 +164,7 @@ export function RoutesKpiDebtByRep({
             borderRadius: "8px",
             border: "1px solid #cbd5e1",
             fontSize: "12px",
-            minWidth: "200px",
+            flex: "1 1 180px", maxWidth: "100%", minWidth: 0, boxSizing: "border-box",
           }}
         />
       </div>
@@ -188,7 +188,7 @@ export function RoutesKpiDebtByRep({
             لا توجد مديونيات على العملاء
           </div>
         ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "10px", alignItems: "start" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(260px, 100%), 1fr))", gap: "10px", alignItems: "start" }}>
             {indebtedCustomers.map((c) => {
               const expanded = expandedCustomerId === c.customerId;
               return (
@@ -211,6 +211,8 @@ export function RoutesKpiDebtByRep({
                       justifyContent: "space-between",
                       alignItems: "center",
                       gap: "10px",
+                      flexWrap: "wrap",
+                      boxSizing: "border-box",
                       padding: "10px 14px",
                       background: "#f8fafc",
                       border: "none",
@@ -218,7 +220,7 @@ export function RoutesKpiDebtByRep({
                       fontSize: "13px",
                     }}
                   >
-                    <span style={{ fontWeight: 800, color: "#0f172a" }}>
+                    <span style={{ fontWeight: 800, color: "#0f172a", minWidth: 0, overflowWrap: "anywhere", textAlign: "start" }}>
                       {c.customerName}
                       <span
                         style={{
@@ -318,7 +320,7 @@ export function RoutesKpiDebtByRep({
           لا توجد مديونيات على المناديب
         </div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "10px", alignItems: "start" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(260px, 100%), 1fr))", gap: "10px", alignItems: "start" }}>
           {reps.map((r) => {
             const expanded = expandedRepId === r.repId;
             return (
@@ -346,7 +348,7 @@ export function RoutesKpiDebtByRep({
                     fontSize: "13px",
                   }}
                 >
-                  <span style={{ fontWeight: 800, color: "#0f172a" }}>
+                  <span style={{ fontWeight: 800, color: "#0f172a", minWidth: 0, overflowWrap: "anywhere", textAlign: "start" }}>
                     {r.repName}
                     <span
                       style={{
@@ -369,7 +371,7 @@ export function RoutesKpiDebtByRep({
                     style={{
                       display: "grid",
                       gridTemplateColumns:
-                        "repeat(auto-fill, minmax(220px, 1fr))",
+                        "repeat(auto-fill, minmax(min(220px, 100%), 1fr))",
                       gap: "8px",
                       padding: "12px 14px",
                     }}

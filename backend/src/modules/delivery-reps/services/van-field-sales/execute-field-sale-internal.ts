@@ -26,6 +26,7 @@ import type { ExecuteFieldSaleInternalPayload } from './van-field-sales-types';
 import { VanBonusEntitlementGate } from './van-bonus-entitlement-gate.helper';
 import { VanSmartDiscountGate, type SmartDiscountGateContext } from './van-smart-discount-gate.helper';
 import { recordSaleLocationLearning } from '../van-customer-location.helper';
+import { linkOpenVisitToSale } from './van-visit-sale-link.helper';
 import { assertCustomerPhoneIsNotRepPhone } from '../../../../common/utils/rep-linked-user.util';
 import { findTenantCustomerByPhoneOrName } from '../../../../common/utils/customer-credit-permissions.util';
 import { loadCustomerOverdueFromLedger } from '../../../../common/utils/customer-overdue-ledger.util';
@@ -57,16 +58,9 @@ export class ExecuteFieldSaleInternalSlice {
     this.verifySupervisorPin = deps.verifySupervisorPin;
   }
 
-  private get anyDb(): any {
-    return this.db;
-  }
+  private get anyDb(): any { return this.db; }
 
-  public async executeFieldSaleInternal(
-    repId: number,
-    tenantId: string,
-    accountId: string,
-    payload: ExecuteFieldSaleInternalPayload,
-  ) {
+  public async executeFieldSaleInternal(repId: number, tenantId: string, accountId: string, payload: ExecuteFieldSaleInternalPayload) {
 
     // INV-VAN-OFFLINE-TIMESTAMPS: the gate runs first, before any read — a tampered
     // or stale offline stamp fails fast and writes nothing.
@@ -1395,6 +1389,8 @@ export class ExecuteFieldSaleInternalSlice {
           })
           .execute();
       }
+
+      await linkOpenVisitToSale(trxAny, { tenantId, accountId, tripId: payload.tripId, repId, resolvedCustomerId, createdSaleId, totalSale, deliveryGpsLat: payload.deliveryGpsLat, deliveryGpsLng: payload.deliveryGpsLng });
 
       for (let recordIdx = 0; recordIdx < saleItemRecords.length; recordIdx++) {
         const it = saleItemRecords[recordIdx];

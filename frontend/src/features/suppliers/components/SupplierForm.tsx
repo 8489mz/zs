@@ -122,7 +122,7 @@ export function SupplierForm({ onSuccess }: { onSuccess?: () => void } = {}) {
             label={`الرصيد الافتتاحي (${getGlobalCurrencySymbol()})`}
             error={form.formState.errors.balance?.message}
           >
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.01"
               className="no-spin-arrows"
@@ -138,7 +138,7 @@ export function SupplierForm({ onSuccess }: { onSuccess?: () => void } = {}) {
               name="overdraftLimit"
               control={form.control}
               render={({ field }) => (
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   min="0"

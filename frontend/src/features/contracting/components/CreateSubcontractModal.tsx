@@ -309,7 +309,7 @@ export function CreateSubcontractModal({
           {/* شروط الدفعة المقدمة ونافذة الاسترداد التعاقدية (Bounded Window) */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '10px', alignItems: 'start', marginTop: '6px' }}>
             <Field label={t('contracting.create_subcontract_modal.s13', "الدفعة المقدمة %")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="100"
@@ -323,7 +323,7 @@ export function CreateSubcontractModal({
             </Field>
 
             <Field label={t('contracting.create_subcontract_modal.s14', "بدء استرداد المقدمة عند %")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="100"
@@ -338,7 +338,7 @@ export function CreateSubcontractModal({
             </Field>
 
             <Field label={t('contracting.create_subcontract_modal.s16', "إتمام استرداد المقدمة عند %")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="100"
@@ -353,7 +353,7 @@ export function CreateSubcontractModal({
             </Field>
 
             <Field label={t('contracting.create_subcontract_modal.s18', "غرامة التأخير اليومية (ج.م/يوم)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="any"
@@ -369,7 +369,7 @@ export function CreateSubcontractModal({
           {/* محددات الضمان والهالك وحجز التسليم النهائي */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '10px', alignItems: 'start', marginTop: '6px' }}>
             <Field label={t('contracting.create_subcontract_modal.s19', "احتجاز الذيل والتسليم % (Tail Reserve)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="100"
@@ -383,7 +383,7 @@ export function CreateSubcontractModal({
             </Field>
 
             <Field label={formData.contractType === 'labor_only' ? t('contracting.create_subcontract_modal.s20', "نسبة الهالك المسموحة % (إلزامي)") : t('contracting.create_subcontract_modal.s21', "نسبة هالك المواد %")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="50"
@@ -400,7 +400,7 @@ export function CreateSubcontractModal({
             </Field>
 
             <Field label={t('contracting.create_subcontract_modal.s22', "سقف حجز الضمان % (Retention Cap)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="100"
@@ -414,7 +414,7 @@ export function CreateSubcontractModal({
             </Field>
 
             <Field label={t('contracting.create_subcontract_modal.s23', "سقف غرامات التأخير % (LD Cap)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="100"
@@ -438,7 +438,7 @@ export function CreateSubcontractModal({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr 1fr', gap: '10px', alignItems: 'start' }}>
             <Field label={t('contracting.create_subcontract_modal.s25', "إجمالي القيمة التعاقدية *")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="any"
@@ -456,7 +456,7 @@ export function CreateSubcontractModal({
             </Field>
 
             <Field label={t('contracting.create_subcontract_modal.s26', "نسبة ضمان الأعمال %")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="100"

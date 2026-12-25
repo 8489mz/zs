@@ -118,7 +118,7 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
         <label className="pos-strip-field pos-strip-field-inline pos-strip-field-input pos-strip-field-cash">
           <span>{t('pos.cash', 'نقدي')}</span>
           <div className="pos-strip-input-shell">
-            <input
+            <input inputMode="decimal"
               className="no-spin-arrows"
               type="number"
               step="0.01"
@@ -141,7 +141,7 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
 
         <label className="pos-strip-field pos-strip-field-inline pos-strip-field-input pos-strip-field-card">
           <span>{t('pos.card', 'فيزا')}</span>
-          <input
+          <input inputMode="decimal"
             className="no-spin-arrows"
             type="number"
             step="0.01"
@@ -156,7 +156,7 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
         {transferSelected ? (
           <label className="pos-strip-field pos-strip-field-inline pos-strip-field-input pos-strip-field-card">
             <span>{props.paymentChannel === 'instapay' ? t('pos.paid_instapay', 'مدفوع InstaPay') : t('pos.paid_wallet', 'مدفوع محفظة')}</span>
-            <input
+            <input inputMode="decimal"
               className="no-spin-arrows"
               type="number"
               step="0.01"
@@ -173,7 +173,7 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
         <label className="pos-strip-field pos-strip-field-inline pos-strip-field-input pos-strip-field-discount">
           <span>{t('pos.discount', 'الخصم')}</span>
           <div className="pos-strip-input-shell">
-            <input
+            <input inputMode="decimal"
               className="no-spin-arrows"
               type="number"
               step="0.01"
@@ -201,7 +201,7 @@ export function PosCartPaymentSection(props: Pick<PosCartPanelProps,
         <label className="pos-strip-field pos-strip-field-inline pos-strip-field-input pos-strip-field-discount">
           <span>{t('pos.delivery_fee', 'التوصيل')}</span>
           <div className="pos-strip-input-shell">
-            <input
+            <input inputMode="decimal"
               className="no-spin-arrows"
               type="number"
               step="0.01"

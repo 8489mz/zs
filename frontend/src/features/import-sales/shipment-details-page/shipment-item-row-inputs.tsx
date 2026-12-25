@@ -34,7 +34,7 @@ export function ItemRowInputs({ item, shipmentId, arrivalRate, pricingRate, isAr
   return (
     <>
       <td style={{ padding: '6px 4px', textAlign: 'center', verticalAlign: 'middle' }}>
-        <input
+        <input inputMode="decimal"
           type="number"
           className="input no-spin-arrows"
           style={{ width: '100%', maxWidth: '68px', height: '28px', padding: '2px 4px', textAlign: 'center', fontSize: '12px', fontWeight: 700, margin: '0 auto', display: 'block', MozAppearance: 'textfield' }}
@@ -100,7 +100,7 @@ export function ItemRowInputs({ item, shipmentId, arrivalRate, pricingRate, isAr
         )}
       </td>
       <td style={{ padding: '6px 4px', textAlign: 'center', verticalAlign: 'middle' }}>
-        <input
+        <input inputMode="decimal"
           type="number"
           className="input no-spin-arrows"
           style={{ width: '100%', maxWidth: '58px', height: '28px', padding: '2px 4px', textAlign: 'center', fontSize: '12px', fontWeight: 600, margin: '0 auto', display: 'block', MozAppearance: 'textfield' }}
@@ -111,7 +111,7 @@ export function ItemRowInputs({ item, shipmentId, arrivalRate, pricingRate, isAr
         />
       </td>
       <td style={{ padding: '6px 4px', textAlign: 'center', verticalAlign: 'middle' }}>
-        <input
+        <input inputMode="decimal"
           type="number"
           className="input no-spin-arrows"
           style={{ width: '100%', maxWidth: '58px', height: '28px', padding: '2px 4px', textAlign: 'center', fontSize: '12px', fontWeight: 600, margin: '0 auto', display: 'block', MozAppearance: 'textfield' }}

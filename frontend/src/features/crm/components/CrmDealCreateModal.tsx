@@ -325,7 +325,7 @@ export function CrmDealCreateModal({ open, onClose, onSuccess }: CrmDealCreateMo
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1.3fr 1fr', gap: '10px' }}>
             <Field label={t('crm.crm_deal_create_modal.s17', "القيمة المالية المتوقعة")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder="0.00"
                 value={dealForm.expectedAmount || ''}
@@ -358,7 +358,7 @@ export function CrmDealCreateModal({ open, onClose, onSuccess }: CrmDealCreateMo
 
             <Field label={t('crm.crm_deal_create_modal.s22', "احتمالية الفوز (%)")}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={0}
                   max={100}

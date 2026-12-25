@@ -142,7 +142,7 @@ export function PurchaseQuickCreateDialog({
             />
           </Field>
           <Field label={t('purchases.purchase_composer.purchase_quick_create_dialog.s12', "سعر الشراء")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="0.01"
@@ -152,7 +152,7 @@ export function PurchaseQuickCreateDialog({
             />
           </Field>
           <Field label={t('purchases.purchase_composer.purchase_quick_create_dialog.s13', "سعر البيع")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="0.01"
@@ -162,7 +162,7 @@ export function PurchaseQuickCreateDialog({
             />
           </Field>
           <Field label={t('purchases.purchase_composer.purchase_quick_create_dialog.s14', "سعر الجملة")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="0.01"
@@ -172,7 +172,7 @@ export function PurchaseQuickCreateDialog({
             />
           </Field>
           <Field label={t('purchases.purchase_composer.purchase_quick_create_dialog.s15', "الحد الأدنى")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="1"

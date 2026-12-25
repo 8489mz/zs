@@ -252,7 +252,7 @@ export function AutoPricingModal({
             <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
               {t('contracting.auto_pricing_modal.s12', "الكمية الإجمالية للبند")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={quantity}
               onChange={(e) => setQuantity(Number(e.target.value))}
@@ -275,7 +275,7 @@ export function AutoPricingModal({
             <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
               {t('contracting.auto_pricing_modal.s13', "نسبة الهالك المعياري %")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={wastePercent}
               onChange={(e) => setWastePercent(Number(e.target.value))}
@@ -295,7 +295,7 @@ export function AutoPricingModal({
             <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
               {t('contracting.auto_pricing_modal.s14', "المصاريف غير المباشرة %")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={overheadPercent}
               onChange={(e) => setOverheadPercent(Number(e.target.value))}
@@ -315,7 +315,7 @@ export function AutoPricingModal({
             <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
               {t('contracting.auto_pricing_modal.s15', "هامش الربح المستهدف %")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={markupPercent}
               onChange={(e) => setMarkupPercent(Number(e.target.value))}

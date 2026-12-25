@@ -247,6 +247,32 @@ body,
     padding: 8px 10px;
     font-size: 12.5px;
   }
+
+  /* INV-MOBILE-BUTTON-OVERFLOW-DETECTOR: on phones a button label wraps
+     inside its box instead of spilling outside it. !important is required:
+     hundreds of buttons carry inline whiteSpace:'nowrap' (the van receipt
+     Bluetooth button photographed 2026-12-25), which a plain rule cannot
+     override. Desktop (>820px) is untouched. Intentional nowrap lanes
+     (filter chips, bottom nav, POS segmented/qty, switches) stay nowrap. */
+  :where(button, .btn, .button):not(.pos-workspace *, .pos-sale-success-modal-shell *, .filter-chip-row *, .mobile-bottom-nav-item, .pos-cart-qty-btn, .pos-segmented-btn, [role="switch"]) {
+    white-space: normal !important;
+    overflow-wrap: break-word;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  :where(button, .btn, .button):not(.pos-workspace *, .filter-chip-row *, .mobile-bottom-nav-item, [role="switch"]) > :where(span) {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  /* A wrapped two-line label needs the box to grow: fixed inline heights
+     (height:'36px') would clip the second line vertically. Icon-only
+     buttons have no span and keep their fixed square height. */
+  :where(button, .btn, .button):not(.pos-workspace *, .filter-chip-row *, .mobile-bottom-nav-item, [role="switch"]):has(> span) {
+    height: auto !important;
+    min-height: 36px;
+  }
 }
 
 @media (max-width: 640px) {

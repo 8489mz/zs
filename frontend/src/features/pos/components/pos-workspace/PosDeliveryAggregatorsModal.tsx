@@ -431,7 +431,7 @@ export function PosDeliveryAggregatorsModal({ open, onClose, onBack }: PosDelive
             </p>
 
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder={t('pos.pos_workspace.pos_delivery_aggregators_modal.s38', "أدخل رقم الصنف (ID)")}
                 value={searchProductId}

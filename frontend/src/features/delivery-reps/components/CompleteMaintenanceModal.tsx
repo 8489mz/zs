@@ -106,7 +106,7 @@ export function CompleteMaintenanceModal({
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
               {t('delivery_reps.complete_maintenance_modal.s4', "التكلفة الفعلية للصيانة والإصلاح")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.01"
               value={actualCost}
@@ -149,7 +149,7 @@ export function CompleteMaintenanceModal({
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
               {t('delivery_reps.complete_maintenance_modal.s7', "العداد الحالي بعد الصيانة (كم)")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={odometer}
               onChange={(e) => setOdometer(e.target.value)}

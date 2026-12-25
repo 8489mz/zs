@@ -234,7 +234,7 @@ export function CustomerPaymentForm({ customers, activeCustomerId, disabled = fa
           label={`المبلغ المحصل (${getGlobalCurrencySymbol()}) *`}
           error={form.formState.errors.amount?.message}
         >
-          <input
+          <input inputMode="decimal"
             type="number"
             step="0.01"
             min="0.01"
@@ -474,7 +474,7 @@ export function SupplierPaymentForm({ suppliers, activeSupplierId, disabled = fa
         />
       </Field>
       <Field label={`المبلغ المدفوع (${getGlobalCurrencySymbol()}) *`} error={form.formState.errors.amount?.message}>
-        <input type="number" step="0.01" min="0.01" {...form.register('amount')} disabled={mutation.isPending || disabled} placeholder="0.00" />
+        <input inputMode="decimal" type="number" step="0.01" min="0.01" {...form.register('amount')} disabled={mutation.isPending || disabled} placeholder="0.00" />
       </Field>
       <Field label={t('accounts.payment_forms.s27', "وسيلة الدفع")} error={form.formState.errors.paymentChannel?.message}>
         <Controller

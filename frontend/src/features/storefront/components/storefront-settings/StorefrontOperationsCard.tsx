@@ -227,7 +227,7 @@ export function StorefrontOperationsCard({
                   <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                     {t('storefront.storefront_settings_tab.s87', "رسوم التوصيل (")}{getGlobalCurrencySymbol()}):
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     value={formState.deliveryFee}
@@ -248,7 +248,7 @@ export function StorefrontOperationsCard({
                   <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                     {t('storefront.storefront_settings_tab.s88', "الحد الأدنى للطلب (")}{getGlobalCurrencySymbol()}):
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     value={formState.minOrder}
@@ -355,7 +355,7 @@ export function StorefrontOperationsCard({
                       {t('storefront.storefront_settings_tab.s93', "شحن مجاني عند الطلب بمبلغ (")}{getGlobalCurrencySymbol()}{t('storefront.storefront_settings_tab.s94', ") أو أكثر:")}
                     </label>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         min="1"
                         value={formState.freeShippingMinOrder}

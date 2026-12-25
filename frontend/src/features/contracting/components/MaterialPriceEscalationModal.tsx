@@ -238,7 +238,7 @@ export function MaterialPriceEscalationModal({ open, onClose, projectId, project
               </Field>
 
               <Field label={`السعر الأساسي في تاريخ العقد (ج.م / ${unit})`}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   value={basePriceContract}
@@ -248,7 +248,7 @@ export function MaterialPriceEscalationModal({ open, onClose, projectId, project
               </Field>
 
               <Field label={`السعر الحالي بنشرة الأسعار الرسمية (ج.م / ${unit})`}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   value={currentMarketPrice}
@@ -258,7 +258,7 @@ export function MaterialPriceEscalationModal({ open, onClose, projectId, project
               </Field>
 
               <Field label={`الكمية المنفذة في الفترة المطالب بها (${unit})`}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.001"
                   value={executedQuantity}

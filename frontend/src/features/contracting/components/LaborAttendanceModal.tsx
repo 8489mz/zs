@@ -308,7 +308,7 @@ export function LaborAttendanceModal({
                   <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
                     {t('contracting.labor_attendance_modal.s19', "اليومية الأساسية (")}{currencySymbol}) *
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     required
@@ -322,7 +322,7 @@ export function LaborAttendanceModal({
                   <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
                     {t('contracting.labor_attendance_modal.s20', "ساعات العمل الأساسية *")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     max="24"
@@ -337,7 +337,7 @@ export function LaborAttendanceModal({
                   <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
                     {t('contracting.labor_attendance_modal.s21', "ساعات إضافية (سهرة)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     max="24"
@@ -351,7 +351,7 @@ export function LaborAttendanceModal({
                   <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
                     {t('contracting.labor_attendance_modal.s22', "سعر الساعة الإضافية (")}{currencySymbol})
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     value={overtimeRate}
@@ -386,7 +386,7 @@ export function LaborAttendanceModal({
                   <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
                     {t('contracting.labor_attendance_modal.s26', "نسبة التحميل على المشروع %")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     max="100"

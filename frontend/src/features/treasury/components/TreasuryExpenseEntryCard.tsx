@@ -167,7 +167,7 @@ export function TreasuryExpenseEntryCard({ expenseForm, setExpenseForm, branches
           />
 
           <Field label={t('treasury.treasury_expense_entry_card.s4', "المبلغ")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0.01"
               step="0.01"

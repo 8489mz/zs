@@ -187,7 +187,7 @@ export const CreateApplicantModal: FC<CreateApplicantModalProps> = ({
             <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>
               {t('hr.recruitment.create_applicant_modal.s9', "الراتب المتوقع")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               value={expectedSalary}
@@ -201,7 +201,7 @@ export const CreateApplicantModal: FC<CreateApplicantModalProps> = ({
             <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>
               {t('hr.recruitment.create_applicant_modal.s11', "سنوات الخبرة الفعلية")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="0.5"

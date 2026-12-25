@@ -224,7 +224,7 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
     let page = 1;
     const allRows: any[][] = [];
     while (true) {
-      const res = await http<any>(`/api/products?page=${page}&pageSize=1000`);
+      const res = await http<any>(`/api/products?page=${page}&pageSize=100`);
       const items = res.products || [];
       for (const p of items) {
         const units = Array.isArray(p.units) ? p.units : [];
@@ -261,7 +261,7 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
           p.description || p.notes || '',
         ]);
       }
-      if (items.length < 1000) break;
+      if (items.length < 100) break;
       page += 1;
     }
 
@@ -277,7 +277,7 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
     let page = 1;
     const allRows: any[][] = [];
     while (true) {
-      const res = await http<any>(`/api/customers?page=${page}&pageSize=1000`);
+      const res = await http<any>(`/api/customers?page=${page}&pageSize=100`);
       const items = res.customers || [];
       for (const c of items) {
         const meta = c.metadata || {};
@@ -316,7 +316,7 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
           c.storeCreditBalance ?? 0,
         ]);
       }
-      if (items.length < 1000) break;
+      if (items.length < 100) break;
       page += 1;
     }
 
@@ -332,18 +332,18 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
     let page = 1;
     const allRows: any[][] = [];
     while (true) {
-      const res = await http<any>(`/api/suppliers?page=${page}&pageSize=1000`);
+      const res = await http<any>(`/api/suppliers?page=${page}&pageSize=100`);
       const items = res.suppliers || [];
       for (const s of items) {
         allRows.push([
           s.name || '',
           s.phone || '',
           s.address || '',
-          s.openingBalance ?? 0,
+          s.openingBalance ?? s.balance ?? 0,
           s.notes || '',
         ]);
       }
-      if (items.length < 1000) break;
+      if (items.length < 100) break;
       page += 1;
     }
 
@@ -380,7 +380,7 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
     let page = 1;
     const allRows: any[][] = [];
     while (true) {
-      const res = await http<any>(`/api/products?page=${page}&pageSize=1000`);
+      const res = await http<any>(`/api/products?page=${page}&pageSize=100`);
       const items = res.products || [];
       for (const p of items) {
         const pId = String(p.id);
@@ -395,7 +395,7 @@ export async function exportSettingsData(kind: 'products' | 'customers' | 'suppl
           allRows.push([p.barcode || '', p.name || '', p.stock || 0, defaultLocationName]);
         }
       }
-      if (items.length < 1000) break;
+      if (items.length < 100) break;
       page += 1;
     }
 

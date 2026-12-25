@@ -281,7 +281,7 @@ export function CreateReorderingRuleModal({
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
             <Field label={t('inventory.reordering.create_reordering_rule_modal.s17', "حد الأمان الأدنى (نقطة التحفيز Min)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.001"
@@ -305,7 +305,7 @@ export function CreateReorderingRuleModal({
             </Field>
 
             <Field label={t('inventory.reordering.create_reordering_rule_modal.s19', "الحد الأقصى المستهدف (Target Max)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.001"
@@ -329,7 +329,7 @@ export function CreateReorderingRuleModal({
             </Field>
 
             <Field label={t('inventory.reordering.create_reordering_rule_modal.s21', "مضاعف التعبئة / الحزمة (Batch Multiple)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 step="1"

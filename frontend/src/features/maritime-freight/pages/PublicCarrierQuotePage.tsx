@@ -308,7 +308,7 @@ export function PublicCarrierQuotePage() {
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
                     {t('maritime_freight.public_carrier_quote_page.s28', "النولون البحري الأساسي (Ocean Freight) *")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="any"
@@ -342,7 +342,7 @@ export function PublicCarrierQuotePage() {
                   <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 600, color: '#64748b', marginBottom: '4px' }}>
                     {t('maritime_freight.public_carrier_quote_page.s30', "رسوم ميناء الشحن (THC Origin)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="any"
@@ -357,7 +357,7 @@ export function PublicCarrierQuotePage() {
                   <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 600, color: '#64748b', marginBottom: '4px' }}>
                     {t('maritime_freight.public_carrier_quote_page.s31', "رسوم ميناء الوصول (THC Dest)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="any"
@@ -374,7 +374,7 @@ export function PublicCarrierQuotePage() {
                   <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 600, color: '#64748b', marginBottom: '4px' }}>
                     {t('maritime_freight.public_carrier_quote_page.s32', "رسوم الوقود والمخاطر (BAF / Bunker)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="any"
@@ -389,7 +389,7 @@ export function PublicCarrierQuotePage() {
                   <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 600, color: '#64748b', marginBottom: '4px' }}>
                     {t('maritime_freight.public_carrier_quote_page.s33', "رسوم محلية أخرى (Other Charges)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="any"
@@ -406,7 +406,7 @@ export function PublicCarrierQuotePage() {
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
                     {t('maritime_freight.public_carrier_quote_page.s34', "مدة الإبحار التقديرية (أيام)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     value={transitTimeDays || ''}
@@ -420,7 +420,7 @@ export function PublicCarrierQuotePage() {
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
                     {t('maritime_freight.public_carrier_quote_page.s35', "فترة السماح الممنوحة (Free Days) *")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     required

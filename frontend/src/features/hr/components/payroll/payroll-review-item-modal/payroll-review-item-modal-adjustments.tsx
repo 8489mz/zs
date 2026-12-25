@@ -139,7 +139,7 @@ export function PayrollReviewItemModalAdjustments({ adjustments, showAddAdjustme
               style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px' }}
             />
 
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.01"
               min="0.01"

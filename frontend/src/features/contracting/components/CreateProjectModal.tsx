@@ -199,7 +199,7 @@ export function CreateProjectModal({ open, onClose, onCreated, onSuccess }: Crea
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr', gap: '10px', alignItems: 'start' }}>
             <Field label={t('contracting.create_project_modal.s14', "القيمة التعاقدية للمشروع *")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="any"
                 min="1"
@@ -217,7 +217,7 @@ export function CreateProjectModal({ open, onClose, onCreated, onSuccess }: Crea
             </Field>
 
             <Field label={t('contracting.create_project_modal.s15', "الدفعة المقدمة المستلمة")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="any"
                 min="0"
@@ -229,7 +229,7 @@ export function CreateProjectModal({ open, onClose, onCreated, onSuccess }: Crea
             </Field>
 
             <Field label={t('contracting.create_project_modal.s16', "نسبة ضمان الأعمال %")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.5"
                 min="0"

@@ -4,6 +4,7 @@ import {
   MAX_IMPORT_ROWS_PER_REQUEST,
   cleanString,
   normalizePhoneText,
+  normalizeArabicNameKey,
   toNumber,
   normalizeNumberText,
   type DbExecutor,
@@ -102,6 +103,54 @@ export class SettingsImportCustomers {
         registeredReps = repRows.map((rep) => ({ id: Number(rep.id), name: String(rep.name || '') }));
       }
 
+      // INV-IMPORT-CUSTOMER-MATCHING: match code -> phone+name ->
+      // Arabic-normalized name, loaded once. Phone alone merged two
+      // shops of one owner; exact-name alone duplicated أبو/ابو
+      // spellings and re-posted the opening debt on the copy.
+      type ExistingCustomer = {
+        id: number;
+        name: string;
+        phone: string | null;
+        address: string | null;
+        customer_type: string | null;
+        credit_limit: unknown;
+        company_name: string | null;
+        tax_number: string | null;
+        balance: unknown;
+        store_credit_balance: unknown;
+        metadata: unknown;
+      };
+      const existingCustomers = (await trx
+        .selectFrom('customers')
+        .select([
+          'id',
+          'name',
+          'phone',
+          'address',
+          'customer_type',
+          'credit_limit',
+          'company_name',
+          'tax_number',
+          'balance',
+          'store_credit_balance',
+          'metadata',
+        ])
+        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+        .where('is_active', '=', true)
+        .orderBy('id', 'asc')
+        .execute()) as unknown as ExistingCustomer[];
+      const metaOf = (c: ExistingCustomer): Record<string, unknown> => {
+        if (!c.metadata) return {};
+        if (typeof c.metadata === 'string') {
+          try {
+            return JSON.parse(c.metadata);
+          } catch {
+            return {};
+          }
+        }
+        return typeof c.metadata === 'object' ? { ...(c.metadata as Record<string, unknown>) } : {};
+      };
+
       for (const [rowIndex, rawRow] of rows.entries()) {
         const row = rawRow as Record<string, unknown>;
         const name = cleanString(
@@ -116,21 +165,36 @@ export class SettingsImportCustomers {
           continue;
         }
         const phone = normalizePhoneText(row.phone || row['رقم الموبايل'] || row['الموبايل'] || row['الهاتف']);
-        const existing = phone
-          ? await trx
-              .selectFrom('customers')
-              .select(['id', 'balance', 'store_credit_balance', 'metadata'])
-              .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-              .where('phone', '=', phone)
-              .where('is_active', '=', true)
-              .executeTakeFirst()
-          : await trx
-              .selectFrom('customers')
-              .select(['id', 'balance', 'store_credit_balance', 'metadata'])
-              .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-              .where(sql`LOWER(name)`, '=', name.toLowerCase())
-              .where('is_active', '=', true)
-              .executeTakeFirst();
+        const earlyCode = cleanString(
+          row.customerCode ||
+            row.customer_code ||
+            row.code ||
+            row['كود المحل / العميل'] ||
+            row['كود العميل'] ||
+            row['كود المحل'],
+        );
+        const nameKey = normalizeArabicNameKey(name);
+        const byCode = earlyCode
+          ? existingCustomers.find((c) => String(metaOf(c).customer_code || metaOf(c).code || '') === earlyCode)
+          : undefined;
+        const byPhoneAndName = phone
+          ? existingCustomers.find(
+              (c) => normalizePhoneText(c.phone) === phone && normalizeArabicNameKey(c.name) === nameKey,
+            )
+          : undefined;
+        const byName = existingCustomers.find((c) => normalizeArabicNameKey(c.name) === nameKey);
+        const phoneOwner = phone ? existingCustomers.find((c) => normalizePhoneText(c.phone) === phone) : undefined;
+        const existing = byCode || byPhoneAndName || byName;
+        if (!existing && phoneOwner) {
+          warnings.push(
+            `الصف ${rowIndex + 2} (${name}): رقم الموبايل ${phone} مسجل على عميل آخر "${phoneOwner.name}" — تم إنشاء عميل منفصل ولم يتم الدمج.`,
+          );
+        }
+        if (existing && existing.name !== name && normalizeArabicNameKey(existing.name) === nameKey) {
+          warnings.push(
+            `الصف ${rowIndex + 2} (${name}): طابق عميلًا موجودًا بإملاء مختلف "${existing.name}" — تم التحديث على نفس العميل ولم يتم إنشاء نسخة.`,
+          );
+        }
         const openingBalance = toNumber(
           normalizeNumberText(row.openingBalance || row.balance || row['رصيد افتتاحي'] || 0),
         );
@@ -163,10 +227,23 @@ export class SettingsImportCustomers {
           phone,
           address: cleanString(row.address || row['العنوان'] || row['العنوان التفصيلي']),
           customer_type: customerType,
-          credit_limit: toNumber(normalizeNumberText(row.creditLimit || row['الحد الائتماني'] || 0)),
+          credit_limit: toNumber(normalizeNumberText(row.creditLimit ?? row['الحد الائتماني'] ?? 0)),
           company_name: cleanString(row.companyName || row['اسم الشركة'] || row['اسم المنشأة / الشركة']),
           tax_number: cleanString(row.taxNumber || row['الرقم الضريبي']),
         };
+
+        const effectiveCreditLimit =
+          (row.creditLimit ?? row['الحد الائتماني']) != null &&
+          String(row.creditLimit ?? row['الحد الائتماني']).trim() !== ''
+            ? payload.credit_limit
+            : existing
+              ? Number(existing.credit_limit || 0)
+              : payload.credit_limit;
+        if (!existing && openingBalance > 0 && effectiveCreditLimit < openingBalance) {
+          warnings.push(
+            `الصف ${rowIndex + 2} (${name}): الحد الائتماني ${effectiveCreditLimit} أقل من الدين الافتتاحي ${openingBalance} — أول بيع آجل هيتوقف لحد ما الحد يترفع أو الدين ينزل.`,
+          );
+        }
 
         // Van & wholesale operational fields
         const customerCode = cleanString(
@@ -263,25 +340,73 @@ export class SettingsImportCustomers {
           metaPayload.customer_code = customerCode;
           metaPayload.code = customerCode;
         }
-        if (route) metaPayload.route = route;
+        if (route && existingMeta.route && String(existingMeta.route) !== route) {
+          warnings.push(
+            `الصف ${rowIndex + 2} (${name}): خط السير في الشيت "${route}" مختلف عن المسجل "${String(existingMeta.route)}" — تم اعتماد خط الشيت، وربط المناديب محفوظ للكل.`,
+          );
+        }
+        if (route) {
+          // Shared shop route cell "عربية 1961 و 9471": split into
+          // both routes so the shop appears under each van route
+          // instead of a third route matching neither filter.
+          const routeParts = route
+            .split(/\s+و\s+/)
+            .map((part) => part.trim())
+            .filter(Boolean);
+          if (routeParts.length > 1 && routeParts.every((part) => /\d/.test(part) || part.includes('عربية'))) {
+            const normalized = routeParts.map((part) =>
+              part.includes('عربية') || !/^\d+$/.test(part) ? part : `عربية ${part}`,
+            );
+            metaPayload.route = normalized[0];
+            metaPayload.routes = normalized;
+            warnings.push(
+              `الصف ${rowIndex + 2} (${name}): خط سير مشترك "${route}" — اتسجل في الخطين ${normalized.join(' و ')}.`,
+            );
+          } else {
+            metaPayload.route = route;
+            metaPayload.routes = [route];
+          }
+        }
         if (district) {
           metaPayload.district = district;
           metaPayload.area = district;
         }
         if (assignment.hasVisitDays) {
-          metaPayload.visit_days = visitDays;
-          metaPayload.visit_day = visitDays[0] || '';
-          // Per-rep form stores schedules; the plain form is the
-          // unified schedule the customer screen writes as [].
-          metaPayload.rep_schedules = assignment.perRepDays ? assignment.repSchedules : [];
+          // Union, never replace: a shared shop imported from the
+          // second rep's sheet keeps the first rep's days.
+          const priorDays = Array.isArray(existingMeta.visit_days) ? (existingMeta.visit_days as string[]) : [];
+          const mergedDays = [...new Set([...priorDays, ...visitDays])];
+          metaPayload.visit_days = mergedDays;
+          metaPayload.visit_day = mergedDays[0] || '';
+          if (assignment.perRepDays) {
+            const prior = Array.isArray(existingMeta.rep_schedules)
+              ? (existingMeta.rep_schedules as Array<Record<string, unknown>>)
+              : [];
+            const byRep = new Map(prior.map((r) => [Number(r.repId), r]));
+            for (const r of assignment.repSchedules)
+              byRep.set(Number(r.repId), r as unknown as Record<string, unknown>);
+            metaPayload.rep_schedules = [...byRep.values()];
+          } else if (!Array.isArray(existingMeta.rep_schedules) || existingMeta.rep_schedules.length === 0) {
+            metaPayload.rep_schedules = [];
+          }
         }
         if (routeSequence > 0) metaPayload.route_sequence = routeSequence;
-        if (assignment.hasAssignment) {
-          metaPayload.assigned_rep_ids = assignment.linkedReps.map((rep) => rep.id);
-          metaPayload.assigned_rep_id = assignment.linkedReps[0]?.id ?? null;
-          metaPayload.assigned_rep_names = assignment.requestedNames;
-          metaPayload.assigned_rep_name = assignment.requestedNames.join(' ، ');
-          if (assignment.perRepDays) metaPayload.rep_schedules = assignment.repSchedules;
+        if (assignment.hasAssignment && assignment.linkedReps.length > 0) {
+          // INV-IMPORT-SHARED-SHOP-MERGE: union with existing reps —
+          // the second rep's sheet must not unlink the first rep.
+          // All-unlinked names preserve the stored link entirely.
+          const priorIds = Array.isArray(existingMeta.assigned_rep_ids)
+            ? (existingMeta.assigned_rep_ids as unknown[]).map(Number)
+            : [];
+          const mergedIds = [...new Set([...priorIds, ...assignment.linkedReps.map((rep) => rep.id)])];
+          const priorNames = Array.isArray(existingMeta.assigned_rep_names)
+            ? (existingMeta.assigned_rep_names as string[])
+            : [];
+          const mergedNames = [...new Set([...priorNames, ...assignment.requestedNames])];
+          metaPayload.assigned_rep_ids = mergedIds;
+          metaPayload.assigned_rep_id = mergedIds[0] ?? null;
+          metaPayload.assigned_rep_names = mergedNames;
+          metaPayload.assigned_rep_name = mergedNames.join(' ، ');
         }
         if (ownerName) metaPayload.owner_name = ownerName;
         if (phone2) metaPayload.phone2 = phone2;
@@ -291,6 +416,14 @@ export class SettingsImportCustomers {
         if (notes) metaPayload.notes = notes;
 
         if (existing) {
+          // INV-IMPORT-OPENING-BALANCE-NEVER-SILENT: opening balance
+          // posts once at creation; a re-import carrying one must
+          // say it was ignored, with row + amount, never drop it.
+          if (Math.abs(openingBalance) > 0.0001) {
+            warnings.push(
+              `الصف ${rowIndex + 2} (${name}): العميل موجود مسبقًا، فتم تجاهل الرصيد الافتتاحي ${openingBalance} ولم يتغير رصيده الحالي. لو ده محل مشترك بين مندوبين، الدين الإجمالي يتدخل مرة واحدة بس في صف واحد.`,
+            );
+          }
           if (!metaPayload.customer_code && !metaPayload.code) {
             const defaultCode = `C-${String(existing.id).padStart(4, '0')}`;
             metaPayload.customer_code = defaultCode;
@@ -299,13 +432,19 @@ export class SettingsImportCustomers {
           await trx
             .updateTable('customers')
             .set({
+              // Empty cell = not managed by this import: never wipe
+              // stored phone/address/type/credit/company/tax.
               name: payload.name,
-              phone: payload.phone,
-              address: payload.address,
-              customer_type: payload.customer_type,
-              credit_limit: payload.credit_limit,
-              company_name: payload.company_name,
-              tax_number: payload.tax_number,
+              phone: payload.phone || existing.phone || undefined,
+              address: payload.address || existing.address || undefined,
+              customer_type: (rawType ? payload.customer_type : existing.customer_type) as never,
+              credit_limit:
+                (row.creditLimit ?? row['الحد الائتماني']) != null &&
+                String(row.creditLimit ?? row['الحد الائتماني']).trim() !== ''
+                  ? payload.credit_limit
+                  : Number(existing.credit_limit || 0),
+              company_name: payload.company_name || existing.company_name || undefined,
+              tax_number: payload.tax_number || existing.tax_number || undefined,
               metadata: JSON.stringify(metaPayload),
               updated_at: sql`NOW()`,
             })
@@ -320,6 +459,11 @@ export class SettingsImportCustomers {
               actor,
             );
           }
+          Object.assign(existing, {
+            name: payload.name,
+            phone: payload.phone || existing.phone || undefined,
+            metadata: JSON.stringify(metaPayload),
+          });
           updated += 1;
         } else {
           const insertedRow = await trx
@@ -362,6 +506,19 @@ export class SettingsImportCustomers {
           if (hasStoreCredit) {
             await this.addCustomerOpeningStoreCredit(trx, newId, storeCreditBalance, actor);
           }
+          existingCustomers.push({
+            id: newId,
+            name: payload.name,
+            phone: payload.phone,
+            address: payload.address,
+            customer_type: payload.customer_type,
+            credit_limit: payload.credit_limit,
+            company_name: payload.company_name,
+            tax_number: payload.tax_number,
+            balance: openingBalance,
+            store_credit_balance: 0,
+            metadata: JSON.stringify(metaPayload),
+          });
           inserted += 1;
         }
       }

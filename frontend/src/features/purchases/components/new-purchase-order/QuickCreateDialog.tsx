@@ -242,7 +242,7 @@ export function QuickCreateDialog({
               <Field label={t("barcode")}>
                 <input className="purchase-prototype-create-input" value={state.barcode ?? ''} readOnly disabled placeholder={t("optional")} />
               </Field>
-              <Field label={t('price_title')}><input className="purchase-prototype-create-input" type="number" min="0" step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} /></Field>
+              <Field label={t('price_title')}><input inputMode="decimal" className="purchase-prototype-create-input" type="number" min="0" step="0.01" value={price} onChange={(event) => setPrice(event.target.value)} /></Field>
               <Field label={t("unit")}><input className="purchase-prototype-create-input" value={unit} onChange={(event) => setUnit(event.target.value)} /></Field>
               <Field label={t("default_warehouse")}><input className="purchase-prototype-create-input" value={warehouse} onChange={(event) => setWarehouse(event.target.value)} disabled={productType === 'service'} /></Field>
             </>

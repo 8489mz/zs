@@ -213,7 +213,7 @@ export function SendToMaintenanceModal({
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
               {t('delivery_reps.send_to_maintenance_modal.s30', "العداد عند الدخول (كم)")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={odometer}
               onChange={(e) => setOdometer(e.target.value)}
@@ -233,7 +233,7 @@ export function SendToMaintenanceModal({
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
               {t('delivery_reps.send_to_maintenance_modal.s32', "التكلفة التقديرية")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.01"
               value={estimatedCost}

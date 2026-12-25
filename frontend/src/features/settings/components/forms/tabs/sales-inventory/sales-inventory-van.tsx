@@ -96,7 +96,7 @@ export function SalesInventoryVanSettings({ form, disabled, showVanSettings }: S
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     id="vanRepDiscountCapPercent"
                     min={0}
@@ -153,7 +153,7 @@ export function SalesInventoryVanSettings({ form, disabled, showVanSettings }: S
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   id="cashDiscountPercent"
                   min={0}

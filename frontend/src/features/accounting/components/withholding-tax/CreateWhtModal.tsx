@@ -169,7 +169,7 @@ export function CreateWhtModal({
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px', display: 'block' }}>
                 {t('accounting.withholding_tax.create_wht_modal.s12', "نسبة الخصم (%)")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.1"
                 value={newTx.wht_rate || 0}
@@ -183,7 +183,7 @@ export function CreateWhtModal({
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px', display: 'block' }}>
               {t('accounting.withholding_tax.create_wht_modal.s13', "القيمة الإجمالية للتعامل (وعاء الخصم قبل الضريبة)")} <span style={{ color: '#e11d48' }}>*</span>
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.01"
               value={newTx.base_amount || ''}

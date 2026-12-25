@@ -8,11 +8,8 @@ import {
 import { VanSalesLogin } from '../components/VanSalesLogin';
 import { DriverNewLoadRequisitionView } from '../components/DriverNewLoadRequisitionView';
 import { ActiveVisitBanner, ItineraryTab, GpsMandatoryModal, useVanVisit } from '@/features/delivery-reps/pages/van-sales-mobile/useVanVisit';
-import {
-  useVanTrip,
-  TargetMetricsCard,
-  KpiStrip,
-} from '@/features/delivery-reps/pages/van-sales-mobile/useVanTrip';
+import { useVanTrip, KpiStrip } from '@/features/delivery-reps/pages/van-sales-mobile/useVanTrip';
+import { TargetMetricsCard } from '@/features/delivery-reps/components/TargetMetricsCard';
 import { useVanShell } from '@/features/delivery-reps/pages/van-sales-mobile/useVanShell';
 import { CockpitTab, FleetTab, useVanCockpit } from '@/features/delivery-reps/pages/van-sales-mobile/useVanCockpit';
 import { SaleTab, PreSalesTab, SalesHistoryTab, SaleCheckoutModal, SalesReceiptModal, useVanSale } from '@/features/delivery-reps/pages/van-sales-mobile/useVanSale';
@@ -275,9 +272,23 @@ export default function VanSalesMobilePage() {
   }
 
   return (
-    <div style={{ minHeight: '100dvh', backgroundColor: '#f8fafc', paddingBottom: 'calc(96px + env(safe-area-inset-bottom, 0px))', fontFamily: 'inherit', overflowX: 'clip' }} dir="rtl">
+    <div className="van-mobile-root" style={{ minHeight: '100dvh', backgroundColor: '#f8fafc', paddingBottom: 'calc(96px + env(safe-area-inset-bottom, 0px))', fontFamily: 'inherit', overflowX: 'clip' }} dir="rtl">
       {/* Responsive Styles for Mobile vs Desktop */}
       <style>{`
+        @media (max-width: 767px) {
+          .van-mobile-root button, .van-mobile-root a {
+            max-width: 100% !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+            word-break: break-word !important;
+            height: auto !important;
+            min-height: 32px;
+            line-height: 1.35 !important;
+            flex-shrink: 1 !important;
+            min-width: 0 !important;
+          }
+          .van-mobile-root button span { white-space: normal !important; overflow-wrap: anywhere !important; }
+        }
         @media (max-width: 640px) {
           .van-erp-link { display: none !important; }
         }
@@ -554,10 +565,6 @@ export default function VanSalesMobilePage() {
 
       {/* Main Container */}
       <main style={{ padding: '8px 10px calc(92px + env(safe-area-inset-bottom, 0px))', maxWidth: '1280px', width: '100%', margin: '0 auto', boxSizing: 'border-box', minWidth: 0 }}>
-        {/* Targets card lives ONLY on the اليومية (settle) page. */}
-        {currentTab === 'settle' && (
-          <TargetMetricsCard data={data} isTargetMetricsExpanded={isTargetMetricsExpanded} setIsTargetMetricsExpanded={setIsTargetMetricsExpanded} />
-        )}
         {isLoading ? (
           <div style={{ textAlign: 'center', padding: '60px 0', color: '#94a3b8', fontWeight: 700 }}>{__t('delivery_reps.van_sales_mobile_page.s52', __t('delivery_reps.van_sales_mobile_page.s52', "جاري تحميل بيانات رحلة الفان..."))}</div>
         ) : (
@@ -682,14 +689,18 @@ export default function VanSalesMobilePage() {
               />
             )}
             {currentTab === 'settle' && (
-              <SettleTab
-                settle={settle}
-                data={data}
-                tripExpensesList={tripExpensesList}
-                tripPackagingList={tripPackagingList}
-                activeVisit={activeVisit}
-                showAlert={showAlert}
-              />
+              <>
+                <SettleTab
+                  settle={settle}
+                  data={data}
+                  tripExpensesList={tripExpensesList}
+                  tripPackagingList={tripPackagingList}
+                  activeVisit={activeVisit}
+                  showAlert={showAlert}
+                />
+                {/* Targets card: اليومية only, at the very bottom, collapsed by default. */}
+                <TargetMetricsCard data={data} isTargetMetricsExpanded={isTargetMetricsExpanded} setIsTargetMetricsExpanded={setIsTargetMetricsExpanded} />
+              </>
             )}
           </>
         )}

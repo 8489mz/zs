@@ -765,7 +765,7 @@ export function ReturnsCreateModal(props: Props) {
 
                     {/* Goodwill Input */}
                     <Field label={t('returns.goodwill_amount_label', 'المبلغ المسترد المطلوب (اختياري — أعلى من المحسوب تسوية ودية)')}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         min={0}
                         step="0.01"

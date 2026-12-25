@@ -396,14 +396,14 @@ export function ProductForm({ categories, suppliers, locations, onCategoryCreate
           <input {...form.register('taxCode')} disabled={mutation.isPending} placeholder={t('products.product_form.s19', "مثال: 10003923...")} />
         </Field>
 
-        <Field label={t('products.product_form.s20', "سعر الشراء")}><input type="number" step="0.01" {...form.register('costPrice')} disabled={mutation.isPending} /></Field>
-        <Field label={t('products.product_form.s21', "سعر القطاعي (الكاش)")}><input type="number" step="0.01" {...form.register('retailPrice')} disabled={mutation.isPending} /></Field>
-        <Field label={t('products.product_form.s22', "سعر الجملة")}><input type="number" step="0.01" {...form.register('wholesalePrice')} disabled={mutation.isPending} /></Field>
-        <Field label={t('products.product_form.s72', "سعر نصف الجملة")}><input type="number" step="0.01" {...form.register('halfWholesalePrice')} disabled={mutation.isPending} placeholder={t('products.product_form.s73', "اختياري - افتراضياً نفس الجملة")} /></Field>
-        <Field label={t('products.product_form.s23', "سعر البيع الآجل (توزيع)")}><input type="number" step="0.01" {...form.register('creditPrice')} disabled={mutation.isPending} placeholder={t('products.product_form.s24', "اختياري - افتراضياً نفس الكاش")} /></Field>
-        <Field label={t('products.product_form.s25', "سعر المستهلك / الجمهور (SRP)")}><input type="number" step="0.01" {...form.register('consumerPrice')} disabled={mutation.isPending} placeholder={t('products.product_form.s26', "سعر بيع المحل للجمهور")} /></Field>
-        {!usesVariantBuilder ? <Field label={t('products.product_form.s27', "المخزون الافتتاحي")}><input type="number" {...form.register('stock')} disabled={mutation.isPending} /></Field> : null}
-        <Field label={t('products.product_form.s28', "الحد الأدنى")}><input type="number" {...form.register('minStock')} disabled={mutation.isPending} /></Field>
+        <Field label={t('products.product_form.s20', "سعر الشراء")}><input inputMode="decimal" type="number" step="0.01" {...form.register('costPrice')} disabled={mutation.isPending} /></Field>
+        <Field label={t('products.product_form.s21', "سعر القطاعي (الكاش)")}><input inputMode="decimal" type="number" step="0.01" {...form.register('retailPrice')} disabled={mutation.isPending} /></Field>
+        <Field label={t('products.product_form.s22', "سعر الجملة")}><input inputMode="decimal" type="number" step="0.01" {...form.register('wholesalePrice')} disabled={mutation.isPending} /></Field>
+        <Field label={t('products.product_form.s72', "سعر نصف الجملة")}><input inputMode="decimal" type="number" step="0.01" {...form.register('halfWholesalePrice')} disabled={mutation.isPending} placeholder={t('products.product_form.s73', "اختياري - افتراضياً نفس الجملة")} /></Field>
+        <Field label={t('products.product_form.s23', "سعر البيع الآجل (توزيع)")}><input inputMode="decimal" type="number" step="0.01" {...form.register('creditPrice')} disabled={mutation.isPending} placeholder={t('products.product_form.s24', "اختياري - افتراضياً نفس الكاش")} /></Field>
+        <Field label={t('products.product_form.s25', "سعر المستهلك / الجمهور (SRP)")}><input inputMode="decimal" type="number" step="0.01" {...form.register('consumerPrice')} disabled={mutation.isPending} placeholder={t('products.product_form.s26', "سعر بيع المحل للجمهور")} /></Field>
+        {!usesVariantBuilder ? <Field label={t('products.product_form.s27', "المخزون الافتتاحي")}><input inputMode="decimal" type="number" {...form.register('stock')} disabled={mutation.isPending} /></Field> : null}
+        <Field label={t('products.product_form.s28', "الحد الأدنى")}><input inputMode="decimal" type="number" {...form.register('minStock')} disabled={mutation.isPending} /></Field>
 
         {showExpiryDate && (
           <Field label={t('products.product_form.s29', "تاريخ انتهاء الصلاحية")}>
@@ -458,8 +458,8 @@ export function ProductForm({ categories, suppliers, locations, onCategoryCreate
             <Field label={t('products.product_form.s45', "رقم القطعة (OEM)")}><input {...form.register('metadata.oemNumber')} disabled={mutation.isPending} placeholder={t('products.product_form.s46', "مثال: 1J0907530")} /></Field>
             <Field label={t('products.product_form.s47', "الماركة (Brand)")}><input {...form.register('metadata.carBrand')} disabled={mutation.isPending} placeholder={t('products.product_form.s48', "مثال: Toyota, Audi")} /></Field>
             <Field label={t('products.product_form.s49', "الموديل (Model)")}><input {...form.register('metadata.carModel')} disabled={mutation.isPending} placeholder={t('products.product_form.s50', "مثال: Corolla")} /></Field>
-            <Field label={t('products.product_form.s51', "سنة الصنع (من)")}><input type="number" {...form.register('metadata.carYearFrom')} disabled={mutation.isPending} placeholder={t('products.product_form.s52', "مثال: 2015")} /></Field>
-            <Field label={t('products.product_form.s53', "سنة الصنع (إلى)")}><input type="number" {...form.register('metadata.carYearTo')} disabled={mutation.isPending} placeholder={t('products.product_form.s54', "مثال: 2020")} /></Field>
+            <Field label={t('products.product_form.s51', "سنة الصنع (من)")}><input inputMode="decimal" type="number" {...form.register('metadata.carYearFrom')} disabled={mutation.isPending} placeholder={t('products.product_form.s52', "مثال: 2015")} /></Field>
+            <Field label={t('products.product_form.s53', "سنة الصنع (إلى)")}><input inputMode="decimal" type="number" {...form.register('metadata.carYearTo')} disabled={mutation.isPending} placeholder={t('products.product_form.s54', "مثال: 2020")} /></Field>
             <Field label={t('products.product_form.s55', "بلد المنشأ")}><input {...form.register('metadata.origin')} disabled={mutation.isPending} placeholder={t('products.product_form.s56', "مثال: China, Japan")} /></Field>
             <Field label={t('products.product_form.s57', "الحالة")}>
               <select {...form.register('metadata.condition')} disabled={mutation.isPending}>

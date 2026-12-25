@@ -95,7 +95,7 @@ export function MaintenanceSettlementModal({
             {t('maintenance.maintenance_settlement_modal.s21', "المبلغ النهائي المتفق عليه مع العميل:")}
           </label>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <input
+            <input inputMode="decimal"
               id="maintenance-settlement-final-amount"
               type="number"
               min="0"

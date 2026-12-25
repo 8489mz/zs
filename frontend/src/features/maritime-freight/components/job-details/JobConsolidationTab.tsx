@@ -464,7 +464,7 @@ export function JobConsolidationTab({ job, onUpdated, onSelectSubJob }: Props) {
               </Field>
 
               <Field label={t('maritime_freight.job_details.job_consolidation_tab.s43', "عدد الطرود / الصناديق")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={form.packageCount}
                   onChange={(e) => setForm({ ...form, packageCount: e.target.value })}
@@ -482,7 +482,7 @@ export function JobConsolidationTab({ job, onUpdated, onSelectSubJob }: Props) {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <Field label={t('maritime_freight.job_details.job_consolidation_tab.s44', "الوزن القائم (Gross Weight Kg)")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={form.grossWeightKg}
                   onChange={(e) => setForm({ ...form, grossWeightKg: e.target.value })}
@@ -498,7 +498,7 @@ export function JobConsolidationTab({ job, onUpdated, onSelectSubJob }: Props) {
               </Field>
 
               <Field label={t('maritime_freight.job_details.job_consolidation_tab.s46', "الحجم التكعيبي (CBM)")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   value={form.cbm}
@@ -517,7 +517,7 @@ export function JobConsolidationTab({ job, onUpdated, onSelectSubJob }: Props) {
 
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '12px' }}>
               <Field label={t('maritime_freight.job_details.job_consolidation_tab.s48', "قيمة فاتورة المبيعات للعميل")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={form.clientInvoicedTotal}
                   onChange={(e) => setForm({ ...form, clientInvoicedTotal: e.target.value })}

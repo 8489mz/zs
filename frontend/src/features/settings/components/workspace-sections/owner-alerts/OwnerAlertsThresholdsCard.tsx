@@ -143,7 +143,7 @@ export function OwnerAlertsThresholdsCard({
               <span>خصم يدوي أو تعديل سعر وحدة أعلى من (%)</span>
             </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={0}
                 max={100}
@@ -161,7 +161,7 @@ export function OwnerAlertsThresholdsCard({
               <input type="checkbox" checked={draft.alertOnReturn} onChange={(e) => setDraft((p) => ({ ...p, alertOnReturn: e.target.checked }))} />
               <span>مرتجع مبيعات أو صرف نقدي باستبدال فوق ({currencySymbol})</span>
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               step={10}
@@ -176,7 +176,7 @@ export function OwnerAlertsThresholdsCard({
               <input type="checkbox" checked={draft.alertOnNegativeStock} onChange={(e) => setDraft((p) => ({ ...p, alertOnNegativeStock: e.target.checked }))} />
               <span>تسوية مخزون بالناقص أو تالف بتكلفة من ({currencySymbol})</span>
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               step={10}
@@ -191,7 +191,7 @@ export function OwnerAlertsThresholdsCard({
               <input type="checkbox" checked={draft.alertOnShiftShortage} onChange={(e) => setDraft((p) => ({ ...p, alertOnShiftShortage: e.target.checked }))} />
               <span>عجز وردية كاشير (نقدي أو إجمالي) من ({currencySymbol})</span>
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               step={5}
@@ -233,19 +233,19 @@ export function OwnerAlertsThresholdsCard({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <div style={ROW_STYLE}>
               <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>إلغاءات / وردية</span>
-              <input type="number" min={1} max={100} style={{ ...INPUT_STYLE, width: '72px' }} value={draft.velocityMaxCancelsPerShift} onChange={(e) => setDraft((p) => ({ ...p, velocityMaxCancelsPerShift: Number(e.target.value || 1) }))} />
+              <input inputMode="decimal" type="number" min={1} max={100} style={{ ...INPUT_STYLE, width: '72px' }} value={draft.velocityMaxCancelsPerShift} onChange={(e) => setDraft((p) => ({ ...p, velocityMaxCancelsPerShift: Number(e.target.value || 1) }))} />
             </div>
             <div style={ROW_STYLE}>
               <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>مرتجعات / وردية</span>
-              <input type="number" min={1} max={100} style={{ ...INPUT_STYLE, width: '72px' }} value={draft.velocityMaxReturnsPerShift} onChange={(e) => setDraft((p) => ({ ...p, velocityMaxReturnsPerShift: Number(e.target.value || 1) }))} />
+              <input inputMode="decimal" type="number" min={1} max={100} style={{ ...INPUT_STYLE, width: '72px' }} value={draft.velocityMaxReturnsPerShift} onChange={(e) => setDraft((p) => ({ ...p, velocityMaxReturnsPerShift: Number(e.target.value || 1) }))} />
             </div>
             <div style={ROW_STYLE}>
               <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>خصومات / وردية</span>
-              <input type="number" min={1} max={100} style={{ ...INPUT_STYLE, width: '72px' }} value={draft.velocityMaxDiscountsPerShift} onChange={(e) => setDraft((p) => ({ ...p, velocityMaxDiscountsPerShift: Number(e.target.value || 1) }))} />
+              <input inputMode="decimal" type="number" min={1} max={100} style={{ ...INPUT_STYLE, width: '72px' }} value={draft.velocityMaxDiscountsPerShift} onChange={(e) => setDraft((p) => ({ ...p, velocityMaxDiscountsPerShift: Number(e.target.value || 1) }))} />
             </div>
             <div style={ROW_STYLE}>
               <span style={{ fontSize: '0.8rem', fontWeight: 600 }}>تعديل سعر / وردية</span>
-              <input type="number" min={1} max={100} style={{ ...INPUT_STYLE, width: '72px' }} value={draft.velocityMaxPriceEditsPerShift} onChange={(e) => setDraft((p) => ({ ...p, velocityMaxPriceEditsPerShift: Number(e.target.value || 1) }))} />
+              <input inputMode="decimal" type="number" min={1} max={100} style={{ ...INPUT_STYLE, width: '72px' }} value={draft.velocityMaxPriceEditsPerShift} onChange={(e) => setDraft((p) => ({ ...p, velocityMaxPriceEditsPerShift: Number(e.target.value || 1) }))} />
             </div>
           </div>
         </div>

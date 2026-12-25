@@ -236,7 +236,7 @@ export function SupplierReturnsModal({
                   <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
                     {t('contracting.supplier_returns_modal.s14', "الكمية المرتجعة *")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="any"
@@ -251,7 +251,7 @@ export function SupplierReturnsModal({
                   <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
                     {t('contracting.supplier_returns_modal.s15', "سعر الوحدة (")}{currencySymbol})
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="any"

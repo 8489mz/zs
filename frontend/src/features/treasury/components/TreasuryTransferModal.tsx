@@ -302,7 +302,7 @@ export function TreasuryTransferModal({ open, onClose }: TreasuryTransferModalPr
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.35fr', gap: '12px', alignItems: 'end' }}>
           <Field label="المبلغ المراد تحويله">
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0.01"
                 step="0.01"

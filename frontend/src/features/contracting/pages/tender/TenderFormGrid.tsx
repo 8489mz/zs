@@ -64,7 +64,7 @@ export function TenderFormGrid({
             <label style={{ display: 'block', fontSize: 'var(--font-table-head)', fontWeight: 700, color: '#334155', marginBottom: '4px', whiteSpace: 'nowrap' }}>
               {t('contracting.contracting_tender_page.s26', "هامش الربح %")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               max="100"
@@ -78,7 +78,7 @@ export function TenderFormGrid({
             <label style={{ display: 'block', fontSize: 'var(--font-table-head)', fontWeight: 700, color: '#334155', marginBottom: '4px', whiteSpace: 'nowrap' }}>
               {t('contracting.contracting_tender_page.s27', "المصاريف %")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               max="100"
@@ -92,7 +92,7 @@ export function TenderFormGrid({
             <label style={{ display: 'block', fontSize: 'var(--font-table-head)', fontWeight: 700, color: '#334155', marginBottom: '4px', whiteSpace: 'nowrap' }}>
               {t('contracting.contracting_tender_page.s28', "الهالك %")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               max="100"

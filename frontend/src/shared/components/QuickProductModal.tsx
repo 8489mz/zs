@@ -420,7 +420,7 @@ function QuickProductModalContent({ isOpen, onClose, initialName = '', itemType,
                     {t('shared.quick_product_modal.s15', "سعر الخدمة")} <span style={{ color: '#dc2626' }}>*</span>
                   </label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.01"
                       min="0"
@@ -519,7 +519,7 @@ function QuickProductModalContent({ isOpen, onClose, initialName = '', itemType,
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('shared.quick_product_modal.s30', "سعر التكلفة")}</label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.01"
                       min="0"
@@ -530,7 +530,7 @@ function QuickProductModalContent({ isOpen, onClose, initialName = '', itemType,
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('shared.quick_product_modal.s31', "المخزون الافتتاحي")}</label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.001"
                       min="0"
@@ -545,7 +545,7 @@ function QuickProductModalContent({ isOpen, onClose, initialName = '', itemType,
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                     <div>
                       <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('shared.quick_product_modal.s32', "سعر البيع (قطاعي)")}</label>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="0.01"
                         min="0"
@@ -556,7 +556,7 @@ function QuickProductModalContent({ isOpen, onClose, initialName = '', itemType,
                     </div>
                     <div>
                       <label style={{ display: 'block', fontSize: '0.825rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>{t('shared.quick_product_modal.s33', "سعر الجملة")}</label>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="0.01"
                         min="0"

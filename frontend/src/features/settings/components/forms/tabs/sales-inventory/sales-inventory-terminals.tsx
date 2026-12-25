@@ -355,7 +355,7 @@ const PosTerminalCard = memo(function PosTerminalCard({
           <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
             {t('settings.forms.tabs.sales_inventory_settings_tab.s16', "المنفذ (Port)")}
           </label>
-          <input
+          <input inputMode="decimal"
             type="number"
             className="purchase-prototype-field-input"
             value={terminal.port}

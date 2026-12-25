@@ -147,7 +147,7 @@ export const ReceiveShipmentModal: React.FC<ReceiveShipmentModalProps> = ({ rece
                               >
                                 +
                               </button>
-                              <input
+                              <input inputMode="decimal"
                                 type="number"
                                 min={0}
                                 value={receivedVal}

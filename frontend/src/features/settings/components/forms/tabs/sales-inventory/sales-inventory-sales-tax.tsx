@@ -44,7 +44,7 @@ export function SalesInventorySalesTax({ form, disabled }: SalesInventorySalesTa
                 <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('settings.forms.tabs.sales_inventory_settings_tab.s30', "نسبة الضريبة (%)")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   {...form.register('taxRate')}

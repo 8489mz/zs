@@ -85,7 +85,7 @@ export function ChinaSourcingTripModal({ isTripModalOpen, setIsTripModalOpen, cr
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', display: 'block', marginBottom: 4 }}>
               الميزانية المقدرة (ج.م)
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={tripBudgetEgp}
               onChange={(e) => setTripBudgetEgp(Number(e.target.value))}

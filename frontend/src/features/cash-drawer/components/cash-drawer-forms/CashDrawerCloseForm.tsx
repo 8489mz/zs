@@ -185,7 +185,7 @@ export function CashDrawerCloseForm({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#166534' }}>{t('cash_drawer.cash_drawer_forms_panel.s57', "المبلغ الفعلي:")}</span>
                     <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         min="0"
                         step="0.01"
@@ -383,7 +383,7 @@ export function CashDrawerCloseForm({
                     </div>
                   </div>
                 ) : null}
-                <Field label={t('cash_drawer.cash_drawer_forms_panel.s91', "المبلغ المعدود")}><input type="number" min="0" step="0.01" className="no-spin-arrows" {...closeForm.register('countedCash', { valueAsNumber: true })} disabled={closeMutation.isPending} onFocus={(e) => e.target.select()} /></Field>
+                <Field label={t('cash_drawer.cash_drawer_forms_panel.s91', "المبلغ المعدود")}><input inputMode="decimal" type="number" min="0" step="0.01" className="no-spin-arrows" {...closeForm.register('countedCash', { valueAsNumber: true })} disabled={closeMutation.isPending} onFocus={(e) => e.target.select()} /></Field>
 
                 {isNegativeExpectedCash ? (
                   <div
@@ -476,7 +476,7 @@ export function CashDrawerCloseForm({
                           </Field>
 
                           <Field label="العهدة المتروكة بالدرج للوردية القادمة">
-                            <input
+                            <input inputMode="decimal"
                               type="number"
                               min="0"
                               step="0.01"

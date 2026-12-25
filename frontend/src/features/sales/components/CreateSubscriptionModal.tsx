@@ -297,7 +297,7 @@ export const CreateSubscriptionModal: React.FC<CreateSubscriptionModalProps> = (
                       />
                     </td>
                     <td style={{ padding: '6px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         min="1"
                         value={line.quantity}
@@ -307,7 +307,7 @@ export const CreateSubscriptionModal: React.FC<CreateSubscriptionModalProps> = (
                       />
                     </td>
                     <td style={{ padding: '6px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         min="0"
                         step="0.01"
@@ -318,7 +318,7 @@ export const CreateSubscriptionModal: React.FC<CreateSubscriptionModalProps> = (
                       />
                     </td>
                     <td style={{ padding: '6px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         min="0"
                         max="100"

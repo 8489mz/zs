@@ -205,7 +205,7 @@ export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         hint={profile.balanceHint}
         error={form.formState.errors.balance?.message}
       >
-        <input 
+        <input inputMode="decimal" 
           type="number" 
           step="0.01" 
           {...form.register('balance')} 
@@ -219,7 +219,7 @@ export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         hint={profile.creditLimitHint}
         error={form.formState.errors.creditLimit?.message}
       >
-        <input 
+        <input inputMode="decimal" 
           type="number" 
           step="0.01" 
           {...form.register('creditLimit')} 

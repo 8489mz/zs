@@ -327,7 +327,7 @@ export const CostCenterAllocationsTab: React.FC<CostCenterAllocationsTabProps> =
                     <label style={{ fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569' }}>
                       {t('accounting.cost_centers.cost_center_allocations_tab.s9', "مبلغ التجربة:")}
                     </label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       value={simulateAmount}
                       onChange={(e) => setSimulateAmount(Number(e.target.value))}
@@ -506,7 +506,7 @@ export const CostCenterAllocationsTab: React.FC<CostCenterAllocationsTabProps> =
                 </select>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     max="100"

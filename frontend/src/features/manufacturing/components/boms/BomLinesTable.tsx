@@ -74,7 +74,7 @@ export const BomLinesTable: React.FC<BomLinesTableProps> = ({
                     )}
                   </td>
                   <td style={{ padding: '8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       className="purchase-prototype-input"
                       min="0"
@@ -85,7 +85,7 @@ export const BomLinesTable: React.FC<BomLinesTableProps> = ({
                     />
                   </td>
                   <td style={{ padding: '8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       className="purchase-prototype-input"
                       min="0"
@@ -112,7 +112,7 @@ export const BomLinesTable: React.FC<BomLinesTableProps> = ({
                     </select>
                   </td>
                   <td style={{ padding: '8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       className="purchase-prototype-input"
                       min="0"
@@ -199,7 +199,7 @@ export const BomLinesTable: React.FC<BomLinesTableProps> = ({
               <div className="item-card-row">
                 <div className="item-card-field">
                   <Field label={t('manufacturing.boms.bom_lines_table.s16', "الكمية المطلوبة")}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       className="purchase-prototype-field-input"
                       min="0"
@@ -232,7 +232,7 @@ export const BomLinesTable: React.FC<BomLinesTableProps> = ({
               <div className="item-card-row">
                 <div className="item-card-field">
                   <Field label={t('manufacturing.boms.bom_lines_table.s18', "نسبة الهالك (%)")}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       className="purchase-prototype-field-input"
                       min="0"
@@ -248,7 +248,7 @@ export const BomLinesTable: React.FC<BomLinesTableProps> = ({
 
                 <div className="item-card-field">
                   <Field label={t('manufacturing.boms.bom_lines_table.s19', "تكلفة الوحدة")}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       className="purchase-prototype-field-input"
                       min="0"

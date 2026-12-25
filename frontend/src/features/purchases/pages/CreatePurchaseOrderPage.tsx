@@ -632,7 +632,7 @@ export function CreatePurchaseOrderPage() {
                   <option value="value">{t('purchases.create_purchase_order_page.s41', "مبلغ ثابت (ج.م)")}</option>
                   <option value="percent">{t('purchases.create_purchase_order_page.s42', "نسبة مئوية (%)")}</option>
                 </select>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   value={discountValue}
@@ -718,7 +718,7 @@ export function CreatePurchaseOrderPage() {
 
                     {/* Quantity */}
                     <td className="purchase-prototype-table-cell" style={{ textAlign: 'center' }}>
-                      <input
+                      <input inputMode="decimal"
                         className="purchase-prototype-table-input"
                         type="number"
                         min="1"
@@ -731,7 +731,7 @@ export function CreatePurchaseOrderPage() {
 
                     {/* Price */}
                     <td className="purchase-prototype-table-cell" style={{ textAlign: 'center' }}>
-                      <input
+                      <input inputMode="decimal"
                         className="purchase-prototype-table-input"
                         type="number"
                         min="0"

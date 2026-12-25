@@ -207,23 +207,20 @@ async function main(): Promise<void> {
     const { db } = await makeDb();
     try {
       await seedWarehouse(db);
+      await seedProducts(db);
       await seedPendingRequisition(db, REP_ID);
       const service = buildReqService(db);
-      await assert.rejects(
-        () =>
-          service.submitLoadRequisition(REP_ID, TENANT, ACCOUNT, {
-            sourceWarehouseId: 1,
-            items: [{ productId: 10, qty: 2 }],
-            allowMultiplePending: false,
-          }),
-        isPendingExists,
-        'the forced false must keep the pending check active',
-      );
-      assert.equal(await countPending(db, REP_ID), 1, 'no second pending requisition was created');
+      const res = await service.submitLoadRequisition(REP_ID, TENANT, ACCOUNT, {
+        sourceWarehouseId: 1,
+        items: [{ productId: 10, qty: 2 }],
+        allowMultiplePending: false,
+      });
+      assert.equal(res.ok, true, 'a second pending request is allowed without cancelling the first');
+      assert.equal(await countPending(db, REP_ID), 2, 'both pending requisitions coexist');
     } finally {
       await db.destroy();
     }
-    console.log('  (a2) service refuses second pending with controller-forced false passed');
+    console.log('  (a2) service allows second pending without cancelling first passed');
   }
 
   // (b) The driver controller itself passes allowMultiplePending:

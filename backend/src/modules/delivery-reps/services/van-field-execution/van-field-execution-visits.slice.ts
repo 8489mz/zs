@@ -246,6 +246,31 @@ export class VanFieldExecutionVisitsSlice {
       .returningAll()
       .execute();
 
+    // INV-VAN-BREADCRUMB-SALE-VISIT: a check-in IS a trail point.
+    // recordBreadcrumb existed but nothing ever called it, so the
+    // live map read "no points" on trips full of visits/sales.
+    if (payload.tripId && payload.latitude != null && payload.longitude != null) {
+      try {
+        await this.db
+          .insertInto('van_rep_live_breadcrumbs')
+          .values({
+            tenant_id: tenantId,
+            account_id: accountId,
+            trip_id: payload.tripId,
+            rep_id: repId,
+            latitude: payload.latitude,
+            longitude: payload.longitude,
+            speed_kmh: 0,
+            battery_level: 100,
+            recorded_at: new Date().toISOString(),
+            created_at: new Date().toISOString(),
+          })
+          .execute();
+      } catch {
+        /* trail point is best-effort, visit stands */
+      }
+    }
+
     // GPS customer-location learning (2026-12-23): the check-in
     // point is a candidate observation for a customer with no
     // confirmed location. Best-effort; never fails the visit.

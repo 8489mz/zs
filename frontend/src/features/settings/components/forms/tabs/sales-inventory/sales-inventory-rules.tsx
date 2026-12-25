@@ -196,7 +196,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                   <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>{t('settings.forms.tabs.sales_inventory_settings_tab.s123', "يظهر تنبيه نواقص عندما يصل الرصيد لهذا الحد أو أقل")}</small>
                 </div>
               </div>
-              <input
+              <input inputMode="decimal"
                 className="purchase-prototype-field-input"
                 type="number"
                 min="0"
@@ -343,7 +343,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                   <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                     {t('settings.forms.tabs.sales_inventory_settings_tab.s142', "الخصم الصغير المسموح لأي كاشير بدون اعتماد")} {`(${getGlobalCurrencySymbol()})`}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     step="0.1"
                     min="0"
@@ -362,7 +362,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                   <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                     {t('settings.forms.tabs.sales_inventory_settings_tab.s145', "حد المرتجع النقدي الكبير الذي يتطلب اعتماد المدير")} {`(${getGlobalCurrencySymbol()})`}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     step="0.1"
                     min="0"
@@ -398,7 +398,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                       <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                         {t('settings.forms.tabs.sales_inventory_settings_tab.s138', "قيمة سقف الخصم المسموح به")} {form.watch('posMaxDiscountThresholdType') === 'fixed' ? `(${getGlobalCurrencySymbol()})` : '(%)'}
                       </label>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="0.1"
                         min="0"
@@ -491,7 +491,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
+                  <input inputMode="decimal"
                     className="purchase-prototype-field-input"
                     type="number"
                     min="0"
@@ -518,7 +518,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <input
+                    <input inputMode="decimal"
                       className="purchase-prototype-field-input"
                       type="number"
                       min="0"
@@ -549,7 +549,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <input
+                    <input inputMode="decimal"
                       className="purchase-prototype-field-input"
                       type="number"
                       min="1"
@@ -589,7 +589,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                       style={{ cursor: 'pointer', transform: 'scale(1.2)' }}
                     />
                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <input
+                      <input inputMode="decimal"
                         className="purchase-prototype-field-input"
                         type="number"
                         min="0"

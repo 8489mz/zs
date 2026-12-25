@@ -156,7 +156,7 @@ export const IssueOrderMobileCards: React.FC<IssueOrderMobileCardsProps> = ({
 
               <div className="item-card-field">
                 <Field label={t('inventory.issue_order.issue_order_mobile_cards.s8', "الكمية المصروفة")}>
-                  <input
+                  <input inputMode="decimal"
                     id={`quantity-input-mobile-${line.id}`}
                     type="number"
                     className="purchase-prototype-field-input"

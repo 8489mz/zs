@@ -164,7 +164,7 @@ export const CreatePackageModal: FC<CreatePackageModalProps> = ({
             <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>
               {t('inventory.create_package_modal.s7', "الوزن القائم التقريبي (Gross Weight - كجم)")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.01"
               min="0"
@@ -179,7 +179,7 @@ export const CreatePackageModal: FC<CreatePackageModalProps> = ({
             <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>
               {t('inventory.create_package_modal.s9', "الوزن الصافي التقريبي (Net Weight - كجم)")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.01"
               min="0"
@@ -254,7 +254,7 @@ export const CreatePackageModal: FC<CreatePackageModalProps> = ({
                         >
                           +
                         </button>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="0.001"
                           step="1"

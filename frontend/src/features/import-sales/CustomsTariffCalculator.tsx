@@ -208,7 +208,7 @@ export default function CustomsTariffCalculator() {
             <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4 }}>
               القيمة للأغراض الجمركية CIF (شاملة الشحن والتأمين بالجنيه)
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={cifValueEgp}
               onChange={(e) => setCifValueEgp(Number(e.target.value))}

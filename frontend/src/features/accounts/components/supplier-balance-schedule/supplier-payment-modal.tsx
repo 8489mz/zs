@@ -95,7 +95,7 @@ export function SupplierPaymentModal({
           </div>
           <div className="form-grid supplier-payment-dialog-form">
             <Field label={t('accounts.supplier_balance_schedule_card.s98', "المبلغ المدفوع")}>
-              <input type="number" min="0.01" step="0.01" max={paymentTarget.remainingAmount} value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} />
+              <input inputMode="decimal" type="number" min="0.01" step="0.01" max={paymentTarget.remainingAmount} value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} />
             </Field>
             <Field label="وسيلة سداد القسط">
                <select value={schedulePaymentChannel} onChange={e => setSchedulePaymentChannel(e.target.value as typeof schedulePaymentChannel)} disabled={settleMutation.isPending}>

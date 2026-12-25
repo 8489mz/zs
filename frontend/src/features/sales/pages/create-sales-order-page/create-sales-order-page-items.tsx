@@ -145,7 +145,7 @@ export function CreateSalesOrderPageItems({ t, items, handleAddItem, handleAddSe
               <option value="value">{t('sales.create_sales_order_page.s48', "مبلغ ثابت (ج.م)")}</option>
               <option value="percent">{t('sales.create_sales_order_page.s49', "نسبة مئوية (%)")}</option>
             </select>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               value={discountValue}
@@ -256,7 +256,7 @@ export function CreateSalesOrderPageItems({ t, items, handleAddItem, handleAddSe
 
                 {/* Quantity */}
                 <td className="purchase-prototype-table-cell" style={{ textAlign: 'center' }}>
-                  <input
+                  <input inputMode="decimal"
                     className="purchase-prototype-table-input"
                     type="number"
                     min="1"
@@ -269,7 +269,7 @@ export function CreateSalesOrderPageItems({ t, items, handleAddItem, handleAddSe
 
                 {/* Price */}
                 <td className="purchase-prototype-table-cell" style={{ textAlign: 'center' }}>
-                  <input
+                  <input inputMode="decimal"
                     className="purchase-prototype-table-input"
                     type="number"
                     min="0"
@@ -282,7 +282,7 @@ export function CreateSalesOrderPageItems({ t, items, handleAddItem, handleAddSe
 
                 {/* Line Discount */}
                 <td className="purchase-prototype-table-cell" style={{ textAlign: 'center' }}>
-                  <input
+                  <input inputMode="decimal"
                     className="purchase-prototype-table-input"
                     type="number"
                     min="0"

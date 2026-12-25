@@ -252,7 +252,7 @@ export function SmartReorderSupplierGroupCard({
                   </td>
                   <td style={{ padding: '12px 16px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         min="0"
                         value={qty}

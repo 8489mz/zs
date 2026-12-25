@@ -322,7 +322,7 @@ export default function ImportFxTreasuryManager() {
               <label style={{ fontSize: '12px', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 4 }}>
                 المبلغ بالعملة الأجنبية
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 required
                 value={foreignAmount}
@@ -337,7 +337,7 @@ export default function ImportFxTreasuryManager() {
               <label style={{ fontSize: '12px', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 4 }}>
                 التكلفة الإجمالية بالجنيه (EGP) — من السعر الحي
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 disabled
                 value={hasLiveRate ? egpCost : ''}

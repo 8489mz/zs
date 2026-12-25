@@ -255,7 +255,7 @@ export function SubcontractorBackChargesModal({ open, onClose, projectId, projec
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '14px' }}>
             <Field label={t('contracting.subcontractor_back_charges_modal.s14', "قيمة مبلغ الخصم (ج.م) *")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 min="0"

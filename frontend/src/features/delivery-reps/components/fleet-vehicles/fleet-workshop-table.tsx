@@ -79,7 +79,7 @@ export function FleetWorkshopTable({
         </div>
       ) : (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12.5px' }}>
+          <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12.5px' }}>
             <thead>
               <tr style={{ background: '#fff7ed', borderBottom: '1px solid #ffedd5', color: '#9a3412' }}>
                 <th style={{ padding: '8px 12px', fontWeight: 700 }}>{t('delivery_reps.fleet_vehicles_tab.s20', "لوحة المركبة والطراز")}</th>

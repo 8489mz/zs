@@ -86,7 +86,7 @@ export function PortalAdvanceModal({
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
                   {t('hr.portal.portal_advance_modal.s2', "مبلغ السلفة المطلوب (")}{getGlobalCurrencySymbol()}):
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="100"
                   step="50"

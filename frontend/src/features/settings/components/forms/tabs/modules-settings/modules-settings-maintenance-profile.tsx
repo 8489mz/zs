@@ -71,7 +71,7 @@ export function ModulesSettingsMaintenanceProfile({ currentProfile, setProfileMo
           <label style={{ fontWeight: 700, color: '#0f172a', marginBottom: '4px', display: 'block', fontSize: '0.82rem' }}>
             {t('settings.forms.tabs.modules_settings_tab.s164', "نسبة عمولة فني الصيانة من صافي المصنعية (%)")}
           </label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min="0"
             max="100"
