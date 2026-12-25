@@ -101,6 +101,8 @@ export class PostSalesReturnService {
             'service_charge',
             'prices_include_tax',
             sql<string | null>`to_jsonb(sales)->>'van_trip_id'`.as('van_trip_id'),
+            sql<string | null>`to_jsonb(sales)->>'collection_status'`.as('collection_status'),
+            sql<string | null>`to_jsonb(sales)->>'delivery_status'`.as('delivery_status'),
           ])
           .where('id', '=', Number(returnDocument.invoice_id))
           .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
@@ -260,9 +262,13 @@ export class PostSalesReturnService {
     // receivable left the customer's books at dispatch, so a
     // customer-leg credit here would drive it negative while the
     // custody debit stands. The 'store_credit' tender is untouched.
-    const saleInCourierCustody = sale?.id
-      ? await this.hasDeliveryCustodyReclassification(queryable, Number(sale.id), auth)
-      : false;
+    // Once the courier settled, custody is over: nothing left is on the rep.
+    const codSettled =
+      !Number(sale?.van_trip_id || 0) && sale?.collection_status === 'cod' && sale?.delivery_status === 'settled';
+    const saleInCourierCustody =
+      sale?.id && !codSettled
+        ? await this.hasDeliveryCustodyReclassification(queryable, Number(sale.id), auth)
+        : false;
     // M12 (INV-REP-CUSTODY-LEDGER): a receivable-tender return of a
     // dispatched sale credits the SAME custody partner the dispatch
     // posted (deliveryCustodyPartner), so the per-rep balance nets.

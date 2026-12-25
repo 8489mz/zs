@@ -6,6 +6,7 @@ import { Database } from '../../../database/database.types';
 import { CreateKitchenPrinterDto, UpdateKitchenPrinterDto } from '../dto/kitchen-printer.dto';
 import { mapPrinterStationToKdsStation, resolveItemStation } from '../helpers/kds-station.helper';
 import { safeOutboundNetwork } from '../../../core/network/safe-outbound-network.service';
+import { storedModifierList } from '../../../common/utils/stored-line-modifiers.util';
 
 /**
  * R4-E I12: the ticket a network kitchen printer receives. Items carry the
@@ -30,6 +31,7 @@ export interface KitchenPrintTicket {
   date?: string;
   cashierName?: string;
   note?: string;
+  branchId?: number;
   items: KitchenPrintTicketItem[];
 }
 
@@ -157,6 +159,8 @@ export class KitchenPrintersService {
 
     const matched = rows.filter((row) => {
       if (!row.ip_address) return false;
+      // A branch's order prints on that branch's printers and the shared (no-branch) ones.
+      if (ticket.branchId && row.branch_id != null && Number(row.branch_id) !== ticket.branchId) return false;
       const categoryIds = parsePrinterCategoryIds(row.category_ids);
       const byCategory =
         categoryIds.length > 0 &&
@@ -200,7 +204,7 @@ export class KitchenPrintersService {
     }
     const sale = await this.db
       .selectFrom('sales')
-      .select(['id', 'doc_no', 'table_number', 'order_type', 'created_at', 'note'])
+      .select(['id', 'doc_no', 'table_number', 'order_type', 'created_at', 'note', 'branch_id'])
       .where('id', '=', saleId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
@@ -230,16 +234,7 @@ export class KitchenPrintersService {
       .execute();
 
     const ticketItems: KitchenPrintTicketItem[] = itemRows.map((row: any) => {
-      let modifiers: Array<{ name: string; qty?: number }> = [];
-      if (typeof row.modifiers === 'string') {
-        try {
-          modifiers = JSON.parse(row.modifiers);
-        } catch {
-          modifiers = [];
-        }
-      } else if (Array.isArray(row.modifiers)) {
-        modifiers = row.modifiers;
-      }
+      const modifiers = storedModifierList<{ name: string; qty?: number }>(row.modifiers) ?? [];
       return {
         name: String(row.product_name || ''),
         qty: Number(row.qty) || 1,
@@ -264,6 +259,7 @@ export class KitchenPrintersService {
       orderType: sale.order_type || undefined,
       date: sale.created_at instanceof Date ? sale.created_at.toISOString() : String(sale.created_at || ''),
       note: sale.note || undefined,
+      branchId: sale.branch_id ? Number(sale.branch_id) : undefined,
       items: ticketItems,
     };
     const stations = [...new Set(ticketItems.map((item) => item.station).filter((s): s is string => Boolean(s)))];

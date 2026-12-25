@@ -1369,3 +1369,5 @@ Scope: restaurant KDS (including provider orders), ingredient/modifier and real 
 No changes to clothing, market, Electron, Windows packaging, production database, or `main` were in scope.
 
 - Prompt 4 (2026-12-22): loyalty stamp addition requires sales permission plus a real posted invoice for the customer, is row-locked and duplicate-proof per invoice, and the punch-card modal supplies the invoice number.
+
+- فصل الفروع (2026-12-25): تذكرة الفرع تُطبع على طابعاته والطابعات العامة فقط، وشاشة المطبخ وأزرارها مقيدة بفروع المستخدم (الأدوار غير المقيدة ترى الكل، ومن لا فرع له يبقى كما كان). الإنتاج التلقائي للنقص يحتسب الرصيد الجاهز مرة واحدة عبر أسطر الفاتورة.

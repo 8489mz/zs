@@ -11,10 +11,10 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 43 (23) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 25 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 7 | 32 (22) | 6 | 20 | 222 (116) |
+| `sales` | 7 | 32 (22) | 6 | 20 | 224 (117) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 70 (37) |
-| `journal_entries` | 1 | 16 (6) | 1 | 16 | 202 (78) |
-| `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 71 (37) |
+| `journal_entries` | 1 | 16 (6) | 1 | 16 | 204 (79) |
+| `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 72 (37) |
 
 ## `treasury_transactions`
 
@@ -199,6 +199,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/post-sales-return.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/reverse-sale-journal.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/sales-return-relief.ts` | 1 | select |
+| `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-delivery-rep-prepaid-variance.slice.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-delivery-rep-settlement.slice.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-van-field-return.slice.ts` | 1 | select |
 | `modules/ai-copilot` | `backend/src/modules/ai-copilot/ai-copilot/ai-copilot-ask.ts` | 4 | select, join |
@@ -269,7 +270,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/sales` | `backend/src/modules/sales/services/create-sale/allocate-tenders-and-delivery.ts` | 2 | select |
 | `modules/sales` | `backend/src/modules/sales/services/create-sale/load-sale-context.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/customer-installments.service.ts` | 3 | select, join |
-| `modules/sales` | `backend/src/modules/sales/services/kds.service.ts` | 3 | select |
+| `modules/sales` | `backend/src/modules/sales/services/kds.service.ts` | 4 | select |
 | `modules/sales` | `backend/src/modules/sales/services/kitchen-printers.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/loss-prevention-command-center.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/restaurant-fnb/restaurant-fnb-manager-comp.ts` | 1 | select |
@@ -436,8 +437,9 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/delivery-custody.ts` | 4 | select, join |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/post-sale-edit.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/reverse-sale-journal.ts` | 6 | select |
-| `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/sales-return-relief.ts` | 2 | select |
+| `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/sales-return-relief.ts` | 3 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/trial-balance.service.ts` | 2 | join |
+| `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-delivery-rep-prepaid-variance.slice.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-delivery-rep-settlement.slice.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-rep-expense-reimbursement.slice.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-rep-shortage-cash-collection.slice.ts` | 1 | select |
@@ -526,7 +528,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/purchases-treasury-posting/post-purchase-return.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/delivery-custody.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/reverse-sale-journal.ts` | 4 | select |
-| `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/sales-return-relief.ts` | 2 | select |
+| `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/sales-return-relief.ts` | 3 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/trial-balance.service.ts` | 2 | select |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-prompt5.helper.ts` | 1 | raw-sql |
 | `modules/contracting` | `backend/src/modules/contracting/services/contracting-posting.service.ts` | 1 | select |

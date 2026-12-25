@@ -227,7 +227,7 @@ export async function inspectAccountingIntegrity(
         'maintenance_delivery','maintenance_part_issue','maintenance_part_return','pharmacy_clinical_service',
         'pharmacy_prescription_cash','contracting_ipc','contracting_subcontract_ipc','contracting_subcontractor_payment',
         'marketplace_settlement','maritime_carrier_credit_note','customer_installment_interest','installment_interest_accrual',
-        'manufacturing_work_order','delivery_rep_settlement','van_trip_settlement','van_field_collection','van_field_return',
+        'manufacturing_work_order','delivery_rep_settlement','delivery_rep_prepaid_variance','van_trip_settlement','van_field_collection','van_field_return',
         'hr_payroll_item_payment','food_waste','hr_payroll_accrual','hr_payroll_payment','hr_employee_loan_disbursement',
         'hr_employee_loan_repayment','hr_end_of_service_settlement','customer_opening_balance','supplier_opening_balance',
         'inventory_adjustment','damaged_stock','stock_count','service','service_reversal','cashier_shift_variance',

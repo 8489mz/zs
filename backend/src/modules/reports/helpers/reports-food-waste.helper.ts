@@ -7,6 +7,7 @@ import { parseRange } from './reports-range.helper';
 import { reportBranchPredicate, scopeReportQuery } from '../../../common/utils/report-branch-scope.util';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
+import { storedModifierList } from '../../../common/utils/stored-line-modifiers.util';
 
 // Sale-side legs, signed: outflows negative, their reversals positive.
 const SALE_MOVEMENT_TYPES = [
@@ -126,18 +127,7 @@ export async function buildFoodCostVarianceReport(
       theoreticalMap.set(pId, prev + baseQty);
     }
 
-    let mods: any[] = [];
-    if (typeof item.modifiers === 'string') {
-      try {
-        mods = JSON.parse(item.modifiers);
-      } catch {
-        mods = [];
-      }
-    } else if (Array.isArray(item.modifiers)) {
-      mods = item.modifiers;
-    }
-
-    for (const m of mods) {
+    for (const m of storedModifierList(item.modifiers) ?? []) {
       const modName = String(m.name || '')
         .trim()
         .toLowerCase();

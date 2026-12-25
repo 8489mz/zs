@@ -22,7 +22,7 @@
 - **Reads (29):** `cashier_shifts`[FIN], `journal_entries`[FIN], `sales`[FIN], `accounting_accounts`, `addons`, `branches`, `customers`, `delivery_representatives`, `held_sale_items`, `held_sales`, `marketplace_webhook_events`, `online_orders`, `pos_modifier_groups`, `pos_modifier_options`, `product_categories`, `product_location_stock`, `product_offers`, `product_pos_modifiers`, `product_reviews`, `products`, `sale_items`, `settings`, `stock_locations`, `storefront_abandoned_carts` *(+5 more)*
 
 ## Module Neighbors
-- **Outbound (3):** `accounting` (25), `sales` (7), `settings` (8)
+- **Outbound (3):** `accounting` (26), `sales` (7), `settings` (8)
 - **Inbound (3):** `catalog` (9), `saas-admin` (3), `tenant-subscription` (2)
 
 ## Linked Critical Tests (55)

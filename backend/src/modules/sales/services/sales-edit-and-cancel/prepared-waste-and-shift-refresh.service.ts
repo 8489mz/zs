@@ -3,75 +3,18 @@ import { AuthContext } from '../../../../core/auth/interfaces/auth-context.inter
 import { Kysely, type Transaction } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import type { SalesEditAndCancelDeps } from './sales-edit-and-cancel-types';
+import { detectPreparedWasteSale } from '../../../../common/utils/prepared-waste.util';
 
 export class PreparedWasteAndShiftRefreshService {
   constructor(private readonly cashDrawerService: SalesEditAndCancelDeps['cashDrawerService']) {}
 
-  /**
-   * Shared prepared-waste detection for cancelSale and updateSale:
-   * a dine-in/takeaway/delivery sale is prepared waste when it has a
-   * consumed-ingredient allocation or a recipe meal AND the kitchen
-   * state shows the food was consumed (KDS cooking/ready/served, or a
-   * non-pending stage on a sale older than 14h / with an unreadable
-   * date). The predicate is cancelSale's original logic, unchanged;
-   * both paths call it so the two treatments can never drift apart.
-   */
+  /** Shared prepared-waste detection for cancelSale and updateSale (common/utils/prepared-waste.util). */
   async detectPreparedWasteSale(
     trx: Kysely<Database>,
     sale: { id: number; order_type?: string | null; created_at?: Date | string | null },
     tenantId: string,
   ): Promise<boolean> {
-    let isPreparedWaste = false;
-    const saleId = Number(sale.id);
-    if (['dine_in', 'takeaway', 'delivery'].includes(String(sale.order_type || ''))) {
-      const consumedIngredient = await trx
-        .selectFrom('sale_line_stock_allocations as a')
-        .innerJoin('sale_items as i', (join) =>
-          join.onRef('i.id', '=', 'a.sale_line_id').onRef('i.tenant_id', '=', 'a.tenant_id'),
-        )
-        .select('a.id')
-        .where('a.tenant_id', '=', tenantId)
-        .where('i.sale_id', '=', saleId)
-        .whereRef('a.product_id', '!=', 'i.product_id')
-        .limit(1)
-        .executeTakeFirst();
-      const recipeMeal = await trx
-        .selectFrom('sale_items as i')
-        .innerJoin('manufacturing_boms as b', (join) =>
-          join.onRef('b.product_id', '=', 'i.product_id').onRef('b.tenant_id', '=', 'i.tenant_id'),
-        )
-        .select('i.id')
-        .where('i.tenant_id', '=', tenantId)
-        .where('i.sale_id', '=', saleId)
-        .where('b.is_active', '=', true)
-        .limit(1)
-        .executeTakeFirst();
-      if (consumedIngredient || recipeMeal) {
-        const kitchenRecord = await trx
-          .selectFrom('settings')
-          .select('value')
-          .where('tenant_id', '=', tenantId)
-          .where('key', '=', 'kds_tickets_runtime_state')
-          .executeTakeFirst();
-        let stage: string | undefined;
-        try {
-          const parsed = kitchenRecord?.value ? JSON.parse(String(kitchenRecord.value)) : null;
-          stage = parsed?.tickets?.[String(saleId)]?.status;
-        } catch {
-          stage = 'pending';
-        }
-        const createdMs = sale.created_at ? new Date(sale.created_at).getTime() : NaN;
-        if (
-          stage === 'cooking' ||
-          stage === 'ready' ||
-          stage === 'served' ||
-          (stage !== 'pending' && (!Number.isFinite(createdMs) || Date.now() - createdMs > 14 * 60 * 60 * 1000))
-        ) {
-          isPreparedWaste = true;
-        }
-      }
-    }
-    return isPreparedWaste;
+    return detectPreparedWasteSale(trx, sale, tenantId);
   }
 
   /**

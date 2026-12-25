@@ -141,3 +141,5 @@
 - Field return and load request are online-only in week 1 (explicit online-required message, stable clientTxId on retry); sale/collection offline queueing keeps its persisted clientTxId, and the collection fallback reuses the online attempt id.
 - Evidence: `frontend/src/features/delivery-reps/offline/van-week1-lock.spec.ts`, `backend/test/critical/van-week1-feature-lock.spec.ts` (see ARCHITECTURE_INVARIANTS.md week-1 entries).
 - Prompt 7 (2026-12-22): mandatory clientTxId idempotency on trip expenses, packaging, pre-sales, van-to-van transfer and admin bonus/commission; van reports cohort/tag/export/date reconciliation. Pinned by prompt7-van-idempotency-reports.spec.ts.
+
+- فرق تحصيل طلب دفعه المندوب مقدماً (2026-12-25): يُقيّد بقيد `delivery_rep_prepaid_variance` (عجز 7200 / 1110، زيادة 1110 / 7100) في التسوية المفردة والمجمعة، ما عدا فواتير رحلات الفان. رسوم المندوب المعلقة على 2115 لم تُعالج.

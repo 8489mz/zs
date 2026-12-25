@@ -422,8 +422,8 @@ export type NormalizedFashionVariant = {
 };
 
 /**
- * PUT /products/:id. costPrice is optional here only: absent means "keep
- * the stored cost". Creation and fashion-group rows still require it.
+ * PUT /products/:id. costPrice is optional here and on fashion-group rows:
+ * absent means "keep the stored cost". Creation still requires it.
  */
 export class UpdateProductDto extends UpsertProductDto {
   @IsOptional()
@@ -437,6 +437,16 @@ export class UpdateProductDto extends UpsertProductDto {
 }
 
 export class FashionGroupRowDto extends UpsertProductDto {
+  /** Absent keeps an existing size's stored cost. */
+  @IsOptional()
+  declare costPrice: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  expectedCostPrice?: number;
+
   @IsOptional()
   @IsString()
   expectedCatalogUpdatedAt?: string;

@@ -425,6 +425,9 @@ export class SalesRestaurantAndSerialsHelper {
     auth: AuthContext,
     visitedProductIds: Set<number> = new Set(),
     depth = 0,
+    // Finished stock not yet claimed, per product, shared by every line and
+    // nested component of this call: each line carries the full balance.
+    freeStock: Map<number, number> = new Map(),
   ) {
     if (depth > 6) {
       throw new AppError('تجاوز الحد الأقصى لعمق شجرة التركيبات التصنيعية المتداخلة', 'BOM_RECURSION_LIMIT', 400);
@@ -438,6 +441,11 @@ export class SalesRestaurantAndSerialsHelper {
     ) {
       return;
     }
+    // Seeded before any production, so a meal that uses another sold product
+    // as a component takes it from the same balance.
+    for (const item of items) {
+      if (item.hasBOM && item.bomId && !freeStock.has(item.productId)) freeStock.set(item.productId, item.availableQty);
+    }
     for (const item of [...items].sort((a, b) => a.productId - b.productId)) {
       if (!item.hasBOM || !item.bomId) continue;
       if (visitedProductIds.has(item.productId)) {
@@ -449,7 +457,9 @@ export class SalesRestaurantAndSerialsHelper {
       }
       const nextVisited = new Set(visitedProductIds);
       nextVisited.add(item.productId);
-      const shortfall = item.requiredQty - item.availableQty;
+      const free = freeStock.get(item.productId) ?? item.availableQty;
+      const shortfall = item.requiredQty - free;
+      freeStock.set(item.productId, Number((Math.max(free, item.requiredQty) - item.requiredQty).toFixed(3)));
       if (shortfall <= 0) continue;
       const qtyToProduce = shortfall;
       const baseShortfall = Number(qtyToProduce.toFixed(3)); // requiredQty and availableQty are already base stock units
@@ -530,13 +540,18 @@ export class SalesRestaurantAndSerialsHelper {
         }
 
         // Recursive BOM check
-        const componentStock = await previewAssignedLocationStockQty(trx, {
-          tenantId: scope.tenantId,
-          accountId: scope.accountId,
-          productId: Number(line.component_product_id),
-          branchId,
-          locationId: locationId || 0,
-        });
+        const componentId = Number(line.component_product_id);
+        const componentStock =
+          freeStock.get(componentId) ??
+          (await previewAssignedLocationStockQty(trx, {
+            tenantId: scope.tenantId,
+            accountId: scope.accountId,
+            productId: componentId,
+            branchId,
+            locationId: locationId || 0,
+          }));
+        // A recursive production below records its own claim.
+        let claimRecorded = false;
 
         if (componentStock < requiredMaterialQty) {
           const subBom = await trx
@@ -567,8 +582,13 @@ export class SalesRestaurantAndSerialsHelper {
               auth,
               nextVisited,
               depth + 1,
+              freeStock,
             );
+            claimRecorded = true;
           }
+        }
+        if (!claimRecorded && freeStock.has(componentId)) {
+          freeStock.set(componentId, Number((componentStock - requiredMaterialQty).toFixed(3)));
         }
 
         const material = await trx

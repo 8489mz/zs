@@ -1,6 +1,7 @@
 import { Kysely } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
+import { storedModifierList } from '../../../common/utils/stored-line-modifiers.util';
 
 export type SaleWacPostingPort = {
   revalueStockReceipt?: (
@@ -69,17 +70,7 @@ export function parseSaleLineFrozenCosts(line: {
     return { hasValidCost: false, parentBaseUnitCost: 0, modifierBaseUnitCosts };
   }
 
-  let parsedModifiers: SaleModifierCostEntry[] = [];
-  if (Array.isArray(line.modifiers)) {
-    parsedModifiers = line.modifiers as SaleModifierCostEntry[];
-  } else if (typeof line.modifiers === 'string' && line.modifiers.trim()) {
-    try {
-      const parsed = JSON.parse(line.modifiers);
-      if (Array.isArray(parsed)) parsedModifiers = parsed as SaleModifierCostEntry[];
-    } catch {
-      parsedModifiers = [];
-    }
-  }
+  const parsedModifiers = storedModifierList<SaleModifierCostEntry>(line.modifiers) ?? [];
 
   let modifiersCostPerSaleUnit = 0;
   for (const mod of parsedModifiers) {

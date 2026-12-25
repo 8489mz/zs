@@ -226,7 +226,7 @@ export class AccountingJournalsReadService {
               and vrs.id = je.source_id and vrs.tenant_id = je.tenant_id and vrs.tenant_id = ${tenantId} limit 1),
           (select coalesce(dr.full_name, dr.name) from sales s
              join delivery_representatives dr on dr.id = s.delivery_rep_id and dr.tenant_id = s.tenant_id
-            where je.source_type = 'delivery_rep_settlement' and s.id = je.source_id and s.tenant_id = je.tenant_id and s.tenant_id = ${tenantId} limit 1)
+            where je.source_type in ('delivery_rep_settlement', 'delivery_rep_prepaid_variance') and s.id = je.source_id and s.tenant_id = je.tenant_id and s.tenant_id = ${tenantId} limit 1)
         )`.as('rep_name'),
         sql<string | null>`(select cc.name from journal_entry_lines l
              join cost_centers cc on cc.id = l.cost_center_id and cc.tenant_id = l.tenant_id

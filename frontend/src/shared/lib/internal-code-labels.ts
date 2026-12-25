@@ -194,6 +194,7 @@ export const INTERNAL_CODE_LABELS: Record<string, InternalCodeLabel> = {
   van_load_transfer: { ar: 'تحميل سيارة توزيع', en: 'Van Load Transfer' },
   van_sales_settlement: { ar: 'تسوية مبيعات توزيع', en: 'Van Sales Settlement' },
   van_trip_settlement: { ar: 'تسوية رحلة', en: 'Trip Settlement' },
+  delivery_rep_prepaid_variance: { ar: 'فرق تحصيل مندوب', en: 'Rep Collection Variance' },
   van_unload_transfer: { ar: 'تفريغ سيارة توزيع', en: 'Van Unload Transfer' },
   withholding_tax_remittance: { ar: 'توريد ضريبة خصم', en: 'Withholding Tax Remittance' },
 };

@@ -3,6 +3,7 @@ import { NormalizedSalePayload } from '../dto/upsert-sale.dto';
 import { type MoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { IDEMPOTENCY_STUCK_PROCESSING_MS } from '../../../core/idempotency/idempotency.service';
 import { normalizePgDateOnly, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
+import { storedModifierList } from '../../../common/utils/stored-line-modifiers.util';
 
 /**
  * Van-critical P1 item 2: the applied price-list line verdict and its
@@ -402,17 +403,7 @@ export function conversionRecoverySaleId(row: ConversionOperationRow): number | 
  * modifiers) keeps the freshly resolved cost; nothing here invents a cost.
  */
 function frozenModifierList(modifiers: unknown): Array<Record<string, any>> | null {
-  let list: unknown = modifiers;
-  if (typeof list === 'string') {
-    if (!list.trim()) return [];
-    try {
-      list = JSON.parse(list);
-    } catch {
-      return null;
-    }
-  }
-  if (!Array.isArray(list)) return null;
-  return list as Array<Record<string, any>>;
+  return storedModifierList(modifiers);
 }
 
 function frozenModifierIdentity(mod: any): string {

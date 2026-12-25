@@ -64,6 +64,7 @@ import { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { NormalizedUpsertProduct, SaveFashionGroupDto, UpsertProductDto } from '../dto/upsert-product.dto';
 import { ProductOfferColumnCapabilities, ProductWriteExecutor } from './catalog-product-types';
 import { tierChanged } from './catalog-price-change.helper';
+import { assertLockedCostChange, isCostChange, resolveSuppliedCost } from './product-cost-update.helper';
 
 export interface CatalogProductFashionDeps {
   db: Kysely<Database>;
@@ -389,6 +390,24 @@ export class CatalogProductFashionService {
           );
         }
       }
+      // INV-PRODUCT-COST-PRESERVED, per existing size and before any write:
+      // an absent or not-permitted cost keeps the locked row's cost, so every
+      // later use of value.costPrice (checks, movements, loss, revaluation)
+      // sees it; a sent cost is refused when stale or unpermitted.
+      const suppliedCosts = new Map<number, number | undefined>();
+      for (const draft of drafts) {
+        if (!draft.id) continue;
+        const lockedCost = Number(byId.get(draft.id)!.cost_price || 0);
+        const supplied = resolveSuppliedCost(this.hasPermission(actor, 'canViewCost'), draft.input.costPrice);
+        assertLockedCostChange(
+          supplied,
+          lockedCost,
+          draft.input.expectedCostPrice,
+          this.hasPermission(actor, 'canEditPrice'),
+        );
+        suppliedCosts.set(draft.id, supplied);
+        draft.value.costPrice = supplied ?? lockedCost;
+      }
       if (newStyle !== originalStyle) {
         const taken = await trx
           .selectFrom('products')
@@ -401,6 +420,9 @@ export class CatalogProductFashionService {
       }
 
       const oldIds = existing.map((p) => Number(p.id));
+      // Consolidation below raises a target's cached stock_qty; the merged
+      // units are already carried at the target cost and must not be revalued.
+      const heldQtyBeforeSave = new Map(existing.map((p) => [Number(p.id), Number(p.stock_qty || 0)]));
       const removedWithStock = existing.filter(
         (p) =>
           !seenIds.has(Number(p.id)) &&
@@ -711,8 +733,9 @@ export class CatalogProductFashionService {
       for (const { id, value } of drafts) {
         if (id) {
           const prior = byId.get(id)!;
+          const suppliedCost = suppliedCosts.get(id);
           const priceChanged =
-            Number(prior.cost_price) !== value.costPrice ||
+            isCostChange(suppliedCost, prior.cost_price) ||
             Number(prior.retail_price) !== value.retailPrice ||
             Number(prior.wholesale_price) !== value.wholesalePrice ||
             tierChanged(value.halfWholesalePrice, prior.half_wholesale_price) ||
@@ -819,7 +842,7 @@ export class CatalogProductFashionService {
               size: value.size || null,
               category_id: value.categoryId,
               supplier_id: value.supplierId,
-              cost_price: value.costPrice,
+              ...(suppliedCost !== undefined ? { cost_price: suppliedCost } : {}),
               retail_price: value.retailPrice,
               wholesale_price: value.wholesalePrice,
               half_wholesale_price:
@@ -849,10 +872,11 @@ export class CatalogProductFashionService {
           // Prompt 6 [I16]: cost change on stocked variant posts the
           // revaluation journal for the pre-existing units (the stock
           // delta above is already valued at the new cost).
+          const heldQty = heldQtyBeforeSave.get(id) ?? 0;
           const revalueQty =
             value.stock !== undefined && value.stock !== null
-              ? Math.min(Number(prior.stock_qty || 0), Math.max(0, Number(value.stock)))
-              : Number(prior.stock_qty || 0);
+              ? Math.min(heldQty, Math.max(0, Number(value.stock)))
+              : heldQty;
           if (
             Math.abs(revalueQty) > 0.00001 &&
             Math.abs(value.costPrice - Number(prior.cost_price || 0)) > 0.0001 &&

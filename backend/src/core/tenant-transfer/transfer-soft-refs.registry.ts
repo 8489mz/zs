@@ -27,6 +27,7 @@ export const JOURNAL_SOURCE_TYPE_MAP: Record<string, PolymorphicTargetSpec> = {
   sale_courier_cash_payout: { targetTable: 'sales' },
   delivery_custody_reclassification: { targetTable: 'sales' },
   delivery_rep_settlement: { targetTable: 'sales' },
+  delivery_rep_prepaid_variance: { targetTable: 'sales' },
   sales_return: { targetTable: 'return_documents' },
   return: { targetTable: 'return_documents' },
   purchase_return: { targetTable: 'return_documents' },
