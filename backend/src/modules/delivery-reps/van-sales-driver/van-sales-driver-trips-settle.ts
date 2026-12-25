@@ -54,6 +54,7 @@ export class VanSalesDriverTripsSettleSlice {
         accountId: driver.accountId,
         repId: driver.repId,
         eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_UNAUTHORIZED_LOAD_OR_SETTLE,
+        wasBlocked: true,
         severity: 'critical',
         titleAr: 'محاولة سحب بضاعة مباشرة من المستودع بدون إذن صرف معتمد',
         detailsAr: `حاول المندوب فتح رحلة وتحميل (${body.items.length}) أصناف مباشرة من المستودع بدون اعتماد أمين المستودع أو المشرف.`,

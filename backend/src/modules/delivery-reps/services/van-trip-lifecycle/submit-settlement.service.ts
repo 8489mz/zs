@@ -11,6 +11,7 @@ import { computeCashDrawerVariance } from '../../../cash-drawer/helpers/cash-dra
 import type { VanTripLifecycleDeps } from './van-trip-types';
 import { assertNoPendingTripApprovals } from './assert-no-pending-trip-approvals.slice';
 
+import { loadVanBlindSettings } from '../van-blind-settings.helper';
 @Injectable()
 export class SubmitSettlementService {
   constructor(
@@ -48,15 +49,19 @@ export class SubmitSettlementService {
   ): Promise<{
     ok: boolean;
     tripId: number;
-    expectedCash: number;
+    // Blind cash: expected/variance are manager-only and omitted
+    // from the rep's submit response entirely.
+    expectedCash?: number;
     expenseReimbursementDue?: number;
     countedCash: number;
     perDayCash?: PerDayCashInput[];
-    variance: number;
+    variance?: number;
+    isBlindCash?: boolean;
     distanceKm: number;
     status: 'submitted_by_rep';
     message: string;
   }> {
+    const blindCash = (await loadVanBlindSettings(this.anyDb, tenantId)).blindCash;
     const trip = await this.anyDb
       .selectFrom('van_sales_trips as vt')
       .selectAll()
@@ -81,6 +86,7 @@ export class SubmitSettlementService {
         repId,
         tripId: payload.tripId,
         eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_ODOMETER_ROLLBACK,
+        wasBlocked: true,
         severity: 'high',
         titleAr: 'تلاعب في قراءة عداد الكيلومترات عند تقديم إقرار التصفية',
         detailsAr:
@@ -174,7 +180,11 @@ export class SubmitSettlementService {
           end_odometer: payload.endOdometer !== undefined ? payload.endOdometer : null,
           distance_km: odometerResult.distanceKm,
           variance,
-          notes: payload.notes || `إقرار تصفية مقدم من المندوب بانتظار اعتماد المشرف. عجز/زيادة: ${variance}`,
+          notes:
+            payload.notes ||
+            (blindCash
+              ? 'إقرار تصفية مقدم من المندوب بانتظار اعتماد المشرف.'
+              : `إقرار تصفية مقدم من المندوب بانتظار اعتماد المشرف. عجز/زيادة: ${variance}`),
           updated_at: sql`NOW()`,
         })
         .where('id', '=', payload.tripId)
@@ -244,13 +254,18 @@ export class SubmitSettlementService {
     return {
       ok: true,
       tripId: payload.tripId,
-      expectedCash,
-      // P1-33: expenses beyond collected cash are owed to the rep at
-      // settlement, not a negative amount he must hand over.
-      expenseReimbursementDue: roundMoney(Math.max(0, -expectedCash), bookDigits),
+      ...(blindCash
+        ? { isBlindCash: true }
+        : {
+            expectedCash,
+            // P1-33: expenses beyond collected cash are owed to the rep at
+            // settlement, not a negative amount he must hand over.
+            expenseReimbursementDue: roundMoney(Math.max(0, -expectedCash), bookDigits),
+            variance,
+          }),
       countedCash,
       perDayCash: normalizedPerDayCash ?? undefined,
-      variance,
+
       distanceKm: odometerResult.distanceKm,
       status: 'submitted_by_rep',
       message: 'تم تسليم إقرار الرحلة والنقدية بنجاح، وبانتظار اعتماد المشرف وأمين المستودع',

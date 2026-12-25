@@ -270,6 +270,19 @@ export class VanRoutesVisitsSlice {
     // requested FOR a customer is on the van; the card opens it as a
     // pre-order draft (edit add/remove, then normal invoice/print).
     const loadedCustomerLoadMap = new Map<number, { count: number; docNos: string[]; itemsCount: number }>();
+    // Bound to the rep's CURRENT open trip: a dispatched tag from a
+    // settled trip is no longer on the van and must not badge. A
+    // legacy row with no trip link counts only while recent (7d).
+    const openTrip = await this.anyDb
+      .selectFrom('van_sales_trips')
+      .select(['id'])
+      .where('tenant_id', '=', tenantId)
+      .where('rep_id', '=', numRepId)
+      .where('status', '=', 'open')
+      .orderBy('id', 'desc')
+      .executeTakeFirst()
+      .catch(() => null);
+    const recentCutoff = new Date(Date.now() - 7 * 24 * 3600 * 1000);
     const taggedRows = await this.anyDb
       .selectFrom('van_load_requisitions')
       .select([
@@ -277,18 +290,48 @@ export class VanRoutesVisitsSlice {
         'doc_no as docNo',
         'approved_items as approvedItems',
         'requested_items as requestedItems',
+        'trip_id as tripId',
+        'created_at as createdAt',
       ])
       .where('tenant_id', '=', tenantId)
       .where('rep_id', '=', numRepId)
       .where('status', '=', 'dispatched')
       .where('customer_id', 'is not', null)
+      .orderBy('id', 'desc')
+      .limit(50)
       .execute()
       .catch(() => []);
+    // Badge clears once the customer was actually sold to on the
+    // current trip — the tagged load has been delivered.
+    const soldOnTrip = new Set<number>();
+    if (openTrip) {
+      const soldRows = await this.anyDb
+        .selectFrom('sales')
+        .select(['customer_id as customerId'])
+        .where('tenant_id', '=', tenantId)
+        .where('van_trip_id', '=', Number(openTrip.id))
+        .where('customer_id', 'is not', null)
+        .execute()
+        .catch(() => []);
+      for (const s of soldRows) soldOnTrip.add(Number(s.customerId));
+    }
     for (const row of taggedRows) {
       const key = Number(row.customerId);
-      if (!key) continue;
+      if (!key || soldOnTrip.has(key)) continue;
+      const rowTripId = row.tripId != null ? Number(row.tripId) : null;
+      if (rowTripId != null) {
+        if (!openTrip || rowTripId !== Number(openTrip.id)) continue;
+      } else if (!row.createdAt || new Date(row.createdAt) < recentCutoff) {
+        continue;
+      }
       const raw = row.approvedItems || row.requestedItems;
-      const items = typeof raw === 'string' ? JSON.parse(raw) : raw || [];
+      let items: any[] = [];
+      try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        items = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        items = [];
+      }
       const entry = loadedCustomerLoadMap.get(key) || { count: 0, docNos: [], itemsCount: 0 };
       entry.count += 1;
       if (row.docNo) entry.docNos.push(String(row.docNo));
@@ -525,6 +568,7 @@ export class VanRoutesVisitsSlice {
           customerId: payload.customerId,
           customerName: custRow.name,
           eventCode: 'VAN_SUSPICION_GEOFENCE_VIOLATION',
+          wasBlocked: false,
           severity: 'medium',
           titleAr: 'تسجيل زيارة ميدانية خارج النطاق الجغرافي للعميل (Ghost Visit)',
           detailsAr: `سجل المندوب زيارة (${payload.visitType === 'negative' ? 'سلبية' : 'إيجابية'}) للعميل "${custRow.name}" من على بعد ${Math.round(geo.distanceMeters || 0)} متر (الحد المسموح 300 متر).`,

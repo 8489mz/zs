@@ -23,4 +23,13 @@ const itin = read('backend/src/modules/delivery-reps/services/van-routes/van-rou
 assert.ok(itin.includes('loadedCustomerLoad'), 'itinerary carries loaded customer-load badge data');
 assert.ok(itin.includes("where('status', '=', 'dispatched')"), 'badge only after dispatch');
 
+assert.ok(dto.includes('@Min(1)'), 'customerId Min(1) validation');
+const driverSlice = read('backend/src/modules/delivery-reps/van-sales-driver/van-sales-driver-requisitions.ts');
+assert.ok(driverSlice.includes('customerId: body.customerId'), 'driver route forwards customerId');
+const adminDto = read('backend/src/modules/delivery-reps/dto/van-trips.dto.ts');
+assert.ok(adminDto.includes('customerId?: number'), 'admin DTO whitelists customerId');
+const dispatch = read('backend/src/modules/delivery-reps/services/van-requisition-dispatch.service.ts');
+assert.ok(dispatch.includes('customerId: payload.customerId'), 'admin funnel forwards customerId');
+assert.ok(itin.includes('soldOnTrip'), 'badge clears after a sale on the current trip');
+assert.ok(itin.includes('recentCutoff'), 'legacy untripped tag bound to recent window');
 console.log('van load customer tag tests passed');

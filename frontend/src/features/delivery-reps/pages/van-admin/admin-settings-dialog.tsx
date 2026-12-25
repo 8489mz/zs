@@ -32,7 +32,7 @@ export function AdminSettingsDialog({
   // Week-1 feature lock toggles: default off; only an explicit admin
   // save with the box ticked enables Pre-Sales / BOGO / auto
   // commission. The backend enforces the same settings.
-  const { data: featureSettings } = useQuery({
+  const { data: featureSettings, isSuccess: settingsLoaded } = useQuery({
     queryKey: ['van-settlement-settings'],
     queryFn: () => settingsApi.settings(),
   });
@@ -83,7 +83,15 @@ export function AdminSettingsDialog({
       subtitle={t('delivery_reps.van_sales_admin_management_page.s50', "التحكم في تصفية ورديات المناديب وسقف الخصم وخصائص التوزيع")}
       width="540px"
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '4px 0' }} dir="rtl">
+      <div
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '16px',
+          padding: '4px 0',
+        }}
+        dir="rtl"
+      >
         {([
           { key: 'blindCount', label: 'جرد أعمى', hint: 'مفعل افتراضياً: أسماء الأصناف بس، العدّاد من صفر، الفرق للمدير.', checked: blindCountDraft, onChange: setBlindCountDraft },
           { key: 'blindCash', label: 'كاش اليومية أعمى', hint: 'مفعل افتراضياً: خانة فاضية، المتوقع والفرق للمدير، سجل اليوم باين.', checked: blindCashDraft, onChange: setBlindCashDraft },
@@ -94,7 +102,7 @@ export function AdminSettingsDialog({
               <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', marginBottom: '3px' }}>{toggle.label}</div>
               <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>{toggle.hint}</div>
             </div>
-            <input type="checkbox" checked={toggle.checked} onChange={(e) => toggle.onChange(e.target.checked)} style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#170e5e' }} />
+            <input type="checkbox" checked={toggle.checked} disabled={!settingsLoaded} onChange={(e) => toggle.onChange(e.target.checked)} style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#170e5e' }} />
           </div>
         ))}
 
@@ -153,7 +161,14 @@ export function AdminSettingsDialog({
             }}
           >
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', marginBottom: '3px' }}>
+              <div
+                style={{
+                  fontSize: '13px',
+                  fontWeight: 800,
+                  color: '#0f172a',
+                  marginBottom: '3px',
+                }}
+              >
                 {toggle.label}
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>{toggle.hint}</div>
@@ -161,8 +176,15 @@ export function AdminSettingsDialog({
             <input
               type="checkbox"
               checked={toggle.checked}
+              disabled={!settingsLoaded}
               onChange={(e) => toggle.onChange(e.target.checked)}
-              style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#170e5e', marginTop: '2px' }}
+              style={{
+                width: '20px',
+                height: '20px',
+                cursor: 'pointer',
+                accentColor: '#170e5e',
+                marginTop: '2px',
+              }}
             />
           </div>
         ))}
@@ -200,6 +222,7 @@ export function AdminSettingsDialog({
           <Button
             variant="primary"
             onClick={async () => {
+              if (!settingsLoaded) return;
               setIsSavingSettings(true);
               try {
                 await settingsApi.update({
@@ -212,8 +235,12 @@ export function AdminSettingsDialog({
                   vanBogoEnabled: bogoDraft,
                   vanAutoCommissionEnabled: autoCommissionDraft,
                 });
-                await queryClient.invalidateQueries({ queryKey: ['van-settlement-settings'] });
-                await queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] });
+                await queryClient.invalidateQueries({
+                  queryKey: ['van-settlement-settings'],
+                });
+                await queryClient.invalidateQueries({
+                  queryKey: ['van-sales-active-trip'],
+                });
                 toast.success(t('delivery_reps.van_sales_admin_management_page.s61', "تم حفظ إعدادات تصفية الفان والرقابة بنجاح"));
                 setIsSettingsModalOpen(false);
               } catch (err: any) {
@@ -222,8 +249,12 @@ export function AdminSettingsDialog({
                 setIsSavingSettings(false);
               }
             }}
-            disabled={isSavingSettings || capOutOfRange}
-            style={{ backgroundColor: '#170e5e', color: '#ffffff', fontWeight: 800 }}
+            disabled={isSavingSettings || capOutOfRange || !settingsLoaded}
+            style={{
+              backgroundColor: '#170e5e',
+              color: '#ffffff',
+              fontWeight: 800,
+            }}
           >
             {isSavingSettings ? t('delivery_reps.van_sales_admin_management_page.s63', "جاري الحفظ...") : t('delivery_reps.van_sales_admin_management_page.s64', "حفظ الإعدادات")}
           </Button>

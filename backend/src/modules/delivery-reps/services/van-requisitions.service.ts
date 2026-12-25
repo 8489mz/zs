@@ -359,9 +359,17 @@ export class VanRequisitionsService {
     const rows = await q.orderBy('vlr.id', 'desc').limit(50).execute();
 
     const allProductIds = new Set<number>();
+    const safeItems = (raw: any, fallback: any[] = []): any[] => {
+      try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        return Array.isArray(parsed) ? parsed : fallback;
+      } catch {
+        return fallback;
+      }
+    };
     const parsedRows = rows.map((r: any) => {
-      const req = typeof r.requestedItems === 'string' ? JSON.parse(r.requestedItems) : r.requestedItems || [];
-      const app = typeof r.approvedItems === 'string' ? JSON.parse(r.approvedItems) : r.approvedItems || req;
+      const req = safeItems(r.requestedItems);
+      const app = safeItems(r.approvedItems, req);
       req.forEach((it: any) => allProductIds.add(Number(it.productId)));
       app.forEach((it: any) => allProductIds.add(Number(it.productId)));
       return { ...r, requestedItems: req, approvedItems: app };

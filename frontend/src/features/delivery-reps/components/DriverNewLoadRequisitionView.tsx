@@ -68,7 +68,9 @@ export function DriverNewLoadRequisitionView({
   } | null>(null);
 
   // Driver Hook (only enabled in driver mode)
-  const driverHook = useDriverLoadRequisition(selectedWarehouseFilter, { enabled: !isAdmin });
+  const driverHook = useDriverLoadRequisition(selectedWarehouseFilter, {
+    enabled: !isAdmin,
+  });
 
   // Admin Queries (only enabled in admin mode)
   const adminWarehousesQuery = useQuery<DriverWarehouse[]>({
@@ -148,16 +150,21 @@ export function DriverNewLoadRequisitionView({
       clearDraft();
       setLines([]);
       setNotes('');
+      setCustomerId('');
       dismissRestoredNotice();
       const rep = adminReps.find((r) => r.id === vars.repId);
       const repName = rep?.name || 'المندوب';
-      queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions'] });
+      queryClient.invalidateQueries({
+        queryKey: ['van-admin-load-requisitions'],
+      });
       queryClient.invalidateQueries({ queryKey: ['van-sales-admin-trips'] });
       // INV-VAN-LOAD-PERMIT-COUNTERS-FRESH: creating a permit adds one
       // to the counts (pending, or dispatched when created with
       // immediate dispatch), so the stats query behind the KPI
       // counters must refetch too.
-      queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions-all-stats'] });
+      queryClient.invalidateQueries({
+        queryKey: ['van-admin-load-requisitions-all-stats'],
+      });
       setAdminSubmitResult({
         docNo: res.docNo,
         dispatched: res.dispatched,
@@ -257,7 +264,10 @@ export function DriverNewLoadRequisitionView({
       value: String(w.id),
       label: `${w.name} ${w.code ? `(${w.code})` : ''}`,
     })),
-    { value: 'all', label: 'كل المخازن (تحديد تلقائي للمستودع الأوفر رصيداً)' },
+      {
+        value: 'all',
+        label: 'كل المخازن (تحديد تلقائي للمستودع الأوفر رصيداً)',
+      },
   ], [warehouses]);
 
   // Group products by Company (Supplier) with category breakdown
@@ -329,7 +339,11 @@ export function DriverNewLoadRequisitionView({
       for (const p of availableProducts || []) {
         const catName = (p.categoryName || '').trim() || 'عام';
         if (!catMap.has(catName)) {
-          catMap.set(catName, { id: p.categoryId ?? null, name: catName, count: 0 });
+          catMap.set(catName, {
+            id: p.categoryId ?? null,
+            name: catName,
+            count: 0,
+          });
         }
         catMap.get(catName)!.count += 1;
       }
@@ -445,6 +459,7 @@ export function DriverNewLoadRequisitionView({
       setSelectedWarehouseFilter,
       setActiveViewTab,
       setSubmittedDocNo,
+      setCustomerId,
     });
 
   if (adminSubmitResult) {
@@ -508,7 +523,7 @@ export function DriverNewLoadRequisitionView({
           adminSubmitMutation={adminSubmitMutation}
         />
 
-        {!isAdmin && tripCustomers.length > 0 && (
+        {tripCustomers.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 9, padding: '7px 10px' }}>
             <span style={{ fontSize: 12, fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>التحميل لعميل معين (اختياري):</span>
             <select

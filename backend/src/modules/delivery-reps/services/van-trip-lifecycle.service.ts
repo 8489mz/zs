@@ -223,10 +223,12 @@ export class VanTripLifecycleService {
   ): Promise<{
     ok: boolean;
     tripId: number;
-    expectedCash: number;
+    expectedCash?: number;
+    expenseReimbursementDue?: number;
     countedCash: number;
     perDayCash?: PerDayCashInput[];
-    variance: number;
+    variance?: number;
+    isBlindCash?: boolean;
     distanceKm: number;
     status: 'submitted_by_rep';
     message: string;

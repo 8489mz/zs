@@ -704,7 +704,12 @@ export const SaleTab: React.FC<SaleTabProps> = ({
                     variant="primary"
                     onClick={() => startTripMutation.mutate()}
                     disabled={startTripMutation.isPending}
-                    style={{ backgroundColor: '#170e5e', color: '#ffffff', fontSize: '12.5px', fontWeight: 800 }}
+            style={{
+              backgroundColor: '#170e5e',
+              color: '#ffffff',
+              fontSize: '12.5px',
+              fontWeight: 800,
+            }}
                   >
                     {startTripMutation.isPending ? __t('delivery_reps.van_sales_mobile_page.s171', __t('delivery_reps.van_sales_mobile_page.s171', "جاري بدء الرحلة...")) : __t('delivery_reps.van_sales_mobile_page.s172', __t('delivery_reps.van_sales_mobile_page.s172', "بدء رحلة التوزيع الآن"))}
                   </Button>
@@ -784,7 +789,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                 onViewReceipt={(receiptData) => setLastSaleReceipt(receiptData)}
                 onGoToNewSale={() => setActiveTab('sale')}
                 warehouseName={data?.trip?.sourceWarehouseName}
-                isBlindCash={Boolean(data?.isBlindCash)}
+        isBlindCash={data?.isBlindCash ?? data?.isBlindSettlement ?? true}
               />
     </>
   );

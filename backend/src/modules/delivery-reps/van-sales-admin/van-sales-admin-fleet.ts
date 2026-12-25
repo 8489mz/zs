@@ -141,6 +141,7 @@ export class VanSalesAdminFleetSlice {
 
     body: {
       repId: number;
+      customerId?: number;
       sourceWarehouseId?: number;
       items: { productId: number; qty: number; sourceWarehouseId?: number; sourceWarehouseName?: string }[];
       notes?: string;

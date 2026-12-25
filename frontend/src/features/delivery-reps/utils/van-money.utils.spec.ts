@@ -62,4 +62,17 @@ describe('vanDebtBadge (INV-VAN-CUSTOMER-DEBT-BADGE-SIGN)', () => {
   it('in-credit is blue with a plus, never reads as settled', () => {
     expect(vanDebtBadge(-50)).toEqual({ text: '+50', tone: 'credit' });
   });
+it('tone follows the rounded display value, never -0/+0', () => {
+    expect(vanDebtBadge(0.4)).toEqual({ text: '0', tone: 'settled' });
+    expect(vanDebtBadge(-0.4)).toEqual({ text: '0', tone: 'settled' });
+    expect(vanDebtBadge(0.004, 2)).toEqual({ text: '0.00', tone: 'settled' });
+    expect(vanDebtBadge(0.6)).toEqual({ text: '-1', tone: 'owing' });
+  });
+  it('non-finite balances never render NaN/Infinity', () => {
+    expect(vanDebtBadge(Number.NaN)).toEqual({ text: '0', tone: 'settled' });
+    expect(vanDebtBadge(Number.POSITIVE_INFINITY, 2)).toEqual({
+      text: '0.00',
+      tone: 'settled',
+    });
+  });
 });

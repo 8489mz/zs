@@ -1,4 +1,4 @@
-import {useCallback, type Dispatch, type SetStateAction} from 'react';
+import { useCallback, type Dispatch, type SetStateAction } from 'react';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
 import type {
   DriverAvailableProduct,
@@ -25,6 +25,7 @@ export interface AdminSubmitPayloadItem {
 
 export interface AdminSubmitPayload {
   repId: number;
+  customerId?: number;
   sourceWarehouseId?: number;
   items: AdminSubmitPayloadItem[];
   notes?: string;
@@ -33,7 +34,9 @@ export interface AdminSubmitPayload {
 
 export interface UseRequisitionSubmitArgs {
   driverHook: Pick<ReturnType<typeof useDriverLoadRequisition>, 'cancelRequisition' | 'submitRequisition'>;
-  adminSubmitMutation: { mutateAsync: (payload: AdminSubmitPayload) => Promise<unknown> };
+  adminSubmitMutation: {
+    mutateAsync: (payload: AdminSubmitPayload) => Promise<unknown>;
+  };
   availableProducts: DriverAvailableProduct[];
   pendingRequisition: VanLoadRequisitionRecord | null;
   validLines: RequisitionLineItem[];
@@ -57,6 +60,7 @@ export interface UseRequisitionSubmitArgs {
   setSelectedWarehouseFilter: Dispatch<SetStateAction<string>>;
   setActiveViewTab: Dispatch<SetStateAction<'catalog' | 'selected'>>;
   setSubmittedDocNo: Dispatch<SetStateAction<string | null>>;
+  setCustomerId?: Dispatch<SetStateAction<string>>;
 }
 
 export function useRequisitionSubmit({
@@ -85,6 +89,7 @@ export function useRequisitionSubmit({
   setSelectedWarehouseFilter,
   setActiveViewTab,
   setSubmittedDocNo,
+  setCustomerId,
 }: UseRequisitionSubmitArgs) {
   const handleGoBack = useCallback(() => {
     flushDraft();
@@ -110,6 +115,7 @@ export function useRequisitionSubmit({
       clearDraft();
       setLines([]);
       setNotes('');
+      setCustomerId?.('');
       dismissRestoredNotice();
       toast.success('تم حذف المسودة بنجاح وتفريغ البيانات');
     }
@@ -142,8 +148,9 @@ export function useRequisitionSubmit({
           const mult = item.cartonMultiplier || item.packagingUnit?.multiplier || prod?.packagingUnit?.multiplier || 1;
           const isCartonItem = Boolean(mult > 1);
           const qty = Number(item.qty || 0);
-          const cartons = item.cartons !== undefined ? Number(item.cartons) : (isCartonItem ? Math.floor(qty / mult) : undefined);
-          const pieces = item.pieces !== undefined ? Number(item.pieces) : (isCartonItem ? qty % mult : undefined);
+          const cartons =
+            item.cartons !== undefined ? Number(item.cartons) : isCartonItem ? Math.floor(qty / mult) : undefined;
+          const pieces = item.pieces !== undefined ? Number(item.pieces) : isCartonItem ? qty % mult : undefined;
 
           restoredLines.push({
             id: `line-${Date.now()}-${pId}-${Math.random().toString(36).substr(2, 4)}`,
@@ -157,7 +164,7 @@ export function useRequisitionSubmit({
             cartons,
             pieces,
             // Never invent warehouse #1: 0 = no source, submit blocks.
-            sourceWarehouseId: item.sourceWarehouseId ? Number(item.sourceWarehouseId) : (res.sourceWarehouseId || 0),
+            sourceWarehouseId: item.sourceWarehouseId ? Number(item.sourceWarehouseId) : res.sourceWarehouseId || 0,
             sourceWarehouseName: item.sourceWarehouseName || prod?.warehouseStocks?.[0]?.warehouseName || 'المستودع',
             availableInWarehouse: prod?.availableQty ?? prod?.totalStock ?? 0,
             warehouseStocks: prod?.warehouseStocks || [],
@@ -178,7 +185,9 @@ export function useRequisitionSubmit({
   // Handle submit in driver mode
   const handleSubmit = async () => {
     if (pendingRequisition && !isAdmin) {
-      toast.warning(`لديك طلب إذن تحميل معلق بالفعل برقم #${pendingRequisition.docNo}. يرجى إلغاؤه لتعديل كمياته أو انتظار اعتماده وصرفه.`);
+      toast.warning(
+        `لديك طلب إذن تحميل معلق بالفعل برقم #${pendingRequisition.docNo}. يرجى إلغاؤه لتعديل كمياته أو انتظار اعتماده وصرفه.`,
+      );
       return;
     }
 
@@ -197,7 +206,9 @@ export function useRequisitionSubmit({
         return;
       }
       if (line.qty > line.availableInWarehouse) {
-        toast.error(`الكمية المطلوبة من "${line.productName}" (${line.qty}) تتجاوز المتاح (${line.availableInWarehouse})`);
+        toast.error(
+          `الكمية المطلوبة من "${line.productName}" (${line.qty}) تتجاوز المتاح (${line.availableInWarehouse})`,
+        );
         return;
       }
     }
@@ -207,8 +218,8 @@ export function useRequisitionSubmit({
       items: validLines.map((item) => {
         const mult = item.packagingUnit?.multiplier || 1;
         const isCarton = Boolean(item.packagingUnit && mult > 1);
-        const cartons = item.cartons !== undefined ? item.cartons : (isCarton ? Math.floor(item.qty / mult) : undefined);
-        const pieces = item.pieces !== undefined ? item.pieces : (isCarton ? item.qty % mult : undefined);
+        const cartons = item.cartons !== undefined ? item.cartons : isCarton ? Math.floor(item.qty / mult) : undefined;
+        const pieces = item.pieces !== undefined ? item.pieces : isCarton ? item.qty % mult : undefined;
         let packingText = '';
         if (isCarton && (cartons !== undefined || pieces !== undefined)) {
           const c = cartons || 0;
@@ -242,6 +253,7 @@ export function useRequisitionSubmit({
       clearDraft();
       setLines([]);
       setNotes('');
+      setCustomerId?.('');
       dismissRestoredNotice();
       setSubmittedDocNo(res.docNo);
       if (onRequisitionSubmitted) {
@@ -269,7 +281,9 @@ export function useRequisitionSubmit({
         return;
       }
       if (line.qty > line.availableInWarehouse) {
-        toast.error(`الكمية المطلوبة من "${line.productName}" (${line.qty}) تتجاوز المتاح (${line.availableInWarehouse})`);
+        toast.error(
+          `الكمية المطلوبة من "${line.productName}" (${line.qty}) تتجاوز المتاح (${line.availableInWarehouse})`,
+        );
         return;
       }
     }
@@ -287,12 +301,13 @@ export function useRequisitionSubmit({
 
     const payload = {
       repId: Number(selectedRepId),
+      customerId: customerId ? Number(customerId) : undefined,
       sourceWarehouseId: selectedWarehouseFilter !== 'all' ? Number(selectedWarehouseFilter) : undefined,
       items: validLines.map((item) => {
         const mult = item.packagingUnit?.multiplier || 1;
         const isCarton = Boolean(item.packagingUnit && mult > 1);
-        const cartons = item.cartons !== undefined ? item.cartons : (isCarton ? Math.floor(item.qty / mult) : undefined);
-        const pieces = item.pieces !== undefined ? item.pieces : (isCarton ? item.qty % mult : undefined);
+        const cartons = item.cartons !== undefined ? item.cartons : isCarton ? Math.floor(item.qty / mult) : undefined;
+        const pieces = item.pieces !== undefined ? item.pieces : isCarton ? item.qty % mult : undefined;
         let packingText = '';
         if (isCarton && (cartons !== undefined || pieces !== undefined)) {
           const c = cartons || 0;

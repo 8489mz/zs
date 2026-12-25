@@ -878,8 +878,8 @@ export class VanSalesService {
     );
   }
 
-  async getRepTarget(tenantId: string, repId: number, periodMonth?: string) {
-    return this.targets.getRepTarget(tenantId, repId, periodMonth);
+  async getRepTarget(tenantId: string, repId: number, periodMonth?: string, opts?: { repSelf?: boolean }) {
+    return this.targets.getRepTarget(tenantId, repId, periodMonth, opts);
   }
 
   async listAllRepTargets(tenantId: string, periodMonth?: string) {

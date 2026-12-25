@@ -102,6 +102,7 @@ export class SubmitLoadRequisitionDto {
   // Optional customer tag: load these items for a specific customer.
   @IsOptional()
   @IsInt()
+  @Min(1)
   customerId?: number;
 
   @IsArray()

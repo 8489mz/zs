@@ -155,6 +155,7 @@ export function installVanRepSwipeBack(onBack: () => void, doc: Document = docum
   let tracking = false;
   let indicator: HTMLElement | null = null;
   let rafPending = false;
+  let rafId: number | null = null;
   let lastDx = 0;
   let lastDy = 0;
 
@@ -202,6 +203,11 @@ export function installVanRepSwipeBack(onBack: () => void, doc: Document = docum
   };
 
   const hideIndicator = () => {
+    if (rafId != null) {
+      doc.defaultView?.cancelAnimationFrame?.(rafId);
+      rafId = null;
+    }
+    rafPending = false;
     indicator?.remove();
     indicator = null;
   };
@@ -220,6 +226,7 @@ export function installVanRepSwipeBack(onBack: () => void, doc: Document = docum
   const onTouchStart = (e: TouchEvent) => {
     if (e.touches.length !== 1 || isWriteField(e.target) || inHorizontalScroller(e.target)) {
       tracking = false;
+      hideIndicator();
       return;
     }
     tracking = true;
@@ -229,7 +236,10 @@ export function installVanRepSwipeBack(onBack: () => void, doc: Document = docum
     lastDy = 0;
   };
   const onTouchMove = (e: TouchEvent) => {
-    if (!tracking || e.touches.length !== 1) return;
+    if (!tracking || e.touches.length !== 1) {
+      hideIndicator();
+      return;
+    }
     lastDx = e.touches[0].clientX - startX;
     lastDy = Math.abs(e.touches[0].clientY - startY);
     if (lastDx <= 8 || lastDy > 60) {
@@ -239,15 +249,20 @@ export function installVanRepSwipeBack(onBack: () => void, doc: Document = docum
     if (!rafPending) {
       rafPending = true;
       const raf = doc.defaultView?.requestAnimationFrame;
-      if (raf) raf(paintIndicator);
+      if (raf)
+        rafId = raf(() => {
+          rafId = null;
+          paintIndicator();
+        });
       else paintIndicator();
     }
   };
   const onTouchEnd = (e: TouchEvent) => {
-    if (!tracking || e.changedTouches.length !== 1) return;
+    const wasTracking = tracking;
     tracking = false;
     hideIndicator();
-    const dx = e.changedTouches[0].clientX - startX;
+    if (!wasTracking || e.changedTouches.length !== 1) return;
+const dx = e.changedTouches[0].clientX - startX;
     const dy = Math.abs(e.changedTouches[0].clientY - startY);
     if (dx >= 80 && dy <= 60) onBack();
   };
@@ -259,12 +274,26 @@ export function installVanRepSwipeBack(onBack: () => void, doc: Document = docum
   doc.addEventListener('touchmove', onTouchMove, { passive: true });
   doc.addEventListener('touchend', onTouchEnd, { passive: true });
   doc.addEventListener('touchcancel', onTouchCancel, { passive: true });
-  return () => {
+  const onVisibility = () => {
+    if (doc.visibilityState === 'hidden') {
+      tracking = false;
+      hideIndicator();
+    }
+  };
+  const onBlur = () => {
+    tracking = false;
+    hideIndicator();
+  };
+  doc.addEventListener('visibilitychange', onVisibility);
+  doc.defaultView?.addEventListener('blur', onBlur);
+return () => {
     doc.removeEventListener('touchstart', onTouchStart);
     doc.removeEventListener('touchmove', onTouchMove);
     doc.removeEventListener('touchend', onTouchEnd);
     doc.removeEventListener('touchcancel', onTouchCancel);
-    hideIndicator();
+    doc.removeEventListener('visibilitychange', onVisibility);
+    doc.defaultView?.removeEventListener('blur', onBlur);
+hideIndicator();
   };
 }
 

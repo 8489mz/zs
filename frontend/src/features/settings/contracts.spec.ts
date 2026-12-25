@@ -120,7 +120,9 @@ describe('Z-Pay save round-trip', () => {
   });
 
   it('saving without an IPA does not clobber the saved one or the other fields', () => {
-    const { settings } = buildSettingsUpdatePayload(savedZPay, { storeName: 'My Store' });
+    const { settings } = buildSettingsUpdatePayload(savedZPay, {
+      storeName: 'My Store',
+    });
     expect(settings.instapayAddress).toBe('ahmed@instapay');
     expect(settings.walletNumber).toBe('01012345678');
     expect(settings.walletProviderName).toBe('Orange Cash');
@@ -157,7 +159,9 @@ describe('Z-Pay save round-trip', () => {
       walletNumber: PLACEHOLDER,
       walletProviderName: 'فودافون كاش',
     } as AppSettings;
-    const untouched = buildSettingsUpdatePayload(stored, { storeName: 'My Store' }).settings;
+    const untouched = buildSettingsUpdatePayload(stored, {
+      storeName: 'My Store',
+    }).settings;
     expect(untouched.instapayAddress).toBe('');
     expect(untouched.walletNumber).toBe('');
     expect(untouched.walletProviderName).toBe('');
@@ -175,7 +179,11 @@ describe('Z-Pay save round-trip', () => {
 
 describe('Blind settlement and cash discount save round-trip', () => {
   it('saving edited blind mode and cash discount keeps the edited values', () => {
-    const current = { ...savedZPay, vanSettlementBlindMode: false, cashDiscountPercent: 0 } as AppSettings;
+    const current = {
+      ...savedZPay,
+      vanSettlementBlindMode: false,
+      cashDiscountPercent: 0,
+    } as AppSettings;
     const { settings } = buildSettingsUpdatePayload(current, {
       storeName: 'My Store',
       vanSettlementBlindMode: true,
@@ -186,7 +194,11 @@ describe('Blind settlement and cash discount save round-trip', () => {
   });
 
   it('saving them back off keeps the edited off values', () => {
-    const current = { ...savedZPay, vanSettlementBlindMode: true, cashDiscountPercent: 7 } as AppSettings;
+    const current = {
+      ...savedZPay,
+      vanSettlementBlindMode: true,
+      cashDiscountPercent: 7,
+    } as AppSettings;
     const { settings } = buildSettingsUpdatePayload(current, {
       storeName: 'My Store',
       vanSettlementBlindMode: false,
@@ -197,16 +209,51 @@ describe('Blind settlement and cash discount save round-trip', () => {
   });
 
   it('saving without them preserves the stored values', () => {
-    const current = { ...savedZPay, vanSettlementBlindMode: true, cashDiscountPercent: 7 } as AppSettings;
-    const { settings } = buildSettingsUpdatePayload(current, { storeName: 'My Store' });
+    const current = {
+      ...savedZPay,
+      vanSettlementBlindMode: true,
+      cashDiscountPercent: 7,
+    } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, {
+      storeName: 'My Store',
+    });
     expect(settings.vanSettlementBlindMode).toBe(true);
     expect(settings.cashDiscountPercent).toBe(7);
   });
 
-  it('defaults blind off and cash discount 0 when nothing is saved yet', () => {
-    const { settings } = buildSettingsUpdatePayload(savedZPay, { storeName: 'My Store' });
-    expect(settings.vanSettlementBlindMode).toBe(false);
+  it('defaults blind ON and cash discount 0 when nothing is saved yet', () => {
+    const { settings } = buildSettingsUpdatePayload(savedZPay, {
+      storeName: 'My Store',
+    });
+    expect(settings.vanSettlementBlindMode).toBe(true);
+    expect(settings.vanBlindCountMode).toBe(true);
+    expect(settings.vanBlindCashMode).toBe(true);
+    expect(settings.vanShowRepTargets).toBe(true);
     expect(settings.cashDiscountPercent).toBe(0);
+  });
+
+  it('edited blind count/cash/target keys travel in the payload', () => {
+    const current = {
+      ...savedZPay,
+      vanBlindCountMode: true,
+      vanBlindCashMode: true,
+      vanShowRepTargets: true,
+    } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, {
+      storeName: 'My Store',
+      vanBlindCountMode: false,
+      vanBlindCashMode: false,
+      vanShowRepTargets: false,
+    });
+    expect(settings.vanBlindCountMode).toBe(false);
+    expect(settings.vanBlindCashMode).toBe(false);
+    expect(settings.vanShowRepTargets).toBe(false);
+    expect(settings.vanSettlementBlindMode).toBe(false);
+    const untouched = buildSettingsUpdatePayload({ ...current, vanBlindCountMode: false } as AppSettings, {
+      storeName: 'My Store',
+    }).settings;
+    expect(untouched.vanBlindCountMode).toBe(false);
+    expect(untouched.vanBlindCashMode).toBe(true);
   });
 
   it('passes an out-of-range cash discount through unclamped for the schema/server to refuse', () => {
@@ -220,32 +267,54 @@ describe('Blind settlement and cash discount save round-trip', () => {
 
 describe('Rep discount cap save round-trip (INV-VAN-REP-DISCOUNT-CAP-RANGE)', () => {
   it('saving a form that carries an edited cap keeps the edited value', () => {
-    const current = { ...savedZPay, vanRepDiscountCapPercent: 5 } as AppSettings;
-    const { settings } = buildSettingsUpdatePayload(current, { vanRepDiscountCapPercent: 8, storeName: 'My Store' });
+    const current = {
+      ...savedZPay,
+      vanRepDiscountCapPercent: 5,
+    } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, {
+      vanRepDiscountCapPercent: 8,
+      storeName: 'My Store',
+    });
     expect(settings.vanRepDiscountCapPercent).toBe(8);
   });
 
   it('saving a new cap overwrites the previously saved one', () => {
-    const current = { ...savedZPay, vanRepDiscountCapPercent: 100 } as AppSettings;
-    const { settings } = buildSettingsUpdatePayload(current, { vanRepDiscountCapPercent: 5, storeName: 'My Store' });
+    const current = {
+      ...savedZPay,
+      vanRepDiscountCapPercent: 100,
+    } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, {
+      vanRepDiscountCapPercent: 5,
+      storeName: 'My Store',
+    });
     expect(settings.vanRepDiscountCapPercent).toBe(5);
   });
 
   it('saving without a cap does not clobber the saved one', () => {
-    const current = { ...savedZPay, vanRepDiscountCapPercent: 5 } as AppSettings;
-    const { settings } = buildSettingsUpdatePayload(current, { storeName: 'My Store' });
+    const current = {
+      ...savedZPay,
+      vanRepDiscountCapPercent: 5,
+    } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, {
+      storeName: 'My Store',
+    });
     expect(settings.vanRepDiscountCapPercent).toBe(5);
   });
 
   it('falls back to the default cap when nothing is saved yet', () => {
-    const { settings } = buildSettingsUpdatePayload(savedZPay, { storeName: 'My Store' });
+    const { settings } = buildSettingsUpdatePayload(savedZPay, {
+      storeName: 'My Store',
+    });
     expect(settings.vanRepDiscountCapPercent).toBe(5);
   });
 });
 
 describe('Display surface theme save round-trip', () => {
   it('saves an edited tenant default surface theme', () => {
-    const current = { ...savedZPay, displaySurfaceTheme: 'standard' } as AppSettings;
+    const current = {
+      ...savedZPay,
+      displaySurfaceTheme: 'standard',
+    } as AppSettings;
     const { settings } = buildSettingsUpdatePayload(current, {
       storeName: 'My Store',
       displaySurfaceTheme: 'high-contrast',
@@ -254,8 +323,13 @@ describe('Display surface theme save round-trip', () => {
   });
 
   it('preserves saved displaySurfaceTheme when saving unrelated settings', () => {
-    const current = { ...savedZPay, displaySurfaceTheme: 'warm-paper' } as AppSettings;
-    const { settings } = buildSettingsUpdatePayload(current, { storeName: 'My Store' });
+    const current = {
+      ...savedZPay,
+      displaySurfaceTheme: 'warm-paper',
+    } as AppSettings;
+    const { settings } = buildSettingsUpdatePayload(current, {
+      storeName: 'My Store',
+    });
     expect(settings.displaySurfaceTheme).toBe('warm-paper');
   });
 
@@ -270,7 +344,9 @@ describe('Display surface theme save round-trip', () => {
 
 describe('POS duplicate barcode scan mode & receipt merge save round-trip', () => {
   it('defaults to merge mode and unmerged printed receipts when unset', () => {
-    const { settings } = buildSettingsUpdatePayload(savedZPay, { storeName: 'My Store' });
+    const { settings } = buildSettingsUpdatePayload(savedZPay, {
+      storeName: 'My Store',
+    });
     expect(settings.posDuplicateScanMode).toBe('merge');
     expect(settings.printMergeIdenticalReceiptItems).toBe(false);
   });
@@ -291,7 +367,9 @@ describe('POS duplicate barcode scan mode & receipt merge save round-trip', () =
       posDuplicateScanMode: 'separate_line',
       printMergeIdenticalReceiptItems: true,
     } as AppSettings;
-    const { settings } = buildSettingsUpdatePayload(current, { storeName: 'My Store' });
+    const { settings } = buildSettingsUpdatePayload(current, {
+      storeName: 'My Store',
+    });
     expect(settings.posDuplicateScanMode).toBe('separate_line');
     expect(settings.printMergeIdenticalReceiptItems).toBe(true);
   });

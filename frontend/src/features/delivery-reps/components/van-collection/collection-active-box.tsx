@@ -45,8 +45,12 @@ export function CollectionActiveBox({
   // non-positive amount blocks (below).
   const amountNum = Number(colAmount);
   // Advance/overpayment allowed: excess becomes credit (له).
-  const overDebt = amountNum > Math.max(0, selectedCustomer.balance);
-  const advanceAmount = overDebt ? amountNum - Math.max(0, selectedCustomer.balance) : 0;
+  const balanceNum = Number.isFinite(Number(selectedCustomer.balance)) ? Number(selectedCustomer.balance) : 0;
+  const overDebt = Number.isFinite(amountNum) && amountNum > Math.max(0, balanceNum);
+  const advanceAmount = overDebt ? amountNum - Math.max(0, balanceNum) : 0;
+  // Resulting credit includes any credit the customer already has:
+  // balance -200 + paying 100 leaves him 300 in credit, not 100.
+  const resultingCredit = advanceAmount + Math.max(0, -balanceNum);
   // R10-P0-3 / C6(b): Number('-100') is -100 (truthy), so the old
   // `!Number(colAmount)` disable passed a negative amount and the proof
   // button stayed live. A non-positive amount is an inline error and
@@ -205,7 +209,15 @@ export function CollectionActiveBox({
 
       {/* Row 3: Collection Input */}
       <div>
-        <label style={{ display: 'block', fontSize: '11px', fontWeight: 800, color: '#0f172a', marginBottom: '3px' }}>
+        <label
+          style={{
+            display: 'block',
+            fontSize: '11px',
+            fontWeight: 800,
+            color: '#0f172a',
+            marginBottom: '3px',
+          }}
+        >
           {t('delivery_reps.van_collection_tab.s24', "المبلغ المحصل الآن (")}{getGlobalCurrencySymbol()}):
         </label>
         <input
@@ -262,16 +274,15 @@ export function CollectionActiveBox({
               lineHeight: 1.5,
             }}
           >
-            {selectedCustomer.balance > 0
+            {balanceNum > 0
               ? t('delivery_reps.van_collection_tab.s84', {
-                  defaultValue:
-                    'الزيادة {{advance}} ج.م هتتسجل دفعة مقدمة، والعميل هيبقى له رصيد دائن',
+                  defaultValue: 'الزيادة {{advance}} ج.م هتتسجل دفعة مقدمة، والعميل هيبقى له {{credit}} ج.م رصيد دائن',
                   advance: advanceAmount.toFixed(2),
+                  credit: resultingCredit.toFixed(2),
                 })
               : t('delivery_reps.van_collection_tab.s85', {
-                  defaultValue:
-                    'العميل ما عليهوش مديونية — المبلغ هيتسجل دفعة مقدمة وهيبقى له {{advance}} ج.م',
-                  advance: advanceAmount.toFixed(2),
+                  defaultValue: 'العميل ما عليهوش مديونية — المبلغ هيتسجل دفعة مقدمة وهيبقى له {{advance}} ج.م',
+                  advance: resultingCredit.toFixed(2),
                 })}
           </div>
         )}
@@ -280,7 +291,13 @@ export function CollectionActiveBox({
       {/* Row 3b: Payment Channel + Electronic Supervisor PIN Gate */}
       {onColPaymentMethodChange && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '4px' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+              gap: '4px',
+            }}
+          >
             {(
               [
                 { key: 'cash', label: 'نقدي' },
@@ -326,7 +343,13 @@ export function CollectionActiveBox({
               <div style={{ fontSize: '11px', fontWeight: 800, color: '#c2410c' }}>
                 رقم مرجع التحويل (اختياري)
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '6px' }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr',
+                  gap: '6px',
+                }}
+              >
                 <input
                   type="text"
                   value={colTransferRef}

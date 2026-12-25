@@ -109,7 +109,7 @@ export function useVanSettle({
         fingerprint: JSON.stringify(payload),
       }),
     onSuccess: (res) => {
-      const isBlind = data?.isBlindCash ?? Boolean(data?.isBlindSettlement);
+      const isBlind = data?.isBlindCash ?? data?.isBlindSettlement ?? true;
       if (isBlind) {
         showAlert('success', 'تم إغلاق وتصفية رحلة التوزيع بنجاح وتسليم النقدية الفعلية للخزينة للمطابقة الرقابية!');
       } else {
@@ -238,13 +238,13 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                   onFillPerDayWithDue={fillPerDayWithDue}
                   unloadRemaining={unloadRemaining}
                   onUnloadRemainingChange={setUnloadRemaining}
-                  isBlindSettlement={data?.isBlindCash ?? Boolean(data?.isBlindSettlement)}
-                  isBlindCount={Boolean(data?.isBlindCount)}
+          isBlindSettlement={data?.isBlindCash ?? data?.isBlindSettlement ?? true}
+          isBlindCount={data?.isBlindCount ?? true}
                   onSubmitSettle={async (
                     countedStock?: { productId: number; countedQty: number }[],
                     nightStockApproved?: boolean,
                   ) => {
-                    const isBlind = data?.isBlindCash ?? Boolean(data?.isBlindSettlement);
+            const isBlind = data?.isBlindCash ?? data?.isBlindSettlement ?? true;
                     const expectedToRemit = Number((data.trip as any)?.expectedCashToRemit ?? data.trip?.cashCollected ?? 0);
                     const finalCountedCash = isBlind ? countedCash : (countedCash === '' ? (expectedToRemit === 0 ? '0' : '') : countedCash);
                     if (finalCountedCash === '') {

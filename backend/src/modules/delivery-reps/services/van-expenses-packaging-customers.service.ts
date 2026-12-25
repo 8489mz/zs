@@ -221,6 +221,7 @@ export class VanExpensesPackagingCustomersService {
         repId,
         tripId: payload.tripId,
         eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_EXPENSE_ABUSE,
+        wasBlocked: true,
         severity: 'high',
         titleAr: 'محاولة تسجيل مصروف طريق مخالف لسقف الحوكمة',
         detailsAr:

@@ -225,6 +225,30 @@ export function validateIsolatedRepCollection(params: {
     };
   }
 
+  // Cross-rep double-collect guard: a company credit (another rep
+  // collected an advance, or an unassigned credit) already offsets
+  // this rep's isolated owed share. Cash above the company's NET
+  // owed would collect the same money twice — the customer paid the
+  // advance to the company, so the net is all that is still due in
+  // cash. Pure advance (own balance <= 0) stays allowed below.
+  const offsetCredit = roundBookMoney(
+    Math.max(0, repPreviousBalance + otherRepsBalance - companyPreviousBalance),
+    params.moneyDigits,
+  );
+  if (repPreviousBalance > 0 && offsetCredit > 0 && amount > Math.max(0, companyPreviousBalance)) {
+    return {
+      allowed: false,
+      errorCode: 'REP_ISOLATED_BALANCE_EXCEEDED',
+      errorMessage:
+        companyPreviousBalance <= 0
+          ? `العميل له رصيد دائن عند الشركة (${offsetCredit} ج.م) بيغطي مديونيتك معه (${repPreviousBalance} ج.م) — ما تحصلش كاش تاني، الرصيد الدائن هيتخصم من فواتيره الجاية.`
+          : `العميل له رصيد دائن عند الشركة (${offsetCredit} ج.م) بيقلل اللي عليه فعلاً لـ (${companyPreviousBalance} ج.م) — التحصيل الكاش ما يزيدش عن كده عشان ما يتحصلش مرتين.`,
+      repPreviousBalance,
+      repNewBalance: repPreviousBalance,
+      companyPreviousBalance,
+      companyNewBalance: companyPreviousBalance,
+    };
+  }
   // INV-VAN-COLLECTION-ADVANCE-CREDIT (owner order 2026-12-25,
   // supersedes INV-REP-COLLECTION-TOTAL-BALANCE-CAP): an advance /
   // overpayment is allowed — collecting above the total debt (or

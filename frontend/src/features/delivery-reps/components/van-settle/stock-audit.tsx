@@ -12,7 +12,7 @@ export interface StockAuditProps {
   isBlindCount?: boolean;
 }
 
-export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t, isBlindCount = false }) => {
+export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t, isBlindCount = true }) => {
   const {
     showStockAudit,
     setShowStockAudit,
@@ -39,7 +39,13 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t, isB
               gap: '8px',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <PackageIcon size={16} color="#170e5e" />
                 <span style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
@@ -95,7 +101,14 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t, isB
             </div>
 
             {showStockAudit && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+                marginTop: '4px',
+              }}
+            >
                 <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                   <input
                     type="text"
@@ -183,14 +196,28 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t, isB
                             )}
                           </div>
                           {!isBlindCount && isImplausible && (
-                            <div style={{ fontSize: '10px', color: '#b91c1c', fontWeight: 800, marginTop: '2px' }}>
+                          <div
+                            style={{
+                              fontSize: '10px',
+                              color: '#b91c1c',
+                              fontWeight: 800,
+                              marginTop: '2px',
+                            }}
+                          >
                               {t('delivery_reps.van_settle_tab.countCeilingExceededRow', "العدد يتجاوز السقف المادي للسيارة — راجع العدّ الفعلي؛ لا يمكن التصفية بهذا العدد.")}
                             </div>
                           )}
                         </div>
 
                         {/* Stepper with strict RTL Standard: [+] on right, [-] on left */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '3px', order: 2 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          order: 2,
+                        }}
+                      >
                           <button
                             type="button"
                             onClick={() => {

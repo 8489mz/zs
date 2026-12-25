@@ -290,6 +290,10 @@ export class CreateAdminRequisitionDto {
   @IsOptional()
   @IsInt()
   @Min(1)
+  customerId?: number;
+  @IsOptional()
+  @IsInt()
+  @Min(1)
   sourceWarehouseId?: number;
 
   @IsArray()

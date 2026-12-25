@@ -190,6 +190,7 @@ export class VanFieldExecutionVisitsSlice {
         customerId: payload.customerId,
         customerName: customer.name,
         eventCode: 'VAN_SUSPICION_GEOFENCE_VIOLATION',
+        wasBlocked: false,
         severity: 'high',
         titleAr: 'تسجيل زيارة وهمية خارج النطاق الجغرافي للمحل (Geofence Breach)',
         detailsAr: `قام المندوب بتسجيل وصول للعميل "${customer.name}" على بعد (${geofenceResult.distanceMeters} متر) متجاوزاً النطاق المسموح (300 متر).`,

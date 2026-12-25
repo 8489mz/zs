@@ -246,10 +246,12 @@ export class VanFraudRadarService {
       // the old 2-decimal cut dropped it before the event was persisted).
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, params.tenantId));
       const amountInvolved = Number.isFinite(Number(rawAmount)) ? roundMoney(Number(rawAmount), moneyDigits) : 0;
-      const wasBlocked =
-        params.wasBlocked !== undefined
-          ? params.wasBlocked
-          : params.eventCode !== AUDIT_EVENT_CODES.VAN_SUSPICION_SETTLEMENT_SHORTAGE;
+      // Default FALSE: only a caller whose gate actually stopped the
+      // operation passes wasBlocked:true explicitly. A committed
+      // operation with a suspicion signal is evidence, not a block —
+      // defaulting true inflated blockedAttempts and told the owner
+      // the system had stopped things that had in fact posted.
+      const wasBlocked = params.wasBlocked === true;
 
       const payloadJson = {
         repId: repIdNum,
@@ -576,7 +578,7 @@ export class VanFraudRadarService {
       titleAr: String(parsed.titleAr || row.action || 'شبهة تلاعب ميداني'),
       detailsAr: String(parsed.detailsAr || row.details || ''),
       amountInvolved: Number(parsed.amountInvolved || 0),
-      wasBlocked: parsed.wasBlocked !== false,
+      wasBlocked: parsed.wasBlocked === true,
       metadata: parsed.metadata && typeof parsed.metadata === 'object' ? parsed.metadata : {},
       createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
     };

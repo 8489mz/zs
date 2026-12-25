@@ -300,13 +300,14 @@ export type SubmitTripSettlementPayload = {
 export type SubmitTripSettlementResult = {
   ok: boolean;
   tripId: number;
-  expectedCash: number;
+  expectedCash?: number;
+  isBlindCash?: boolean;
   // P1-33: max(0, -expectedCash) — expenses beyond collected cash,
   // owed to the rep at settlement.
   expenseReimbursementDue?: number;
   countedCash: number;
   perDayCash?: { businessDay: string; countedCash: number }[];
-  variance: number;
+  variance?: number;
   distanceKm: number;
   status: 'submitted_by_rep';
   message: string;
@@ -462,6 +463,7 @@ export type AssignVehicleDriverPayload = {
 };
 
 export type SubmitLoadRequisitionPayload = {
+  customerId?: number;
   sourceWarehouseId?: number;
   items: { productId: number; qty: number; sourceWarehouseId?: number; sourceWarehouseName?: string }[];
   notes?: string;
@@ -471,6 +473,7 @@ export type SubmitLoadRequisitionPayload = {
 
 export type CreateLoadRequisitionByAdminPayload = {
   repId: number;
+  customerId?: number;
   sourceWarehouseId?: number;
   items: { productId: number; qty: number; sourceWarehouseId?: number; sourceWarehouseName?: string }[];
   notes?: string;

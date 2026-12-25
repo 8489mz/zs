@@ -140,6 +140,27 @@ async function testRecordFansOutToTelegramPort(): Promise<void> {
   assert.equal(enqueued[0].wasBlocked, true);
 }
 
+async function testWasBlockedDefaultsFalse(): Promise<void> {
+  const captured = { inserts: [] as any[] };
+  const enqueued: any[] = [];
+  const port: any = {
+    enqueueVanRadar: async (_trx: any, input: any) => {
+      enqueued.push(input);
+    },
+  };
+  const radar = new VanFraudRadarService(makeFakeDb(captured), undefined, port);
+  // No explicit wasBlocked: a committed signal, never a block.
+  await radar.recordSuspicionEvent({
+    tenantId: 't1',
+    repId: 7,
+    repName: 'محسن',
+    eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_CROSS_REP_SALE,
+    titleAr: 'بيع لعميل مندوب تاني',
+    detailsAr: 'البيع تم',
+  });
+  assert.equal(enqueued[0].wasBlocked, false, 'default wasBlocked is false');
+  assert.equal(JSON.parse(captured.inserts[0].details).wasBlocked, false, 'audit row stores false');
+}
 async function testDateChangeDetector(): Promise<void> {
   const captured = { inserts: [] as any[] };
   const enqueued: any[] = [];
@@ -252,6 +273,7 @@ async function run(): Promise<void> {
   testFormatterEscapesAndStatesEvidence();
   testRadarCodesCoverEveryGate();
   await testRecordFansOutToTelegramPort();
+  await testWasBlockedDefaultsFalse();
   await testDateChangeDetector();
   await testNormalizePartialRadarStub();
   console.log('van-owner-radar-telegram.spec.ts: PASS');

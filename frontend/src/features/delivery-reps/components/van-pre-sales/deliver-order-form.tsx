@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast } from '@/shared/components/system-alert';
+import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { Button } from '@/shared/ui/button';
 import { vanSalesApi, type PreSalesOrderRecord } from '../../api/van-sales.api';
@@ -24,7 +24,10 @@ const PAYMENT_OPTIONS: Array<{ value: DoorPaymentMethod; label: string }> = [
  * the button that opens this renders only for loaded orders, which
  * cannot exist while Pre-Sales is disabled.
  */
-export const DeliverOrderForm: React.FC<{ order: PreSalesOrderRecord; onDone: () => void }> = ({ order, onDone }) => {
+export const DeliverOrderForm: React.FC<{
+  order: PreSalesOrderRecord;
+  onDone: () => void;
+}> = ({ order, onDone }) => {
   const queryClient = useQueryClient();
   const items = order.items || [];
   const [delivered, setDelivered] = useState<Record<number, number>>(() =>
@@ -43,7 +46,11 @@ export const DeliverOrderForm: React.FC<{ order: PreSalesOrderRecord; onDone: ()
       ),
     [items, delivered],
   );
-  const effectivePaid = paidAmount === '' ? deliveredTotal : Number(paidAmount) || 0;
+  // Credit tender defaults paid to 0 (all on account); cash-like
+  // tenders default to the delivered total. Typing overrides either.
+  const effectivePaid = paidAmount === '' ? (paymentMethod === 'credit' ? 0 : deliveredTotal) : Number(paidAmount);
+  const paidInvalid = !Number.isFinite(effectivePaid) || effectivePaid < 0 || effectivePaid > deliveredTotal + 0.0001;
+  const allRejected = items.length > 0 && items.every((it) => Number(delivered[it.id] ?? it.quantity) <= 0);
 
   const deliverMutation = useMutation({
     mutationFn: () =>
@@ -108,11 +115,23 @@ export const DeliverOrderForm: React.FC<{ order: PreSalesOrderRecord; onDone: ()
                 <span style={{ color: '#b91c1c', fontWeight: 700 }}> · مرفوض {Number((qty - value).toFixed(4))}</span>
               )}
             </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                flexShrink: 0,
+              }}
+            >
               <button
                 type="button"
                 aria-label="زيادة المسلم"
-                onClick={() => setDelivered((d) => ({ ...d, [it.id]: Math.min(qty, value + 1) }))}
+                onClick={() =>
+                  setDelivered((d) => ({
+                    ...d,
+                    [it.id]: Math.min(qty, value + 1),
+                  }))
+                }
                 style={{ width: '28px', height: '28px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#f8fafc', fontWeight: 800 }}
               >
                 +
@@ -121,14 +140,22 @@ export const DeliverOrderForm: React.FC<{ order: PreSalesOrderRecord; onDone: ()
                 inputMode="decimal"
                 value={value}
                 onChange={(e) =>
-                  setDelivered((d) => ({ ...d, [it.id]: Math.min(qty, Math.max(0, Number(e.target.value) || 0)) }))
+                  setDelivered((d) => ({
+                    ...d,
+                    [it.id]: Math.min(qty, Math.max(0, Number(e.target.value) || 0)),
+                  }))
                 }
                 style={{ width: '54px', height: '28px', textAlign: 'center', borderRadius: '6px', border: '1px solid #cbd5e1', fontWeight: 800 }}
               />
               <button
                 type="button"
                 aria-label="تقليل المسلم"
-                onClick={() => setDelivered((d) => ({ ...d, [it.id]: Math.max(0, value - 1) }))}
+                onClick={() =>
+                  setDelivered((d) => ({
+                    ...d,
+                    [it.id]: Math.max(0, value - 1),
+                  }))
+                }
                 style={{ width: '28px', height: '28px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#f8fafc', fontWeight: 800 }}
               >
                 −
@@ -171,16 +198,37 @@ export const DeliverOrderForm: React.FC<{ order: PreSalesOrderRecord; onDone: ()
           <input
             inputMode="decimal"
             value={paidAmount}
-            placeholder={deliveredTotal.toFixed(2)}
+            placeholder={paymentMethod === 'credit' ? '0.00' : deliveredTotal.toFixed(2)}
             onChange={(e) => setPaidAmount(e.target.value)}
             style={{ width: '90px', height: '30px', textAlign: 'center', borderRadius: '6px', border: '1px solid #cbd5e1', fontWeight: 800 }}
           />
         </label>
       </div>
 
+      {paidInvalid && (
+        <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#b91c1c' }}>
+          المدفوع لازم يكون بين صفر وإجمالي المسلم ({deliveredTotal.toFixed(2)})
+        </span>
+      )}
       <Button
-        onClick={() => deliverMutation.mutate()}
-        disabled={deliverMutation.isPending}
+        onClick={async () => {
+          if (paidInvalid) {
+            toast.error('المبلغ المدفوع غير صالح — لازم يكون بين صفر وإجمالي المسلم');
+            return;
+          }
+          if (allRejected) {
+            const ok = await systemConfirm({
+              title: 'رفض الطلبية بالكامل عند الباب',
+              message: 'كل الأصناف المسلمة صفر — ده تسجيل رفض كامل للطلبية من العميل. أكمل؟',
+              confirmText: 'نعم، رفض كامل',
+              cancelText: 'إلغاء',
+              variant: 'danger',
+            });
+            if (!ok) return;
+          }
+          deliverMutation.mutate();
+        }}
+        disabled={deliverMutation.isPending || paidInvalid}
         style={{ height: '36px', fontSize: '12.5px', fontWeight: 800 }}
       >
         {deliverMutation.isPending ? 'جاري التسليم...' : 'تأكيد التسليم وإصدار الفاتورة'}

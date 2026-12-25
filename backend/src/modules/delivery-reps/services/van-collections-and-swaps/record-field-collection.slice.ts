@@ -100,6 +100,7 @@ export class RecordFieldCollectionSlice {
           tripId: payload.tripId,
           customerId: payload.customerId,
           eventCode: 'VAN_SUSPICION_CASH_COLLECTION_FLAG',
+          wasBlocked: true,
           severity: 'high',
           titleAr: 'محاولة تحصيل نقدي بدون صلاحية تحصيل نقدي (can_collect_cash مغلقة)',
           detailsAr: `حاول المندوب تحصيل مبلغ نقدي بقيمة ${amount} ج.م رغم أن صلاحية التحصيل النقدي (can_collect_cash) مغلقة له.`,
@@ -167,6 +168,10 @@ export class RecordFieldCollectionSlice {
     let repPreviousBalance = 0;
     let repNewBalance = 0;
 
+    // Advance-over-debt radar facts, captured under the customer lock
+    // and emitted AFTER commit (a rolled-back collection must not
+    // leave a radar event; a replay returns before this is set).
+    let advanceRadar: { advanceAmount: number; companyPreviousBalance: number } | null = null;
     // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): the posting identity
     // and the audit actor are resolved here, on the pool handle
     // BEFORE the transaction starts (P2 pattern — same hoist as the
@@ -307,6 +312,7 @@ export class RecordFieldCollectionSlice {
               customerId: payload.customerId,
               customerName: lockedCust.name,
               eventCode: 'VAN_SUSPICION_GEOFENCE_VIOLATION',
+              wasBlocked: false,
               severity: 'high',
               titleAr: 'تحصيل نقدية خارج النطاق الجغرافي لدكان العميل',
               detailsAr: `قام المندوب بتسجيل سند تحصيل بقيمة ${amount} ج.م للعميل "${lockedCust.name}" وهو يبعد مسافة (${geo.distanceMeters} متر) عن موقع المحل المسجل (المسموح ${geo.maxAllowedMeters}م).`,
@@ -359,6 +365,7 @@ export class RecordFieldCollectionSlice {
           customerId: payload.customerId,
           customerName: String(lockedCust.name || cust.name || ''),
           eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_CROSS_REP_COLLECTION,
+          wasBlocked: true,
           severity: 'high',
           titleAr: 'محاولة تحصيل مديونية تخص مندوباً آخر على عميل مشترك',
           detailsAr:
@@ -382,6 +389,13 @@ export class RecordFieldCollectionSlice {
       repPreviousBalance = validation.repPreviousBalance;
       repNewBalance = validation.repNewBalance;
 
+      const advanceAmount = roundMoney(
+        Math.max(0, amount - Math.max(0, validation.companyPreviousBalance)),
+        moneyDigits,
+      );
+      if (advanceAmount > 0) {
+        advanceRadar = { advanceAmount, companyPreviousBalance: validation.companyPreviousBalance };
+      }
       // The balance move itself happens at the ledger site below
       // through the canonical owner (its note carries the receipt
       // number generated from the payment row), still inside this
@@ -529,6 +543,29 @@ export class RecordFieldCollectionSlice {
 
     if (replayResult) return replayResult;
 
+    const advanceRadarFacts = advanceRadar as { advanceAmount: number; companyPreviousBalance: number } | null;
+    if (advanceRadarFacts) {
+      await this.deps.recordSuspicionEvent({
+        tenantId,
+        accountId,
+        repId,
+        tripId: payload.tripId,
+        customerId: payload.customerId,
+        customerName: cust.name,
+        eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_CASH_COLLECTION_FLAG,
+        wasBlocked: false,
+        severity: 'medium',
+        titleAr: 'تحصيل دفعة مقدمة فوق مديونية العميل',
+        detailsAr: `حصّل المندوب مبلغ (${amount} ج.م) من العميل "${cust.name}" ومديونيته عند الشركة قبل التحصيل (${advanceRadarFacts.companyPreviousBalance} ج.م)، فاتسجلت زيادة (${advanceRadarFacts.advanceAmount} ج.م) رصيد دائن للعميل (له). التحصيل تم — التنبيه لمراجعة الإدارة.`,
+        amountInvolved: advanceRadarFacts.advanceAmount,
+        metadata: {
+          kind: 'advance_collection',
+          collectionAmount: amount,
+          companyPreviousBalance: advanceRadarFacts.companyPreviousBalance,
+          receiptNo,
+        },
+      });
+    }
     return {
       ok: true,
       receiptNo,

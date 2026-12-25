@@ -312,10 +312,15 @@ export function buildVanExecuteSaleSyncPayload(raw: Record<string, unknown>): Re
  */
 export type VanDebtBadgeTone = 'owing' | 'settled' | 'credit';
 export function vanDebtBadge(balance: number, digits = 0): { text: string; tone: VanDebtBadgeTone } {
-  const value = Number(balance || 0);
-  if (value > 0) return { text: `-${value.toFixed(digits)}`, tone: 'owing' };
-  if (value < 0) return { text: `+${Math.abs(value).toFixed(digits)}`, tone: 'credit' };
-  return { text: (0).toFixed(digits), tone: 'settled' };
+  const raw = Number(balance);
+  const safeDigits = Number.isInteger(digits) && digits >= 0 && digits <= 4 ? digits : 0;
+  if (!Number.isFinite(raw)) return { text: (0).toFixed(safeDigits), tone: 'settled' };
+  // Tone follows the ROUNDED display value: 0.4 at 0 digits reads
+  // "0", so it is settled green — never a red "-0" / blue "+0".
+  const rounded = Number(raw.toFixed(safeDigits));
+  if (rounded > 0) return { text: `-${rounded.toFixed(safeDigits)}`, tone: 'owing' };
+  if (rounded < 0) return { text: `+${Math.abs(rounded).toFixed(safeDigits)}`, tone: 'credit' };
+  return { text: (0).toFixed(safeDigits), tone: 'settled' };
 }
 export const VAN_DEBT_BADGE_COLORS: Record<VanDebtBadgeTone, string> = {
   owing: '#b91c1c',

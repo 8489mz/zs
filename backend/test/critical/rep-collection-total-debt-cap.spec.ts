@@ -431,6 +431,49 @@ async function main(): Promise<void> {
     // nobody else's custody — otherRepsBalance is 0).
     {
       const v = validateIsolatedRepCollection({
+        repId: 2,
+        collectionAmount: 500,
+        repBalance: 500,
+        otherRepsBalance: 0,
+        totalCustomerBalance: 0,
+        moneyDigits: 2,
+      });
+      assert.equal(v.allowed, false, 'company credit fully offsets isolated owed');
+      assert.equal(v.errorCode, 'REP_ISOLATED_BALANCE_EXCEEDED');
+      // Partial offset: own 500, credit 200, net owed 300.
+      const over = validateIsolatedRepCollection({
+        repId: 2,
+        collectionAmount: 400,
+        repBalance: 500,
+        otherRepsBalance: 0,
+        totalCustomerBalance: 300,
+        moneyDigits: 2,
+      });
+      assert.equal(over.allowed, false, 'cash above company net owed refused');
+      const exact = validateIsolatedRepCollection({
+        repId: 2,
+        collectionAmount: 300,
+        repBalance: 500,
+        otherRepsBalance: 0,
+        totalCustomerBalance: 300,
+        moneyDigits: 2,
+      });
+      assert.equal(exact.allowed, true, 'cash up to company net owed allowed');
+      assert.equal(exact.companyNewBalance, 0);
+      // Pure advance (own balance 0) with existing credit stays allowed.
+      const advance = validateIsolatedRepCollection({
+        repId: 2,
+        collectionAmount: 100,
+        repBalance: 0,
+        otherRepsBalance: 0,
+        totalCustomerBalance: -500,
+        moneyDigits: 2,
+      });
+      assert.equal(advance.allowed, true, 'pure advance still allowed');
+      console.log('  (E2b) engine: cross-rep credit offset guard passed');
+    }
+    {
+      const v = validateIsolatedRepCollection({
         repId: 1,
         collectionAmount: 120,
         repBalance: 100,

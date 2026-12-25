@@ -83,6 +83,7 @@ export class VanSmartDiscountGate {
       customerId: ctx.customerId,
       customerName: ctx.customerName,
       eventCode: 'VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT',
+      wasBlocked: true,
       severity: 'high',
       titleAr,
       detailsAr,
