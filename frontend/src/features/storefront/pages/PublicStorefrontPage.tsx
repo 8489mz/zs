@@ -34,7 +34,7 @@ export function PublicStorefrontPage() {
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const tableParam = (tableNo || searchParams.get('table') || '').trim();
+  const rawTableParam = (tableNo || searchParams.get('table') || '').trim();
   const queryCat = searchParams.get('category') || searchParams.get('cat');
   const activeCategoryParam = paramCategoryId || queryCat;
   // SF-10: on `<slug>.<root>` there is no slug in the path; the host is the store.
@@ -131,6 +131,9 @@ export function PublicStorefrontPage() {
     handleRequestTableService,
     isCallingService,
   } = usePublicStorefront(cleanSlug);
+
+  // Table / QR ordering exists only when the server says so; otherwise the URL parameter is ignored.
+  const tableParam = infoQuery.data?.tableOrderingEnabled === true ? rawTableParam : '';
 
   const handleOpenCart = useCallback(() => setIsCartOpen(true), [setIsCartOpen]);
   const handleCloseCart = useCallback(() => setIsCartOpen(false), [setIsCartOpen]);
@@ -439,11 +442,6 @@ export function PublicStorefrontPage() {
     }
   }, [productId, catalogQuery.data?.products]);
 
-  if (catalogQuery.isLoading || infoQuery.isLoading) {
-    // Page-shaped placeholder instead of a spinner; uses the store colour as soon as /info is in.
-    return <StorefrontSkeleton brandColor={infoQuery.data?.brandColor} />;
-  }
-
   // If storefront is explicitly disabled by merchant
   if (infoQuery.data && infoQuery.data.enabled === false) {
     return (
@@ -471,6 +469,11 @@ export function PublicStorefrontPage() {
         </p>
       </div>
     );
+  }
+
+  if (catalogQuery.isLoading || infoQuery.isLoading) {
+    // Page-shaped placeholder instead of a spinner; uses the store colour as soon as /info is in.
+    return <StorefrontSkeleton brandColor={infoQuery.data?.brandColor} />;
   }
 
   // If offline, connection error, or invalid link

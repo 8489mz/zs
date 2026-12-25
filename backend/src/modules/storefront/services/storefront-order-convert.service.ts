@@ -160,6 +160,20 @@ export class StorefrontOrderConvertService {
     return null;
   }
 
+  /** Branch an order is fulfilled from: reserved, else the pickup branch, else the order's. Tenant-owned only. */
+  private async resolveOrderBranch(tenantId: string, order: any) {
+    const isPickup = order.fulfillment_type === 'pickup' || order.order_type === 'pickup';
+    const branchId = order.reserved_branch_id || (isPickup ? order.pickup_branch_id : null) || order.branch_id;
+    if (!branchId) return null;
+    const branch = await this.db
+      .selectFrom('branches')
+      .select(['id', 'default_stock_location_id'])
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .where('id', '=', branchId)
+      .executeTakeFirst();
+    return branch ? { branchId, defaultLocationId: branch.default_stock_location_id } : null;
+  }
+
   async convertToSale(id: number, actor: AuthContext, explicitRepId?: number) {
     const { tenantId, accountId } = requireTenantScope(actor);
     const order = await this.getOrder(id, actor);
@@ -203,12 +217,15 @@ export class StorefrontOrderConvertService {
     try {
       // 1. Auto-Register / Find Customer in Customers Directory
       const cleanCustomerPhone = (order.customer_phone || '').replace(/\D/g, '');
-      let customer = await this.db
-        .selectFrom('customers')
-        .select(['id', 'name', 'phone', 'address'])
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .where('phone', '=', cleanCustomerPhone)
-        .executeTakeFirst();
+      // No phone (dine-in/kiosk) must never match a blank-phone customer.
+      let customer = cleanCustomerPhone
+        ? await this.db
+          .selectFrom('customers')
+          .select(['id', 'name', 'phone', 'address'])
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .where('phone', '=', cleanCustomerPhone)
+          .executeTakeFirst()
+        : undefined;
 
       let isNewCustomer = false;
       if (!customer && cleanCustomerPhone) {
@@ -262,22 +279,20 @@ export class StorefrontOrderConvertService {
       }));
 
       // Find primary location for branch
-      const targetBranchId = order.reserved_branch_id || order.branch_id || 1;
-      const branch = await this.db
-        .selectFrom('branches')
-        .select(['id', 'default_stock_location_id'])
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .where('id', '=', targetBranchId)
-        .executeTakeFirst();
-
-      const branchId = targetBranchId;
+      const orderBranch = await this.resolveOrderBranch(tenantId, order);
+      if (!orderBranch) {
+        throw new BadRequestException(
+          'لا يمكن تحويل الطلب إلى فاتورة: فرع الطلب غير محدد أو لا يتبع هذا المتجر',
+        );
+      }
+      const branchId = orderBranch.branchId;
       // INV-STOREFRONT-LOCATION-FALLBACK-FAIL-CLOSED: never fall
       // back to location id 1. With no reserved location and no
       // branch default, conversion used to deduct silently from
       // whatever location 1 is -- a false shortage there and a
       // false surplus at the real location. Fail closed instead,
       // naming the branch default as the remedy.
-      const locationId = order.reserved_location_id || branch?.default_stock_location_id;
+      const locationId = order.reserved_location_id || orderBranch.defaultLocationId;
       if (!locationId) {
         throw new BadRequestException(
           'لا يمكن تحويل الطلب إلى فاتورة: الفرع ليس له مكان مخزون افتراضي ولم يتم حجز مكان للطلب — حدد مكان المخزون الافتراضي للفرع أولاً',
@@ -519,15 +534,18 @@ export class StorefrontOrderConvertService {
       // 1. Ensure Customer Exists
       const rawPhone = (order.customer_phone || '').trim();
       const cleanCustomerPhone = rawPhone.replace(/\D/g, '');
-      let customer = await this.db
-        .selectFrom('customers')
-        .select(['id', 'name', 'phone', 'address'])
-        .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .where((eb) => eb.or([eb('phone', '=', cleanCustomerPhone), eb('phone', '=', rawPhone)]))
-        .executeTakeFirst();
+      // No phone (dine-in/kiosk) must never match a blank-phone customer.
+      let customer = cleanCustomerPhone
+        ? await this.db
+          .selectFrom('customers')
+          .select(['id', 'name', 'phone', 'address'])
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .where((eb) => eb.or([eb('phone', '=', cleanCustomerPhone), eb('phone', '=', rawPhone)]))
+          .executeTakeFirst()
+        : undefined;
 
       let isNewCustomer = false;
-      if (!customer) {
+      if (!customer && cleanCustomerPhone) {
         try {
           const inserted = await this.db
             .insertInto('customers')
@@ -582,8 +600,18 @@ export class StorefrontOrderConvertService {
           qty: Number(it.quantity ?? it.qty ?? 1),
           stockQty: Number(p?.stock_qty || 0),
           unitName: 'قطعة',
+          // price stays the base unit price: the POS adds the modifiers itself.
+          modifiers: Array.isArray(it.modifiers) ? it.modifiers : [],
+          variantName: it.variantName || null,
+          notes: it.notes || '',
         };
       });
+
+      const collection = resolveOnlineOrderCollection(order);
+      const orderBranch = await this.resolveOrderBranch(tenantId, order);
+      const posLocationId = orderBranch
+        ? order.reserved_location_id || orderBranch.defaultLocationId || null
+        : null;
 
       return {
         ok: true,
@@ -609,6 +637,12 @@ export class StorefrontOrderConvertService {
         items: mappedItems,
         customerNotes: order.customer_notes || '',
         paymentMethod: order.payment_method || 'cod',
+        paymentStatus: order.payment_status || 'pending',
+        isPaidOnline: collection.collected,
+        paymentChannel: collection.paymentChannel,
+        paymentProvider: collection.provider,
+        branchId: orderBranch ? Number(orderBranch.branchId) : null,
+        locationId: posLocationId ? Number(posLocationId) : null,
         isNewCustomer,
       };
     } catch (err) {

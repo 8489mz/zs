@@ -110,44 +110,56 @@ export class MarketplaceSyncWebhooksReceiveService {
     const tenantId = payloadTenantId ?? (identity.sellerIds.length === 0 ? (sessionTenantId ?? null) : null);
     const dedupKey = marketplaceWebhookDedupKey(marketplace, identity);
 
-    const inserted = await runWithoutTenantScope('webhook:marketplace-event-receipt', () =>
-      this.db
-        .insertInto('marketplace_webhook_events')
-        .values({
-          tenant_id: tenantId,
-          account_id: null,
-          marketplace,
-          event_type: identity.eventType,
-          event_key: identity.eventKey,
-          dedup_key: dedupKey,
-          payload: payload ?? {},
-          payload_hash: identity.payloadHash,
-          signature: opts?.signature ?? null,
-          raw_body:
-            opts?.rawBody === undefined
-              ? null
-              : Buffer.isBuffer(opts.rawBody)
-                ? opts.rawBody.toString('utf8')
-                : opts.rawBody,
-          status: tenantId ? 'pending' : 'unresolved',
-        })
-        .onConflict((oc) => oc.column('dedup_key').doNothing())
-        .returning('id')
-        .executeTakeFirst(),
-    );
+    const insertEvent = (key: string) =>
+      runWithoutTenantScope('webhook:marketplace-event-receipt', () =>
+        this.db
+          .insertInto('marketplace_webhook_events')
+          .values({
+            tenant_id: tenantId,
+            account_id: null,
+            marketplace,
+            event_type: identity.eventType,
+            event_key: identity.eventKey,
+            dedup_key: key,
+            payload: payload ?? {},
+            payload_hash: identity.payloadHash,
+            signature: opts?.signature ?? null,
+            raw_body:
+              opts?.rawBody === undefined
+                ? null
+                : Buffer.isBuffer(opts.rawBody)
+                  ? opts.rawBody.toString('utf8')
+                  : opts.rawBody,
+            status: tenantId ? 'pending' : 'unresolved',
+          })
+          .onConflict((oc) => oc.column('dedup_key').doNothing())
+          .returning('id')
+          .executeTakeFirst(),
+      );
 
+    let inserted = await insertEvent(dedupKey);
+    let existingId: number | null = null;
     if (!inserted) {
       const existing = await runWithoutTenantScope('webhook:marketplace-event-dedup', () =>
         this.db
           .selectFrom('marketplace_webhook_events')
-          .select(['id'])
+          .select(['id', 'payload_hash', 'status'])
           .where('dedup_key', '=', dedupKey)
           .executeTakeFirst(),
       );
+      existingId = existing?.id ?? null;
+      // The route is public: a forged event must not occupy the genuine one's key.
+      // Different content (or a rejected holder) is stored too, for the relay to verify.
+      if (existing && (existing.payload_hash !== identity.payloadHash || existing.status === 'rejected')) {
+        inserted = await insertEvent(`${dedupKey}:${identity.payloadHash}:${opts?.signature ?? ''}`);
+      }
+    }
+
+    if (!inserted) {
       return {
         received: true,
         duplicate: true,
-        eventId: existing?.id ?? null,
+        eventId: existingId,
         actionTaken: 'تم استلام هذا الإشعار من قبل، وهو محفوظ بالفعل وسيتم مراجعته',
       };
     }

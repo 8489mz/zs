@@ -145,7 +145,9 @@ export class MarketplaceSyncSettlementsService {
     auth: AuthContext,
   ): Promise<{ ok: boolean; journalEntryId: number; journalEntryNo: string; settlement: MarketplaceSettlementRecord }> {
     const scope = requireTenantScope(auth);
-    if (!input.settlementId?.trim() || !['amazon', 'noon'].includes(input.marketplace))
+    // Trim before the dedup key, so a padded id cannot post the same statement twice.
+    input = { ...input, settlementId: input.settlementId?.trim() };
+    if (!input.settlementId || !['amazon', 'noon'].includes(input.marketplace))
       throw new BadRequestException('معرف الكشف والمنصة مطلوبان.');
     const amounts = [
       input.grossSales,

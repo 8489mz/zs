@@ -53,7 +53,8 @@ export function usePublicStorefront(cleanSlug: string) {
   const catalogQuery = useQuery({
     queryKey: ['storefront-catalog', cleanSlug],
     queryFn: () => storefrontApi.getCatalog(cleanSlug),
-    enabled: Boolean(cleanSlug),
+    // A store that info reports closed is never asked for its catalog.
+    enabled: Boolean(cleanSlug) && infoQuery.data?.enabled !== false,
     staleTime: 30 * 1000,
     // INV-PWA-UPDATE-PROMPT: no refetchOnWindowFocus here — see infoQuery above.
   });

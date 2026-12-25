@@ -602,6 +602,8 @@ export function usePosWorkspace() {
   }, [settingsQuery.data?.deliveryFeeMode, state.setDeliveryFeeMode]);
 
   useEffect(() => {
+    // A loaded storefront order keeps its own fee, including free delivery.
+    if (localStorage.getItem('zs_pos_online_order_id')) return;
     const defaultDeliveryFee = Number((settingsQuery.data as any)?.defaultDeliveryFee || 0);
     if (state.orderType === 'delivery' && defaultDeliveryFee > 0 && (!state.deliveryFee || state.deliveryFee === 0)) {
       state.setDeliveryFee(defaultDeliveryFee);
@@ -625,6 +627,12 @@ export function usePosWorkspace() {
       state.setPagerNumber((nextDraft as any).pagerNumber || '');
       state.setOrderType(nextDraft.orderType || 'takeaway');
       state.setNote(nextDraft.note || '');
+      // Payment legs: a paid online order must stay paid after a live reload.
+      state.setPaymentType(nextDraft.paymentType || 'cash');
+      state.setPaymentChannel(nextDraft.paymentChannel || 'cash');
+      state.setCashAmount(Number(nextDraft.cashAmount || 0));
+      state.setCardAmount(Number(nextDraft.cardAmount || 0));
+      state.setTransferAmount(Number(nextDraft.transferAmount || 0));
       /* INV-REST-HOLD-RECALL-TRUTH (R5-B): the handler existed but
        * restored 0 / '' for these — the autosave never persisted them.
        * Now that buildDraftState maps them, restore them too. */

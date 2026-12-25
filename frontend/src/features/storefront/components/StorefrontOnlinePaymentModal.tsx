@@ -82,7 +82,7 @@ export function StorefrontOnlinePaymentModal({
         cardNumber: cardNumber.replace(/\s+/g, ''),
         cardHolder,
       });
-      if (res.ok) {
+      if (res.ok && res.paymentStatus === 'paid') {
         onSuccess({
           orderNumber: session.orderNumber,
           transactionId: res.transactionId,

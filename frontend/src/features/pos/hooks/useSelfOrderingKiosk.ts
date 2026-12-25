@@ -548,6 +548,15 @@ export function useSelfOrderingKiosk(storeSlug: string | null | undefined, menuF
     setCatalogPage(1);
   }, [cleanSlug, categoryId, debouncedSearch]);
 
+  const storeInfoQuery = useQuery({
+    queryKey: ['storefront-info', cleanSlug],
+    queryFn: () => storefrontApi.getInfo(cleanSlug as string),
+    enabled: Boolean(cleanSlug),
+    staleTime: 60_000,
+  });
+  // undefined until info answers; false hides the dine-in choice.
+  const dineInAllowed = storeInfoQuery.data ? storeInfoQuery.data.tableOrderingEnabled === true : undefined;
+
   const { data: catalogData, isLoading: isCatalogLoading } = useQuery({
     queryKey: ['kiosk-catalog-page', cleanSlug ?? '', catalogPage, categoryId ?? 0, debouncedSearch],
     queryFn: async () => {
@@ -638,6 +647,7 @@ export function useSelfOrderingKiosk(storeSlug: string | null | undefined, menuF
   };
 
   return {
+    dineInAllowed,
     catalogData,
     isCatalogLoading,
     // INV-REST-KIOSK-MENU-SCALE (T10-B): the page the grid renders.

@@ -1,3 +1,4 @@
+import { isTableOrderingActivity, TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE } from '../engines/storefront-entitlement.engine';
 import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { verifyTableBillToken } from '../engines/table-bill-token.engine';
 import { Selectable, Kysely, sql } from 'kysely';
@@ -60,6 +61,10 @@ export class StorefrontTableBillService {
     // table number without the signed QR token sees nothing.
     if (!verifyTableBillToken(tableToken, String(tenant.id), cleanSlug, cleanTable)) {
       throw new ForbiddenException('رابط الطاولة غير صالح — امسح رمز QR الموجود على الطاولة');
+    }
+
+    if (!isTableOrderingActivity(tenant.activity_type)) {
+      throw new ForbiddenException(TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE);
     }
 
     // 1. Look for active held sale draft for this table

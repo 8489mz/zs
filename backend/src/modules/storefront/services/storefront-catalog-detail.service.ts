@@ -1,3 +1,4 @@
+import { isTableOrderingActivity } from '../engines/storefront-entitlement.engine';
 import { Injectable } from '@nestjs/common';
 import { type Selectable, Kysely, sql } from 'kysely';
 import { Database } from '../../../database/database.types';
@@ -247,6 +248,8 @@ export class StorefrontCatalogDetailService {
       slug: tenant.slug,
       businessName: tenant.business_name,
       enabled: isEnabled,
+      tableOrderingEnabled:
+        isTableOrderingActivity(tenant.activity_type) && settings.get('storefront_dine_in_enabled') !== 'false',
       title,
       address,
       bio,

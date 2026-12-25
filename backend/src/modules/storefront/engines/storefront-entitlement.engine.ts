@@ -34,6 +34,16 @@ import { getIndustryProfile } from '../../../core/tenant/industry-profiles';
 export const STOREFRONT_NOT_ENTITLED_MESSAGE =
   'المتجر الإلكتروني غير مفعّل لهذه المنشأة أو غير مشمول في باقتها، ولا يمكن استقبال طلبات جديدة';
 
+/** Public refusal while the store is switched off or not entitled. */
+export const STOREFRONT_CLOSED_MESSAGE = 'المتجر الإلكتروني مغلق حالياً';
+
+export const TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE = 'طلبات الطاولة ورموز QR متاحة لأنشطة المطاعم والكافيهات فقط';
+
+/** Table/QR ordering exists only for restaurant activities; unknown or empty resolves to retail (refused). */
+export function isTableOrderingActivity(activityType: string | null | undefined): boolean {
+  return getIndustryProfile(activityType).subVertical === 'restaurant';
+}
+
 /** The tenant row fields the entitlement decision reads (never client input). */
 export interface StorefrontTenantEntitlementRow {
   plan_id: string | null;

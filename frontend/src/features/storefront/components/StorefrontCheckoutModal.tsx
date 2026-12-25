@@ -6,6 +6,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { CreateOnlineOrderResponse, ValidateCouponResponse, StorefrontPaymentSessionResponse, QuoteCartResponse } from '../types/storefront.types';
 import { storefrontApi } from '../api/storefront.api';
+import { toast } from '@/shared/components/system-alert';
 import { StorefrontCheckoutShell } from '@/features/storefront/components/storefront-checkout/storefront-checkout-shell';
 import { CheckoutFulfillmentSection } from '@/features/storefront/components/storefront-checkout/checkout-fulfillment-section';
 import { CheckoutAddressSection } from '@/features/storefront/components/storefront-checkout/checkout-address-section';
@@ -139,7 +140,7 @@ export function StorefrontCheckoutModal({
         variantName: item.product.variantName || undefined,
       })),
       couponCode: appliedCoupon?.ok ? appliedCoupon.code : undefined,
-      deliveryZoneId: selectedZoneId || undefined,
+      deliveryZoneId: selectedZoneId || (info?.deliveryZones?.filter((z) => z.isActive !== false).length === 1 ? info.deliveryZones.find((z) => z.isActive !== false)?.id : undefined),
       fulfillmentType,
       orderType: isDineIn ? ('dine_in' as const) : ('delivery' as const),
       tableNumber: tableNumber ? String(tableNumber) : undefined,
@@ -365,7 +366,8 @@ export function StorefrontCheckoutModal({
   const subtotal = serverQuote ? serverQuote.subtotal : localTotals.subtotal;
   const bogoSavings = serverQuote ? serverQuote.bogoSavings : localTotals.totalSavings;
 
-  const selectedZone = activeDeliveryZones.find((z) => z.id === selectedZoneId) || (activeDeliveryZones.length > 0 ? activeDeliveryZones[0] : null);
+  // Only an explicit (or remembered, or the single) zone counts; never silently the first one.
+  const selectedZone = activeDeliveryZones.find((z) => z.id === selectedZoneId) || (activeDeliveryZones.length === 1 ? activeDeliveryZones[0] : null);
   const rawDeliveryFee = serverQuote
     ? serverQuote.deliveryFee
     : (selectedZone ? selectedZone.deliveryFee : (deliveryFeeProp ?? info?.deliveryFee ?? 0));
@@ -380,7 +382,9 @@ export function StorefrontCheckoutModal({
   // Coupon Free Shipping & Discount
   const isPickup = fulfillmentType === 'pickup';
   const isCouponFreeShipping = Boolean(appliedCoupon?.ok && appliedCoupon?.isFreeShipping);
-  const effectiveDeliveryFee = (isDineIn || isPickup || isAutoFreeShipping || isCouponFreeShipping) ? 0 : rawDeliveryFee;
+  const effectiveDeliveryFee = serverQuote
+    ? serverQuote.deliveryFee
+    : (isDineIn || isPickup || isAutoFreeShipping || isCouponFreeShipping) ? 0 : rawDeliveryFee;
 
   let discountAmount = 0;
   if (serverQuote) {
@@ -454,6 +458,11 @@ export function StorefrontCheckoutModal({
         showError(isEn ? 'Please enter a delivery address' : 'يرجى إدخال عنوان توصيل');
         return;
       }
+    }
+
+    if (!isDineIn && !isPickup && !selectedZone && (activeDeliveryZones.length > 0 || serverQuote?.deliveryZoneRequired)) {
+      showError(isEn ? 'Please select your delivery zone' : 'يرجى اختيار منطقة التوصيل قبل تأكيد الطلب');
+      return;
     }
 
     isSubmittingRef.current = true;
@@ -593,6 +602,7 @@ export function StorefrontCheckoutModal({
             return;
           } catch (sessionErr: any) {
             console.error('Failed to initiate online payment session:', sessionErr);
+            toast.error(isEn ? 'Online payment could not start. Your order was recorded as unpaid.' : 'تعذر بدء الدفع الإلكتروني. تم تسجيل طلبك لكنه غير مدفوع.');
             onOrderSuccess(res);
             return;
           }
@@ -741,6 +751,7 @@ export function StorefrontCheckoutModal({
                         cursor: 'pointer',
                       }}
                     >
+                      <option value="" disabled>{isEn ? 'Select delivery zone' : 'اختر منطقة التوصيل'}</option>
                       {activeDeliveryZones.map((z) => (
                         <option key={z.id} value={z.id}>
                           {z.name} — {z.deliveryFee === 0 ? t('storefront.storefront_checkout_modal.s20', "توصيل مجاني (0 ج)") : `${z.deliveryFee} ${getGlobalCurrencySymbol()}`} {z.estimatedTime ? `(${z.estimatedTime})` : ''}

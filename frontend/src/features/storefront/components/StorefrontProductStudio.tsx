@@ -24,8 +24,8 @@ export function StorefrontProductStudio({ slug }: StorefrontProductStudioProps) 
   const [catUploadFeedback, setCatUploadFeedback] = useState<Record<number, string>>({});
 
   const catalogQuery = useQuery({
-    queryKey: ['storefront-catalog', slug],
-    queryFn: () => storefrontApi.getCatalog(slug),
+    queryKey: ['storefront-catalog', slug, 'merchant'],
+    queryFn: () => storefrontApi.getMerchantCatalog(slug),
     enabled: Boolean(slug),
   });
 

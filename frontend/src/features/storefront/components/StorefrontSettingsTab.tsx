@@ -232,8 +232,8 @@ export function StorefrontSettingsTab() {
 
 
   const catalogQuery = useQuery({
-    queryKey: ['storefront-catalog', formState.slug || storeSlug],
-    queryFn: () => storefrontApi.getCatalog(formState.slug || storeSlug),
+    queryKey: ['storefront-catalog', formState.slug || storeSlug, 'merchant'],
+    queryFn: () => storefrontApi.getMerchantCatalog(formState.slug || storeSlug),
     enabled: Boolean(formState.slug || storeSlug),
     staleTime: 60 * 1000,
   });
