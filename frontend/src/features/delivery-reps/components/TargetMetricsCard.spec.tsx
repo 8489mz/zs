@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { TargetMetricsCard } from "./target-metrics-card";
+import { TargetMetricsCard } from "./TargetMetricsCard";
 import type { VanActiveTripResponse } from "@/features/delivery-reps/api/van-sales.api";
 
 vi.mock("react-i18next", () => ({

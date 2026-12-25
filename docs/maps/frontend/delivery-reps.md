@@ -7,14 +7,14 @@
 
 ## Key Files & Public Door
 - **Public `index.ts` (4):** `DriverNewLoadRequisitionPage`, `DriverPortalPage`, `VanSalesMobilePage`, `deliveryRepsRoutes`
-- **Pages (20):** `pages/DeliveryDriverMobilePage.tsx`, `pages/DeliveryRepsPage.tsx`, `pages/DriverNewLoadRequisitionPage.tsx`, `pages/DriverPortalPage.tsx`, `pages/VanSalesAdminManagementPage.tsx`, `pages/VanSalesMobilePage.tsx`, `pages/van-admin/admin-drivers.tsx`, `pages/van-admin/admin-header.tsx`, `pages/van-admin/admin-nav-tabs.tsx`, `pages/van-admin/admin-settings-dialog.tsx` *(+10 more)*
+- **Pages (19):** `pages/DeliveryDriverMobilePage.tsx`, `pages/DeliveryRepsPage.tsx`, `pages/DriverNewLoadRequisitionPage.tsx`, `pages/DriverPortalPage.tsx`, `pages/VanSalesAdminManagementPage.tsx`, `pages/VanSalesMobilePage.tsx`, `pages/van-admin/admin-drivers.tsx`, `pages/van-admin/admin-header.tsx`, `pages/van-admin/admin-nav-tabs.tsx`, `pages/van-admin/admin-settings-dialog.tsx` *(+9 more)*
 - **API Clients (17):** `api/delivery-reps.api.ts`, `api/van-reports.api.ts`, `api/van-sales.api.ts`, `api/van-sales/van-receipt-settings-cache.ts`, `api/van-sales/van-sales-admin-ops.ts`, `api/van-sales/van-sales-admin-trips.ts`, `api/van-sales/van-sales-driver-auth.ts`, `api/van-sales/van-sales-driver-core.ts`, `api/van-sales/van-sales-driver-fleet.ts`, `api/van-sales/van-sales-expenses-packaging.ts` *(+7 more)*
 - **Top Hooks (2):** `hooks/useDriverLoadRequisition.ts`, `hooks/useVanSalesAdmin.ts`
-- **Subdirs:** api/ (17), components/ (208), hooks/ (2), offline/ (7), pages/ (24), utils/ (15)
+- **Subdirs:** api/ (17), components/ (209), hooks/ (2), offline/ (7), pages/ (23), utils/ (15)
 
 ## Feature Neighbors
 - **Outbound (4):** `customers` (1), `products` (1), `sales` (2), `settings` (2)
 - **Inbound (0):** none
 
 ## Linked Feature Tests (66)
-- `__tests__/VanSalesReceiptModal.spec.tsx`, `api/van-sales/van-receipt-settings-cache.spec.ts`, `api/van-sales/van-sales-admin-ops.spec.ts`, `components/AdminSettleTripModal.count-qty-layout.spec.tsx`, `components/AdminSettleTripModal.offline-sync-confirm.spec.tsx`, `components/VanAboutBrandLine.spec.tsx`, `components/VanAdminReviewTabs.spec.tsx`, `components/VanApkDownloadBanner.spec.tsx`, `components/VanCollectionTab.eligible-sales-error.spec.tsx`, `components/VanCollectionTab.spec.tsx`, `components/VanCustomerLocationAdminTab.spec.tsx`, `components/VanDamagedSwapModal.spec.tsx` *(+54 more)*
+- `__tests__/VanSalesReceiptModal.spec.tsx`, `api/van-sales/van-receipt-settings-cache.spec.ts`, `api/van-sales/van-sales-admin-ops.spec.ts`, `components/AdminSettleTripModal.count-qty-layout.spec.tsx`, `components/AdminSettleTripModal.offline-sync-confirm.spec.tsx`, `components/TargetMetricsCard.spec.tsx`, `components/VanAboutBrandLine.spec.tsx`, `components/VanAdminReviewTabs.spec.tsx`, `components/VanApkDownloadBanner.spec.tsx`, `components/VanCollectionTab.eligible-sales-error.spec.tsx`, `components/VanCollectionTab.spec.tsx`, `components/VanCustomerLocationAdminTab.spec.tsx` *(+54 more)*
