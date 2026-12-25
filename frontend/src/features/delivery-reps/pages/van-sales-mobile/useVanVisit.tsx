@@ -4,7 +4,8 @@
 // The facade calls the hook once and passes hook values as props; the
 // itinerary tab takes the trip data and the sale and collection setters
 // as props, and the banner takes the tab router values as props.
-import { captureVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
+import { captureVanGps, type VanGpsMissingReason } from '@/features/delivery-reps/utils/van-gps-cache';
+import { useVanGpsWarmup } from '@/features/delivery-reps/utils/van-gps-warmup';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useRef } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
@@ -69,8 +70,11 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     customerId: number;
     customerName: string;
     errorMessage?: string;
+    reason?: VanGpsMissingReason;
     onSuccess?: () => void;
   } | null>(null);
+  const isCheckingGpsRef = useRef(false);
+  useVanGpsWarmup(Boolean(data?.trip?.id));
 
   // Ticker for active visit
   useEffect(() => {
@@ -90,19 +94,23 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       throw new Error('خدمة تحديد المواقع (GPS) غير مدعومة على هذا الجهاز أو المتصفح.');
     }
-    const res = await captureVanGps({ highAccuracyTimeoutMs: 8000, coarseTimeoutMs: 4000 });
+    const res = await captureVanGps({
+      highAccuracyTimeoutMs: 26_000,
+      coarseTimeoutMs: 4000,
+      freshCacheMs: 120_000,
+    });
     if (res.lat != null && res.lng != null) {
       return { latitude: res.lat, longitude: res.lng };
     }
     let msg = 'خدمة تحديد المواقع (GPS) مقفولة أو يتعذر التقاط الإحداثيات.';
     if (res.missingReason === 'denied') {
-      msg = 'تم رفض إذن الوصول للموقع الجغرافي في المتصفح. يرجى تفعيل إذن الموقع.';
+      msg = 'تم رفض إذن الوصول للموقع الجغرافي. يرجى تفعيل إذن الموقع للتطبيق أو المتصفح.';
     } else if (res.missingReason === 'unavailable') {
       msg = 'خدمة الـ GPS غير مفعّلة في الهاتف أو يتعذر استقبال إشارة الأقمار الصناعية.';
     } else if (res.missingReason === 'timeout') {
-      msg = 'انتهت مهلة التقاط الموقع الجغرافي. تأكد من تفعيل الـ GPS بالهاتف ثم أعد المحاولة.';
+      msg = 'لم يصل موقع الجهاز خلال المهلة. لو خدمة الموقع مفتوحة، قف عند باب المحل أو في مكان مكشوف نصف دقيقة ثم أعد المحاولة.';
     }
-    throw new Error(msg);
+    throw Object.assign(new Error(msg), { gpsReason: res.missingReason });
   };
 
   // INV-VAN-MID-VISIT-SWITCH-GUARD: the check-in is fire-and-forget,
@@ -206,7 +214,12 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
       return;
     }
 
+    // The lock can take up to 30 seconds: repeated taps must not start
+    // a second check-in.
+    if (isCheckingGpsRef.current) return;
+    isCheckingGpsRef.current = true;
     setIsCheckingGps(true);
+    const waitNotice = setTimeout(() => toast.info('جاري تحديد موقعك، قد يستغرق نصف دقيقة...'), 1500);
     try {
       const coords = await requestGpsPosition();
       const now = Date.now();
@@ -244,11 +257,14 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
         customerId,
         customerName,
         errorMessage: errMsg,
+        reason: err?.gpsReason,
         onSuccess,
       });
       setGpsBlockedModalOpen(true);
-      toast.warning('يلزم تفعيل الـ GPS لبدء الزيارة الميدانية وتوثيق التواجد');
+      toast.warning('لم تبدأ الزيارة: يلزم التقاط موقعك لتوثيق التواجد');
     } finally {
+      clearTimeout(waitNotice);
+      isCheckingGpsRef.current = false;
       setIsCheckingGps(false);
     }
   };
@@ -611,6 +627,7 @@ export const GpsMandatoryModal: React.FC<GpsMandatoryModalProps> = ({ visit }) =
         }}
         customerName={gpsBlockedInfo?.customerName}
         errorMessage={gpsBlockedInfo?.errorMessage}
+        reason={gpsBlockedInfo?.reason}
         isChecking={isCheckingGps}
         onRetry={handleRetryGpsCheck}
       />

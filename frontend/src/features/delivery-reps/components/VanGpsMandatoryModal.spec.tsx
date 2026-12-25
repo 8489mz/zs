@@ -102,3 +102,15 @@ describe('VanGpsMandatoryModal steps', () => {
     expect(screen.queryByText(/افتح الموقع في Safari/)).toBeNull();
   });
 });
+
+describe('VanGpsMandatoryModal heading', () => {
+  it.each([
+    ['timeout', 'لم تصل إشارة الموقع في الوقت المحدد'],
+    ['denied', 'إذن الموقع مرفوض لهذا التطبيق'],
+    ['unavailable', 'تعذر تحديد الموقع على هذا الجهاز'],
+  ] as const)('names the real reason (%s) instead of a switched-off GPS', (reason, heading) => {
+    render(<VanGpsMandatoryModal open onClose={() => {}} onRetry={() => {}} reason={reason} />);
+    expect(screen.getByText(heading)).toBeTruthy();
+    expect(screen.queryByText(/مقفولة/)).toBeNull();
+  });
+});
