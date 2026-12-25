@@ -22,7 +22,7 @@ android {
         vanRep {
             dimension "mode"
             applicationIdSuffix ".vanrep"
-            versionNameSuffix "-vanrep.1"
+            versionNameSuffix "-vanrep.2"
             buildConfigField "boolean", "VAN_REP_ONLY", "true"
             def baseUrl = project.findProperty("VAN_REP_BASE_URL") ?: "https://app.zsystemai.com"
             buildConfigField "String", "VAN_REP_BASE_URL", "\"${baseUrl}\""
@@ -32,7 +32,7 @@ android {
         applicationId "com.zsystems.pos"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
+        versionCode 3
         versionName "1.1.42"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

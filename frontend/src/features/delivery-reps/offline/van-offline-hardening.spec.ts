@@ -194,12 +194,21 @@ describe('Van Offline Hardening & Rocket Print Native Bridge (INV-VAN-ROCKET-PRI
     expect(resolveCachedReceiptLogo(url)).toBe(dataUri);
   });
 
-  it('VanPrinterBridge.java enforces Rocket Print native transport (4KB SPP chunk, remembered RFCOMM strategy, callback-driven BLE)', () => {
+  it('VanPrinterBridge.java enforces Rocket Print native transport (4KB SPP chunk, single trailing flush, 0 SPP sleep, 255-row bands, remembered RFCOMM strategy, callback-driven BLE)', () => {
     const javaPath = resolve(process.cwd(), 'android/app/src/main/java/com/zsystems/pos/VanPrinterBridge.java');
     const source = readFileSync(javaPath, 'utf8');
     expect(source).toContain('SPP_CHUNK = 4096');
     expect(source).toContain('lastWinningSppStrategy');
     expect(source).toContain('onCharacteristicWrite');
+    expect(source).toContain('int rowsPerChunk = 255;');
     expect(source).not.toContain('Thread.sleep(20)');
+    // Classic SPP loop inside writeBytes writes 4KB chunks with zero sleep and a single trailing sppOut.flush()
+    const writeBytesStart = source.indexOf('private void writeBytes(byte[] bytes)');
+    expect(writeBytesStart).toBeGreaterThan(-1);
+    const sppStart = source.indexOf('if (sppOut != null)', writeBytesStart);
+    const bleStart = source.indexOf('if (bleGatt != null', sppStart);
+    const sppBlock = source.slice(sppStart, bleStart);
+    expect(sppBlock).not.toContain('Thread.sleep');
+    expect((sppBlock.match(/sppOut\.flush\(\)/g) || []).length).toBe(1);
   });
 });

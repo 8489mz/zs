@@ -208,4 +208,30 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
       expect(screen.queryByTestId('van-bluetooth-print-progress-overlay')).toBeNull();
     });
   });
+
+  it('iPhone Bluefy print enables ESC J whitespace skipping, 255-row bands, and smart preamble on Web Bluetooth (INV-VAN-SMOOTH-SPP-AND-BLUEFY-SPEED)', async () => {
+    const genSpy = vi.spyOn(EscPosPrinterUtil, 'generatePosModelRasterBytes').mockResolvedValue(new Uint8Array([0x1b, 0x40]));
+    vi.spyOn(EscPosPrinterUtil, 'printViaBluetooth').mockResolvedValue({ ok: true, message: 'تمت الطباعة' });
+    const origUa = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Bluefy',
+      configurable: true,
+    });
+    try {
+      render(<VanSalesReceiptModal receipt={receipt} onClose={() => {}} />);
+      fireEvent.click(screen.getByText('طباعة بلوتوث'));
+      await waitFor(() => expect(genSpy).toHaveBeenCalledTimes(1));
+      expect(genSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        '80mm',
+        expect.objectContaining({
+          includePreamble: true,
+          skipWhiteRows: true,
+          bandRows: 255,
+        }),
+      );
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', { value: origUa, configurable: true });
+    }
+  });
 });

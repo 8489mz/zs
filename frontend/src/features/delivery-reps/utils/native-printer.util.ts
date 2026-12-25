@@ -318,15 +318,21 @@ export async function printPosModelNative(
   const method = resolveNativeArabicMethod();
   if (method === 'raster' && typeof bridge.printEscPos === 'function') {
     try {
-      const { EscPosPrinterUtil } = await import('./escpos-printer.util');
+      const {
+        EscPosPrinterUtil,
+        RASTER_BAND_ROWS,
+        RASTER_CONTINUOUS_BAND_ROWS,
+      } = await import('./escpos-printer.util');
       const liveStatus = getNativePrinterStatus();
       const isClassicSpp = liveStatus.transport === 'classic';
-      // Rocket Print (INV-VAN-ROCKET-PRINT-AND-OFFLINE-HARDENING): on Android
-      // Classic SPP skip the Bluefy-only 3.5KB zero preamble and compress wide
-      // white gaps with 3-byte ESC J feeds alongside GS v 0 m=2 + GS k barcode.
+      // Smooth USB-like Android Classic SPP (INV-VAN-SMOOTH-SPP-AND-BLUEFY-SPEED):
+      // skip the Bluefy-only 3.5KB zero preamble, stream continuous 255-row
+      // GS v 0 bands (yH=0 firmware-safe on Xprinter even for 25-30+ item
+      // invoices), and avoid mid-receipt ESC J motor stop/starts on SPP.
       const bytes = await EscPosPrinterUtil.generatePosModelRasterBytes(model, width, {
         includePreamble: !isClassicSpp,
-        skipWhiteRows: isClassicSpp,
+        skipWhiteRows: !isClassicSpp,
+        bandRows: isClassicSpp ? RASTER_CONTINUOUS_BAND_ROWS : RASTER_BAND_ROWS,
       });
       const res = parseResult(bridge.printEscPos(uint8ArrayToBase64(bytes)));
       return { ...res, method: 'raster' };

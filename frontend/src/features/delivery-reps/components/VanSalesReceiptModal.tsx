@@ -19,7 +19,7 @@ import {
 } from '../utils/van-sales-receipt.utils';
 import { mapPrinterError } from '../utils/printer-error.util';
 import { VanReceiptWhatsAppCard } from './VanReceiptWhatsAppCard';
-import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE, WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, webBluetoothPrintProgressMessage, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
+import { EscPosPrinterUtil, isIosWebBluetooth, RASTER_BAND_ROWS, RASTER_CONTINUOUS_BAND_ROWS, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, shouldIncludeWebBluetoothPreamble, WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE, WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, webBluetoothPrintProgressMessage, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
 import {
   connectNativePrinter,
   getNativePrinterStatus,
@@ -286,10 +286,17 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
         return;
       }
 
-      // Web Bluetooth (Android Chrome & iPhone Bluefy): render canonical POS
-      // model directly to crisp 203x203 DPI 1-bit GS v 0 m=0 raster; fall back
-      // to ESC/POS text bytes from the same model only when Canvas is unavailable.
-      const receiptBytes = await EscPosPrinterUtil.generatePosModelRasterBytes(document.model, bluetoothWidth)
+      // Web Bluetooth (Android Chrome & iPhone Bluefy): crisp 203x203 DPI m=0
+      // with smart preamble (3.5KB on cold/recovery only; ESC @ on clean live
+      // repeat prints), ESC J whitespace skipping, and 255-row continuous bands
+      // on iOS WithResponse (keeping 48-row valve on Android Chrome hybrid).
+      const iosWebBt = isIosWebBluetooth();
+      const includePreamble = shouldIncludeWebBluetoothPreamble({ forcePicker, manualReprint });
+      const receiptBytes = await EscPosPrinterUtil.generatePosModelRasterBytes(document.model, bluetoothWidth, {
+        includePreamble,
+        skipWhiteRows: true,
+        bandRows: iosWebBt ? RASTER_CONTINUOUS_BAND_ROWS : RASTER_BAND_ROWS,
+      })
         .catch(() => EscPosPrinterUtil.generateReceiptBytes(buildEscPosReceiptData(), bluetoothWidth, { showConsumerPrice, model: document.model }));
       // Manual reprint after an interruption starts clean from the
       // beginning on a fresh connection: ESC @ + ESC d 3 first, then

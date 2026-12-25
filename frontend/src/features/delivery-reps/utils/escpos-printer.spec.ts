@@ -19,6 +19,8 @@ import {
   WEB_BLUETOOTH_REPRINT_PREFIX_BYTES,
   WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS,
   clearWebBluetoothSessionDevice,
+  shouldIncludeWebBluetoothPreamble,
+  RASTER_CONTINUOUS_BAND_ROWS,
   webBluetoothPrintProgressMessage,
   type VanSaleReceiptData,
 } from './escpos-printer.util';
@@ -785,6 +787,86 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       expect((await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([7, 8, 9]))).ok).toBe(true);
       expect(connect).toHaveBeenCalledTimes(2);
       expect(getPrimaryServices).toHaveBeenCalledTimes(2);
+    });
+
+    it('streams 255-row firmware-safe continuous GS v 0 bands (yH=0) for short and long 25-30 item receipts without 48-row micro-breaks (INV-VAN-SMOOTH-SPP-AND-BLUEFY-SPEED)', () => {
+      expect(RASTER_CONTINUOUS_BAND_ROWS).toBe(255);
+      const widthPx = 576;
+      // Simulate a tall 25-30 item receipt (2500px high, all rows non-white)
+      const heightPx = 2500;
+      const rgba = new Uint8ClampedArray(widthPx * heightPx * 4).fill(255);
+      for (let y = 0; y < heightPx; y++) {
+        const off = y * widthPx * 4;
+        rgba[off] = rgba[off + 1] = rgba[off + 2] = 0;
+      }
+      const bytes = pixelsToRasterBytes(widthPx, heightPx, rgba, {
+        includePreamble: false,
+        skipWhiteRows: false,
+        bandRows: RASTER_CONTINUOUS_BAND_ROWS,
+      });
+      // Starts immediately with ESC @ (no 3.5KB zero preamble) and has ZERO ESC J mid-stream breaks
+      expect(Array.from(bytes.slice(0, 2))).toEqual([0x1b, 0x40]);
+      expect(bytes.some((b, i) => b === 0x1b && bytes[i + 1] === 0x4a)).toBe(false);
+
+      // Parse every GS v 0 header: must be <= 255 rows (yH === 0x00) and sum to exact 2500 rows (zero tail truncation)
+      const bandHeights: number[] = [];
+      let pos = 2;
+      while (pos + 8 <= bytes.length && bytes[pos] === 0x1d && bytes[pos + 1] === 0x76 && bytes[pos + 2] === 0x30) {
+        expect(bytes[pos + 3]).toBe(0x00); // crisp m=0
+        const wBytes = bytes[pos + 4] | (bytes[pos + 5] << 8);
+        const yL = bytes[pos + 6];
+        const yH = bytes[pos + 7];
+        expect(yH).toBe(0x00); // firmware-safe single-byte height
+        expect(yL).toBeLessThanOrEqual(255);
+        bandHeights.push(yL);
+        pos += 8 + wBytes * yL;
+      }
+      // 2500 / 255 = 9 full 255-row bands + 1 trailing 205-row band = 10 bands total (vs 53 bands at 48 rows!)
+      expect(bandHeights).toEqual([255, 255, 255, 255, 255, 255, 255, 255, 255, 205]);
+      expect(bandHeights.reduce((a, b) => a + b, 0)).toBe(heightPx);
+    });
+
+    it('smart Web Bluetooth preamble runs on cold connect, error/disconnect, forcePicker, and manualReprint, and skips 3.5KB zeros on clean live repeat prints (INV-VAN-SMOOTH-SPP-AND-BLUEFY-SPEED)', async () => {
+      // Cold state before any print -> full 3.5KB preamble required
+      expect(shouldIncludeWebBluetoothPreamble()).toBe(true);
+
+      const writeValueWithResponse = vi.fn(async () => undefined);
+      const listeners: Record<string, Array<() => void>> = {};
+      const printer = {
+        id: 'dev-smart-pre',
+        name: 'XP-P323B',
+        addEventListener: (ev: string, fn: () => void) => { (listeners[ev] ||= []).push(fn); },
+        gatt: {
+          connected: false,
+          connect: vi.fn(async () => {
+            printer.gatt.connected = true;
+            return {
+              getPrimaryServices: async () => [{
+                uuid: '000018f0-0000-1000-8000-00805f9b34fb',
+                getCharacteristics: async () => [{
+                  uuid: '00002af1-0000-1000-8000-00805f9b34fb',
+                  properties: { write: true },
+                  writeValueWithResponse,
+                }],
+              }],
+            };
+          }),
+          disconnect: () => { printer.gatt.connected = false; },
+        },
+      };
+      setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
+
+      // Print #1 succeeds -> live connected session now clean
+      expect((await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1, 2, 3]))).ok).toBe(true);
+      expect(shouldIncludeWebBluetoothPreamble()).toBe(false);
+      // Explicit printer change or manual reprint ALWAYS keeps full 3.5KB recovery preamble
+      expect(shouldIncludeWebBluetoothPreamble({ forcePicker: true })).toBe(true);
+      expect(shouldIncludeWebBluetoothPreamble({ manualReprint: true })).toBe(true);
+
+      // Disconnect immediately resets clean state -> full preamble restored
+      printer.gatt.connected = false;
+      for (const fn of listeners.gattserverdisconnected || []) fn();
+      expect(shouldIncludeWebBluetoothPreamble()).toBe(true);
     });
   });
 });

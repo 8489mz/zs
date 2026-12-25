@@ -1,6 +1,10 @@
 name: Build Van Rep Android APK
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/android/**'
   workflow_dispatch:
     inputs:
       base_url:
@@ -86,7 +90,9 @@ jobs:
         run: |
           BASE_URL="${{ inputs.base_url }}"
           if [ -z "$BASE_URL" ]; then BASE_URL="https://app.zsystemai.com"; fi
-          if [ "${{ inputs.build_type }}" = "release" ]; then
+          BUILD_TYPE="${{ inputs.build_type }}"
+          if [ -z "$BUILD_TYPE" ]; then BUILD_TYPE="debug"; fi
+          if [ "$BUILD_TYPE" = "release" ]; then
             ./gradlew assembleVanRepRelease -PVAN_REP_BASE_URL="$BASE_URL" --no-daemon
             APK_SRC="app/build/outputs/apk/vanRep/release/app-vanRep-release.apk"
           else
@@ -95,15 +101,15 @@ jobs:
           fi
           mkdir -p ../../release/mobile
           VERSION=$(node -p "require('../package.json').version")
-          APK_OUT="../../release/mobile/ZSystems-VanRep-v${VERSION}-${{ inputs.build_type }}.apk"
+          APK_OUT="../../release/mobile/ZSystems-VanRep-v${VERSION}-${BUILD_TYPE}.apk"
           cp "$APK_SRC" "$APK_OUT"
           ls -lh "$APK_OUT"
-          echo "APK_OUT=release/mobile/ZSystems-VanRep-v${VERSION}-${{ inputs.build_type }}.apk" >> "$GITHUB_ENV"
+          echo "APK_OUT=release/mobile/ZSystems-VanRep-v${VERSION}-${BUILD_TYPE}.apk" >> "$GITHUB_ENV"
 
       - name: Upload Van Rep APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: zsystems-van-rep-apk-${{ inputs.build_type }}
+          name: zsystems-van-rep-apk-${{ inputs.build_type || 'debug' }}
           path: ${{ env.APK_OUT }}
           if-no-files-found: error
           retention-days: 30

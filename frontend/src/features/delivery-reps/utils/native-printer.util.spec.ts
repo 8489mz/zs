@@ -307,6 +307,12 @@ describe('native van printer bridge (INV-VANREP-PRINTER-BRIDGE-1)', () => {
       const sentB64 = (printEscPos.mock.calls as unknown as string[][])[0][0];
       expect(sentB64.length).toBeGreaterThan(100);
       expect(sentB64.indexOf('=') === -1 || /^={1,2}$/.test(sentB64.slice(sentB64.indexOf('=')))).toBe(true);
+      // Verify Classic SPP starts straight with ESC @ (no 3.5KB preamble), uses crisp m=0,
+      // and streams continuous 255-row bands (no 48-row micro-banding or mid-receipt ESC J breaks).
+      const decoded = Uint8Array.from(atob(sentB64), (c) => c.charCodeAt(0));
+      expect(Array.from(decoded.slice(0, 2))).toEqual([0x1b, 0x40]);
+      expect(Array.from(decoded.slice(2, 6))).toEqual([0x1d, 0x76, 0x30, 0x00]);
+      expect(decoded[9]).toBe(0x00); // yH === 0
     } finally {
       spy.mockRestore();
     }

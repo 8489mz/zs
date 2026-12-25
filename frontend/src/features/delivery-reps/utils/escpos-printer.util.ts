@@ -24,33 +24,12 @@ export type BluetoothPrinterWidth = '58mm' | '80mm';
 export const BLUETOOTH_PRINTER_WIDTH_KEY = 'zs_van_bluetooth_printer_width';
 export const DEFAULT_BLUETOOTH_PRINTER_WIDTH: BluetoothPrinterWidth = '80mm';
 
-/**
- * Thermal raster density mode (INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT):
- * Production printing ALWAYS locks crisp 203x203 DPI GS v 0 m=0 ('high')
- * because live XP-P323B tests proved m=2 half-vertical resolution degrades
- * small Arabic typography without speeding up fixed Bluefy GATT overhead.
- * Speed comes from clean zero-quality-loss wins: live GATT writeChar caching,
- * priority service short-circuit, 2x2 compact meta, 20-byte native GS k 73
- * Code128 barcode, deduplicated packaging box, Android Classic zero-preamble
- * + ESC J white-row skipping, and 4KB SPP native bridge.
- */
 export type ThermalRasterSpeedMode = 'fast' | 'high';
 export const BLUETOOTH_RASTER_MODE_KEY = 'zs_van_bluetooth_raster_mode_v2';
 export const DEFAULT_BLUETOOTH_RASTER_MODE: ThermalRasterSpeedMode = 'high';
-
-export function resolveBluetoothRasterMode(): ThermalRasterSpeedMode {
-  // Always return crisp 203x203 DPI ('high') so devices that previously tested
-  // 'fast' auto-heal back to sharp printing immediately on reload.
-  return DEFAULT_BLUETOOTH_RASTER_MODE;
-}
-
+export function resolveBluetoothRasterMode(): ThermalRasterSpeedMode { return DEFAULT_BLUETOOTH_RASTER_MODE; }
 export function saveBluetoothRasterMode(_mode: ThermalRasterSpeedMode): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.setItem(BLUETOOTH_RASTER_MODE_KEY, DEFAULT_BLUETOOTH_RASTER_MODE);
-  } catch {
-    // Ignore storage errors.
-  }
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(BLUETOOTH_RASTER_MODE_KEY, DEFAULT_BLUETOOTH_RASTER_MODE); } catch { /* ignore */ }
 }
 
 export function resolveBluetoothPrinterWidth(): BluetoothPrinterWidth {
@@ -181,34 +160,11 @@ export const WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS = [
   '0000ffe1-0000-1000-8000-00805f9b34fb',
   '6e400002-b5a3-f393-e0a9-e50e24dcca9e',
 ];
-// Hybrid fast send (owner order + Neon refinement 2026-12-24): the
-// whole receipt must reach the printer before the rep switches apps,
-// because iOS suspends the WebView mid-write and a resumed chunk loop
-// prints a garbled tail — but unpaced WithoutResponse bursts silently
-// drop packets in the iOS send queue and overflow the printer's
-// BLE-to-UART bridge (~115200 bps, ~11.5KB/s). So: 180-byte
-// writeValueWithoutResponse chunks (fits iOS MTU 182-185) paced 15ms
-// (~12KB/s ceiling, bridge-safe), the LAST chunk of each 48-row
-// raster band via writeValueWithResponse as a flow-control valve,
-// and the final feed/cut bytes via WithResponse as the completion
-// barrier — when that resolves, every byte is ACKed by the printer
-// chip and the rep may switch apps safely.
-// Neon verdict 2026-12-24: ANY write error, per-write timeout, or
-// document.hidden mid-print stops the loop immediately, disconnects
-// GATT, and blocks reconnect for 500ms; no byte is ever sent after a
-// timeout on the same connection. There is NO auto reprint, resume,
-// flush, or timer-drift detection — the rep alone reprints manually
-// from the start on a fresh connection (ESC @ + ESC d 3 first).
+// Web Bluetooth transport parameters (INV-VAN-WEB-BLUETOOTH-FAST-SEND-INTERRUPT-ABORT):
+// Android Chrome uses 180B WithoutResponse paced 15ms + 48-row band-end ACK valve;
+// iOS/Bluefy uses 180B WithResponse on every chunk with 0ms artificial delay.
+// Any error/timeout/document.hidden aborts immediately, drops GATT, and holds reconnect 500ms.
 export const WEB_BLUETOOTH_CHUNK_BYTES = 180;
-// Proven on owner iPhone/Bluefy 2026-12-24 (3719bfae3): WithResponse
-// chunks printed clean. The 180-byte WithoutResponse hybrid silently
-// dropped packets on Bluefy (stuck 12%, disconnect, Chinese garble)
-// — Neon verdict: iOS WithResponse on EVERY chunk with 0ms artificial
-// delays (the ACK itself is flow control), Android Chrome keeps the
-// fast hybrid. Chunk raised 100 -> 180 (Neon trial step, owner
-// 2026-12-24: 100-byte ACKs made a ~100KB receipt take ~1000 round
-// trips and print very slowly); WithResponse long-write splits
-// safely at the negotiated MTU, unlike WithoutResponse truncation.
 export const WEB_BLUETOOTH_IOS_CHUNK_BYTES = 180;
 export function isIosWebBluetooth(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -217,6 +173,8 @@ export function isIosWebBluetooth(): boolean {
 }
 export const WEB_BLUETOOTH_CHUNK_PACING_MS = 15;
 export const RASTER_BAND_ROWS = 48;
+/** Max single-byte GS v 0 band height (yL=255, yH=0): 100% firmware-safe on Xprinter/ESC-POS for 25-30+ item receipts without 48-row motor stop/starts. */
+export const RASTER_CONTINUOUS_BAND_ROWS = 255;
 export const WEB_BLUETOOTH_WITH_RESPONSE_TIMEOUT_MS = 11000;
 export const WEB_BLUETOOTH_WITHOUT_RESPONSE_TIMEOUT_MS = 3500;
 export const WEB_BLUETOOTH_RECONNECT_DELAY_MS = 500;
@@ -257,12 +215,14 @@ interface WebBluetoothPrintGuard {
 }
 
 export interface RasterBytesOptions {
-  /** Use GS v 0 m=2 (double-height, full 203 DPI horizontal, 2:1 OR-merged vertical rows) for ~50% fewer bytes. */
+  /** Use GS v 0 m=2 (double-height) — kept for unit test compat; production locks crisp m=0. */
   verticalDoubleHeight?: boolean;
-  /** Prepend one sacrificial 48-row zero band before ESC @ (required on Bluefy/Web Bluetooth; skippable on Android Classic SPP). Defaults to true. */
+  /** Prepend one sacrificial 48-row zero band before ESC @ (first/recovery Web Bluetooth print). Defaults to true. */
   includePreamble?: boolean;
-  /** Replace >=6 consecutive all-white rows with 3-byte ESC J feed (Android Classic SPP only; NEVER on Web Bluetooth/Bluefy). Defaults to false. */
+  /** Replace >=6 consecutive all-white rows with 3-byte ESC J feed to trim BLE air time. Defaults to false. */
   skipWhiteRows?: boolean;
+  /** Max rows per GS v 0 band (default 48 for hybrid BLE valve; 255 for smooth Classic SPP & iOS WithResponse). */
+  bandRows?: number;
   /** Emit crisp native 20-byte ESC/POS GS k Code128 barcode after raster bands instead of rasterizing bars. */
   nativeBarcodeText?: string;
 }
@@ -292,6 +252,7 @@ export function pixelsToRasterBytes(
   const doubleHeight = options.verticalDoubleHeight === true;
   const includePreamble = options.includePreamble !== false;
   const skipWhiteRows = options.skipWhiteRows === true;
+  const maxBandRows = Math.max(1, Math.min(RASTER_CONTINUOUS_BAND_ROWS, Math.floor(options.bandRows ?? RASTER_BAND_ROWS)));
   const barcodeText = sanitizeAsciiBarcode(options.nativeBarcodeText);
   const pixelLum = (x: number, y: number): number => {
     const i = (y * widthPx + x) * 4;
@@ -388,7 +349,7 @@ export function pixelsToRasterBytes(
     }
 
     const band: Uint8Array[] = [];
-    while (idx < packedRows.length && band.length < RASTER_BAND_ROWS) {
+    while (idx < packedRows.length && band.length < maxBandRows) {
       if (skipWhiteRows && packedRowIsWhite[idx]) {
         let whiteEnd = idx;
         while (whiteEnd < packedRows.length && packedRowIsWhite[whiteEnd]) whiteEnd++;
@@ -428,16 +389,29 @@ interface BleWriteCharacteristicLike {
 }
 let webBluetoothSessionDevice: any = null;
 let webBluetoothSessionWriteChar: BleWriteCharacteristicLike | null = null;
+let webBluetoothLastPrintClean = false;
 const webBluetoothDisconnectWired = new WeakSet<object>();
 let webBluetoothPrintInFlight = false;
-// After any failed/interrupted print the GATT link is dropped and no
-// reconnect is allowed until this instant (500ms settle for the
-// printer chip) — enforced before every gatt.connect below.
 let webBluetoothReconnectNotBefore = 0;
+
+/**
+ * Smart Web Bluetooth preamble gate (INV-VAN-SMOOTH-SPP-AND-BLUEFY-SPEED):
+ * Full 3.5KB zero preamble runs on first connect, printer switch, manual
+ * reprint, or after ANY error/disconnect; consecutive clean prints on the live
+ * connected session skip the 20 ACK preamble round trips and start with ESC @.
+ */
+export function shouldIncludeWebBluetoothPreamble(
+  options: { forcePicker?: boolean; manualReprint?: boolean } = {},
+): boolean {
+  if (options.forcePicker || options.manualReprint) return true;
+  if (!webBluetoothLastPrintClean) return true;
+  return !(webBluetoothSessionDevice && webBluetoothSessionDevice.gatt?.connected === true);
+}
 
 export function clearWebBluetoothSessionDevice(): void {
   webBluetoothSessionDevice = null;
   webBluetoothSessionWriteChar = null;
+  webBluetoothLastPrintClean = false;
   webBluetoothReconnectNotBefore = 0;
 }
 
@@ -545,6 +519,7 @@ export class EscPosPrinterUtil {
       rasterMode?: ThermalRasterSpeedMode;
       includePreamble?: boolean;
       skipWhiteRows?: boolean;
+      bandRows?: number;
     } = {},
   ): Promise<Uint8Array> {
     const rasterMode = options.rasterMode ?? resolveBluetoothRasterMode();
@@ -561,6 +536,7 @@ export class EscPosPrinterUtil {
       verticalDoubleHeight: rasterMode === 'fast',
       includePreamble: options.includePreamble !== false,
       skipWhiteRows: options.skipWhiteRows === true,
+      bandRows: options.bandRows,
       nativeBarcodeText: useNativeBarcode ? nativeBarcodeText : undefined,
     });
   }
@@ -600,13 +576,14 @@ export class EscPosPrinterUtil {
   static async generateLinesRasterBytes(
     lines: import('./native-printer.util').ReceiptPrintLine[],
     width: BluetoothPrinterWidth = '80mm',
+    options: RasterBytesOptions = {},
   ): Promise<Uint8Array> {
     const { renderReceiptLinesToCanvas } = await import('./ios-thermal-share.util');
     const canvas = await renderReceiptLinesToCanvas(lines, width === '58mm' ? 58 : 80);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('canvas-2d-unavailable');
     const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    return pixelsToRasterBytes(canvas.width, canvas.height, img.data);
+    return pixelsToRasterBytes(canvas.width, canvas.height, img.data, options);
   }
 
   /**
@@ -797,6 +774,7 @@ export class EscPosPrinterUtil {
               device.addEventListener('gattserverdisconnected', () => {
                 if (webBluetoothSessionDevice === device) {
                   webBluetoothSessionWriteChar = null;
+                  webBluetoothLastPrintClean = false;
                 }
               });
             }
@@ -883,6 +861,7 @@ export class EscPosPrinterUtil {
         // an interrupted print for manual reprint only — never a picker fallthrough
         // or an automatic second attempt.
         webBluetoothSessionWriteChar = null;
+        webBluetoothLastPrintClean = false;
         try { device.gatt?.disconnect?.(); } catch { /* already gone */ }
         webBluetoothReconnectNotBefore = Date.now() + WEB_BLUETOOTH_RECONNECT_DELAY_MS;
         if (guard.writeStarted) {
@@ -895,12 +874,14 @@ export class EscPosPrinterUtil {
     const printAndRemember = async (device: any) => {
       await writeToDevice(device);
       webBluetoothSessionDevice = device;
+      webBluetoothLastPrintClean = true;
       saveWebBluetoothPrinter(device);
       return { ok: true, message: 'تم الإرسال للطابعة ✓' };
     };
 
     if (options.forcePicker) {
       webBluetoothSessionWriteChar = null;
+      webBluetoothLastPrintClean = false;
     }
 
     if (!options.forcePicker) {
@@ -912,6 +893,7 @@ export class EscPosPrinterUtil {
           if (err instanceof WebBluetoothPrintInterruptedError) return interruptedResult;
           webBluetoothSessionDevice = null; // stale — fall through to picker
           webBluetoothSessionWriteChar = null;
+          webBluetoothLastPrintClean = false;
         }
       }
       if (typeof bluetooth.getDevices === 'function') {

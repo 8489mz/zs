@@ -760,7 +760,9 @@ public class VanPrinterBridge {
         out.write(new byte[]{0x1b, 0x40}); // init
         out.write(new byte[]{0x1b, 0x61, 0x01}); // center (raster is full-width)
         int bytesPerRow = (dots + 7) / 8;
-        int rowsPerChunk = 128;
+        // Max single-byte GS v 0 band height (yL=255, yH=0): smooth continuous
+        // feed on Classic SPP without firmware truncation on 25-30+ item jobs.
+        int rowsPerChunk = 255;
         for (int y0 = 0; y0 < full.getHeight(); y0 += rowsPerChunk) {
             int chunkH = Math.min(rowsPerChunk, full.getHeight() - y0);
             byte[] raster = bitmapToRaster(full, y0, chunkH, dots, bytesPerRow);

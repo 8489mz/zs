@@ -11,7 +11,14 @@ import {
   formatVanSettlementShareMessage,
 } from '../utils/van-settlement-receipt.utils';
 import { mapPrinterError } from '../utils/printer-error.util';
-import { EscPosPrinterUtil, resolveBluetoothPrinterWidth } from '../utils/escpos-printer.util';
+import {
+  EscPosPrinterUtil,
+  isIosWebBluetooth,
+  RASTER_BAND_ROWS,
+  RASTER_CONTINUOUS_BAND_ROWS,
+  resolveBluetoothPrinterWidth,
+  shouldIncludeWebBluetoothPreamble,
+} from '../utils/escpos-printer.util';
 import { hasNativeVanPrinter, printReceiptLinesNative } from '../utils/native-printer.util';
 import { refreshVanReceiptSettingsLive } from '../api/van-sales/van-receipt-settings-cache';
 
@@ -54,7 +61,11 @@ export const VanSettlementReceiptModal: React.FC<VanSettlementReceiptModalProps>
         else toast.error(res.error === 'printer-not-connected' ? 'اتصل بالطابعة الأول من قسم طابعة التطبيق' : res.error || 'تعذرت الطباعة بلوتوث');
         return;
       }
-      const bytes = await EscPosPrinterUtil.generateLinesRasterBytes(lines, width);
+      const bytes = await EscPosPrinterUtil.generateLinesRasterBytes(lines, width, {
+        includePreamble: shouldIncludeWebBluetoothPreamble(),
+        skipWhiteRows: true,
+        bandRows: isIosWebBluetooth() ? RASTER_CONTINUOUS_BAND_ROWS : RASTER_BAND_ROWS,
+      });
       const res = await EscPosPrinterUtil.printViaBluetooth(bytes);
       if (res.ok) toast.success('تم إرسال سند التوريد للطابعة بلوتوث');
       else toast.error(res.message || 'تعذرت الطباعة بلوتوث');
