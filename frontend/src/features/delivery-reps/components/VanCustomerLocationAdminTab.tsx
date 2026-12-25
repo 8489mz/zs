@@ -24,12 +24,13 @@ export function VanCustomerLocationAdminTab() {
   const [dateFilter, setDateFilter] = useState('');
   const [tripFilter, setTripFilter] = useState('');
   const [repFilter, setRepFilter] = useState('');
+  const [gpsFilter, setGpsFilter] = useState('all');
   const qc = useQueryClient();
 
   const searchQ = useQuery({
     queryKey: ['van-customer-location-search', search.trim()],
     queryFn: () => vanSalesApi.getSupervisorCustomerRoutes({ search: search.trim() }),
-    enabled: search.trim().length >= 2 && customerId == null,
+    enabled: customerId == null,
     staleTime: 15_000,
   });
 
@@ -110,10 +111,17 @@ export function VanCustomerLocationAdminTab() {
         )}
       </div>
 
-      {customerId == null && search.trim().length >= 2 && (
+      {customerId == null && (
+        <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
+          {[['all', 'الكل'], ['learned', 'مكان متعلم'], ['pending', 'لسه بيتعلم']].map(([v, label]) => (
+            <button key={v} type="button" onClick={() => setGpsFilter(v)} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid #cbd5e1', fontWeight: 700, cursor: 'pointer', background: gpsFilter === v ? '#170e5e' : '#f8fafc', color: gpsFilter === v ? '#fff' : '#334155' }}>{label}</button>
+          ))}
+        </div>
+      )}
+      {customerId == null && (
         <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
           {searchQ.isLoading && <p style={{ fontSize: 12.5, color: '#64748b' }}>جاري البحث…</p>}
-          {(searchQ.data || []).slice(0, 10).map((c: any) => (
+          {(searchQ.data || []).filter((c: any) => gpsFilter === 'all' || (gpsFilter === 'learned' ? c.gpsLat != null : c.gpsLat == null)).slice(0, 100).map((c: any) => (
             <button
               key={c.customerId}
               type="button"
@@ -133,7 +141,7 @@ export function VanCustomerLocationAdminTab() {
                 {' '}
                 · كود {c.customerCode || c.customerId}
                 {c.customerPhone ? ` · ${c.customerPhone}` : ''}
-                {c.route ? ` · ${c.route}` : ''}
+                {c.route ? ` · ${c.route}` : ''} · {c.gpsLat != null ? 'مكان متعلم ✓' : 'لسه بيتعلم'}
               </span>
             </button>
           ))}

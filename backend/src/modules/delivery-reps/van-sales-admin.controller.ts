@@ -521,8 +521,9 @@ export class VanSalesAdminController {
     @Req() req: RequestWithAuth,
     @Query('repId') repId?: string,
     @Query('tripId') tripId?: string,
+    @Query('status') status?: string,
   ) {
-    return this.adminOps.listPendingTransferReviews(req, repId, tripId);
+    return this.adminOps.listPendingTransferReviews(req, repId, tripId, status);
   }
 
   @Post('transfer-reviews/:kind/:id/confirm')
