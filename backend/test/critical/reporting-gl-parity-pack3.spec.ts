@@ -90,6 +90,9 @@ async function testCancelledExpensesExclusion(): Promise<void> {
 
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE IF NOT EXISTS journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, status text, source_type text, entry_date timestamptz, branch_id bigint, location_id bigint, created_by bigint);
+      CREATE TABLE IF NOT EXISTS journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, account_id bigint, journal_entry_id bigint, debit numeric DEFAULT 0, credit numeric DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text, name_ar text, name_en text, account_type text, account_group text, is_active boolean DEFAULT true);
       CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text, display_name text, role text, is_active boolean DEFAULT true, last_login_at timestamptz, created_at timestamptz DEFAULT NOW());
@@ -313,6 +316,9 @@ async function testSalesListTotalsAndPayments(): Promise<void> {
     const nowIso = new Date().toISOString();
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE IF NOT EXISTS journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, status text, source_type text, entry_date timestamptz, branch_id bigint, location_id bigint, created_by bigint);
+      CREATE TABLE IF NOT EXISTS journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, account_id bigint, journal_entry_id bigint, debit numeric DEFAULT 0, credit numeric DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text, name_ar text, name_en text, account_type text, account_group text, is_active boolean DEFAULT true);
       CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
       CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, name text, phone text, address text, credit_limit numeric DEFAULT 0, metadata text, customer_type text);
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
@@ -420,6 +426,9 @@ async function testEmployeeSummaryAndDynamicPivot(): Promise<void> {
   try {
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE IF NOT EXISTS journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, status text, source_type text, entry_date timestamptz, branch_id bigint, location_id bigint, created_by bigint);
+      CREATE TABLE IF NOT EXISTS journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, account_id bigint, journal_entry_id bigint, debit numeric DEFAULT 0, credit numeric DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text, name_ar text, name_en text, account_type text, account_group text, is_active boolean DEFAULT true);
       CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
@@ -588,6 +597,9 @@ async function testVatDeclarationAndVanTargets(): Promise<void> {
   try {
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE IF NOT EXISTS journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, status text, source_type text, entry_date timestamptz, branch_id bigint, location_id bigint, created_by bigint);
+      CREATE TABLE IF NOT EXISTS journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, account_id bigint, journal_entry_id bigint, debit numeric DEFAULT 0, credit numeric DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text, name_ar text, name_en text, account_type text, account_group text, is_active boolean DEFAULT true);
       CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
       CREATE TABLE tenants (id text PRIMARY KEY, business_name text, owner_name text, owner_phone text);
       CREATE TABLE tenant_tax_settings (id serial PRIMARY KEY, tenant_id text, account_id text, provider text, tax_id text, is_active boolean);
@@ -868,6 +880,9 @@ async function testPassThroughLiabilitiesExcludedFromRevenueAndProfit(): Promise
 
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE IF NOT EXISTS journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, status text, source_type text, entry_date timestamptz, branch_id bigint, location_id bigint, created_by bigint);
+      CREATE TABLE IF NOT EXISTS journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, account_id bigint, journal_entry_id bigint, debit numeric DEFAULT 0, credit numeric DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text, name_ar text, name_en text, account_type text, account_group text, is_active boolean DEFAULT true);
       CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
       CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, account_id text, total numeric, tax_amount numeric DEFAULT 0, discount numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, tip_amount numeric DEFAULT 0, delivery_rep_id bigint, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, status text, prices_include_tax boolean DEFAULT false);
       CREATE TABLE purchases (id bigint PRIMARY KEY, tenant_id text, account_id text, total numeric, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, status text);

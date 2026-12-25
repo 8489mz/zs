@@ -58,6 +58,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE IF NOT EXISTS import_shipments (id text PRIMARY KEY, tenant_id text, shipping_expense_id bigint, customs_expense_id bigint, transport_expense_id bigint);
       CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
       CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, username text, phone text, default_branch_id bigint, role text, password_hash text, password_salt text, is_active boolean DEFAULT true, display_name text, last_login_at timestamptz, created_at timestamptz DEFAULT NOW());
       CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, name_en text, barcode text, stock_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, is_active boolean DEFAULT true, default_location_id bigint, updated_at timestamptz);

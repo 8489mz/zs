@@ -60,6 +60,8 @@ const BACKEND_ROOT = resolve(__dirname, '../..');
 // sales + returns + reps + visits + orders.
 const ITINERARY_DDL = `
   CREATE TABLE settings (tenant_id text, key text, value text);
+  CREATE TABLE IF NOT EXISTS return_documents (id bigserial PRIMARY KEY, tenant_id text, account_id text, return_type text, invoice_id bigint, doc_no text, total numeric DEFAULT 0, total_amount numeric DEFAULT 0, settlement_mode text, refund_method text, refund_allocations jsonb, status text, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz DEFAULT NOW());
+  CREATE TABLE IF NOT EXISTS customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, rep_id bigint, amount numeric DEFAULT 0, note text, payment_channel text, branch_id bigint, location_id bigint, van_trip_id bigint, created_by bigint, payment_date timestamptz DEFAULT NOW(), created_at timestamptz DEFAULT NOW());
   CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
   CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric DEFAULT 0, credit_limit numeric DEFAULT 0, is_credit_blocked boolean DEFAULT false, credit_block_reason text, customer_type text, location_url text, metadata text, is_active boolean DEFAULT true, updated_at timestamptz);
   CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, gps_lat numeric, gps_lng numeric, tenant_id text, account_id text, created_at timestamptz DEFAULT NOW());

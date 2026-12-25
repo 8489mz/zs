@@ -241,8 +241,7 @@ export class ManagerActionsService {
       .where(sql<boolean>`pb.tenant_id = ${tenantId}`)
       .where('pb.status', '=', 'active')
       .where(sql<boolean>`cast(pb.quantity as numeric) > 0`)
-      .orderBy('pb.expiry_date', 'asc')
-      .limit(30);
+      .orderBy('pb.expiry_date', 'asc');
     if (isBranchRestricted(scope)) {
       // A batch belongs to a branch through its stock location.
       query = query
@@ -251,7 +250,7 @@ export class ManagerActionsService {
         )
         .where(reportBranchPredicate(scope, 'loc.branch_id')) as typeof query;
     }
-    return query.execute();
+    return query.limit(30).execute();
   }
 
   private loadOverdueInstallments(tenantId: string, scope: ReportBranchScope): Promise<ManagerActionInstallmentRow[]> {
