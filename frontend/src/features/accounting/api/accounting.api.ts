@@ -982,9 +982,6 @@ export const paymentAllocationApi = {
   getUnallocatedPayments: (partnerType: 'customer' | 'supplier', partnerId: number) =>
     http<UnallocatedPaymentItem[]>(`/api/accounting/payment-allocations/unallocated-payments?partnerType=${partnerType}&partnerId=${partnerId}`),
 
-  // Axis3: voucher allocation is fail-closed on the backend; the
-  // caller supplies a stable action-scoped key so a double-click
-  // cannot allocate the same voucher twice.
   allocatePayment: (data: AllocatePaymentDto, idempotencyKey?: string) =>
     http<{ success: boolean; totalAllocated: number; count: number }>('/api/accounting/payment-allocations/allocate', {
       method: 'POST',

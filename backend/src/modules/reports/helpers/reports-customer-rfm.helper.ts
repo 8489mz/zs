@@ -1,4 +1,4 @@
-import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { roundMoney, type MoneyDigits } from '../../../common/utils/money-minor-units.engine';
 
 export interface CustomerRfmRow {
   customerId: number | string;

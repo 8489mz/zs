@@ -20,7 +20,7 @@
 - **Reads (34):** `cashier_shifts`[FIN], `customer_ledger`[FIN], `sales`[FIN], `supplier_ledger`[FIN], `treasury_transactions`[FIN], `audit_logs`, `branches`, `custom_bi_pivot_reports`, `customers`, `daily_commercial_rollups`, `delivery_representatives`, `expenses`, `manufacturing_bom_lines`, `manufacturing_boms`, `pos_modifier_options`, `product_categories`, `product_location_stock`, `product_offers`, `products`, `purchases`, `restaurant_food_waste_logs`, `return_documents`, `return_items`, `sale_items` *(+10 more)*
 
 ## Module Neighbors
-- **Outbound (1):** `accounting` (19)
+- **Outbound (1):** `accounting` (18)
 - **Inbound (2):** `delivery-reps` (2), `sales` (1)
 
 ## Linked Critical Tests (32)
