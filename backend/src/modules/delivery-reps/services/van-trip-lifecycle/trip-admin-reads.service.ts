@@ -165,8 +165,11 @@ export class TripAdminReadsService {
         .catch(() => null),
       this.anyDb
         .selectFrom('van_sales_trips as vt')
-        .leftJoin('delivery_representatives as dr', (j) =>
-          j.onRef('dr.id', '=', 'vt.rep_id').onRef('dr.tenant_id', '=', 'vt.tenant_id'),
+        .leftJoin(
+          'delivery_representatives as dr',
+          (j: {
+            onRef: (a: string, b: string, c: string) => { onRef: (a: string, b: string, c: string) => unknown };
+          }) => j.onRef('dr.id', '=', 'vt.rep_id').onRef('dr.tenant_id', '=', 'vt.tenant_id'),
         )
         .select([
           'vt.rep_id as repId',
@@ -183,8 +186,11 @@ export class TripAdminReadsService {
         .catch(() => []),
       this.anyDb
         .selectFrom('sales')
-        .innerJoin('van_sales_trips as vt', (j) =>
-          j.onRef('vt.id', '=', 'sales.van_trip_id').onRef('vt.tenant_id', '=', 'sales.tenant_id'),
+        .innerJoin(
+          'van_sales_trips as vt',
+          (j: {
+            onRef: (a: string, b: string, c: string) => { onRef: (a: string, b: string, c: string) => unknown };
+          }) => j.onRef('vt.id', '=', 'sales.van_trip_id').onRef('vt.tenant_id', '=', 'sales.tenant_id'),
         )
         .select(['vt.rep_id as repId', sql<number>`coalesce(sum(sales.paid_amount),0)`.as('transfer')])
         .where('sales.tenant_id', '=', tenantId)
@@ -194,19 +200,23 @@ export class TripAdminReadsService {
         .execute()
         .catch(() => []),
     ]);
-    const transferByRep = new Map(transferRows.map((x) => [Number(x.repId), Number(x.transfer || 0)]));
-    const reps = trips.map((x) => ({
-      repName: x.repName || '',
-      sales: roundMoney(Number(x.sales || 0), digits),
-      cash: roundMoney(Number(x.cash || 0), digits),
-      credit: roundMoney(Number(x.credit || 0), digits),
-      transfer: roundMoney(transferByRep.get(Number(x.repId)) || 0, digits),
-      remainingVehicle: roundMoney(Math.max(0, Number(x.loaded || 0) - Number(x.sales || 0)), digits),
-    }));
+    const transferByRep = new Map<number, number>(
+      transferRows.map((x: { repId: number; transfer: number }) => [Number(x.repId), Number(x.transfer || 0)]),
+    );
+    const reps = trips.map(
+      (x: { repId: number; repName: string; sales: number; cash: number; credit: number; loaded: number }) => ({
+        repName: x.repName || '',
+        sales: roundMoney(Number(x.sales || 0), digits),
+        cash: roundMoney(Number(x.cash || 0), digits),
+        credit: roundMoney(Number(x.credit || 0), digits),
+        transfer: roundMoney(transferByRep.get(Number(x.repId)) || 0, digits),
+        remainingVehicle: roundMoney(Math.max(0, Number(x.loaded || 0) - Number(x.sales || 0)), digits),
+      }),
+    );
     const posCashTotal = roundMoney(Number(pos?.pos_cash || 0), digits),
       openingCash = roundMoney(Number(shift?.opening_cash || 0), digits),
       vanCashCollected = roundMoney(
-        reps.reduce((a, r) => a + r.cash, 0),
+        reps.reduce((a: number, r: { cash: number }) => a + r.cash, 0),
         digits,
       );
     return {

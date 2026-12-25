@@ -18,7 +18,7 @@ import type {
   VanTripSummary,
   VanTripLifecycleDeps,
 } from './van-trip-lifecycle/van-trip-types';
-export type { AllTripsCashKpi, OpenTripsCashKpi, VanStockItem, VanTripSummary };
+export type { AllTripsCashKpi, VanDayCashKpi, OpenTripsCashKpi, VanStockItem, VanTripSummary };
 
 @Injectable()
 export class VanTripLifecycleService {
