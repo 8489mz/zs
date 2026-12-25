@@ -806,7 +806,7 @@ export async function renderPosReceiptModelToCanvas(
         for (const { l, sz, rh } of entries) {
           // Uniform clean 600 weight for transfer/branding lines so phone digits
           // (01018017522) and small Arabic letters stay open and sharp on 203 DPI thermal heads.
-          const weight: 600 = 600;
+          const weight = 600;
           const fit = fitSingleLineText(c, l.text, innerW, sz, Math.max(14, sz - 2), weight);
           c.font = fontSpec(fit.sizePx, weight);
           c.textAlign = 'center';
