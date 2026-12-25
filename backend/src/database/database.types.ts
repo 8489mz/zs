@@ -993,6 +993,7 @@ export interface VanLoadRequisitionTable {
   account_id: ColumnType<string, string | undefined, string | undefined>;
   doc_no: string;
   rep_id: number;
+  customer_id?: number | null;
   source_warehouse_id: number;
   status: 'pending' | 'approved' | 'rejected' | 'dispatched' | string;
   requested_items: ColumnType<string | any, string | any, string | any>;

@@ -265,6 +265,31 @@ export class VanRoutesVisitsSlice {
       }
     }
 
+    // Customer-tagged load badge: a dispatched requisition this rep
+    // requested FOR a customer is on the van; the card opens it as a
+    // pre-order draft (edit add/remove, then normal invoice/print).
+    const loadedCustomerLoadMap = new Map<number, { count: number; docNos: string[]; itemsCount: number }>();
+    const taggedRows = await this.anyDb
+      .selectFrom('van_load_requisitions')
+      .select(['customer_id as customerId', 'doc_no as docNo', 'approved_items as approvedItems', 'requested_items as requestedItems'])
+      .where('tenant_id', '=', tenantId)
+      .where('rep_id', '=', numRepId)
+      .where('status', '=', 'dispatched')
+      .where('customer_id', 'is not', null)
+      .execute()
+      .catch(() => []);
+    for (const row of taggedRows) {
+      const key = Number(row.customerId);
+      if (!key) continue;
+      const raw = row.approvedItems || row.requestedItems;
+      const items = typeof raw === 'string' ? JSON.parse(raw) : raw || [];
+      const entry = loadedCustomerLoadMap.get(key) || { count: 0, docNos: [], itemsCount: 0 };
+      entry.count += 1;
+      if (row.docNo) entry.docNos.push(String(row.docNo));
+      entry.itemsCount += Array.isArray(items) ? items.length : 0;
+      loadedCustomerLoadMap.set(key, entry);
+    }
+
     const negativeMap = new Map<number, number>();
     for (const r of recentNegativeCounts) {
       negativeMap.set(Number(r.customerId), Number(r.negativeCount || 0));
@@ -350,6 +375,7 @@ export class VanRoutesVisitsSlice {
           repeatedNegativesCount: totalNegatives,
           hasRepeatedNegativeAlert: totalNegatives >= 3,
           loadedPreSale: loadedPreSaleMap.get(cId) || null,
+          loadedCustomerLoad: loadedCustomerLoadMap.get(cId) || null,
         };
       })
       .sort((a: any, b: any) => {

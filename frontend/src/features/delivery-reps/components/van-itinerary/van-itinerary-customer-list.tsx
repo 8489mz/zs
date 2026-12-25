@@ -445,6 +445,17 @@ export const VanItineraryCustomerList: React.FC<VanItineraryCustomerListProps> =
                           </div>
                         )}
 
+                        {/* Customer-tagged load badge: opens pre-order draft */}
+                        {item.loadedCustomerLoad && item.loadedCustomerLoad.count > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => window.dispatchEvent(new CustomEvent('van-open-customer-preorder', { detail: { customerId: item.customerId } }))}
+                            style={{ backgroundColor: '#ecfdf5', border: '1px solid #6ee7b7', borderRadius: '6px', padding: '3px 8px', fontSize: '10.5px', fontWeight: 800, color: '#065f46', whiteSpace: 'nowrap', cursor: 'pointer' }}
+                          >
+                            تحميل محمل لعميلك: {item.loadedCustomerLoad.itemsCount} صنف — افتح الطلب
+                          </button>
+                        )}
+
                         {/* Repeated Negative Alert Badge */}
                         {item.hasRepeatedNegativeAlert && (
                           <div

@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-VAN-GPS-MANAGER-POLISH';
+export const GUARD_TAIL_INV = 'INV-VAN-LOAD-CUSTOMER-TAG';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;
@@ -32,5 +32,5 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * tail (last) migration name equal these literals. Adding a migration
  * = bump both here in the same package.
  */
-export const MIGRATION_COUNT = 483;
-export const MIGRATION_TAIL = '2040000000384_vertical_permission_backfill';
+export const MIGRATION_COUNT = 484;
+export const MIGRATION_TAIL = '2040000000385_van_load_requisition_customer_tag';

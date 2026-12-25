@@ -99,6 +99,11 @@ export class SubmitLoadRequisitionDto {
   @IsInt()
   sourceWarehouseId?: number;
 
+  // Optional customer tag: load these items for a specific customer.
+  @IsOptional()
+  @IsInt()
+  customerId?: number;
+
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })

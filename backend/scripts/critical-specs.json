@@ -708,6 +708,7 @@
     "test/critical/transfer-placeholder-never-seeded.spec.ts",
     "test/critical/vertical-activity-not-module.spec.ts",
     "test/critical/visibility-wrong-boxes-4.spec.ts",
-    "test/critical/visibility-activity-settings-lock.spec.ts"
+    "test/critical/visibility-activity-settings-lock.spec.ts",
+    "test/critical/van-load-customer-tag.spec.ts"
   ]
 }

@@ -42,6 +42,7 @@ export interface UseRequisitionSubmitArgs {
   driverName: string;
   isAdmin: boolean;
   notes: string;
+  customerId?: string;
   selectedRepId: string;
   selectedWarehouseFilter: string;
   hasDraftContent: boolean;
@@ -69,6 +70,7 @@ export function useRequisitionSubmit({
   driverName,
   isAdmin,
   notes,
+  customerId,
   selectedRepId,
   selectedWarehouseFilter,
   hasDraftContent,
@@ -232,6 +234,7 @@ export function useRequisitionSubmit({
         };
       }),
       notes: notes.trim() || undefined,
+      customerId: customerId ? Number(customerId) : undefined,
     };
 
     try {

@@ -24,6 +24,7 @@ import { VanFailedOutboxBanner } from '@/features/delivery-reps/components/VanFa
 import { VanApkDownloadBanner } from '../components/VanApkDownloadBanner';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { isVanRepShell } from '@/lib/van-rep-shell';
+import { vanSalesApi } from '../api/van-sales.api';
 import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, installVanRepSwipeBack, installVanRepOpenScrollGuard } from '../utils/van-rep-device-guards';
 
 declare global {
@@ -142,6 +143,35 @@ export default function VanSalesMobilePage() {
   useEffect(() => {
     switchCartRef.current = { getItemCount: () => cart.length, clear: () => setCart([]) };
   });
+  // Customer-tagged load: itinerary badge opens the pre-order draft
+  // in the normal sale cart (edit add/remove, then issue/print).
+  useEffect(() => {
+    const onOpenPreorder = async (e: Event) => {
+      const customerId = Number((e as CustomEvent).detail?.customerId || 0);
+      if (!customerId) return;
+      try {
+        const reqs = await vanSalesApi.listMyRequisitions();
+        const tagged = (reqs || []).filter((r: any) => r.status === 'dispatched' && Number(r.customerId) === customerId);
+        const items = tagged.flatMap((r: any) => (r.approvedItems?.length ? r.approvedItems : r.requestedItems) || []);
+        setSelectedCustomerId(customerId);
+        setCart([]);
+        for (const it of items) {
+          const stock = (data?.inventory || []).find((s: any) => Number(s.productId) === Number(it.productId));
+          if (!stock) continue;
+          addToCart(stock as any);
+          const qty = Math.max(1, Math.round(Number(it.qty || 1)));
+          if (qty > 1) updateCartQty(Number(it.productId), qty - 1);
+        }
+        setActiveTab('sale');
+        showAlert('success', 'اتفتح طلب العميل المحمل — عدّل الأصناف وبعدين اصدر الفاتورة واطبعها');
+      } catch {
+        showAlert('error', 'ما قدرناش نفتح طلب العميل المحمل، جرّب تاني');
+      }
+    };
+    window.addEventListener('van-open-customer-preorder', onOpenPreorder);
+    return () => window.removeEventListener('van-open-customer-preorder', onOpenPreorder);
+  });
+
   // App-update purge: a supervisor PIN stored by an older build is
   // removed on the first mount of the new build (and on login).
   useEffect(() => {

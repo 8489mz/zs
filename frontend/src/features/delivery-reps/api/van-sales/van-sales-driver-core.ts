@@ -257,6 +257,7 @@ export const vanDriverCoreApi = {
     refundMethod?: 'credit' | 'cash';
     items: { productId: number; qty: number; unitPrice: number; saleItemId?: number }[];
     notes?: string;
+    customerId?: number;
     clientTxId?: string;
     // INV-VAN-OFFLINE-TIMESTAMPS: the instant the return was made
     // offline (outbox createdAt, ISO with offset).

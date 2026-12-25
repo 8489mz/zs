@@ -54,6 +54,8 @@ export function DriverNewLoadRequisitionView({
   // Warehouse filter: 'all' means automatic source warehouse selection; otherwise a specific warehouseId string
   const [selectedWarehouseFilter, setSelectedWarehouseFilter] = useState<string>('all');
   const [notes, setNotes] = useState('');
+  const [customerId, setCustomerId] = useState('');
+  const tripCustomers: any[] = (queryClient.getQueryData<any>(['van-sales-active-trip'])?.customers || []) as any[];
   const [submittedDocNo, setSubmittedDocNo] = useState<string | null>(null);
 
   // Admin Mode State:
@@ -428,6 +430,7 @@ export function DriverNewLoadRequisitionView({
       driverName,
       isAdmin,
       notes,
+      customerId,
       selectedRepId,
       selectedWarehouseFilter,
       hasDraftContent,
@@ -504,6 +507,23 @@ export function DriverNewLoadRequisitionView({
           handleAdminSubmit={handleAdminSubmit}
           adminSubmitMutation={adminSubmitMutation}
         />
+
+        {!isAdmin && tripCustomers.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 9, padding: '7px 10px' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>التحميل لعميل معين (اختياري):</span>
+            <select
+              aria-label="التحميل لعميل معين (اختياري)"
+              value={customerId}
+              onChange={(e) => setCustomerId(e.target.value)}
+              style={{ flex: 1, minWidth: 0, fontSize: 13, padding: '6px 8px', borderRadius: 7, border: '1px solid #cbd5e1' }}
+            >
+              <option value="">تحميل عام للعربية</option>
+              {tripCustomers.map((c: any) => (
+                <option key={c.id} value={String(c.id)}>{c.name}</option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* SUB-TABS SELECTOR: Catalog vs Selected Items */}
         <div
