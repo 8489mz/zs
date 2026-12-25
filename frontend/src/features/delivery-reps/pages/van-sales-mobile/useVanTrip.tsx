@@ -18,6 +18,7 @@ import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline
 import { vanSyncEngine } from '@/features/delivery-reps/offline/van-sync.engine';
 import { cacheVanReceiptSettings } from '@/features/delivery-reps/api/van-sales/van-receipt-settings-cache';
 import { clockSkewWarningAr, isClockSkewWarning } from '@/features/delivery-reps/utils/van-clock';
+import { CheckShieldIcon } from '@/shared/components/icons/AppIcons';
 
 export type VanTab = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
@@ -395,235 +396,153 @@ export interface TargetMetricsCardProps {
   setIsTargetMetricsExpanded: Dispatch<SetStateAction<boolean>>;
 }
 
+/*
+ * Owner 2026-12-25: ONE targets card only — bottom of اليومية, collapsed.
+ * Design + info taken from the old خط السير live counter
+ * (VanLiveTargetBoosterWidget, removed): shield header, period chip,
+ * achievement badge, progress bar, remaining / required-daily /
+ * live-commission boxes, today strip. Collection + visits targets from
+ * the old daily card stay as compact side-by-side progress rows.
+ */
 export function TargetMetricsCard({ data, isTargetMetricsExpanded, setIsTargetMetricsExpanded }: TargetMetricsCardProps) {
   const { t: __t } = useTranslation();
-  // Header period as MM-YYYY (12-2026), from the server YYYY-MM.
+  const metrics = data?.targetMetrics;
+  if (!metrics || !((metrics.targetAmount > 0) || ((metrics.collectionTarget ?? 0) > 0) || ((metrics.visitsTarget ?? 0) > 0))) {
+    return null;
+  }
   const periodLabel = (() => {
-    const raw = String(data?.targetMetrics?.periodMonth || '');
-    const m = raw.match(/^(\d{4})-(\d{2})$/);
-    return m ? `${m[2]}-${m[1]}` : raw;
+    const m = String(metrics.periodMonth || '').match(/^(\d{4})-(\d{2})$/);
+    return m ? `${m[2]}-${m[1]}` : String(metrics.periodMonth || '');
   })();
+  const rate = Math.min(100, Math.max(0, Number(metrics.achievementRate || 0)));
+  const isAchieved = Boolean(metrics.isTargetAchieved || rate >= 100);
+  const earnedCommission = Number(metrics.totalCommissionEarned || 0);
+  const fmt = (n: number) => Number(n || 0).toLocaleString('ar-EG-u-nu-latn');
+  const boxStyle: React.CSSProperties = {
+    backgroundColor: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '6px 4px', minWidth: 0,
+  };
+  const miniTarget = (
+    label: string, actual: number, target: number, pct: number, achieved: boolean, color: string, unit: string,
+  ) => (
+    <div style={boxStyle}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+        <span style={{ fontSize: '11px', fontWeight: 700, color: '#1e293b' }}>{label}</span>
+        <span style={{ fontSize: '10.5px', fontWeight: 800, color: achieved ? '#15803d' : color }}>
+          {achieved ? 'تم الإنجاز' : `${pct}%`}
+        </span>
+      </div>
+      <div style={{ width: '100%', height: '6px', backgroundColor: '#e2e8f0', borderRadius: '3px', overflow: 'hidden', marginBottom: '4px' }}>
+        <div style={{ width: `${Math.min(100, Math.max(0, pct))}%`, height: '100%', backgroundColor: achieved ? '#16a34a' : color, transition: 'width 0.3s ease' }} />
+      </div>
+      <span style={{ fontSize: '10.5px', color: '#64748b' }}>{fmt(actual)}/{fmt(target)} {unit}</span>
+    </div>
+  );
   return (
-    <>
-      {/* Monthly Multi-Dimensional Target Progress Card */}
-      {data?.targetMetrics && (
-        (data.targetMetrics.targetAmount > 0) ||
-        ((data.targetMetrics.collectionTarget ?? 0) > 0) ||
-        ((data.targetMetrics.visitsTarget ?? 0) > 0)
-      ) && (
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            borderRadius: '14px',
-            padding: '14px 16px',
-            border: '1px solid #e2e8f0',
-            marginBottom: '14px',
-            boxShadow: '0 2px 4px rgba(0,0,0,0.02)',
-          }}
-        >
-          {/* Header: one line — title + (MM-YYYY) + small details button */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isTargetMetricsExpanded ? '12px' : '0', flexWrap: 'nowrap', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flexWrap: 'nowrap' }}>
-              <span style={{ width: '3px', height: '14px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block', flexShrink: 0 }} />
-              <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>
-                أهداف الشهر ({periodLabel})
+    <div
+      dir="rtl"
+      style={{
+        backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px',
+        padding: '10px 14px', boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)', marginBottom: '10px',
+      }}
+    >
+      <div
+        onClick={() => setIsTargetMetricsExpanded((prev) => !prev)}
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', userSelect: 'none', gap: '8px' }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          <div style={{ width: '28px', height: '28px', borderRadius: '7px', backgroundColor: '#eef2ff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <CheckShieldIcon size={15} color="#170e5e" />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'nowrap' }}>
+              <span style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                {__t('delivery_reps.van_live_target_booster_widget.s0', "عداد التارجت والعمولة الحية")}
+              </span>
+              <span style={{ fontSize: '10.5px', fontWeight: 700, backgroundColor: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '4px', whiteSpace: 'nowrap' }}>
+                {periodLabel}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsTargetMetricsExpanded((prev) => !prev)}
-              style={{
-                border: 'none',
-                background: '#eef2ff',
-                color: '#170e5e',
-                borderRadius: '6px',
-                padding: '3px 10px',
-                fontSize: '11px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
-            >
-              {isTargetMetricsExpanded ? 'إخفاء' : 'التفاصيل'}
-            </button>
+            {metrics.targetAmount > 0 && (
+              <span style={{ fontSize: '10.5px', color: '#64748b', whiteSpace: 'nowrap' }}>
+                {__t('delivery_reps.van_live_target_booster_widget.s1', "مبيعات الشهر:")} {fmt(metrics.actualSalesMTD)} {__t('delivery_reps.van_live_target_booster_widget.s2', "ج.م من أصل")} {fmt(metrics.targetAmount)} {__t('delivery_reps.van_live_target_booster_widget.s3', "ج.م")}
+              </span>
+            )}
           </div>
-
-          {/* Target Dimensions Grid */}
-          {isTargetMetricsExpanded && (
-            <>
-            <div style={{ fontSize: '11px', color: '#475569', fontWeight: 700, marginBottom: '8px' }}>
-              متبقي {data.targetMetrics.remainingWorkingDays} يوم عمل (مستبعداً الجمعات)
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+          {metrics.targetAmount > 0 && (
+            <div style={{ padding: '3px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 800, backgroundColor: isAchieved ? '#dcfce7' : '#e0e7ff', color: isAchieved ? '#15803d' : '#3730a3', whiteSpace: 'nowrap' }}>
+              {rate.toFixed(1)}% {isAchieved ? __t('delivery_reps.van_live_target_booster_widget.s4', "تم الإنجاز!") : ''}
             </div>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                gap: '6px',
-              }}
-            >
-            {/* 1. Sales Target */}
-            {data.targetMetrics.targetAmount > 0 && (
-              <div
-                style={{
-                  backgroundColor: '#f8fafc',
-                  borderRadius: '10px',
-                  padding: '10px 12px',
-                  border: '1px solid #e2e8f0',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1e293b' }}>
-                    {__t('delivery_reps.van_sales_mobile_page.s30', __t('delivery_reps.van_sales_mobile_page.s30', "المبيعات:"))} {data.targetMetrics.targetAmount.toFixed(0)} {getGlobalCurrencySymbol()}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '10.5px',
-                      fontWeight: 800,
-                      color: data.targetMetrics.isTargetAchieved ? '#15803d' : '#1d4ed8',
-                      backgroundColor: data.targetMetrics.isTargetAchieved ? '#dcfce7' : '#eff6ff',
-                      padding: '1px 6px',
-                      borderRadius: '4px',
-                    }}
-                  >
-                    {data.targetMetrics.isTargetAchieved ? __t('delivery_reps.van_sales_mobile_page.s31', __t('delivery_reps.van_sales_mobile_page.s31', "تم الإنجاز")) : `${data.targetMetrics.achievementRate}%`}
-                  </span>
-                </div>
-
-                <div style={{ width: '100%', height: '6px', backgroundColor: '#e2e8f0', borderRadius: '3px', overflow: 'hidden', marginBottom: '8px' }}>
-                  <div
-                    style={{
-                      width: `${Math.min(100, data.targetMetrics.achievementRate)}%`,
-                      height: '100%',
-                      backgroundColor: data.targetMetrics.isTargetAchieved ? '#16a34a' : '#170e5e',
-                      transition: 'width 0.3s ease',
-                    }}
-                  />
-                </div>
-
-                <div style={{ fontSize: '10.5px', color: '#64748b', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s32', __t('delivery_reps.van_sales_mobile_page.s32', "المحقق بالشهر:"))} <strong style={{ color: '#0f172a' }}>{data.targetMetrics.actualSalesMTD.toFixed(0)}</strong></span>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s33', __t('delivery_reps.van_sales_mobile_page.s33', "المتبقي:"))} <strong style={{ color: '#dc2626' }}>{data.targetMetrics.remainingTarget.toFixed(0)}</strong></span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed #e2e8f0', paddingTop: '3px', marginTop: '2px' }}>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s34', __t('delivery_reps.van_sales_mobile_page.s34', "بيع رحلة اليوم:"))} <strong style={{ color: '#16a34a' }}>{(data.targetMetrics.todaySales ?? 0).toFixed(0)}</strong></span>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s35', __t('delivery_reps.van_sales_mobile_page.s35', "المطلوب يومياً:"))} <strong style={{ color: '#d97706' }}>{data.targetMetrics.requiredDailyTarget.toFixed(0)}{__t('delivery_reps.van_sales_mobile_page.s36', __t('delivery_reps.van_sales_mobile_page.s36', "/يوم"))}</strong></span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 2. Collection Target */}
-            {(data.targetMetrics.collectionTarget ?? 0) > 0 && (
-              <div
-                style={{
-                  backgroundColor: '#f8fafc',
-                  borderRadius: '10px',
-                  padding: '10px 12px',
-                  border: '1px solid #e2e8f0',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1e293b' }}>
-                    {__t('delivery_reps.van_sales_mobile_page.s37', __t('delivery_reps.van_sales_mobile_page.s37', "التحصيل:"))} {(data.targetMetrics.collectionTarget ?? 0).toFixed(0)} {getGlobalCurrencySymbol()}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '10.5px',
-                      fontWeight: 800,
-                      color: data.targetMetrics.isCollectionAchieved ? '#15803d' : '#0369a1',
-                      backgroundColor: data.targetMetrics.isCollectionAchieved ? '#dcfce7' : '#e0f2fe',
-                      padding: '1px 6px',
-                      borderRadius: '4px',
-                    }}
-                  >
-                    {data.targetMetrics.isCollectionAchieved ? __t('delivery_reps.van_sales_mobile_page.s38', __t('delivery_reps.van_sales_mobile_page.s38', "تم الإنجاز")) : `${data.targetMetrics.collectionAchievementRate ?? 0}%`}
-                  </span>
-                </div>
-
-                <div style={{ width: '100%', height: '6px', backgroundColor: '#e2e8f0', borderRadius: '3px', overflow: 'hidden', marginBottom: '8px' }}>
-                  <div
-                    style={{
-                      width: `${Math.min(100, data.targetMetrics.collectionAchievementRate ?? 0)}%`,
-                      height: '100%',
-                      backgroundColor: data.targetMetrics.isCollectionAchieved ? '#16a34a' : '#0284c7',
-                      transition: 'width 0.3s ease',
-                    }}
-                  />
-                </div>
-
-                <div style={{ fontSize: '10.5px', color: '#64748b', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s39', __t('delivery_reps.van_sales_mobile_page.s39', "المحصل بالشهر:"))} <strong style={{ color: '#0f172a' }}>{(data.targetMetrics.actualCollectionsMTD ?? 0).toFixed(0)}</strong></span>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s40', __t('delivery_reps.van_sales_mobile_page.s40', "المتبقي:"))} <strong style={{ color: '#dc2626' }}>{(data.targetMetrics.remainingCollection ?? 0).toFixed(0)}</strong></span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed #e2e8f0', paddingTop: '3px', marginTop: '2px' }}>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s41', __t('delivery_reps.van_sales_mobile_page.s41', "كاش رحلة اليوم:"))} <strong style={{ color: '#0284c7' }}>{(data.targetMetrics.todayCollections ?? 0).toFixed(0)}</strong></span>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s42', __t('delivery_reps.van_sales_mobile_page.s42', "المطلوب يومياً:"))} <strong style={{ color: '#d97706' }}>{(data.targetMetrics.requiredDailyCollection ?? 0).toFixed(0)}{__t('delivery_reps.van_sales_mobile_page.s43', __t('delivery_reps.van_sales_mobile_page.s43', "/يوم"))}</strong></span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 3. Field Visits Target */}
-            {(data.targetMetrics.visitsTarget ?? 0) > 0 && (
-              <div
-                style={{
-                  backgroundColor: '#f8fafc',
-                  borderRadius: '10px',
-                  padding: '10px 12px',
-                  border: '1px solid #e2e8f0',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#1e293b' }}>
-                    {__t('delivery_reps.van_sales_mobile_page.s44', __t('delivery_reps.van_sales_mobile_page.s44', "الزيارات:"))} {data.targetMetrics.visitsTarget} {__t('delivery_reps.van_sales_mobile_page.s45', __t('delivery_reps.van_sales_mobile_page.s45', "زيارة"))}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '10.5px',
-                      fontWeight: 800,
-                      color: data.targetMetrics.isVisitsAchieved ? '#15803d' : '#7c3aed',
-                      backgroundColor: data.targetMetrics.isVisitsAchieved ? '#dcfce7' : '#f5f3ff',
-                      padding: '1px 6px',
-                      borderRadius: '4px',
-                    }}
-                  >
-                    {data.targetMetrics.isVisitsAchieved ? __t('delivery_reps.van_sales_mobile_page.s46', __t('delivery_reps.van_sales_mobile_page.s46', "تم الإنجاز")) : `${data.targetMetrics.visitsAchievementRate ?? 0}%`}
-                  </span>
-                </div>
-
-                <div style={{ width: '100%', height: '6px', backgroundColor: '#e2e8f0', borderRadius: '3px', overflow: 'hidden', marginBottom: '8px' }}>
-                  <div
-                    style={{
-                      width: `${Math.min(100, data.targetMetrics.visitsAchievementRate ?? 0)}%`,
-                      height: '100%',
-                      backgroundColor: data.targetMetrics.isVisitsAchieved ? '#16a34a' : '#7c3aed',
-                      transition: 'width 0.3s ease',
-                    }}
-                  />
-                </div>
-
-                <div style={{ fontSize: '10.5px', color: '#64748b', display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s47', __t('delivery_reps.van_sales_mobile_page.s47', "منجز بالشهر:"))} <strong style={{ color: '#0f172a' }}>{data.targetMetrics.actualVisitsMTD ?? 0}</strong></span>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s48', __t('delivery_reps.van_sales_mobile_page.s48', "المتبقي:"))} <strong style={{ color: '#dc2626' }}>{data.targetMetrics.remainingVisits ?? 0}</strong></span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed #e2e8f0', paddingTop: '3px', marginTop: '2px' }}>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s49', __t('delivery_reps.van_sales_mobile_page.s49', "زيارات اليوم:"))} <strong style={{ color: '#7c3aed' }}>{data.targetMetrics.todayVisits ?? 0}</strong></span>
-                    <span>{__t('delivery_reps.van_sales_mobile_page.s50', __t('delivery_reps.van_sales_mobile_page.s50', "المطلوب يومياً:"))} <strong style={{ color: '#d97706' }}>{data.targetMetrics.requiredDailyVisits ?? 0} {__t('delivery_reps.van_sales_mobile_page.s51', __t('delivery_reps.van_sales_mobile_page.s51', "زيارة/يوم"))}</strong></span>
-                  </div>
-                </div>
-              </div>
-            )}
-            </div>
-            </>
           )}
+          <button
+            type="button"
+            style={{ border: 'none', background: '#eef2ff', color: '#170e5e', borderRadius: '6px', padding: '3px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}
+          >
+            {isTargetMetricsExpanded ? 'إخفاء' : 'التفاصيل'}
+          </button>
+        </div>
+      </div>
+
+      {metrics.targetAmount > 0 && (
+        <div style={{ marginTop: '8px', marginBottom: '4px' }}>
+          <div style={{ width: '100%', height: '7px', backgroundColor: '#e2e8f0', borderRadius: '4px', overflow: 'hidden' }}>
+            <div style={{ width: `${rate}%`, height: '100%', backgroundColor: isAchieved ? '#10b981' : '#170e5e', borderRadius: '4px', transition: 'width 0.3s ease' }} />
+          </div>
         </div>
       )}
 
-    </>
+      {isTargetMetricsExpanded && (
+        <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #f1f5f9' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', textAlign: 'center' }}>
+            <div style={boxStyle}>
+              <span style={{ fontSize: '10px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_live_target_booster_widget.s5', "المتبقي للهدف")}</span>
+              <span style={{ fontSize: '12px', fontWeight: 800, color: isAchieved ? '#15803d' : '#0f172a' }}>
+                {isAchieved ? __t('delivery_reps.van_live_target_booster_widget.s6', "محقق بالكامل") : `${fmt(metrics.remainingTarget)} ج.م`}
+              </span>
+            </div>
+            <div style={boxStyle}>
+              <span style={{ fontSize: '10px', color: '#64748b', display: 'block' }}>
+                {__t('delivery_reps.van_live_target_booster_widget.s7', "المطلوب يومياً (")}{metrics.remainingWorkingDays} {__t('delivery_reps.van_live_target_booster_widget.s8', "يوم عمل)")}
+              </span>
+              <span style={{ fontSize: '12px', fontWeight: 800, color: '#170e5e' }}>
+                {metrics.remainingWorkingDays > 0 ? `${fmt(metrics.requiredDailyTarget)} ج.م` : __t('delivery_reps.van_live_target_booster_widget.s9', "0 ج.م")}
+              </span>
+            </div>
+            <div style={{ ...boxStyle, backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+              <span style={{ fontSize: '10px', color: '#166534', display: 'block' }}>{__t('delivery_reps.van_live_target_booster_widget.s10', "العمولة المستحقة الحية")}</span>
+              <span style={{ fontSize: '12.5px', fontWeight: 900, color: '#15803d' }}>
+                {earnedCommission > 0 ? `${fmt(earnedCommission)} ج.م` : '—'}
+              </span>
+            </div>
+          </div>
+
+          {(((metrics.collectionTarget ?? 0) > 0) || ((metrics.visitsTarget ?? 0) > 0)) && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', marginTop: '8px' }}>
+              {(metrics.collectionTarget ?? 0) > 0 && miniTarget(
+                'التحصيل', metrics.actualCollectionsMTD ?? 0, metrics.collectionTarget ?? 0,
+                metrics.collectionAchievementRate ?? 0, Boolean(metrics.isCollectionAchieved), '#0284c7', getGlobalCurrencySymbol(),
+              )}
+              {(metrics.visitsTarget ?? 0) > 0 && miniTarget(
+                'الزيارات', metrics.actualVisitsMTD ?? 0, metrics.visitsTarget ?? 0,
+                metrics.visitsAchievementRate ?? 0, Boolean(metrics.isVisitsAchieved), '#7c3aed', 'زيارة',
+              )}
+            </div>
+          )}
+
+          {(Number(metrics.todaySales || 0) > 0 || Number(metrics.todayCollections || 0) > 0) && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#f8fafc', borderRadius: '6px', padding: '4px 8px', marginTop: '6px', fontSize: '10.5px', color: '#475569' }}>
+              <span>
+                {__t('delivery_reps.van_live_target_booster_widget.s11', "مبيعات رحلة اليوم:")} <strong>{fmt(Number(metrics.todaySales || 0))} {__t('delivery_reps.van_live_target_booster_widget.s12', "ج.م")}</strong>
+              </span>
+              <span>
+                {__t('delivery_reps.van_live_target_booster_widget.s13', "تحصيلات رحلة اليوم:")} <strong>{fmt(Number(metrics.todayCollections || 0))} {__t('delivery_reps.van_live_target_booster_widget.s14', "ج.م")}</strong>
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

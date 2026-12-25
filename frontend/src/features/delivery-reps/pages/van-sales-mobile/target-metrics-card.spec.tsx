@@ -1,7 +1,8 @@
 /*
- * Owner 2026-12-25: targets card belongs ONLY at the bottom of the
- * اليومية (settle) page, collapsed, with sales/collection/visits side
- * by side in ONE row — never as the live counter on خط السير.
+ * Owner 2026-12-25: ONE targets card only — bottom of اليومية, collapsed,
+ * with the old خط السير live-counter design/info (remaining, required
+ * daily, live commission) plus collection/visits. No counter on خط السير,
+ * no second daily design, widget file deleted.
  */
 import { readFileSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
@@ -40,22 +41,29 @@ const data = {
     actualVisitsMTD: 19,
     visitsAchievementRate: 12.7,
     isVisitsAchieved: false,
+    totalCommissionEarned: 250,
+    todaySales: 900,
+    todayCollections: 700,
   },
 } as unknown as VanActiveTripResponse;
 
 describe("TargetMetricsCard placement", () => {
-  it("collapsed shows header only; expanded metrics in 3 columns", () => {
+  it("collapsed shows route-design header only; expanded shows boxes + collection/visits", () => {
     const { rerender } = render(
       <TargetMetricsCard data={data} isTargetMetricsExpanded={false} setIsTargetMetricsExpanded={vi.fn()} />,
     );
-    expect(screen.getByText("أهداف الشهر (12-2026)")).toBeTruthy();
-    expect(screen.queryByText(/المبيعات:/)).toBeNull();
+    expect(screen.getByText("عداد التارجت والعمولة الحية")).toBeTruthy();
+    expect(screen.getByText("12-2026")).toBeTruthy();
+    expect(screen.queryByText(/المتبقي للهدف/)).toBeNull();
+    expect(screen.queryByText(/أهداف الشهر/)).toBeNull();
     rerender(
       <TargetMetricsCard data={data} isTargetMetricsExpanded={true} setIsTargetMetricsExpanded={vi.fn()} />,
     );
-    expect(screen.getByText(/المبيعات:/)).toBeTruthy();
-    expect(screen.getByText(/التحصيل:/)).toBeTruthy();
-    expect(screen.getByText(/الزيارات:/)).toBeTruthy();
+    expect(screen.getByText(/المتبقي للهدف/)).toBeTruthy();
+    expect(screen.getByText(/المطلوب يومياً/)).toBeTruthy();
+    expect(screen.getByText(/العمولة المستحقة الحية/)).toBeTruthy();
+    expect(screen.getByText("التحصيل")).toBeTruthy();
+    expect(screen.getByText("الزيارات")).toBeTruthy();
   });
 
   it("route page carries no target counter; card renders after settle tab", () => {
@@ -64,6 +72,12 @@ describe("TargetMetricsCard placement", () => {
       "utf8",
     );
     expect(toolbar).not.toContain("VanLiveTargetBoosterWidget");
+    expect(() =>
+      readFileSync(
+        "src/features/delivery-reps/components/VanLiveTargetBoosterWidget.tsx",
+        "utf8",
+      ),
+    ).toThrow();
     const page = readFileSync(
       "src/features/delivery-reps/pages/VanSalesMobilePage.tsx",
       "utf8",
