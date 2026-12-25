@@ -24,6 +24,7 @@ import { ComboboxSelect } from '@/shared/ui/ComboboxSelect';
 import { ProductNameField } from '@/features/products/components/ProductNameField';
 import { ProductIconPicker } from '@/shared/components/icons/ProductIconPicker';
 import { ProductImageUploadField } from '@/features/products/components/ProductImageUploadField';
+import { ProductToggleCheckbox } from '@/features/products/components/ProductToggleCheckbox';
 import { guessProductIcon } from '@/features/products/lib/product-smart-matcher';
 import { toast } from '@/shared/components/system-alert';
 import { getFriendlyApiErrorMessage } from '@/lib/errors';
@@ -845,21 +846,11 @@ export function NewProductForm({
           )}
 
           {settingsQuery.data?.enableMobileStoreFeatures === true && (
-            <div style={{ marginTop: '0.85rem', paddingTop: '0.65rem', borderTop: '1px solid #f1f5f9' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600, color: '#166534' }}>
-                <input type="checkbox" {...form.register('trackSerials')} disabled={isFormDisabled} style={{ width: 18, height: 18 }} />
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <SmartphoneIcon size={16} color="#166534" /> {t('products.new_product_form.s71', "تتبع أرقام IMEI / السيريال المنفرد لهذا الصنف (للهواتف والأجهزة الإلكترونية)")}
-                </span>
-              </label>
-            </div>
+            <ProductToggleCheckbox inputProps={form.register('trackSerials')} disabled={isFormDisabled}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><SmartphoneIcon size={16} color="#166534" /> {t('products.new_product_form.s71', "تتبع أرقام IMEI / السيريال المنفرد لهذا الصنف (للهواتف والأجهزة الإلكترونية)")}</span>
+            </ProductToggleCheckbox>
           )}
-          <div style={{ marginTop: '0.85rem', paddingTop: '0.65rem', borderTop: '1px solid #f1f5f9' }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600, color: '#166534' }}>
-              <input type="checkbox" {...form.register('bonusEnabled')} disabled={isFormDisabled} style={{ width: 18, height: 18 }} />
-              <span>{t('products.new_product_form.s92', "السماح ببونص المندوب لهذا الصنف (يظهر زر + بونص للمندوب مع عرض BOGO مفعّل)")}</span>
-            </label>
-          </div>
+          <ProductToggleCheckbox inputProps={form.register('bonusEnabled')} disabled={isFormDisabled}>{t('products.new_product_form.s92', "السماح ببونص المندوب لهذا الصنف (يظهر زر + بونص للمندوب مع عرض BOGO مفعّل)")}</ProductToggleCheckbox>
         </div>
 
         {/* SFDA Food & Beverage Nutrition / Allergens Card */}

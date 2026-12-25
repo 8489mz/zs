@@ -22,7 +22,7 @@ import { VanCollectionReceiptModal } from '@/features/delivery-reps/components/V
 import { VanCollectionReceiptData } from '@/features/delivery-reps/utils/van-collection-receipt.utils';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { correctedNowIso } from '@/features/delivery-reps/utils/van-clock';
-import { isVanOfflineQueueableError } from '@/features/delivery-reps/pages/van-sales-mobile/van-queueable-error';
+import { isVanOfflineQueueableError } from '@/features/delivery-reps/utils/van-queueable-error';
 
 export type VanActiveVisit = {
   customerId: number;

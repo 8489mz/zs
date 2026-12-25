@@ -32,7 +32,7 @@ import { VanSalesReceiptModal } from '@/features/delivery-reps/components/VanSal
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { recordOfflineSaleFallback } from '@/features/delivery-reps/pages/van-sales-mobile/van-sale-offline-fallback';
-import { isVanOfflineQueueableError } from '@/features/delivery-reps/pages/van-sales-mobile/van-queueable-error';
+import { isVanOfflineQueueableError } from '@/features/delivery-reps/utils/van-queueable-error';
 
 export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 

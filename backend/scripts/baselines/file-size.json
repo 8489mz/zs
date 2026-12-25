@@ -9,7 +9,6 @@
     "src/modules/inventory/services/inventory-transfer.service.ts": 1184,
     "src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts": 1345,
     "src/modules/delivery-reps/services/van-field-sales/execute-field-sale-internal.ts": 1622,
-    "src/modules/catalog/services/catalog-product-list.service.ts": 1003,
     "src/modules/sales/helpers/sales-write.helper.ts": 1050,
     "src/modules/sales/services/sales-restaurant-and-serials.service.ts": 1072,
     "src/modules/delivery-reps/services/van-trip-lifecycle/settle-trip.service.ts": 1102,
