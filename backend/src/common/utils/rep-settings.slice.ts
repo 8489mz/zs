@@ -8,7 +8,8 @@
  * Two cases, kept apart deliberately:
  * - An EXPLICIT permissions object is enforced per key, with a missing
  *   key falling back to the creation defaults below (can_give_discount
- *   false, max 0, can_sell_over_credit_limit false, can_collect_cash
+ *   true — per-line discount is default-on, only an explicit false
+ *   closes it; max 0, can_sell_over_credit_limit false, can_collect_cash
  *   true, can_add_customers true, require_gps_on_visit true,
  *   can_edit_routes false). An explicitly configured rep is therefore
  *   always gated, even if whoever saved it omitted a key.
@@ -134,7 +135,12 @@ export const REP_PERMISSION_DEFAULTS: RepPermissionFlags = {
   can_edit_routes: false,
   can_add_customers: true,
   require_gps_on_visit: true,
-  can_give_discount: false,
+  // Default-on (owner/client fix 2026-12-25): the per-line discount
+  // input exists end-to-end but reps never saw it because the stored
+  // default was false. The tenant cap + smart floor still bind every
+  // line; an explicit false (admin unchecks it) stays off. The
+  // invoice channel below stays opt-in.
+  can_give_discount: true,
   can_give_invoice_discount: false,
   max_discount_percent: 0,
   can_sell_over_credit_limit: false,
@@ -177,7 +183,7 @@ export function parseRepPermissions(raw: unknown): RepPermissionFlags {
     can_edit_routes: stored.can_edit_routes === true,
     can_add_customers: stored.can_add_customers !== false,
     require_gps_on_visit: stored.require_gps_on_visit !== false,
-    can_give_discount: stored.can_give_discount === true,
+    can_give_discount: stored.can_give_discount !== false,
     can_give_invoice_discount: stored.can_give_invoice_discount === true,
     max_discount_percent: Number.isFinite(maxPct) ? Math.min(100, Math.max(0, maxPct)) : 0,
     can_sell_over_credit_limit: stored.can_sell_over_credit_limit === true,

@@ -50,6 +50,20 @@ export function SaleProducts({
   onToggleBonus,
 }: SaleProductsProps) {
   const { t } = useTranslation();
+  // Bonus is entitled only by an active free-bonus (BOGO) promotion:
+  // the toggle shows only on the promotion's bonus product (or a line
+  // already marked bonus, so it can be unmarked) — never on every
+  // cart line, where the server would refuse it anyway. Admins enable
+  // bonus per item by creating the BOGO promotion for that item.
+  const bonusPromoProductIds = new Set<number>();
+  for (const promo of promoEvaluation?.appliedPromotions || []) {
+    for (const b of promo?.bonusItems || []) {
+      if (b?.productId != null) bonusPromoProductIds.add(Number(b.productId));
+    }
+  }
+  for (const b of promoEvaluation?.bonusItemsToAdd || []) {
+    if (b?.productId != null) bonusPromoProductIds.add(Number(b.productId));
+  }
   return (
     <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '8px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
@@ -291,7 +305,7 @@ export function SaleProducts({
                       </select>
                     )}
 
-                    {onToggleBonus && (
+                    {onToggleBonus && (c.isBonus || bonusPromoProductIds.has(Number(c.productId))) && (
                       <button
                         type="button"
                         onClick={() => onToggleBonus(c.productId)}
@@ -307,6 +321,10 @@ export function SaleProducts({
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                          minWidth: '64px',
+                          justifyContent: 'center',
                         }}
                         title={t('delivery_reps.van_sale_tab.s38', "تحديد الصنف كبونص عيني ترويجي مجاني")}
                       >

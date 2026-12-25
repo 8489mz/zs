@@ -365,11 +365,13 @@ export class SettlementHelpersService {
       : `توريد نقدية مندوب ${params.repName} - رحلة #${tripId}`;
 
     if (!shift) {
-      // Standard wholesale_van tenants without a P10 cashDrawer override are
-      // forbidden from opening any cashier shift (@RequireFeature('cashDrawer')).
-      // Allow direct treasury remittance ONLY for such tenants; every tenant
-      // with cashDrawer enabled (or non-wholesale_van) still fails closed with
-      // OPEN_SHIFT_REQUIRED.
+      // wholesale_van carries cashDrawer by default now (office day
+      // shift: opening cash + rep remittances), so a settle with no
+      // open shift fails closed with OPEN_SHIFT_REQUIRED — the cash
+      // must land in the day drawer, not bypass it. Direct treasury
+      // remittance survives ONLY for a wholesale_van tenant whose
+      // cashDrawer was explicitly hidden by a super-admin override
+      // (granted=false): that tenant cannot open a shift at all.
       let allowDirectTreasuryRemittance = false;
       if (typeof trx?.executeQuery === 'function') {
         const tablesRes = await sql<{ tenants_tbl: string | null; overrides_tbl: string | null }>`
@@ -387,7 +389,7 @@ export class SettlementHelpersService {
           `.execute(trx);
           const activityType = String(tenantRow.rows?.[0]?.activity_type || '').trim();
           if (activityType === 'wholesale_van') {
-            let cashDrawerGranted = false;
+            let cashDrawerExplicitlyHidden = false;
             if (tablesRes.rows?.[0]?.overrides_tbl) {
               // INV-VAN-SETTLE-OVERRIDE-FEATURE-CODE: the overrides
               // table's column is feature_code (migration 0336) — a
@@ -400,9 +402,9 @@ export class SettlementHelpersService {
                 where tenant_id = ${tenantId} and feature_code = 'cashDrawer'
                 limit 1
               `.execute(trx);
-              cashDrawerGranted = ov.rows?.[0]?.granted === true;
+              cashDrawerExplicitlyHidden = ov.rows?.[0]?.granted === false;
             }
-            if (!cashDrawerGranted) {
+            if (cashDrawerExplicitlyHidden) {
               allowDirectTreasuryRemittance = true;
             }
           }

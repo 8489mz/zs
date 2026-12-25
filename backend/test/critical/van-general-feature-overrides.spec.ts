@@ -521,18 +521,17 @@ async function freshCase(run: (db: Kysely<Database>, svc: Services) => Promise<v
 }
 
 async function main(): Promise<void> {
-  // 1. Baseline (no override): wholesale_van blocks POS + drawer on every
-  // layer, while the van features stay on.
+  // 1. Baseline (no override): wholesale_van blocks POS on every layer
+  // but carries cashDrawer by default (office day shift: opening cash
+  // + rep settlement remittances), while the van features stay on.
   await freshCase(async (db, svc) => {
     assert.equal(svc.planFeatures.hasFeature('plan_basic', [], 'pos', 'commerce', 'wholesale_van'), false);
-    assert.equal(svc.planFeatures.hasFeature('plan_basic', [], 'cashDrawer', 'commerce', 'wholesale_van'), false);
+    assert.equal(svc.planFeatures.hasFeature('plan_basic', [], 'cashDrawer', 'commerce', 'wholesale_van'), true);
     assert.equal(svc.planFeatures.hasFeature('plan_basic', [], 'vanSales', 'commerce', 'wholesale_van'), true);
     assert.equal(svc.planFeatures.hasFeature('plan_basic', [], 'deliveryReps', 'commerce', 'wholesale_van'), true);
     const features = resolvePillarScopedFeatures('wholesale_van', [], []);
-    assert.ok(
-      !features.includes('pos') && !features.includes('cashDrawer'),
-      'tenant.features must not contain pos/cashDrawer',
-    );
+    assert.ok(!features.includes('pos'), 'tenant.features must not contain pos');
+    assert.ok(features.includes('cashDrawer'), 'tenant.features contains the office drawer');
     assert.ok(
       features.includes('vanSales') && features.includes('deliveryReps'),
       'tenant.features must keep the van suite',
@@ -543,13 +542,13 @@ async function main(): Promise<void> {
     assert.equal(settings.posGrantedByOverride, false, 'no override flag by default');
     const adminAuth = await resolveAdminAuth(svc);
     assert.deepEqual(adminAuth.featureOverrides, {}, 'no overrides on the resolved auth');
-    // The cashier HOLDS the cashDrawer permission, so a 403 here can only
-    // come from the feature check — not the permission check.
+    // The cashier HOLDS the cashDrawer permission and the feature is
+    // on by default, so the drawer guard passes with no override.
     const cashier = await svc.session.resolveAuthContext('sess-cashier');
     assert.ok(cashier, 'cashier auth resolves');
-    await expectForbidden(() => svc.guard.canActivate(guardContext(cashier!)));
+    assert.equal(svc.guard.canActivate(guardContext(cashier!)), true, 'guard allows the office drawer');
   });
-  console.log('  1. wholesale_van baseline blocks POS + drawer, van suite on — passed');
+  console.log('  1. wholesale_van baseline blocks POS, office drawer + van suite on — passed');
 
   // 2. Grant (via the real updateTenantPlan): every layer opens, the sync
   // writes the module switches, one audit event per feature.

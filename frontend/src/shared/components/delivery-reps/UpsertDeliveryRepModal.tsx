@@ -58,7 +58,7 @@ export function UpsertDeliveryRepModal({
   const [canEditRoutes, setCanEditRoutes] = useState<boolean>(false);
   const [canAddCustomers, setCanAddCustomers] = useState<boolean>(true);
   const [requireGpsOnVisit, setRequireGpsOnVisit] = useState<boolean>(true);
-  const [canGiveDiscount, setCanGiveDiscount] = useState<boolean>(false);
+  const [canGiveDiscount, setCanGiveDiscount] = useState<boolean>(true);
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the invoice-discount
   // channel is a per-rep permission chosen here at creation (both
   // discounts, or per-line only). The tenant cap governs the AMOUNT
@@ -86,7 +86,8 @@ export function UpsertDeliveryRepModal({
         setCanEditRoutes(Boolean(perms.can_edit_routes));
         setCanAddCustomers(perms.can_add_customers !== false);
         setRequireGpsOnVisit(perms.require_gps_on_visit !== false);
-        setCanGiveDiscount(Boolean(perms.can_give_discount));
+        // Default-on: a missing key means on; only an explicit stored false is off.
+        setCanGiveDiscount(perms.can_give_discount !== false);
         setCanGiveInvoiceDiscount(Boolean(perms.can_give_invoice_discount));
         setCanSellOverCreditLimit(Boolean(perms.can_sell_over_credit_limit));
         setCanCollectCash(perms.can_collect_cash !== false);
@@ -105,7 +106,7 @@ export function UpsertDeliveryRepModal({
         setCanEditRoutes(false);
         setCanAddCustomers(true);
         setRequireGpsOnVisit(true);
-        setCanGiveDiscount(false);
+        setCanGiveDiscount(true);
         setCanGiveInvoiceDiscount(false);
         setCanSellOverCreditLimit(false);
         setCanCollectCash(true);

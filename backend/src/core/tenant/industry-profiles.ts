@@ -237,7 +237,7 @@ export const INDUSTRY_PROFILES: Record<IndustryProfileKey, IndustryProfile> = {
     labelAr: 'تجارة وتوزيع الجملة وأسطول الفان',
     labelEn: 'Wholesale & Van Distribution',
     descriptionAr:
-      'منظومة شركات التوزيع وتجارة الجملة: أسطول سيارات الفان، المخازن المتنقلة، خطوط السير، وكود ومواقع المحلات بدون نقاط بيع وكاشير.',
+      'منظومة شركات التوزيع وتجارة الجملة: أسطول سيارات الفان، المخازن المتنقلة، خطوط السير، وكود ومواقع المحلات بدون نقاط بيع، مع خزينة مكتب لوردية اليوم.',
     defaultRoute: '/inventory/van-sales',
     defaultFeatures: [
       'catalog',
@@ -249,6 +249,10 @@ export const INDUSTRY_PROFILES: Record<IndustryProfileKey, IndustryProfile> = {
       'customers',
       'deliveryReps',
       'vanSales',
+      // Office day shift: supervisor opens with opening cash, rep
+      // settlements remit into it. POS stays blocked below.
+      'sessions',
+      'cashDrawer',
       'pricing',
       'treasury',
       'reports',
@@ -733,7 +737,9 @@ export function resolvePillarScopedFeatures(
       candidates.delete('kds');
       candidates.delete('displays');
       candidates.delete('signage');
-      candidates.delete('cashDrawer');
+      // cashDrawer stays: it is the office day-shift drawer (opening
+      // cash + rep settlement remittances), not a POS cashier drawer.
+      // An explicit hide override below still removes it.
     }
     if (profile.subVertical === 'warehousing') {
       if (!explicitPlus.includes('pos')) candidates.delete('pos');
@@ -762,7 +768,7 @@ export function resolvePillarScopedFeatures(
 
   // P10 (INV-VAN-GENERAL-FEATURE-OVERRIDES): super-admin per-tenant
   // overrides apply last, over every pillar/subVertical/plan rule above
-  // (including the wholesale_van pos/cashDrawer deletions and the
+  // (including the wholesale_van pos deletion and the
   // explicitMinus exclusions).
   for (const [feature, granted] of Object.entries(featureOverrides)) {
     if (granted) candidates.add(feature);

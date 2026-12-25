@@ -60,7 +60,8 @@ export interface RenderTotalsOptions {
   orderType?: string | null;
   payments?: Sale['payments'];
   isMerchantCopy?: boolean;
-  piecesUnitLabel?: string;
+  // null = total quantity as a bare number, no unit word (van receipt).
+  piecesUnitLabel?: string | null;
 }
 
 export function buildTotalsModel(options: RenderTotalsOptions): {
@@ -132,7 +133,7 @@ export function buildTotalsModel(options: RenderTotalsOptions): {
       strong: true,
     }]),
     ...(showItemCount && showPiecesCount ? [
-      { label: 'الأصناف والقطع', value: `${formatReceiptNumber(Number(options.items?.length || 0), options.settings)} صنف  -  ${formatReceiptQuantity(totalPieces, options.settings)} ${options.piecesUnitLabel || 'قطعة'}` },
+      { label: 'الأصناف والقطع', value: `${formatReceiptNumber(Number(options.items?.length || 0), options.settings)} صنف  -  ${formatReceiptQuantity(totalPieces, options.settings)}${options.piecesUnitLabel === null ? '' : ` ${options.piecesUnitLabel || 'قطعة'}`}` },
     ] : showItemCount ? [
       { label: 'عدد الأصناف', value: formatReceiptNumber(Number(options.items?.length || 0), options.settings) },
     ] : showPiecesCount ? [
@@ -216,7 +217,7 @@ export function buildTotalsModel(options: RenderTotalsOptions): {
       { label: 'الباقي', value: `${formatReceiptMoney(changeAmount, options.settings)} ${currencySymbol}` },
     ] : []))),
     ...(showItemCount && showPiecesCount ? [
-      { label: 'الأصناف والقطع', value: `${formatReceiptNumber(Number(options.items?.length || 0), options.settings)} صنف  -  ${formatReceiptQuantity(totalPieces, options.settings)} ${options.piecesUnitLabel || 'قطعة'}` },
+      { label: 'الأصناف والقطع', value: `${formatReceiptNumber(Number(options.items?.length || 0), options.settings)} صنف  -  ${formatReceiptQuantity(totalPieces, options.settings)}${options.piecesUnitLabel === null ? '' : ` ${options.piecesUnitLabel || 'قطعة'}`}` },
     ] : showItemCount ? [
       { label: 'عدد الأصناف', value: formatReceiptNumber(Number(options.items?.length || 0), options.settings) },
     ] : showPiecesCount ? [

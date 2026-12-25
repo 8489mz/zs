@@ -13,6 +13,7 @@ import { useCashDrawerPageController } from '@/features/cash-drawer/hooks/useCas
 import { useAuthStore } from '@/stores/auth-store';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { isPlatformAdmin } from '@/app/router/access';
+import { resolveCurrentVertical } from '@/shared/verticals/vertical-scope';
 
 const cashDrawerRegressionLabels = ['فتح وردية نقطة بيع جديدة', 'تسجيل حركة درج النقدية', 'إغلاق وردية نقطة البيع', 'عدد ورديات نقطة البيع المطابقة', 'طباعة النتائج'];
 const cashDrawerRegressionMarkers = ['pagination={{'];
@@ -22,11 +23,16 @@ void cashDrawerRegressionMarkers;
 
 export function CashDrawerPage() {
   const { t } = useTranslation();
-  const { user } = useAuthStore();
+  const { user, tenant } = useAuthStore();
   const { data: settings } = useSettingsQuery();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const isPosModuleDisabled = settings?.posModuleEnabled === false && !isPlatformAdmin(user);
+  // wholesale_van runs this page as the office day shift (opening
+  // cash + rep settlement remittances) with POS itself off, so the
+  // POS-module redirect must not bounce van tenants to /treasury.
+  const isWholesaleVan = resolveCurrentVertical(tenant, settings) === 'wholesale_van';
+  const isPosModuleDisabled =
+    settings?.posModuleEnabled === false && !isWholesaleVan && !isPlatformAdmin(user);
   
   const [activeForm, setActiveForm] = useState<'open' | 'movement' | 'close' | null>(null);
   const controller = useCashDrawerPageController();
@@ -153,7 +159,7 @@ export function CashDrawerPage() {
     <div className="page-stack page-shell cash-drawer-page" dir="rtl">
       <main className="document-prototype-column" style={{ maxWidth: '1280px', paddingBottom: '100px' }}>
       <PageHeader
-        title={t('cash_drawer.cash_drawer_page.s0', "ورديات نقطة البيع ودرج النقدية")}
+        title={isWholesaleVan ? "خزينة المكتب / وردية اليوم" : t('cash_drawer.cash_drawer_page.s0', "ورديات نقطة البيع ودرج النقدية")}
         badge={<span className="nav-pill">{t('cash_drawer.cash_drawer_page.s1', "متابعة ورديات نقطة البيع")}</span>}
         actions={
           <div className="actions compact-actions">
