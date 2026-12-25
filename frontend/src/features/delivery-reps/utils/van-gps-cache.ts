@@ -44,13 +44,13 @@ export function storeVanGps(lat: number, lng: number) {
   }
 }
 
-export function readVanGps(nowMs: number = Date.now()): VanGpsPoint | null {
-  if (memoryLastGps && nowMs - memoryLastGps.at <= MAX_AGE_MS && isValidPair(memoryLastGps.lat, memoryLastGps.lng)) {
+export function readVanGps(nowMs: number = Date.now(), maxAgeMs: number = MAX_AGE_MS): VanGpsPoint | null {
+  if (memoryLastGps && nowMs - memoryLastGps.at <= maxAgeMs && isValidPair(memoryLastGps.lat, memoryLastGps.lng)) {
     return { lat: memoryLastGps.lat, lng: memoryLastGps.lng };
   }
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (!raw || nowMs - Number(raw.at) > MAX_AGE_MS) return null;
+    if (!raw || nowMs - Number(raw.at) > maxAgeMs) return null;
     if (!isValidPair(raw.lat, raw.lng)) return null;
     return { lat: Number(raw.lat), lng: Number(raw.lng) };
   } catch {
@@ -89,6 +89,8 @@ export async function captureVanGps(options?: {
   coarseTimeoutMs?: number;
   highAccuracyTimeoutMs?: number;
   allowCacheFallback?: boolean;
+  /** Accept a fix stored this recently (e.g. by the Android warm-up) without asking the device again. */
+  freshCacheMs?: number;
 }): Promise<VanGpsCaptureResult> {
   const fallback = options?.fallbackCoords;
   const hasFallback = fallback != null && isValidPair(fallback.lat, fallback.lng);
@@ -102,6 +104,9 @@ export async function captureVanGps(options?: {
     if (cached) return { lat: cached.lat, lng: cached.lng, source: 'cache' };
     return { missingReason: 'unavailable' };
   }
+
+  const warm = options?.freshCacheMs ? readVanGps(Date.now(), options.freshCacheMs) : null;
+  if (warm) return { lat: warm.lat, lng: warm.lng, source: 'cache' };
 
   let primaryReason: VanGpsMissingReason = 'timeout';
   // 1. Low-accuracy / network fix first (Sunmi & concrete-roof shops lock fast).
@@ -136,8 +141,8 @@ export async function captureVanGps(options?: {
         return { lat, lng, source: 'fresh' };
       }
     } catch (err) {
-      const highReason = errorCodeToMissingReason(err);
-      if (highReason === 'denied') primaryReason = 'denied';
+      // The last attempt asked every source, so its reason is the true one.
+      primaryReason = errorCodeToMissingReason(err);
     }
   }
 

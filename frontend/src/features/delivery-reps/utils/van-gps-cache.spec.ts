@@ -113,4 +113,25 @@ describe('van-gps-cache (Sunmi low-accuracy-first + fallback chain)', () => {
     expect(formatGpsMissingReasonAr('timeout')).toBe('انتهت مهلة الالتقاط');
     expect(formatGpsMissingReasonAr('unavailable')).toBe('الموقع غير متاح');
   });
+
+  it('reports the reason of the last attempt, and ignores a warm fix older than freshCacheMs', async () => {
+    const getCurrentPosition = vi.fn(
+      (_ok: PositionCallback, onError: PositionErrorCallback, opts?: PositionOptions) => {
+        onError({ code: opts?.enableHighAccuracy ? 3 : 2 } as GeolocationPositionError);
+      },
+    );
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition },
+    });
+    expect((await captureVanGps()).missingReason).toBe('timeout');
+
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 121_000);
+    storeVanGps(31.2, 32.2);
+    clock.mockReturnValue(now);
+    getCurrentPosition.mockClear();
+    await captureVanGps({ freshCacheMs: 120_000 });
+    expect(getCurrentPosition).toHaveBeenCalledTimes(2);
+  });
 });

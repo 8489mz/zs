@@ -1064,3 +1064,5 @@
 - Fraud radar: a repeated-shortage event no longer adds to the amount at risk; blocked attempts count only events actually blocked.
 - Rep monthly figures have one definition (`rep-month-figures.helper.ts`): net sales after both return kinds, collections = trip-linked `customer_payments` of the rep on every channel; tenant-timezone month and day bounds.
 - Office sale returns and receipts linked to a trip now stamp `customer_ledger.van_trip_id`; older rows resolve their rep at read time.
+
+- **Android GPS warm-up and honest GPS reason (2026-12-25, owner Android 7 APK test):** the WebView reads the system location service directly, so a cold satellite lock had only 8 seconds and every failure read «GPS مقفولة». While a trip is open and the app is visible, Android keeps one high-accuracy watch (`van-gps-warmup.ts`) and a visit start accepts a fix up to 2 minutes old; otherwise it waits up to 30 seconds. The dialog heading names a refused permission, a late signal or an unavailable location. iOS keeps its flow without the watch. Evidence: `van-gps-warmup.spec.ts`, `van-gps-cache.spec.ts`, `VanGpsMandatoryModal.spec.tsx`.

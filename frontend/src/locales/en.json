@@ -8133,6 +8133,9 @@
       "s199": "Stay in the current visit"
     },
     "van_gps_mandatory_modal": {
+      "s17": "Location permission is refused for this app",
+      "s18": "The location signal did not arrive in time",
+      "s19": "The location could not be determined on this device",
       "s1": "System requirement mandatory to start field visits and sales operations",
       "s2": "Location service (GPS) is turned off or unable to acquire coordinates",
       "s10": "Cancel the visit",

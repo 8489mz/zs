@@ -6,6 +6,7 @@ import {
   currentVanGpsPlatform,
   vanGpsStepKeys,
 } from '../utils/van-gps-platform.util';
+import type { VanGpsMissingReason } from '../utils/van-gps-cache';
 import {
   MapPinIcon,
   RefreshCwIcon,
@@ -18,15 +19,25 @@ export interface VanGpsMandatoryModalProps {
   onClose: () => void;
   customerName?: string;
   errorMessage?: string;
+  reason?: VanGpsMissingReason;
   isChecking?: boolean;
   onRetry: () => void;
 }
+
+// «GPS مقفولة» was shown for every failure, including a slow signal on
+// a phone whose GPS was on. The heading names what actually happened.
+const REASON_HEADINGS: Record<VanGpsMissingReason, [key: string, fallback: string]> = {
+  denied: ['s17', 'إذن الموقع مرفوض لهذا التطبيق'],
+  timeout: ['s18', 'لم تصل إشارة الموقع في الوقت المحدد'],
+  unavailable: ['s19', 'تعذر تحديد الموقع على هذا الجهاز'],
+};
 
 export const VanGpsMandatoryModal: React.FC<VanGpsMandatoryModalProps> = ({
   open,
   onClose,
   customerName,
   errorMessage,
+  reason,
   isChecking = false,
   onRetry,
 }) => {
@@ -44,6 +55,9 @@ export const VanGpsMandatoryModal: React.FC<VanGpsMandatoryModalProps> = ({
     s15: 'لو اختصار الشاشة الرئيسية لسه رافض: امسح الاختصار، وامسح بيانات الموقع من Safari، وضيفه للشاشة الرئيسية من جديد واضغط "السماح" عند أول طلب موقع.',
     s16: 'الشغل من Safari نفسه بيشتغل عادي لو الاختصار فضل رافض.',
   };
+  const [headingKey, headingFallback]: [string, string] = reason
+    ? REASON_HEADINGS[reason]
+    : ['s2', 'خدمة تحديد المواقع (GPS) مقفولة أو يتعذر التقاط الإحداثيات'];
   const stepKeys = vanGpsStepKeys(currentVanGpsPlatform());
   return (
     <StandardDialog
@@ -104,7 +118,7 @@ export const VanGpsMandatoryModal: React.FC<VanGpsMandatoryModalProps> = ({
                 lineHeight: 1.3,
               }}
             >
-              {t('delivery_reps.van_gps_mandatory_modal.s2', "خدمة تحديد المواقع (GPS) مقفولة أو يتعذر التقاط الإحداثيات")}
+              {t(`delivery_reps.van_gps_mandatory_modal.${headingKey}`, headingFallback)}
             </h4>
             <p
               style={{
