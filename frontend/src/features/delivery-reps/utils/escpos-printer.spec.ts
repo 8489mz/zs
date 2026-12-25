@@ -626,15 +626,14 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       }
     });
 
-    it('generatePosModelRasterBytes defaults to crisp high-clarity mode (GS v 0 m=0 + native GS k barcode) and supports optional fast mode (m=2) (INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT)', async () => {
+    it('locks crisp 203x203 DPI m=0 default (auto-healing legacy fast storage) and preserves native GS k barcode (INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT)', async () => {
       localStorage.removeItem(BLUETOOTH_RASTER_MODE_KEY);
       expect(BLUETOOTH_RASTER_MODE_KEY).toBe('zs_van_bluetooth_raster_mode_v2');
-      // Even if a rep device still had legacy v1='fast' stored, v2 defaults back to crisp 'high'.
+      // Even if a rep device previously stored 'fast' in v1 or v2, resolve always self-heals to crisp 'high'.
       localStorage.setItem('zs_van_bluetooth_raster_mode', 'fast');
+      localStorage.setItem(BLUETOOTH_RASTER_MODE_KEY, 'fast');
       expect(resolveBluetoothRasterMode()).toBe('high');
       saveBluetoothRasterMode('fast');
-      expect(resolveBluetoothRasterMode()).toBe('fast');
-      saveBluetoothRasterMode('high');
       expect(resolveBluetoothRasterMode()).toBe('high');
 
       const { buildVanSalePosDocument } = await import('./van-sales-receipt.utils');
@@ -740,6 +739,52 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       expect(bytes[10]).toBe(0x80);
       // Packed row 1 (y=2..3): x=0 white glyph hole NOT swallowed to black (0x80 clear), x=1 solid black preserved (bit 0x40)
       expect(bytes[10 + 72]).toBe(0x40);
+    });
+
+    it('caches live GATT writeChar across repeat prints on connected printer, short-circuits known services, and invalidates on disconnect (INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT)', async () => {
+      const writeValueWithResponse = vi.fn(async () => undefined);
+      const unrelatedGetChars = vi.fn(async () => [{ uuid: '00002a00-0000-1000-8000-00805f9b34fb', properties: {} }]);
+      const printerGetChars = vi.fn(async () => [{
+        uuid: '00002af1-0000-1000-8000-00805f9b34fb',
+        properties: { write: true, writeWithoutResponse: true },
+        writeValueWithResponse,
+        writeValueWithoutResponse: writeValueWithResponse,
+      }]);
+      const getPrimaryServices = vi.fn(async () => [
+        { uuid: '00001800-0000-1000-8000-00805f9b34fb', getCharacteristics: unrelatedGetChars },
+        { uuid: '000018f0-0000-1000-8000-00805f9b34fb', getCharacteristics: printerGetChars },
+      ]);
+      const connect = vi.fn(async () => {
+        printer.gatt.connected = true;
+        return { getPrimaryServices };
+      });
+      const listeners: Record<string, Array<() => void>> = {};
+      const printer = {
+        id: 'dev-cache',
+        name: 'XP-P323B',
+        addEventListener: (ev: string, fn: () => void) => { (listeners[ev] ||= []).push(fn); },
+        gatt: { connected: false, connect, disconnect: () => { printer.gatt.connected = false; } },
+      };
+      setBluetooth({ getDevices: async () => [printer], requestDevice: vi.fn() });
+
+      // Print #1: prioritizes known Xprinter service 18f0 -> 2af1 and skips scanning unrelated 1800 service!
+      expect((await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([1, 2, 3]))).ok).toBe(true);
+      expect(connect).toHaveBeenCalledTimes(1);
+      expect(getPrimaryServices).toHaveBeenCalledTimes(1);
+      expect(printerGetChars).toHaveBeenCalledTimes(1);
+      expect(unrelatedGetChars).not.toHaveBeenCalled();
+
+      // Print #2 while still connected: reuses cached writeChar in 0ms (NO reconnect, NO service scan!)
+      expect((await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([4, 5, 6]))).ok).toBe(true);
+      expect(connect).toHaveBeenCalledTimes(1);
+      expect(getPrimaryServices).toHaveBeenCalledTimes(1);
+
+      // Disconnect event invalidates cached writeChar -> Print #3 rediscovers cleanly
+      printer.gatt.connected = false;
+      for (const fn of listeners.gattserverdisconnected || []) fn();
+      expect((await EscPosPrinterUtil.printViaBluetooth(new Uint8Array([7, 8, 9]))).ok).toBe(true);
+      expect(connect).toHaveBeenCalledTimes(2);
+      expect(getPrimaryServices).toHaveBeenCalledTimes(2);
     });
   });
 });

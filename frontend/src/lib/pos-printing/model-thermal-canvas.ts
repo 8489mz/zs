@@ -38,8 +38,8 @@ export const THERMAL_MODEL_METRICS: Record<ThermalModelWidthMm, ThermalModelMetr
     outerPadX: 6,
     outerPadY: 3,
     cardPadX: 8,
-    cardPadY: 5,
-    cardGap: 3,
+    cardPadY: 4,
+    cardGap: 2,
     brandFontPx: 24,
     detailFontPx: 17,
     metaFontPx: 16,
@@ -311,8 +311,10 @@ export async function renderPosReceiptModelToCanvas(
     const brandAreaW = logoImg ? innerW - base.logoMaxW - 10 : innerW;
     const fittedBrand = fitSingleLineText(ctx, model.store.name, brandAreaW, brandSize, 17, 800);
     const brandH = lineH(fittedBrand.sizePx, base.lineHeightRatio);
+    // Small vertical breather so store phone digits never touch Arabic descenders/dots of the brand title.
+    const brandGap = detailLines.length > 0 ? 4 : 0;
     const detailsH = detailLines.length * lineH(detailSize, base.lineHeightRatio);
-    const copyH = brandH + detailsH;
+    const copyH = brandH + brandGap + detailsH;
     const logoH = logoImg ? Math.min(base.logoMaxH, Math.max(copyH, ultra ? 34 : 44)) : 0;
     const bodyH = Math.max(copyH, logoH);
     const totalH = padY * 2 + bodyH;
@@ -338,7 +340,7 @@ export async function renderPosReceiptModelToCanvas(
         c.font = fontSpec(fittedBrand.sizePx, 800);
         c.textAlign = 'center';
         c.fillText(fittedBrand.text, copyCenterX, cy + brandH / 2);
-        cy += brandH;
+        cy += brandH + brandGap;
         const dLineH = lineH(detailSize, base.lineHeightRatio);
         c.font = fontSpec(detailSize, 600);
         for (const d of detailLines) {
@@ -636,7 +638,7 @@ export async function renderPosReceiptModelToCanvas(
         rowMetrics.forEach(({ row, sz, rh }, idx) => {
           const prevStrong = idx > 0 && Boolean(rowMetrics[idx - 1].row.strong);
           const nextStrong = idx < rowMetrics.length - 1 && Boolean(rowMetrics[idx + 1].row.strong);
-          if (row.strong && boxed && !prevStrong) {
+          if (row.strong && boxed && !prevStrong && idx > 0) {
             c.lineWidth = 1.5;
             c.beginPath();
             c.moveTo(left, cy + 1);

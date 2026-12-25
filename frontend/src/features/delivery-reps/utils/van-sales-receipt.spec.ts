@@ -854,4 +854,26 @@ describe('Van Sales Receipt Utilities', () => {
       }).map((l) => l.text).join('\n'),
     ).not.toContain('رصيد الفرع الرئيسي');
   });
+
+  it('omits redundant «تفقيط الطرود» card when cartonsCount is 0 and item/piece count is already shown, while keeping it when cartons exist (INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT)', () => {
+    const pieceOnly: VanSaleReceiptData = {
+      ...sampleReceipt,
+      packagingBreakdown: { cartonsCount: 0, piecesCount: 2, itemsCount: 2 },
+    };
+    const htmlPieceOnly = buildVanSaleThermalReceiptHtml(pieceOnly, {
+      settings: { storeName: 'عماد فخري للتجارة والتوكيلات', posReceiptTheme: 'boxed' },
+    });
+    expect(htmlPieceOnly).toContain('الأصناف والقطع');
+    expect(htmlPieceOnly).not.toContain('تفقيط الطرود');
+
+    const withCartons: VanSaleReceiptData = {
+      ...sampleReceipt,
+      packagingBreakdown: { cartonsCount: 2, piecesCount: 4, itemsCount: 2 },
+    };
+    const htmlWithCartons = buildVanSaleThermalReceiptHtml(withCartons, {
+      settings: { storeName: 'عماد فخري للتجارة والتوكيلات', posReceiptTheme: 'boxed' },
+    });
+    expect(htmlWithCartons).toContain('تفقيط الطرود');
+    expect(htmlWithCartons).toContain('2 كرتونة');
+  });
 });

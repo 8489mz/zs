@@ -484,7 +484,14 @@ export function buildVanSalePosDocument(
 
   const packaging = receipt.packagingBreakdown;
   const extraSections: PosReceiptExtraSection[] = [];
-  if (packaging) {
+  // Only render a separate «تفقيط الطرود» card when cartons exist OR when the
+  // regular «الأصناف والقطع» summary row is turned off — avoiding a redundant
+  // duplicate box on simple piece-only invoices (shorter paper & faster Bluefy).
+  const hasCartonsBreakdown = Boolean(packaging && Number(packaging.cartonsCount || 0) > 0);
+  const itemsSummaryAlreadyShown = Boolean(
+    (receipt.items?.length ?? 0) > 0 && (print.showItemCount || print.showPiecesCount),
+  );
+  if (packaging && (hasCartonsBreakdown || !itemsSummaryAlreadyShown)) {
     extraSections.push({
       kind: 'kv-row',
       label: 'تفقيط الطرود',
