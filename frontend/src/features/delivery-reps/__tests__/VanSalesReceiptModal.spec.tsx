@@ -80,9 +80,8 @@ describe('VanSalesReceiptModal compact layout & unified POS print', () => {
     expect(screen.queryByText('تغيير الطابعة')).toBeNull();
     fireEvent.click(screen.getByText('إعدادات الطابعة'));
     expect(screen.getByText('مقاس طابعة البلوتوث:')).toBeTruthy();
-    expect(screen.getByText('جودة الطباعة:')).toBeTruthy();
-    expect(screen.getByText('حاد وسريع (افتراضي)')).toBeTruthy();
-    expect(screen.getByText('فائق السرعة')).toBeTruthy();
+    // Degraded m=2 «فائق السرعة» toggle is removed so reps always print crisp 203x203 DPI m=0.
+    expect(screen.queryByText('فائق السرعة')).toBeNull();
     expect(screen.getByText('تغيير الطابعة')).toBeTruthy();
     expect(window.localStorage.getItem('zs_van_receipt_printer_settings_open')).toBe('1');
   });

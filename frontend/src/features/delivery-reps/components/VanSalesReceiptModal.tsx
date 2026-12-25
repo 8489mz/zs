@@ -19,7 +19,7 @@ import {
 } from '../utils/van-sales-receipt.utils';
 import { mapPrinterError } from '../utils/printer-error.util';
 import { VanReceiptWhatsAppCard } from './VanReceiptWhatsAppCard';
-import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, resolveBluetoothRasterMode, saveBluetoothRasterMode, WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE, WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, webBluetoothPrintProgressMessage, type BluetoothPrinterWidth, type ThermalRasterSpeedMode } from '../utils/escpos-printer.util';
+import { EscPosPrinterUtil, resolveBluetoothPrinterWidth, saveBluetoothPrinterWidth, WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE, WEB_BLUETOOTH_REPRINT_PREFIX_BYTES, webBluetoothPrintProgressMessage, type BluetoothPrinterWidth } from '../utils/escpos-printer.util';
 import {
   connectNativePrinter,
   getNativePrinterStatus,
@@ -59,7 +59,6 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
   // INV-INVOICE-PARITY-BLUETOOTH-WIDTH-1: remembered per device, default
   // 80mm (the reps' actual printer). The choice survives across sales.
   const [bluetoothWidth, setBluetoothWidth] = React.useState<BluetoothPrinterWidth>(() => resolveBluetoothPrinterWidth());
-  const [rasterMode, setRasterMode] = React.useState<ThermalRasterSpeedMode>(() => resolveBluetoothRasterMode());
 
   // INV-VANREP-PRINTER-BRIDGE-1: native bridge state. Only present inside
   // the APK (window.VanPrinter); in a browser this whole block stays hidden
@@ -288,9 +287,9 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
       }
 
       // Web Bluetooth (Android Chrome & iPhone Bluefy): render canonical POS
-      // model directly to 1-bit GS v 0 raster; fall back to ESC/POS text
-      // bytes from the same model only when Canvas is unavailable.
-      const receiptBytes = await EscPosPrinterUtil.generatePosModelRasterBytes(document.model, bluetoothWidth, { rasterMode })
+      // model directly to crisp 203x203 DPI 1-bit GS v 0 m=0 raster; fall back
+      // to ESC/POS text bytes from the same model only when Canvas is unavailable.
+      const receiptBytes = await EscPosPrinterUtil.generatePosModelRasterBytes(document.model, bluetoothWidth)
         .catch(() => EscPosPrinterUtil.generateReceiptBytes(buildEscPosReceiptData(), bluetoothWidth, { showConsumerPrice, model: document.model }));
       // Manual reprint after an interruption starts clean from the
       // beginning on a fresh connection: ESC @ + ESC d 3 first, then
@@ -575,12 +574,6 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
             >
               {w === '80mm' ? t('delivery_reps.van_sales_receipt_modal.bluetooth_width_80', "80 مم") : t('delivery_reps.van_sales_receipt_modal.bluetooth_width_58', "58 مم")}
             </button>
-          ))}
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', margin: '0 0 10px', fontSize: '12px' }}>
-          <span style={{ color: '#64748b', fontWeight: 700 }}>جودة الطباعة:</span>
-          {([['high', 'حاد وسريع (افتراضي)'], ['fast', 'فائق السرعة']] as const).map(([m, label]) => (
-            <button key={m} type="button" onClick={() => { setRasterMode(m); saveBluetoothRasterMode(m); }} style={{ border: rasterMode === m ? '1px solid #170e5e' : '1px solid #e2e8f0', backgroundColor: rasterMode === m ? '#170e5e' : '#f8fafc', color: rasterMode === m ? '#ffffff' : '#334155', borderRadius: '6px', padding: '4px 10px', fontSize: '11.5px', fontWeight: 800, cursor: 'pointer' }}>{label}</button>
           ))}
         </div>
 

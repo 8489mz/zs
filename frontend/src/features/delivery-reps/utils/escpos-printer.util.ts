@@ -25,31 +25,29 @@ export const BLUETOOTH_PRINTER_WIDTH_KEY = 'zs_van_bluetooth_printer_width';
 export const DEFAULT_BLUETOOTH_PRINTER_WIDTH: BluetoothPrinterWidth = '80mm';
 
 /**
- * Rocket Print raster density mode (INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT):
- * - 'high' (default): GS v 0 m=0 full 203x203 DPI crisp typography + clean speed
- *   wins (2x2 compact meta, 20-byte native GS k Code128 barcode, 0ms/350ms sync,
- *   Android Classic zero-preamble & ESC J white-row skipping, 4KB SPP bridge).
- * - 'fast' (optional): GS v 0 m=2 double-height (~50% fewer bytes) using average
- *   luminance (<115) so white glyph interiors & inverted headers stay readable.
+ * Thermal raster density mode (INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT):
+ * Production printing ALWAYS locks crisp 203x203 DPI GS v 0 m=0 ('high')
+ * because live XP-P323B tests proved m=2 half-vertical resolution degrades
+ * small Arabic typography without speeding up fixed Bluefy GATT overhead.
+ * Speed comes from clean zero-quality-loss wins: live GATT writeChar caching,
+ * priority service short-circuit, 2x2 compact meta, 20-byte native GS k 73
+ * Code128 barcode, deduplicated packaging box, Android Classic zero-preamble
+ * + ESC J white-row skipping, and 4KB SPP native bridge.
  */
 export type ThermalRasterSpeedMode = 'fast' | 'high';
 export const BLUETOOTH_RASTER_MODE_KEY = 'zs_van_bluetooth_raster_mode_v2';
 export const DEFAULT_BLUETOOTH_RASTER_MODE: ThermalRasterSpeedMode = 'high';
 
 export function resolveBluetoothRasterMode(): ThermalRasterSpeedMode {
-  if (typeof localStorage === 'undefined') return DEFAULT_BLUETOOTH_RASTER_MODE;
-  try {
-    const raw = localStorage.getItem(BLUETOOTH_RASTER_MODE_KEY);
-    return raw === 'high' || raw === 'fast' ? raw : DEFAULT_BLUETOOTH_RASTER_MODE;
-  } catch {
-    return DEFAULT_BLUETOOTH_RASTER_MODE;
-  }
+  // Always return crisp 203x203 DPI ('high') so devices that previously tested
+  // 'fast' auto-heal back to sharp printing immediately on reload.
+  return DEFAULT_BLUETOOTH_RASTER_MODE;
 }
 
-export function saveBluetoothRasterMode(mode: ThermalRasterSpeedMode): void {
+export function saveBluetoothRasterMode(_mode: ThermalRasterSpeedMode): void {
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(BLUETOOTH_RASTER_MODE_KEY, mode);
+    localStorage.setItem(BLUETOOTH_RASTER_MODE_KEY, DEFAULT_BLUETOOTH_RASTER_MODE);
   } catch {
     // Ignore storage errors.
   }
@@ -417,9 +415,20 @@ export function pixelsToRasterBytes(
   return new Uint8Array(out);
 }
 
-// Session singleton: Bluefy has no getDevices(), so the picked device is
-// kept in module memory for the SPA session; repeat prints skip the picker.
+// Session singleton: Bluefy has no getDevices(), so the picked device and its
+// resolved writable GATT characteristic are kept in module memory while the
+// GATT link stays connected; repeat prints skip the picker AND skip the slow
+// 1.2-2s sequential getPrimaryServices()/getCharacteristics() rediscovery.
+interface BleWriteCharacteristicLike {
+  uuid?: string;
+  properties: { write?: boolean; writeWithoutResponse?: boolean };
+  writeValueWithResponse?: (chunk: Uint8Array) => Promise<void>;
+  writeValueWithoutResponse?: (chunk: Uint8Array) => Promise<void>;
+  writeValue?: (chunk: Uint8Array) => Promise<void>;
+}
 let webBluetoothSessionDevice: any = null;
+let webBluetoothSessionWriteChar: BleWriteCharacteristicLike | null = null;
+const webBluetoothDisconnectWired = new WeakSet<object>();
 let webBluetoothPrintInFlight = false;
 // After any failed/interrupted print the GATT link is dropped and no
 // reconnect is allowed until this instant (500ms settle for the
@@ -428,6 +437,7 @@ let webBluetoothReconnectNotBefore = 0;
 
 export function clearWebBluetoothSessionDevice(): void {
   webBluetoothSessionDevice = null;
+  webBluetoothSessionWriteChar = null;
   webBluetoothReconnectNotBefore = 0;
 }
 
@@ -720,37 +730,81 @@ export class EscPosPrinterUtil {
         if (reconnectWaitMs > 0) {
           await new Promise((resolve) => setTimeout(resolve, reconnectWaitMs));
         }
-        const server: any = await withTimeout(
-          device.gatt.connect(),
-          5000,
-          'انتهت مهلة الاتصال بالطابعة (5 ثواني) — تأكد إنها شغالة وقريبة',
-        );
-        // Dynamic discovery: every primary service, every characteristic.
-        let characteristics: any[] = [];
-        try {
-          for (const svc of await server.getPrimaryServices()) {
-            characteristics.push(...(await svc.getCharacteristics().catch(() => [])));
+        // Fast path: reuse cached writeChar when the exact same session printer
+        // is already GATT-connected (saves ~1.2-2.0s of BLE service/characteristic
+        // rediscovery on iPhone Bluefy on repeat prints).
+        let writeChar: BleWriteCharacteristicLike | undefined =
+          device === webBluetoothSessionDevice &&
+          device.gatt?.connected === true &&
+          webBluetoothSessionWriteChar
+            ? webBluetoothSessionWriteChar
+            : undefined;
+
+        if (!writeChar) {
+          const server: any = await withTimeout(
+            device.gatt.connect(),
+            5000,
+            'انتهت مهلة الاتصال بالطابعة (5 ثواني) — تأكد إنها شغالة وقريبة',
+          );
+          // Dynamic discovery with known-printer-service priority & short-circuit:
+          // inspect known printer service UUIDs first and stop as soon as a known
+          // write characteristic matches, avoiding slow sequential scans over
+          // unrelated GATT services (Generic Access / Device Info / Battery).
+          const knownServiceSet = new Set(serviceUuids);
+          const knownWriteSet = new Set(WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS);
+          const characteristics: BleWriteCharacteristicLike[] = [];
+          try {
+            const rawServices: Array<{ uuid?: string; getCharacteristics: () => Promise<BleWriteCharacteristicLike[]> }> =
+              await server.getPrimaryServices();
+            const orderedServices = [...rawServices].sort((a, b) => {
+              const aKnown = knownServiceSet.has(String(a?.uuid || '').toLowerCase()) ? 0 : 1;
+              const bKnown = knownServiceSet.has(String(b?.uuid || '').toLowerCase()) ? 0 : 1;
+              return aKnown - bKnown;
+            });
+            for (const svc of orderedServices) {
+              const chars = await svc.getCharacteristics().catch(() => [] as BleWriteCharacteristicLike[]);
+              characteristics.push(...chars);
+              const matchedKnown = chars.find(
+                (c) =>
+                  (c.properties.write || c.properties.writeWithoutResponse) &&
+                  knownWriteSet.has(String(c.uuid || '').toLowerCase()),
+              );
+              if (matchedKnown) break;
+            }
+          } catch { /* fall through to known-service probe below */ }
+          if (characteristics.length === 0) {
+            for (const uuid of serviceUuids) {
+              try {
+                const svc = await server.getPrimaryService(uuid);
+                if (svc) {
+                  characteristics.push(...(await svc.getCharacteristics()));
+                  break;
+                }
+              } catch { /* try next */ }
+            }
           }
-        } catch { /* fall through to known-service probe below */ }
-        if (characteristics.length === 0) {
-          for (const uuid of serviceUuids) {
-            try {
-              const svc = await server.getPrimaryService(uuid);
-              if (svc) {
-                characteristics = await svc.getCharacteristics();
-                break;
-              }
-            } catch { /* try next */ }
+          const writable = characteristics.filter(
+            (c) => c.properties.write || c.properties.writeWithoutResponse,
+          );
+          writeChar =
+            WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS
+              .map((uuid) => writable.find((c) => String(c.uuid || '').toLowerCase() === uuid))
+              .find(Boolean) || writable[0];
+          if (!writeChar) throw new Error('طابعة البلوتوث لا تسمح بأوامر الإرسال المباشرة.');
+          if (device && typeof device === 'object') {
+            if (!webBluetoothDisconnectWired.has(device) && typeof device.addEventListener === 'function') {
+              webBluetoothDisconnectWired.add(device);
+              device.addEventListener('gattserverdisconnected', () => {
+                if (webBluetoothSessionDevice === device) {
+                  webBluetoothSessionWriteChar = null;
+                }
+              });
+            }
+            if (device.gatt?.connected === true) {
+              webBluetoothSessionWriteChar = writeChar;
+            }
           }
         }
-        const writable = characteristics.filter(
-          (c: any) => c.properties.write || c.properties.writeWithoutResponse,
-        );
-        const writeChar =
-          WEB_BLUETOOTH_WRITE_CHARACTERISTIC_UUIDS
-            .map((uuid) => writable.find((c: any) => String(c.uuid).toLowerCase() === uuid))
-            .find(Boolean) || writable[0];
-        if (!writeChar) throw new Error('طابعة البلوتوث لا تسمح بأوامر الإرسال المباشرة.');
         // Hybrid fast send: WithoutResponse chunks paced 15ms, ACK
         // valve on the last chunk of each raster band, final bytes
         // ACKed as the completion barrier.
@@ -818,10 +872,11 @@ export class EscPosPrinterUtil {
           }
         }
       } catch (err) {
-        // Stop, drop the link, and hold reconnect for 500ms on ANY
-        // failure. Once bytes started, the failure is an interrupted
-        // print for manual reprint only — never a picker fallthrough
+        // Stop, drop the link, invalidate cached GATT characteristic, and hold
+        // reconnect for 500ms on ANY failure. Once bytes started, the failure is
+        // an interrupted print for manual reprint only — never a picker fallthrough
         // or an automatic second attempt.
+        webBluetoothSessionWriteChar = null;
         try { device.gatt?.disconnect?.(); } catch { /* already gone */ }
         webBluetoothReconnectNotBefore = Date.now() + WEB_BLUETOOTH_RECONNECT_DELAY_MS;
         if (guard.writeStarted) {
@@ -838,6 +893,10 @@ export class EscPosPrinterUtil {
       return { ok: true, message: 'تم الإرسال للطابعة ✓' };
     };
 
+    if (options.forcePicker) {
+      webBluetoothSessionWriteChar = null;
+    }
+
     if (!options.forcePicker) {
       // Session singleton first (Bluefy: no getDevices), then Chrome grants.
       if (webBluetoothSessionDevice) {
@@ -846,6 +905,7 @@ export class EscPosPrinterUtil {
         } catch (err) {
           if (err instanceof WebBluetoothPrintInterruptedError) return interruptedResult;
           webBluetoothSessionDevice = null; // stale — fall through to picker
+          webBluetoothSessionWriteChar = null;
         }
       }
       if (typeof bluetooth.getDevices === 'function') {
