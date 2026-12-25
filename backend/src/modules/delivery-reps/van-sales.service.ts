@@ -23,7 +23,6 @@ import { VanRepFinancialLedgerService } from './services/van-rep-financial-ledge
 import { VanExpensesPackagingCustomersService } from './services/van-expenses-packaging-customers.service';
 import { VanRepEmployeeLinkService } from './services/van-rep-employee-link.service';
 import { VanRequisitionDispatchService } from './services/van-requisition-dispatch.service';
-
 import { StockBatchHelpersService } from './van-sales/stock-batch-helpers';
 import type {
   GetFraudRadarEventsOptions,

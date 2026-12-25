@@ -198,7 +198,7 @@ async function makeServiceDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       total numeric, created_at timestamptz DEFAULT NOW(), rejected_quantity numeric DEFAULT 0);
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text,
       rep_id bigint, source_warehouse_id bigint, status text, requested_items text, approved_items text,
-      notes text, rejection_reason text, trip_id bigint, reviewed_by bigint, reviewed_at timestamptz,
+      notes text, customer_id bigint, rejection_reason text, trip_id bigint, reviewed_by bigint, reviewed_at timestamptz,
       client_tx_id text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
   `);
   return { pg, db };
