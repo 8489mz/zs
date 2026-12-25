@@ -147,8 +147,6 @@ export class TripAdminReadsService {
     // trip opened yesterday and still open collects cash today, and
     // that cash belongs in today's total (live 2026-12-25: opening
     // 100,000 + POS 355 read as the whole day, van cash dropped).
-    const joinTrip = (j: any) =>
-      j.onRef('vt.id', '=', 'sales.van_trip_id').onRef('vt.tenant_id', '=', 'sales.tenant_id');
     const [pos, shift, vanSales, splitCredit, collections, refunds, openTrips, ordinaryRefunds] = await Promise.all([
       this.anyDb
         .selectFrom('sales')
@@ -173,7 +171,9 @@ export class TripAdminReadsService {
         .catch(() => null),
       this.anyDb
         .selectFrom('sales')
-        .innerJoin('van_sales_trips as vt', joinTrip)
+        .innerJoin('van_sales_trips as vt', (j: any) =>
+          j.onRef('vt.id', '=', 'sales.van_trip_id').onRef('vt.tenant_id', '=', 'sales.tenant_id'),
+        )
         .leftJoin('delivery_representatives as dr', (j: any) =>
           j.onRef('dr.id', '=', 'vt.rep_id').onRef('dr.tenant_id', '=', 'vt.tenant_id'),
         )
@@ -206,7 +206,9 @@ export class TripAdminReadsService {
         .innerJoin('sales', (j: any) =>
           j.onRef('sales.id', '=', 'cl.reference_id').onRef('sales.tenant_id', '=', 'cl.tenant_id'),
         )
-        .innerJoin('van_sales_trips as vt', joinTrip)
+        .innerJoin('van_sales_trips as vt', (j: any) =>
+          j.onRef('vt.id', '=', 'sales.van_trip_id').onRef('vt.tenant_id', '=', 'sales.tenant_id'),
+        )
         .select(['vt.rep_id as repId', sql<number>`coalesce(sum(cl.amount),0)`.as('credit')])
         .where('cl.tenant_id', '=', tenantId)
         .where('cl.reference_type', '=', 'sale')
@@ -296,23 +298,26 @@ export class TripAdminReadsService {
     const splitCreditByRep = new Map<number, number>(
       splitCredit.map((x: any) => [Number(x.repId), Number(x.credit || 0)]),
     );
-    for (const x of vanSales as any[]) {
-      const row = rowFor(x.repId, x.repName);
+    for (const x of vanSales as Array<Record<string, unknown>>) {
+      const row = rowFor(x.repId, x.repName as string | undefined);
       const splitCreditAmount = splitCreditByRep.get(Number(x.repId)) || 0;
       row.sales += Number(x.sales || 0);
       row.cash += Number(x.cashSales || 0) + Math.max(0, Number(x.splitTotal || 0) - splitCreditAmount);
       row.credit += Number(x.credit || 0) + splitCreditAmount;
       row.transfer += Number(x.transfer || 0);
     }
-    for (const x of collections as any[]) {
-      const row = rowFor(x.repId, x.repName);
+    for (const x of collections as Array<Record<string, unknown>>) {
+      const row = rowFor(x.repId, x.repName as string | undefined);
       row.cash += Number(x.cash || 0);
       row.transfer += Number(x.transfer || 0);
     }
-    for (const x of refunds as any[]) rowFor(x.repId).cash -= Number(x.refunds || 0);
+    for (const x of refunds as Array<Record<string, unknown>>) rowFor(x.repId).cash -= Number(x.refunds || 0);
     for (const x of ordinaryRefunds) rowFor(x.repId).cash -= Number(x.cashAmount || 0);
-    for (const x of openTrips as any[]) {
-      rowFor(x.repId, x.repName).remainingVehicle += Math.max(0, Number(x.loaded || 0) - Number(x.sold || 0));
+    for (const x of openTrips as Array<Record<string, unknown>>) {
+      rowFor(x.repId, x.repName as string | undefined).remainingVehicle += Math.max(
+        0,
+        Number(x.loaded || 0) - Number(x.sold || 0),
+      );
     }
     const reps = [...byRep.values()]
       .filter((r) => r.sales || r.cash || r.credit || r.transfer || r.remainingVehicle)
