@@ -6,7 +6,7 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
-import { formatDailyDocumentNumber, getDailyDocumentPrefix } from '../../../common/utils/document-number.util';
+import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { nextTenantSequence } from '../../../common/utils/daily-sequence.util';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
@@ -14,16 +14,21 @@ import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { CreateCommercialSubscriptionDto, UpdateSubscriptionStatusDto } from '../dto/commercial-subscription.dto';
 import {
-  calculateNextBillingDate,
   calculateSubscriptionTotals,
   calculateSubscriptionLineTotals,
-  evaluateSubscriptionBillingStatus,
 } from '../engines/subscription-billing.engine';
 import { resolveSaleTaxRate } from '../engines/sale-tax-rate.engine';
+import { AccountingPostingService } from '../../accounting/accounting-posting.service';
+import { generateSubscriptionInvoice } from './commercial-subscription-invoice.helper';
+import { SalesFinanceService } from './sales-finance.service';
 
 @Injectable()
 export class CommercialSubscriptionService {
-  constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
+  constructor(
+    @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
+    private readonly finance: SalesFinanceService,
+    private readonly accountingPosting: AccountingPostingService,
+  ) {}
 
   private assertAccess(auth: AuthContext): void {
     if (
@@ -299,11 +304,13 @@ export class CommercialSubscriptionService {
   }
 
   /**
-   * Scheduled or manual engine run: Generates sales invoices for all due subscriptions
+   * Scheduled or manual engine run: Generates sales invoices for all due subscriptions.
+   * One failing contract (credit limit, stock line, ...) never stops the others.
    */
   async generateDueInvoices(auth: AuthContext): Promise<{
     processedCount: number;
     generatedInvoices: string[];
+    failures: Array<{ contractNumber: string; message: string }>;
   }> {
     this.assertAccess(auth);
     const scope = requireTenantScope(auth);
@@ -313,132 +320,31 @@ export class CommercialSubscriptionService {
     // against the tenant-local day, not the UTC day.
     const todayKey = await resolveBusinessDateKey(this.db, tenantId, now);
 
-    // 1. Fetch active subscriptions where next_billing_date <= today
+    // Candidates only; each one is re-checked under its own row lock.
     const dueSubscriptions = await (this.db as any)
       .selectFrom('commercial_subscriptions as s')
-      .selectAll()
+      .select(['s.id', 's.contract_number'])
       .where('s.tenant_id', '=', tenantId)
       .where('s.status', '=', 'active')
       .where('s.next_billing_date', '<=', todayKey)
       .execute();
 
     const generatedInvoices: string[] = [];
+    const failures: Array<{ contractNumber: string; message: string }> = [];
+    const deps = { db: this.db, finance: this.finance, accountingPosting: this.accountingPosting };
 
     for (const sub of dueSubscriptions) {
-      const evalStatus = evaluateSubscriptionBillingStatus(
-        {
-          status: sub.status,
-          nextBillingDate: sub.next_billing_date,
-          startDate: sub.start_date,
-          endDate: sub.end_date,
-          autoRenew: sub.auto_renew,
-        },
-        now,
-      );
-
-      if (!evalStatus.isDueForBilling) {
-        if (evalStatus.isExpired) {
-          await this.db
-            .updateTable('commercial_subscriptions')
-            .set({ status: 'expired', updated_at: now })
-            .where('id', '=', sub.id)
-            .where('tenant_id', '=', tenantId)
-            .execute();
-        }
-        continue;
+      try {
+        const invNumber = await generateSubscriptionInvoice(deps, auth, sub.id, todayKey, now);
+        if (invNumber) generatedInvoices.push(invNumber);
+      } catch (error) {
+        failures.push({
+          contractNumber: String(sub.contract_number || sub.id),
+          message: error instanceof Error ? error.message : 'تعذر توليد الفاتورة',
+        });
       }
-
-      // Fetch subscription lines
-      const lines = await this.db
-        .selectFrom('commercial_subscription_lines')
-        .selectAll()
-        .where('subscription_id', '=', sub.id)
-        .where('tenant_id', '=', tenantId)
-        .execute();
-
-      const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
-      // Stored rows carry snake_case columns; the engine takes
-      // camelCase inputs. Passing rows through unmapped silently
-      // zeroed every recurring invoice (unitPrice/taxRate undefined).
-      const totals = calculateSubscriptionTotals(
-        lines.map((line: any) => ({
-          quantity: line.quantity,
-          unitPrice: line.unit_price,
-          taxRate: line.tax_rate || 0,
-        })),
-        digits,
-      );
-
-      await this.db.transaction().execute(async (trx: any) => {
-        // Allocate a collision-proof, tenant+day-scoped SUB-INV sequence inside
-        // the transaction under a fail-closed advisory lock (no per-subscription
-        // counter collisions; safe for hyphenated prefixes via SUBSTRING).
-        const businessTz = await getTenantTimezone(trx, tenantId);
-        const dailyPrefix = getDailyDocumentPrefix('SUB-INV', now, businessTz);
-        await sql`SELECT pg_advisory_xact_lock(hashtext('daily_seq:sales'), hashtext(${tenantId + ':' + dailyPrefix}))`.execute(
-          trx,
-        );
-        const seqRes = await trx
-          .selectFrom('sales')
-          .select(
-            sql<number>`COALESCE(MAX(
-              CASE WHEN doc_no ~ ${'^' + dailyPrefix + '[0-9]{1,8}$'}
-                   THEN CAST(SUBSTRING(doc_no FROM LENGTH(${dailyPrefix}) + 1) AS INTEGER)
-                   ELSE 0 END
-            ), 0)`.as('last_seq'),
-          )
-          .where('tenant_id', '=', tenantId)
-          .where('doc_no', 'like', `${dailyPrefix}%`)
-          .executeTakeFirst();
-        const invNumber = formatDailyDocumentNumber('SUB-INV', Number(seqRes?.last_seq || 0) + 1, now, 4, businessTz);
-
-        const saleInsert = await trx
-          .insertInto('sales')
-          .values({
-            tenant_id: tenantId,
-            account_id: scope.accountId,
-            customer_id: sub.customer_id,
-            total: totals.grandTotal,
-            subtotal: totals.subtotal,
-            tax_amount: totals.taxTotal,
-            paid_amount: 0,
-            payment_type: 'credit',
-            payment_channel: 'credit',
-            status: 'posted',
-            doc_no: invNumber,
-            order_type: 'retail',
-            note: `فاتورة دورية آلية لعقد اشتراك رقم: ${sub.contract_number}`,
-            created_at: now,
-            updated_at: now,
-          })
-          .returning('id')
-          .executeTakeFirst();
-
-        const saleId = saleInsert?.id;
-
-        // Advance next billing date
-        const nextDate = calculateNextBillingDate(sub.next_billing_date, sub.billing_period);
-
-        await trx
-          .updateTable('commercial_subscriptions')
-          .set({
-            next_billing_date: nextDate,
-            last_generated_invoice_id: saleId,
-            last_generated_at: now,
-            invoices_count: Number(sub.invoices_count || 0) + 1,
-            updated_at: now,
-          })
-          .where('id', '=', sub.id)
-          .where('tenant_id', '=', tenantId)
-          .execute();
-
-        generatedInvoices.push(invNumber);
-      });
     }
 
-    return {
-      processedCount: dueSubscriptions.length,
-      generatedInvoices,
-    };
+    return { processedCount: generatedInvoices.length, generatedInvoices, failures };
   }
 }

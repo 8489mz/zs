@@ -487,3 +487,5 @@ The shared accounting posting adapter now books inventory-adjustment, damaged-st
 - الكتابة النقدية وإغلاق الوردية يتنافسان على قفل صف الوردية؛ الخاسر يُرفض بـ `SHIFT_CLOSED_CONCURRENTLY` بدل ضياع المبلغ.
 - إقفال السنة المالية وقائمة التدفقات النقدية يحددان السنة واليوم بتوقيت المستأجر بدل UTC. السنوات المقفلة لا يُعاد حسابها.
 - الأدلة: `purchase-cash-source-drawer`, `shift-row-lock-concurrent-close`, `shift-review-reject-after-later-shift`, `shift-close-approve-expected-parity`, `fiscal-close-cash-flow-tenant-day` (في `backend/test/critical/`).
+
+- مصروف الخزينة الرئيسية (2026-12-25) يُسجل على حساب الخزينة الرئيسية، وإلغاؤه يعكس على نفس حساب الصف الأصلي.

@@ -502,3 +502,5 @@ emoveDraftRow):**
 
 ### 2026-12-22 — Prompt 6 catalog serials/pricing
 - In-stock serials require balance, branch scope and movement/posted-purchase evidence; serial cost/supplier/customer data masked without cost-view authority. Price-change authority covers all tiers, offers and customer prices (edit + fashion); absent track-serials preserved; zero-stock archive zeroes batches and retires serials; fashion cost change posts revaluation for pre-existing units. Evidence: `prompt6-catalog-serials-pricing.spec.ts`; CI pending coordinator review.
+
+- تعديل الصنف (2026-12-25): غياب التكلفة يبقيها كما هي، ومن لا يرى التكلفة لا يغيرها، والتعديل المتقادم يُرفض بـ `PRODUCT_COST_STALE`.

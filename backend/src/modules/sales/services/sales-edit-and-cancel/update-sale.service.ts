@@ -32,6 +32,7 @@ import { buildManualPriceReductionLine, emitSaleOwnerAlertsInTrx, recordSalePost
 import type { ManualPriceReductionLine } from '../../../../common/utils/owner-alert.port';
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
 import { applyEditedSaleWacReblend, parseSaleLineFrozenCosts, recordWacMovementAccumulation, type WacProductAccumulator } from '../../helpers/sale-edit-wac.helper';
+import { assertSaleHasNoActiveInstallmentPlan } from '../sale-installment-plan.helper';
 
 export class UpdateSaleService {
   constructor(
@@ -148,10 +149,9 @@ export class UpdateSaleService {
           422,
         );
       }
+      await assertSaleHasNoActiveInstallmentPlan(trx, scope.tenantId, saleId);
 
-      // A cashier shift is a historical cash accountability period. A sale
-      // belonging to a closed shift cannot be edited in place: doing so would
-      // retroactively change that shift's computed totals and cash exposure.
+      // A cashier shift is a historical cash accountability period.
       const shiftBase = trx.selectFrom('cashier_shifts')
         .select(['id', 'opened_by', 'status'])
         .where('tenant_id', '=', scope.tenantId)

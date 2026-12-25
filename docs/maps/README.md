@@ -15,7 +15,7 @@
 | [`approvals`](backend/approvals.md) | Primary (Tier 1) | DAG | 4 | 9 | 4/4 | approvals |
 | [`bosta`](backend/bosta.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
 | [`cash-drawer`](backend/cash-drawer.md) | Primary (Tier 1) | DAG | 24 | 8 | 0/22 | cash-drawer |
-| [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 25 | 21 | 7/24 | products |
+| [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 26 | 21 | 7/24 | products |
 | [`contracting`](backend/contracting.md) | Tier-2 Quarantine | DAG | 55 | 148 | 48/51 | contracting |
 | [`crm`](backend/crm.md) | Secondary | DAG | 4 | 9 | 3/4 | crm |
 | [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 177 | 149 | 39/65 | delivery-reps |
@@ -35,15 +35,15 @@
 | [`reports`](backend/reports.md) | Secondary | DAG | 26 | 26 | 2/34 | dashboard, reports |
 | [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 21 | 6 | 7/27 | returns |
 | [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 25 | 39 | 16/15 | saas-admin |
-| [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 122 | 113 | 48/76 | pos, sales |
+| [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 125 | 113 | 48/76 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 16 | 4/4 | auth |
-| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 86 | 80 | 13/33 | apps-store, settings, updates |
+| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 87 | 80 | 13/33 | apps-store, settings, updates |
 | [`storefront`](backend/storefront.md) | Primary (Tier 1) | DAG | 64 | 89 | 14/29 | storefront |
 | [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 22 | 4/13 | tax-integration |
 | [`tenant-subscription`](backend/tenant-subscription.md) | Core (Tier 1) | DAG | 16 | 7 | 5/11 | saas-admin, settings |
 | [`tradein`](backend/tradein.md) | Primary (Tier 1) | DAG | 4 | 4 | 4/8 | tradein |
-| [`treasury`](backend/treasury.md) | Primary (Tier 1) | DAG | 6 | 4 | 2/11 | treasury |
+| [`treasury`](backend/treasury.md) | Primary (Tier 1) | DAG | 6 | 4 | 2/12 | treasury |
 | [`users`](backend/users.md) | Core (Tier 1) | DAG | 15 | 9 | 4/6 | auth |
 
 ## Frontend Features (40)

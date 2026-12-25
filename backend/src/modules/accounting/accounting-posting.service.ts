@@ -451,7 +451,7 @@ export class AccountingPostingService {
     return this.salesReturnsPosting.priorSalesReturnRelief(queryable, tenantId, saleId, excludeReturnId);
   }
 
-  private async priorSalesReturnReceivableCredit(
+  async priorSalesReturnReceivableCredit(
     queryable: DbOrTx,
     tenantId: string,
     saleId: number,

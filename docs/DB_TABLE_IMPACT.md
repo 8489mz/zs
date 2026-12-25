@@ -8,10 +8,10 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `treasury_transactions` | 1 | 1 (1) | 3 | 11 | 42 (22) |
+| `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 43 (23) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 25 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 9 (5) |
-| `sales` | 7 | 32 (22) | 6 | 20 | 221 (115) |
+| `sales` | 7 | 32 (22) | 6 | 20 | 222 (116) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 70 (37) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 202 (78) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 71 (37) |
@@ -19,7 +19,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 ## `treasury_transactions`
 
 - **Business writer modules (1):** `common/utils`
-- **Business reader modules (11):** `modules/accounting`, `modules/ai-copilot`, `modules/cash-drawer`, `modules/delivery-reps`, `modules/import-sales`, `modules/maintenance`, `modules/pharmacy`, `modules/purchases`, `modules/reports`, `modules/services`, `modules/tradein`
+- **Business reader modules (12):** `modules/accounting`, `modules/ai-copilot`, `modules/cash-drawer`, `modules/delivery-reps`, `modules/import-sales`, `modules/maintenance`, `modules/pharmacy`, `modules/purchases`, `modules/reports`, `modules/services`, `modules/tradein`, `modules/treasury`
 
 ### Business Writers
 
@@ -60,6 +60,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/reports` | `backend/src/modules/reports/services/reports-admin.service.ts` | 3 | select |
 | `modules/services` | `backend/src/modules/services/services.service.ts` | 2 | raw-sql |
 | `modules/tradein` | `backend/src/modules/tradein/tradein.service.ts` | 1 | select |
+| `modules/treasury` | `backend/src/modules/treasury/treasury.service.ts` | 1 | raw-sql |
 
 ## `customer_ledger`
 
@@ -148,7 +149,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-transfer-review.service.ts` | 1 | update |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settle-trip.service.ts` | 1 | update |
 | `modules/import-sales` | `backend/src/modules/import-sales/services/import-container-preorders.service.ts` | 2 | insert, update |
-| `modules/sales` | `backend/src/modules/sales/services/commercial-subscription.service.ts` | 1 | insert |
+| `modules/sales` | `backend/src/modules/sales/services/commercial-subscription-invoice.helper.ts` | 1 | insert |
 | `modules/sales` | `backend/src/modules/sales/services/create-sale/finalize-sale.ts` | 1 | delete |
 | `modules/sales` | `backend/src/modules/sales/services/create-sale/insert-sale-and-stock.ts` | 2 | insert, update |
 | `modules/sales` | `backend/src/modules/sales/services/kds.service.ts` | 1 | update |
@@ -258,22 +259,23 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/reports` | `backend/src/modules/reports/services/daily-commercial-rollup.service.ts` | 3 | select, join |
 | `modules/reports` | `backend/src/modules/reports/services/dynamic-pivot.service.ts` | 2 | select, join |
 | `modules/reports` | `backend/src/modules/reports/services/reports-admin.service.ts` | 5 | raw-sql |
-| `modules/reports` | `backend/src/modules/reports/services/reports-summary.service.ts` | 6 | select, join, raw-sql |
+| `modules/reports` | `backend/src/modules/reports/services/reports-summary.service.ts` | 5 | select, join, raw-sql |
 | `modules/returns` | `backend/src/modules/returns/returns-reads.service.ts` | 3 | select, join |
 | `modules/returns` | `backend/src/modules/returns/returns-relief.service.ts` | 1 | select |
 | `modules/returns` | `backend/src/modules/returns/returns-sale-return.service.ts` | 2 | select |
 | `modules/sales` | `backend/src/modules/sales/helpers/prompt4-sale-gates.helper.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/cashier-fraud-radar.service.ts` | 4 | select, join |
-| `modules/sales` | `backend/src/modules/sales/services/commercial-subscription.service.ts` | 1 | select |
+| `modules/sales` | `backend/src/modules/sales/services/commercial-subscription-invoice.helper.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/create-sale/allocate-tenders-and-delivery.ts` | 2 | select |
 | `modules/sales` | `backend/src/modules/sales/services/create-sale/load-sale-context.ts` | 1 | select |
-| `modules/sales` | `backend/src/modules/sales/services/customer-installments.service.ts` | 2 | join |
+| `modules/sales` | `backend/src/modules/sales/services/customer-installments.service.ts` | 3 | select, join |
 | `modules/sales` | `backend/src/modules/sales/services/kds.service.ts` | 3 | select |
 | `modules/sales` | `backend/src/modules/sales/services/kitchen-printers.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/loss-prevention-command-center.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/restaurant-fnb/restaurant-fnb-manager-comp.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/restaurant-fnb/restaurant-fnb-stamps-costing.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/restaurant-fnb/restaurant-fnb-tips-create.ts` | 1 | raw-sql |
+| `modules/sales` | `backend/src/modules/sales/services/sale-installment-plan.helper.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/adjust-sale-payments.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/cancel-sale.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts` | 1 | select |
@@ -457,7 +459,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/import-sales` | `backend/src/modules/import-sales/services/import-profit-report.service.ts` | 2 | select |
 | `modules/import-sales` | `backend/src/modules/import-sales/services/import-projects-partners.service.ts` | 1 | select |
 | `modules/import-sales` | `backend/src/modules/import-sales/services/import-receipt-posting.service.ts` | 2 | select |
-| `modules/inventory` | `backend/src/modules/inventory/services/inventory-transfer.service.ts` | 1 | select |
+| `modules/inventory` | `backend/src/modules/inventory/helpers/final-issue-reversal.helper.ts` | 1 | select |
 | `modules/maintenance` | `backend/src/modules/maintenance/maintenance/update-ticket-status.slice.ts` | 1 | select |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-customs.service.ts` | 1 | select |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-invoicing.service.ts` | 5 | select, join |
@@ -532,7 +534,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/import-sales` | `backend/src/modules/import-sales/services/import-container-deposits.service.ts` | 1 | select |
 | `modules/import-sales` | `backend/src/modules/import-sales/services/import-profit-report.service.ts` | 1 | select |
 | `modules/import-sales` | `backend/src/modules/import-sales/services/import-receipt-posting.service.ts` | 1 | select |
-| `modules/inventory` | `backend/src/modules/inventory/services/inventory-transfer.service.ts` | 1 | select |
+| `modules/inventory` | `backend/src/modules/inventory/helpers/final-issue-reversal.helper.ts` | 1 | select |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-carrier-disputes.service.ts` | 2 | select |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-invoicing.service.ts` | 3 | select, join |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-job-close.service.ts` | 1 | join |

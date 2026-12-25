@@ -16,7 +16,7 @@ import type { Product, ProductCustomerPrice, ProductUnit } from '@/types/domain'
 
 
 import { ProductCustomerPricesCard } from '@/features/products/components/workspace-sections/ProductCustomerPricesCard';
-import { buildUpdatePayload, normalizeCustomerPrices, refetchAndSelectProduct, toProductFormValues } from '@/features/products/components/workspace-sections/product-workspace.utils';
+import { buildUpdatePayload, editedCostFields, normalizeCustomerPrices, refetchAndSelectProduct, toProductFormValues } from '@/features/products/components/workspace-sections/product-workspace.utils';
 import { normalizeNumericStyleCode } from '@/features/products/lib/style-code';
 import { resolveProductSubmitNames } from '@/features/products/utils/product-submit.utils';
 import { bomsApi } from '@/shared/api/boms.api';
@@ -226,7 +226,7 @@ export function EditProductForm({
   const mutation = useMutation({
     mutationFn: async (values: ProductFormOutput & { isCombo?: boolean; comboComponents?: any[] }) => {
       if (!product) throw new Error('اختر صنفًا أولًا');
-      const res = await productsApi.update(product.id, buildUpdatePayload({ ...omitStock(values as any), itemKind: watchedItemKind }, product, units, customerPrices));
+      const res = await productsApi.update(product.id, { ...buildUpdatePayload({ ...omitStock(values as any), itemKind: watchedItemKind }, product, units, customerPrices), ...editedCostFields(values, product) });
       
       if (values.isCombo && values.comboComponents && values.comboComponents.length > 0) {
         const bomPayload = {

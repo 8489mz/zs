@@ -12,6 +12,7 @@ import { AuthContext } from '../../../../core/auth/interfaces/auth-context.inter
 import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary';
 import { calculateRestoredStockQuantity, roundSaleResidual } from '../../helpers/sales-write.helper';
 import { applyCustomerStoreCreditEntry } from '../../../../common/utils/partner-ledger-writer';
+import { releaseInstallmentPlanOnSaleCancel } from '../sale-installment-plan.helper';
 import { assertSaleNotZatcaSigned } from '../../../tax-integration/services/zatca/zatca-invoice-status';
 import { negateContribution, tripSaleContribution } from '../../../../common/utils/van-trip-counters.engine';
 import { loadServiceProductIds } from '../../../../common/utils/service-products.util';
@@ -235,6 +236,7 @@ export class CancelSaleService {
         .where('sale_id', '=', saleId)
         .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
         .execute();
+      await releaseInstallmentPlanOnSaleCancel(trx, scope.tenantId, saleId);
       await this.lockSaleStockRows(trx, scope, items);
       await this.restoreSalePharmacyBatches(trx, saleId, items, scope, false);
       await this.restoreSaleInventoryBatches(trx, saleId, items, scope, false);

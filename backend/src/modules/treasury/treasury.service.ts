@@ -12,6 +12,7 @@ import {
   assertCashDrawerSufficientForPayout,
   resolveSupplierCashSource,
 } from '../../common/utils/cash-drawer-payout.util';
+import { requireMainTreasuryAccountId } from '../../common/utils/main-treasury-account.util';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CancelExpenseDto } from './dto/cancel-expense.dto';
 import { CreateTreasuryTransferDto } from './dto/create-treasury-transfer.dto';
@@ -425,6 +426,9 @@ export class TreasuryService {
         tenantId: scope.tenantId,
         accountId: scope.accountId,
         paymentChannel: 'cash',
+        ...(resolvedCashSource === 'main_treasury'
+          ? { chartAccountId: await requireMainTreasuryAccountId(trx, scope.tenantId) }
+          : {}),
       });
 
       // Source-of-truth accounting post is the expense document itself.
@@ -573,6 +577,17 @@ export class TreasuryService {
         throw new AppError('Expense journal was not found, so it cannot be reversed', 'EXPENSE_JOURNAL_NOT_FOUND', 409);
       }
 
+      // The reversal mirrors the account the original row actually hit, so
+      // that account nets to zero even for expenses recorded before the
+      // main-treasury account was stamped.
+      const originalCashRow = await sql<{ chart_account_id: string | null }>`
+        SELECT to_jsonb(treasury_transactions)->>'chart_account_id' AS chart_account_id
+        FROM treasury_transactions
+        WHERE tenant_id = ${scope.tenantId} AND reference_type = 'expense' AND reference_id = ${expenseId}
+        ORDER BY id ASC LIMIT 1
+      `.execute(trx);
+      const originalChartAccountId = Number(originalCashRow.rows[0]?.chart_account_id || 0);
+
       // Compensating drawer movement: the cash physically returns to
       // the drawer. Mirrors the original -amount 'expense' row, with
       // its own reference type so no shift query double-counts it --
@@ -590,6 +605,7 @@ export class TreasuryService {
         tenantId: scope.tenantId,
         accountId: scope.accountId,
         paymentChannel: 'cash',
+        ...(originalChartAccountId > 0 ? { chartAccountId: originalChartAccountId } : {}),
       });
 
       await sql`

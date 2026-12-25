@@ -65,6 +65,7 @@ import {
 import { InventoryScopeService } from '../../inventory/services/inventory-scope.service';
 import { StorefrontMediaService } from '../../storefront/storefront-media.service';
 import { NormalizedFashionVariant, NormalizedProductOffer, NormalizedUpsertProduct, UpsertProductDto } from '../dto/upsert-product.dto';
+import { assertLockedCostChange, isCostChange, resolveSuppliedCost } from './product-cost-update.helper';
 import { normalizeArabicInput, normalizeArabicSearch } from '../../../common/utils/arabic-search.util';
 import { recordStockMovement } from '../../../common/utils/stock-movement-writer';
 import { findInvertedBaseUnit } from '../../../common/utils/product-unit-size.util';
@@ -768,7 +769,7 @@ export class CatalogProductWriteService {
     return { ok: true, id: firstProductId, product: await this.getProduct(firstProductId, actor) };
   }
 
-  async updateProduct(id: number, payload: UpsertProductDto, actor: AuthContext): Promise<Record<string, unknown>> {
+  async updateProduct(id: number, payload: UpsertProductDto & { expectedCostPrice?: number }, actor: AuthContext): Promise<Record<string, unknown>> {
     await this.assertActorIsNotLinkedRep(actor);
     const existing = await this.db.selectFrom('products').selectAll().where('id', '=', id).where(this.tenantPredicate(actor)).executeTakeFirst();
     if (!existing) throw new AppError('Product not found', 'PRODUCT_NOT_FOUND', 404);
@@ -808,7 +809,8 @@ export class CatalogProductWriteService {
         .where('product_id', '=', id).where('tenant_id', '=', this.tenantId(actor)).execute().catch(() => []);
       customerPricesChanged = customerPricesSignature(existingPrices) !== customerPricesSignature(normalized.customerPrices);
     }
-    const priceChanged = Number(normalized.costPrice || 0) !== Number(existing.cost_price || 0)
+    const suppliedCost = resolveSuppliedCost(this.hasPermission(actor, 'canViewCost'), payload.costPrice);
+    const priceChanged = isCostChange(suppliedCost, existing.cost_price)
       || Number(normalized.retailPrice || 0) !== Number(existing.retail_price || 0)
       || Number(normalized.wholesalePrice || 0) !== Number(existing.wholesale_price || 0)
       || tierChanged(normalized.halfWholesalePrice, existing.half_wholesale_price)
@@ -854,7 +856,8 @@ export class CatalogProductWriteService {
         normalized.itemType === 'service' ? 'service' : normalized.itemType === 'raw_material' ? 'raw_material' : 'product';
       const lockedStockQty = Number(lockedProduct.stock_qty || 0);
       const oldCost = Number(lockedProduct.cost_price || 0);
-      const newCost = Number(normalized.costPrice || 0);
+      const newCost = suppliedCost ?? oldCost;
+      assertLockedCostChange(suppliedCost, oldCost, payload.expectedCostPrice, this.hasPermission(actor, 'canEditPrice'));
 
       await trx.updateTable('products').set({
         name: normalized.name,
@@ -873,7 +876,7 @@ export class CatalogProductWriteService {
           : {}),
         category_id: normalized.categoryId,
         supplier_id: normalized.supplierId,
-        cost_price: normalized.costPrice,
+        ...(suppliedCost !== undefined ? { cost_price: suppliedCost } : {}),
         retail_price: normalized.retailPrice,
         wholesale_price: normalized.wholesalePrice,
         half_wholesale_price: normalized.halfWholesalePrice === undefined ? (existing).half_wholesale_price : (normalized.halfWholesalePrice ?? null),

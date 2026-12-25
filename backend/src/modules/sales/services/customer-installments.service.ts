@@ -16,6 +16,7 @@ import {
 } from '../../../common/utils/client-date-bounds.util';
 import { lockOwnOpenShift } from '../../../common/utils/drawer-cash-link.util';
 import { SalesFinanceService } from './sales-finance.service';
+import { assertInstallmentWithinDebt, assertPlanWithinDebt, lockSaleForNewPlan } from './sale-installment-plan.helper';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import {
@@ -240,12 +241,21 @@ export class CustomerInstallmentsService {
       const scheduleAmounts = splitInstallmentSchedule(totalWithInterest, installmentCount, bookDigits);
       const monthlyAmount = scheduleAmounts[0];
 
+      // Lock order of the existing sale paths: invoice, then shift, then customer.
+      const lockedSale = dto.saleId ? await lockSaleForNewPlan(trx, scope.tenantId, Number(dto.saleId)) : null;
       // INV-DRAWER-DOCUMENT-CASH-LINK: the down payment belongs to the collector's branch
       // (their open shift), not the plan's. Locked before any write.
       const shift =
         downPayment > 0
           ? await lockOwnOpenShift(trx, { tenantId: scope.tenantId, userId: Number(auth.userId) })
           : null;
+      await assertPlanWithinDebt(trx, this.accountingPosting, {
+        tenantId: scope.tenantId,
+        customerId: Number(dto.customerId),
+        lockedSale,
+        totalAmount,
+        digits: bookDigits,
+      });
       // 1. Insert temporary plan to obtain collision-proof identity (Invariant #10 & #13)
       const tempNumber = `INST-TMP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const inserted = await trx
@@ -774,6 +784,8 @@ export class CustomerInstallmentsService {
         );
       }
 
+      await assertInstallmentWithinDebt(trx, scope.tenantId, Number(installment.customer_id), payAmount, bookDigits);
+
       const newPaidAmount = this.roundBook(currentPaid + payAmount, bookDigits);
       const newStatus = newPaidAmount >= totalRequired ? 'paid' : 'partially_paid';
 
@@ -943,8 +955,8 @@ export class CustomerInstallmentsService {
         .selectFrom('customer_installments')
         .select([
           sql<number>`COALESCE(SUM(paid_amount), 0)`.as('total_collected'),
-          sql<number>`COALESCE(COUNT(CASE WHEN status != 'paid' THEN 1 END), 0)`.as('unpaid_installments_count'),
-          sql<number>`COALESCE(SUM(CASE WHEN status != 'paid' THEN (amount - paid_amount) ELSE 0 END), 0)`.as(
+          sql<number>`COALESCE(COUNT(CASE WHEN status NOT IN ('paid', 'cancelled') THEN 1 END), 0)`.as('unpaid_installments_count'),
+          sql<number>`COALESCE(SUM(CASE WHEN status NOT IN ('paid', 'cancelled') THEN (amount - paid_amount) ELSE 0 END), 0)`.as(
             'unpaid_installments_amount',
           ),
         ])
@@ -958,7 +970,7 @@ export class CustomerInstallmentsService {
           sql<number>`COALESCE(SUM(amount - paid_amount), 0)`.as('overdue_amount'),
         ])
         .where(this.tenantPredicate(auth))
-        .where('status', '!=', 'paid')
+        .where('status', 'not in', ['paid', 'cancelled'])
         .where(sql<boolean>`due_date < ${todayStr}::date`)
         .executeTakeFirst(),
     ]);

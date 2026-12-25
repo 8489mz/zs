@@ -421,6 +421,21 @@ export type NormalizedFashionVariant = {
   imageUrl?: string;
 };
 
+/**
+ * PUT /products/:id. costPrice is optional here only: absent means "keep
+ * the stored cost". Creation and fashion-group rows still require it.
+ */
+export class UpdateProductDto extends UpsertProductDto {
+  @IsOptional()
+  declare costPrice: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  expectedCostPrice?: number;
+}
+
 export class FashionGroupRowDto extends UpsertProductDto {
   @IsOptional()
   @IsString()

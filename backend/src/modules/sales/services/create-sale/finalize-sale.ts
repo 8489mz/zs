@@ -170,25 +170,26 @@ export class FinalizeSaleService {
       }
     }
 
-    if (!isCodDelivery) {
-      // INV-POS-VAN-TRIP-NO-DOUBLE-COUNT: cash on an open van trip sits in
-      // rep custody and enters treasury once at trip settlement
-      // (rep_cash_remittance), never at sale creation.
-      if (!vanTripId) {
-        for (const payment of payments) {
-          if (payment.paymentChannel !== 'cash') continue;
-          await this.finance.addTreasuryTransaction(
-            trx,
-            payment.amount,
-            `فاتورة بيع S-${id} - نقدي`,
-            id,
-            auth,
-            normalized.branchId,
-            normalized.locationId,
-          );
-        }
+    // Every cash leg received at creation enters treasury, a COD delivery
+    // deposit included. INV-POS-VAN-TRIP-NO-DOUBLE-COUNT: cash on an open van
+    // trip sits in rep custody and enters treasury once at trip settlement
+    // (rep_cash_remittance), never at sale creation.
+    if (!vanTripId) {
+      for (const payment of payments) {
+        if (payment.paymentChannel !== 'cash') continue;
+        await this.finance.addTreasuryTransaction(
+          trx,
+          payment.amount,
+          `فاتورة بيع S-${id} - نقدي`,
+          id,
+          auth,
+          normalized.branchId,
+          normalized.locationId,
+        );
       }
+    }
 
+    if (!isCodDelivery) {
       // When a delivery order with a freelance courier is fully prepaid online (prepaid_online),
       // the courier takes their delivery fee in cash directly from the active cash drawer.
       // Auto-record a cash_out treasury transaction so the cashier's expected cash in drawer decreases accurately,

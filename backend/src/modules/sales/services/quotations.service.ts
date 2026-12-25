@@ -17,6 +17,7 @@ import {
   resolveConversionPaymentTerms,
 } from '../helpers/sales-write.helper';
 import { recomputeSalesOrderMoney, assertQuotationMoney } from '../helpers/sales-order-money.helper';
+import { loadConversionTax } from '../helpers/conversion-tax.helper';
 
 @Injectable()
 export class QuotationsService {
@@ -517,7 +518,12 @@ export class QuotationsService {
       );
       assertQuotationMoney(recomputedQuotationMoney, { total: quotation.total_amount });
 
-      const totalAmount = recomputedQuotationMoney.total;
+      const conversionTax = await loadConversionTax(this.db, scope.tenantId, {
+        subtotal: recomputedQuotationMoney.subtotal,
+        discountAmount: quotation.discount_amount,
+        taxAmount: quotation.tax_amount,
+      });
+      const totalAmount = conversionTax.total;
 
       // INV-CONVERSION-PAYMENT-TERMS-CARRIED: quotations carry no
       // payment-terms column, so the only representable shape is the
@@ -538,6 +544,9 @@ export class QuotationsService {
         discount: globalDiscount,
         paymentType: paymentTerms,
         paymentChannel: paymentTerms,
+        taxRate: conversionTax.taxRate,
+        pricesIncludeTax: conversionTax.pricesIncludeTax,
+        expectedTotal: totalAmount,
         source: 'dashboard',
         payments:
           paymentTerms === 'credit'
