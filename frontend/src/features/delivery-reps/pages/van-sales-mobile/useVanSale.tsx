@@ -9,7 +9,7 @@ import React, { useState, useMemo, useRef, useEffect, useCallback, type Dispatch
 import { useMutation, type QueryClient } from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse, VanStockItem, VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
 import { useServerClock } from '@/shared/hooks/use-server-clock';
-import { readVanGps, requestVanGps, storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
+import { requestVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { applySaleToTripCache } from '@/features/delivery-reps/pages/van-sales-mobile/van-trip-kpi';
 import { convertCartQtyOnUnitSwitch, maxQtyInSaleUnit } from '@/features/delivery-reps/components/van-sale/van-cart-unit';
