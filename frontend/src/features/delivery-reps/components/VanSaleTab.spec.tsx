@@ -322,7 +322,7 @@ describe('i18n key collisions (INV-I18N-KEY-COLLISION-VAN-SALE)', () => {
     // the over-debt error key, repurposed when over-collection became
     // an advance payment instead of a block.
     expect(ar.delivery_reps.van_collection_tab.s84).toBe(
-      'الزيادة {{advance}} ج.م هتتسجل دفعة مقدمة، والعميل هيبقى له رصيد دائن',
+      'الزيادة {{advance}} ج.م هتتسجل دفعة مقدمة، والعميل هيبقى له {{credit}} ج.م رصيد دائن',
     );
     expect(ar.delivery_reps.van_collection_tab.s85).toBe(
       'العميل ما عليهوش مديونية — المبلغ هيتسجل دفعة مقدمة وهيبقى له {{advance}} ج.م',

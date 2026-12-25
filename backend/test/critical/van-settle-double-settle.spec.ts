@@ -72,10 +72,10 @@ function buildService(opts: { preCheckTrip: any; inTxTrip: any; counters: any })
       // re-reads the money inputs inside the transaction (base currency,
       // expenses sum) before the stock read — the mock answers those.
       if (table === 'information_schema.columns') {
-        return chainable({ execute: async () => [] });
+        return chainable({ execute: async () => [{ key: 'vanBlindCashMode', value: 'false' }] });
       }
       if (table === 'settings') {
-        return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }) });
+        return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }), execute: async () => [{ key: 'vanBlindCashMode', value: 'false' }] });
       }
       if (table === 'currency_exchange_rates') {
         return chainable({ execute: async () => [{ currency_code: 'EGP', exchange_rate: 1 }] });
@@ -104,10 +104,10 @@ function buildService(opts: { preCheckTrip: any; inTxTrip: any; counters: any })
       // a consistent EGP base so the guard assertions below still
       // test the in-transaction order only.
       if (table === 'information_schema.columns') {
-        return chainable({ execute: async () => [] });
+        return chainable({ execute: async () => [{ key: 'vanBlindCashMode', value: 'false' }] });
       }
       if (table === 'settings') {
-        return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }) });
+        return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }), execute: async () => [{ key: 'vanBlindCashMode', value: 'false' }] });
       }
       if (table === 'currency_exchange_rates') {
         return chainable({ execute: async () => [{ currency_code: 'EGP', exchange_rate: 1 }] });
