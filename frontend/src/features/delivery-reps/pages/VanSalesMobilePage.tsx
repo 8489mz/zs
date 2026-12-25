@@ -24,7 +24,6 @@ import { VanFailedOutboxBanner } from '@/features/delivery-reps/components/VanFa
 import { VanApkDownloadBanner } from '../components/VanApkDownloadBanner';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { isVanRepShell } from '@/lib/van-rep-shell';
-import { vanSalesApi } from '../api/van-sales.api';
 import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, installVanRepSwipeBack, installVanRepOpenScrollGuard } from '../utils/van-rep-device-guards';
 
 declare global {
@@ -96,7 +95,7 @@ export default function VanSalesMobilePage() {
 
   const {
     data, isLoading, refetch,
-    myRequisitions, itinerary, isItineraryLoading, refetchItinerary,
+    myRequisitions, fetchMyRequisitions, itinerary, isItineraryLoading, refetchItinerary,
     fuelLogs, refetchFuelLogs, maintenanceAlerts, peerTransfers, refetchTransfers, peerReps,
     tripExpensesList, tripPackagingList, refetchTripExpenses, refetchTripPackaging,
     isGlobalRefreshing, handleManualSync, handleGlobalRefresh,
@@ -150,7 +149,7 @@ export default function VanSalesMobilePage() {
       const customerId = Number((e as CustomEvent).detail?.customerId || 0);
       if (!customerId) return;
       try {
-        const reqs = await vanSalesApi.listMyRequisitions();
+        const reqs = await fetchMyRequisitions();
         const tagged = (reqs || []).filter((r: any) => r.status === 'dispatched' && Number(r.customerId) === customerId);
         const items = tagged.flatMap((r: any) => (r.approvedItems?.length ? r.approvedItems : r.requestedItems) || []);
         setSelectedCustomerId(customerId);

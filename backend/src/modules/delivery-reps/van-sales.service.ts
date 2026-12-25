@@ -15,6 +15,7 @@ import { VanTargetsService } from './services/van-targets.service';
 import { VanTransfersService } from './services/van-transfers.service';
 import { VanRoutesService } from './services/van-routes.service';
 import { VanFraudRadarService, RecordVanSuspicionParams } from './services/van-fraud-radar.service';
+import { normalizeVanFraudRadarService } from './services/van-fraud-radar-normalize.helper';
 import { VanCollectionsAndSwapsService } from './services/van-collections-and-swaps.service';
 import { VanFieldSalesService } from './services/van-field-sales.service';
 import { VanTripLifecycleService, type VanStockItem, type VanTripSummary } from './services/van-trip-lifecycle.service';
@@ -236,7 +237,11 @@ export class VanSalesService {
     vanFraudRadarService?: VanFraudRadarService,
     @Optional() private readonly cashDrawerService?: CashDrawerBalancePort,
   ) {
-    this.vanFraudRadarService = vanFraudRadarService ?? new VanFraudRadarService(db);
+    // Partial radar stubs (spec harnesses) are completed once here so
+    // every downstream consumer (field sales, collections, returns,
+    // routes, trip pin gates) sees the full surface — see
+    // van-fraud-radar-normalize.helper.
+    this.vanFraudRadarService = normalizeVanFraudRadarService(vanFraudRadarService ?? new VanFraudRadarService(db));
     this.vanFleetService = vanFleetService ?? new VanFleetService(db);
     this.vanRequisitionsService = vanRequisitionsService ?? new VanRequisitionsService(db);
     this.vanReturnsService =

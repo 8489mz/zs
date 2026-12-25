@@ -350,11 +350,17 @@ export function useVanTrip({
     return undefined;
   }, [data?.trip, data?.assignedVehicle, session?.rep]);
 
+  // Fresh requisitions fetch for the customer-preorder opener on the
+  // page — page files go through hooks, never the feature api directly
+  // (page-composition guard). Same live call the page made before.
+  const fetchMyRequisitions = () => vanSalesApi.listMyRequisitions();
+
   return {
     data,
     isLoading,
     refetch,
     myRequisitions,
+    fetchMyRequisitions,
     itinerary,
     isItineraryLoading,
     refetchItinerary,

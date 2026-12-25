@@ -395,6 +395,9 @@ export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
     handler: 'van_location_observation_visit',
   },
   'van_customer_location_observations.sale_id': { mode: 'remap', targetTable: 'sales' },
+  // Customer-tagged load requisition (migration 0385, no FK): the tag
+  // points at the tenant customer the load was prepared for.
+  'van_load_requisitions.customer_id': { mode: 'remap', targetTable: 'customers' },
 
   // HR & Recruitment
   'hr_biometric_raw_punches.resolved_employee_id': { mode: 'remap', targetTable: 'hr_employees' },

@@ -61,7 +61,7 @@ export class RecordFieldCollectionSlice {
     try {
       offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
     } catch (err) {
-      await this.deps.vanFraudRadarService?.checkDateChangeAttempt({
+      await this.deps.vanFraudRadarService?.checkDateChangeAttempt?.({
         tenantId,
         accountId,
         repId,

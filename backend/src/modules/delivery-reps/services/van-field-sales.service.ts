@@ -5,6 +5,7 @@ import { AuditService } from '../../../core/audit/audit.service';
 import { Database } from '../../../database/database.types';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { VanFraudRadarService } from './van-fraud-radar.service';
+import { normalizeVanFraudRadarService } from './van-fraud-radar-normalize.helper';
 import type { ExecuteFieldSaleInternalPayload, ListDriverSalesFilters } from './van-field-sales/van-field-sales-types';
 import { ExecuteFieldSaleInternalSlice } from './van-field-sales/execute-field-sale-internal';
 import { ListDriverSalesSlice } from './van-field-sales/list-driver-sales';
@@ -55,7 +56,9 @@ export class VanFieldSalesService {
     this.db = deps.db;
     this.audit = deps.audit;
     this.accountingPosting = deps.accountingPosting;
-    this.vanFraudRadarService = deps.vanFraudRadarService;
+    // Partial/absent radar (spec stubs, Object.create facade) is
+    // completed once here — see van-fraud-radar-normalize.helper.
+    this.vanFraudRadarService = normalizeVanFraudRadarService(deps.vanFraudRadarService);
     this.deductVanSalePharmacyBatches = deps.deductVanSalePharmacyBatches;
     this.deductVanSaleInventoryBatches = deps.deductVanSaleInventoryBatches;
     this.generateDailySequenceNumber = deps.generateDailySequenceNumber;

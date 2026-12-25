@@ -159,7 +159,7 @@ export class SubmitFieldReturnSlice {
     try {
       offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
     } catch (err) {
-      await this.fraudRadar?.checkDateChangeAttempt({
+      await this.fraudRadar?.checkDateChangeAttempt?.({
         tenantId,
         accountId,
         repId,

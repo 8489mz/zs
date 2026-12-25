@@ -13,6 +13,7 @@ import {
   VAN_RADAR_EVENT_CODES,
   VanFraudRadarService,
 } from '../../src/modules/delivery-reps/services/van-fraud-radar.service';
+import { normalizeVanFraudRadarService } from '../../src/modules/delivery-reps/services/van-fraud-radar-normalize.helper';
 
 /**
  * INV-VAN-GPS-MANAGER-POLISH: every van suspicion event the gates
@@ -191,12 +192,68 @@ async function testDateChangeDetector(): Promise<void> {
   assert.equal(enqueued.length, 2, 'rejected future stamp recorded for the owner');
 }
 
+async function testNormalizePartialRadarStub(): Promise<void> {
+  // Record-only stub (the shape dozens of field-sale specs inject):
+  // the every-sale gate must run the pure offline-stamp validation,
+  // not crash with "validateOfflineCreatedAtOrRecord is not a function".
+  const recorded: any[] = [];
+  const radar = normalizeVanFraudRadarService({
+    recordSuspicionEvent: async (params: any) => {
+      recorded.push(params);
+    },
+  } as never);
+  const okStamp = await radar.validateOfflineCreatedAtOrRecord({
+    tenantId: 't1',
+    repId: 7,
+    offlineCreatedAt: new Date(Date.now() - 3600_000).toISOString(),
+    movementAr: 'فاتورة بيع ميداني',
+  });
+  assert.ok(okStamp instanceof Date, 'partial stub: honest stamp passes the gate');
+  assert.equal(
+    await radar.validateOfflineCreatedAtOrRecord({
+      tenantId: 't1',
+      repId: 7,
+      offlineCreatedAt: undefined,
+      movementAr: 'فاتورة بيع ميداني',
+    }),
+    null,
+    'partial stub: absent stamp stays null (online path)',
+  );
+  await assert.rejects(
+    radar.validateOfflineCreatedAtOrRecord({
+      tenantId: 't1',
+      repId: 7,
+      offlineCreatedAt: new Date(Date.now() + 24 * 3600_000).toISOString(),
+      movementAr: 'فاتورة بيع ميداني',
+    }),
+    'partial stub: future stamp still rejected by the gate',
+  );
+  await radar.checkManyInvoicesSamePlace({ tenantId: 't1', repId: 7, lat: 30, lng: 31 } as never);
+  await radar.recordSuspicionEvent({ tenantId: 't1', repId: 7, eventCode: 'X' } as never);
+  assert.equal(recorded.length, 1, 'present recordSuspicionEvent is used as-is');
+
+  // Absent radar (Object.create facade, no ctor): same gate, no crash.
+  const absent = normalizeVanFraudRadarService(undefined);
+  await assert.rejects(
+    absent.validateOfflineCreatedAtOrRecord({
+      tenantId: 't1',
+      repId: 7,
+      offlineCreatedAt: new Date(Date.now() - 8 * 24 * 3600_000).toISOString(),
+      movementAr: 'فاتورة بيع ميداني',
+    }),
+    'absent radar: stale stamp still rejected by the gate',
+  );
+  await absent.recordSuspicionEvent({ tenantId: 't1', repId: 7, eventCode: 'X' } as never);
+  await absent.checkManyInvoicesSamePlace({ tenantId: 't1', repId: 7 } as never);
+}
+
 async function run(): Promise<void> {
   testPrefGate();
   testFormatterEscapesAndStatesEvidence();
   testRadarCodesCoverEveryGate();
   await testRecordFansOutToTelegramPort();
   await testDateChangeDetector();
+  await testNormalizePartialRadarStub();
   console.log('van-owner-radar-telegram.spec.ts: PASS');
 }
 
