@@ -142,7 +142,7 @@ export class TripAdminReadsService {
     const row = await sql<any>`select (now() at time zone ${timezone})::date::text as business_day, coalesce((select sum(total) from sales where tenant_id=${tenantId} and status='posted' and van_trip_id is null and (created_at at time zone ${timezone})::date=(now() at time zone ${timezone})::date),0) as pos_sales, coalesce((select sum(least(coalesce(paid_amount,0),total)) from sales where tenant_id=${tenantId} and status='posted' and van_trip_id is null and payment_type='cash' and (created_at at time zone ${timezone})::date=(now() at time zone ${timezone})::date),0) as pos_cash, coalesce((select sum(opening_cash) from cashier_shifts where tenant_id=${tenantId} and (created_at at time zone ${timezone})::date=(now() at time zone ${timezone})::date),0) as opening_cash, coalesce((select sum(cash_collected) from van_sales_trips where tenant_id=${tenantId} and business_day=(now() at time zone ${timezone})::date),0) as van_cash`.execute(this.anyDb).catch(() => ({ rows: [] }));
     const r=row.rows[0]||{}; const digits=currencyMoneyDigits(await tenantBaseCurrency(this.anyDb,tenantId));
     const posCashTotal=roundMoney(Number(r.pos_cash||0),digits), openingCash=roundMoney(Number(r.opening_cash||0),digits), vanCashCollected=roundMoney(Number(r.van_cash||0),digits);
-    const repsRow=await sql<any>`select dr.name as rep_name, coalesce(sum(vt.sales_amount),0) as sales, coalesce(sum(vt.cash_collected),0) as cash, coalesce(sum(vt.credit_sales),0) as credit, coalesce(sum(vt.loaded_amount),0) as loaded, coalesce((select sum(s.paid_amount) from sales s join van_sales_trips t2 on t2.id=s.van_trip_id where s.tenant_id=${tenantId} and t2.rep_id=vt.rep_id and t2.tenant_id=${tenantId} and t2.business_day=(now() at time zone ${timezone})::date and s.payment_type in ('card','wallet','instapay','vodafone_cash')),0) as transfer from van_sales_trips vt left join delivery_representatives dr on dr.id=vt.rep_id and dr.tenant_id=vt.tenant_id where vt.tenant_id=${tenantId} and vt.business_day=(now() at time zone ${timezone})::date group by vt.rep_id, dr.name order by dr.name`.execute(this.anyDb).catch(()=>({rows:[]}));
+    const repsRow=await sql<any>`select dr.name as rep_name, coalesce(sum(vt.sales_amount),0) as sales, coalesce(sum(vt.cash_collected),0) as cash, coalesce(sum(vt.credit_sales),0) as credit, coalesce(sum(vt.loaded_amount),0) as loaded, coalesce((select sum(sales.paid_amount) from sales join van_sales_trips t2 on t2.id=sales.van_trip_id where sales.tenant_id=${tenantId} and t2.rep_id=vt.rep_id and t2.tenant_id=${tenantId} and t2.business_day=(now() at time zone ${timezone})::date and sales.payment_type in ('card','wallet','instapay','vodafone_cash')),0) as transfer from van_sales_trips vt left join delivery_representatives dr on dr.id=vt.rep_id and dr.tenant_id=vt.tenant_id where vt.tenant_id=${tenantId} and vt.business_day=(now() at time zone ${timezone})::date group by vt.rep_id, dr.name order by dr.name`.execute(this.anyDb).catch(()=>({rows:[]}));
     const reps=(repsRow.rows||[]).map((x:any)=>({repName:x.rep_name||'',sales:roundMoney(Number(x.sales||0),digits),cash:roundMoney(Number(x.cash||0),digits),credit:roundMoney(Number(x.credit||0),digits),transfer:roundMoney(Number(x.transfer||0),digits),remainingVehicle:roundMoney(Math.max(0,Number(x.loaded||0)-Number(x.sales||0)),digits)}));
     return {reps,scope:'tenant-today',businessDay:String(r.business_day||''),posSalesTotal:roundMoney(Number(r.pos_sales||0),digits),posCashTotal,openingCash,vanCashCollected,dayCashTotal:roundMoney(openingCash+posCashTotal+vanCashCollected,digits)};
   }
@@ -313,13 +313,13 @@ export class TripAdminReadsService {
     const sales = await this.anyDb
       .selectFrom('sales as s')
       .leftJoin('customers as c', (join: any) =>
-        join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
+        join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 'sales.tenant_id'),
       )
       .select([
         's.id',
         's.doc_no as docNo',
         sql<number>`cast(coalesce(s.total, 0) as numeric)`.as('total'),
-        sql<string>`coalesce(s.payment_type, 'cash')`.as('paymentMethod'),
+        sql<string>`coalesce(sales.payment_type, 'cash')`.as('paymentMethod'),
         's.created_at as createdAt',
         's.customer_id as customerId',
         // Offline invoices: when the sale actually reached the server
@@ -334,8 +334,8 @@ export class TripAdminReadsService {
         sql<number>`cast(s.delivery_gps_lng as double precision)`.as('deliveryGpsLng'),
         sql<string | null>`to_jsonb(s)->>'gps_missing_reason'`.as('gpsMissingReason'),
       ])
-      .where('s.tenant_id', '=', tenantId)
-      .where(sql<boolean>`s.van_trip_id = ${tripId}`)
+      .where('sales.tenant_id', '=', tenantId)
+      .where(sql<boolean>`sales.van_trip_id = ${tripId}`)
       .orderBy('s.id', 'desc')
       .limit(pageSize + 1)
       .offset(offset)
@@ -552,7 +552,7 @@ export class TripAdminReadsService {
     const vanStock = await this.anyDb
       .selectFrom('product_location_stock as pls')
       .innerJoin('products as p', (join: any) =>
-        join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+        join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'plsales.tenant_id'),
       )
       .select([
         'p.id as productId',
@@ -563,7 +563,7 @@ export class TripAdminReadsService {
         sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
       ])
       .where('pls.location_id', '=', Number(trip.vanLocationId))
-      .where('pls.tenant_id', '=', tenantId)
+      .where('plsales.tenant_id', '=', tenantId)
       .where(sql<boolean>`pls.qty > 0`)
       .orderBy('p.name', 'asc')
       .execute();
@@ -576,7 +576,7 @@ export class TripAdminReadsService {
       const soldItems = await this.anyDb
         .selectFrom('sale_items as si')
         .innerJoin('sales as s', (join: any) =>
-          join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+          join.onRef('s.id', '=', 'si.sale_id').onRef('sales.tenant_id', '=', 'si.tenant_id'),
         )
         .innerJoin('products as p', (join: any) =>
           join.onRef('p.id', '=', 'si.product_id').onRef('p.tenant_id', '=', 'si.tenant_id'),
@@ -590,7 +590,7 @@ export class TripAdminReadsService {
           sql<number>`cast(coalesce(sum(si.qty), 0) as numeric)`.as('qty'),
         ])
         .where('si.tenant_id', '=', tenantId)
-        .where(sql<boolean>`s.van_trip_id = ${tripId}`)
+        .where(sql<boolean>`sales.van_trip_id = ${tripId}`)
         .groupBy(['p.id', 'p.name', 'p.barcode', 'p.retail_price', 'p.cost_price'])
         .orderBy('p.name', 'asc')
         .execute()
