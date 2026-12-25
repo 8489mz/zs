@@ -70,6 +70,8 @@ export function RoutesKpiScheduling({
   openScheduleModal,
 }: RoutesKpiSchedulingProps) {
   const { t: __t } = useTranslation();
+  const [expandedCustomerId, setExpandedCustomerId] = useState<number | null>(null);
+  const [expandedDebtId, setExpandedDebtId] = useState<number | null>(null);
   return (
     <div
       style={{
