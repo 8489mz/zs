@@ -242,7 +242,11 @@ export class CancelSaleService {
       await this.restoreSaleInventoryBatches(trx, saleId, items, scope, false);
       await restoreImportLotsFromCancelledSale(trx, { tenantId: scope.tenantId, saleId });
       const restoredWacByProduct: WacProductAccumulator = new Map();
-      const serviceIds = await loadServiceProductIds(trx, scope.tenantId, items.map((line) => line.product_id));
+      const serviceIds = await loadServiceProductIds(
+        trx,
+        scope.tenantId,
+        items.map((line) => line.product_id),
+      );
       for (const item of [...items].sort((a, b) => Number(a.product_id || 0) - Number(b.product_id || 0))) {
         if (!item.product_id) continue;
         const frozenCosts = parseSaleLineFrozenCosts(item);

@@ -1,7 +1,11 @@
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { getIndustryProfile } from '../../../core/tenant/industry-profiles';
-import { detectPreparedWasteSale, isKitchenConsumedStage, readKitchenStage } from '../../../common/utils/prepared-waste.util';
+import {
+  detectPreparedWasteSale,
+  isKitchenConsumedStage,
+  readKitchenStage,
+} from '../../../common/utils/prepared-waste.util';
 
 /**
  * The products of this sale whose returned units are a cooked recipe meal:
@@ -18,7 +22,9 @@ export async function loadCookedRecipeProductIds(
 ): Promise<Set<number>> {
   const none = new Set<number>();
   if (!productIds.length || !['dine_in', 'takeaway', 'delivery'].includes(String(sale.order_type || ''))) return none;
-  const registered = await sql<{ tbl: string | null }>`select to_regclass('public.manufacturing_boms')::text as tbl`.execute(trx);
+  const registered = await sql<{
+    tbl: string | null;
+  }>`select to_regclass('public.manufacturing_boms')::text as tbl`.execute(trx);
   if (!registered.rows?.[0]?.tbl) return none;
   const recipes = await trx
     .selectFrom('manufacturing_boms')

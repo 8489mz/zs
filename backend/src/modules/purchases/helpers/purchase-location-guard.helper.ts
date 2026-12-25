@@ -16,7 +16,9 @@ export async function assertPurchaseLocations(
 ): Promise<void> {
   const branchId = Number(refs.branchId || 0);
   const headerLocationId = Number(refs.headerLocationId || 0);
-  const locationIds = [...new Set([headerLocationId, ...refs.locationIds.map((id) => Number(id || 0))])].filter(Boolean);
+  const locationIds = [...new Set([headerLocationId, ...refs.locationIds.map((id) => Number(id || 0))])].filter(
+    Boolean,
+  );
   if (branchId) await assertTenantOwnsIds(trx, tenantId, [{ table: 'branches', ids: [branchId] }]);
   if (!locationIds.length) return;
 

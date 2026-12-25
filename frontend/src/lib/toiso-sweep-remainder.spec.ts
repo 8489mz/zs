@@ -5,7 +5,7 @@
  * contracting addDays helpers, the POS offer date normaliser, the Hijri
  * formatter fallback) and ratchets the WHOLE frontend tree: after this
  * package the only remaining UTC-slice date keys in non-spec production
- * code are the 15 deliberately kept lines listed below (14 display-only
+ * code are the 14 deliberately kept lines listed below (13 display-only
  * export-filename / prose-note sites + the bank-statement Excel-serial
  * site, which builds a UTC-midnight Date by construction so the UTC slice
  * returns exactly the serial's day on every host).
@@ -42,7 +42,6 @@ const KEPT: Record<string, number> = {
   'frontend/src/features/maritime-freight/components/MaritimeContainersTab.tsx': 1,
   'frontend/src/features/maritime-freight/components/MaritimeMasterDataTab.tsx': 6,
   'frontend/src/features/products/components/ScalePluExportModal.tsx': 2,
-  'frontend/src/features/reports/components/sections/CustomerRfmReportSection.tsx': 1,
   'frontend/src/features/settings/pages/settings-page.helpers.tsx': 1,
 };
 
@@ -160,7 +159,7 @@ describe('package-3 conversions in place', () => {
 });
 
 describe('package-3 whole-tree ratchet', () => {
-  it('only the 15 recorded kept lines remain in non-spec production code', { timeout: 30000 }, () => {
+  it('only the 14 recorded kept lines remain in non-spec production code', { timeout: 30000 }, () => {
     const offenders: string[] = [];
     let keptTotal = 0;
     for (const full of walk(FRONTEND_SRC)) {
@@ -173,7 +172,7 @@ describe('package-3 whole-tree ratchet', () => {
         offenders.push(`${rel}: ${found} patterns, want ${want}`);
       }
     }
-    expect(keptTotal).toBe(15);
+    expect(keptTotal).toBe(14);
     expect(offenders).toEqual([]);
   });
 

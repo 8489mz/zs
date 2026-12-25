@@ -1,4 +1,7 @@
-import { isTableOrderingActivity, TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE } from '../engines/storefront-entitlement.engine';
+import {
+  isTableOrderingActivity,
+  TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE,
+} from '../engines/storefront-entitlement.engine';
 import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { verifyTableBillToken } from '../engines/table-bill-token.engine';
 import { Selectable, Kysely, sql } from 'kysely';
@@ -6,7 +9,7 @@ import { Database } from '../../../database/database.types';
 import { computeTableBillTotals } from '../engines/table-bill.engine';
 import { storefrontMoneyDigits } from '../storefront-helpers';
 import type { PayTableBillDto } from '../dto/storefront-public-write.dto';
-import { roundMoney } from '../../accounting/engines/money-minor-units.engine';
+import { roundMoney } from '../../../common/utils/money-minor-units.engine';
 import { decodeStoredModifiers, storedModifierList } from '../../../common/utils/stored-line-modifiers.util';
 
 /**

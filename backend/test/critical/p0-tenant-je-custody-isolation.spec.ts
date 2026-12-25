@@ -36,7 +36,8 @@ async function main(): Promise<void> {
         description text NOT NULL DEFAULT '',
         source_type text NOT NULL,
         source_id bigint,
-        status text NOT NULL DEFAULT 'posted'
+        status text NOT NULL DEFAULT 'posted',
+        reversed_by_entry_id bigint
       );
       CREATE UNIQUE INDEX journal_entries_tenant_entry_no_uidx
         ON journal_entries (tenant_id, entry_no);

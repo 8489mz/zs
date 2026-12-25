@@ -2,12 +2,42 @@ import { Kysely, sql } from '../../../database/kysely';
 import { updateBatchRow } from '../../../common/utils/batch-ledger-writer';
 import { AppError } from '../../../common/errors/app-error';
 import { Database } from '../../../database/database.types';
-import { AccountingPostingService } from '../../accounting/accounting-posting.service';
-import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { roundMoney, type MoneyDigits } from '../../../common/utils/money-minor-units.engine';
+import { roundQty } from '../../../common/utils/financial-integrity';
 import { assertUntrackedStockMutation } from './inventory-tracked-stock.helper';
 import type { TransferBatchTrace, TransferSerialTrace } from './stock-transfer-trace.helper';
 
 type Scope = { tenantId: string; accountId: string };
+
+export type FinalIssuePostingPort = {
+  postDomainJournal(
+    queryable: Kysely<Database>,
+    params: {
+      sourceType: string;
+      sourceId: number;
+      tenantId: string;
+      accountId: string | null;
+      entryDate: Date | string;
+      description: string;
+      branchId?: number | null;
+      locationId?: number | null;
+      createdBy: number | null;
+      postedBy?: number | null;
+      reversalOfEntryId?: number | null;
+      lines: {
+        accountId: number;
+        debit: number;
+        credit: number;
+        description: string;
+        partnerType: string;
+        partnerId: number | null;
+        branchId?: number | null;
+        locationId?: number | null;
+        costCenterId?: number | null;
+      }[];
+    },
+  ): Promise<number>;
+};
 type TracedItem = { product_id: number | string | null; serial_tracking?: unknown; batch_tracking?: unknown };
 
 function parseTrace<T>(value: unknown): T[] {
@@ -51,7 +81,11 @@ export async function restoreFinalIssueTracking(
       .forUpdate()
       .execute();
     if (current.length !== ids.length) {
-      throw new AppError('سيريالات الصرف النهائي تغيرت بعد الصرف؛ لا يمكن عكس الإذن', 'FINAL_ISSUE_REVERSAL_SERIAL_MISMATCH', 409);
+      throw new AppError(
+        'سيريالات الصرف النهائي تغيرت بعد الصرف؛ لا يمكن عكس الإذن',
+        'FINAL_ISSUE_REVERSAL_SERIAL_MISMATCH',
+        409,
+      );
     }
     await trx
       .updateTable('product_serials')
@@ -75,10 +109,14 @@ export async function restoreFinalIssueTracking(
       .forUpdate()
       .executeTakeFirst();
     if (!batch) {
-      throw new AppError('تشغيلة المصدر غير موجودة؛ لا يمكن عكس الصرف النهائي', 'FINAL_ISSUE_REVERSAL_BATCH_MISSING', 409);
+      throw new AppError(
+        'تشغيلة المصدر غير موجودة؛ لا يمكن عكس الصرف النهائي',
+        'FINAL_ISSUE_REVERSAL_BATCH_MISSING',
+        409,
+      );
     }
     await updateBatchRow(trxAny, table, scope.tenantId, Number(batch.id), {
-      quantity: Math.round((Number(batch.quantity) + Number(line.qty)) * 1000) / 1000,
+      quantity: roundQty(Number(batch.quantity) + Number(line.qty)),
       status: batch.status === 'expired' ? 'expired' : 'active',
       updated_at: sql`NOW()`,
     });
@@ -86,7 +124,12 @@ export async function restoreFinalIssueTracking(
 }
 
 /** The amount the original issue credited to inventory (same figure as postInventoryAdjustment). */
-export function finalIssueValue(out: { total_cost?: unknown }, qty: number, unitCost: number, digits: MoneyDigits): number {
+export function finalIssueValue(
+  out: { total_cost?: unknown },
+  qty: number,
+  unitCost: number,
+  digits: MoneyDigits,
+): number {
   const total = out.total_cost == null ? NaN : Number(out.total_cost);
   return roundMoney(Number.isFinite(total) && total >= 0 ? total : qty * unitCost, digits);
 }
@@ -94,7 +137,7 @@ export function finalIssueValue(out: { total_cost?: unknown }, qty: number, unit
 /** Post the flipped lines of the original issue journal; the original rows stay immutable. */
 export async function mirrorFinalIssueJournal(
   trx: Kysely<Database>,
-  accountingPosting: AccountingPostingService,
+  accountingPosting: FinalIssuePostingPort,
   input: {
     scope: Scope;
     outMovementId: number;
@@ -105,14 +148,31 @@ export async function mirrorFinalIssueJournal(
     userId: number;
   },
 ): Promise<number | null> {
-  const originalJournal = await trx.selectFrom('journal_entries').select('id')
-    .where('source_type', '=', 'inventory_adjustment').where('source_id', '=', input.outMovementId)
-    .where('tenant_id', '=', input.scope.tenantId).executeTakeFirst();
+  const originalJournal = await trx
+    .selectFrom('journal_entries')
+    .select('id')
+    .where('source_type', '=', 'inventory_adjustment')
+    .where('source_id', '=', input.outMovementId)
+    .where('tenant_id', '=', input.scope.tenantId)
+    .executeTakeFirst();
   if (!originalJournal) return null;
-  const originalLines = await trx.selectFrom('journal_entry_lines')
-    .select(['account_id', 'description', 'debit', 'credit', 'partner_type', 'partner_id', 'branch_id', 'location_id', 'cost_center_id'])
-    .where('journal_entry_id', '=', Number(originalJournal.id)).where('tenant_id', '=', input.scope.tenantId)
-    .orderBy('id', 'asc').execute();
+  const originalLines = await trx
+    .selectFrom('journal_entry_lines')
+    .select([
+      'account_id',
+      'description',
+      'debit',
+      'credit',
+      'partner_type',
+      'partner_id',
+      'branch_id',
+      'location_id',
+      'cost_center_id',
+    ])
+    .where('journal_entry_id', '=', Number(originalJournal.id))
+    .where('tenant_id', '=', input.scope.tenantId)
+    .orderBy('id', 'asc')
+    .execute();
   if (!originalLines.length) return null;
   const reversedLines = originalLines.map((line) => ({
     accountId: Number(line.account_id),

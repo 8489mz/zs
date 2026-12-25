@@ -20,7 +20,7 @@
 - **Reads (17):** `customer_ledger`[FIN], `sales`[FIN], `audit_logs`, `customer_installments`, `customers`, `expenses`, `online_orders`, `pharmacy_batches`, `product_categories`, `product_location_stock`, `products`, `return_documents`, `return_items`, `sale_items`, `services`, `settings`, `stock_movements`
 
 ## Module Neighbors
-- **Outbound (2):** `accounting` (2), `reports` (2)
+- **Outbound (0):** none
 - **Inbound (0):** none
 
 ## Linked Critical Tests (4)

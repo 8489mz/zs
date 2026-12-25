@@ -146,7 +146,7 @@ export class CustomerInstallmentsService {
         .selectFrom('sales')
         .select(['customer_id', 'status'])
         .where('id', '=', Number(dto.saleId))
-        .where(this.tenantPredicate(auth))
+        .where('tenant_id', '=', scope.tenantId)
         .executeTakeFirst();
       if (Number(sale?.customer_id || 0) !== Number(dto.customerId)) {
         throw new AppError('الفاتورة المحددة لا تخص هذا العميل', 'INSTALLMENT_SALE_CUSTOMER_MISMATCH', 409);
@@ -246,9 +246,7 @@ export class CustomerInstallmentsService {
       // INV-DRAWER-DOCUMENT-CASH-LINK: the down payment belongs to the collector's branch
       // (their open shift), not the plan's. Locked before any write.
       const shift =
-        downPayment > 0
-          ? await lockOwnOpenShift(trx, { tenantId: scope.tenantId, userId: Number(auth.userId) })
-          : null;
+        downPayment > 0 ? await lockOwnOpenShift(trx, { tenantId: scope.tenantId, userId: Number(auth.userId) }) : null;
       await assertPlanWithinDebt(trx, this.accountingPosting, {
         tenantId: scope.tenantId,
         customerId: Number(dto.customerId),
@@ -955,7 +953,9 @@ export class CustomerInstallmentsService {
         .selectFrom('customer_installments')
         .select([
           sql<number>`COALESCE(SUM(paid_amount), 0)`.as('total_collected'),
-          sql<number>`COALESCE(COUNT(CASE WHEN status NOT IN ('paid', 'cancelled') THEN 1 END), 0)`.as('unpaid_installments_count'),
+          sql<number>`COALESCE(COUNT(CASE WHEN status NOT IN ('paid', 'cancelled') THEN 1 END), 0)`.as(
+            'unpaid_installments_count',
+          ),
           sql<number>`COALESCE(SUM(CASE WHEN status NOT IN ('paid', 'cancelled') THEN (amount - paid_amount) ELSE 0 END), 0)`.as(
             'unpaid_installments_amount',
           ),

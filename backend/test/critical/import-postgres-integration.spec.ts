@@ -411,6 +411,7 @@ async function setupDatabase(): Promise<{ db: Kysely<Database>; accounts: Record
       partner_id BIGINT,
       branch_id BIGINT,
       location_id BIGINT,
+      cashier_shift_id BIGINT,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
 
@@ -418,6 +419,7 @@ async function setupDatabase(): Promise<{ db: Kysely<Database>; accounts: Record
       id BIGSERIAL PRIMARY KEY,
       tenant_id TEXT NOT NULL REFERENCES tenants(id),
       account_id TEXT,
+      cash_source TEXT,
       title TEXT NOT NULL,
       amount NUMERIC(15, 2) NOT NULL,
       cost_center_id BIGINT,
@@ -473,6 +475,7 @@ async function setupDatabase(): Promise<{ db: Kysely<Database>; accounts: Record
     CREATE TABLE purchases (
       id BIGSERIAL PRIMARY KEY,
       tenant_id TEXT NOT NULL REFERENCES tenants(id),
+      cash_source TEXT,
       doc_no TEXT,
       supplier_id BIGINT REFERENCES suppliers(id),
       payment_type VARCHAR(20) DEFAULT 'credit',

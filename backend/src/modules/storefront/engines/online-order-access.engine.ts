@@ -106,7 +106,10 @@ const PUBLIC_PAYMENT_METHODS: readonly string[] = [
 ];
 
 export function normalizePublicPaymentMethod(raw: unknown): string {
-  const method = String(raw ?? '').trim().toLowerCase() || 'cod';
+  const method =
+    String(raw ?? '')
+      .trim()
+      .toLowerCase() || 'cod';
   if (!PUBLIC_PAYMENT_METHODS.includes(method)) {
     throw new BadRequestException('طريقة الدفع غير مدعومة');
   }

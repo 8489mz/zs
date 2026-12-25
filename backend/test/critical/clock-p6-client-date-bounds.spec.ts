@@ -602,7 +602,7 @@ async function main(): Promise<void> {
         CREATE TABLE customer_installments (id bigserial PRIMARY KEY, tenant_id text, account_id text, plan_id bigint, sale_id bigint, customer_id bigint, installment_number int, due_date date, amount numeric, paid_amount numeric DEFAULT 0, status text, payment_method text, receipt_no text, notes text, paid_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
         INSERT INTO settings VALUES ('t1', 'currency', 'EGP'), ('t1', 'timezone', 'Asia/Kuwait');
         INSERT INTO currency_exchange_rates VALUES ('t1', 'EGP', true, 1);
-        INSERT INTO customers VALUES (1, 't1', 'Customer', '0100', 0);
+        INSERT INTO customers VALUES (1, 't1', 'Customer', '0100', 10000);
       `);
       const posting = new AccountingPostingService(FOUNDATION_STUB);
       const service = new CustomerInstallmentsService(

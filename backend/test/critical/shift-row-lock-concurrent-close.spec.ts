@@ -27,6 +27,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import * as path from 'node:path';
 import { Kysely, Migrator, PostgresDialect, sql } from 'kysely';
+import { Pool } from 'pg';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { FileMigrationProvider } from '../../src/database/migration-provider';
 import { AuditService } from '../../src/core/audit/audit.service';
@@ -116,7 +117,6 @@ async function pgliteHarness(): Promise<Harness> {
 }
 
 async function postgresHarness(url: string): Promise<Harness> {
-  const { Pool } = require('pg');
   const name = `shift_lock_${process.pid}_${Date.now()}`;
   const admin = new Pool({ connectionString: url, max: 1 });
   await admin.query(`create database ${name}`);

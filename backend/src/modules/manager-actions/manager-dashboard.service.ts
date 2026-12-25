@@ -11,10 +11,12 @@ import {
   reportBranchScopeKey,
   scopeReportQuery,
 } from '../../common/utils/report-branch-scope.util';
-import { tenantBaseCurrency } from '../accounting/accounting-currency';
-import { currencyMoneyDigits, roundMoney } from '../accounting/engines/money-minor-units.engine';
-import { ReportRangeQueryDto } from '../reports/dto/report-query.dto';
-import { fetchApprovedVanFieldReturnsSummary } from '../reports/helpers/reports-van-returns.helper';
+import { tenantBaseCurrency } from '../../common/utils/tenant-base-currency.util';
+import { currencyMoneyDigits, roundMoney } from '../../common/utils/money-minor-units.engine';
+import {
+  fetchApprovedVanFieldReturnsSummary,
+  type VanReturnsScopeQuery,
+} from '../../common/utils/van-field-returns-summary.util';
 
 type Row = Record<string, any>;
 function n(value: unknown): number {
@@ -22,7 +24,7 @@ function n(value: unknown): number {
   return Number.isFinite(x) ? x : 0;
 }
 type Digits = 2 | 3;
-type ScopedQuery = ReportRangeQueryDto & ReportBranchScope;
+type ScopedQuery = VanReturnsScopeQuery & ReportBranchScope;
 /** Percentages and quantities; money goes through roundMoney at book digits. */
 function r2(value: number): number {
   return Math.round(value * 100) / 100;
@@ -51,7 +53,7 @@ export class ManagerDashboardService {
   async overview(auth?: AuthContext) {
     const scope = auth ? requireTenantScope(auth) : { tenantId: '', accountId: '' };
     const tenantId = scope.tenantId;
-    const query: ScopedQuery = auth ? await scopeReportQuery(this.db, auth, {} as ReportRangeQueryDto) : {};
+    const query: ScopedQuery = auth ? await scopeReportQuery(this.db, auth, {} as ScopedQuery) : {};
     const restricted = isBranchRestricted(query);
     const cacheKey = `${tenantId}|${reportBranchScopeKey(query)}`;
     const nowMs = Date.now();

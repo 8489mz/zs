@@ -279,7 +279,8 @@ const cashierAuth = {
   role: 'cashier',
   userId: 11,
   username: 'baghdadi',
-  permissions: ['products', 'sales', 'canEditPrice', 'deliveryReps'],
+  // 'inventory' is in DEFAULT_CASHIER_PERMS and grants canViewCost
+  permissions: ['products', 'sales', 'canEditPrice', 'deliveryReps', 'inventory'],
 } as unknown as AuthContext;
 
 // Same phone as rep 9, but in tenant t2: the rep row lives in t1.

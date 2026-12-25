@@ -5,9 +5,9 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
 import { formatDailyDocumentNumber, getDailyDocumentPrefix } from '../../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
-import { tenantBaseCurrency } from '../../accounting/accounting-currency';
-import type { AccountingPostingService } from '../../accounting/accounting-posting.service';
-import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { tenantBaseCurrency } from '../../../common/utils/tenant-base-currency.util';
+import type { SalePostingPort } from '../../../common/utils/sale-posting.port';
+import { currencyMoneyDigits } from '../../../common/utils/money-minor-units.engine';
 import {
   calculateNextBillingDate,
   calculateSubscriptionLineTotals,
@@ -19,7 +19,7 @@ import type { SalesFinanceService } from './sales-finance.service';
 export interface SubscriptionInvoiceDeps {
   db: Kysely<Database>;
   finance: SalesFinanceService;
-  accountingPosting: AccountingPostingService;
+  accountingPosting: SalePostingPort;
 }
 
 /**

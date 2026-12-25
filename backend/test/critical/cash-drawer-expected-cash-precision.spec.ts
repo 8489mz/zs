@@ -62,7 +62,8 @@ async function main() {
         created_at timestamptz, closed_at timestamptz, closed_by bigint, variance numeric, close_note text, doc_no text);
       CREATE TABLE treasury_transactions (id bigserial PRIMARY KEY, tenant_id text, txn_type text, amount numeric,
         note text, reference_type text, reference_id bigint, payment_channel text, return_document_id bigint,
-        branch_id bigint, location_id bigint, created_by bigint, account_id bigint);
+        branch_id bigint, location_id bigint, created_by bigint, account_id bigint,
+        created_at timestamptz DEFAULT NOW(), cashier_shift_id bigint);
       CREATE TABLE services (id bigint PRIMARY KEY, tenant_id text, created_by bigint, service_date timestamptz,
         created_at timestamptz, branch_id bigint, location_id bigint, payment_channel text, amount numeric);
       CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, status text, created_by bigint, created_at timestamptz,

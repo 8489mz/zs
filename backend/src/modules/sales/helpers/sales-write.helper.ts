@@ -466,7 +466,9 @@ export function restoreFrozenSaleLineCosts(items: any[], oldLines: any[]): void 
     const candidates = byKey.get(key) || [];
     const price = Number(item.unitPrice ?? item.unit_price);
     const unused = candidates.length > 1 ? candidates.filter((o) => !consumed.has(o) && frozenCostOf(o) >= 0) : [];
-    const exact = unused.find((o) => Number(o.qty) === Number(item.qty) && Number(o.unitPrice ?? o.unit_price) === price);
+    const exact = unused.find(
+      (o) => Number(o.qty) === Number(item.qty) && Number(o.unitPrice ?? o.unit_price) === price,
+    );
     if (exact) consumed.add(exact);
     const sources = exact ? [exact] : candidates;
     const single = sources.length === 1;
@@ -480,7 +482,9 @@ export function restoreFrozenSaleLineCosts(items: any[], oldLines: any[]): void 
       const entries = sources
         .filter((old) => !Number.isNaN(frozenCostOf(old)))
         .map((old) => ({
-          cost: frozenCostOf((frozenModifierList(old.modifiers) || []).find((m) => frozenModifierIdentity(m) === identity)),
+          cost: frozenCostOf(
+            (frozenModifierList(old.modifiers) || []).find((m) => frozenModifierIdentity(m) === identity),
+          ),
           qty: Number(old.qty),
         }));
       const cost = single ? (entries[0]?.cost ?? NaN) : weightedFrozenCost(entries);

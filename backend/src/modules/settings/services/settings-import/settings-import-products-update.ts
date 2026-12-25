@@ -95,7 +95,11 @@ export function buildImportUpdatePatch(input: ImportProductUpdateInput): {
 
   const cost = numberCell(
     'التكلفة',
-    presentCell(row.costPrice, row.cost, pickCell(lookup, ['سعر التكلفة', 'التكلفة', 'cost', 'costPrice', 'cost_price'])),
+    presentCell(
+      row.costPrice,
+      row.cost,
+      pickCell(lookup, ['سعر التكلفة', 'التكلفة', 'cost', 'costPrice', 'cost_price']),
+    ),
   );
   if (cost != null && Math.abs(cost - Number(current.cost_price || 0)) > 0.000001) {
     if (Math.abs(Number(current.stock_qty || 0)) > 0.000001) {

@@ -49,7 +49,11 @@ export async function assertGoodsReceiptLinesReceivable(
   if (!orderItemIds.length) return;
   const orderItems = await trxOrDb
     .selectFrom('purchase_order_items')
-    .select(['id', 'product_id', sql<string | null>`to_jsonb(purchase_order_items)->>'unit_multiplier'`.as('multiplier')])
+    .select([
+      'id',
+      'product_id',
+      sql<string | null>`to_jsonb(purchase_order_items)->>'unit_multiplier'`.as('multiplier'),
+    ])
     .where('tenant_id', '=', tenantId)
     .where('id', 'in', orderItemIds)
     .execute();

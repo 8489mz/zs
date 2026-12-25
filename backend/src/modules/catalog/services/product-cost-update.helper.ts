@@ -14,6 +14,29 @@ export function isCostChange(supplied: number | undefined, current: unknown): bo
   return supplied !== undefined && supplied !== Number(current || 0);
 }
 
+/** Per existing size, before any write: lock each draft's cost to the FOR UPDATE row. */
+export function lockFashionDraftCosts(
+  drafts: Array<{
+    id: number;
+    input: { costPrice?: unknown; expectedCostPrice?: unknown };
+    value: { costPrice: number };
+  }>,
+  byId: Map<number, { cost_price?: unknown }>,
+  canViewCost: boolean,
+  canEditPrice: boolean,
+): Map<number, number | undefined> {
+  const suppliedCosts = new Map<number, number | undefined>();
+  for (const draft of drafts) {
+    if (!draft.id) continue;
+    const lockedCost = Number(byId.get(draft.id)!.cost_price || 0);
+    const supplied = resolveSuppliedCost(canViewCost, draft.input.costPrice);
+    assertLockedCostChange(supplied, lockedCost, draft.input.expectedCostPrice, canEditPrice);
+    suppliedCosts.set(draft.id, supplied);
+    draft.value.costPrice = supplied ?? lockedCost;
+  }
+  return suppliedCosts;
+}
+
 /** Decided against the FOR UPDATE row: refuses a stale edit or an unpermitted change. */
 export function assertLockedCostChange(
   supplied: number | undefined,

@@ -2,8 +2,8 @@ import type { Kysely } from 'kysely';
 import type { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { computeInvoiceTotals } from '../../../common/utils/invoice-totals';
-import { tenantBaseCurrency } from '../../accounting/accounting-currency';
-import { currencyMoneyDigits, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { tenantBaseCurrency } from '../../../common/utils/tenant-base-currency.util';
+import { currencyMoneyDigits, type MoneyDigits } from '../../../common/utils/money-minor-units.engine';
 
 export interface ConversionTax {
   taxRate: number;

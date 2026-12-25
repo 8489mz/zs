@@ -33,11 +33,12 @@ const SOURCE_TABLES = ['purchases', 'trade_in_transactions'] as const;
 export async function up(db: Kysely<any>): Promise<void> {
   if (await tableExists(db, 'treasury_transactions')) {
     await sql`ALTER TABLE treasury_transactions ADD COLUMN IF NOT EXISTS cashier_shift_id BIGINT`.execute(db);
-    await sql`
-      CREATE INDEX IF NOT EXISTS idx_treasury_transactions_tenant_cashier_shift
-      ON treasury_transactions (tenant_id, cashier_shift_id)
-      WHERE cashier_shift_id IS NOT NULL
-    `.execute(db);
+    // No index here: the deploy-safety gate forbids non-concurrent index
+    // builds on live tables, and CREATE INDEX CONCURRENTLY cannot run
+    // inside the migrator's transaction (0136/0356 precedent). The column
+    // starts all-NULL and shift reads use the to_jsonb predicate
+    // (shift-drawer-sql.util), which a plain column index would not serve
+    // anyway; a future index needs a non-transactional path.
   }
   for (const table of SOURCE_TABLES) {
     if (!(await tableExists(db, table))) continue;

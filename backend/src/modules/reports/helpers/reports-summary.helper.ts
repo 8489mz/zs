@@ -10,7 +10,7 @@ import {
   buildTenantPredicate,
 } from './reports-query.helper';
 import { sumMoney, toMoney } from './reports-math.helper';
-import { fetchApprovedVanFieldReturnsSummary } from './reports-van-returns.helper';
+import { fetchApprovedVanFieldReturnsSummary } from '../../../common/utils/van-field-returns-summary.util';
 import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 
 // INV-REPORTS-OPERATING-MATERIALS-6900: stock issued permanently for

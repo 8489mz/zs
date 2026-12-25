@@ -562,8 +562,7 @@ export class CustomerCrudSlice {
       clampCreditDays(existingMetaObj.credit_days ?? existingMetaObj.credit_terms_days) !==
       clampCreditDays(metaToSave?.credit_days ?? metaToSave?.credit_terms_days);
     if (
-      (payload.creditUnlimited !== undefined &&
-        Boolean(payload.creditUnlimited) !== existingUnlimited) ||
+      (payload.creditUnlimited !== undefined && Boolean(payload.creditUnlimited) !== existingUnlimited) ||
       Math.abs(Number(payload.creditLimit || 0) - existingCreditLimit) > 0.0001 ||
       (nextCustomerType === 'credit' && String(existing.customer_type || 'cash') !== 'credit') ||
       creditDaysChanged

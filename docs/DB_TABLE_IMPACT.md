@@ -182,6 +182,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `common/utils` | `backend/src/common/utils/rep-route-gate.ts` | 1 | select |
 | `common/utils` | `backend/src/common/utils/sales-discount-filter.helper.ts` | 1 | raw-sql |
 | `common/utils` | `backend/src/common/utils/serial-location-balance.helper.ts` | 1 | raw-sql |
+| `common/utils` | `backend/src/common/utils/van-field-returns-summary.util.ts` | 1 | join |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-queries.service.ts` | 5 | raw-sql |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-report-queries.service.ts` | 8 | raw-sql |
 | `core/owner-alerts` | `backend/src/core/owner-alerts/services/owner-alert-stock-queries.service.ts` | 1 | raw-sql |
@@ -255,7 +256,6 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-query.helper.ts` | 1 | raw-sql |
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-series.helper.ts` | 1 | select |
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-summary.helper.ts` | 3 | select, join |
-| `modules/reports` | `backend/src/modules/reports/helpers/reports-van-returns.helper.ts` | 1 | join |
 | `modules/reports` | `backend/src/modules/reports/reports.service.ts` | 7 | select, join, raw-sql |
 | `modules/reports` | `backend/src/modules/reports/services/daily-commercial-rollup.service.ts` | 3 | select, join |
 | `modules/reports` | `backend/src/modules/reports/services/dynamic-pivot.service.ts` | 2 | select, join |

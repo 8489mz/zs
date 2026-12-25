@@ -141,7 +141,7 @@ function makeService(withMaterials: boolean): ReportsService {
 }
 
 const RANGE = { from: '2026-04-01T00:00:00.000Z', to: '2026-04-30T23:59:59.999Z', branchId: 1, locationId: 1 };
-const AUTH = { tenantId: 'tenant-a', accountId: 'account-a' } as never;
+const AUTH = { tenantId: 'tenant-a', accountId: 'account-a', userId: 1, role: 'admin', permissions: [] } as never;
 
 (async () => {
   // Case 1: one 760.00 final-issue carton beside 150.00 recorded expenses.

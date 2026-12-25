@@ -130,6 +130,7 @@ const FIXTURE_DDL = `
     branch_id INTEGER,
     location_id INTEGER,
     notes TEXT,
+    cash_source TEXT,
     sale_id INTEGER,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
@@ -146,7 +147,16 @@ const FIXTURE_DDL = `
     branch_id INTEGER,
     location_id INTEGER,
     created_by INTEGER,
+    cashier_shift_id BIGINT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE TABLE cashier_shifts (
+    id SERIAL PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    opened_by INTEGER,
+    status TEXT NOT NULL DEFAULT 'open',
+    branch_id INTEGER,
+    location_id INTEGER
   );
   CREATE TABLE sales (
     id SERIAL PRIMARY KEY,

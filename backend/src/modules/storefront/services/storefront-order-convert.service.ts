@@ -220,11 +220,11 @@ export class StorefrontOrderConvertService {
       // No phone (dine-in/kiosk) must never match a blank-phone customer.
       let customer = cleanCustomerPhone
         ? await this.db
-          .selectFrom('customers')
-          .select(['id', 'name', 'phone', 'address'])
-          .where(sql<boolean>`tenant_id = ${tenantId}`)
-          .where('phone', '=', cleanCustomerPhone)
-          .executeTakeFirst()
+            .selectFrom('customers')
+            .select(['id', 'name', 'phone', 'address'])
+            .where(sql<boolean>`tenant_id = ${tenantId}`)
+            .where('phone', '=', cleanCustomerPhone)
+            .executeTakeFirst()
         : undefined;
 
       let isNewCustomer = false;
@@ -281,9 +281,7 @@ export class StorefrontOrderConvertService {
       // Find primary location for branch
       const orderBranch = await this.resolveOrderBranch(tenantId, order);
       if (!orderBranch) {
-        throw new BadRequestException(
-          'لا يمكن تحويل الطلب إلى فاتورة: فرع الطلب غير محدد أو لا يتبع هذا المتجر',
-        );
+        throw new BadRequestException('لا يمكن تحويل الطلب إلى فاتورة: فرع الطلب غير محدد أو لا يتبع هذا المتجر');
       }
       const branchId = orderBranch.branchId;
       // INV-STOREFRONT-LOCATION-FALLBACK-FAIL-CLOSED: never fall
@@ -537,11 +535,11 @@ export class StorefrontOrderConvertService {
       // No phone (dine-in/kiosk) must never match a blank-phone customer.
       let customer = cleanCustomerPhone
         ? await this.db
-          .selectFrom('customers')
-          .select(['id', 'name', 'phone', 'address'])
-          .where(sql<boolean>`tenant_id = ${tenantId}`)
-          .where((eb) => eb.or([eb('phone', '=', cleanCustomerPhone), eb('phone', '=', rawPhone)]))
-          .executeTakeFirst()
+            .selectFrom('customers')
+            .select(['id', 'name', 'phone', 'address'])
+            .where(sql<boolean>`tenant_id = ${tenantId}`)
+            .where((eb) => eb.or([eb('phone', '=', cleanCustomerPhone), eb('phone', '=', rawPhone)]))
+            .executeTakeFirst()
         : undefined;
 
       let isNewCustomer = false;
@@ -609,9 +607,7 @@ export class StorefrontOrderConvertService {
 
       const collection = resolveOnlineOrderCollection(order);
       const orderBranch = await this.resolveOrderBranch(tenantId, order);
-      const posLocationId = orderBranch
-        ? order.reserved_location_id || orderBranch.defaultLocationId || null
-        : null;
+      const posLocationId = orderBranch ? order.reserved_location_id || orderBranch.defaultLocationId || null : null;
 
       return {
         ok: true,

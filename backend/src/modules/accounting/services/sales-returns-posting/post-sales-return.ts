@@ -266,9 +266,7 @@ export class PostSalesReturnService {
     const codSettled =
       !Number(sale?.van_trip_id || 0) && sale?.collection_status === 'cod' && sale?.delivery_status === 'settled';
     const saleInCourierCustody =
-      sale?.id && !codSettled
-        ? await this.hasDeliveryCustodyReclassification(queryable, Number(sale.id), auth)
-        : false;
+      sale?.id && !codSettled ? await this.hasDeliveryCustodyReclassification(queryable, Number(sale.id), auth) : false;
     // M12 (INV-REP-CUSTODY-LEDGER): a receivable-tender return of a
     // dispatched sale credits the SAME custody partner the dispatch
     // posted (deliveryCustodyPartner), so the per-rep balance nets.

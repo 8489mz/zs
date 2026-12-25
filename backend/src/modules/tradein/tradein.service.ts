@@ -319,9 +319,7 @@ export class TradeInService {
             })
           : null;
       const mainTreasuryAccountId =
-        cashLink?.cashSource === 'main_treasury'
-          ? await requireMainTreasuryAccountId(trx, scope.tenantId)
-          : undefined;
+        cashLink?.cashSource === 'main_treasury' ? await requireMainTreasuryAccountId(trx, scope.tenantId) : undefined;
 
       // Insert transaction placeholder to obtain atomic sequence ID
       const insertedTxn = await trx

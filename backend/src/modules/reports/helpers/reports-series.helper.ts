@@ -4,8 +4,8 @@ import { ReportRangeQueryDto } from '../dto/report-query.dto';
 import { applyReportScopeFilter, buildTenantPredicate } from './reports-query.helper';
 import { dateKey } from './reports-range.helper';
 import { toMoney } from './reports-math.helper';
-import { type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
-import { fetchApprovedVanFieldReturnsSummary } from './reports-van-returns.helper';
+import { type MoneyDigits } from '../../../common/utils/money-minor-units.engine';
+import { fetchApprovedVanFieldReturnsSummary } from '../../../common/utils/van-field-returns-summary.util';
 
 // INV-REPORTS-REAL-SALES-PURCHASES-SERIES: the /reports/overview
 // sales-purchases trend chart is drawn from real invoice totals.

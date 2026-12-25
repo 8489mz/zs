@@ -52,12 +52,20 @@ async function main(): Promise<void> {
 
   // SQL aggregation + ceilings are present at every named site.
   const menu = read('../../src/modules/reports/helpers/reports-menu-engineering.helper.ts');
-  assert.ok(menu.includes('sum(si.qty)') && menu.includes('groupBy') && menu.includes('.limit(2000)'), 'menu SQL agg');
+  assert.ok(
+    menu.includes('sum(si.qty * coalesce(si.unit_multiplier, 1))') &&
+      menu.includes('groupBy') &&
+      menu.includes('.limit(2000)'),
+    'menu SQL agg',
+  );
   const food = read('../../src/modules/reports/helpers/reports-food-waste.helper.ts');
   assert.ok(food.includes("groupBy(['si.product_id', 'si.modifiers'])"), 'food-waste SQL agg');
-  assert.ok(food.includes('sum(abs(qty))'), 'stock movements SQL agg');
+  assert.ok(
+    food.includes('coalesce(sum(qty), 0)') && food.includes("groupBy(['product_id', 'movement_type'])"),
+    'stock movements SQL agg',
+  );
   const summary = read('../../src/modules/reports/services/reports-summary.service.ts');
-  assert.ok(summary.includes('.limit(1000)') && summary.includes('truncated'), 'debt-aging ceiling');
+  assert.ok(summary.includes('limit 1000') && summary.includes('truncated'), 'debt-aging ceiling');
   assert.ok(summary.includes('.limit(2000)'), 'forecast ceiling');
   assert.equal(
     summary.split('allowFullHistoryRange: true').length - 1,

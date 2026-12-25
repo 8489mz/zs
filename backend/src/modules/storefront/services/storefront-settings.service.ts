@@ -1,4 +1,7 @@
-import { isTableOrderingActivity, TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE } from '../engines/storefront-entitlement.engine';
+import {
+  isTableOrderingActivity,
+  TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE,
+} from '../engines/storefront-entitlement.engine';
 import { ForbiddenException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { type Selectable, Kysely, sql } from 'kysely';
 import { Database } from '../../../database/database.types';

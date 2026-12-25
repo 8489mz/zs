@@ -4,7 +4,7 @@ import {Navigate, Link} from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { dashboardApi } from '@/features/dashboard/api/dashboard.api';
 import { cashDrawerApi } from '@/lib/api/cash-drawer';
-import { salesApi } from '@/features/sales/api/sales.api';
+import { salesApi } from '@/shared/api/sales.api';
 import { formatCurrency, todayLocalDateKey } from '@/lib/format';
 import { SmartphoneIcon, ShoppingCartIcon, BarChartIcon, FileTextIcon, RefreshCwIcon, AlertTriangleIcon } from '@/shared/components/icons/AppIcons';
 import { useHasAnyPermission, useHasFeature } from '@/shared/hooks/use-permission';

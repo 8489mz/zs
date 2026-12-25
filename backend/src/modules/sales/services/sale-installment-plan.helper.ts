@@ -2,8 +2,11 @@ import type { Transaction } from 'kysely';
 import { sql } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
-import type { AccountingPostingService } from '../../accounting/accounting-posting.service';
-import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { roundMoney, type MoneyDigits } from '../../../common/utils/money-minor-units.engine';
+
+export type InstallmentPostingPort = {
+  priorSalesReturnReceivableCredit(queryable: Transaction<Database>, tenantId: string, saleId: number): Promise<number>;
+};
 
 /*
  * INV-INSTALLMENT-SALE-LINK: an active plan and its invoice move together.
@@ -61,7 +64,7 @@ async function lockInstallmentCustomer(trx: Transaction<Database>, tenantId: str
 /** A new plan finances no more than what is still owed (invoice, else customer balance). */
 export async function assertPlanWithinDebt(
   trx: Transaction<Database>,
-  accountingPosting: Pick<AccountingPostingService, 'priorSalesReturnReceivableCredit'>,
+  accountingPosting: InstallmentPostingPort,
   input: {
     tenantId: string;
     customerId: number;

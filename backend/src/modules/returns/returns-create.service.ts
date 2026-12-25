@@ -383,7 +383,11 @@ export class ReturnsCreateService {
       context.refundBase.previousCashRefunded + cashRefundOut,
       exchangeDigits,
     );
-    if (!isAdminRole && cashRefundOut > 0 && cumulativeCashRefund >= (await this.getLargeCashRefundThreshold(auth, trx))) {
+    if (
+      !isAdminRole &&
+      cashRefundOut > 0 &&
+      cumulativeCashRefund >= (await this.getLargeCashRefundThreshold(auth, trx))
+    ) {
       await this.verifyManagerAuthorization(trx, cleanPin, auth);
     }
     const allocations: Array<{ tender: RefundTender; amount: number }> = [];

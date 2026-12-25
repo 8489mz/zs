@@ -13,12 +13,9 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { CreateCommercialSubscriptionDto, UpdateSubscriptionStatusDto } from '../dto/commercial-subscription.dto';
-import {
-  calculateSubscriptionTotals,
-  calculateSubscriptionLineTotals,
-} from '../engines/subscription-billing.engine';
+import { calculateSubscriptionTotals, calculateSubscriptionLineTotals } from '../engines/subscription-billing.engine';
 import { resolveSaleTaxRate } from '../engines/sale-tax-rate.engine';
-import { AccountingPostingService } from '../../accounting/accounting-posting.service';
+import { SalePostingPort } from '../../../common/utils/sale-posting.port';
 import { generateSubscriptionInvoice } from './commercial-subscription-invoice.helper';
 import { SalesFinanceService } from './sales-finance.service';
 
@@ -27,7 +24,7 @@ export class CommercialSubscriptionService {
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     private readonly finance: SalesFinanceService,
-    private readonly accountingPosting: AccountingPostingService,
+    @Inject(SalePostingPort) private readonly accountingPosting: SalePostingPort,
   ) {}
 
   private assertAccess(auth: AuthContext): void {

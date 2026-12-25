@@ -34,7 +34,7 @@ import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { assertUntrackedStockMutation } from '../helpers/inventory-tracked-stock.helper';
 import { finalIssueValue, mirrorFinalIssueJournal, restoreFinalIssueTracking } from '../helpers/final-issue-reversal.helper';
-import { valueStockReceipt } from '../../accounting/inventory-valuation';
+import { valueStockReceipt } from '../../../common/utils/inventory-valuation.util';
 import { syncImportLotsOnLocationTransfer, syncImportLotsOnStockDeduction } from '../../import-sales/helpers/import-lot-allocation.helper';
 import { authorizeManagerSecret, isSoloAdminOverride } from '../../../common/utils/manager-approval';
 import { dispatchTrackedStock, receiveTrackedStock, cancelTrackedStock, type TransferReceiptTraceRequest } from '../helpers/stock-transfer-trace.helper';

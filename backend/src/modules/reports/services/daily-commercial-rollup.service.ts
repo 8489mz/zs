@@ -9,7 +9,7 @@ import { scopeReportQuery } from '../../../common/utils/report-branch-scope.util
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
 import { assertReportRangeWithinCap, getBusinessDayBounds } from '../helpers/reports-range.helper';
-import { fetchApprovedVanFieldReturnsSummary } from '../helpers/reports-van-returns.helper';
+import { fetchApprovedVanFieldReturnsSummary } from '../../../common/utils/van-field-returns-summary.util';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 
 export interface DailyRollupSummary {

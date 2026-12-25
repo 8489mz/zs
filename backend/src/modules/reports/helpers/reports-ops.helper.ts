@@ -1,6 +1,6 @@
 import { buildPagination } from './reports-range.helper';
 import { toMoney } from './reports-math.helper';
-import type { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import type { MoneyDigits } from '../../../common/utils/money-minor-units.engine';
 
 export type TreasuryTransactionRow = {
   id?: number | string | null;

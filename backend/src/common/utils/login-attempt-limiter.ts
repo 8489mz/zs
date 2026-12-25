@@ -27,11 +27,17 @@ export function normalizePhoneForRateLimit(rawPhone: string): string {
  * never from the raw request text.
  */
 function normalizeCompanyScope(companyScope?: string | null): string {
-  return String(companyScope || '').trim().toLowerCase();
+  return String(companyScope || '')
+    .trim()
+    .toLowerCase();
 }
 
 export function buildPhoneLoginLimiterKey(portal: string, rawPhone: string, companyScope?: string | null): string {
-  const phone = normalizePhoneForRateLimit(rawPhone) || String(rawPhone || '').trim().toLowerCase();
+  const phone =
+    normalizePhoneForRateLimit(rawPhone) ||
+    String(rawPhone || '')
+      .trim()
+      .toLowerCase();
   return `${portal}:${phone}:${normalizeCompanyScope(companyScope)}`;
 }
 
@@ -42,8 +48,17 @@ export function buildIdentifierLoginLimiterKey(
   companyScope?: string | null,
 ): string {
   const phone = normalizePhoneForRateLimit(rawIdentifier);
-  const identifier = phone.length >= 8 ? `phone-${phone}` : String(rawIdentifier || '').trim().toLowerCase();
+  const identifier =
+    phone.length >= 8
+      ? `phone-${phone}`
+      : String(rawIdentifier || '')
+          .trim()
+          .toLowerCase();
   return `${portal}:${identifier}:${normalizeCompanyScope(companyScope)}`;
+}
+
+export function employeePortalLoginLimiterKey(rawIdentifier: string, companyScope?: string | null): string {
+  return buildIdentifierLoginLimiterKey('employee-portal', rawIdentifier, companyScope);
 }
 
 /** Default ceiling on tracked keys; see the memory bound note below. */

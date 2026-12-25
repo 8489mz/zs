@@ -113,8 +113,12 @@ export class StorefrontSocialPreviewService {
     return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8" />${p.noindex ? `
-  <meta name="robots" content="noindex" />` : ''}
+  <meta charset="utf-8" />${
+    p.noindex
+      ? `
+  <meta name="robots" content="noindex" />`
+      : ''
+  }
   <title>${escapeHtml(p.title)}</title>
   <meta name="description" content="${escapeHtml(p.description)}" />
   <link rel="canonical" href="${escapeHtml(p.url)}" />

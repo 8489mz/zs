@@ -64,7 +64,7 @@ import { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { NormalizedUpsertProduct, SaveFashionGroupDto, UpsertProductDto } from '../dto/upsert-product.dto';
 import { ProductOfferColumnCapabilities, ProductWriteExecutor } from './catalog-product-types';
 import { tierChanged } from './catalog-price-change.helper';
-import { assertLockedCostChange, isCostChange, resolveSuppliedCost } from './product-cost-update.helper';
+import { isCostChange, lockFashionDraftCosts } from './product-cost-update.helper';
 
 export interface CatalogProductFashionDeps {
   db: Kysely<Database>;
@@ -390,24 +390,13 @@ export class CatalogProductFashionService {
           );
         }
       }
-      // INV-PRODUCT-COST-PRESERVED, per existing size and before any write:
-      // an absent or not-permitted cost keeps the locked row's cost, so every
-      // later use of value.costPrice (checks, movements, loss, revaluation)
-      // sees it; a sent cost is refused when stale or unpermitted.
-      const suppliedCosts = new Map<number, number | undefined>();
-      for (const draft of drafts) {
-        if (!draft.id) continue;
-        const lockedCost = Number(byId.get(draft.id)!.cost_price || 0);
-        const supplied = resolveSuppliedCost(this.hasPermission(actor, 'canViewCost'), draft.input.costPrice);
-        assertLockedCostChange(
-          supplied,
-          lockedCost,
-          draft.input.expectedCostPrice,
-          this.hasPermission(actor, 'canEditPrice'),
-        );
-        suppliedCosts.set(draft.id, supplied);
-        draft.value.costPrice = supplied ?? lockedCost;
-      }
+      // INV-PRODUCT-COST-PRESERVED: lock each existing size's cost before any write.
+      const suppliedCosts = lockFashionDraftCosts(
+        drafts,
+        byId,
+        this.hasPermission(actor, 'canViewCost'),
+        this.hasPermission(actor, 'canEditPrice'),
+      );
       if (newStyle !== originalStyle) {
         const taken = await trx
           .selectFrom('products')
@@ -420,8 +409,7 @@ export class CatalogProductFashionService {
       }
 
       const oldIds = existing.map((p) => Number(p.id));
-      // Consolidation below raises a target's cached stock_qty; the merged
-      // units are already carried at the target cost and must not be revalued.
+      // Merged units are already carried at the target cost; never revalue them.
       const heldQtyBeforeSave = new Map(existing.map((p) => [Number(p.id), Number(p.stock_qty || 0)]));
       const removedWithStock = existing.filter(
         (p) =>

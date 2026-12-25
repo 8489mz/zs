@@ -15,7 +15,7 @@ import { restoreReturnedSerials } from './helpers/returns-serial-reentry.helper'
 import { loadCookedRecipeProductIds } from './helpers/cooked-recipe-return.helper';
 import { recordStockMovement } from '../../common/utils/stock-movement-writer';
 import { buildSaleReturnLine, calculateReturnDocumentTotal } from './helpers/returns-write.helper';
-import { computeCustodyCashRefund, resolveVanFieldCashLeg, syncVanTripReturnCounters } from './helpers/van-custody-return.helper';
+import { computeCustodyCashRefund, resolveVanFieldCashLeg, settledCodPaidAmount, syncVanTripReturnCounters } from './helpers/van-custody-return.helper';
 import { Database } from '../../database/database.types';
 import { CreateReturnDto } from './dto/create-return.dto';
 import { AccountingPostingService } from '../accounting/accounting-posting.service';
@@ -229,12 +229,7 @@ export class ReturnsSaleReturnService {
     // less store credit, earlier payments and the receivable returns
     // took off before it) is paid cash, so nothing of it is still debt.
     if (isSettledCodDelivery) {
-      const paidBefore = Math.max(originalPaid, Number(sale.paid_amount || 0));
-      const clearedAtSettlement = Math.max(
-        0,
-        Number(sale.total || 0) - Number(sale.store_credit_used || 0) - paidBefore - previousDebtReversed,
-      );
-      originalPaid = roundBookMoney(paidBefore + clearedAtSettlement, moneyDigits);
+      originalPaid = settledCodPaidAmount({ sale, originalPaid, previousDebtReversed, moneyDigits, roundBookMoney });
       originalCashPaid = originalPaid;
     }
     const normalizedLines: Array<{ productId: number; productName: string; qty: number; unitTotal: number; lineTotal: number; allocatedTax: number; costPrice?: number | null; saleItemId?: number; purchaseItemId?: number }> = [];
