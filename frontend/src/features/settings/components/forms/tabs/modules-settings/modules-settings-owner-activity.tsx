@@ -110,7 +110,7 @@ export function ModulesSettingsOwnerActivity({
                   "نسبة عمولة فني الصيانة من صافي المصنعية (%)",
                 )}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="100"

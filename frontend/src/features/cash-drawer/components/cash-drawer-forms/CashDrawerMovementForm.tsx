@@ -287,7 +287,7 @@ export function CashDrawerMovementForm({
                 : undefined
             }
           >
-            <input type="number" step="0.01" {...movementForm.register('amount', { valueAsNumber: true })} disabled={movementMutation.isPending} onFocus={(e) => e.target.select()} />
+            <input inputMode="decimal" type="number" step="0.01" {...movementForm.register('amount', { valueAsNumber: true })} disabled={movementMutation.isPending} onFocus={(e) => e.target.select()} />
           </Field>
           {isInsufficientDrawerCash && (
             <div

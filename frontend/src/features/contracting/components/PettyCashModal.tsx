@@ -295,7 +295,7 @@ export function PettyCashModal({
                   <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
                     {t('contracting.petty_cash_modal.s13', "مبلغ العهدة (")}{currencySymbol}) *
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     step="any"
@@ -414,7 +414,7 @@ export function PettyCashModal({
                         {r.status === 'active' ? (
                           isSettlingThis ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '180px', padding: '6px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #cbd5e1' }}>
-                              <input
+                              <input inputMode="decimal"
                                 type="number"
                                 min="0"
                                 step="any"

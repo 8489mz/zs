@@ -129,7 +129,7 @@ export function CreateRfqModal({
             </div>
             <div>
               <span style={{ fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569' }}>{t('purchases.rfq.create_rfq_modal.s14', "الكمية المستهدفة")}</span>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 value={newItem.target_quantity}

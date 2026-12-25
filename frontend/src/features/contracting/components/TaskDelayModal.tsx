@@ -321,7 +321,7 @@ export function TaskDelayModal({
                 {__t('contracting.task_delay_modal.s9', "عدد أيام التأخير الإضافية *")}
               </label>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="1"
                   max="365"

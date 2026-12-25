@@ -180,7 +180,7 @@ export function CreateChangeOrderModal({ open, projectId, projectName, onClose, 
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', alignItems: 'start' }}>
             <Field label={`الأثر المالي (${currencySymbol}) *`}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="any"
                 required
@@ -198,7 +198,7 @@ export function CreateChangeOrderModal({ open, projectId, projectName, onClose, 
             </Field>
 
             <Field label={t('contracting.create_change_order_modal.s11', "الأثر الزمني (أيام إضافية)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 dir="ltr"

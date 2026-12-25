@@ -116,7 +116,7 @@ export function ServicePresetDialog({
                       </label>
                       <label className="field" style={{ margin: 0 }}>
                         <span className="muted small">{t('services.service_preset_dialog.s5', "السعر الافتراضي اختياري")}</span>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="0"
                           step="0.01"
@@ -164,7 +164,7 @@ export function ServicePresetDialog({
                     <div className="field" style={{ margin: 0 }}>
                       <label>
                         <span>{t('services.service_preset_dialog.s11', "السعر (اختياري)")}</span>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="0"
                           step="0.01"

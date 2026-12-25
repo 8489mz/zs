@@ -222,7 +222,7 @@ export function PaymentHoldsModal({
                 <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                   {t('contracting.payment_holds_modal.s14', "المبلغ المحجوز من المستخلص")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   step="any"

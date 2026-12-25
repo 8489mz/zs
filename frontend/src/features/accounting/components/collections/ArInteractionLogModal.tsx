@@ -146,7 +146,7 @@ export const ArInteractionLogModal: FC<ArInteractionLogModalProps> = ({
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#065f46', marginBottom: '4px' }}>
                 {t('accounting.collections.ar_interaction_log_modal.s5', "المبلغ المتعهد بسداده (ج.م)")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 min="0"

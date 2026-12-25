@@ -181,7 +181,7 @@ export const ModifierGroupModal: React.FC<ModifierGroupModalProps> = ({
               splittable on the backend. */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', marginTop: '10px' }}>
             <Field label={t('products.modifiers.modifier_group_modal.s24', "الحد الأدنى للاختيار")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="1"
@@ -190,7 +190,7 @@ export const ModifierGroupModal: React.FC<ModifierGroupModalProps> = ({
               />
             </Field>
             <Field label={t('products.modifiers.modifier_group_modal.s25', "الحد الأقصى للاختيار")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 step="1"
@@ -199,7 +199,7 @@ export const ModifierGroupModal: React.FC<ModifierGroupModalProps> = ({
               />
             </Field>
             <Field label={t('products.modifiers.modifier_group_modal.s26', "ترتيب العرض")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="1"
                 value={formDisplayOrder}
@@ -280,7 +280,7 @@ export const ModifierGroupModal: React.FC<ModifierGroupModalProps> = ({
                     placeholder={t('products.modifiers.modifier_group_modal.s15', "اسم الخيار (مثل: شريحة جبنة شيدر)...")}
                     style={{ padding: '7px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
                   />
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="0.5"
@@ -289,7 +289,7 @@ export const ModifierGroupModal: React.FC<ModifierGroupModalProps> = ({
                     placeholder={t('products.modifiers.modifier_group_modal.s16', "السعر الإضافي...")}
                     style={{ padding: '7px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px' }}
                   />
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="0.5"
@@ -343,7 +343,7 @@ export const ModifierGroupModal: React.FC<ModifierGroupModalProps> = ({
                     <label style={{ display: 'block', fontSize: '10.5px', color: '#475569', fontWeight: 600, marginBottom: '2px' }}>
                       {t('products.modifiers.modifier_group_modal.s21', "كمية الخصم")}
                     </label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="0.001"
                       step="any"

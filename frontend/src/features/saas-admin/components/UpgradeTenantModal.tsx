@@ -94,7 +94,7 @@ export function UpgradeTenantModal({
           </Field>
           <div className="saas-modal-grid-2">
             <Field label={t('saas_admin.upgrade_tenant_modal.s11', "المبلغ المدفوع (اختياري)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 value={paymentAmount}

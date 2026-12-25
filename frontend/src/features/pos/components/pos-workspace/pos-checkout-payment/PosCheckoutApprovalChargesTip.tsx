@@ -159,7 +159,7 @@ export function PosCheckoutApprovalChargesTip({
                       : `${preset} ${tipUnit}`}
                   </button>
                 ))}
-                <input
+                <input inputMode="decimal"
                   className="no-spin-arrows pos-checkout-tip-custom-input"
                   type="number"
                   min="0"

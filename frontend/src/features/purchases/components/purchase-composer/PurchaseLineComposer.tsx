@@ -98,8 +98,8 @@ export function PurchaseLineComposer({
             )}
           </div>
         </Field>
-        <Field label={t('purchases.purchase_composer.purchase_line_composer.s9', "الكمية")}><input type="number" min="0.001" step="0.001" value={lineQty} onChange={(event) => onQtyChange(Number(event.target.value || 0))} disabled={isPending} /></Field>
-        <Field label={t('purchases.purchase_composer.purchase_line_composer.s10', "التكلفة")}><input type="number" min="0" step="0.01" value={lineCost} onChange={(event) => onCostChange(Number(event.target.value || 0))} disabled={isPending} /></Field>
+        <Field label={t('purchases.purchase_composer.purchase_line_composer.s9', "الكمية")}><input inputMode="decimal" type="number" min="0.001" step="0.001" value={lineQty} onChange={(event) => onQtyChange(Number(event.target.value || 0))} disabled={isPending} /></Field>
+        <Field label={t('purchases.purchase_composer.purchase_line_composer.s10', "التكلفة")}><input inputMode="decimal" type="number" min="0" step="0.01" value={lineCost} onChange={(event) => onCostChange(Number(event.target.value || 0))} disabled={isPending} /></Field>
       </div>
       {lineError ? <div className="error-box">{lineError}</div> : null}
       <div className="actions form-subactions">

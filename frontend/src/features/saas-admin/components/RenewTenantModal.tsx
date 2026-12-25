@@ -93,7 +93,7 @@ export function RenewTenantModal({
           </Field>
           <div className="saas-modal-grid-2">
             <Field label={t('saas_admin.renew_tenant_modal.s10', "المبلغ المدفوع (اختياري)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 value={paymentAmount}

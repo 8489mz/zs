@@ -128,7 +128,7 @@ export function AdminSettingsDialog({
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={0}
                 max={100}

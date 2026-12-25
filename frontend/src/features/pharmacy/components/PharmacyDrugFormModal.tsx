@@ -203,7 +203,7 @@ export function PharmacyDrugFormModal({
 
             <div>
               <label style={labelStyle}>{t('pharmacy.pharmacy_drug_form_modal.s37', "سعر العلبة (التسعيرة الجبرية)")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.1"
                 min="0"
@@ -215,7 +215,7 @@ export function PharmacyDrugFormModal({
 
             <div>
               <label style={labelStyle}>{t('pharmacy.pharmacy_drug_form_modal.s38', "عدد الشرائط / الوحدات بالعلبة")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 value={formData.units_per_box ?? 1}
@@ -226,7 +226,7 @@ export function PharmacyDrugFormModal({
 
             <div>
               <label style={labelStyle}>{t('pharmacy.pharmacy_drug_form_modal.s39', "سعر بيع الشريط التلقائي")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 min="0"

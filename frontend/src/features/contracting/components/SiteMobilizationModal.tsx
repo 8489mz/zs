@@ -298,7 +298,7 @@ export function SiteMobilizationModal({
                 <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                   {t('contracting.site_mobilization_modal.s17', "المبلغ المنصرف (")}{currencySymbol}) *
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0.01"
                   step="any"

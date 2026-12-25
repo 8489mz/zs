@@ -324,7 +324,7 @@ export function ContainerPreordersModal({ isOpen, onClose, shipment }: Container
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 3 }}>
                   الكمية المحجوزة:
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   className="input"
                   style={{ width: '100%', padding: '6px 8px', fontSize: 12.5 }}
@@ -339,7 +339,7 @@ export function ContainerPreordersModal({ isOpen, onClose, shipment }: Container
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 3 }}>
                   سعر البيع المتفق (ج.م):
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   className="input"
                   style={{ width: '100%', padding: '6px 8px', fontSize: 12.5 }}
@@ -355,7 +355,7 @@ export function ContainerPreordersModal({ isOpen, onClose, shipment }: Container
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 3 }}>
                   عربون الحجز المدفوع (ج.م):
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   className="input"
                   style={{ width: '100%', padding: '6px 8px', fontSize: 12.5 }}
@@ -686,7 +686,7 @@ export function ContainerPreordersModal({ isOpen, onClose, shipment }: Container
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: 4 }}>
                 المبلغ المطلوب رده (ج.م):
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 min="1"

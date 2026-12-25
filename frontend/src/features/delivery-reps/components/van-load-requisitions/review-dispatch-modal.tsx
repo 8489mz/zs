@@ -353,7 +353,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                           >
                                             <PlusIcon size={11} />
                                           </button>
-                                          <input
+                                          <input inputMode="decimal"
                                             type="number"
                                             min="0"
                                             max={Number.isFinite(maxApprovedQty) ? Math.max(0, Math.floor((maxApprovedQty - (it.approvedPieces || 0)) / mult)) : undefined}
@@ -438,7 +438,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                           >
                                             <PlusIcon size={11} />
                                           </button>
-                                          <input
+                                          <input inputMode="decimal"
                                             type="number"
                                             min="0"
                                             max={Number.isFinite(maxApprovedQty) ? Math.max(0, maxApprovedQty - (it.approvedCartons || 0) * mult) : undefined}
@@ -539,7 +539,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                       >
                                         <PlusIcon size={12} />
                                       </button>
-                                      <input
+                                      <input inputMode="decimal"
                                         type="number"
                                         min="0"
                                         max={Number.isFinite(maxApprovedQty) ? maxApprovedQty : undefined}

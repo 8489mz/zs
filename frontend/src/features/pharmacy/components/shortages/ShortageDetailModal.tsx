@@ -95,7 +95,7 @@ export const ShortageDetailModal: React.FC<ShortageDetailModalProps> = ({
               <label style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>
                 {t('pharmacy.shortages.shortage_detail_modal.s9', "الكمية المطلوبة (العلب)")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 className="purchase-prototype-field-input"

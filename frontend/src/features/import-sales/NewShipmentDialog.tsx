@@ -299,7 +299,7 @@ export function NewShipmentDialog({ open, onClose }: NewShipmentDialogProps) {
             <label style={{ display: 'block', fontSize: '0.8125rem', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
               فترة السماح للأرضيات (Free Demurrage Days)
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={freeDemurrageDays}
               onChange={(e) => setFreeDemurrageDays(Number(e.target.value))}

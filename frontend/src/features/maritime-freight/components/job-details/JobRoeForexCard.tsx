@@ -119,7 +119,7 @@ export function JobRoeForexCard({ job, onUpdated }: Props) {
           </div>
 
           <Field label={t('maritime_freight.job_details.job_roe_forex_card.s16', "سعر الصرف الفعلي عند سداد الخط / استلام إذن التسليم (EGP/USD)")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.01"
               placeholder={t('maritime_freight.job_details.job_roe_forex_card.s17', "مثال: 49.25")}

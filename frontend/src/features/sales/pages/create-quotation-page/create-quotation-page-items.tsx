@@ -126,7 +126,7 @@ export function CreateQuotationPageItems(props: CreateQuotationPageItemsProps) {
               </button>
             ))}
           </div>
-          <input
+          <input inputMode="decimal"
             type="number"
             min="0"
             max="100"
@@ -187,7 +187,7 @@ export function CreateQuotationPageItems(props: CreateQuotationPageItemsProps) {
               {t('sales.create_quotation_page.s34', "نسبة مئوية %")}
             </button>
           </div>
-          <input
+          <input inputMode="decimal"
             type="number"
             min="0"
             value={discountValue}
@@ -290,7 +290,7 @@ export function CreateQuotationPageItems(props: CreateQuotationPageItemsProps) {
                   />
                 </td>
                 <td>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     value={item.quantity}
@@ -307,7 +307,7 @@ export function CreateQuotationPageItems(props: CreateQuotationPageItemsProps) {
                   />
                 </td>
                 <td>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="0.01"
@@ -325,7 +325,7 @@ export function CreateQuotationPageItems(props: CreateQuotationPageItemsProps) {
                   />
                 </td>
                 <td>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     step="0.01"
@@ -342,7 +342,7 @@ export function CreateQuotationPageItems(props: CreateQuotationPageItemsProps) {
                   />
                 </td>
                 <td>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     max="100"

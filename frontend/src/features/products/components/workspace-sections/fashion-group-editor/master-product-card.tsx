@@ -59,7 +59,7 @@ export function MasterProductCard({ variantRows, commonDraft, setCommonDraft, mu
           </Field>
 
           <Field label={t('products.workspace_sections.fashion_group_editor_card.s7', "سعر الشراء")}>
-            <input
+            <input inputMode="decimal"
               className="purchase-prototype-field-input"
               type="number"
               step="0.01"
@@ -70,7 +70,7 @@ export function MasterProductCard({ variantRows, commonDraft, setCommonDraft, mu
           </Field>
 
           <Field label={t('products.workspace_sections.fashion_group_editor_card.s8', "سعر البيع (قطاعي)")}>
-            <input
+            <input inputMode="decimal"
               className="purchase-prototype-field-input"
               type="number"
               step="0.01"
@@ -82,7 +82,7 @@ export function MasterProductCard({ variantRows, commonDraft, setCommonDraft, mu
           </Field>
 
           <Field label={t('products.workspace_sections.fashion_group_editor_card.s9', "سعر الجملة")}>
-            <input
+            <input inputMode="decimal"
               className="purchase-prototype-field-input"
               type="number"
               step="0.01"
@@ -94,7 +94,7 @@ export function MasterProductCard({ variantRows, commonDraft, setCommonDraft, mu
           </Field>
 
           <Field label={t('products.workspace_sections.fashion_group_editor_card.s10', "الحد الأدنى الافتراضي")}>
-            <input
+            <input inputMode="decimal"
               className="purchase-prototype-field-input"
               type="number"
               value={commonDraft.minStock}

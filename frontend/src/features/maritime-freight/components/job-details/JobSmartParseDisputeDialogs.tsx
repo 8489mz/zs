@@ -376,7 +376,7 @@ export function JobSmartParseDisputeDialogs({
 
             <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <Field label={`المبلغ المتنازع عليه (${disputeInvoice.currency}) *`}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={disputeAmountInput}
                   onChange={(e) => setDisputeAmountInput(e.target.value)}

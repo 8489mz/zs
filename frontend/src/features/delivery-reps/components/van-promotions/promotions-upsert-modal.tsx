@@ -197,7 +197,7 @@ export function PromotionsUpsertModal({
               <label style={{ display: 'block', fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>
                 {t('delivery_reps.van_promotions_admin_tab.s55', "الحد الأدنى لقيمة الفاتورة (ج.م) *")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 value={thresholdAmount}
@@ -267,7 +267,7 @@ export function PromotionsUpsertModal({
                     style={{ width: '100%' }}
                   />
                 </div>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="1"
                   placeholder={t('delivery_reps.van_promotions_admin_tab.s58', "الكمية")}
@@ -338,7 +338,7 @@ export function PromotionsUpsertModal({
                 <label style={{ display: 'block', fontSize: '11.5px', color: '#64748b', marginBottom: '4px' }}>
                   {t('delivery_reps.van_promotions_admin_tab.s63', "كمية البونص *")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="1"
                   value={rewardBonusQty}
@@ -360,7 +360,7 @@ export function PromotionsUpsertModal({
               <label style={{ display: 'block', fontSize: '11.5px', color: '#64748b', marginBottom: '4px' }}>
                 {t('delivery_reps.van_promotions_admin_tab.s64', "نسبة الخصم المئوية (%) *")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 max="100"
@@ -382,7 +382,7 @@ export function PromotionsUpsertModal({
               <label style={{ display: 'block', fontSize: '11.5px', color: '#64748b', marginBottom: '4px' }}>
                 {t('delivery_reps.van_promotions_admin_tab.s65', "مبلغ الخصم النقدي (ج.م) *")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 value={rewardDiscountAmount}
@@ -444,7 +444,7 @@ export function PromotionsUpsertModal({
             <label style={{ display: 'block', fontSize: '11.5px', color: '#64748b', marginBottom: '4px' }}>
               {t('delivery_reps.van_promotions_admin_tab.s68', "تكرار الباقة بالفاتورة")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="1"
               value={formMaxApps}

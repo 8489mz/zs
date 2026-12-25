@@ -200,7 +200,7 @@ export const RecordInspectionModal: FC<RecordInspectionModalProps> = ({
             <label style={{ display: 'block', marginBottom: '4px', fontSize: '12.5px', fontWeight: 600, color: '#334155' }}>
               {t('inventory.quality.record_inspection_modal.s8', "إجمالي الكمية المفحوصة")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0.01"
               step="1"
@@ -215,7 +215,7 @@ export const RecordInspectionModal: FC<RecordInspectionModalProps> = ({
             <label style={{ display: 'block', marginBottom: '4px', fontSize: '12.5px', fontWeight: 600, color: '#166534' }}>
               {t('inventory.quality.record_inspection_modal.s9', "الكمية السليمة المقبولة")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="1"
@@ -229,7 +229,7 @@ export const RecordInspectionModal: FC<RecordInspectionModalProps> = ({
             <label style={{ display: 'block', marginBottom: '4px', fontSize: '12.5px', fontWeight: 600, color: '#991b1b' }}>
               {t('inventory.quality.record_inspection_modal.s10', "الكمية المعيبة المرفوضة")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="1"
@@ -246,7 +246,7 @@ export const RecordInspectionModal: FC<RecordInspectionModalProps> = ({
             <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>
               {t('inventory.quality.record_inspection_modal.s11', "القيمة المقاسة فعلياً (")}{selectedPoint.measure_unit || t('inventory.quality.record_inspection_modal.s12', "وحدة القياس")}{t('inventory.quality.record_inspection_modal.s13', ") [الحدود:")} {selectedPoint.norm_measure_min ?? '—'} {t('inventory.quality.record_inspection_modal.s14', "إلى")} {selectedPoint.norm_measure_max ?? '—'}] *
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.001"
               required

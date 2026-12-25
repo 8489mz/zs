@@ -106,7 +106,7 @@ export function AddonsManagementDialog({ open, onClose }: AddonsManagementDialog
               </Field>
 
               <Field label={t('products.addons_management_dialog.s6', "السعر للعميل *")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={0}
                   step={0.01}
@@ -117,7 +117,7 @@ export function AddonsManagementDialog({ open, onClose }: AddonsManagementDialog
               </Field>
 
               <Field label={t('products.addons_management_dialog.s7', "التكلفة (اختياري)")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={0}
                   step={0.01}

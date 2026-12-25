@@ -140,7 +140,7 @@ export function ScheduleGeneratorPreviewTable({ previewTasks, customTasks, setCu
                   </td>
                   <td style={{ padding: '4px 6px', textAlign: 'center', verticalAlign: 'middle' }}>
                     <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         min="1"
                         max="365"

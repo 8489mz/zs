@@ -95,7 +95,7 @@ export function PosCheckoutPaymentLegs({
               </button>
             )}
           </div>
-          <input
+          <input inputMode="decimal"
             id="pos-checkout-cash-input"
             ref={cashAmountInputRef}
             data-autofocus={!customerPickerOpen && !isCreditSale ? true : undefined}
@@ -171,7 +171,7 @@ export function PosCheckoutPaymentLegs({
               </button>
             )}
           </div>
-          <input
+          <input inputMode="decimal"
             id="pos-checkout-card-input"
             ref={cardAmountInputRef}
             className="no-spin-arrows"
@@ -246,7 +246,7 @@ export function PosCheckoutPaymentLegs({
               </button>
             )}
           </div>
-          <input
+          <input inputMode="decimal"
             id="pos-checkout-transfer-input"
             ref={transferAmountInputRef}
             className="no-spin-arrows"

@@ -462,7 +462,7 @@ export const ReconcileSettlementModal: React.FC<ReconcileSettlementModalProps> =
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                 {t('settings.workspace_sections.settings_marketplaces_section.s540', "إجمالي مبيعات البضاعة (Gross Product Sales):")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={settlementForm.grossSales || ''}
@@ -480,7 +480,7 @@ export const ReconcileSettlementModal: React.FC<ReconcileSettlementModalProps> =
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                 {t('settings.workspace_sections.settings_marketplaces_section.s541', "عمولات البيع ورسوم الإحالة (Referral Fees):")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={settlementForm.referralFees || ''}
@@ -498,7 +498,7 @@ export const ReconcileSettlementModal: React.FC<ReconcileSettlementModalProps> =
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                 {t('settings.workspace_sections.settings_marketplaces_section.s542', "مصاريف الشحن والتخزين FBA / FBN:")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={settlementForm.fulfillmentFees || ''}
@@ -516,7 +516,7 @@ export const ReconcileSettlementModal: React.FC<ReconcileSettlementModalProps> =
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                 {t('settings.workspace_sections.settings_marketplaces_section.s543', "المرتجعات والمردودات (Customer Refunds):")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={settlementForm.refunds || ''}
@@ -534,7 +534,7 @@ export const ReconcileSettlementModal: React.FC<ReconcileSettlementModalProps> =
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                 {t('settings.workspace_sections.settings_marketplaces_section.s544', "مصاريف تخزين شهري / إعلانات أخرى:")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={settlementForm.storageOrOtherFees || ''}
@@ -552,7 +552,7 @@ export const ReconcileSettlementModal: React.FC<ReconcileSettlementModalProps> =
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#15803d', marginBottom: '4px' }}>
                 {t('settings.workspace_sections.settings_marketplaces_section.s545', "صافي التحويل المودع في حساب البنك (Net Payout):")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={settlementForm.netPayout || ''}

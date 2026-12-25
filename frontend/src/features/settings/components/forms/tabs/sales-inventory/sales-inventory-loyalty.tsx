@@ -103,7 +103,7 @@ export function SalesInventoryLoyalty({ form, disabled, loyaltyBookDigits, loyal
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
+                  <input inputMode="decimal"
                     className="purchase-prototype-field-input"
                     type="number"
                     min="0"
@@ -164,7 +164,7 @@ export function SalesInventoryLoyalty({ form, disabled, loyaltyBookDigits, loyal
                   </div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <input
+                  <input inputMode="decimal"
                     className="purchase-prototype-field-input"
                     type="number"
                     min="0.01"
@@ -224,7 +224,7 @@ export function SalesInventoryLoyalty({ form, disabled, loyaltyBookDigits, loyal
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <input
+                <input inputMode="decimal"
                   className="purchase-prototype-field-input"
                   type="number"
                   min="0"
@@ -250,7 +250,7 @@ export function SalesInventoryLoyalty({ form, disabled, loyaltyBookDigits, loyal
                 </div>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <input
+                <input inputMode="decimal"
                   className="purchase-prototype-field-input"
                   type="number"
                   min="1"

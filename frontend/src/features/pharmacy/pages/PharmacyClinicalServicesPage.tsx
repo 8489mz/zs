@@ -328,7 +328,7 @@ export default function PharmacyClinicalServicesPage() {
                     <label style={{ fontSize: '0.78rem', fontWeight: 600, color: '#334155', display: 'block', marginBottom: '4px' }}>
                       {t('pharmacy.pharmacy_clinical_services_page.s37', "رسوم الخدمة (")}{getGlobalCurrencySymbol()})
                     </label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.01"
                       className="purchase-prototype-field-input"

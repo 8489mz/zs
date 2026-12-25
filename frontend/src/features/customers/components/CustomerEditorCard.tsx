@@ -458,7 +458,7 @@ export function CustomerEditorCard({
             hint={__t('customers.customer_editor_card.s5', "الرصيد الدفتري الحالي")}
             error={form.formState.errors.balance?.message}
           >
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.01"
               {...form.register('balance')}
@@ -493,7 +493,7 @@ export function CustomerEditorCard({
             hint={profile.creditLimitHint}
             error={form.formState.errors.creditLimit?.message}
           >
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.01"
               {...form.register('creditLimit')}

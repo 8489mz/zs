@@ -460,7 +460,7 @@ export function QuickStockAdjustmentDialog({
               </Field>
 
               <Field label={`الكمية (${unitName})`} error={adjustmentForm.formState.errors.qty?.message}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   step="0.001"
@@ -562,7 +562,7 @@ export function QuickStockAdjustmentDialog({
           <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
               <Field label={`الكمية التالفة (${unitName})`} error={damagedForm.formState.errors.qty?.message}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0.001"
                   step="0.001"

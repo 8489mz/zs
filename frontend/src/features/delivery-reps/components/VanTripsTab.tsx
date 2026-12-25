@@ -458,23 +458,17 @@ export function VanTripsTab() {
                     )}
                   </td>
                                     <td data-testid="van-trip-actions" style={{ padding: '8px 6px', textAlign: 'center', overflow: 'visible' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
-                      {t.status !== 'settled' && (
-                        <Button
-                          variant="primary"
-                          style={{ fontSize: '11px', padding: '3px 8px', whiteSpace: 'nowrap', backgroundColor: '#170e5e', color: '#ffffff' }}
-                          onClick={() => setSettlingTripId(t.id)}
-                        >
-                          تسوية وإغلاق
-                        </Button>
-                      )}
-                      <Button
-                        variant="secondary"
-                        style={{ fontSize: '11px', padding: '3px 8px', whiteSpace: 'nowrap' }}
-                        onClick={() => setSelectedTripId(t.id)}
-                      >
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', width: '100%', minWidth: '150px' }}>
+                      <Button variant="secondary" style={{ fontSize: '11px', padding: '3px 4px', whiteSpace: 'nowrap', width: '100%' }} onClick={() => setSelectedTripId(t.id)}>
                         {__t('delivery_reps.van_trips_tab.s31', 'تفاصيل ↗')}
                       </Button>
+                      {t.status !== 'settled' ? (
+                        <Button variant="primary" style={{ fontSize: '11px', padding: '3px 4px', whiteSpace: 'nowrap', width: '100%', backgroundColor: '#170e5e', color: '#ffffff' }} onClick={() => setSettlingTripId(t.id)}>
+                          تسوية وإغلاق
+                        </Button>
+                      ) : (
+                        <span aria-hidden="true" />
+                      )}
                     </div>
                   </td>
                 </tr>

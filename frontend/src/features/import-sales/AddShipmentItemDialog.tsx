@@ -99,7 +99,7 @@ export function AddShipmentItemDialog({ open, onClose, shipmentId }: { open: boo
           
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
             <Field label={t('import_sales.add_shipment_item_dialog.s7', "الكمية الواردة")} error={form.formState.errors.quantity?.message}>
-              <input 
+              <input inputMode="decimal" 
                 type="number" 
                 {...form.register('quantity')} 
                 disabled={mutation.isPending} 
@@ -119,7 +119,7 @@ export function AddShipmentItemDialog({ open, onClose, shipmentId }: { open: boo
             </Field>
 
             <Field label={t('import_sales.add_shipment_item_dialog.s8', "سعر الشراء الفعلي (بالدولار $)")} error={form.formState.errors.factoryUnitPriceUsd?.message}>
-              <input 
+              <input inputMode="decimal" 
                 type="number" 
                 step="0.01" 
                 {...form.register('factoryUnitPriceUsd')} 
@@ -142,10 +142,10 @@ export function AddShipmentItemDialog({ open, onClose, shipmentId }: { open: boo
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
             <Field label="وزن الوحدة (كجم)">
-              <input type="number" step="0.001" min="0" className="input" {...form.register('unitWeightKg')} disabled={mutation.isPending} />
+              <input inputMode="decimal" type="number" step="0.001" min="0" className="input" {...form.register('unitWeightKg')} disabled={mutation.isPending} />
             </Field>
             <Field label="حجم الوحدة (CBM)">
-              <input type="number" step="0.0001" min="0" className="input" {...form.register('unitCbm')} disabled={mutation.isPending} />
+              <input inputMode="decimal" type="number" step="0.0001" min="0" className="input" {...form.register('unitCbm')} disabled={mutation.isPending} />
             </Field>
           </div>
           <MutationFeedback isError={mutation.isError} isSuccess={mutation.isSuccess} error={mutation.error} />

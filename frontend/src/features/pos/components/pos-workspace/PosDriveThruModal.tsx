@@ -299,7 +299,7 @@ export function PosDriveThruModal({ open, onClose, branchId: _branchId, onSelect
               <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
                 {t('pos.pos_workspace.pos_drive_thru_modal.s14', "قيمة الطلب")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.5"

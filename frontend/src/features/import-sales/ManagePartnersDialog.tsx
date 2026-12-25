@@ -137,7 +137,7 @@ export function ManagePartnersDialog({ open, onClose }: { open: boolean, onClose
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#1e293b', marginBottom: '5px' }}>
                     {t('import_sales.manage_partners_dialog.s5', "النسبة المئوية (%)")}
                   </label>
-                  <input 
+                  <input inputMode="decimal" 
                     type="number" 
                     step="0.01" 
                     min="0" 
@@ -164,7 +164,7 @@ export function ManagePartnersDialog({ open, onClose }: { open: boolean, onClose
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#1e293b', marginBottom: '5px' }}>
                     {t('import_sales.manage_partners_dialog.s7', "رأس المال الافتتاحي")}
                   </label>
-                  <input 
+                  <input inputMode="decimal" 
                     type="number" 
                     step="0.01" 
                     min="0" 
@@ -320,7 +320,7 @@ export function ManagePartnersDialog({ open, onClose }: { open: boolean, onClose
                         <td style={{ padding: '10px 14px' }} dir="ltr">
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end' }}>
                             <span style={{ color: '#64748b', fontWeight: 700, fontSize: '0.78rem' }}>%</span>
-                            <input 
+                            <input inputMode="decimal" 
                               type="number" 
                               step="0.01"
                               value={p.profit_share_percentage ?? ''} 

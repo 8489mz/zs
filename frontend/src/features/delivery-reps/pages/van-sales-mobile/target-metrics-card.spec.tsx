@@ -44,22 +44,18 @@ const data = {
 } as unknown as VanActiveTripResponse;
 
 describe("TargetMetricsCard placement", () => {
-  it("collapsed metrics sit side by side in one flex row", () => {
-    render(
-      <TargetMetricsCard
-        data={data}
-        isTargetMetricsExpanded={false}
-        setIsTargetMetricsExpanded={vi.fn()}
-      />,
+  it("collapsed shows header only; expanded metrics in 3 columns", () => {
+    const { rerender } = render(
+      <TargetMetricsCard data={data} isTargetMetricsExpanded={false} setIsTargetMetricsExpanded={vi.fn()} />,
     );
     expect(screen.getByText("أهداف الشهر (12-2026)")).toBeTruthy();
-    const sales = screen.getByText("المبيعات");
-    const row = sales.parentElement?.parentElement as HTMLElement;
-    expect(row.style.display).toBe("flex");
-    expect(row.style.flexDirection).toBe("row");
-    expect(row.style.flexWrap).toBe("nowrap");
-    expect(row.textContent).toContain("التحصيل");
-    expect(row.textContent).toContain("الزيارات");
+    expect(screen.queryByText(/المبيعات:/)).toBeNull();
+    rerender(
+      <TargetMetricsCard data={data} isTargetMetricsExpanded={true} setIsTargetMetricsExpanded={vi.fn()} />,
+    );
+    expect(screen.getByText(/المبيعات:/)).toBeTruthy();
+    expect(screen.getByText(/التحصيل:/)).toBeTruthy();
+    expect(screen.getByText(/الزيارات:/)).toBeTruthy();
   });
 
   it("route page carries no target counter; card renders after settle tab", () => {

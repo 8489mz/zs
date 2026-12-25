@@ -103,7 +103,7 @@ export function TenderItemsTable({
                         {item.unit}
                       </td>
                       <td style={{ padding: '8px 4px', textAlign: 'center' }}>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="0"
                           value={item.estimatedQty}
@@ -119,7 +119,7 @@ export function TenderItemsTable({
                       </td>
                       <td style={{ padding: '8px 4px', textAlign: 'center' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
-                          <input
+                          <input inputMode="decimal"
                             type="number"
                             min="0"
                             max="100"
@@ -211,7 +211,7 @@ export function TenderItemsTable({
                                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', marginTop: '6px', paddingTop: '4px', borderTop: '1px dashed #e2e8f0' }}>
                                     <div>
                                       <label style={{ display: 'block', fontSize: '9.5px', color: '#64748b', marginBottom: '1px' }}>{t('contracting.tender_estimator_modal.s65', "المعدل/")}{item.unit}:</label>
-                                      <input
+                                      <input inputMode="decimal"
                                         type="number"
                                         step="any"
                                         min="0"
@@ -233,7 +233,7 @@ export function TenderItemsTable({
                                     </div>
                                     <div>
                                       <label style={{ display: 'block', fontSize: '9.5px', color: '#64748b', marginBottom: '1px' }}>{t('contracting.tender_estimator_modal.s66', "سعر الوحدة:")}</label>
-                                      <input
+                                      <input inputMode="decimal"
                                         type="number"
                                         step="any"
                                         min="0"

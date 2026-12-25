@@ -74,7 +74,7 @@ export const DepreciateAssetModal: React.FC<DepreciateAssetModalProps> = ({
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
               {t('accounting.fixed_assets.depreciate_modals.s3', "عدد الشهور المطلوب إهلاكها")} <span style={{ color: '#e11d48' }}>*</span>
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="1"
               max="120"
@@ -191,7 +191,7 @@ export const BatchDepreciateModal: React.FC<BatchDepreciateModalProps> = ({
             <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
               {t('accounting.fixed_assets.depreciate_modals.s13', "عدد شهور الإهلاك")} <span style={{ color: '#e11d48' }}>*</span>
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="1"
               max="12"

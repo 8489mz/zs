@@ -248,7 +248,7 @@ export function CreateGuaranteeModal({
           </Field>
 
           <Field label={`قيمة الضمان (${formData.currency}) *`}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0.01"
               step="any"

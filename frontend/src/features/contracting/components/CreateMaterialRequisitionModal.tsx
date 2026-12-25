@@ -242,7 +242,7 @@ export function CreateMaterialRequisitionModal({
             </Field>
 
             <Field label={t('contracting.create_material_requisition_modal.s12', "الكمية المصروفة *")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="any"
                 min="0.001"
@@ -256,7 +256,7 @@ export function CreateMaterialRequisitionModal({
             </Field>
 
             <Field label={`تكلفة الوحدة (${currencySymbol}) *`}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="any"
                 min="0"

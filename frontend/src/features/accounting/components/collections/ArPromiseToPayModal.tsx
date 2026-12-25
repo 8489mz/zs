@@ -117,7 +117,7 @@ export const ArPromiseToPayModal: React.FC<ArPromiseToPayModalProps> = ({
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                 {t('accounting.collections.ar_promise_to_pay_modal.s3', "المبلغ المتعهد بسداده (ج.م) *")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 min="0.01"

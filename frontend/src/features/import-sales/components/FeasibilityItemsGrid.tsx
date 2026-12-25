@@ -221,7 +221,7 @@ export function FeasibilityItemsGrid({
                     />
                   </td>
                   <td style={{ padding: '6px 8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       value={it.qty ?? ''}
                       onChange={(e) => handleUpdateItem(idx, 'qty', parseFeasibilityNumberInput(e.target.value))}
@@ -229,7 +229,7 @@ export function FeasibilityItemsGrid({
                     />
                   </td>
                   <td style={{ padding: '6px 8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.01"
                       value={it.factoryPriceUsd ?? ''}
@@ -238,7 +238,7 @@ export function FeasibilityItemsGrid({
                     />
                   </td>
                   <td style={{ padding: '6px 8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.1"
                       placeholder="مثال: 5"
@@ -248,7 +248,7 @@ export function FeasibilityItemsGrid({
                     />
                   </td>
                   <td style={{ padding: '6px 8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.001"
                       placeholder="0.01"
@@ -258,7 +258,7 @@ export function FeasibilityItemsGrid({
                     />
                   </td>
                   <td style={{ padding: '6px 8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       placeholder="سعر المحل..."
                       value={it.expectedLocalMarketPriceEgp ?? ''}

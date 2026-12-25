@@ -334,7 +334,7 @@ export function JobChargesTab({ job, onUpdated }: Props) {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
             <Field label={t('maritime_freight.job_details.job_charges_tab.s25', "التكلفة المباشرة (Cost)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder="0.00"
                 value={form.costAmount}
@@ -344,7 +344,7 @@ export function JobChargesTab({ job, onUpdated }: Props) {
             </Field>
 
             <Field label={t('maritime_freight.job_details.job_charges_tab.s26', "سعر البيع للعميل (Sell)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder="0.00"
                 value={form.sellAmount}
@@ -354,7 +354,7 @@ export function JobChargesTab({ job, onUpdated }: Props) {
             </Field>
 
             <Field label={t('maritime_freight.job_details.job_charges_tab.s27', "الضريبة %")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder="0"
                 value={form.taxRatePercent}

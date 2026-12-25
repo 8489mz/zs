@@ -171,7 +171,7 @@ export function JobMoneyDialogs({
 
             <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <Field label={`مبلغ الفاتورة المفوتر للعميل (${currencySymbol}) *`}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={invoiceAmountInput}
                   onChange={(e) => setInvoiceAmountInput(e.target.value)}
@@ -245,7 +245,7 @@ export function JobMoneyDialogs({
               </div>
 
               <Field label={`مبلغ المصروف (${currencySymbol}) *`}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={expenseAmountInput}
                   onChange={(e) => setExpenseAmountInput(e.target.value)}

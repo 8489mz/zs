@@ -265,7 +265,7 @@ function QuickTransferModal({
             {t('inventory.inventory_tree.inventory_tree_modals.s15', "نقل كل الرصيد المتاح (")}{maxQty})
           </label>
           {!transferAll && (
-            <input
+            <input inputMode="decimal"
               type="number"
               min={1}
               max={maxQty}

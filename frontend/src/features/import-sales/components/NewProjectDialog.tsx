@@ -213,7 +213,7 @@ export function NewProjectDialog(props: NewProjectDialogProps) {
               <label style={{ fontSize: '11px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 3 }}>
                 عدد الحاويات التقديري
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={1}
                 value={containerCount}
@@ -340,7 +340,7 @@ export function NewProjectDialog(props: NewProjectDialogProps) {
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', display: 'block', marginBottom: 3 }}>
                 مبلغ رأس المال المرصود ({budgetCurrency === 'EGP' ? 'جنيه مصري' : 'دولار أمريكي'})
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={allocatedCapital}
                 onChange={(e) => setAllocatedCapital(Number(e.target.value))}
@@ -363,7 +363,7 @@ export function NewProjectDialog(props: NewProjectDialogProps) {
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', display: 'block', marginBottom: 3 }}>
                 العائد المستهدف على الاستثمار ROI (%)
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={targetRoi}
                 onChange={(e) => setTargetRoi(Number(e.target.value))}
@@ -542,7 +542,7 @@ export function NewProjectDialog(props: NewProjectDialogProps) {
 
                 {/* Capital Share Input */}
                 <div>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     placeholder={`حصة رأس المال (${budgetCurrency})`}
                     value={partner.capitalShare || ''}
@@ -564,7 +564,7 @@ export function NewProjectDialog(props: NewProjectDialogProps) {
 
                 {/* Profit Percentage Input */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     step="0.1"
                     placeholder="%"

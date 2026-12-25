@@ -20,7 +20,7 @@ export function StockCountComposerQuickEntry({ t, scopeProducts, products, form,
       <div className="entry-row-picker">
         <InventoryProductPicker products={scopeProducts.length > 0 ? scopeProducts : products} value={form.productId} onChange={(productId) => onFormChange({ productId })} showStock showPrice={false} hideHint={true} />
       </div>
-      <input
+      <input inputMode="decimal"
         type="number"
         min="0"
         step="0.001"

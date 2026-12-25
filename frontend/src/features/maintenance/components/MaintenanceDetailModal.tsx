@@ -540,7 +540,7 @@ export function MaintenanceDetailModal({
                 style={{ minHeight: '60px', lineHeight: 1.5, padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '0.825rem', width: '100%', boxSizing: 'border-box', resize: 'vertical' }}
               />
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   step="0.01"
@@ -621,7 +621,7 @@ export function MaintenanceDetailModal({
                 setPartPrice(Number(p.retailPrice || 0));
               }}
             />
-            <input
+            <input inputMode="decimal"
               type="number"
               min="1"
               placeholder={t('maintenance.maintenance_detail_modal.s14', "الكمية")}
@@ -630,7 +630,7 @@ export function MaintenanceDetailModal({
               onChange={(e) => setPartQty(Number(e.target.value))}
               style={{ height: '36px', padding: '0 8px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '0.825rem', width: '100%', boxSizing: 'border-box', margin: 0 }}
             />
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="0.01"
@@ -714,7 +714,7 @@ export function MaintenanceDetailModal({
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}>
               <span style={{ color: '#64748b' }}>{t('maintenance.maintenance_detail_modal.s27', "تعديل إجمالي الحساب:")}</span>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="10"

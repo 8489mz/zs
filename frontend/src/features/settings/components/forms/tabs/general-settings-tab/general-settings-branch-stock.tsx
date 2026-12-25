@@ -169,7 +169,7 @@ export function GeneralSettingsBranchStock({ isContractingVertical, t, isMaritim
               <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '4px', display: 'block' }}>
                 {t('settings.forms.tabs.general_settings_tab.s28', "أيام السماح المجانية للحاويات (Demurrage)")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 max="90"

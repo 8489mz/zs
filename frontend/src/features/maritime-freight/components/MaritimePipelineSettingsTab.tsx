@@ -534,7 +534,7 @@ export function MaritimePipelineSettingsTab() {
           </Field>
 
           <Field label={config.defaultMarginType === 'fixed' ? t('maritime_freight.maritime_pipeline_settings_tab.s35', "قيمة الربح الثابت للحاوية ($ USD) *") : t('maritime_freight.maritime_pipeline_settings_tab.s36', "نسبة الربح المئوية المضافة (%) *")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={1}
               value={config.defaultMarginValue}
@@ -549,7 +549,7 @@ export function MaritimePipelineSettingsTab() {
               <span className="desktop-only-inline"> ($ Margin Floor)</span> *
             </span>
           )}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               value={config.marginFloor}
@@ -581,7 +581,7 @@ export function MaritimePipelineSettingsTab() {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
           <Field label={t('maritime_freight.maritime_pipeline_settings_tab.s45', "مهلة انتظار عروض الشحنات العادية (بالساعات) *")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={1}
               max={168}
@@ -592,7 +592,7 @@ export function MaritimePipelineSettingsTab() {
           </Field>
 
           <Field label={t('maritime_freight.maritime_pipeline_settings_tab.s46', "مهلة انتظار عروض الشحنات العاجلة Spot (بالساعات) *")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={1}
               max={48}
@@ -603,7 +603,7 @@ export function MaritimePipelineSettingsTab() {
           </Field>
 
           <Field label={t('maritime_freight.maritime_pipeline_settings_tab.s47', "الحد الأدنى لأيام السماح للترسية المبكرة (أيام)")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={7}
               max={45}

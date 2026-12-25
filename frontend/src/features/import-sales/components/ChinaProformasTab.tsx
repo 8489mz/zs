@@ -511,7 +511,7 @@ export function ChinaProformasTab() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 3 }}>
                 سعر صرف التعاقد (ج.م):
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 min="1"
@@ -527,7 +527,7 @@ export function ChinaProformasTab() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 3 }}>
                 إجمالي القيمة التعاقدية ($):
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 min="0.01"
@@ -661,7 +661,7 @@ export function ChinaProformasTab() {
                             </span>
                           )}
                         </div>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="1"
                           className="input"
@@ -674,7 +674,7 @@ export function ChinaProformasTab() {
                             setPiItems(next);
                           }}
                         />
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           step="0.01"
                           min="0"
@@ -750,7 +750,7 @@ export function ChinaProformasTab() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 3 }}>
                 الدفعة المقدمة (%):
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="100"
@@ -769,7 +769,7 @@ export function ChinaProformasTab() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#475569', marginBottom: 3 }}>
                 نسبة المتبقي (%):
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="100"

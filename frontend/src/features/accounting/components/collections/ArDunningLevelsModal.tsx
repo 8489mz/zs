@@ -144,7 +144,7 @@ export const ArDunningLevelsModal: FC<ArDunningLevelsModalProps> = ({
                   <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#475569', marginBottom: '3px' }}>
                     {t('accounting.collections.ar_dunning_levels_modal.s5', "مهلة التأخير (أيام بعد الاستحقاق)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     value={lvl.days_past_due}

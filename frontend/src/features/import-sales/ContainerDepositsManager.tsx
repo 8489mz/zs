@@ -385,7 +385,7 @@ export function ContainerDepositsManager() {
               <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
                 مبلغ التأمين (ج.م): *
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 className="input"
                 style={{ width: '100%', padding: '7px 10px', fontSize: 13 }}
@@ -498,7 +498,7 @@ export function ContainerDepositsManager() {
                 <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
                   المبلغ المسترد نقداً أو بالحساب (ج.م): *
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   className="input"
                   style={{ width: '100%', padding: '7px 10px', fontSize: 13 }}
@@ -512,7 +512,7 @@ export function ContainerDepositsManager() {
                 <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
                   الخصومات ومصاريف التأخير (Detention):
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   className="input"
                   style={{ width: '100%', padding: '7px 10px', fontSize: 13 }}

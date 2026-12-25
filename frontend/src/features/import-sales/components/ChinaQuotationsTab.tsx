@@ -381,7 +381,7 @@ export function ChinaQuotationsTab() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#0369a1', marginBottom: 3 }}>
                 سعر وحدة الصنف من المصنع ($ - FOB): *
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 min="0.01"
@@ -400,7 +400,7 @@ export function ChinaQuotationsTab() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 3 }}>
                 سعر صرف التقدير (ج.م/$):
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 min="1"
@@ -415,7 +415,7 @@ export function ChinaQuotationsTab() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 3 }}>
                 نصيب القطعة من الشحن البحري ($):
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.1"
                 min="0"
@@ -432,7 +432,7 @@ export function ChinaQuotationsTab() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 3 }}>
                 نسبة التعريفة الجمركية المقدرة (%):
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.5"
                 min="0"
@@ -452,7 +452,7 @@ export function ChinaQuotationsTab() {
               <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
                 مدة الإنتاج والتجهيز (أيام):
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 className="input"

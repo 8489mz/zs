@@ -514,7 +514,7 @@ export function MaritimeAgentsTab() {
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
             <Field label={t('maritime_freight.maritime_agents_tab.s56', "المبلغ بالدولار ($)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder="0.00"
                 value={formData.amount}
@@ -524,7 +524,7 @@ export function MaritimeAgentsTab() {
             </Field>
 
             <Field label={t('maritime_freight.maritime_agents_tab.s57', "نسبة المناصفة %")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder="50"
                 value={formData.profitSharePercent}
@@ -534,7 +534,7 @@ export function MaritimeAgentsTab() {
             </Field>
 
             <Field label={t('maritime_freight.maritime_agents_tab.s58', "سعر الصرف (EGP/USD)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder="49.0"
                 value={formData.exchangeRate}

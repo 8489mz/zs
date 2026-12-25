@@ -104,7 +104,7 @@ export function CustomsBrokerDisburseDialog({ isDisburseOpen, setIsDisburseOpen,
             <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
               مبلغ العهدة (ج.م): *
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               className="input"
               style={{ width: '100%', padding: '7px 10px', fontSize: 13 }}

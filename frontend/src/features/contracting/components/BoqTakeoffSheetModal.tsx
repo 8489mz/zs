@@ -337,7 +337,7 @@ export function BoqTakeoffSheetModal({
                       />
                     </td>
                     <td style={{ padding: '6px 4px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="any"
                         value={row.length}
@@ -346,7 +346,7 @@ export function BoqTakeoffSheetModal({
                       />
                     </td>
                     <td style={{ padding: '6px 4px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="any"
                         value={row.width}
@@ -355,7 +355,7 @@ export function BoqTakeoffSheetModal({
                       />
                     </td>
                     <td style={{ padding: '6px 4px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="any"
                         value={row.height}
@@ -364,7 +364,7 @@ export function BoqTakeoffSheetModal({
                       />
                     </td>
                     <td style={{ padding: '6px 4px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="1"
                         min="1"
@@ -374,7 +374,7 @@ export function BoqTakeoffSheetModal({
                       />
                     </td>
                     <td style={{ padding: '6px 4px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="any"
                         min="0"
@@ -384,7 +384,7 @@ export function BoqTakeoffSheetModal({
                       />
                     </td>
                     <td style={{ padding: '6px 4px' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="any"
                         min="0"

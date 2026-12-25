@@ -236,7 +236,7 @@ export function PosTipPoolModal({
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 14px' }}>
             <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>{t('pos.pos_workspace.pos_tip_pool_modal.s5', "إكراميات نقدية (Cash Tips)")}</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={cashTips}
                 onChange={(e) => setCashTips(Math.max(0, Number(e.target.value)))}
@@ -257,7 +257,7 @@ export function PosTipPoolModal({
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '10px 14px' }}>
             <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>{t('pos.pos_workspace.pos_tip_pool_modal.s6', "إكراميات البطاقات والـ QR")}</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={cardTips}
                 onChange={(e) => setCardTips(Math.max(0, Number(e.target.value)))}

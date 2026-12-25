@@ -62,7 +62,7 @@ export const ShortageQuickAddBar: React.FC<ShortageQuickAddBarProps> = ({
         style={{ flex: '1 1 200px', fontSize: '0.84rem' }}
       />
 
-      <input
+      <input inputMode="decimal"
         type="number"
         min="1"
         className="purchase-prototype-field-input"

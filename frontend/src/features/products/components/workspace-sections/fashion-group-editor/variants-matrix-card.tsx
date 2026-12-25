@@ -165,7 +165,7 @@ export function VariantsMatrixCard({ addVariantRow, mutation, pruneZeroStockRows
                       />
                     </td>
                     <td style={{ padding: '6px 6px' }}>
-                      <input
+                      <input inputMode="decimal"
                         className="purchase-prototype-field-input"
                         type="number"
                         step="0.01"
@@ -179,7 +179,7 @@ export function VariantsMatrixCard({ addVariantRow, mutation, pruneZeroStockRows
                       />
                     </td>
                     <td style={{ padding: '6px 6px' }}>
-                      <input
+                      <input inputMode="decimal"
                         className="purchase-prototype-field-input"
                         type="number"
                         step="0.01"
@@ -341,7 +341,7 @@ export function VariantsMatrixCard({ addVariantRow, mutation, pruneZeroStockRows
 
                         <div className="product-form-grid-3">
                           <Field label={t('products.workspace_sections.fashion_group_editor_card.s51', "سعر الشراء للفرعي")}>
-                            <input
+                            <input inputMode="decimal"
                               className="purchase-prototype-field-input"
                               type="number"
                               step="0.01"
@@ -351,7 +351,7 @@ export function VariantsMatrixCard({ addVariantRow, mutation, pruneZeroStockRows
                             />
                           </Field>
                           <Field label={t('products.workspace_sections.fashion_group_editor_card.s52', "سعر البيع للفرعي")}>
-                            <input
+                            <input inputMode="decimal"
                               className="purchase-prototype-field-input"
                               type="number"
                               step="0.01"
@@ -362,7 +362,7 @@ export function VariantsMatrixCard({ addVariantRow, mutation, pruneZeroStockRows
                             />
                           </Field>
                           <Field label={t('products.workspace_sections.fashion_group_editor_card.s53', "سعر الجملة للفرعي")}>
-                            <input
+                            <input inputMode="decimal"
                               className="purchase-prototype-field-input"
                               type="number"
                               step="0.01"

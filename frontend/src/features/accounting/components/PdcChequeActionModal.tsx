@@ -124,7 +124,7 @@ export function PdcChequeActionModal({
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         {(action === 'collect' || action === 'clear') && <label className="field">
           <span>{t('accounting.arch02.settlementRate', 'سعر الصرف الفعلي للتسوية (اختياري؛ الافتراضي السعر المسجل)')}</span>
-          <input type="number" min="0.000001" step="0.000001" value={settlementRate} onChange={event => setSettlementRate(event.target.value)} />
+          <input inputMode="decimal" type="number" min="0.000001" step="0.000001" value={settlementRate} onChange={event => setSettlementRate(event.target.value)} />
         </label>}
         {/* Card 1: Cheque Details Card */}
         <div style={{
@@ -222,7 +222,7 @@ export function PdcChequeActionModal({
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                   {t('accounting.pdc_cheque_action_modal.s11', "مصاريف الرفض البنكية (إن وجدت)")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={bouncedFee}
                   onChange={(e) => setBouncedFee(e.target.value)}

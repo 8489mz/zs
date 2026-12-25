@@ -82,7 +82,7 @@ export function ChinaSourcingMetadataDialog({ selectedSupplier, setSelectedSuppl
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', display: 'block', marginBottom: 4 }}>
               مدة التصنيع والتجهيز (بالأيام)
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={leadTime}
               onChange={(e) => setLeadTime(Number(e.target.value))}

@@ -103,7 +103,7 @@ export function FeasibilityPresetParams(props: FeasibilityPresetParamsProps) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, backgroundColor: '#f8fafc', padding: 12, borderRadius: 10 }}>
             <div>
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4 }}>سعر صرف الدولار التجاري (ج.م)</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={commRate}
                 onChange={(e) => setCommRate(Number(e.target.value))}
@@ -112,7 +112,7 @@ export function FeasibilityPresetParams(props: FeasibilityPresetParamsProps) {
             </div>
             <div>
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4 }}>سعر الدولار الجمركي (ج.م)</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={custRate}
                 onChange={(e) => setCustRate(Number(e.target.value))}
@@ -121,7 +121,7 @@ export function FeasibilityPresetParams(props: FeasibilityPresetParamsProps) {
             </div>
             <div>
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4 }}>الشحن الدولي ($)</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 aria-label="الشحن الدولي ($)"
                 value={shippingUsd}
@@ -131,7 +131,7 @@ export function FeasibilityPresetParams(props: FeasibilityPresetParamsProps) {
             </div>
             <div>
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4 }}>التأمين البحري ($)</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 aria-label="التأمين البحري ($)"
                 value={insuranceUsd}
@@ -141,7 +141,7 @@ export function FeasibilityPresetParams(props: FeasibilityPresetParamsProps) {
             </div>
             <div>
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4 }}>الرسوم الجمركية (%)</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={customsDutyPercent}
                 onChange={(e) => setCustomsDutyPercent(Number(e.target.value))}
@@ -150,7 +150,7 @@ export function FeasibilityPresetParams(props: FeasibilityPresetParamsProps) {
             </div>
             <div>
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4 }}>ضريبة القيمة المضافة (%)</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={vatPercent}
                 onChange={(e) => setVatPercent(Number(e.target.value))}
@@ -161,7 +161,7 @@ export function FeasibilityPresetParams(props: FeasibilityPresetParamsProps) {
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4 }} title="يشمل التخليص، رسوم التسجيل المسبق ACI و CargoX، وسحب عينات معامل الرقابة">
                 تخليص، نافذة، وفحص رقابي (ج.م)
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 aria-label="تخليص، نافذة، وفحص رقابي (ج.م)"
                 value={clearanceEgp}
@@ -171,7 +171,7 @@ export function FeasibilityPresetParams(props: FeasibilityPresetParamsProps) {
             </div>
             <div>
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4 }}>نقل داخلي للمخزن (ج.م)</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 aria-label="نقل داخلي للمخزن (ج.م)"
                 value={transportEgp}
@@ -181,7 +181,7 @@ export function FeasibilityPresetParams(props: FeasibilityPresetParamsProps) {
             </div>
             <div>
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4 }}>مصاريف سفر ومعاينات (ج.م)</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 aria-label="مصاريف سفر ومعاينات (ج.م)"
                 value={travelEgp}
@@ -191,7 +191,7 @@ export function FeasibilityPresetParams(props: FeasibilityPresetParamsProps) {
             </div>
             <div>
               <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569', display: 'block', marginBottom: 4 }}>هامش الربح المطلوب (%)</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={targetMarkup}
                 onChange={(e) => setTargetMarkup(Number(e.target.value))}

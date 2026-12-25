@@ -126,7 +126,7 @@ export function PosFloorStatsBar({
                 {isEditingCount ? (
                   <form onSubmit={handleSaveTablesCount} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#f8fafc', border: '1.5px solid #170e5e', borderRadius: '8px', padding: '3px 8px' }}>
                     <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155' }}>{__t('pos.pos_workspace.pos_tables_floor_plan_dialog.s15', __t('pos.pos_workspace.pos_tables_floor_plan_dialog.s15', "عدد الطاولات:"))}</span>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="1"
                       max="200"

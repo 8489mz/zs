@@ -383,7 +383,7 @@ export function CreateIpcInvoiceModal({
                 </label>
               </div>
               {enableAdvRecoveryOverride ? (
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   max="100"
@@ -416,7 +416,7 @@ export function CreateIpcInvoiceModal({
             </div>
 
             <Field label={t('contracting.create_ipc_invoice_modal.s19', "استقطاع ضمان أعمال %")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="20"
@@ -554,7 +554,7 @@ export function CreateIpcInvoiceModal({
                           {it.previousQty}
                         </td>
                         <td style={{ padding: '4px 6px', textAlign: 'center', verticalAlign: 'middle' }}>
-                          <input
+                          <input inputMode="decimal"
                             type="number"
                             step="any"
                             min="0"
@@ -567,7 +567,7 @@ export function CreateIpcInvoiceModal({
                           />
                         </td>
                         <td style={{ padding: '4px 6px', textAlign: 'center', verticalAlign: 'middle' }}>
-                          <input
+                          <input inputMode="decimal"
                             type="number"
                             step="any"
                             min="0"
@@ -634,7 +634,7 @@ export function CreateIpcInvoiceModal({
 
             <div>
               <span style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>{t('contracting.create_ipc_invoice_modal.s37', "استقطاعات أخرى:")}</span>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 dir="ltr"

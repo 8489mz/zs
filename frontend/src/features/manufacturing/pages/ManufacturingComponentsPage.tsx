@@ -185,7 +185,7 @@ export default function ManufacturingComponentsPage() {
                 </select>
               </Field>
               <Field label={t('manufacturing.manufacturing_components_page.s15', "التكلفة للوحدة الأساسية (جنيه) *")}>
-                <input required type="number" min="0" step="any" className="purchase-prototype-field-input" value={newCost} onChange={e => setNewCost(e.target.value)} />
+                <input inputMode="decimal" required type="number" min="0" step="any" className="purchase-prototype-field-input" value={newCost} onChange={e => setNewCost(e.target.value)} />
               </Field>
               <Button type="submit" variant="primary" style={{ height: '36px' }}>
                 {editingComponent ? t('manufacturing.manufacturing_components_page.s16', "تحديث المكون") : t('manufacturing.manufacturing_components_page.s17', "حفظ المكون")}

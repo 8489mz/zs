@@ -180,7 +180,7 @@ export function CashDrawerReviewSafeSweepBar({
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', margin: 0, color: '#475569', fontWeight: 600 }}>
             <span>عهدة متروكة بالدرج:</span>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="0.01"

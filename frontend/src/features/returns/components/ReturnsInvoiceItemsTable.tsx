@@ -98,7 +98,7 @@ export function ReturnsInvoiceItemsTable({
                   </td>
                   <td style={{ textAlign: 'center', padding: '8px', fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>{baseQty}</td>
                   <td style={{ textAlign: 'center', padding: '8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="0"
                       max={remainingQty || undefined}

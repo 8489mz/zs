@@ -237,7 +237,7 @@ export function SmartReorderTransfersTab({
               >
                 +
               </button>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={0}
                 max={item.sourceAvailQty}

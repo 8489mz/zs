@@ -225,7 +225,7 @@ export default function EditBomPage() {
             />
           </Field>
           <Field label={t('manufacturing.edit_bom_page.s11', "كمية الإنتاج (الافتراضية)")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="1"
               className="purchase-prototype-input"
@@ -234,7 +234,7 @@ export default function EditBomPage() {
             />
           </Field>
           <Field label={t('manufacturing.edit_bom_page.s12', "تكلفة التشغيل (الإجمالية للكمية)")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="0.01"

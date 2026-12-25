@@ -449,66 +449,6 @@ export function TargetMetricsCard({ data, isTargetMetricsExpanded, setIsTargetMe
             </button>
           </div>
 
-          {/* Compact summary when collapsed: sales / collection / visits */}
-          {!isTargetMetricsExpanded && (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'row',
-                flexWrap: 'nowrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                width: '100%',
-                boxSizing: 'border-box',
-                paddingTop: '10px',
-                marginTop: '10px',
-                borderTop: '1px dashed #e2e8f0',
-                fontSize: '11.5px',
-                textAlign: 'center',
-              }}
-            >
-              {data.targetMetrics.targetAmount > 0 ? (
-                <div style={{ flex: '1 1 0', minWidth: 0 }}>
-                  <span style={{ color: '#64748b', display: 'block' }}>المبيعات</span>
-                  <strong style={{ color: data.targetMetrics.isTargetAchieved ? '#16a34a' : '#1d4ed8', whiteSpace: 'nowrap' }}>
-                    {data.targetMetrics.achievementRate}%
-                  </strong>
-                  <span style={{ color: '#94a3b8', display: 'block', fontSize: '10.5px', whiteSpace: 'nowrap' }}>
-                    {data.targetMetrics.actualSalesMTD.toFixed(0)}/{data.targetMetrics.targetAmount.toFixed(0)}
-                  </span>
-                </div>
-              ) : (
-                <div />
-              )}
-              {(data.targetMetrics.collectionTarget ?? 0) > 0 ? (
-                <div style={{ flex: '1 1 0', minWidth: 0 }}>
-                  <span style={{ color: '#64748b', display: 'block' }}>التحصيل</span>
-                  <strong style={{ color: data.targetMetrics.isCollectionAchieved ? '#16a34a' : '#0284c7', whiteSpace: 'nowrap' }}>
-                    {data.targetMetrics.collectionAchievementRate ?? 0}%
-                  </strong>
-                  <span style={{ color: '#94a3b8', display: 'block', fontSize: '10.5px', whiteSpace: 'nowrap' }}>
-                    {(data.targetMetrics.actualCollectionsMTD ?? 0).toFixed(0)}/{(data.targetMetrics.collectionTarget ?? 0).toFixed(0)}
-                  </span>
-                </div>
-              ) : (
-                <div />
-              )}
-              {(data.targetMetrics.visitsTarget ?? 0) > 0 ? (
-                <div style={{ flex: '1 1 0', minWidth: 0 }}>
-                  <span style={{ color: '#64748b', display: 'block' }}>الزيارات</span>
-                  <strong style={{ color: data.targetMetrics.isVisitsAchieved ? '#16a34a' : '#7c3aed', whiteSpace: 'nowrap' }}>
-                    {data.targetMetrics.visitsAchievementRate ?? 0}%
-                  </strong>
-                  <span style={{ color: '#94a3b8', display: 'block', fontSize: '10.5px', whiteSpace: 'nowrap' }}>
-                    {data.targetMetrics.actualVisitsMTD ?? 0}/{data.targetMetrics.visitsTarget ?? 0}
-                  </span>
-                </div>
-              ) : (
-                <div />
-              )}
-            </div>
-          )}
-
           {/* Target Dimensions Grid */}
           {isTargetMetricsExpanded && (
             <>
@@ -518,8 +458,8 @@ export function TargetMetricsCard({ data, isTargetMetricsExpanded, setIsTargetMe
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                gap: '12px',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gap: '6px',
               }}
             >
             {/* 1. Sales Target */}

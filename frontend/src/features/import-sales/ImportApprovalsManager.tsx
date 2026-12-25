@@ -514,7 +514,7 @@ export default function ImportApprovalsManager() {
               <label style={{ fontSize: '12px', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 4 }}>
                 القيمة التقديرية (ج.م)
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 required={requestType !== 'import_receipt_reversal' && requestType !== 'import_legacy_receipt_review'}
                 value={amountEgp}
@@ -562,7 +562,7 @@ export default function ImportApprovalsManager() {
               <label style={{ fontSize: '12px', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 4 }}>
                 معرف المورد المستحق لمصروف الرحلة (رقم المورد)
               </label>
-              <input
+              <input inputMode="decimal"
                 required
                 type="number"
                 value={tripSupplierId}
@@ -577,7 +577,7 @@ export default function ImportApprovalsManager() {
                 <label style={{ fontSize: '12px', fontWeight: 600, color: '#334155', display: 'block', marginBottom: 4 }}>
                   المبلغ بالعملة الأجنبية (كما سينفذ)
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   required
                   value={transferAmountForeign}

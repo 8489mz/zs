@@ -247,7 +247,7 @@ export function SupplierLedgerTab({
 
         <div className="form-grid">
           <Field label={`المبلغ المدفوع للمورد (${getGlobalCurrencySymbol()})`}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0.01"
               step="0.01"

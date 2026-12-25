@@ -91,7 +91,7 @@ function ApplyAdvanceRow({
       ) : (
         <div className="form-grid" style={{ marginTop: '10px' }}>
           <Field label={`مبلغ التطبيق (${getGlobalCurrencySymbol()})`}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0.01"
               step="0.01"
@@ -102,7 +102,7 @@ function ApplyAdvanceRow({
             />
           </Field>
           <Field label={t('accounts.supplier_advances_card.s1', "رقم فاتورة الشراء المرحلة")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="1"
               step="1"

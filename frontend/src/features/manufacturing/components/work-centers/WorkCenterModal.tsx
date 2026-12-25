@@ -163,7 +163,7 @@ export function WorkCenterModal({
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
             <Field label={`تكلفة الساعة (${getGlobalCurrencySymbol()})`}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.01"
@@ -183,7 +183,7 @@ export function WorkCenterModal({
             </Field>
 
             <Field label={t('manufacturing.work_centers.work_center_modal.s14', "طاقة الإنتاج/ساعة")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0.1"
                 step="0.1"
@@ -203,7 +203,7 @@ export function WorkCenterModal({
             </Field>
 
             <Field label={t('manufacturing.work_centers.work_center_modal.s15', "كفاءة التشغيل (%)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="10"
                 max="100"

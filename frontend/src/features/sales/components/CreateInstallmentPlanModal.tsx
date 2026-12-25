@@ -150,7 +150,7 @@ export const CreateInstallmentPlanModal: React.FC<CreateInstallmentPlanModalProp
               <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
                 {t('sales.create_installment_plan_modal.s8', "إجمالي قيمة البضاعة / الفاتورة *")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder={t('sales.create_installment_plan_modal.s9', "مثلاً: 12000")}
                 value={newPlan.totalAmount}
@@ -164,7 +164,7 @@ export const CreateInstallmentPlanModal: React.FC<CreateInstallmentPlanModalProp
               <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
                 {t('sales.create_installment_plan_modal.s10', "المقدم المدفوع نقداً")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 placeholder="0"
                 value={newPlan.downPayment}
@@ -177,7 +177,7 @@ export const CreateInstallmentPlanModal: React.FC<CreateInstallmentPlanModalProp
               <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
                 {t('sales.create_installment_plan_modal.s11', "نسبة الفائدة الإجمالية (%)")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.5"
                 placeholder="0"
@@ -210,7 +210,7 @@ export const CreateInstallmentPlanModal: React.FC<CreateInstallmentPlanModalProp
               <label style={{ display: 'block', fontSize: '12px', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
                 {t('sales.create_installment_plan_modal.s13', "عدد شهور التقسيط *")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 max="60"

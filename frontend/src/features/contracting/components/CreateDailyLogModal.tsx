@@ -195,7 +195,7 @@ export function CreateDailyLogModal({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1.5fr 1.5fr', gap: '10px', alignItems: 'start' }}>
             <Field label={t('contracting.create_daily_log_modal.s10', "عمالة الشركة (الذاتية)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 dir="ltr"
@@ -206,7 +206,7 @@ export function CreateDailyLogModal({
             </Field>
 
             <Field label={t('contracting.create_daily_log_modal.s11', "عمالة مقاولي الباطن")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 dir="ltr"

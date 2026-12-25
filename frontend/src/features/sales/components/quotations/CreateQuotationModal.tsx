@@ -183,7 +183,7 @@ export function CreateQuotationModal({
                         />
                       </td>
                       <td style={{ padding: '8px 12px' }}>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="1"
                           value={item.quantity}
@@ -192,7 +192,7 @@ export function CreateQuotationModal({
                         />
                       </td>
                       <td style={{ padding: '8px 12px' }}>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="0"
                           step="0.01"
@@ -202,7 +202,7 @@ export function CreateQuotationModal({
                         />
                       </td>
                       <td style={{ padding: '8px 12px' }}>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="0"
                           max="100"

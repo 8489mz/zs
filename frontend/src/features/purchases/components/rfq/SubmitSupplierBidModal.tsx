@@ -70,7 +70,7 @@ export function SubmitSupplierBidModal({
             <label style={{ display: 'block', fontSize: 'var(--font-table-head)', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
               {t('purchases.rfq.submit_supplier_bid_modal.s4', "مدة التوريد (بالأيام)")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               value={bidForm.delivery_lead_days}
@@ -113,7 +113,7 @@ export function SubmitSupplierBidModal({
                     <td style={{ padding: '8px', fontWeight: 600 }}>{item.product_name}</td>
                     <td style={{ padding: '8px', textAlign: 'center' }}>{item.target_quantity} {item.unit_name}</td>
                     <td style={{ padding: '8px', textAlign: 'center' }}>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         min="0"
                         step="0.01"

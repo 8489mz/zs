@@ -74,7 +74,7 @@ export function ChinaSourcingQcDialog({ isQcModalOpen, setIsQcModalOpen, handleC
           </div>
           <div>
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', display: 'block', marginBottom: 4 }}>حجم العينة المفحوصة (قطعة)</label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={qcSampleSize}
               onChange={(e) => setQcSampleSize(Number(e.target.value))}
@@ -86,7 +86,7 @@ export function ChinaSourcingQcDialog({ isQcModalOpen, setIsQcModalOpen, handleC
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
           <div>
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', display: 'block', marginBottom: 4 }}>القطع المقبولة</label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={qcPassedQty}
               onChange={(e) => setQcPassedQty(Number(e.target.value))}
@@ -95,7 +95,7 @@ export function ChinaSourcingQcDialog({ isQcModalOpen, setIsQcModalOpen, handleC
           </div>
           <div>
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#0f172a', display: 'block', marginBottom: 4 }}>القطع المرفوعة / المعيبة</label>
-            <input
+            <input inputMode="decimal"
               type="number"
               value={qcFailedQty}
               onChange={(e) => setQcFailedQty(Number(e.target.value))}

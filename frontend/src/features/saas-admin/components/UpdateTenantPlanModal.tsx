@@ -344,7 +344,7 @@ export function UpdateTenantPlanModal({ tenant, onClose, onSuccess }: UpdateTena
                 </Field>
 
                 <Field label={t('saas_admin.update_tenant_plan_modal.amount', "المبلغ المحصل (اختياري)")}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     value={paymentAmount}

@@ -87,7 +87,7 @@ export function PdcChequeCreateModal({
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
         <label className="field">
           <span>{t('accounting.arch02.chequeRate', 'سعر صرف الشيك بعملة الأساس (اختياري؛ الافتراضي سعر العملة المسجل)')}</span>
-          <input type="number" min="0.000001" step="0.000001" value={newCheque.exchangeRate ?? ''} onChange={event => setNewCheque({ ...newCheque, exchangeRate: event.target.value ? Number(event.target.value) : undefined })} />
+          <input inputMode="decimal" type="number" min="0.000001" step="0.000001" value={newCheque.exchangeRate ?? ''} onChange={event => setNewCheque({ ...newCheque, exchangeRate: event.target.value ? Number(event.target.value) : undefined })} />
         </label>
         {/* Card 1: Bank & Partner Info */}
         <div style={{
@@ -240,7 +240,7 @@ export function PdcChequeCreateModal({
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
                 {t('accounting.pdc_cheque_create_modal.s16', "المبلغ")} <span style={{ color: '#e11d48' }}>*</span>
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={newCheque.amount || ''}

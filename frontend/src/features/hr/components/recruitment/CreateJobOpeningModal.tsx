@@ -104,7 +104,7 @@ export const CreateJobOpeningModal: FC<CreateJobOpeningModalProps> = ({
             <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>
               {t('hr.recruitment.create_job_opening_modal.s5', "العدد المطلوب توظيفه (Headcount) *")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="1"
               required
@@ -119,7 +119,7 @@ export const CreateJobOpeningModal: FC<CreateJobOpeningModalProps> = ({
           <label style={{ display: 'block', marginBottom: '6px', fontSize: '13px', fontWeight: 600, color: '#334155' }}>
             {t('hr.recruitment.create_job_opening_modal.s6', "الحد الأدنى لسنوات الخبرة")}
           </label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min="0"
             step="0.5"

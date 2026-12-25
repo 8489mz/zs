@@ -224,7 +224,7 @@ export function CarrierBidEntryModal({ open, rfq, onClose, onSaved }: CarrierBid
           </Field>
 
           <Field label={t('maritime_freight.carrier_bid_entry_modal.s13', "النولون الأساسي (Ocean Freight) *")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               value={oceanFreight}
@@ -233,7 +233,7 @@ export function CarrierBidEntryModal({ open, rfq, onClose, onSaved }: CarrierBid
           </Field>
 
           <Field label={t('maritime_freight.carrier_bid_entry_modal.s14', "أيام السماح المجانية (Free Days) *")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={1}
               value={freeDays}
@@ -243,7 +243,7 @@ export function CarrierBidEntryModal({ open, rfq, onClose, onSaved }: CarrierBid
 
           {/* الصف الثاني: العوائد والمصاريف */}
           <Field label={t('maritime_freight.carrier_bid_entry_modal.s15', "عوائد ميناء الشحن (Origin THC)")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               value={thcOrigin}
@@ -252,7 +252,7 @@ export function CarrierBidEntryModal({ open, rfq, onClose, onSaved }: CarrierBid
           </Field>
 
           <Field label={t('maritime_freight.carrier_bid_entry_modal.s16', "عوائد ميناء الوصول (Destination THC)")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               value={thcDestination}
@@ -261,7 +261,7 @@ export function CarrierBidEntryModal({ open, rfq, onClose, onSaved }: CarrierBid
           </Field>
 
           <Field label={t('maritime_freight.carrier_bid_entry_modal.s17', "رسوم الوقود (BAF)")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               value={bafCharges}
@@ -270,7 +270,7 @@ export function CarrierBidEntryModal({ open, rfq, onClose, onSaved }: CarrierBid
           </Field>
 
           <Field label={t('maritime_freight.carrier_bid_entry_modal.s18', "مصاريف أخرى (Other Charges)")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               value={otherCharges}
@@ -280,7 +280,7 @@ export function CarrierBidEntryModal({ open, rfq, onClose, onSaved }: CarrierBid
 
           {/* الصف الثالث: المواعيد والتفاصيل */}
           <Field label={t('maritime_freight.carrier_bid_entry_modal.s19', "مدة الإبحار المتوقعة (Transit Days)")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               value={transitTimeDays}

@@ -250,7 +250,7 @@ export function MaritimePortalQuoteTab({ submittedQuoteResult, setSubmittedQuote
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
                 {t('maritime_freight.maritime_customer_portal_page.s93', "الوزن الإجمالي (كجم)")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={quoteForm.grossWeightKg}
                 onChange={(e) => setQuoteForm({ ...quoteForm, grossWeightKg: Number(e.target.value) })}
@@ -263,7 +263,7 @@ export function MaritimePortalQuoteTab({ submittedQuoteResult, setSubmittedQuote
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
                 {t('maritime_freight.maritime_customer_portal_page.s94', "الحجم (CBM)")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={quoteForm.totalCbm}
                 onChange={(e) => setQuoteForm({ ...quoteForm, totalCbm: Number(e.target.value) })}

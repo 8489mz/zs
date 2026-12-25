@@ -613,7 +613,7 @@ export function TableBillModal({ open, onClose, slug, tableNumber, tableToken }:
                       {preset === 0 ? t('storefront.table_bill_modal.s37', "بدون") : `+${preset} ${currencySymbol}`}
                     </button>
                   ))}
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="0"
                     placeholder={t('storefront.table_bill_modal.s38', "مبلغ مخصص")}

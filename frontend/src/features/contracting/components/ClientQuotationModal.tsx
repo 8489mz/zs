@@ -762,7 +762,7 @@ export function ClientQuotationModal({
             </label>
             {includeSocialInsurance && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   value={socialInsurancePercent}
@@ -786,7 +786,7 @@ export function ClientQuotationModal({
             </label>
             {includeOfficeMargin && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.1"
                   value={officeMarginPercent}
@@ -810,7 +810,7 @@ export function ClientQuotationModal({
             </label>
             {includeVat && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.5"
                   value={vatPercent}

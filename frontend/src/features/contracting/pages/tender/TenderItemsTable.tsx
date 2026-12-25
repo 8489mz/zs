@@ -286,7 +286,7 @@ export function TenderItemsTable({
                             {formatUnitLabel(item.unit)}
                           </td>
                           <td style={{ padding: '12px 8px', fontWeight: 700, color: '#0f172a', verticalAlign: 'middle', textAlign: 'center' }}>
-                            <input
+                            <input inputMode="decimal"
                               type="number"
                               min="0"
                               value={item.estimatedQty}
@@ -314,7 +314,7 @@ export function TenderItemsTable({
                           </td>
                           <td style={{ padding: '12px 6px', textAlign: 'center', verticalAlign: 'middle' }}>
                             <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
-                              <input
+                              <input inputMode="decimal"
                                 type="number"
                                 min="0"
                                 max="100"
@@ -520,7 +520,7 @@ export function TenderItemsTable({
                                         {t('contracting.contracting_tender_page.s75', "المعدل/")}{formatUnitLabel(item.unit)}:
                                       </label>
                                       <div style={{ display: 'flex', alignItems: 'center', border: '1px solid #cbd5e1', borderRadius: '6px', overflow: 'hidden', background: '#ffffff', boxShadow: '0 1px 2px rgba(0,0,0,0.02)' }}>
-                                        <input
+                                        <input inputMode="decimal"
                                           type="number"
                                           step="any"
                                           min="0"
@@ -561,7 +561,7 @@ export function TenderItemsTable({
                                         {t('contracting.contracting_tender_page.s76', "سعر الوحدة:")}
                                       </label>
                                       <div style={{ display: 'flex', alignItems: 'center', border: '1px solid #cbd5e1', borderRadius: '6px', overflow: 'hidden', background: '#ffffff', boxShadow: '0 1px 2px rgba(0,0,0,0.02)' }}>
-                                        <input
+                                        <input inputMode="decimal"
                                           type="number"
                                           step="any"
                                           min="0"

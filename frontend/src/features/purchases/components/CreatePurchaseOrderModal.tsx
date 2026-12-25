@@ -352,7 +352,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
                         />
                       </td>
                       <td style={{ padding: '6px 4px' }}>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="1"
                           value={it.quantity}
@@ -361,7 +361,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
                         />
                       </td>
                       <td style={{ padding: '6px 4px' }}>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           step="0.01"
                           min="0"
@@ -371,7 +371,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
                         />
                       </td>
                       <td style={{ padding: '6px 4px' }}>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           step="0.01"
                           min="0"

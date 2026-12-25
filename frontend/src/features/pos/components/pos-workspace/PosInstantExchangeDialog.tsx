@@ -423,7 +423,7 @@ export function PosInstantExchangeDialog({ open, onClose, pos }: {
                             >
                               +
                             </button>
-                            <input
+                            <input inputMode="decimal"
                               type="number"
                               className="no-spin-arrows pos-exchange-qty-input"
                               aria-label={`كمية المرتجع ${item.name}`}

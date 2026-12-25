@@ -299,7 +299,7 @@ export function ProjectHandoverModal({
               </Field>
 
               <Field label={__t('contracting.project_handover_modal.s19', "عدد الملاحظات المتبقية (Punch List)")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   value={outstandingSnagCount}
@@ -309,7 +309,7 @@ export function ProjectHandoverModal({
               </Field>
 
               <Field label={__t('contracting.project_handover_modal.s20', "مدة الضمان والصيانة (بالأشهر)")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="1"
                   max="120"
@@ -320,7 +320,7 @@ export function ProjectHandoverModal({
               </Field>
 
               <Field label={__t('contracting.project_handover_modal.s21', "نسبة الإفراج عن ضمان الأعمال المحتجز %")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   max="100"

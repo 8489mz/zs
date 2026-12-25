@@ -150,7 +150,7 @@ function PricingScopePanelComponent({ payload, setPayload, categories, suppliers
           </Field>
 
           <Field label={t('pricing_center.pricing_scope_panel.s21', "القيمة")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               step="0.01"
               value={payload.operation.value}
@@ -208,7 +208,7 @@ function PricingScopePanelComponent({ payload, setPayload, categories, suppliers
 
           {payload.rounding.mode === 'nearest' ? (
             <Field label={t('pricing_center.pricing_scope_panel.s29', "أقرب قيمة")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 value={payload.rounding.nearestStep || 0.5}

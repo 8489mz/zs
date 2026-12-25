@@ -534,7 +534,7 @@ export function FieldIndirectCostModal({
                     <label style={{ display: 'block', fontSize: 'var(--font-micro)', color: '#475569', marginBottom: '2px' }}>
                       {t('contracting.field_indirect_cost_modal.s23', "المبلغ الإجمالي (")}{currencySymbol})
                     </label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       value={grossAmount}
                       onChange={(e) => setGrossAmount(e.target.value)}
@@ -556,7 +556,7 @@ export function FieldIndirectCostModal({
                     <label style={{ display: 'block', fontSize: 'var(--font-micro)', color: '#166534', marginBottom: '2px' }}>
                       {t('contracting.field_indirect_cost_modal.s24', "استرداد مقاول باطن")}
                     </label>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       value={recoveredAmount}
                       onChange={(e) => setRecoveredAmount(e.target.value)}
@@ -741,7 +741,7 @@ export function FieldIndirectCostModal({
                   <label style={{ display: 'block', fontSize: 'var(--font-micro)', color: '#475569', marginBottom: '2px' }}>
                     {t('contracting.field_indirect_cost_modal.s42', "رصيد مرحل من فترة سابقة")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     value={deferredInAmount}
                     onChange={(e) => setDeferredInAmount(e.target.value)}

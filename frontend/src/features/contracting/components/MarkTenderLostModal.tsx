@@ -90,7 +90,7 @@ export function MarkTenderLostModal({
           <label style={{ display: 'block', fontSize: 'var(--font-body)', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
             {t('contracting.mark_tender_lost_modal.s6', "السعر الفائز للمنافس (إن توفر للدراسة التحليلية)")}
           </label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min={0}
             step="any"

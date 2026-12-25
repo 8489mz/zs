@@ -143,7 +143,7 @@ export function AwardTenderModal({
             <label style={{ display: 'block', fontSize: 'var(--font-body)', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
               {t('contracting.award_tender_modal.s8', "قيمة الدفعة المقدمة التعاقدية (")}{currencySymbol})
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               step="any"
@@ -167,7 +167,7 @@ export function AwardTenderModal({
             <label style={{ display: 'block', fontSize: 'var(--font-body)', fontWeight: 700, color: '#1e293b', marginBottom: '6px' }}>
               {t('contracting.award_tender_modal.s9', "نسبة ضمان الأعمال المحتجزة (Retention %)")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min={0}
               max={50}

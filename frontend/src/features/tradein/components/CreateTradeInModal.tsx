@@ -157,7 +157,7 @@ export function CreateTradeInModal({
 
               <div>
                 <label style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>{t('tradein.create_trade_in_modal.s21', "سعر الشراء المتفق عليه (")}{getGlobalCurrencySymbol()}) *</label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   required
                   min={10 ** -getCurrencyDecimals()}
@@ -198,7 +198,7 @@ export function CreateTradeInModal({
             {formData.autoAddToInventory && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <span style={{ fontSize: '11px', color: '#64748b' }}>{t('tradein.create_trade_in_modal.s23', "سعر البيع المقترح:")}</span>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   step={10 ** -getCurrencyDecimals()}

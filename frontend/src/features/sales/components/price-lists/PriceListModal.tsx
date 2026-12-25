@@ -119,7 +119,7 @@ export const PriceListModal: React.FC<PriceListModalProps> = ({
             <label style={{ display: 'block', fontSize: 'var(--font-table-head)', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
               {t('sales.price_lists.price_list_modal.s6', "نسبة الخصم العام الافتراضية (%)")}
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               max="100"
@@ -214,7 +214,7 @@ export const PriceListModal: React.FC<PriceListModalProps> = ({
             </div>
             <div>
               <label style={{ fontSize: 'var(--font-micro)', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: 600 }}>{t('sales.price_lists.price_list_modal.s14', "الحد الأدنى للكمية")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 value={newItem.min_quantity}
@@ -224,7 +224,7 @@ export const PriceListModal: React.FC<PriceListModalProps> = ({
             </div>
             <div>
               <label style={{ fontSize: 'var(--font-micro)', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: 600 }}>{t('sales.price_lists.price_list_modal.s15', "سعر ثابت")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.1"
@@ -236,7 +236,7 @@ export const PriceListModal: React.FC<PriceListModalProps> = ({
             </div>
             <div>
               <label style={{ fontSize: 'var(--font-micro)', color: '#475569', display: 'block', marginBottom: '4px', fontWeight: 600 }}>{t('sales.price_lists.price_list_modal.s17', "أو خصم %")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 max="100"

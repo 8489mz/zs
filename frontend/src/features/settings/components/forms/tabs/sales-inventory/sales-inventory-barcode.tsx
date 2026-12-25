@@ -34,15 +34,15 @@ export function SalesInventoryBarcode({ form, disabled }: SalesInventoryBarcodeP
             </div>
             <div className="field">
               <label>{t('settings.forms.tabs.modules_settings_tab.s177', "أرقام كود الصنف")}</label>
-              <input className="purchase-prototype-field-input" type="number" min="3" max="8" {...form.register('weightedBarcodeProductCodeLength')} disabled={disabled} />
+              <input inputMode="decimal" className="purchase-prototype-field-input" type="number" min="3" max="8" {...form.register('weightedBarcodeProductCodeLength')} disabled={disabled} />
             </div>
             <div className="field">
               <label>{t('settings.forms.tabs.modules_settings_tab.s178', "أرقام الوزن")}</label>
-              <input className="purchase-prototype-field-input" type="number" min="3" max="8" {...form.register('weightedBarcodeWeightDigits')} disabled={disabled} />
+              <input inputMode="decimal" className="purchase-prototype-field-input" type="number" min="3" max="8" {...form.register('weightedBarcodeWeightDigits')} disabled={disabled} />
             </div>
             <div className="field">
               <label>{t('settings.forms.tabs.modules_settings_tab.s179', "دقة الوزن (خانات عشرية)")}</label>
-              <input className="purchase-prototype-field-input" type="number" min="0" max="3" {...form.register('weightedBarcodeWeightDecimals')} disabled={disabled} />
+              <input inputMode="decimal" className="purchase-prototype-field-input" type="number" min="0" max="3" {...form.register('weightedBarcodeWeightDecimals')} disabled={disabled} />
             </div>
             <div className="field">
               <label>{t('settings.forms.tabs.modules_settings_tab.s180', "محتوى باركود الميزان")}</label>

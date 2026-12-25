@@ -421,7 +421,7 @@ export function CreateTrialTenantModal({
                 </Field>
                 <div style={{ marginTop: '10px' }}>
                   <Field label={t('saas_admin.create_trial_tenant_modal.s39', "مدة التجربة (أيام)")}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min={1}
                       max={365}

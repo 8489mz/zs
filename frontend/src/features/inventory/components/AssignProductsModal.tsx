@@ -265,7 +265,7 @@ export function AssignProductsModal({ locationId, locationName, onClose }: Assig
                                       pointerEvents: transferSelections[Number(p.id)]?.fromLocationId ? 'auto' : 'none',
                                       transition: 'opacity 0.2s'
                                     }}>
-                                      <input 
+                                      <input inputMode="decimal" 
                                         type="number" 
                                         min={0}
                                         max={productStocks.find(s => String(s.locationId) === String(transferSelections[Number(p.id)]?.fromLocationId))?.qty || 0}

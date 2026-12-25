@@ -112,7 +112,7 @@ export function ProductOffersCard({ products, product, onUpdated }: { products: 
                   <option value="bundle">{t('products.workspace_sections.product_offers_card.s7', "سعر إجمالي للكمية (باقة)")}</option>
                 </select>
               </Field>
-              <Field label={t('products.workspace_sections.product_offers_card.s8', "قيمة العرض")}><input type="number" step="0.01" value={offerValue} onChange={(e) => setOfferValue(Number(e.target.value || 0))} /></Field>
+              <Field label={t('products.workspace_sections.product_offers_card.s8', "قيمة العرض")}><input inputMode="decimal" type="number" step="0.01" value={offerValue} onChange={(e) => setOfferValue(Number(e.target.value || 0))} /></Field>
               <Field label={t('products.workspace_sections.product_offers_card.s9', "من")}><input type="date" value={offerFrom} onChange={(e) => setOfferFrom(e.target.value)} /></Field>
               <Field label={t('products.workspace_sections.product_offers_card.s10', "إلى")}><input type="date" value={offerTo} onChange={(e) => setOfferTo(e.target.value)} /></Field>
               <Field label={t('products.workspace_sections.product_offers_card.s11', "ساعة البداية (Happy Hour)")}>

@@ -303,7 +303,7 @@ export function InventoryActionsPanel({ products, selectedProduct = null, select
                   )}
                 />
               </Field>
-              <Field label={t('inventory.inventory_actions_panel.s15', "الكمية")} error={adjustmentForm.formState.errors.qty?.message}><input type="number" min="0" step="0.001" {...adjustmentForm.register('qty')} disabled={adjustmentMutation.isPending || !canManageInventory} /></Field>
+              <Field label={t('inventory.inventory_actions_panel.s15', "الكمية")} error={adjustmentForm.formState.errors.qty?.message}><input inputMode="decimal" type="number" min="0" step="0.001" {...adjustmentForm.register('qty')} disabled={adjustmentMutation.isPending || !canManageInventory} /></Field>
               <Field label={t('inventory.inventory_actions_panel.s16', "السبب")} error={adjustmentForm.formState.errors.reason?.message}><input {...adjustmentForm.register('reason')} disabled={adjustmentMutation.isPending || !canManageInventory} placeholder={t('inventory.inventory_actions_panel.s17', "مثال: جرد مخزني / توريد إضافي")} /></Field>
               {!SINGLE_STORE_MODE ? (
                 <Field label={t('inventory.inventory_actions_panel.s18', "الفرع")}>
@@ -395,7 +395,7 @@ export function InventoryActionsPanel({ products, selectedProduct = null, select
                   showPrice={false}
                 />
               </Field>
-              <Field label={t('inventory.inventory_actions_panel.s36', "الكمية")} error={damagedForm.formState.errors.qty?.message}><input type="number" min="0.001" step="0.001" {...damagedForm.register('qty')} disabled={damagedMutation.isPending || !canManageInventory} /></Field>
+              <Field label={t('inventory.inventory_actions_panel.s36', "الكمية")} error={damagedForm.formState.errors.qty?.message}><input inputMode="decimal" type="number" min="0.001" step="0.001" {...damagedForm.register('qty')} disabled={damagedMutation.isPending || !canManageInventory} /></Field>
               <Field label={t('inventory.inventory_actions_panel.s37', "السبب")} error={damagedForm.formState.errors.reason?.message}><input {...damagedForm.register('reason')} disabled={damagedMutation.isPending || !canManageInventory} placeholder={t('inventory.inventory_actions_panel.s38', "مثال: كسر أثناء النقل / تلف صلاحية")} /></Field>
               {!SINGLE_STORE_MODE ? (
                 <Field label={t('inventory.inventory_actions_panel.s39', "الفرع")}>

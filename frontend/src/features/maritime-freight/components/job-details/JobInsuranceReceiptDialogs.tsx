@@ -256,7 +256,7 @@ export function JobInsuranceReceiptDialogs({
             </Field>
 
             <Field label={t('maritime_freight.job_details_modal.s375', "القيمة المؤمنة للبضاعة (Insured Value) *")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.01"
@@ -268,7 +268,7 @@ export function JobInsuranceReceiptDialogs({
             </Field>
 
             <Field label={t('maritime_freight.job_details_modal.s376', "مبلغ القسط التأميني (Premium Amount)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.01"
@@ -347,7 +347,7 @@ export function JobInsuranceReceiptDialogs({
           </div>
 
           <Field label={t('maritime_freight.job_details_modal.s388', "مبلغ التعويض المطلوب (Claim Amount) *")}>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="0.01"
@@ -397,7 +397,7 @@ export function JobInsuranceReceiptDialogs({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
             <Field label={t('maritime_freight.job_details_modal.s396', "عدد الطرود / الطبالي *")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="1"
                 value={warehouseReceiptForm.packageCount}
@@ -407,7 +407,7 @@ export function JobInsuranceReceiptDialogs({
             </Field>
 
             <Field label={t('maritime_freight.job_details_modal.s397', "الوزن الإجمالي الفعلي (كجم)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.01"
@@ -419,7 +419,7 @@ export function JobInsuranceReceiptDialogs({
             </Field>
 
             <Field label={t('maritime_freight.job_details_modal.s398', "الحجم الإجمالي (CBM)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.01"

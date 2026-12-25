@@ -104,7 +104,7 @@ export function TenderCadTakeoffPopup({
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#0369a1', marginBottom: '2px', textAlign: 'center' }}>{t('contracting.tender_estimator_modal.s22', "الطول (م)")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={cadLength}
                 onChange={(e) => setCadLength(Number(e.target.value))}
@@ -113,7 +113,7 @@ export function TenderCadTakeoffPopup({
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#0369a1', marginBottom: '2px', textAlign: 'center' }}>{t('contracting.tender_estimator_modal.s23', "العرض (م)")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={cadWidth}
                 onChange={(e) => setCadWidth(Number(e.target.value))}
@@ -122,7 +122,7 @@ export function TenderCadTakeoffPopup({
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#0369a1', marginBottom: '2px', textAlign: 'center' }}>{t('contracting.tender_estimator_modal.s24', "الارتفاع (م)")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={cadHeight}
                 onChange={(e) => setCadHeight(Number(e.target.value))}
@@ -131,7 +131,7 @@ export function TenderCadTakeoffPopup({
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#0369a1', marginBottom: '2px', textAlign: 'center' }}>{t('contracting.tender_estimator_modal.s25', "التكرار")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={cadCount}
                 onChange={(e) => setCadCount(Number(e.target.value))}
@@ -140,7 +140,7 @@ export function TenderCadTakeoffPopup({
             </div>
             <div>
               <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#0369a1', marginBottom: '2px', textAlign: 'center' }}>{t('contracting.tender_estimator_modal.s26', "خصومات الفتحات")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={cadDeductions}
                 onChange={(e) => setCadDeductions(Number(e.target.value))}
@@ -181,7 +181,7 @@ export function TenderCadTakeoffPopup({
                   <>
                     <div>
                       <label style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#0369a1', textAlign: 'center', marginBottom: '2px' }}>{t('contracting.tender_estimator_modal.s36', "طول الطوبة (سم)")}</label>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         value={customBrickLength}
                         onChange={(e) => setCustomBrickLength(Number(e.target.value))}
@@ -190,7 +190,7 @@ export function TenderCadTakeoffPopup({
                     </div>
                     <div>
                       <label style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#0369a1', textAlign: 'center', marginBottom: '2px' }}>{t('contracting.tender_estimator_modal.s37', "عرض/سمك (سم)")}</label>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         value={customBrickWidth}
                         onChange={(e) => setCustomBrickWidth(Number(e.target.value))}
@@ -199,7 +199,7 @@ export function TenderCadTakeoffPopup({
                     </div>
                     <div>
                       <label style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#0369a1', textAlign: 'center', marginBottom: '2px' }}>{t('contracting.tender_estimator_modal.s38', "ارتفاع (سم)")}</label>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         value={customBrickHeight}
                         onChange={(e) => setCustomBrickHeight(Number(e.target.value))}
@@ -208,7 +208,7 @@ export function TenderCadTakeoffPopup({
                     </div>
                     <div>
                       <label style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#0369a1', textAlign: 'center', marginBottom: '2px' }}>{t('contracting.tender_estimator_modal.s39', "عرموس مونة (سم)")}</label>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="0.1"
                         value={mortarJoint}

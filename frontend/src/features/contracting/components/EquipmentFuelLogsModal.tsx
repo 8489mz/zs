@@ -253,7 +253,7 @@ export function EquipmentFuelLogsModal({ open, onClose, projectId, projectName }
           {/* Meter & Hours Card */}
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '14px', alignItems: 'center' }}>
             <Field label={t('contracting.equipment_fuel_logs_modal.s17', "قراءة العداد الابتدائية (ساعة)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.1"
                 min="0"
@@ -265,7 +265,7 @@ export function EquipmentFuelLogsModal({ open, onClose, projectId, projectName }
             </Field>
 
             <Field label={t('contracting.equipment_fuel_logs_modal.s18', "قراءة العداد النهائية (ساعة)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.1"
                 min="0"
@@ -287,7 +287,7 @@ export function EquipmentFuelLogsModal({ open, onClose, projectId, projectName }
           {/* Fuel liters & Cost Card */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '14px' }}>
             <Field label={t('contracting.equipment_fuel_logs_modal.s21', "كمية الوقود المعبأة (لتر)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.1"
                 min="0"
@@ -299,7 +299,7 @@ export function EquipmentFuelLogsModal({ open, onClose, projectId, projectName }
             </Field>
 
             <Field label={t('contracting.equipment_fuel_logs_modal.s22', "سعر لتر السولار / البنزين (ج.م)")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 min="0"

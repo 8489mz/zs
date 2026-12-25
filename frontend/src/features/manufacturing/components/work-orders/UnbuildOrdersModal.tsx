@@ -111,7 +111,7 @@ export function UnbuildOrdersModal({
               <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '6px' }}>
                 {t('manufacturing.work_orders.unbuild_orders_modal.s6', "الكمية للتفكيك *")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0.01"
                 step="0.01"

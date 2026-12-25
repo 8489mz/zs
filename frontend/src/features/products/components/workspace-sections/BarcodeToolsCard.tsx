@@ -93,7 +93,7 @@ export function BarcodeToolsCard({ products, product, onUpdated }: { products: P
                   {units.map((unit) => <option key={unit.id || unit.name} value={unit.id}>{unit.name} {unit.barcode ? `(${unit.barcode})` : t('products.workspace_sections.barcode_tools_card.s9', "(بدون باركود)")}</option>)}
                 </select>
               </Field>
-              <Field label={t('products.workspace_sections.barcode_tools_card.s10', "عدد الملصقات")}><input type="number" min="1" max="60" value={copies} onChange={(event) => setCopies(Number(event.target.value || 1))} /></Field>
+              <Field label={t('products.workspace_sections.barcode_tools_card.s10', "عدد الملصقات")}><input inputMode="decimal" type="number" min="1" max="60" value={copies} onChange={(event) => setCopies(Number(event.target.value || 1))} /></Field>
               <Field label={t('products.workspace_sections.barcode_tools_card.s11', "الباركود الحالي")}><input value={selectedUnit?.barcode || product.barcode || ''} readOnly disabled /></Field>
             </div>
             {barcodePreview ? <div className="barcode-preview-panel" dangerouslySetInnerHTML={{ __html: barcodePreview }} /> : <div className="muted small">{t('products.workspace_sections.barcode_tools_card.s12', "لا يوجد باركود صالح للمعاينة الحالية.")}</div>}

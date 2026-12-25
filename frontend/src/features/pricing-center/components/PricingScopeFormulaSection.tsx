@@ -118,7 +118,7 @@ export function PricingScopeFormulaSection({
 
               <div style={{ width: '85px', flexShrink: 0 }}>
                 <Field label={t('pricing_center.pricing_scope_formula_section.s21', "القيمة")}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     step="0.01"
                     value={payload.operation.value}
@@ -145,7 +145,7 @@ export function PricingScopeFormulaSection({
               {payload.rounding.mode === 'nearest' && (
                 <div style={{ width: '75px', flexShrink: 0 }}>
                   <Field label={t('pricing_center.pricing_scope_formula_section.s26', "التقريب")}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.01"
                       value={payload.rounding.nearestStep || 0.5}

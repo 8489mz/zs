@@ -231,7 +231,7 @@ export function RetentionLedgerModal({
                 <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                   {t('contracting.retention_ledger_modal.s14', "مبلغ الضمان المحتجز")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   step="any"
@@ -355,7 +355,7 @@ export function RetentionLedgerModal({
                         {remaining > 0 ? (
                           isReleasingThis ? (
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: '150px' }}>
-                              <input
+                              <input inputMode="decimal"
                                 type="number"
                                 min="1"
                                 max={remaining}

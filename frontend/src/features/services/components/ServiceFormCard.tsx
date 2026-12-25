@@ -189,7 +189,7 @@ export function ServiceFormCard({
       </Field>
 
       <Field label={t('services.service_form_card.s6', "القيمة")}>
-        <input type="number" step="0.01" {...form.register('amount', { valueAsNumber: true })} disabled={mutation.isPending} />
+        <input inputMode="decimal" type="number" step="0.01" {...form.register('amount', { valueAsNumber: true })} disabled={mutation.isPending} />
       </Field>
 
       <Field label={t('services.service_form_card.s7', "طريقة التحصيل")}>

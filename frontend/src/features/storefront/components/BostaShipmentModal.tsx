@@ -325,7 +325,7 @@ export function BostaShipmentModal({ order, onClose, onSuccess }: BostaShipmentM
                   <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                     {t('storefront.bosta_shipment_modal.s17', "مبلغ التحصيل (COD)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     value={codAmount}
                     onChange={(e) => setCodAmount(Number(e.target.value))}

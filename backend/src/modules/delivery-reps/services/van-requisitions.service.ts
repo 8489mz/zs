@@ -115,25 +115,10 @@ export class VanRequisitionsService {
       }
     }
 
-    // Single Pending Requisition Invariant: prevent driver from spamming pending requests
-    if (!payload.allowMultiplePending) {
-      const pendingReq = await this.anyDb
-        .selectFrom('van_load_requisitions')
-        .select(['id', 'doc_no'])
-        .where('tenant_id', '=', tenantId)
-        .where('rep_id', '=', repId)
-        .where('status', '=', 'pending')
-        .orderBy('id', 'desc')
-        .executeTakeFirst();
-
-      if (pendingReq) {
-        throw new AppError(
-          `لديك طلب إذن تحميل معلق بالفعل (#${pendingReq.doc_no}) قيد مراجعة المشرف، يمكنك إلغاؤه وتعديل أصنافه أو انتظار اعتماده وصرفه`,
-          'PENDING_REQUISITION_EXISTS',
-          400,
-        );
-      }
-    }
+    // INV-VAN-MULTIPLE-PENDING-LOAD-REQUESTS: a rep may keep several
+    // pending load/pre-sales requests (different customers/times);
+    // a new request never requires cancelling an older pending one.
+    // Idempotent retries still replay via clientTxId above.
 
     // Package 3 slice C: the default source is the first OPERATIONAL
     // warehouse (the shared whitelist) — previously "first active

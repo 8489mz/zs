@@ -102,7 +102,7 @@ export function ComboComponentsEditor({ value, onChange, products, disabled }: C
                   />
                 </td>
                 <td>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     className="purchase-prototype-field-input"
                     style={{ textAlign: 'center' }}

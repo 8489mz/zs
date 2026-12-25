@@ -155,7 +155,7 @@ export default function NewWorkOrderPage() {
               createLabel={(q) => `إضافة ${q}`}
             />
             <Field label={t('manufacturing.new_work_order_page.s12', "الكمية المراد إنتاجها")}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0.001"
                 step="any"

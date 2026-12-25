@@ -464,7 +464,7 @@ export const CreateSalesOrderModal: React.FC<CreateSalesOrderModalProps> = ({
                     />
                   </div>
                   <div>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="1"
                       placeholder="1"
@@ -483,7 +483,7 @@ export const CreateSalesOrderModal: React.FC<CreateSalesOrderModalProps> = ({
                     />
                   </div>
                   <div>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.01"
                       placeholder={t('sales.create_sales_order_modal.s26', "السعر")}
@@ -493,7 +493,7 @@ export const CreateSalesOrderModal: React.FC<CreateSalesOrderModalProps> = ({
                     />
                   </div>
                   <div>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.01"
                       placeholder="0"

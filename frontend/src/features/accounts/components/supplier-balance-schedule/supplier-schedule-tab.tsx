@@ -100,7 +100,7 @@ export function SupplierScheduleTab({
       {canSchedule && (!rows.length || showAppendForm) ? (
         <div className="form-grid" style={{ marginTop: 12 }}>
           <Field label={t('accounts.supplier_balance_schedule_card.s56', "المبلغ المراد جدولته")}>
-            <input type="number" min="1" max={unscheduledBalance} step="0.01" value={scheduleAmount} onChange={(event) => setScheduleAmount(event.target.value)} placeholder={String(unscheduledBalance || '')} />
+            <input inputMode="decimal" type="number" min="1" max={unscheduledBalance} step="0.01" value={scheduleAmount} onChange={(event) => setScheduleAmount(event.target.value)} placeholder={String(unscheduledBalance || '')} />
           </Field>
           <Field label={t('accounts.supplier_balance_schedule_card.s57', "طريقة التقسيم")}>
             <CustomSelect
@@ -113,13 +113,13 @@ export function SupplierScheduleTab({
             />
           </Field>
           {mode === 'count' ? (
-            <Field label={t('accounts.supplier_balance_schedule_card.s60', "عدد الدفعات")}><input type="number" min="1" value={installmentCount} onChange={(event) => setInstallmentCount(event.target.value)} /></Field>
+            <Field label={t('accounts.supplier_balance_schedule_card.s60', "عدد الدفعات")}><input inputMode="decimal" type="number" min="1" value={installmentCount} onChange={(event) => setInstallmentCount(event.target.value)} /></Field>
           ) : (
-            <Field label={t('accounts.supplier_balance_schedule_card.s61', "مبلغ كل دفعة")}><input type="number" min="1" step="0.01" value={installmentAmount} onChange={(event) => setInstallmentAmount(event.target.value)} /></Field>
+            <Field label={t('accounts.supplier_balance_schedule_card.s61', "مبلغ كل دفعة")}><input inputMode="decimal" type="number" min="1" step="0.01" value={installmentAmount} onChange={(event) => setInstallmentAmount(event.target.value)} /></Field>
           )}
           <Field label={t('accounts.supplier_balance_schedule_card.s62', "تاريخ أول دفعة")}><input type="date" value={firstDueDate} onChange={(event) => setFirstDueDate(event.target.value)} /></Field>
-          <Field label={t('accounts.supplier_balance_schedule_card.s63', "تكرار الاستحقاق كل كام يوم")}><input type="number" min="1" value={intervalDays} onChange={(event) => setIntervalDays(event.target.value)} /></Field>
-          <Field label={t('accounts.supplier_balance_schedule_card.s64', "تقريب الدفعات لأقرب")}><input type="number" min="1" value={roundingStep} onChange={(event) => setRoundingStep(event.target.value)} /></Field>
+          <Field label={t('accounts.supplier_balance_schedule_card.s63', "تكرار الاستحقاق كل كام يوم")}><input inputMode="decimal" type="number" min="1" value={intervalDays} onChange={(event) => setIntervalDays(event.target.value)} /></Field>
+          <Field label={t('accounts.supplier_balance_schedule_card.s64', "تقريب الدفعات لأقرب")}><input inputMode="decimal" type="number" min="1" value={roundingStep} onChange={(event) => setRoundingStep(event.target.value)} /></Field>
           <Field label={t('accounts.supplier_balance_schedule_card.s65', "ملاحظة")}><input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t('accounts.supplier_balance_schedule_card.s66', "مثال: اتفاق سداد رصيد المورد")} /></Field>
           <div className="field"><span>{t('accounts.supplier_balance_schedule_card.s67', "إنشاء الجدول")}</span><Button type="button" onClick={() => createMutation.mutate()} disabled={createMutation.isPending}>{t('accounts.supplier_balance_schedule_card.s68', "جدولة المستحقات")}</Button></div>
         </div>

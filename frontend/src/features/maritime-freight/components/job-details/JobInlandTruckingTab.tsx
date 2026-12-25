@@ -428,7 +428,7 @@ export function JobInlandTruckingTab({ job, onUpdated }: Props) {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
               <Field label={t('maritime_freight.job_details.job_inland_trucking_tab.s43', "تكلفة النقل (شراء)")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={form.costAmount}
                   onChange={(e) => setForm({ ...form, costAmount: e.target.value })}
@@ -438,7 +438,7 @@ export function JobInlandTruckingTab({ job, onUpdated }: Props) {
               </Field>
 
               <Field label={t('maritime_freight.job_details.job_inland_trucking_tab.s45', "سعر البيع للعميل")}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   value={form.sellAmount}
                   onChange={(e) => setForm({ ...form, sellAmount: e.target.value })}

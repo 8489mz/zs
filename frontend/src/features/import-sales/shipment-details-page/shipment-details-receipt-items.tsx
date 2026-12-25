@@ -119,11 +119,11 @@ export function ShipmentDetailsReceiptItems(props: ShipmentDetailsReceiptItemsPr
       <div style={{ padding: '0.75rem 1rem', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', gap: '1rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <div className="form-group" style={{ margin: 0 }}>
           <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px', display: 'block' }}>{t('import_sales.shipment_details_page.s33', "هامش الجملة الموحد %")}</label>
-          <input type="number" className="input no-spin-arrows" style={{ width: '100px', height: '32px', fontSize: '12px', MozAppearance: 'textfield' }} value={globalWholesaleMargin} onChange={e => setGlobalWholesaleMargin(e.target.value)} />
+          <input inputMode="decimal" type="number" className="input no-spin-arrows" style={{ width: '100px', height: '32px', fontSize: '12px', MozAppearance: 'textfield' }} value={globalWholesaleMargin} onChange={e => setGlobalWholesaleMargin(e.target.value)} />
         </div>
         <div className="form-group" style={{ margin: 0 }}>
           <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px', display: 'block' }}>{t('import_sales.shipment_details_page.s34', "هامش القطاعي الموحد %")}</label>
-          <input type="number" className="input no-spin-arrows" style={{ width: '100px', height: '32px', fontSize: '12px', MozAppearance: 'textfield' }} value={globalRetailMargin} onChange={e => setGlobalRetailMargin(e.target.value)} />
+          <input inputMode="decimal" type="number" className="input no-spin-arrows" style={{ width: '100px', height: '32px', fontSize: '12px', MozAppearance: 'textfield' }} value={globalRetailMargin} onChange={e => setGlobalRetailMargin(e.target.value)} />
         </div>
         <Button variant="secondary" onClick={handleApplyGlobalMargins} style={{ height: '32px', fontSize: '12px' }}>{t('import_sales.shipment_details_page.s35', "تطبيق على كل الأصناف")}</Button>
       </div>

@@ -789,7 +789,7 @@ export function PosCheckoutExpressSection({
             {/* Input Row: Custom Cash Amount Input + Exact Cash Indicator */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%' }}>
               <div style={{ position: 'relative', flex: 1 }}>
-                <input
+                <input inputMode="decimal"
                   ref={expressCashInputRef}
                   data-pos-checkout-submit-on-enter="true"
                   className="no-spin-arrows"

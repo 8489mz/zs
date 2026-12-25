@@ -273,7 +273,7 @@ export function BoqPreviewTable({
                       {row.isSectionHeader ? (
                         <span style={{ color: '#94a3b8' }}>-</span>
                       ) : (
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="0"
                           step="any"
@@ -300,7 +300,7 @@ export function BoqPreviewTable({
                       {row.isSectionHeader ? (
                         <span style={{ color: '#94a3b8' }}>-</span>
                       ) : (
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min="0"
                           step="any"

@@ -152,7 +152,7 @@ export function CostCenterFormModal({
             <label style={{ fontSize: '12px', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
               {t('accounting.cost_centers.cost_center_form_modal.s10', "الموازنة التقديرية (اختياري -")} {getGlobalCurrencySymbol()})
             </label>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="0.01"

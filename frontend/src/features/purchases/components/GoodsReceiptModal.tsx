@@ -313,7 +313,7 @@ export const GoodsReceiptModal: React.FC<GoodsReceiptModalProps> = ({
           </div>
           <div>
             <span style={{ color: '#64748b', display: 'block', fontSize: '11px' }}>{t('purchases.goods_receipt_modal.freight', "الشحن (يُوزَّع على تكلفة الأصناف)")}</span>
-            <input
+            <input inputMode="decimal"
               type="number"
               min="0"
               step="0.01"
@@ -424,7 +424,7 @@ export const GoodsReceiptModal: React.FC<GoodsReceiptModalProps> = ({
                     </td>
                   )}
                   <td style={{ padding: '6px 8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="0"
                       value={l.receivedQty}
@@ -442,7 +442,7 @@ export const GoodsReceiptModal: React.FC<GoodsReceiptModalProps> = ({
                     />
                   </td>
                   <td style={{ padding: '6px 8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="0"
                       max={l.receivedQty}
@@ -463,7 +463,7 @@ export const GoodsReceiptModal: React.FC<GoodsReceiptModalProps> = ({
                     />
                   </td>
                   <td style={{ padding: '6px 8px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="0"
                       value={l.rejectedQty}

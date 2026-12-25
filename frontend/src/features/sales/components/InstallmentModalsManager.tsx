@@ -128,7 +128,7 @@ export const InstallmentModalsManager: React.FC<InstallmentModalsManagerProps> =
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
                 {t('sales.installment_modals_manager.s10', "المبلغ المراد تحصيله الآن *")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={payAmount}
                 onChange={(e) => onChangePayAmount(e.target.value)}

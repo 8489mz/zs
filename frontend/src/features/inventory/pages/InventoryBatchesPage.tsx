@@ -374,7 +374,7 @@ export function InventoryBatchesPage() {
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                     {t('inventory.inventory_batches_page.s45', "الكمية الرصيد *")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     step="0.001"
                     min="0"
@@ -389,7 +389,7 @@ export function InventoryBatchesPage() {
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                     {t('inventory.inventory_batches_page.s46', "تكلفة الوحدة (Unit Cost)")}
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     step="0.01"
                     min="0"

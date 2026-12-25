@@ -296,7 +296,7 @@ export const ApprovalRulesManager: React.FC<ApprovalRulesManagerProps> = ({ onRu
               <label style={{ fontSize: 'var(--font-body)', fontWeight: 600, color: '#334155' }}>
                 {t('approvals.approval_rules_manager.s25', "الحد الأدنى للمبلغ (يبدأ التفعيل عنده):")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="100"
@@ -317,7 +317,7 @@ export const ApprovalRulesManager: React.FC<ApprovalRulesManagerProps> = ({ onRu
               <label style={{ fontSize: 'var(--font-body)', fontWeight: 600, color: '#334155' }}>
                 {t('approvals.approval_rules_manager.s26', "الحد الأقصى للمبلغ (اتركه فارغاً لبلا سقف):")}
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="100"

@@ -709,7 +709,7 @@ export const SmartReplenishmentModal: React.FC<SmartReplenishmentModalProps> = (
                               >
                                 +
                               </button>
-                              <input
+                              <input inputMode="decimal"
                                 type="number"
                                 min="0"
                                 max={item.effectiveSourceStock}

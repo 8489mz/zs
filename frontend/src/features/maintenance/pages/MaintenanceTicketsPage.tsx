@@ -449,17 +449,17 @@ function MaintenanceTicketEditDialog({
             <input value={form.deviceCondition || ''} onChange={(e) => set({ deviceCondition: e.target.value })} style={inputStyle} />
           ))}
           {field(t('maintenance.maintenance_tickets_page.s14', "أيام الضمان"), (
-            <input type="number" min="0" value={form.warrantyDays ?? 30} onChange={(e) => set({ warrantyDays: Number(e.target.value) })} style={inputStyle} />
+            <input inputMode="decimal" type="number" min="0" value={form.warrantyDays ?? 30} onChange={(e) => set({ warrantyDays: Number(e.target.value) })} style={inputStyle} />
           ))}
           {field(t('maintenance.maintenance_tickets_page.s15', "الفرع (رقم، اختياري)"), (
-            <input
+            <input inputMode="decimal"
               type="number" min="0" placeholder="—"
               value={form.branchId ?? ''} onChange={(e) => set({ branchId: e.target.value === '' ? undefined : Number(e.target.value) })}
               style={inputStyle}
             />
           ))}
           {field(t('maintenance.maintenance_tickets_page.s16', "الموقع / المخزن (رقم، اختياري)"), (
-            <input
+            <input inputMode="decimal"
               type="number" min="0" placeholder="—"
               value={form.locationId ?? ''} onChange={(e) => set({ locationId: e.target.value === '' ? undefined : Number(e.target.value) })}
               style={inputStyle}

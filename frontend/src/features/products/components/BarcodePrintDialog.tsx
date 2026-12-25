@@ -555,7 +555,7 @@ export function BarcodePrintDialog({ open, product, unit, items, onClose }: Barc
               {family === 'thermal' && presetId === 'thermal-custom' && (
                 <>
                   <Field label="عرض الملصق (مم)">
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="20"
                       max="120"
@@ -566,7 +566,7 @@ export function BarcodePrintDialog({ open, product, unit, items, onClose }: Barc
                     />
                   </Field>
                   <Field label="ارتفاع الملصق (مم)">
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="15"
                       max="150"
@@ -582,7 +582,7 @@ export function BarcodePrintDialog({ open, product, unit, items, onClose }: Barc
               {!isBatchMode && (
                 <Field label={family === 'thermal' ? t('products.barcode_print_dialog.s9', "عدد الملصقات المطلوب طباعتها") : t('products.barcode_print_dialog.s10', "إجمالي عدد النسخ")}>
                   <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="1"
                       max="500"
@@ -620,7 +620,7 @@ export function BarcodePrintDialog({ open, product, unit, items, onClose }: Barc
 
               {family === 'sheet' ? (
                 <Field label={t('products.barcode_print_dialog.s11', "البدء من الملصق رقم")}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     max={preset.maxLabelsPerPage}
@@ -647,7 +647,7 @@ export function BarcodePrintDialog({ open, product, unit, items, onClose }: Barc
 
               {family === 'sheet' && (
                 <Field label={t('products.barcode_print_dialog.s15', "عدد الملصقات بالصفحة")}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min="1"
                     max={preset.maxLabelsPerPage}

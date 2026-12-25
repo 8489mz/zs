@@ -438,7 +438,7 @@ export function PosCheckoutDeliverySection({ pos, deliveryReps, isMobile: isMobi
 
         <div className="field" style={{ margin: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', marginBottom: '2px', height: '20px', minHeight: '20px', maxHeight: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', whiteSpace: 'nowrap', overflow: 'hidden', boxSizing: 'border-box' }}>رسوم التوصيل ({getGlobalCurrencySymbol()})</span>
-          <input
+          <input inputMode="decimal"
             className="no-spin-arrows"
             type="number"
             min="0"

@@ -265,7 +265,7 @@ export function OwnerAlertsScheduleCard({ settings, timeZone, onSaved }: OwnerAl
                   onChange={(e) => setDraft((p) => ({ ...p, expectedOpenTime: e.target.value || '09:00' }))}
                 />
                 <span style={{ fontSize: '0.76rem', color: '#475569' }}>مهلة (د):</span>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min={0}
                   max={240}
@@ -313,7 +313,7 @@ export function OwnerAlertsScheduleCard({ settings, timeZone, onSaved }: OwnerAl
               <span>تنبيه سكون الكاشير (مرور مدة بلا فواتير أثناء وردية مفتوحة)</span>
             </label>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min={15}
                 max={720}

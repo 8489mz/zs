@@ -436,7 +436,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                     <div key={day.businessDay} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#f8fafc', padding: '5px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
                       <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', minWidth: '82px' }}>{day.businessDay}</span>
                       <span style={{ fontSize: '11px', color: '#64748b', minWidth: '78px' }}>مستحق: {Number(day.due || 0).toFixed(2)}</span>
-                      <input
+                      <input inputMode="decimal"
                         type="number"
                         step="0.01"
                         min="0"
@@ -453,7 +453,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                 <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
                   إجمالي النقدية المعدودة المستلمة
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   step="0.01"
                   min="0"
@@ -482,7 +482,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                   <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
                     عداد الكيلومترات النهائي
                   </label>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     min={details.trip.startOdometer || 0}
                     value={endOdometer}
@@ -628,7 +628,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                             >
                               +
                             </button>
-                            <input
+                            <input inputMode="decimal"
                               className="van-settle-count-qty"
                               type="number"
                               min="0"

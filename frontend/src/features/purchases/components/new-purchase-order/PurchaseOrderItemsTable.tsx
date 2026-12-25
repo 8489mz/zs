@@ -102,7 +102,7 @@ export function PurchaseOrderItemsTable(props: ItemsTableProps) {
             >
               14%
             </button>
-            <input
+            <input inputMode="decimal"
               className="purchase-prototype-popover-input purchase-prototype-tax-input"
               type="number"
               min="0"
@@ -145,7 +145,7 @@ export function PurchaseOrderItemsTable(props: ItemsTableProps) {
             >
               {__t('purchases.new_purchase_order.purchase_order_items_table.s9', "قيمة")}
             </button>
-            <input
+            <input inputMode="decimal"
               className="purchase-prototype-popover-input purchase-prototype-discount-input"
               type="number"
               min="0"
@@ -322,7 +322,7 @@ export function PurchaseOrderItemsTable(props: ItemsTableProps) {
                       )}
                     </td>
                     <td className="purchase-prototype-table-cell purchase-prototype-table-cell-qty" style={{ textAlign: 'center' }}>
-                      <input
+                      <input inputMode="decimal"
                         className="purchase-prototype-table-input"
                         id={`quantity-input-${line.id}`}
                         type="number"
@@ -340,7 +340,7 @@ export function PurchaseOrderItemsTable(props: ItemsTableProps) {
                       />
                     </td>
                     <td className="purchase-prototype-table-cell purchase-prototype-table-cell-price" style={{ textAlign: 'center' }}>
-                      <input
+                      <input inputMode="decimal"
                         className="purchase-prototype-table-input"
                         type="number"
                         min="0"
@@ -540,7 +540,7 @@ export function PurchaseOrderItemsTable(props: ItemsTableProps) {
               <div className="item-card-row">
                 <div className="item-card-field">
                   <Field label={t('quantity')} error={rowErrors.qty}>
-                    <input
+                    <input inputMode="decimal"
                       className="purchase-prototype-field-input"
                       id={`quantity-input-mobile-${line.id}`}
                       type="number"
@@ -560,7 +560,7 @@ export function PurchaseOrderItemsTable(props: ItemsTableProps) {
 
                 <div className="item-card-field">
                   <Field label={t('price_title')} error={rowErrors.price}>
-                    <input
+                    <input inputMode="decimal"
                       className="purchase-prototype-field-input"
                       type="number"
                       min="0"

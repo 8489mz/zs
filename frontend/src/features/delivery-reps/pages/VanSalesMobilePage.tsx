@@ -275,9 +275,23 @@ export default function VanSalesMobilePage() {
   }
 
   return (
-    <div style={{ minHeight: '100dvh', backgroundColor: '#f8fafc', paddingBottom: 'calc(96px + env(safe-area-inset-bottom, 0px))', fontFamily: 'inherit', overflowX: 'clip' }} dir="rtl">
+    <div className="van-mobile-root" style={{ minHeight: '100dvh', backgroundColor: '#f8fafc', paddingBottom: 'calc(96px + env(safe-area-inset-bottom, 0px))', fontFamily: 'inherit', overflowX: 'clip' }} dir="rtl">
       {/* Responsive Styles for Mobile vs Desktop */}
       <style>{`
+        @media (max-width: 767px) {
+          .van-mobile-root button, .van-mobile-root a {
+            max-width: 100% !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+            word-break: break-word !important;
+            height: auto !important;
+            min-height: 32px;
+            line-height: 1.35 !important;
+            flex-shrink: 1 !important;
+            min-width: 0 !important;
+          }
+          .van-mobile-root button span { white-space: normal !important; overflow-wrap: anywhere !important; }
+        }
         @media (max-width: 640px) {
           .van-erp-link { display: none !important; }
         }

@@ -101,7 +101,7 @@ export function EditSaasPlanModal({
             </div>
             <div className="saas-modal-grid-3" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
               <Field label={t('saas_admin.edit_saas_plan_modal.s10', "السعر *")}>
-                <input 
+                <input inputMode="decimal" 
                   required 
                   type="number"
                   min="0"
@@ -145,7 +145,7 @@ export function EditSaasPlanModal({
             </div>
             <div className="saas-modal-grid-2" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
               <Field label={t('saas_admin.edit_saas_plan_modal.s23', "أقصى عدد مستخدمين (0 = غير محدود)")}>
-                <input 
+                <input inputMode="decimal" 
                   type="number"
                   min="0"
                   value={editingPlan.max_users || 0} 
@@ -155,7 +155,7 @@ export function EditSaasPlanModal({
                 />
               </Field>
               <Field label={t('saas_admin.edit_saas_plan_modal.s25', "أقصى عدد فروع (0 = غير محدود)")}>
-                <input 
+                <input inputMode="decimal" 
                   type="number"
                   min="0"
                   value={editingPlan.max_branches || 0} 

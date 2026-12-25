@@ -226,7 +226,7 @@ export function PosOpenShiftModal(props: PosOpenShiftModalProps) {
         <form id="pos-open-shift-form" onSubmit={handleSubmit(onSubmit)} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={{ display: 'grid', gridTemplateColumns: SINGLE_STORE_MODE ? '1fr 1fr' : '1fr 1fr', gap: '10px' }}>
             <Field label={t('pos.pos_workspace.pos_open_shift_modal.s1', 'رصيد الفتح')}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 className="no-spin-arrows"
                 step="0.01"

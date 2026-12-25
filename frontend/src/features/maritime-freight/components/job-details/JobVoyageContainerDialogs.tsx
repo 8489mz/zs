@@ -459,7 +459,7 @@ export function JobVoyageContainerDialogs({
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1.2fr', gap: '10px' }}>
                 <Field label={t('maritime_freight.job_details_modal.s274', "فترة السماح (أيام) *")}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     value={addContainerForm.freeDays}
                     onChange={(e) => setAddContainerForm({ ...addContainerForm, freeDays: e.target.value })}
@@ -467,7 +467,7 @@ export function JobVoyageContainerDialogs({
                   />
                 </Field>
                 <Field label={t('maritime_freight.job_details_modal.s275', "غرامة التأخير اليومية ($)")}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     value={addContainerForm.demurrageRatePerDay}
                     onChange={(e) => setAddContainerForm({ ...addContainerForm, demurrageRatePerDay: e.target.value })}
@@ -475,7 +475,7 @@ export function JobVoyageContainerDialogs({
                   />
                 </Field>
                 <Field label={t('maritime_freight.job_details_modal.s276', "مبلغ التأمين المحتجز للخط")}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     value={addContainerForm.depositAmount}
                     onChange={(e) => setAddContainerForm({ ...addContainerForm, depositAmount: e.target.value })}
@@ -522,7 +522,7 @@ export function JobVoyageContainerDialogs({
                   />
                 </Field>
                 <Field label={t('maritime_freight.job_details_modal.s281', "فترة السماح (أيام)")}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     value={editContainerForm.freeDays}
                     onChange={(e) => setEditContainerForm({ ...editContainerForm, freeDays: e.target.value })}
@@ -546,14 +546,14 @@ export function JobVoyageContainerDialogs({
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.3fr', gap: '10px' }}>
                 <Field label={t('maritime_freight.job_details_modal.s284', "غرامة التأخير اليومية ($)")}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     value={editContainerForm.demurrageRatePerDay}
                     onChange={(e) => setEditContainerForm({ ...editContainerForm, demurrageRatePerDay: e.target.value })}
                   />
                 </Field>
                 <Field label={t('maritime_freight.job_details_modal.s285', "مبلغ التأمين المحتجز")}>
-                  <input
+                  <input inputMode="decimal"
                     type="number"
                     value={editContainerForm.depositAmount}
                     onChange={(e) => setEditContainerForm({ ...editContainerForm, depositAmount: e.target.value })}

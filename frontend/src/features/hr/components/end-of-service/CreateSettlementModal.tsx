@@ -177,7 +177,7 @@ export function CreateSettlementModal({
               <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#334155', marginBottom: 6 }}>
                 أيام الأجر لكل سنة حسب لائحة مُعتمدة (أدخلها صراحة)
               </label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={customDaysPerYear}
                 onChange={e => onCustomDaysChange(Number(e.target.value))}
@@ -191,7 +191,7 @@ export function CreateSettlementModal({
           <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, marginBottom: 6 }}>
             المرتب المتبقي المستحق بعد مراجعة كشوف المرتبات *
           </label>
-          <input type="number" min={0} step="0.01" value={pendingSalaryAmount}
+          <input inputMode="decimal" type="number" min={0} step="0.01" value={pendingSalaryAmount}
             onChange={(event) => onPendingSalaryChange(event.target.value === '' ? '' : Number(event.target.value))}
             placeholder="أدخل صفر إذا تم صرف الراتب بالكامل"
             style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: 8 }} />
@@ -208,7 +208,7 @@ export function CreateSettlementModal({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: '#64748b', marginBottom: 4 }}>{t('hr.end_of_service.create_settlement_modal.s16', "بدل إنذار مستحق")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={noticePeriodAmount}
                 onChange={e => onNoticePeriodChange(Number(e.target.value))}
@@ -218,7 +218,7 @@ export function CreateSettlementModal({
 
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: '#64748b', marginBottom: 4 }}>{t('hr.end_of_service.create_settlement_modal.s17', "مستحقات إضافية (مكافآت)")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={customEntitlements}
                 onChange={e => onCustomEntitlementsChange(Number(e.target.value))}
@@ -228,7 +228,7 @@ export function CreateSettlementModal({
 
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: '#b91c1c', marginBottom: 4 }}>{t('hr.end_of_service.create_settlement_modal.s18', "خصم قيمة عهد تالفة/مفقودة")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={assetsDeduction}
                 onChange={e => onAssetsDeductionChange(Number(e.target.value))}
@@ -238,7 +238,7 @@ export function CreateSettlementModal({
 
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: '#b91c1c', marginBottom: 4 }}>{t('hr.end_of_service.create_settlement_modal.s19', "خصومات أخرى")}</label>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 value={otherDeductions}
                 onChange={e => onOtherDeductionsChange(Number(e.target.value))}

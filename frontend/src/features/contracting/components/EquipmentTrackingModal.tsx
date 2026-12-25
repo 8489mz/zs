@@ -348,7 +348,7 @@ export function EquipmentTrackingModal({
                 <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                   {t('contracting.equipment_tracking_modal.s17', "تكلفة الشراء (")}{currencySymbol})
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   step="any"

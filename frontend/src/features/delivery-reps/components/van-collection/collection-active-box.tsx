@@ -352,7 +352,7 @@ export function CollectionActiveBox({
               >
                 <input
                   type="text"
-                  value={colTransferRef}
+                  inputMode="numeric" value={colTransferRef}
                   onChange={(e) => onColTransferRefChange?.(e.target.value)}
                   placeholder="رقم مرجع التحويل / الإيصال"
                   style={{

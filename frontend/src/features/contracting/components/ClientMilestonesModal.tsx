@@ -295,7 +295,7 @@ export function ClientMilestonesModal({
                 <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                   {t('contracting.client_milestones_modal.s15', "قيمة الدفعة (")}{currencySymbol}) *
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="1"
                   step="any"
@@ -319,7 +319,7 @@ export function ClientMilestonesModal({
                 <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
                   {t('contracting.client_milestones_modal.s16', "نسبة الإنجاز المطلوبة %")}
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   max="100"
@@ -466,7 +466,7 @@ export function ClientMilestonesModal({
                 <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 600, color: '#1e3a8a', marginBottom: '4px' }}>
                   {t('contracting.client_milestones_modal.s27', "قيمة الوحدة الدفترية المتفق عليها (")}{currencySymbol}) *
                 </label>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="1"
                   step="any"

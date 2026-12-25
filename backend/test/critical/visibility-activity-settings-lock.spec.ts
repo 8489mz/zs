@@ -516,7 +516,7 @@ async function main(): Promise<void> {
     // Invariant entry exactly once, as the guard tail.
     const invariants = readFileSync(path.join(REPO_ROOT, 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
     assert.equal(invariants.split('- INV-VISIBILITY-ACTIVITY-SETTINGS-LOCK ').length - 1, 1);
-    assert.equal(GUARD_TAIL_INV, 'INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT');
+    assert.equal(GUARD_TAIL_INV, 'INV-VAN-MULTIPLE-PENDING-LOAD-REQUESTS');
 
     console.log('visibility-activity-settings-lock: all assertions passed');
   } finally {

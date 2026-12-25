@@ -251,7 +251,7 @@ export function PurchaseLandedCostsModal({
                       required
                     />
 
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       step="0.01"
                       min="0"

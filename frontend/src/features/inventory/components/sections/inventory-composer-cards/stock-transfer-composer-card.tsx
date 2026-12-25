@@ -83,7 +83,7 @@ export function StockTransferComposerCard({
           />
         </Field>
         <Field label={t('inventory.sections.inventory_composer_cards.s10', "الكمية")}>
-          <input type="number" min="0.001" step="0.001" value={form.qty} onChange={(e) => onFormChange({ qty: e.target.value })} />
+          <input inputMode="decimal" type="number" min="0.001" step="0.001" value={form.qty} onChange={(e) => onFormChange({ qty: e.target.value })} />
         </Field>
         <Field label="سيريالات القطع المنقولة (رقم لكل سطر)">
           <textarea rows={2} value={form.serials || ''} placeholder="IMEI / Serial" onChange={(e) => onFormChange({ serials: e.target.value })} />

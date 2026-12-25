@@ -139,11 +139,11 @@ export function OwnerAlertsSilentPresetModal({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '0.8rem' }}>
                 <span>سقف الخصم/السعر بدون PIN (%)</span>
-                <input type="number" min={10} max={50} style={INPUT_STYLE} value={discountHardCapPct} onChange={(e) => setDiscountHardCapPct(Number(e.target.value || 40))} />
+                <input inputMode="decimal" type="number" min={10} max={50} style={INPUT_STYLE} value={discountHardCapPct} onChange={(e) => setDiscountHardCapPct(Number(e.target.value || 40))} />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem' }}>
                 <span>سقف المرتجع النقدي بدون PIN ({currencySymbol})</span>
-                <input type="number" min={200} max={100000} step={100} style={INPUT_STYLE} value={cashRefundHardCap} onChange={(e) => setCashRefundHardCap(Number(e.target.value || 2000))} />
+                <input inputMode="decimal" type="number" min={200} max={100000} step={100} style={INPUT_STYLE} value={cashRefundHardCap} onChange={(e) => setCashRefundHardCap(Number(e.target.value || 2000))} />
               </div>
             </div>
 
@@ -153,11 +153,11 @@ export function OwnerAlertsSilentPresetModal({
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', fontSize: '0.8rem' }}>
                 <span>تنبيه خصم/تعديل سعر من (%)</span>
-                <input type="number" min={1} max={50} style={INPUT_STYLE} value={manualDiscountAlertPct} onChange={(e) => setManualDiscountAlertPct(Number(e.target.value || 10))} />
+                <input inputMode="decimal" type="number" min={1} max={50} style={INPUT_STYLE} value={manualDiscountAlertPct} onChange={(e) => setManualDiscountAlertPct(Number(e.target.value || 10))} />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8rem' }}>
                 <span>تنبيه مرتجع مبيعات من ({currencySymbol})</span>
-                <input type="number" min={0} max={50000} step={50} style={INPUT_STYLE} value={returnAlertThreshold} onChange={(e) => setReturnAlertThreshold(Number(e.target.value || 200))} />
+                <input inputMode="decimal" type="number" min={0} max={50000} step={50} style={INPUT_STYLE} value={returnAlertThreshold} onChange={(e) => setReturnAlertThreshold(Number(e.target.value || 200))} />
               </div>
             </div>
           </div>

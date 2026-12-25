@@ -232,7 +232,7 @@ export function SupplierBillForm({
               />
             </Field>
             <Field label={t('suppliers.supplier_bill_form.s7', 'المبلغ *')}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 step="0.01"
                 min="0.01"

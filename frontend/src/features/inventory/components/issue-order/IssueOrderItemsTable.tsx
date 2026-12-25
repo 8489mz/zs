@@ -115,7 +115,7 @@ export const IssueOrderItemsTable: React.FC<IssueOrderItemsTableProps> = ({
                     {availableStock}
                   </td>
                   <td style={{ padding: '8px 16px' }}>
-                    <input
+                    <input inputMode="decimal"
                       id={`quantity-input-${line.id}`}
                       type="number"
                       className="purchase-prototype-field-input"

@@ -312,7 +312,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
             <Field label={t('sales.20000a')}>
-              <input
+              <input inputMode="decimal"
                 type="number"
                 min="0"
                 step="0.01"
@@ -387,7 +387,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
                   <td style={{ padding: '10px 12px', fontWeight: 600 }}>{item.name}</td>
                   <td style={{ padding: '10px 12px', color: '#64748b' }}>{item.unitName}</td>
                   <td style={{ padding: '10px 12px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="0.001"
                       step="0.001"
@@ -398,7 +398,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
                     />
                   </td>
                   <td style={{ padding: '10px 12px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       min="0"
                       step="0.01"
@@ -463,7 +463,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
                 />
               </Field>
               <Field label={__t('sales.sale_edit_dialog.s22', 'المبلغ')}>
-                <input
+                <input inputMode="decimal"
                   type="number"
                   min="0"
                   step="0.01"

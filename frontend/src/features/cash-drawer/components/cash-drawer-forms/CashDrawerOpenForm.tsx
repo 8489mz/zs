@@ -69,7 +69,7 @@ export function CashDrawerOpenForm({
             </button>
           </div>
         <form className="form-grid" onSubmit={openForm.handleSubmit((values) => openMutation.mutate(values))}>
-          <Field label={t('cash_drawer.cash_drawer_forms_panel.s13', "رصيد الفتح")}><input type="number" step="0.01" {...openForm.register('openingCash', { valueAsNumber: true })} disabled={openMutation.isPending} onFocus={(e) => e.target.select()} /></Field>
+          <Field label={t('cash_drawer.cash_drawer_forms_panel.s13', "رصيد الفتح")}><input inputMode="decimal" type="number" step="0.01" {...openForm.register('openingCash', { valueAsNumber: true })} disabled={openMutation.isPending} onFocus={(e) => e.target.select()} /></Field>
           {!SINGLE_STORE_MODE ? <Field label={t('cash_drawer.cash_drawer_forms_panel.s14', "الفرع")}>
             <select
               {...openForm.register('branchId')}

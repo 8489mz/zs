@@ -65,7 +65,7 @@ export function TenderGeneralSettings({
           <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 700, color: '#475569', marginBottom: '3px' }}>
             {t('contracting.tender_estimator_modal.s9', "هامش الربح %")}
           </label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min="0"
             max="100"
@@ -78,7 +78,7 @@ export function TenderGeneralSettings({
           <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 700, color: '#475569', marginBottom: '3px' }}>
             {t('contracting.tender_estimator_modal.s10', "المصاريف الإدارية %")}
           </label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min="0"
             max="100"
@@ -91,7 +91,7 @@ export function TenderGeneralSettings({
           <label style={{ display: 'block', fontSize: 'var(--font-micro)', fontWeight: 700, color: '#475569', marginBottom: '3px' }}>
             {t('contracting.tender_estimator_modal.s11', "الهالك العام %")}
           </label>
-          <input
+          <input inputMode="decimal"
             type="number"
             min="0"
             max="100"

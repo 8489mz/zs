@@ -289,7 +289,7 @@ export function DistributorInvoiceImportModal({
                     />
                   </td>
                   <td style={{ padding: '4px 6px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       value={line.quantity}
                       onChange={(e) => handleUpdateLine(idx, 'quantity', Number(e.target.value))}
@@ -298,7 +298,7 @@ export function DistributorInvoiceImportModal({
                     />
                   </td>
                   <td style={{ padding: '4px 6px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       value={line.bonusQuantity}
                       onChange={(e) => handleUpdateLine(idx, 'bonusQuantity', Number(e.target.value))}
@@ -307,7 +307,7 @@ export function DistributorInvoiceImportModal({
                     />
                   </td>
                   <td style={{ padding: '4px 6px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       value={line.costPrice}
                       onChange={(e) => handleUpdateLine(idx, 'costPrice', Number(e.target.value))}
@@ -316,7 +316,7 @@ export function DistributorInvoiceImportModal({
                     />
                   </td>
                   <td style={{ padding: '4px 6px' }}>
-                    <input
+                    <input inputMode="decimal"
                       type="number"
                       value={line.publicPrice}
                       onChange={(e) => handleUpdateLine(idx, 'publicPrice', Number(e.target.value))}

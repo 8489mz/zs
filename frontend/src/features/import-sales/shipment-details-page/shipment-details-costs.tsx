@@ -106,7 +106,7 @@ export function ShipmentDetailsCosts(props: ShipmentDetailsCostsProps) {
         </div>
         <div className="form-group">
           <label>سعر صرف الدولار الجمركي / الفعلي (التكلفة الدفترية)</label>
-          <input type="number" step="0.01" className="input" placeholder={`الحالي: ${data.exchange_rate_at_arrival || ''}`} value={exchangeRate} onChange={e => setExchangeRate(e.target.value)} />
+          <input inputMode="decimal" type="number" step="0.01" className="input" placeholder={`الحالي: ${data.exchange_rate_at_arrival || ''}`} value={exchangeRate} onChange={e => setExchangeRate(e.target.value)} />
           <small style={{ fontSize: '0.72rem', color: '#64748b', display: 'block', marginTop: '3px' }}>
             السعر الحقيقي الفعلي للدولار عند وصول الشحنة والمثبت محاسبياً.
           </small>
@@ -114,7 +114,7 @@ export function ShipmentDetailsCosts(props: ShipmentDetailsCostsProps) {
 
         <div className="form-group">
           <label>سعر دولار التسعير بالسوق (سعر الإحلال والتحوط)</label>
-          <input type="number" step="0.01" className="input" placeholder={`الحالي: ${data.pricing_exchange_rate || data.exchange_rate_at_arrival || ''}`} value={pricingExchangeRate} onChange={e => setPricingExchangeRate(e.target.value)} />
+          <input inputMode="decimal" type="number" step="0.01" className="input" placeholder={`الحالي: ${data.pricing_exchange_rate || data.exchange_rate_at_arrival || ''}`} value={pricingExchangeRate} onChange={e => setPricingExchangeRate(e.target.value)} />
           <small style={{ fontSize: '0.72rem', color: '#64748b', display: 'block', marginTop: '3px' }}>
             سعر السوق الحالي لاقتراح أسعار البيع لحماية رأس المال (اجعله نفس الفعلي إذا كنت تبيع بسعر الشراء).
           </small>
@@ -126,7 +126,7 @@ export function ShipmentDetailsCosts(props: ShipmentDetailsCostsProps) {
         <div className="form-group">
           <label>{t('import_sales.shipment_details_page.s17', "تكلفة الشحن البحري (بالدولار)")}</label>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <input type="number" step="0.01" className="input" placeholder={`الحالي: $${data.shipping_cost_usd}`} value={shippingCost} onChange={e => setShippingCost(e.target.value)} />
+            <input inputMode="decimal" type="number" step="0.01" className="input" placeholder={`الحالي: $${data.shipping_cost_usd}`} value={shippingCost} onChange={e => setShippingCost(e.target.value)} />
             <select className="input" value={shippingAcc} onChange={e => setShippingAcc(e.target.value)}>
               <option value="">-- بدون خصم نقدي (تسجيل تكلفة فقط) --</option>
               {treasuryAccounts.map((a: any) => <option key={a.id} value={a.id}>سداد من: {a.nameAr || a.name_ar || a.name}</option>)}
@@ -137,7 +137,7 @@ export function ShipmentDetailsCosts(props: ShipmentDetailsCostsProps) {
         <div className="form-group">
           <label>{t('import_sales.shipment_details_page.s19', "الجمارك ومصاريف التخليص (بالجنيه)")}</label>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <input type="number" step="0.01" className="input" placeholder={`الحالي: ${data.customs_cost_egp} ج`} value={customsCost} onChange={e => setCustomsCost(e.target.value)} />
+            <input inputMode="decimal" type="number" step="0.01" className="input" placeholder={`الحالي: ${data.customs_cost_egp} ج`} value={customsCost} onChange={e => setCustomsCost(e.target.value)} />
             <select className="input" value={customsAcc} onChange={e => setCustomsAcc(e.target.value)}>
               <option value="">-- بدون خصم نقدي (تسجيل تكلفة فقط) --</option>
               {treasuryAccounts.map((a: any) => <option key={a.id} value={a.id}>سداد من: {a.nameAr || a.name_ar || a.name}</option>)}
@@ -155,7 +155,7 @@ export function ShipmentDetailsCosts(props: ShipmentDetailsCostsProps) {
             exactly as the study computes them. */}
         <div className="form-group">
           <label>تكلفة التأمين (بالدولار)</label>
-          <input type="number" step="0.01" className="input" placeholder={`الحالي: $${(data as any).insurance_cost_usd || 0}`} value={insuranceCost} onChange={e => setInsuranceCost(e.target.value)} />
+          <input inputMode="decimal" type="number" step="0.01" className="input" placeholder={`الحالي: $${(data as any).insurance_cost_usd || 0}`} value={insuranceCost} onChange={e => setInsuranceCost(e.target.value)} />
           <small style={{ fontSize: '0.72rem', color: '#64748b', display: 'block', marginTop: '3px' }}>
             يدخل في أساس CIF لحساب الرسوم الجمركية والضريبة.
           </small>
@@ -163,7 +163,7 @@ export function ShipmentDetailsCosts(props: ShipmentDetailsCostsProps) {
 
         <div className="form-group">
           <label>نسبة الرسوم الجمركية (%)</label>
-          <input type="number" step="0.01" className="input" placeholder={`الحالي: ${(data as any).customs_duty_rate_percent || 0}%`} value={dutyRate} onChange={e => setDutyRate(e.target.value)} />
+          <input inputMode="decimal" type="number" step="0.01" className="input" placeholder={`الحالي: ${(data as any).customs_duty_rate_percent || 0}%`} value={dutyRate} onChange={e => setDutyRate(e.target.value)} />
           <small style={{ fontSize: '0.72rem', color: '#64748b', display: 'block', marginTop: '3px' }}>
             تُحسب على قيمة CIF (بضاعة + شحن + تأمين) وتُرحَّل ضمن التكلفة المحملة.
           </small>
@@ -171,7 +171,7 @@ export function ShipmentDetailsCosts(props: ShipmentDetailsCostsProps) {
 
         <div className="form-group">
           <label>نسبة ضريبة القيمة المضافة (%)</label>
-          <input type="number" step="0.01" className="input" placeholder={`الحالي: ${(data as any).vat_rate_percent || 0}%`} value={vatRate} onChange={e => setVatRate(e.target.value)} />
+          <input inputMode="decimal" type="number" step="0.01" className="input" placeholder={`الحالي: ${(data as any).vat_rate_percent || 0}%`} value={vatRate} onChange={e => setVatRate(e.target.value)} />
           <small style={{ fontSize: '0.72rem', color: '#64748b', display: 'block', marginTop: '3px' }}>
             تُحسب على (CIF + الرسوم الجمركية) وتُرسمل ضمن التكلفة المحملة مثل دراسة الجدوى.
           </small>
@@ -180,7 +180,7 @@ export function ShipmentDetailsCosts(props: ShipmentDetailsCostsProps) {
         <div className="form-group">
           <label>{t('import_sales.shipment_details_page.s21', "نقل داخلي ونثريات (بالجنيه)")}</label>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <input type="number" step="0.01" className="input" placeholder={`الحالي: ${data.internal_transport_cost_egp} ج`} value={transportCost} onChange={e => setTransportCost(e.target.value)} />
+            <input inputMode="decimal" type="number" step="0.01" className="input" placeholder={`الحالي: ${data.internal_transport_cost_egp} ج`} value={transportCost} onChange={e => setTransportCost(e.target.value)} />
             <select className="input" value={transportAcc} onChange={e => setTransportAcc(e.target.value)}>
               <option value="">-- بدون خصم نقدي (تسجيل تكلفة فقط) --</option>
               {treasuryAccounts.map((a: any) => <option key={a.id} value={a.id}>سداد من: {a.nameAr || a.name_ar || a.name}</option>)}

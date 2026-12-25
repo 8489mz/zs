@@ -203,7 +203,7 @@ export function ShipmentDetailsModals({
                       <td style={{ padding: '8px 10px', fontWeight: 700, color: '#0369a1' }}>{received}</td>
                       <td style={{ padding: '8px 10px', color: shortage > 0 ? '#dc2626' : '#64748b', fontWeight: 700 }}>{shortage}</td>
                       <td style={{ padding: '8px 10px' }}>
-                        <input
+                        <input inputMode="decimal"
                           type="number"
                           min={0}
                           max={received}
@@ -287,7 +287,7 @@ export function ShipmentDetailsModals({
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>المبلغ (ج.م) *</label>
-            <input type="number" step="0.01" className="input" style={{ width: '100%' }} value={lateAmountEgp} onChange={e => setLateAmountEgp(e.target.value)} placeholder="0.00" />
+            <input inputMode="decimal" type="number" step="0.01" className="input" style={{ width: '100%' }} value={lateAmountEgp} onChange={e => setLateAmountEgp(e.target.value)} placeholder="0.00" />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>المورد المستحق (مورد المصروف) *</label>
