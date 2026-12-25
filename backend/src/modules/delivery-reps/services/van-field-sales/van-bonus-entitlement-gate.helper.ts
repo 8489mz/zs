@@ -36,7 +36,14 @@ export class VanBonusEntitlementGate {
   private bonusGateAgg(pid: number, productName: string) {
     let agg = this.bonusGateByProduct.get(pid);
     if (!agg) {
-      agg = { productName, paidBaseQty: 0, bonusBaseQty: 0, freeInsideBaseQty: 0, bonusAttemptedValue: 0, bonusEnabled: false };
+      agg = {
+        productName,
+        paidBaseQty: 0,
+        bonusBaseQty: 0,
+        freeInsideBaseQty: 0,
+        bonusAttemptedValue: 0,
+        bonusEnabled: false,
+      };
       this.bonusGateByProduct.set(pid, agg);
     }
     return agg;

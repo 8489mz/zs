@@ -122,7 +122,7 @@ async function testCancelledExpensesExclusion(): Promise<void> {
       CREATE TABLE import_partners (id text PRIMARY KEY, tenant_id text, name text, profit_share_percentage numeric, withdrawn_profit numeric);
       CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text, vehicle_plate text, rep_type text, is_active boolean DEFAULT true, branch_id bigint, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE delivery_rep_targets (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, period_month text, target_amount numeric, collection_target numeric, visits_target numeric);
-      CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, cash_collected numeric DEFAULT 0, opened_at timestamptz);
+      CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, van_location_id bigint, cash_collected numeric DEFAULT 0, opened_at timestamptz);
       CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, visited_at timestamptz);
       CREATE TABLE van_store_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, check_in_at timestamptz);
       CREATE TABLE hr_holidays (id bigserial PRIMARY KEY, tenant_id text, start_date date, end_date date);
@@ -618,7 +618,7 @@ async function testVatDeclarationAndVanTargets(): Promise<void> {
       CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, sale_id bigint, rep_id bigint, status text, total_amount numeric, approved_at timestamptz, created_at timestamptz);
       CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text, vehicle_plate text, rep_type text, is_active boolean DEFAULT true, branch_id bigint, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE delivery_rep_targets (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, period_month text, target_amount numeric, collection_target numeric, visits_target numeric);
-      CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, cash_collected numeric DEFAULT 0, opened_at timestamptz);
+      CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, van_location_id bigint, cash_collected numeric DEFAULT 0, opened_at timestamptz);
       CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, visited_at timestamptz);
       CREATE TABLE van_store_visits (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint, check_in_at timestamptz);
       CREATE TABLE hr_holidays (id bigserial PRIMARY KEY, tenant_id text, start_date date, end_date date);

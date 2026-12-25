@@ -52,12 +52,6 @@ import {
 export interface CatalogProductListDeps {
   db: Kysely<Database>;
   inventoryScope: InventoryScopeService;
-  // Bound kernel helpers (stay REAL private methods in the facade, HR kernel
-  // pattern): stored under their ORIGINAL names so the moved bodies stay
-  // byte-identical. productIdAny / tenantPredicate return RawBuilder<boolean>
-  // (the exact inferred type of the sql<boolean> template; P3-probed for
-  // tenantPredicate, same shape for productIdAny); getListProductStock
-  // returns number (Number(...) in its body).
   tenantPredicate: (actor: AuthContext, alias?: string) => RawBuilder<boolean>;
   tenantId: (actor: AuthContext) => string;
   canViewCostPrice: (actor: AuthContext) => boolean;
@@ -144,9 +138,7 @@ export class CatalogProductListService {
         sql<boolean>`COALESCE((to_jsonb(products)->>'is_high_risk_shrinkage')::boolean, false)`.as(
           'is_high_risk_shrinkage',
         ),
-        sql<boolean>`COALESCE((to_jsonb(products)->>'bonus_enabled')::boolean, false)`.as(
-          'bonus_enabled',
-        ),
+        sql<boolean>`COALESCE((to_jsonb(products)->>'bonus_enabled')::boolean, false)`.as('bonus_enabled'),
       ])
       .where(view === 'archived' ? sql<boolean>`products.is_active = false` : sql<boolean>`products.is_active = true`)
       .where(this.tenantPredicate(actor, 'products'));
