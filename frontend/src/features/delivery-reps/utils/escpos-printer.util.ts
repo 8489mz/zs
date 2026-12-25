@@ -808,19 +808,25 @@ export class EscPosPrinterUtil {
         // Hybrid fast send: WithoutResponse chunks paced 15ms, ACK
         // valve on the last chunk of each raster band, final bytes
         // ACKed as the completion barrier.
-        const canWithoutResponse =
-          writeChar.properties.writeWithoutResponse &&
-          typeof writeChar.writeValueWithoutResponse === 'function';
-        const canWithResponse =
-          writeChar.properties.write && typeof writeChar.writeValueWithResponse === 'function';
+        const activeChar = writeChar;
+        const canWithoutResponse = Boolean(
+          activeChar.properties.writeWithoutResponse &&
+          typeof activeChar.writeValueWithoutResponse === 'function',
+        );
+        const canWithResponse = Boolean(
+          activeChar.properties.write && typeof activeChar.writeValueWithResponse === 'function',
+        );
         const iosProven = isIosWebBluetooth();
         const writeChunk = async (chunk: Uint8Array, ack: boolean): Promise<void> => {
           const useWithResponse = (iosProven && canWithResponse) || (ack && canWithResponse) || (!canWithoutResponse && canWithResponse);
-          const write = useWithResponse
-            ? writeChar.writeValueWithResponse(chunk)
-            : canWithoutResponse
-              ? writeChar.writeValueWithoutResponse(chunk)
-              : writeChar.writeValue(chunk);
+          const write =
+            useWithResponse && activeChar.writeValueWithResponse
+              ? activeChar.writeValueWithResponse(chunk)
+              : canWithoutResponse && activeChar.writeValueWithoutResponse
+                ? activeChar.writeValueWithoutResponse(chunk)
+                : activeChar.writeValue
+                  ? activeChar.writeValue(chunk)
+                  : Promise.reject(new Error('طابعة البلوتوث لا تسمح بأوامر الإرسال المباشرة.'));
           const timeoutMs = useWithResponse
             ? WEB_BLUETOOTH_WITH_RESPONSE_TIMEOUT_MS
             : WEB_BLUETOOTH_WITHOUT_RESPONSE_TIMEOUT_MS;
