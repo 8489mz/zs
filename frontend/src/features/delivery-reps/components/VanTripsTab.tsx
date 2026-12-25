@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { stripInternalTxTag } from '../utils/van-note-display.utils';
-import { useState, useMemo } from 'react';
+import { Fragment, useState, useMemo } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/shared/ui/button';
@@ -18,6 +18,7 @@ export function VanTripsTab() {
   const queryClient = useQueryClient();
   const [tripStatusFilter, setTripStatusFilter] = useState<string>('');
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
+  const [expandedSaleId, setExpandedSaleId] = useState<number | null>(null);
   const [settlingTripId, setSettlingTripId] = useState<number | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -350,17 +351,17 @@ export function VanTripsTab() {
             }}
           >
             <colgroup>
-              <col style={{ width: '4.5%' }} />
-              <col style={{ width: '17.5%' }} />
-              <col style={{ width: '11%' }} />
-              <col style={{ width: '10%' }} />
+              <col style={{ width: '4%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '8%' }} />
+              <col style={{ width: '7%' }} />
               <col style={{ width: '7.5%' }} />
-              <col style={{ width: '8.5%' }} />
-              <col style={{ width: '8.5%' }} />
-              <col style={{ width: '8.5%' }} />
-              <col style={{ width: '6%' }} />
-              <col style={{ width: '10.5%' }} />
               <col style={{ width: '7.5%' }} />
+              <col style={{ width: '7.5%' }} />
+              <col style={{ width: '5.5%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '22%' }} />
             </colgroup>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
@@ -454,8 +455,8 @@ export function VanTripsTab() {
                       </div>
                     )}
                   </td>
-                                    <td style={{ padding: '8px 6px', textAlign: 'center' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'nowrap' }}>
+                                    <td data-testid="van-trip-actions" style={{ padding: '8px 6px', textAlign: 'center', overflow: 'visible' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
                       {t.status !== 'settled' && (
                         <Button
                           variant="primary"
@@ -532,7 +533,10 @@ export function VanTripsTab() {
                 </div>
               </div>
 
-              {/* Section 1: Sales Invoices with GPS */}
+                            {/* Section 1: Sales Invoices with GPS */}
+
+
+              {tripDetails.sales.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -560,8 +564,9 @@ export function VanTripsTab() {
                     </thead>
                     <tbody>
                       {tripDetails.sales.map((s) => (
-                        <tr key={s.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontWeight: 700 }}>{s.docNo}</td>
+                        <Fragment key={s.id}>
+                        <tr style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer' }} onClick={() => setExpandedSaleId(expandedSaleId === s.id ? null : s.id)}>
+                          <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontWeight: 700 }}>{expandedSaleId === s.id ? '▾ ' : '▸ '}{s.docNo}</td>
                           <td style={{ padding: '8px 12px', fontWeight: 600 }}>
                             <div>{s.customerName}</div>
                             {s.isCreditOverridden && (
@@ -620,14 +625,30 @@ export function VanTripsTab() {
                             )}
                           </td>
                         </tr>
+                        {expandedSaleId === s.id && (
+                          <tr style={{ background: '#f8fafc' }}>
+                            <td colSpan={6} style={{ padding: '8px 16px' }}>
+                              {(s.items || []).length === 0 ? 'لا توجد أصناف مسجلة' : (s.items || []).map((item, idx) => (
+                                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px dashed #e2e8f0', fontSize: '12px' }}>
+                                  <span style={{ fontWeight: 700 }}>{item.name}</span>
+                                  <span>{item.qty} × {item.unitPrice.toFixed(2)} = <strong>{item.lineTotal.toFixed(2)}</strong></span>
+                                </div>
+                              ))}
+                            </td>
+                          </tr>
+                        )}
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>
                 )}
               </div>
 
+              )}
               <VanTripVisitsSection visits={tripDetails.visits || []} vanTimezone={vanTimezone} />
-              {/* Section 2: Collections with GPS */}
+                            {/* Section 2: Collections with GPS */}
+
+              {tripDetails.collections.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -704,7 +725,10 @@ export function VanTripsTab() {
                 )}
               </div>
 
-              {/* Section 3: Current Stock on Van */}
+              )}
+                            {/* Section 3: Current Stock on Van */}
+
+              {tripDetails.vanStock.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -744,7 +768,10 @@ export function VanTripsTab() {
                 )}
               </div>
 
-              {/* Section 4: Approved Field Trip Expenses */}
+              )}
+                            {/* Section 4: Approved Field Trip Expenses */}
+
+              {adminExpenses.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -793,7 +820,10 @@ export function VanTripsTab() {
                 )}
               </div>
 
-              {/* Section 5: Returnable Packaging & Empties Ledger */}
+              )}
+                            {/* Section 5: Returnable Packaging & Empties Ledger */}
+
+              {adminPackaging.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -851,7 +881,10 @@ export function VanTripsTab() {
                 )}
               </div>
 
-              {/* Section 6: Chronological Visual Journey / Route Trail */}
+              )}
+                            {/* Section 6: Chronological Visual Journey / Route Trail */}
+
+              {chronologicalTrail.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -964,8 +997,9 @@ export function VanTripsTab() {
                   </div>
                 )}
               </div>
+              )}
 
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
                 {tripDetails.trip.status !== 'settled' && (
                   <Button
                     variant="primary"

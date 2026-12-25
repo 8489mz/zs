@@ -69,6 +69,7 @@ export interface TripAdminDetails {
     distanceMeters?: number | null;
     isWithinGeofence?: boolean | null;
     geofenceStatus?: 'within_range' | 'out_of_range' | 'missing_rep_gps' | 'missing_customer_gps';
+    items?: Array<{ name: string; qty: number; unitPrice: number; lineTotal: number }>;
     isCreditOverridden?: boolean;
     creditOverrideReason?: string;
   }>;
@@ -81,6 +82,7 @@ export interface TripAdminDetails {
     checkInAt: string;
     checkOutAt: string | null;
     dwellTimeSeconds: number;
+    dwellKnown?: boolean;
     isStillOpen: boolean;
     checkInLat: number | null;
     checkInLng: number | null;

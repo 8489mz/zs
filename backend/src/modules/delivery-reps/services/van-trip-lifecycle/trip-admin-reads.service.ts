@@ -315,6 +315,8 @@ export class TripAdminReadsService {
         sql<string>`coalesce(c.name, 'عميل نقدي')`.as('customerName'),
         sql<string>`coalesce(c.phone, '')`.as('customerPhone'),
         'c.metadata as customerMetadata',
+        sql<number | null>`to_jsonb(c)->>'gps_lat'`.as('customerGpsLat'),
+        sql<number | null>`to_jsonb(c)->>'gps_lng'`.as('customerGpsLng'),
         sql<number>`cast(s.delivery_gps_lat as double precision)`.as('deliveryGpsLat'),
         sql<number>`cast(s.delivery_gps_lng as double precision)`.as('deliveryGpsLng'),
       ])
@@ -353,6 +355,69 @@ export class TripAdminReadsService {
       .limit(500)
       .execute();
 
+    const saleItems = sales.length
+      ? await this.anyDb
+          .selectFrom('sale_items as si')
+          .select([
+            'si.sale_id as saleId',
+            'si.product_name as name',
+            sql<number>`cast(si.qty as numeric)`.as('qty'),
+            sql<number>`cast(si.unit_price as numeric)`.as('unitPrice'),
+            sql<number>`cast(si.line_total as numeric)`.as('lineTotal'),
+          ])
+          .where('si.tenant_id', '=', tenantId)
+          .where('si.sale_id', 'in', sales.map((x: any) => Number(x.id)))
+          .orderBy('si.id', 'asc')
+          .execute()
+          .catch(() => [])
+      : [];
+    const itemsBySaleId = new Map<number, any[]>();
+    for (const item of saleItems as any[]) {
+      const key = Number(item.saleId);
+      if (!itemsBySaleId.has(key)) itemsBySaleId.set(key, []);
+      itemsBySaleId.get(key)!.push({
+        name: item.name,
+        qty: Number(item.qty || 0),
+        unitPrice: Number(item.unitPrice || 0),
+        lineTotal: Number(item.lineTotal || 0),
+      });
+    }
+
+    // Direct sales with no check-in create NO van_store_visits row,
+    // so a closed trip full of sales read "visits 0" here while the
+    // visits-history screen (which synthesizes them) showed them.
+    // Same synthesis: unlinked trip sales become visit rows with
+    // the sale GPS and UNKNOWN duration.
+    const linkedSaleIds = new Set(
+      visits
+        .map((v: any) => v.saleId)
+        .filter(Boolean)
+        .map(Number),
+    );
+    const directSaleVisits = sales
+      .filter((sale: any) => !linkedSaleIds.has(Number(sale.id)))
+      .map((sale: any) => ({
+        id: -Number(sale.id),
+        customerId: null,
+        customerName: sale.customerName,
+        checkInAt: sale.createdAt,
+        checkOutAt: sale.createdAt,
+        dwellTimeSeconds: 0,
+        dwellKnown: false,
+        checkInLat: sale.deliveryGpsLat ?? sale.customerGpsLat ?? null,
+        checkInLng: sale.deliveryGpsLng ?? sale.customerGpsLng ?? null,
+        isGeofenceValid: false,
+        geofenceDistanceMeters: null,
+        isUnmappedCustomer: sale.deliveryGpsLat == null,
+        hasSale: true,
+        saleId: Number(sale.id),
+        saleAmount: Number(sale.total || 0),
+        noSaleReason: null,
+      }));
+    const allVisits = [...visits, ...directSaleVisits].sort(
+      (a: any, b: any) => new Date(a.checkInAt).getTime() - new Date(b.checkInAt).getTime(),
+    );
+
     // Collections recorded in this trip
     const collections = await this.anyDb
       .selectFrom('customer_ledger as cl')
@@ -376,6 +441,34 @@ export class TripAdminReadsService {
       .limit(pageSize + 1)
       .offset(offset)
       .execute();
+
+    // Real field collections are customer_payments vouchers scoped
+    // by van_trip_id; the ledger query above misses rows whose
+    // ledger entry carries no trip stamp, so the section read empty
+    // on trips with real collections. Vouchers win when present.
+    const voucherCollections = await this.anyDb
+      .selectFrom('customer_payments as cp')
+      .leftJoin('customers as c', (join: any) =>
+        join.onRef('c.id', '=', 'cp.customer_id').onRef('c.tenant_id', '=', 'cp.tenant_id'),
+      )
+      .select([
+        'cp.id',
+        sql<number>`cast(abs(coalesce(cp.amount, 0)) as numeric)`.as('amount'),
+        'cp.created_at as createdAt',
+        sql<string>`coalesce(c.name, 'عميل')`.as('customerName'),
+        'c.metadata as customerMetadata',
+        'cp.note',
+        sql<number | null>`to_jsonb(cp)->>'gps_lat'`.as('gpsLat'),
+        sql<number | null>`to_jsonb(cp)->>'gps_lng'`.as('gpsLng'),
+      ])
+      .where('cp.tenant_id', '=', tenantId)
+      .where(sql<boolean>`to_jsonb(cp)->>'van_trip_id' = ${String(tripId)}`)
+      .orderBy('cp.id', 'desc')
+      .limit(pageSize + 1)
+      .offset(offset)
+      .execute()
+      .catch(() => []);
+    const effectiveCollections = voucherCollections.length > 0 ? voucherCollections : collections;
 
     // Field returns recorded in this trip
     const returns = await this.anyDb
@@ -419,6 +512,36 @@ export class TripAdminReadsService {
       .where(sql<boolean>`pls.qty > 0`)
       .orderBy('p.name', 'asc')
       .execute();
+
+    // A settled trip's van stock is returned/zero, so "current
+    // stock" read empty and looked like missing data. Fall back to
+    // what the trip actually sold, per item.
+    let effectiveVanStock = vanStock;
+    if (vanStock.length === 0) {
+      const soldItems = await this.anyDb
+        .selectFrom('sale_items as si')
+        .innerJoin('sales as s', (join: any) =>
+          join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
+        )
+        .innerJoin('products as p', (join: any) =>
+          join.onRef('p.id', '=', 'si.product_id').onRef('p.tenant_id', '=', 'si.tenant_id'),
+        )
+        .select([
+          'p.id as productId',
+          'p.name as productName',
+          'p.barcode as barcode',
+          sql<number>`cast(coalesce(p.retail_price, 0) as numeric)`.as('retailPrice'),
+          sql<number>`cast(coalesce(p.cost_price, 0) as numeric)`.as('costPrice'),
+          sql<number>`cast(coalesce(sum(si.qty), 0) as numeric)`.as('qty'),
+        ])
+        .where('si.tenant_id', '=', tenantId)
+        .where(sql<boolean>`s.van_trip_id = ${tripId}`)
+        .groupBy(['p.id', 'p.name', 'p.barcode', 'p.retail_price', 'p.cost_price'])
+        .orderBy('p.name', 'asc')
+        .execute()
+        .catch(() => []);
+      effectiveVanStock = soldItems as typeof vanStock;
+    }
 
     // Per-day cash due buckets + trip expenses so the admin settle modal uses
     // the exact same expected-cash basis as settleTrip.
@@ -473,7 +596,7 @@ export class TripAdminReadsService {
         page,
         pageSize,
         salesHasMore: sales.length > pageSize,
-        collectionsHasMore: collections.length > pageSize,
+        collectionsHasMore: effectiveCollections.length > pageSize,
         returnsHasMore: returns.length > pageSize,
       },
       sales: sales.slice(0, pageSize).map((s: any) => {
@@ -495,9 +618,10 @@ export class TripAdminReadsService {
           distanceMeters: geo.distanceMeters,
           isWithinGeofence: geo.isCompliant,
           geofenceStatus: geo.status,
+          items: itemsBySaleId.get(Number(s.id)) || [],
         };
       }),
-      visits: visits.map((v: any) => {
+      visits: allVisits.map((v: any) => {
         const checkInMs = v.checkInAt ? new Date(v.checkInAt).getTime() : NaN;
         const checkOutMs = v.checkOutAt ? new Date(v.checkOutAt).getTime() : NaN;
         const dwell =
@@ -510,7 +634,8 @@ export class TripAdminReadsService {
           ...v,
           id: Number(v.id),
           customerId: v.customerId != null ? Number(v.customerId) : null,
-          dwellTimeSeconds: dwell,
+          dwellTimeSeconds: v.dwellKnown === false ? 0 : dwell,
+          dwellKnown: v.dwellKnown !== false,
           isStillOpen: !v.checkOutAt,
           checkInLat: v.checkInLat != null ? Number(v.checkInLat) : null,
           checkInLng: v.checkInLng != null ? Number(v.checkInLng) : null,
@@ -524,7 +649,7 @@ export class TripAdminReadsService {
                 : null,
         };
       }),
-      collections: collections.slice(0, pageSize).map((c: any) => {
+      collections: effectiveCollections.slice(0, pageSize).map((c: any) => {
         const custCoords = extractCoordinatesFromCustomerLocation({ metadata: c.customerMetadata });
         const geo = evaluateGeofenceCompliance({
           repLat: c.gpsLat != null ? Number(c.gpsLat) : null,
@@ -551,7 +676,7 @@ export class TripAdminReadsService {
         totalAmount: Number(r.totalAmount || 0),
         refundMethod: r.refundMethod || 'credit',
       })),
-      vanStock: vanStock.map((v: any) => ({
+      vanStock: effectiveVanStock.map((v: any) => ({
         ...v,
         productId: Number(v.productId),
         retailPrice: Number(v.retailPrice || 0),

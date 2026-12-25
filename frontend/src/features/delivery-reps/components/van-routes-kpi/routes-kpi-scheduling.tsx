@@ -190,7 +190,7 @@ export function RoutesKpiScheduling({
         </div>
 
         {/* Route Filter */}
-        <div style={{ flex: '0 1 200px', minWidth: '160px' }}>
+        <div style={{ flex: '0 1 200px', width: '17%' }}>
           <CustomSelect
             value={routeFilter}
             onChange={(val) => setRouteFilter(val as any)}
@@ -282,7 +282,7 @@ export function RoutesKpiScheduling({
         </div>
       ) : (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px', tableLayout: 'fixed' }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
                 <th style={{ padding: '10px 14px', width: '38px', textAlign: 'center' }}>
@@ -295,12 +295,12 @@ export function RoutesKpiScheduling({
                   />
                 </th>
                 <th style={{ padding: '10px 14px', fontWeight: 700, width: '90px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s91', __t('delivery_reps.van_routes_kpi_admin_tab.s91', "كود المحل"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, minWidth: '170px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s92', __t('delivery_reps.van_routes_kpi_admin_tab.s92', "اسم المحل / العميل"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, minWidth: '150px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s93', __t('delivery_reps.van_routes_kpi_admin_tab.s93', "المندوب المسؤول"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, minWidth: '130px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s94', __t('delivery_reps.van_routes_kpi_admin_tab.s94', "خط السير"))}</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700, width: '20%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s92', __t('delivery_reps.van_routes_kpi_admin_tab.s92', "اسم المحل / العميل"))}</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700, width: '15%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s93', __t('delivery_reps.van_routes_kpi_admin_tab.s93', "المندوب المسؤول"))}</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700, width: '13%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s94', __t('delivery_reps.van_routes_kpi_admin_tab.s94', "خط السير"))}</th>
                 <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'center', width: '90px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s95', __t('delivery_reps.van_routes_kpi_admin_tab.s95', "الترتيب"))}</th>
                 <th style={{ padding: '10px 14px', fontWeight: 700, minWidth: '160px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s96', __t('delivery_reps.van_routes_kpi_admin_tab.s96', "أيام الزيارة الأسبوعية"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'left', minWidth: '100px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s97', __t('delivery_reps.van_routes_kpi_admin_tab.s97', "رصيد المديونية"))}</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'left', width: '12%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s97', __t('delivery_reps.van_routes_kpi_admin_tab.s97', "رصيد المديونية"))}</th>
                 <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'center', width: '110px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s98', __t('delivery_reps.van_routes_kpi_admin_tab.s98', "الإجراءات"))}</th>
               </tr>
             </thead>

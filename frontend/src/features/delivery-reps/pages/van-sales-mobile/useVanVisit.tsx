@@ -4,6 +4,7 @@
 // The facade calls the hook once and passes hook values as props; the
 // itinerary tab takes the trip data and the sale and collection setters
 // as props, and the banner takes the tab router values as props.
+import { storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
@@ -93,6 +94,7 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
 
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          storeVanGps(pos.coords.latitude, pos.coords.longitude);
           resolve({
             latitude: Number(pos.coords.latitude.toFixed(6)),
             longitude: Number(pos.coords.longitude.toFixed(6)),

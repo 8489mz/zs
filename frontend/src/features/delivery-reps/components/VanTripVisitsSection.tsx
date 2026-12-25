@@ -14,7 +14,7 @@ type TripVisit = NonNullable<TripAdminDetails["visits"]>[number];
 export const VanTripVisitsSection: React.FC<{
   visits: TripVisit[];
   vanTimezone?: string;
-}> = ({ visits, vanTimezone }) => (
+}> = ({ visits, vanTimezone }) => visits.length === 0 ? null : (
   <div
     style={{
       border: "1px solid #e2e8f0",
@@ -78,7 +78,7 @@ export const VanTripVisitsSection: React.FC<{
                   ? ` — مغادرة ${formatVanTime(v.checkOutAt, vanTimezone)}`
                   : " — لسه عند المحل"}
                 {" • "}المدة{" "}
-                {formatVisitDurationAr(v.dwellTimeSeconds, true, v.isStillOpen)}
+                {formatVisitDurationAr(v.dwellTimeSeconds, v.dwellKnown !== false, v.isStillOpen)}
               </div>
               <div style={{ fontSize: "11px", marginTop: "2px" }}>
                 {v.gpsReason === "rep_gps_missing" ? (

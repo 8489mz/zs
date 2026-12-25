@@ -154,24 +154,19 @@ export function RoutesKpiVisits({
               </>
             ) : null}
           </p>
-          <svg viewBox="0 0 600 200" style={{ width: '100%', height: 200, background: '#f8fafc', borderRadius: 8 }}>
-            <polyline
-              points={routeSvg.map((p) => `${p.x},${p.y}`).join(' ')}
-              fill="none"
-              stroke="#170e5e"
-              strokeWidth="2.5"
-              strokeLinejoin="round"
-            />
-            {routeSvg.map((p, i) => (
-              <g key={i}>
-                <circle cx={p.x} cy={p.y} r={i === 0 || i === routeSvg.length - 1 ? 6 : 4} fill={i === 0 ? '#059669' : i === routeSvg.length - 1 ? '#dc2626' : '#170e5e'} />
-                <text x={p.x} y={p.y - 10} textAnchor="middle" fontSize="10" fontWeight="700" fill="#334155">
-                  {i + 1}
-                </text>
-                <title>{p.label}</title>
-              </g>
+          <iframe
+            title="خريطة خط السير"
+            src={`https://maps.google.com/maps?saddr=${routePoints[0].gpsLat},${routePoints[0].gpsLng}&daddr=${routePoints.slice(1, 10).map((v) => `${v.gpsLat},${v.gpsLng}`).join('+to:')}&hl=ar&output=embed`}
+            style={{ width: '100%', height: 320, border: 0, borderRadius: 8 }}
+            loading="lazy"
+          />
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+            {routePoints.map((v, i) => (
+              <span key={i} style={{ fontSize: 11, background: '#f1f5f9', borderRadius: 6, padding: '2px 8px', fontWeight: 700 }}>
+                {i + 1}. {v.customerName || 'عميل'} · {new Date(v.visitedAt).toLocaleTimeString('ar-EG-u-nu-latn')}
+              </span>
             ))}
-          </svg>
+          </div>
         </div>
       )}
 

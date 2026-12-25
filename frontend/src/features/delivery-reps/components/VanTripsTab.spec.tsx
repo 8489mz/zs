@@ -27,7 +27,7 @@
  * NOT DRIVEN: the backend KPI itself (proven by the
  * van-trips-open-cash-kpi backend spec); the trip table rows.
  */
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { VanTripsTab } from './VanTripsTab';
@@ -190,5 +190,19 @@ describe('VanTripsTab — server-side open-trips KPI (INV-MONEY-4-INDICATORS 4b)
     expect(enTab.s116).toBe('Total cash collected (Cash) (all trips)');
     expect(arTab.s10).toBe('تحديث قائمة رحلات التوزيع من السيرفر');
     expect(arTab.s11).toBe('جارٍ التحديث...');
+  });
+
+  it('case 5: open trip row shows تفاصيل beside تسوية وإغلاق in a wide-enough actions column', async () => {
+    mockListAdminTrips.mockResolvedValue(envelope);
+    renderTab();
+    const settleButtons = await screen.findAllByRole('button', { name: 'تسوية وإغلاق' });
+    expect(settleButtons.length).toBe(2);
+    const actionsCell = settleButtons[0].closest('td')!;
+    expect(within(actionsCell).getByRole('button', { name: /تفاصيل/ })).toBeTruthy();
+    const cols = document.querySelectorAll('colgroup col');
+    const actionsWidth = parseFloat((cols[cols.length - 1] as HTMLElement).style.width);
+    expect(actionsWidth).toBeGreaterThanOrEqual(16);
+    const total = Array.from(cols).reduce((sum, c) => sum + parseFloat((c as HTMLElement).style.width), 0);
+    expect(total).toBeCloseTo(100, 5);
   });
 });

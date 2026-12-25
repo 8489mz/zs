@@ -1357,7 +1357,7 @@ export class ExecuteFieldSaleInternalSlice {
           // receipt instant as received_at (POS pattern, verbatim).
           // Online: the spread is empty and the column defaults apply.
           ...offlineSaleTimestamps(offlineCreatedAt),
-          gps_missing_reason: payload.gpsMissingReason || null,
+          gps_missing_reason: payload.deliveryGpsLat != null && payload.deliveryGpsLng != null ? null : payload.gpsMissingReason || null,
           delivery_proof_photo: payload.deliveryProofPhoto || null,
           packaging_breakdown: payload.packagingBreakdown ? JSON.stringify(payload.packagingBreakdown) : null,
           tenant_id: tenantId,
