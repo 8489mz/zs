@@ -137,17 +137,29 @@ jobs:
           chmod 600 ~/.ssh/id_rsa
           printf '%s\n' "$ORACLE_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+          # INV-VAN-APK-META-CARD: metadata beside the APK so /download
+          # shows build/commit/date/size/SHA-256 of the actual file.
+          META_OUT="/tmp/zsystems-van-rep.meta.json"
+          printf '{"buildNumber":%s,"commitSha":"%s","builtAt":"%s","sizeBytes":%s,"sha256":"%s"}\n' \
+            "$GITHUB_RUN_NUMBER" "$(echo "$GITHUB_SHA" | cut -c1-7)" \
+            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(stat -c%s "$APK_OUT")" \
+            "$(sha256sum "$APK_OUT" | cut -d' ' -f1)" > "$META_OUT"
+          cat "$META_OUT"
           scp -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -P "$ORACLE_PORT" \
             "$APK_OUT" "$ORACLE_USER@$ORACLE_HOST:/tmp/zsystems-van-rep.apk.upload"
+          scp -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -P "$ORACLE_PORT" \
+            "$META_OUT" "$ORACLE_USER@$ORACLE_HOST:/tmp/zsystems-van-rep.meta.json.upload"
           ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$ORACLE_PORT" "$ORACLE_USER@$ORACLE_HOST" '
             set -euo pipefail
             mkdir -p /var/www/zsystems/downloads
             mv /tmp/zsystems-van-rep.apk.upload /var/www/zsystems/downloads/zsystems-van-rep.apk
-            chmod 644 /var/www/zsystems/downloads/zsystems-van-rep.apk
+            mv /tmp/zsystems-van-rep.meta.json.upload /var/www/zsystems/downloads/zsystems-van-rep.meta.json
+            chmod 644 /var/www/zsystems/downloads/zsystems-van-rep.apk /var/www/zsystems/downloads/zsystems-van-rep.meta.json
             for dist in /var/www/zsystems/app/frontend/dist /var/www/zsystems/frontend/dist; do
               if [ -d "$dist" ]; then
                 mkdir -p "$dist/downloads"
                 cp /var/www/zsystems/downloads/zsystems-van-rep.apk "$dist/downloads/zsystems-van-rep.apk"
+                cp /var/www/zsystems/downloads/zsystems-van-rep.meta.json "$dist/downloads/zsystems-van-rep.meta.json"
               fi
             done
             ls -lh /var/www/zsystems/downloads/zsystems-van-rep.apk

@@ -13,6 +13,14 @@ export interface BridgeManifest {
   zipSha256: string;
 }
 
+export interface VanApkMeta {
+  buildNumber: number;
+  commitSha: string;
+  builtAt: string;
+  sizeBytes: number;
+  sha256: string;
+}
+
 export type BridgeLiveStatus = 'checking' | 'online' | 'offline';
 
 export interface BridgeProbeState {
@@ -61,6 +69,7 @@ export function buildVersionedBridgeDownloadUrl(
 export function usePublicDownloads() {
   const [manifest, setManifest] = useState<BridgeManifest>(DEFAULT_MANIFEST);
   const [bridgeState, setBridgeState] = useState<BridgeProbeState>({ status: 'checking' });
+  const [vanApkMeta, setVanApkMeta] = useState<VanApkMeta | null>(null);
 
   const checkBridgeStatus = useCallback(async () => {
     setBridgeState({ status: 'checking' });
@@ -107,6 +116,21 @@ export function usePublicDownloads() {
       })
       .catch(() => {});
 
+    fetch(`/downloads/zsystems-van-rep.meta.json?t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data && typeof data.sha256 === 'string' && data.sha256) {
+          setVanApkMeta({
+            buildNumber: Number(data.buildNumber) || 0,
+            commitSha: String(data.commitSha || ''),
+            builtAt: String(data.builtAt || ''),
+            sizeBytes: Number(data.sizeBytes) || 0,
+            sha256: data.sha256,
+          });
+        }
+      })
+      .catch(() => {});
+
     void checkBridgeStatus();
     return () => {
       active = false;
@@ -130,5 +154,6 @@ export function usePublicDownloads() {
     zipDownloadUrl,
     bridgeState,
     checkBridgeStatus,
+    vanApkMeta,
   };
 }

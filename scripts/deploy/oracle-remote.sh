@@ -807,6 +807,9 @@ echo "=== 6. Swap in the new build ==="
 if [ -f /var/www/zsystems/downloads/zsystems-van-rep.apk ]; then
   mkdir -p "$STAGE_DIR/frontend/dist/downloads"
   cp /var/www/zsystems/downloads/zsystems-van-rep.apk "$STAGE_DIR/frontend/dist/downloads/zsystems-van-rep.apk"
+  if [ -f /var/www/zsystems/downloads/zsystems-van-rep.meta.json ]; then
+    cp /var/www/zsystems/downloads/zsystems-van-rep.meta.json "$STAGE_DIR/frontend/dist/downloads/zsystems-van-rep.meta.json"
+  fi
   echo "Van rep APK restored into fresh dist downloads"
 fi
 swap_in "$TARGET_DIR/backend/dist" "$STAGE_DIR/backend/dist"

@@ -103,7 +103,7 @@ const SECTION_BAR: CSSProperties = {
 };
 
 export function PublicDownloadsPage() {
-  const { manifest, exeDownloadUrl, zipDownloadUrl, bridgeState, checkBridgeStatus } = usePublicDownloads();
+  const { manifest, exeDownloadUrl, zipDownloadUrl, bridgeState, checkBridgeStatus, vanApkMeta } = usePublicDownloads();
   const hasOutdatedRunningBridge =
     bridgeState.status === 'online' &&
     Boolean(bridgeState.version) &&
@@ -397,7 +397,9 @@ export function PublicDownloadsPage() {
                   whiteSpace: 'nowrap',
                 }}
               >
-                Android
+                {vanApkMeta
+                  ? `بيلد #${vanApkMeta.buildNumber}${vanApkMeta.commitSha ? ` · ${vanApkMeta.commitSha}` : ''}`
+                  : 'Android'}
               </span>
             </div>
 
@@ -418,9 +420,53 @@ export function PublicDownloadsPage() {
             </div>
 
             <div style={{ ...SUB_CARD_STYLE, fontSize: '0.75rem', color: '#475569', marginTop: 'auto' }}>
-              <span>
-                <span style={LTR_CHIP}>zsystems-van-rep.apk</span> — رابط ثابت، دائماً آخر نسخة مبنية.
-              </span>
+              {vanApkMeta ? (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                    <span>
+                      <span style={LTR_CHIP}>zsystems-van-rep.apk</span> — {formatBytes(vanApkMeta.sizeBytes)}
+                    </span>
+                    {vanApkMeta.builtAt ? (
+                      <span>
+                        آخر تحديث:{' '}
+                        {new Date(vanApkMeta.builtAt).toLocaleString('ar-EG', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <code
+                      dir="ltr"
+                      title={vanApkMeta.sha256}
+                      style={{
+                        flex: 1,
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        fontSize: '0.72rem',
+                        color: '#334155',
+                      }}
+                    >
+                      SHA-256: {vanApkMeta.sha256}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => handleCopySha(vanApkMeta.sha256)}
+                      style={{ ...SECONDARY_BTN, padding: '4px 9px', fontSize: '0.72rem', borderRadius: '6px' }}
+                    >
+                      <CopyIcon size={12} />
+                      <span>نسخ</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <span>
+                  <span style={LTR_CHIP}>zsystems-van-rep.apk</span> — رابط ثابت، دائماً آخر نسخة مبنية.
+                </span>
+              )}
             </div>
           </section>
         </div>

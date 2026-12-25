@@ -17,6 +17,13 @@ vi.mock('@/features/activation/hooks/usePublicDownloads', () => ({
     zipDownloadUrl: '/downloads/z-systems-bridge.zip',
     bridgeState: { status: 'offline' },
     checkBridgeStatus: vi.fn(async () => false),
+    vanApkMeta: {
+      buildNumber: 5,
+      commitSha: '7bde962',
+      builtAt: '2026-12-25T13:00:00Z',
+      sizeBytes: 12 * 1024 * 1024,
+      sha256: 'a'.repeat(64),
+    },
   }),
 }));
 
@@ -32,6 +39,10 @@ describe('PublicDownloadsPage van rep card', () => {
     expect(screen.getByText(/نسخة مخصصة لموزعين ومناديب الفان/)).toBeTruthy();
     const link = screen.getByText('تحميل تطبيق المندوب (APK)').closest('a');
     expect(link?.getAttribute('href')).toBe('/downloads/zsystems-van-rep.apk');
+    // INV-VAN-APK-META-CARD: badge + size + SHA from server metadata.
+    expect(screen.getByText(/بيلد #5 · 7bde962/)).toBeTruthy();
+    expect(screen.getByText(/12.00 MB/)).toBeTruthy();
+    expect(screen.getByText(new RegExp(`SHA-256: ${'a'.repeat(20)}`))).toBeTruthy();
     // Bridge card still present, unchanged.
     expect(screen.getByText(/Z-Systems Bridge/)).toBeTruthy();
   });
