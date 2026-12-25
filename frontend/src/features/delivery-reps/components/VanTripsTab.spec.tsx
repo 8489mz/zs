@@ -119,7 +119,7 @@ const envelope = {
     salesAmount: 4800,
     loadedAmount: 7000,
   },
-  dayKpi:{scope:'tenant-today',businessDay:'2026-12-25',posSalesTotal:777,posCashTotal:700,openingCash:10000,vanCashCollected:2120,dayCashTotal:12820},
+  dayKpi:{scope:'tenant-today',businessDay:'2026-12-25',posSalesTotal:777,posCashTotal:700,openingCash:10000,vanCashCollected:2120,dayCashTotal:12820,reps:[{repName:'سيد',sales:3000,cash:2120,credit:500,transfer:380,remainingVehicle:2000}]},
 };
 
 function renderTab() {
@@ -169,6 +169,8 @@ describe('VanTripsTab — server-side open-trips KPI (INV-MONEY-4-INDICATORS 4b)
     expect(screen.getByText('رصيد أول اليوم (وردية الكاشير)')).toBeTruthy();
     expect(screen.getByText('إجمالي نقدية اليوم')).toBeTruthy();
     await screen.findByText(/12820\.00/);
+    expect(screen.getByText('ملخص إغلاق اليوم')).toBeTruthy();
+    expect(screen.getByText('باقي العربية')).toBeTruthy();
     // The open-only cards are untouched by the new row.
     await screen.findByText('2120.00');
     expect(screen.queryByText('3380.00')).toBeNull();
