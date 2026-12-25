@@ -22,7 +22,7 @@ export interface CustomSelectProps {
   className?: string;
   dropdownAlign?: 'right' | 'left';
   openOnFocus?: boolean;
-  /** Mobile (<=768px): tap opens the list only — no keyboard, no text selection. Desktop keeps select-all + type/search. */
+  /** Mobile (<=768px): tap opens the list only — no keyboard, no text selection. DEFAULT ON system-wide (owner); pass false to opt out. Desktop keeps select-all + type/search. Create-option selects stay typable (new name entry). */
   mobileListOnly?: boolean;
   onCreateOption?: (query: string) => void | Promise<void>;
   createOptionLabel?: (query: string) => string;
@@ -38,7 +38,7 @@ export function CustomSelect({
   className = '',
   dropdownAlign = 'right',
   openOnFocus = false,
-  mobileListOnly = false,
+  mobileListOnly = true,
   onCreateOption,
   createOptionLabel,
 }: CustomSelectProps) {
@@ -66,7 +66,7 @@ export function CustomSelect({
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);
   }, [mobileListOnly]);
-  const listOnly = mobileListOnly && isMobileViewport;
+  const listOnly = mobileListOnly && isMobileViewport && !onCreateOption;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
