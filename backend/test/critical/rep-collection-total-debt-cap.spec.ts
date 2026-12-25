@@ -420,13 +420,10 @@ async function main(): Promise<void> {
         totalCustomerBalance: 100,
         moneyDigits: 2,
       });
-      assert.equal(v.allowed, false);
-      assert.equal(v.errorCode, 'REP_COLLECTION_EXCEEDS_TOTAL_BALANCE');
-      assert.ok((v.errorMessage || '').includes('150'), 'error names the collected amount');
-      assert.ok((v.errorMessage || '').includes('100'), 'error names the total debt');
-      assert.equal(v.repNewBalance, 100, 'rep balance unchanged on refusal');
-      assert.equal(v.companyNewBalance, 100, 'company balance unchanged on refusal');
-      console.log('  (E2) engine: amount > total debt with no other rep refused passed');
+      assert.equal(v.allowed, true, 'advance overpayment allowed');
+      assert.equal(v.repNewBalance, -50, 'excess is credit (له)');
+      assert.equal(v.companyNewBalance, -50);
+      console.log('  (E2) engine: amount > total debt allowed as advance credit passed');
     }
 
     // E3. Engine: amount > the rep's own share but <= total debt is
@@ -463,7 +460,7 @@ async function main(): Promise<void> {
         resolve(here, '../../src/modules/delivery-reps/rep-target/rep-balances.slice.ts'),
         'utf8',
       );
-      assert.ok(engineSource.includes('INV-REP-COLLECTION-TOTAL-BALANCE-CAP'), 'the engine names the invariant');
+      assert.ok(engineSource.includes('INV-VAN-COLLECTION-ADVANCE-CREDIT'), 'the engine names the invariant');
       const v = validateIsolatedRepCollection({
         repId: 1,
         collectionAmount: 150,
@@ -472,9 +469,9 @@ async function main(): Promise<void> {
         totalCustomerBalance: 100,
         moneyDigits: 2,
       });
-      assert.equal(v.allowed, false);
-      assert.equal(v.errorCode, 'REP_COLLECTION_EXCEEDS_TOTAL_BALANCE');
-      console.log('  (E4) engine: over-total collection refused, no advance concept exists passed');
+      assert.equal(v.allowed, true);
+      assert.equal(v.companyNewBalance, -50);
+      console.log('  (E4) engine: over-total collection allowed as advance passed');
     }
 
     // E5 (R10-P0-3 / C6(b)). Engine: a non-positive amount is refused
@@ -520,32 +517,23 @@ async function main(): Promise<void> {
       console.log('  (S1) service: amount == total debt posts, balance 0 passed');
     }
 
-    // S2 + case (5). Service: collecting 150 against a 100 total debt
-    // with no other rep is REFUSED (the B2 hole, end to end) — and
-    // after the refusal the customer balance is unchanged, never
-    // negative: no payment row, no journal, trip cash untouched.
+    // S2. Service: collecting 150 against a 100 total debt posts as
+    // advance credit — balance -50 (له), payment + journal written.
     {
       clearCollectionCaches();
       const journalsBefore = await journalCount(db, 'van_field_collection');
       const paymentsBefore = await paymentsCount(db);
-      await assert.rejects(
-        () =>
-          service.recordFieldCollection(1, TENANT, ACCOUNT, {
-            tripId: 2,
-            customerId: 22,
-            amount: 150,
-            paymentMethod: 'cash',
-          }),
-        (err: any) => err.code === 'REP_COLLECTION_EXCEEDS_TOTAL_BALANCE',
-        'an over-total collection must be refused with the total-cap code',
-      );
-      assert.equal(await customerBalance(db, 22), 100, 'customer balance unchanged after refusal');
-      assert.ok((await customerBalance(db, 22)) >= 0, 'customer balance never negative');
-      assert.equal(await paymentsCount(db), paymentsBefore, 'no customer_payments row was written');
-      assert.equal(await journalCount(db, 'van_field_collection'), journalsBefore, 'no collection journal was posted');
-      const trip = await tripRow(db, 2);
-      assert.equal(Number(trip.cash_collected), 0, 'trip cash total untouched');
-      console.log('  (S2) service: amount > total debt refused, balance unchanged passed');
+      const res = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 2,
+        customerId: 22,
+        amount: 150,
+        paymentMethod: 'cash',
+      });
+      assert.equal(res.ok, true);
+      assert.equal(await customerBalance(db, 22), -50, 'excess recorded as advance credit');
+      assert.equal(await paymentsCount(db), paymentsBefore + 1);
+      assert.equal(await journalCount(db, 'van_field_collection'), journalsBefore + 1);
+      console.log('  (S2) service: overpayment posts as advance credit passed');
     }
 
     // S3. Service: collecting 120 against a 150 total debt (rep share
@@ -564,23 +552,18 @@ async function main(): Promise<void> {
       console.log('  (S3) service: amount above own share but within total debt posts passed');
     }
 
-    // S4. Service: the cap is exact — 100.01 against a 100 total debt
-    // is refused, not rounded away.
+    // S4. Service: 100.01 against 100 posts, balance -0.01 credit.
     {
       clearCollectionCaches();
-      await assert.rejects(
-        () =>
-          service.recordFieldCollection(1, TENANT, ACCOUNT, {
-            tripId: 4,
-            customerId: 24,
-            amount: 100.01,
-            paymentMethod: 'cash',
-          }),
-        (err: any) => err.code === 'REP_COLLECTION_EXCEEDS_TOTAL_BALANCE',
-        'one minor unit over the total debt must still be refused',
-      );
-      assert.equal(await customerBalance(db, 24), 100, 'customer balance unchanged after refusal');
-      console.log('  (S4) service: one minor unit over total debt refused passed');
+      const res = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 4,
+        customerId: 24,
+        amount: 100.01,
+        paymentMethod: 'cash',
+      });
+      assert.equal(res.ok, true);
+      assert.equal(await customerBalance(db, 24), -0.01);
+      console.log('  (S4) service: one minor unit over posts as credit passed');
     }
 
     // S5 (R10-P0-3 / C6(b)). Service: the exact payload the UI used to
@@ -629,12 +612,8 @@ async function main(): Promise<void> {
         ),
         'utf8',
       );
-      assert.ok(vanSource.includes('INV-REP-COLLECTION-TOTAL-BALANCE-CAP'), 'van-sales names the invariant');
-      assert.ok(
-        vanSource.includes('roundMoney(finalBalance, moneyDigits) < 0'),
-        'the balance write carries the negative-balance floor guard',
-      );
-      assert.ok(vanSource.includes('REP_COLLECTION_EXCEEDS_TOTAL_BALANCE'), 'van-sales uses the total-cap error code');
+      assert.ok(vanSource.includes('INV-VAN-COLLECTION-ADVANCE-CREDIT'), 'van-sales names the invariant');
+      assert.ok(!vanSource.includes('REP_COLLECTION_EXCEEDS_TOTAL_BALANCE'), 'no total-cap refusal remains');
       console.log('  source pins passed');
     }
 

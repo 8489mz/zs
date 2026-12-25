@@ -45,7 +45,9 @@ export function CollectionActiveBox({
   // above a positive balance is an inline error and the proof button
   // stays disabled; an exact full payment stays allowed.
   const amountNum = Number(colAmount);
-  const overDebt = selectedCustomer.balance > 0 && amountNum > selectedCustomer.balance;
+  // Advance/overpayment allowed: excess becomes credit (له).
+  const overDebt = amountNum > Math.max(0, selectedCustomer.balance);
+  const advanceAmount = overDebt ? amountNum - Math.max(0, selectedCustomer.balance) : 0;
   // R10-P0-3 / C6(b): Number('-100') is -100 (truthy), so the old
   // `!Number(colAmount)` disable passed a negative amount and the proof
   // button stayed live. A non-positive amount is an inline error and
@@ -53,7 +55,7 @@ export function CollectionActiveBox({
   // useVanCollection refuses it again as the second layer. The error
   // shows only once something was typed — an empty field is not an error.
   const nonPositiveAmount = colAmount.trim() !== '' && Number.isFinite(amountNum) && amountNum <= 0;
-  const invalidAmount = nonPositiveAmount || overDebt;
+  const invalidAmount = nonPositiveAmount;
   return (
     <div
       ref={collectionFormRef}
@@ -251,21 +253,19 @@ export function CollectionActiveBox({
           <div
             style={{
               marginTop: '4px',
-              backgroundColor: '#fef2f2',
-              border: '1px solid #fecaca',
+              backgroundColor: '#eff6ff',
+              border: '1px solid #bfdbfe',
               borderRadius: '6px',
               padding: '6px 8px',
               fontSize: '11.5px',
               fontWeight: 800,
-              color: '#991b1b',
+              color: '#1e40af',
               lineHeight: 1.5,
             }}
           >
-            {t('delivery_reps.van_collection_tab.s84', {
-              defaultValue:
-                'المبلغ يتجاوز المديونية الحالية ({{balance}} ج.م) — لا يمكن إثبات تحصيل أكبر من الدين',
-              balance: selectedCustomer.balance.toFixed(2),
-            })}
+            {selectedCustomer.balance > 0
+              ? `الزيادة ${advanceAmount.toFixed(2)} ج.م هتتسجل دفعة مقدمة، والعميل هيبقى له رصيد دائن`
+              : `العميل ما عليهوش مديونية — المبلغ هيتسجل دفعة مقدمة وهيبقى له ${advanceAmount.toFixed(2)} ج.م`}
           </div>
         )}
       </div>
@@ -346,7 +346,7 @@ export function CollectionActiveBox({
         <Button
           variant="primary"
           onClick={onSubmitCollection}
-          disabled={isSubmitting || !Number(colAmount) || amountNum <= 0 || missingElectronicEvidence || overDebt}
+          disabled={isSubmitting || !Number(colAmount) || amountNum <= 0 || missingElectronicEvidence}
           style={{
             flex: 1,
             minWidth: 0,

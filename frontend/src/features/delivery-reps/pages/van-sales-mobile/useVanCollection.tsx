@@ -93,7 +93,7 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
         receiptNo: offRes.docNo,
         amount: payload.amount,
         customerName: cust?.name || 'العميل',
-        newBalance: Math.max(0, (cust?.balance || 0) - payload.amount),
+        newBalance: (cust?.balance || 0) - payload.amount,
         isOffline: true,
       };
     };
@@ -137,12 +137,15 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
       if (res?.isOffline) {
         toast.success(`تم حفظ التحصيل أوفلاين #${res.receiptNo} بمبلغ ${formatCurrency(res.amount)} ${getGlobalCurrencySymbol()} وسيتم ترحيله آلياً.`);
       } else {
-        showAlert('success', `تم تسجيل تحصيل ${formatCurrency(res.amount)} ${getGlobalCurrencySymbol()} من "${res.customerName}"، الرصيد المتبقي: ${formatCurrency(res.newBalance)} ${getGlobalCurrencySymbol()}`);
+        const nb = Number(res.newBalance || 0);
+        showAlert('success', nb < 0
+          ? `تم تسجيل دفعة مقدمة ${formatCurrency(res.amount)} ${getGlobalCurrencySymbol()} من "${res.customerName}" — العميل بقى له ${formatCurrency(Math.abs(nb))} ${getGlobalCurrencySymbol()}`
+          : `تم تسجيل تحصيل ${formatCurrency(res.amount)} ${getGlobalCurrencySymbol()} من "${res.customerName}"، الرصيد المتبقي: ${formatCurrency(nb)} ${getGlobalCurrencySymbol()}`);
       }
 
       const matchedCust = allAvailableCustomers.find((c) => String(c.id) === String(colCustomerId));
       const amountNum = Number(res?.amount || colAmount || 0);
-      const newBalNum = Number(res?.newBalance ?? Math.max(0, Number(matchedCust?.balance || 0) - amountNum));
+      const newBalNum = Number(res?.newBalance ?? (Number(matchedCust?.balance || 0) - amountNum));
       const prevBalNum = Number(res?.previousBalance ?? (matchedCust?.balance != null ? Number(matchedCust.balance) : (newBalNum + amountNum)));
 
       setLastCollectionReceipt({
@@ -351,12 +354,6 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
                     const colAmountNum = Number(colAmount);
                     if (!colCustomerId || !Number.isFinite(colAmountNum) || colAmountNum <= 0) {
                       showAlert('error', __t('delivery_reps.van_sales_mobile_page.s174', __t('delivery_reps.van_sales_mobile_page.s174', "يرجى اختيار العميل وإدخال مبلغ تحصيل أكبر من صفر")));
-                      return;
-                    }
-                    const colCustomer = allAvailableCustomers.find((c) => Number(c.id) === Number(colCustomerId));
-                    const colCustomerBalance = Number(colCustomer?.balance || 0);
-                    if (colCustomerBalance > 0 && colAmountNum > colCustomerBalance) {
-                      showAlert('error', `المبلغ (${colAmountNum} ج.م) يتجاوز المديونية الحالية (${colCustomerBalance} ج.م) — لا يمكن إثبات تحصيل أكبر من الدين`);
                       return;
                     }
                     if (colCustomerId && (!activeVisit || activeVisit.customerId !== Number(colCustomerId))) {
