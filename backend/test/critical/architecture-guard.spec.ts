@@ -363,7 +363,8 @@ async function main(): Promise<void> {
     },
     {
       file: 'backend/src/modules/delivery-reps/van-trip-reconciliation/evaluate-credit-limit-check.slice.ts',
-      reason: 'message text (credit-block message), display only; cross-rep privacy removed the total/overdue amount sites',
+      reason:
+        'message text (credit-block message), display only; cross-rep privacy removed the total/overdue amount sites',
       toFixed2: 3,
       inlineRound: 0,
     },

@@ -64,7 +64,7 @@ export type GetActiveTripResult = {
     address?: string;
     balance: number;
     availableCredit?: number | null;
-        creditLimit?: number;
+    creditLimit?: number;
     creditUnlimited?: boolean;
     customerCode?: string;
     route?: string;

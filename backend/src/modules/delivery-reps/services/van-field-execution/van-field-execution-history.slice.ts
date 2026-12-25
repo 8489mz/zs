@@ -140,7 +140,7 @@ export class VanFieldExecutionHistorySlice {
     // Real duration only: stored dwell, else check-out minus
     // check-in, else elapsed-so-far for a still-open visit. A
     // direct sale (dwell_known=false) stays unknown.
-    for (const r of rows as any[]) {
+    for (const r of rows as Array<(typeof rows)[number] & { dwell_known?: boolean }>) {
       if (Number(r.dwell_time_seconds || 0) <= 0 && r.check_in_at) {
         r.dwell_time_seconds = FmcgVisitExecutionEngine.calculateDwellTimeSeconds(
           r.check_in_at,

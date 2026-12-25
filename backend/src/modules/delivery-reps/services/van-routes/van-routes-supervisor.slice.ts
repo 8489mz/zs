@@ -481,11 +481,7 @@ export class VanRoutesSupervisorSlice {
       const [lastSales, lastCollections] = await Promise.all([
         this.anyDb
           .selectFrom('sales')
-          .select([
-            'customer_id as customerId',
-            'delivery_rep_id as repId',
-            sql<string>`max(created_at)`.as('lastAt'),
-          ])
+          .select(['customer_id as customerId', 'delivery_rep_id as repId', sql<string>`max(created_at)`.as('lastAt')])
           .where('tenant_id', '=', tenantId)
           .where('customer_id', 'in', customerIds)
           .where('delivery_rep_id', 'is not', null)
@@ -494,11 +490,7 @@ export class VanRoutesSupervisorSlice {
           .execute(),
         this.anyDb
           .selectFrom('customer_payments')
-          .select([
-            'customer_id as customerId',
-            'rep_id as repId',
-            sql<string>`max(created_at)`.as('lastAt'),
-          ])
+          .select(['customer_id as customerId', 'rep_id as repId', sql<string>`max(created_at)`.as('lastAt')])
           .where('tenant_id', '=', tenantId)
           .where('customer_id', 'in', customerIds)
           .where('rep_id', 'is not', null)

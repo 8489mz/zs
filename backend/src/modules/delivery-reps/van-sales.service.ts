@@ -109,10 +109,8 @@ export class VanSalesService {
   private repEmployeeLink: VanRepEmployeeLinkService | undefined;
   private requisitionDispatch: VanRequisitionDispatchService | undefined;
   // Slice services are LAZY (first-call construction), like the 7 service
-  // getters above: specs build this class with Object.create (no ctor),
-  // so a delegate must still work when the ctor never ran. Eager ctor
-  // construction broke openTripAndLoad / createLoadRequisitionByAdmin /
-  // pushRepShortagesToPayroll for those specs (slice field undefined).
+  // getters above: specs build this class with Object.create (no ctor), so
+  // a delegate must still work when the ctor never ran (eager ctor broke it).
   private stockBatchHelpersInstance?: StockBatchHelpersService;
   private get stockBatchHelpers(): StockBatchHelpersService {
     return (this.stockBatchHelpersInstance ??= new StockBatchHelpersService(this.db));

@@ -514,8 +514,7 @@ export class TripAdminReadsService {
           isStillOpen: !v.checkOutAt,
           checkInLat: v.checkInLat != null ? Number(v.checkInLat) : null,
           checkInLng: v.checkInLng != null ? Number(v.checkInLng) : null,
-          geofenceDistanceMeters:
-            v.geofenceDistanceMeters == null ? null : Number(v.geofenceDistanceMeters),
+          geofenceDistanceMeters: v.geofenceDistanceMeters == null ? null : Number(v.geofenceDistanceMeters),
           saleAmount: Number(v.saleAmount || 0),
           gpsReason:
             v.checkInLat == null || v.checkInLng == null

@@ -859,20 +859,23 @@ export class VanExpensesPackagingCustomersService {
         };
       });
     } else {
-      const recentLedgerPayments = repId != null ? [] : await this.anyDb
-        .selectFrom('customer_ledger')
-        .select([
-          'id',
-          sql<number>`cast(abs(coalesce(amount, 0)) as numeric)`.as('amount'),
-          'note',
-          'created_at as createdAt',
-        ])
-        .where('tenant_id', '=', tenantId)
-        .where('customer_id', '=', customerId)
-        .where('entry_type', 'in', ['payment', 'customer_payment', 'customer_collection'])
-        .orderBy('id', 'desc')
-        .limit(5)
-        .execute();
+      const recentLedgerPayments =
+        repId != null
+          ? []
+          : await this.anyDb
+              .selectFrom('customer_ledger')
+              .select([
+                'id',
+                sql<number>`cast(abs(coalesce(amount, 0)) as numeric)`.as('amount'),
+                'note',
+                'created_at as createdAt',
+              ])
+              .where('tenant_id', '=', tenantId)
+              .where('customer_id', '=', customerId)
+              .where('entry_type', 'in', ['payment', 'customer_payment', 'customer_collection'])
+              .orderBy('id', 'desc')
+              .limit(5)
+              .execute();
 
       collectionsList = recentLedgerPayments.map((l: any) => {
         const receiptMatch = l.note ? String(l.note).match(/#([A-Z0-9-]+)/) : null;

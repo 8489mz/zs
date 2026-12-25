@@ -134,10 +134,8 @@ export class VanFieldExecutionVisitsSlice {
     }
 
     const metaCoords = extractCoordinatesFromCustomerLocation({ metadata: meta });
-    const customerLat =
-      (customer as any).gps_lat != null ? Number((customer as any).gps_lat) : (metaCoords?.lat ?? null);
-    const customerLng =
-      (customer as any).gps_lng != null ? Number((customer as any).gps_lng) : (metaCoords?.lng ?? null);
+    const customerLat = customer.gps_lat != null ? Number(customer.gps_lat) : (metaCoords?.lat ?? null);
+    const customerLng = customer.gps_lng != null ? Number(customer.gps_lng) : (metaCoords?.lng ?? null);
 
     // INV-VAN-MID-VISIT-SWITCH-GUARD: a rep has at most one open
     // visit — a check-in for another customer while one is open is

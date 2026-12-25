@@ -258,7 +258,11 @@ const overdueInvoiceCheck = evaluateCreditLimitCheck({
 });
 assert.equal(overdueInvoiceCheck.allowed, false);
 assert.equal(overdueInvoiceCheck.reasonCode, 'CUSTOMER_HAS_OVERDUE_INVOICES');
-assert.equal(overdueInvoiceCheck.errorMessageAr?.includes('فواتير متأخرة مستحقة السداد') && !overdueInvoiceCheck.errorMessageAr?.includes('45'), true);
+assert.equal(
+  overdueInvoiceCheck.errorMessageAr?.includes('فواتير متأخرة مستحقة السداد') &&
+    !overdueInvoiceCheck.errorMessageAr?.includes('45'),
+  true,
+);
 
 // Overdue invoice allowed with supervisor override PIN
 const overdueWithOverrideCheck = evaluateCreditLimitCheck({
