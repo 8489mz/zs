@@ -907,6 +907,9 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
               gpsMissingReason = 'unavailable';
             }
 
+            if (gpsLat != null && gpsLng != null && data.trip?.id) {
+              void vanSalesApi.recordBreadcrumb({ tripId: data.trip.id, latitude: gpsLat, longitude: gpsLng }).catch(() => {});
+            }
             try {
               executeSaleMutation.mutate({
                 tripId: data.trip!.id,

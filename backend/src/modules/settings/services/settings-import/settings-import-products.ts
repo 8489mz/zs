@@ -10,6 +10,7 @@ import {
   MAX_IMPORT_ROWS_PER_REQUEST,
   cleanString,
   normalizeBarcodeText,
+  parseImportNumber,
   toNumber,
   normalizeNumberText,
   type DbExecutor,
@@ -160,13 +161,13 @@ export class SettingsImportProducts {
               : 'product'
         ) as 'raw_material' | 'service' | 'product';
 
-        const costPrice = toNumber(
+        const costPrice = parseImportNumber(
           (row.costPrice ??
             row.cost ??
             this.pickCell(lookup, ['سعر التكلفة', 'التكلفة', 'cost', 'costPrice', 'cost_price'])) ||
             0,
         );
-        const retailPrice = toNumber(
+        const retailPrice = parseImportNumber(
           (row.retailPrice ??
             row.price ??
             this.pickCell(lookup, ['سعر البيع', 'السعر', 'retailPrice', 'price', 'retail_price', 'تعريفة'])) ||
@@ -175,8 +176,10 @@ export class SettingsImportProducts {
         const rawWholesale =
           row.wholesalePrice ?? this.pickCell(lookup, ['سعر الجملة', 'الجملة', 'wholesalePrice', 'wholesale_price']);
         const wholesalePrice =
-          rawWholesale != null && String(rawWholesale).trim() !== '' ? toNumber(rawWholesale) : retailPrice || 0;
-        const minStockQty = toNumber(
+          rawWholesale != null && String(rawWholesale).trim() !== ''
+            ? parseImportNumber(rawWholesale)
+            : retailPrice || 0;
+        const minStockQty = parseImportNumber(
           (row.minStockQty ??
             row.minQty ??
             this.pickCell(lookup, ['الحد الأدنى', 'حد الطلب', 'minStockQty', 'minQty', 'min_stock'])) ||
@@ -192,14 +195,36 @@ export class SettingsImportProducts {
         const existing = barcode
           ? await trx
               .selectFrom('products')
-              .select(['id', 'metadata'])
+              .select([
+                'id',
+                'metadata',
+                'barcode',
+                'category_id',
+                'supplier_id',
+                'cost_price',
+                'retail_price',
+                'wholesale_price',
+                'min_stock_qty',
+                'notes',
+              ])
               .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
               .where('barcode', '=', barcode)
               .where('is_active', '=', true)
               .executeTakeFirst()
           : await trx
               .selectFrom('products')
-              .select(['id', 'metadata'])
+              .select([
+                'id',
+                'metadata',
+                'barcode',
+                'category_id',
+                'supplier_id',
+                'cost_price',
+                'retail_price',
+                'wholesale_price',
+                'min_stock_qty',
+                'notes',
+              ])
               .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
               .where(sql`LOWER(name)`, '=', name.toLowerCase())
               .where('is_active', '=', true)
@@ -223,7 +248,7 @@ export class SettingsImportProducts {
         if (existing) {
           productId = Number(existing.id);
           const rawStock = row.stockQty ?? this.pickCell(lookup, ['الكمية', 'stock', 'stockQty', 'qty']);
-          const requestedStockQty = toNumber(rawStock);
+          const requestedStockQty = parseImportNumber(rawStock);
           if (Math.abs(requestedStockQty) > 0.0001) stockQtyIgnoredOnUpdate += 1;
 
           let metaObj: Record<string, any> = {};
@@ -239,16 +264,32 @@ export class SettingsImportProducts {
           }
           const metaPayload = rawImageUrl ? { metadata: JSON.stringify(metaObj) } : {};
 
+          // Empty cell never wipes stored price/barcode/category/
+          // supplier on re-import (same rule as customers).
+          const preservedPayload = {
+            ...payload,
+            barcode: payload.barcode || existing.barcode || null,
+            category_id: payload.category_id ?? existing.category_id ?? null,
+            supplier_id: payload.supplier_id ?? existing.supplier_id ?? null,
+            cost_price: costPrice > 0 ? costPrice : Number(existing.cost_price || 0),
+            retail_price: retailPrice > 0 ? retailPrice : Number(existing.retail_price || 0),
+            wholesale_price:
+              rawWholesale != null && String(rawWholesale).trim() !== ''
+                ? wholesalePrice
+                : Number(existing.wholesale_price || 0) || wholesalePrice,
+            min_stock_qty: minStockQty > 0 ? minStockQty : Number(existing.min_stock_qty || 0),
+            notes: payload.notes || existing.notes || '',
+          };
           await trx
             .updateTable('products')
-            .set({ ...payload, ...metaPayload, updated_at: sql`NOW()` })
+            .set({ ...preservedPayload, ...metaPayload, updated_at: sql`NOW()` })
             .where('id', '=', productId)
             .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
             .execute();
           updated += 1;
         } else {
           const rawStock = row.stockQty ?? this.pickCell(lookup, ['الكمية', 'stock', 'stockQty', 'qty']);
-          const initialStockQty = toNumber(rawStock);
+          const initialStockQty = parseImportNumber(rawStock);
           const metaInsert = rawImageUrl ? JSON.stringify({ imageUrl: rawImageUrl }) : null;
           const insertedProduct = await trx
             .insertInto('products')
@@ -264,6 +305,11 @@ export class SettingsImportProducts {
             .returning('id')
             .executeTakeFirstOrThrow();
           productId = Number(insertedProduct.id);
+          if (initialStockQty < 0) {
+            unitWarnings.push(
+              `الصنف "${name}": كمية افتتاحية سالبة (${initialStockQty}) — تم إنشاء الصنف بدون مخزون افتتاحي.`,
+            );
+          }
           if (initialStockQty > 0) {
             // Opening stock must appear in the perpetual ledger, otherwise
             // the stock value and the GL inventory balance diverge from the
@@ -518,6 +564,12 @@ export class SettingsImportProducts {
     if (isExisting && !hasAnyUnitField) {
       return [];
     }
+    // A re-import row with only the base unit must not delete the
+    // stored extra units (كرتونة) it simply did not mention.
+    const hasExtraUnitField = Boolean(rawExtraUnit || rawExtraUnit2 || rawMultiplier || rawMultiplier2);
+    if (isExisting && !hasExtraUnitField) {
+      return [];
+    }
 
     const baseUnitName = this.normalizeImportUnitName(rawBaseUnit) || 'قطعة';
     let extraUnitName = this.normalizeImportUnitName(rawExtraUnit);
@@ -553,6 +605,16 @@ export class SettingsImportProducts {
       { name: extraUnitName, multiplier: rawMultiplier, barcode: rawExtraBarcode },
       { name: extraUnit2Name, multiplier: rawMultiplier2, barcode: rawExtraBarcode2 },
     ]) {
+      if (candidate.name && (!candidate.multiplier || candidate.multiplier <= 0)) {
+        warnings.push(
+          `الصنف "${productName}": وحدة إضافية "${candidate.name}" بدون معامل تحويل — تم تجاهلها. اكتب المعامل في ملف الاستيراد.`,
+        );
+        continue;
+      }
+      if (!candidate.name && candidate.multiplier && candidate.multiplier > 1) {
+        warnings.push(`الصنف "${productName}": معامل وحدة إضافية (${candidate.multiplier}) بدون اسم وحدة — تم تجاهله.`);
+        continue;
+      }
       if (!candidate.name || !candidate.multiplier || candidate.multiplier <= 0) continue;
       // P1-24: a non-weight product's pack multiplier must be a whole
       // count of base pieces; a fractional extra unit is dropped with
@@ -569,7 +631,12 @@ export class SettingsImportProducts {
       // skipped like the other invalid candidates in this loop.
       const baseRank = unitSizeRank(baseUnitName);
       const candidateRank = unitSizeRank(candidate.name);
-      if (baseRank !== null && candidateRank !== null && candidateRank < baseRank) continue;
+      if (baseRank !== null && candidateRank !== null && candidateRank < baseRank) {
+        warnings.push(
+          `الصنف "${productName}": وحدة إضافية "${candidate.name}" أصغر من الوحدة الأساسية "${baseUnitName}" — تم تجاهلها، راجع ترتيب الوحدات في الشيت.`,
+        );
+        continue;
+      }
       const key = candidate.name.toLowerCase();
       if (seenUnitNames.has(key)) {
         // R10-P0-13(b): a duplicate-named extra unit is dropped, but

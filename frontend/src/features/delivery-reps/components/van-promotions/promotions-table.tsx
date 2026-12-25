@@ -34,7 +34,7 @@ export function PromotionsTable({
       }}
     >
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '13px' }}>
+        <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse', textAlign: 'right', fontSize: '13px' }}>
           <thead>
             <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', fontSize: '12.5px' }}>
               <th style={{ padding: '12px 16px', fontWeight: 600 }}>{t('delivery_reps.van_promotions_admin_tab.s18', "العرض والكود")}</th>

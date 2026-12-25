@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
@@ -229,6 +230,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           (pos) => {
             const dLat = pos.coords.latitude;
             const dLng = pos.coords.longitude;
+            storeVanGps(dLat, dLng);
             const dist = calculateHaversineDistanceMeters(dLat, dLng, custCoords.lat, custCoords.lng);
             setGeofenceDistance(Math.round(dist));
             if (dist > 200) {

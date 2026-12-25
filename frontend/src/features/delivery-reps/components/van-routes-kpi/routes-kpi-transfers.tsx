@@ -51,7 +51,7 @@ export function RoutesKpiTransfers({
           {__t('delivery_reps.van_routes_kpi_admin_tab.s35', __t('delivery_reps.van_routes_kpi_admin_tab.s35', "لا توجد عمليات مناقلة بين السيارات حتى الآن اليوم."))}
         </div>
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
+        <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
           <thead>
             <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
               <th style={{ padding: '10px 14px', fontWeight: 700 }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s36', __t('delivery_reps.van_routes_kpi_admin_tab.s36', "رقم المناقلة"))}</th>

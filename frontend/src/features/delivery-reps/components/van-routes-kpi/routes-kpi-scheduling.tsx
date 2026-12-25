@@ -285,7 +285,7 @@ export function RoutesKpiScheduling({
         </div>
       ) : (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px', tableLayout: 'fixed' }}>
+          <table style={{ width: '100%', minWidth: 1080, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px', tableLayout: 'fixed' }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
                 <th style={{ padding: '10px 14px', width: '38px', textAlign: 'center' }}>

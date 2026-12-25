@@ -149,6 +149,38 @@ export class VanFieldExecutionHistorySlice {
       }
       r.dwell_known = true;
     }
+    // INV-VAN-VISIT-SALE-LINK (read side, historical rows): a sale
+    // made during a checked-in visit that was never linked merges
+    // into that visit — real duration check-in->sale/check-out,
+    // one row — instead of a no-sale visit + unknown-duration sale.
+    const unmergedDirect: any[] = [];
+    for (const dv of directVisits as any[]) {
+      const saleMs = new Date(dv.check_in_at).getTime();
+      const match = (rows as any[]).find((r) => {
+        if (r.sale_id) return false;
+        if (Number(r.trip_id) !== Number(dv.trip_id)) return false;
+        if (dv.customer_id == null || Number(r.customer_id) !== Number(dv.customer_id)) return false;
+        const inMs = new Date(r.check_in_at).getTime();
+        const outMs = r.check_out_at ? new Date(r.check_out_at).getTime() : Number.POSITIVE_INFINITY;
+        return saleMs >= inMs - 60_000 && saleMs <= outMs + 30 * 60_000;
+      });
+      if (match) {
+        match.has_sale = true;
+        match.sale_id = dv.sale_id;
+        match.sale_amount = dv.sale_amount;
+        if (match.check_in_lat == null && dv.check_in_lat != null) {
+          match.check_in_lat = dv.check_in_lat;
+          match.check_in_lng = dv.check_in_lng;
+          match.gps_missing_reason = null;
+        }
+        if (!match.check_out_at) {
+          match.dwell_time_seconds = Math.max(0, Math.round((saleMs - new Date(match.check_in_at).getTime()) / 1000));
+        }
+      } else {
+        unmergedDirect.push(dv);
+      }
+    }
+    directVisits = unmergedDirect;
     const allVisits = [...rows, ...directVisits].sort((a: any, b: any) => {
       const ta = new Date(a.check_in_at).getTime();
       const tb = new Date(b.check_in_at).getTime();
@@ -237,7 +269,7 @@ export class VanFieldExecutionHistorySlice {
             : r.is_unmapped_customer
               ? 'shop_unmapped'
               : null,
-        gpsMissingReason: r.gps_missing_reason ?? null,
+        gpsMissingReason: r.check_in_lat == null || r.check_in_lng == null ? (r.gps_missing_reason ?? null) : null,
         dwellTimeSeconds: Number(r.dwell_time_seconds || 0),
         dwellKnown: r.dwell_known !== false,
         isStillOpen: r.dwell_known !== false && !r.check_out_at,

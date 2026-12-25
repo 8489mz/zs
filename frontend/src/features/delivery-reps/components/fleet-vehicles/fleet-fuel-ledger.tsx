@@ -62,7 +62,7 @@ export function FleetFuelLedger({
         </div>
       ) : (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
+          <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
                 <th style={{ padding: '8px 10px', fontWeight: 700 }}>{t('delivery_reps.fleet_vehicles_tab.s66', "لوحة المركبة")}</th>

@@ -329,7 +329,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
           background: '#ffffff',
           borderRadius: '12px',
           border: '1px solid #e2e8f0',
-          overflow: 'hidden',
+          overflowX: 'auto',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
           width: '100%',
           boxSizing: 'border-box',
@@ -346,7 +346,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
         ) : (
           <table
             style={{
-              width: '100%',
+              width: '100%', minWidth: 980,
               borderCollapse: 'collapse',
               textAlign: 'right',
               fontSize: '12px',

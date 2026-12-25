@@ -309,6 +309,7 @@ export class TripAdminReadsService {
         sql<number>`cast(coalesce(s.total, 0) as numeric)`.as('total'),
         sql<string>`coalesce(s.payment_type, 'cash')`.as('paymentMethod'),
         's.created_at as createdAt',
+        's.customer_id as customerId',
         // Offline invoices: when the sale actually reached the server
         // (created_at is the corrected device instant of the sale).
         's.received_at as receivedAt',
@@ -398,11 +399,39 @@ export class TripAdminReadsService {
         .filter(Boolean)
         .map(Number),
     );
+    // Merge unlinked sales into their checked-in visit (same
+    // customer, sale inside the visit window): real duration,
+    // one row. Only truly direct sales synthesize a visit row.
+    const mergedSaleIds = new Set<number>();
+    for (const sale of sales as any[]) {
+      if (linkedSaleIds.has(Number(sale.id)) || sale.customerId == null) continue;
+      const saleMs = new Date(sale.createdAt).getTime();
+      const match = (visits as any[]).find((v) => {
+        if (v.saleId || Number(v.customerId) !== Number(sale.customerId)) return false;
+        const inMs = new Date(v.checkInAt).getTime();
+        const outMs = v.checkOutAt ? new Date(v.checkOutAt).getTime() : Number.POSITIVE_INFINITY;
+        return saleMs >= inMs - 60_000 && saleMs <= outMs + 30 * 60_000;
+      });
+      if (match) {
+        match.hasSale = true;
+        match.saleId = Number(sale.id);
+        match.saleAmount = Number(sale.total || 0);
+        if (match.checkInLat == null && sale.deliveryGpsLat != null) {
+          match.checkInLat = sale.deliveryGpsLat;
+          match.checkInLng = sale.deliveryGpsLng;
+        }
+        if (!match.checkOutAt) {
+          match.dwellTimeSeconds = Math.max(0, Math.round((saleMs - new Date(match.checkInAt).getTime()) / 1000));
+          match.dwellKnown = true;
+        }
+        mergedSaleIds.add(Number(sale.id));
+      }
+    }
     const directSaleVisits = sales
-      .filter((sale: any) => !linkedSaleIds.has(Number(sale.id)))
+      .filter((sale: any) => !linkedSaleIds.has(Number(sale.id)) && !mergedSaleIds.has(Number(sale.id)))
       .map((sale: any) => ({
         id: -Number(sale.id),
-        customerId: null,
+        customerId: sale.customerId != null ? Number(sale.customerId) : null,
         customerName: sale.customerName,
         checkInAt: sale.createdAt,
         checkOutAt: sale.createdAt,

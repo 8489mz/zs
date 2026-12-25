@@ -4,9 +4,9 @@
 // The facade calls the hook once and passes hook values as props; the
 // itinerary tab takes the trip data and the sale and collection setters
 // as props, and the banner takes the tab router values as props.
-import { storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
+import { readVanGps, storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import { useTranslation } from 'react-i18next';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse, VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
@@ -101,6 +101,12 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
           });
         },
         (err) => {
+          // INV-VAN-GPS-TIMEOUT-FALSE: recent captured fix beats
+          // a false fresh-capture timeout indoors.
+          const cached = readVanGps();
+          if (cached) {
+            return resolve({ latitude: cached.lat, longitude: cached.lng });
+          }
           let msg = 'خدمة تحديد المواقع (GPS) مقفولة أو يتعذر التقاط الإحداثيات.';
           if (err.code === 1) {
             msg = 'تم رفض إذن الوصول للموقع الجغرافي في المتصفح. يرجى تفعيل إذن الموقع.';
@@ -114,7 +120,7 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
         {
           enableHighAccuracy: true,
           timeout: 10000,
-          maximumAge: 0,
+          maximumAge: 120000,
         }
       );
     });
@@ -128,7 +134,9 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
   // (offline-style, no server id); the rep can still sell, and the
   // old visit stays open until it is closed server-side. Any other
   // failure stays silent, as before (offline check-in).
+  const pendingCheckInRef = useRef<Promise<any> | null>(null);
   const attachServerVisit = (customerId: number, promise: Promise<any>) => {
+    pendingCheckInRef.current = promise;
     promise
       .then((res: any) => {
         // P7: keep the server visit id — ending the visit calls
@@ -244,6 +252,9 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
         latitude: coords.latitude,
         longitude: coords.longitude,
       }));
+      if (data?.trip?.id) {
+        void vanSalesApi.recordBreadcrumb({ tripId: data.trip.id, latitude: coords.latitude, longitude: coords.longitude }).catch(() => {});
+      }
       toast.success(`تم التقاط إحداثيات GPS وبدأت الزيارة: "${customerName}" (${nowStr})`);
       setGpsBlockedModalOpen(false);
       setGpsBlockedInfo(null);
@@ -281,7 +292,16 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     // the check-out failed — the mid-visit switch awaits it, so the
     // new check-in never races the old check-out into a 409.
     // Fire-and-forget callers keep ignoring the result.
-    const visitId = activeVisit?.visitId;
+    // Direct-sale race: await pending check-in so server visit
+    // id/duration are not lost when sale ends the visit fast.
+    let visitId = activeVisit?.visitId;
+    if (!visitId && pendingCheckInRef.current) {
+      try {
+        const res: any = await pendingCheckInRef.current;
+        if (res?.visitId) visitId = Number(res.visitId);
+      } catch { /* offline check-in */ }
+    }
+    pendingCheckInRef.current = null;
     setActiveVisit(null);
     try {
       localStorage.removeItem('zs_van_active_visit');

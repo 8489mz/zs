@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NEGATIVE_REASON_LABELS } from './van-routes-kpi-consts';
 import type { SupervisorRouteKpiSummary } from '../../api/van-sales.api';
+import { VanOsmMap } from '../VanOsmMap';
 
 export interface RoutesKpiVisitsProps {
   fieldVisits: any[];
@@ -154,12 +155,7 @@ export function RoutesKpiVisits({
               </>
             ) : null}
           </p>
-          <iframe
-            title="خريطة خط السير"
-            src={`https://maps.google.com/maps?saddr=${routePoints[0].gpsLat},${routePoints[0].gpsLng}&daddr=${routePoints.slice(1, 10).map((v) => `${v.gpsLat},${v.gpsLng}`).join('+to:')}&hl=ar&output=embed`}
-            style={{ width: '100%', height: 320, border: 0, borderRadius: 8 }}
-            loading="lazy"
-          />
+          <VanOsmMap lat={Number(routePoints[routePoints.length - 1].gpsLat)} lng={Number(routePoints[routePoints.length - 1].gpsLng)} height={320} />
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
             {routePoints.map((v, i) => (
               <span key={i} style={{ fontSize: 11, background: '#f1f5f9', borderRadius: 6, padding: '2px 8px', fontWeight: 700 }}>
@@ -176,7 +172,7 @@ export function RoutesKpiVisits({
           background: '#ffffff',
           borderRadius: '12px',
           border: '1px solid #e2e8f0',
-          overflow: 'hidden',
+          overflowX: 'auto',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
         }}
       >
@@ -187,7 +183,7 @@ export function RoutesKpiVisits({
             {__t('delivery_reps.van_routes_kpi_admin_tab.s53', __t('delivery_reps.van_routes_kpi_admin_tab.s53', "لا توجد زيارات ميدانية مسجلة خلال الفترة المحددة."))}
           </div>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
+          <table style={{ width: '100%', minWidth: 860, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
                 <th style={{ padding: '10px 14px', fontWeight: 700 }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s54', __t('delivery_reps.van_routes_kpi_admin_tab.s54', "المحل / العميل"))}</th>

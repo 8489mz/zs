@@ -247,7 +247,7 @@ export function VanDamagedSwapsAdminTab() {
             <p style={{ margin: 0, fontSize: '12px' }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s18', "طلبات الاستبدال التي يرسلها المناديب ستظهر هنا فور إرسالها.")}</p>
           </div>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12.5px' }}>
+          <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12.5px' }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
                 <th style={{ padding: '12px 14px', fontWeight: 700 }}>{t('delivery_reps.van_damaged_swaps_admin_tab.s19', "رقم الطلب")}</th>

@@ -72,7 +72,7 @@ export function FleetVehiclesTable({
             : t('delivery_reps.fleet_vehicles_tab.s81', "لا توجد مركبات تطابق التصفية المحددة.")}
         </div>
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12.5px' }}>
+        <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12.5px' }}>
           <thead>
             <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
               <th style={{ padding: '10px 14px', fontWeight: 700 }}>{t('delivery_reps.fleet_vehicles_tab.s82', "لوحة المركبة والطراز")}</th>
