@@ -341,13 +341,16 @@ export function formatVanReceiptDateTime(value?: string | Date): {
 export function formatVanReceiptTotalQty(
   items: Array<{ qty: number; unitName?: string }>,
 ): string {
-  const totalQty = items.reduce((sum, it) => sum + Number(it.qty || 0), 0);
-  const units = new Set(
-    items.map((it) => String(it.unitName || '').trim()).filter(Boolean),
-  );
-  // Qty always carries a unit; generic وحدة only when none is known.
-  const unit = units.size === 1 ? [...units][0] : units.size === 0 && items.length > 0 ? 'وحدة' : '';
-  return unit ? `${totalQty} ${unit}` : `${totalQty}`;
+  // Real unit names only (owner): group qty per unit, never invent
+  // a generic وحدة when the unit is unknown.
+  const byUnit = new Map<string, number>();
+  for (const it of items) {
+    const unit = String(it.unitName || '').trim();
+    byUnit.set(unit, (byUnit.get(unit) || 0) + Number(it.qty || 0));
+  }
+  return [...byUnit.entries()]
+    .map(([unit, qty]) => (unit ? `${qty} ${unit}` : `${qty}`))
+    .join(' + ');
 }
 
 /** Compact money for item columns: 125 / 105.5 / 99.75, never 125.00. */
@@ -784,7 +787,6 @@ export function formatVanSaleShareMessage(
   if (model.store.address) lines.push(model.store.address);
   if (model.store.phone) lines.push(`هاتف: ${model.store.phone}`);
   if (model.store.taxNumber) lines.push(`الرقم الضريبي: ${model.store.taxNumber}`);
-  const syncStatus = deriveVanSaleSyncStatus(receipt);
   // Compressed pairs (INV-VAN-PRINT-SETTINGS-SECTION): invoice+date,
   // customer+rep, phone+vehicle share one WhatsApp line each.
   const pair = (left: string, right: string) =>
@@ -793,12 +795,6 @@ export function formatVanSaleShareMessage(
     pair(
       print.showDocumentType ? `*${model.documentLabel}*` : '',
       print.showDocumentNumber ? `رقم الفاتورة: #${receipt.docNo}` : '',
-    ),
-    pair(
-      receipt.saleId != null && receipt.saleId > 0
-        ? `رقم القيد بالنظام: #${receipt.saleId}`
-        : '',
-      syncStatus ? `حالة المزامنة: ${vanSaleSyncStatusLabel(syncStatus)}` : '',
     ),
     ...(print.showDate ? [`التاريخ والوقت: ${dateStr} - ${timeStr}`] : []),
     pair(
@@ -816,7 +812,7 @@ export function formatVanSaleShareMessage(
         : '',
     ),
     ...(print.showCustomerAddress && receipt.customerAddress
-      ? [`عنوان العميل: ${receipt.customerAddress}`]
+      ? [receipt.customerAddress]
       : []),
     ...(print.showPaymentMethod ? [`طريقة السداد: ${paymentMethodLabel}`] : []),
   );
@@ -829,7 +825,8 @@ export function formatVanSaleShareMessage(
     lines.push('', '*الأصناف والبنود:*');
     receipt.items.forEach((it) => {
       const lineTot = Number(it.lineTotal != null ? it.lineTotal : it.qty * it.unitPrice).toFixed(2);
-      const unitLabel = ` ${String(it.unitName || '').trim() || 'وحدة'}`;
+      const unitName = String(it.unitName || '').trim();
+      const unitLabel = unitName ? ` ${unitName}` : '';
       if (it.isBonus) {
         lines.push(`• ${it.name} × ${it.qty}${unitLabel} [بونص مجاني 0.00]`);
       } else {
@@ -857,7 +854,7 @@ export function formatVanSaleShareMessage(
   if (print.showDiscountBreakdown && receipt.subtotal != null && (receipt.discount ?? 0) > 0) {
     lines.push(`المجموع الفرعي (قبل الخصم): ${Number(receipt.subtotal).toFixed(2)} ${currency}`);
   }
-  if (print.showDiscountBreakdown) {
+  if (print.showDiscountBreakdown && (receipt.discount ?? 0) > 0) {
     lines.push(`إجمالي الخصومات والعروض: ${Number(receipt.discount || 0).toFixed(2)} ${currency}`);
   }
   lines.push(`*الإجمالي المطلوب:* ${Number(receipt.total).toFixed(2)} ${currency}`);
@@ -866,9 +863,14 @@ export function formatVanSaleShareMessage(
   if (balanceExtra && balanceExtra.kind === 'balance-box') {
     for (const row of balanceExtra.rows) {
       if (row.emphasizeRight) {
-        lines.push(
-          `${row.leftLabel}: ${row.leftValue} | *${row.rightLabel}: ${row.rightValue}*`,
-        );
+        const bal = Number(String(row.rightValue).match(/-?[0-9]+(?:\.[0-9]+)?/)?.[0] || 0);
+        const wording =
+          bal > 0
+            ? `*اللي عليه دلوقتي: ${bal.toFixed(2)} ${currency}*`
+            : bal < 0
+              ? `*اللي له دلوقتي: ${Math.abs(bal).toFixed(2)} ${currency}*`
+              : '*حسابه خالص، ما عليهوش حاجة*';
+        lines.push(`${row.leftLabel}: ${row.leftValue} ${currency}`, wording);
       } else {
         lines.push(
           `${row.leftLabel}: ${row.leftValue} | ${row.rightLabel}: ${row.rightValue} ${currency}`,

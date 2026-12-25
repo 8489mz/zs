@@ -143,8 +143,10 @@ describe('Van Sales Receipt Utilities', () => {
     expect(message).toContain('*فاتورة مبيعات*');
     expect(message).toContain('VAN-260928-64989');
     expect(message).toContain('م. حازم عبد الصمد');
-    expect(message).toContain('• شاي العروسة 250جم × 1 وحدة = 50.00 ج.م');
-    expect(message).toContain('• سكر أبيض 1كجم × 2 وحدة = 400.00 ج.م');
+    expect(message).toContain('• شاي العروسة 250جم × 1 = 50.00 ج.م');
+    expect(message).not.toContain('وحدة');
+    expect(message).not.toContain('إجمالي الخصومات');
+    expect(message).toContain('• سكر أبيض 1كجم × 2 = 400.00 ج.م');
     expect(message).toContain('450.00 ج.م');
   });
 
@@ -180,7 +182,7 @@ describe('Van Sales Receipt Utilities', () => {
     // so the message shows previous / current invoice / paid / current balance.
     // Compressed pairs: previous+current invoice, paid+current balance.
     expect(message).toContain('رصيد سابق: 1200.00 | فاتورة حالية: 350.00 ج.م');
-    expect(message).toContain('المدفوع: 0.00 | *الرصيد الحالي: 1550.00 ج.م*');
+    expect(message).toContain('اللي عليه دلوقتي: 1550.00');
   });
 
   it('derives the balance block from the pre-sale customer balance (INV-INVOICE-PARITY-BALANCE-BLOCK-1)', () => {
@@ -284,26 +286,27 @@ describe('Van Sales Receipt Utilities', () => {
     expect(deriveVanSaleSyncStatus({ saleId: -1730000000000 })).toBeNull();
   });
 
-  it('share text carries the system sale id and sync state (INV-VAN-REP-RECEIPT-SYNC-STATUS)', () => {
-    const synced = formatVanSaleShareMessage(sampleReceipt, 'ج.م');
-    expect(synced).toContain('رقم القيد بالنظام: #101');
-    expect(synced).toContain('حالة المزامنة: مُرحّلة للنظام');
-
+  it('share text hides internal journal/sync, address unlabelled, balance عليه/له (INV-VAN-WHATSAPP-INVOICE-POLISH)', () => {
+    const synced = formatVanSaleShareMessage(
+      { ...sampleReceipt, customerAddress: 'بير مجدي، شارع السوق', customerTotalBalance: 100 },
+      'ج.م',
+    );
+    expect(synced).not.toContain('رقم القيد');
+    expect(synced).not.toContain('حالة المزامنة');
+    expect(synced).toContain('بير مجدي، شارع السوق');
+    expect(synced).not.toContain('عنوان العميل');
+    expect(synced).toContain('اللي عليه دلوقتي: 550.00');
+    const inCredit = formatVanSaleShareMessage(
+      { ...sampleReceipt, customerTotalBalance: -1000, paidAmount: 450 },
+      'ج.م',
+    );
+    expect(inCredit).toContain('اللي له دلوقتي: 1000.00');
     const pending = formatVanSaleShareMessage(
       { ...sampleReceipt, saleId: -1730000000000, isOffline: true },
       'ج.م',
     );
-    expect(pending).toContain('حالة المزامنة: بانتظار المزامنة');
-    // The negative offline placeholder id is never shown as a system id.
-    expect(pending).not.toContain('رقم القيد بالنظام');
+    expect(pending).not.toContain('حالة المزامنة');
     expect(pending).not.toContain('-1730000000000');
-
-    const unknown = formatVanSaleShareMessage(
-      { docNo: 'VAN-261203-0004', total: 100, paymentMethod: 'cash', customerName: 'عميل نقدي' },
-      'ج.م',
-    );
-    expect(unknown).not.toContain('حالة المزامنة');
-    expect(unknown).not.toContain('رقم القيد بالنظام');
   });
 
   // INV-VAN-RECEIPT-HEADER-TENANT-IDENTITY: real printed receipt
