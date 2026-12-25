@@ -1,4 +1,5 @@
 import { Kysely, sql } from '../../../../database/kysely';
+import { toNumericTenantScope } from '../../../../common/utils/numeric-tenant-scope.util';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
@@ -55,7 +56,7 @@ export class VanFieldExecutionVisitsSlice {
   /**
    * 1. Check-In: Initiates a structured store visit with GPS geofencing verification
    */
-  async checkInVisit(tenantId: string, accountId: number, repId: number, payload: CheckInVisitPayload) {
+  async checkInVisit(tenantId: string, accountId: string | number, repId: number, payload: CheckInVisitPayload) {
     if (!payload.customerId) {
       throw new AppError('معرف العميل مطلوب لتسجيل الزيارة', 'CUSTOMER_ID_REQUIRED', 400);
     }
@@ -225,7 +226,7 @@ export class VanFieldExecutionVisitsSlice {
       .insertInto('van_store_visits')
       .values({
         tenant_id: tenantId,
-        account_id: accountId,
+        account_id: toNumericTenantScope(accountId),
         trip_id: payload.tripId ?? null,
         rep_id: repId,
         customer_id: payload.customerId,
@@ -255,7 +256,7 @@ export class VanFieldExecutionVisitsSlice {
           .insertInto('van_rep_live_breadcrumbs')
           .values({
             tenant_id: tenantId,
-            account_id: accountId,
+            account_id: toNumericTenantScope(accountId),
             trip_id: payload.tripId,
             rep_id: repId,
             latitude: payload.latitude,

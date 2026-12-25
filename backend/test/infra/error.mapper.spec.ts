@@ -92,6 +92,27 @@ function run(): void {
     code: 'DB_INVALID_TEXT_REPRESENTATION',
     details: { message: 'invalid input syntax for type numeric: "NaN"' },
   });
+
+  // INV-DB-ERROR-NAMES-FIELD: a known column is named in the sentence.
+  const messageOf = (error: Record<string, unknown>) =>
+    (mapToHttpException(error).getResponse() as { message: string }).message;
+  assert.equal(
+    messageOf({ code: '22P02', column: 'account_id', message: 'invalid input syntax for type integer: "acme:main"' }),
+    'قيمة غير صحيحة في حقل «معرّف حساب المنشأة» (account_id). راجع القيمة ثم أعد المحاولة.',
+  );
+  assert.equal(
+    messageOf({
+      code: '23514',
+      table: 'sale_items',
+      constraint: 'sale_items_qty_check',
+      message: 'violates check constraint',
+    }),
+    'قيمة غير صحيحة في حقل «الكمية» (qty) — القيد (sale_items_qty_check). راجع القيمة ثم أعد المحاولة.',
+  );
+  assert.equal(
+    messageOf({ code: '23502', column: 'delivery_gps_lat', message: 'null value violates not-null constraint' }),
+    'حقل مطلوب لم يتم إدخاله: «خط العرض (الموقع)» (delivery_gps_lat).',
+  );
 }
 
 run();

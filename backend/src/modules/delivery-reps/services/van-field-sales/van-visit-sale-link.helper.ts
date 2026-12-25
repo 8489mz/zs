@@ -1,4 +1,5 @@
 import { sql } from '../../../../database/kysely';
+import { toNumericTenantScope } from '../../../../common/utils/numeric-tenant-scope.util';
 import { FmcgVisitExecutionEngine } from '../../fmcg-visit-execution.engine';
 import { extractCoordinatesFromCustomerLocation, isValidCoordinatePair } from '../../rep-target.engine';
 
@@ -217,7 +218,7 @@ export async function linkOpenVisitToSale(
 
       const values: Record<string, any> = {
         tenant_id: tenantId,
-        account_id: Number(accountId) || 0,
+        account_id: toNumericTenantScope(accountId),
         trip_id: tripId,
         rep_id: repId,
         customer_id: resolvedCustomerId,
@@ -256,7 +257,7 @@ export async function linkOpenVisitToSale(
       .insertInto('van_rep_live_breadcrumbs')
       .values({
         tenant_id: tenantId,
-        account_id: Number(accountId) || 0,
+        account_id: toNumericTenantScope(accountId),
         trip_id: tripId,
         rep_id: repId,
         latitude: Number(deliveryGpsLat),

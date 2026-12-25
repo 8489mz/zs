@@ -283,4 +283,22 @@ describe('getFriendlyApiErrorMessage — by-design return refusals name the reas
       'لا يمكن اعتماد مرتجع نقدي بعد تسوية الرحلة — النقدية المحصلة سُلّمت للخزنة عند التسوية ولم تعد بعهدة المندوب. (RETURN_CASH_REFUND_AFTER_SETTLEMENT)',
     );
   });
+
+  /* INV-DB-ERROR-NAMES-FIELD: production strips details.column, so the
+   * sentence written by the server is the only place the field is
+   * named — it must reach the screen as is. */
+  it.each([
+    ['DB_NOT_NULL_VIOLATION', 'حقل مطلوب لم يتم إدخاله: «العنوان» (address).'],
+    [
+      'DB_INVALID_TEXT_REPRESENTATION',
+      'قيمة غير صحيحة في حقل «معرّف حساب المنشأة» (account_id). راجع القيمة ثم أعد المحاولة.',
+    ],
+    [
+      'DB_CHECK_VIOLATION',
+      'قيمة غير صحيحة في حقل «الكمية» (qty) — القيد (sale_items_qty_check). راجع القيمة ثم أعد المحاولة.',
+    ],
+  ])('keeps the field the server named (%s)', (code, message) => {
+    const error = Object.assign(new Error(message), { status: 400, code, details: { message, code } });
+    expect(getFriendlyApiErrorMessage(error, GENERIC)).toContain(message);
+  });
 });

@@ -1,4 +1,5 @@
 import { Kysely, sql } from '../../../../database/kysely';
+import { toNumericTenantScope } from '../../../../common/utils/numeric-tenant-scope.util';
 import type { SqlBool } from 'kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
@@ -21,7 +22,7 @@ export class VanFieldExecutionBreadcrumbsSlice {
   /**
    * 6. Live Breadcrumb Recording: Saves rep GPS points for breadcrumb trail
    */
-  async recordLiveBreadcrumb(tenantId: string, accountId: number, repId: number, payload: BreadcrumbPayload) {
+  async recordLiveBreadcrumb(tenantId: string, accountId: string | number, repId: number, payload: BreadcrumbPayload) {
     if (!payload.tripId || payload.latitude == null || payload.longitude == null) {
       throw new AppError('بيانات التتبع ناقصة', 'INVALID_BREADCRUMB_DATA', 400);
     }
@@ -35,7 +36,7 @@ export class VanFieldExecutionBreadcrumbsSlice {
       .insertInto('van_rep_live_breadcrumbs')
       .values({
         tenant_id: tenantId,
-        account_id: accountId,
+        account_id: toNumericTenantScope(accountId),
         trip_id: payload.tripId,
         rep_id: repId,
         latitude: payload.latitude,

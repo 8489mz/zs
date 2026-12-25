@@ -5,6 +5,7 @@ import { Pool } from 'pg';
 import { KYSELY_DB } from './database.constants';
 import { Database } from './database.types';
 import { TransactionHelper } from './helpers/transaction.helper';
+import { logKyselyQueryError } from './query-error-field';
 import { resolvePgSslConfig } from './ssl.util';
 import { TenantGuardKyselyPlugin } from './tenant-guard-kysely.plugin';
 import { isDesktopRuntimeMode } from '../config/app-mode';
@@ -75,11 +76,7 @@ import { isDesktopRuntimeMode } from '../config/app-mode';
           // Mode via TENANT_GUARD_MODE (warn default | assert | off);
           // see tenant-guard-kysely.plugin.ts for the warn-first rationale.
           plugins: [new TenantGuardKyselyPlugin()],
-          log(event) {
-            if (event.level === 'error') {
-              console.error('Kysely query error', event.error);
-            }
-          },
+          log: logKyselyQueryError,
         });
       },
     },

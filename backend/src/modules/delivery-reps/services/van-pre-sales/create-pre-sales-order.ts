@@ -185,8 +185,8 @@ export class CreatePreSalesOrderSlice {
             .insertInto('customers')
             .values({
               name: payload.customerName.trim(),
-              phone: payload.customerPhone || null,
-              address: payload.customerAddress || null,
+              phone: payload.customerPhone || '',
+              address: payload.customerAddress || '',
               customer_type: 'cash',
               credit_limit: 0,
               metadata: JSON.stringify({

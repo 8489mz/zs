@@ -325,7 +325,9 @@ export class DeliverPreSalesOrderSlice {
 
         const linkedUserId = await resolveRepLinkedUserId(this.anyDb, tenantId, Number(repId));
         const auth: any = {
-          userId: linkedUserId || 0,
+          // A rep with no linked login is NULL, never 0: sales.created_by
+          // is a foreign key to users and refuses 0.
+          userId: linkedUserId ?? null,
           sessionId: 'van-sales-system',
           username: 'van-sales-system',
           role: 'admin',

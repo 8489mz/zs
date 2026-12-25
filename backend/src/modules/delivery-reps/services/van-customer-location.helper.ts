@@ -1,4 +1,5 @@
 import { getTenantTimezone, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
+import { toNumericTenantScope } from '../../../common/utils/numeric-tenant-scope.util';
 import { sql } from '../../../database/kysely';
 import {
   calculateHaversineDistanceMeters,
@@ -221,7 +222,7 @@ export async function recordCustomerLocationObservation(
     .insertInto('van_customer_location_observations')
     .values({
       tenant_id: params.tenantId,
-      account_id: params.accountId != null ? Number(params.accountId) : null,
+      account_id: params.accountId != null ? toNumericTenantScope(params.accountId) : null,
       customer_id: params.customerId,
       rep_id: params.repId ?? null,
       trip_id: params.tripId ?? null,

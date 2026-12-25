@@ -132,6 +132,9 @@ function mapNotNullMessage(error: unknown, message: string): string {
   const detailsObject = isObject(responseData?.details) ? (responseData?.details as AnyRecord) : null;
   const field = firstNonEmpty(detailsObject?.column, extractColumnFromText(message)).toLowerCase();
   if (field && API_FIELD_REQUIRED_MESSAGES[field]) return API_FIELD_REQUIRED_MESSAGES[field];
+  // INV-DB-ERROR-NAMES-FIELD: production sends no details.column, so
+  // the server sentence is the only place the field is named.
+  if (/[\u0600-\u06FF]/.test(message) && !isTechnicalMessage(message)) return message;
   return MSG_REQUIRED_FIELD;
 }
 

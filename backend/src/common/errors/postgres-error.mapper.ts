@@ -1,4 +1,5 @@
 import { AppError } from './app-error';
+import { columnFromConstraint, describeDbField } from './db-field-labels';
 
 type PgErrorLike = {
   code?: unknown;
@@ -138,7 +139,7 @@ function mapNotNullViolation(error: PgErrorLike, message: string, detail: string
   const mapped = column ? REQUIRED_FIELD_MESSAGES[column] : '';
   const isProd = process.env.NODE_ENV === 'production';
   return new AppError(
-    mapped || MSG_REQUIRED_FIELD,
+    mapped || (column ? `حقل مطلوب لم يتم إدخاله: ${describeDbField(column)}.` : MSG_REQUIRED_FIELD),
     'DB_NOT_NULL_VIOLATION',
     400,
     isProd ? undefined : { column: column || null },
@@ -380,14 +381,13 @@ function mapKnownCode(code: KnownPgCode, error: PgErrorLike, message: string, de
     // الحقول» — name the constraint so the rep/owner sees which
     // field the database refused.
     const constraint = asText(error.constraint) || '';
-    return new AppError(
-      constraint
-        ? `قيمة غير صحيحة في الحقل المرتبط بالقيد (${constraint}). راجع القيمة المدخلة ثم أعد المحاولة.`
-        : MSG_INVALID_FIELD,
-      'DB_CHECK_VIOLATION',
-      400,
-      { constraint: constraint || null },
-    );
+    const checked = columnFromConstraint(constraint, asText(error.table));
+    const named = checked
+      ? `قيمة غير صحيحة في حقل ${describeDbField(checked)} — القيد (${constraint}). راجع القيمة ثم أعد المحاولة.`
+      : `قيمة غير صحيحة في الحقل المرتبط بالقيد (${constraint}). راجع القيمة المدخلة ثم أعد المحاولة.`;
+    return new AppError(constraint ? named : MSG_INVALID_FIELD, 'DB_CHECK_VIOLATION', 400, {
+      constraint: constraint || null,
+    });
   }
   if (code === '42703') return mapUndefinedColumn(error, message, detail);
   if (code === '42P01') return new AppError(MSG_UNDEFINED_TABLE, 'DB_UNDEFINED_TABLE', 500);
@@ -407,7 +407,15 @@ function mapKnownCode(code: KnownPgCode, error: PgErrorLike, message: string, de
     }
     return new AppError(MSG_OPERATION_FAILED, 'DB_UNDEFINED_FILE', 500);
   }
-  return new AppError(MSG_INVALID_FIELD, 'DB_INVALID_TEXT_REPRESENTATION', 400, { message: message || null });
+  // 22P02. INV-DB-ERROR-NAMES-FIELD: the column is stamped by the
+  // Kysely error hook (database/query-error-field.ts).
+  const column = normalizeKey(asText(error.column));
+  return new AppError(
+    column ? `قيمة غير صحيحة في حقل ${describeDbField(column)}. راجع القيمة ثم أعد المحاولة.` : MSG_INVALID_FIELD,
+    'DB_INVALID_TEXT_REPRESENTATION',
+    400,
+    { message: message || null, ...(column ? { column } : {}) },
+  );
 }
 
 function mapByRawMessage(error: PgErrorLike, message: string, detail: string): AppError | null {

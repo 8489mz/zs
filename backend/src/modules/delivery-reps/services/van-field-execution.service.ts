@@ -48,7 +48,7 @@ export class VanFieldExecutionService {
     return (this.historySliceInstance ??= new VanFieldExecutionHistorySlice(this.db));
   }
 
-  async checkInVisit(tenantId: string, accountId: number, repId: number, payload: CheckInVisitPayload) {
+  async checkInVisit(tenantId: string, accountId: string | number, repId: number, payload: CheckInVisitPayload) {
     return this.visitsSlice.checkInVisit(tenantId, accountId, repId, payload);
   }
 
@@ -69,11 +69,11 @@ export class VanFieldExecutionService {
     return this.visitsSlice.checkOutVisit(tenantId, visitId, payload, repId);
   }
 
-  async recordTradeSurvey(tenantId: string, accountId: number, repId: number, payload: TradeSurveyPayload) {
+  async recordTradeSurvey(tenantId: string, accountId: string | number, repId: number, payload: TradeSurveyPayload) {
     return this.surveysSlice.recordTradeSurvey(tenantId, accountId, repId, payload);
   }
 
-  async recordLiveBreadcrumb(tenantId: string, accountId: number, repId: number, payload: BreadcrumbPayload) {
+  async recordLiveBreadcrumb(tenantId: string, accountId: string | number, repId: number, payload: BreadcrumbPayload) {
     return this.breadcrumbsSlice.recordLiveBreadcrumb(tenantId, accountId, repId, payload);
   }
 

@@ -375,7 +375,7 @@ export class ExecuteFieldSaleInternalSlice {
           .insertInto('customers')
           .values({
             name: customerName,
-            phone: payload.customerPhone || null,
+            phone: payload.customerPhone || '',
             customer_type: 'cash',
             credit_limit: 0,
             metadata: JSON.stringify(initMeta),

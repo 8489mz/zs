@@ -152,12 +152,7 @@ export class VanSalesDriverFieldSlice {
     body: { tripId?: number; customerId: number; customerName?: string; latitude?: number; longitude?: number },
   ) {
     const driver = await this.verifyDriver(authHeader);
-    return this.vanFieldExecutionService.checkInVisit(
-      driver.tenantId,
-      Number(driver.accountId || 0),
-      driver.repId,
-      body,
-    );
+    return this.vanFieldExecutionService.checkInVisit(driver.tenantId, driver.accountId, driver.repId, body);
   }
 
   async recordVisitInventory(authHeader: string, id: number, body: { items: any[] }) {
@@ -187,12 +182,7 @@ export class VanSalesDriverFieldSlice {
 
   async recordTradeSurvey(authHeader: string, body: any) {
     const driver = await this.verifyDriver(authHeader);
-    return this.vanFieldExecutionService.recordTradeSurvey(
-      driver.tenantId,
-      Number(driver.accountId || 0),
-      driver.repId,
-      body,
-    );
+    return this.vanFieldExecutionService.recordTradeSurvey(driver.tenantId, driver.accountId, driver.repId, body);
   }
 
   async recordBreadcrumb(
@@ -200,11 +190,6 @@ export class VanSalesDriverFieldSlice {
     body: { tripId: number; latitude: number; longitude: number; speedKmh?: number; batteryLevel?: number },
   ) {
     const driver = await this.verifyDriver(authHeader);
-    return this.vanFieldExecutionService.recordLiveBreadcrumb(
-      driver.tenantId,
-      Number(driver.accountId || 0),
-      driver.repId,
-      body,
-    );
+    return this.vanFieldExecutionService.recordLiveBreadcrumb(driver.tenantId, driver.accountId, driver.repId, body);
   }
 }

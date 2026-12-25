@@ -1,4 +1,5 @@
 import { Kysely } from '../../../../database/kysely';
+import { toNumericTenantScope } from '../../../../common/utils/numeric-tenant-scope.util';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import { extractAssignedRepIds } from '../../rep-target.engine';
@@ -90,7 +91,7 @@ export class VanFieldExecutionSurveysSlice {
   /**
    * 5. Trade Marketing Survey: Records cooler inspection or competitor survey
    */
-  async recordTradeSurvey(tenantId: string, accountId: number, repId: number, payload: TradeSurveyPayload) {
+  async recordTradeSurvey(tenantId: string, accountId: string | number, repId: number, payload: TradeSurveyPayload) {
     // INV-REP-DRIVER-WRITES-OWNERSHIP (M16/D7): every anchor the
     // caller names must be his own — the visit, the trip, and the
     // customer (assigned, served before, or checked in by him) — or
@@ -118,7 +119,7 @@ export class VanFieldExecutionSurveysSlice {
       .insertInto('van_trade_marketing_surveys')
       .values({
         tenant_id: tenantId,
-        account_id: accountId,
+        account_id: toNumericTenantScope(accountId),
         visit_id: payload.visitId ?? null,
         trip_id: payload.tripId ?? null,
         rep_id: repId,
