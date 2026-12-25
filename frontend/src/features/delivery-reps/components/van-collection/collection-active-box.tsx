@@ -39,11 +39,10 @@ export function CollectionActiveBox({
   // Owner decision 2026-12-24: transfer reference is optional —
   // a non-cash collection never blocks on a missing reference.
   const missingElectronicEvidence = false;
-  // INV-VAN-OVER-COLLECTION-FUEL-GUARDS (WC2d): the box accepted 9,999
-  // against a 460 debt with no warning and a live proof button (the
-  // server refuses with 422, but the UI invited the attempt). An amount
-  // above a positive balance is an inline error and the proof button
-  // stays disabled; an exact full payment stays allowed.
+  // INV-VAN-COLLECTION-ADVANCE-CREDIT: an amount above the debt is
+  // NOT an error — the excess is an advance payment (customer credit,
+  // له) with a clear notice; the proof button stays live. Only a
+  // non-positive amount blocks (below).
   const amountNum = Number(colAmount);
   // Advance/overpayment allowed: excess becomes credit (له).
   const overDebt = amountNum > Math.max(0, selectedCustomer.balance);
@@ -264,8 +263,16 @@ export function CollectionActiveBox({
             }}
           >
             {selectedCustomer.balance > 0
-              ? `الزيادة ${advanceAmount.toFixed(2)} ج.م هتتسجل دفعة مقدمة، والعميل هيبقى له رصيد دائن`
-              : `العميل ما عليهوش مديونية — المبلغ هيتسجل دفعة مقدمة وهيبقى له ${advanceAmount.toFixed(2)} ج.م`}
+              ? t('delivery_reps.van_collection_tab.s84', {
+                  defaultValue:
+                    'الزيادة {{advance}} ج.م هتتسجل دفعة مقدمة، والعميل هيبقى له رصيد دائن',
+                  advance: advanceAmount.toFixed(2),
+                })
+              : t('delivery_reps.van_collection_tab.s85', {
+                  defaultValue:
+                    'العميل ما عليهوش مديونية — المبلغ هيتسجل دفعة مقدمة وهيبقى له {{advance}} ج.م',
+                  advance: advanceAmount.toFixed(2),
+                })}
           </div>
         )}
       </div>

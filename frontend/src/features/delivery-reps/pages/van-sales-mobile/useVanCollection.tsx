@@ -347,10 +347,10 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
                     // the old `!Number(colAmount)` check passed it and
                     // the submit reached the server (which refuses 400 /
                     // 422) — and the offline queue — instead of being
-                    // refused here with a reason. The remaining balance
-                    // is the max: the server caps a collection at the
-                    // customer's total debt, so an amount above it is
-                    // refused here too, naming both amounts.
+                    // refused here with a reason. There is NO balance
+                    // cap (INV-VAN-COLLECTION-ADVANCE-CREDIT): an amount
+                    // above the debt is an advance payment, recorded as
+                    // customer credit with a clear notice.
                     const colAmountNum = Number(colAmount);
                     if (!colCustomerId || !Number.isFinite(colAmountNum) || colAmountNum <= 0) {
                       showAlert('error', __t('delivery_reps.van_sales_mobile_page.s174', __t('delivery_reps.van_sales_mobile_page.s174', "يرجى اختيار العميل وإدخال مبلغ تحصيل أكبر من صفر")));

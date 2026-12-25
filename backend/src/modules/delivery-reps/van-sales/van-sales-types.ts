@@ -394,6 +394,15 @@ export type ListDriverSalesFilters = {
   limit?: number;
 };
 
+export type ListFieldVisitsFilters = {
+  repId?: number;
+  customerId?: number;
+  tripId?: number;
+  visitType?: string;
+  dateFrom?: string;
+  dateTo?: string;
+};
+
 export type CreateFleetVehiclePayload = {
   plateNumber: string;
   modelName?: string;

@@ -43,6 +43,7 @@ import type {
   SettleTripPayload,
   SettleTripResult,
   ListDriverSalesFilters,
+  ListFieldVisitsFilters,
   CreateFleetVehiclePayload,
   UpdateFleetVehiclePayload,
   RecordFuelLogPayload,
@@ -931,10 +932,7 @@ export class VanSalesService {
     return this.routes.recordFieldVisit(arg1, arg2, arg3, payload);
   }
 
-  async listFieldVisits(
-    tenantId: string,
-    filters?: { repId?: number; customerId?: number; tripId?: number; visitType?: string; dateFrom?: string; dateTo?: string },
-  ) {
+  async listFieldVisits(tenantId: string, filters?: ListFieldVisitsFilters) {
     return this.routes.listFieldVisits(tenantId, filters);
   }
 

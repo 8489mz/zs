@@ -14,7 +14,6 @@ import {
 import { evaluateAppliedPriceListLine, findBelowFloorSaleItems, isOfferActive, pickBestApplicableOffer, resolvePriceListDiscountCap } from '../../../sales/helpers/sales-write.helper';
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.helper';
-import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper';
 import { resolveSaleTaxRate } from '../../../sales/engines/sale-tax-rate.engine';
 import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../../common/utils/sale-unit-multiplier.engine';
 import { allocateVanSaleLinePricing } from '../../../sales/engines/invoice-discount.engine';
@@ -71,22 +70,12 @@ export class ExecuteFieldSaleInternalSlice {
 
     // INV-VAN-OFFLINE-TIMESTAMPS: the gate runs first, before any read — a tampered
     // or stale offline stamp fails fast and writes nothing.
-    let offlineCreatedAt: Date | null;
-    try {
-      offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
-    } catch (err) {
-      // Owner radar: a future/stale claimed instant = phone clock moved.
-      // Record the attempt, then the gate's rejection stands unchanged.
-      await this.vanFraudRadarService.checkDateChangeAttempt({
-        tenantId,
-        accountId,
-        repId,
-        tripId: payload.tripId,
-        offlineCreatedAt: payload.offlineCreatedAt,
-        movementAr: 'فاتورة بيع ميداني',
-      });
-      throw err;
-    }
+    // Owner radar records a future/stale claimed instant (phone clock
+    // moved) before the gate's rejection stands unchanged.
+    const offlineCreatedAt = await this.vanFraudRadarService.validateOfflineCreatedAtOrRecord({
+      tenantId, accountId, repId, tripId: payload.tripId,
+      offlineCreatedAt: payload.offlineCreatedAt, movementAr: 'فاتورة بيع ميداني',
+    });
     const trip = await this.anyDb
       .selectFrom('van_sales_trips as vt')
       .leftJoin('stock_locations as van', (join: any) => join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'))
@@ -1593,28 +1582,16 @@ export class ExecuteFieldSaleInternalSlice {
     // GPS location learning after posting (best-effort, never blocks).
     if (resolvedCustomerId) {
       await recordSaleLocationLearning(this.anyDb, this.vanFraudRadarService, {
-        tenantId,
-        accountId,
-        customerId: resolvedCustomerId,
-        customerName,
-        repId,
-        tripId: payload.tripId,
-        saleId: createdSaleId,
-        docNo,
-        creditOwed,
-        lat: payload.deliveryGpsLat,
-        lng: payload.deliveryGpsLng,
+        tenantId, accountId, customerId: resolvedCustomerId, customerName, repId,
+        tripId: payload.tripId, saleId: createdSaleId, docNo, creditOwed,
+        lat: payload.deliveryGpsLat, lng: payload.deliveryGpsLng,
       });
     }
 
     // Owner radar: many invoices from one spot (signal only).
     await this.vanFraudRadarService.checkManyInvoicesSamePlace({
-      tenantId,
-      accountId,
-      repId,
-      tripId: payload.tripId,
-      lat: payload.deliveryGpsLat,
-      lng: payload.deliveryGpsLng,
+      tenantId, accountId, repId, tripId: payload.tripId,
+      lat: payload.deliveryGpsLat, lng: payload.deliveryGpsLng,
     });
 
     return {

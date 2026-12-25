@@ -8,15 +8,19 @@ import {
   extractAssignedRepIds,
   resolveIsolatedRepCustomerBalance,
   getVanRepDiscountCapPercent,
-  type RepTargetCalculationResult,
 } from '../../rep-target.engine';
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { getCashDiscountPercent } from '../../../../common/utils/rep-settings.slice';
 import { loadVanStockCountCeilingInputs, physicalCountCeiling } from './van-stock-count-ceiling.slice';
 import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../../../accounting/accounting-door';
-import { type VanTripLifecycleDeps, type VanStockItem, type VanTripSummary } from './van-trip-types';
+import {
+  type GetActiveTripResult,
+  type VanStockItem,
+  type VanTripLifecycleDeps,
+  type VanTripSummary,
+} from './van-trip-types';
 import { collectPackagingUnits, pickDefaultPackagingUnit } from '../../../../common/utils/packaging-units.util';
-import { getVanFeatureFlags, type VanFeatureFlags } from '../van-feature-lock.helper';
+import { getVanFeatureFlags } from '../van-feature-lock.helper';
 import {
   getVanTenantTax,
   loadAssignedVehicle,
@@ -46,87 +50,7 @@ export class GetActiveTripService {
   /**
    * Retrieves active open trip and current car inventory for a delivery representative.
    */
-  async getActiveTrip(
-    repId: number,
-    tenantId: string,
-    accountId: string,
-  ): Promise<{
-    hasActiveTrip: boolean;
-    trip?: VanTripSummary;
-    assignedVehicle?: {
-      id: number;
-      plateNumber: string;
-      modelName?: string;
-      vehicleType: string;
-      currentOdometer: number;
-      fuelType: string;
-      licenseExpiresAt?: string;
-      status: string;
-    } | null;
-    vanLocation?: { id: number; name: string };
-    inventory: VanStockItem[];
-    customers: {
-      id: number;
-      name: string;
-      phone?: string;
-      address?: string;
-      balance: number;
-      otherRepsBalance?: number;
-      totalCompanyBalance?: number;
-      creditLimit?: number;
-      creditUnlimited?: boolean;
-      customerCode?: string;
-      route?: string;
-      assignedRepIds?: number[];
-      locationUrl?: string;
-      priceListId?: number | null;
-    }[];
-    recentSales: any[];
-    sales?: any[];
-    collections?: any[];
-    returns?: any[];
-    swaps?: any[];
-    targetMetrics?: RepTargetCalculationResult;
-    requireSupervisorPinForSettlement?: boolean;
-    isBlindSettlement?: boolean;
-    isBlindCount?: boolean;
-    isBlindCash?: boolean;
-    showRepTargets?: boolean;
-    // INV-VAN-OFFLINE-TIMESTAMPS: the server clock anchor for the
-    // van page (useServerClock) — the receipt date and every
-    // displayed date derive from this, never the device clock.
-    serverTime: string;
-    serverTimezone: string;
-    // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the tenant rep
-    // discount cap %, resolved once per active-trip load so the
-    // checkout gates on the same value the server enforces.
-    discountCapPercent: number;
-    cashDiscountPercent: number;
-    // INV-VAN-TAX-CASH-PAID-TOTAL: tenant tax resolved with the same
-    // keys/mode the field-sale writer enforces, so the driver
-    // checkout charges and declares the tax-inclusive total.
-    taxRate: number;
-    taxMode: 'inclusive' | 'exclusive';
-    vanFeatures: VanFeatureFlags;
-    // Whitelisted shop-identity/print settings for the rep device
-    // receipt (see loadVanReceiptSettings) — sent with AND without
-    // an active trip so identity is cached before the first sale.
-    receiptSettings: VanReceiptSettings;
-    priceLists: Array<{
-      id: number;
-      name: string;
-      type: string;
-      defaultDiscountPercent: number;
-      isDefault: boolean;
-      items: Array<{
-        productId: number | null;
-        categoryId: number | null;
-        minQuantity: number;
-        fixedPrice: number | null;
-        discountPercent: number | null;
-      }>;
-    }>;
-  }> {
+  async getActiveTrip(repId: number, tenantId: string, accountId: string): Promise<GetActiveTripResult> {
     const requireSupervisorPinForSettlement = await this.isSupervisorPinRequiredForSettlement(tenantId);
     const blindSettings = await loadVanBlindSettings(this.anyDb, tenantId);
     const isBlindSettlement = blindSettings.blindCash;

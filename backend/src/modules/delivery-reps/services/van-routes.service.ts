@@ -9,6 +9,7 @@ import { VanRoutesVisitsSlice } from './van-routes/van-routes-visits.slice';
 import { VanRoutesSupervisorSlice } from './van-routes/van-routes-supervisor.slice';
 import { VanRoutesOptimizeSlice } from './van-routes/van-routes-optimize.slice';
 import { getCustomerLocationState, resetCustomerLearnedLocation } from './van-customer-location.helper';
+import type { ListFieldVisitsFilters } from '../van-sales/van-sales-types';
 // Note: clock-b5 §E pins this string in this file (the tenant-day filter lives in the visits slice):
 // DATE(vfv.visited_at AT TIME ZONE ${tenantTimezone})
 
@@ -60,10 +61,7 @@ export class VanRoutesService {
     return this.visitsSlice.recordFieldVisit(arg1, arg2, arg3, payload);
   }
 
-  async listFieldVisits(
-    tenantId: string,
-    filters?: { repId?: number; customerId?: number; tripId?: number; visitType?: string; dateFrom?: string; dateTo?: string },
-  ) {
+  async listFieldVisits(tenantId: string, filters?: ListFieldVisitsFilters) {
     return this.visitsSlice.listFieldVisits(tenantId, filters);
   }
 

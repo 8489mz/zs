@@ -7,6 +7,7 @@ import { WhatsAppGatewayService } from '../../settings/services/whatsapp-gateway
 import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../../accounting/accounting-door';
 import { resolveRepLinkedUserId } from './van-common.util';
 import { OwnerAlertPort } from '../../../common/utils/owner-alert.port';
+import { validateVanOfflineCreatedAt } from '../van-offline-timestamps.helper';
 
 export type VanSuspicionSeverity = 'medium' | 'high' | 'critical';
 
@@ -431,6 +432,28 @@ export class VanFraudRadarService {
       });
     } catch (err: any) {
       this.logger.warn(`Same-place invoice check skipped: ${err?.message}`);
+    }
+  }
+
+  /**
+   * Offline-stamp gate + owner radar in one call: validates the
+   * claimed instant (validateVanOfflineCreatedAt, unchanged bounds);
+   * on rejection records the date-change attempt, then rethrows so
+   * the gate's refusal stands exactly as before.
+   */
+  async validateOfflineCreatedAtOrRecord(params: {
+    tenantId: string;
+    accountId?: string | null;
+    repId: number;
+    tripId?: number | null;
+    offlineCreatedAt: unknown;
+    movementAr: string;
+  }): Promise<Date | null> {
+    try {
+      return validateVanOfflineCreatedAt(params.offlineCreatedAt);
+    } catch (err) {
+      await this.checkDateChangeAttempt(params);
+      throw err;
     }
   }
 

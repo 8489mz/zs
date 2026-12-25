@@ -41,8 +41,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (
       key: string,
-      fallback?: string | { defaultValue?: string; balance?: string },
-      opts?: { balance?: string },
+      fallback?: string | ({ defaultValue?: string } & Record<string, string | undefined>),
+      opts?: Record<string, string | undefined>,
     ) => {
       const resolved = key
         .split('.')
@@ -59,11 +59,10 @@ vi.mock('react-i18next', () => ({
           : typeof fallback === 'string'
             ? fallback
             : fallback?.defaultValue ?? key;
-      const balance =
-        typeof fallback === 'object' ? fallback.balance : opts?.balance;
-      return balance !== undefined
-        ? raw.replace('{{balance}}', String(balance))
-        : raw;
+      const vars = typeof fallback === 'object' ? fallback : opts;
+      return raw.replace(/\{\{(\w+)\}\}/g, (_m, name: string) =>
+        String(vars?.[name] ?? ''),
+      );
     },
     i18n: { language: 'ar' },
   }),
@@ -318,9 +317,15 @@ describe('i18n key collisions (INV-I18N-KEY-COLLISION-VAN-SALE)', () => {
         };
       };
     };
-    // New keys carry the intended Arabic.
+    // New keys carry the intended Arabic. s84/s85 are the advance-
+    // collection notices (INV-VAN-COLLECTION-ADVANCE-CREDIT): s84 was
+    // the over-debt error key, repurposed when over-collection became
+    // an advance payment instead of a block.
     expect(ar.delivery_reps.van_collection_tab.s84).toBe(
-      'المبلغ يتجاوز المديونية الحالية ({{balance}} ج.م) — لا يمكن إثبات تحصيل أكبر من الدين',
+      'الزيادة {{advance}} ج.م هتتسجل دفعة مقدمة، والعميل هيبقى له رصيد دائن',
+    );
+    expect(ar.delivery_reps.van_collection_tab.s85).toBe(
+      'العميل ما عليهوش مديونية — المبلغ هيتسجل دفعة مقدمة وهيبقى له {{advance}} ج.م',
     );
     expect(ar.delivery_reps.van_sale_tab.s79).toBe('خصم');
     expect(ar.shared.delivery_reps.upsert_delivery_rep_modal.s64).toBe(
@@ -339,6 +344,9 @@ describe('i18n key collisions (INV-I18N-KEY-COLLISION-VAN-SALE)', () => {
       fs.readFileSync(path.resolve(__dirname, rel), 'utf8');
     expect(read('./van-collection/collection-active-box.tsx')).toContain(
       "t('delivery_reps.van_collection_tab.s84'",
+    );
+    expect(read('./van-collection/collection-active-box.tsx')).toContain(
+      "t('delivery_reps.van_collection_tab.s85'",
     );
     expect(read('./van-sale/sale-products.tsx')).toContain(
       "t('delivery_reps.van_sale_tab.s79'",

@@ -11,7 +11,10 @@ assert.ok(dto.includes('customerId?: number'), 'DTO whitelists optional customer
 const svc = read('backend/src/modules/delivery-reps/services/van-requisitions.service.ts');
 assert.ok(svc.includes('LOAD_CUSTOMER_NOT_FOUND'), 'tagged customer validated in tenant');
 assert.ok((svc.match(/customer_id: taggedCustomerId/g) || []).length >= 2, 'both insert paths store the tag');
-assert.ok(svc.includes("sql<string>`coalesce(cust.name, '')`.as('customerName')"), 'supervisor list shows customer name');
+assert.ok(
+  svc.includes("sql<string>`coalesce(cust.name, '')`.as('customerName')"),
+  'supervisor list shows customer name',
+);
 
 const mig = read('backend/src/database/migrations/2040000000385_van_load_requisition_customer_tag.ts');
 assert.ok(mig.includes('ADD COLUMN IF NOT EXISTS customer_id'), 'migration adds nullable tag column');

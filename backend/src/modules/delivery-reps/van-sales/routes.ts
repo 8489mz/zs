@@ -2,6 +2,7 @@ import type { VanRoutesService } from '../services/van-routes.service';
 import type {
   BulkAssignCustomerRoutesPayload,
   GetSupervisorCustomerRoutesFilters,
+  ListFieldVisitsFilters,
   RecordFieldVisitPayload,
   SetCustomerRouteSchedulePayload,
 } from './van-sales-types';
@@ -20,10 +21,7 @@ export class RoutesService {
     return this.vanRoutesService.recordFieldVisit(arg1, arg2, arg3, payload);
   }
 
-  async listFieldVisits(
-    tenantId: string,
-    filters?: { repId?: number; customerId?: number; visitType?: string; dateFrom?: string; dateTo?: string },
-  ) {
+  async listFieldVisits(tenantId: string, filters?: ListFieldVisitsFilters) {
     return this.vanRoutesService.listFieldVisits(tenantId, filters);
   }
 

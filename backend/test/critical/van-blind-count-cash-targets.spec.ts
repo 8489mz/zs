@@ -14,8 +14,9 @@ assert.deepEqual(
   resolveVanBlindSettings({ vanBlindCountMode: true, vanBlindCashMode: false, vanShowRepTargets: false }),
   { blindCount: true, blindCash: false, showRepTargets: false },
 );
-assert.deepEqual(
-  resolveVanBlindSettings({ vanSettlementBlindMode: false, vanBlindCashMode: true }),
-  { blindCount: false, blindCash: true, showRepTargets: true },
-);
+assert.deepEqual(resolveVanBlindSettings({ vanSettlementBlindMode: false, vanBlindCashMode: true }), {
+  blindCount: false,
+  blindCash: true,
+  showRepTargets: true,
+});
 console.log('van blind count/cash/targets tests passed');

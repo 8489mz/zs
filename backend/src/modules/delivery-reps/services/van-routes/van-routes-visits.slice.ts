@@ -18,6 +18,7 @@ import {
   isCustomerScheduledForDay,
 } from '../../van-routes-schedule.util';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
+import type { ListFieldVisitsFilters } from '../../van-sales/van-sales-types';
 import {
   recordCustomerLocationObservation,
   recordLocationClusterAlertIfConfirmed,
@@ -271,7 +272,12 @@ export class VanRoutesVisitsSlice {
     const loadedCustomerLoadMap = new Map<number, { count: number; docNos: string[]; itemsCount: number }>();
     const taggedRows = await this.anyDb
       .selectFrom('van_load_requisitions')
-      .select(['customer_id as customerId', 'doc_no as docNo', 'approved_items as approvedItems', 'requested_items as requestedItems'])
+      .select([
+        'customer_id as customerId',
+        'doc_no as docNo',
+        'approved_items as approvedItems',
+        'requested_items as requestedItems',
+      ])
       .where('tenant_id', '=', tenantId)
       .where('rep_id', '=', numRepId)
       .where('status', '=', 'dispatched')
@@ -582,10 +588,7 @@ export class VanRoutesVisitsSlice {
     };
   }
 
-  async listFieldVisits(
-    tenantId: string,
-    filters?: { repId?: number; customerId?: number; tripId?: number; visitType?: string; dateFrom?: string; dateTo?: string },
-  ) {
+  async listFieldVisits(tenantId: string, filters?: ListFieldVisitsFilters) {
     let query = this.anyDb
       .selectFrom('van_field_visits as vfv')
       .leftJoin('customers as c', (join: any) =>

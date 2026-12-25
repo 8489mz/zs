@@ -168,6 +168,27 @@ async function testDateChangeDetector(): Promise<void> {
   assert.equal(enqueued.length, 1, 'future stamp flagged');
   assert.equal(enqueued[0].eventCode, 'VAN_SUSPICION_DATE_CHANGE_ATTEMPT');
   assert.equal(enqueued[0].severity, 'critical');
+  // Gate+record wrapper (field-sale path): honest stamp passes through
+  // as a Date and stays silent; a future stamp is recorded, then the
+  // gate's rejection is rethrown unchanged.
+  const okStamp = await radar.validateOfflineCreatedAtOrRecord({
+    tenantId: 't1',
+    repId: 7,
+    offlineCreatedAt: new Date(Date.now() - 3600_000).toISOString(),
+    movementAr: 'فاتورة بيع ميداني',
+  });
+  assert.ok(okStamp instanceof Date, 'honest stamp returns the validated instant');
+  assert.equal(enqueued.length, 1, 'honest stamp records nothing');
+  await assert.rejects(
+    radar.validateOfflineCreatedAtOrRecord({
+      tenantId: 't1',
+      repId: 7,
+      offlineCreatedAt: new Date(Date.now() + 24 * 3600_000).toISOString(),
+      movementAr: 'فاتورة بيع ميداني',
+    }),
+    'future stamp still rejected by the gate',
+  );
+  assert.equal(enqueued.length, 2, 'rejected future stamp recorded for the owner');
 }
 
 async function run(): Promise<void> {

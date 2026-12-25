@@ -105,8 +105,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (
       key: string,
-      fallback?: string | { defaultValue?: string; balance?: string },
-      opts?: { balance?: string },
+      fallback?: string | ({ defaultValue?: string } & Record<string, string | undefined>),
+      opts?: Record<string, string | undefined>,
     ) => {
       const resolved = key
         .split('.')
@@ -123,11 +123,10 @@ vi.mock('react-i18next', () => ({
           : typeof fallback === 'string'
             ? fallback
             : fallback?.defaultValue ?? key;
-      const balance =
-        typeof fallback === 'object' ? fallback.balance : opts?.balance;
-      return balance !== undefined
-        ? raw.replace('{{balance}}', String(balance))
-        : raw;
+      const vars = typeof fallback === 'object' ? fallback : opts;
+      return raw.replace(/\{\{(\w+)\}\}/g, (_m, name: string) =>
+        String(vars?.[name] ?? ''),
+      );
     },
     i18n: { language: 'ar' },
   }),
