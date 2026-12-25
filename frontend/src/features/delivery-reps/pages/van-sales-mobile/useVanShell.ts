@@ -132,7 +132,8 @@ export function useVanShell() {
 
   const showAlert = (type: 'success' | 'error' | 'warning' | 'info', message: string) => {
     setAlert({ type, message });
-    setTimeout(() => setAlert(null), 5000);
+    // INV-VAN-CHECKOUT-ERROR-VISIBLE: errors stay readable (30s), not 5s behind a modal.
+    setTimeout(() => setAlert(null), type === 'error' ? 30000 : 5000);
   };
 
   return {

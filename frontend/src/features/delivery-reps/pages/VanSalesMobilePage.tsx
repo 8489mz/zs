@@ -535,7 +535,17 @@ export default function VanSalesMobilePage() {
       {/* Alert Banner */}
       {alert && (
         <div
+          role="alert"
           style={{
+            // INV-VAN-CHECKOUT-ERROR-VISIBLE: fixed above every modal
+            // (checkout z-index included) — an in-flow banner hid the
+            // sale error behind the checkout sheet and the button
+            // silently returned from «جاري الإصدار».
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            zIndex: 20000,
             backgroundColor:
               alert.type === 'success'
                 ? '#10b981'
