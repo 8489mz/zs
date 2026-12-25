@@ -345,7 +345,28 @@ export class SettingsImportCustomers {
             `الصف ${rowIndex + 2} (${name}): خط السير في الشيت "${route}" مختلف عن المسجل "${String(existingMeta.route)}" — تم اعتماد خط الشيت، وربط المناديب محفوظ للكل.`,
           );
         }
-        if (route) metaPayload.route = route;
+        if (route) {
+          // Shared shop route cell "عربية 1961 و 9471": split into
+          // both routes so the shop appears under each van route
+          // instead of a third route matching neither filter.
+          const routeParts = route
+            .split(/\s+و\s+/)
+            .map((part) => part.trim())
+            .filter(Boolean);
+          if (routeParts.length > 1 && routeParts.every((part) => /\d/.test(part) || part.includes('عربية'))) {
+            const normalized = routeParts.map((part) =>
+              part.includes('عربية') || !/^\d+$/.test(part) ? part : `عربية ${part}`,
+            );
+            metaPayload.route = normalized[0];
+            metaPayload.routes = normalized;
+            warnings.push(
+              `الصف ${rowIndex + 2} (${name}): خط سير مشترك "${route}" — اتسجل في الخطين ${normalized.join(' و ')}.`,
+            );
+          } else {
+            metaPayload.route = route;
+            metaPayload.routes = [route];
+          }
+        }
         if (district) {
           metaPayload.district = district;
           metaPayload.area = district;

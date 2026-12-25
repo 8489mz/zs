@@ -83,6 +83,7 @@ async function main(): Promise<void> {
           'الحد الائتماني': '20,000',
           'رصيد افتتاحي': '63,833',
           'العنوان التفصيلي': 'شارع الجمهورية',
+          'خط السير / مسار التوزيع': 'عربية 1961 و 9471',
         },
       ],
       AUTH,
@@ -119,6 +120,7 @@ async function main(): Promise<void> {
     const meta = JSON.parse(rows[0].metadata);
     assert.deepEqual(meta.assigned_rep_ids, [11, 12], 'both reps linked after second sheet');
     assert.deepEqual(meta.visit_days, ['السبت', 'الأحد'], 'visit days union');
+    assert.deepEqual(meta.routes, ['عربية 1961', 'عربية 9471'], 'shared route split into both vans');
 
     // Same phone, different shop: separate customer + warning.
     await customers.importCustomers(
