@@ -75,7 +75,10 @@ function buildService(opts: { preCheckTrip: any; inTxTrip: any; counters: any })
         return chainable({ execute: async () => [{ key: 'vanBlindCashMode', value: 'false' }] });
       }
       if (table === 'settings') {
-        return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }), execute: async () => [{ key: 'vanBlindCashMode', value: 'false' }] });
+        return chainable({
+          executeTakeFirst: async () => ({ value: 'EGP' }),
+          execute: async () => [{ key: 'vanBlindCashMode', value: 'false' }],
+        });
       }
       if (table === 'currency_exchange_rates') {
         return chainable({ execute: async () => [{ currency_code: 'EGP', exchange_rate: 1 }] });
@@ -107,7 +110,10 @@ function buildService(opts: { preCheckTrip: any; inTxTrip: any; counters: any })
         return chainable({ execute: async () => [{ key: 'vanBlindCashMode', value: 'false' }] });
       }
       if (table === 'settings') {
-        return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }), execute: async () => [{ key: 'vanBlindCashMode', value: 'false' }] });
+        return chainable({
+          executeTakeFirst: async () => ({ value: 'EGP' }),
+          execute: async () => [{ key: 'vanBlindCashMode', value: 'false' }],
+        });
       }
       if (table === 'currency_exchange_rates') {
         return chainable({ execute: async () => [{ currency_code: 'EGP', exchange_rate: 1 }] });
