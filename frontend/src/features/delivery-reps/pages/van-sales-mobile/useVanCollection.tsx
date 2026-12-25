@@ -16,6 +16,7 @@ import { Button } from '@/shared/ui/button';
 import { ReceiptIcon } from '@/shared/components/icons/AppIcons';
 import { toast } from '@/shared/components/system-alert';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
+import { captureVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import { VanCollectionTab } from '@/features/delivery-reps/components/VanCollectionTab';
 import { VanCollectionReceiptModal } from '@/features/delivery-reps/components/VanCollectionReceiptModal';
 import { VanCollectionReceiptData } from '@/features/delivery-reps/utils/van-collection-receipt.utils';
@@ -206,32 +207,32 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
     // no GPS and nobody was told. The error wording mirrors
     // requestGpsPosition in useVanVisit.
     const gpsRequired = session?.rep?.permissions?.require_gps_on_visit !== false;
-    let gpsLat: number | undefined;
-    let gpsLng: number | undefined;
+    const visitCoords =
+      activeVisit?.latitude != null && activeVisit?.longitude != null
+        ? { lat: activeVisit.latitude, lng: activeVisit.longitude }
+        : null;
+    const gpsResult = await captureVanGps({
+      fallbackCoords: visitCoords,
+      highAccuracyTimeoutMs: 3500,
+      coarseTimeoutMs: 3000,
+      allowCacheFallback: false,
+    });
+    const finalGpsLat = gpsResult.lat;
+    const finalGpsLng = gpsResult.lng;
     let gpsFailure: string | null = null;
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      gpsFailure = 'خدمة تحديد المواقع (GPS) غير مدعومة على هذا الجهاز أو المتصفح.';
-    } else {
-      try {
-        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 3500, enableHighAccuracy: true });
-        });
-        gpsLat = pos.coords.latitude;
-        gpsLng = pos.coords.longitude;
-      } catch (err: any) {
-        if (err?.code === 1) {
-          gpsFailure = 'تم رفض إذن الوصول للموقع الجغرافي في المتصفح. يرجى تفعيل إذن الموقع.';
-        } else if (err?.code === 2) {
-          gpsFailure = 'خدمة الـ GPS غير مفعّلة في الهاتف أو يتعذر استقبال إشارة الأقمار الصناعية.';
-        } else if (err?.code === 3) {
-          gpsFailure = 'انتهت مهلة التقاط الموقع الجغرافي. تأكد من تفعيل الـ GPS بالهاتف ثم أعد المحاولة.';
-        } else {
-          gpsFailure = 'خدمة تحديد المواقع (GPS) مقفولة أو يتعذر التقاط الإحداثيات.';
-        }
+    if (finalGpsLat == null || finalGpsLng == null) {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        gpsFailure = 'خدمة تحديد المواقع (GPS) غير مدعومة على هذا الجهاز أو المتصفح.';
+      } else if (gpsResult.missingReason === 'denied') {
+        gpsFailure = 'تم رفض إذن الوصول للموقع الجغرافي في المتصفح. يرجى تفعيل إذن الموقع.';
+      } else if (gpsResult.missingReason === 'unavailable') {
+        gpsFailure = 'خدمة الـ GPS غير مفعّلة في الهاتف أو يتعذر استقبال إشارة الأقمار الصناعية.';
+      } else if (gpsResult.missingReason === 'timeout') {
+        gpsFailure = 'انتهت مهلة التقاط الموقع الجغرافي. تأكد من تفعيل الـ GPS بالهاتف ثم أعد المحاولة.';
+      } else {
+        gpsFailure = 'خدمة تحديد المواقع (GPS) مقفولة أو يتعذر التقاط الإحداثيات.';
       }
     }
-    const finalGpsLat = gpsLat ?? activeVisit?.latitude;
-    const finalGpsLng = gpsLng ?? activeVisit?.longitude;
     if (finalGpsLat == null || finalGpsLng == null) {
       if (gpsRequired) {
         // Block: the server refuses a GPS-less collection for this

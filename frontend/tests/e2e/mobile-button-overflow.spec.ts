@@ -48,8 +48,8 @@ test.describe("mobile button overflow detector", () => {
       <style>${css}</style>
       <div dir="rtl" style="display:flex;gap:6px;width:340px">
         <button style="flex:1;min-width:0;height:36px;white-space:nowrap;font-size:11.5px"><span>واتساب</span></button>
-        <button style="flex:1;min-width:0;height:36px;white-space:nowrap;font-size:11.5px"><span>إلغاء الطلب المعلق وتعديل الأصناف</span></button>
-        <button style="flex:1;min-width:0;height:36px;white-space:nowrap;font-size:11.5px"><span>إغلاق</span></button>
+        <button style="flex:1;min-width:0;height:36px;white-space:nowrap;font-size:11.5px"><span style="white-space:nowrap">إلغاء الطلب المعلق وتعديل الأصناف</span></button>
+        <button style="flex:1;min-width:0;height:36px;white-space:nowrap;font-size:11.5px">تأكيد مطابقة التحويل البنكي</button>
       </div>`);
     expect(await page.evaluate(findOverflowingButtons)).toEqual([]);
   });

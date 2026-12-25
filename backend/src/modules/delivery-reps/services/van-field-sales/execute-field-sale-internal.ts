@@ -26,7 +26,12 @@ import type { ExecuteFieldSaleInternalPayload } from './van-field-sales-types';
 import { VanBonusEntitlementGate } from './van-bonus-entitlement-gate.helper';
 import { VanSmartDiscountGate, type SmartDiscountGateContext } from './van-smart-discount-gate.helper';
 import { recordSaleLocationLearning } from '../van-customer-location.helper';
-import { linkOpenVisitToSale } from './van-visit-sale-link.helper';
+import {
+  linkOpenVisitToSale,
+  resolveEffectiveSaleGps,
+  resolveOpenVisitForSale,
+  type ResolvedOpenVisit,
+} from './van-visit-sale-link.helper';
 import { assertCustomerPhoneIsNotRepPhone } from '../../../../common/utils/rep-linked-user.util';
 import { findTenantCustomerByPhoneOrName } from '../../../../common/utils/customer-credit-permissions.util';
 import { loadCustomerOverdueFromLedger } from '../../../../common/utils/customer-overdue-ledger.util';
@@ -157,6 +162,11 @@ export class ExecuteFieldSaleInternalSlice {
     let createdSaleId = 0;
     let cashPaid = 0;
     let creditOwed = 0;
+    let effectiveGpsLat: number | null = payload.deliveryGpsLat != null ? Number(payload.deliveryGpsLat) : null;
+    let effectiveGpsLng: number | null = payload.deliveryGpsLng != null ? Number(payload.deliveryGpsLng) : null;
+    let effectiveGpsMissingReason: string | null =
+      effectiveGpsLat != null && effectiveGpsLng != null ? null : payload.gpsMissingReason || null;
+    let resolvedOpenVisit: ResolvedOpenVisit | null = null;
     // Hoisted so the return echo below the transaction uses the same
     // helper; assigned inside the callback, on the transaction handle.
     let toBookMoney: (value: unknown) => number = (value) => Number(value ?? 0);
@@ -1285,6 +1295,24 @@ export class ExecuteFieldSaleInternalSlice {
         })
         : [];
 
+      // Resolve any open store visit before inserting the sale so we can
+      // inherit check-in GPS when checkout geolocation timed out indoors.
+      resolvedOpenVisit = await resolveOpenVisitForSale(trxAny, {
+        tenantId,
+        tripId: payload.tripId,
+        repId,
+        resolvedCustomerId,
+      });
+      const resolvedGps = resolveEffectiveSaleGps({
+        payloadLat: payload.deliveryGpsLat,
+        payloadLng: payload.deliveryGpsLng,
+        openVisit: resolvedOpenVisit,
+        gpsMissingReason: payload.gpsMissingReason,
+      });
+      effectiveGpsLat = resolvedGps.lat;
+      effectiveGpsLng = resolvedGps.lng;
+      effectiveGpsMissingReason = resolvedGps.gpsMissingReason;
+
       const tempDocNo = `TMP-VAN-${Date.now()}`;
       const insertedSale = await trxAny
         .insertInto('sales')
@@ -1344,14 +1372,14 @@ export class ExecuteFieldSaleInternalSlice {
           // sale insert
           // is unchanged.
           ...(payload.clientTxId ? { client_tx_id: payload.clientTxId } : {}),
-          delivery_gps_lat: payload.deliveryGpsLat != null ? Number(payload.deliveryGpsLat) : null,
-          delivery_gps_lng: payload.deliveryGpsLng != null ? Number(payload.deliveryGpsLng) : null,
+          delivery_gps_lat: effectiveGpsLat,
+          delivery_gps_lng: effectiveGpsLng,
           // INV-VAN-OFFLINE-TIMESTAMPS: an offline sale keeps its
           // original instant as created_at and carries the server
           // receipt instant as received_at (POS pattern, verbatim).
           // Online: the spread is empty and the column defaults apply.
           ...offlineSaleTimestamps(offlineCreatedAt),
-          gps_missing_reason: payload.deliveryGpsLat != null && payload.deliveryGpsLng != null ? null : payload.gpsMissingReason || null,
+          gps_missing_reason: effectiveGpsMissingReason,
           delivery_proof_photo: payload.deliveryProofPhoto || null,
           packaging_breakdown: payload.packagingBreakdown ? JSON.stringify(payload.packagingBreakdown) : null,
           tenant_id: tenantId,
@@ -1381,8 +1409,8 @@ export class ExecuteFieldSaleInternalSlice {
             customer_id: resolvedCustomerId,
             visit_type: 'positive',
             sale_id: createdSaleId,
-            gps_lat: payload.deliveryGpsLat != null ? Number(payload.deliveryGpsLat) : null,
-            gps_lng: payload.deliveryGpsLng != null ? Number(payload.deliveryGpsLng) : null,
+            gps_lat: effectiveGpsLat,
+            gps_lng: effectiveGpsLng,
             notes: payload.notes || null,
             visited_at: sql`NOW()`,
             created_at: sql`NOW()`,
@@ -1390,7 +1418,21 @@ export class ExecuteFieldSaleInternalSlice {
           .execute();
       }
 
-      await linkOpenVisitToSale(trxAny, { tenantId, accountId, tripId: payload.tripId, repId, resolvedCustomerId, createdSaleId, totalSale, deliveryGpsLat: payload.deliveryGpsLat, deliveryGpsLng: payload.deliveryGpsLng });
+      await linkOpenVisitToSale(trxAny, {
+        tenantId,
+        accountId,
+        tripId: payload.tripId,
+        repId,
+        resolvedCustomerId,
+        customerName,
+        createdSaleId,
+        totalSale,
+        deliveryGpsLat: effectiveGpsLat,
+        deliveryGpsLng: effectiveGpsLng,
+        saleInstant: offlineCreatedAt ? new Date(offlineCreatedAt) : saleNow,
+        visitStartedAt: payload.visitStartedAt,
+        openVisit: resolvedOpenVisit,
+      });
 
       for (let recordIdx = 0; recordIdx < saleItemRecords.length; recordIdx++) {
         const it = saleItemRecords[recordIdx];
@@ -1585,14 +1627,14 @@ export class ExecuteFieldSaleInternalSlice {
       await recordSaleLocationLearning(this.anyDb, this.vanFraudRadarService, {
         tenantId, accountId, customerId: resolvedCustomerId, customerName, repId,
         tripId: payload.tripId, saleId: createdSaleId, docNo, creditOwed,
-        lat: payload.deliveryGpsLat, lng: payload.deliveryGpsLng,
+        lat: effectiveGpsLat, lng: effectiveGpsLng,
       });
     }
 
     // Owner radar: many invoices from one spot (signal only).
     await this.vanFraudRadarService.checkManyInvoicesSamePlace({
       tenantId, accountId, repId, tripId: payload.tripId,
-      lat: payload.deliveryGpsLat, lng: payload.deliveryGpsLng,
+      lat: effectiveGpsLat, lng: effectiveGpsLng,
     });
 
     return {

@@ -461,17 +461,26 @@ export class VanFieldExecutionVisitsSlice {
     ) {
       throw new AppError('مبلغ البيع المرسل لا يطابق إجمالي الفاتورة المرتبطة', 'REP_VISIT_SALE_AMOUNT_MISMATCH', 403);
     }
-    const hasSale =
+    const explicitHasSale =
       verifiedSale != null
         ? true
         : (payload?.hasSale ?? (suppliedSaleAmount != null && Number(suppliedSaleAmount) > 0));
-    if (hasSale && verifiedSale == null) {
+    if (explicitHasSale && verifiedSale == null) {
       throw new AppError(
         'لا يمكن تسجيل بيع على الزيارة بلا فاتورة موثقة تخص هذه الزيارة',
         'REP_VISIT_SALE_UNVERIFIED',
         403,
       );
     }
+    // Preserve an already-linked sale (stamped inside executeFieldSaleInternal
+    // by linkOpenVisitToSale) when the mobile client checks out with `{}` right
+    // after issuing the invoice — never wipe `has_sale = true` back to false.
+    const hasSale =
+      verifiedSale != null
+        ? true
+        : payload?.hasSale !== undefined || suppliedSaleAmount !== undefined
+          ? explicitHasSale
+          : Boolean(visit.has_sale || visit.sale_id != null);
 
     const suppliedCollectionAmount = payload?.collectionAmount;
     const saleCashPaid =
@@ -507,9 +516,9 @@ export class VanFieldExecutionVisitsSlice {
         );
       }
     }
-    const hasCollection =
+    const explicitHasCollection =
       payload?.hasCollection ?? (suppliedCollectionAmount != null && Number(suppliedCollectionAmount) > 0);
-    if (hasCollection) {
+    if (explicitHasCollection) {
       const paymentsSum = await readFieldCollectionsSum();
       if (saleCashPaid <= 0 && paymentsSum <= 0) {
         throw new AppError(
@@ -519,6 +528,10 @@ export class VanFieldExecutionVisitsSlice {
         );
       }
     }
+    const hasCollection =
+      payload?.hasCollection !== undefined || suppliedCollectionAmount !== undefined
+        ? explicitHasCollection
+        : Boolean(visit.has_collection);
 
     const checkOutAt = new Date();
     const dwellSeconds = FmcgVisitExecutionEngine.calculateDwellTimeSeconds(visit.check_in_at, checkOutAt);

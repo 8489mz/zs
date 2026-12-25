@@ -100,7 +100,7 @@ const EXECUTE_SALE_DTO_ALLOWED_KEYS = new Set([
   'deliveryGpsLat', 'deliveryGpsLng', 'gpsMissingReason', 'deliveryProofPhoto', 'packagingBreakdown',
   'clientTxId', 'cashDiscountAmount', 'subtotal', 'discount', 'supervisorOverridePin', 'supervisorOverrideReason',
   'transferReference', 'transferReceiptUrl', 'recipientName', 'recipientPhone', 'recipientRole',
-  'recipientSignature', 'offlineCreatedAt',
+  'recipientSignature', 'offlineCreatedAt', 'visitStartedAt',
 ]);
 
 const EXECUTE_SALE_ITEM_DTO_ALLOWED_KEYS = new Set([

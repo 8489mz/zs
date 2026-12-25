@@ -34,6 +34,7 @@ export async function recordOfflineSaleFallback(
     deliveryGpsLat: payload.deliveryGpsLat,
     deliveryGpsLng: payload.deliveryGpsLng,
     gpsMissingReason: payload.gpsMissingReason,
+    visitStartedAt: payload.visitStartedAt,
     deliveryProofPhoto: payload.deliveryProofPhoto,
     cartonsCount: payload.packagingBreakdown?.cartonsCount,
     packagingBreakdown: payload.packagingBreakdown,

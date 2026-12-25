@@ -293,6 +293,7 @@ export const vanOfflineDb = {
     // submit time ('timeout' | 'denied' | 'unavailable'). Travels
     // with the offline record so the synced sale carries it.
     gpsMissingReason?: string;
+    visitStartedAt?: string;
     deliveryProofPhoto?: string;
     cartonsCount?: number;
     packagingBreakdown?: { cartonsCount?: number; piecesCount?: number; itemsCount?: number };

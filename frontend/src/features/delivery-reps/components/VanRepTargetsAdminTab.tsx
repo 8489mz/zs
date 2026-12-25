@@ -346,7 +346,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
         ) : (
           <table
             style={{
-              width: '100%', minWidth: 980,
+              width: '100%', minWidth: 860,
               borderCollapse: 'collapse',
               textAlign: 'right',
               fontSize: '12px',

@@ -12,6 +12,7 @@ import {
 } from '@/shared/components/icons/AppIcons';
 import type { VanLoadRequisitionRecord, DriverAvailableProduct, DriverWarehouse } from '../../api/van-sales.api';
 import type { AdminReviewLine } from './van-load-requisitions-admin-types';
+import { formatVanDateTime } from '../../utils/van-clock';
 
 export interface ReviewDispatchModalProps {
   selectedReq: VanLoadRequisitionRecord | null;
@@ -821,7 +822,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
             {selectedReq.reviewedByName && (
               <div style={{ fontSize: '11px', color: '#64748b' }}>
                 {t('delivery_reps.van_load_requisitions_admin_tab.s110', "تمت المراجعة بواسطة:")} <strong>{selectedReq.reviewedByName}</strong>{' '}
-                {selectedReq.reviewedAt && `بتاريخ ${new Date(selectedReq.reviewedAt).toLocaleString('ar-EG')}`}
+                {selectedReq.reviewedAt && `بتاريخ ${formatVanDateTime(selectedReq.reviewedAt)}`}
               </div>
             )}
 

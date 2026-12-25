@@ -111,7 +111,7 @@ export default function VanSalesMobilePage() {
   // the guard reads it at switch time.
   const switchCartRef = useRef<{ getItemCount: () => number; clear: () => void }>({ getItemCount: () => 0, clear: () => {} });
   const visit = useVanVisit({ session, data, switchCart: switchCartRef });
-  const { activeVisit, handleStartVisit, handleEndVisit } = visit;
+  const { activeVisit, handleStartVisit, handleEndVisit, awaitPendingCheckIn } = visit;
   const sale = useVanSale({
     session,
     queryClient,
@@ -724,7 +724,13 @@ export default function VanSalesMobilePage() {
         refetch={refetch}
         refetchTransfers={refetchTransfers}
       />
-      <SaleCheckoutModal sale={sale} data={data} session={session} />
+      <SaleCheckoutModal
+        sale={sale}
+        data={data}
+        session={session}
+        activeVisit={activeVisit}
+        awaitPendingCheckIn={awaitPendingCheckIn}
+      />
       <SalesReceiptModal sale={sale} data={data} />
       <CollectionReceiptModal collection={collection} data={data} />
       <SettlementReceiptModal settle={settle} data={data} />

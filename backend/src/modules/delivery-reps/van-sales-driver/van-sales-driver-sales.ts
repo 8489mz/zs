@@ -71,6 +71,7 @@ export class VanSalesDriverSalesSlice {
       // INV-VAN-OFFLINE-TIMESTAMPS: the instant the sale was made
       // offline (outbox createdAt, ISO with offset).
       offlineCreatedAt?: string;
+      visitStartedAt?: string;
     },
   ) {
     const driver = await this.verifyDriver(authHeader);

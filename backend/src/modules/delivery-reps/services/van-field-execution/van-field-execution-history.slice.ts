@@ -147,6 +147,9 @@ export class VanFieldExecutionHistorySlice {
           r.check_out_at || new Date(),
         );
       }
+      if (!r.has_sale && (r.sale_id != null || Number(r.sale_amount || 0) > 0)) {
+        r.has_sale = true;
+      }
       r.dwell_known = true;
     }
     // INV-VAN-VISIT-SALE-LINK (read side, historical rows): a sale
@@ -158,7 +161,9 @@ export class VanFieldExecutionHistorySlice {
       const saleMs = new Date(dv.check_in_at).getTime();
       const match = (rows as Array<(typeof rows)[number] & { gps_missing_reason?: string | null }>).find((r) => {
         if (r.sale_id) return false;
-        if (Number(r.trip_id) !== Number(dv.trip_id)) return false;
+        const sameTripOrPreTrip =
+          Number(r.trip_id) === Number(dv.trip_id) || (r.trip_id == null && Number(r.rep_id) === Number(dv.rep_id));
+        if (!sameTripOrPreTrip) return false;
         if (dv.customer_id == null || Number(r.customer_id) !== Number(dv.customer_id)) return false;
         const inMs = new Date(r.check_in_at).getTime();
         const outMs = r.check_out_at ? new Date(r.check_out_at).getTime() : Number.POSITIVE_INFINITY;
@@ -279,7 +284,7 @@ export class VanFieldExecutionHistorySlice {
         // unmapped shops on the last mile to the UI.
         geofenceDistanceMeters: r.geofence_distance_meters == null ? null : Number(r.geofence_distance_meters),
         isUnmappedCustomer: Boolean(r.is_unmapped_customer),
-        hasSale: r.has_sale,
+        hasSale: Boolean(r.has_sale) || r.sale_id != null || Number(r.sale_amount || 0) > 0,
         saleId: r.sale_id,
         saleAmount: Number(r.sale_amount || 0),
         hasCollection: r.has_collection,

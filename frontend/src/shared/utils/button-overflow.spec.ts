@@ -97,9 +97,11 @@ describe("mobile button wrap rule (root fix)", () => {
     expect(css).toContain("overflow-wrap: break-word");
   });
 
-  it("a wrapped label can grow the box instead of clipping vertically", () => {
+  it("a wrapped label can grow the box instead of clipping vertically (both span and direct-text buttons)", () => {
     expect(css).toContain(":has(> span)");
+    expect(css).toContain(":has(> svg:only-child)");
     expect(css).toContain("height: auto !important");
+    expect(css).toContain(") :where(span)");
   });
 
   it("desktop is untouched: the wrap rule lives inside the phone media query", () => {

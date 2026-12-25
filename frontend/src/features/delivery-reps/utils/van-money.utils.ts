@@ -299,6 +299,9 @@ export function buildVanExecuteSaleSyncPayload(raw: Record<string, unknown>): Re
   if (typeof raw.offlineCreatedAt === 'string' && raw.offlineCreatedAt) {
     payload.offlineCreatedAt = raw.offlineCreatedAt;
   }
+  if (typeof raw.visitStartedAt === 'string' && raw.visitStartedAt) {
+    payload.visitStartedAt = raw.visitStartedAt;
+  }
 
   return payload;
 }

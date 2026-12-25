@@ -356,6 +356,10 @@ export class ExecuteSaleDto {
   @IsOptional()
   @IsString()
   offlineCreatedAt?: string;
+
+  @IsOptional()
+  @IsString()
+  visitStartedAt?: string;
 }
 
 export class RecordCollectionDto {

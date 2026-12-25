@@ -121,6 +121,8 @@ export const vanDriverCoreApi = {
     // INV-VAN-OFFLINE-TIMESTAMPS: the instant the sale was made
     // offline (outbox createdAt, ISO with offset).
     offlineCreatedAt?: string;
+    /** When the rep arrived / selected the customer before issuing the sale (ISO). */
+    visitStartedAt?: string;
   }): Promise<{
     ok: boolean;
     saleId: number;

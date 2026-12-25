@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { InterVanTransferRecord } from '../../api/van-sales.api';
 import { ArrowLeftIcon } from '@/shared/components/icons/AppIcons';
+import { formatVanDateTime } from '../../utils/van-clock';
 
 export interface RoutesKpiTransfersProps {
   transfers: InterVanTransferRecord[];
@@ -51,7 +52,8 @@ export function RoutesKpiTransfers({
           {__t('delivery_reps.van_routes_kpi_admin_tab.s35', __t('delivery_reps.van_routes_kpi_admin_tab.s35', "لا توجد عمليات مناقلة بين السيارات حتى الآن اليوم."))}
         </div>
       ) : (
-        <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
+        <div style={{ overflowX: 'auto', width: '100%' }}>
+        <table style={{ width: '100%', minWidth: 780, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
           <thead>
             <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
               <th style={{ padding: '10px 14px', fontWeight: 700 }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s36', __t('delivery_reps.van_routes_kpi_admin_tab.s36', "رقم المناقلة"))}</th>
@@ -137,17 +139,13 @@ export function RoutesKpiTransfers({
                   </span>
                 </td>
                 <td style={{ padding: '10px 14px', fontSize: '11px', color: '#64748b' }}>
-                  {new Date(t.createdAt).toLocaleDateString('ar-EG', {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                  {formatVanDateTime(t.createdAt)}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </div>
   );

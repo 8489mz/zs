@@ -251,6 +251,7 @@ export interface SupervisorCustomerRouteItem {
   customerAddress: string;
   customerCode: string;
   route: string;
+  routes?: string[];
   routeSequence: number;
   visitDays: string[];
   visitDay?: string;
@@ -258,6 +259,10 @@ export interface SupervisorCustomerRouteItem {
   assignedRepIds?: number[];
   assignedRepNames?: string[];
   assignedRepName: string | null;
+  gpsLat?: number | null;
+  gpsLng?: number | null;
+  gpsLocationSource?: string | null;
+  gpsObservationCount?: number;
   locationUrl?: string;
   balance: number;
   repBalances?: CustomerRepBalanceItem[];

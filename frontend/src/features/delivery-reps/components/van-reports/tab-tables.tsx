@@ -22,16 +22,17 @@ const th: React.CSSProperties = {
   fontWeight: 700,
   color: '#475569',
   textAlign: 'start',
-  padding: '8px 10px',
+  padding: '8px 8px',
   borderBottom: '1px solid #e2e8f0',
   background: '#f8fafc',
-  whiteSpace: 'nowrap',
+  whiteSpace: 'normal',
+  lineHeight: 1.35,
 };
 
 export const td: React.CSSProperties = {
-  fontSize: '12.5px',
+  fontSize: '12px',
   color: '#0f172a',
-  padding: '8px 10px',
+  padding: '8px 8px',
   borderBottom: '1px solid #f1f5f9',
   verticalAlign: 'top',
   wordBreak: 'break-word',
@@ -39,11 +40,37 @@ export const td: React.CSSProperties = {
 
 export const sub: React.CSSProperties = { display: 'block', fontSize: '11px', color: '#64748b', marginTop: '2px' };
 
-export function SimpleTable({ columns, children, empty }: { columns: string[]; children: ReactNode; empty: boolean }) {
+export function SimpleTable({
+  columns,
+  colWidths,
+  minWidth = '700px',
+  children,
+  empty,
+}: {
+  columns: string[];
+  colWidths?: string[];
+  minWidth?: string | number;
+  children: ReactNode;
+  empty: boolean;
+}) {
   const { t } = useTranslation();
   return (
-    <div style={{ overflowX: 'auto', minWidth: 0 }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '760px' }}>
+    <div style={{ overflowX: 'auto', minWidth: 0, width: '100%' }}>
+      <table
+        style={{
+          width: '100%',
+          borderCollapse: 'collapse',
+          minWidth,
+          tableLayout: colWidths && colWidths.length === columns.length ? 'fixed' : 'auto',
+        }}
+      >
+        {colWidths && colWidths.length === columns.length && (
+          <colgroup>
+            {colWidths.map((w, idx) => (
+              <col key={idx} style={{ width: w }} />
+            ))}
+          </colgroup>
+        )}
         <thead>
           <tr>
             {columns.map((column) => (
@@ -75,6 +102,8 @@ export function SalesTable({ rows, timezone }: { rows: VanReportSaleRow[]; timez
   return (
     <SimpleTable
       empty={rows.length === 0}
+      minWidth="740px"
+      colWidths={['15%', '17%', '13%', '9%', '10%', '24%', '12%']}
       columns={[
         t('delivery_reps.van_reports.col_invoice', 'الفاتورة'),
         t('delivery_reps.van_reports.col_customer', 'العميل'),
@@ -119,6 +148,8 @@ export function CollectionsTable({ rows, timezone }: { rows: VanReportCollection
   return (
     <SimpleTable
       empty={rows.length === 0}
+      minWidth="620px"
+      colWidths={['18%', '27%', '20%', '17%', '18%']}
       columns={[
         t('delivery_reps.van_reports.col_date', 'التاريخ'),
         t('delivery_reps.van_reports.col_customer', 'العميل'),
@@ -169,6 +200,8 @@ export function ReturnsTable({ rows, timezone, canManageReturns, busyReturnId, o
   return (
     <SimpleTable
       empty={rows.length === 0}
+      minWidth="780px"
+      colWidths={['14%', '15%', '12%', '11%', '12%', '14%', '10%', '12%']}
       columns={[
         t('delivery_reps.van_reports.col_date', 'التاريخ'),
         t('delivery_reps.van_reports.col_customer', 'العميل'),

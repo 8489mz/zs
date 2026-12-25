@@ -49,6 +49,8 @@ export type ExecuteFieldSaleInternalPayload = {
   // offline (outbox createdAt, ISO with offset). Absent on the
   // online path, where the server clock stamps the row instead.
   offlineCreatedAt?: string;
+  /** When the rep arrived/selected the customer before issuing the sale (ISO). */
+  visitStartedAt?: string;
 };
 
 export type ListDriverSalesFilters = {

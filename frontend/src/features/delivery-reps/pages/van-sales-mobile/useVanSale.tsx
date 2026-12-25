@@ -9,7 +9,8 @@ import React, { useState, useMemo, useRef, useEffect, useCallback, type Dispatch
 import { useMutation, type QueryClient } from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse, VanStockItem, VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
 import { useServerClock } from '@/shared/hooks/use-server-clock';
-import { requestVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
+import { captureVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
+import { correctedNowIso, getVanClockOffsetMs } from '@/features/delivery-reps/utils/van-clock';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { applySaleToTripCache } from '@/features/delivery-reps/pages/van-sales-mobile/van-trip-kpi';
 import { convertCartQtyOnUnitSwitch, maxQtyInSaleUnit } from '@/features/delivery-reps/components/van-sale/van-cart-unit';
@@ -96,6 +97,15 @@ export function useVanSale({
   const [isCheckoutProcessing, setIsCheckoutProcessing] = useState<boolean>(false);
   const isCheckoutProcessingRef = useRef<boolean>(false);
   const pendingAutoShareWhatsAppRef = useRef<boolean>(false);
+  const customerSelectedAtRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (selectedCustomerId || newCustomerName.trim() || cart.length > 0) {
+      customerSelectedAtRef.current ??= correctedNowIso();
+    } else {
+      customerSelectedAtRef.current = null;
+    }
+  }, [selectedCustomerId, newCustomerName, cart.length]);
 
   const allAvailableCustomers = useMemo(() => {
     const map = new Map<number, any>();
@@ -522,6 +532,7 @@ export function useVanSale({
       setCart([]);
       setSelectedCustomerId('');
       setNewCustomerName('');
+      customerSelectedAtRef.current = null;
       queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] });
       queryClient.invalidateQueries({ queryKey: ['driver-itinerary'] });
       queryClient.invalidateQueries({ queryKey: ['driver-sales-history'] });
@@ -556,6 +567,7 @@ export function useVanSale({
     setIsCheckoutProcessing,
     isCheckoutProcessingRef,
     pendingAutoShareWhatsAppRef,
+    customerSelectedAtRef,
     addToCart,
     toggleCartItemBonus,
     changeCartItemUnit,
@@ -800,35 +812,16 @@ export interface SaleCheckoutModalProps {
   sale: ReturnType<typeof useVanSale>;
   data: VanActiveTripResponse | undefined;
   session: UseVanSaleDeps['session'];
+  activeVisit?: UseVanSaleDeps['activeVisit'];
+  awaitPendingCheckIn?: (maxWaitMs?: number) => Promise<void>;
 }
 
-export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
-  sale,
-  data,
-  session,
-}) => {
+export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data, session, activeVisit, awaitPendingCheckIn }) => {
   const {
-    checkoutModalOpen,
-    setCheckoutModalOpen,
-    cart,
-    cartTotal,
-    cartSubtotal,
-    cartDiscount,
-    promoEvaluation,
-    cartonsCount,
-    setCartonsCount,
-    deliveryProofPhoto,
-    setDeliveryProofPhoto,
-    saleNotes,
-    setSaleNotes,
-    isCheckoutProcessing,
-    setIsCheckoutProcessing,
-    isCheckoutProcessingRef,
-    pendingAutoShareWhatsAppRef,
-    selectedCustomerId,
-    newCustomerName,
-    allAvailableCustomers,
-    executeSaleMutation,
+    checkoutModalOpen, setCheckoutModalOpen, cart, cartTotal, cartSubtotal, cartDiscount, promoEvaluation,
+    cartonsCount, setCartonsCount, deliveryProofPhoto, setDeliveryProofPhoto, saleNotes, setSaleNotes,
+    isCheckoutProcessing, setIsCheckoutProcessing, isCheckoutProcessingRef, pendingAutoShareWhatsAppRef,
+    customerSelectedAtRef, selectedCustomerId, newCustomerName, allAvailableCustomers, executeSaleMutation,
   } = sale;
   return (
     <>
@@ -877,21 +870,16 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
             // the stable one (reused on a 502/503/504 retry of the
             // same basket, reset only on success/basket change).
 
-            let gpsLat: number | undefined;
-            let gpsLng: number | undefined;
-            // INV-VAN-OFFLINE-TIMESTAMPS: a failed fix is explicit,
-            // never silent — the reason travels with the sale (and
-            // with the offline record) instead of vanishing into
-            // `catch {}`. The sale is NOT blocked: a dead fix in a
-            // basement must not refuse real merchant work.
-            let gpsMissingReason: 'timeout' | 'denied' | 'unavailable' | undefined;
-            const fix = await requestVanGps();
-            if (fix) {
-              gpsLat = fix.lat;
-              gpsLng = fix.lng;
-            } else {
-              gpsMissingReason = 'timeout';
-            }
+            // Wait briefly for an in-flight check-in so the server links the open visit inside the sale tx.
+            await awaitPendingCheckIn?.(1200);
+            // Reliable GPS: low-accuracy first (Sunmi) -> high-accuracy -> activeVisit -> cache -> ONE honest reason.
+            const visitCoords = activeVisit?.latitude != null && activeVisit?.longitude != null
+              ? { lat: activeVisit.latitude, lng: activeVisit.longitude }
+              : null;
+            const { lat: gpsLat, lng: gpsLng, missingReason: gpsMissingReason } = await captureVanGps({ fallbackCoords: visitCoords });
+            const visitStartedAt = activeVisit && (!selectedCustomerId || Number(activeVisit.customerId) === Number(selectedCustomerId))
+              ? new Date(activeVisit.startedAt + getVanClockOffsetMs()).toISOString()
+              : customerSelectedAtRef.current || undefined;
 
             if (gpsLat != null && gpsLng != null && data.trip?.id) {
               void vanSalesApi.recordBreadcrumb({ tripId: data.trip.id, latitude: gpsLat, longitude: gpsLng }).catch(() => {});
@@ -914,6 +902,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
                 deliveryGpsLat: gpsLat,
                 deliveryGpsLng: gpsLng,
                 gpsMissingReason,
+                visitStartedAt,
                 deliveryProofPhoto: checkoutData.deliveryProofPhoto || deliveryProofPhoto || undefined,
                 transferReference: checkoutData.transferReference,
                 transferReceiptUrl: checkoutData.transferReceiptUrl,

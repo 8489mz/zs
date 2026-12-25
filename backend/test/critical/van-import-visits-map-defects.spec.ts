@@ -20,6 +20,15 @@ import {
   parseImportNumber,
 } from '../../src/modules/settings/services/settings-import/settings-import-shared';
 import { VanFieldExecutionBreadcrumbsSlice } from '../../src/modules/delivery-reps/services/van-field-execution/van-field-execution-breadcrumbs.slice';
+import { VanFieldExecutionVisitsSlice } from '../../src/modules/delivery-reps/services/van-field-execution/van-field-execution-visits.slice';
+import { VanFieldExecutionHistorySlice } from '../../src/modules/delivery-reps/services/van-field-execution/van-field-execution-history.slice';
+import { VanRoutesSupervisorSlice } from '../../src/modules/delivery-reps/services/van-routes/van-routes-supervisor.slice';
+import {
+  linkOpenVisitToSale,
+  resolveEffectiveSaleGps,
+  resolveOpenVisitForSale,
+} from '../../src/modules/delivery-reps/services/van-field-sales/van-visit-sale-link.helper';
+import { getCustomerLocationState } from '../../src/modules/delivery-reps/services/van-customer-location.helper';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 const AUTH = {
@@ -180,6 +189,173 @@ async function main(): Promise<void> {
     assert.equal(trail.breadcrumbs[0].eventType, 'visit');
     assert.equal(trail.breadcrumbs[1].eventType, 'sale');
     assert.equal(trail.breadcrumbs[1].saleAmount, 500);
+
+    // Visit-sale root fixes (2026-12-25):
+    // (1) Sale with NO prior check-in opens a real van_store_visits row with GPS + dwell.
+    // (2) Open visit GPS is inherited when checkout GPS times out (no fake timeout reason).
+    // (3) checkOutVisit({}) preserves has_sale=true stamped by linkOpenVisitToSale.
+    // (4) getSupervisorCustomerRoutes returns gpsLat/gpsLng/gpsObservationCount.
+    // (5) getCustomerLocationState resolves tripId via COALESCE(obs.trip_id, vfv.trip_id).
+    const pg2 = await freshPGlite();
+    const db2 = new Kysely<Database>({ dialect: new PGliteDialect(pg2) });
+    try {
+      await pg2.exec(`
+        CREATE TABLE settings (id bigserial PRIMARY KEY, tenant_id text, key text, value text);
+        CREATE TABLE currency_exchange_rates (id bigserial PRIMARY KEY, tenant_id text, currency_code text, exchange_rate numeric, is_base boolean);
+        INSERT INTO settings (tenant_id, key, value) VALUES ('t2', 'currency', '"EGP"'), ('t2', 'timezone', '"Africa/Cairo"');
+        INSERT INTO currency_exchange_rates (tenant_id, currency_code, exchange_rate, is_base) VALUES ('t2', 'EGP', 1, true);
+        CREATE TABLE customers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text,
+          address text, customer_type text, credit_limit numeric DEFAULT 0, balance numeric DEFAULT 0,
+          metadata text, gps_lat numeric, gps_lng numeric, gps_location_source text, gps_location_confirmed_at timestamptz,
+          is_active boolean DEFAULT true, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+        CREATE TABLE delivery_representatives (id bigserial PRIMARY KEY, tenant_id text, name text, is_active boolean DEFAULT true);
+        CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, van_trip_id bigint, delivery_rep_id bigint,
+          customer_id bigint, customer_name text, doc_no text, total numeric, payment_type text,
+          delivery_gps_lat numeric, delivery_gps_lng numeric, gps_missing_reason text, created_at timestamptz DEFAULT NOW());
+        CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, van_trip_id bigint, rep_id bigint,
+          customer_id bigint, amount numeric, created_at timestamptz DEFAULT NOW());
+        CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, customer_id bigint, rep_id bigint,
+          van_trip_id bigint, entry_type text, amount numeric, reference_type text, reference_id bigint, created_at timestamptz DEFAULT NOW());
+        CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint);
+        CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, rep_id bigint);
+        CREATE TABLE return_documents (id bigserial PRIMARY KEY, tenant_id text, invoice_id bigint, return_type text);
+        CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, trip_id bigint, rep_id bigint, customer_id bigint);
+        CREATE TABLE van_store_visits (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint,
+          rep_id bigint, customer_id bigint, customer_name text, check_in_at timestamptz, check_out_at timestamptz,
+          dwell_time_seconds integer DEFAULT 0, check_in_lat numeric, check_in_lng numeric,
+          is_geofence_valid boolean DEFAULT false, geofence_distance_meters numeric, is_unmapped_customer boolean DEFAULT false,
+          has_sale boolean DEFAULT false, sale_id bigint, sale_amount numeric DEFAULT 0,
+          has_collection boolean DEFAULT false, collection_amount numeric DEFAULT 0,
+          no_sale_reason text, no_sale_notes text, store_inventory text DEFAULT '[]',
+          created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
+        CREATE TABLE van_rep_live_breadcrumbs (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint,
+          rep_id bigint, latitude numeric, longitude numeric, speed_kmh numeric, battery_level numeric,
+          recorded_at timestamptz, created_at timestamptz);
+        CREATE TABLE van_customer_location_observations (id bigserial PRIMARY KEY, tenant_id text, account_id text,
+          customer_id bigint, rep_id bigint, trip_id bigint, visit_id bigint, sale_id bigint, source text,
+          lat numeric, lng numeric, accuracy_meters numeric, observed_at timestamptz DEFAULT NOW());
+        INSERT INTO delivery_representatives (id, tenant_id, name) VALUES (5, 't2', 'حسين');
+        INSERT INTO customers (id, tenant_id, account_id, name, phone, metadata, gps_lat, gps_lng, gps_location_source)
+        VALUES
+          (10, 't2', '1', 'ماركت متعلم', '01000000010', '{"route":"حي العرب والمناخ"}', 31.261, 32.301, 'gps_learned'),
+          (11, 't2', '1', 'ماركت جديد', '01000000011', '{"route":"حي العرب والمناخ"}', NULL, NULL, NULL);
+        INSERT INTO van_customer_location_observations (tenant_id, account_id, customer_id, rep_id, trip_id, sale_id, source, lat, lng)
+        VALUES
+          ('t2', '1', 11, 5, 18, 900, 'sale', 31.265, 32.305),
+          ('t2', '1', 11, 5, 18, 901, 'sale', 31.2651, 32.3051);
+      `);
+
+      // (1) Direct sale with NO prior check-in creates a real van_store_visits row with GPS + dwell.
+      const saleAt = new Date('2026-12-25T10:10:00Z');
+      const arrivedAt = new Date('2026-12-25T10:06:00Z'); // 4 minutes earlier
+      await linkOpenVisitToSale(db2 as any, {
+        tenantId: 't2',
+        accountId: '1',
+        tripId: 18,
+        repId: 5,
+        resolvedCustomerId: 11,
+        customerName: 'ماركت جديد',
+        createdSaleId: 501,
+        totalSale: 750,
+        deliveryGpsLat: 31.265,
+        deliveryGpsLng: 32.305,
+        saleInstant: saleAt,
+        visitStartedAt: arrivedAt.toISOString(),
+      });
+      const autoVisit = await (db2 as any)
+        .selectFrom('van_store_visits')
+        .selectAll()
+        .where('tenant_id', '=', 't2')
+        .where('sale_id', '=', 501)
+        .executeTakeFirst();
+      assert.ok(autoVisit, 'direct sale auto-opens a van_store_visits row');
+      assert.equal(autoVisit.has_sale, true);
+      assert.equal(Number(autoVisit.dwell_time_seconds), 240, 'real arrival-to-sale dwell (4 min)');
+      assert.equal(Number(autoVisit.check_in_lat), 31.265);
+      assert.equal(autoVisit.is_unmapped_customer, true);
+
+      // (2) Open visit GPS inheritance when checkout GPS times out + (3) checkOutVisit({}) preserves has_sale=true.
+      const openIn = new Date(Date.now() - 180_000);
+      const [insertedOpen] = await (db2 as any)
+        .insertInto('van_store_visits')
+        .values({
+          tenant_id: 't2',
+          account_id: '1',
+          trip_id: null, // opened before trip started
+          rep_id: 5,
+          customer_id: 10,
+          customer_name: 'ماركت متعلم',
+          check_in_at: openIn.toISOString(),
+          check_in_lat: 31.261,
+          check_in_lng: 32.301,
+          is_geofence_valid: true,
+          geofence_distance_meters: 10,
+          is_unmapped_customer: false,
+          has_sale: false,
+        })
+        .returning(['id'])
+        .execute();
+      const openVisit = await resolveOpenVisitForSale(db2 as any, {
+        tenantId: 't2',
+        tripId: 18,
+        repId: 5,
+        resolvedCustomerId: 10,
+      });
+      assert.ok(openVisit, 'finds open visit even when trip_id was null');
+      const effGps = resolveEffectiveSaleGps({
+        payloadLat: null,
+        payloadLng: null,
+        openVisit,
+        gpsMissingReason: 'timeout',
+      });
+      assert.equal(effGps.lat, 31.261, 'inherits open visit latitude');
+      assert.equal(effGps.lng, 32.301, 'inherits open visit longitude');
+      assert.equal(effGps.gpsMissingReason, null, 'clears false timeout reason when visit GPS exists');
+
+      await linkOpenVisitToSale(db2 as any, {
+        tenantId: 't2',
+        accountId: '1',
+        tripId: 18,
+        repId: 5,
+        resolvedCustomerId: 10,
+        customerName: 'ماركت متعلم',
+        createdSaleId: 502,
+        totalSale: 1200,
+        deliveryGpsLat: effGps.lat,
+        deliveryGpsLng: effGps.lng,
+        openVisit,
+      });
+      // Immediately check out with empty `{}` (exactly what mobile useVanSale -> handleEndVisit does).
+      const visitsSlice = new VanFieldExecutionVisitsSlice(db2 as any, {} as any);
+      const checkedOut = await visitsSlice.checkOutVisit('t2', Number(insertedOpen.id), {}, 5);
+      assert.equal(checkedOut.hasSale, true, 'checkOutVisit({}) must preserve has_sale=true');
+      assert.ok(checkedOut.dwellTimeSeconds >= 170, 'checkOutVisit computes real dwell >= 170s');
+
+      const historySlice = new VanFieldExecutionHistorySlice(db2 as any);
+      const hist = await historySlice.getVisitsHistory('t2', { tripId: 18 });
+      assert.equal(hist.visits.length, 2);
+      assert.ok(hist.metrics.avgDwellTimeMinutes > 0, 'average dwell is positive, never 0');
+      assert.ok(hist.visits.every((v: any) => v.hasSale === true && v.dwellKnown === true));
+      assert.ok(hist.visits.every((v: any) => v.gpsMissingReason === null));
+
+      // (4) getSupervisorCustomerRoutes returns confirmed gpsLat/gpsLng and gpsObservationCount.
+      const supSlice = new VanRoutesSupervisorSlice(db2 as any, {} as any);
+      const routesList = await supSlice.getSupervisorCustomerRoutes('t2');
+      const learned = routesList.find((c: any) => c.customerId === 10);
+      const pending = routesList.find((c: any) => c.customerId === 11);
+      assert.equal(learned?.gpsLat, 31.261, 'confirmed customer exposes gpsLat');
+      assert.equal(learned?.gpsLng, 32.301, 'confirmed customer exposes gpsLng');
+      assert.equal(learned?.gpsLocationSource, 'gps_learned');
+      assert.equal(pending?.gpsLat, null);
+      assert.equal(pending?.gpsObservationCount, 2, 'learning customer exposes observation count');
+
+      // (5) getCustomerLocationState resolves tripId for sale observations with visit_id = null.
+      const locState = await getCustomerLocationState(db2 as any, 't2', 11);
+      assert.equal(locState?.observationCount, 2);
+      assert.equal(locState?.observations[0].tripId, 18, 'sale observation keeps its tripId');
+    } finally {
+      await db2.destroy();
+    }
 
     console.log('van-import-visits-map-defects.spec: ok');
   } finally {

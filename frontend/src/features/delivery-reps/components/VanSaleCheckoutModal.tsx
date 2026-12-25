@@ -225,20 +225,30 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       setSupervisorPin('');
 
       const custCoords = parseCustomerCoords(customer);
-      if (custCoords && typeof navigator !== 'undefined' && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const dLat = pos.coords.latitude;
-            const dLng = pos.coords.longitude;
-            storeVanGps(dLat, dLng);
+      if (typeof navigator !== 'undefined' && navigator.geolocation) {
+        const applyPos = (pos: GeolocationPosition) => {
+          const dLat = pos.coords.latitude;
+          const dLng = pos.coords.longitude;
+          storeVanGps(dLat, dLng);
+          if (custCoords) {
             const dist = calculateHaversineDistanceMeters(dLat, dLng, custCoords.lat, custCoords.lng);
             setGeofenceDistance(Math.round(dist));
             if (dist > 200) {
               setIsGeofenceViolation(true);
             }
+          }
+        };
+        // INV-VAN-GPS-SUNMI-LOW-ACCURACY-FIRST: low accuracy first indoors.
+        navigator.geolocation.getCurrentPosition(
+          applyPos,
+          () => {
+            navigator.geolocation.getCurrentPosition(
+              applyPos,
+              () => {},
+              { timeout: 3500, enableHighAccuracy: true, maximumAge: 120000 },
+            );
           },
-          () => {},
-          { timeout: 3500, enableHighAccuracy: true },
+          { timeout: 3500, enableHighAccuracy: false, maximumAge: 120000 },
         );
       }
     }

@@ -6,6 +6,7 @@ import { getTenantTimezone, normalizePgDateOnly } from '../../../../common/utils
 import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../../../accounting/accounting-door';
 import { boundedPage } from '../../../../common/utils/bounded-page';
 import { extractCoordinatesFromCustomerLocation, evaluateGeofenceCompliance } from '../../rep-target.engine';
+import { FmcgVisitExecutionEngine } from '../../fmcg-visit-execution.engine';
 import { type DayBucket } from '../../van-settlement-split.engine';
 import { type AllTripsCashKpi, type OpenTripsCashKpi, type VanTripSummary } from './van-trip-types';
 import { loadVanStockCountCeilingInputs, physicalCountCeiling } from './van-stock-count-ceiling.slice';
@@ -320,6 +321,7 @@ export class TripAdminReadsService {
         sql<number | null>`to_jsonb(c)->>'gps_lng'`.as('customerGpsLng'),
         sql<number>`cast(s.delivery_gps_lat as double precision)`.as('deliveryGpsLat'),
         sql<number>`cast(s.delivery_gps_lng as double precision)`.as('deliveryGpsLng'),
+        sql<string | null>`to_jsonb(s)->>'gps_missing_reason'`.as('gpsMissingReason'),
       ])
       .where('s.tenant_id', '=', tenantId)
       .where(sql<boolean>`s.van_trip_id = ${tripId}`)
@@ -429,24 +431,33 @@ export class TripAdminReadsService {
     }
     const directSaleVisits = sales
       .filter((sale: any) => !linkedSaleIds.has(Number(sale.id)) && !mergedSaleIds.has(Number(sale.id)))
-      .map((sale: any) => ({
-        id: -Number(sale.id),
-        customerId: sale.customerId != null ? Number(sale.customerId) : null,
-        customerName: sale.customerName,
-        checkInAt: sale.createdAt,
-        checkOutAt: sale.createdAt,
-        dwellTimeSeconds: 0,
-        dwellKnown: false,
-        checkInLat: sale.deliveryGpsLat ?? sale.customerGpsLat ?? null,
-        checkInLng: sale.deliveryGpsLng ?? sale.customerGpsLng ?? null,
-        isGeofenceValid: false,
-        geofenceDistanceMeters: null,
-        isUnmappedCustomer: sale.deliveryGpsLat == null,
-        hasSale: true,
-        saleId: Number(sale.id),
-        saleAmount: Number(sale.total || 0),
-        noSaleReason: null,
-      }));
+      .map((sale: any) => {
+        const custCoords = extractCoordinatesFromCustomerLocation({ metadata: sale.customerMetadata ?? null });
+        const custLat = sale.customerGpsLat != null ? Number(sale.customerGpsLat) : (custCoords?.lat ?? null);
+        const custLng = sale.customerGpsLng != null ? Number(sale.customerGpsLng) : (custCoords?.lng ?? null);
+        const repLat = sale.deliveryGpsLat != null ? Number(sale.deliveryGpsLat) : null;
+        const repLng = sale.deliveryGpsLng != null ? Number(sale.deliveryGpsLng) : null;
+        const geo = FmcgVisitExecutionEngine.evaluateGeofence(custLat, custLng, repLat, repLng, 300);
+        return {
+          id: -Number(sale.id),
+          customerId: sale.customerId != null ? Number(sale.customerId) : null,
+          customerName: sale.customerName,
+          checkInAt: sale.createdAt,
+          checkOutAt: sale.createdAt,
+          dwellTimeSeconds: 0,
+          dwellKnown: false,
+          checkInLat: repLat,
+          checkInLng: repLng,
+          isGeofenceValid: geo.isValid,
+          geofenceDistanceMeters: geo.distanceMeters,
+          isUnmappedCustomer: geo.isUnmappedCustomer,
+          gpsMissingReason: repLat == null || repLng == null ? (sale.gpsMissingReason ?? null) : null,
+          hasSale: true,
+          saleId: Number(sale.id),
+          saleAmount: Number(sale.total || 0),
+          noSaleReason: null,
+        };
+      });
     const allVisits = [...visits, ...directSaleVisits].sort(
       (a: any, b: any) => new Date(a.checkInAt).getTime() - new Date(b.checkInAt).getTime(),
     );
@@ -673,6 +684,7 @@ export class TripAdminReadsService {
           checkInLat: v.checkInLat != null ? Number(v.checkInLat) : null,
           checkInLng: v.checkInLng != null ? Number(v.checkInLng) : null,
           geofenceDistanceMeters: v.geofenceDistanceMeters == null ? null : Number(v.geofenceDistanceMeters),
+          hasSale: Boolean(v.hasSale) || v.saleId != null || Number(v.saleAmount || 0) > 0,
           saleAmount: Number(v.saleAmount || 0),
           gpsReason:
             v.checkInLat == null || v.checkInLng == null
@@ -680,6 +692,7 @@ export class TripAdminReadsService {
               : v.isUnmappedCustomer
                 ? 'shop_unmapped'
                 : null,
+          gpsMissingReason: v.checkInLat == null || v.checkInLng == null ? (v.gpsMissingReason ?? null) : null,
         };
       }),
       collections: effectiveCollections.slice(0, pageSize).map((c: any) => {

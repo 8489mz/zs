@@ -285,10 +285,21 @@ export function RoutesKpiScheduling({
         </div>
       ) : (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', minWidth: 1080, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px', tableLayout: 'fixed' }}>
+          <table style={{ width: '100%', minWidth: 860, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px', tableLayout: 'fixed' }}>
+            <colgroup>
+              <col style={{ width: '3.5%' }} />
+              <col style={{ width: '7.5%' }} />
+              <col style={{ width: '18.5%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '14.5%' }} />
+              <col style={{ width: '5.5%' }} />
+              <col style={{ width: '12.5%' }} />
+              <col style={{ width: '16%' }} />
+              <col style={{ width: '9%' }} />
+            </colgroup>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
-                <th style={{ padding: '10px 14px', width: '38px', textAlign: 'center' }}>
+                <th style={{ padding: '10px 6px', textAlign: 'center' }}>
                   <input
                     type="checkbox"
                     checked={isAllSelected}
@@ -297,14 +308,14 @@ export function RoutesKpiScheduling({
                     style={{ cursor: 'pointer' }}
                   />
                 </th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, width: '90px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s91', __t('delivery_reps.van_routes_kpi_admin_tab.s91', "كود المحل"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, width: '20%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s92', __t('delivery_reps.van_routes_kpi_admin_tab.s92', "اسم المحل / العميل"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, width: '15%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s93', __t('delivery_reps.van_routes_kpi_admin_tab.s93', "المندوب المسؤول"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, width: '13%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s94', __t('delivery_reps.van_routes_kpi_admin_tab.s94', "خط السير"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'center', width: '90px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s95', __t('delivery_reps.van_routes_kpi_admin_tab.s95', "الترتيب"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, minWidth: '160px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s96', __t('delivery_reps.van_routes_kpi_admin_tab.s96', "أيام الزيارة الأسبوعية"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'left', width: '12%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s97', __t('delivery_reps.van_routes_kpi_admin_tab.s97', "رصيد المديونية"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'center', width: '110px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s98', __t('delivery_reps.van_routes_kpi_admin_tab.s98', "الإجراءات"))}</th>
+                <th style={{ padding: '10px 8px', fontWeight: 700, whiteSpace: 'normal', lineHeight: 1.35 }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s91', __t('delivery_reps.van_routes_kpi_admin_tab.s91', "كود المحل"))}</th>
+                <th style={{ padding: '10px 8px', fontWeight: 700, whiteSpace: 'normal', lineHeight: 1.35 }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s92', __t('delivery_reps.van_routes_kpi_admin_tab.s92', "اسم المحل / العميل"))}</th>
+                <th style={{ padding: '10px 8px', fontWeight: 700, whiteSpace: 'normal', lineHeight: 1.35 }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s93', __t('delivery_reps.van_routes_kpi_admin_tab.s93', "المندوب المسؤول"))}</th>
+                <th style={{ padding: '10px 8px', fontWeight: 700, whiteSpace: 'normal', lineHeight: 1.35 }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s94', __t('delivery_reps.van_routes_kpi_admin_tab.s94', "خط السير"))}</th>
+                <th style={{ padding: '10px 6px', fontWeight: 700, textAlign: 'center', whiteSpace: 'normal', lineHeight: 1.35 }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s95', __t('delivery_reps.van_routes_kpi_admin_tab.s95', "الترتيب"))}</th>
+                <th style={{ padding: '10px 8px', fontWeight: 700, whiteSpace: 'normal', lineHeight: 1.35 }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s96', __t('delivery_reps.van_routes_kpi_admin_tab.s96', "أيام الزيارة الأسبوعية"))}</th>
+                <th style={{ padding: '10px 8px', fontWeight: 700, textAlign: 'left', whiteSpace: 'normal', lineHeight: 1.35 }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s97', __t('delivery_reps.van_routes_kpi_admin_tab.s97', "رصيد المديونية"))}</th>
+                <th style={{ padding: '10px 8px', fontWeight: 700, textAlign: 'center', whiteSpace: 'normal', lineHeight: 1.35 }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s98', __t('delivery_reps.van_routes_kpi_admin_tab.s98', "الإجراءات"))}</th>
               </tr>
             </thead>
             <tbody>
@@ -407,19 +418,30 @@ export function RoutesKpiScheduling({
                         </span>
                       )}
                     </td>
-                    <td style={{ padding: '10px 14px' }}>
-                      <span
-                        style={{
-                          background: '#f1f5f9',
-                          color: '#334155',
-                          padding: '3px 8px',
-                          borderRadius: '6px',
-                          fontWeight: 700,
-                          fontSize: '11.5px',
-                        }}
-                      >
-                        {(c.route || 'غير محدد').replace(/خط\s*/g, '').split(/\s+/).map((w: string, wi: number) => (<span key={wi} style={{ display: 'block' }}>{w}</span>))}
-                      </span>
+                    <td style={{ padding: '10px 8px' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
+                        {(Array.isArray(c.routes) && c.routes.length > 0 ? c.routes : [c.route || 'غير محدد']).map((routeName: string, ri: number) => (
+                          <span
+                            key={`${c.customerId}-route-${ri}`}
+                            style={{
+                              display: 'inline-block',
+                              background: '#f1f5f9',
+                              color: '#334155',
+                              padding: '3px 8px',
+                              borderRadius: '6px',
+                              fontWeight: 700,
+                              fontSize: '11.5px',
+                              lineHeight: 1.45,
+                              whiteSpace: 'normal',
+                              overflowWrap: 'break-word',
+                              maxWidth: '100%',
+                              boxSizing: 'border-box',
+                            }}
+                          >
+                            {String(routeName || 'غير محدد').replace(/^خط\s+/, '').trim() || 'غير محدد'}
+                          </span>
+                        ))}
+                      </div>
                     </td>
                     <td style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 800, color: '#170e5e' }}>
                       #{c.routeSequence || 1}
@@ -450,7 +472,7 @@ export function RoutesKpiScheduling({
                         )}
                       </div>
                     </td>
-                    <td style={{ padding: '10px 14px', textAlign: 'left', minWidth: '170px' }}>
+                    <td style={{ padding: '10px 8px', textAlign: 'left' }}>
                       <div style={{ fontWeight: 800, fontSize: '13px', color: Number(c.balance || 0) > 0 ? '#b91c1c' : '#15803d' }}>
                         {__t('delivery_reps.van_routes_kpi_admin_tab.s102', __t('delivery_reps.van_routes_kpi_admin_tab.s102', "إجمالي:"))} {Number(c.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <CurrencySymbol />
                       </div>

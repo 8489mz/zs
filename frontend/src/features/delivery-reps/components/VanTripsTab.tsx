@@ -345,7 +345,7 @@ export function VanTripsTab() {
         ) : (
           <table
             style={{
-              width: '100%', minWidth: 1020,
+              width: '100%', minWidth: 920,
               borderCollapse: 'collapse',
               textAlign: 'right',
               fontSize: '12px',
@@ -514,7 +514,8 @@ export function VanTripsTab() {
                     {__t('delivery_reps.van_trips_tab.s44', __t('delivery_reps.van_trips_tab.s44', "لم يتم تسجيل فواتير مبيعات ميدانية في هذه الرحلة."))}
                   </div>
                 ) : (
-                  <table style={{ width: '100%', minWidth: 1020, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
+                  <div style={{ overflowX: 'auto', width: '100%' }}>
+                  <table style={{ width: '100%', minWidth: 860, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
                     <thead>
                       <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
                         <th style={{ padding: '8px 12px', fontWeight: 700 }}>{__t('delivery_reps.van_trips_tab.s45', __t('delivery_reps.van_trips_tab.s45', "رقم الفاتورة"))}</th>
@@ -604,6 +605,7 @@ export function VanTripsTab() {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 )}
               </div>
 

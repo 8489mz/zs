@@ -1,39 +1,176 @@
 const KEY = 'zs_van_last_gps';
 const MAX_AGE_MS = 30 * 60 * 1000;
-export function storeVanGps(lat: number, lng: number) {
-  try { localStorage.setItem(KEY, JSON.stringify({ lat, lng, at: Date.now() })); } catch {}
+
+export type VanGpsMissingReason = 'timeout' | 'denied' | 'unavailable';
+
+export interface VanGpsPoint {
+  lat: number;
+  lng: number;
 }
-export function readVanGps(): { lat: number; lng: number } | null {
+
+export interface VanGpsCaptureResult {
+  lat?: number;
+  lng?: number;
+  source?: 'coarse' | 'fresh' | 'visit' | 'cache';
+  missingReason?: VanGpsMissingReason;
+}
+
+let memoryLastGps: { lat: number; lng: number; at: number } | null = null;
+
+function isValidPair(lat: unknown, lng: unknown): boolean {
+  const nLat = Number(lat);
+  const nLng = Number(lng);
+  return (
+    Number.isFinite(nLat) &&
+    Number.isFinite(nLng) &&
+    Math.abs(nLat) <= 90 &&
+    Math.abs(nLng) <= 180 &&
+    !(nLat === 0 && nLng === 0)
+  );
+}
+
+export function storeVanGps(lat: number, lng: number) {
+  if (!isValidPair(lat, lng)) return;
+  const entry = {
+    lat: Number(Number(lat).toFixed(6)),
+    lng: Number(Number(lng).toFixed(6)),
+    at: Date.now(),
+  };
+  memoryLastGps = entry;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(entry));
+  } catch {
+    // Restricted storage / quota full: in-memory cache still preserves the fix.
+  }
+}
+
+export function readVanGps(nowMs: number = Date.now()): VanGpsPoint | null {
+  if (memoryLastGps && nowMs - memoryLastGps.at <= MAX_AGE_MS && isValidPair(memoryLastGps.lat, memoryLastGps.lng)) {
+    return { lat: memoryLastGps.lat, lng: memoryLastGps.lng };
+  }
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (!raw || Date.now() - Number(raw.at) > MAX_AGE_MS) return null;
-    const lat = Number(raw.lat); const lng = Number(raw.lng);
-    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-  } catch { return null; }
+    if (!raw || nowMs - Number(raw.at) > MAX_AGE_MS) return null;
+    if (!isValidPair(raw.lat, raw.lng)) return null;
+    return { lat: Number(raw.lat), lng: Number(raw.lng) };
+  } catch {
+    return null;
+  }
+}
+
+/** Test helper to clear the in-memory GPS mirror alongside localStorage. */
+export function clearVanGpsCache() {
+  memoryLastGps = null;
+  try {
+    localStorage.removeItem(KEY);
+  } catch {}
+}
+
+function getCurrentPositionAsync(options: PositionOptions): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+  });
+}
+
+function errorCodeToMissingReason(err: unknown): VanGpsMissingReason {
+  const code = Number((err as { code?: unknown } | null)?.code);
+  if (code === 1) return 'denied';
+  if (code === 2) return 'unavailable';
+  return 'timeout';
 }
 
 // INV-VAN-GPS-SUNMI-LOW-ACCURACY-FIRST: Sunmi indoors times out on
-// high-accuracy-only fixes. A recent cached fix wins instantly;
-// otherwise try network/low accuracy first (fast indoors), then
-// high accuracy. Never blocks longer than the old single attempt.
-export async function requestVanGps(): Promise<{ lat: number; lng: number } | null> {
+// high-accuracy-only fixes. Try network/low accuracy FIRST (fast indoors),
+// then high accuracy (never retrying after explicit permission denial),
+// then active-visit coordinates, then recent stored GPS cache.
+// Only if all 4 fail: return ONE single honest `missingReason`.
+export async function captureVanGps(options?: {
+  fallbackCoords?: VanGpsPoint | null;
+  coarseTimeoutMs?: number;
+  highAccuracyTimeoutMs?: number;
+  allowCacheFallback?: boolean;
+}): Promise<VanGpsCaptureResult> {
+  const fallback = options?.fallbackCoords;
+  const hasFallback = fallback != null && isValidPair(fallback.lat, fallback.lng);
+  const allowCache = options?.allowCacheFallback !== false;
+
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    if (hasFallback) {
+      return { lat: Number(fallback!.lat), lng: Number(fallback!.lng), source: 'visit' };
+    }
+    const cached = allowCache ? readVanGps() : null;
+    if (cached) return { lat: cached.lat, lng: cached.lng, source: 'cache' };
+    return { missingReason: 'unavailable' };
+  }
+
+  let primaryReason: VanGpsMissingReason = 'timeout';
+  // 1. Low-accuracy / network fix first (Sunmi & concrete-roof shops lock fast).
+  try {
+    const pos = await getCurrentPositionAsync({
+      enableHighAccuracy: false,
+      timeout: options?.coarseTimeoutMs ?? 4000,
+      maximumAge: 120_000,
+    });
+    if (isValidPair(pos.coords.latitude, pos.coords.longitude)) {
+      const lat = Number(pos.coords.latitude.toFixed(6));
+      const lng = Number(pos.coords.longitude.toFixed(6));
+      storeVanGps(lat, lng);
+      return { lat, lng, source: 'coarse' };
+    }
+  } catch (err) {
+    primaryReason = errorCodeToMissingReason(err);
+  }
+
+  // 2. High-accuracy satellite fix when low-accuracy timed out / unavailable.
+  if (primaryReason !== 'denied') {
+    try {
+      const pos = await getCurrentPositionAsync({
+        enableHighAccuracy: true,
+        timeout: options?.highAccuracyTimeoutMs ?? 6000,
+        maximumAge: 120_000,
+      });
+      if (isValidPair(pos.coords.latitude, pos.coords.longitude)) {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        storeVanGps(lat, lng);
+        return { lat, lng, source: 'fresh' };
+      }
+    } catch (err) {
+      const highReason = errorCodeToMissingReason(err);
+      if (highReason === 'denied') primaryReason = 'denied';
+    }
+  }
+
+  // 3. Active visit check-in coordinates (captured at the same shop).
+  if (hasFallback) {
+    const lat = Number(Number(fallback!.lat).toFixed(6));
+    const lng = Number(Number(fallback!.lng).toFixed(6));
+    storeVanGps(lat, lng);
+    return { lat, lng, source: 'visit' };
+  }
+
+  // 4. Recent stored GPS fix (<= 30 min in memory/localStorage).
+  if (allowCache) {
+    const cached = readVanGps();
+    if (cached) return { lat: cached.lat, lng: cached.lng, source: 'cache' };
+  }
+
+  return { missingReason: primaryReason };
+}
+
+// INV-VAN-GPS-SUNMI-LOW-ACCURACY-FIRST: preserved public helper for callers
+// expecting a nullable coordinate fix with instant cache hit first.
+export async function requestVanGps(): Promise<VanGpsPoint | null> {
   const cached = readVanGps();
   if (cached) return cached;
-  if (typeof navigator === 'undefined' || !navigator.geolocation) return null;
-  const attempt = (opts: PositionOptions) =>
-    new Promise<{ lat: number; lng: number } | null>((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          storeVanGps(pos.coords.latitude, pos.coords.longitude);
-          resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-        },
-        () => resolve(null),
-        opts,
-      );
-    });
-  return (
-    (await attempt({ timeout: 4000, enableHighAccuracy: false, maximumAge: 120000 })) ||
-    (await attempt({ timeout: 8000, enableHighAccuracy: true, maximumAge: 120000 })) ||
-    readVanGps()
-  );
+  const res = await captureVanGps({ coarseTimeoutMs: 4000, highAccuracyTimeoutMs: 8000 });
+  return res.lat != null && res.lng != null ? { lat: res.lat, lng: res.lng } : null;
+}
+
+export function formatGpsMissingReasonAr(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  if (reason === 'timeout') return 'انتهت مهلة الالتقاط';
+  if (reason === 'denied') return 'الإذن مرفوض';
+  if (reason === 'unavailable') return 'الموقع غير متاح';
+  return reason;
 }

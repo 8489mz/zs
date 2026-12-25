@@ -89,7 +89,7 @@ export function FraudRadarEventsFeed({
           <table
             style={{
               width: '100%',
-              minWidth: '980px',
+              minWidth: '860px',
               tableLayout: 'fixed',
               borderCollapse: 'collapse',
               textAlign: 'right',

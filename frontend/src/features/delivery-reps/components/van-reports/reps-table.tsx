@@ -14,16 +14,17 @@ const th: React.CSSProperties = {
   fontWeight: 700,
   color: '#475569',
   textAlign: 'start',
-  padding: '8px 10px',
+  padding: '8px 8px',
   borderBottom: '1px solid #e2e8f0',
   background: '#f8fafc',
-  whiteSpace: 'nowrap',
+  whiteSpace: 'normal',
+  lineHeight: 1.35,
 };
 
 const td: React.CSSProperties = {
-  fontSize: '12.5px',
+  fontSize: '12px',
   color: '#0f172a',
-  padding: '8px 10px',
+  padding: '8px 8px',
   borderBottom: '1px solid #f1f5f9',
   verticalAlign: 'top',
   wordBreak: 'break-word',
@@ -132,16 +133,16 @@ export function RepsTable({ reps, totals, selectedRepId, onSelectRep }: RepsTabl
           {t('delivery_reps.van_reports.reps_table_hint', 'اضغط على مندوب لفلترة التبويبات التفصيلية به، واضغط مرة أخرى للإلغاء')}
         </span>
       </div>
-      <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', minWidth: '980px' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', minWidth: '820px' }}>
         <colgroup>
-          <col style={{ width: '15%' }} />
-          <col style={{ width: '16%' }} />
-          <col style={{ width: '14%' }} />
-          <col style={{ width: '11%' }} />
+          <col style={{ width: '13%' }} />
           <col style={{ width: '15%' }} />
           <col style={{ width: '13%' }} />
-          <col style={{ width: '8%' }} />
-          <col style={{ width: '8%' }} />
+          <col style={{ width: '10%' }} />
+          <col style={{ width: '14%' }} />
+          <col style={{ width: '13%' }} />
+          <col style={{ width: '10%' }} />
+          <col style={{ width: '12%' }} />
         </colgroup>
         <thead>
           <tr>

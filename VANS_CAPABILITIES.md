@@ -14,6 +14,16 @@
 
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
 
+<a id="cap-van-maps-visits-gps-tables-root-fix"></a>
+### إصلاحات جذرية للخريطة والزيارات وGPS وجداول الإدارة وأزرار الموبايل (2026-12-25)
+- **السلوك والحدود:**
+  1. **خريطة بلاطات OSM تفاعلية بدون `<iframe>`:** استبدال تضمين `iframe` في `VanOsmMap.tsx` بخريطة بلاطات OpenStreetMap حقيقية عبر `<img>` (مسموح بها ضمن `img-src https:` دون اعتماد على `ZS_APPLY_NGINX`) مع بديل Carto، خط مسار SVG بأسهم اتجاه، ودبابيس مرقمة تفاعلية، مفعّلة في شاشتَي «التتبع والميدان» و«خطوط السير والرقابة».
+  2. **فتح/ربط الزيارة عند البيع، وراثة GPS، وحماية `has_sale`:** أي بيع ميداني يربط الزيارة المفتوحة (بما فيها `trip_id IS NULL`) أو يفتح صف `van_store_visits` حقيقي بإحداثياته ومدة الوصول للبيع (`visitStartedAt`)، ويرث إحداثيات الزيارة المفتوحة عند فشل التقاط GPS وقت الدفع؛ كما يحفظ `checkOutVisit({})` حالة `has_sale` و`has_collection` السابقة بدلاً من مسحها. التقطت الواجهة GPS بمنهج منخفض الدقة أولاً (متوافق مع `INV-VAN-GPS-SUNMI-LOW-ACCURACY-FIRST`) ثم عالي الدقة ثم إحداثيات الزيارة النشطة ثم الكاش الذاكري/المحلي مع سبب عربي وحيد صادق عند الغياب الفعلي.
+  3. **إظهار مواقع العملاء المتعلمة:** `getSupervisorCustomerRoutes` يعيد `gpsLat`/`gpsLng`/`gpsLocationSource`/`gpsObservationCount`، و`getCustomerLocationState` يقرأ `COALESCE(obs.trip_id, vfv.trip_id)`.
+  4. **الجداول والتبويبات وتواريخ التحويلات وأزرار الموبايل:** إصلاح تقطيع عمود خط السير (`routes-kpi-scheduling.tsx`)، وإعادة توزيع `<colgroup>` والتفاف رؤوس `th` في تقارير الفان، وإضافة `overflowX: 'auto'` لكل جداول إدارة الفان، وإلغاء قص تبويبات الإدارة بنقط (`admin-nav-tabs.tsx`)، وتوحيد تواريخ التحويلات والمشاهدات بـ `formatVanDateTime` بتوقيت الشركة بدون ثوانٍ، وتوسيع قاعدة التفاف أزرار الموبايل لتشمل الأزرار ذات النص المباشر والـ `span` الداخلي.
+- **مصادر التنفيذ:** `backend/src/modules/delivery-reps/services/{van-field-sales/van-visit-sale-link.helper.ts,van-field-sales/execute-field-sale-internal.ts,van-field-execution/van-field-execution-visits.slice.ts,van-field-execution/van-field-execution-history.slice.ts,van-trip-lifecycle/trip-admin-reads.service.ts,van-routes/van-routes-supervisor.slice.ts,van-customer-location.helper.ts}` و`frontend/src/features/delivery-reps/{components/VanOsmMap.tsx,utils/van-gps-cache.ts,pages/van-admin/admin-nav-tabs.tsx,components/van-reports/,components/van-routes-kpi/,components/VanTransferReviewAdminTab.tsx,components/VanCustomerLocationAdminTab.tsx,pages/van-sales-mobile/}` و`frontend/src/styles/partials/global-responsive-foundation.css`.
+- **الاختبارات والحالة (2026-12-25):** فحوص وحدة وتكامل PGlite + Vitest (`VanOsmMap.spec.tsx`, `van-gps-cache.spec.ts`, `VanAdminReviewTabs.spec.tsx`, `van-admin-layout-defects.spec.tsx`, `button-overflow.spec.ts`, `van-offline-payload-parity.spec.ts`, `van-import-visits-map-defects.spec.ts`, `rep-driver-writes-ownership-m16.spec.ts`, `clock-p7-offer-van-day.spec.ts`, `van-visits-tracking-collections.spec.ts`).
+
 <a id="cap-wholesale-van-wave1-hardening"></a>
 ### تحصين الموجة الأولى الحرجة لنمط الجملة والفان (Wholesale Van Mode Wave 1 Critical Hardening — 2026-12-02)
 - **السلوك والحدود:**

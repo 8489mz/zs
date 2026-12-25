@@ -4,7 +4,7 @@
 // The facade calls the hook once and passes hook values as props; the
 // itinerary tab takes the trip data and the sale and collection setters
 // as props, and the banner takes the tab router values as props.
-import { readVanGps, requestVanGps, storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
+import { captureVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useRef } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
@@ -87,45 +87,22 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
   }, [activeVisit]);
 
   const requestGpsPosition = async (): Promise<{ latitude: number; longitude: number }> => {
-    const fast = await requestVanGps();
-    if (fast) return { latitude: Number(fast.lat.toFixed(6)), longitude: Number(fast.lng.toFixed(6)) };
-    return new Promise((resolve, reject) => {
-      if (typeof navigator === 'undefined' || !navigator.geolocation) {
-        return reject(new Error('خدمة تحديد المواقع (GPS) غير مدعومة على هذا الجهاز أو المتصفح.'));
-      }
-
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          storeVanGps(pos.coords.latitude, pos.coords.longitude);
-          resolve({
-            latitude: Number(pos.coords.latitude.toFixed(6)),
-            longitude: Number(pos.coords.longitude.toFixed(6)),
-          });
-        },
-        (err) => {
-          // INV-VAN-GPS-TIMEOUT-FALSE: recent captured fix beats
-          // a false fresh-capture timeout indoors.
-          const cached = readVanGps();
-          if (cached) {
-            return resolve({ latitude: cached.lat, longitude: cached.lng });
-          }
-          let msg = 'خدمة تحديد المواقع (GPS) مقفولة أو يتعذر التقاط الإحداثيات.';
-          if (err.code === 1) {
-            msg = 'تم رفض إذن الوصول للموقع الجغرافي في المتصفح. يرجى تفعيل إذن الموقع.';
-          } else if (err.code === 2) {
-            msg = 'خدمة الـ GPS غير مفعّلة في الهاتف أو يتعذر استقبال إشارة الأقمار الصناعية.';
-          } else if (err.code === 3) {
-            msg = 'انتهت مهلة التقاط الموقع الجغرافي. تأكد من تفعيل الـ GPS بالهاتف ثم أعد المحاولة.';
-          }
-          reject(new Error(msg));
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 120000,
-        }
-      );
-    });
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      throw new Error('خدمة تحديد المواقع (GPS) غير مدعومة على هذا الجهاز أو المتصفح.');
+    }
+    const res = await captureVanGps({ highAccuracyTimeoutMs: 8000, coarseTimeoutMs: 4000 });
+    if (res.lat != null && res.lng != null) {
+      return { latitude: res.lat, longitude: res.lng };
+    }
+    let msg = 'خدمة تحديد المواقع (GPS) مقفولة أو يتعذر التقاط الإحداثيات.';
+    if (res.missingReason === 'denied') {
+      msg = 'تم رفض إذن الوصول للموقع الجغرافي في المتصفح. يرجى تفعيل إذن الموقع.';
+    } else if (res.missingReason === 'unavailable') {
+      msg = 'خدمة الـ GPS غير مفعّلة في الهاتف أو يتعذر استقبال إشارة الأقمار الصناعية.';
+    } else if (res.missingReason === 'timeout') {
+      msg = 'انتهت مهلة التقاط الموقع الجغرافي. تأكد من تفعيل الـ GPS بالهاتف ثم أعد المحاولة.';
+    }
+    throw new Error(msg);
   };
 
   // INV-VAN-MID-VISIT-SWITCH-GUARD: the check-in is fire-and-forget,
@@ -281,6 +258,15 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     void handleStartVisit(gpsBlockedInfo.customerId, gpsBlockedInfo.customerName, gpsBlockedInfo.onSuccess);
   };
 
+  const awaitPendingCheckIn = async (maxWaitMs = 1200): Promise<void> => {
+    const pending = pendingCheckInRef.current;
+    if (!pending) return;
+    await Promise.race([
+      pending.then(() => undefined).catch(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, maxWaitMs)),
+    ]);
+  };
+
   const handleEndVisit = async (): Promise<boolean> => {
     // P7 (RC-10): the server owns the visit end — capture the id
     // BEFORE clearing local state, then close the visit server-side
@@ -342,6 +328,7 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     handleStartVisit,
     handleRetryGpsCheck,
     handleEndVisit,
+    awaitPendingCheckIn,
     formatDuration,
   };
 }

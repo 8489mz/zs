@@ -94,6 +94,7 @@ export interface TripAdminDetails {
     saleAmount: number;
     noSaleReason: string | null;
     gpsReason: 'rep_gps_missing' | 'shop_unmapped' | null;
+    gpsMissingReason?: string | null;
   }>;
   collections: Array<{
     id: number;

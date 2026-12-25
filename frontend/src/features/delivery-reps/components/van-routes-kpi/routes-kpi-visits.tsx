@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { NEGATIVE_REASON_LABELS } from './van-routes-kpi-consts';
 import type { SupervisorRouteKpiSummary } from '../../api/van-sales.api';
 import { VanOsmMap } from '../VanOsmMap';
+import { formatVanDateTime, formatVanTime } from '../../utils/van-clock';
 
 export interface RoutesKpiVisitsProps {
   fieldVisits: any[];
@@ -19,6 +20,7 @@ export function RoutesKpiVisits({
   const [repFilter, setRepFilter] = useState('');
   const [tripFilter, setTripFilter] = useState('');
   const [customerFilter, setCustomerFilter] = useState('');
+  const [focusedPointIdx, setFocusedPointIdx] = useState<number | null>(null);
   const repOptions = useMemo(() => {
     const map = new Map<string, string>();
     fieldVisits.forEach((v) => {
@@ -46,23 +48,18 @@ export function RoutesKpiVisits({
         .sort((a, b) => new Date(a.visitedAt).getTime() - new Date(b.visitedAt).getTime()),
     [visibleVisits],
   );
-  const routeSvg = useMemo(() => {
-    if (routePoints.length < 2) return null;
-    const lats = routePoints.map((v) => Number(v.gpsLat));
-    const lngs = routePoints.map((v) => Number(v.gpsLng));
-    const minLat = Math.min(...lats);
-    const maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs);
-    const maxLng = Math.max(...lngs);
-    const spanLat = Math.max(maxLat - minLat, 0.0001);
-    const spanLng = Math.max(maxLng - minLng, 0.0001);
-    const pts = routePoints.map((v) => ({
-      x: 20 + ((Number(v.gpsLng) - minLng) / spanLng) * 560,
-      y: 180 - ((Number(v.gpsLat) - minLat) / spanLat) * 160,
-      label: `${v.customerName || ''} · ${new Date(v.visitedAt).toLocaleTimeString('ar-EG-u-nu-latn')}`,
-    }));
-    return pts;
-  }, [routePoints]);
+  const routeMapPoints = useMemo(
+    () =>
+      routePoints.map((v) => ({
+        lat: Number(v.gpsLat),
+        lng: Number(v.gpsLng),
+        label: v.customerName || 'عميل',
+        detail: v.visitType === 'positive' ? (v.saleDocNo ? `فاتورة #${v.saleDocNo}` : 'بيع') : (NEGATIVE_REASON_LABELS[v.negativeReason] || 'زيارة سلبية'),
+        timeLabel: formatVanTime(v.visitedAt),
+        kind: (v.visitType === 'positive' ? 'sale' : 'visit') as 'sale' | 'visit',
+      })),
+    [routePoints],
+  );
   const mapsRouteUrl =
     routePoints.length >= 2
       ? `https://www.google.com/maps/dir/${routePoints
@@ -139,13 +136,13 @@ export function RoutesKpiVisits({
       </div>
 
       {/* Route line over visit/sale GPS instants, in time order */}
-      {routeSvg && (
+      {routeMapPoints.length > 0 && (
         <div style={{ background: '#ffffff', borderRadius: '12px', padding: '14px 18px', border: '1px solid #e2e8f0' }}>
           <h4 style={{ margin: '0 0 4px', fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
             خط سير النقاط المسجلة ({routePoints.length} نقطة بالترتيب الزمني)
           </h4>
           <p style={{ margin: '0 0 8px', fontSize: 11.5, color: '#64748b' }}>
-            الخط بيوصل لحظات الزيارة والبيع المسجلة بس — مفيش تتبع مباشر مستمر بين النقاط.
+            الخط بيوصل لحظات الزيارة والبيع المسجلة بالترتيب — اضغط على أي نقطة مرقمة لتحديدها.
             {mapsRouteUrl ? (
               <>
                 {' '}
@@ -155,13 +152,36 @@ export function RoutesKpiVisits({
               </>
             ) : null}
           </p>
-          <VanOsmMap lat={Number(routePoints[routePoints.length - 1].gpsLat)} lng={Number(routePoints[routePoints.length - 1].gpsLng)} height={320} />
+          <VanOsmMap
+            points={routeMapPoints}
+            activeIndex={focusedPointIdx !== null && focusedPointIdx < routeMapPoints.length ? focusedPointIdx : routeMapPoints.length - 1}
+            onSelectPoint={(idx) => setFocusedPointIdx(idx)}
+            height={340}
+            title="خريطة خط السير"
+          />
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-            {routePoints.map((v, i) => (
-              <span key={i} style={{ fontSize: 11, background: '#f1f5f9', borderRadius: 6, padding: '2px 8px', fontWeight: 700 }}>
-                {i + 1}. {v.customerName || 'عميل'} · {new Date(v.visitedAt).toLocaleTimeString('ar-EG-u-nu-latn')}
-              </span>
-            ))}
+            {routePoints.map((v, i) => {
+              const isSelected = (focusedPointIdx ?? routePoints.length - 1) === i;
+              return (
+                <button
+                  key={v.id ?? i}
+                  type="button"
+                  onClick={() => setFocusedPointIdx(i)}
+                  style={{
+                    fontSize: 11,
+                    background: isSelected ? '#170e5e' : '#f1f5f9',
+                    color: isSelected ? '#ffffff' : '#0f172a',
+                    border: isSelected ? '1px solid #170e5e' : '1px solid #e2e8f0',
+                    borderRadius: 6,
+                    padding: '3px 8px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {i + 1}. {v.customerName || 'عميل'} · {formatVanTime(v.visitedAt)}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -284,12 +304,7 @@ export function RoutesKpiVisits({
                     {v.postponedToDate ? v.postponedToDate : '—'}
                   </td>
                   <td style={{ padding: '10px 14px', fontSize: '11px', color: '#64748b' }}>
-                    {new Date(v.visitedAt).toLocaleDateString('ar-EG', {
-                      day: 'numeric',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    {formatVanDateTime(v.visitedAt)}
                   </td>
                 </tr>
               ))}

@@ -85,7 +85,7 @@ export function RequisitionsTable({
           <table
             style={{
               width: '100%',
-              minWidth: '1080px',
+              minWidth: '860px',
               borderCollapse: 'collapse',
               textAlign: 'right',
               fontSize: '12px',
@@ -105,14 +105,14 @@ export function RequisitionsTable({
             </colgroup>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
-                <th style={{ padding: '10px 8px', fontWeight: 700, fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s19', "رقم الإذن")}</th>
-                <th style={{ padding: '10px 8px', fontWeight: 700, fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s20', "مندوب التوزيع")}</th>
-                <th style={{ padding: '10px 6px', fontWeight: 700, fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s21', "المركبة")}</th>
-                <th style={{ padding: '10px 6px', fontWeight: 700, fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s22', "المستودع")}</th>
-                <th style={{ padding: '10px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s23', "الأصناف")}</th>
-                <th style={{ padding: '10px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s24', "القطع")}</th>
-                <th style={{ padding: '10px 6px', fontWeight: 700, fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s25', "تاريخ الطلب")}</th>
-                <th style={{ padding: '10px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s26', "حالة الإذن والقرار")}</th>
+                <th style={{ padding: '10px 8px', fontWeight: 700, fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'normal', lineHeight: 1.35 }}>{t('delivery_reps.van_load_requisitions_admin_tab.s19', "رقم الإذن")}</th>
+                <th style={{ padding: '10px 8px', fontWeight: 700, fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'normal', lineHeight: 1.35 }}>{t('delivery_reps.van_load_requisitions_admin_tab.s20', "مندوب التوزيع")}</th>
+                <th style={{ padding: '10px 6px', fontWeight: 700, fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'normal', lineHeight: 1.35 }}>{t('delivery_reps.van_load_requisitions_admin_tab.s21', "المركبة")}</th>
+                <th style={{ padding: '10px 6px', fontWeight: 700, fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'normal', lineHeight: 1.35 }}>{t('delivery_reps.van_load_requisitions_admin_tab.s22', "المستودع")}</th>
+                <th style={{ padding: '10px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'normal', lineHeight: 1.35 }}>{t('delivery_reps.van_load_requisitions_admin_tab.s23', "الأصناف")}</th>
+                <th style={{ padding: '10px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'normal', lineHeight: 1.35 }}>{t('delivery_reps.van_load_requisitions_admin_tab.s24', "القطع")}</th>
+                <th style={{ padding: '10px 6px', fontWeight: 700, fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'normal', lineHeight: 1.35 }}>{t('delivery_reps.van_load_requisitions_admin_tab.s25', "تاريخ الطلب")}</th>
+                <th style={{ padding: '10px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'normal', lineHeight: 1.35 }}>{t('delivery_reps.van_load_requisitions_admin_tab.s26', "حالة الإذن والقرار")}</th>
                 <th style={{ padding: '10px 8px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s27', "المعاينة والطباعة")}</th>
               </tr>
             </thead>

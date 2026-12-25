@@ -244,7 +244,7 @@ export function VanFieldReturnsAdminTab() {
           borderRadius: '12px',
           border: '1px solid #e2e8f0',
           boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-          overflow: 'hidden',
+          overflowX: 'auto',
         }}
       >
         {isLoading ? (
@@ -256,7 +256,7 @@ export function VanFieldReturnsAdminTab() {
             <p style={{ margin: 0, fontSize: '12px' }}>{t('delivery_reps.van_field_returns_admin_tab.s16', "أذونات المرتجع الميدانية التي يسجلها المناديب ستظهر هنا فور إرسالها.")}</p>
           </div>
         ) : (
-          <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12.5px' }}>
+          <table style={{ width: '100%', minWidth: 760, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12.5px' }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
                 <th style={{ padding: '12px 14px', fontWeight: 700 }}>{t('delivery_reps.van_field_returns_admin_tab.s17', "رقم الإذن")}</th>
@@ -432,8 +432,8 @@ export function VanFieldReturnsAdminTab() {
             </div>
 
             {/* Items Table */}
-            <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
-              <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
+            <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
                 <thead>
                   <tr style={{ background: '#f1f5f9', borderBottom: '1px solid #e2e8f0' }}>
                     <th style={{ padding: '8px 10px', fontWeight: 700 }}>{t('delivery_reps.van_field_returns_admin_tab.s36', "الصنف")}</th>

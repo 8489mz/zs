@@ -3,9 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { vanAdminOpsApi } from '../api/van-sales/van-sales-admin-ops';
 import { vanSalesApi } from '../api/van-sales.api';
+import { formatVanDateTime } from '../utils/van-clock';
 
 const SOURCE_LABELS: Record<string, string> = {
   visit: 'بداية زيارة',
+  store_visit: 'تسجيل وصول محل',
+  field_visit: 'زيارة ميدانية',
   sale: 'فاتورة بيع',
   collection: 'تحصيل',
   gps_learned: 'متعلم من GPS',
@@ -141,7 +144,14 @@ export function VanCustomerLocationAdminTab() {
                 {' '}
                 · كود {c.customerCode || c.customerId}
                 {c.customerPhone ? ` · ${c.customerPhone}` : ''}
-                {c.route ? ` · ${c.route}` : ''} · {c.gpsLat != null ? 'مكان متعلم ✓' : 'لسه بيتعلم'}
+                {c.route ? ` · ${c.route}` : ''} ·{' '}
+                {c.gpsLat != null && c.gpsLng != null
+                  ? c.gpsLocationSource === 'manual'
+                    ? 'موقع محدد ✓'
+                    : 'مكان متعلم ✓'
+                  : Number(c.gpsObservationCount || 0) > 0
+                    ? `لسه بيتعلم (${c.gpsObservationCount} نقطة)`
+                    : 'لسه بيتعلم'}
               </span>
             </button>
           ))}
@@ -213,7 +223,7 @@ export function VanCustomerLocationAdminTab() {
                   {o.repName ? ` · ${o.repName}` : ''}
                   {o.tripId != null ? ` · رحلة #${o.tripId}` : ''}
                   {o.saleId != null ? ` · فاتورة #${o.saleId}` : ''} ·{' '}
-                  {new Date(o.observedAt).toLocaleString('ar-EG-u-nu-latn')}{' '}
+                  {formatVanDateTime(o.observedAt)}{' '}
                   <a href={`https://www.google.com/maps?q=${o.lat},${o.lng}`} target="_blank" rel="noreferrer">
                     خريطة
                   </a>

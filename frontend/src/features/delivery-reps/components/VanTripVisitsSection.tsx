@@ -1,6 +1,7 @@
 import React from "react";
 import { CurrencySymbol } from "@/shared/ui/currency-symbol";
 import { formatVanTime, formatVisitDurationAr } from "../utils/van-clock";
+import { formatGpsMissingReasonAr } from "../utils/van-gps-cache";
 import type { TripAdminDetails } from "../api/van-sales/van-sales-types-c";
 
 type TripVisit = NonNullable<TripAdminDetails["visits"]>[number];
@@ -84,6 +85,7 @@ export const VanTripVisitsSection: React.FC<{
                 {v.gpsReason === "rep_gps_missing" ? (
                   <span style={{ color: "#b91c1c", fontWeight: 700 }}>
                     بدون GPS من التليفون
+                    {v.gpsMissingReason ? ` (${formatGpsMissingReasonAr(v.gpsMissingReason)})` : ""}
                   </span>
                 ) : v.gpsReason === "shop_unmapped" ? (
                   <span style={{ color: "#92400e", fontWeight: 700 }}>

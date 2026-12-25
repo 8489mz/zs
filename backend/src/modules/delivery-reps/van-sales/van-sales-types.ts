@@ -179,6 +179,7 @@ export type ExecuteFieldSalePayload = {
   // INV-VAN-OFFLINE-TIMESTAMPS: the instant the sale was made
   // offline (outbox createdAt, ISO with offset).
   offlineCreatedAt?: string;
+  visitStartedAt?: string;
 };
 
 export type ExecuteFieldSaleResult = {
@@ -228,12 +229,15 @@ export type ExecuteFieldSaleInternalPayload = {
   notes?: string;
   deliveryGpsLat?: number;
   deliveryGpsLng?: number;
+  gpsMissingReason?: 'timeout' | 'denied' | 'unavailable';
   deliveryProofPhoto?: string;
   packagingBreakdown?: { cartonsCount?: number; piecesCount?: number; itemsCount?: number };
   clientTxId?: string;
   supervisorOverridePin?: string;
   supervisorOverrideReason?: string;
   cashDiscountAmount?: number;
+  offlineCreatedAt?: string;
+  visitStartedAt?: string;
 };
 
 export type RecordFieldCollectionPayload = {

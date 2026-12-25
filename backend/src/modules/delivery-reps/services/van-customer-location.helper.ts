@@ -341,7 +341,7 @@ export async function getCustomerLocationState(
       'obs.source',
       'obs.rep_id',
       'dr.name as rep_name',
-      'vfv.trip_id as trip_id',
+      sql<number | null>`coalesce(obs.trip_id, vfv.trip_id)`.as('trip_id'),
       'obs.sale_id',
       'obs.visit_id',
       'obs.observed_at',

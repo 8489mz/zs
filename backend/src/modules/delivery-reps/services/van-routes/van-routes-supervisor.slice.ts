@@ -418,6 +418,9 @@ export class VanRoutesSupervisorSlice {
         'c.phone',
         'c.address',
         'c.metadata',
+        sql<number | null>`to_jsonb(c)->>'gps_lat'`.as('gpsLat'),
+        sql<number | null>`to_jsonb(c)->>'gps_lng'`.as('gpsLng'),
+        sql<string | null>`to_jsonb(c)->>'gps_location_source'`.as('gpsLocationSource'),
         sql<number>`cast(coalesce(c.credit_limit, 0) as numeric)`.as('creditLimit'),
         sql<number>`coalesce(c.balance, 0)`.as('balance'),
         'c.created_at as createdAt',
@@ -477,8 +480,9 @@ export class VanRoutesSupervisorSlice {
     // customer+rep, so the owner sees not just the split debt but
     // how fresh each rep's activity with the shop is.
     const lastActivityByKey = new Map<string, { lastSaleAt: string | null; lastCollectionAt: string | null }>();
+    const observationCountByCustomer = new Map<number, number>();
     if (customerIds.length > 0) {
-      const [lastSales, lastCollections] = await Promise.all([
+      const [lastSales, lastCollections, obsCounts] = await Promise.all([
         this.anyDb
           .selectFrom('sales')
           .select(['customer_id as customerId', 'delivery_rep_id as repId', sql<string>`max(created_at)`.as('lastAt')])
@@ -496,7 +500,18 @@ export class VanRoutesSupervisorSlice {
           .where('rep_id', 'is not', null)
           .groupBy(['customer_id', 'rep_id'])
           .execute(),
+        this.anyDb
+          .selectFrom('van_customer_location_observations')
+          .select(['customer_id as customerId', sql<number>`count(*)`.as('cnt')])
+          .where('tenant_id', '=', tenantId)
+          .where('customer_id', 'in', customerIds)
+          .groupBy('customer_id')
+          .execute()
+          .catch(() => []),
       ]);
+      for (const obs of obsCounts || []) {
+        observationCountByCustomer.set(Number(obs.customerId), Number(obs.cnt || 0));
+      }
       for (const r of lastSales || []) {
         const key = `${Number(r.customerId)}:${Number(r.repId)}`;
         const entry = lastActivityByKey.get(key) || { lastSaleAt: null, lastCollectionAt: null };
@@ -545,6 +560,17 @@ export class VanRoutesSupervisorSlice {
         assignedRepNames.length > 0 ? assignedRepNames.join(' ، ') : meta.assigned_rep_name || null;
 
       const { visitDays, visitDay } = extractCustomerVisitDays(meta);
+      const colLat = r.gpsLat != null ? Number(r.gpsLat) : NaN;
+      const colLng = r.gpsLng != null ? Number(r.gpsLng) : NaN;
+      const hasColCoords = Number.isFinite(colLat) && Number.isFinite(colLng);
+      const metaCoords = !hasColCoords ? extractCoordinatesFromCustomerLocation({ metadata: meta }) : null;
+      const resolvedGpsLat = hasColCoords ? colLat : (metaCoords?.lat ?? null);
+      const resolvedGpsLng = hasColCoords ? colLng : (metaCoords?.lng ?? null);
+      const resolvedGpsSource = hasColCoords
+        ? r.gpsLocationSource || meta.gps_location_source || 'gps_learned'
+        : metaCoords
+          ? meta.gps_location_source || 'manual'
+          : null;
 
       return {
         customerId: cid,
@@ -564,9 +590,15 @@ export class VanRoutesSupervisorSlice {
         assignedRepIds,
         assignedRepNames,
         assignedRepName: displayRepName,
+        gpsLat: resolvedGpsLat,
+        gpsLng: resolvedGpsLng,
+        gpsLocationSource: resolvedGpsSource,
+        gpsObservationCount: observationCountByCustomer.get(cid) || 0,
         locationUrl:
           meta.location_url ||
-          (meta.gps_lat && meta.gps_lng ? `https://maps.google.com/?q=${meta.gps_lat},${meta.gps_lng}` : ''),
+          (resolvedGpsLat != null && resolvedGpsLng != null
+            ? `https://maps.google.com/?q=${resolvedGpsLat},${resolvedGpsLng}`
+            : ''),
         balance: Number(r.balance || 0),
         repBalances,
         unassignedBalance: breakdown?.unassignedBalance || 0,

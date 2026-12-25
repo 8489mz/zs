@@ -15,6 +15,7 @@ import { StandardDialog, StandardDialogFooter } from '@/shared/components/Standa
 import { Button } from '@/shared/ui/button';
 import { VanOsmMap } from './VanOsmMap';
 import { formatVanDate, formatVanTime, formatVisitDurationAr, tenantTodayKey } from '../utils/van-clock';
+import { formatGpsMissingReasonAr } from '../utils/van-gps-cache';
 
 export const VanVisitsTrackingAdminTab: React.FC = () => {
   const { t: __t } = useTranslation();
@@ -367,7 +368,7 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
           }}
         >
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse', fontSize: '12px', textAlign: 'start' }}>
+            <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse', fontSize: '12px', textAlign: 'start' }}>
               <thead>
                 <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
                   <th style={{ padding: '10px 14px', fontWeight: 700 }}>{__t('delivery_reps.van_visits_tracking_admin_tab.s15', __t('delivery_reps.van_visits_tracking_admin_tab.s15', "المحل والعميل"))}</th>
@@ -415,7 +416,7 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                               their own badge; a null distance never renders as 0م. */}
                           {v.gpsReason === 'rep_gps_missing' ? (
                             <span style={{ backgroundColor: '#fef2f2', color: '#991b1b', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
-                              بدون GPS من التليفون{v.gpsMissingReason ? ` (${{ timeout: 'انتهت مهلة الالتقاط', denied: 'الإذن مرفوض', unavailable: 'الموقع غير متاح' }[v.gpsMissingReason as string] || v.gpsMissingReason})` : ''}
+                              بدون GPS من التليفون{v.gpsMissingReason ? ` (${formatGpsMissingReasonAr(v.gpsMissingReason)})` : ''}
                             </span>
                           ) : v.isUnmappedCustomer ? (
                             <span style={{ backgroundColor: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
@@ -513,7 +514,7 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
           }}
         >
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse', fontSize: '12px', textAlign: 'start' }}>
+            <table style={{ width: '100%', minWidth: 820, borderCollapse: 'collapse', fontSize: '12px', textAlign: 'start' }}>
               <thead>
                 <tr style={{ backgroundColor: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
                   <th style={{ padding: '10px 14px', fontWeight: 700 }}>{__t('delivery_reps.van_visits_tracking_admin_tab.s36', __t('delivery_reps.van_visits_tracking_admin_tab.s36', "نوع التفتيش"))}</th>
@@ -742,7 +743,22 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                       boxShadow: '0 1px 4px rgba(0,0,0,0.05)',
                     }}
                   >
-                    <VanOsmMap lat={Number(activePoint.latitude)} lng={Number(activePoint.longitude)} height={380} title="خريطة المسار الحي" />
+                    <VanOsmMap
+                      lat={Number(activePoint.latitude)}
+                      lng={Number(activePoint.longitude)}
+                      points={breadcrumbs.map((b: any, i: number) => ({
+                        lat: Number(b.latitude),
+                        lng: Number(b.longitude),
+                        label: b.customerName || `محطة #${i + 1}`,
+                        detail: b.saleAmount != null && b.saleAmount > 0 ? `فاتورة #${b.docNo || ''} (${b.saleAmount})` : undefined,
+                        timeLabel: b.recordedAt ? formatVanTime(b.recordedAt, vanTimezone) : undefined,
+                        kind: b.eventType === 'sale' || (b.saleAmount != null && b.saleAmount > 0) ? 'sale' : b.eventType === 'visit' ? 'visit' : 'waypoint',
+                      }))}
+                      activeIndex={activeIndex}
+                      onSelectPoint={(idx) => setFocusedPointIndex(idx)}
+                      height={380}
+                      title="خريطة المسار الحي"
+                    />
                     {/* Floating Info Pill */}
                     <div
                       style={{
