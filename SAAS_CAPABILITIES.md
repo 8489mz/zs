@@ -229,3 +229,11 @@
 ## Remembered company pair on login (2026-12-23)
 
 - The login screen's remembered company code and name are one pair written only through `frontend/src/lib/remembered-company.ts` (login, employee portal, mobile punch). Changing the code without its name clears the name; a `?c=` link code differing from the stored code clears the stored name before display; an explicit company code matching no tenant returns the specific `COMPANY_CODE_NOT_FOUND` Arabic error from `session.service.ts` instead of a generic credentials failure. Evidence: `frontend/src/lib/remembered-company.spec.ts`, `backend/test/critical/login-remembered-company-pair.spec.ts` (written 2026-12-23, CI is the judge; not run locally per owner order).
+
+## Tenant creation error visible (2026-12-25)
+
+- A refused trial-tenant creation shows the server reason in an alert inside the create modal (shared friendly API error mapper), cleared on retry/close; never a silent return to idle. Evidence: `CreateTrialTenantModal.spec.tsx` (RED no alert, GREEN after).
+
+## Archived tenant picker + immediate permanent delete (2026-12-25)
+
+- Archived tenants (suspended + retention record) never appear in the login tenant picker; if one live tenant remains the login proceeds into it directly. The SaaS list exposes `archived/archivedAt/purgeAfter`; an archived tenant's hub shows «حذف نهائي» instead of archive, opening a strong-confirmation modal (exact slug + typed «حذف نهائي» + super-admin password) that purges immediately through `POST /tenants/:id/purge`; the server re-checks all three and refuses non-archived tenants. Evidence: `saas-tenant-action-safety.spec.ts`, `prompt3-login-candidate-scope.spec.ts`, `TenantActionHubModal.spec.tsx`.

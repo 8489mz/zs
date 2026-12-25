@@ -215,6 +215,15 @@ describe('TenantActionHubModal (Neon tenant actions redesign)', () => {
     expect(callbacks.onSeedDemo).toHaveBeenCalledTimes(1);
   });
 
+  it('shows permanent delete instead of archive for an archived tenant', () => {
+    const callbacks = renderHub({ status: 'suspended', archived: true });
+    openDangerZone();
+
+    expect(screen.queryByText('أرشفة النسخة')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('حذف نهائي'));
+    expect(callbacks.onArchive).toHaveBeenCalledTimes(1);
+  });
+
   it('routes archive through onArchive from the danger zone', () => {
     const callbacks = renderHub();
     openDangerZone();

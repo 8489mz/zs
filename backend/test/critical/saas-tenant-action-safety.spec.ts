@@ -101,12 +101,34 @@ async function main(): Promise<void> {
       'purge blocked while retention record is in the future',
     );
 
+    await assert.rejects(
+      () =>
+        lifecycle.purgeTenant(
+          't-trial',
+          { superAdminPassword: 'x', slugConfirmation: 'trial-shop', permanentConfirmation: 'احذف' },
+          AUTH,
+        ),
+      /حذف نهائي/,
+      'immediate purge requires the strong-confirmation phrase',
+    );
+    const purged = await lifecycle.purgeTenant(
+      't-trial',
+      { superAdminPassword: 'x', slugConfirmation: 'trial-shop', permanentConfirmation: 'حذف نهائي' },
+      AUTH,
+    );
+    assert.equal(purged.ok, true, 'archived tenant purges immediately with strong confirmation');
+    const remaining = await sql<{ id: string }>`SELECT id FROM tenants WHERE id = 't-trial'`.execute(db);
+    assert.equal(remaining.rows.length, 0, 'purged tenant row is gone');
+    const remainingSales = await sql<{ id: number }>`SELECT id FROM sales WHERE tenant_id = 't-trial'`.execute(db);
+    assert.equal(remainingSales.rows.length, 0, 'purged tenant data is gone');
+
     const controller = readFileSync(
       join(__dirname, '..', '..', 'src/modules/saas-admin/saas-admin.controller.ts'),
       'utf8',
     );
     assert.ok(controller.includes('service.archiveTenant(id, body, req.authContext!)'), 'delete route archives');
-    assert.ok(!controller.includes('service.deleteTenant('), 'UI route never purges directly');
+    assert.ok(!controller.includes('service.deleteTenant('), 'legacy delete route never purges directly');
+    assert.ok(controller.includes('service.purgeTenant(id, body, req.authContext!)'), 'purge route is explicit');
     const transfer = readFileSync(
       join(__dirname, '..', '..', 'src/modules/saas-admin/saas-admin/saas-admin-transfer.ts'),
       'utf8',

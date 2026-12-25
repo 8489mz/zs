@@ -1,6 +1,6 @@
 import { sql } from '../../../database/kysely';
 import { deleteTenantBatchRows } from '../../../common/utils/batch-ledger-writer';
-import { sweepOperationalTenantTables } from './settings-demo-data-wipe-sweep';
+import { resetPreservedTenantSetup, sweepOperationalTenantTables } from './settings-demo-data-wipe-sweep';
 
 /*
  * Factory-reset delete list (INV-TENANT-WIPE-FK-CLOSURE).
@@ -48,6 +48,7 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
   await sql`SET LOCAL app.allow_demo_wipe = 'on'`.execute(trx);
   await sql`SELECT set_config('app.allow_tenant_reset_delete', 'on', true)`.execute(trx);
   await sweepOperationalTenantTables(trx, tenantId);
+  await resetPreservedTenantSetup(trx, tenantId, preservedUserId);
   // 0. Child rows that block the earliest deletes (INV-TENANT-WIPE-FK-CLOSURE):
   // instalment interest blocks plans/installments/journals, supplier links
   // block suppliers, marketplace settlements block journals, partner payouts
@@ -874,22 +875,8 @@ export async function executeWipeTables(trx: any, tenantId: string, preservedUse
       .execute();
   });
 
-  // Unlink any audit logs or subscription payments created by users being deleted
-  await trx
-    .updateTable('audit_logs')
-    .set({ created_by: null })
-    .where(sql<boolean>`tenant_id = ${tenantId}`)
-    .where(
-      'created_by',
-      'in',
-      trx
-        .selectFrom('users')
-        .select('id')
-        .where('id', '<>', preservedUserId)
-        .where(sql<boolean>`tenant_id = ${tenantId}`),
-    )
-    .execute();
-
+  // Tenant audit/radar history was swept above; subscription
+  // payments are platform billing and stay, only unlinked.
   await withWipeSavepoint(trx, async () => {
     await trx
       .updateTable('tenant_subscription_payments')

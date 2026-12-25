@@ -551,16 +551,29 @@ export function TenantActionHubModal({
                   onClick={run(() => onWipeData(tenant))}
                 />
               )}
-              <ActionCard
-                danger
-                icon={<ArchiveIcon size={16} />}
-                title={t('saas_admin.tenant_action_hub_modal.archive_title', 'أرشفة النسخة')}
-                sub={t(
-                  'saas_admin.tenant_action_hub_modal.archive_sub',
-                  'تعطيل النسخة فوراً والاحتفاظ ببياناتها 30 يوماً قبل الحذف النهائي',
-                )}
-                onClick={run(() => (onArchive ?? onDelete)(tenant))}
-              />
+              {tenant.archived ? (
+                <ActionCard
+                  danger
+                  icon={<TrashIcon size={16} />}
+                  title={t('saas_admin.tenant_action_hub_modal.purge_title', 'حذف نهائي')}
+                  sub={t(
+                    'saas_admin.tenant_action_hub_modal.purge_sub',
+                    'النسخة مؤرشفة: حذفها وكل بياناتها نهائياً الآن بتأكيد قوي، بلا استرجاع',
+                  )}
+                  onClick={run(() => (onArchive ?? onDelete)(tenant))}
+                />
+              ) : (
+                <ActionCard
+                  danger
+                  icon={<ArchiveIcon size={16} />}
+                  title={t('saas_admin.tenant_action_hub_modal.archive_title', 'أرشفة النسخة')}
+                  sub={t(
+                    'saas_admin.tenant_action_hub_modal.archive_sub',
+                    'تعطيل النسخة فوراً والاحتفاظ ببياناتها 30 يوماً قبل الحذف النهائي',
+                  )}
+                  onClick={run(() => (onArchive ?? onDelete)(tenant))}
+                />
+              )}
             </div>
           )}
         </div>

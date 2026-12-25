@@ -10,7 +10,7 @@ import { FmcgVisitExecutionEngine } from '../../fmcg-visit-execution.engine';
 import { type DayBucket } from '../../van-settlement-split.engine';
 import { type AllTripsCashKpi, type OpenTripsCashKpi, type VanDayCashKpi, type VanTripSummary } from './van-trip-types';
 import { loadVanStockCountCeilingInputs, physicalCountCeiling } from './van-stock-count-ceiling.slice';
-import { type SettlementHelpersService } from './settlement-helpers.service';
+import { loadOrdinaryCustodyRefundRows, type SettlementHelpersService } from './settlement-helpers.service';
 
 @Injectable()
 export class TripAdminReadsService {
@@ -141,7 +141,15 @@ export class TripAdminReadsService {
     const timezone = await getTenantTimezone(this.anyDb, tenantId);
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
     const today = sql`(now() at time zone ${timezone})::date`;
-    const [pos, shift, trips, transferRows] = await Promise.all([
+    const businessDay = new Date().toLocaleDateString('en-CA', { timeZone: timezone });
+    // Van cash is today's dated cash events, never the cumulative
+    // trip counters filtered by the trip's opening business_day: a
+    // trip opened yesterday and still open collects cash today, and
+    // that cash belongs in today's total (live 2026-12-25: opening
+    // 100,000 + POS 355 read as the whole day, van cash dropped).
+    const joinTrip = (j: any) =>
+      j.onRef('vt.id', '=', 'sales.van_trip_id').onRef('vt.tenant_id', '=', 'sales.tenant_id');
+    const [pos, shift, vanSales, splitCredit, collections, refunds, openTrips, ordinaryRefunds] = await Promise.all([
       this.anyDb
         .selectFrom('sales')
         .select([
@@ -164,55 +172,158 @@ export class TripAdminReadsService {
         .executeTakeFirst()
         .catch(() => null),
       this.anyDb
-        .selectFrom('van_sales_trips as vt')
-        .leftJoin(
-          'delivery_representatives as dr',
-          (j: {
-            onRef: (a: string, b: string, c: string) => { onRef: (a: string, b: string, c: string) => unknown };
-          }) => j.onRef('dr.id', '=', 'vt.rep_id').onRef('dr.tenant_id', '=', 'vt.tenant_id'),
+        .selectFrom('sales')
+        .innerJoin('van_sales_trips as vt', joinTrip)
+        .leftJoin('delivery_representatives as dr', (j: any) =>
+          j.onRef('dr.id', '=', 'vt.rep_id').onRef('dr.tenant_id', '=', 'vt.tenant_id'),
         )
         .select([
           'vt.rep_id as repId',
           sql<string>`coalesce(dr.name,'')`.as('repName'),
-          sql<number>`coalesce(sum(vt.sales_amount),0)`.as('sales'),
-          sql<number>`coalesce(sum(vt.cash_collected),0)`.as('cash'),
-          sql<number>`coalesce(sum(vt.credit_sales),0)`.as('credit'),
-          sql<number>`coalesce(sum(vt.loaded_amount),0)`.as('loaded'),
+          sql<number>`coalesce(sum(sales.total),0)`.as('sales'),
+          sql<number>`coalesce(sum(case when lower(coalesce(sales.payment_channel,''))='cash' or (lower(coalesce(sales.payment_type,''))='cash' and coalesce(sales.payment_channel,'')='') then sales.total else 0 end),0)`.as(
+            'cashSales',
+          ),
+          sql<number>`coalesce(sum(case when lower(coalesce(sales.payment_type,''))='split' or lower(coalesce(sales.payment_channel,''))='mixed' then sales.total else 0 end),0)`.as(
+            'splitTotal',
+          ),
+          sql<number>`coalesce(sum(case when lower(coalesce(sales.payment_type,''))='credit' or lower(coalesce(sales.payment_channel,''))='credit' then sales.total else 0 end),0)`.as(
+            'credit',
+          ),
+          sql<number>`coalesce(sum(case when lower(coalesce(sales.payment_channel,'')) in ('card','wallet','instapay','vodafone_cash','bank_transfer') or lower(coalesce(sales.payment_type,'')) in ('card','wallet','instapay','vodafone_cash','bank_transfer') then case when coalesce(sales.paid_amount,0)>0 then sales.paid_amount else sales.total end else 0 end),0)`.as(
+            'transfer',
+          ),
         ])
-        .where('vt.tenant_id', '=', tenantId)
-        .where(sql<boolean>`vt.business_day = ${today}`)
+        .where('sales.tenant_id', '=', tenantId)
+        .where('sales.status', '=', 'posted')
+        .where('sales.van_trip_id', 'is not', null)
+        .where(sql<boolean>`(sales.created_at at time zone ${timezone})::date = ${today}`)
         .groupBy(['vt.rep_id', 'dr.name'])
         .execute()
         .catch(() => []),
       this.anyDb
-        .selectFrom('sales')
-        .innerJoin(
-          'van_sales_trips as vt',
-          (j: {
-            onRef: (a: string, b: string, c: string) => { onRef: (a: string, b: string, c: string) => unknown };
-          }) => j.onRef('vt.id', '=', 'sales.van_trip_id').onRef('vt.tenant_id', '=', 'sales.tenant_id'),
+        .selectFrom('customer_ledger as cl')
+        .innerJoin('sales', (j: any) =>
+          j.onRef('sales.id', '=', 'cl.reference_id').onRef('sales.tenant_id', '=', 'cl.tenant_id'),
         )
-        .select(['vt.rep_id as repId', sql<number>`coalesce(sum(sales.paid_amount),0)`.as('transfer')])
-        .where('sales.tenant_id', '=', tenantId)
-        .where('sales.payment_type', 'in', ['card', 'wallet', 'instapay', 'vodafone_cash'])
-        .where(sql<boolean>`vt.business_day = ${today}`)
+        .innerJoin('van_sales_trips as vt', joinTrip)
+        .select(['vt.rep_id as repId', sql<number>`coalesce(sum(cl.amount),0)`.as('credit')])
+        .where('cl.tenant_id', '=', tenantId)
+        .where('cl.reference_type', '=', 'sale')
+        .where('cl.entry_type', '=', 'sale_credit')
+        .where('sales.status', '=', 'posted')
+        .where(
+          sql<boolean>`(lower(coalesce(sales.payment_type,''))='split' or lower(coalesce(sales.payment_channel,''))='mixed')`,
+        )
+        .where(sql<boolean>`(sales.created_at at time zone ${timezone})::date = ${today}`)
         .groupBy('vt.rep_id')
         .execute()
         .catch(() => []),
+      this.anyDb
+        .selectFrom('customer_payments as cp')
+        .innerJoin('van_sales_trips as vt', (j: any) =>
+          j.onRef('vt.id', '=', 'cp.van_trip_id').onRef('vt.tenant_id', '=', 'cp.tenant_id'),
+        )
+        .leftJoin('delivery_representatives as dr', (j: any) =>
+          j.onRef('dr.id', '=', 'vt.rep_id').onRef('dr.tenant_id', '=', 'vt.tenant_id'),
+        )
+        .select([
+          'vt.rep_id as repId',
+          sql<string>`coalesce(dr.name,'')`.as('repName'),
+          sql<number>`coalesce(sum(case when lower(coalesce(cp.payment_channel,'cash'))='cash' then cp.amount else 0 end),0)`.as(
+            'cash',
+          ),
+          sql<number>`coalesce(sum(case when lower(coalesce(cp.payment_channel,'cash'))<>'cash' then cp.amount else 0 end),0)`.as(
+            'transfer',
+          ),
+        ])
+        .where('cp.tenant_id', '=', tenantId)
+        .where('cp.van_trip_id', 'is not', null)
+        .where(sql<boolean>`(cp.created_at at time zone ${timezone})::date = ${today}`)
+        .groupBy(['vt.rep_id', 'dr.name'])
+        .execute()
+        .catch(() => []),
+      this.anyDb
+        .selectFrom('van_field_returns as vr')
+        .innerJoin('van_sales_trips as vt', (j: any) =>
+          j.onRef('vt.id', '=', 'vr.trip_id').onRef('vt.tenant_id', '=', 'vr.tenant_id'),
+        )
+        .select(['vt.rep_id as repId', sql<number>`coalesce(sum(vr.total_amount),0)`.as('refunds')])
+        .where('vr.tenant_id', '=', tenantId)
+        .where('vr.refund_method', '=', 'cash')
+        .where('vr.status', '=', 'approved')
+        .where(sql<boolean>`(vr.created_at at time zone ${timezone})::date = ${today}`)
+        .groupBy('vt.rep_id')
+        .execute()
+        .catch(() => []),
+      this.anyDb
+        .selectFrom('van_sales_trips as vt')
+        .leftJoin('delivery_representatives as dr', (j: any) =>
+          j.onRef('dr.id', '=', 'vt.rep_id').onRef('dr.tenant_id', '=', 'vt.tenant_id'),
+        )
+        .select([
+          'vt.rep_id as repId',
+          sql<string>`coalesce(dr.name,'')`.as('repName'),
+          sql<number>`coalesce(sum(vt.loaded_amount),0)`.as('loaded'),
+          sql<number>`coalesce(sum(vt.sales_amount),0)`.as('sold'),
+        ])
+        .where('vt.tenant_id', '=', tenantId)
+        .where('vt.status', '=', 'open')
+        .groupBy(['vt.rep_id', 'dr.name'])
+        .execute()
+        .catch(() => []),
+      loadOrdinaryCustodyRefundRows(this.anyDb, tenantId, { businessDay, timezone }, digits),
     ]);
-    const transferByRep = new Map<number, number>(
-      transferRows.map((x: { repId: number; transfer: number }) => [Number(x.repId), Number(x.transfer || 0)]),
+    type RepRow = {
+      repName: string;
+      sales: number;
+      cash: number;
+      credit: number;
+      transfer: number;
+      remainingVehicle: number;
+    };
+    const byRep = new Map<number, RepRow>();
+    const rowFor = (repId: unknown, repName?: string): RepRow => {
+      const id = Number(repId || 0);
+      let row = byRep.get(id);
+      if (!row) {
+        row = { repName: repName || '', sales: 0, cash: 0, credit: 0, transfer: 0, remainingVehicle: 0 };
+        byRep.set(id, row);
+      }
+      if (!row.repName && repName) row.repName = repName;
+      return row;
+    };
+    const splitCreditByRep = new Map<number, number>(
+      splitCredit.map((x: any) => [Number(x.repId), Number(x.credit || 0)]),
     );
-    const reps = trips.map(
-      (x: { repId: number; repName: string; sales: number; cash: number; credit: number; loaded: number }) => ({
-        repName: x.repName || '',
-        sales: roundMoney(Number(x.sales || 0), digits),
-        cash: roundMoney(Number(x.cash || 0), digits),
-        credit: roundMoney(Number(x.credit || 0), digits),
-        transfer: roundMoney(transferByRep.get(Number(x.repId)) || 0, digits),
-        remainingVehicle: roundMoney(Math.max(0, Number(x.loaded || 0) - Number(x.sales || 0)), digits),
-      }),
-    );
+    for (const x of vanSales as any[]) {
+      const row = rowFor(x.repId, x.repName);
+      const splitCreditAmount = splitCreditByRep.get(Number(x.repId)) || 0;
+      row.sales += Number(x.sales || 0);
+      row.cash += Number(x.cashSales || 0) + Math.max(0, Number(x.splitTotal || 0) - splitCreditAmount);
+      row.credit += Number(x.credit || 0) + splitCreditAmount;
+      row.transfer += Number(x.transfer || 0);
+    }
+    for (const x of collections as any[]) {
+      const row = rowFor(x.repId, x.repName);
+      row.cash += Number(x.cash || 0);
+      row.transfer += Number(x.transfer || 0);
+    }
+    for (const x of refunds as any[]) rowFor(x.repId).cash -= Number(x.refunds || 0);
+    for (const x of ordinaryRefunds) rowFor(x.repId).cash -= Number(x.cashAmount || 0);
+    for (const x of openTrips as any[]) {
+      rowFor(x.repId, x.repName).remainingVehicle += Math.max(0, Number(x.loaded || 0) - Number(x.sold || 0));
+    }
+    const reps = [...byRep.values()]
+      .filter((r) => r.sales || r.cash || r.credit || r.transfer || r.remainingVehicle)
+      .map((r) => ({
+        repName: r.repName,
+        sales: roundMoney(r.sales, digits),
+        cash: roundMoney(r.cash, digits),
+        credit: roundMoney(r.credit, digits),
+        transfer: roundMoney(r.transfer, digits),
+        remainingVehicle: roundMoney(r.remainingVehicle, digits),
+      }));
     const posCashTotal = roundMoney(Number(pos?.pos_cash || 0), digits),
       openingCash = roundMoney(Number(shift?.opening_cash || 0), digits),
       vanCashCollected = roundMoney(
@@ -222,7 +333,7 @@ export class TripAdminReadsService {
     return {
       reps,
       scope: 'tenant-today',
-      businessDay: new Date().toLocaleDateString('en-CA', { timeZone: timezone }),
+      businessDay,
       posSalesTotal: roundMoney(Number(pos?.pos_sales || 0), digits),
       posCashTotal,
       openingCash,

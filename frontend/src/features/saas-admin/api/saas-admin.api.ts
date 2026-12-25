@@ -73,6 +73,9 @@ export type SaasTenantRow = {
   lastLoginAt?: string | null;
   lastSeenAt?: string | null;
   isPlatform?: boolean;
+  archived?: boolean;
+  archivedAt?: string | null;
+  purgeAfter?: string | null;
 };
 
 export type TenantTimelineEvent = {
@@ -170,6 +173,13 @@ export const saasAdminApi = {
   // and its data is retained for 30 days before permanent removal.
   archiveTenant: (id: string, payload: { superAdminPassword: string; slugConfirmation: string }) =>
     http<{ ok: boolean; message?: string }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/archive`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS,
+    }),
+  // Permanent purge of an ARCHIVED tenant only: slug + «حذف نهائي» + password.
+  purgeTenant: (id: string, payload: { superAdminPassword: string; slugConfirmation: string; permanentConfirmation: string }) =>
+    http<{ ok: boolean; message?: string }>(`/api/saas-admin/tenants/${encodeURIComponent(id)}/purge`, {
       method: 'POST',
       body: JSON.stringify(payload),
       timeoutMs: TENANT_LIFECYCLE_TIMEOUT_MS,

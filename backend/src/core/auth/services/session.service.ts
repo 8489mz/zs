@@ -23,6 +23,7 @@ import { SUPER_ADMIN_PERMISSIONS } from '../constants/super-admin-permissions';
 import { generatePhoneSearchVariants } from '../../utils/phone-utils';
 import { AuthCacheService } from './auth-cache.service';
 import { assertTenantLoginAllowed as assertTenantLoginAllowedHelper } from './tenant-login-allowed.helper';
+import { loadTenantPickerRows } from './tenant-picker.helper';
 import { getIndustryProfile, resolvePillarScopedFeatures } from '../../tenant/industry-profiles';
 import { getFallbackPlanFeatures } from '../../tenant/plan-tier.util';
 import { runWithoutTenantScope } from '../../tenant/tenant-scope.storage';
@@ -562,20 +563,23 @@ export class SessionService {
           if (isDesktop) {
             user = validCandidates.find((c) => c.tenant_id !== 'zs') || validCandidates[0];
           } else if (candidateTenantIds.length > 1) {
-            // Truly multiple tenants: fetch tenant details for the Tenant Switcher
-            let tenantRows: any[] = [];
-            try {
-              tenantRows = await this.db
-                .selectFrom('tenants')
-                .select(['id', 'slug', 'business_name'])
-                .where('id', 'in', candidateTenantIds)
-                .execute();
-            } catch {
-              tenantRows = [];
-            }
-
+            // Truly multiple tenants: fetch tenant details for the Tenant Switcher.
+            // Archived tenants (suspended + retention record) never appear
+            // in the picker; if one live tenant remains, log into it directly.
+            const { tenantRows, archivedTenantIds } = await loadTenantPickerRows(this.db, candidateTenantIds);
+            const liveCandidates = validCandidates.filter(
+              (c) => !archivedTenantIds.has(String(c.tenant_id || '').trim()),
+            );
+            const liveTenantIds = Array.from(
+              new Set(liveCandidates.map((c) => String(c.tenant_id || '').trim())),
+            ).filter(Boolean);
+            if (liveTenantIds.length === 1) {
+              user = liveCandidates[0];
+            } else if (liveTenantIds.length === 0) {
+              return null;
+            } else {
             const tenantMap = new Map((tenantRows || []).map((t: any) => [t.id, t]));
-            const tenantOptions = candidateTenantIds.map((tId) => {
+            const tenantOptions = liveTenantIds.map((tId) => {
               const t = tenantMap.get(tId);
               return {
                 id: tId,
@@ -590,6 +594,7 @@ export class SessionService {
               code: 'MULTIPLE_TENANTS',
               tenants: tenantOptions,
             });
+            }
           } else {
             // Multiple accounts inside the SAME tenant sharing the same phone & password!
             const candidateUsernames = validCandidates.map((c) => c.username).filter(Boolean);

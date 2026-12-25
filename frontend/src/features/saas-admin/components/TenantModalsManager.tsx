@@ -14,6 +14,7 @@ import { EditTenantSlugModal } from './EditTenantSlugModal';
 import { SeedTenantDemoModal } from './SeedTenantDemoModal';
 import { WipeTenantDataModal } from './WipeTenantDataModal';
 import { DeleteTenantModal } from './DeleteTenantModal';
+import { PermanentDeleteTenantModal } from './PermanentDeleteTenantModal';
 import { ImportTenantPackageModal } from './ImportTenantPackageModal';
 import { systemConfirm } from '@/shared/components/system-alert';
 import { useSaasTenants } from '../hooks/useSaasTenants';
@@ -323,7 +324,17 @@ export const TenantModalsManager: React.FC<TenantModalsManagerProps> = ({ vm }) 
       )}
 
       
-      {vm.deleteTenant && (
+      {vm.deleteTenant && vm.deleteTenant.archived && (
+        <PermanentDeleteTenantModal
+          tenant={vm.deleteTenant}
+          onClose={() => vm.setDeleteTenant(null)}
+          onSuccess={(msg) => {
+            vm.setFeedback(msg);
+            vm.setDeleteTenant(null);
+          }}
+        />
+      )}
+      {vm.deleteTenant && !vm.deleteTenant.archived && (
         <DeleteTenantModal
           tenant={vm.deleteTenant}
           onClose={() => vm.setDeleteTenant(null)}

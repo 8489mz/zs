@@ -417,6 +417,14 @@ export class SaasAdminService {
     return this.platformCrossTenant(auth, () => this.lifecycle.archiveTenant(id, body, auth));
   }
 
+  async purgeTenant(
+    id: string,
+    body: { superAdminPassword?: string; slugConfirmation?: string; permanentConfirmation?: string },
+    auth: AuthContext,
+  ) {
+    return this.platformCrossTenant(auth, () => this.lifecycle.purgeTenant(id, body, auth));
+  }
+
   async exportTenantPackage(id: string, auth: AuthContext) {
     return this.platformCrossTenant(auth, () => this.transfer.exportTenantPackageForAdmin(id, auth));
   }

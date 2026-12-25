@@ -34,7 +34,7 @@
 | [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 66 | 47 | 26/47 | purchases |
 | [`reports`](backend/reports.md) | Secondary | DAG | 28 | 26 | 2/34 | dashboard, reports |
 | [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 22 | 6 | 7/29 | returns |
-| [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 25 | 39 | 16/15 | saas-admin |
+| [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 25 | 40 | 16/15 | saas-admin |
 | [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 127 | 113 | 48/76 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 16 | 4/4 | auth |
@@ -80,7 +80,7 @@
 | [`purchases`](frontend/purchases.md) | DAG | 83 | 6 | 7 | 5 | purchases |
 | [`reports`](frontend/reports.md) | DAG | 43 | 3 | 3 | 9 | reports |
 | [`returns`](frontend/returns.md) | DAG | 19 | 1 | 1 | 10 | returns |
-| [`saas-admin`](frontend/saas-admin.md) | DAG | 30 | 4 | 1 | 3 | saas-admin, tenant-subscription |
+| [`saas-admin`](frontend/saas-admin.md) | DAG | 31 | 4 | 1 | 4 | saas-admin, tenant-subscription |
 | [`sales`](frontend/sales.md) | DAG | 73 | 20 | 9 | 13 | sales |
 | [`services`](frontend/services.md) | DAG | 12 | 1 | 1 | 0 | services |
 | [`settings`](frontend/settings.md) | DAG | 192 | 7 | 6 | 25 | settings, tenant-subscription |

@@ -51,9 +51,9 @@ export async function resolveSettlementBranchId(
 export async function loadOrdinaryCustodyRefundRows(
   queryable: any,
   tenantId: string,
-  scope: { tripId?: number; repId?: number },
+  scope: { tripId?: number; repId?: number; businessDay?: string; timezone?: string },
   bookDigits: MoneyDigits,
-): Promise<Array<{ id: number; createdAt: Date | string; cashAmount: number }>> {
+): Promise<Array<{ id: number; repId: number; createdAt: Date | string; cashAmount: number }>> {
   try {
     const regs = await sql<{ rd: string | null; tt: string | null; vt: string | null }>`
       select to_regclass('public.return_documents')::text as rd,
@@ -69,11 +69,12 @@ export async function loadOrdinaryCustodyRefundRows(
     if (Number(cols.rows?.[0]?.n || 0) < 2) return [];
     const result = await sql<{
       id: string | number;
+      rep_id: string | number;
       created_at: Date | string;
       refund_allocations: unknown;
       treasury_refund: string | number | null;
     }>`
-      select rd.id, rd.created_at, rd.refund_allocations,
+      select rd.id, vt.rep_id, rd.created_at, rd.refund_allocations,
         coalesce((
           select sum(abs(tt.amount)) from treasury_transactions tt
           where tt.tenant_id = rd.tenant_id
@@ -94,8 +95,10 @@ export async function loadOrdinaryCustodyRefundRows(
         and (${scope.repId ?? null}::bigint is null
           or (nullif(to_jsonb(s)->>'delivery_rep_id', '')::bigint = ${scope.repId ?? null}
               and vt.status <> 'settled'))
+        and (${scope.businessDay ?? null}::date is null
+          or (rd.created_at at time zone ${scope.timezone ?? 'Africa/Cairo'})::date = ${scope.businessDay ?? null}::date)
       order by rd.created_at asc, rd.id asc`.execute(queryable);
-    const rows: Array<{ id: number; createdAt: Date | string; cashAmount: number }> = [];
+    const rows: Array<{ id: number; repId: number; createdAt: Date | string; cashAmount: number }> = [];
     for (const row of result.rows || []) {
       const parsed: unknown =
         typeof row.refund_allocations === 'string' ? JSON.parse(row.refund_allocations) : row.refund_allocations;
@@ -105,7 +108,12 @@ export async function loadOrdinaryCustodyRefundRows(
         .reduce((sum: number, entry: any) => sum + Number(entry.amount || 0), 0);
       const custodyPart = roundMoney(Math.max(0, cashAllocated - Number(row.treasury_refund || 0)), bookDigits);
       if (custodyPart > 0) {
-        rows.push({ id: Number(row.id), createdAt: row.created_at, cashAmount: custodyPart });
+        rows.push({
+          id: Number(row.id),
+          repId: Number(row.rep_id || 0),
+          createdAt: row.created_at,
+          cashAmount: custodyPart,
+        });
       }
     }
     return rows;

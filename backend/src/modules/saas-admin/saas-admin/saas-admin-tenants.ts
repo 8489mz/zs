@@ -153,6 +153,32 @@ export class SaasAdminTenants {
       }
     }
 
+    const archiveRows = tenantIds.length
+      ? await this.db
+          .selectFrom('settings')
+          .select(['tenant_id', 'value'])
+          .where('tenant_id', 'in', tenantIds)
+          .where('key', '=', 'tenantArchiveRetention')
+          .execute()
+          .catch(() => [] as Array<{ tenant_id: string; value: string }>)
+      : [];
+    const archiveByTenant = new Map<string, { archivedAt: string | null; purgeAfter: string | null }>();
+    for (const row of archiveRows) {
+      let archivedAt: string | null = null;
+      let purgeAfter: string | null = null;
+      try {
+        const parsed: unknown = JSON.parse(String(row.value || ''));
+        if (parsed && typeof parsed === 'object') {
+          const rec = parsed as Record<string, unknown>;
+          archivedAt = typeof rec.archivedAt === 'string' ? rec.archivedAt : null;
+          purgeAfter = typeof rec.purgeAfter === 'string' ? rec.purgeAfter : null;
+        }
+      } catch {
+        archivedAt = null;
+      }
+      archiveByTenant.set(String(row.tenant_id), { archivedAt, purgeAfter });
+    }
+
     const tenants = rows.map((row) => {
       const owner = ownerByTenant.get(String(row.id || ''));
       const sub = subByTenant.get(String(row.id || ''));
@@ -200,6 +226,9 @@ export class SaasAdminTenants {
         subscriptionEndDate: isPlatform ? null : sub?.ends_at ? new Date(sub.ends_at).toISOString() : null,
         graceEndDate: isPlatform ? null : sub?.grace_ends_at ? new Date(sub.grace_ends_at).toISOString() : null,
         isPlatform,
+        archived: !isPlatform && row.status === 'suspended' && archiveByTenant.has(String(row.id || '')),
+        archivedAt: archiveByTenant.get(String(row.id || ''))?.archivedAt || null,
+        purgeAfter: archiveByTenant.get(String(row.id || ''))?.purgeAfter || null,
       };
     });
 

@@ -3,7 +3,11 @@ import { sql } from '../../../database/kysely';
 let sweepSavepointSeq = 0;
 
 /*
- * Setup/platform tables a factory reset preserves. Every other
+ * Setup/platform tables a factory reset preserves. Tenant history
+ * and tenant-created content are NOT setup: audit/radar rows, AI
+ * knowledge, saved BI reports, sessions/reset tokens, storefront
+ * coupons/media and tamper history are swept with operational data.
+ * Every other
  * tenant_id table is operational data and is swept dynamically
  * below, so a table added after this list was written can neither
  * block the wipe with an FK violation nor survive it stale
@@ -17,20 +21,15 @@ const WIPE_PRESERVED_TABLES = new Set([
   'accounting_fiscal_years',
   'accounting_settings',
   'addons',
-  'ai_knowledge_chunks',
-  'ai_knowledge_sources',
   'approval_rules',
-  'audit_logs',
   'branches',
   'cost_centers',
   'currency_exchange_rates',
-  'custom_bi_pivot_reports',
   'hr_biometric_devices',
   'hr_hr_settings',
   'manufacturing_work_centers',
   'owner_alert_recipients',
   'owner_alert_settings',
-  'password_reset_tokens',
   'pos_delivery_aggregators',
   'pos_kitchen_printers',
   'pos_modifier_groups',
@@ -38,14 +37,10 @@ const WIPE_PRESERVED_TABLES = new Set([
   'price_lists',
   'restaurant_table_layouts',
   'restaurant_table_zones',
-  'sessions',
   'settings',
   'shipping_lines',
   'shipping_ports',
   'stock_locations',
-  'storefront_coupons',
-  'storefront_media',
-  'tamper_audit_logs',
   'tenant_feature_overrides',
   'tenant_subscription_payments',
   'tenant_subscriptions',
@@ -92,4 +87,133 @@ export async function sweepOperationalTenantTables(trx: any, tenantId: string): 
   if (tables.length > 0) {
     throw new Error(`tenant wipe blocked by foreign keys in: ${tables.join(', ')}`);
   }
+}
+
+let resetSavepointSeq = 0;
+
+/*
+ * Preserved setup rows can still carry operational state from the
+ * trial: extra-user MFA/branch links, per-rep van stock locations,
+ * runtime setting keys, accounting lock dates and closed fiscal
+ * periods/years. Reset that state in the same wipe transaction so
+ * the tenant is actually white and can post opening data, while the
+ * preserved owner login, shop settings, branches, warehouses, chart
+ * of accounts and subscription records stay. Optional statements run
+ * under a savepoint and only a missing table/column on an older
+ * schema is skipped; real failures abort the wipe loudly.
+ */
+export async function resetPreservedTenantSetup(trx: any, tenantId: string, preservedUserId: any): Promise<void> {
+  const optional = async (fn: () => Promise<void>): Promise<void> => {
+    const name = `wipe_reset_${++resetSavepointSeq}`;
+    await sql`SAVEPOINT ${sql.id(name)}`.execute(trx);
+    try {
+      await fn();
+      await sql`RELEASE SAVEPOINT ${sql.id(name)}`.execute(trx);
+    } catch (e: any) {
+      await sql`ROLLBACK TO SAVEPOINT ${sql.id(name)}`.execute(trx);
+      await sql`RELEASE SAVEPOINT ${sql.id(name)}`.execute(trx);
+      const code = e.code || e.cause?.code || e.originalError?.code;
+      if (code !== '42P01' && code !== '42703') throw e;
+    }
+  };
+
+  await optional(async () => {
+    await trx
+      .deleteFrom('user_branches')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .where('user_id', '<>', preservedUserId)
+      .execute();
+  });
+  await optional(async () => {
+    await trx
+      .deleteFrom('user_mfa')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .where('user_id', '<>', preservedUserId)
+      .execute();
+  });
+  await optional(async () => {
+    await trx
+      .updateTable('branches')
+      .set({ default_stock_location_id: null })
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .where(
+        'default_stock_location_id',
+        'in',
+        trx
+          .selectFrom('stock_locations')
+          .select('id')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .where('location_type', '=', 'van_stock'),
+      )
+      .execute();
+  });
+  await optional(async () => {
+    await trx
+      .deleteFrom('warehouse_bins')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .where(
+        'location_id',
+        'in',
+        trx
+          .selectFrom('stock_locations')
+          .select('id')
+          .where(sql<boolean>`tenant_id = ${tenantId}`)
+          .where('location_type', '=', 'van_stock'),
+      )
+      .execute();
+  });
+  await optional(async () => {
+    await trx
+      .deleteFrom('stock_locations')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .where('location_type', '=', 'van_stock')
+      .execute();
+  });
+  await optional(async () => {
+    await trx
+      .deleteFrom('settings')
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .where('key', 'in', [
+        'kds_tickets_runtime_state',
+        'fixed_assets_last_auto_depreciate_month',
+        'accounting_integrity_last_run_utc_date',
+      ])
+      .execute();
+  });
+  await optional(async () => {
+    await trx
+      .updateTable('accounting_settings')
+      .set({ lock_date_all: null, lock_date_non_adviser: null, lock_date_tax: null })
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await optional(async () => {
+    await trx
+      .updateTable('accounting_fiscal_periods')
+      .set({
+        status: 'open',
+        closed_at: null,
+        closed_by: null,
+        closing_notes: null,
+        previous_lock_date_all: null,
+      })
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
+  await optional(async () => {
+    await trx
+      .updateTable('accounting_fiscal_years')
+      .set({
+        status: 'open',
+        closing_entry_id: null,
+        net_profit_loss: 0,
+        total_revenue: 0,
+        total_expense: 0,
+        closed_at: null,
+        closed_by: null,
+        closing_notes: null,
+      })
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .execute();
+  });
 }

@@ -8,6 +8,7 @@ import { XIcon } from '@/shared/components/icons/AppIcons';
 import { PasswordToggleInput } from '@/shared/components/password-toggle-input';
 import { formatDate } from '@/lib/format';
 import { saasAdminApi, SaasTenantRow } from '../api/saas-admin.api';
+import { getFriendlyApiErrorMessage } from '@/lib/api-error-message';
 
 import {
   SYSTEM_VERTICAL_OPTIONS,
@@ -57,6 +58,7 @@ export function CreateTrialTenantModal({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [createForm, setCreateForm] = useState(initialForm);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [createResult, setCreateResult] = useState<{
     username: string;
     temporaryPassword?: string;
@@ -74,6 +76,7 @@ export function CreateTrialTenantModal({
   };
 
   const createTrialMutation = useMutation({
+    onMutate: () => setErrorMessage(null),
     mutationFn: () => saasAdminApi.createTrialTenant({
       slug: createForm.slug.trim(),
       businessName: createForm.businessName.trim(),
@@ -109,9 +112,13 @@ export function CreateTrialTenantModal({
       if (onSuccessFeedback) onSuccessFeedback('تم إنشاء النسخة التجريبية بنجاح.');
       setCreateForm(initialForm);
     },
+    onError: (err) => {
+      setErrorMessage(getFriendlyApiErrorMessage(err, 'تعذر إنشاء النسخة التجريبية. راجع البيانات وحاول مرة أخرى.'));
+    },
   });
 
   const handleClose = () => {
+    setErrorMessage(null);
     setCreateResult(null);
     onClose();
   };
@@ -145,6 +152,12 @@ export function CreateTrialTenantModal({
             <XIcon size={16} />
           </button>
         </div>
+
+        {errorMessage && (
+          <div role="alert" style={{ padding: '10px 14px', marginBottom: '14px', background: '#fef2f2', border: '1px solid #fca5a5', borderRadius: '8px', color: '#b91c1c', fontSize: '13px', fontWeight: 700, lineHeight: 1.6 }}>
+            {errorMessage}
+          </div>
+        )}
 
         {createResult ? (
           <div className="saas-credentials-luxury-card">

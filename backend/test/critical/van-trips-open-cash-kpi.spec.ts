@@ -38,6 +38,11 @@
  *    loaded 8,510, 3 trips of which 1 settled. It ignores the list
  *    filters exactly like the open KPI, and an empty tenant reads
  *    zeros. The open-only KPI is unchanged by it.
+ * 7. Day-cash cards: van cash is today's dated cash events (cash
+ *    sale + split cash leg + cash collection - approved cash
+ *    refund), even when the still-open trip's business_day is
+ *    yesterday; the trip's cumulative cash_collected and yesterday's
+ *    sale stay out. dayCashTotal = opening + POS cash + van cash.
  *
  * RED-PROVEN: before the fix `listTripsForAdmin` returned a bare
  * array, so `result.kpi` is undefined and every case below throws.
@@ -69,7 +74,12 @@ async function main(): Promise<void> {
       CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text, phone text, branch_id bigint, rep_type text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, account_id text);
       CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, plate_number text, model_name text);
-      CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, rep_id bigint, vehicle_id bigint, shift_name text, start_odometer numeric, end_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, opened_at timestamptz, closed_at timestamptz, submitted_at timestamptz, loaded_amount numeric, sales_amount numeric, cash_collected numeric, credit_sales numeric, returns_amount numeric, cash_refunds numeric, variance numeric, distance_km numeric, stock_variance_amount numeric, night_stock_approved boolean, notes text);
+      CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, rep_id bigint, vehicle_id bigint, shift_name text, start_odometer numeric, end_odometer numeric, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, opened_at timestamptz, closed_at timestamptz, submitted_at timestamptz, loaded_amount numeric, sales_amount numeric, cash_collected numeric, credit_sales numeric, returns_amount numeric, cash_refunds numeric, variance numeric, distance_km numeric, stock_variance_amount numeric, night_stock_approved boolean, notes text, business_day date);
+      CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, total numeric, paid_amount numeric, status text, payment_type text, payment_channel text, van_trip_id bigint, created_at timestamptz);
+      CREATE TABLE cashier_shifts (id bigint PRIMARY KEY, tenant_id text, opening_cash numeric, created_at timestamptz);
+      CREATE TABLE customer_payments (id bigint PRIMARY KEY, tenant_id text, van_trip_id bigint, amount numeric, payment_channel text, created_at timestamptz);
+      CREATE TABLE customer_ledger (id bigint PRIMARY KEY, tenant_id text, reference_id bigint, reference_type text, entry_type text, amount numeric, created_at timestamptz);
+      CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, trip_id bigint, total_amount numeric, refund_method text, status text, created_at timestamptz);
     `);
 
     await pg.query(`INSERT INTO settings (tenant_id, key, value) VALUES ('t1', 'currency', 'EGP')`);
@@ -122,6 +132,21 @@ async function main(): Promise<void> {
         cashCollected: number;
         salesAmount: number;
         loadedAmount: number;
+      };
+      dayKpi: {
+        posSalesTotal: number;
+        posCashTotal: number;
+        openingCash: number;
+        vanCashCollected: number;
+        dayCashTotal: number;
+        reps?: Array<{
+          repName: string;
+          sales: number;
+          cash: number;
+          credit: number;
+          transfer: number;
+          remainingVehicle: number;
+        }>;
       };
     };
     const list = async (
@@ -221,6 +246,56 @@ async function main(): Promise<void> {
       console.log(
         '6. all-trips KPI counts settled too (cash 4,240 / sales 5,160 / 3 trips, 1 settled), open KPI unchanged, passed',
       );
+    }
+
+    // 7. Day cash: the trip opened yesterday and is still open, so
+    // filtering trips by business_day = today drops today's van cash
+    // (live shape: opening 100,000 + POS 355 read as the whole day).
+    // Van cash must come from today's dated events instead, never
+    // from the trip's cumulative cash_collected (8,888 here).
+    await pg.query(
+      `INSERT INTO delivery_representatives (id, tenant_id, name, phone) VALUES (5, 't5', 'Sayed', '01000000005')`,
+    );
+    await pg.query(`
+      INSERT INTO van_sales_trips (id, tenant_id, rep_id, vehicle_id, shift_name, van_location_id, source_warehouse_id, status, settlement_status, opened_at, loaded_amount, sales_amount, cash_collected, credit_sales, business_day) VALUES
+        (50, 't5', 5, 1, 'صباحي', 1, 2, 'open', 'open', now() - interval '1 day', 10000, 9999, 8888, 0, (now() at time zone 'Africa/Cairo')::date - 1)
+    `);
+    await pg.exec(`
+      INSERT INTO cashier_shifts (id, tenant_id, opening_cash, created_at) VALUES (1, 't5', 100000, now());
+      INSERT INTO sales (id, tenant_id, total, paid_amount, status, payment_type, payment_channel, van_trip_id, created_at) VALUES
+        (1, 't5', 355, 355, 'posted', 'cash', 'cash', NULL, now()),
+        (2, 't5', 1000, 0, 'posted', 'cash', 'cash', 50, now()),
+        (3, 't5', 500, 0, 'posted', 'split', 'mixed', 50, now()),
+        (4, 't5', 400, 0, 'posted', 'credit', 'credit', 50, now()),
+        (5, 't5', 600, 600, 'posted', 'instapay', 'bank_transfer', 50, now()),
+        (6, 't5', 777, 0, 'posted', 'cash', 'cash', 50, now() - interval '1 day'),
+        (7, 't2', 555, 0, 'posted', 'cash', 'cash', 50, now());
+      INSERT INTO customer_ledger (id, tenant_id, reference_id, reference_type, entry_type, amount, created_at) VALUES
+        (1, 't5', 3, 'sale', 'sale_credit', 200, now());
+      INSERT INTO customer_payments (id, tenant_id, van_trip_id, amount, payment_channel, created_at) VALUES
+        (1, 't5', 50, 250, 'cash', now()),
+        (2, 't5', 50, 150, 'instapay', now());
+      INSERT INTO van_field_returns (id, tenant_id, trip_id, total_amount, refund_method, status, created_at) VALUES
+        (1, 't5', 50, 50, 'cash', 'approved', now());
+    `);
+    {
+      const result = await list('t5');
+      assert.equal(result.dayKpi.openingCash, 100000);
+      assert.equal(result.dayKpi.posSalesTotal, 355);
+      assert.equal(result.dayKpi.posCashTotal, 355);
+      assert.equal(
+        result.dayKpi.vanCashCollected,
+        1500,
+        'cash sale 1,000 + split cash 300 + collection 250 - refund 50; yesterday 777 and cumulative 8,888 excluded',
+      );
+      assert.equal(result.dayKpi.dayCashTotal, 101855, '100,000 opening + 355 POS cash + 1,500 van cash');
+      assert.equal(result.dayKpi.reps?.length, 1);
+      assert.equal(result.dayKpi.reps?.[0].sales, 2500, 'today van sales only');
+      assert.equal(result.dayKpi.reps?.[0].cash, 1500);
+      assert.equal(result.dayKpi.reps?.[0].credit, 600, 'credit sale 400 + split credit 200');
+      assert.equal(result.dayKpi.reps?.[0].transfer, 750, 'transfer sale 600 + transfer collection 150');
+      assert.equal(result.dayKpi.reps?.[0].remainingVehicle, 1, 'loaded 10,000 - cumulative sales 9,999');
+      console.log('7. day cash includes today van cash from a yesterday-open trip (total 101,855), passed');
     }
 
     console.log('van-trips-open-cash-kpi: all cases passed');

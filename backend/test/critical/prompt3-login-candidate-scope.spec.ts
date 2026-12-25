@@ -64,6 +64,7 @@ async function main(): Promise<void> {
         portal_pin_hash TEXT, portal_pin_salt TEXT, portal_token TEXT
       )`.execute(db);
     await sql`CREATE TABLE tenant_feature_overrides (tenant_id TEXT, feature_code TEXT, granted BOOLEAN)`.execute(db);
+    await sql`CREATE TABLE settings (tenant_id TEXT, account_id TEXT, key TEXT, value TEXT)`.execute(db);
     await sql`CREATE TABLE plan_features (plan_id TEXT, feature_code TEXT)`.execute(db);
     await sql`
       INSERT INTO tenants (id, slug, business_name, status, trial_ends_at, plan_id, activity_type) VALUES
@@ -113,12 +114,34 @@ async function main(): Promise<void> {
       [0, 0],
       'failure never counted against a random other tenant',
     );
-    // Same correct password in both tenants: companyCode required.
-    await expectCode(
-      sessions.authenticate('01012345678', 'correct-password-1'),
-      'MULTIPLE_TENANTS',
-      'session multi-tenant match requires company code',
-    );
+    // Archived tenant never appears in the picker: a third tenant with
+    // the same phone/password is archived (suspended + retention), so
+    // the picker lists alpha/beta only.
+    await sql`
+      INSERT INTO tenants (id, slug, business_name, status, trial_ends_at, plan_id, activity_type)
+      VALUES ('t-gamma', 'gamma', 'Gamma', 'suspended', NOW() + INTERVAL '30 days', 'plan_ultimate', 'maritime_freight')
+    `.execute(db);
+    await sql`
+      INSERT INTO users (username, phone, password_hash, password_salt, role, tenant_id, account_id)
+      VALUES ('user-t-gamma', '01012345678', ${password.hash}, ${password.salt}, 'admin', 't-gamma', 'acc-t-gamma')
+    `.execute(db);
+    await sql`
+      INSERT INTO settings (tenant_id, account_id, key, value)
+      VALUES ('t-gamma', 't-gamma:main', 'tenantArchiveRetention', '{"archivedAt":"2026-12-25T00:00:00.000Z","purgeAfter":"2027-01-24T00:00:00.000Z"}')
+    `.execute(db);
+    // Same correct password in both live tenants: companyCode required.
+    try {
+      await sessions.authenticate('01012345678', 'correct-password-1');
+      assert.fail('session multi-tenant match requires company code');
+    } catch (err: any) {
+      const body = err?.response || err?.getResponse?.() || {};
+      assert.equal(body.code, 'MULTIPLE_TENANTS', 'session multi-tenant match requires company code');
+      assert.deepEqual(
+        (body.tenants || []).map((t: any) => t.slug).sort(),
+        ['alpha', 'beta'],
+        'archived tenant hidden from tenant picker',
+      );
+    }
 
     // --- Driver: same PIN in two tenants requires company code;
     // wrong PIN is a plain refusal (limiter bucket only).

@@ -42,6 +42,7 @@ import { resolveClientIp } from '../../common/middleware/storefront-public-rate-
 import { IMPERSONATION_RETURN_COOKIE } from '../../core/auth/utils/auth-cookie-cleanup';
 import {
   ArchiveTenantDto,
+  PurgeTenantDto,
   DeleteTenantDto,
   ExitImpersonationDto,
   SeedTenantDemoDto,
@@ -205,6 +206,12 @@ export class SaasAdminController {
   @Post('tenants/:id/archive')
   archiveTenant(@Param('id') id: string, @Body() body: ArchiveTenantDto, @Req() req: RequestWithAuth) {
     return this.service.archiveTenant(id, body, req.authContext!);
+  }
+
+  // Permanent purge: archived tenants only, slug + «حذف نهائي» + password.
+  @Post('tenants/:id/purge')
+  purgeTenant(@Param('id') id: string, @Body() body: PurgeTenantDto, @Req() req: RequestWithAuth) {
+    return this.service.purgeTenant(id, body, req.authContext!);
   }
 
   // Legacy route kept for old clients: it archives, never purges.

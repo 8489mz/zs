@@ -456,10 +456,36 @@ export class SaasAdminLifecycle {
     };
   }
 
+  async purgeTenant(
+    id: string,
+    body: { superAdminPassword?: string; slugConfirmation?: string; permanentConfirmation?: string },
+    auth: AuthContext,
+  ): Promise<{ ok: boolean; message: string }> {
+    this.assertPlatformAccess(auth);
+    const tenant = await this.getTenantForMutation(id);
+    this.assertNotPlatformTenantTarget(tenant.id);
+    if (
+      String(body.slugConfirmation || '')
+        .trim()
+        .toLowerCase() !==
+      String(tenant.slug || '')
+        .trim()
+        .toLowerCase()
+    ) {
+      throw new BadRequestException('اكتب معرّف النسخة (Slug) صحيحاً لتأكيد الحذف النهائي.');
+    }
+    if (String(body.permanentConfirmation || '').trim() !== 'حذف نهائي') {
+      throw new BadRequestException('اكتب «حذف نهائي» لتأكيد حذف النسخة وبياناتها بلا استرجاع.');
+    }
+    await this.assertSuperAdminPassword(String(body.superAdminPassword || ''), auth);
+    return this.deleteTenant(id, auth, undefined, { immediateAfterArchive: true });
+  }
+
   async deleteTenant(
     id: string,
     superAdminPasswordOrAuth: string | AuthContext,
     maybeAuth?: AuthContext,
+    options?: { immediateAfterArchive?: boolean },
   ): Promise<{ ok: boolean; message: string }> {
     const auth = (typeof superAdminPasswordOrAuth === 'object' ? superAdminPasswordOrAuth : maybeAuth)!;
     const superAdminPassword = typeof superAdminPasswordOrAuth === 'string' ? superAdminPasswordOrAuth : '';
@@ -505,8 +531,13 @@ export class SaasAdminLifecycle {
           purgeAfter = null;
         }
       }
-      if (tenant.status !== 'suspended' || !purgeAfter || purgeAfter.getTime() > Date.now()) {
-        throw new BadRequestException('الحذف النهائي ممنوع قبل أرشفة النسخة وانتهاء مهلة الاسترجاع (30 يوماً).');
+      const retentionExpired = Boolean(purgeAfter && purgeAfter.getTime() <= Date.now());
+      if (tenant.status !== 'suspended' || !record?.value || (!retentionExpired && !options?.immediateAfterArchive)) {
+        throw new BadRequestException(
+          options?.immediateAfterArchive
+            ? 'الحذف النهائي متاح فقط بعد أرشفة النسخة أولاً.'
+            : 'الحذف النهائي ممنوع قبل أرشفة النسخة وانتهاء مهلة الاسترجاع (30 يوماً).',
+        );
       }
     }
 

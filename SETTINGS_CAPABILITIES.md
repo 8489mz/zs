@@ -1535,3 +1535,5 @@
 - التنفيذ: `activity-switch-eligibility.ts` و`settings-write-allowlist.ts` و`vertical-permissions.ts` و`feature-module-map.ts`؛ الاختبارات: `visibility-activity-settings-lock.spec.ts` و`access.spec.ts` ومواصفة تعطيل منتقي النشاط.
 
 - استيراد الأصناف (2026-12-25): تحديث الصنف الموجود يكتب الخلايا الموجودة غير الفارغة فقط، ولا يغير تكلفة صنف له رصيد (تحذير بدلاً من ذلك).
+
+- **Factory reset complete wipe (2026-12-25):** tenant audit/radar history, AI knowledge, saved BI reports, sessions/reset tokens, storefront coupons/media and tamper history are deleted with operational data; extra-user MFA/branch links and per-rep van stock locations go, runtime setting keys are removed, accounting locks clear and fiscal periods/years reopen. Owner login, shop settings, branches, warehouses, chart of accounts and subscription billing survive. Evidence: `tenant-wipe-fk-closure.spec.ts` (RED audit/radar survived, GREEN after) and `settlement-allocations-delete-order.spec.ts`.

@@ -89,8 +89,14 @@ import { TenantGuardKyselyPlugin } from '../../src/database/tenant-guard-kysely.
  * - After the wipe every operational table is empty for the tenant,
  *   including the blocking tables and the CASCADE / SET NULL
  *   same-module children.
- * - The oldest user survives, extra users are gone, audit_logs and
+ * - The oldest user survives, extra users are gone, and
  *   tenant_subscription_payments rows survive with created_by NULL.
+ * - Factory reset is complete: tenant audit/radar history, AI
+ *   knowledge, saved BI reports, sessions, reset tokens, storefront
+ *   coupons/media and tamper history do not survive; preserved-user
+ *   MFA/branch links survive while extra-user links go; van stock
+ *   locations, runtime setting keys, fiscal locks and closed fiscal
+ *   periods/years are reset so the tenant can start white.
  * - Another tenant's rows survive untouched (tenant scoping).
  * This is not an end-to-end run on live Postgres.
  */
@@ -231,8 +237,24 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<a
   const db = new Kysely<any>({ dialect: new PGliteDialect(pg), plugins: [new TenantGuardKyselyPlugin('assert')] });
   const ddl: string[] = [
     `CREATE TABLE users (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, account_id TEXT, created_at TIMESTAMPTZ, username TEXT)`,
-    `CREATE TABLE stock_locations (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,
-    `CREATE TABLE audit_logs (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, created_by BIGINT REFERENCES users(id))`,
+    `CREATE TABLE stock_locations (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, location_type TEXT)`,
+    `CREATE TABLE branches (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, default_stock_location_id BIGINT)`,
+    `CREATE TABLE warehouse_bins (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, location_id BIGINT)`,
+    `CREATE TABLE settings (tenant_id TEXT NOT NULL, key TEXT NOT NULL, value TEXT)`,
+    `CREATE TABLE accounting_settings (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, lock_date_all DATE, lock_date_non_adviser DATE, lock_date_tax DATE)`,
+    `CREATE TABLE accounting_fiscal_years (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, status TEXT, closing_entry_id BIGINT, net_profit_loss NUMERIC, total_revenue NUMERIC, total_expense NUMERIC, closed_at TIMESTAMPTZ, closed_by BIGINT, closing_notes TEXT)`,
+    `CREATE TABLE accounting_fiscal_periods (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, fiscal_year_id BIGINT, status TEXT, closed_at TIMESTAMPTZ, closed_by BIGINT, closing_notes TEXT, previous_lock_date_all DATE)`,
+    `CREATE TABLE user_branches (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id BIGINT, branch_id BIGINT)`,
+    `CREATE TABLE user_mfa (tenant_id TEXT NOT NULL, user_id BIGINT)`,
+    `CREATE TABLE sessions (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id BIGINT)`,
+    `CREATE TABLE password_reset_tokens (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id BIGINT)`,
+    `CREATE TABLE ai_knowledge_sources (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, created_by BIGINT)`,
+    `CREATE TABLE ai_knowledge_chunks (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, source_id BIGINT REFERENCES ai_knowledge_sources(id))`,
+    `CREATE TABLE custom_bi_pivot_reports (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, created_by BIGINT)`,
+    `CREATE TABLE storefront_coupons (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,
+    `CREATE TABLE storefront_media (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL)`,
+    `CREATE TABLE tamper_audit_logs (id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, user_id BIGINT)`,
+    `CREATE TABLE audit_logs (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, created_by BIGINT REFERENCES users(id), event_code TEXT)`,
     `CREATE TABLE tenant_subscription_payments (id BIGINT PRIMARY KEY, tenant_id TEXT NOT NULL, created_by BIGINT REFERENCES users(id))`,
     // FK targets first (plain tables are created below, but these carry
     // the foreign keys the wipe order must respect, so define them here
@@ -337,7 +359,92 @@ async function main(): Promise<void> {
         },
       ])
       .execute();
-    await db.insertInto('stock_locations').values({ id: 1, tenant_id: TENANT }).execute();
+    await db
+      .insertInto('stock_locations')
+      .values([
+        { id: 1, tenant_id: TENANT, location_type: 'branch_stock' },
+        { id: 2, tenant_id: TENANT, location_type: 'van_stock' },
+        { id: 9, tenant_id: OTHER, location_type: 'van_stock' },
+      ])
+      .execute();
+    await db.insertInto('branches').values({ id: 1, tenant_id: TENANT, default_stock_location_id: 2 }).execute();
+    await db
+      .insertInto('warehouse_bins')
+      .values([
+        { id: 1, tenant_id: TENANT, location_id: 1 },
+        { id: 2, tenant_id: TENANT, location_id: 2 },
+      ])
+      .execute();
+    await db
+      .insertInto('settings')
+      .values([
+        { tenant_id: TENANT, key: 'shopName', value: 'Emad' },
+        { tenant_id: TENANT, key: 'kds_tickets_runtime_state', value: '{}' },
+        { tenant_id: TENANT, key: 'fixed_assets_last_auto_depreciate_month', value: '2026-12' },
+        { tenant_id: TENANT, key: 'accounting_integrity_last_run_utc_date', value: '2026-12-25' },
+      ])
+      .execute();
+    await db
+      .insertInto('accounting_settings')
+      .values({
+        id: 1,
+        tenant_id: TENANT,
+        lock_date_all: '2026-12-01',
+        lock_date_non_adviser: '2026-12-01',
+        lock_date_tax: '2026-12-01',
+      })
+      .execute();
+    await db
+      .insertInto('accounting_fiscal_years')
+      .values({
+        id: 1,
+        tenant_id: TENANT,
+        status: 'closed',
+        closing_entry_id: 1,
+        net_profit_loss: 10,
+        total_revenue: 20,
+        total_expense: 10,
+        closed_by: EXTRA_USER,
+        closing_notes: 'trial',
+      })
+      .execute();
+    await db
+      .insertInto('accounting_fiscal_periods')
+      .values({
+        id: 1,
+        tenant_id: TENANT,
+        fiscal_year_id: 1,
+        status: 'closed',
+        closed_by: EXTRA_USER,
+        closing_notes: 'trial',
+        previous_lock_date_all: '2026-11-01',
+      })
+      .execute();
+    await db
+      .insertInto('user_branches')
+      .values([
+        { id: 1, tenant_id: TENANT, user_id: PRESERVED_USER, branch_id: 1 },
+        { id: 2, tenant_id: TENANT, user_id: EXTRA_USER, branch_id: 1 },
+      ])
+      .execute();
+    await db
+      .insertInto('user_mfa')
+      .values([
+        { tenant_id: TENANT, user_id: PRESERVED_USER },
+        { tenant_id: TENANT, user_id: EXTRA_USER },
+      ])
+      .execute();
+    await db.insertInto('sessions').values({ id: 's1', tenant_id: TENANT, user_id: EXTRA_USER }).execute();
+    await db.insertInto('password_reset_tokens').values({ id: 'p1', tenant_id: TENANT, user_id: EXTRA_USER }).execute();
+    await db.insertInto('ai_knowledge_sources').values({ id: 1, tenant_id: TENANT, created_by: EXTRA_USER }).execute();
+    await db.insertInto('ai_knowledge_chunks').values({ id: 1, tenant_id: TENANT, source_id: 1 }).execute();
+    await db
+      .insertInto('custom_bi_pivot_reports')
+      .values({ id: 'r1', tenant_id: TENANT, created_by: EXTRA_USER })
+      .execute();
+    await db.insertInto('storefront_coupons').values({ id: 1, tenant_id: TENANT }).execute();
+    await db.insertInto('storefront_media').values({ id: 1, tenant_id: TENANT }).execute();
+    await db.insertInto('tamper_audit_logs').values({ id: 't1', tenant_id: TENANT, user_id: EXTRA_USER }).execute();
     await db.insertInto('customers').values({ id: 1, tenant_id: TENANT }).execute();
     await db.insertInto('suppliers').values({ id: 1, tenant_id: TENANT }).execute();
     await db
@@ -517,7 +624,14 @@ async function main(): Promise<void> {
       .insertInto('accounting_posting_failures')
       .values({ id: 1, tenant_id: TENANT, journal_entry_id: 1 })
       .execute();
-    await db.insertInto('audit_logs').values({ id: 1, tenant_id: TENANT, created_by: EXTRA_USER }).execute();
+    await db
+      .insertInto('audit_logs')
+      .values([
+        { id: 1, tenant_id: TENANT, created_by: EXTRA_USER, event_code: 'VAN_SUSPICION_CROSS_REP_SALE' },
+        { id: 2, tenant_id: TENANT, created_by: PRESERVED_USER, event_code: null },
+        { id: 9, tenant_id: OTHER, created_by: null, event_code: 'VAN_SUSPICION_CROSS_REP_SALE' },
+      ])
+      .execute();
     await db
       .insertInto('tenant_subscription_payments')
       .values({ id: 1, tenant_id: TENANT, created_by: EXTRA_USER })
@@ -595,13 +709,89 @@ async function main(): Promise<void> {
       0,
       'settlement_allocations must be empty after the wipe',
     );
-    assert.equal(await count(db, 'audit_logs', TENANT), 1, 'audit_logs rows are kept, only unlinked');
-    const audit = await db
-      .selectFrom('audit_logs')
-      .select('created_by')
+    assert.equal(await count(db, 'audit_logs', TENANT), 0, 'tenant audit/radar history must be wiped');
+    assert.equal(await count(db, 'audit_logs', OTHER), 1, 'another tenant audit history must survive');
+    for (const table of [
+      'ai_knowledge_chunks',
+      'ai_knowledge_sources',
+      'custom_bi_pivot_reports',
+      'sessions',
+      'password_reset_tokens',
+      'storefront_coupons',
+      'storefront_media',
+      'tamper_audit_logs',
+    ]) {
+      assert.equal(await count(db, table, TENANT), 0, `${table} must be wiped`);
+    }
+    const branchLinks = await db
+      .selectFrom('user_branches')
+      .select('user_id')
+      .where('tenant_id', '=', TENANT)
+      .execute();
+    assert.deepEqual(
+      branchLinks.map((r: any) => Number(r.user_id)),
+      [PRESERVED_USER],
+      'only preserved user branch link survives',
+    );
+    const mfaRows = await db.selectFrom('user_mfa').select('user_id').where('tenant_id', '=', TENANT).execute();
+    assert.deepEqual(
+      mfaRows.map((r: any) => Number(r.user_id)),
+      [PRESERVED_USER],
+      'only preserved user MFA survives',
+    );
+    const locations = await db
+      .selectFrom('stock_locations')
+      .select(['id', 'location_type'])
+      .where('tenant_id', '=', TENANT)
+      .execute();
+    assert.deepEqual(
+      locations.map((r: any) => Number(r.id)),
+      [1],
+      'van stock location must be wiped, warehouse kept',
+    );
+    assert.equal(await count(db, 'stock_locations', OTHER), 1, 'another tenant van location must survive');
+    const bins = await db.selectFrom('warehouse_bins').select('id').where('tenant_id', '=', TENANT).execute();
+    assert.deepEqual(
+      bins.map((r: any) => Number(r.id)),
+      [1],
+      'only warehouse bin survives',
+    );
+    const branch = await db
+      .selectFrom('branches')
+      .select('default_stock_location_id')
       .where('tenant_id', '=', TENANT)
       .executeTakeFirst();
-    assert.equal(audit?.created_by, null, 'audit_logs.created_by must be nulled for the deleted user');
+    assert.equal(branch?.default_stock_location_id, null, 'branch default must not point at wiped van location');
+    const settingKeys = await db.selectFrom('settings').select('key').where('tenant_id', '=', TENANT).execute();
+    assert.deepEqual(
+      settingKeys.map((r: any) => r.key),
+      ['shopName'],
+      'runtime setting keys wiped, shop setup kept',
+    );
+    const accountingSettings = await db
+      .selectFrom('accounting_settings')
+      .selectAll()
+      .where('tenant_id', '=', TENANT)
+      .executeTakeFirst();
+    assert.equal(accountingSettings?.lock_date_all, null, 'accounting lock dates reset');
+    assert.equal(accountingSettings?.lock_date_non_adviser, null, 'accounting lock dates reset');
+    assert.equal(accountingSettings?.lock_date_tax, null, 'accounting lock dates reset');
+    const fiscalYear = await db
+      .selectFrom('accounting_fiscal_years')
+      .selectAll()
+      .where('tenant_id', '=', TENANT)
+      .executeTakeFirst();
+    assert.equal(fiscalYear?.status, 'open', 'fiscal year reopened');
+    assert.equal(fiscalYear?.closing_entry_id, null, 'fiscal year closing entry cleared');
+    assert.equal(Number(fiscalYear?.net_profit_loss || 0), 0, 'fiscal year totals cleared');
+    const fiscalPeriod = await db
+      .selectFrom('accounting_fiscal_periods')
+      .selectAll()
+      .where('tenant_id', '=', TENANT)
+      .executeTakeFirst();
+    assert.equal(fiscalPeriod?.status, 'open', 'fiscal period reopened');
+    assert.equal(fiscalPeriod?.closed_by, null, 'fiscal period closer cleared');
+    assert.equal(fiscalPeriod?.previous_lock_date_all, null, 'fiscal period previous lock cleared');
     assert.equal(
       await count(db, 'tenant_subscription_payments', TENANT),
       1,

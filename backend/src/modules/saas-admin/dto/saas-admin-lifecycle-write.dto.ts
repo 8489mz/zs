@@ -25,6 +25,12 @@ export class DeleteTenantDto {
 
 export class ArchiveTenantDto extends DeleteTenantDto {}
 
+export class PurgeTenantDto extends DeleteTenantDto {
+  @IsString()
+  @IsNotEmpty()
+  permanentConfirmation!: string;
+}
+
 export class ExitImpersonationDto {
   // No fields by design: exit reads the HttpOnly return cookie only.
 }
