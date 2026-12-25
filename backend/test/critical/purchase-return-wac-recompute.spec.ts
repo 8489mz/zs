@@ -468,10 +468,7 @@ async function main(): Promise<void> {
       engineSource.includes('export function weightedReturnCost('),
       'the blend must live in the canonical engine',
     );
-    const writerSource = readFileSync(
-      resolve(__dirname, '../../src/common/utils/inventory-valuation.util.ts'),
-      'utf8',
-    );
+    const writerSource = readFileSync(resolve(__dirname, '../../src/common/utils/inventory-valuation.util.ts'), 'utf8');
     assert.ok(
       writerSource.includes('export async function revalueStockReturn('),
       'the writer must live beside valueStockReceipt',

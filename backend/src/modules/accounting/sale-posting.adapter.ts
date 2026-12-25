@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { SalePostingPort } from '../../common/utils/sale-posting.port';
-import { AccountingPostingService, type DbOrTx } from './accounting-posting.service';
+import type { Transaction } from '../../database/kysely';
+import type { Database } from '../../database/database.types';
+import { AccountingPostingService } from './accounting-posting.service';
 
 /**
  * Accounting-side implementation of SalePostingPort. A separate adapter
@@ -16,7 +18,7 @@ export class SalePostingAdapter extends SalePostingPort {
   }
 
   async postSale(
-    queryable: DbOrTx,
+    queryable: Transaction<Database>,
     saleId: number,
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number }> {
