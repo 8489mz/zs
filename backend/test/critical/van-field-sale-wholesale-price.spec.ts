@@ -420,10 +420,9 @@ async function main(): Promise<void> {
     assert.ok(body.includes("customerType === 'wholesale'"), 'customer_type drives the price branch');
     assert.ok(body.includes("'wholesale'"), 'wholesale pricing tier exists');
     assert.ok(
-      body.includes("pricingTierType === 'wholesale'") &&
-        body.includes("pricingTierType === 'half_wholesale'") &&
-        body.includes("pricingTierType === 'credit'") &&
-        body.includes('listApplies'),
+      body.includes(
+        "} else if (pricingTierType === 'wholesale' || pricingTierType === 'half_wholesale' || pricingTierType === 'credit' || listApplies) {",
+      ),
       'server price is authoritative for the wholesale tier',
     );
   }
