@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { formatVanDateTime } from '../../utils/van-clock';
-import type { Dispatch, SetStateAction } from 'react';
+import { vanRepColor } from '../../utils/van-rep-color';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { SupervisorCustomerRouteItem } from '../../api/van-sales.api';
 import { normalizeDayKey } from '../VanItineraryTab';
 import { WEEKDAYS } from './van-routes-kpi-consts';
@@ -327,27 +328,37 @@ export function RoutesKpiScheduling({
                     <td style={{ padding: '10px 14px', fontFamily: 'monospace', fontWeight: 700, color: '#64748b' }}>
                       {c.customerCode ? c.customerCode.replace(/^#/, '') : `C-${String(c.customerId).padStart(4, '0')}`}
                     </td>
-                    <td style={{ padding: '10px 14px' }}>
-                      <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '13px' }}>
-                        {c.customerName}
-                      </div>
-                      {(c.customerPhone || c.customerAddress) && (
-                        <div style={{ fontSize: '11px', color: '#64748b', display: 'flex', gap: '8px', marginTop: '2px', alignItems: 'center' }}>
-                          {c.customerPhone && <span>{c.customerPhone}</span>}
-                          {c.customerPhone && c.customerAddress && <span>•</span>}
-                          {c.customerAddress && <span>{c.customerAddress}</span>}
+                    <td
+                      style={{ padding: '10px 14px', cursor: 'pointer' }}
+                      title={[c.customerName, c.customerPhone, c.customerAddress].filter(Boolean).join('\n')}
+                      onClick={() => setExpandedCustomerId(expandedCustomerId === c.customerId ? null : c.customerId)}
+                    >
+                      {[c.customerName, c.customerPhone, c.customerAddress].filter(Boolean).map((line, li) => (
+                        <div
+                          key={li}
+                          style={{
+                            fontWeight: li === 0 ? 800 : 500,
+                            color: li === 0 ? '#0f172a' : '#64748b',
+                            fontSize: li === 0 ? '13px' : '11px',
+                            whiteSpace: expandedCustomerId === c.customerId ? 'normal' : 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            wordBreak: 'break-word',
+                          }}
+                        >
+                          {line}
                         </div>
-                      )}
+                      ))}
                     </td>
                     <td style={{ padding: '10px 14px' }}>
                       {Array.isArray(c.assignedRepNames) && c.assignedRepNames.length > 0 ? (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
                           {c.assignedRepNames.map((rName, idx) => (
                             <span
                               key={`${c.customerId}-rep-${idx}`}
                               style={{
-                                background: '#e0f2fe',
-                                color: '#0369a1',
+                                background: vanRepColor(rName).bg,
+                                color: vanRepColor(rName).fg,
                                 padding: '3px 8px',
                                 borderRadius: '6px',
                                 fontWeight: 700,
@@ -365,8 +376,8 @@ export function RoutesKpiScheduling({
                       ) : c.assignedRepName ? (
                         <span
                           style={{
-                            background: '#e0f2fe',
-                            color: '#0369a1',
+                            background: vanRepColor(c.assignedRepName).bg,
+                            color: vanRepColor(c.assignedRepName).fg,
                             padding: '3px 8px',
                             borderRadius: '6px',
                             fontWeight: 700,
@@ -405,14 +416,14 @@ export function RoutesKpiScheduling({
                           fontSize: '11.5px',
                         }}
                       >
-                        {c.route || __t('delivery_reps.van_routes_kpi_admin_tab.s100', __t('delivery_reps.van_routes_kpi_admin_tab.s100', "غير محدد"))}
+                        {(c.route || 'غير محدد').replace(/خط\s*/g, '').split(/\s+/).map((w: string, wi: number) => (<span key={wi} style={{ display: 'block' }}>{w}</span>))}
                       </span>
                     </td>
                     <td style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 800, color: '#170e5e' }}>
                       #{c.routeSequence || 1}
                     </td>
                     <td style={{ padding: '10px 14px' }}>
-                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, auto)', gap: '4px', justifyContent: 'start' }}>
                         {((Array.isArray(c.visitDays) && c.visitDays.length > 0) ? c.visitDays : (c.visitDay ? [c.visitDay] : [])).length > 0 ? (
                           ((Array.isArray(c.visitDays) && c.visitDays.length > 0) ? c.visitDays : [c.visitDay!]).map((d: string) => {
                             const found = WEEKDAYS.find((w) => w.id === d || w.id === normalizeDayKey(d) || w.label === d);
@@ -441,7 +452,12 @@ export function RoutesKpiScheduling({
                       <div style={{ fontWeight: 800, fontSize: '13px', color: Number(c.balance || 0) > 0 ? '#b91c1c' : '#15803d' }}>
                         {__t('delivery_reps.van_routes_kpi_admin_tab.s102', __t('delivery_reps.van_routes_kpi_admin_tab.s102', "إجمالي:"))} {Number(c.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <CurrencySymbol />
                       </div>
-                      {Array.isArray(c.repBalances) && c.repBalances.filter((rb) => rb.balance !== 0).length > 0 && (
+                      {Array.isArray(c.repBalances) && c.repBalances.filter((rb) => rb.balance !== 0).length > 0 && expandedDebtId !== c.customerId && (
+                        <div title={c.repBalances.filter((rb) => rb.balance !== 0).map((rb) => `${rb.repName}: ${Number(rb.balance || 0).toFixed(2)}`).join(' • ')} onClick={() => setExpandedDebtId(c.customerId)} style={{ cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: '10.5px', color: '#9f1239', fontWeight: 700, marginTop: '4px' }}>
+                          {c.repBalances.filter((rb) => rb.balance !== 0).map((rb) => `${rb.repName}: ${Number(rb.balance || 0).toFixed(2)}`).join(' • ')} ▸
+                        </div>
+                      )}
+                      {Array.isArray(c.repBalances) && c.repBalances.filter((rb) => rb.balance !== 0).length > 0 && expandedDebtId === c.customerId && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '4px' }}>
                           {c.repBalances
                             .filter((rb) => rb.balance !== 0)

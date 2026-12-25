@@ -188,7 +188,7 @@ export function RoutesKpiDebtByRep({
             لا توجد مديونيات على العملاء
           </div>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "10px", alignItems: "start" }}>
             {indebtedCustomers.map((c) => {
               const expanded = expandedCustomerId === c.customerId;
               return (
@@ -278,11 +278,14 @@ export function RoutesKpiDebtByRep({
                                 : "—"}
                             </span>
                           </span>
-                          <strong
-                            style={{ color: "#be123c", whiteSpace: "nowrap" }}
-                          >
-                            {money(Number(rb.balance || 0))} <CurrencySymbol />
-                          </strong>
+                          <span style={{ minWidth: 110 }}>
+                            <strong style={{ color: "#be123c", whiteSpace: "nowrap", display: "block", textAlign: "end" }}>
+                              {money(Number(rb.balance || 0))} <CurrencySymbol />
+                            </strong>
+                            <span style={{ display: "block", height: 6, background: "#fee2e2", borderRadius: 3, marginTop: 3 }}>
+                              <span style={{ display: "block", height: 6, borderRadius: 3, background: "#be123c", width: `${Math.min(100, Math.abs(Number(c.balance || 0)) > 0 ? (Math.abs(Number(rb.balance || 0)) / Math.abs(Number(c.balance || 0))) * 100 : 0)}%` }} />
+                            </span>
+                          </span>
                         </div>
                       ))}
                       {Number(c.unassignedBalance || 0) !== 0 && (
@@ -315,7 +318,7 @@ export function RoutesKpiDebtByRep({
           لا توجد مديونيات على المناديب
         </div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "10px", alignItems: "start" }}>
           {reps.map((r) => {
             const expanded = expandedRepId === r.repId;
             return (

@@ -366,7 +366,11 @@ export class TripAdminReadsService {
             sql<number>`cast(si.line_total as numeric)`.as('lineTotal'),
           ])
           .where('si.tenant_id', '=', tenantId)
-          .where('si.sale_id', 'in', sales.map((x: any) => Number(x.id)))
+          .where(
+            'si.sale_id',
+            'in',
+            sales.map((x: any) => Number(x.id)),
+          )
           .orderBy('si.id', 'asc')
           .execute()
           .catch(() => [])

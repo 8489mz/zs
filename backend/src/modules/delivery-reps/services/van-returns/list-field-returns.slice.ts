@@ -66,11 +66,25 @@ export class ListFieldReturnsSlice {
     }));
     // items_json may carry only productId (older submits) — the admin
     // tab then read صنف #38070. Resolve real names from products.
-    const missingIds = [...new Set(parsed.flatMap((r: any) => r.items.filter((i: any) => !i.productName && i.productId).map((i: any) => Number(i.productId))))];
+    const missingIds = [
+      ...new Set(
+        parsed.flatMap((r: any) =>
+          r.items.filter((i: any) => !i.productName && i.productId).map((i: any) => Number(i.productId)),
+        ),
+      ),
+    ];
     if (missingIds.length) {
-      const products = await this.anyDb.selectFrom('products').select(['id', 'name']).where('tenant_id', '=', tenantId).where('id', 'in', missingIds).execute().catch(() => []);
+      const products = await this.anyDb
+        .selectFrom('products')
+        .select(['id', 'name'])
+        .where('tenant_id', '=', tenantId)
+        .where('id', 'in', missingIds)
+        .execute()
+        .catch(() => []);
       const nameById = new Map(products.map((x: any) => [Number(x.id), x.name]));
-      for (const r of parsed) for (const i of r.items) if (!i.productName && nameById.has(Number(i.productId))) i.productName = nameById.get(Number(i.productId));
+      for (const r of parsed)
+        for (const i of r.items)
+          if (!i.productName && nameById.has(Number(i.productId))) i.productName = nameById.get(Number(i.productId));
     }
     return parsed;
   }

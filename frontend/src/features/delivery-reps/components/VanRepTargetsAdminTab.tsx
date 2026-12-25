@@ -7,6 +7,7 @@ import { StandardDialog } from '@/shared/components/StandardDialog';
 import { toast } from '@/shared/components/system-alert';
 import { vanSalesApi, type RepTargetSummary } from '../api/van-sales.api';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
+import { vanRepColor } from '../utils/van-rep-color';
 import {
   RefreshCwIcon,
   SlidersIcon,
@@ -322,7 +323,22 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
             {__t('delivery_reps.van_rep_targets_admin_tab.s12', __t('delivery_reps.van_rep_targets_admin_tab.s12', "جاري احتساب مستهدفات ومبيعات وعمولات المناديب..."))}
           </div>
         ) : targets.length === 0 ? (
-          <div style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '10px', marginBottom: '14px' }}>
+          {targets.map((t) => (
+            <div key={`card-${t.repId}`} style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px 14px' }}>
+              <span style={{ background: vanRepColor(t.repId).bg, color: vanRepColor(t.repId).fg, fontWeight: 800, fontSize: '13px', borderRadius: '6px', padding: '2px 9px', display: 'inline-block' }}>{t.repName}</span>
+              {[['المبيعات', t.achievementRate], ['التحصيل', t.collectionAchievementRate ?? 0], ['الزيارات', t.visitsAchievementRate ?? 0]].map(([label, rate]) => (
+                <div key={label as string} style={{ marginTop: '8px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', fontWeight: 700, color: '#475569' }}><span>{label}</span><span>{Number(rate || 0).toFixed(1)}%</span></div>
+                  <div style={{ height: '6px', background: '#f1f5f9', borderRadius: '4px', overflow: 'hidden', marginTop: '3px' }}>
+                    <div style={{ width: `${Math.min(100, Number(rate || 0))}%`, height: '100%', background: vanRepColor(t.repId).dot, borderRadius: '4px' }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+<div style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
             {__t('delivery_reps.van_rep_targets_admin_tab.s13', __t('delivery_reps.van_rep_targets_admin_tab.s13', "لا يوجد مناديب مسجلين بالنظام حالياً."))}
           </div>
         ) : (

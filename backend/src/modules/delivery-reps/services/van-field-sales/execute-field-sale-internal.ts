@@ -2,22 +2,42 @@ import { sql, type Kysely } from '../../../../database/kysely';
 import { AUDIT_EVENT_CODES, type AuditService } from '../../../../core/audit/audit.service';
 import { AppError } from '../../../../common/errors/app-error';
 import { applyCustomerSubledgerEntry } from '../../../../common/utils/partner-ledger-writer';
-import { assertBusinessAccountingDate, tenantBaseCurrency, currencyMoneyDigits, roundMoney, type MoneyDigits, type AccountingPostingService } from '../../../accounting/accounting-door';
+import {
+  assertBusinessAccountingDate,
+  tenantBaseCurrency,
+  currencyMoneyDigits,
+  roundMoney,
+  type MoneyDigits,
+  type AccountingPostingService,
+} from '../../../accounting/accounting-door';
 import { evaluateCreditLimitCheck, evaluateFieldCardPayment } from '../../van-trip-reconciliation.engine';
 import { resolveVanMoneyAuditActor } from '../van-common.util';
 import { isVanFeatureEnabled } from '../van-feature-lock.helper';
 import { assertRouteGate } from '../../../../common/utils/rep-route-gate';
 import {
-  extractCoordinatesFromCustomerLocation, evaluateGeofenceCompliance, isValidCoordinatePair,
-  loadRepPermissions, getVanRepDiscountCapPercent, getCashDiscountPercent,
+  extractCoordinatesFromCustomerLocation,
+  evaluateGeofenceCompliance,
+  isValidCoordinatePair,
+  loadRepPermissions,
+  getVanRepDiscountCapPercent,
+  getCashDiscountPercent,
 } from '../../rep-target.engine';
-import { evaluateAppliedPriceListLine, findBelowFloorSaleItems, isOfferActive, pickBestApplicableOffer, resolvePriceListDiscountCap } from '../../../sales/helpers/sales-write.helper';
+import {
+  evaluateAppliedPriceListLine,
+  findBelowFloorSaleItems,
+  isOfferActive,
+  pickBestApplicableOffer,
+  resolvePriceListDiscountCap,
+} from '../../../sales/helpers/sales-write.helper';
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import { resolveSaleTaxRate } from '../../../sales/engines/sale-tax-rate.engine';
 import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../../common/utils/sale-unit-multiplier.engine';
 import { allocateVanSaleLinePricing } from '../../../sales/engines/invoice-discount.engine';
-import { resolvePriceListContext, resolveListEffectivePrice } from '../../../sales/engines/price-list-resolution.engine';
+import {
+  resolvePriceListContext,
+  resolveListEffectivePrice,
+} from '../../../sales/engines/price-list-resolution.engine';
 import { computeInvoiceTotals } from '../../../../common/utils/invoice-totals';
 import type { Database } from '../../../../database/database.types';
 import type { VanFraudRadarService } from '../van-fraud-radar.service';
@@ -67,18 +87,23 @@ export class ExecuteFieldSaleInternalSlice {
     accountId: string,
     payload: ExecuteFieldSaleInternalPayload,
   ) {
-
     // INV-VAN-OFFLINE-TIMESTAMPS: the gate runs first, before any read — a tampered
     // or stale offline stamp fails fast and writes nothing.
     // Owner radar records a future/stale claimed instant (phone clock
     // moved) before the gate's rejection stands unchanged.
     const offlineCreatedAt = await this.vanFraudRadarService.validateOfflineCreatedAtOrRecord({
-      tenantId, accountId, repId, tripId: payload.tripId,
-      offlineCreatedAt: payload.offlineCreatedAt, movementAr: 'فاتورة بيع ميداني',
+      tenantId,
+      accountId,
+      repId,
+      tripId: payload.tripId,
+      offlineCreatedAt: payload.offlineCreatedAt,
+      movementAr: 'فاتورة بيع ميداني',
     });
     const trip = await this.anyDb
       .selectFrom('van_sales_trips as vt')
-      .leftJoin('stock_locations as van', (join: any) => join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'))
+      .leftJoin('stock_locations as van', (join: any) =>
+        join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'),
+      )
       .select(['vt.id', 'vt.van_location_id', 'vt.status', 'van.branch_id as vanBranchId'])
       .where('vt.id', '=', payload.tripId)
       .where('vt.tenant_id', '=', tenantId)
@@ -100,15 +125,28 @@ export class ExecuteFieldSaleInternalSlice {
 
     const trimmedCustomerName = String(payload.customerName || '').trim();
     const isCreditOrSplit = payload.paymentMethod === 'credit' || payload.paymentMethod === 'split';
-    if (isCreditOrSplit && !resolvedCustomerId && (!trimmedCustomerName || trimmedCustomerName === 'عميل نقدي ميداني')) {
-      throw new AppError('البيع الآجل أو المجزأ يتطلب تحديد أو إدخال اسم العميل / المحل', 'CREDIT_REQUIRES_CUSTOMER', 400);
+    if (
+      isCreditOrSplit &&
+      !resolvedCustomerId &&
+      (!trimmedCustomerName || trimmedCustomerName === 'عميل نقدي ميداني')
+    ) {
+      throw new AppError(
+        'البيع الآجل أو المجزأ يتطلب تحديد أو إدخال اسم العميل / المحل',
+        'CREDIT_REQUIRES_CUSTOMER',
+        400,
+      );
     }
 
     let isNewCustomer = false;
     // Owner decision 2026-12-24: cross-rep customer sale posts; the
     // alert is recorded inside the sale transaction below.
     let crossRepServingIds: number[] = [];
-    if (!resolvedCustomerId && payload.customerName && payload.customerName.trim() && payload.customerName !== 'عميل نقدي ميداني') {
+    if (
+      !resolvedCustomerId &&
+      payload.customerName &&
+      payload.customerName.trim() &&
+      payload.customerName !== 'عميل نقدي ميداني'
+    ) {
       // Van Package 4 slice B (P1-08): the shared tenant-scoped match
       // — phone-normalized first, then exact name — instead of the
       // exact-name-only lookup that duplicated a shop typed with a
@@ -121,7 +159,7 @@ export class ExecuteFieldSaleInternalSlice {
       if (existing) {
         resolvedCustomerId = Number(existing.id);
         customerName = existing.name;
-        customerType = (existing).customer_type || null;
+        customerType = existing.customer_type || null;
         const routeGate = await assertRouteGate(this.anyDb, repId, tenantId, resolvedCustomerId);
         if (routeGate.crossRep) crossRepServingIds = routeGate.servingRepIds;
       } else {
@@ -137,7 +175,7 @@ export class ExecuteFieldSaleInternalSlice {
         .executeTakeFirst();
       if (!cust) throw new AppError('العميل غير موجود', 'CUSTOMER_NOT_FOUND', 404);
       customerName = cust.name;
-      customerType = (cust).customer_type || null;
+      customerType = cust.customer_type || null;
 
       // F3 + owner decision 2026-12-24: another rep's customer no
       // longer blocks (assigned rep may be sick); the sale posts and
@@ -244,9 +282,8 @@ export class ExecuteFieldSaleInternalSlice {
     // base even on a credit sale (wholesale beats credit); every
     // other credit/split sale resolves its credit price through the
     // engine's credit branch.
-    const enginePaymentTerms: 'cash' | 'credit' = customerType === 'wholesale'
-      ? 'cash'
-      : (isCreditOrSplit ? 'credit' : 'cash');
+    const enginePaymentTerms: 'cash' | 'credit' =
+      customerType === 'wholesale' ? 'cash' : isCreditOrSplit ? 'credit' : 'cash';
 
     // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): the posting
     // identity and the audit actor are resolved here, on the pool
@@ -355,13 +392,29 @@ export class ExecuteFieldSaleInternalSlice {
       const businessTimezone = await getTenantTimezone(trx, tenantId);
       const offerTodayIso = todayTenantDate(businessTimezone, saleNow);
 
-      const rawOffers = productIds.length > 0 ? await trxAny
-        .selectFrom('product_offers')
-        .select(['product_id', 'offer_type', 'value', 'min_qty', 'start_date', 'end_date', 'bogo_buy_qty', 'bogo_get_qty', 'bogo_discount_percent', 'happy_hour_start', 'happy_hour_end', 'days_of_week'])
-        .where('product_id', 'in', productIds)
-        .where('tenant_id', '=', tenantId)
-        .where('is_active', '=', true)
-        .execute() : [];
+      const rawOffers =
+        productIds.length > 0
+          ? await trxAny
+              .selectFrom('product_offers')
+              .select([
+                'product_id',
+                'offer_type',
+                'value',
+                'min_qty',
+                'start_date',
+                'end_date',
+                'bogo_buy_qty',
+                'bogo_get_qty',
+                'bogo_discount_percent',
+                'happy_hour_start',
+                'happy_hour_end',
+                'days_of_week',
+              ])
+              .where('product_id', 'in', productIds)
+              .where('tenant_id', '=', tenantId)
+              .where('is_active', '=', true)
+              .execute()
+          : [];
 
       const saleUnitsByProduct = await fetchSaleUnitsByProduct(trxAny, tenantId, productIds);
       // Week-1 feature lock: BOGO offers are inert while vanBogoEnabled
@@ -429,8 +482,10 @@ export class ExecuteFieldSaleInternalSlice {
         if (inputQty <= 0) continue;
 
         const { multiplier, unitName } = resolveVerifiedSaleUnit(pid, saleUnitsByProduct.get(pid) || [], item);
-        const isBonus = Boolean((item).isBonus) || (item.unitPrice !== undefined && item.unitPrice !== null && Number(item.unitPrice) === 0);
-        const bonusReason = (item).bonusReason || (isBonus ? 'بونص ترويجي / عينة مجانية' : null);
+        const isBonus =
+          Boolean(item.isBonus) ||
+          (item.unitPrice !== undefined && item.unitPrice !== null && Number(item.unitPrice) === 0);
+        const bonusReason = item.bonusReason || (isBonus ? 'بونص ترويجي / عينة مجانية' : null);
         const baseQty = Number((inputQty * multiplier).toFixed(4));
 
         // CANONICAL LOCK ORDER: Lock products first!
@@ -472,17 +527,18 @@ export class ExecuteFieldSaleInternalSlice {
         // is charged half_wholesale_price, falling back to
         // wholesale_price (then retail) when it is NULL — never to
         // zero, never straight to retail while wholesale is set.
-        const defaultBasePrice = customerType === 'wholesale' && prod.wholesale_price != null && Number(prod.wholesale_price) > 0
-          ? Number(prod.wholesale_price)
-          : (customerType === 'half_wholesale'
-            ? (prod.half_wholesale_price != null && Number(prod.half_wholesale_price) > 0
-              ? Number(prod.half_wholesale_price)
-              : (prod.wholesale_price != null && Number(prod.wholesale_price) > 0
-                ? Number(prod.wholesale_price)
-                : Number(prod.retail_price || 0)))
-            : (isCreditSale && prod.credit_price != null && Number(prod.credit_price) > 0
-              ? Number(prod.credit_price)
-              : Number(prod.retail_price || 0)));
+        const defaultBasePrice =
+          customerType === 'wholesale' && prod.wholesale_price != null && Number(prod.wholesale_price) > 0
+            ? Number(prod.wholesale_price)
+            : customerType === 'half_wholesale'
+              ? prod.half_wholesale_price != null && Number(prod.half_wholesale_price) > 0
+                ? Number(prod.half_wholesale_price)
+                : prod.wholesale_price != null && Number(prod.wholesale_price) > 0
+                  ? Number(prod.wholesale_price)
+                  : Number(prod.retail_price || 0)
+              : isCreditSale && prod.credit_price != null && Number(prod.credit_price) > 0
+                ? Number(prod.credit_price)
+                : Number(prod.retail_price || 0);
 
         // INV-VAN-PRICE-LIST-WIRING: the customer's assigned list (or
         // the tenant default), resolved once per sale above, discounts
@@ -499,7 +555,10 @@ export class ExecuteFieldSaleInternalSlice {
           defaultBasePrice,
           {
             paymentTerms: enginePaymentTerms,
-            categoryId: (prod as Record<string, unknown>).category_id != null ? Number((prod as Record<string, unknown>).category_id) : null,
+            categoryId:
+              (prod as Record<string, unknown>).category_id != null
+                ? Number((prod as Record<string, unknown>).category_id)
+                : null,
             costPrice: Number(prod.cost_price || 0),
           },
           bookDigits,
@@ -539,7 +598,13 @@ export class ExecuteFieldSaleInternalSlice {
           );
         }
 
-        bonusGate.recordLine(pid, prod.name || `صنف #${pid}`, isBonus, baseQty, effectiveBasePrice * multiplier * inputQty);
+        bonusGate.recordLine(
+          pid,
+          prod.name || `صنف #${pid}`,
+          isBonus,
+          baseQty,
+          effectiveBasePrice * multiplier * inputQty,
+        );
 
         const vanStock = await trxAny
           .selectFrom('product_location_stock')
@@ -591,7 +656,15 @@ export class ExecuteFieldSaleInternalSlice {
         // for offer savings and for the original-price fallback below.
         const baseUnitPrice = toBookMoney(effectiveBasePrice * multiplier);
         let systemAuthorizedPrice = baseUnitPrice;
-        let pricingTierType: 'cash' | 'credit' | 'offer' | 'bonus' | 'wholesale' | 'half_wholesale' = isBonus ? 'bonus' : (customerType === 'wholesale' ? 'wholesale' : (customerType === 'half_wholesale' ? 'half_wholesale' : (isCreditSale ? 'credit' : 'cash')));
+        let pricingTierType: 'cash' | 'credit' | 'offer' | 'bonus' | 'wholesale' | 'half_wholesale' = isBonus
+          ? 'bonus'
+          : customerType === 'wholesale'
+            ? 'wholesale'
+            : customerType === 'half_wholesale'
+              ? 'half_wholesale'
+              : isCreditSale
+                ? 'credit'
+                : 'cash';
         let unitOfferSavings = 0;
 
         if (isBonus) {
@@ -608,7 +681,15 @@ export class ExecuteFieldSaleInternalSlice {
           // quantity (inputQty), never on base units, never by
           // highest minimum quantity. The per-type price derivation
           // below is unchanged and still computes from the winner.
-          const matchingOffer = pickBestApplicableOffer(activeOffers, offerTodayIso, inputQty, baseUnitPrice, saleNow, bookDigits, businessTimezone);
+          const matchingOffer = pickBestApplicableOffer(
+            activeOffers,
+            offerTodayIso,
+            inputQty,
+            baseUnitPrice,
+            saleNow,
+            bookDigits,
+            businessTimezone,
+          );
 
           if (matchingOffer) {
             const offerVal = Number(matchingOffer.value || 0);
@@ -630,22 +711,25 @@ export class ExecuteFieldSaleInternalSlice {
               const minQ = Math.max(1, Number(matchingOffer.min_qty || 1));
               const bundles = Math.floor(inputQty / minQ);
               const rem = inputQty % minQ;
-              const bundleTotal = (bundles * offerVal) + (rem * effectiveBasePrice);
+              const bundleTotal = bundles * offerVal + rem * effectiveBasePrice;
               systemAuthorizedPrice = toBookMoney((bundleTotal / inputQty) * multiplier);
               pricingTierType = 'offer';
               unitOfferSavings = Math.max(0, toBookMoney(baseUnitPrice - systemAuthorizedPrice));
             } else if (matchingOffer.offer_type === 'bogo') {
               const buyQ = Math.max(1, Number(matchingOffer.bogo_buy_qty || 1));
               const getQ = Math.max(1, Number(matchingOffer.bogo_get_qty || 1));
-              const discPct = Math.min(100, Math.max(0, Number(matchingOffer.bogo_discount_percent ?? (offerVal || 100))));
+              const discPct = Math.min(
+                100,
+                Math.max(0, Number(matchingOffer.bogo_discount_percent ?? (offerVal || 100))),
+              );
               const cycle = buyQ + getQ;
               if (inputQty >= cycle) {
                 const fullCycles = Math.floor(inputQty / cycle);
                 const rem = inputQty % cycle;
-                const freeUnits = (fullCycles * getQ) + Math.max(0, rem - buyQ);
+                const freeUnits = fullCycles * getQ + Math.max(0, rem - buyQ);
                 bonusGate.recordFreeInside(pid, prod.name || `صنف #${pid}`, freeUnits, multiplier);
                 const discAmt = freeUnits * effectiveBasePrice * (discPct / 100);
-                const netTot = Math.max(0, (inputQty * effectiveBasePrice) - discAmt);
+                const netTot = Math.max(0, inputQty * effectiveBasePrice - discAmt);
                 systemAuthorizedPrice = toBookMoney((netTot / inputQty) * multiplier);
                 pricingTierType = 'offer';
                 unitOfferSavings = Math.max(0, toBookMoney(baseUnitPrice - systemAuthorizedPrice));
@@ -691,7 +775,12 @@ export class ExecuteFieldSaleInternalSlice {
                 403,
               );
             }
-          } else if (pricingTierType === 'wholesale' || pricingTierType === 'half_wholesale' || pricingTierType === 'credit' || listApplies) {
+          } else if (
+            pricingTierType === 'wholesale' ||
+            pricingTierType === 'half_wholesale' ||
+            pricingTierType === 'credit' ||
+            listApplies
+          ) {
             // INV-VAN-FIELD-SALE-WHOLESALE-PRICE: the server price is
             // authoritative for the wholesale tier — a higher client
             // price (the old frontend still sends retail) must not
@@ -764,9 +853,9 @@ export class ExecuteFieldSaleInternalSlice {
         // comparison: raw IEEE754 division makes an exact 5% read
         // 5.000000000000001, which would wrongly refuse a
         // sale sitting exactly on the cap.
-        const lineDiscountPercent = toBookMoney(lineGrossAuthorized > 0
-          ? ((priceCutDelta + lineDiscount) / lineGrossAuthorized) * 100
-          : 0);
+        const lineDiscountPercent = toBookMoney(
+          lineGrossAuthorized > 0 ? ((priceCutDelta + lineDiscount) / lineGrossAuthorized) * 100 : 0,
+        );
         await discountGate.assertLineWithinCap(discountGateCtx(), {
           productName: prod.name || pid,
           lineDiscountPercent,
@@ -796,9 +885,11 @@ export class ExecuteFieldSaleInternalSlice {
         repLineDiscountTotal = toBookMoney(repLineDiscountTotal + priceCutDelta + lineDiscount);
         capBaseTotal = toBookMoney(capBaseTotal + lineGrossAuthorized);
 
-        const originalPrice = (item).originalPrice
-          ? toBookMoney((item).originalPrice)
-          : (isBonus ? baseUnitPrice : Math.max(unitPrice, baseUnitPrice));
+        const originalPrice = item.originalPrice
+          ? toBookMoney(item.originalPrice)
+          : isBonus
+            ? baseUnitPrice
+            : Math.max(unitPrice, baseUnitPrice);
         const lineTotal = toBookMoney(unitPrice * inputQty - lineDiscount);
         const lineSubtotal = toBookMoney(originalPrice * inputQty);
         totalSale += lineTotal;
@@ -831,7 +922,10 @@ export class ExecuteFieldSaleInternalSlice {
           line_total: lineTotal,
           line_discount: lineDiscount,
           cost_price: Number(prod.cost_price || 0) * multiplier,
-          consumer_price: prod.consumer_price != null && Number(prod.consumer_price) > 0 ? Number(prod.consumer_price) * multiplier : null,
+          consumer_price:
+            prod.consumer_price != null && Number(prod.consumer_price) > 0
+              ? Number(prod.consumer_price) * multiplier
+              : null,
           pricing_tier_type: pricingTierType,
           unit_offer_savings: unitOfferSavings,
           unit_name: unitName,
@@ -999,25 +1093,34 @@ export class ExecuteFieldSaleInternalSlice {
       let configuredTaxRate: unknown;
       let vanPricesIncludeTax = false;
       for (const row of taxSettingRows) {
-        const rawValue = (row).value;
+        const rawValue = row.value;
         let parsedValue: unknown = rawValue;
         try {
           parsedValue = typeof rawValue === 'string' ? JSON.parse(rawValue) : rawValue;
         } catch {
           parsedValue = rawValue;
         }
-        if ((row).key === 'taxMode') {
+        if (row.key === 'taxMode') {
           vanPricesIncludeTax = parsedValue === 'inclusive' || parsedValue === true;
           continue;
         }
-        if ((row).key === 'taxRate') {
+        if (row.key === 'taxRate') {
           configuredTaxRate = parsedValue;
           continue;
         }
         if (configuredTaxRate === undefined) configuredTaxRate = parsedValue;
       }
       const vanTaxRate = resolveSaleTaxRate(configuredTaxRate, configuredTaxRate);
-      const vanTotals = computeInvoiceTotals(subtotalSale, discountSale, vanTaxRate, vanPricesIncludeTax, 0, 0, 0, bookDigits);
+      const vanTotals = computeInvoiceTotals(
+        subtotalSale,
+        discountSale,
+        vanTaxRate,
+        vanPricesIncludeTax,
+        0,
+        0,
+        0,
+        bookDigits,
+      );
       const vanTaxAmount = toBookMoney(vanTotals.taxAmount);
       totalSale = toBookMoney(vanTotals.total);
 
@@ -1125,7 +1228,17 @@ export class ExecuteFieldSaleInternalSlice {
         // company / collect first; cash still possible).
         const custRecord = await trxAny
           .selectFrom('customers')
-          .select(['id', 'name', 'balance', 'credit_limit', 'is_credit_blocked', 'credit_block_reason', 'customer_type', 'metadata', sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('credit_unlimited')])
+          .select([
+            'id',
+            'name',
+            'balance',
+            'credit_limit',
+            'is_credit_blocked',
+            'credit_block_reason',
+            'customer_type',
+            'metadata',
+            sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('credit_unlimited'),
+          ])
           .where('id', '=', resolvedCustomerId)
           .where('tenant_id', '=', tenantId)
           .forUpdate()
@@ -1134,7 +1247,11 @@ export class ExecuteFieldSaleInternalSlice {
         if (custRecord) {
           let custMeta: any = {};
           if (typeof custRecord.metadata === 'string') {
-            try { custMeta = JSON.parse(custRecord.metadata); } catch { custMeta = {}; }
+            try {
+              custMeta = JSON.parse(custRecord.metadata);
+            } catch {
+              custMeta = {};
+            }
           } else if (custRecord.metadata && typeof custRecord.metadata === 'object') {
             custMeta = custRecord.metadata;
           }
@@ -1149,7 +1266,7 @@ export class ExecuteFieldSaleInternalSlice {
           // separate package.
           const custCoords = extractCoordinatesFromCustomerLocation({
             metadata: custMeta,
-            locationUrl: (custRecord).location_url || custMeta?.location_url || custMeta?.locationUrl,
+            locationUrl: custRecord.location_url || custMeta?.location_url || custMeta?.locationUrl,
           });
 
           if (custCoords && isValidCoordinatePair(custCoords.lat, custCoords.lng)) {
@@ -1209,7 +1326,11 @@ export class ExecuteFieldSaleInternalSlice {
             customerId: resolvedCustomerId,
             customerName: custRecord.name || customerName,
             currentBalance: Number(custRecord.balance || 0),
-            creditLimit: Number(custRecord.credit_limit || 0), creditUnlimited: custRecord.credit_unlimited == null ? null : custRecord.credit_unlimited === 'true' || custRecord.credit_unlimited === true,
+            creditLimit: Number(custRecord.credit_limit || 0),
+            creditUnlimited:
+              custRecord.credit_unlimited == null
+                ? null
+                : custRecord.credit_unlimited === 'true' || custRecord.credit_unlimited === true,
             isCreditBlocked: Boolean(custRecord.is_credit_blocked),
             creditBlockReason: custRecord.credit_block_reason,
             customerType: custRecord.customer_type,
@@ -1232,7 +1353,9 @@ export class ExecuteFieldSaleInternalSlice {
               wasBlocked: true,
               severity: 'high',
               titleAr: 'محاولة كسر سقف الائتمان أو البيع الآجل لعميل محظور',
-              detailsAr: creditCheck.errorMessageAr || `حاول المندوب بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" بالمخالفة لضوابط الائتمان.`,
+              detailsAr:
+                creditCheck.errorMessageAr ||
+                `حاول المندوب بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" بالمخالفة لضوابط الائتمان.`,
               attemptedAmount: creditOwed,
             });
             throw new AppError(
@@ -1271,7 +1394,6 @@ export class ExecuteFieldSaleInternalSlice {
               );
             }
           }
-
         }
       }
 
@@ -1281,15 +1403,16 @@ export class ExecuteFieldSaleInternalSlice {
       // "legacy priced" and a second return never hits the
       // reconciliation wall for want of net pricing. An empty sale
       // has no lines to price and keeps its previous behaviour.
-      const vanLineAllocations = saleItemRecords.length > 0
-        ? allocateVanSaleLinePricing({
-          lines: saleItemRecords.map((it) => ({ lineTotal: Number(it.line_total || 0), qty: Number(it.qty || 0) })),
-          invoiceDiscount: discountSale,
-          invoiceTax: vanTaxAmount,
-          pricesIncludeTax: vanPricesIncludeTax,
-          digits: bookDigits,
-        })
-        : [];
+      const vanLineAllocations =
+        saleItemRecords.length > 0
+          ? allocateVanSaleLinePricing({
+              lines: saleItemRecords.map((it) => ({ lineTotal: Number(it.line_total || 0), qty: Number(it.qty || 0) })),
+              invoiceDiscount: discountSale,
+              invoiceTax: vanTaxAmount,
+              pricesIncludeTax: vanPricesIncludeTax,
+              digits: bookDigits,
+            })
+          : [];
 
       const tempDocNo = `TMP-VAN-${Date.now()}`;
       const insertedSale = await trxAny
@@ -1307,13 +1430,30 @@ export class ExecuteFieldSaleInternalSlice {
           tax_amount: vanTaxAmount,
           // Cash/Credit collected in the field sits with the rep (or customer receivable) until settleTrip, whereas
           // Card/Bank/InstaPay settle to Bank via sale_payments but stay 'pending_review' until matched (0383).
-          paid_amount: (isCard || isInstapay) ? totalSale : 0,
+          paid_amount: isCard || isInstapay ? totalSale : 0,
           store_credit_used: 0,
           prices_include_tax: vanPricesIncludeTax,
           status: 'posted',
           payment_type: payload.paymentMethod,
-          payment_channel: isCash ? 'cash' : (isCard ? 'card' : (isInstapay ? (payload.paymentMethod === 'vodafone_cash' ? 'vodafone_cash' : 'bank_transfer') : (isCredit ? 'credit' : 'mixed'))),
-          collection_status: isCash ? 'prepaid_by_rep' : ((isCard || isInstapay) ? 'settled_to_bank' : (isSplit && cashPaid > 0 ? 'prepaid_by_rep' : null)), ...((isCard || isInstapay) && totalSale > 0 ? { transfer_review_status: 'pending_review' } : {}),
+          payment_channel: isCash
+            ? 'cash'
+            : isCard
+              ? 'card'
+              : isInstapay
+                ? payload.paymentMethod === 'vodafone_cash'
+                  ? 'vodafone_cash'
+                  : 'bank_transfer'
+                : isCredit
+                  ? 'credit'
+                  : 'mixed',
+          collection_status: isCash
+            ? 'prepaid_by_rep'
+            : isCard || isInstapay
+              ? 'settled_to_bank'
+              : isSplit && cashPaid > 0
+                ? 'prepaid_by_rep'
+                : null,
+          ...((isCard || isInstapay) && totalSale > 0 ? { transfer_review_status: 'pending_review' } : {}),
           customer_id: resolvedCustomerId,
           branch_id: branchId,
           location_id: vanLocId,
@@ -1357,7 +1497,8 @@ export class ExecuteFieldSaleInternalSlice {
           // receipt instant as received_at (POS pattern, verbatim).
           // Online: the spread is empty and the column defaults apply.
           ...offlineSaleTimestamps(offlineCreatedAt),
-          gps_missing_reason: payload.deliveryGpsLat != null && payload.deliveryGpsLng != null ? null : payload.gpsMissingReason || null,
+          gps_missing_reason:
+            payload.deliveryGpsLat != null && payload.deliveryGpsLng != null ? null : payload.gpsMissingReason || null,
           delivery_proof_photo: payload.deliveryProofPhoto || null,
           packaging_breakdown: payload.packagingBreakdown ? JSON.stringify(payload.packagingBreakdown) : null,
           tenant_id: tenantId,
@@ -1463,7 +1604,11 @@ export class ExecuteFieldSaleInternalSlice {
           .insertInto('sale_payments')
           .values({
             sale_id: createdSaleId,
-            payment_channel: isCard ? 'card' : (payload.paymentMethod === 'vodafone_cash' ? 'vodafone_cash' : 'bank_transfer'),
+            payment_channel: isCard
+              ? 'card'
+              : payload.paymentMethod === 'vodafone_cash'
+                ? 'vodafone_cash'
+                : 'bank_transfer',
             amount: totalSale,
             applied_amount: totalSale,
             tendered_amount: totalSale,
@@ -1587,16 +1732,28 @@ export class ExecuteFieldSaleInternalSlice {
     // GPS location learning after posting (best-effort, never blocks).
     if (resolvedCustomerId) {
       await recordSaleLocationLearning(this.anyDb, this.vanFraudRadarService, {
-        tenantId, accountId, customerId: resolvedCustomerId, customerName, repId,
-        tripId: payload.tripId, saleId: createdSaleId, docNo, creditOwed,
-        lat: payload.deliveryGpsLat, lng: payload.deliveryGpsLng,
+        tenantId,
+        accountId,
+        customerId: resolvedCustomerId,
+        customerName,
+        repId,
+        tripId: payload.tripId,
+        saleId: createdSaleId,
+        docNo,
+        creditOwed,
+        lat: payload.deliveryGpsLat,
+        lng: payload.deliveryGpsLng,
       });
     }
 
     // Owner radar: many invoices from one spot (signal only).
     await this.vanFraudRadarService.checkManyInvoicesSamePlace({
-      tenantId, accountId, repId, tripId: payload.tripId,
-      lat: payload.deliveryGpsLat, lng: payload.deliveryGpsLng,
+      tenantId,
+      accountId,
+      repId,
+      tripId: payload.tripId,
+      lat: payload.deliveryGpsLat,
+      lng: payload.deliveryGpsLng,
     });
 
     return {

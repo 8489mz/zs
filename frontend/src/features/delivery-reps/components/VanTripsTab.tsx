@@ -12,6 +12,8 @@ import { AdminSettleTripModal } from './AdminSettleTripModal';
 import { resolveCountBadge } from '@/shared/utils/count-badge';
 import { formatVanDateTime, formatVanTime } from '../utils/van-clock';
 import { VanTripVisitsSection } from './VanTripVisitsSection';
+import { VanTripKpiSummary } from './VanTripKpiSummary';
+import { vanRepColor } from '../utils/van-rep-color';
 
 export function VanTripsTab() {
   const { t: __t } = useTranslation();
@@ -385,7 +387,7 @@ export function VanTripsTab() {
                     #{t.id}
                   </td>
                   <td style={{ padding: '8px 6px' }}>
-                    <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '12px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <div style={{ fontWeight: 800, color: vanRepColor(t.repId).fg, background: vanRepColor(t.repId).bg, borderRadius: '6px', padding: '1px 7px', display: 'inline-block', fontSize: '12px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {t.repName}
                     </div>
                     <div style={{ display: 'flex', gap: '4px', alignItems: 'center', marginTop: '2px', flexWrap: 'wrap' }}>
@@ -501,40 +503,7 @@ export function VanTripsTab() {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }} dir="rtl">
-              {/* Financial KPI Summary */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '10px' }}>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s35', __t('delivery_reps.van_trips_tab.s35', "البضاعة المحملة"))}</span>
-                  <strong style={{ fontSize: '14px', color: '#1e293b' }}>{tripDetails.trip.loadedAmount.toFixed(2)} <CurrencySymbol /></strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s36', __t('delivery_reps.van_trips_tab.s36', "المبيعات الميدانية"))}</span>
-                  <strong style={{ fontSize: '14px', color: '#0f172a' }}>{tripDetails.trip.salesAmount.toFixed(2)} <CurrencySymbol /></strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s37', __t('delivery_reps.van_trips_tab.s37', "الكاش المحصل"))}</span>
-                  <strong style={{ fontSize: '14px', color: '#15803d' }}>{tripDetails.trip.cashCollected.toFixed(2)} <CurrencySymbol /></strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s38', __t('delivery_reps.van_trips_tab.s38', "إجمالي المرتجعات"))}</span>
-                  <strong style={{ fontSize: '14px', color: '#b91c1c' }}>{tripDetails.trip.returnsAmount.toFixed(2)} <CurrencySymbol /></strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s39', __t('delivery_reps.van_trips_tab.s39', "مصروفات الرحلة"))}</span>
-                  <strong style={{ fontSize: '14px', color: '#b91c1c' }}>
-                    {(adminExpenses.reduce((s, e) => s + Number(e.amount || 0), 0) || Number(tripDetails.trip.tripExpenses || 0)).toFixed(2)} <CurrencySymbol />
-                  </strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s40', __t('delivery_reps.van_trips_tab.s40', "عجز / زيادة الوردية"))}</span>
-                  <strong style={{ fontSize: '14px', color: tripDetails.trip.variance < 0 ? '#dc2626' : '#16a34a' }}>
-                    {tripDetails.trip.variance.toFixed(2)} <CurrencySymbol />
-                  </strong>
-                </div>
-              </div>
-
-                            {/* Section 1: Sales Invoices with GPS */}
-
+              <VanTripKpiSummary trip={tripDetails.trip} expensesTotal={adminExpenses.reduce((s, e) => s + Number(e.amount || 0), 0) || Number(tripDetails.trip.tripExpenses || 0)} />
 
               {tripDetails.sales.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
@@ -646,7 +615,6 @@ export function VanTripsTab() {
 
               )}
               <VanTripVisitsSection visits={tripDetails.visits || []} vanTimezone={vanTimezone} />
-                            {/* Section 2: Collections with GPS */}
 
               {tripDetails.collections.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
@@ -726,7 +694,6 @@ export function VanTripsTab() {
               </div>
 
               )}
-                            {/* Section 3: Current Stock on Van */}
 
               {tripDetails.vanStock.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
@@ -769,7 +736,6 @@ export function VanTripsTab() {
               </div>
 
               )}
-                            {/* Section 4: Approved Field Trip Expenses */}
 
               {adminExpenses.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
