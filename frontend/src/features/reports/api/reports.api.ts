@@ -13,9 +13,15 @@ export interface NetProfitReport {
     /** Informational only — already netted inside revenue. */
     discountsTotal: number;
     netSales: number;
+    /** Freelance delivery fees + tips deducted from revenue. */
+    passThroughLiabilities: number;
     cogs: number;
     grossProfit: number;
     expensesTotal: number;
+    /* Posted in the ledger with no expenses row; net = expenses - other income. */
+    ledgerExpensesTotal: number;
+    ledgerOtherIncomeTotal: number;
+    ledgerOperatingNet: number;
     /* INV-REPORTS-OPERATING-MATERIALS-6900: the 6900 split, read off
     summary.expenses by the backend — recorded + operating materials =
     expensesTotal. Always sent by GET /api/reports/net-profit. */

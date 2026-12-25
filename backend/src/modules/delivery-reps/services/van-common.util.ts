@@ -382,6 +382,10 @@ export async function getCustomerRepBalancesMap(
     return aggregateCustomerBalancesByRep([], options?.customerTotalBalances, options.moneyDigits);
   }
 
+  const repIdExpr = sql<
+    number | null
+  >`COALESCE(vt.rep_id, s.delivery_rep_id, vfr.rep_id, rds.delivery_rep_id, cp.rep_id)`;
+
   let query = anyDb
     .selectFrom('customer_ledger as cl')
     .leftJoin('van_sales_trips as vt', (join: any) =>
@@ -399,20 +403,36 @@ export async function getCustomerRepBalancesMap(
         .onRef('vfr.tenant_id', '=', 'cl.tenant_id')
         .on('cl.reference_type', '=', 'van_field_return'),
     )
-    .leftJoin('delivery_representatives as dr', (join: any) =>
+    // Older office returns and receipts carry no van_trip_id: resolve the rep
+    // at read time. Every join is on a primary key, so no row is duplicated.
+    .leftJoin('return_documents as rd', (join: any) =>
       join
-        .on('dr.id', '=', sql`COALESCE(vt.rep_id, s.delivery_rep_id, vfr.rep_id)`)
-        .onRef('dr.tenant_id', '=', 'cl.tenant_id'),
+        .onRef('rd.id', '=', 'cl.reference_id')
+        .onRef('rd.tenant_id', '=', 'cl.tenant_id')
+        .on('cl.reference_type', '=', 'return_document')
+        .on('rd.return_type', '=', 'sale'),
+    )
+    .leftJoin('sales as rds', (join: any) =>
+      join.onRef('rds.id', '=', 'rd.invoice_id').onRef('rds.tenant_id', '=', 'rd.tenant_id'),
+    )
+    .leftJoin('customer_payments as cp', (join: any) =>
+      join
+        .onRef('cp.id', '=', 'cl.reference_id')
+        .onRef('cp.tenant_id', '=', 'cl.tenant_id')
+        .on('cl.reference_type', '=', 'customer_payment'),
+    )
+    .leftJoin('delivery_representatives as dr', (join: any) =>
+      join.on('dr.id', '=', repIdExpr).onRef('dr.tenant_id', '=', 'cl.tenant_id'),
     )
     .select([
       'cl.customer_id',
-      sql<number | null>`COALESCE(vt.rep_id, s.delivery_rep_id, vfr.rep_id)`.as('rep_id'),
+      repIdExpr.as('rep_id'),
       'dr.name as rep_name',
       sql<number>`COALESCE(SUM(CASE WHEN cl.amount > 0 THEN cl.amount ELSE 0 END), 0)`.as('total_debit'),
       sql<number>`COALESCE(SUM(CASE WHEN cl.amount < 0 THEN cl.amount ELSE 0 END), 0)`.as('total_credit_neg'),
     ])
     .where('cl.tenant_id', '=', tenantId)
-    .groupBy(['cl.customer_id', sql`COALESCE(vt.rep_id, s.delivery_rep_id, vfr.rep_id)`, 'dr.name']);
+    .groupBy(['cl.customer_id', repIdExpr, 'dr.name']);
 
   if (customerIds.length > 0) {
     query = query.where('cl.customer_id', 'in', customerIds);

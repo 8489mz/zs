@@ -107,6 +107,7 @@ export type FinancialSummaryResponse = {
     cogs: number;
     grossProfit: number;
     operatingExpenses: number;
+    otherIncome: number;
     netProfit: number;
     customerCollections: number;
     supplierPayments: number;

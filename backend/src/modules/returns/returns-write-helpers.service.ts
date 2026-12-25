@@ -159,6 +159,7 @@ export class ReturnsWriteHelpersService {
     auth: AuthContext,
     branchId: number | null,
     locationId: number | null,
+    vanTripId: number | null = null,
   ): Promise<void> {
     const scope = this.scope(auth);
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
@@ -178,6 +179,7 @@ export class ReturnsWriteHelpersService {
       tenantId: scope.tenantId,
       accountId: scope.accountId,
       moneyDigits,
+      ...(vanTripId ? { vanTripId } : {}),
     });
   }
 

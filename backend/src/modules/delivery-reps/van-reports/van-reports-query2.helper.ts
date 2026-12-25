@@ -1,6 +1,7 @@
 import { sql, type Kysely } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import type { TripDims, VanReportContext } from './van-reports-context.helper';
+import { fetchInvoiceReturns } from './van-reports-invoice-returns.helper';
 
 /**
  * Van reports V1 fetchers, part 2: field returns, trips of the period,
@@ -24,6 +25,11 @@ export interface ReturnDocRow extends TripDims {
   reason: string;
   totalAmount: number;
   taxShare: number;
+  /** 'field' = van_field_returns; 'invoice' = return document of a van_sale invoice. */
+  source: 'field' | 'invoice';
+  /** Refund split, set for invoice returns only (from refund_allocations). */
+  cashAmount?: number;
+  creditAmount?: number;
 }
 
 async function fetchReturnsByStatus(
@@ -92,6 +98,7 @@ async function fetchReturnsByStatus(
     reason: row.reason || '',
     totalAmount: num(row.totalAmount),
     taxShare: num(row.taxShare),
+    source: 'field' as const,
     tripId: idOrNull(row.tripId),
     warehouseId: idOrNull(row.warehouseId),
     vehicleId: idOrNull(row.vehicleId),
@@ -99,8 +106,11 @@ async function fetchReturnsByStatus(
   }));
 }
 
-export const fetchApprovedReturns = (db: Kysely<Database>, ctx: VanReportContext) =>
-  fetchReturnsByStatus(db, ctx, 'approved');
+/** Approved field returns plus return documents of van_sale invoices. */
+export async function fetchApprovedReturns(db: Kysely<Database>, ctx: VanReportContext): Promise<ReturnDocRow[]> {
+  const [field, invoice] = await Promise.all([fetchReturnsByStatus(db, ctx, 'approved'), fetchInvoiceReturns(db, ctx)]);
+  return [...field, ...invoice];
+}
 export const fetchPendingReturns = (db: Kysely<Database>, ctx: VanReportContext) =>
   fetchReturnsByStatus(db, ctx, 'pending_approval');
 
@@ -301,16 +311,22 @@ export interface VanRepRow {
   id: number;
   name: string;
   isActive: boolean;
+  branchId: number | null;
 }
 
 /** Van reps of the tenant (flag or rep_type), active and historical. */
 export async function fetchVanReps(db: Kysely<Database>, tenantId: string): Promise<VanRepRow[]> {
   const rows = await db
     .selectFrom('delivery_representatives')
-    .select(['id', 'name', 'is_active as isActive'])
+    .select(['id', 'name', 'is_active as isActive', 'branch_id as branchId'])
     .where('tenant_id', '=', tenantId)
     .where((eb) => eb.or([eb('is_van_rep', '=', true), eb('rep_type', 'in', ['van', 'both'])]))
     .orderBy('name', 'asc')
     .execute();
-  return rows.map((row) => ({ id: Number(row.id), name: row.name || '', isActive: Boolean(row.isActive) }));
+  return rows.map((row) => ({
+    id: Number(row.id),
+    name: row.name || '',
+    isActive: Boolean(row.isActive),
+    branchId: idOrNull(row.branchId),
+  }));
 }

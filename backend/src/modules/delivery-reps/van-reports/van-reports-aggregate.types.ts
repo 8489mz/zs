@@ -23,6 +23,9 @@ export interface AggregateReturnRow {
   refundMethod: string;
   /** Tax share of the return, from the linked sale; 0 when unknown. */
   taxShare: number;
+  /** Refund split of a mixed return; when absent it follows refundMethod. */
+  cashAmount?: number;
+  creditAmount?: number;
 }
 
 export interface AggregateTripRow {

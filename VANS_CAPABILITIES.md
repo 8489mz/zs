@@ -1056,3 +1056,11 @@
   - Delivering a pre-sales order by a rep with no linked user login records `created_by` NULL instead of 0.
   - A refused value now names its field in the message shown to the rep.
   - Evidence: `van-sale-real-schema.spec.ts` (all tenders, customer kinds, GPS on/off, offline, pre-sales, POS on the migrated schema), `error.mapper.spec.ts`, `api-error-message.spec.ts`.
+
+### Van numbers and branch scope (2026-12-25)
+
+- Van reports approved returns include return documents of posted `van_sale` invoices, by return date and allocated tax, split cash/credit from `refund_allocations`; trip cash custody is not reduced a second time.
+- Van reports filters, overview, tabs, export, custody and exceptions follow the report branch scope (users without an assigned branch are unchanged).
+- Fraud radar: a repeated-shortage event no longer adds to the amount at risk; blocked attempts count only events actually blocked.
+- Rep monthly figures have one definition (`rep-month-figures.helper.ts`): net sales after both return kinds, collections = trip-linked `customer_payments` of the rep on every channel; tenant-timezone month and day bounds.
+- Office sale returns and receipts linked to a trip now stamp `customer_ledger.van_trip_id`; older rows resolve their rep at read time.

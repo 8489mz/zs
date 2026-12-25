@@ -1,6 +1,6 @@
 import { sql, type Kysely } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
-import { matchesFilters, type VanReportContext } from './van-reports-context.helper';
+import { isBranchInScope, matchesFilters, type VanReportContext } from './van-reports-context.helper';
 import type { TripDocRow } from './van-reports-query2.helper';
 import { roundMoney } from './van-reports-money.helper';
 
@@ -171,7 +171,16 @@ export async function fetchCustody(
       .where('tenant_id', '=', ctx.tenantId)
       .where('id', '=', ctx.filters.vehicleId)
       .executeTakeFirst();
-    if (vehicle?.vanLocationId != null) {
+    const vehicleLocation =
+      vehicle?.vanLocationId == null || !ctx.filters.branchScopeIds
+        ? null
+        : await db
+            .selectFrom('stock_locations')
+            .select(['branch_id as branchId'])
+            .where('tenant_id', '=', ctx.tenantId)
+            .where('id', '=', Number(vehicle.vanLocationId))
+            .executeTakeFirst();
+    if (vehicle?.vanLocationId != null && isBranchInScope(ctx.filters, vehicleLocation?.branchId)) {
       locations.set(
         Number(vehicle.vanLocationId),
         [vehicle.modelName, vehicle.plateNumber].filter(Boolean).join(' ').trim(),

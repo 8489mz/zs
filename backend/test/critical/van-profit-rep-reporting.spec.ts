@@ -1098,7 +1098,8 @@ async function main(): Promise<void> {
       assert.equal(report.today.salesCount, 1);
       assert.equal(report.today.salesTotal, 1000);
       assert.equal(report.currentTarget.targetAmount, 5000);
-      assert.equal(report.currentTarget.actualSalesMtd, 1500);
+      // Target actuals are net of the approved 100 return.
+      assert.equal(report.currentTarget.actualSalesMtd, 1400);
       assert.equal(report.targetsHistory.length, 2);
       assert.equal(report.dueByDay.length, 2, 'today + other day in current month');
       assert.equal(

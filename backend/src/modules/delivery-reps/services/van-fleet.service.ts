@@ -112,7 +112,14 @@ export class VanFleetService {
 
   async listFuelLogs(
     tenantId: string,
-    filters?: { vehicleId?: number; repId?: number; dateFrom?: string; dateTo?: string },
+    filters?: {
+      vehicleId?: number;
+      repId?: number;
+      dateFrom?: string;
+      dateTo?: string;
+      createdFrom?: Date;
+      createdTo?: Date;
+    },
   ) {
     return this.fuelSlice.listFuelLogs(tenantId, filters);
   }

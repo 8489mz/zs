@@ -7,6 +7,7 @@ import { QueryFeedback } from '@/shared/components/query-feedback';
 import { FormSection } from '@/shared/components/form-section';
 import { ReportMetricCard } from '@/shared/components/report-metric-card';
 import { formatCurrency } from '@/lib/format';
+import { getCurrencyDecimals } from '@/lib/currencies';
 
 import { accountingApi, type FinancialSummaryBreakdownRow } from '@/features/accounting/api/accounting.api';
 
@@ -28,14 +29,15 @@ export function AccountingFinancialSummaryPage() {
   const summaryItems = useMemo(() => {
     if (!cards) return [];
     return [
-      { key: 'grossSales', label: 'إجمالي المبيعات', value: formatCurrency(cards.grossSales) },
-      { key: 'returnsDiscounts', label: 'مردودات وخصومات', value: formatCurrency((cards.salesReturns || 0) + (cards.salesDiscounts || 0)) },
-      { key: 'netSales', label: 'صافي المبيعات', value: formatCurrency(cards.netSales) },
-      { key: 'cogs', label: 'تكلفة البضاعة', value: formatCurrency(cards.cogs) },
-      { key: 'grossProfit', label: 'مجمل الربح', value: formatCurrency(cards.grossProfit) },
-      { key: 'expenses', label: 'المصروفات', value: formatCurrency(cards.operatingExpenses) },
-      { key: 'netProfit', label: 'صافي الربح', value: formatCurrency(cards.netProfit) },
-      { key: 'cashMovement', label: 'صافي حركة النقدية — حركة الفترة من دفتر الأستاذ، ليست رصيدًا', value: formatCurrency(cards.netCashMovement) },
+      { key: 'grossSales', label: 'إجمالي المبيعات', value: Number(cards.grossSales || 0) },
+      { key: 'returnsDiscounts', label: 'مردودات وخصومات', value: (cards.salesReturns || 0) + (cards.salesDiscounts || 0) },
+      { key: 'netSales', label: 'صافي المبيعات', value: Number(cards.netSales || 0) },
+      { key: 'cogs', label: 'تكلفة البضاعة', value: Number(cards.cogs || 0) },
+      { key: 'grossProfit', label: 'مجمل الربح', value: Number(cards.grossProfit || 0) },
+      { key: 'expenses', label: 'المصروفات', value: Number(cards.operatingExpenses || 0) },
+      { key: 'otherIncome', label: 'إيرادات أخرى', value: Number(cards.otherIncome || 0) },
+      { key: 'netProfit', label: 'صافي الربح', value: Number(cards.netProfit || 0) },
+      { key: 'cashMovement', label: 'صافي حركة النقدية — حركة الفترة من دفتر الأستاذ، ليست رصيدًا', value: Number(cards.netCashMovement || 0) },
     ];
   }, [cards]);
 
@@ -92,7 +94,7 @@ export function AccountingFinancialSummaryPage() {
             <div className="reports-workspace">
               <div className="reports-spotlight-grid compact-spotlight-grid">
                 {summaryItems.map((stat) => (
-                  <ReportMetricCard key={stat.key} label={stat.label as string} value={Number(stat.value) || 0} tone={['netProfit', 'cashMovement'].includes(stat.key) ? 'success' : 'primary'} />
+                  <ReportMetricCard key={stat.key} label={stat.label as string} value={stat.value} formatter={formatCurrency} decimals={getCurrencyDecimals()} tone={['netProfit', 'cashMovement'].includes(stat.key) ? 'success' : 'primary'} />
                 ))}
               </div>
             </div>

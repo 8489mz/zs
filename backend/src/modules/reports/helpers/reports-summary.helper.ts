@@ -11,6 +11,7 @@ import {
 } from './reports-query.helper';
 import { sumMoney, toMoney } from './reports-math.helper';
 import { fetchApprovedVanFieldReturnsSummary } from '../../../common/utils/van-field-returns-summary.util';
+import { excludeImportCapitalizedExpenses, fetchLedgerOperatingTotals } from './reports-gl-operating.helper';
 import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 
 // INV-REPORTS-OPERATING-MATERIALS-6900: stock issued permanently for
@@ -41,6 +42,9 @@ export type SummaryTotals = {
   purchasesTotal: number;
   expensesTotal: number;
   operatingMaterialsTotal?: number;
+  // Posted in the ledger with no `expenses` row (reports-gl-operating.helper).
+  ledgerExpensesTotal?: number;
+  ledgerOtherIncomeTotal?: number;
   salesReturnsTotal: number;
   purchaseReturnsTotal: number;
   // INV-SALES-REPORT-RETURNS-CARD: the sales-report "returns and discounts"
@@ -166,7 +170,10 @@ export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTot
   const netPurchases = money(totals.purchasesTotal - totals.purchaseReturnsTotal);
   const grossProfit = money(netSales - totals.cogs);
   const grossMarginPercent = netSales > 0 ? toMoney((grossProfit / netSales) * 100) : 0;
-  const netOperatingProfit = money(grossProfit - totals.expensesTotal);
+  const ledgerExpensesTotal = money(totals.ledgerExpensesTotal || 0);
+  const ledgerOtherIncomeTotal = money(totals.ledgerOtherIncomeTotal || 0);
+  const ledgerOperatingNet = money(ledgerExpensesTotal - ledgerOtherIncomeTotal);
+  const netOperatingProfit = money(grossProfit - totals.expensesTotal - ledgerOperatingNet);
 
   return {
     sales: {
@@ -218,6 +225,9 @@ export function buildCommercialSummary(counts: SummaryCounts, totals: SummaryTot
       grossProfit,
       grossMarginPercent,
       netOperatingProfit,
+      ledgerExpensesTotal,
+      ledgerOtherIncomeTotal,
+      ledgerOperatingNet,
       informationalOnlyPurchasesInPeriod: netPurchases,
     },
     // INV-VAN-PROFIT-REP-REPORTING: the net-profit view needs the tax
@@ -256,9 +266,13 @@ export function buildNetProfitLines(
     returnsNetOfTax: number;
     discountsTotal: number;
     netSales: number;
+    passThroughLiabilities: number;
     cogs: number;
     grossProfit: number;
     expensesTotal: number;
+    ledgerExpensesTotal: number;
+    ledgerOtherIncomeTotal: number;
+    ledgerOperatingNet: number;
     recordedExpensesTotal: number;
     operatingMaterialsTotal: number;
     operatingMaterialsAccountCode: string;
@@ -292,6 +306,9 @@ export function buildNetProfitLines(
   const operatingMaterialsTotal = Number(expenses.operatingMaterialsTotal ?? 0);
   const recordedExpensesTotal = Number(expenses.recordedTotal ?? expensesTotal - operatingMaterialsTotal);
   const netOperatingProfit = Number(commercial.netOperatingProfit ?? 0);
+  const ledgerExpensesTotal = Number(commercial.ledgerExpensesTotal ?? 0);
+  const ledgerOtherIncomeTotal = Number(commercial.ledgerOtherIncomeTotal ?? 0);
+  const ledgerOperatingNet = Number(commercial.ledgerOperatingNet ?? 0);
   return {
     lines: {
       revenue,
@@ -299,9 +316,13 @@ export function buildNetProfitLines(
       returnsNetOfTax,
       discountsTotal,
       netSales: Number(sales.netSales ?? 0),
+      passThroughLiabilities,
       cogs,
       grossProfit,
       expensesTotal,
+      ledgerExpensesTotal,
+      ledgerOtherIncomeTotal,
+      ledgerOperatingNet,
       recordedExpensesTotal,
       operatingMaterialsTotal,
       operatingMaterialsAccountCode: OPERATING_MATERIALS_ACCOUNT_CODE,
@@ -312,7 +333,7 @@ export function buildNetProfitLines(
     // final figure; discounts are excluded by design (see above).
     reconciliation: {
       expectedNetOperatingProfit: toMoney(
-        revenue - salesTaxTotal - passThroughLiabilities - returnsNetOfTax - cogs - expensesTotal,
+        revenue - salesTaxTotal - passThroughLiabilities - returnsNetOfTax - cogs - expensesTotal - ledgerOperatingNet,
         digits,
       ),
       netOperatingProfit,
@@ -500,6 +521,8 @@ export function buildReportSummaryPayload(args: {
         purchasesTotal,
         expensesTotal,
         operatingMaterialsTotal,
+        ledgerExpensesTotal: totalsOverride?.ledgerExpensesTotal ?? 0,
+        ledgerOtherIncomeTotal: totalsOverride?.ledgerOtherIncomeTotal ?? 0,
         salesReturnsTotal,
         purchaseReturnsTotal,
         salesDiscountsTotal,
@@ -557,6 +580,7 @@ export async function buildReportSummaryAggregates(args: {
   toDate: Date;
   tenantId: string;
   deliveryFeeMode: string;
+  digits?: MoneyDigits;
 }): Promise<{
   countsOverride: SummaryCounts;
   totalsOverride: SummaryTotals;
@@ -634,6 +658,7 @@ export async function buildReportSummaryAggregates(args: {
       .selectFrom('expenses')
       .select([sql<number>`count(*)`.as('expenses_count'), sql<number>`coalesce(sum(amount), 0)`.as('expenses_total')])
       .where(sql<boolean>`nullif(to_jsonb(expenses)->>'cancelled_at', '') is null`)
+      .where(excludeImportCapitalizedExpenses())
       .where('expense_date', '>=', fromDate)
       .where('expense_date', '<=', toDate)
       .where(buildTenantPredicate(tenantId)),
@@ -820,6 +845,7 @@ export async function buildReportSummaryAggregates(args: {
     returnedCogsRow,
     topProductsRows,
     vanFieldReturnsSummary,
+    ledgerOperating,
   ] = await Promise.all([
     salesAggQuery.executeTakeFirst(),
     purchasesAggQuery.executeTakeFirst(),
@@ -833,6 +859,7 @@ export async function buildReportSummaryAggregates(args: {
     returnedCogsQuery.executeTakeFirst(),
     topProductsQuery.execute(),
     fetchApprovedVanFieldReturnsSummary({ db, tenantId, fromDate, toDate, query }),
+    fetchLedgerOperatingTotals({ db, tenantId, fromDate, toDate, query, digits: args.digits }),
   ]);
 
   let returnsCount = vanFieldReturnsSummary.count;
@@ -886,6 +913,8 @@ export async function buildReportSummaryAggregates(args: {
     purchasesTotal: Number(purchasesAggRow?.purchases_total || 0),
     expensesTotal: Number(expensesAggRow?.expenses_total || 0) + Number(operatingMaterialsRow?.materials_total || 0),
     operatingMaterialsTotal: Number(operatingMaterialsRow?.materials_total || 0),
+    ledgerExpensesTotal: ledgerOperating.expenses,
+    ledgerOtherIncomeTotal: ledgerOperating.otherIncome,
     salesReturnsTotal,
     purchaseReturnsTotal,
     salesDiscountsTotal: Number(salesAggRow?.sales_discounts_total || 0),

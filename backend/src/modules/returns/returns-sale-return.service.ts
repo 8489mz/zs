@@ -51,7 +51,7 @@ export interface ReturnsSaleReturnDeps {
   insertReturnDocument: (trx: Kysely<Database>, row: ReturnDocumentInput, auth: AuthContext) => Promise<{ id: number; docNo: string }>;
   insertReturnItem: (trx: Kysely<Database>, row: { returnDocumentId: number; productId: number | null; productName: string; qty: number; unitTotal: number; lineTotal: number; allocatedTax?: number | null; costPrice?: number | null; saleItemId?: number; purchaseItemId?: number }, auth: AuthContext) => Promise<void>;
   addStoreCredit: (trx: Transaction<Database>, customerId: number, amount: number, auth: AuthContext) => Promise<void>;
-  addCustomerLedgerEntry: (trx: Transaction<Database>, customerId: number, amount: number, entryType: string, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null) => Promise<void>;
+  addCustomerLedgerEntry: (trx: Transaction<Database>, customerId: number, amount: number, entryType: string, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null, vanTripId?: number | null) => Promise<void>;
   addTreasuryTransaction: (trx: Transaction<Database>, txnType: string, amount: number, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null, cashRefund?: boolean) => Promise<void>;
 }
 
@@ -69,7 +69,7 @@ export class ReturnsSaleReturnService {
   private readonly insertReturnDocument: (trx: Kysely<Database>, row: ReturnDocumentInput, auth: AuthContext) => Promise<{ id: number; docNo: string }>;
   private readonly insertReturnItem: (trx: Kysely<Database>, row: { returnDocumentId: number; productId: number | null; productName: string; qty: number; unitTotal: number; lineTotal: number; allocatedTax?: number | null; costPrice?: number | null; saleItemId?: number; purchaseItemId?: number }, auth: AuthContext) => Promise<void>;
   private readonly addStoreCredit: (trx: Transaction<Database>, customerId: number, amount: number, auth: AuthContext) => Promise<void>;
-  private readonly addCustomerLedgerEntry: (trx: Transaction<Database>, customerId: number, amount: number, entryType: string, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null) => Promise<void>;
+  private readonly addCustomerLedgerEntry: (trx: Transaction<Database>, customerId: number, amount: number, entryType: string, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null, vanTripId?: number | null) => Promise<void>;
   private readonly addTreasuryTransaction: (trx: Transaction<Database>, txnType: string, amount: number, note: string, returnDocumentId: number, auth: AuthContext, branchId: number | null, locationId: number | null, cashRefund?: boolean) => Promise<void>;
 
   constructor(deps: ReturnsSaleReturnDeps) {
@@ -695,10 +695,10 @@ export class ReturnsSaleReturnService {
         // single leg.
         if (await this.accountingPosting.hasDeliveryCustodyReclassification(trx, Number(sale.id), auth)
           && String((sale).delivery_status || '') !== 'settled') {
-          await this.addCustomerLedgerEntry(trx, customerId, -allocation.amount, 'sale_return', `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id);
-          await this.addCustomerLedgerEntry(trx, customerId, allocation.amount, 'sale_return_refund', `استرداد مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id);
+          await this.addCustomerLedgerEntry(trx, customerId, -allocation.amount, 'sale_return', `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id, linkedVanTripId || null);
+          await this.addCustomerLedgerEntry(trx, customerId, allocation.amount, 'sale_return_refund', `استرداد مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id, linkedVanTripId || null);
         } else {
-          await this.addCustomerLedgerEntry(trx, customerId, -allocation.amount, 'sale_return', `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id);
+          await this.addCustomerLedgerEntry(trx, customerId, -allocation.amount, 'sale_return', `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id, linkedVanTripId || null);
         }
         postedReceivableLeg = true;
       }
@@ -727,8 +727,8 @@ export class ReturnsSaleReturnService {
     // as the journal credits it — the legs still net to zero, so
     // the customer balance stays exactly unchanged.
     if (customerId && !postedReceivableLeg && total > 0) {
-      await this.addCustomerLedgerEntry(trx, customerId, -refundTotal, 'sale_return', `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id);
-      await this.addCustomerLedgerEntry(trx, customerId, refundTotal, 'sale_return_refund', `استرداد مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id);
+      await this.addCustomerLedgerEntry(trx, customerId, -refundTotal, 'sale_return', `مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id, linkedVanTripId || null);
+      await this.addCustomerLedgerEntry(trx, customerId, refundTotal, 'sale_return_refund', `استرداد مرتجع بيع ${returnDocNo}`, returnDocumentId, auth, sale.branch_id, sale.location_id, linkedVanTripId || null);
     }
 
     // Reconcile Customer Loyalty Points on Return (ZS-070)

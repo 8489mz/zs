@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { normalizeCustomerCode, getCustomerRepBalancesMap, getMonthlyOfficialHolidayDates } from '../van-common.util';
+import { getRepMonthlyFigures, resolveRepMonthBounds } from '../rep-month-figures.helper';
 import {
   calculateRepTargetMetrics,
   evaluateBatchExpiryStatus,
@@ -770,10 +771,8 @@ export class GetActiveTripService {
     }
 
     // Calculate Monthly Sales Target for this representative
-    const now = new Date();
-    const currentPeriodMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+    const bounds = await resolveRepMonthBounds(this.db, tenantId);
+    const currentPeriodMonth = bounds.month;
 
     const targetRow = await this.anyDb
       .selectFrom('delivery_rep_targets')
@@ -786,51 +785,36 @@ export class GetActiveTripService {
     const collectionTarget = targetRow?.collection_target != null ? Number(targetRow.collection_target) : null;
     const visitsTarget = targetRow?.visits_target != null ? Number(targetRow.visits_target) : null;
 
-    const salesMtdRow = await this.anyDb
-      .selectFrom('sales')
-      .select([sql<number>`coalesce(sum(cast(total as numeric)), 0)`.as('total_mtd')])
-      .where('delivery_rep_id', '=', repId)
-      .where('tenant_id', '=', tenantId)
-      .where('status', '=', 'posted')
-      .where('created_at', '>=', startOfMonth)
-      .where('created_at', '<=', endOfMonth)
-      .executeTakeFirst();
-    const actualSalesMtd = Number(salesMtdRow?.total_mtd || 0);
-
-    const collectionsMtdRow = await this.anyDb
-      .selectFrom('van_sales_trips')
-      .select([sql<number>`coalesce(sum(cast(cash_collected as numeric)), 0)`.as('total_collected')])
-      .where('rep_id', '=', repId)
-      .where('tenant_id', '=', tenantId)
-      .where('opened_at', '>=', startOfMonth)
-      .where('opened_at', '<=', endOfMonth)
-      .executeTakeFirst();
-    const actualCollectionsMtd = Number(collectionsMtdRow?.total_collected || 0);
+    const monthFigures = (await getRepMonthlyFigures(this.db, tenantId, bounds, repId)).get(Number(repId));
+    const actualSalesMtd = monthFigures?.netSales || 0;
+    const actualCollectionsMtd = monthFigures?.collections || 0;
 
     const visitsMtdRow = await this.anyDb
       .selectFrom('van_field_visits')
       .select([sql<number>`count(*)`.as('total_visits')])
       .where('rep_id', '=', repId)
       .where('tenant_id', '=', tenantId)
-      .where('visited_at', '>=', startOfMonth)
-      .where('visited_at', '<=', endOfMonth)
+      .where('visited_at', '>=', bounds.start)
+      .where('visited_at', '<=', bounds.end)
       .executeTakeFirst();
     const actualVisitsMtd = Number(visitsMtdRow?.total_visits || 0);
-
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
 
     const todayVisitsRow = await this.anyDb
       .selectFrom('van_field_visits')
       .select([sql<number>`count(*)`.as('today_visits')])
       .where('rep_id', '=', repId)
       .where('tenant_id', '=', tenantId)
-      .where('visited_at', '>=', startOfToday)
-      .where('visited_at', '<=', endOfToday)
+      .where('visited_at', '>=', bounds.todayStart)
+      .where('visited_at', '<=', bounds.todayEnd)
       .executeTakeFirst();
     const todayVisits = Number(todayVisitsRow?.today_visits || 0);
 
-    const officialHolidays = await getMonthlyOfficialHolidayDates(this.anyDb, tenantId, startOfMonth, endOfMonth);
+    const officialHolidays = await getMonthlyOfficialHolidayDates(
+      this.anyDb,
+      tenantId,
+      bounds.calendarStart,
+      bounds.calendarEnd,
+    );
 
     const metricsMoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
     const baseMetrics = calculateRepTargetMetrics({
@@ -840,7 +824,7 @@ export class GetActiveTripService {
       actualCollectionsMTD: actualCollectionsMtd,
       visitsTarget,
       actualVisitsMTD: actualVisitsMtd,
-      currentDate: now,
+      currentDate: bounds.todayKey,
       weekendDays: [5], // Friday
       officialHolidays,
       moneyDigits: metricsMoneyDigits,

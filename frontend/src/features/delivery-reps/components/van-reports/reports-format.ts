@@ -49,10 +49,10 @@ export const RETURN_STATUS_LABELS: Record<string, string> = {
 
 export const REFUND_METHOD_LABELS: Record<string, string> = {
   cash: 'رد نقدي',
-  credit_note: 'خصم من حساب العميل',
-  account: 'خصم من حساب العميل',
+  credit: 'خصم من حساب العميل',
   electronic: 'رد إلكتروني',
-  none: 'بدون رد',
+  store_credit: 'رصيد متجر',
+  mixed: 'رد مختلط',
 };
 
 export const RETURN_REASON_LABELS: Record<string, string> = {

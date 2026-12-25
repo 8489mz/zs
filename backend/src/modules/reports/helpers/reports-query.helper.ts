@@ -2,36 +2,9 @@ import { ReportRangeQueryDto } from '../dto/report-query.dto';
 import { getPagination, parseRange, resolveTenantDayRange } from './reports-range.helper';
 import { discountedReturnInvoiceSql, discountedSaleSql } from '../../../common/utils/sales-discount-filter.helper';
 import { sql } from '../../../database/kysely';
-import { isBranchRestricted, reportBranchPredicate } from '../../../common/utils/report-branch-scope.util';
+import { applyReportScopeFilter } from '../../../common/utils/report-scope-filter.util';
 
-export function applyReportScopeFilter<T extends object>(
-  queryBuilder: T,
-  query: ReportRangeQueryDto,
-  tableAlias?: string,
-): T {
-  let qb: any = queryBuilder;
-  const branchCol = tableAlias ? `${tableAlias}.branch_id` : 'branch_id';
-  const locCol = tableAlias ? `${tableAlias}.location_id` : 'location_id';
-  const userCol = tableAlias ? `${tableAlias}.created_by` : 'created_by';
-
-  if (Number(query.branchId || 0) > 0 || isBranchRestricted(query)) {
-    qb = qb.where(reportBranchPredicate(query, branchCol));
-  }
-  if (query.locationId != null) {
-    const locIdNum = Number(query.locationId);
-    if (Number.isFinite(locIdNum) && locIdNum > 0) {
-      qb = qb.where(sql.ref(locCol), '=', locIdNum);
-    }
-  }
-  const targetUserId = query.userId ?? (query as Record<string, unknown>).createdBy;
-  if (targetUserId != null) {
-    const userIdNum = Number(targetUserId);
-    if (Number.isFinite(userIdNum) && userIdNum > 0) {
-      qb = qb.where(sql.ref(userCol), '=', userIdNum);
-    }
-  }
-  return qb;
-}
+export { applyReportScopeFilter };
 
 // INV-VAN-PROFIT-REP-REPORTING: scopes the SALES side of a report to
 // one delivery rep. Only call on queries whose table (or join) carries

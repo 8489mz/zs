@@ -29,6 +29,7 @@ import { getBusinessDayBounds } from '../reports/helpers/reports-range.helper';
 // the row source: all the rep's trips instead of one).
 import { bucketTripCashByDay, cashPortionOfSale, type DayBucket } from './van-settlement-split.engine';
 import { loadOrdinaryCustodyRefundRows } from './services/van-trip-lifecycle/settlement-helpers.service';
+import { getRepMonthlyFigures, resolveRepMonthBounds } from './services/rep-month-figures.helper';
 
 export interface DeliveryRepsReadsDeps {
   db: Kysely<Database>;
@@ -435,11 +436,8 @@ export class DeliveryRepsReadsService {
     const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
     const money = (v: unknown): number => roundMoney(Number(v || 0), bookDigits);
     const todayBounds = getBusinessDayBounds(new Date(), timezone);
-    const monthKey = todayBounds.key.slice(0, 7);
-    const [monthYear, monthNum] = monthKey.split('-').map(Number);
-    const lastDayOfMonth = new Date(Date.UTC(monthYear, monthNum, 0)).getUTCDate();
-    const monthStart = tenantDayStartInstant(`${monthKey}-01`, timezone);
-    const monthEnd = tenantDayEndInstant(`${monthKey}-${String(lastDayOfMonth).padStart(2, '0')}`, timezone);
+    const monthBounds = await resolveRepMonthBounds(this.db, tenantId);
+    const monthKey = monthBounds.month;
 
     const salesBase = () =>
       this.db
@@ -448,7 +446,7 @@ export class DeliveryRepsReadsService {
         .where('tenant_id', '=', tenantId)
         .where('status', '=', 'posted');
 
-    const [lifetimeRow, todayRow, mtdRow, discountedRow] = await Promise.all([
+    const [lifetimeRow, todayRow, discountedRow] = await Promise.all([
       salesBase()
         .select([
           sql<number>`count(*)::int`.as('sales_count'),
@@ -462,11 +460,6 @@ export class DeliveryRepsReadsService {
         .select([sql<number>`count(*)::int`.as('sales_count'), sql<number>`coalesce(sum(total), 0)`.as('sales_total')])
         .where('created_at', '>=', todayBounds.start)
         .where('created_at', '<=', todayBounds.end)
-        .executeTakeFirst(),
-      salesBase()
-        .select([sql<number>`coalesce(sum(total), 0)`.as('sales_total')])
-        .where('created_at', '>=', monthStart)
-        .where('created_at', '<=', monthEnd)
         .executeTakeFirst(),
       salesBase()
         .select([
@@ -488,7 +481,7 @@ export class DeliveryRepsReadsService {
 
     const collectionsBase = () =>
       this.db.selectFrom('customer_payments').where('rep_id', '=', repId).where('tenant_id', '=', tenantId);
-    const [collectionsRow, todayCollectionsRow, mtdCollectionsRow] = await Promise.all([
+    const [collectionsRow, todayCollectionsRow] = await Promise.all([
       collectionsBase()
         .select([
           sql<number>`count(*)::int`.as('collections_count'),
@@ -499,11 +492,6 @@ export class DeliveryRepsReadsService {
         .select([sql<number>`coalesce(sum(amount), 0)`.as('collections_total')])
         .where('created_at', '>=', todayBounds.start)
         .where('created_at', '<=', todayBounds.end)
-        .executeTakeFirst(),
-      collectionsBase()
-        .select([sql<number>`coalesce(sum(amount), 0)`.as('collections_total')])
-        .where('created_at', '>=', monthStart)
-        .where('created_at', '<=', monthEnd)
         .executeTakeFirst(),
     ]);
 
@@ -738,8 +726,9 @@ export class DeliveryRepsReadsService {
 
     const invoiceDiscountsTotal = money(lifetimeRow?.invoice_discounts_total);
     const lineDiscountsTotal = money(lineDiscountsRow?.line_discounts_total);
-    const actualSalesMtd = money(mtdRow?.sales_total);
-    const actualCollectionsMtd = money(mtdCollectionsRow?.collections_total);
+    const monthFigures = (await getRepMonthlyFigures(this.db, tenantId, monthBounds, repId)).get(repId);
+    const actualSalesMtd = money(monthFigures?.netSales);
+    const actualCollectionsMtd = money(monthFigures?.collections);
 
     return {
       ok: true,

@@ -53,7 +53,7 @@ async function main(): Promise<void> {
   // SQL aggregation + ceilings are present at every named site.
   const menu = read('../../src/modules/reports/helpers/reports-menu-engineering.helper.ts');
   assert.ok(
-    menu.includes('sum(si.qty * coalesce(si.unit_multiplier, 1))') &&
+    menu.includes('sum(${netQty} * coalesce(si.unit_multiplier, 1))') &&
       menu.includes('groupBy') &&
       menu.includes('.limit(2000)'),
     'menu SQL agg',

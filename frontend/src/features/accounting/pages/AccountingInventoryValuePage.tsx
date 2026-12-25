@@ -8,6 +8,7 @@ import { FormSection } from '@/shared/components/form-section';
 import { ReportMetricCard } from '@/shared/components/report-metric-card';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { formatCurrency } from '@/lib/format';
+import { getCurrencyDecimals } from '@/lib/currencies';
 
 import { accountingApi, type InventoryValueItem } from '@/features/accounting/api/accounting.api';
 import { catalogApi } from '@/lib/api/catalog';
@@ -61,12 +62,12 @@ export function AccountingInventoryValuePage() {
   const stats = useMemo(() => {
     if (!totals) return [];
     return [
-      { key: 'cost', label: 'قيمة المخزون بالتكلفة', value: formatCurrency(totals.totalInventoryValue) },
-      { key: 'sale', label: 'قيمة البيع التقديرية', value: formatCurrency(totals.totalRetailPotentialValue) },
-      { key: 'margin', label: 'الهامش التقديري', value: formatCurrency(totals.totalPotentialGrossMargin) },
-      { key: 'items', label: 'عدد الأصناف', value: String(totals.itemCount) },
-      { key: 'low', label: 'أصناف قليلة المخزون', value: String(totals.lowStockCount) },
-      { key: 'zero', label: 'أصناف منتهية', value: String(totals.zeroStockCount) },
+      { key: 'cost', label: 'قيمة المخزون بالتكلفة', value: Number(totals.totalInventoryValue || 0), isMoney: true },
+      { key: 'sale', label: 'قيمة البيع التقديرية', value: Number(totals.totalRetailPotentialValue || 0), isMoney: true },
+      { key: 'margin', label: 'الهامش التقديري', value: Number(totals.totalPotentialGrossMargin || 0), isMoney: true },
+      { key: 'items', label: 'عدد الأصناف', value: Number(totals.itemCount || 0), isMoney: false },
+      { key: 'low', label: 'أصناف قليلة المخزون', value: Number(totals.lowStockCount || 0), isMoney: false },
+      { key: 'zero', label: 'أصناف منتهية', value: Number(totals.zeroStockCount || 0), isMoney: false },
     ];
   }, [totals]);
 
@@ -161,7 +162,7 @@ export function AccountingInventoryValuePage() {
             <div className="reports-workspace">
               <div className="reports-spotlight-grid compact-spotlight-grid">
                 {stats.map((stat) => (
-                  <ReportMetricCard key={stat.key} label={stat.label as string} value={Number(stat.value) || 0} tone={stat.key === 'cost' ? 'success' : stat.key === 'zero' ? 'danger' : stat.key === 'low' ? 'warning' : 'primary'} />
+                  <ReportMetricCard key={stat.key} label={stat.label as string} value={stat.value} formatter={stat.isMoney ? formatCurrency : undefined} decimals={stat.isMoney ? getCurrencyDecimals() : 0} tone={stat.key === 'cost' ? 'success' : stat.key === 'zero' ? 'danger' : stat.key === 'low' ? 'warning' : 'primary'} />
                 ))}
               </div>
             </div>

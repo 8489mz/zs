@@ -157,6 +157,7 @@ export class ReturnsService extends ExchangeReturnPort {
     auth: AuthContext,
     branchId: number | null,
     locationId: number | null,
+    vanTripId: number | null = null,
   ): Promise<void> {
     return this.writeHelpers.addCustomerLedgerEntry(
       trx,
@@ -168,6 +169,7 @@ export class ReturnsService extends ExchangeReturnPort {
       auth,
       branchId,
       locationId,
+      vanTripId,
     );
   }
 

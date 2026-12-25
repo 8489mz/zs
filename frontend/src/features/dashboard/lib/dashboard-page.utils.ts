@@ -47,7 +47,7 @@ export function exportDashboardSnapshot(payload: DashboardOverviewPayload) {
     ['عدد الأصناف', Number(stats.productsCount || 0)],
     ['مبيعات اليوم', Number(stats.todaySalesAmount || 0)],
     ['مشتريات اليوم', Number(stats.todayPurchasesAmount || 0)],
-    ['رصيد الخزينة', Number(summary.treasury?.net || 0)],
+    ['صافي حركة الخزينة (30 يومًا)', Number(summary.treasury?.net || 0)],
     ['قيمة المخزون بالتكلفة', Number(stats.inventoryCost || 0)],
     ['قيمة المخزون بالبيع', Number(stats.inventorySaleValue || 0)],
     ['ديون العملاء', Number(stats.customerDebt || 0)],
@@ -57,7 +57,7 @@ export function exportDashboardSnapshot(payload: DashboardOverviewPayload) {
     ['العملاء فوق الحد', Number(stats.aboveCreditLimit || 0)],
     ['الموردون برصيد مرتفع', Number(stats.highSupplierBalances || 0)],
     ['مصروفات الفترة', Number(summary.expenses?.total || 0)],
-    ['المرتجعات', Number(summary.returns?.total || 0)],
+    ['مرتجعات البيع', Number(summary.returns?.salesTotal || 0)],
     ['الربح الإجمالي', Number(summary.commercial?.grossProfit || 0)],
     ['الربح التشغيلي', Number(summary.commercial?.netOperatingProfit || 0)]
   ];
@@ -81,7 +81,7 @@ export function printDashboardSnapshot(payload: DashboardOverviewPayload, alerts
     ['عدد الأصناف', Number(stats.productsCount || 0)],
     ['مبيعات اليوم', formatCurrency(Number(stats.todaySalesAmount || 0))],
     ['مشتريات اليوم', formatCurrency(Number(stats.todayPurchasesAmount || 0))],
-    ['رصيد الخزينة', formatCurrency(Number(summary.treasury?.net || 0))],
+    ['صافي حركة الخزينة (30 يومًا)', formatCurrency(Number(summary.treasury?.net || 0))],
     ['قيمة المخزون بالتكلفة', formatCurrency(Number(stats.inventoryCost || 0))],
     ['قيمة المخزون بالبيع', formatCurrency(Number(stats.inventorySaleValue || 0))],
     ['ديون العملاء', formatCurrency(Number(stats.customerDebt || 0))],

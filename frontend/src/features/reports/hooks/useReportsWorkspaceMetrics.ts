@@ -182,7 +182,7 @@ export function useReportsWorkspaceMetrics({
   // at the tenant's book digits, not hardcoded 2dp.
   const salesDailyAverage = rangeDays > 0 ? roundMoneyValue(Number(report?.sales.netSales || 0) / rangeDays, currencyMoneyDigits(getGlobalSystemCurrency())) : 0;
   const purchaseDailyAverage = rangeDays > 0 ? roundMoneyValue(Number(report?.purchases.netPurchases || 0) / rangeDays, currencyMoneyDigits(getGlobalSystemCurrency())) : 0;
-  const returnRatePercent = Number(report?.sales.netSales || 0) > 0 ? Number(((Number(report?.returns.total || 0) / Math.max(1, Number(report?.sales.total || 0))) * 100).toFixed(2)) : 0;
+  const returnRatePercent = Number(report?.sales.netSales || 0) > 0 ? Number(((Number(report?.returns.salesTotal || 0) / Math.max(1, Number(report?.sales.total || 0))) * 100).toFixed(2)) : 0;
 
   const spotlightValues = useMemo(() => ([
     report?.sales.netSales ?? financialCards?.netSales ?? 0,

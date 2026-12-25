@@ -575,7 +575,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
               </div>
               {editingTargetRep.actualCollections !== undefined && editingTargetRep.actualCollections > 0 && (
                 <div style={{ fontSize: '12px', color: '#334155' }}>
-                  <strong>{__t('delivery_reps.van_rep_targets_admin_tab.s45', __t('delivery_reps.van_rep_targets_admin_tab.s45', "التحصيل النقدي الفعلي:"))}</strong> {editingTargetRep.actualCollections.toFixed(2)} <CurrencySymbol />
+                  <strong>{__t('delivery_reps.van_rep_targets_admin_tab.s45', __t('delivery_reps.van_rep_targets_admin_tab.s45', "التحصيل الفعلي (سندات القبض):"))}</strong> {editingTargetRep.actualCollections.toFixed(2)} <CurrencySymbol />
                 </div>
               )}
               <div style={{ fontSize: '11.5px', color: '#64748b' }}>
@@ -684,7 +684,7 @@ export function VanRepTargetsAdminTab({ autoCommissionEnabled = false }: { autoC
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#4c1d95', marginBottom: '3px' }}>
-                    {__t('delivery_reps.van_rep_targets_admin_tab.s53', __t('delivery_reps.van_rep_targets_admin_tab.s53', "عمولة التحصيل النقدي (%)"))}
+                    {__t('delivery_reps.van_rep_targets_admin_tab.s53', __t('delivery_reps.van_rep_targets_admin_tab.s53', "عمولة التحصيل (%)"))}
                   </label>
                   <input inputMode="decimal"
                     type="number"

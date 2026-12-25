@@ -379,6 +379,7 @@ export class PurchasesWriteCustomerPaymentsService {
           auth,
           branchId,
           locationId,
+          vanTripId,
         );
         // INV-REP-COLLECTION-TOTAL-BALANCE-CAP (defence in depth): the
         // gate above refuses any collection above the customer's total

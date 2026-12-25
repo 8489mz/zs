@@ -3,6 +3,7 @@ import type { Kysely } from '../../../database/kysely';
 import { KYSELY_DB } from '../../../database/database.constants';
 import type { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import { scopeReportQuery } from '../../../common/utils/report-branch-scope.util';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { expectedTripCash, splitPaymentLegs } from './van-reports.engine';
@@ -121,7 +122,8 @@ export class VanReportsTabsService {
     query: VanReportQuery,
   ): Promise<{ rows: Array<Record<string, unknown>>; custody: CustodyRow[]; unlinkedCount: number }> {
     const { tenantId } = requireTenantScope(auth);
-    const ctx = await resolveVanReportContext(this.db, tenantId, query);
+    const scopedQuery = await scopeReportQuery(this.db, auth, query);
+    const ctx = await resolveVanReportContext(this.db, tenantId, scopedQuery);
     const route = String(query.route || '').trim();
 
     if (tab === 'sales') {
@@ -198,6 +200,7 @@ export class VanReportsTabsService {
           refundMethod: row.refundMethod,
           reason: row.reason,
           totalAmount: row.totalAmount,
+          source: row.source,
           tripId: row.tripId,
         }));
       return {

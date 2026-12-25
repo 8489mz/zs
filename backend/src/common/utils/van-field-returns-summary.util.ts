@@ -249,3 +249,38 @@ export async function fetchApprovedVanFieldReturnsSummary(args: {
     byDay: [...dayMap.entries()].map(([bucket, dayTotal]) => ({ bucket, total: dayTotal })),
   };
 }
+
+/**
+ * Sold units of one sale line (`si`, of sale `s`) returned through approved
+ * van field returns. A line without saleItemId matches by product and is
+ * counted once, on the first line of that product.
+ */
+export function vanReturnedQtyForSaleLineSql(hasVanFieldReturns: boolean) {
+  return hasVanFieldReturns
+    ? sql<number>`coalesce((
+        select sum(coalesce(nullif(it->>'qty', '')::numeric, 0))
+        from van_field_returns vfr
+        cross join lateral jsonb_array_elements(
+          case when jsonb_typeof(vfr.items_json) = 'array' then vfr.items_json else '[]'::jsonb end
+        ) as it
+        where vfr.tenant_id = si.tenant_id
+          and vfr.status = 'approved'
+          and vfr.sale_id = s.id
+          and (
+            nullif(it->>'saleItemId', '')::bigint = si.id
+            or (nullif(it->>'saleItemId', '') is null and nullif(it->>'productId', '')::bigint = si.product_id
+              and si.id = (select min(x.id) from sale_items x where x.tenant_id = si.tenant_id
+                and x.sale_id = si.sale_id and x.product_id = si.product_id))
+          )
+      ), 0)`
+    : sql<number>`0`;
+}
+
+/** Sold units of one sale line (`si`, of sale `s`) returned through return documents. */
+export function documentReturnedQtyForSaleLineSql() {
+  return sql<number>`coalesce((select sum(ri.qty)
+    from return_items ri join return_documents rd
+      on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id
+    where ri.tenant_id = si.tenant_id and ri.sale_item_id = si.id
+      and rd.return_type = 'sale' and rd.invoice_id = s.id), 0)`;
+}

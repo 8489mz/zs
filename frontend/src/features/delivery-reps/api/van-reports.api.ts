@@ -180,6 +180,7 @@ export interface VanReportReturnRow {
   refundMethod: string | null;
   reason: string | null;
   totalAmount: number;
+  source?: 'field' | 'invoice';
   tripId: number | null;
 }
 

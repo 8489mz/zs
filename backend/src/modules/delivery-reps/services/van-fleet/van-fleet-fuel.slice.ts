@@ -137,7 +137,14 @@ export class VanFleetFuelSlice {
 
   async listFuelLogs(
     tenantId: string,
-    filters?: { vehicleId?: number; repId?: number; dateFrom?: string; dateTo?: string },
+    filters?: {
+      vehicleId?: number;
+      repId?: number;
+      dateFrom?: string;
+      dateTo?: string;
+      createdFrom?: Date;
+      createdTo?: Date;
+    },
   ) {
     let query = this.anyDb
       .selectFrom('fleet_fuel_logs as fl')
@@ -171,6 +178,10 @@ export class VanFleetFuelSlice {
     if (filters?.repId) query = query.where('fl.rep_id', '=', filters.repId);
     if (filters?.dateFrom) query = query.where('fl.created_at', '>=', filters.dateFrom);
     if (filters?.dateTo) query = query.where('fl.created_at', '<=', `${filters.dateTo} 23:59:59`);
+
+    // Exact instants from callers that already resolved tenant-day bounds.
+    if (filters?.createdFrom) query = query.where('fl.created_at', '>=', filters.createdFrom);
+    if (filters?.createdTo) query = query.where('fl.created_at', '<=', filters.createdTo);
 
     const rows = await query.orderBy('fl.created_at', 'desc').limit(200).execute();
     return rows;

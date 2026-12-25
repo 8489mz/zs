@@ -90,10 +90,12 @@ export function OwnerMobileDashboardPage() {
     return <Navigate to={findWorkspaceFallbackRoute(user, navigationItems) || '/pos'} replace />;
   }
 
-  const netSales = Number(overview?.summary?.sales.netSales || 0);
+  // Same tax-inclusive sales figure as the dashboard, over the selected period
+  // ("today" uses the dashboard's own window, which follows an open shift).
+  const salesTotal = Number((range === 'today' ? overview?.stats?.todaySalesAmount : overview?.summary?.sales.total) || 0);
   const netProfit = Number(overview?.summary?.commercial.netOperatingProfit || 0);
-  const invoiceCount = Number(overview?.summary?.sales.count || 0);
-  const avgBasket = invoiceCount > 0 ? netSales / invoiceCount : 0;
+  const invoiceCount = Number((range === 'today' ? overview?.stats?.todaySalesCount : overview?.summary?.sales.count) || 0);
+  const avgBasket = invoiceCount > 0 ? salesTotal / invoiceCount : 0;
   const topProducts = overview?.summary?.topProducts?.slice(0, 5) || [];
   const recentSales = (canViewSales ? recentSalesQuery.data || [] : []).filter((s) => s.status !== 'cancelled').slice(0, 6);
   const lowStock = overview?.lowStock?.slice(0, 4) || [];
@@ -252,7 +254,7 @@ export function OwnerMobileDashboardPage() {
             boxShadow: '0 2px 4px rgba(0,0,0,0.03)',
           }}>
             <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600, marginBottom: '4px' }}>{t('dashboard.owner_mobile_dashboard_page.s7', "المبيعات")}</div>
-            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{formatCurrency(netSales)}</div>
+            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{formatCurrency(salesTotal)}</div>
             <div style={{ fontSize: '11px', color: '#16a34a', marginTop: '4px', fontWeight: 600 }}>
               {invoiceCount} {t('dashboard.owner_mobile_dashboard_page.s8', "فاتورة")}
             </div>

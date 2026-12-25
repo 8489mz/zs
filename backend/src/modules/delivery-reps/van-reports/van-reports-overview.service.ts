@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { sql, type Kysely } from '../../../database/kysely';
 import { KYSELY_DB } from '../../../database/database.constants';
 import type { Database } from '../../../database/database.types';
+import { scopeReportQuery } from '../../../common/utils/report-branch-scope.util';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { dateKey, roundMoney } from './van-reports-money.helper';
@@ -9,6 +10,7 @@ import { aggregateVanReports } from './van-reports-aggregate.engine';
 import { VAN_LOAD_SOURCE_LOCATION_TYPES } from '../services/van-requisitions-driver-warehouses.helper';
 import {
   customerRoute,
+  isBranchInScope,
   isUnlinkedExcluded,
   matchesFilters,
   resolveVanReportContext,
@@ -23,6 +25,7 @@ import {
   fetchPeriodTrips,
   fetchSettledShortageOverage,
   fetchVanReps,
+  type VanRepRow,
 } from './van-reports-query2.helper';
 import { fetchClassifiedVisits } from './van-reports-visits.helper';
 
@@ -37,12 +40,14 @@ export class VanReportsOverviewService {
 
   async getFilters(auth: AuthContext) {
     const { tenantId } = requireTenantScope(auth);
-    const ctx = await resolveVanReportContext(this.db, tenantId, {});
+    const scoped = await scopeReportQuery(this.db, auth, {} as VanReportQuery);
+    const ctx = await resolveVanReportContext(this.db, tenantId, scoped);
+    const inScope = (branchId: unknown) => isBranchInScope(ctx.filters, branchId == null ? null : Number(branchId));
     const [reps, warehouses, vehicles, branches, customers] = await Promise.all([
       fetchVanReps(this.db, tenantId),
       this.db
         .selectFrom('stock_locations')
-        .select(['id', 'name'])
+        .select(['id', 'name', 'branch_id as branchId'])
         .where('tenant_id', '=', tenantId)
         .where('is_active', '=', true)
         .where('location_type', 'in', [...VAN_LOAD_SOURCE_LOCATION_TYPES])
@@ -50,7 +55,7 @@ export class VanReportsOverviewService {
         .execute(),
       this.db
         .selectFrom('fleet_vehicles')
-        .select(['id', 'plate_number as plateNumber', 'model_name as modelName'])
+        .select(['id', 'plate_number as plateNumber', 'model_name as modelName', 'branch_id as branchId'])
         .where('tenant_id', '=', tenantId)
         .orderBy('id', 'asc')
         .execute(),
@@ -72,14 +77,18 @@ export class VanReportsOverviewService {
     routes.sort((a, b) => a.localeCompare(b, 'ar'));
     const permissions = auth.permissions ?? [];
     return {
-      reps: reps.filter((rep) => rep.isActive).map((rep) => ({ id: rep.id, name: rep.name })),
-      warehouses: warehouses.map((row) => ({ id: Number(row.id), name: row.name })),
-      showWarehouseFilter: warehouses.length > 1,
-      vehicles: vehicles.map((row) => ({
-        id: Number(row.id),
-        name: [row.modelName, row.plateNumber].filter(Boolean).join(' ').trim() || `#${row.id}`,
-      })),
-      branches: branches.map((row) => ({ id: Number(row.id), name: row.name })),
+      reps: reps.filter((rep) => rep.isActive && inScope(rep.branchId)).map((rep) => ({ id: rep.id, name: rep.name })),
+      warehouses: warehouses
+        .filter((row) => inScope(row.branchId))
+        .map((row) => ({ id: Number(row.id), name: row.name })),
+      showWarehouseFilter: warehouses.filter((row) => inScope(row.branchId)).length > 1,
+      vehicles: vehicles
+        .filter((row) => inScope(row.branchId))
+        .map((row) => ({
+          id: Number(row.id),
+          name: [row.modelName, row.plateNumber].filter(Boolean).join(' ').trim() || `#${row.id}`,
+        })),
+      branches: branches.filter((row) => inScope(row.id)).map((row) => ({ id: Number(row.id), name: row.name })),
       routes,
       timezone: ctx.timezone,
       weekStartDay: ctx.weekStartDay,
@@ -89,7 +98,8 @@ export class VanReportsOverviewService {
 
   async getOverview(auth: AuthContext, query: VanReportQuery) {
     const { tenantId } = requireTenantScope(auth);
-    const ctx = await resolveVanReportContext(this.db, tenantId, query);
+    const scopedQuery = await scopeReportQuery(this.db, auth, query);
+    const ctx = await resolveVanReportContext(this.db, tenantId, scopedQuery);
     const [sales, collections, approvedReturns, pendingReturns, trips, settlements, swaps, posOnTripCount, reps] =
       await Promise.all([
         fetchVanSales(this.db, ctx),
@@ -120,7 +130,9 @@ export class VanReportsOverviewService {
     // Roster: active van reps always listed (zeros included), plus any
     // rep carrying period data; a rep filter narrows to that rep.
     const roster = new Map<number, string>();
-    for (const rep of reps) if (rep.isActive) roster.set(rep.id, rep.name);
+    for (const rep of reps) {
+      if (rep.isActive && isBranchInScope(ctx.filters, rep.branchId)) roster.set(rep.id, rep.name);
+    }
     for (const row of [...scopedSales, ...scopedCollections, ...scopedReturns]) {
       if (row.repId && !roster.has(row.repId)) roster.set(row.repId, row.repName);
     }
@@ -162,7 +174,7 @@ export class VanReportsOverviewService {
   private async buildExceptions(
     ctx: VanReportContext,
     scopedPending: Array<{ totalAmount: number }>,
-    reps: Array<{ id: number; name: string; isActive: boolean }>,
+    reps: VanRepRow[],
   ) {
     const today = dateKey(new Date(), ctx.timezone);
     const [openTrips, shortageRows] = await Promise.all([
@@ -270,10 +282,15 @@ export class VanReportsOverviewService {
   /** Active van reps with no sale, collection, visit or trip today. */
   private async inactiveRepsToday(
     ctx: VanReportContext,
-    reps: Array<{ id: number; name: string; isActive: boolean }>,
+    reps: VanRepRow[],
     today: string,
   ): Promise<{ count: number; repNames: string[] }> {
-    const active = reps.filter((rep) => rep.isActive && (ctx.filters.repId == null || rep.id === ctx.filters.repId));
+    const active = reps.filter(
+      (rep) =>
+        rep.isActive &&
+        isBranchInScope(ctx.filters, rep.branchId) &&
+        (ctx.filters.repId == null || rep.id === ctx.filters.repId),
+    );
     if (active.length === 0) return { count: 0, repNames: [] };
     const activeIds = active.map((rep) => rep.id);
     const rows = await sql<{ rep_id: number }>`
