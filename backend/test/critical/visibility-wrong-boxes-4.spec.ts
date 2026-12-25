@@ -167,7 +167,7 @@ async function main(): Promise<void> {
     // Invariant entry exactly once, as the guard tail.
     const invariants = readFileSync(path.join(REPO_ROOT, 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
     assert.equal(invariants.split('- INV-VISIBILITY-WRONG-BOXES-4 ').length - 1, 1);
-    assert.equal(GUARD_TAIL_INV, 'INV-VAN-COLLECTION-ADVANCE-CREDIT');
+    assert.equal(GUARD_TAIL_INV, 'INV-VAN-OFFLINE-ADVANCE-CREDIT-VISIBLE');
 
     console.log('visibility-wrong-boxes-4: all assertions passed');
   } finally {

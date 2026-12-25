@@ -549,12 +549,13 @@ export const vanOfflineDb = {
     custGetReq.onsuccess = () => {
       const cust = custGetReq.result;
       if (cust) {
-        const newBal = Math.max(0, Number(cust.balance || 0) - Number(params.amount || 0));
+        // Advance payment: balance may go negative = customer credit, never clamp to 0.
+        const newBal = Number(cust.balance || 0) - Number(params.amount || 0);
         custStore2.put({
           ...cust,
           balance: newBal,
           ...(cust.totalCompanyBalance != null
-            ? { totalCompanyBalance: Math.max(0, Number(cust.totalCompanyBalance) - Number(params.amount || 0)) }
+            ? { totalCompanyBalance: Number(cust.totalCompanyBalance) - Number(params.amount || 0) }
             : {}),
         });
       }
