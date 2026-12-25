@@ -15,7 +15,7 @@
 | [`approvals`](backend/approvals.md) | Primary (Tier 1) | DAG | 4 | 9 | 4/4 | approvals |
 | [`bosta`](backend/bosta.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
 | [`cash-drawer`](backend/cash-drawer.md) | Primary (Tier 1) | DAG | 24 | 8 | 0/22 | cash-drawer |
-| [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 26 | 21 | 7/24 | products |
+| [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 27 | 21 | 7/24 | products |
 | [`contracting`](backend/contracting.md) | Tier-2 Quarantine | DAG | 55 | 148 | 48/51 | contracting |
 | [`crm`](backend/crm.md) | Secondary | DAG | 4 | 9 | 3/4 | crm |
 | [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 183 | 149 | 39/65 | delivery-reps |
@@ -75,7 +75,7 @@
 | [`portals-hub`](frontend/portals-hub.md) | DAG | 6 | 1 | 0 | 1 | — |
 | [`pos`](frontend/pos.md) | DAG | 259 | 8 | 8 | 88 | addons, sales |
 | [`pricing-center`](frontend/pricing-center.md) | DAG | 15 | 1 | 1 | 0 | pricing |
-| [`products`](frontend/products.md) | DAG | 97 | 6 | 4 | 15 | addons, catalog, inventory |
+| [`products`](frontend/products.md) | DAG | 98 | 6 | 4 | 15 | addons, catalog, inventory |
 | [`public-trial`](frontend/public-trial.md) | DAG | 5 | 1 | 1 | 0 | public |
 | [`purchases`](frontend/purchases.md) | DAG | 83 | 6 | 7 | 5 | purchases |
 | [`reports`](frontend/reports.md) | DAG | 43 | 3 | 3 | 9 | reports |

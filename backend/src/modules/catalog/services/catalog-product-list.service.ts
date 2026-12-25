@@ -4,7 +4,7 @@ import { type RawBuilder } from 'kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { Database } from '../../../database/database.types';
 import { InventoryScopeService } from '../../inventory/services/inventory-scope.service';
-import { normalizeArabicSearch } from '../../../common/utils/arabic-search.util';
+import { parseCatalogListProductsQuery } from './catalog-product-list-query.helper';
 import {
   compileProductSearchQuery,
   scoreProductSearchMatch,
@@ -371,7 +371,7 @@ export class CatalogProductListService {
       brief,
       sortBy,
       sortDir,
-    } = this.parseListProductsQuery(query);
+    } = parseCatalogListProductsQuery(query);
     const canViewCost = this.canViewCostPrice(actor);
     const offerCapabilities = await this.getProductOfferColumnCapabilities();
     const scopedLocation =
@@ -574,26 +574,6 @@ export class CatalogProductListService {
         offerCountByProduct: listContext.offerCountByProduct,
         customerPriceCountByProduct: listContext.customerPriceCountByProduct,
       }),
-    };
-  }
-
-  private parseListProductsQuery(query: Record<string, unknown>) {
-    const rawSortBy = query.sortBy ? String(query.sortBy).trim().toLowerCase() : undefined;
-    const rawSortDir = query.sortDir ? String(query.sortDir).trim().toLowerCase() : undefined;
-    return {
-      page: Math.max(1, Number(query.page || 1)),
-      pageSize: Math.min(10000, Math.max(5, Number(query.pageSize || 20))),
-      q: normalizeArabicSearch(query.q),
-      rawQuery: String(query.q ?? '').trim(),
-      identityOnly: String(query.identityOnly || '').toLowerCase() === 'true' || query.identityOnly === true,
-      preferInStock: String(query.preferInStock || '').toLowerCase() === 'true' || query.preferInStock === true,
-      view: String(query.view || 'all'),
-      requestedLocationId: Number(query.locationId || 0),
-      categoryId: query.categoryId ? Number(query.categoryId) : undefined,
-      supplierId: query.supplierId ? Number(query.supplierId) : undefined,
-      brief: String(query.brief || '').toLowerCase() === 'true' || query.brief === true,
-      sortBy: rawSortBy,
-      sortDir: rawSortDir === 'asc' || rawSortDir === 'desc' ? rawSortDir : undefined,
     };
   }
 
