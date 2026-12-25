@@ -130,6 +130,9 @@ export interface AppSettings {
   defaultDeliveryFee?: number;
   vanSettlementRequireSupervisorPin?: boolean;
   vanSettlementBlindMode?: boolean;
+  vanBlindCountMode?: boolean;
+  vanBlindCashMode?: boolean;
+  vanShowRepTargets?: boolean;
   // Week-1 van feature lock: default off, admin enables explicitly.
   vanPreSalesEnabled?: boolean;
   vanBogoEnabled?: boolean;

@@ -203,8 +203,6 @@ export interface VanFieldReturnRecord {
   totalAmount: number;
   items: Array<{ productId: number; productName?: string; qty: number; unitPrice: number; saleItemId?: number }>;
   notes?: string;
-  customerId?: number | null;
-  customerName?: string;
   rejectionReason?: string;
   approvedByName?: string;
   approvedAt?: string;
@@ -303,6 +301,8 @@ export interface VanLoadRequisitionRecord {
   requestedItems: RequisitionItemRecord[];
   approvedItems: RequisitionItemRecord[];
   notes?: string;
+  customerId?: number | null;
+  customerName?: string;
   rejectionReason?: string;
   tripId?: number;
   vanLocationName?: string;
