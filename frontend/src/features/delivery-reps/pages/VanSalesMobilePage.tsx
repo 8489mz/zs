@@ -8,11 +8,8 @@ import {
 import { VanSalesLogin } from '../components/VanSalesLogin';
 import { DriverNewLoadRequisitionView } from '../components/DriverNewLoadRequisitionView';
 import { ActiveVisitBanner, ItineraryTab, GpsMandatoryModal, useVanVisit } from '@/features/delivery-reps/pages/van-sales-mobile/useVanVisit';
-import {
-  useVanTrip,
-  TargetMetricsCard,
-  KpiStrip,
-} from '@/features/delivery-reps/pages/van-sales-mobile/useVanTrip';
+import { useVanTrip, KpiStrip } from '@/features/delivery-reps/pages/van-sales-mobile/useVanTrip';
+import { TargetMetricsCard } from '@/features/delivery-reps/pages/van-sales-mobile/target-metrics-card';
 import { useVanShell } from '@/features/delivery-reps/pages/van-sales-mobile/useVanShell';
 import { CockpitTab, FleetTab, useVanCockpit } from '@/features/delivery-reps/pages/van-sales-mobile/useVanCockpit';
 import { SaleTab, PreSalesTab, SalesHistoryTab, SaleCheckoutModal, SalesReceiptModal, useVanSale } from '@/features/delivery-reps/pages/van-sales-mobile/useVanSale';

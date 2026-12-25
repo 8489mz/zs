@@ -18,7 +18,6 @@ import { vanSyncEngine } from '@/features/delivery-reps/offline/van-sync.engine'
 import { cacheVanReceiptSettings } from '@/features/delivery-reps/api/van-sales/van-receipt-settings-cache';
 import { clockSkewWarningAr, isClockSkewWarning } from '@/features/delivery-reps/utils/van-clock';
 
-export { TargetMetricsCard } from './target-metrics-card';
 export type VanTab = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
 export interface UseVanTripDeps {
