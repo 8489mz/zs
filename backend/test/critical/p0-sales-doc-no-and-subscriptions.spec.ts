@@ -26,6 +26,9 @@ import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 import { CommercialSubscriptionService } from '../../src/modules/sales/services/commercial-subscription.service';
+import { SalesFinanceService } from '../../src/modules/sales/services/sales-finance.service';
+import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
+import { AccountingTenantFoundationService } from '../../src/modules/accounting/accounting-tenant-foundation.service';
 import { migration as salesUniqueMigration } from '../../src/database/migrations/2040000000355_sales_tenant_doc_no_unique_backstop';
 
 async function makeSalesDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
@@ -254,7 +257,11 @@ async function main(): Promise<void> {
       await seedSubscription(db, 't-alpha', 'alpha-2', 2000);
       await seedSubscription(db, 't-beta', 'beta-1', 500);
 
-      const service = new CommercialSubscriptionService(db);
+      const service = new CommercialSubscriptionService(
+        db,
+        new SalesFinanceService(db),
+        new AccountingPostingService(new AccountingTenantFoundationService()),
+      );
       const alphaRun = await service.generateDueInvoices(authFor('t-alpha'));
       assert.equal(alphaRun.processedCount, 2);
       assert.equal(alphaRun.generatedInvoices.length, 2);

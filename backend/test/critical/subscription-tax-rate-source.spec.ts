@@ -32,6 +32,9 @@ import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
 import { CommercialSubscriptionService } from '../../src/modules/sales/services/commercial-subscription.service';
+import { SalesFinanceService } from '../../src/modules/sales/services/sales-finance.service';
+import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
+import { AccountingTenantFoundationService } from '../../src/modules/accounting/accounting-tenant-foundation.service';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 async function main(): Promise<void> {
@@ -121,7 +124,11 @@ async function main(): Promise<void> {
       );
     }
 
-    const service = new CommercialSubscriptionService(db);
+    const service = new CommercialSubscriptionService(
+      db,
+      new SalesFinanceService(db),
+      new AccountingPostingService(new AccountingTenantFoundationService()),
+    );
 
     // 1. DTO rate == configured rate -> created, stored rate and totals agree.
     await seedTenant('t-14', [{ key: 'taxRate', value: '14' }], 1);
