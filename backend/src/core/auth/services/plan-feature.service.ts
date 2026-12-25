@@ -178,12 +178,12 @@ export class PlanFeatureService implements OnModuleInit {
       ) {
         return false;
       }
-      if (
-        profile.subVertical === 'wholesale_van' &&
-        ['pos', 'cashDrawer', 'kds', 'displays', 'signage'].includes(requiredFeature)
-      ) {
+      if (profile.subVertical === 'wholesale_van' && ['pos', 'kds', 'displays', 'signage'].includes(requiredFeature)) {
         return false;
       }
+      // wholesale_van cashDrawer = office day shift (opening cash +
+      // rep settlement remittances); granted via profile defaults
+      // below, POS itself stays blocked above.
       if (['contracting', 'maritime_freight'].includes(requiredFeature)) {
         return false;
       }

@@ -341,20 +341,11 @@ export function formatVanReceiptDateTime(value?: string | Date): {
   return { dateStr, timeStr, dateTimeStr: `${dateStr} ${timeStr}` };
 }
 
-/** Total quantity with its unit when every line shares one unit name. */
+/** Total quantity as a bare number (van receipt qty carries no unit word). */
 export function formatVanReceiptTotalQty(
   items: Array<{ qty: number; unitName?: string }>,
 ): string {
-  // Real unit names only (owner): group qty per unit, never invent
-  // a generic وحدة when the unit is unknown.
-  const byUnit = new Map<string, number>();
-  for (const it of items) {
-    const unit = String(it.unitName || '').trim();
-    byUnit.set(unit, (byUnit.get(unit) || 0) + Number(it.qty || 0));
-  }
-  return [...byUnit.entries()]
-    .map(([unit, qty]) => (unit ? `${qty} ${unit}` : `${qty}`))
-    .join(' + ');
+  return String(items.reduce((sum, it) => sum + Number(it.qty || 0), 0));
 }
 
 /** Compact money for item columns: 125 / 105.5 / 99.75, never 125.00. */
@@ -387,7 +378,7 @@ export function formatVanReceiptItemLine(
   charsPerLine: number,
   options: { showConsumerPrice?: boolean } = {},
 ): string {
-  const qtyStr = `${item.qty}${String(item.unitName || '').trim() || 'وحدة'}`;
+  const qtyStr = `${item.qty}`;
   const priceStr = item.isBonus
     ? '0'
     : formatVanReceiptCompactMoney(item.unitPrice);
@@ -613,12 +604,11 @@ export function buildVanSalePosDocument(
     hideCustomerAddressLabel: true,
     hideCustomerPhoneLabel: true,
     footerOverride: print.footerText ?? null,
-    compactQtyUnitInline: true,
+    // Qty is a bare number on the van receipt (no علبة/وحدة after it);
+    // the item-name clamp/font stays via its own option.
+    compactItemNameClamp: true,
     compactItemNameFontSizePx: vanReceiptItemNameFontSizePx,
-    piecesUnitLabel: (() => {
-      const units = new Set((receipt.items || []).map((it) => String(it.unitName || '').trim()).filter(Boolean));
-      return units.size === 1 ? [...units][0] : 'وحدة';
-    })(),
+    piecesUnitLabel: null,
   });
 
   return { document, print, identity, warehouseName, balance, paidCash, remainingDebt, currency };
@@ -836,12 +826,10 @@ export function formatVanSaleShareMessage(
     lines.push('', '*الأصناف والبنود:*');
     receipt.items.forEach((it) => {
       const lineTot = Number(it.lineTotal != null ? it.lineTotal : it.qty * it.unitPrice).toFixed(2);
-      const unitName = String(it.unitName || '').trim();
-      const unitLabel = unitName ? ` ${unitName}` : '';
       if (it.isBonus) {
-        lines.push(`• ${it.name} × ${it.qty}${unitLabel} [بونص مجاني 0.00]`);
+        lines.push(`• ${it.name} × ${it.qty} [بونص مجاني 0.00]`);
       } else {
-        lines.push(`• ${it.name} × ${it.qty}${unitLabel} = ${lineTot} ${currency}`);
+        lines.push(`• ${it.name} × ${it.qty} = ${lineTot} ${currency}`);
       }
     });
   }

@@ -368,6 +368,13 @@ export class UpsertProductDto {
   @IsBoolean()
   isHighRiskShrinkage?: boolean;
 
+  // Per-item van bonus permission: only an enabled item may be
+  // marked bonus by a rep (BOGO entitlement still binds the qty).
+  @IsOptional()
+  @Type(() => Boolean)
+  @IsBoolean()
+  bonusEnabled?: boolean;
+
   // Explicit confirmation that the caller knowingly creates a product
   // with no selling price (all sale tiers 0/unset). The server refuses
   // such a create without it; the products workspace asks the user and
@@ -523,5 +530,6 @@ export type NormalizedUpsertProduct = {
   isVegetarian?: boolean;
   isGlutenFree?: boolean;
   isHighRiskShrinkage?: boolean;
+  bonusEnabled?: boolean;
   confirmZeroPrice?: boolean;
 };

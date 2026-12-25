@@ -27,6 +27,8 @@ export interface VanStockItem {
   originalPrice?: number;
   discountPerUnit?: number;
   hasActiveOffer?: boolean;
+  // Per-item bonus permission from the product dashboard toggle.
+  bonusEnabled?: boolean;
   offerBadge?: string;
   packagingUnit?: { name: string; multiplier: number };
   availableUnits?: { id: number; name: string; multiplier: number; isBase: boolean }[];

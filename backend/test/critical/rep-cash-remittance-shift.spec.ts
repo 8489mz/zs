@@ -13,13 +13,14 @@ actor's own open shift on the branch, else the branch's latest open
 shift; no open shift fails the whole settle closed. The rep's custody
 is discharged by the trip-settled update and settlement journal in
 that same transaction. prepaid_by_rep sales stay excluded from shift
-sale-cash attribution. A standard wholesale_van tenant with no
-cashDrawer override settles without a shift into a direct treasury
-row, reading the production-shaped tenant_feature_overrides table
-(feature_code column, migration 0336) — the live settle crash was
-that read naming a feature_key column that does not exist, on a
-table the earlier no-shift case never created; a granted cashDrawer
-override still fails closed with no open shift.
+sale-cash attribution. wholesale_van carries cashDrawer by default
+(office day shift), so a standard wholesale_van tenant settling
+with no open shift fails closed — the rep cash must land in the day
+drawer. Direct treasury remittance survives only when cashDrawer
+was explicitly hidden by a super-admin override (granted=false,
+read from the production-shaped tenant_feature_overrides table,
+feature_code column, migration 0336 — the live settle crash was
+that read naming a feature_key column that does not exist).
 
 WHAT IS DRIVEN: the real settleTrip (real tenant-currency
 resolution, real shared variance helper, real stock-audit engine on
@@ -220,7 +221,7 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
     .execute();
 }
 
-async function seedShift(db: Kysely<Database>, id: number, openedBy: number): Promise<void> {
+async function seedShift(db: Kysely<Database>, id: number, openedBy: number, openingCash = 0): Promise<void> {
   await (db as any)
     .insertInto('cashier_shifts')
     .values({
@@ -232,7 +233,7 @@ async function seedShift(db: Kysely<Database>, id: number, openedBy: number): Pr
       status: 'open',
       branch_id: 1,
       location_id: 10,
-      opening_cash: 0,
+      opening_cash: openingCash,
       expected_cash: 0,
       created_at: SHIFT_OPENED_AT,
     })
@@ -449,6 +450,39 @@ async function main(): Promise<void> {
     console.log('  null-branch fleet van location resolves active open shift passed');
   }
 
+  // 2c. Office day shift with opening cash: supervisor opens with
+  // 10000, the rep settlement remits into the same shift, and the
+  // expected cash is opening + remittance (no double GL).
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await pg.exec(`ALTER TABLE tenants ADD COLUMN IF NOT EXISTS activity_type text;`);
+      await seedFoundation(db);
+      await (db as any)
+        .updateTable('tenants')
+        .set({ activity_type: 'wholesale_van' })
+        .where('id', '=', TENANT)
+        .execute();
+      await seedShift(db, 1, 1, 10000);
+      await seedTrip(db, 100);
+      const { van, drawer } = buildServices(db);
+      assert.equal(await drawer.computeShiftExpectedCash(1, adminAuth), 10000, 'opening cash alone');
+      const result = await van.settleTrip(4, TENANT, ACCOUNT, settlePayload(100), adminAuth);
+      assert.equal(result.status, 'settled');
+      assert.equal(
+        await drawer.computeShiftExpectedCash(1, adminAuth),
+        10100,
+        'expected = opening 10000 + rep remittance 100',
+      );
+      const entries = await journalEntries(db);
+      assert.equal(entries.length, 1, 'exactly one settlement journal');
+      assert.equal(await journalLeg(db, Number(entries[0].id), 1110, 'debit'), 100, 'GL cash debited once');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  office day shift opening cash + remittance expected passed');
+  }
+
   // 3. No open shift: the whole settle fails closed, nothing is written.
   {
     const { pg, db } = await makeDb();
@@ -469,9 +503,10 @@ async function main(): Promise<void> {
     console.log('  no open shift fails closed passed');
   }
 
-  // 3b. Wave 1 Fix #2: standard wholesale_van tenant without a P10 cashDrawer
-  // override has no cashier shift by design; settling records an idempotent
-  // direct treasury remittance row (reference_type = 'van_trip') + 1 journal.
+  // 3b. Standard wholesale_van tenant (cashDrawer on by default, no
+  // override row, overrides table absent) settling with no open
+  // shift fails closed: the office day shift must be opened first so
+  // the rep cash lands in the drawer. Nothing is written.
   {
     const { pg, db } = await makeDb();
     try {
@@ -484,31 +519,25 @@ async function main(): Promise<void> {
         .execute();
       await seedTrip(db, 100);
       const { van } = buildServices(db);
-      const result = await van.settleTrip(4, TENANT, ACCOUNT, settlePayload(100), adminAuth);
-      assert.equal(result.status, 'settled');
-      const rows = await treasuryRows(db);
-      assert.equal(rows.length, 1, 'exactly one direct treasury remittance row');
-      assert.equal(rows[0].txn_type, 'rep_cash_remittance');
-      assert.equal(rows[0].reference_type, 'van_trip');
-      assert.equal(Number(rows[0].reference_id), 11);
-      assert.equal(Number(rows[0].amount), 100);
-      const entries = await journalEntries(db);
-      assert.equal(entries.length, 1, 'exactly one settlement journal');
-      assert.equal(await journalLeg(db, Number(entries[0].id), 1110, 'debit'), 100);
-      assert.equal(await journalLeg(db, Number(entries[0].id), 1130, 'credit'), 100);
+      await assert.rejects(
+        () => van.settleTrip(4, TENANT, ACCOUNT, settlePayload(100), adminAuth),
+        /OPEN_SHIFT_REQUIRED/,
+      );
+      assert.equal(await tripStatus(db), 'open', 'the trip stays unsettled');
+      assert.equal((await treasuryRows(db)).length, 0, 'no treasury row');
+      assert.equal((await journalEntries(db)).length, 0, 'no journal either');
     } finally {
       await db.destroy();
     }
-    console.log('  non-P10 wholesale_van direct treasury remittance without shift passed');
+    console.log('  wholesale_van without open day shift fails closed passed');
   }
 
-  // 3c. Same settle with the production-shaped overrides table
-  // present (feature_code, migration 0336) and no cashDrawer row:
-  // this is the live trip-13 shape. Before the fix the override read
-  // named feature_key, PostgreSQL threw column "feature_key" does
-  // not exist, and the trip stayed open; case 3b never created the
-  // table, so the read was skipped there and the bug escaped. An
-  // unrelated granted row proves the read filters by feature.
+  // 3c. cashDrawer explicitly hidden by a super-admin override
+  // (granted=false in the production-shaped overrides table,
+  // feature_code column): that tenant cannot open a shift at all, so
+  // settling records an idempotent direct treasury remittance row
+  // (reference_type = 'van_trip') + 1 journal. An unrelated granted
+  // row proves the read filters by feature.
   {
     const { pg, db } = await makeDb();
     try {
@@ -524,7 +553,10 @@ async function main(): Promise<void> {
         .execute();
       await (db as any)
         .insertInto('tenant_feature_overrides')
-        .values({ tenant_id: TENANT, feature_code: 'pos', granted: true })
+        .values([
+          { tenant_id: TENANT, feature_code: 'pos', granted: true },
+          { tenant_id: TENANT, feature_code: 'cashDrawer', granted: false },
+        ])
         .execute();
       await seedTrip(db, 100);
       const { van } = buildServices(db);
@@ -544,7 +576,7 @@ async function main(): Promise<void> {
     } finally {
       await db.destroy();
     }
-    console.log('  wholesale_van settle with production overrides table passed');
+    console.log('  wholesale_van explicit cashDrawer hide settles direct passed');
   }
 
   // 3d. A granted cashDrawer override means the tenant can open a

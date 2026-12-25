@@ -362,6 +362,7 @@ export class CatalogProductWriteService {
       isVegetarian: Boolean(payload.isVegetarian),
       isGlutenFree: Boolean(payload.isGlutenFree),
       isHighRiskShrinkage: payload.isHighRiskShrinkage === undefined ? undefined : Boolean(payload.isHighRiskShrinkage),
+      bonusEnabled: payload.bonusEnabled === undefined ? undefined : Boolean(payload.bonusEnabled),
       confirmZeroPrice: payload.confirmZeroPrice === undefined ? undefined : Boolean(payload.confirmZeroPrice),
     };
   }
@@ -696,6 +697,9 @@ export class CatalogProductWriteService {
             ...(draft.isHighRiskShrinkage !== undefined
               ? { is_high_risk_shrinkage: Boolean(draft.isHighRiskShrinkage) }
               : {}),
+            ...(draft.bonusEnabled !== undefined
+              ? { bonus_enabled: Boolean(draft.bonusEnabled) }
+              : {}),
             category_id: draft.categoryId,
             supplier_id: draft.supplierId,
             cost_price: draft.costPrice,
@@ -873,6 +877,9 @@ export class CatalogProductWriteService {
         track_serials: normalized.trackSerials !== undefined ? Boolean(normalized.trackSerials) : undefined,
         ...(normalized.isHighRiskShrinkage !== undefined
           ? { is_high_risk_shrinkage: Boolean(normalized.isHighRiskShrinkage) }
+          : {}),
+        ...(normalized.bonusEnabled !== undefined
+          ? { bonus_enabled: Boolean(normalized.bonusEnabled) }
           : {}),
         category_id: normalized.categoryId,
         supplier_id: normalized.supplierId,

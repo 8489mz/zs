@@ -77,6 +77,7 @@ import { VanFieldExecutionService } from '../../src/modules/delivery-reps/servic
 import { VanRoutesService } from '../../src/modules/delivery-reps/services/van-routes.service';
 import { VanFleetService } from '../../src/modules/delivery-reps/services/van-fleet.service';
 import { hashManagerPin } from '../../src/common/utils/manager-approval';
+import { parseRepPermissions, REP_PERMISSION_DEFAULTS } from '../../src/common/utils/rep-settings.slice';
 
 const TENANT = 't-rep-flags-h9';
 const ACCOUNT = 'a-rep-flags-h9';
@@ -115,6 +116,21 @@ function flags(over: Record<string, unknown>): string {
 }
 
 async function main(): Promise<void> {
+  // Per-line discount is default-on: a stored object missing the key
+  // parses ON, an explicit false stays OFF, and the invoice channel
+  // stays opt-in either way. Creation defaults agree.
+  assert.equal(parseRepPermissions({}).can_give_discount, true, 'missing key defaults on');
+  assert.equal(
+    parseRepPermissions({ can_collect_cash: true }).can_give_discount,
+    true,
+    'other keys present, discount key missing: still on',
+  );
+  assert.equal(parseRepPermissions({ can_give_discount: false }).can_give_discount, false, 'explicit false stays off');
+  assert.equal(parseRepPermissions({}).can_give_invoice_discount, false, 'invoice discount opt-in');
+  assert.equal(REP_PERMISSION_DEFAULTS.can_give_discount, true, 'creation default on');
+  assert.equal(REP_PERMISSION_DEFAULTS.can_give_invoice_discount, false, 'creation invoice opt-in');
+  console.log('  per-line discount default-on / explicit-off parse pins passed');
+
   const pg = await freshPGlite();
   const db = new Kysely<Database>({ dialect: new PGliteDialect(pg) });
   const anyDb = db as any;

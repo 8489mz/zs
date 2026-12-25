@@ -37,6 +37,7 @@ import {
 } from '../../core/auth/utils/portal-token';
 import { DRIVER_TOKEN_ERRORS, repPinVersion, withPinVersion } from './delivery-reps.helpers';
 import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
+import { parseRepPermissions } from '../../common/utils/rep-settings.slice';
 import { generatePhoneSearchVariants } from '../../core/utils/phone-utils';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { checkVanDeviceClock } from './van-clock-skew.helper';
@@ -320,7 +321,7 @@ export class DeliveryRepsDriverAuthService {
         tenantName,
         isVanRep: Boolean(matchedRep.is_van_rep),
         vanLocationId: matchedRep.van_location_id || null,
-        permissions: matchedRep.permissions || {},
+        permissions: parseRepPermissions(matchedRep.permissions),
       },
     };
   }
@@ -435,7 +436,7 @@ export class DeliveryRepsDriverAuthService {
         tenantName,
         isVanRep: Boolean(rep.is_van_rep),
         vanLocationId: rep.van_location_id || null,
-        permissions: rep.permissions || {},
+        permissions: parseRepPermissions(rep.permissions),
       },
     };
   }
@@ -495,7 +496,7 @@ export class DeliveryRepsDriverAuthService {
       tenantName,
       isVanRep: Boolean(rep.is_van_rep),
       vanLocationId: rep.van_location_id || null,
-      permissions: rep.permissions || {},
+      permissions: parseRepPermissions(rep.permissions),
     };
   }
 

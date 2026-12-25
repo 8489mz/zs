@@ -105,7 +105,8 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
   it('prints item count and total quantity from unified POS model (INV-INVOICE-PARITY-ITEM-COUNT-1)', () => {
     const text = decode(EscPosPrinterUtil.generateReceiptBytes(sampleReceipt, '80mm'));
     // Sample receipt: 2 items, quantities 1 + 2 = 3 via POS Cashier totals model.
-    expect(text).toContain('الأصناف والقطع: 2 صنف  -  3 وحدة');
+    expect(text).toContain('الأصناف والقطع: 2 صنف  -  3');
+    expect(text).not.toContain('3 وحدة');
   });
 
   it('frames the net total and sizes separators to the paper width (INV-INVOICE-PARITY-NET-TOTAL-1)', () => {

@@ -136,6 +136,7 @@ export class GetActiveTripService {
         'p.name as productName',
         'p.barcode',
         'p.metadata as productMetadata',
+        sql<boolean>`COALESCE((to_jsonb(p)->>'bonus_enabled')::boolean, false)`.as('bonusEnabled'),
         sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
         sql<number>`cast(coalesce(p.cost_price, 0) as numeric)`.as('costPrice'),
         sql<number>`cast(coalesce(p.retail_price, 0) as numeric)`.as('retailPrice'),
@@ -448,6 +449,9 @@ export class GetActiveTripService {
         originalPrice: offer && discountPerUnit > 0 ? baseRetail : undefined,
         discountPerUnit: discountPerUnit > 0 ? discountPerUnit : undefined,
         hasActiveOffer: Boolean(offer && discountPerUnit > 0),
+        // Per-item bonus permission: the rep cart shows +بونص only
+        // on enabled items (BOGO entitlement still binds the qty).
+        bonusEnabled: Boolean(r.bonusEnabled),
         offerBadge,
         unitName: r.unitName || 'قطعة',
         // INV-VAN-PIECE-COUNT-BASIS: qty is in BASE units

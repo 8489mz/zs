@@ -5,15 +5,18 @@
  * clientTxId on every tap, so the rep's retry issued a second
  * invoice / collected twice. useVanSale and useVanCollection now
  * hold the id in useStableIdempotencyKey (the useVanSettle pattern):
- * - retry of the same basket/amount after 502, 503 or 504 reuses
- *   the exact clientTxId (backend deduplicates);
+ * - a 502/503/504 (including a deploy maintenance refusal that
+ *   survived the http retry budget) queues the sale/collection in
+ *   the offline outbox under the exact clientTxId of the online
+ *   attempt (backend deduplicates the sync replay);
+ * - retry of the same basket/amount after a definite refusal
+ *   reuses the exact clientTxId;
  * - the id resets only after success, or when the basket (sale) /
  *   amount (collection) changes.
  *
  * WHAT IS DRIVEN: the real useVanSale + useVanCollection hooks with
  * a mocked van API; the payload clientTxId of every attempt is
- * asserted. The offline fallback is not driven here (covered by
- * van-week1-lock.spec.ts).
+ * asserted, including the clientTxId handed to the offline outbox.
  */
 import { act, renderHook } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -22,10 +25,13 @@ import { createTestQueryClient } from '@/test/test-query-client';
 import { useVanSale } from '@/features/delivery-reps/pages/van-sales-mobile/useVanSale';
 import { useVanCollection } from '@/features/delivery-reps/pages/van-sales-mobile/useVanCollection';
 
-const { mockExecuteSale, mockRecordCollection } = vi.hoisted(() => ({
-  mockExecuteSale: vi.fn(),
-  mockRecordCollection: vi.fn(),
-}));
+const { mockExecuteSale, mockRecordCollection, mockRecordOfflineSale, mockRecordOfflineCollection } =
+  vi.hoisted(() => ({
+    mockExecuteSale: vi.fn(),
+    mockRecordCollection: vi.fn(),
+    mockRecordOfflineSale: vi.fn(),
+    mockRecordOfflineCollection: vi.fn(),
+  }));
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -45,8 +51,8 @@ vi.mock('@/features/delivery-reps/api/van-sales.api', () => ({
 vi.mock('@/features/delivery-reps/offline/van-sales-offline.db', () => ({
   vanOfflineDb: {
     getPendingCount: vi.fn().mockResolvedValue(0),
-    recordOfflineSale: vi.fn(),
-    recordOfflineCollection: vi.fn(),
+    recordOfflineSale: mockRecordOfflineSale,
+    recordOfflineCollection: mockRecordOfflineCollection,
     saveSnapshot: vi.fn().mockResolvedValue(undefined),
   },
 }));
@@ -152,6 +158,15 @@ describe('stable clientTxId on 502/503/504 retry', () => {
       cashPaid: 100,
       creditOwed: 0,
     });
+    mockRecordOfflineSale.mockResolvedValue({
+      docNo: 'VAN-OFF-1',
+      total: 100,
+      subtotal: 100,
+      discount: 0,
+      cashPaid: 100,
+      creditAmount: 0,
+    });
+    mockRecordOfflineCollection.mockResolvedValue({ docNo: 'COL-OFF-1' });
     mockRecordCollection.mockResolvedValue({
       ok: true,
       receiptNo: 'REC-1',
@@ -162,58 +177,90 @@ describe('stable clientTxId on 502/503/504 retry', () => {
   });
 
   it.each([502, 503, 504])(
-    'sale: retry after %i reuses the same clientTxId',
+    'sale: gateway %i queues offline under the same clientTxId instead of losing the sale',
     async (status) => {
       mockExecuteSale.mockRejectedValueOnce(gatewayError(status));
       const { result } = renderVanHooks();
 
+      let res: any;
       await act(async () => {
-        await expect(
-          result.current.sale.executeSaleMutation.mutateAsync(salePayload()),
-        ).rejects.toMatchObject({ status });
-      });
-      await act(async () => {
-        await result.current.sale.executeSaleMutation.mutateAsync(salePayload());
+        res = await result.current.sale.executeSaleMutation.mutateAsync(salePayload());
       });
 
-      expect(mockExecuteSale).toHaveBeenCalledTimes(2);
-      const [first, retry] = mockExecuteSale.mock.calls.map((c) => c[0].clientTxId);
-      expect(first).toBeTruthy();
-      expect(retry).toBe(first);
+      expect(res.isOffline).toBe(true);
+      expect(mockRecordOfflineSale).toHaveBeenCalledTimes(1);
+      expect(mockRecordOfflineSale.mock.calls[0][0].clientTxId).toBe(
+        mockExecuteSale.mock.calls[0][0].clientTxId,
+      );
     },
   );
 
   it.each([502, 503, 504])(
-    'collection: retry after %i reuses the same clientTxId',
+    'collection: gateway %i queues offline under the same clientTxId instead of losing the collection',
     async (status) => {
       mockRecordCollection.mockRejectedValueOnce(gatewayError(status));
       const { result } = renderVanHooks();
 
+      let res: any;
       await act(async () => {
-        await expect(
-          result.current.collection.recordCollectionMutation.mutateAsync(collectionPayload()),
-        ).rejects.toMatchObject({ status });
-      });
-      await act(async () => {
-        await result.current.collection.recordCollectionMutation.mutateAsync(collectionPayload());
+        res = await result.current.collection.recordCollectionMutation.mutateAsync(
+          collectionPayload(),
+        );
       });
 
-      expect(mockRecordCollection).toHaveBeenCalledTimes(2);
-      const [first, retry] = mockRecordCollection.mock.calls.map((c) => c[0].clientTxId);
-      expect(first).toBeTruthy();
-      expect(retry).toBe(first);
+      expect(res.isOffline).toBe(true);
+      expect(mockRecordOfflineCollection).toHaveBeenCalledTimes(1);
+      expect(mockRecordOfflineCollection.mock.calls[0][0].clientTxId).toBe(
+        mockRecordCollection.mock.calls[0][0].clientTxId,
+      );
     },
   );
+
+  it('sale: a definite 422 refusal is never queued and the retry reuses the clientTxId', async () => {
+    mockExecuteSale.mockRejectedValueOnce(gatewayError(422));
+    const { result } = renderVanHooks();
+
+    await act(async () => {
+      await expect(
+        result.current.sale.executeSaleMutation.mutateAsync(salePayload()),
+      ).rejects.toMatchObject({ status: 422 });
+    });
+    await act(async () => {
+      await result.current.sale.executeSaleMutation.mutateAsync(salePayload());
+    });
+
+    expect(mockRecordOfflineSale).not.toHaveBeenCalled();
+    const [first, retry] = mockExecuteSale.mock.calls.map((c) => c[0].clientTxId);
+    expect(retry).toBe(first);
+  });
+
+  it('collection: a definite 422 refusal is never queued and the retry reuses the clientTxId', async () => {
+    mockRecordCollection.mockRejectedValueOnce(gatewayError(422));
+    const { result } = renderVanHooks();
+
+    await act(async () => {
+      await expect(
+        result.current.collection.recordCollectionMutation.mutateAsync(collectionPayload()),
+      ).rejects.toMatchObject({ status: 422 });
+    });
+    await act(async () => {
+      await result.current.collection.recordCollectionMutation.mutateAsync(collectionPayload());
+    });
+
+    expect(mockRecordOfflineCollection).not.toHaveBeenCalled();
+    const [first, retry] = mockRecordCollection.mock.calls.map((c) => c[0].clientTxId);
+    expect(retry).toBe(first);
+  });
 
   it('sale: id resets after success and on basket change, not before', async () => {
     const { result } = renderVanHooks();
 
-    // 502 holds the id; changing the basket mints a new one.
-    mockExecuteSale.mockRejectedValueOnce(gatewayError(502));
+    // A definite refusal holds the id; changing the basket mints a new one.
+    mockExecuteSale.mockRejectedValueOnce(gatewayError(422));
     await act(async () => {
       await expect(
         result.current.sale.executeSaleMutation.mutateAsync(salePayload(2)),
-      ).rejects.toMatchObject({ status: 502 });
+      ).rejects.toMatchObject({ status: 422 });
     });
     await act(async () => {
       await result.current.sale.executeSaleMutation.mutateAsync(salePayload(3));
@@ -232,11 +279,11 @@ describe('stable clientTxId on 502/503/504 retry', () => {
   it('collection: id resets after success and on amount change, not before', async () => {
     const { result } = renderVanHooks();
 
-    mockRecordCollection.mockRejectedValueOnce(gatewayError(504));
+    mockRecordCollection.mockRejectedValueOnce(gatewayError(422));
     await act(async () => {
       await expect(
         result.current.collection.recordCollectionMutation.mutateAsync(collectionPayload(200)),
-      ).rejects.toMatchObject({ status: 504 });
+      ).rejects.toMatchObject({ status: 422 });
     });
     await act(async () => {
       await result.current.collection.recordCollectionMutation.mutateAsync(collectionPayload(300));

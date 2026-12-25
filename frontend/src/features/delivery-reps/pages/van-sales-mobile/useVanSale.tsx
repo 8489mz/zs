@@ -32,6 +32,7 @@ import { VanSalesReceiptModal } from '@/features/delivery-reps/components/VanSal
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { recordOfflineSaleFallback } from '@/features/delivery-reps/pages/van-sales-mobile/van-sale-offline-fallback';
+import { isVanOfflineQueueableError } from '@/features/delivery-reps/pages/van-sales-mobile/van-queueable-error';
 
 export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
@@ -261,6 +262,7 @@ export function useVanSale({
           unitMultiplier: mult,
           availableUnits: item.availableUnits,
           costPrice: Number(item.costPrice || 0) * mult,
+          bonusEnabled: Boolean(item.bonusEnabled),
           isBonus: false,
         },
       ];
@@ -425,13 +427,11 @@ export function useVanSale({
     try {
       return await vanSalesApi.executeSale(payload);
     } catch (err: any) {
-      const isNetworkErr =
-        !err?.status ||
-        err?.status === 0 ||
-        err?.message?.toLowerCase().includes('failed to fetch') ||
-        err?.message?.includes('NetworkError');
-
-      if (isNetworkErr) {
+      // Deploy window: the http layer already retried a maintenance
+      // 503 for its full budget; if the write still cannot land
+      // (maintenance/gateway/network), queue it in the offline
+      // outbox under the same clientTxId instead of losing the sale.
+      if (isVanOfflineQueueableError(err)) {
         return recordOfflineSaleFallback(payload, data);
       }
       throw err;

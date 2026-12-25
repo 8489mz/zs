@@ -85,7 +85,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, entry_no text, dedup_key text, entry_date date, description text, source_type text, source_id bigint, status text, branch_id bigint, location_id bigint, created_by bigint, posted_by bigint, posted_at timestamptz, reversal_of_entry_id bigint, reversed_by_entry_id bigint, cancelled_by bigint, cancelled_at timestamptz, cancel_reason text, cash_flow_category text, updated_at timestamptz);
     CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, journal_entry_id bigint, account_id bigint, cost_center_id bigint, description text, debit numeric, credit numeric, partner_type text, partner_id bigint, branch_id bigint, location_id bigint, is_reconciled boolean DEFAULT false);
     CREATE TABLE accounting_posting_failures (id bigserial PRIMARY KEY, tenant_id text, source_type text, source_id bigint, resolved_at timestamptz, last_attempt_at timestamptz);
-    CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, name_en text, barcode text, style_code text, stock_qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0, half_wholesale_price numeric(14, 3), credit_price numeric DEFAULT 0, consumer_price numeric DEFAULT 0, min_selling_price numeric DEFAULT 0, is_active boolean DEFAULT true, track_serials boolean DEFAULT false, default_location_id bigint, item_type text, updated_at timestamptz);
+    CREATE TABLE products (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, name_en text, barcode text, style_code text, stock_qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, cost_price numeric DEFAULT 0, retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0, half_wholesale_price numeric(14, 3), credit_price numeric DEFAULT 0, consumer_price numeric DEFAULT 0, min_selling_price numeric DEFAULT 0, is_active boolean DEFAULT true, bonus_enabled boolean NOT NULL DEFAULT false, track_serials boolean DEFAULT false, default_location_id bigint, item_type text, updated_at timestamptz);
     CREATE TABLE product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text, multiplier numeric DEFAULT 1, is_base_unit boolean DEFAULT false);
     CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, updated_at timestamptz);
     CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, movement_type text, qty numeric, before_qty numeric, after_qty numeric, reason text, note text, reference_type text, reference_id bigint, created_by bigint, branch_id bigint, location_id bigint, unit_cost numeric, total_cost numeric, created_at timestamptz DEFAULT NOW());
@@ -249,6 +249,7 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
       wholesale_price: 100,
       min_selling_price: 1,
       is_active: true,
+      bonus_enabled: true,
       item_type: 'product',
     })
     .execute();
@@ -434,6 +435,36 @@ async function main(): Promise<void> {
       await db.destroy();
     }
     console.log('  P0-08 bonus within entitlement posts passed');
+  }
+
+  // 1b. Per-item bonus permission: the same entitled bonus refuses
+  // when the admin dashboard toggle is off for the item — the flag
+  // is permission, the BOGO entitlement alone never posts a bonus.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedBogo(db);
+      await (db as any).updateTable('products').set({ bonus_enabled: false }).where('id', '=', 101).execute();
+      const service = buildVanService(db);
+      await expectCode(
+        fieldSale(
+          service,
+          [
+            { productId: 101, qty: 2 },
+            { productId: 101, qty: 1, isBonus: true },
+          ],
+          200,
+        ),
+        'BONUS_NOT_ENABLED_FOR_ITEM',
+        403,
+      );
+      assert.equal(await countRows(db, 'sales'), 0, 'disabled-item bonus must write no sale');
+      assert.equal(await vanStockQty(db), 100, 'disabled-item bonus must not deduct van stock');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  bonus on non-enabled item refused passed');
   }
 
   // 2. P0-08 beyond entitlement: paid 2 + bonus 2 refuses, nothing

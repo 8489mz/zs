@@ -50,6 +50,22 @@ export function SaleProducts({
   onToggleBonus,
 }: SaleProductsProps) {
   const { t } = useTranslation();
+  // Bonus needs BOTH gates: the per-item dashboard toggle
+  // (bonusEnabled on the product, default off) AND an active
+  // free-bonus (BOGO) promotion entitling the quantity. The toggle
+  // shows only on an enabled promotion bonus product — never on
+  // every cart line, where the server would refuse it anyway. A
+  // line already marked bonus keeps its toggle so it can be
+  // unmarked even if the admin disabled the item meanwhile.
+  const bonusPromoProductIds = new Set<number>();
+  for (const promo of promoEvaluation?.appliedPromotions || []) {
+    for (const b of promo?.bonusItems || []) {
+      if (b?.productId != null) bonusPromoProductIds.add(Number(b.productId));
+    }
+  }
+  for (const b of promoEvaluation?.bonusItemsToAdd || []) {
+    if (b?.productId != null) bonusPromoProductIds.add(Number(b.productId));
+  }
   return (
     <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '8px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
@@ -145,7 +161,9 @@ export function SaleProducts({
                   • {p.description} {p.discountAmount > 0 ? `(وفر ${p.discountAmount} ج.م)` : ''}
                 </div>
               ))}
-              {promoEvaluation.bonusItemsToAdd?.length > 0 && onAddToCart && (
+              {promoEvaluation.bonusItemsToAdd?.some((b: any) =>
+                availableInventory.some((i) => i.productId === Number(b.productId) && i.bonusEnabled),
+              ) && onAddToCart && (
                 <button
                   type="button"
                   onClick={handleAutoInsertBonuses}
@@ -259,8 +277,8 @@ export function SaleProducts({
                 </div>
 
                 {/* Bottom Row: Controls Toolbar - Unit & Bonus on Right, RTL Stepper on Left */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', paddingTop: '4px', borderTop: '1px dashed #f1f5f9' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingTop: '4px', borderTop: '1px dashed #f1f5f9' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: 1, minWidth: 0 }}>
                     {c.availableUnits && c.availableUnits.length > 1 && onChangeUnit && (
                       <select
                         value={c.unitName || c.availableUnits[0].name}
@@ -280,6 +298,8 @@ export function SaleProducts({
                           color: '#1e293b',
                           fontWeight: 700,
                           cursor: 'pointer',
+                          maxWidth: '100%',
+                          minWidth: 0,
                         }}
                         title={t('delivery_reps.van_sale_tab.s37', "اختيار وحدة البيع (كرتونة / قطعة)")}
                       >
@@ -291,7 +311,7 @@ export function SaleProducts({
                       </select>
                     )}
 
-                    {onToggleBonus && (
+                    {onToggleBonus && (c.isBonus || (c.bonusEnabled && bonusPromoProductIds.has(Number(c.productId)))) && (
                       <button
                         type="button"
                         onClick={() => onToggleBonus(c.productId)}
@@ -307,6 +327,10 @@ export function SaleProducts({
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                          minWidth: '64px',
+                          justifyContent: 'center',
                         }}
                         title={t('delivery_reps.van_sale_tab.s38', "تحديد الصنف كبونص عيني ترويجي مجاني")}
                       >
@@ -314,24 +338,29 @@ export function SaleProducts({
                       </button>
                     )}
 
-                    {/* INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: per-line discount amount (TOTAL on the line, not per unit). Shown only when the rep may discount and the tenant cap is above zero; the server re-checks the cap — an over-cap value is refused at submit, never silently trimmed here. */}
-                    {canGiveDiscount === true && (discountCapPercent ?? 5) > 0 && !c.isBonus && onLineDiscountChange && (
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', fontWeight: 700, color: '#475569' }}>
-                        {t('delivery_reps.van_sale_tab.s79', "خصم")}
-                        <input
-                          type="number" inputMode="decimal"
-                          min={0}
-                          max={c.qty * c.unitPrice}
-                          step="0.5"
-                          value={c.lineDiscount || ''}
-                          placeholder="0"
-                          onChange={(e) => onLineDiscountChange(c.productId, Number(e.target.value) || 0)}
-                          style={{ width: '52px', height: '24px', padding: '1px 4px', fontSize: '11px', fontWeight: 700, textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '5px', backgroundColor: '#ffffff' }}
-                        />
-                        <CurrencySymbol />
-                      </label>
-                    )}
                   </div>
+
+                  {/* INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: per-line discount amount (TOTAL on the line, not per unit). Shown only when the rep may discount and the tenant cap is above zero; the server re-checks the cap — an over-cap value is refused at submit, never silently trimmed here. Fixed-width slot before the stepper so the discount boxes align in one column across rows whatever the unit select / bonus button widths are; a bonus line keeps the empty slot so the column never shifts. */}
+                  {canGiveDiscount === true && (discountCapPercent ?? 5) > 0 && onLineDiscountChange && (
+                    <div data-testid="van-line-discount-slot" style={{ width: '104px', flexShrink: 0, display: 'flex', justifyContent: 'flex-end' }}>
+                      {!c.isBonus && (
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', fontWeight: 700, color: '#475569' }}>
+                          {t('delivery_reps.van_sale_tab.s79', "خصم")}
+                          <input
+                            type="number" inputMode="decimal"
+                            min={0}
+                            max={c.qty * c.unitPrice}
+                            step="0.5"
+                            value={c.lineDiscount || ''}
+                            placeholder="0"
+                            onChange={(e) => onLineDiscountChange(c.productId, Number(e.target.value) || 0)}
+                            style={{ width: '52px', height: '24px', padding: '1px 4px', fontSize: '11px', fontWeight: 700, textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '5px', backgroundColor: '#ffffff', boxSizing: 'border-box' }}
+                          />
+                          <CurrencySymbol />
+                        </label>
+                      )}
+                    </div>
+                  )}
 
                   {/* Strict RTL Stepper: [+] (qty) [-] */}
                   <div dir="rtl" style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>

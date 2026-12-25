@@ -426,6 +426,7 @@ export class ExecuteFieldSaleInternalSlice {
             // transaction (the price-lists service pattern).
             sql<string | null>`to_jsonb(products)->>'min_selling_price'`.as('min_selling_price'),
             sql<string | null>`to_jsonb(products)->>'item_type'`.as('item_type'),
+            sql<boolean>`COALESCE((to_jsonb(products)->>'bonus_enabled')::boolean, false)`.as('bonus_enabled'),
           ])
           .where('id', '=', pid)
           .where('tenant_id', '=', tenantId)
@@ -514,7 +515,7 @@ export class ExecuteFieldSaleInternalSlice {
           );
         }
 
-        bonusGate.recordLine(pid, prod.name || `صنف #${pid}`, isBonus, baseQty, effectiveBasePrice * multiplier * inputQty);
+        bonusGate.recordLine(pid, prod.name || `صنف #${pid}`, isBonus, baseQty, effectiveBasePrice * multiplier * inputQty, Boolean((prod as Record<string, unknown>).bonus_enabled));
 
         const vanStock = await trxAny
           .selectFrom('product_location_stock')

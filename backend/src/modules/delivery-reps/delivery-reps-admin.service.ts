@@ -266,7 +266,9 @@ export class DeliveryRepsAdminService {
       can_edit_routes: false,
       can_add_customers: true,
       require_gps_on_visit: true,
-      can_give_discount: false,
+      // Per-line discount default-on (explicit false stays off);
+      // the tenant cap still binds the amount for every rep.
+      can_give_discount: true,
       // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: per-line only by
       // default — the invoice channel needs an explicit grant at rep
       // creation (UpsertDeliveryRepModal). max_discount_percent is

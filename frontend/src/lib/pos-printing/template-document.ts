@@ -186,8 +186,11 @@ export function buildReceiptDocument(options: {
   repRowAfterDate?: { label: string; value: string };
   footerOverride?: string | null;
   compactQtyUnitInline?: boolean;
+  // Name clamp/font without attaching the unit to the quantity
+  // (van receipt: qty is a bare number, names still clamp to 2 lines).
+  compactItemNameClamp?: boolean;
   compactItemNameFontSizePx?: (name: string) => number;
-  piecesUnitLabel?: string;
+  piecesUnitLabel?: string | null;
 }) {
   const compact = isCompactReceipt(options.pageSize, options.settings);
   const showCustomer = getPrintOption(options.settings, 'printShowCustomer', true);
@@ -316,7 +319,7 @@ export function buildReceiptDocument(options: {
         ${copyHeaderBanner}
         ${renderStoreHeader(options.settings, compact)}
         ${renderMetaPanel(metaRows, compact, options.settings, options.metaPaired === true)}
-        ${renderItemsTable(renderedItems, compact, options.settings, { compactQtyUnitInline: options.compactQtyUnitInline === true, compactItemNameFontSizePx: options.compactItemNameFontSizePx })}
+        ${renderItemsTable(renderedItems, compact, options.settings, { compactQtyUnitInline: options.compactQtyUnitInline === true, compactItemNameClamp: options.compactItemNameClamp === true, compactItemNameFontSizePx: options.compactItemNameFontSizePx })}
         ${renderTotals({
           subtotal: options.subtotal,
           discount: options.discount,
@@ -430,6 +433,7 @@ export function buildReceiptDocument(options: {
       })),
     items: buildItemsModel(renderedItems, compact, options.settings, {
       compactQtyUnitInline: options.compactQtyUnitInline === true,
+      compactItemNameClamp: options.compactItemNameClamp === true,
       compactItemNameFontSizePx: options.compactItemNameFontSizePx,
     }),
     subtotal: options.subtotal,

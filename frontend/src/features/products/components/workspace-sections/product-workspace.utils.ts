@@ -43,6 +43,7 @@ export function toProductFormValues(product: Product): ProductFormOutput {
     isSpicy: Boolean(product.isSpicy),
     isVegetarian: Boolean(product.isVegetarian),
     isGlutenFree: Boolean(product.isGlutenFree),
+    bonusEnabled: Boolean(product.bonusEnabled),
     metadata: {
       ...(product?.metadata || {}),
       imageUrl: product.imageUrl || product.metadata?.imageUrl || '',
@@ -121,6 +122,7 @@ export function buildUpdatePayload(
     isSpicy: Boolean(values.isSpicy),
     isVegetarian: Boolean(values.isVegetarian),
     isGlutenFree: Boolean(values.isGlutenFree),
+    bonusEnabled: Boolean(values.bonusEnabled),
     units: normalizedUnits,
     offers: (offers ?? existingProduct.offers ?? [])
       .filter((offer) => Number(offer.value || 0) > 0 || offer.type === 'bogo')

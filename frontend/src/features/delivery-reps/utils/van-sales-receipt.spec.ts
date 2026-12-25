@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  buildVanSalePosDocument,
   buildVanSaleThermalReceiptHtml,
   buildVanReceiptPrintLinesFromPosEngine,
   deriveVanSaleBalanceBlock,
@@ -78,8 +79,26 @@ describe('Van Sales Receipt Utilities', () => {
     // 20 item rows, each wrapped cleanly to at most 2 lines at uniform legible font size.
     expect(html.match(/<td class="name-cell"/g)).toHaveLength(20);
     expect(html.match(/-webkit-line-clamp:\s*2/g)?.length).toBeGreaterThanOrEqual(20);
-    expect(html).toContain('1 علبة');
+    // Qty is a bare number: no unit word after it, name clamp kept.
+    expect(html).not.toContain('1 علبة');
+    expect(html).toContain('<td class="qty-cell">1</td>');
     expect(html).toContain('125');
+  });
+
+  it('model qtyText is the bare number and total qty carries no unit', () => {
+    const { document } = buildVanSalePosDocument(
+      {
+        ...sampleReceipt,
+        items: [{ productId: 1, name: 'باونتي', qty: 1, unitName: 'علبة', unitPrice: 125, lineTotal: 125 }],
+        total: 125,
+      },
+      { currency: 'ج.م' },
+    );
+    expect(document.model.items[0].qtyText).toBe('1');
+    const totalsText = document.model.totalsRows.map((r) => `${r.label}: ${r.value}`).join('\n');
+    expect(totalsText).toContain('1 صنف  -  1');
+    expect(totalsText).not.toContain('علبة');
+    expect(document.html).toMatch(/-webkit-line-clamp:\s*2/);
   });
 
   it('keeps one uniform legible item-name font size and wraps long names across 2 lines instead of shrinking (INV-VAN-RECEIPT-CLARITY-AND-HANDHELD-MODALS)', () => {
@@ -175,8 +194,9 @@ describe('Van Sales Receipt Utilities', () => {
     expect(message).toContain('سوبرماركت المدينة');
     expect(message).toContain('[CUST-88]');
     expect(message).toContain('تحويل بنكي / إنستاباي (مرجع: IP-9988221)');
-    expect(message).toContain('• لبن جهينة 1 لتر × 10 كرتونة = 350.00 ج.م');
-    expect(message).toContain('• عصير برتقال هدية × 1 قطعة [بونص مجاني 0.00]');
+    expect(message).toContain('• لبن جهينة 1 لتر × 10 = 350.00 ج.م');
+    expect(message).not.toContain('× 10 كرتونة');
+    expect(message).toContain('• عصير برتقال هدية × 1 [بونص مجاني 0.00]');
     // INV-INVOICE-PARITY-BALANCE-BLOCK-1: the share line must agree with the
     // printed block — customerTotalBalance is the PRE-SALE (previous) balance,
     // so the message shows previous / current invoice / paid / current balance.
@@ -234,7 +254,8 @@ describe('Van Sales Receipt Utilities', () => {
     const html = buildVanSaleThermalReceiptHtml(sampleReceipt, { currency: 'ج.م' });
     // Sample receipt: 2 items, quantities 1 + 2 = 3 (Quick Sell photo: 15 items / 28 qty).
     expect(html).toContain('الأصناف والقطع');
-    expect(html).toContain('2 صنف  -  3 وحدة');
+    expect(html).toContain('2 صنف  -  3');
+    expect(html).not.toContain('3 وحدة');
   });
 
   it('renders the net total as a big boxed line (INV-INVOICE-PARITY-NET-TOTAL-1)', () => {
@@ -365,7 +386,8 @@ describe('Van Sales Receipt Utilities', () => {
     );
     expect(html).not.toContain('PS-1005');
     expect(html).toContain('أ ب ج 1234');
-    expect(html).toContain('1 صنف  -  1 علبة');
+    expect(html).toContain('1 صنف  -  1');
+    expect(html).not.toContain('1 علبة');
 
     const lines = buildReceiptPrintLines(
       {
@@ -396,7 +418,8 @@ describe('Van Sales Receipt Utilities', () => {
     expect(text).toContain('المستودع: رصيد الفرع الرئيسي');
     expect(text).not.toContain('(PS-1005)');
     expect(text).toContain('السيارة: أ ب ج 1234');
-    expect(text).toContain('1 صنف  -  1 علبة');
+    expect(text).toContain('1 صنف  -  1');
+    expect(text).not.toContain('1 علبة');
     // Western digits, no seconds.
     expect(text).toMatch(/رقم الفاتورة: VAN-261223-0009/);
     expect(text).toMatch(/التاريخ: \d{2}\/\d{2}\/\d{4}/);
@@ -551,7 +574,8 @@ describe('Van Sales Receipt Utilities', () => {
     expect(text).toContain('بير مجدي');
     expect(text).not.toContain('عنوان العميل:');
     expect(text).not.toContain('عدد الأصناف');
-    expect(text).toContain('إجمالي القطع: 1 علبة');
+    expect(text).toContain('إجمالي القطع: 1');
+    expect(text).not.toContain('1 علبة');
     expect(text).toContain('تحويل فودافون كاش: 01227170089');
   });
 

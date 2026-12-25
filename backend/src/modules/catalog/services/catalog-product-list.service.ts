@@ -144,6 +144,9 @@ export class CatalogProductListService {
         sql<boolean>`COALESCE((to_jsonb(products)->>'is_high_risk_shrinkage')::boolean, false)`.as(
           'is_high_risk_shrinkage',
         ),
+        sql<boolean>`COALESCE((to_jsonb(products)->>'bonus_enabled')::boolean, false)`.as(
+          'bonus_enabled',
+        ),
       ])
       .where(view === 'archived' ? sql<boolean>`products.is_active = false` : sql<boolean>`products.is_active = true`)
       .where(this.tenantPredicate(actor, 'products'));
@@ -898,6 +901,7 @@ export class CatalogProductListService {
         isActive: product.is_active !== false,
         is_active: product.is_active !== false,
         isHighRiskShrinkage: Boolean(product.is_high_risk_shrinkage),
+        bonusEnabled: Boolean(product.bonus_enabled),
         hasMovements,
         canDelete: !hasMovements && Math.abs(currentStock) <= 0.0001,
         notes: product.notes || '',

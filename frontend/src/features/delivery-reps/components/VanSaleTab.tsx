@@ -130,10 +130,18 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
   const handleAutoInsertBonuses = () => {
     if (!visiblePromoEvaluation?.bonusItemsToAdd || !onAddToCart) return;
     let inserted = 0;
+    let skippedNotEnabled = 0;
     for (const b of visiblePromoEvaluation.bonusItemsToAdd) {
       const alreadyBonusInCart = cart.find((c) => c.productId === b.productId && c.isBonus);
       if (!alreadyBonusInCart) {
         const invItem = inventory.find((i) => i.productId === b.productId);
+        // Per-item bonus permission: a promotion alone never inserts
+        // a bonus the admin did not enable on the item — the server
+        // would refuse the whole sale at submit.
+        if (!invItem?.bonusEnabled) {
+          skippedNotEnabled++;
+          continue;
+        }
         onAddToCart({
           productId: b.productId,
           productName: b.productName || invItem?.productName || `بونص صنف #${b.productId}`,
@@ -141,6 +149,7 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
           qty: invItem?.qty || 999,
           costPrice: invItem?.costPrice || 0,
           retailPrice: 0,
+          bonusEnabled: true,
         });
         if (onToggleBonus) {
           setTimeout(() => onToggleBonus(b.productId), 60);
@@ -153,6 +162,8 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
     }
     if (inserted > 0) {
       toast.success(`تم إدراج ${inserted} أصناف بونص ترويجي مجاني بالسلة`);
+    } else if (skippedNotEnabled > 0) {
+      toast.info('البونص غير مفعّل لهذا الصنف من الإدارة — فعّله من بيانات الصنف أولاً');
     } else {
       toast.info('تم إدراج البونص الترويجي بالفعل');
     }

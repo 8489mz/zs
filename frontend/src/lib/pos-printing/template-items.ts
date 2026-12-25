@@ -26,7 +26,7 @@ export function buildItemsModel(
   items: Array<{ name?: string; nameEn?: string; productCode?: string; categoryName?: string; unitName?: string; qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; offerName?: string; lineDiscount?: number; total?: number; modifiers?: any[]; serials?: string[] }>,
   compact = false,
   settings?: Partial<AppSettings> | null,
-  options: { compactQtyUnitInline?: boolean; compactItemNameFontSizePx?: (name: string) => number } = {},
+  options: { compactQtyUnitInline?: boolean; compactItemNameClamp?: boolean; compactItemNameFontSizePx?: (name: string) => number } = {},
 ): PosReceiptItemModel[] {
   const showItemOffers = getPrintOption(settings, 'printShowItemOffers', true);
   return (items || []).map((item) => {
@@ -84,7 +84,7 @@ export function buildItemsModel(
   });
 }
 
-export function renderItemsTable(items: Array<{ name?: string; productCode?: string; categoryName?: string; unitName?: string; qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; offerName?: string; lineDiscount?: number; total?: number; modifiers?: any[]; serials?: string[] }>, compact = false, settings?: Partial<AppSettings> | null, options: { compactQtyUnitInline?: boolean; compactItemNameFontSizePx?: (name: string) => number } = {}) {
+export function renderItemsTable(items: Array<{ name?: string; productCode?: string; categoryName?: string; unitName?: string; qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; offerName?: string; lineDiscount?: number; total?: number; modifiers?: any[]; serials?: string[] }>, compact = false, settings?: Partial<AppSettings> | null, options: { compactQtyUnitInline?: boolean; compactItemNameClamp?: boolean; compactItemNameFontSizePx?: (name: string) => number } = {}) {
   // INV-INVOICE-PARITY-A4-ITEM-CODE-1: code + type columns on A4 only
   // (Quick Sell parity), and only when at least one item carries the
   // value — a service/free-text invoice gets no empty column.
@@ -141,7 +141,7 @@ export function renderItemsTable(items: Array<{ name?: string; productCode?: str
     <tr>
       ${compact ? '' : `<td class="index-cell">${formatReceiptNumber(index + 1, settings)}</td>`}
       ${showCode ? `<td class="code-cell">${escapeHtml(item.productCode || '—')}</td>` : ''}
-      <td class="name-cell"${options.compactQtyUnitInline && compact ? ` style="white-space:normal;word-break:break-word;line-height:1.28;${options.compactItemNameFontSizePx ? `font-size:${options.compactItemNameFontSizePx(item.name || '')}px;` : ''}"` : ''}>${options.compactQtyUnitInline && compact ? `<div style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(item.name || '—')}</div>` : escapeHtml(item.name || '—')}${englishNameHtml}${inlineOfferBadge}${componentsHtml}${lineDiscountHtml}${modifiersHtml}${serialsHtml}</td>
+      <td class="name-cell"${(options.compactQtyUnitInline || options.compactItemNameClamp) && compact ? ` style="white-space:normal;word-break:break-word;line-height:1.28;${options.compactItemNameFontSizePx ? `font-size:${options.compactItemNameFontSizePx(item.name || '')}px;` : ''}"` : ''}>${(options.compactQtyUnitInline || options.compactItemNameClamp) && compact ? `<div style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(item.name || '—')}</div>` : escapeHtml(item.name || '—')}${englishNameHtml}${inlineOfferBadge}${componentsHtml}${lineDiscountHtml}${modifiersHtml}${serialsHtml}</td>
       ${showType ? `<td class="type-cell">${escapeHtml(item.categoryName || '—')}</td>` : ''}
       ${compact ? '' : `<td class="unit-cell">${escapeHtml(item.unitName || 'قطعة')}</td>`}
       <td class="qty-cell">${formatReceiptQuantity(Number(item.qty || 0), settings)}${options.compactQtyUnitInline && compact ? ` ${escapeHtml(item.unitName || 'وحدة')}` : ''}</td>
