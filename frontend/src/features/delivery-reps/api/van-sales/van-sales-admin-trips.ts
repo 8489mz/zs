@@ -1,14 +1,20 @@
-import { http } from '@/lib/http';
-import { buildIdempotencyHeaders } from '@/lib/idempotency';
-import type { AllTripsCashKpi, FleetVehicle, OpenTripsCashKpi, VanTripSummary } from './van-sales-types-a';
+import { http } from "@/lib/http";
+import { buildIdempotencyHeaders } from "@/lib/idempotency";
+import type {
+  AllTripsCashKpi,
+  FleetVehicle,
+  VanDayCashKpi,
+  OpenTripsCashKpi,
+  VanTripSummary,
+} from "./van-sales-types-a";
 import type {
   DriverAvailableProduct,
   DriverWarehouse,
   VanDamagedSwapRecord,
   VanFieldReturnRecord,
   VanLoadRequisitionRecord,
-} from './van-sales-types-b';
-import type { TripAdminDetails } from './van-sales-types-c';
+} from "./van-sales-types-b";
+import type { TripAdminDetails } from "./van-sales-types-c";
 
 export const vanAdminTripsApi = {
   // INV-MONEY-4-INDICATORS (4b): returns the fetched page AND the
@@ -25,21 +31,28 @@ export const vanAdminTripsApi = {
     trips: VanTripSummary[];
     kpi: OpenTripsCashKpi;
     allTripsKpi: AllTripsCashKpi;
+    dayKpi: VanDayCashKpi;
     timezone?: string;
   }> => {
     const searchParams = new URLSearchParams();
-    if (filters?.repId) searchParams.set('repId', String(filters.repId));
-    if (filters?.status) searchParams.set('status', filters.status);
-    if (filters?.dateFrom) searchParams.set('dateFrom', filters.dateFrom);
-    if (filters?.dateTo) searchParams.set('dateTo', filters.dateTo);
+    if (filters?.repId) searchParams.set("repId", String(filters.repId));
+    if (filters?.status) searchParams.set("status", filters.status);
+    if (filters?.dateFrom) searchParams.set("dateFrom", filters.dateFrom);
+    if (filters?.dateTo) searchParams.set("dateTo", filters.dateTo);
     const qs = searchParams.toString();
-    const res = await http<{ ok: boolean; trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; timezone?: string }>(
-      `/api/van-sales/admin/trips${qs ? `?${qs}` : ''}`,
-    );
+    const res = await http<{
+      ok: boolean;
+      trips: VanTripSummary[];
+      kpi: OpenTripsCashKpi;
+      allTripsKpi: AllTripsCashKpi;
+      dayKpi: VanDayCashKpi;
+      timezone?: string;
+    }>(`/api/van-sales/admin/trips${qs ? `?${qs}` : ""}`);
     return {
       trips: res.trips || [],
       kpi: res.kpi,
       allTripsKpi: res.allTripsKpi,
+      dayKpi: res.dayKpi,
       timezone: res.timezone,
     };
   },
@@ -71,14 +84,16 @@ export const vanAdminTripsApi = {
     countedCash?: number;
   }> => {
     return http(`/api/van-sales/admin/trips/${tripId}/settle`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify(payload),
       headers: buildIdempotencyHeaders(idempotencyKey),
     });
   },
 
   listVehicles: async (): Promise<FleetVehicle[]> => {
-    const res = await http<{ ok: boolean; vehicles: FleetVehicle[] }>('/api/van-sales/admin/vehicles');
+    const res = await http<{ ok: boolean; vehicles: FleetVehicle[] }>(
+      "/api/van-sales/admin/vehicles",
+    );
     return res.vehicles || [];
   },
 
@@ -95,10 +110,13 @@ export const vanAdminTripsApi = {
     assignedRepId?: number;
     notes?: string;
   }): Promise<FleetVehicle[]> => {
-    const res = await http<{ ok: boolean; vehicles: FleetVehicle[] }>('/api/van-sales/admin/vehicles', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    const res = await http<{ ok: boolean; vehicles: FleetVehicle[] }>(
+      "/api/van-sales/admin/vehicles",
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
     return res.vehicles || [];
   },
 
@@ -118,10 +136,13 @@ export const vanAdminTripsApi = {
       notes?: string;
     },
   ): Promise<FleetVehicle[]> => {
-    const res = await http<{ ok: boolean; vehicles: FleetVehicle[] }>(`/api/van-sales/admin/vehicles/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    });
+    const res = await http<{ ok: boolean; vehicles: FleetVehicle[] }>(
+      `/api/van-sales/admin/vehicles/${id}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      },
+    );
     return res.vehicles || [];
   },
 
@@ -129,10 +150,13 @@ export const vanAdminTripsApi = {
     vehicleId: number,
     payload: { repId: number | null; shiftName?: string },
   ): Promise<FleetVehicle[]> => {
-    const res = await http<{ ok: boolean; vehicles: FleetVehicle[] }>(`/api/van-sales/admin/vehicles/${vehicleId}/assign`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
+    const res = await http<{ ok: boolean; vehicles: FleetVehicle[] }>(
+      `/api/van-sales/admin/vehicles/${vehicleId}/assign`,
+      {
+        method: "POST",
+        body: JSON.stringify(payload),
+      },
+    );
     return res.vehicles || [];
   },
 
@@ -144,25 +168,34 @@ export const vanAdminTripsApi = {
     customerId?: number;
   }): Promise<VanFieldReturnRecord[]> => {
     const sp = new URLSearchParams();
-    if (filters?.status) sp.set('status', filters.status);
-    if (filters?.repId) sp.set('repId', String(filters.repId));
-    if (filters?.tripId) sp.set('tripId', String(filters.tripId));
-    if (filters?.customerId) sp.set('customerId', String(filters.customerId));
+    if (filters?.status) sp.set("status", filters.status);
+    if (filters?.repId) sp.set("repId", String(filters.repId));
+    if (filters?.tripId) sp.set("tripId", String(filters.tripId));
+    if (filters?.customerId) sp.set("customerId", String(filters.customerId));
     const qs = sp.toString();
-    const res = await http<{ ok: boolean; returns: VanFieldReturnRecord[] }>(`/api/van-sales/admin/returns${qs ? `?${qs}` : ''}`);
+    const res = await http<{ ok: boolean; returns: VanFieldReturnRecord[] }>(
+      `/api/van-sales/admin/returns${qs ? `?${qs}` : ""}`,
+    );
     return res.returns || [];
   },
 
-  approveReturn: async (id: number, idempotencyKey?: string): Promise<{ ok: boolean; returnId: number; status: string }> => {
+  approveReturn: async (
+    id: number,
+    idempotencyKey?: string,
+  ): Promise<{ ok: boolean; returnId: number; status: string }> => {
     return http(`/api/van-sales/admin/returns/${id}/approve`, {
-      method: 'POST',
+      method: "POST",
       headers: buildIdempotencyHeaders(idempotencyKey),
     });
   },
 
-  rejectReturn: async (id: number, reason: string, idempotencyKey?: string): Promise<{ ok: boolean; returnId: number; status: string }> => {
+  rejectReturn: async (
+    id: number,
+    reason: string,
+    idempotencyKey?: string,
+  ): Promise<{ ok: boolean; returnId: number; status: string }> => {
     return http(`/api/van-sales/admin/returns/${id}/reject`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify({ reason }),
       headers: buildIdempotencyHeaders(idempotencyKey),
     });
@@ -178,26 +211,31 @@ export const vanAdminTripsApi = {
     customerId?: number;
   }): Promise<VanDamagedSwapRecord[]> => {
     const sp = new URLSearchParams();
-    if (filters?.status) sp.set('status', filters.status);
-    if (filters?.repId) sp.set('repId', String(filters.repId));
-    if (filters?.tripId) sp.set('tripId', String(filters.tripId));
-    if (filters?.customerId) sp.set('customerId', String(filters.customerId));
+    if (filters?.status) sp.set("status", filters.status);
+    if (filters?.repId) sp.set("repId", String(filters.repId));
+    if (filters?.tripId) sp.set("tripId", String(filters.tripId));
+    if (filters?.customerId) sp.set("customerId", String(filters.customerId));
     const qs = sp.toString();
     const res = await http<{ ok: boolean; swaps: VanDamagedSwapRecord[] }>(
-      `/api/van-sales/admin/damaged-swaps${qs ? `?${qs}` : ''}`,
+      `/api/van-sales/admin/damaged-swaps${qs ? `?${qs}` : ""}`,
     );
     return res.swaps || [];
   },
 
-  approveDamagedSwap: async (id: number): Promise<{ ok: boolean; swapId: number; status: string }> => {
+  approveDamagedSwap: async (
+    id: number,
+  ): Promise<{ ok: boolean; swapId: number; status: string }> => {
     return http(`/api/van-sales/admin/damaged-swaps/${id}/approve`, {
-      method: 'POST',
+      method: "POST",
     });
   },
 
-  rejectDamagedSwap: async (id: number, reason: string): Promise<{ ok: boolean; swapId: number; status: string }> => {
+  rejectDamagedSwap: async (
+    id: number,
+    reason: string,
+  ): Promise<{ ok: boolean; swapId: number; status: string }> => {
     return http(`/api/van-sales/admin/damaged-swaps/${id}/reject`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify({ reason }),
     });
   },
@@ -208,15 +246,20 @@ export const vanAdminTripsApi = {
     repId?: number;
   }): Promise<VanLoadRequisitionRecord[]> => {
     const sp = new URLSearchParams();
-    if (filters?.status) sp.set('status', filters.status);
-    if (filters?.repId) sp.set('repId', String(filters.repId));
+    if (filters?.status) sp.set("status", filters.status);
+    if (filters?.repId) sp.set("repId", String(filters.repId));
     const qs = sp.toString();
-    const res = await http<{ ok: boolean; requisitions: VanLoadRequisitionRecord[] }>(`/api/van-sales/admin/requisitions${qs ? `?${qs}` : ''}`);
+    const res = await http<{
+      ok: boolean;
+      requisitions: VanLoadRequisitionRecord[];
+    }>(`/api/van-sales/admin/requisitions${qs ? `?${qs}` : ""}`);
     return res.requisitions || [];
   },
 
   getAdminWarehouses: async (): Promise<DriverWarehouse[]> => {
-    const res = await http<{ ok: boolean; warehouses: DriverWarehouse[] }>('/api/van-sales/admin/warehouses');
+    const res = await http<{ ok: boolean; warehouses: DriverWarehouse[] }>(
+      "/api/van-sales/admin/warehouses",
+    );
     return res.warehouses || [];
   },
 
@@ -246,14 +289,17 @@ export const vanAdminTripsApi = {
     dispatched: boolean;
     tripId?: number;
   }> => {
-    return http('/api/van-sales/admin/requisitions', {
-      method: 'POST',
+    return http("/api/van-sales/admin/requisitions", {
+      method: "POST",
       body: JSON.stringify(payload),
     });
   },
 
-  getAdminAvailableProducts: async (warehouseId?: number | string): Promise<DriverAvailableProduct[]> => {
-    const query = warehouseId && warehouseId !== 'all' ? `?warehouseId=${warehouseId}` : '';
+  getAdminAvailableProducts: async (
+    warehouseId?: number | string,
+  ): Promise<DriverAvailableProduct[]> => {
+    const query =
+      warehouseId && warehouseId !== "all" ? `?warehouseId=${warehouseId}` : "";
     const res = await http<{ ok: boolean; products: DriverAvailableProduct[] }>(
       `/api/van-sales/admin/available-products${query}`,
     );
@@ -267,25 +313,40 @@ export const vanAdminTripsApi = {
     sourceWarehouseId?: number,
   ) => {
     return http(`/api/van-sales/admin/requisitions/${id}/review`, {
-      method: 'PUT',
+      method: "PUT",
       body: JSON.stringify({ approvedItems, notes, sourceWarehouseId }),
     });
   },
 
-  dispatchRequisition: async (id: number): Promise<{ ok: boolean; requisitionId: number; tripId: number; docNo: string; isSupplementary?: boolean }> => {
-    return http(`/api/van-sales/admin/requisitions/${id}/dispatch`, { method: 'POST' });
+  dispatchRequisition: async (
+    id: number,
+  ): Promise<{
+    ok: boolean;
+    requisitionId: number;
+    tripId: number;
+    docNo: string;
+    isSupplementary?: boolean;
+  }> => {
+    return http(`/api/van-sales/admin/requisitions/${id}/dispatch`, {
+      method: "POST",
+    });
   },
 
-  rejectRequisition: async (id: number, reason: string): Promise<{ ok: boolean; requisitionId: number; status: string }> => {
+  rejectRequisition: async (
+    id: number,
+    reason: string,
+  ): Promise<{ ok: boolean; requisitionId: number; status: string }> => {
     return http(`/api/van-sales/admin/requisitions/${id}/reject`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify({ reason }),
     });
   },
 
-  deleteRequisition: async (id: number): Promise<{ ok: boolean; requisitionId: number; docNo: string }> => {
+  deleteRequisition: async (
+    id: number,
+  ): Promise<{ ok: boolean; requisitionId: number; docNo: string }> => {
     return http(`/api/van-sales/admin/requisitions/${id}`, {
-      method: 'DELETE',
+      method: "DELETE",
     });
   },
 };

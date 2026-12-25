@@ -27,28 +27,28 @@
  * NOT DRIVEN: the backend KPI itself (proven by the
  * van-trips-open-cash-kpi backend spec); the trip table rows.
  */
-import { render, screen, within } from '@testing-library/react';
-import { QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, it, vi } from 'vitest';
-import { VanTripsTab } from './VanTripsTab';
-import { createTestQueryClient } from '@/test/test-query-client';
-import ar from '@/locales/ar.json';
-import en from '@/locales/en.json';
+import { render, screen, within } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { describe, expect, it, vi } from "vitest";
+import { VanTripsTab } from "./VanTripsTab";
+import { createTestQueryClient } from "@/test/test-query-client";
+import ar from "@/locales/ar.json";
+import en from "@/locales/en.json";
 
 const { mockListAdminTrips } = vi.hoisted(() => ({
   mockListAdminTrips: vi.fn(),
 }));
 
-vi.mock('react-i18next', () => ({
-  initReactI18next: { type: '3rdParty', init: () => {} },
+vi.mock("react-i18next", () => ({
+  initReactI18next: { type: "3rdParty", init: () => {} },
   useTranslation: () => ({
     t: (_key: string, fallback?: string) => fallback ?? _key,
-    i18n: { language: 'ar' },
+    i18n: { language: "ar" },
   }),
 }));
 
-vi.mock('../api/van-sales.api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../api/van-sales.api')>();
+vi.mock("../api/van-sales.api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/van-sales.api")>();
   return {
     ...actual,
     vanSalesApi: {
@@ -58,7 +58,7 @@ vi.mock('../api/van-sales.api', async (importOriginal) => {
   };
 });
 
-vi.mock('@/shared/components/system-alert', () => ({
+vi.mock("@/shared/components/system-alert", () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
   systemConfirm: vi.fn(),
 }));
@@ -67,15 +67,15 @@ function trip(overrides: Record<string, unknown>) {
   return {
     id: 1,
     repId: 4,
-    repName: 'محسن',
-    vehiclePlate: 'س 1234',
-    shiftName: 'صباحية',
+    repName: "محسن",
+    vehiclePlate: "س 1234",
+    shiftName: "صباحية",
     vanLocationId: 2,
-    vanLocationName: 'فان 1',
+    vanLocationName: "فان 1",
     sourceWarehouseId: 1,
-    sourceWarehouseName: 'المخزن الرئيسي',
-    status: 'open',
-    openedAt: '2026-12-03T06:00:00.000Z',
+    sourceWarehouseName: "المخزن الرئيسي",
+    status: "open",
+    openedAt: "2026-12-03T06:00:00.000Z",
     loadedAmount: 2500,
     salesAmount: 1500,
     cashCollected: 1060,
@@ -91,18 +91,18 @@ function trip(overrides: Record<string, unknown>) {
 const envelope = {
   trips: [
     trip({ id: 1 }),
-    trip({ id: 2, repName: 'أحمد' }),
+    trip({ id: 2, repName: "أحمد" }),
     trip({
       id: 3,
-      status: 'settled',
-      closedAt: '2026-12-03T18:00:00.000Z',
+      status: "settled",
+      closedAt: "2026-12-03T18:00:00.000Z",
       loadedAmount: 1000,
       salesAmount: 900,
       cashCollected: 1260,
     }),
   ],
   kpi: {
-    scope: 'open-trips-only',
+    scope: "open-trips-only",
     openTripsCount: 2,
     cashCollected: 2120,
     salesAmount: 3000,
@@ -112,12 +112,21 @@ const envelope = {
   // 1 can still assert those numbers are absent while case 3 asserts
   // the all-trips cards show these server figures.
   allTripsKpi: {
-    scope: 'all-trips',
+    scope: "all-trips",
     tripsCount: 3,
     settledTripsCount: 1,
     cashCollected: 4280,
     salesAmount: 4800,
     loadedAmount: 7000,
+  },
+  dayKpi: {
+    scope: "tenant-today",
+    businessDay: "2026-12-25",
+    posSalesTotal: 777,
+    posCashTotal: 700,
+    openingCash: 10000,
+    vanCashCollected: 2120,
+    dayCashTotal: 12820,
   },
 };
 
@@ -130,44 +139,58 @@ function renderTab() {
   );
 }
 
-describe('VanTripsTab — server-side open-trips KPI (INV-MONEY-4-INDICATORS 4b)', () => {
-  it('case 1: the cards show the server KPI, not the client sum over the page', async () => {
+describe("VanTripsTab — server-side open-trips KPI (INV-MONEY-4-INDICATORS 4b)", () => {
+  it("case 1: the cards show the server KPI, not the client sum over the page", async () => {
     mockListAdminTrips.mockResolvedValue(envelope);
     renderTab();
 
-    await screen.findByText('2120.00');
-    await screen.findByText('3000.00');
-    await screen.findByText('5000.00');
-    expect(screen.queryByText('3380.00')).toBeNull();
-    expect(screen.queryByText('3900.00')).toBeNull();
-    expect(screen.queryByText('6000.00')).toBeNull();
-    expect(screen.getByText('إجمالي النقدية المحصلة (كاش) (الرحلات المفتوحة فقط)')).toBeTruthy();
-    expect(screen.getByText('إجمالي مبيعات سيارات الفان (الرحلات المفتوحة فقط)')).toBeTruthy();
-    expect(screen.getByText('إجمالي البضاعة المشحونة بالفان (الرحلات المفتوحة فقط)')).toBeTruthy();
+    await screen.findByText("2120.00");
+    await screen.findByText("3000.00");
+    await screen.findByText("5000.00");
+    expect(screen.queryByText("3380.00")).toBeNull();
+    expect(screen.queryByText("3900.00")).toBeNull();
+    expect(screen.queryByText("6000.00")).toBeNull();
+    expect(
+      screen.getByText("إجمالي النقدية المحصلة (كاش) (الرحلات المفتوحة فقط)"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("إجمالي مبيعات سيارات الفان (الرحلات المفتوحة فقط)"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("إجمالي البضاعة المشحونة بالفان (الرحلات المفتوحة فقط)"),
+    ).toBeTruthy();
   });
 
-  it('case 2: while loading, the KPI values read —, never 0.00', async () => {
+  it("case 2: while loading, the KPI values read —, never 0.00", async () => {
     mockListAdminTrips.mockReturnValue(new Promise(() => {}));
     renderTab();
 
-    await screen.findByText('جاري تحميل رحلات التوزيع...');
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(6);
-    expect(screen.queryByText('0.00')).toBeNull();
+    await screen.findByText("جاري تحميل رحلات التوزيع...");
+    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(6);
+    expect(screen.queryByText("0.00")).toBeNull();
   });
 
-  it('case 3: the second row shows the settled/all-trips KPI, labelled (كل الرحلات)', async () => {
+  it("case 3: the second row shows the settled/all-trips KPI, labelled (كل الرحلات)", async () => {
     mockListAdminTrips.mockResolvedValue(envelope);
     renderTab();
 
-    await screen.findByText('4800.00');
-    await screen.findByText('4280.00');
-    expect(screen.getByText('إجمالي مبيعات سيارات الفان (كل الرحلات)')).toBeTruthy();
-    expect(screen.getByText('إجمالي النقدية المحصلة (كاش) (كل الرحلات)')).toBeTruthy();
-    expect(screen.getByText('1 رحلة مغلقة من أصل 3')).toBeTruthy();
+    await screen.findByText("4800.00");
+    await screen.findByText("4280.00");
+    expect(
+      screen.getByText("إجمالي مبيعات سيارات الفان (كل الرحلات)"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("إجمالي النقدية المحصلة (كاش) (كل الرحلات)"),
+    ).toBeTruthy();
+    expect(screen.getByText("1 رحلة مغلقة من أصل 3")).toBeTruthy();
+    expect(screen.getByText("إجمالي مبيعات نقطة البيع اليوم")).toBeTruthy();
+    expect(screen.getByText("رصيد أول اليوم (وردية الكاشير)")).toBeTruthy();
+    expect(screen.getByText("إجمالي نقدية اليوم")).toBeTruthy();
+    await screen.findByText("12820.00");
     // The open-only cards are untouched by the new row.
-    await screen.findByText('2120.00');
-    expect(screen.queryByText('3380.00')).toBeNull();
-    expect(screen.queryByText('3900.00')).toBeNull();
+    await screen.findByText("2120.00");
+    expect(screen.queryByText("3380.00")).toBeNull();
+    expect(screen.queryByText("3900.00")).toBeNull();
   });
 
   // INV-VAN-KPI-SCOPE-LABELS: the REAL locale values carry the scope.
@@ -175,34 +198,47 @@ describe('VanTripsTab — server-side open-trips KPI (INV-MONEY-4-INDICATORS 4b)
   // even when ar.json/en.json are stale — live, the stale s0/s1/s2
   // (no scope) won over the fallback, and the all-trips cards reused
   // s10/s11, whose real values are the refresh title/spinner text.
-  it('case 4: ar/en locale values carry open-only and all-trips scope, refresh keys untouched', () => {
+  it("case 4: ar/en locale values carry open-only and all-trips scope, refresh keys untouched", () => {
     const arTab = ar.delivery_reps.van_trips_tab;
     const enTab = en.delivery_reps.van_trips_tab;
-    expect(arTab.s0).toBe('إجمالي مبيعات سيارات الفان (الرحلات المفتوحة فقط)');
-    expect(arTab.s1).toBe('إجمالي النقدية المحصلة (كاش) (الرحلات المفتوحة فقط)');
-    expect(arTab.s2).toBe('إجمالي البضاعة المشحونة بالفان (الرحلات المفتوحة فقط)');
-    expect(enTab.s0).toBe('Total van sales (open trips only)');
-    expect(enTab.s1).toBe('Total cash collected (Cash) (open trips only)');
-    expect(enTab.s2).toBe('Total goods shipped by van (open trips only)');
-    expect(arTab.s115).toBe('إجمالي مبيعات سيارات الفان (كل الرحلات)');
-    expect(arTab.s116).toBe('إجمالي النقدية المحصلة (كاش) (كل الرحلات)');
-    expect(enTab.s115).toBe('Total van sales (all trips)');
-    expect(enTab.s116).toBe('Total cash collected (Cash) (all trips)');
-    expect(arTab.s10).toBe('تحديث قائمة رحلات التوزيع من السيرفر');
-    expect(arTab.s11).toBe('جارٍ التحديث...');
+    expect(arTab.s0).toBe("إجمالي مبيعات سيارات الفان (الرحلات المفتوحة فقط)");
+    expect(arTab.s1).toBe(
+      "إجمالي النقدية المحصلة (كاش) (الرحلات المفتوحة فقط)",
+    );
+    expect(arTab.s2).toBe(
+      "إجمالي البضاعة المشحونة بالفان (الرحلات المفتوحة فقط)",
+    );
+    expect(enTab.s0).toBe("Total van sales (open trips only)");
+    expect(enTab.s1).toBe("Total cash collected (Cash) (open trips only)");
+    expect(enTab.s2).toBe("Total goods shipped by van (open trips only)");
+    expect(arTab.s115).toBe("إجمالي مبيعات سيارات الفان (كل الرحلات)");
+    expect(arTab.s116).toBe("إجمالي النقدية المحصلة (كاش) (كل الرحلات)");
+    expect(enTab.s115).toBe("Total van sales (all trips)");
+    expect(enTab.s116).toBe("Total cash collected (Cash) (all trips)");
+    expect(arTab.s10).toBe("تحديث قائمة رحلات التوزيع من السيرفر");
+    expect(arTab.s11).toBe("جارٍ التحديث...");
   });
 
-  it('case 5: open trip row shows تفاصيل beside تسوية وإغلاق in a wide-enough actions column', async () => {
+  it("case 5: open trip row shows تفاصيل beside تسوية وإغلاق in a wide-enough actions column", async () => {
     mockListAdminTrips.mockResolvedValue(envelope);
     renderTab();
-    const settleButtons = await screen.findAllByRole('button', { name: 'تسوية وإغلاق' });
+    const settleButtons = await screen.findAllByRole("button", {
+      name: "تسوية وإغلاق",
+    });
     expect(settleButtons.length).toBe(2);
-    const actionsCell = settleButtons[0].closest('td')!;
-    expect(within(actionsCell).getByRole('button', { name: /تفاصيل/ })).toBeTruthy();
-    const cols = document.querySelectorAll('colgroup col');
-    const actionsWidth = parseFloat((cols[cols.length - 1] as HTMLElement).style.width);
+    const actionsCell = settleButtons[0].closest("td")!;
+    expect(
+      within(actionsCell).getByRole("button", { name: /تفاصيل/ }),
+    ).toBeTruthy();
+    const cols = document.querySelectorAll("colgroup col");
+    const actionsWidth = parseFloat(
+      (cols[cols.length - 1] as HTMLElement).style.width,
+    );
     expect(actionsWidth).toBeGreaterThanOrEqual(16);
-    const total = Array.from(cols).reduce((sum, c) => sum + parseFloat((c as HTMLElement).style.width), 0);
+    const total = Array.from(cols).reduce(
+      (sum, c) => sum + parseFloat((c as HTMLElement).style.width),
+      0,
+    );
     expect(total).toBeCloseTo(100, 5);
   });
 });

@@ -8,7 +8,7 @@ import { boundedPage } from '../../../../common/utils/bounded-page';
 import { extractCoordinatesFromCustomerLocation, evaluateGeofenceCompliance } from '../../rep-target.engine';
 import { FmcgVisitExecutionEngine } from '../../fmcg-visit-execution.engine';
 import { type DayBucket } from '../../van-settlement-split.engine';
-import { type AllTripsCashKpi, type OpenTripsCashKpi, type VanTripSummary } from './van-trip-types';
+import { type AllTripsCashKpi, type OpenTripsCashKpi, type VanDayCashKpi, type VanTripSummary } from './van-trip-types';
 import { loadVanStockCountCeilingInputs, physicalCountCeiling } from './van-stock-count-ceiling.slice';
 import { type SettlementHelpersService } from './settlement-helpers.service';
 
@@ -137,10 +137,41 @@ export class TripAdminReadsService {
    * second facade method, so the baselined VanSalesService facade
    * keeps its recorded line count.
    */
+  async getDayCashKpi(tenantId: string): Promise<VanDayCashKpi> {
+    const timezone = await getTenantTimezone(this.anyDb, tenantId);
+    const row = await sql<any>`
+      select (now() at time zone ${timezone})::date::text as business_day,
+      coalesce((select sum(total) from sales where tenant_id=${tenantId} and status='posted' and van_trip_id is null and (created_at at time zone ${timezone})::date=(now() at time zone ${timezone})::date),0) as pos_sales,
+      coalesce((select sum(least(coalesce(paid_amount,0),total)) from sales where tenant_id=${tenantId} and status='posted' and van_trip_id is null and payment_type='cash' and (created_at at time zone ${timezone})::date=(now() at time zone ${timezone})::date),0) as pos_cash,
+      coalesce((select sum(opening_cash) from cashier_shifts where tenant_id=${tenantId} and (created_at at time zone ${timezone})::date=(now() at time zone ${timezone})::date),0) as opening_cash,
+      coalesce((select sum(cash_collected) from van_sales_trips where tenant_id=${tenantId} and business_day=(now() at time zone ${timezone})::date),0) as van_cash`.execute(
+      this.anyDb,
+    );
+    const r = row.rows[0] || {};
+    const digits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, tenantId));
+    const posCashTotal = roundMoney(Number(r.pos_cash || 0), digits),
+      openingCash = roundMoney(Number(r.opening_cash || 0), digits),
+      vanCashCollected = roundMoney(Number(r.van_cash || 0), digits);
+    return {
+      scope: 'tenant-today',
+      businessDay: String(r.business_day || ''),
+      posSalesTotal: roundMoney(Number(r.pos_sales || 0), digits),
+      posCashTotal,
+      openingCash,
+      vanCashCollected,
+      dayCashTotal: roundMoney(openingCash + posCashTotal + vanCashCollected, digits),
+    };
+  }
   async listTripsForAdmin(
     tenantId: string,
     filters?: { repId?: number; status?: string; dateFrom?: string; dateTo?: string },
-  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; timezone: string }> {
+  ): Promise<{
+    trips: VanTripSummary[];
+    kpi: OpenTripsCashKpi;
+    allTripsKpi: AllTripsCashKpi;
+    dayKpi: VanDayCashKpi;
+    timezone: string;
+  }> {
     let query = this.anyDb
       .selectFrom('van_sales_trips as vt')
       .leftJoin('stock_locations as src', (join: any) =>
@@ -201,10 +232,11 @@ export class TripAdminReadsService {
       query = query.where('vt.opened_at', '<=', new Date(filters.dateTo));
     }
 
-    const [rows, kpi, allTripsKpi, timezone] = await Promise.all([
+    const [rows, kpi, allTripsKpi, dayKpi, timezone] = await Promise.all([
       query.orderBy('vt.id', 'desc').limit(50).execute(),
       this.getOpenTripsCashKpi(tenantId),
       this.getAllTripsCashKpi(tenantId),
+      this.getDayCashKpi(tenantId),
       // Tenant zone so the admin tab renders trip times in company
       // time, never the supervisor device timezone.
       getTenantTimezone(this.anyDb, tenantId),
@@ -239,6 +271,7 @@ export class TripAdminReadsService {
       })),
       kpi,
       allTripsKpi,
+      dayKpi,
       timezone,
     };
   }

@@ -119,6 +119,15 @@ export interface AllTripsCashKpi {
   loadedAmount: number;
 }
 
+export interface VanDayCashKpi {
+  scope: 'tenant-today';
+  businessDay: string;
+  posSalesTotal: number;
+  posCashTotal: number;
+  openingCash: number;
+  vanCashCollected: number;
+  dayCashTotal: number;
+}
 export type VanTripLifecycleDeps = {
   db: Kysely<Database>;
   audit: AuditService;

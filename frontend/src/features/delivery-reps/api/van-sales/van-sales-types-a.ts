@@ -31,17 +31,23 @@ export interface VanStockItem {
   bonusEnabled?: boolean;
   offerBadge?: string;
   packagingUnit?: { name: string; multiplier: number };
-  availableUnits?: { id: number; name: string; multiplier: number; isBase: boolean }[];
+  availableUnits?: {
+    id: number;
+    name: string;
+    multiplier: number;
+    isBase: boolean;
+  }[];
   earliestExpiryDate?: string | null;
   batchNumber?: string | null;
-  expiryStatus?: 'expired' | 'near_expiry' | 'valid' | 'no_expiry';
+  expiryStatus?: "expired" | "near_expiry" | "valid" | "no_expiry";
   daysToExpiry?: number | null;
 }
 
 export interface VanTripExpense {
   id: number;
   tripId: number;
-  expenseType: 'fuel' | 'toll' | 'maintenance' | 'tips' | 'meals' | 'other' | string;
+  expenseType:
+    "fuel" | "toll" | "maintenance" | "tips" | "meals" | "other" | string;
   amount: number;
   notes: string;
   receiptPhotoUrl?: string | null;
@@ -121,7 +127,7 @@ export interface PreSalesOrderRecord {
   orderNumber: string;
   orderSource: string;
   status: string;
-  paymentTerms: 'cash' | 'credit';
+  paymentTerms: "cash" | "credit";
   repId: number;
   repName?: string;
   repPhone?: string;
@@ -151,7 +157,7 @@ export interface PreSalesOrderRecord {
     unitMultiplier: number;
     unitPrice: number;
     consumerPrice?: number | null;
-    pricingTierType: 'cash' | 'credit' | 'offer';
+    pricingTierType: "cash" | "credit" | "offer";
     unitOfferSavings?: number | null;
     lineTotal: number;
   }>;
@@ -171,7 +177,7 @@ export interface VanTripSummary {
   vanLocationName: string;
   sourceWarehouseId: number;
   sourceWarehouseName: string;
-  status: 'open' | 'settled';
+  status: "open" | "settled";
   openedAt: string;
   closedAt?: string;
   loadedAmount: number;
@@ -193,7 +199,7 @@ export interface VanTripSummary {
 // over the whole tenant, never over the fetched (status-filtered,
 // 50-row-capped) list. Mirrors the backend OpenTripsCashKpi.
 export interface OpenTripsCashKpi {
-  scope: 'open-trips-only';
+  scope: "open-trips-only";
   openTripsCount: number;
   cashCollected: number;
   salesAmount: number;
@@ -205,7 +211,7 @@ export interface OpenTripsCashKpi {
 // so a settled fleet never reads as "no van sales" when the open KPI
 // drops to 0.00. Mirrors the backend AllTripsCashKpi.
 export interface AllTripsCashKpi {
-  scope: 'all-trips';
+  scope: "all-trips";
   tripsCount: number;
   settledTripsCount: number;
   cashCollected: number;
@@ -213,6 +219,15 @@ export interface AllTripsCashKpi {
   loadedAmount: number;
 }
 
+export interface VanDayCashKpi {
+  scope: "tenant-today";
+  businessDay: string;
+  posSalesTotal: number;
+  posCashTotal: number;
+  openingCash: number;
+  vanCashCollected: number;
+  dayCashTotal: number;
+}
 export interface FleetVehicle {
   id: number;
   plateNumber: string;
@@ -225,7 +240,7 @@ export interface FleetVehicle {
   currentOdometer: number;
   fuelType: string;
   licenseExpiresAt?: string;
-  status: 'available' | 'assigned' | 'maintenance' | 'retired';
+  status: "available" | "assigned" | "maintenance" | "retired";
   assignedRepId?: number | null;
   assignedRepName?: string;
   assignedRepPhone?: string;
