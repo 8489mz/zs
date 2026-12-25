@@ -319,13 +319,13 @@ export class TripAdminReadsService {
     const sales = await this.anyDb
       .selectFrom('sales as s')
       .leftJoin('customers as c', (join: any) =>
-        join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 'sales.tenant_id'),
+        join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
       )
       .select([
         's.id',
         's.doc_no as docNo',
         sql<number>`cast(coalesce(s.total, 0) as numeric)`.as('total'),
-        sql<string>`coalesce(sales.payment_type, 'cash')`.as('paymentMethod'),
+        sql<string>`coalesce(s.payment_type, 'cash')`.as('paymentMethod'),
         's.created_at as createdAt',
         's.customer_id as customerId',
         // Offline invoices: when the sale actually reached the server
@@ -340,8 +340,8 @@ export class TripAdminReadsService {
         sql<number>`cast(s.delivery_gps_lng as double precision)`.as('deliveryGpsLng'),
         sql<string | null>`to_jsonb(s)->>'gps_missing_reason'`.as('gpsMissingReason'),
       ])
-      .where('sales.tenant_id', '=', tenantId)
-      .where(sql<boolean>`sales.van_trip_id = ${tripId}`)
+      .where('s.tenant_id', '=', tenantId)
+      .where(sql<boolean>`s.van_trip_id = ${tripId}`)
       .orderBy('s.id', 'desc')
       .limit(pageSize + 1)
       .offset(offset)
@@ -558,7 +558,7 @@ export class TripAdminReadsService {
     const vanStock = await this.anyDb
       .selectFrom('product_location_stock as pls')
       .innerJoin('products as p', (join: any) =>
-        join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'plsales.tenant_id'),
+        join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
       )
       .select([
         'p.id as productId',
@@ -569,7 +569,7 @@ export class TripAdminReadsService {
         sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
       ])
       .where('pls.location_id', '=', Number(trip.vanLocationId))
-      .where('plsales.tenant_id', '=', tenantId)
+      .where('pls.tenant_id', '=', tenantId)
       .where(sql<boolean>`pls.qty > 0`)
       .orderBy('p.name', 'asc')
       .execute();
@@ -582,7 +582,7 @@ export class TripAdminReadsService {
       const soldItems = await this.anyDb
         .selectFrom('sale_items as si')
         .innerJoin('sales as s', (join: any) =>
-          join.onRef('s.id', '=', 'si.sale_id').onRef('sales.tenant_id', '=', 'si.tenant_id'),
+          join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
         )
         .innerJoin('products as p', (join: any) =>
           join.onRef('p.id', '=', 'si.product_id').onRef('p.tenant_id', '=', 'si.tenant_id'),
@@ -596,7 +596,7 @@ export class TripAdminReadsService {
           sql<number>`cast(coalesce(sum(si.qty), 0) as numeric)`.as('qty'),
         ])
         .where('si.tenant_id', '=', tenantId)
-        .where(sql<boolean>`sales.van_trip_id = ${tripId}`)
+        .where(sql<boolean>`s.van_trip_id = ${tripId}`)
         .groupBy(['p.id', 'p.name', 'p.barcode', 'p.retail_price', 'p.cost_price'])
         .orderBy('p.name', 'asc')
         .execute()
