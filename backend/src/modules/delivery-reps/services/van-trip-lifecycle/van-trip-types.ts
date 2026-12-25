@@ -243,9 +243,8 @@ export interface GetActiveTripResult {
     phone?: string;
     address?: string;
     balance: number;
-    otherRepsBalance?: number;
-    totalCompanyBalance?: number;
-    creditLimit?: number;
+    availableCredit?: number | null;
+        creditLimit?: number;
     creditUnlimited?: boolean;
     customerCode?: string;
     route?: string;

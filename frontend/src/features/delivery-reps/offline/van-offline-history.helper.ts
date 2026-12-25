@@ -1,5 +1,6 @@
 import type { DriverSaleHistoryItem } from '../api/van-sales.api';
 import { vanOfflineDb } from './van-sales-offline.db';
+import { correctedNowIso } from '../utils/van-clock';
 
 export interface OfflineHistoryFilter {
   selectedCustomerId?: number | '';
@@ -104,7 +105,7 @@ export async function loadOfflineSnapshotHistorySales(
       paymentMethod: String(s.paymentMethod || 'cash'),
       paidAmount: Number(s.paidAmount ?? (s.paymentMethod === 'cash' ? s.total : 0)),
       remainingCredit: Number(s.remainingCredit ?? (s.paymentMethod === 'credit' ? s.total : 0)),
-      createdAt: String(s.createdAt || new Date().toISOString()),
+      createdAt: String(s.createdAt || correctedNowIso()),
       customerName: String(s.customerName || 'عميل'),
       itemsCount: Number(s.itemsCount || 1),
       items: Array.isArray(s.items) ? s.items : [],

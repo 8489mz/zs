@@ -502,12 +502,12 @@ async function main(): Promise<void> {
       (err: any) => codes(err) === 'REP_CUSTOMER_NOT_ASSIGNED' && String(err.message || '').includes('غير مسند'),
     );
 
-    // Total-debt payload (2026-12-23): customer 900 owes rep OTHER
-    // 100 (ledger on OTHER's trip), limit 100, not unlimited, and is
-    // assigned to both reps. Rep OWN's share is 0 but the payload
-    // must carry totalCompanyBalance 100 + creditUnlimited false in
-    // BOTH the active-trip customers and the itinerary, so OWN sees
-    // 0 available before confirming a credit sale.
+    // Cross-rep debt privacy (2026-12-25): customer 900 owes rep
+    // OTHER 100 (ledger on OTHER's trip), limit 100, not unlimited,
+    // assigned to both reps. Rep OWN's share is 0 and the payload
+    // must carry availableCredit 0 + creditUnlimited false in BOTH
+    // the active-trip customers and the itinerary — and must NOT
+    // carry the total or the other rep's share.
     await anyDb
       .insertInto('customers')
       .values({
@@ -541,14 +541,17 @@ async function main(): Promise<void> {
     const shared = (activeShared.customers || []).find((c: any) => Number(c.id) === 900);
     assert.ok(shared, 'shared customer 900 must be present for rep OWN');
     assert.equal(Number(shared.balance), 0, 'rep OWN share is 0');
-    assert.equal(Number(shared.totalCompanyBalance), 100, 'total company debt is 100');
+    assert.equal(Number(shared.availableCredit), 0, 'available credit is 0');
+    assert.equal((shared as any).totalCompanyBalance, undefined, 'total debt hidden from rep');
+    assert.equal((shared as any).otherRepsBalance, undefined, 'other rep share hidden');
     assert.equal(Number(shared.creditLimit), 100);
     assert.equal(shared.creditUnlimited, false, 'unlimited flag must ride the payload');
     const itineraryShared = await vanService.getDriverTodayItinerary(TENANT, REP_OWN);
     const sharedItinerary = itineraryShared.find((c: any) => Number(c.customerId) === 900);
     assert.ok(sharedItinerary, 'shared customer 900 must be on rep OWN itinerary');
     assert.equal(Number(sharedItinerary.balance), 0);
-    assert.equal(Number(sharedItinerary.totalCompanyBalance), 100);
+    assert.equal(Number(sharedItinerary.availableCredit), 0);
+    assert.equal(sharedItinerary.totalCompanyBalance, undefined, 'itinerary total hidden');
     assert.equal(sharedItinerary.creditUnlimited, false);
 
     console.log('rep scoped customer reads H7 checks passed');

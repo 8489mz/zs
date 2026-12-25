@@ -14,6 +14,7 @@ import { cleanWhatsAppPhone } from '@/lib/whatsapp';
 import { vanSalesApi } from '../api/van-sales.api';
 import { resolveThermalPrinterWidthMm } from '../utils/escpos-printer.util';
 import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
+import { correctedNow, resolveVanTimezone } from '../utils/van-clock';
 
 export interface VanCustomerStatementModalProps {
   open: boolean;
@@ -63,9 +64,11 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
   const handlePrintThermal = () => {
     if (!data) return;
     const widthMm = resolveThermalPrinterWidthMm();
-    const now = new Date();
-    const dateStr = now.toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: '2-digit', day: '2-digit' });
-    const timeStr = now.toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+    // Issue instant: corrected device clock, tenant timezone.
+    const now = correctedNow();
+    const timeZone = resolveVanTimezone();
+    const dateStr = now.toLocaleDateString('ar-EG-u-nu-latn', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    const timeStr = now.toLocaleTimeString('ar-EG-u-nu-latn', { timeZone, hour: '2-digit', minute: '2-digit' });
 
     const html = `
       <!DOCTYPE html>
@@ -220,7 +223,7 @@ export const VanCustomerStatementModal: React.FC<VanCustomerStatementModalProps>
     }
 
     lines.push(`---------------------------------`);
-    lines.push(`تاريخ الإصدار: ${new Date().toLocaleDateString('ar-EG-u-nu-latn')}`);
+    lines.push(`تاريخ الإصدار: ${correctedNow().toLocaleDateString('ar-EG-u-nu-latn', { timeZone: resolveVanTimezone() })}`);
     return lines.join('\n');
   };
 

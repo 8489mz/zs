@@ -178,9 +178,12 @@ export class ListDriverSalesSlice {
             ? total
             : 0;
       const remainingCredit = roundMoney(Math.max(0, total - paidAmount), bookDigits);
-      const customerCurrentBalance = r.customerBalance != null ? Number(r.customerBalance) : null;
-      const customerTotalBalance =
-        customerCurrentBalance != null ? roundMoney(customerCurrentBalance - remainingCredit, bookDigits) : null;
+      // Cross-rep privacy: the customer's TOTAL balance (which
+      // includes other reps' debt) never rides the rep's sales
+      // list; receipt reprint derives the balance block from the
+      // rep's own share in the trip customers payload.
+      const customerCurrentBalance = null;
+      const customerTotalBalance = null;
 
       return {
         id: Number(r.id),

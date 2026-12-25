@@ -41,6 +41,7 @@ import {
   vanOfflineTodayYYMMDD as getTodayYYMMDD,
 } from './van-offline-serializers';
 import { overlayPendingOutboxOnSnapshot } from './van-offline-snapshot.helper';
+import { correctedNowIso } from '../utils/van-clock';
 
 export type { OfflineOutboxItem, RecordSyncFailureOptions, RecordSyncFailureResult };
 
@@ -89,7 +90,7 @@ export const vanOfflineDb = {
       invStore.clear();
       custStore.clear();
 
-      const nowIso = new Date().toISOString();
+      const nowIso = correctedNowIso();
       metaStore.put({ key: 'last_active_scope_key', value: scope.scopeKey, updatedAt: nowIso });
       metaStore.put({ key: scopedMetaKey('active_trip_snapshot', scope), value: overlaidData, scopeKey: scope.scopeKey, updatedAt: nowIso });
       if (session) {
@@ -216,7 +217,7 @@ export const vanOfflineDb = {
         key: scopedMetaKey('itinerary_cache', scope),
         value: itinerary,
         scopeKey: scope.scopeKey,
-        updatedAt: new Date().toISOString(),
+        updatedAt: correctedNowIso(),
       });
       await new Promise<void>((resolve, reject) => {
         tx.oncomplete = () => resolve();
@@ -328,7 +329,7 @@ export const vanOfflineDb = {
     // the outbox createdAt AND the payload's offlineCreatedAt are
     // the same value, so the synced sale is booked at the instant
     // the rep actually made it.
-    const createdAt = new Date().toISOString();
+    const createdAt = correctedNowIso();
 
     const seqKey = scopedMetaKey('offline_sale_seq', scope);
     const snapKey = scopedMetaKey('active_trip_snapshot', scope);
@@ -418,6 +419,9 @@ export const vanOfflineDb = {
           custStore2.put({
             ...cust,
             balance: newBal,
+            ...(cust.availableCredit != null
+              ? { availableCredit: Math.max(0, Number(cust.availableCredit) - creditAmount) }
+              : {}),
             ...(cust.totalCompanyBalance != null
               ? { totalCompanyBalance: Number(cust.totalCompanyBalance) + creditAmount }
               : {}),
@@ -441,7 +445,7 @@ export const vanOfflineDb = {
         docNo,
         total,
         paymentMethod: params.paymentMethod,
-        createdAt: new Date().toISOString(),
+        createdAt,
         customerName: params.customerName || 'عميل نقدي سريع',
       };
 
@@ -522,7 +526,7 @@ export const vanOfflineDb = {
     const dateStr = getTodayYYMMDD();
     // INV-VAN-OFFLINE-TIMESTAMPS: one instant for the record — the
     // outbox createdAt AND the payload's offlineCreatedAt.
-    const createdAt = new Date().toISOString();
+    const createdAt = correctedNowIso();
 
     const seqKey = scopedMetaKey('offline_col_seq', scope);
     const snapKey = scopedMetaKey('active_trip_snapshot', scope);
@@ -554,6 +558,9 @@ export const vanOfflineDb = {
         custStore2.put({
           ...cust,
           balance: newBal,
+          ...(cust.availableCredit != null
+            ? { availableCredit: Number(cust.availableCredit) + Number(params.amount || 0) }
+            : {}),
           ...(cust.totalCompanyBalance != null
             ? { totalCompanyBalance: Number(cust.totalCompanyBalance) - Number(params.amount || 0) }
             : {}),
@@ -571,7 +578,7 @@ export const vanOfflineDb = {
       const newColEntry = {
         id: -Date.now(),
         amount: Number(params.amount || 0),
-        createdAt: new Date().toISOString(),
+        createdAt,
         customerName: params.customerName,
         note: params.note,
         gpsLat: params.gpsLat,
@@ -716,7 +723,7 @@ export const vanOfflineDb = {
         tenantId: scope.tenantId,
         repId: scope.repId,
         scopeKey: scope.scopeKey,
-        updatedAt: new Date().toISOString(),
+        updatedAt: correctedNowIso(),
       };
       metaStore.put({
         key: scopedMetaKey('requisition_warehouses', scope),

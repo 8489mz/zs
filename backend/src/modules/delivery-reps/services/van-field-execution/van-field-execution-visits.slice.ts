@@ -3,7 +3,12 @@ import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
 import { FmcgVisitExecutionEngine, GeofenceEvaluationResult } from '../../fmcg-visit-execution.engine';
-import { extractAssignedRepIds, hasGpsCoordinates, loadRepPermissions } from '../../rep-target.engine';
+import {
+  extractAssignedRepIds,
+  extractCoordinatesFromCustomerLocation,
+  hasGpsCoordinates,
+  loadRepPermissions,
+} from '../../rep-target.engine';
 import {
   recordCustomerLocationObservation,
   recordLocationClusterAlertIfConfirmed,
@@ -74,7 +79,16 @@ export class VanFieldExecutionVisitsSlice {
     // Fetch customer GPS and details
     const customer = await this.db
       .selectFrom('customers')
-      .select(['id', 'name', 'metadata'])
+      .select([
+        'id',
+        'name',
+        'metadata',
+        // Learned/confirmed shop location lives in these columns
+        // (mirrored to metadata on confirm); read both so a
+        // confirmed shop never reads as unmapped at check-in.
+        sql<number | null>`to_jsonb(customers)->>'gps_lat'`.as('gps_lat'),
+        sql<number | null>`to_jsonb(customers)->>'gps_lng'`.as('gps_lng'),
+      ])
       .where('id', '=', payload.customerId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
@@ -119,8 +133,11 @@ export class VanFieldExecutionVisitsSlice {
       );
     }
 
-    const customerLat = meta.latitude ?? meta.gps_lat ?? meta.lat ?? null;
-    const customerLng = meta.longitude ?? meta.gps_lng ?? meta.lng ?? null;
+    const metaCoords = extractCoordinatesFromCustomerLocation({ metadata: meta });
+    const customerLat =
+      (customer as any).gps_lat != null ? Number((customer as any).gps_lat) : (metaCoords?.lat ?? null);
+    const customerLng =
+      (customer as any).gps_lng != null ? Number((customer as any).gps_lng) : (metaCoords?.lng ?? null);
 
     // INV-VAN-MID-VISIT-SWITCH-GUARD: a rep has at most one open
     // visit — a check-in for another customer while one is open is

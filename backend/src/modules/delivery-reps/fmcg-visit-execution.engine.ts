@@ -136,6 +136,10 @@ export class FmcgVisitExecutionEngine {
       sale_amount?: number | string;
       collection_amount?: number | string;
       dwell_time_seconds?: number;
+      /** False for a direct sale with no check-in: duration is
+       *  unknown, never a fabricated default, and it must not drag
+       *  the average dwell. */
+      dwell_known?: boolean;
       no_sale_reason?: string | null;
     }>,
     moneyDigits: MoneyDigits = 2,
@@ -145,6 +149,7 @@ export class FmcgVisitExecutionEngine {
     let totalSales = 0;
     let totalCollections = 0;
     let totalDwellSeconds = 0;
+    let dwellKnownVisits = 0;
     const noSaleReasonsCount: Record<string, number> = {};
 
     for (const v of visits) {
@@ -156,11 +161,15 @@ export class FmcgVisitExecutionEngine {
       }
       totalSales += Number(v.sale_amount || 0);
       totalCollections += Number(v.collection_amount || 0);
-      totalDwellSeconds += Number(v.dwell_time_seconds || 0);
+      if (v.dwell_known !== false) {
+        totalDwellSeconds += Number(v.dwell_time_seconds || 0);
+        dwellKnownVisits++;
+      }
     }
 
     const strikeRatePercentage = totalVisits > 0 ? Number(((productiveVisits / totalVisits) * 100).toFixed(1)) : 0;
-    const avgDwellTimeMinutes = totalVisits > 0 ? Number((totalDwellSeconds / totalVisits / 60).toFixed(1)) : 0;
+    const avgDwellTimeMinutes =
+      dwellKnownVisits > 0 ? Number((totalDwellSeconds / dwellKnownVisits / 60).toFixed(1)) : 0;
 
     return {
       totalVisits,

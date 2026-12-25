@@ -63,9 +63,8 @@ export type GetActiveTripResult = {
     phone?: string;
     address?: string;
     balance: number;
-    otherRepsBalance?: number;
-    totalCompanyBalance?: number;
-    creditLimit?: number;
+    availableCredit?: number | null;
+        creditLimit?: number;
     creditUnlimited?: boolean;
     customerCode?: string;
     route?: string;
@@ -115,6 +114,19 @@ export type OpenTripAndLoadPayload = {
   externalTrx?: any;
   /** Load requisition driving this dispatch, when dispatched from a permit. */
   requisitionId?: number;
+  executingUserId?: number;
+  /** Rep device clock instant (ISO) for the skew check at trip open. */
+  deviceTime?: string;
+};
+
+export type OpenTripAndLoadResult = {
+  ok: boolean;
+  tripId: number;
+  totalLoadedValue: number;
+  itemsCount: number;
+  serverTime: string;
+  timezone: string;
+  clockSkewMinutes: number | null;
 };
 
 export type LoadSupplementaryStockToActiveTripPayload = {

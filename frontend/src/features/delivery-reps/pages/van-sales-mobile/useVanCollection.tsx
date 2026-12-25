@@ -20,6 +20,7 @@ import { VanCollectionTab } from '@/features/delivery-reps/components/VanCollect
 import { VanCollectionReceiptModal } from '@/features/delivery-reps/components/VanCollectionReceiptModal';
 import { VanCollectionReceiptData } from '@/features/delivery-reps/utils/van-collection-receipt.utils';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
+import { correctedNowIso } from '@/features/delivery-reps/utils/van-clock';
 
 export type VanActiveVisit = {
   customerId: number;
@@ -160,7 +161,7 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
         repName: data?.trip?.repName || (session?.rep as any)?.name || 'مندوب التوزيع',
         vehiclePlate: data?.assignedVehicle?.plateNumber || data?.trip?.vehiclePlate || '',
         warehouseName: data?.trip?.sourceWarehouseName || '',
-        date: new Date().toISOString(),
+        date: correctedNowIso(),
         isOffline: Boolean(res?.isOffline),
       });
 

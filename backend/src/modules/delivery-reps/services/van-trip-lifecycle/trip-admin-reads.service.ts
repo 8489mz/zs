@@ -139,7 +139,7 @@ export class TripAdminReadsService {
   async listTripsForAdmin(
     tenantId: string,
     filters?: { repId?: number; status?: string; dateFrom?: string; dateTo?: string },
-  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }> {
+  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; timezone: string }> {
     let query = this.anyDb
       .selectFrom('van_sales_trips as vt')
       .leftJoin('stock_locations as src', (join: any) =>
@@ -200,10 +200,13 @@ export class TripAdminReadsService {
       query = query.where('vt.opened_at', '<=', new Date(filters.dateTo));
     }
 
-    const [rows, kpi, allTripsKpi] = await Promise.all([
+    const [rows, kpi, allTripsKpi, timezone] = await Promise.all([
       query.orderBy('vt.id', 'desc').limit(50).execute(),
       this.getOpenTripsCashKpi(tenantId),
       this.getAllTripsCashKpi(tenantId),
+      // Tenant zone so the admin tab renders trip times in company
+      // time, never the supervisor device timezone.
+      getTenantTimezone(this.anyDb, tenantId),
     ]);
 
     return {
@@ -235,6 +238,7 @@ export class TripAdminReadsService {
       })),
       kpi,
       allTripsKpi,
+      timezone,
     };
   }
 
@@ -305,6 +309,9 @@ export class TripAdminReadsService {
         sql<number>`cast(coalesce(s.total, 0) as numeric)`.as('total'),
         sql<string>`coalesce(s.payment_type, 'cash')`.as('paymentMethod'),
         's.created_at as createdAt',
+        // Offline invoices: when the sale actually reached the server
+        // (created_at is the corrected device instant of the sale).
+        's.received_at as receivedAt',
         sql<string>`coalesce(c.name, 'عميل نقدي')`.as('customerName'),
         sql<string>`coalesce(c.phone, '')`.as('customerPhone'),
         'c.metadata as customerMetadata',
@@ -316,6 +323,34 @@ export class TripAdminReadsService {
       .orderBy('s.id', 'desc')
       .limit(pageSize + 1)
       .offset(offset)
+      .execute();
+
+    // Store visits on this trip — supervisor expands an OPEN trip
+    // mid-day (invoices/collections/visits with duration) without
+    // closing it; no status gate here by design.
+    const visits = await this.anyDb
+      .selectFrom('van_store_visits')
+      .select([
+        'id',
+        'customer_id as customerId',
+        'customer_name as customerName',
+        'check_in_at as checkInAt',
+        'check_out_at as checkOutAt',
+        'dwell_time_seconds as dwellTimeSeconds',
+        sql<number | null>`cast(check_in_lat as double precision)`.as('checkInLat'),
+        sql<number | null>`cast(check_in_lng as double precision)`.as('checkInLng'),
+        'is_geofence_valid as isGeofenceValid',
+        'geofence_distance_meters as geofenceDistanceMeters',
+        'is_unmapped_customer as isUnmappedCustomer',
+        'has_sale as hasSale',
+        'sale_id as saleId',
+        sql<number>`cast(coalesce(sale_amount, 0) as numeric)`.as('saleAmount'),
+        'no_sale_reason as noSaleReason',
+      ])
+      .where('tenant_id', '=', tenantId)
+      .where('trip_id', '=', tripId)
+      .orderBy('check_in_at', 'asc')
+      .limit(500)
       .execute();
 
     // Collections recorded in this trip
@@ -428,6 +463,7 @@ export class TripAdminReadsService {
       },
       totalExpenses,
       expectedCash,
+      timezone,
       // P1-33: a negative expectation means the rep funded trip
       // expenses beyond the collected cash; surface the amount owed
       // TO him beside the signed expectation the settle modal uses.
@@ -459,6 +495,34 @@ export class TripAdminReadsService {
           distanceMeters: geo.distanceMeters,
           isWithinGeofence: geo.isCompliant,
           geofenceStatus: geo.status,
+        };
+      }),
+      visits: visits.map((v: any) => {
+        const checkInMs = v.checkInAt ? new Date(v.checkInAt).getTime() : NaN;
+        const checkOutMs = v.checkOutAt ? new Date(v.checkOutAt).getTime() : NaN;
+        const dwell =
+          Number(v.dwellTimeSeconds || 0) > 0
+            ? Number(v.dwellTimeSeconds)
+            : Number.isFinite(checkInMs)
+              ? Math.max(0, Math.round(((Number.isFinite(checkOutMs) ? checkOutMs : Date.now()) - checkInMs) / 1000))
+              : 0;
+        return {
+          ...v,
+          id: Number(v.id),
+          customerId: v.customerId != null ? Number(v.customerId) : null,
+          dwellTimeSeconds: dwell,
+          isStillOpen: !v.checkOutAt,
+          checkInLat: v.checkInLat != null ? Number(v.checkInLat) : null,
+          checkInLng: v.checkInLng != null ? Number(v.checkInLng) : null,
+          geofenceDistanceMeters:
+            v.geofenceDistanceMeters == null ? null : Number(v.geofenceDistanceMeters),
+          saleAmount: Number(v.saleAmount || 0),
+          gpsReason:
+            v.checkInLat == null || v.checkInLng == null
+              ? 'rep_gps_missing'
+              : v.isUnmappedCustomer
+                ? 'shop_unmapped'
+                : null,
         };
       }),
       collections: collections.slice(0, pageSize).map((c: any) => {

@@ -162,7 +162,7 @@ export const BookingHeader: React.FC<BookingHeaderProps> = ({ customers, selecte
           <option value="">{t('delivery_reps.van_pre_sales_tab.s8', "-- اختر العميل لتسجيل الطلبية --")}</option>
           {customers.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name} {c.phone ? `(${c.phone})` : ''} {t('van.customerCredit.ownShare', 'مديونيته معك')}: {Number(c.balance || 0).toFixed(0)} | {t('van.customerCredit.totalDebt', 'إجمالي مديونية العميل')}: {vanCustomerCreditView(c).totalKnown ? Number(vanCustomerCreditView(c).totalDebt).toFixed(0) : t('van.customerCredit.unconfirmed', 'غير مؤكد')}
+              {c.name} {c.phone ? `(${c.phone})` : ''} {t('van.customerCredit.ownShare', 'مديونيته معك')}: {Number(c.balance || 0).toFixed(0)} | {t('van.customerCredit.available', 'المتاح من السقف')}: {vanCustomerCreditView(c).unlimited ? t('van.customerCredit.unlimited', 'ائتمان غير محدود') : vanCustomerCreditView(c).availableCredit === null ? t('van.customerCredit.unconfirmed', 'غير مؤكد') : Number(vanCustomerCreditView(c).availableCredit).toFixed(0)}
             </option>
           ))}
         </select>

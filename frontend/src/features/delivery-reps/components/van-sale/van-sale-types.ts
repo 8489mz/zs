@@ -31,7 +31,7 @@ export interface CustomerOption {
   name: string;
   phone?: string;
   balance: number;
-  totalCompanyBalance?: number;
+  availableCredit?: number | null;
   creditLimit?: number;
   creditUnlimited?: boolean;
   customerCode?: string;

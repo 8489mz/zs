@@ -619,8 +619,9 @@ export class VanSalesAdminController {
     @Query('customerId') customerId?: string,
     @Query('date') date?: string,
     @Query('noSaleOnly') noSaleOnly?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.adminPromotionsLedger.listVisitsHistory(req, tripId, repId, customerId, date, noSaleOnly);
+    return this.adminPromotionsLedger.listVisitsHistory(req, tripId, repId, customerId, date, noSaleOnly, limit);
   }
 
   @Get('trade-surveys')

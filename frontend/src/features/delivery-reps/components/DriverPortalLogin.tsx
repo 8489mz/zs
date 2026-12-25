@@ -3,6 +3,8 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TruckIcon } from '@/shared/components/icons/AppIcons';
 import { driverPortalApi, DriverPortalUser } from '../api/delivery-reps.api';
+import { toast } from '@/shared/components/system-alert';
+import { applyVanClockResponse, clockSkewWarningAr, isClockSkewWarning } from '../utils/van-clock';
 import { purgeLegacyDriverLocalStorage } from '@/shared/api/driver-session-storage';
 
 function BuildingIcon() {
@@ -64,6 +66,8 @@ export const DriverPortalLogin: React.FC<DriverPortalLoginProps> = ({ onLoginSuc
       if (companyCode) {
         localStorage.setItem('zs_driver_last_company_code', companyCode);
       }
+      const clockSkew = applyVanClockResponse(res);
+      if (isClockSkewWarning(clockSkew)) toast.warning(clockSkewWarningAr(clockSkew!), undefined, 10000);
       onLoginSuccess(res.rep, res.mustChangePin === true);
     } catch (err: any) {
       const details = err?.details || err?.error?.details || err?.response?.data?.details || err?.response?.data || err;
@@ -89,6 +93,8 @@ export const DriverPortalLogin: React.FC<DriverPortalLoginProps> = ({ onLoginSuc
       const res = await driverPortalApi.login(cleanPhone, cleanPin, tenantId);
       localStorage.setItem('zs_driver_last_company_code', tenantId);
       setDisambiguationTenants(null);
+      const clockSkew = applyVanClockResponse(res);
+      if (isClockSkewWarning(clockSkew)) toast.warning(clockSkewWarningAr(clockSkew!), undefined, 10000);
       onLoginSuccess(res.rep, res.mustChangePin === true);
     } catch (err: any) {
       setLoginError(err.message || 'تعذر تسجيل الدخول للمنشأة المحددة');

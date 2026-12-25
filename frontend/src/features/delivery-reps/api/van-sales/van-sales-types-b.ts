@@ -50,7 +50,9 @@ export interface VanActiveTripResponse {
     phone?: string;
     address?: string;
     balance: number;
-    totalCompanyBalance?: number;
+    availableCredit?: number | null;
+    /** Legacy snapshot total — derivation only, never displayed. */
+    totalCompanyBalance?: number | null;
     creditLimit?: number;
     creditUnlimited?: boolean;
     customerCode?: string;
@@ -238,6 +240,8 @@ export interface CustomerRepBalanceItem {
   balance: number;
   totalDebit: number;
   totalCredit: number;
+  lastSaleAt?: string | null;
+  lastCollectionAt?: string | null;
 }
 
 export interface SupervisorCustomerRouteItem {

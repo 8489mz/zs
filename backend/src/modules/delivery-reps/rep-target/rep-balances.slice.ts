@@ -172,6 +172,27 @@ export function resolveIsolatedRepCustomerBalance(params: {
 }
 
 /**
+ * What a rep may see of a shared customer's credit position: his
+ * OWN share plus the available credit the server derives from the
+ * TOTAL balance — never the total itself and never another rep's
+ * share (owner order 2026-12-25, supersedes the total-debt-visible
+ * reading; the ceiling preview survives without naming the debt).
+ * Null when credit is unlimited (no cap to preview).
+ */
+export function repVisibleAvailableCredit(params: {
+  creditLimit: number;
+  creditUnlimited: boolean;
+  totalCustomerBalance: number;
+  moneyDigits: MoneyDigits;
+}): number | null {
+  if (params.creditUnlimited) return null;
+  return roundBookMoney(
+    Math.max(0, Number(params.creditLimit || 0) - Number(params.totalCustomerBalance || 0)),
+    params.moneyDigits,
+  );
+}
+
+/**
  * Validates that a field representative's collection from a shared customer
  * does not encroach upon or deduct from another representative's isolated debt balance.
  */
@@ -216,8 +237,8 @@ export function validateIsolatedRepCollection(params: {
       errorCode: 'REP_ISOLATED_BALANCE_EXCEEDED',
       errorMessage:
         repPreviousBalance <= 0
-          ? `لا توجد مديونية مستحقة لك على هذا العميل (رصيدك معه: 0 ج.م)، بينما توجد مديونية بقيمة (${otherRepsBalance} ج.م) تخص مناديب آخرين وعهدهم مستقلة.`
-          : `لا يمكن تحصيل مبلغ (${amount} ج.م) أكبر من مديونية العميل الخاصة بعهدتك (${repPreviousBalance} ج.م). باقي مديونية العميل (${otherRepsBalance} ج.م) تخص مناديب آخرين وعهدهم مستقلة.`,
+          ? `لا توجد مديونية مستحقة لك على هذا العميل (رصيدك معه: 0 ج.م) — التحصيل منه يخص مندوباً آخر وعهده مستقلة.`
+          : `لا يمكن تحصيل مبلغ (${amount} ج.م) أكبر من مديونية العميل الخاصة بعهدتك (${repPreviousBalance} ج.م) — باقي مديونية العميل تخص مندوباً آخر وعهده مستقلة.`,
       repPreviousBalance,
       repNewBalance: repPreviousBalance,
       companyPreviousBalance,
@@ -241,8 +262,8 @@ export function validateIsolatedRepCollection(params: {
       errorCode: 'REP_ISOLATED_BALANCE_EXCEEDED',
       errorMessage:
         companyPreviousBalance <= 0
-          ? `العميل له رصيد دائن عند الشركة (${offsetCredit} ج.م) بيغطي مديونيتك معه (${repPreviousBalance} ج.م) — ما تحصلش كاش تاني، الرصيد الدائن هيتخصم من فواتيره الجاية.`
-          : `العميل له رصيد دائن عند الشركة (${offsetCredit} ج.م) بيقلل اللي عليه فعلاً لـ (${companyPreviousBalance} ج.م) — التحصيل الكاش ما يزيدش عن كده عشان ما يتحصلش مرتين.`,
+          ? `العميل له رصيد دائن عند الشركة بيغطي مديونيتك معه (${repPreviousBalance} ج.م) — ما تحصلش كاش تاني، الرصيد الدائن هيتخصم من فواتيره الجاية.`
+          : `العميل له رصيد دائن عند الشركة بيقلل اللي تقدر تحصله كاش دلوقتي — التحصيل ما يزيدش عن المستحق فعلاً عشان ما يتحصلش مرتين.`,
       repPreviousBalance,
       repNewBalance: repPreviousBalance,
       companyPreviousBalance,

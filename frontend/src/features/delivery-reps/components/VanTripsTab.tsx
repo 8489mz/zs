@@ -10,6 +10,8 @@ import { toast } from '@/shared/components/system-alert';
 import { vanSalesApi, type VanTripSummary, type OpenTripsCashKpi, type AllTripsCashKpi, type TripAdminDetails, type VanTripExpense, type VanPackagingMovement } from '../api/van-sales.api';
 import { AdminSettleTripModal } from './AdminSettleTripModal';
 import { resolveCountBadge } from '@/shared/utils/count-badge';
+import { formatVanDateTime, formatVanTime } from '../utils/van-clock';
+import { VanTripVisitsSection } from './VanTripVisitsSection';
 
 export function VanTripsTab() {
   const { t: __t } = useTranslation();
@@ -28,7 +30,7 @@ export function VanTripsTab() {
     isLoading: isTripsLoading,
     isError: isTripsError,
     refetch: refetchTrips,
-  } = useQuery<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }>({
+  } = useQuery<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; timezone?: string }>({
     queryKey: ['van-sales-admin-trips', tripStatusFilter],
     queryFn: () => vanSalesApi.listAdminTrips({ status: tripStatusFilter || undefined }),
     refetchInterval: 25000,
@@ -93,6 +95,11 @@ export function VanTripsTab() {
     if (Array.isArray(adminPackagingData)) return adminPackagingData;
     return (adminPackagingData as any).movements || [];
   }, [adminPackagingData]);
+
+  // Tenant timezone from the admin responses (list/detail); the
+  // util falls back to stored/settings/Africa-Cairo. Trip times
+  // never render in the supervisor device timezone.
+  const vanTimezone = tripDetails?.timezone || tripsData?.timezone;
 
   // Chronological journey trail of the van trip
   const chronologicalTrail = useMemo(() => {
@@ -440,10 +447,10 @@ export function VanTripsTab() {
                     )}
                   </td>
                   <td style={{ padding: '8px 6px', fontSize: '10.5px', color: '#64748b', lineHeight: 1.3 }}>
-                    <div style={{ whiteSpace: 'nowrap' }}>{__t('delivery_reps.van_trips_tab.s29', __t('delivery_reps.van_trips_tab.s29', "بدء:"))} {new Date(t.openedAt).toLocaleDateString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</div>
+                    <div style={{ whiteSpace: 'nowrap' }}>{__t('delivery_reps.van_trips_tab.s29', __t('delivery_reps.van_trips_tab.s29', "بدء:"))} {formatVanDateTime(t.openedAt, vanTimezone)}</div>
                     {t.closedAt && (
                       <div style={{ color: '#94a3b8', whiteSpace: 'nowrap' }}>
-                        {__t('delivery_reps.van_trips_tab.s30', __t('delivery_reps.van_trips_tab.s30', "إغلاق:"))} {new Date(t.closedAt).toLocaleDateString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                        {__t('delivery_reps.van_trips_tab.s30', __t('delivery_reps.van_trips_tab.s30', "إغلاق:"))} {formatVanDateTime(t.closedAt, vanTimezone)}
                       </div>
                     )}
                   </td>
@@ -572,7 +579,12 @@ export function VanTripsTab() {
                             {s.total.toFixed(2)} <CurrencySymbol />
                           </td>
                           <td style={{ padding: '8px 12px', fontSize: '11px', color: '#64748b' }}>
-                            {new Date(s.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                            {formatVanTime(s.createdAt, vanTimezone)}
+                            {s.receivedAt && (
+                              <div style={{ fontSize: '10px', color: '#b45309', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                وصلت السيرفر: {formatVanDateTime(s.receivedAt, vanTimezone)}
+                              </div>
+                            )}
                           </td>
                           <td style={{ padding: '8px 12px', textAlign: 'center' }}>
                             {s.deliveryGpsLat && s.deliveryGpsLng ? (
@@ -614,6 +626,7 @@ export function VanTripsTab() {
                 )}
               </div>
 
+              <VanTripVisitsSection visits={tripDetails.visits || []} vanTimezone={vanTimezone} />
               {/* Section 2: Collections with GPS */}
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -648,7 +661,7 @@ export function VanTripsTab() {
                             {c.amount.toFixed(2)} <CurrencySymbol />
                           </td>
                           <td style={{ padding: '8px 12px', fontSize: '11px', color: '#64748b' }}>
-                            <div>{new Date(c.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</div>
+                            <div>{formatVanTime(c.createdAt, vanTimezone)}</div>
                             {stripInternalTxTag(c.note) && <div style={{ color: '#475569' }}>{stripInternalTxTag(c.note)}</div>}
                           </td>
                           <td style={{ padding: '8px 12px', textAlign: 'center' }}>
@@ -771,7 +784,7 @@ export function VanTripsTab() {
                             {(e as any).notes || (e as any).description || '—'}
                           </td>
                           <td style={{ padding: '8px 12px', fontSize: '11px', color: '#64748b' }}>
-                            {new Date(e.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                            {formatVanTime(e.createdAt, vanTimezone)}
                           </td>
                         </tr>
                       ))}
@@ -827,7 +840,7 @@ export function VanTripsTab() {
                               {returned}
                             </td>
                             <td style={{ padding: '8px 12px', fontSize: '11px', color: '#64748b' }}>
-                              <span>{new Date(p.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</span>
+                              <span>{formatVanTime(p.createdAt, vanTimezone)}</span>
                               {p.notes && <span style={{ marginRight: '6px' }}>• {p.notes}</span>}
                             </td>
                           </tr>
@@ -924,7 +937,7 @@ export function VanTripsTab() {
                               </strong>
                             )}
                             <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                              {new Date(ev.time).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                              {formatVanTime(ev.time, vanTimezone)}
                             </span>
                             {ev.gpsLat && ev.gpsLng && (
                               <button

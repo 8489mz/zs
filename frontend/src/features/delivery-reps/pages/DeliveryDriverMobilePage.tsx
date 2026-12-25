@@ -13,6 +13,7 @@ import { toast } from '@/shared/components/system-alert';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { escapeHtml, openSafePrintDocument } from '@/shared/utils/safe-print';
 import { resolveVanReceiptPrintOptions } from '../utils/van-sales-receipt.utils';
+import { correctedNow, correctedNowIso, resolveVanTimezone } from '../utils/van-clock';
 
 interface OfflineQueueItem {
   orderId: number;
@@ -99,7 +100,7 @@ export function DeliveryDriverMobilePage() {
           deliverySignature: variables.payload?.signatureDataUrl,
           deliveryPhotoUrl: variables.payload?.proofPhotoUrl,
           deliveryNotes: variables.payload?.notes,
-          timestamp: new Date().toISOString(),
+          timestamp: correctedNowIso(),
         };
         const updated = [...offlineQueue, item];
         setOfflineQueue(updated);
@@ -213,7 +214,7 @@ export function DeliveryDriverMobilePage() {
           <div class="header">
             <h3>إيصال تسليم طلب</h3>
             <div>رقم الطلب: #${escapeHtml(order.docNo)}</div>
-            <div>التاريخ: ${new Date().toLocaleDateString('ar-EG')}</div>
+            <div>التاريخ: ${correctedNow().toLocaleDateString('ar-EG', { timeZone: resolveVanTimezone() })}</div>
           </div>
           <div class="row"><span>العميل:</span><strong>${escapeHtml(order.customerName)}</strong></div>
           <div class="row"><span>الهاتف:</span><span>${escapeHtml(order.customerPhone || '—')}</span></div>

@@ -473,6 +473,52 @@ export class VanRoutesSupervisorSlice {
       moneyDigits,
     });
 
+    // Supervisor debt-by-rep view: last sale / last collection per
+    // customer+rep, so the owner sees not just the split debt but
+    // how fresh each rep's activity with the shop is.
+    const lastActivityByKey = new Map<string, { lastSaleAt: string | null; lastCollectionAt: string | null }>();
+    if (customerIds.length > 0) {
+      const [lastSales, lastCollections] = await Promise.all([
+        this.anyDb
+          .selectFrom('sales')
+          .select([
+            'customer_id as customerId',
+            'delivery_rep_id as repId',
+            sql<string>`max(created_at)`.as('lastAt'),
+          ])
+          .where('tenant_id', '=', tenantId)
+          .where('customer_id', 'in', customerIds)
+          .where('delivery_rep_id', 'is not', null)
+          .where('van_trip_id', 'is not', null)
+          .groupBy(['customer_id', 'delivery_rep_id'])
+          .execute(),
+        this.anyDb
+          .selectFrom('customer_payments')
+          .select([
+            'customer_id as customerId',
+            'rep_id as repId',
+            sql<string>`max(created_at)`.as('lastAt'),
+          ])
+          .where('tenant_id', '=', tenantId)
+          .where('customer_id', 'in', customerIds)
+          .where('rep_id', 'is not', null)
+          .groupBy(['customer_id', 'rep_id'])
+          .execute(),
+      ]);
+      for (const r of lastSales || []) {
+        const key = `${Number(r.customerId)}:${Number(r.repId)}`;
+        const entry = lastActivityByKey.get(key) || { lastSaleAt: null, lastCollectionAt: null };
+        entry.lastSaleAt = r.lastAt ? new Date(r.lastAt).toISOString() : null;
+        lastActivityByKey.set(key, entry);
+      }
+      for (const r of lastCollections || []) {
+        const key = `${Number(r.customerId)}:${Number(r.repId)}`;
+        const entry = lastActivityByKey.get(key) || { lastSaleAt: null, lastCollectionAt: null };
+        entry.lastCollectionAt = r.lastAt ? new Date(r.lastAt).toISOString() : null;
+        lastActivityByKey.set(key, entry);
+      }
+    }
+
     let results = rows.map((r: any) => {
       const cid = Number(r.id);
       let meta: any = {};
@@ -487,7 +533,11 @@ export class VanRoutesSupervisorSlice {
       }
 
       const breakdown = repBalancesMap.get(cid);
-      const repBalances = breakdown?.repBalances || [];
+      const repBalances = (breakdown?.repBalances || []).map((rb: any) => ({
+        ...rb,
+        lastSaleAt: lastActivityByKey.get(`${cid}:${Number(rb.repId)}`)?.lastSaleAt ?? null,
+        lastCollectionAt: lastActivityByKey.get(`${cid}:${Number(rb.repId)}`)?.lastCollectionAt ?? null,
+      }));
       const metaRepIds = extractAssignedRepIds(meta);
       const ledgerRepIds = repBalances.filter((rb) => rb.balance !== 0).map((rb) => rb.repId);
       const assignedRepIds = Array.from(new Set([...metaRepIds, ...ledgerRepIds]));

@@ -562,7 +562,6 @@ export class VanExpensesPackagingCustomersService {
           phone: existing.phone,
           address: existing.address,
           balance: isolated.repBalance,
-          totalCompanyBalance: isolated.totalCustomerBalance,
           customerCode: custCode,
           metadata: updatedMetadata,
         },
@@ -626,11 +625,14 @@ export class VanExpensesPackagingCustomersService {
     await this.assertRepServedCustomer(tenantId, repId, customerId);
     const vanLoc = await this.getOrCreateVanLocation(repId, tenantId, accountId);
 
+    // Cross-rep privacy: suggested order derives from THIS rep's
+    // last sale to the customer, never another rep's.
     const recentSales = await this.anyDb
       .selectFrom('sales')
       .select(['id', 'doc_no', 'created_at'])
       .where('tenant_id', '=', tenantId)
       .where('customer_id', '=', customerId)
+      .where('delivery_rep_id', '=', repId)
       .where('status', 'in', ['posted', 'completed'])
       .orderBy('id', 'desc')
       .limit(3)
@@ -784,7 +786,7 @@ export class VanExpensesPackagingCustomersService {
 
     const packaging = await this.getCustomerPackagingBalance(customerId, tenantId);
 
-    const recentSales = await this.anyDb
+    let recentSalesQuery = this.anyDb
       .selectFrom('sales')
       .select([
         'id',
@@ -799,10 +801,13 @@ export class VanExpensesPackagingCustomersService {
       ])
       .where('tenant_id', '=', tenantId)
       .where('customer_id', '=', customerId)
-      .where('status', 'in', ['posted', 'completed'])
-      .orderBy('id', 'desc')
-      .limit(5)
-      .execute();
+      .where('status', 'in', ['posted', 'completed']);
+    // Cross-rep privacy: a rep's statement shows only his own
+    // sales/collections and his own share; staff (no repId) see all.
+    if (repId != null) {
+      recentSalesQuery = recentSalesQuery.where('delivery_rep_id', '=', repId);
+    }
+    const recentSales = await recentSalesQuery.orderBy('id', 'desc').limit(5).execute();
 
     let collectionsList: Array<{
       id: number;
@@ -813,7 +818,7 @@ export class VanExpensesPackagingCustomersService {
       notes: string;
     }> = [];
 
-    const recentCustomerPayments = await this.anyDb
+    let recentPaymentsQuery = this.anyDb
       .selectFrom('customer_payments')
       .select([
         'id',
@@ -823,10 +828,11 @@ export class VanExpensesPackagingCustomersService {
         'transfer_reference as transferReference',
       ])
       .where('tenant_id', '=', tenantId)
-      .where('customer_id', '=', customerId)
-      .orderBy('id', 'desc')
-      .limit(5)
-      .execute();
+      .where('customer_id', '=', customerId);
+    if (repId != null) {
+      recentPaymentsQuery = recentPaymentsQuery.where('rep_id', '=', repId);
+    }
+    const recentCustomerPayments = await recentPaymentsQuery.orderBy('id', 'desc').limit(5).execute();
 
     if (recentCustomerPayments && recentCustomerPayments.length > 0) {
       collectionsList = recentCustomerPayments.map((c: any) => {
@@ -853,7 +859,7 @@ export class VanExpensesPackagingCustomersService {
         };
       });
     } else {
-      const recentLedgerPayments = await this.anyDb
+      const recentLedgerPayments = repId != null ? [] : await this.anyDb
         .selectFrom('customer_ledger')
         .select([
           'id',
@@ -915,9 +921,27 @@ export class VanExpensesPackagingCustomersService {
       custMeta?.credit_days ?? custMeta?.credit_terms_days,
     );
     const allowedCreditDays = overdue.allowedCreditDays;
-    const totalOverdueAmount = roundMoney(overdue.totalOverdueAmount, moneyDigits);
-    const oldestOverdueDays = overdue.oldestOverdueDays;
-    const overdueInvoices = overdue.overdueEntries;
+    // Cross-rep privacy: overdue totals span every rep's debt, so a
+    // rep statement carries none of it; the sale gate still enforces
+    // overdue server-side with a generic refusal.
+    const totalOverdueAmount = repId != null ? 0 : roundMoney(overdue.totalOverdueAmount, moneyDigits);
+    const oldestOverdueDays = repId != null ? 0 : overdue.oldestOverdueDays;
+    const overdueInvoices = repId != null ? [] : overdue.overdueEntries;
+    let statementBalance = Number(customer.balance || 0);
+    if (repId != null) {
+      const repBalancesMap = await getCustomerRepBalancesMap(this.anyDb, tenantId, {
+        customerIds: [customerId],
+        customerTotalBalances: { [customerId]: statementBalance },
+        moneyDigits,
+      });
+      statementBalance = resolveIsolatedRepCustomerBalance({
+        repId: Number(repId),
+        breakdown: repBalancesMap.get(customerId),
+        assignedRepIds: extractAssignedRepIds(custMeta),
+        fallbackTotalBalance: statementBalance,
+        moneyDigits,
+      }).repBalance;
+    }
 
     return {
       ok: true,
@@ -926,7 +950,7 @@ export class VanExpensesPackagingCustomersService {
         name: String(customer.name),
         phone: String(customer.phone || ''),
         address: String(customer.address || ''),
-        balance: Number(customer.balance || 0),
+        balance: statementBalance,
         creditLimit: Number(customer.creditLimit || 0),
         customerType: customer.customerType || 'cash',
         isCreditBlocked: Boolean(customer.isCreditBlocked),

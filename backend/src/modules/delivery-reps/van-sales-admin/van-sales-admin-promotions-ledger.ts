@@ -77,6 +77,7 @@ export class VanSalesAdminPromotionsLedgerSlice {
     customerId?: string,
     date?: string,
     noSaleOnly?: string,
+    limit?: string,
   ) {
     const { tenantId } = requireTenantScope(req.authContext!);
     return this.vanFieldExecutionService.getVisitsHistory(tenantId, {
@@ -85,6 +86,7 @@ export class VanSalesAdminPromotionsLedgerSlice {
       customerId: customerId ? Number(customerId) : undefined,
       date,
       noSaleOnly: noSaleOnly === 'true',
+      limit: limit ? Number(limit) : undefined,
     });
   }
 

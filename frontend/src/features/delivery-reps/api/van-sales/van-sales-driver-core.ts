@@ -2,6 +2,7 @@ import { http } from '@/lib/http';
 import { buildIdempotencyHeaders } from '@/lib/idempotency';
 import { getDriverAuthHeaders } from './van-sales-driver-auth';
 import { cacheVanReceiptSettings } from './van-receipt-settings-cache';
+import { applyVanClockResponse } from '../../utils/van-clock';
 import type { RepTargetMetrics } from './van-sales-types-a';
 import type {
   CustomerEligibleSale,
@@ -21,6 +22,9 @@ export const vanDriverCoreApi = {
     // Shop identity/print settings ride this response; cache them
     // before any receipt can print from this load.
     cacheVanReceiptSettings(response?.receiptSettings, { source: 'live', replaceReceiptKeys: true });
+    // Refresh the stored server-clock anchor (tenant tz + offset) so
+    // displays and offline stamps never trust the phone clock.
+    applyVanClockResponse(response);
     return response;
   },
 
@@ -41,12 +45,31 @@ export const vanDriverCoreApi = {
     sourceWarehouseId?: number;
     items?: { productId: number; qty: number }[];
     notes?: string;
-  }): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> => {
-    return http('/api/driver-portal/van-sales/trips/open', {
+  }): Promise<{
+    ok: boolean;
+    tripId: number;
+    totalLoadedValue: number;
+    itemsCount: number;
+    serverTime?: string;
+    timezone?: string;
+    clockSkewMinutes?: number | null;
+  }> => {
+    const res = await http<{
+      ok: boolean;
+      tripId: number;
+      totalLoadedValue: number;
+      itemsCount: number;
+      serverTime?: string;
+      timezone?: string;
+      clockSkewMinutes?: number | null;
+    }>('/api/driver-portal/van-sales/trips/open', {
       method: 'POST',
       headers: getDriverAuthHeaders(),
-      body: JSON.stringify(payload || {}),
+      // deviceTime: server measures phone-clock skew at trip open.
+      body: JSON.stringify({ ...(payload || {}), deviceTime: new Date().toISOString() }),
     });
+    applyVanClockResponse(res);
+    return res;
   },
 
   executeSale: async (payload: {

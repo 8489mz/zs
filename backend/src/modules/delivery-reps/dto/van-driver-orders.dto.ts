@@ -92,6 +92,11 @@ export class OpenTripDto {
   @IsInt()
   @Min(1)
   vehicleId?: number;
+
+  // Device clock instant (ISO) for the skew check at trip open.
+  @IsOptional()
+  @IsString()
+  deviceTime?: string;
 }
 
 export class SettleTripDriverDto {

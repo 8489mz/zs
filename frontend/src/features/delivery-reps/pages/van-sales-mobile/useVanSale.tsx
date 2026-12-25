@@ -112,7 +112,7 @@ export function useVanSale({
             phone: it.customerPhone,
             address: it.customerAddress,
             balance: it.balance,
-            totalCompanyBalance: it.totalCompanyBalance,
+            availableCredit: it.availableCredit,
             creditLimit: it.creditLimit,
             creditUnlimited: it.creditUnlimited,
             customerCode: it.customerCode,

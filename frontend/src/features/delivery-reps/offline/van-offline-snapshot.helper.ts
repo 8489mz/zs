@@ -92,6 +92,9 @@ export function overlayPendingOutboxOnSnapshot(
         const cust = customerMap.get(Number(p.customerId));
         if (cust) {
           cust.balance = Number(cust.balance || 0) + creditAmt;
+          if (cust.availableCredit != null) {
+            cust.availableCredit = Math.max(0, Number(cust.availableCredit) - creditAmt);
+          }
           if (cust.totalCompanyBalance != null) {
             cust.totalCompanyBalance = Number(cust.totalCompanyBalance) + creditAmt;
           }
@@ -117,6 +120,9 @@ export function overlayPendingOutboxOnSnapshot(
         const cust = customerMap.get(Number(p.customerId));
         if (cust) {
           cust.balance = Math.max(0, Number(cust.balance || 0) - amt);
+          if (cust.availableCredit != null) {
+            cust.availableCredit = Number(cust.availableCredit) + amt;
+          }
           if (cust.totalCompanyBalance != null) {
             cust.totalCompanyBalance = Math.max(0, Number(cust.totalCompanyBalance) - amt);
           }

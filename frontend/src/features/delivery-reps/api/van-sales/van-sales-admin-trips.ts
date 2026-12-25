@@ -25,6 +25,7 @@ export const vanAdminTripsApi = {
     trips: VanTripSummary[];
     kpi: OpenTripsCashKpi;
     allTripsKpi: AllTripsCashKpi;
+    timezone?: string;
   }> => {
     const searchParams = new URLSearchParams();
     if (filters?.repId) searchParams.set('repId', String(filters.repId));
@@ -32,13 +33,14 @@ export const vanAdminTripsApi = {
     if (filters?.dateFrom) searchParams.set('dateFrom', filters.dateFrom);
     if (filters?.dateTo) searchParams.set('dateTo', filters.dateTo);
     const qs = searchParams.toString();
-    const res = await http<{ ok: boolean; trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }>(
+    const res = await http<{ ok: boolean; trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; timezone?: string }>(
       `/api/van-sales/admin/trips${qs ? `?${qs}` : ''}`,
     );
     return {
       trips: res.trips || [],
       kpi: res.kpi,
       allTripsKpi: res.allTripsKpi,
+      timezone: res.timezone,
     };
   },
 

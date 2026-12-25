@@ -30,6 +30,7 @@ import type {
   MoveVanStockParams,
   GetActiveTripResult,
   OpenTripAndLoadPayload,
+  OpenTripAndLoadResult,
   LoadSupplementaryStockToActiveTripPayload,
   ExecuteFieldSalePayload,
   ExecuteFieldSaleResult,
@@ -544,7 +545,7 @@ export class VanSalesService {
     tenantId: string,
     accountId: string,
     payload: OpenTripAndLoadPayload,
-  ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
+  ): Promise<OpenTripAndLoadResult> {
     return this.tripDelegates.openTripAndLoad(repId, tenantId, accountId, payload);
   }
 

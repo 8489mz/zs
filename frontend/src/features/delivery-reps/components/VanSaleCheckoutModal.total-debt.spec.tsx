@@ -1,10 +1,11 @@
 /*
- * INV-VAN-CUSTOMER-TOTAL-DEBT-VISIBLE (2026-12-23): rep B owes
- * nothing with a customer whose TOTAL debt is 100 at a 100 limit —
- * before confirmation he must see own share 0, total 100, available
- * 0, and the over-limit warning on a credit sale. Unlimited credit
- * never warns; limit 0 without the flag is no credit; a missing
- * total (old offline snapshot) reads unconfirmed.
+ * Cross-rep debt privacy (2026-12-25, supersedes total-debt-visible):
+ * rep B owes nothing with a customer whose total debt (another
+ * rep's) fills the 100 limit — before confirmation he sees own
+ * share 0 and available 0 with the over-limit warning, and NEVER
+ * the total/other-rep amount. Unlimited credit never warns; limit
+ * 0 without the flag is no credit; missing available credit (old
+ * offline snapshot) reads unconfirmed.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -33,27 +34,27 @@ const baseProps = {
   onConfirmCheckout: vi.fn(),
 };
 
-describe('van customer total debt before confirmation', () => {
-  it('rep B: own 0, total 100, available 0, over-limit warning pre-confirm', () => {
+describe('van customer cross-rep debt privacy before confirmation', () => {
+  it('rep B: own 0, available 0, total hidden, over-limit warning pre-confirm', () => {
     render(
       <VanSaleCheckoutModal
         {...baseProps}
-        customer={{ id: 9, name: 'محل البركة', balance: 0, totalCompanyBalance: 100, creditLimit: 100, creditUnlimited: false }}
+        customer={{ id: 9, name: 'محل البركة', balance: 0, availableCredit: 0, creditLimit: 100, creditUnlimited: false }}
       />,
     );
     expect(screen.getByText(/مديونيته معك/)).toBeTruthy();
-    expect(screen.getByText(/إجمالي المديونية/)).toBeTruthy();
-    expect(screen.getAllByText(/100\.00/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/إجمالي المديونية/)).toBeNull();
     expect(screen.getByText(/المتاح من السقف/)).toBeTruthy();
 
     fireEvent.click(screen.getByText('آجل (بالكامل)'));
     expect(screen.getByText(/العميل عدى سقف الائتمان — البيع الآجل مقفول/)).toBeTruthy();
-    // Total-based after-balance: 100 + 50, never the rep share + 50.
-    expect(screen.getByText(/150\.00/)).toBeTruthy();
+    // Own-share after-balance: 0 + 50, never the hidden total + 50.
+    expect(screen.queryByText(/150\.00/)).toBeNull();
+    expect(screen.getAllByText(/50\.00/).length).toBeGreaterThan(0);
   });
 
   it('unlimited: available reads unlimited and credit never exceeds', () => {
-    const customer = { balance: 0, totalCompanyBalance: 100, creditLimit: 0, creditUnlimited: true };
+    const customer = { balance: 0, availableCredit: null, creditLimit: 0, creditUnlimited: true };
     expect(vanCustomerCreditView(customer).unlimited).toBe(true);
     expect(vanCustomerWouldExceedCredit(customer, 100000)).toBe(false);
     render(<VanSaleCheckoutModal {...baseProps} customer={{ id: 9, name: 'محل', ...customer }} />);
@@ -63,12 +64,12 @@ describe('van customer total debt before confirmation', () => {
   });
 
   it('limit 0 without the flag is no credit', () => {
-    const customer = { balance: 0, totalCompanyBalance: 0, creditLimit: 0, creditUnlimited: false };
+    const customer = { balance: 0, availableCredit: 0, creditLimit: 0, creditUnlimited: false };
     expect(vanCustomerCreditView(customer).availableCredit).toBe(0);
     expect(vanCustomerWouldExceedCredit(customer, 1)).toBe(true);
   });
 
-  it('missing total (old offline snapshot) reads unconfirmed', () => {
+  it('missing available credit (old offline snapshot) reads unconfirmed', () => {
     const customer = { balance: 0, creditLimit: 100 };
     const view = vanCustomerCreditView(customer);
     expect(view.totalKnown).toBe(false);

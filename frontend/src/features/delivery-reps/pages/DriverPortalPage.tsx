@@ -10,6 +10,7 @@ import { DriverTopBar } from '../components/DriverTopBar';
 import { DriverOrderCard } from '../components/DriverOrderCard';
 import { PackageIcon } from '@/shared/components/icons/AppIcons';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
+import { correctedNowIso } from '../utils/van-clock';
 
 interface OfflineQueueItem {
   orderId: number;
@@ -98,7 +99,7 @@ export function DriverPortalPage() {
       customerName: order.customerName,
       total: Number(order.total || 0),
       payload,
-      settledAt: new Date().toISOString(),
+      settledAt: correctedNowIso(),
     };
     const updated = [item, ...offlineQueue];
     setOfflineQueue(updated);

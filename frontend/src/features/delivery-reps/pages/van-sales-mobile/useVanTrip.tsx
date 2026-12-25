@@ -17,6 +17,7 @@ import { toast } from '@/shared/components/system-alert';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { vanSyncEngine } from '@/features/delivery-reps/offline/van-sync.engine';
 import { cacheVanReceiptSettings } from '@/features/delivery-reps/api/van-sales/van-receipt-settings-cache';
+import { clockSkewWarningAr, isClockSkewWarning } from '@/features/delivery-reps/utils/van-clock';
 
 export type VanTab = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
@@ -296,6 +297,9 @@ export function useVanTrip({
     mutationFn: (notes?: string | void) => vanSalesApi.openTrip({ notes: typeof notes === 'string' ? notes : undefined }),
     onSuccess: (res) => {
       showAlert('success', `تم بدء رحلة التوزيع بنجاح! رقم الرحلة #${res.tripId}`);
+      if (isClockSkewWarning(res.clockSkewMinutes)) {
+        toast.warning(clockSkewWarningAr(res.clockSkewMinutes!), undefined, 10000);
+      }
       setActiveTab('sale');
       queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] });
       queryClient.invalidateQueries({ queryKey: ['driver-itinerary'] });
@@ -393,6 +397,12 @@ export interface TargetMetricsCardProps {
 
 export function TargetMetricsCard({ data, isTargetMetricsExpanded, setIsTargetMetricsExpanded }: TargetMetricsCardProps) {
   const { t: __t } = useTranslation();
+  // Header period as MM-YYYY (12-2026), from the server YYYY-MM.
+  const periodLabel = (() => {
+    const raw = String(data?.targetMetrics?.periodMonth || '');
+    const m = raw.match(/^(\d{4})-(\d{2})$/);
+    return m ? `${m[2]}-${m[1]}` : raw;
+  })();
   return (
     <>
       {/* Monthly Multi-Dimensional Target Progress Card */}
@@ -411,89 +421,95 @@ export function TargetMetricsCard({ data, isTargetMetricsExpanded, setIsTargetMe
             boxShadow: '0 2px 4px rgba(0,0,0,0.02)',
           }}
         >
-          {/* Header */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isTargetMetricsExpanded ? '12px' : '0', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ width: '3px', height: '14px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
-              <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-                {__t('delivery_reps.van_sales_mobile_page.s22', __t('delivery_reps.van_sales_mobile_page.s22', "مستهدفات وإنجازات الشهر ("))}{data.targetMetrics.periodMonth})
+          {/* Header: one line — title + (MM-YYYY) + small details button */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isTargetMetricsExpanded ? '12px' : '0', flexWrap: 'nowrap', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flexWrap: 'nowrap' }}>
+              <span style={{ width: '3px', height: '14px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block', flexShrink: 0 }} />
+              <span style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>
+                أهداف الشهر ({periodLabel})
               </span>
-              <button
-                type="button"
-                onClick={() => setIsTargetMetricsExpanded((prev) => !prev)}
-                style={{
-                  border: 'none',
-                  background: '#eef2ff',
-                  color: '#170e5e',
-                  borderRadius: '6px',
-                  padding: '3px 8px',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {isTargetMetricsExpanded ? __t('delivery_reps.van_sales_mobile_page.s23', __t('delivery_reps.van_sales_mobile_page.s23', "إخفاء التفاصيل ▲")) : __t('delivery_reps.van_sales_mobile_page.s24', __t('delivery_reps.van_sales_mobile_page.s24', "عرض التفاصيل ▼"))}
-              </button>
             </div>
-            <span
+            <button
+              type="button"
+              onClick={() => setIsTargetMetricsExpanded((prev) => !prev)}
               style={{
+                border: 'none',
+                background: '#eef2ff',
+                color: '#170e5e',
+                borderRadius: '6px',
+                padding: '3px 10px',
                 fontSize: '11px',
                 fontWeight: 700,
-                color: '#475569',
-                backgroundColor: '#f1f5f9',
-                padding: '3px 10px',
-                borderRadius: '6px',
-                border: '1px solid #e2e8f0',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
               }}
             >
-              {__t('delivery_reps.van_sales_mobile_page.s25', __t('delivery_reps.van_sales_mobile_page.s25', "متبقي"))} {data.targetMetrics.remainingWorkingDays} {__t('delivery_reps.van_sales_mobile_page.s26', __t('delivery_reps.van_sales_mobile_page.s26', "يوم عمل (مستبعداً الجمعات)"))}
-            </span>
+              {isTargetMetricsExpanded ? 'إخفاء' : 'التفاصيل'}
+            </button>
           </div>
 
-          {/* Compact summary when collapsed */}
+          {/* Compact summary when collapsed: sales / collection / visits */}
           {!isTargetMetricsExpanded && (
             <div
               style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-around',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
                 paddingTop: '10px',
                 marginTop: '10px',
                 borderTop: '1px dashed #e2e8f0',
                 fontSize: '11.5px',
-                flexWrap: 'wrap',
-                gap: '8px',
+                textAlign: 'center',
               }}
             >
-              {data.targetMetrics.targetAmount > 0 && (
-                <div>
-                  <span style={{ color: '#64748b' }}>{__t('delivery_reps.van_sales_mobile_page.s27', __t('delivery_reps.van_sales_mobile_page.s27', "المبيعات:"))} </span>
-                  <strong style={{ color: data.targetMetrics.isTargetAchieved ? '#16a34a' : '#1d4ed8' }}>
-                    {data.targetMetrics.achievementRate}% ({data.targetMetrics.actualSalesMTD.toFixed(0)}/{data.targetMetrics.targetAmount.toFixed(0)})
+              {data.targetMetrics.targetAmount > 0 ? (
+                <div style={{ minWidth: 0 }}>
+                  <span style={{ color: '#64748b', display: 'block' }}>المبيعات</span>
+                  <strong style={{ color: data.targetMetrics.isTargetAchieved ? '#16a34a' : '#1d4ed8', whiteSpace: 'nowrap' }}>
+                    {data.targetMetrics.achievementRate}%
                   </strong>
+                  <span style={{ color: '#94a3b8', display: 'block', fontSize: '10.5px', whiteSpace: 'nowrap' }}>
+                    {data.targetMetrics.actualSalesMTD.toFixed(0)}/{data.targetMetrics.targetAmount.toFixed(0)}
+                  </span>
                 </div>
+              ) : (
+                <div />
               )}
-              {(data.targetMetrics.collectionTarget ?? 0) > 0 && (
-                <div>
-                  <span style={{ color: '#64748b' }}>{__t('delivery_reps.van_sales_mobile_page.s28', __t('delivery_reps.van_sales_mobile_page.s28', "التحصيل:"))} </span>
-                  <strong style={{ color: data.targetMetrics.isCollectionAchieved ? '#16a34a' : '#0284c7' }}>
-                    {data.targetMetrics.collectionAchievementRate ?? 0}% ({(data.targetMetrics.actualCollectionsMTD ?? 0).toFixed(0)}/{(data.targetMetrics.collectionTarget ?? 0).toFixed(0)})
+              {(data.targetMetrics.collectionTarget ?? 0) > 0 ? (
+                <div style={{ minWidth: 0 }}>
+                  <span style={{ color: '#64748b', display: 'block' }}>التحصيل</span>
+                  <strong style={{ color: data.targetMetrics.isCollectionAchieved ? '#16a34a' : '#0284c7', whiteSpace: 'nowrap' }}>
+                    {data.targetMetrics.collectionAchievementRate ?? 0}%
                   </strong>
+                  <span style={{ color: '#94a3b8', display: 'block', fontSize: '10.5px', whiteSpace: 'nowrap' }}>
+                    {(data.targetMetrics.actualCollectionsMTD ?? 0).toFixed(0)}/{(data.targetMetrics.collectionTarget ?? 0).toFixed(0)}
+                  </span>
                 </div>
+              ) : (
+                <div />
               )}
-              {(data.targetMetrics.visitsTarget ?? 0) > 0 && (
-                <div>
-                  <span style={{ color: '#64748b' }}>{__t('delivery_reps.van_sales_mobile_page.s29', __t('delivery_reps.van_sales_mobile_page.s29', "الزيارات:"))} </span>
-                  <strong style={{ color: data.targetMetrics.isVisitsAchieved ? '#16a34a' : '#7c3aed' }}>
-                    {data.targetMetrics.visitsAchievementRate ?? 0}% ({data.targetMetrics.actualVisitsMTD ?? 0}/{data.targetMetrics.visitsTarget ?? 0})
+              {(data.targetMetrics.visitsTarget ?? 0) > 0 ? (
+                <div style={{ minWidth: 0 }}>
+                  <span style={{ color: '#64748b', display: 'block' }}>الزيارات</span>
+                  <strong style={{ color: data.targetMetrics.isVisitsAchieved ? '#16a34a' : '#7c3aed', whiteSpace: 'nowrap' }}>
+                    {data.targetMetrics.visitsAchievementRate ?? 0}%
                   </strong>
+                  <span style={{ color: '#94a3b8', display: 'block', fontSize: '10.5px', whiteSpace: 'nowrap' }}>
+                    {data.targetMetrics.actualVisitsMTD ?? 0}/{data.targetMetrics.visitsTarget ?? 0}
+                  </span>
                 </div>
+              ) : (
+                <div />
               )}
             </div>
           )}
 
           {/* Target Dimensions Grid */}
           {isTargetMetricsExpanded && (
+            <>
+            <div style={{ fontSize: '11px', color: '#475569', fontWeight: 700, marginBottom: '8px' }}>
+              متبقي {data.targetMetrics.remainingWorkingDays} يوم عمل (مستبعداً الجمعات)
+            </div>
             <div
               style={{
                 display: 'grid',
@@ -656,7 +672,8 @@ export function TargetMetricsCard({ data, isTargetMetricsExpanded, setIsTargetMe
                 </div>
               </div>
             )}
-          </div>
+            </div>
+            </>
           )}
         </div>
       )}

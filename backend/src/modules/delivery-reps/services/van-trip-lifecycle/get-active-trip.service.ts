@@ -6,6 +6,7 @@ import {
   calculateRepTargetMetrics,
   evaluateBatchExpiryStatus,
   extractAssignedRepIds,
+  repVisibleAvailableCredit,
   resolveIsolatedRepCustomerBalance,
   getVanRepDiscountCapPercent,
 } from '../../rep-target.engine';
@@ -538,8 +539,14 @@ export class GetActiveTripService {
         phone: c.phone || '',
         address: c.address || '',
         balance: isolated.repBalance,
-        otherRepsBalance: isolated.otherRepsBalance,
-        totalCompanyBalance: isolated.totalCustomerBalance,
+        // Cross-rep privacy: own share + server-derived available
+        // credit only — never the total or another rep's share.
+        availableCredit: repVisibleAvailableCredit({
+          creditLimit: Number(c.creditLimit || 0),
+          creditUnlimited: isCreditUnlimited(c.creditUnlimitedRaw, Number(c.creditLimit || 0)),
+          totalCustomerBalance: isolated.totalCustomerBalance,
+          moneyDigits,
+        }),
         creditLimit: Number(c.creditLimit || 0),
         creditUnlimited: isCreditUnlimited(c.creditUnlimitedRaw, Number(c.creditLimit || 0)),
         customerCode: normalizeCustomerCode(meta.customer_code || meta.code, cid),

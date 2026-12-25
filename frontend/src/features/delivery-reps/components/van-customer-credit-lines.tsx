@@ -6,8 +6,8 @@ import {
 } from '../utils/van-customer-credit';
 
 /**
- * Own share vs total customer debt, before confirmation. Never names
- * which other rep holds the rest of the debt.
+ * Own share + available credit before confirmation. The customer's
+ * total debt and any other rep's share are never shown to a rep.
  */
 export function VanCustomerCreditLines({ customer }: { customer: VanCustomerCreditFields }) {
   const { t } = useTranslation();
@@ -19,16 +19,6 @@ export function VanCustomerCreditLines({ customer }: { customer: VanCustomerCred
         <strong style={{ whiteSpace: 'nowrap' }}>
           {view.ownShare.toFixed(2)} <CurrencySymbol />
         </strong>
-      </span>{' '}
-      <span style={{ whiteSpace: 'nowrap' }}>
-        {t('van.customerCredit.totalDebt', 'إجمالي المديونية')}:{' '}
-        {view.totalKnown ? (
-          <strong style={{ whiteSpace: 'nowrap' }}>
-            {Number(view.totalDebt).toFixed(2)} <CurrencySymbol />
-          </strong>
-        ) : (
-          <strong>{t('van.customerCredit.unconfirmed', 'غير مؤكد')}</strong>
-        )}
       </span>{' '}
       <span style={{ whiteSpace: 'nowrap' }}>
         {t('van.customerCredit.available', 'المتاح من السقف')}:{' '}

@@ -13,6 +13,7 @@ import { ClockIcon, ReceiptIcon } from '@/shared/components/icons/AppIcons';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { VanItineraryTab } from '@/features/delivery-reps/components/VanItineraryTab';
 import { VanGpsMandatoryModal } from '@/features/delivery-reps/components/VanGpsMandatoryModal';
+import { correctedNow, resolveVanTimezone } from '@/features/delivery-reps/utils/van-clock';
 
 export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
@@ -191,7 +192,7 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     // backend check-in (which honours the flag) proceeds without them.
     if (session?.rep?.permissions?.require_gps_on_visit === false) {
       const now = Date.now();
-      const nowStr = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+      const nowStr = correctedNow().toLocaleTimeString('ar-EG-u-nu-latn', { timeZone: resolveVanTimezone(), hour: '2-digit', minute: '2-digit' });
       const visitData = {
         customerId,
         customerName,
@@ -220,7 +221,7 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     try {
       const coords = await requestGpsPosition();
       const now = Date.now();
-      const nowStr = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+      const nowStr = correctedNow().toLocaleTimeString('ar-EG-u-nu-latn', { timeZone: resolveVanTimezone(), hour: '2-digit', minute: '2-digit' });
       const visitData = {
         customerId,
         customerName,

@@ -11,6 +11,7 @@ import {
 } from '@/lib/pos-printing/template';
 import { buildReceiptLinesFromPosModel, type PosReceiptLine } from '@/lib/pos-printing/model-lines';
 import { printSmallReceiptDocument } from '@/lib/small-receipt-printer';
+import { correctedNow, resolveVanTimezone } from './van-clock';
 
 export interface VanSaleReceiptItem {
   productId: number;
@@ -316,12 +317,14 @@ export function formatVanReceiptDateTime(value?: string | Date): {
   timeStr: string;
   dateTimeStr: string;
 } {
-  const now = value ? new Date(value) : new Date();
+  const now = value ? new Date(value) : correctedNow();
+  const timeZone = resolveVanTimezone();
   // ar-EG inserts invisible RTL marks (U+200F) between date parts;
   // strip them so the printed line is plain 23/12/2026 08:13 م.
   const stripBidiMarks = (value: string) => value.replace(/[‎‏]/g, '');
   const dateStr = stripBidiMarks(
     now.toLocaleDateString('ar-EG-u-nu-latn', {
+      timeZone,
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -329,6 +332,7 @@ export function formatVanReceiptDateTime(value?: string | Date): {
   );
   const timeStr = stripBidiMarks(
     now.toLocaleTimeString('ar-EG-u-nu-latn', {
+      timeZone,
       hour: '2-digit',
       minute: '2-digit',
       hour12: true,

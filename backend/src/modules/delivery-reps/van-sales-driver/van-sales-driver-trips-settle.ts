@@ -45,6 +45,7 @@ export class VanSalesDriverTripsSettleSlice {
       notes?: string;
       startOdometer?: number;
       vehicleId?: number;
+      deviceTime?: string;
     },
   ) {
     const driver = await this.verifyDriver(authHeader);

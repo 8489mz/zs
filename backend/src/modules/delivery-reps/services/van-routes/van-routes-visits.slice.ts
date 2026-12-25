@@ -10,6 +10,7 @@ import {
   extractAssignedRepIds,
   hasGpsCoordinates,
   loadRepPermissions,
+  repVisibleAvailableCredit,
   resolveIsolatedRepCustomerBalance,
 } from '../../rep-target.engine';
 import {
@@ -416,7 +417,12 @@ export class VanRoutesVisitsSlice {
           gpsLat: coords?.lat ?? null,
           gpsLng: coords?.lng ?? null,
           balance: isolated.repBalance,
-          totalCompanyBalance: isolated.totalCustomerBalance,
+          availableCredit: repVisibleAvailableCredit({
+            creditLimit: Number(c.creditLimit || 0),
+            creditUnlimited: isCreditUnlimited(c.creditUnlimitedRaw, Number(c.creditLimit || 0)),
+            totalCustomerBalance: isolated.totalCustomerBalance,
+            moneyDigits,
+          }),
           creditLimit: Number(c.creditLimit || 0),
           creditUnlimited: isCreditUnlimited(c.creditUnlimitedRaw, Number(c.creditLimit || 0)),
           visitStatus: status,
