@@ -6,6 +6,7 @@ import type { PreSalesOrderRecord } from '../../api/van-sales.api';
 import type { CustomerOption } from './van-pre-sales-types';
 import { VanCustomerCreditLines } from '../van-customer-credit-lines';
 import { vanCustomerCreditView } from '../../utils/van-customer-credit';
+import { vanDebtBadge, VAN_DEBT_BADGE_COLORS } from '../../utils/van-money.utils';
 
 export interface SubTabsSelectorProps {
   activeSubTab: 'new-booking' | 'my-orders';
@@ -161,7 +162,7 @@ export const BookingHeader: React.FC<BookingHeaderProps> = ({ customers, selecte
           <option value="">{t('delivery_reps.van_pre_sales_tab.s8', "-- اختر العميل لتسجيل الطلبية --")}</option>
           {customers.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name} {c.phone ? `(${c.phone})` : ''} {t('van.customerCredit.ownShare', 'مديونيته معك')}: {Number(c.balance || 0).toFixed(0)} | {t('van.customerCredit.totalDebt', 'إجمالي مديونية العميل')}: {vanCustomerCreditView(c).totalKnown ? Number(vanCustomerCreditView(c).totalDebt).toFixed(0) : t('van.customerCredit.unconfirmed', 'غير مؤكد')}
+              {c.name} {c.phone ? `(${c.phone})` : ''} {t('van.customerCredit.ownShare', 'مديونيته معك')}: {Number(c.balance || 0).toFixed(0)} | {t('van.customerCredit.available', 'المتاح من السقف')}: {vanCustomerCreditView(c).unlimited ? t('van.customerCredit.unlimited', 'ائتمان غير محدود') : vanCustomerCreditView(c).availableCredit === null ? t('van.customerCredit.unconfirmed', 'غير مؤكد') : Number(vanCustomerCreditView(c).availableCredit).toFixed(0)}
             </option>
           ))}
         </select>
@@ -178,8 +179,8 @@ export const BookingHeader: React.FC<BookingHeaderProps> = ({ customers, selecte
               border: '1px solid #e2e8f0',
             }}
           >
-            <span>
-              {t('delivery_reps.van_pre_sales_tab.s10', "الرصيد الحالي:")} <strong style={{ color: Number(selectedCustomer.balance) > 0 ? '#b91c1c' : Number(selectedCustomer.balance) < 0 ? '#0369a1' : '#475569' }}>{Number(selectedCustomer.balance || 0) === 0 ? t('delivery_reps.van_pre_sales_tab.s11', "خالص (0.00)") : Number(selectedCustomer.balance).toFixed(2)} <CurrencySymbol /></strong>
+            <span style={{ whiteSpace: 'nowrap' }}>
+              <strong dir="ltr" style={{ color: VAN_DEBT_BADGE_COLORS[vanDebtBadge(Number(selectedCustomer.balance || 0), 2).tone], whiteSpace: 'nowrap' }}>{vanDebtBadge(Number(selectedCustomer.balance || 0), 2).text} <CurrencySymbol /></strong>
             </span>
             <span>
               {t('delivery_reps.van_pre_sales_tab.s12', "سقف الائتمان:")} <strong style={{ color: '#170e5e' }}>{selectedCustomer.creditUnlimited ? t('van.customerCredit.unlimited', 'ائتمان غير محدود') : `${Number(selectedCustomer.creditLimit || 0).toFixed(2)}`}</strong>

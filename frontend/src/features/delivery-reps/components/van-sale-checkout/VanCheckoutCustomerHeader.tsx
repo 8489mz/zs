@@ -5,7 +5,7 @@ import { VanCustomerCreditLines } from '../van-customer-credit-lines';
 export interface VanCheckoutCustomerHeaderProps {
   t: TFunction;
   customerDisplayName: string;
-  customer?: { id: number; name: string; phone?: string; balance: number; totalCompanyBalance?: number; creditLimit?: number; creditUnlimited?: boolean; customerCode?: string; route?: string } | null;
+  customer?: { id: number; name: string; phone?: string; balance: number; availableCredit?: number | null; creditLimit?: number; creditUnlimited?: boolean; customerCode?: string; route?: string } | null;
   cartTotal: number;
 }
 

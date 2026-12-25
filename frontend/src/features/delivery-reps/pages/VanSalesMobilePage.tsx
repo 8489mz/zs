@@ -24,7 +24,8 @@ import { VanFailedOutboxBanner } from '@/features/delivery-reps/components/VanFa
 import { VanApkDownloadBanner } from '../components/VanApkDownloadBanner';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { isVanRepShell } from '@/lib/van-rep-shell';
-import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, installVanRepSwipeBack } from '../utils/van-rep-device-guards';
+import { systemConfirm } from '@/shared/components/system-alert';
+import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, installVanRepSwipeBack, installVanRepOpenScrollGuard } from '../utils/van-rep-device-guards';
 
 declare global {
   interface Window {
@@ -79,12 +80,14 @@ export default function VanSalesMobilePage() {
     });
     window.__zsVanBack = back;
     const offSwipe = installVanRepSwipeBack(() => { back(); });
+    const offOpenScroll = installVanRepOpenScrollGuard();
     const onHardwareBack = () => { back(); };
     window.addEventListener('hardwareBackButton', onHardwareBack);
     return () => {
       offKeyboard();
       offSelect();
       offSwipe();
+      offOpenScroll();
       window.removeEventListener('hardwareBackButton', onHardwareBack);
       if (window.__zsVanBack === back) delete window.__zsVanBack;
     };
@@ -93,7 +96,7 @@ export default function VanSalesMobilePage() {
 
   const {
     data, isLoading, refetch,
-    myRequisitions, itinerary, isItineraryLoading, refetchItinerary,
+    myRequisitions, fetchMyRequisitions, itinerary, isItineraryLoading, refetchItinerary,
     fuelLogs, refetchFuelLogs, maintenanceAlerts, peerTransfers, refetchTransfers, peerReps,
     tripExpensesList, tripPackagingList, refetchTripExpenses, refetchTripPackaging,
     isGlobalRefreshing, handleManualSync, handleGlobalRefresh,
@@ -140,6 +143,101 @@ export default function VanSalesMobilePage() {
   useEffect(() => {
     switchCartRef.current = { getItemCount: () => cart.length, clear: () => setCart([]) };
   });
+  // Customer-tagged load: itinerary badge opens the pre-order draft
+  // in the normal sale cart (edit add/remove, then issue/print).
+  // Only the CURRENT trip's tagged load (else the single latest
+  // dispatched one) opens — stale tags from settled trips never
+  // merge in, and an existing cart is replaced only after confirm.
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+  useEffect(() => {
+    const onOpenPreorder = async (e: Event) => {
+      const customerId = Number((e as CustomEvent).detail?.customerId || 0);
+      if (!customerId) return;
+      try {
+        const reqs = await fetchMyRequisitions();
+        const dispatched = (reqs || []).filter(
+          (r: any) => r.status === 'dispatched' && Number(r.customerId) === customerId,
+        );
+        const currentTripId = Number((data as any)?.trip?.id || 0);
+        const onCurrentTrip = currentTripId ? dispatched.filter((r: any) => Number(r.tripId) === currentTripId) : [];
+        const tagged = onCurrentTrip.length
+          ? onCurrentTrip
+          : [...dispatched].sort((a: any, b: any) => Number(b.id) - Number(a.id)).slice(0, 1);
+        const items = tagged.flatMap((r: any) => (r.approvedItems?.length ? r.approvedItems : r.requestedItems) || []);
+        if (!items.length) {
+          showAlert('error', 'ما لقيناش تحميل محمل للعميل ده على الرحلة الحالية');
+          return;
+        }
+        if (cartRef.current.length > 0) {
+          const ok = await systemConfirm({
+            title: 'استبدال سلة البيع الحالية',
+            message: `السلة فيها ${cartRef.current.length} صنف. فتح طلب العميل المحمل هيشيلهم ويحط أصناف الطلب مكانهم. أكمل؟`,
+            confirmText: 'استبدل السلة',
+            cancelText: 'إلغاء',
+          });
+          if (!ok) return;
+        }
+        // Preserve unit + qty exactly: requisition qty is BASE units
+        // with a cartons/pieces breakdown. A whole-cartons line opens
+        // in its packaging unit; anything else opens in the base unit
+        // at the exact base qty (weight fractions included) — never
+        // rounded, never multiplied by a default sale unit.
+        const lines: any[] = [];
+        for (const it of items) {
+          const stock: any = (data?.inventory || []).find((s: any) => Number(s.productId) === Number(it.productId));
+          if (!stock) continue;
+          const baseQty = Number(it.qty || 0);
+          if (!(baseQty > 0)) continue;
+          const cartons = Number(it.cartons || 0);
+          const pieces = Number(it.pieces || 0);
+          const mult = Number(it.cartonMultiplier || 0);
+          const packUnit =
+            cartons > 0 && pieces === 0 && mult > 1
+              ? (stock.availableUnits || []).find(
+                  (u: any) =>
+                    Number(u.multiplier) === mult && (!it.packagingUnitName || u.name === it.packagingUnitName),
+                )
+              : undefined;
+          const unitMult = packUnit ? mult : 1;
+          const qty = packUnit ? cartons : baseQty;
+          const existing = lines.find((l) => l.productId === stock.productId && l.unitMultiplier === unitMult);
+          if (existing) {
+            existing.qty += qty;
+            continue;
+          }
+          lines.push({
+            productId: stock.productId,
+            name: stock.productName,
+            qty,
+            unitPrice: Math.round(Number(stock.retailPrice || 0) * unitMult * 100) / 100,
+            originalPrice: stock.originalPrice,
+            offerBadge: stock.offerBadge,
+            maxQty: stock.qty,
+            unitId: packUnit?.id,
+            unitName: packUnit?.name || it.unitName || 'قطعة',
+            unitMultiplier: unitMult,
+            availableUnits: stock.availableUnits,
+            costPrice: Number(stock.costPrice || 0) * unitMult,
+            isBonus: false,
+          });
+        }
+        if (!lines.length) {
+          showAlert('error', 'أصناف الطلب المحمل مش موجودة في عربية الرحلة الحالية');
+          return;
+        }
+        setSelectedCustomerId(customerId);
+        setCart(lines);
+        setActiveTab('sale');
+        showAlert('success', 'اتفتح طلب العميل المحمل — عدّل الأصناف وبعدين اصدر الفاتورة واطبعها');
+      } catch {
+        showAlert('error', 'ما قدرناش نفتح طلب العميل المحمل، جرّب تاني');
+      }
+    };
+    window.addEventListener('van-open-customer-preorder', onOpenPreorder);
+    return () => window.removeEventListener('van-open-customer-preorder', onOpenPreorder);
+  });
+
   // App-update purge: a supervisor PIN stored by an older build is
   // removed on the first mount of the new build (and on login).
   useEffect(() => {
@@ -456,7 +554,10 @@ export default function VanSalesMobilePage() {
 
       {/* Main Container */}
       <main style={{ padding: '8px 10px calc(92px + env(safe-area-inset-bottom, 0px))', maxWidth: '1280px', width: '100%', margin: '0 auto', boxSizing: 'border-box', minWidth: 0 }}>
-        <TargetMetricsCard data={data} isTargetMetricsExpanded={isTargetMetricsExpanded} setIsTargetMetricsExpanded={setIsTargetMetricsExpanded} />
+        {/* Targets card lives ONLY on the اليومية (settle) page. */}
+        {currentTab === 'settle' && (
+          <TargetMetricsCard data={data} isTargetMetricsExpanded={isTargetMetricsExpanded} setIsTargetMetricsExpanded={setIsTargetMetricsExpanded} />
+        )}
         {isLoading ? (
           <div style={{ textAlign: 'center', padding: '60px 0', color: '#94a3b8', fontWeight: 700 }}>{__t('delivery_reps.van_sales_mobile_page.s52', __t('delivery_reps.van_sales_mobile_page.s52', "جاري تحميل بيانات رحلة الفان..."))}</div>
         ) : (

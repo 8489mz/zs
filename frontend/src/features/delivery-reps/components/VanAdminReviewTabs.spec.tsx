@@ -11,6 +11,14 @@ const getLoc = vi.fn(async (_customerId: number) => ({
   customerId: 3, confirmedLat: 31.26, confirmedLng: 32.3, source: 'gps_learned', confirmedAt: null,
   observationCount: 1, observations: [{ id: 1, lat: 31.26, lng: 32.3, source: 'visit', repId: 2, saleId: null, visitId: 5, observedAt: '2026-12-24T10:00:00Z' }],
 }));
+const searchCustomers = vi.fn(async (_filters?: { search?: string }) => [
+  { customerId: 3, customerName: 'ماركت السلام', customerCode: 'C-3', customerPhone: '01000000000', route: 'خط 1' },
+]);
+vi.mock('../api/van-sales.api', () => ({
+  vanSalesApi: {
+    getSupervisorCustomerRoutes: (...a: unknown[]) => searchCustomers(...(a as [{ search?: string }])),
+  },
+}));
 vi.mock('../api/van-sales/van-sales-admin-ops', () => ({
   vanAdminOpsApi: {
     listPendingTransferReviews: (...a: unknown[]) => list(...(a as [])),
@@ -32,11 +40,17 @@ describe('van admin review tabs', () => {
     fireEvent.click(screen.getByRole('button', { name: 'تأكيد المطابقة' }));
     await waitFor(() => expect(confirm).toHaveBeenCalledWith('sale', 7));
   });
-  it('shows customer learned location', async () => {
+  it('shows customer learned location (search by name, not numeric id)', async () => {
     wrap(<VanCustomerLocationAdminTab />);
-    fireEvent.change(screen.getByPlaceholderText('رقم العميل'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'عرض المكان' }));
+    fireEvent.change(
+      screen.getByPlaceholderText('ابحث باسم العميل أو الكود أو التليفون'),
+      { target: { value: 'ماركت السلام' } },
+    );
+    const result = await screen.findByRole('button', { name: /ماركت السلام/ });
+    expect(searchCustomers).toHaveBeenCalledWith({ search: 'ماركت السلام' });
+    fireEvent.click(result);
     expect(await screen.findByText(/المكان المؤكد/)).toBeTruthy();
+    expect(getLoc).toHaveBeenCalledWith(3);
     expect(screen.getByRole('button', { name: 'تصفير المكان المتعلم' })).toBeTruthy();
   });
 });

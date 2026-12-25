@@ -144,6 +144,8 @@ export interface PreSalesOrderRecord {
     productName: string;
     unitName: string;
     quantity: number;
+    deliveredQuantity?: number;
+    rejectedQuantity?: number;
     unitMultiplier: number;
     unitPrice: number;
     consumerPrice?: number | null;

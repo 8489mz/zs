@@ -41,6 +41,7 @@ export class VanSalesDriverRequisitionsSlice {
       sourceWarehouseId: body.sourceWarehouseId,
       items: body.items,
       notes: body.notes,
+      customerId: body.customerId,
       clientTxId: body.clientTxId,
       allowMultiplePending: false,
     });
@@ -77,7 +78,7 @@ export class VanSalesDriverRequisitionsSlice {
 
   async getMyTarget(authHeader: string, month?: string) {
     const driver = await this.verifyDriver(authHeader);
-    return this.vanSalesService.getRepTarget(driver.tenantId, driver.repId, month);
+    return this.vanSalesService.getRepTarget(driver.tenantId, driver.repId, month, { repSelf: true });
   }
 
   async getMyItinerary(authHeader: string) {

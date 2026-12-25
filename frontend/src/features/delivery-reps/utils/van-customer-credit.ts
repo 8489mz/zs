@@ -1,16 +1,23 @@
 /**
- * INV-VAN-CUSTOMER-TOTAL-DEBT-VISIBLE: a rep's own share of a
- * customer's debt (balance) is NOT what the credit limit is judged
- * against — the server checks the customer's TOTAL company balance.
- * Every pre-confirmation screen therefore shows both numbers and
- * derives the available credit from the total. creditUnlimited
- * from the server decides the cap; when the flag is absent (old
- * snapshots) the legacy reading applies: limit <= 0 means no cap. A missing total (old offline
- * snapshot) is unconfirmed, never silently treated as the rep share.
+ * Cross-rep privacy (owner order 2026-12-25, supersedes the
+ * total-debt-visible reading): a rep sees his OWN share of a
+ * customer's debt plus the available credit the SERVER derives
+ * from the total balance — never the total itself and never
+ * another rep's share. The credit ceiling is still judged
+ * server-side on the total; availableCredit is the preview.
+ * creditUnlimited from the server decides the cap; when the flag
+ * is absent (old snapshots) the legacy reading applies: limit
+ * <= 0 means no cap. An old offline snapshot may still carry a
+ * stored total: it is used ONLY to derive available credit when
+ * the server field is absent, and is never displayed. A missing
+ * available credit is unconfirmed, never silently the rep share.
  * The server stays the final authority.
  */
 export interface VanCustomerCreditFields {
   balance: number;
+  /** Server-derived available credit (limit − total, floored). */
+  availableCredit?: number | null;
+  /** Legacy stored total — derivation input only, never displayed. */
   totalCompanyBalance?: number | null;
   creditLimit?: number | null;
   creditUnlimited?: boolean | null;
@@ -38,16 +45,22 @@ export function vanCustomerCreditView(
   const unlimited =
     customer.creditUnlimited === true ||
     (customer.creditUnlimited == null && creditLimit <= 0);
+  const serverAvailable =
+    customer.availableCredit !== undefined &&
+    customer.availableCredit !== null &&
+    Number.isFinite(Number(customer.availableCredit))
+      ? Math.max(0, Number(customer.availableCredit))
+      : null;
   return {
     ownShare: Number(customer.balance || 0),
     totalDebt,
     totalKnown,
     creditLimit,
     unlimited,
-    availableCredit:
-      unlimited || totalDebt === null
-        ? null
-        : Math.max(0, creditLimit - totalDebt),
+    availableCredit: unlimited
+      ? null
+      : (serverAvailable ??
+        (totalDebt === null ? null : Math.max(0, creditLimit - totalDebt))),
   };
 }
 
@@ -58,8 +71,10 @@ export function vanCustomerWouldExceedCredit(
 ): boolean {
   const view = vanCustomerCreditView(customer);
   if (view.unlimited) return false;
-  // Unconfirmed total: judge on the rep share as a floor and let the
-  // screen show the total as unconfirmed; the server decides finally.
-  const base = view.totalDebt ?? view.ownShare;
-  return base + Number(additionalDebt || 0) > view.creditLimit + 0.001;
+  if (view.availableCredit !== null) {
+    return Number(additionalDebt || 0) > view.availableCredit + 0.001;
+  }
+  // Unconfirmed available credit: judge on the rep share as a floor
+  // and let the screen show it as unconfirmed; server decides finally.
+  return view.ownShare + Number(additionalDebt || 0) > view.creditLimit + 0.001;
 }

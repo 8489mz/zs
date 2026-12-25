@@ -4,6 +4,7 @@
 // The facade calls the hook once and passes hook values as props; the
 // itinerary tab takes the trip data and the sale and collection setters
 // as props, and the banner takes the tab router values as props.
+import { storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
@@ -13,6 +14,7 @@ import { ClockIcon, ReceiptIcon } from '@/shared/components/icons/AppIcons';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { VanItineraryTab } from '@/features/delivery-reps/components/VanItineraryTab';
 import { VanGpsMandatoryModal } from '@/features/delivery-reps/components/VanGpsMandatoryModal';
+import { correctedNow, resolveVanTimezone } from '@/features/delivery-reps/utils/van-clock';
 
 export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
@@ -92,6 +94,7 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
 
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          storeVanGps(pos.coords.latitude, pos.coords.longitude);
           resolve({
             latitude: Number(pos.coords.latitude.toFixed(6)),
             longitude: Number(pos.coords.longitude.toFixed(6)),
@@ -191,7 +194,7 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     // backend check-in (which honours the flag) proceeds without them.
     if (session?.rep?.permissions?.require_gps_on_visit === false) {
       const now = Date.now();
-      const nowStr = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+      const nowStr = correctedNow().toLocaleTimeString('ar-EG-u-nu-latn', { timeZone: resolveVanTimezone(), hour: '2-digit', minute: '2-digit' });
       const visitData = {
         customerId,
         customerName,
@@ -220,7 +223,7 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     try {
       const coords = await requestGpsPosition();
       const now = Date.now();
-      const nowStr = new Date().toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+      const nowStr = correctedNow().toLocaleTimeString('ar-EG-u-nu-latn', { timeZone: resolveVanTimezone(), hour: '2-digit', minute: '2-digit' });
       const visitData = {
         customerId,
         customerName,

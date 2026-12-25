@@ -50,10 +50,13 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (
       _key: string,
-      fallback?: string | { defaultValue?: string; balance?: string },
+      fallback?: string | ({ defaultValue?: string } & Record<string, string | undefined>),
     ) =>
       typeof fallback === 'object'
-        ? (fallback.defaultValue ?? _key).replace('{{balance}}', fallback.balance ?? '')
+        ? (fallback.defaultValue ?? _key).replace(
+            /\{\{(\w+)\}\}/g,
+            (_m, name: string) => String(fallback[name] ?? ''),
+          )
         : (fallback ?? _key),
     i18n: { language: 'ar' },
   }),
@@ -444,12 +447,15 @@ describe('VanSalesMobilePage collection/invoice submit guards', () => {
  *
  * Cases: (6) amount -100 -> inline non-positive error, proof disabled,
  * recordCollection never called. (7) amount 0 -> same block. (8) amount
- * 9999 vs debt 460 -> over-debt error, proof disabled, no call (the
- * submit guard's balance cap, second layer under the tab's own guard).
- * (9) amount 100 (partial, positive) -> no error, proof fires once,
- * recordCollection called with amount 100. (10) source pin: the submit
- * guard in useVanCollection requires a positive amount and caps at the
- * customer's remaining balance.
+ * 9999 vs debt 460 -> advance notice (excess 9539 becomes customer
+ * credit), proof ENABLED, recordCollection called with 9999
+ * (INV-VAN-COLLECTION-ADVANCE-CREDIT: over-collection is an advance
+ * payment, never a block). (9) amount 100 (partial, positive) -> no
+ * error, no advance notice, proof fires once, recordCollection called
+ * with amount 100. (10) source pin: the submit guard in
+ * useVanCollection requires a positive amount and does NOT cap at the
+ * customer's remaining balance; the success message names the advance
+ * credit when the new balance goes negative.
  */
 describe('VanSalesMobilePage collection amount must be positive (R10-P0-3)', () => {
   beforeEach(() => {
@@ -506,20 +512,23 @@ describe('VanSalesMobilePage collection amount must be positive (R10-P0-3)', () 
     expect(mockRecordCollection).not.toHaveBeenCalled();
   });
 
-  it('(8) amount 9999 vs debt 460 -> over-debt error, proof disabled, no call', async () => {
+  it('(8) amount 9999 vs debt 460 -> advance notice, proof enabled, records 9999 as credit', async () => {
     await openCollectionWithCustomer();
     fireEvent.change(amountInput(), { target: { value: '9999' } });
-    expect(screen.getByText(/يتجاوز المديونية الحالية/)).toBeTruthy();
-    expect(proofButton()).toBeDisabled();
+    expect(screen.getByText(/الزيادة 9539.00 ج.م هتتسجل دفعة مقدمة/)).toBeTruthy();
+    expect(screen.queryByText(/يتجاوز المديونية الحالية/)).toBeNull();
+    expect(proofButton()).not.toBeDisabled();
     fireEvent.click(proofButton());
-    expect(mockRecordCollection).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockRecordCollection).toHaveBeenCalledTimes(1));
+    expect(mockRecordCollection.mock.calls[0][0].amount).toBe(9999);
+    expect(mockRecordCollection.mock.calls[0][0].customerId).toBe(1);
   });
 
   it('(9) amount 100 (partial, positive) -> proof fires once with amount 100', async () => {
     await openCollectionWithCustomer();
     fireEvent.change(amountInput(), { target: { value: '100' } });
     expect(screen.queryByText('مبلغ التحصيل يجب أن يكون أكبر من صفر')).toBeNull();
-    expect(screen.queryByText(/يتجاوز المديونية الحالية/)).toBeNull();
+    expect(screen.queryByText(/دفعة مقدمة/)).toBeNull();
     expect(proofButton()).not.toBeDisabled();
     fireEvent.click(proofButton());
     await waitFor(() => expect(mockRecordCollection).toHaveBeenCalledTimes(1));
@@ -527,15 +536,20 @@ describe('VanSalesMobilePage collection amount must be positive (R10-P0-3)', () 
     expect(mockRecordCollection.mock.calls[0][0].customerId).toBe(1);
   });
 
-  it('(10) source pin: the submit guard requires a positive amount capped at the remaining balance', () => {
+  it('(10) source pin: submit guard requires positive amount, no balance cap, advance credit messaged', () => {
     const src = fs.readFileSync(
       path.resolve(__dirname, './van-sales-mobile/useVanCollection.tsx'),
       'utf8',
     );
     expect(src).toContain('const colAmountNum = Number(colAmount);');
     expect(src).toContain('colAmountNum <= 0');
-    expect(src).toContain('colAmountNum > colCustomerBalance');
-    expect(src).toContain('colCustomer?.balance');
+    // INV-VAN-COLLECTION-ADVANCE-CREDIT: no cap at the remaining
+    // balance anywhere in the submit guard — the excess is credit.
+    expect(src).not.toContain('colAmountNum > colCustomerBalance');
+    expect(src).not.toContain('colCustomerBalance');
+    // Negative new balance = advance payment, messaged as such.
+    expect(src).toContain('nb < 0');
+    expect(src).toContain('تم تسجيل دفعة مقدمة');
   });
 });
 

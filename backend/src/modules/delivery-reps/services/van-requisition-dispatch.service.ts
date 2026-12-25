@@ -73,6 +73,7 @@ export class VanRequisitionDispatchService {
     userId: number,
     payload: {
       repId: number;
+      customerId?: number;
       sourceWarehouseId?: number;
       items: { productId: number; qty: number; sourceWarehouseId?: number; sourceWarehouseName?: string }[];
       notes?: string;
@@ -87,6 +88,7 @@ export class VanRequisitionDispatchService {
       sourceWarehouseId: payload.sourceWarehouseId,
       items: payload.items,
       notes: payload.notes,
+      customerId: payload.customerId,
       allowMultiplePending: Boolean(payload.dispatchImmediately),
       executingUserId: userId,
     });

@@ -9,6 +9,7 @@ import {
   resolveActiveVanOfflineScope,
 } from './van-offline-scope';
 import { sortVanOutboxByCreatedAt, stripSupervisorPinFields } from './van-offline-serializers';
+import { correctedNowIso } from '../utils/van-clock';
 import { LEGACY_DRIVER_LOCAL_SESSION_KEYS } from '@/shared/api/driver-session-storage';
 
 export type VanQuarantineReason =
@@ -289,7 +290,7 @@ export async function recordOutboxSyncFailure(
         attempts,
         lastError: options.errorMessage,
         errorMessage: options.errorMessage,
-        lastAttemptAt: new Date().toISOString(),
+        lastAttemptAt: correctedNowIso(),
         httpStatus: options.httpStatus ?? item.httpStatus,
         status: nextStatus,
         quarantineReason: quarantined

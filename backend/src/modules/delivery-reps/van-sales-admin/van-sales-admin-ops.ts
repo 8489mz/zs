@@ -110,11 +110,12 @@ export class VanSalesAdminOpsSlice {
 
   // Transfer-under-review queue (migration 0383): non-cash van
   // amounts awaiting the accountant's bank/wallet match.
-  async listPendingTransferReviews(req: RequestWithAuth, repId?: string, tripId?: string) {
+  async listPendingTransferReviews(req: RequestWithAuth, repId?: string, tripId?: string, status?: string) {
     const { tenantId } = requireTenantScope(req.authContext!);
     return this.vanTransferReviewService.listPendingTransferReviews(tenantId, {
       repId: repId ? Number(repId) : undefined,
       tripId: tripId ? Number(tripId) : undefined,
+      status,
     });
   }
 

@@ -13,12 +13,16 @@ import {
 } from '@/shared/components/icons/AppIcons';
 import { StandardDialog, StandardDialogFooter } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
-import { todayLocalDateKey } from '@/lib/format';
+import { formatVanDate, formatVanTime, formatVisitDurationAr, tenantTodayKey } from '../utils/van-clock';
 
 export const VanVisitsTrackingAdminTab: React.FC = () => {
   const { t: __t } = useTranslation();
   const [selectedSubTab, setSelectedSubTab] = useState<'visits' | 'surveys' | 'breadcrumbs'>('visits');
-  const [filterDate, setFilterDate] = useState(() => todayLocalDateKey());
+  // Open on the COMPANY day (tenant zone, corrected clock), not
+  // the viewing device's day — a device behind/ahead used to hide
+  // today's visits behind the date filter.
+  const [filterDate, setFilterDate] = useState(() => tenantTodayKey());
+  const [visitsLimit, setVisitsLimit] = useState(500);
   const [filterNoSaleOnly, setFilterNoSaleOnly] = useState(false);
   const [selectedTripIdForTrail, setSelectedTripIdForTrail] = useState<number | null>(null);
   const [focusedPointIndex, setFocusedPointIndex] = useState<number | null>(null);
@@ -32,6 +36,9 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
     queryFn: () => vanSalesApi.listAdminTrips(),
   });
   const adminTrips = adminTripsData?.trips ?? [];
+  // Tenant zone from the admin trips envelope; util falls back to
+  // stored/settings/Africa-Cairo — never the device timezone.
+  const vanTimezone = adminTripsData?.timezone;
 
   useEffect(() => {
     if (!selectedTripIdForTrail && adminTrips.length > 0) {
@@ -48,8 +55,13 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
     isLoading: isVisitsLoading,
     refetch: refetchVisits,
   } = useQuery({
-    queryKey: ['van-admin-visits', filterDate, filterNoSaleOnly],
-    queryFn: () => vanSalesApi.getVisitsHistory({ date: filterDate, noSaleOnly: filterNoSaleOnly }),
+    queryKey: ['van-admin-visits', filterDate, filterNoSaleOnly, visitsLimit],
+    queryFn: () =>
+      vanSalesApi.getVisitsHistory({
+        date: filterDate || undefined,
+        noSaleOnly: filterNoSaleOnly,
+        limit: visitsLimit,
+      }),
   });
 
   // 2. Fetch Trade Surveys
@@ -274,6 +286,46 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
           />
           <button
             type="button"
+            onClick={() => setFilterDate(filterDate ? '' : tenantTodayKey(vanTimezone))}
+            style={{
+              height: '32px',
+              padding: '0 10px',
+              borderRadius: '6px',
+              border: !filterDate ? '1px solid #170e5e' : '1px solid #cbd5e1',
+              backgroundColor: !filterDate ? '#eef2ff' : '#ffffff',
+              color: '#0f172a',
+              fontSize: '11.5px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            {filterDate ? 'كل الأيام' : 'اليوم'}
+          </button>
+          <span style={{ fontSize: '11.5px', color: '#475569', fontWeight: 700 }}>
+            عرض {visits.length}
+            {visitsData?.totalCount != null ? ` من ${visitsData.totalCount}` : ''} زيارة
+          </span>
+          {visitsData?.truncated && visitsLimit < 1000 && (
+            <button
+              type="button"
+              onClick={() => setVisitsLimit(1000)}
+              style={{
+                height: '32px',
+                padding: '0 10px',
+                borderRadius: '6px',
+                border: '1px solid #f59e0b',
+                backgroundColor: '#fffbeb',
+                color: '#92400e',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              عرض الكل
+            </button>
+          )}
+          <button
+            type="button"
             onClick={() => setFilterNoSaleOnly(!filterNoSaleOnly)}
             style={{
               height: '32px',
@@ -341,7 +393,7 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                   </tr>
                 ) : (
                   visits.map((v: any) => {
-                    const dwellMins = Math.round((v.dwellTimeSeconds || 0) / 60);
+                    const dwellLabel = formatVisitDurationAr(v.dwellTimeSeconds, v.dwellKnown, v.isStillOpen);
                     return (
                       <tr key={v.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                         <td style={{ padding: '10px 14px', fontWeight: 700, color: '#0f172a' }}>
@@ -351,18 +403,22 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                           </div>
                         </td>
                         <td style={{ padding: '10px 14px', color: '#334155' }}>
-                          {v.checkInAt ? new Date(v.checkInAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '—'}
+                          {v.checkInAt ? formatVanTime(v.checkInAt, vanTimezone) : '—'}
                         </td>
                         <td style={{ padding: '10px 14px', color: '#334155' }}>
-                          <span style={{ fontWeight: 700 }}>{dwellMins}</span> {__t('delivery_reps.van_visits_tracking_admin_tab.s25', __t('delivery_reps.van_visits_tracking_admin_tab.s25', "دقيقة"))}
+                          <span style={{ fontWeight: 700 }}>{dwellLabel}</span>
                         </td>
                         <td style={{ padding: '10px 14px' }}>
                           {/* INV-VAN-GEOFENCE-NO-COORDS: a shop with no coordinates was never
                               checked — it must not render as "مطابق (0م)". Unmapped shops get
                               their own badge; a null distance never renders as 0م. */}
-                          {v.isUnmappedCustomer ? (
+                          {v.gpsReason === 'rep_gps_missing' ? (
+                            <span style={{ backgroundColor: '#fef2f2', color: '#991b1b', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
+                              بدون GPS من التليفون{v.gpsMissingReason ? ` (${v.gpsMissingReason})` : ''}
+                            </span>
+                          ) : v.isUnmappedCustomer ? (
                             <span style={{ backgroundColor: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
-                              {__t('delivery_reps.van_visits_tracking_admin_tab.s96', __t('delivery_reps.van_visits_tracking_admin_tab.s96', "بدون إحداثيات للمحل"))}
+                              GPS المندوب مسجل — موقع المحل لسه بيتعلم
                             </span>
                           ) : v.isGeofenceValid ? (
                             <span style={{ backgroundColor: '#ecfdf5', color: '#065f46', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
@@ -372,6 +428,18 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                             <span style={{ backgroundColor: '#fef2f2', color: '#991b1b', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
                               {__t('delivery_reps.van_visits_tracking_admin_tab.s28', __t('delivery_reps.van_visits_tracking_admin_tab.s28', "كسر نطاق ("))}{v.geofenceDistanceMeters ?? '—'}{__t('delivery_reps.van_visits_tracking_admin_tab.s29', __t('delivery_reps.van_visits_tracking_admin_tab.s29', "م)"))}
                             </span>
+                          )}
+                          {v.checkInLat != null && v.checkInLng != null && (
+                            <div style={{ fontSize: '10px', color: '#64748b', marginTop: '3px', direction: 'ltr', textAlign: 'right' }}>
+                              <a
+                                href={`https://www.google.com/maps?q=${v.checkInLat},${v.checkInLng}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{ color: '#2563eb', textDecoration: 'none' }}
+                              >
+                                {Number(v.checkInLat).toFixed(5)}, {Number(v.checkInLng).toFixed(5)}
+                              </a>
+                            </div>
                           )}
                         </td>
                         <td style={{ padding: '10px 14px' }}>
@@ -527,7 +595,7 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                         )}
                       </td>
                       <td style={{ padding: '10px 14px', color: '#64748b', fontSize: '11px' }}>
-                        {new Date(s.createdAt).toLocaleDateString('ar-EG')}
+                        {formatVanDate(s.createdAt, vanTimezone)}
                       </td>
                     </tr>
                   ))
@@ -641,7 +709,7 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                       </span>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '11.5px', color: '#64748b' }}>
-                      <span>{__t('delivery_reps.van_visits_tracking_admin_tab.s72', __t('delivery_reps.van_visits_tracking_admin_tab.s72', "آخر تحديث:"))} {new Date(breadcrumbs[breadcrumbs.length - 1].recordedAt).toLocaleTimeString('ar-EG')}</span>
+                      <span>{__t('delivery_reps.van_visits_tracking_admin_tab.s72', __t('delivery_reps.van_visits_tracking_admin_tab.s72', "آخر تحديث:"))} {formatVanTime(breadcrumbs[breadcrumbs.length - 1].recordedAt, vanTimezone)}</span>
                       <a
                         href={`https://www.google.com/maps?q=${activePoint.latitude},${activePoint.longitude}`}
                         target="_blank"
@@ -786,7 +854,7 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                               <span>{__t('delivery_reps.van_visits_tracking_admin_tab.s87', __t('delivery_reps.van_visits_tracking_admin_tab.s87', "السرعة:"))} {b.speedKmh} {__t('delivery_reps.van_visits_tracking_admin_tab.s88', __t('delivery_reps.van_visits_tracking_admin_tab.s88', "كم/س"))}</span>
                               <span>{__t('delivery_reps.van_visits_tracking_admin_tab.s89', __t('delivery_reps.van_visits_tracking_admin_tab.s89', "البطارية:"))} {b.batteryLevel}%</span>
                               <span style={{ fontWeight: 700, color: '#0f172a', fontSize: '12px' }}>
-                                {new Date(b.recordedAt).toLocaleTimeString('ar-EG')}
+                                {formatVanTime(b.recordedAt, vanTimezone)}
                               </span>
                             </div>
                           </div>

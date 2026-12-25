@@ -3,6 +3,8 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { TruckIcon } from '@/shared/components/icons/AppIcons';
 import { driverPortalApi } from '@/shared/api/delivery-reps.api';
+import { toast } from '@/shared/components/system-alert';
+import { applyVanClockResponse, clockSkewWarningAr, isClockSkewWarning } from '../utils/van-clock';
 import { purgeLegacyDriverLocalStorage } from '@/shared/api/driver-session-storage';
 import { isVanRepShell } from '@/lib/van-rep-shell';
 import { VanAboutBrandLine } from './VanAboutBrandLine';
@@ -46,6 +48,8 @@ export const VanSalesLogin: React.FC<VanSalesLoginProps> = ({ onLoginSuccess }) 
         localStorage.setItem('zs_driver_last_company_code', companyCode);
       }
       localStorage.setItem('zs_van_driver_last_phone', cleanPhone);
+      const clockSkew = applyVanClockResponse(res);
+      if (isClockSkewWarning(clockSkew)) toast.warning(clockSkewWarningAr(clockSkew!), undefined, 10000);
       onLoginSuccess(res);
     } catch (err: any) {
       const details = err?.details || err?.error?.details || err?.response?.data?.details || err?.response?.data || err;
@@ -72,6 +76,8 @@ export const VanSalesLogin: React.FC<VanSalesLoginProps> = ({ onLoginSuccess }) 
       localStorage.setItem('zs_driver_last_company_code', tenantId);
       localStorage.setItem('zs_van_driver_last_phone', cleanPhone);
       setDisambiguationTenants(null);
+      const clockSkew = applyVanClockResponse(res);
+      if (isClockSkewWarning(clockSkew)) toast.warning(clockSkewWarningAr(clockSkew!), undefined, 10000);
       onLoginSuccess(res);
     } catch (err: any) {
       setLoginError(err.message || 'تعذر تسجيل الدخول للمنشأة المحددة');

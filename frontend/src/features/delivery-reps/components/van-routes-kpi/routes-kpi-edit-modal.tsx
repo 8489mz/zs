@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { formatVanDateTime } from '../../utils/van-clock';
 import type { Dispatch, SetStateAction } from 'react';
 import type { SupervisorCustomerRouteItem } from '../../api/van-sales.api';
 import type { DeliveryRep } from '@/shared/api/delivery-reps.api';
@@ -96,7 +97,13 @@ export function RoutesKpiEditModal({
                       fontSize: '11.5px',
                     }}
                   >
-                    <span style={{ fontWeight: 700, color: '#0f172a' }}>{rb.repName}</span>
+                    <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                      {rb.repName}
+                      <span style={{ display: 'block', fontSize: '10px', color: '#64748b', fontWeight: 600 }}>
+                        آخر بيع: {rb.lastSaleAt ? formatVanDateTime(rb.lastSaleAt) : '—'} • آخر تحصيل:{' '}
+                        {rb.lastCollectionAt ? formatVanDateTime(rb.lastCollectionAt) : '—'}
+                      </span>
+                    </span>
                     <span style={{ fontWeight: 800, color: '#be123c' }}>
                       {Number(rb.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <CurrencySymbol />
                     </span>

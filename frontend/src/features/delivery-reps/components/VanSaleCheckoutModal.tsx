@@ -13,7 +13,7 @@ import { VanCheckoutPaymentBody } from './van-sale-checkout/VanCheckoutPaymentBo
 import { VanCheckoutGateAlert } from './van-sale-checkout/VanCheckoutGateAlert';
 import { VanCheckoutOperationalCard } from './van-sale-checkout/VanCheckoutOperationalCard';
 import { applyVanTax, roundMoney } from '../utils/van-money.utils';
-import { vanCustomerCreditView, vanCustomerWouldExceedCredit } from '../utils/van-customer-credit';
+import { vanCustomerWouldExceedCredit } from '../utils/van-customer-credit';
 
 export type VanPaymentMethod = 'cash' | 'credit' | 'card' | 'split' | 'instapay' | 'vodafone_cash';
 
@@ -45,7 +45,7 @@ export interface VanSaleCheckoutModalProps {
     name: string;
     phone?: string;
     balance: number;
-    totalCompanyBalance?: number;
+    availableCredit?: number | null;
     creditLimit?: number;
     creditUnlimited?: boolean;
     customerCode?: string;
@@ -351,10 +351,10 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   }, [paymentMethod, isActuallySplit, cashPaid, dueAfterRepDiscount]);
 
   const customerBalanceAfter = useMemo(() => {
-    // Judged/displayed against the customer's TOTAL debt (the number
-    // the server checks), falling back to the rep share only when the
-    // total is unconfirmed (old offline snapshot).
-    const curBal = customer ? (vanCustomerCreditView(customer).totalDebt ?? Number(customer.balance || 0)) : 0;
+    // Cross-rep privacy: displayed against the rep's OWN share
+    // only; the ceiling itself is judged on availableCredit and
+    // finally by the server on the total.
+    const curBal = customer ? Number(customer.balance || 0) : 0;
     if (paymentMethod === 'credit') {
       return curBal + dueAfterRepDiscount.total;
     }

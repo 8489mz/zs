@@ -3,6 +3,7 @@ import { Button } from '@/shared/ui/button';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { CheckIcon, ClockIcon, PrinterIcon } from '@/shared/components/icons/AppIcons';
 import { DeliveryOrder } from '@/features/delivery-reps/api/delivery-reps.api';
+import { formatVanTime } from '../utils/van-clock';
 
 interface DeliveryOrderCardProps {
   order: DeliveryOrder;
@@ -49,7 +50,7 @@ export function DeliveryOrderCard({
             #{order.docNo}
           </span>
           <span style={{ fontSize: '11px', color: '#94a3b8', marginInlineStart: '6px' }}>
-            {new Date(order.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+            {formatVanTime(order.createdAt)}
           </span>
         </div>
 

@@ -259,16 +259,16 @@ describe('renderPosReceiptModelToCanvas (INV-VAN-RECEIPT-UNIFIED-POS-MODEL)', ()
 
     await renderPosReceiptModelToCanvas(document.model, 80);
 
-    // 1. Short & long item name lines render at the EXACT same fixed 18px bold font (never shrunk to 13px).
+    // 1. Short & long item name lines render at the EXACT same fixed 18px clean-600 font (never shrunk to 13px, never heavy 800 bleed).
     const shortDraw = ctx.fillTextColors.find((c) => c.text.includes('باونتي فلوتس سنجل'));
     const longDraws = ctx.fillTextColors.filter((c) => c.text.includes('باونتي تويكس') || c.text.includes('عائلية'));
-    expect(shortDraw?.font).toContain('700 18px');
+    expect(shortDraw?.font).toContain('600 18px');
     expect(longDraws.length).toBeGreaterThanOrEqual(2); // wrapped onto 2 lines
     for (const draw of longDraws) {
-      expect(draw.font).toContain('700 18px');
+      expect(draw.font).toContain('600 18px');
     }
 
-    // 2. Compact 2x2 meta header (owner 2026-12-24):
+    // 2. Compact 2x2 meta header (owner 2026-12-24/25):
     // - No «عنوان العميل:», no «هاتف العميل:», and no trailing customer code «(PS-1009)».
     // - «المندوب» pairs immediately after «التاريخ», «العميل» pairs with phone, address pairs with payment status.
     const allText = ctx.fillTextColors.map((c) => c.text).join('\n');
@@ -279,9 +279,14 @@ describe('renderPosReceiptModelToCanvas (INV-VAN-RECEIPT-UNIFIED-POS-MODEL)', ()
     expect(allText).toContain('العميل:');
     expect(allText).toContain('01012345678');
 
-    // Meta rows use compact 16px bold on 80mm while items stay 18px bold.
+    // Meta rows and transfer/branding lines use clean 600 weight (preventing thermal bleed),
+    // while store brand title & grand total keep 800 emphasis (INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT).
     const repDraw = ctx.fillTextColors.find((c) => c.text.includes('المندوب:'));
-    expect(repDraw?.font).toContain('700 16px');
+    expect(repDraw?.font).toContain('600 16px');
+    const brandDraw = ctx.fillTextColors.find((c) => c.text.includes('عماد فخري للتوزيع'));
+    expect(brandDraw?.font).toContain('800 ');
+    const brandingDraw = ctx.fillTextColors.find((c) => c.text.includes('منظومة زد'));
+    expect(brandingDraw?.font).toContain('600 ');
     const dateIdx = document.model.metaRows.findIndex((r) => r.label === 'التاريخ');
     expect(document.model.metaRows[dateIdx + 1]?.label).toBe('المندوب');
 

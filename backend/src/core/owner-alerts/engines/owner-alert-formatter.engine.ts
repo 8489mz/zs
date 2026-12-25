@@ -356,3 +356,38 @@ export function formatTestAlert(actorName: string, note: string | undefined, ctx
   ];
   return lines.join('\n');
 }
+
+/**
+ * Van owner-radar alert (INV-VAN-OWNER-RADAR-TELEGRAM): one suspicion
+ * event as the owner reads it on Telegram — who, what, evidence, and
+ * whether the system stopped it or it posted and needs review. All
+ * rep/customer text is escaped; amounts use the tenant book digits.
+ */
+export function formatVanRadarAlert(
+  input: {
+    repName: string;
+    customerName?: string | null;
+    titleAr: string;
+    detailsAr: string;
+    amountInvolved?: number | null;
+    wasBlocked: boolean;
+  },
+  ctx: FormatAlertContext,
+): string {
+  const lines = headerLines('رادار مناديب الفان — شبهة ميدانية', ctx);
+  lines.push(`<b>المندوب:</b> ${escapeHtml(input.repName)}`);
+  if (input.customerName) lines.push(`<b>العميل:</b> ${escapeHtml(input.customerName)}`);
+  lines.push(`<b>نوع الشبهة:</b> ${escapeHtml(input.titleAr)}`);
+  lines.push(`<b>التفاصيل:</b> ${escapeHtml(input.detailsAr)}`);
+  if (input.amountInvolved != null && Number(input.amountInvolved) > 0) {
+    lines.push(
+      `<b>القيمة المرتبطة:</b> ${formatMoneyDisplay(Number(input.amountInvolved), ctx.currencySymbol, ctx.moneyDigits)}`,
+    );
+  }
+  lines.push(
+    input.wasBlocked
+      ? '<b>حالة النظام:</b> تم إيقاف العملية ولم تتم'
+      : '<b>حالة النظام:</b> العملية تمت ومسجلة للمراجعة',
+  );
+  return lines.join('\n');
+}

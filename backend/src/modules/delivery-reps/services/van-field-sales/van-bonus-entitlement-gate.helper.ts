@@ -134,6 +134,7 @@ export class VanBonusEntitlementGate {
           customerId: params.customerId,
           customerName: params.customerName,
           eventCode: 'VAN_SUSPICION_UNAUTHORIZED_BONUS',
+          wasBlocked: true,
           severity: 'high',
           titleAr: 'محاولة صرف بونص عيني مجاني بدون عرض ترويجي مفعّل',
           detailsAr: `حاول المندوب صرف ${agg.bonusBaseQty} من الصنف "${agg.productName}" كبونص مجاني بقيمة ${agg.bonusAttemptedValue} ج.م بينما المستحق من الكمية المدفوعة ${entitlement} فقط.`,

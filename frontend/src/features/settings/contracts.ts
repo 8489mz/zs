@@ -174,9 +174,28 @@ export function buildSettingsUpdatePayload(
     // spread only carried the stored values, so edits on their cards
     // were silently lost. Absent preserves stored; the cash percent
     // passes unclamped (form schema and server own the range).
-    vanSettlementBlindMode: values.vanSettlementBlindMode !== undefined
-      ? values.vanSettlementBlindMode === true
-      : current?.vanSettlementBlindMode === true || current?.van_settlement_blind_mode === true,
+    // Blind count/cash + target visibility (default ON): edited
+    // values travel explicitly — the currentSettings spread only
+    // carried stored values, so toggling them on the settings page
+    // was silently dropped. Absent preserves stored, then the
+    // legacy key, then the default-on. The legacy key mirrors the
+    // resolved blind-cash value so older readers stay in step.
+    vanBlindCountMode:
+      values.vanBlindCountMode !== undefined
+        ? values.vanBlindCountMode === true
+        : (current?.vanBlindCountMode ?? current?.vanSettlementBlindMode ?? current?.van_settlement_blind_mode ?? true) === true,
+    vanBlindCashMode:
+      values.vanBlindCashMode !== undefined
+        ? values.vanBlindCashMode === true
+        : (current?.vanBlindCashMode ?? current?.vanSettlementBlindMode ?? current?.van_settlement_blind_mode ?? true) === true,
+    vanShowRepTargets:
+      values.vanShowRepTargets !== undefined ? values.vanShowRepTargets === true : (current?.vanShowRepTargets ?? true) === true,
+    vanSettlementBlindMode:
+      values.vanBlindCashMode !== undefined
+        ? values.vanBlindCashMode === true
+        : values.vanSettlementBlindMode !== undefined
+          ? values.vanSettlementBlindMode === true
+          : (current?.vanBlindCashMode ?? current?.vanSettlementBlindMode ?? current?.van_settlement_blind_mode ?? true) === true,
     cashDiscountPercent: values.cashDiscountPercent !== undefined
       ? Number(values.cashDiscountPercent ?? 0)
       : Number(current?.cashDiscountPercent ?? current?.cash_discount_percent ?? 0),

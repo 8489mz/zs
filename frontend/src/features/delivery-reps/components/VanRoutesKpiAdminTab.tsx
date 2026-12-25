@@ -18,6 +18,7 @@ import { RoutesKpiVisits } from './van-routes-kpi/routes-kpi-visits';
 import { RoutesKpiScheduling } from './van-routes-kpi/routes-kpi-scheduling';
 import { RoutesKpiEditModal } from './van-routes-kpi/routes-kpi-edit-modal';
 import { RoutesKpiBulkModal } from './van-routes-kpi/routes-kpi-bulk-modal';
+import { RoutesKpiDebtByRep } from './van-routes-kpi/routes-kpi-debt-by-rep';
 
 
 
@@ -26,7 +27,7 @@ export function VanRoutesKpiAdminTab() {
 
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [activeSection, setActiveSection] = useState<'transfers' | 'visits' | 'scheduling'>('transfers');
+  const [activeSection, setActiveSection] = useState<'transfers' | 'visits' | 'scheduling' | 'debt'>('transfers');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // 1. Supervisor KPIs Query
@@ -105,6 +106,16 @@ export function VanRoutesKpiAdminTab() {
       }),
     staleTime: 30000,
   });
+
+  // Supervisor debt-by-rep view: unfiltered customer base (the
+  // scheduling filters must not silently narrow the debt split).
+  const { data: debtCustomerRoutes = [], isLoading: isDebtLoading } =
+    useQuery<SupervisorCustomerRouteItem[]>({
+      queryKey: ['van-supervisor-debt-by-rep'],
+      queryFn: () => vanSalesApi.getSupervisorCustomerRoutes({}),
+      enabled: activeSection === 'debt',
+      staleTime: 30000,
+    });
 
   const availableRoutes = useMemo(() => {
     const set = new Set<string>();
@@ -356,6 +367,11 @@ export function VanRoutesKpiAdminTab() {
           toggleSelectCustomer={toggleSelectCustomer}
           openScheduleModal={openScheduleModal}
         />
+      )}
+
+      {/* SECTION 4: Supervisor debt split, customer <-> rep both ways */}
+      {activeSection === 'debt' && (
+        <RoutesKpiDebtByRep customerRoutes={debtCustomerRoutes} isLoading={isDebtLoading} />
       )}
 
       {/* Edit Customer Route & Rep Modal */}

@@ -42,7 +42,7 @@ export const VanItineraryHubTop: React.FC<VanItineraryHubTopProps> = ({
 }) => {
   const { t } = useTranslation();
   const creditView = vanCustomerCreditView(selectedCustomerForHub);
-  const totalDebt = creditView.totalDebt ?? creditView.ownShare;
+  const ownDebt = creditView.ownShare;
 
   return (
     <>
@@ -216,7 +216,7 @@ export const VanItineraryHubTop: React.FC<VanItineraryHubTopProps> = ({
             flex: '1 1 0',
             minWidth: 0,
             backgroundColor: '#ffffff',
-            border: !creditView.unlimited && totalDebt > creditView.creditLimit ? '1px solid #fecaca' : '1px solid #e2e8f0',
+            border: !creditView.unlimited && creditView.availableCredit === 0 ? '1px solid #fecaca' : '1px solid #e2e8f0',
             borderRadius: '12px',
             padding: '8px 10px',
             textAlign: 'center',
@@ -225,12 +225,12 @@ export const VanItineraryHubTop: React.FC<VanItineraryHubTopProps> = ({
           }}
         >
           <span style={{ fontSize: '10px', color: '#64748b', fontWeight: 600, display: 'block', marginBottom: '2px' }}>
-            {t('van.customerCredit.totalDebt', 'إجمالي مديونية العميل')}
+            {t('van.customerCredit.ownShare', 'مديونيته معك')}
           </span>
-          <strong style={{ fontSize: '14px', fontWeight: 900, color: totalDebt > 0 ? '#b91c1c' : '#0f172a', display: 'block', lineHeight: 1.15 }}>
-            {creditView.totalKnown ? <>{Number(totalDebt.toFixed(0)).toLocaleString()} <CurrencySymbol /></> : t('van.customerCredit.unconfirmed', 'غير مؤكد')}
+          <strong style={{ fontSize: '14px', fontWeight: 900, color: ownDebt > 0 ? '#b91c1c' : '#0f172a', display: 'block', lineHeight: 1.15 }}>
+            <>{Number(ownDebt.toFixed(0)).toLocaleString()} <CurrencySymbol /></>
           </strong>
-          {!creditView.unlimited && creditView.totalKnown && totalDebt > creditView.creditLimit && (
+          {!creditView.unlimited && creditView.availableCredit === 0 && (
             <span style={{ backgroundColor: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', fontSize: '9px', fontWeight: 800, padding: '1px 5px', borderRadius: '4px', display: 'inline-block', marginTop: '2px' }}>
               {t('delivery_reps.van_itinerary_tab.s10', "تجاوز سقف الائتمان")}
             </span>

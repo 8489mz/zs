@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { stripInternalTxTag } from '../utils/van-note-display.utils';
-import { useState, useMemo } from 'react';
+import { Fragment, useState, useMemo } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/shared/ui/button';
@@ -10,12 +10,17 @@ import { toast } from '@/shared/components/system-alert';
 import { vanSalesApi, type VanTripSummary, type OpenTripsCashKpi, type AllTripsCashKpi, type TripAdminDetails, type VanTripExpense, type VanPackagingMovement } from '../api/van-sales.api';
 import { AdminSettleTripModal } from './AdminSettleTripModal';
 import { resolveCountBadge } from '@/shared/utils/count-badge';
+import { formatVanDateTime, formatVanTime } from '../utils/van-clock';
+import { VanTripVisitsSection } from './VanTripVisitsSection';
+import { VanTripKpiSummary } from './VanTripKpiSummary';
+import { vanRepColor } from '../utils/van-rep-color';
 
 export function VanTripsTab() {
   const { t: __t } = useTranslation();
   const queryClient = useQueryClient();
   const [tripStatusFilter, setTripStatusFilter] = useState<string>('');
   const [selectedTripId, setSelectedTripId] = useState<number | null>(null);
+  const [expandedSaleId, setExpandedSaleId] = useState<number | null>(null);
   const [settlingTripId, setSettlingTripId] = useState<number | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -28,7 +33,7 @@ export function VanTripsTab() {
     isLoading: isTripsLoading,
     isError: isTripsError,
     refetch: refetchTrips,
-  } = useQuery<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }>({
+  } = useQuery<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; timezone?: string }>({
     queryKey: ['van-sales-admin-trips', tripStatusFilter],
     queryFn: () => vanSalesApi.listAdminTrips({ status: tripStatusFilter || undefined }),
     refetchInterval: 25000,
@@ -93,6 +98,11 @@ export function VanTripsTab() {
     if (Array.isArray(adminPackagingData)) return adminPackagingData;
     return (adminPackagingData as any).movements || [];
   }, [adminPackagingData]);
+
+  // Tenant timezone from the admin responses (list/detail); the
+  // util falls back to stored/settings/Africa-Cairo. Trip times
+  // never render in the supervisor device timezone.
+  const vanTimezone = tripDetails?.timezone || tripsData?.timezone;
 
   // Chronological journey trail of the van trip
   const chronologicalTrail = useMemo(() => {
@@ -343,17 +353,17 @@ export function VanTripsTab() {
             }}
           >
             <colgroup>
-              <col style={{ width: '4.5%' }} />
-              <col style={{ width: '17.5%' }} />
-              <col style={{ width: '11%' }} />
-              <col style={{ width: '10%' }} />
+              <col style={{ width: '4%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '8%' }} />
+              <col style={{ width: '7%' }} />
               <col style={{ width: '7.5%' }} />
-              <col style={{ width: '8.5%' }} />
-              <col style={{ width: '8.5%' }} />
-              <col style={{ width: '8.5%' }} />
-              <col style={{ width: '6%' }} />
-              <col style={{ width: '10.5%' }} />
               <col style={{ width: '7.5%' }} />
+              <col style={{ width: '7.5%' }} />
+              <col style={{ width: '5.5%' }} />
+              <col style={{ width: '9%' }} />
+              <col style={{ width: '22%' }} />
             </colgroup>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
@@ -377,7 +387,7 @@ export function VanTripsTab() {
                     #{t.id}
                   </td>
                   <td style={{ padding: '8px 6px' }}>
-                    <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '12px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <div style={{ fontWeight: 800, color: vanRepColor(t.repId).fg, background: vanRepColor(t.repId).bg, borderRadius: '6px', padding: '1px 7px', display: 'inline-block', fontSize: '12px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {t.repName}
                     </div>
                     <div style={{ display: 'flex', gap: '4px', alignItems: 'center', marginTop: '2px', flexWrap: 'wrap' }}>
@@ -440,15 +450,15 @@ export function VanTripsTab() {
                     )}
                   </td>
                   <td style={{ padding: '8px 6px', fontSize: '10.5px', color: '#64748b', lineHeight: 1.3 }}>
-                    <div style={{ whiteSpace: 'nowrap' }}>{__t('delivery_reps.van_trips_tab.s29', __t('delivery_reps.van_trips_tab.s29', "بدء:"))} {new Date(t.openedAt).toLocaleDateString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</div>
+                    <div style={{ whiteSpace: 'nowrap' }}>{__t('delivery_reps.van_trips_tab.s29', __t('delivery_reps.van_trips_tab.s29', "بدء:"))} {formatVanDateTime(t.openedAt, vanTimezone)}</div>
                     {t.closedAt && (
                       <div style={{ color: '#94a3b8', whiteSpace: 'nowrap' }}>
-                        {__t('delivery_reps.van_trips_tab.s30', __t('delivery_reps.van_trips_tab.s30', "إغلاق:"))} {new Date(t.closedAt).toLocaleDateString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                        {__t('delivery_reps.van_trips_tab.s30', __t('delivery_reps.van_trips_tab.s30', "إغلاق:"))} {formatVanDateTime(t.closedAt, vanTimezone)}
                       </div>
                     )}
                   </td>
-                                    <td style={{ padding: '8px 6px', textAlign: 'center' }}>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'nowrap' }}>
+                                    <td data-testid="van-trip-actions" style={{ padding: '8px 6px', textAlign: 'center', overflow: 'visible' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
                       {t.status !== 'settled' && (
                         <Button
                           variant="primary"
@@ -493,39 +503,9 @@ export function VanTripsTab() {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }} dir="rtl">
-              {/* Financial KPI Summary */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: '10px' }}>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s35', __t('delivery_reps.van_trips_tab.s35', "البضاعة المحملة"))}</span>
-                  <strong style={{ fontSize: '14px', color: '#1e293b' }}>{tripDetails.trip.loadedAmount.toFixed(2)} <CurrencySymbol /></strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s36', __t('delivery_reps.van_trips_tab.s36', "المبيعات الميدانية"))}</span>
-                  <strong style={{ fontSize: '14px', color: '#0f172a' }}>{tripDetails.trip.salesAmount.toFixed(2)} <CurrencySymbol /></strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s37', __t('delivery_reps.van_trips_tab.s37', "الكاش المحصل"))}</span>
-                  <strong style={{ fontSize: '14px', color: '#15803d' }}>{tripDetails.trip.cashCollected.toFixed(2)} <CurrencySymbol /></strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s38', __t('delivery_reps.van_trips_tab.s38', "إجمالي المرتجعات"))}</span>
-                  <strong style={{ fontSize: '14px', color: '#b91c1c' }}>{tripDetails.trip.returnsAmount.toFixed(2)} <CurrencySymbol /></strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s39', __t('delivery_reps.van_trips_tab.s39', "مصروفات الرحلة"))}</span>
-                  <strong style={{ fontSize: '14px', color: '#b91c1c' }}>
-                    {(adminExpenses.reduce((s, e) => s + Number(e.amount || 0), 0) || Number(tripDetails.trip.tripExpenses || 0)).toFixed(2)} <CurrencySymbol />
-                  </strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s40', __t('delivery_reps.van_trips_tab.s40', "عجز / زيادة الوردية"))}</span>
-                  <strong style={{ fontSize: '14px', color: tripDetails.trip.variance < 0 ? '#dc2626' : '#16a34a' }}>
-                    {tripDetails.trip.variance.toFixed(2)} <CurrencySymbol />
-                  </strong>
-                </div>
-              </div>
+              <VanTripKpiSummary trip={tripDetails.trip} expensesTotal={adminExpenses.reduce((s, e) => s + Number(e.amount || 0), 0) || Number(tripDetails.trip.tripExpenses || 0)} />
 
-              {/* Section 1: Sales Invoices with GPS */}
+              {tripDetails.sales.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -553,8 +533,9 @@ export function VanTripsTab() {
                     </thead>
                     <tbody>
                       {tripDetails.sales.map((s) => (
-                        <tr key={s.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontWeight: 700 }}>{s.docNo}</td>
+                        <Fragment key={s.id}>
+                        <tr style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer' }} onClick={() => setExpandedSaleId(expandedSaleId === s.id ? null : s.id)}>
+                          <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontWeight: 700 }}>{expandedSaleId === s.id ? '▾ ' : '▸ '}{s.docNo}</td>
                           <td style={{ padding: '8px 12px', fontWeight: 600 }}>
                             <div>{s.customerName}</div>
                             {s.isCreditOverridden && (
@@ -572,7 +553,12 @@ export function VanTripsTab() {
                             {s.total.toFixed(2)} <CurrencySymbol />
                           </td>
                           <td style={{ padding: '8px 12px', fontSize: '11px', color: '#64748b' }}>
-                            {new Date(s.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                            {formatVanTime(s.createdAt, vanTimezone)}
+                            {s.receivedAt && (
+                              <div style={{ fontSize: '10px', color: '#b45309', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                وصلت السيرفر: {formatVanDateTime(s.receivedAt, vanTimezone)}
+                              </div>
+                            )}
                           </td>
                           <td style={{ padding: '8px 12px', textAlign: 'center' }}>
                             {s.deliveryGpsLat && s.deliveryGpsLng ? (
@@ -608,13 +594,29 @@ export function VanTripsTab() {
                             )}
                           </td>
                         </tr>
+                        {expandedSaleId === s.id && (
+                          <tr style={{ background: '#f8fafc' }}>
+                            <td colSpan={6} style={{ padding: '8px 16px' }}>
+                              {(s.items || []).length === 0 ? 'لا توجد أصناف مسجلة' : (s.items || []).map((item, idx) => (
+                                <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', borderBottom: '1px dashed #e2e8f0', fontSize: '12px' }}>
+                                  <span style={{ fontWeight: 700 }}>{item.name}</span>
+                                  <span>{item.qty} × {item.unitPrice.toFixed(2)} = <strong>{item.lineTotal.toFixed(2)}</strong></span>
+                                </div>
+                              ))}
+                            </td>
+                          </tr>
+                        )}
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>
                 )}
               </div>
 
-              {/* Section 2: Collections with GPS */}
+              )}
+              <VanTripVisitsSection visits={tripDetails.visits || []} vanTimezone={vanTimezone} />
+
+              {tripDetails.collections.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -648,7 +650,7 @@ export function VanTripsTab() {
                             {c.amount.toFixed(2)} <CurrencySymbol />
                           </td>
                           <td style={{ padding: '8px 12px', fontSize: '11px', color: '#64748b' }}>
-                            <div>{new Date(c.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</div>
+                            <div>{formatVanTime(c.createdAt, vanTimezone)}</div>
                             {stripInternalTxTag(c.note) && <div style={{ color: '#475569' }}>{stripInternalTxTag(c.note)}</div>}
                           </td>
                           <td style={{ padding: '8px 12px', textAlign: 'center' }}>
@@ -691,7 +693,9 @@ export function VanTripsTab() {
                 )}
               </div>
 
-              {/* Section 3: Current Stock on Van */}
+              )}
+
+              {tripDetails.vanStock.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -731,7 +735,9 @@ export function VanTripsTab() {
                 )}
               </div>
 
-              {/* Section 4: Approved Field Trip Expenses */}
+              )}
+
+              {adminExpenses.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -771,7 +777,7 @@ export function VanTripsTab() {
                             {(e as any).notes || (e as any).description || '—'}
                           </td>
                           <td style={{ padding: '8px 12px', fontSize: '11px', color: '#64748b' }}>
-                            {new Date(e.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                            {formatVanTime(e.createdAt, vanTimezone)}
                           </td>
                         </tr>
                       ))}
@@ -780,7 +786,10 @@ export function VanTripsTab() {
                 )}
               </div>
 
-              {/* Section 5: Returnable Packaging & Empties Ledger */}
+              )}
+                            {/* Section 5: Returnable Packaging & Empties Ledger */}
+
+              {adminPackaging.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -827,7 +836,7 @@ export function VanTripsTab() {
                               {returned}
                             </td>
                             <td style={{ padding: '8px 12px', fontSize: '11px', color: '#64748b' }}>
-                              <span>{new Date(p.createdAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}</span>
+                              <span>{formatVanTime(p.createdAt, vanTimezone)}</span>
                               {p.notes && <span style={{ marginRight: '6px' }}>• {p.notes}</span>}
                             </td>
                           </tr>
@@ -838,7 +847,10 @@ export function VanTripsTab() {
                 )}
               </div>
 
-              {/* Section 6: Chronological Visual Journey / Route Trail */}
+              )}
+                            {/* Section 6: Chronological Visual Journey / Route Trail */}
+
+              {chronologicalTrail.length > 0 && (
               <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden' }}>
                 <div style={{ padding: '10px 14px', background: '#f1f5f9', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>
@@ -924,7 +936,7 @@ export function VanTripsTab() {
                               </strong>
                             )}
                             <span style={{ fontSize: '11px', color: '#94a3b8' }}>
-                              {new Date(ev.time).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' })}
+                              {formatVanTime(ev.time, vanTimezone)}
                             </span>
                             {ev.gpsLat && ev.gpsLng && (
                               <button
@@ -951,8 +963,9 @@ export function VanTripsTab() {
                   </div>
                 )}
               </div>
+              )}
 
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
                 {tripDetails.trip.status !== 'settled' && (
                   <Button
                     variant="primary"

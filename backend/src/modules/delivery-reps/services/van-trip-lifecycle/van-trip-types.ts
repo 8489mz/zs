@@ -12,6 +12,9 @@ import { Database } from '../../../../database/database.types';
 import { AccountingPostingService } from '../../../accounting/accounting-posting.service';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { VanFraudRadarService, RecordVanSuspicionParams } from '../van-fraud-radar.service';
+import type { RepTargetCalculationResult } from '../../rep-target.engine';
+import type { VanFeatureFlags } from '../van-feature-lock.helper';
+import type { VanReceiptSettings } from './active-trip-reads.helper';
 
 export interface VanStockItem {
   productId: number;
@@ -215,4 +218,83 @@ export interface SettleTripServiceResult {
   expectedBankTransfersPending?: number;
   expectedBankTransfersConfirmed?: number;
   stockVariances?: any[];
+}
+
+// GetActiveTripService.getActiveTrip result (extracted verbatim from
+// the inline signature; blind/target fields added 2026-12-25).
+export interface GetActiveTripResult {
+  hasActiveTrip: boolean;
+  trip?: VanTripSummary;
+  assignedVehicle?: {
+    id: number;
+    plateNumber: string;
+    modelName?: string;
+    vehicleType: string;
+    currentOdometer: number;
+    fuelType: string;
+    licenseExpiresAt?: string;
+    status: string;
+  } | null;
+  vanLocation?: { id: number; name: string };
+  inventory: VanStockItem[];
+  customers: {
+    id: number;
+    name: string;
+    phone?: string;
+    address?: string;
+    balance: number;
+    availableCredit?: number | null;
+    creditLimit?: number;
+    creditUnlimited?: boolean;
+    customerCode?: string;
+    route?: string;
+    assignedRepIds?: number[];
+    locationUrl?: string;
+    priceListId?: number | null;
+  }[];
+  recentSales: any[];
+  sales?: any[];
+  collections?: any[];
+  returns?: any[];
+  swaps?: any[];
+  targetMetrics?: RepTargetCalculationResult;
+  requireSupervisorPinForSettlement?: boolean;
+  isBlindSettlement?: boolean;
+  isBlindCount?: boolean;
+  isBlindCash?: boolean;
+  showRepTargets?: boolean;
+  // INV-VAN-OFFLINE-TIMESTAMPS: the server clock anchor for the
+  // van page (useServerClock) — the receipt date and every
+  // displayed date derive from this, never the device clock.
+  serverTime: string;
+  serverTimezone: string;
+  // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the tenant rep
+  // discount cap %, resolved once per active-trip load so the
+  // checkout gates on the same value the server enforces.
+  discountCapPercent: number;
+  cashDiscountPercent: number;
+  // INV-VAN-TAX-CASH-PAID-TOTAL: tenant tax resolved with the same
+  // keys/mode the field-sale writer enforces, so the driver
+  // checkout charges and declares the tax-inclusive total.
+  taxRate: number;
+  taxMode: 'inclusive' | 'exclusive';
+  vanFeatures: VanFeatureFlags;
+  // Whitelisted shop-identity/print settings for the rep device
+  // receipt (see loadVanReceiptSettings) — sent with AND without
+  // an active trip so identity is cached before the first sale.
+  receiptSettings: VanReceiptSettings;
+  priceLists: Array<{
+    id: number;
+    name: string;
+    type: string;
+    defaultDiscountPercent: number;
+    isDefault: boolean;
+    items: Array<{
+      productId: number | null;
+      categoryId: number | null;
+      minQuantity: number;
+      fixedPrice: number | null;
+      discountPercent: number | null;
+    }>;
+  }>;
 }

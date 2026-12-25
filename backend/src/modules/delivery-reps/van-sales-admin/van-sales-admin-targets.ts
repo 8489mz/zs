@@ -102,11 +102,13 @@ export class VanSalesAdminTargetsSlice {
     visitType?: string,
     dateFrom?: string,
     dateTo?: string,
+    tripId?: string,
   ) {
     const { tenantId } = requireTenantScope(req.authContext!);
     const visits = await this.vanSalesService.listFieldVisits(tenantId, {
       repId: repId ? Number(repId) : undefined,
       customerId: customerId ? Number(customerId) : undefined,
+      tripId: tripId ? Number(tripId) : undefined,
       visitType,
       dateFrom,
       dateTo,

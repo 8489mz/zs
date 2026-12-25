@@ -63,6 +63,8 @@ describe('van customer GPS location learning', () => {
         metadata jsonb DEFAULT '{}'::jsonb,
         updated_at timestamptz DEFAULT now()
       );
+      CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, name text);
+      CREATE TABLE van_field_visits (id bigint PRIMARY KEY, tenant_id text, trip_id bigint);
       CREATE TABLE sales (
         id bigserial PRIMARY KEY,
         tenant_id text NOT NULL,

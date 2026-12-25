@@ -381,8 +381,9 @@ export class VanSalesAdminController {
     @Query('visitType') visitType?: string,
     @Query('dateFrom') dateFrom?: string,
     @Query('dateTo') dateTo?: string,
+    @Query('tripId') tripId?: string,
   ) {
-    return this.adminTargets.listFieldVisits(req, repId, customerId, visitType, dateFrom, dateTo);
+    return this.adminTargets.listFieldVisits(req, repId, customerId, visitType, dateFrom, dateTo, tripId);
   }
 
   @Get('customers/:id/location')
@@ -520,8 +521,9 @@ export class VanSalesAdminController {
     @Req() req: RequestWithAuth,
     @Query('repId') repId?: string,
     @Query('tripId') tripId?: string,
+    @Query('status') status?: string,
   ) {
-    return this.adminOps.listPendingTransferReviews(req, repId, tripId);
+    return this.adminOps.listPendingTransferReviews(req, repId, tripId, status);
   }
 
   @Post('transfer-reviews/:kind/:id/confirm')
@@ -618,8 +620,9 @@ export class VanSalesAdminController {
     @Query('customerId') customerId?: string,
     @Query('date') date?: string,
     @Query('noSaleOnly') noSaleOnly?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.adminPromotionsLedger.listVisitsHistory(req, tripId, repId, customerId, date, noSaleOnly);
+    return this.adminPromotionsLedger.listVisitsHistory(req, tripId, repId, customerId, date, noSaleOnly, limit);
   }
 
   @Get('trade-surveys')

@@ -50,42 +50,32 @@ export function SalesInventoryVanSettings({ form, disabled, showVanSettings }: S
       >
         {showVanSettings && (
           <>
-            {/* Card 8.6: Van Sales Blind Settlement (الجرد والتوريد العمياني) */}
-            <div style={{ ...premiumCardStyle, cursor: 'default' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
-                <div style={iconBadgeStyle}>
-                  <LockIcon size={20} color="#170e5e" />
+            {([
+              { key: 'vanBlindCountMode', label: 'جرد أعمى', hint: 'مفعل افتراضياً: أسماء الأصناف بس من غير الكمية المتوقعة، والعدّاد يبدأ من صفر والمندوب يزوّد. الفرق للمدير بس.' },
+              { key: 'vanBlindCashMode', label: 'كاش اليومية أعمى', hint: 'مفعل افتراضياً: خانة فاضية المندوب يكتب المعدود، والإجمالي المتوقع والفرق للمدير بس. سجل اليوم يفضل باين.' },
+              { key: 'vanShowRepTargets', label: 'إظهار هدف المندوب الشهري', hint: 'مفعل افتراضياً: المندوب يشوف شريط تقدم هدف البيع وهدف التحصيل اللي المشرف حطه.' },
+            ] as const).map((card) => (
+              <div key={card.key} style={{ ...premiumCardStyle, cursor: 'default' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>
+                  <div style={iconBadgeStyle}>
+                    <LockIcon size={20} color="#170e5e" />
+                  </div>
+                  <div style={premiumCardTextStyle}>
+                    <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>{card.label}</strong>
+                    <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>{card.hint}</small>
+                  </div>
                 </div>
-                <div style={premiumCardTextStyle}>
-                  <strong style={{ fontSize: '0.88rem', color: '#0f172a', fontWeight: 800 }}>
-                    {t(
-                      'settings.forms.tabs.sales_inventory_settings_tab.s162',
-                      'إلزام التوريد العمياني لكاش المناديب (Blind Settlement)',
-                    )}
-                  </strong>
-                  <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                    {form.watch('vanSettlementBlindMode')
-                      ? t(
-                          'settings.forms.tabs.sales_inventory_settings_tab.s163',
-                          'مفعل: إخفاء صافي النقدية المتوقعة وزر المطابقة؛ يُجبر المندوب على عد الكاش الفعلي واحتساب الفروقات رقابياً',
-                        )
-                      : t(
-                          'settings.forms.tabs.sales_inventory_settings_tab.s164',
-                          'معطل: يظهر صافي النقدية المتوقعة وزر المطابقة أمام المندوب بشفافية لتسريع التصفية',
-                        )}
-                  </small>
+                <div style={{ display: 'flex', alignItems: 'center' }}>
+                  <input
+                    type="checkbox"
+                    id={card.key}
+                    {...form.register(card.key)}
+                    disabled={disabled}
+                    style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#170e5e' }}
+                  />
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <input
-                  type="checkbox"
-                  id="vanSettlementBlindMode"
-                  {...form.register('vanSettlementBlindMode')}
-                  disabled={disabled}
-                  style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#170e5e' }}
-                />
-              </div>
-            </div>
+            ))}
             {/* Card 8.7: Van Rep Discount Cap (INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING) */}
             <div style={{ ...premiumCardStyle, cursor: 'default' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>

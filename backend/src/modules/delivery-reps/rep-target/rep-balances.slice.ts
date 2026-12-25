@@ -172,6 +172,27 @@ export function resolveIsolatedRepCustomerBalance(params: {
 }
 
 /**
+ * What a rep may see of a shared customer's credit position: his
+ * OWN share plus the available credit the server derives from the
+ * TOTAL balance — never the total itself and never another rep's
+ * share (owner order 2026-12-25, supersedes the total-debt-visible
+ * reading; the ceiling preview survives without naming the debt).
+ * Null when credit is unlimited (no cap to preview).
+ */
+export function repVisibleAvailableCredit(params: {
+  creditLimit: number;
+  creditUnlimited: boolean;
+  totalCustomerBalance: number;
+  moneyDigits: MoneyDigits;
+}): number | null {
+  if (params.creditUnlimited) return null;
+  return roundBookMoney(
+    Math.max(0, Number(params.creditLimit || 0) - Number(params.totalCustomerBalance || 0)),
+    params.moneyDigits,
+  );
+}
+
+/**
  * Validates that a field representative's collection from a shared customer
  * does not encroach upon or deduct from another representative's isolated debt balance.
  */
@@ -216,8 +237,8 @@ export function validateIsolatedRepCollection(params: {
       errorCode: 'REP_ISOLATED_BALANCE_EXCEEDED',
       errorMessage:
         repPreviousBalance <= 0
-          ? `لا توجد مديونية مستحقة لك على هذا العميل (رصيدك معه: 0 ج.م)، بينما توجد مديونية بقيمة (${otherRepsBalance} ج.م) تخص مناديب آخرين وعهدهم مستقلة.`
-          : `لا يمكن تحصيل مبلغ (${amount} ج.م) أكبر من مديونية العميل الخاصة بعهدتك (${repPreviousBalance} ج.م). باقي مديونية العميل (${otherRepsBalance} ج.م) تخص مناديب آخرين وعهدهم مستقلة.`,
+          ? `لا توجد مديونية مستحقة لك على هذا العميل (رصيدك معه: 0 ج.م) — التحصيل منه يخص مندوباً آخر وعهده مستقلة.`
+          : `لا يمكن تحصيل مبلغ (${amount} ج.م) أكبر من مديونية العميل الخاصة بعهدتك (${repPreviousBalance} ج.م) — باقي مديونية العميل تخص مندوباً آخر وعهده مستقلة.`,
       repPreviousBalance,
       repNewBalance: repPreviousBalance,
       companyPreviousBalance,
@@ -225,30 +246,36 @@ export function validateIsolatedRepCollection(params: {
     };
   }
 
-  // INV-REP-COLLECTION-TOTAL-BALANCE-CAP: a field collection must never
-  // exceed the customer's TOTAL debt (this rep's share + other reps'
-  // balances + any unassigned balance). Before this cap the only guard
-  // above fired when another rep held balance on the same customer, so
-  // a sole-rep customer could be collected past zero and
-  // customers.balance (and 1130) went negative with no recorded advance
-  // intent. There is no advance concept on the field-collection path
-  // (no advance flag on the payload, no advance column on
-  // customer_payments), so anything above the total debt is refused
-  // hard with a specific error naming both amounts. The cross-rep guard
-  // above still runs first: collecting another rep's share stays
-  // refused under its own code even when the total would allow it.
-  if (amount > companyPreviousBalance) {
+  // Cross-rep double-collect guard: a company credit (another rep
+  // collected an advance, or an unassigned credit) already offsets
+  // this rep's isolated owed share. Cash above the company's NET
+  // owed would collect the same money twice — the customer paid the
+  // advance to the company, so the net is all that is still due in
+  // cash. Pure advance (own balance <= 0) stays allowed below.
+  const offsetCredit = roundBookMoney(
+    Math.max(0, repPreviousBalance + otherRepsBalance - companyPreviousBalance),
+    params.moneyDigits,
+  );
+  if (repPreviousBalance > 0 && offsetCredit > 0 && amount > Math.max(0, companyPreviousBalance)) {
     return {
       allowed: false,
-      errorCode: 'REP_COLLECTION_EXCEEDS_TOTAL_BALANCE',
-      errorMessage: `لا يمكن تحصيل مبلغ (${amount} ج.م) أكبر من إجمالي مديونية العميل (${companyPreviousBalance} ج.م). لا توجد سلفة مسجلة على هذا العميل تسمح بالتحصيل الزائد.`,
+      errorCode: 'REP_ISOLATED_BALANCE_EXCEEDED',
+      errorMessage:
+        companyPreviousBalance <= 0
+          ? `العميل له رصيد دائن عند الشركة بيغطي مديونيتك معه (${repPreviousBalance} ج.م) — ما تحصلش كاش تاني، الرصيد الدائن هيتخصم من فواتيره الجاية.`
+          : `العميل له رصيد دائن عند الشركة بيقلل اللي تقدر تحصله كاش دلوقتي — التحصيل ما يزيدش عن المستحق فعلاً عشان ما يتحصلش مرتين.`,
       repPreviousBalance,
       repNewBalance: repPreviousBalance,
       companyPreviousBalance,
       companyNewBalance: companyPreviousBalance,
     };
   }
-
+  // INV-VAN-COLLECTION-ADVANCE-CREDIT (owner order 2026-12-25,
+  // supersedes INV-REP-COLLECTION-TOTAL-BALANCE-CAP): an advance /
+  // overpayment is allowed — collecting above the total debt (or
+  // from a zero-debt customer) records a credit balance (له) the
+  // next invoices draw down. The cross-rep guard above still runs
+  // first: another rep's share stays refused under its own code.
   return {
     allowed: true,
     repPreviousBalance,

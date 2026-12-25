@@ -192,6 +192,7 @@ export class SettleTripService {
           repName: rep?.name ? String(rep.name) : undefined,
           tripId: payload.tripId,
           eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_UNAUTHORIZED_LOAD_OR_SETTLE,
+          wasBlocked: true,
           severity: 'critical',
           titleAr: 'محاولة تصفية رحلة ذاتياً بدون صلاحية مشرف (خرق Maker-Checker)',
           detailsAr: makerChecker.errorMessageAr || 'حاول المندوب اعتماد وتصفية رحلته بنفسه دون مراجعة المشرف.',
@@ -244,6 +245,7 @@ export class SettleTripService {
         repName: rep?.name ? String(rep.name) : undefined,
         tripId: payload.tripId,
         eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_ODOMETER_ROLLBACK,
+        wasBlocked: true,
         severity: 'high',
         titleAr: 'تلاعب في قراءة عداد الكيلومترات عند التصفية النهائية',
         detailsAr:
@@ -1017,6 +1019,7 @@ export class SettleTripService {
         repName: rep?.name ? String(rep.name) : undefined,
         tripId: payload.tripId,
         eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_SETTLEMENT_SHORTAGE,
+        wasBlocked: false,
         severity: totalShortage >= 500 ? 'critical' : 'high',
         titleAr: 'رصد عجز نقدي أو مخزني عند تصفية رحلة التوزيع',
         detailsAr: `تم تصفية الرحلة #${payload.tripId} بعجز نقدي قدره (${cashShortageAmount.toFixed(2)}) وعجز بضاعة مفقودة بتكلفة (${totalStockVarianceCost.toFixed(2)}). إجمالي العجز المسجل على المندوب: (${totalShortage.toFixed(2)}).`,

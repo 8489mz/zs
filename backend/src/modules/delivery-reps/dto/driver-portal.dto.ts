@@ -30,6 +30,12 @@ export class DriverLoginDto {
   @IsOptional()
   @IsString()
   tenantId?: string;
+
+  // Device clock instant (ISO) for the skew check: a phone clock
+  // hours off is warned + radar-recorded, never a login refusal.
+  @IsOptional()
+  @IsString()
+  deviceTime?: string;
 }
 
 export class DriverChangePinDto {

@@ -48,6 +48,7 @@ export const OWNER_ALERT_PREF_KEYS = [
   'stock_replenish',
   'stock_purchase_needed',
   'stock_imminent_out',
+  'van_radar',
 ] as const;
 
 export type OwnerAlertPrefKey = (typeof OWNER_ALERT_PREF_KEYS)[number];
@@ -73,6 +74,7 @@ export const OWNER_ALERT_PREF_META: readonly OwnerAlertPrefMeta[] = [
   { key: 'cash_return', labelAr: 'مرتجع / استبدال نقدي', group: 'fraud', tamperSensitive: true },
   { key: 'stock_adjustment', labelAr: 'تعديل مخزون / تالف', group: 'fraud', tamperSensitive: true },
   { key: 'velocity', labelAr: 'تكرار العمليات بالوردية', group: 'fraud', tamperSensitive: true },
+  { key: 'van_radar', labelAr: 'رادار مناديب الفان (شبهات ميدانية)', group: 'fraud', tamperSensitive: true },
   { key: 'shift_shortage', labelAr: 'عجز الوردية', group: 'shift', tamperSensitive: true },
   { key: 'shift_digest', labelAr: 'ملخص الوردية (Z-Report)', group: 'shift', tamperSensitive: false },
   { key: 'daily_digest', labelAr: 'الملخص التنفيذي اليومي', group: 'reports', tamperSensitive: false },
@@ -183,6 +185,11 @@ export function orgDefaultFor(settings: OwnerAlertSettingsModel, key: OwnerAlert
       return settings.stockPurchaseAlertEnabled;
     case 'stock_imminent_out':
       return settings.stockImminentAlertEnabled;
+    case 'van_radar':
+      // No tenant column: the master owner-alerts switch plus the
+      // per-recipient pref govern van radar. Default ON for owner
+      // recipients (warehouse/purchasing roles never receive it).
+      return true;
   }
 }
 

@@ -32,7 +32,10 @@ describe('van settle uniform scale (INV-VAN-SETTLE-UNIFORM-SCALE)', () => {
 
   it('count rows: compact stepper/input/badge widths', () => {
     const src = readFileSync(join(dir, 'stock-audit.tsx'), 'utf8');
-    expect(src).toContain("flex: '0 0 54px'");
+    // Blind-count compact row: 44px count input (was 54px pre-blind).
+    expect(src).toContain("flex: '0 0 44px'");
+    expect(src).toContain("width: '44px'");
+    expect(src).not.toContain("flex: '0 0 54px'");
     expect(src).not.toContain("width: '64px'");
   });
 });

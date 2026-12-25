@@ -20,20 +20,28 @@ describe('Van Offline Hardening & Rocket Print Native Bridge (INV-VAN-ROCKET-PRI
         id: 55,
         repId: 7,
         repName: 'حسين',
+        vanLocationId: 3,
+        vanLocationName: 'سيارة حسين',
+        sourceWarehouseId: 1,
+        sourceWarehouseName: 'المخزن الرئيسي',
         status: 'open',
+        openedAt: '2026-12-24T08:00:00.000Z',
+        loadedAmount: 5000,
         salesAmount: 1000,
         cashCollected: 600,
         creditSales: 400,
-      } as any,
+        returnsAmount: 0,
+        variance: 0,
+      },
       inventory: [
-        { productId: 10, productName: 'باونتي', qty: 20, retailPrice: 100 } as any,
-        { productId: 11, productName: 'شاي', qty: 5, retailPrice: 50 } as any,
+        { productId: 10, productName: 'باونتي', barcode: 'B10', qty: 20, costPrice: 80, retailPrice: 100 },
+        { productId: 11, productName: 'شاي', barcode: 'B11', qty: 5, costPrice: 40, retailPrice: 50 },
       ],
       customers: [
-        { id: 101, name: 'ماركت السلام', balance: 350, totalCompanyBalance: 350 } as any,
+        { id: 101, name: 'ماركت السلام', balance: 350, totalCompanyBalance: 350 },
       ],
-      sales: [{ id: 900, docNo: 'VAN-261224-0001', total: 1000 } as any],
-      recentSales: [],
+      recentSales: [{ id: 900, docNo: 'VAN-261224-0001', total: 1000, paymentMethod: 'credit', createdAt: '2026-12-24T09:00:00.000Z' }],
+      sales: [{ id: 900, docNo: 'VAN-261224-0001', total: 1000, paymentMethod: 'credit', createdAt: '2026-12-24T09:00:00.000Z' }],
       collections: [],
     };
 
@@ -81,6 +89,66 @@ describe('Van Offline Hardening & Rocket Print Native Bridge (INV-VAN-ROCKET-PRI
     expect(snapshot.trip?.cashCollected).toBe(700);
     // Offline sale is prepended to snapshot sales
     expect((snapshot.sales || [])[0]?.docNo).toBe('VAN-261224-OFF-0001');
+  });
+
+  it('overlayPendingOutboxOnSnapshot preserves negative customer advance credit («له») without clamping to zero (INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT)', () => {
+    const serverSnapshot: VanActiveTripResponse = {
+      hasActiveTrip: true,
+      trip: {
+        id: 55,
+        repId: 7,
+        repName: 'حسين',
+        vanLocationId: 3,
+        vanLocationName: 'سيارة حسين',
+        sourceWarehouseId: 1,
+        sourceWarehouseName: 'المخزن الرئيسي',
+        status: 'open',
+        openedAt: '2026-12-25T08:00:00.000Z',
+        loadedAmount: 5000,
+        salesAmount: 0,
+        cashCollected: 0,
+        creditSales: 0,
+        returnsAmount: 0,
+        variance: 0,
+      },
+      inventory: [],
+      customers: [
+        { id: 201, name: 'سوبرماركت النور', balance: 0, totalCompanyBalance: 0, availableCredit: 1000 },
+        { id: 202, name: 'بقالة الأمل', balance: 200, totalCompanyBalance: 200, availableCredit: 800 },
+      ],
+      recentSales: [],
+      sales: [],
+      collections: [],
+    };
+
+    const pendingOutbox: OfflineOutboxItem[] = [
+      {
+        clientTxId: 'tx-adv-1',
+        type: 'collection',
+        docNo: 'COL-261225-OFF-0001',
+        createdAt: '2026-12-25T10:00:00.000Z',
+        status: 'pending',
+        payload: { tripId: 55, customerId: 201, amount: 500, paymentMethod: 'cash' },
+      },
+      {
+        clientTxId: 'tx-adv-2',
+        type: 'collection',
+        docNo: 'COL-261225-OFF-0002',
+        createdAt: '2026-12-25T10:05:00.000Z',
+        status: 'pending',
+        payload: { tripId: 55, customerId: 202, amount: 500, paymentMethod: 'cash' },
+      },
+    ];
+
+    const { customers } = overlayPendingOutboxOnSnapshot(serverSnapshot, pendingOutbox);
+    const c201 = customers.find((c) => c.id === 201);
+    const c202 = customers.find((c) => c.id === 202);
+    expect(c201?.balance).toBe(-500);
+    expect(c201?.totalCompanyBalance).toBe(-500);
+    expect(c201?.availableCredit).toBe(1500);
+    expect(c202?.balance).toBe(-300);
+    expect(c202?.totalCompanyBalance).toBe(-300);
+    expect(c202?.availableCredit).toBe(1300);
   });
 
   it('loadOfflinePendingHistorySales exposes queued offline sales for VanSalesHistoryTab reprint', async () => {

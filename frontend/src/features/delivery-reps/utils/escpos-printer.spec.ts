@@ -626,13 +626,16 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
       }
     });
 
-    it('generatePosModelRasterBytes defaults to Rocket Print fast mode (GS v 0 m=2 + native GS k barcode) and supports high mode (m=0)', async () => {
+    it('generatePosModelRasterBytes defaults to crisp high-clarity mode (GS v 0 m=0 + native GS k barcode) and supports optional fast mode (m=2) (INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT)', async () => {
       localStorage.removeItem(BLUETOOTH_RASTER_MODE_KEY);
-      expect(resolveBluetoothRasterMode()).toBe('fast');
-      saveBluetoothRasterMode('high');
+      expect(BLUETOOTH_RASTER_MODE_KEY).toBe('zs_van_bluetooth_raster_mode_v2');
+      // Even if a rep device still had legacy v1='fast' stored, v2 defaults back to crisp 'high'.
+      localStorage.setItem('zs_van_bluetooth_raster_mode', 'fast');
       expect(resolveBluetoothRasterMode()).toBe('high');
       saveBluetoothRasterMode('fast');
       expect(resolveBluetoothRasterMode()).toBe('fast');
+      saveBluetoothRasterMode('high');
+      expect(resolveBluetoothRasterMode()).toBe('high');
 
       const { buildVanSalePosDocument } = await import('./van-sales-receipt.utils');
       const { document } = buildVanSalePosDocument(
@@ -668,10 +671,11 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
         drawImage: vi.fn(),
         getImageData: vi.fn((_x: number, _y: number, w: number, h: number) => {
           const data = new Uint8ClampedArray(w * h * 4).fill(255);
-          // Mark first & last row black so height is full
-          data[0] = data[1] = data[2] = 0;
-          const last = (h - 1) * w * 4;
-          data[last] = data[last + 1] = data[last + 2] = 0;
+          // Mark first 2 rows & last 2 rows black so height is full even under m=2 average-luminance merge
+          for (const rowY of [0, 1, h - 2, h - 1]) {
+            const off = rowY * w * 4;
+            data[off] = data[off + 1] = data[off + 2] = 0;
+          }
           return { data };
         }),
       };
@@ -679,19 +683,21 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
         mockCtx as unknown as CanvasRenderingContext2D,
       );
       try {
-        const fastBytes = await EscPosPrinterUtil.generatePosModelRasterBytes(document.model, '80mm');
-        const highBytes = await EscPosPrinterUtil.generatePosModelRasterBytes(document.model, '80mm', { rasterMode: 'high' });
+        // Default call uses crisp 203x203 DPI m=0 with native GS k barcode
+        const defaultHighBytes = await EscPosPrinterUtil.generatePosModelRasterBytes(document.model, '80mm');
+        const optionalFastBytes = await EscPosPrinterUtil.generatePosModelRasterBytes(document.model, '80mm', { rasterMode: 'fast' });
         const preamble = 72 * 48;
-        expect(fastBytes.slice(0, preamble).every((b) => b === 0)).toBe(true);
-        expect(Array.from(fastBytes.slice(preamble, preamble + 2))).toEqual([0x1b, 0x40]);
-        // Fast mode emits GS v 0 m=2 (double-height), high mode emits m=0
-        expect(Array.from(fastBytes.slice(preamble + 2, preamble + 7))).toEqual([0x1d, 0x76, 0x30, 0x02, 72]);
-        expect(Array.from(highBytes.slice(preamble + 2, preamble + 7))).toEqual([0x1d, 0x76, 0x30, 0x00, 72]);
-        // Fast mode is dramatically smaller than high mode (~50% raster reduction)
-        expect(fastBytes.length).toBeLessThan(highBytes.length * 0.65);
-        // Native GS k 73 Code128 barcode is appended (~20 bytes instead of ~2.8KB raster bars)
+        expect(defaultHighBytes.slice(0, preamble).every((b) => b === 0)).toBe(true);
+        expect(Array.from(defaultHighBytes.slice(preamble, preamble + 2))).toEqual([0x1b, 0x40]);
+        // Default high mode emits GS v 0 m=0, optional fast mode emits m=2
+        expect(Array.from(defaultHighBytes.slice(preamble + 2, preamble + 7))).toEqual([0x1d, 0x76, 0x30, 0x00, 72]);
+        expect(Array.from(optionalFastBytes.slice(preamble + 2, preamble + 7))).toEqual([0x1d, 0x76, 0x30, 0x02, 72]);
+        // Optional fast mode stays ~50% smaller than high mode
+        expect(optionalFastBytes.length).toBeLessThan(defaultHighBytes.length * 0.65);
+        // Native GS k 73 Code128 barcode is appended on BOTH modes (~20 bytes instead of ~2.8KB raster bars)
         const barcodeMarker = [0x1d, 0x6b, 73];
-        expect(fastBytes.some((_, i) => barcodeMarker.every((b, o) => fastBytes[i + o] === b))).toBe(true);
+        expect(defaultHighBytes.some((_, i) => barcodeMarker.every((b, o) => defaultHighBytes[i + o] === b))).toBe(true);
+        expect(optionalFastBytes.some((_, i) => barcodeMarker.every((b, o) => optionalFastBytes[i + o] === b))).toBe(true);
         // Android Classic SPP mode skips Bluefy zero preamble and uses ESC J white-row skipping
         const classicBytes = await EscPosPrinterUtil.generatePosModelRasterBytes(document.model, '80mm', {
           includePreamble: false,
@@ -699,34 +705,41 @@ describe('EscPosPrinterUtil (Bluetooth van receipt)', () => {
         });
         expect(Array.from(classicBytes.slice(0, 2))).toEqual([0x1b, 0x40]);
         expect(classicBytes.some((b, i) => b === 0x1b && classicBytes[i + 1] === 0x4a)).toBe(true);
-        expect(classicBytes.length).toBeLessThan(fastBytes.length - preamble);
+        expect(classicBytes.length).toBeLessThan(defaultHighBytes.length - preamble);
         expect(mockCtx.strokeRect).toHaveBeenCalled();
       } finally {
         spy.mockRestore();
       }
     });
 
-    it('Rocket Print pixelsToRasterBytes m=2 OR-merges vertical pixel pairs so 1px card borders never drop', () => {
+    it('optional m=2 fast mode uses average-luminance merge (preserves 2px borders without OR-closing 1px white glyph holes or inverted headers)', () => {
       const widthPx = 576;
       const heightPx = 4;
       const rgba = new Uint8ClampedArray(widthPx * heightPx * 4).fill(255);
-      // Black 1px border on odd row y=1 only (row 0 is white, row 1 is black, row 3 is black)
       const setBlack = (x: number, y: number) => {
         const i = (y * widthPx + x) * 4;
         rgba[i] = rgba[i + 1] = rgba[i + 2] = 0;
         rgba[i + 3] = 255;
       };
+      // Rows 0 & 1: 2px solid black border at x=0 (mean lum = 0 < 115 -> stays black)
+      setBlack(0, 0);
       setBlack(0, 1);
-      setBlack(0, 3);
+      // Rows 2 & 3: inverted white-on-black header stroke at x=0 (y=2 black, y=3 white -> mean lum = 127.5 >= 115 -> stays white!)
+      // while adjacent solid black background at x=1 (y=2 black, y=3 black -> mean lum = 0 < 115 -> stays black)
+      setBlack(0, 2);
+      setBlack(1, 2);
+      setBlack(1, 3);
+
       const bytes = pixelsToRasterBytes(widthPx, heightPx, rgba, {
         verticalDoubleHeight: true,
         includePreamble: false,
       });
-      // top=1, bottom=3 -> step 2 -> rows [1..2] and [3] = 2 packed rows with m=0x02
+      // top=0, bottom=3 -> step 2 -> 2 packed rows with m=0x02
       expect(Array.from(bytes.slice(0, 10))).toEqual([0x1b, 0x40, 0x1d, 0x76, 0x30, 0x02, 72, 0x00, 2, 0x00]);
-      // Both merged rows preserve the black pixel at x=0 (bit 0x80)
+      // Packed row 0 (y=0..1): x=0 solid 2px border preserved (bit 0x80)
       expect(bytes[10]).toBe(0x80);
-      expect(bytes[10 + 72]).toBe(0x80);
+      // Packed row 1 (y=2..3): x=0 white glyph hole NOT swallowed to black (0x80 clear), x=1 solid black preserved (bit 0x40)
+      expect(bytes[10 + 72]).toBe(0x40);
     });
   });
 });

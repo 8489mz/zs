@@ -9,6 +9,7 @@ import React, { useState, useMemo, useRef, useEffect, useCallback, type Dispatch
 import { useMutation, type QueryClient } from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse, VanStockItem, VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
 import { useServerClock } from '@/shared/hooks/use-server-clock';
+import { readVanGps, storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { applySaleToTripCache } from '@/features/delivery-reps/pages/van-sales-mobile/van-trip-kpi';
 import { convertCartQtyOnUnitSwitch, maxQtyInSaleUnit } from '@/features/delivery-reps/components/van-sale/van-cart-unit';
@@ -112,7 +113,7 @@ export function useVanSale({
             phone: it.customerPhone,
             address: it.customerAddress,
             balance: it.balance,
-            totalCompanyBalance: it.totalCompanyBalance,
+            availableCredit: it.availableCredit,
             creditLimit: it.creditLimit,
             creditUnlimited: it.creditUnlimited,
             customerCode: it.customerCode,
@@ -704,7 +705,12 @@ export const SaleTab: React.FC<SaleTabProps> = ({
                     variant="primary"
                     onClick={() => startTripMutation.mutate()}
                     disabled={startTripMutation.isPending}
-                    style={{ backgroundColor: '#170e5e', color: '#ffffff', fontSize: '12.5px', fontWeight: 800 }}
+            style={{
+              backgroundColor: '#170e5e',
+              color: '#ffffff',
+              fontSize: '12.5px',
+              fontWeight: 800,
+            }}
                   >
                     {startTripMutation.isPending ? __t('delivery_reps.van_sales_mobile_page.s171', __t('delivery_reps.van_sales_mobile_page.s171', "جاري بدء الرحلة...")) : __t('delivery_reps.van_sales_mobile_page.s172', __t('delivery_reps.van_sales_mobile_page.s172', "بدء رحلة التوزيع الآن"))}
                   </Button>
@@ -784,6 +790,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                 onViewReceipt={(receiptData) => setLastSaleReceipt(receiptData)}
                 onGoToNewSale={() => setActiveTab('sale')}
                 warehouseName={data?.trip?.sourceWarehouseName}
+        isBlindCash={data?.isBlindCash ?? data?.isBlindSettlement ?? true}
               />
     </>
   );
@@ -881,13 +888,20 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
             if (typeof navigator !== 'undefined' && navigator.geolocation) {
               try {
                 const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-                  navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 3500, enableHighAccuracy: true });
+                  navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000, enableHighAccuracy: true, maximumAge: 120000 });
                 });
                 gpsLat = pos.coords.latitude;
                 gpsLng = pos.coords.longitude;
+                storeVanGps(gpsLat, gpsLng);
               } catch (err: any) {
-                const code = Number(err?.code);
-                gpsMissingReason = code === 1 ? 'denied' : code === 2 ? 'unavailable' : 'timeout';
+                const cached = readVanGps();
+                if (cached) {
+                  gpsLat = cached.lat;
+                  gpsLng = cached.lng;
+                } else {
+                  const code = Number(err?.code);
+                  gpsMissingReason = code === 1 ? 'denied' : code === 2 ? 'unavailable' : 'timeout';
+                }
               }
             } else {
               gpsMissingReason = 'unavailable';

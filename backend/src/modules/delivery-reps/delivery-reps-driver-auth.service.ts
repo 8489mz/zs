@@ -38,6 +38,9 @@ import {
 import { DRIVER_TOKEN_ERRORS, repPinVersion, withPinVersion } from './delivery-reps.helpers';
 import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { generatePhoneSearchVariants } from '../../core/utils/phone-utils';
+import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
+import { checkVanDeviceClock } from './van-clock-skew.helper';
+import type { RecordVanSuspicionParams } from './services/van-fraud-radar.service';
 
 /**
  * Driver-portal token lifetime: 24 hours, deliberately shorter than the
@@ -55,17 +58,22 @@ export interface DeliveryRepsDriverAuthDeps {
   db: Kysely<Database>;
   // Optional with a fresh default, same shape as the facade ctor param.
   authCache?: AuthCacheService;
+  // Radar evidence sink for the device-clock skew check at login;
+  // absent in spec harnesses (skew still computed and returned).
+  recordSuspicionEvent?: (params: RecordVanSuspicionParams) => Promise<unknown>;
 }
 
 @Injectable()
 export class DeliveryRepsDriverAuthService {
   private readonly db: Kysely<Database>;
   private readonly authCache: AuthCacheService;
+  private readonly recordSuspicionEvent?: DeliveryRepsDriverAuthDeps['recordSuspicionEvent'];
   private readonly driverLoginLimiter = new LoginAttemptLimiter();
 
   constructor(deps: DeliveryRepsDriverAuthDeps) {
     this.db = deps.db;
     this.authCache = deps.authCache ?? new AuthCacheService();
+    this.recordSuspicionEvent = deps.recordSuspicionEvent;
   }
 
   async driverLogin(payload: {
@@ -73,7 +81,15 @@ export class DeliveryRepsDriverAuthService {
     pinCode: string;
     companyCode?: string;
     tenantId?: string;
-  }): Promise<{ token: string; rep: Record<string, unknown>; mustChangePin: boolean }> {
+    deviceTime?: string;
+  }): Promise<{
+    token: string;
+    rep: Record<string, unknown>;
+    mustChangePin: boolean;
+    serverTime: string;
+    timezone: string;
+    clockSkewMinutes: number | null;
+  }> {
     const rawPhone = String(payload?.phone || '').trim();
     const pinCode = String(payload?.pinCode || '').trim();
     const companyScope = payload?.companyCode || payload?.tenantId;
@@ -98,12 +114,19 @@ export class DeliveryRepsDriverAuthService {
   }
 
   private async driverLoginInternal(
-    payload: { phone: string; pinCode: string; companyCode?: string; tenantId?: string },
+    payload: { phone: string; pinCode: string; companyCode?: string; tenantId?: string; deviceTime?: string },
     rawPhone: string,
     pinCode: string,
     companyScope: string | undefined,
     rateLimitKey: string,
-  ): Promise<{ token: string; rep: Record<string, unknown>; mustChangePin: boolean }> {
+  ): Promise<{
+    token: string;
+    rep: Record<string, unknown>;
+    mustChangePin: boolean;
+    serverTime: string;
+    timezone: string;
+    clockSkewMinutes: number | null;
+  }> {
     const cleanDigits = rawPhone.replace(/\D/g, '');
     // M14: نفس دالة التطبيع التي يبني بها driverLogin مفتاح المحدِّد —
     // رقم واحد بأي صيغة يطابق صفاً واحداً ودلواً واحداً.
@@ -269,9 +292,24 @@ export class DeliveryRepsDriverAuthService {
     );
     this.driverLoginLimiter.recordSuccess(rateLimitKey);
 
+    // Device-clock skew check: warn + radar evidence beyond 5min,
+    // never a login refusal; the response clock fields let the phone
+    // store the server offset for tenant-tz display + offline stamps.
+    const clock = await checkVanDeviceClock({
+      deviceTime: payload?.deviceTime,
+      timezone: await getTenantTimezone(this.db, String(matchedRep.tenant_id)),
+      context: 'login',
+      tenantId: String(matchedRep.tenant_id),
+      accountId: matchedRep.account_id ? String(matchedRep.account_id) : null,
+      repId: Number(matchedRep.id),
+      repName: matchedRep.name ? String(matchedRep.name) : undefined,
+      recordSuspicionEvent: this.recordSuspicionEvent,
+    });
+
     return {
       token,
       mustChangePin,
+      ...clock,
       rep: {
         id: matchedRep.id,
         name: matchedRep.name,

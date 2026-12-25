@@ -98,14 +98,64 @@ export class PreSalesOrderReadsSlice {
 
     const orders = await qb.orderBy('so.id', 'desc').limit(limit).offset(offset).execute();
 
+    // Rep delivery UI: my-orders cards show the booked items and the
+    // door-delivery form edits delivered qty per line, so the list
+    // carries items (one batched query, never per order).
+    const orderIds = orders.map((o: any) => Number(o.id));
+    const itemRows = orderIds.length
+      ? await this.anyDb
+          .selectFrom('sales_order_items as soi')
+          .select([
+            'soi.id',
+            'soi.sales_order_id as salesOrderId',
+            'soi.product_id as productId',
+            'soi.product_name as productName',
+            'soi.unit_name as unitName',
+            'soi.unit_multiplier as unitMultiplier',
+            'soi.quantity',
+            'soi.delivered_quantity as deliveredQuantity',
+            'soi.rejected_quantity as rejectedQuantity',
+            'soi.unit_price as unitPrice',
+            'soi.total',
+          ])
+          .where('soi.sales_order_id', 'in', orderIds)
+          .where('soi.tenant_id', '=', tenantId)
+          .orderBy('soi.id', 'asc')
+          .execute()
+      : [];
+    const itemsByOrder = new Map<number, any[]>();
+    for (const it of itemRows) {
+      const key = Number(it.salesOrderId);
+      const list = itemsByOrder.get(key) || [];
+      list.push({
+        id: Number(it.id),
+        productId: Number(it.productId),
+        productName: it.productName,
+        unitName: it.unitName,
+        unitMultiplier: Number(it.unitMultiplier || 1),
+        quantity: Number(it.quantity || 0),
+        deliveredQuantity: Number(it.deliveredQuantity || 0),
+        rejectedQuantity: Number(it.rejectedQuantity || 0),
+        unitPrice: Number(it.unitPrice || 0),
+        total: Number(it.total || 0),
+        lineTotal: Number(it.total || 0),
+      });
+      itemsByOrder.set(key, list);
+    }
+
     return {
-      orders: orders.map((o: any) => ({
-        ...o,
-        id: Number(o.id),
-        subtotalAmount: Number(o.subtotalAmount || 0),
-        discountAmount: Number(o.discountAmount || 0),
-        totalAmount: Number(o.totalAmount || 0),
-      })),
+      orders: orders.map((o: any) => {
+        const items = itemsByOrder.get(Number(o.id)) || [];
+        return {
+          ...o,
+          id: Number(o.id),
+          subtotalAmount: Number(o.subtotalAmount || 0),
+          discountAmount: Number(o.discountAmount || 0),
+          totalAmount: Number(o.totalAmount || 0),
+          items,
+          itemsCount: items.length,
+        };
+      }),
       total: orders.length,
     };
   }

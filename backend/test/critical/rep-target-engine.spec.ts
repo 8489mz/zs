@@ -9,6 +9,7 @@ import {
   extractAssignedRepIds,
   aggregateCustomerBalancesByRep,
   resolveIsolatedRepCustomerBalance,
+  repVisibleAvailableCredit,
   validateIsolatedRepCollection,
 } from '../../src/modules/delivery-reps/rep-target.engine';
 
@@ -264,6 +265,25 @@ assert.equal(colCrossRepBlocked.allowed, false);
 assert.equal(colCrossRepBlocked.errorCode, 'REP_ISOLATED_BALANCE_EXCEEDED');
 assert.equal(colCrossRepBlocked.repPreviousBalance, 500);
 assert.equal(colCrossRepBlocked.repNewBalance, 500);
+// Cross-rep privacy: the refusal never names the other rep's 2000.
+assert.ok(!colCrossRepBlocked.errorMessage?.includes('2000'), 'other rep amount leaked in refusal');
+assert.ok(colCrossRepBlocked.errorMessage?.includes('مندوباً آخر'));
+
+// Available credit is the only total-derived number a rep sees:
+// limit 3000, total 2500 (500 own + 2000 other) -> 500 available,
+// and unlimited credit has no cap to preview.
+assert.equal(
+  repVisibleAvailableCredit({ creditLimit: 3000, creditUnlimited: false, totalCustomerBalance: 2500, moneyDigits: 2 }),
+  500,
+);
+assert.equal(
+  repVisibleAvailableCredit({ creditLimit: 0, creditUnlimited: true, totalCustomerBalance: 2500, moneyDigits: 2 }),
+  null,
+);
+assert.equal(
+  repVisibleAvailableCredit({ creditLimit: 100, creditUnlimited: false, totalCustomerBalance: 2500, moneyDigits: 2 }),
+  0,
+);
 
 // Case C: Legacy single-rep customer with opening balance (no ledger rows yet)
 const legacySingleRepView = resolveIsolatedRepCustomerBalance({

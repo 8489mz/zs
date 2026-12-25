@@ -140,11 +140,78 @@ export function handleVanRepBackStep<T extends string>(
  * Swipe left-to-right anywhere = back (owner). Ignores swipes that
  * start inside a horizontally scrollable strip or a write field so
  * scrollers/buttons/typing keep working.
+ *
+ * While the finger moves, a light back-arrow pill follows it from
+ * the left edge (CSS transform/opacity only, rAF-throttled, no
+ * library): it grows with the drag and turns solid once the 80px
+ * back threshold is crossed, so the rep sees the gesture register
+ * before lifting the finger. Removed on touchend/touchcancel.
  */
+export const VAN_SWIPE_BACK_INDICATOR_CLASS = 'van-swipe-back-indicator';
+
 export function installVanRepSwipeBack(onBack: () => void, doc: Document = document): () => void {
   let startX = 0;
   let startY = 0;
   let tracking = false;
+  let indicator: HTMLElement | null = null;
+  let rafPending = false;
+  let rafId: number | null = null;
+  let lastDx = 0;
+  let lastDy = 0;
+
+  const ensureIndicator = (): HTMLElement => {
+    if (!indicator) {
+      indicator = doc.createElement('div');
+      indicator.className = VAN_SWIPE_BACK_INDICATOR_CLASS;
+      indicator.setAttribute('aria-hidden', 'true');
+      indicator.textContent = '\u2190';
+      indicator.style.cssText = [
+        'position:fixed',
+        'left:0',
+        'top:50%',
+        'z-index:2147483000',
+        'width:44px',
+        'height:44px',
+        'border-radius:50%',
+        'display:flex',
+        'align-items:center',
+        'justify-content:center',
+        'font-size:22px',
+        'font-weight:800',
+        'color:#ffffff',
+        'background:rgba(23,14,94,0.55)',
+        'box-shadow:0 4px 14px rgba(15,23,42,0.35)',
+        'pointer-events:none',
+        'opacity:0',
+        'will-change:transform,opacity',
+      ].join(';');
+      doc.body.appendChild(indicator);
+    }
+    return indicator;
+  };
+
+  const paintIndicator = () => {
+    rafPending = false;
+    if (!tracking) return;
+    const el = ensureIndicator();
+    const dx = Math.max(0, lastDx);
+    const progress = Math.min(1, dx / 80);
+    const follow = Math.min(dx * 0.6, 72);
+    el.style.transform = `translate3d(${follow - 48}px,-50%,0) scale(${0.7 + progress * 0.3})`;
+    el.style.opacity = String(Math.min(1, progress * 1.4));
+    el.style.background = progress >= 1 ? 'rgba(23,14,94,0.95)' : 'rgba(23,14,94,0.55)';
+  };
+
+  const hideIndicator = () => {
+    if (rafId != null) {
+      doc.defaultView?.cancelAnimationFrame?.(rafId);
+      rafId = null;
+    }
+    rafPending = false;
+    indicator?.remove();
+    indicator = null;
+  };
+
   const inHorizontalScroller = (el: EventTarget | null): boolean => {
     let node = el instanceof HTMLElement ? el : null;
     while (node && node !== doc.body) {
@@ -159,23 +226,143 @@ export function installVanRepSwipeBack(onBack: () => void, doc: Document = docum
   const onTouchStart = (e: TouchEvent) => {
     if (e.touches.length !== 1 || isWriteField(e.target) || inHorizontalScroller(e.target)) {
       tracking = false;
+      hideIndicator();
       return;
     }
     tracking = true;
     startX = e.touches[0].clientX;
     startY = e.touches[0].clientY;
+    lastDx = 0;
+    lastDy = 0;
+  };
+  const onTouchMove = (e: TouchEvent) => {
+    if (!tracking || e.touches.length !== 1) {
+      hideIndicator();
+      return;
+    }
+    lastDx = e.touches[0].clientX - startX;
+    lastDy = Math.abs(e.touches[0].clientY - startY);
+    if (lastDx <= 8 || lastDy > 60) {
+      hideIndicator();
+      return;
+    }
+    if (!rafPending) {
+      rafPending = true;
+      const raf = doc.defaultView?.requestAnimationFrame;
+      if (raf)
+        rafId = raf(() => {
+          rafId = null;
+          paintIndicator();
+        });
+      else paintIndicator();
+    }
   };
   const onTouchEnd = (e: TouchEvent) => {
-    if (!tracking || e.changedTouches.length !== 1) return;
+    const wasTracking = tracking;
     tracking = false;
-    const dx = e.changedTouches[0].clientX - startX;
+    hideIndicator();
+    if (!wasTracking || e.changedTouches.length !== 1) return;
+const dx = e.changedTouches[0].clientX - startX;
     const dy = Math.abs(e.changedTouches[0].clientY - startY);
     if (dx >= 80 && dy <= 60) onBack();
   };
+  const onTouchCancel = () => {
+    tracking = false;
+    hideIndicator();
+  };
   doc.addEventListener('touchstart', onTouchStart, { passive: true });
+  doc.addEventListener('touchmove', onTouchMove, { passive: true });
   doc.addEventListener('touchend', onTouchEnd, { passive: true });
-  return () => {
+  doc.addEventListener('touchcancel', onTouchCancel, { passive: true });
+  const onVisibility = () => {
+    if (doc.visibilityState === 'hidden') {
+      tracking = false;
+      hideIndicator();
+    }
+  };
+  const onBlur = () => {
+    tracking = false;
+    hideIndicator();
+  };
+  doc.addEventListener('visibilitychange', onVisibility);
+  doc.defaultView?.addEventListener('blur', onBlur);
+return () => {
     doc.removeEventListener('touchstart', onTouchStart);
+    doc.removeEventListener('touchmove', onTouchMove);
     doc.removeEventListener('touchend', onTouchEnd);
+    doc.removeEventListener('touchcancel', onTouchCancel);
+    doc.removeEventListener('visibilitychange', onVisibility);
+    doc.defaultView?.removeEventListener('blur', onBlur);
+hideIndicator();
+  };
+}
+
+/**
+ * Anything the rep opens starts at its beginning (owner): a dialog
+ * or popup opens scrolled to its top, and an inline expansion /
+ * section opened by a button below the fold auto-scrolls so its
+ * start sits at the top of the screen — no manual scrolling to find
+ * where it begins. Android APK and Bluefy alike (plain DOM).
+ *
+ * Dialogs: a MutationObserver spots a newly added dialog, resets
+ * every scrollable inside it to the top, and brings its start into
+ * view. Expansions: a click on a button that flips aria-expanded to
+ * true (or carries data-van-scroll-open) scrolls the controlled
+ * region — aria-controls target, else the next sibling — to the top
+ * when it opens below the fold.
+ */
+export function installVanRepOpenScrollGuard(doc: Document = document): () => void {
+  const view = doc.defaultView;
+  const scrollStartIntoView = (el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    const viewportH = view?.innerHeight || 0;
+    if (viewportH > 0 && rect.top >= 0 && rect.top < viewportH * 0.5) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const resetDialogScroll = (root: HTMLElement) => {
+    root.scrollTop = 0;
+    root.querySelectorAll<HTMLElement>('*').forEach((node) => {
+      if (node.scrollHeight > node.clientHeight) node.scrollTop = 0;
+    });
+    scrollStartIntoView(root);
+  };
+
+  const observer =
+    typeof MutationObserver !== 'undefined'
+      ? new MutationObserver((mutations) => {
+          for (const mutation of mutations) {
+            mutation.addedNodes.forEach((node) => {
+              if (!(node instanceof HTMLElement)) return;
+              const dialog = node.matches('.standard-dialog-container, [role="dialog"]')
+                ? node
+                : node.querySelector<HTMLElement>('.standard-dialog-container, [role="dialog"]');
+              if (dialog) resetDialogScroll(dialog);
+            });
+          }
+        })
+      : null;
+  observer?.observe(doc.body, { childList: true, subtree: true });
+
+  const onClick = (e: Event) => {
+    const target = e.target instanceof HTMLElement ? e.target.closest('button, [role="button"]') : null;
+    if (!(target instanceof HTMLElement)) return;
+    const wantsScroll = target.hasAttribute('data-van-scroll-open') || target.hasAttribute('aria-expanded');
+    if (!wantsScroll) return;
+    // Let React render the expansion first, then bring its start up.
+    setTimeout(() => {
+      if (target.getAttribute('aria-expanded') === 'false') return;
+      const controlsId = target.getAttribute('aria-controls');
+      const region =
+        (controlsId ? doc.getElementById(controlsId) : null) ||
+        (target.nextElementSibling instanceof HTMLElement ? target.nextElementSibling : null);
+      if (region) scrollStartIntoView(region);
+    }, 60);
+  };
+  doc.addEventListener('click', onClick, true);
+
+  return () => {
+    observer?.disconnect();
+    doc.removeEventListener('click', onClick, true);
   };
 }

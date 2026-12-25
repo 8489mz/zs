@@ -7,6 +7,7 @@ import { recordTreasuryTransaction } from '../../../common/utils/treasury-transa
 import { calculateRepTargetMetrics, calculateRepCommissionMetrics } from '../rep-target.engine';
 import { getMonthlyOfficialHolidayDates } from './van-common.util';
 import { assertVanFeatureEnabled } from './van-feature-lock.helper';
+import { loadVanBlindSettings } from './van-blind-settings.helper';
 import {
   AccountingPostingService,
   tenantBaseCurrency,
@@ -384,7 +385,29 @@ export class VanTargetsService {
   /**
    * Gets computed target & commission metrics for a representative.
    */
-  async getRepTarget(tenantId: string, repId: number, periodMonth?: string) {
+  async getRepTarget(
+    tenantId: string,
+    repId: number,
+    periodMonth?: string,
+    opts?: { repSelf?: boolean },
+  ): Promise<any> {
+    // vanShowRepTargets off hides the target from the REP only —
+    // admin reads (no repSelf) always see it. The driver my-target
+    // route is the repSelf caller; active-trip already omits
+    // targetMetrics under the same setting.
+    if (opts?.repSelf) {
+      const blind = await loadVanBlindSettings(this.anyDb, tenantId);
+      if (!blind.showRepTargets) {
+        return {
+          repId,
+          showRepTargets: false,
+          metrics: null,
+          targetAmount: 0,
+          collectionTarget: null,
+          visitsTarget: null,
+        };
+      }
+    }
     const now = new Date();
     const month = periodMonth || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     const [y, m] = month.split('-').map(Number);

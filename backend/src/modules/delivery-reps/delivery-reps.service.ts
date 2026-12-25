@@ -18,6 +18,7 @@ import { DeliveryRepsSettlementsService } from './delivery-reps-settlements.serv
 import { DeliveryRepsDriverAuthService } from './delivery-reps-driver-auth.service';
 import { DeliveryRepsDriverOrdersService } from './delivery-reps-driver-orders.service';
 import { DeliveryRepsSharedHelpersService } from './delivery-reps-shared-helpers.service';
+import { VanFraudRadarService } from './services/van-fraud-radar.service';
 
 @Injectable()
 export class DeliveryRepsService {
@@ -34,6 +35,9 @@ export class DeliveryRepsService {
     private readonly accountingPosting: AccountingPostingService,
     private readonly salesFinance: SalesFinanceService,
     @Optional() private readonly authCache: AuthCacheService = new AuthCacheService(),
+    // Radar sink for the login device-clock skew check; optional so
+    // spec harnesses constructing the facade manually keep working.
+    @Optional() private readonly vanFraudRadarService?: VanFraudRadarService,
   ) {
     this.admin = new DeliveryRepsAdminService({
       db: this.db,
@@ -59,6 +63,9 @@ export class DeliveryRepsService {
     this.driverAuthService = new DeliveryRepsDriverAuthService({
       db: this.db,
       authCache: this.authCache,
+      recordSuspicionEvent: this.vanFraudRadarService
+        ? (params) => this.vanFraudRadarService!.recordSuspicionEvent(params)
+        : undefined,
     });
     this.driverOrders = new DeliveryRepsDriverOrdersService({
       db: this.db,
@@ -254,7 +261,15 @@ export class DeliveryRepsService {
     pinCode: string;
     companyCode?: string;
     tenantId?: string;
-  }): Promise<{ token: string; rep: Record<string, unknown>; mustChangePin: boolean }> {
+    deviceTime?: string;
+  }): Promise<{
+    token: string;
+    rep: Record<string, unknown>;
+    mustChangePin: boolean;
+    serverTime: string;
+    timezone: string;
+    clockSkewMinutes: number | null;
+  }> {
     return this.driverAuthService.driverLogin(payload);
   }
 

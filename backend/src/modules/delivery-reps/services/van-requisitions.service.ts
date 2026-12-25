@@ -75,6 +75,7 @@ export class VanRequisitionsService {
         [key: string]: any;
       }>;
       notes?: string;
+      customerId?: number;
       allowMultiplePending?: boolean;
       clientTxId?: string;
       /** Staff user submitting for the rep (admin funnel); binds branch scope for an unbound rep. */
@@ -83,6 +84,21 @@ export class VanRequisitionsService {
   ) {
     if (!payload.items || !payload.items.length) {
       throw new AppError('يجب تحديد صنف واحد على الأقل لطلب التحميل', 'EMPTY_LOAD_ITEMS', 400);
+    }
+
+    // Optional customer tag must name a real tenant customer.
+    let taggedCustomerId: number | null = null;
+    if (payload.customerId != null && Number(payload.customerId) > 0) {
+      const customer = await this.anyDb
+        .selectFrom('customers')
+        .select(['id'])
+        .where('id', '=', Number(payload.customerId))
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      if (!customer) {
+        throw new AppError('العميل المحدد لطلب التحميل غير موجود', 'LOAD_CUSTOMER_NOT_FOUND', 400);
+      }
+      taggedCustomerId = Number(customer.id);
     }
 
     // INV-VAN-OFFLINE-PAYLOAD-PARITY: a retry replays the original
@@ -187,6 +203,7 @@ export class VanRequisitionsService {
             requested_items: JSON.stringify(payload.items.map((it) => ({ ...it, sourceWarehouseId }))),
             approved_items: JSON.stringify(payload.items.map((it) => ({ ...it, sourceWarehouseId }))),
             notes: payload.notes || null,
+            customer_id: taggedCustomerId,
             ...(payload.clientTxId ? { client_tx_id: payload.clientTxId } : {}),
           })
           .returning(['id'])
@@ -248,6 +265,7 @@ export class VanRequisitionsService {
             requested_items: JSON.stringify(groupItems),
             approved_items: JSON.stringify(groupItems),
             notes: payload.notes || null,
+            customer_id: taggedCustomerId,
             ...(clientTxIdPending ? { client_tx_id: clientTxIdPending } : {}),
           })
           .returning(['id'])
@@ -298,6 +316,9 @@ export class VanRequisitionsService {
       .leftJoin('users as u', (join: any) =>
         join.onRef('u.id', '=', 'vlr.reviewed_by').onRef('u.tenant_id', '=', 'vlr.tenant_id'),
       )
+      .leftJoin('customers as cust', (join: any) =>
+        join.onRef('cust.id', '=', 'vlr.customer_id').onRef('cust.tenant_id', '=', 'vlr.tenant_id'),
+      )
       .select([
         'vlr.id',
         'vlr.doc_no as docNo',
@@ -322,6 +343,8 @@ export class VanRequisitionsService {
         'vlr.requested_items as requestedItems',
         'vlr.approved_items as approvedItems',
         'vlr.notes',
+        'vlr.customer_id as customerId',
+        sql<string>`coalesce(cust.name, '')`.as('customerName'),
         'vlr.rejection_reason as rejectionReason',
         'vlr.trip_id as tripId',
         sql<string>`coalesce(u.username, '')`.as('reviewedByName'),
@@ -336,9 +359,17 @@ export class VanRequisitionsService {
     const rows = await q.orderBy('vlr.id', 'desc').limit(50).execute();
 
     const allProductIds = new Set<number>();
+    const safeItems = (raw: any, fallback: any[] = []): any[] => {
+      try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        return Array.isArray(parsed) ? parsed : fallback;
+      } catch {
+        return fallback;
+      }
+    };
     const parsedRows = rows.map((r: any) => {
-      const req = typeof r.requestedItems === 'string' ? JSON.parse(r.requestedItems) : r.requestedItems || [];
-      const app = typeof r.approvedItems === 'string' ? JSON.parse(r.approvedItems) : r.approvedItems || req;
+      const req = safeItems(r.requestedItems);
+      const app = safeItems(r.approvedItems, req);
       req.forEach((it: any) => allProductIds.add(Number(it.productId)));
       app.forEach((it: any) => allProductIds.add(Number(it.productId)));
       return { ...r, requestedItems: req, approvedItems: app };

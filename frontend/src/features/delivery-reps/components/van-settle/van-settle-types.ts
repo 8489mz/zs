@@ -76,6 +76,7 @@ export interface VanSettleTabProps {
   ) => void;
   isSubmitting: boolean;
   isBlindSettlement?: boolean;
+  isBlindCount?: boolean;
 }
 
 export type SettleSection = 'settle' | 'activity';

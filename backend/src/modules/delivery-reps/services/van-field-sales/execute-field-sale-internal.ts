@@ -14,7 +14,6 @@ import {
 import { evaluateAppliedPriceListLine, findBelowFloorSaleItems, isOfferActive, pickBestApplicableOffer, resolvePriceListDiscountCap } from '../../../sales/helpers/sales-write.helper';
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.helper';
-import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper';
 import { resolveSaleTaxRate } from '../../../sales/engines/sale-tax-rate.engine';
 import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../../common/utils/sale-unit-multiplier.engine';
 import { allocateVanSaleLinePricing } from '../../../sales/engines/invoice-discount.engine';
@@ -71,7 +70,12 @@ export class ExecuteFieldSaleInternalSlice {
 
     // INV-VAN-OFFLINE-TIMESTAMPS: the gate runs first, before any read — a tampered
     // or stale offline stamp fails fast and writes nothing.
-    const offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
+    // Owner radar records a future/stale claimed instant (phone clock
+    // moved) before the gate's rejection stands unchanged.
+    const offlineCreatedAt = await this.vanFraudRadarService.validateOfflineCreatedAtOrRecord({
+      tenantId, accountId, repId, tripId: payload.tripId,
+      offlineCreatedAt: payload.offlineCreatedAt, movementAr: 'فاتورة بيع ميداني',
+    });
     const trip = await this.anyDb
       .selectFrom('van_sales_trips as vt')
       .leftJoin('stock_locations as van', (join: any) => join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'))
@@ -675,6 +679,7 @@ export class ExecuteFieldSaleInternalSlice {
                 customerId: resolvedCustomerId,
                 customerName,
                 eventCode: 'VAN_SUSPICION_PRICE_MANIPULATION',
+                wasBlocked: true,
                 severity: 'critical',
                 titleAr: 'محاولة تلاعب وخفض سعر بيع صنف تحت السعر المعتمد',
                 detailsAr: `حاول المندوب بيع الصنف "${prod.name || pid}" بسعر (${clientPrice} ج.م) أقل من السعر المعتمد (${systemAuthorizedPrice} ج.م) بفارق إجمالي (${attemptedDiff} ج.م).`,
@@ -743,6 +748,7 @@ export class ExecuteFieldSaleInternalSlice {
             customerId: resolvedCustomerId,
             customerName,
             eventCode: 'VAN_SUSPICION_UNAUTHORIZED_CASH_DISCOUNT',
+            wasBlocked: true,
             severity: 'high',
             titleAr: 'محاولة منح خصم على سطر بدون صلاحية خصم (can_give_discount مغلقة)',
             detailsAr: `حاول المندوب منح خصم على الصنف "${prod.name || pid}" بقيمة ${lineDiscount} ج.م رغم أن صلاحية منح الخصم (can_give_discount) مغلقة له.`,
@@ -880,6 +886,7 @@ export class ExecuteFieldSaleInternalSlice {
             customerId: resolvedCustomerId,
             customerName,
             eventCode: 'VAN_SUSPICION_UNAUTHORIZED_CASH_DISCOUNT',
+            wasBlocked: true,
             severity: 'high',
             titleAr: 'محاولة منح خصم نقدي على الفاتورة بدون صلاحية خصم الفاتورة (can_give_invoice_discount مغلقة)',
             detailsAr: `حاول المندوب منح خصم بقيمة ${invoiceCashDiscount} ج.م على بيع ميداني رغم أن صلاحية خصم الفاتورة (can_give_invoice_discount) مغلقة له (خصم السطور فقط).`,
@@ -1222,6 +1229,7 @@ export class ExecuteFieldSaleInternalSlice {
               customerId: resolvedCustomerId,
               customerName: custRecord.name || customerName,
               eventCode: 'VAN_SUSPICION_CREDIT_BYPASS',
+              wasBlocked: true,
               severity: 'high',
               titleAr: 'محاولة كسر سقف الائتمان أو البيع الآجل لعميل محظور',
               detailsAr: creditCheck.errorMessageAr || `حاول المندوب بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" بالمخالفة لضوابط الائتمان.`,
@@ -1250,6 +1258,7 @@ export class ExecuteFieldSaleInternalSlice {
                 customerId: resolvedCustomerId,
                 customerName: custRecord.name || customerName,
                 eventCode: 'VAN_SUSPICION_CREDIT_LIMIT_FLAG',
+                wasBlocked: true,
                 severity: 'high',
                 titleAr: 'محاولة بيع فوق سقف الائتمان بدون صلاحية تجاوز السقف',
                 detailsAr: `حاول المندوب بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" متجاوزاً سقف الائتمان بمقدار ${Number(creditCheck.exceededAmount || 0)} ج.م رغم أن صلاحية البيع فوق السقف (can_sell_over_credit_limit) مغلقة له.`,
@@ -1348,7 +1357,7 @@ export class ExecuteFieldSaleInternalSlice {
           // receipt instant as received_at (POS pattern, verbatim).
           // Online: the spread is empty and the column defaults apply.
           ...offlineSaleTimestamps(offlineCreatedAt),
-          gps_missing_reason: payload.gpsMissingReason || null,
+          gps_missing_reason: payload.deliveryGpsLat != null && payload.deliveryGpsLng != null ? null : payload.gpsMissingReason || null,
           delivery_proof_photo: payload.deliveryProofPhoto || null,
           packaging_breakdown: payload.packagingBreakdown ? JSON.stringify(payload.packagingBreakdown) : null,
           tenant_id: tenantId,
@@ -1578,19 +1587,17 @@ export class ExecuteFieldSaleInternalSlice {
     // GPS location learning after posting (best-effort, never blocks).
     if (resolvedCustomerId) {
       await recordSaleLocationLearning(this.anyDb, this.vanFraudRadarService, {
-        tenantId,
-        accountId,
-        customerId: resolvedCustomerId,
-        customerName,
-        repId,
-        tripId: payload.tripId,
-        saleId: createdSaleId,
-        docNo,
-        creditOwed,
-        lat: payload.deliveryGpsLat,
-        lng: payload.deliveryGpsLng,
+        tenantId, accountId, customerId: resolvedCustomerId, customerName, repId,
+        tripId: payload.tripId, saleId: createdSaleId, docNo, creditOwed,
+        lat: payload.deliveryGpsLat, lng: payload.deliveryGpsLng,
       });
     }
+
+    // Owner radar: many invoices from one spot (signal only).
+    await this.vanFraudRadarService.checkManyInvoicesSamePlace({
+      tenantId, accountId, repId, tripId: payload.tripId,
+      lat: payload.deliveryGpsLat, lng: payload.deliveryGpsLng,
+    });
 
     return {
       ok: true,

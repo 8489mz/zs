@@ -49,3 +49,24 @@ describe('CustomSelect mobileListOnly (INV-VAN-MOBILE-DROPDOWN-LIST-ONLY)', () =
     expect(input.selectionEnd).toBe('كافة الخطوط'.length);
   });
 });
+
+describe('CustomSelect mobile list-only default (INV-MOBILE-DROPDOWN-LIST-ONLY-DEFAULT)', () => {
+  it('mobile default (no prop): list only everywhere', () => {
+    mockViewport(true);
+    render(<CustomSelect value="all" onChange={() => {}} options={options} />);
+    const input = screen.getByRole('combobox') as HTMLInputElement;
+    expect(input.readOnly).toBe(true);
+    expect(input.getAttribute('inputmode')).toBe('none');
+  });
+
+  it('mobile opt-out and create-option stay typable', () => {
+    mockViewport(true);
+    const { unmount } = render(
+      <CustomSelect value="all" onChange={() => {}} options={options} mobileListOnly={false} />,
+    );
+    expect((screen.getByRole('combobox') as HTMLInputElement).readOnly).toBe(false);
+    unmount();
+    render(<CustomSelect value="all" onChange={() => {}} options={options} onCreateOption={() => {}} />);
+    expect((screen.getByRole('combobox') as HTMLInputElement).readOnly).toBe(false);
+  });
+});

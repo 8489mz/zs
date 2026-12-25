@@ -136,8 +136,7 @@ export function useAdminRequisitionReview(
         // rep-requested line also never approves past the requested
         // qty; supervisor-added lines (requestedQty 0) are exempt.
         const avail = l.warehouseAvailQty > 0 ? l.warehouseAvailQty : Number.POSITIVE_INFINITY;
-        const requestedCap = l.requestedQty > 0 ? l.requestedQty : Number.POSITIVE_INFINITY;
-        const safe = Math.min(avail, requestedCap, Math.max(0, newQty));
+        const safe = Math.min(avail, Math.max(0, newQty));
         const mult = l.packagingUnit?.multiplier || 1;
         let c = l.approvedCartons;
         let p = l.approvedPieces;
@@ -158,8 +157,7 @@ export function useAdminRequisitionReview(
         // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: clamp the approved total
         // to the available qty, keeping the carton/piece split.
         const avail = l.warehouseAvailQty > 0 ? l.warehouseAvailQty : Number.POSITIVE_INFINITY;
-        const requestedCap = l.requestedQty > 0 ? l.requestedQty : Number.POSITIVE_INFINITY;
-        const total = Math.min(avail, requestedCap, Math.max(0, cartons) * mult + Math.max(0, pieces));
+        const total = Math.min(avail, Math.max(0, cartons) * mult + Math.max(0, pieces));
         const safeC = mult > 1 ? Math.floor(total / mult) : Math.max(0, cartons);
         const safeP = mult > 1 ? total - safeC * mult : Math.max(0, pieces);
         return {
@@ -186,8 +184,7 @@ export function useAdminRequisitionReview(
         // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: adding one more unit
         // never passes what the source warehouse can load.
         const avail = existing.warehouseAvailQty > 0 ? existing.warehouseAvailQty : Number.POSITIVE_INFINITY;
-        const requestedCap = existing.requestedQty > 0 ? existing.requestedQty : Number.POSITIVE_INFINITY;
-        const newQty = Math.min(avail, requestedCap, existing.approvedQty + inc);
+        const newQty = Math.min(avail, existing.approvedQty + inc);
         const newCartons = mult > 1 ? Math.floor(newQty / mult) : (existing.approvedCartons || 0);
         return prev.map((l) =>
           l.productId === prod.id

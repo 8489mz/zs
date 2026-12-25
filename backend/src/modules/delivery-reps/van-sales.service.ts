@@ -15,6 +15,7 @@ import { VanTargetsService } from './services/van-targets.service';
 import { VanTransfersService } from './services/van-transfers.service';
 import { VanRoutesService } from './services/van-routes.service';
 import { VanFraudRadarService, RecordVanSuspicionParams } from './services/van-fraud-radar.service';
+import { normalizeVanFraudRadarService } from './services/van-fraud-radar-normalize.helper';
 import { VanCollectionsAndSwapsService } from './services/van-collections-and-swaps.service';
 import { VanFieldSalesService } from './services/van-field-sales.service';
 import { VanTripLifecycleService, type VanStockItem, type VanTripSummary } from './services/van-trip-lifecycle.service';
@@ -22,7 +23,6 @@ import { VanRepFinancialLedgerService } from './services/van-rep-financial-ledge
 import { VanExpensesPackagingCustomersService } from './services/van-expenses-packaging-customers.service';
 import { VanRepEmployeeLinkService } from './services/van-rep-employee-link.service';
 import { VanRequisitionDispatchService } from './services/van-requisition-dispatch.service';
-
 import { StockBatchHelpersService } from './van-sales/stock-batch-helpers';
 import type {
   GetFraudRadarEventsOptions,
@@ -30,6 +30,7 @@ import type {
   MoveVanStockParams,
   GetActiveTripResult,
   OpenTripAndLoadPayload,
+  OpenTripAndLoadResult,
   LoadSupplementaryStockToActiveTripPayload,
   ExecuteFieldSalePayload,
   ExecuteFieldSaleResult,
@@ -43,6 +44,7 @@ import type {
   SettleTripPayload,
   SettleTripResult,
   ListDriverSalesFilters,
+  ListFieldVisitsFilters,
   CreateFleetVehiclePayload,
   UpdateFleetVehiclePayload,
   RecordFuelLogPayload,
@@ -107,10 +109,8 @@ export class VanSalesService {
   private repEmployeeLink: VanRepEmployeeLinkService | undefined;
   private requisitionDispatch: VanRequisitionDispatchService | undefined;
   // Slice services are LAZY (first-call construction), like the 7 service
-  // getters above: specs build this class with Object.create (no ctor),
-  // so a delegate must still work when the ctor never ran. Eager ctor
-  // construction broke openTripAndLoad / createLoadRequisitionByAdmin /
-  // pushRepShortagesToPayroll for those specs (slice field undefined).
+  // getters above: specs build this class with Object.create (no ctor), so
+  // a delegate must still work when the ctor never ran (eager ctor broke it).
   private stockBatchHelpersInstance?: StockBatchHelpersService;
   private get stockBatchHelpers(): StockBatchHelpersService {
     return (this.stockBatchHelpersInstance ??= new StockBatchHelpersService(this.db));
@@ -235,7 +235,11 @@ export class VanSalesService {
     vanFraudRadarService?: VanFraudRadarService,
     @Optional() private readonly cashDrawerService?: CashDrawerBalancePort,
   ) {
-    this.vanFraudRadarService = vanFraudRadarService ?? new VanFraudRadarService(db);
+    // Partial radar stubs (spec harnesses) are completed once here so
+    // every downstream consumer (field sales, collections, returns,
+    // routes, trip pin gates) sees the full surface — see
+    // van-fraud-radar-normalize.helper.
+    this.vanFraudRadarService = normalizeVanFraudRadarService(vanFraudRadarService ?? new VanFraudRadarService(db));
     this.vanFleetService = vanFleetService ?? new VanFleetService(db);
     this.vanRequisitionsService = vanRequisitionsService ?? new VanRequisitionsService(db);
     this.vanReturnsService =
@@ -539,7 +543,7 @@ export class VanSalesService {
     tenantId: string,
     accountId: string,
     payload: OpenTripAndLoadPayload,
-  ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
+  ): Promise<OpenTripAndLoadResult> {
     return this.tripDelegates.openTripAndLoad(repId, tenantId, accountId, payload);
   }
 
@@ -873,8 +877,8 @@ export class VanSalesService {
     );
   }
 
-  async getRepTarget(tenantId: string, repId: number, periodMonth?: string) {
-    return this.targets.getRepTarget(tenantId, repId, periodMonth);
+  async getRepTarget(tenantId: string, repId: number, periodMonth?: string, opts?: { repSelf?: boolean }) {
+    return this.targets.getRepTarget(tenantId, repId, periodMonth, opts);
   }
 
   async listAllRepTargets(tenantId: string, periodMonth?: string) {
@@ -931,10 +935,7 @@ export class VanSalesService {
     return this.routes.recordFieldVisit(arg1, arg2, arg3, payload);
   }
 
-  async listFieldVisits(
-    tenantId: string,
-    filters?: { repId?: number; customerId?: number; visitType?: string; dateFrom?: string; dateTo?: string },
-  ) {
+  async listFieldVisits(tenantId: string, filters?: ListFieldVisitsFilters) {
     return this.routes.listFieldVisits(tenantId, filters);
   }
 

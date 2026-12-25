@@ -11,6 +11,7 @@ import type {
   ListDriverSalesFilters,
   LoadSupplementaryStockToActiveTripPayload,
   OpenTripAndLoadPayload,
+  OpenTripAndLoadResult,
   SettleTripPayload,
   SettleTripResult,
   SubmitTripSettlementPayload,
@@ -35,7 +36,7 @@ export class TripDelegatesService {
     tenantId: string,
     accountId: string,
     payload: OpenTripAndLoadPayload,
-  ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
+  ): Promise<OpenTripAndLoadResult> {
     return this.getTripLifecycle().openTripAndLoad(repId, tenantId, accountId, payload);
   }
 
@@ -77,7 +78,7 @@ export class TripDelegatesService {
   async listTripsForAdmin(
     tenantId: string,
     filters?: { repId?: number; status?: string; dateFrom?: string; dateTo?: string },
-  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }> {
+  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; timezone: string }> {
     return this.getTripLifecycle().listTripsForAdmin(tenantId, filters);
   }
 

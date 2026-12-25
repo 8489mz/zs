@@ -35,8 +35,8 @@ export class TargetsService {
     );
   }
 
-  async getRepTarget(tenantId: string, repId: number, periodMonth?: string) {
-    return this.vanTargetsService.getRepTarget(tenantId, repId, periodMonth);
+  async getRepTarget(tenantId: string, repId: number, periodMonth?: string, opts?: { repSelf?: boolean }) {
+    return this.vanTargetsService.getRepTarget(tenantId, repId, periodMonth, opts);
   }
 
   async listAllRepTargets(tenantId: string, periodMonth?: string) {

@@ -138,7 +138,7 @@ async function main(): Promise<void> {
   // 5. The debt capsule still flags over-limit only for limited
   // customers — an uncapped customer can never trip it.
   assert.ok(
-    src.includes('!creditView.unlimited && creditView.totalKnown && totalDebt > creditView.creditLimit'),
+    src.includes('!creditView.unlimited && creditView.availableCredit === 0'),
     'the debt capsule over-limit flag must still require a limited customer',
   );
 

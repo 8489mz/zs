@@ -11,6 +11,10 @@ export interface CustomerRepBalanceItem {
   balance: number;
   totalDebit: number;
   totalCredit: number;
+  /** Supervisor debt-by-rep view only: latest field sale /
+   *  collection instants for this customer+rep. */
+  lastSaleAt?: string | null;
+  lastCollectionAt?: string | null;
 }
 
 export interface CustomerRepBalanceBreakdown {

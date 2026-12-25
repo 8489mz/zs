@@ -19,6 +19,7 @@ export class VanFieldExecutionHistorySlice {
       customerId?: number;
       date?: string;
       noSaleOnly?: boolean;
+      limit?: number;
     },
   ) {
     // 1. Fetch visits recorded via itinerary check-in
@@ -38,7 +39,11 @@ export class VanFieldExecutionHistorySlice {
       q = q.where(sql`DATE(check_in_at AT TIME ZONE ${businessTimezone})`, '=', filters.date);
     }
 
-    const rows = await q.orderBy('check_in_at', 'desc').limit(200).execute();
+    // Show-all: default page is generous and the response carries
+    // the true total + truncated flag, so a busy day never silently
+    // reads as "only a few visits" (supervisor report 2026-12-25).
+    const limit = Math.min(1000, Math.max(1, Math.floor(Number(filters?.limit) || 500)));
+    const rows = await q.orderBy('check_in_at', 'desc').limit(limit).execute();
 
     // 2. Fetch direct van field sales (cash / walk-in sales) not already linked in van_store_visits
     let directVisits: any[] = [];
@@ -62,7 +67,10 @@ export class VanFieldExecutionHistorySlice {
           's.total as sale_amount',
           's.payment_type',
           's.doc_no',
+          's.gps_missing_reason',
           'c.metadata as customer_metadata',
+          sql<number | null>`to_jsonb(c)->>'gps_lat'`.as('customer_gps_lat'),
+          sql<number | null>`to_jsonb(c)->>'gps_lng'`.as('customer_gps_lng'),
         ])
         .where('s.tenant_id', '=', tenantId)
         .where('s.van_trip_id', 'is not', null);
@@ -77,7 +85,7 @@ export class VanFieldExecutionHistorySlice {
         sq = sq.where('s.id', 'not in', linkedSaleIds);
       }
 
-      const directSales = await sq.orderBy('s.created_at', 'desc').limit(100).execute();
+      const directSales = await sq.orderBy('s.created_at', 'desc').limit(limit).execute();
 
       // INV-VAN-GEOFENCE-NO-COORDS: a direct sale is NOT a verified
       // visit — the old code hardcoded is_geofence_valid:true at
@@ -90,8 +98,8 @@ export class VanFieldExecutionHistorySlice {
       directVisits = directSales.map((s: any) => {
         const custCoords = extractCoordinatesFromCustomerLocation({ metadata: s.customer_metadata ?? null });
         const geo = FmcgVisitExecutionEngine.evaluateGeofence(
-          custCoords?.lat ?? null,
-          custCoords?.lng ?? null,
+          s.customer_gps_lat != null ? Number(s.customer_gps_lat) : (custCoords?.lat ?? null),
+          s.customer_gps_lng != null ? Number(s.customer_gps_lng) : (custCoords?.lng ?? null),
           s.check_in_lat != null ? Number(s.check_in_lat) : null,
           s.check_in_lng != null ? Number(s.check_in_lng) : null,
           300,
@@ -104,7 +112,11 @@ export class VanFieldExecutionHistorySlice {
           customer_name: s.customer_name || 'عميل نقدي عام',
           check_in_at: s.check_in_at,
           check_out_at: s.check_out_at,
-          dwell_time_seconds: 60,
+          // A direct sale has no check-in, so its duration is
+          // UNKNOWN — never a fabricated 60s that reads as a real
+          // "1 minute" visit (supervisor report 2026-12-25).
+          dwell_time_seconds: 0,
+          dwell_known: false,
           check_in_lat: s.check_in_lat != null ? Number(s.check_in_lat) : null,
           check_in_lng: s.check_in_lng != null ? Number(s.check_in_lng) : null,
           is_geofence_valid: geo.isValid,
@@ -118,12 +130,25 @@ export class VanFieldExecutionHistorySlice {
           has_collection: false,
           collection_amount: 0,
           no_sale_reason: null,
+          gps_missing_reason: s.gps_missing_reason ?? null,
           no_sale_notes: s.doc_no ? `فاتورة بيع مباشر #${s.doc_no}` : 'فاتورة بيع ميداني',
           store_inventory: '[]',
         };
       });
     }
 
+    // Real duration only: stored dwell, else check-out minus
+    // check-in, else elapsed-so-far for a still-open visit. A
+    // direct sale (dwell_known=false) stays unknown.
+    for (const r of rows as Array<(typeof rows)[number] & { dwell_known?: boolean }>) {
+      if (Number(r.dwell_time_seconds || 0) <= 0 && r.check_in_at) {
+        r.dwell_time_seconds = FmcgVisitExecutionEngine.calculateDwellTimeSeconds(
+          r.check_in_at,
+          r.check_out_at || new Date(),
+        );
+      }
+      r.dwell_known = true;
+    }
     const allVisits = [...rows, ...directVisits].sort((a: any, b: any) => {
       const ta = new Date(a.check_in_at).getTime();
       const tb = new Date(b.check_in_at).getTime();
@@ -165,9 +190,34 @@ export class VanFieldExecutionHistorySlice {
       totalCollectionsAmount: roundMoney(Number(collectionsRow?.total || 0), moneyDigits),
     };
 
+    // True totals in the same scope (before the page limit), so
+    // the supervisor sees "showing X of Y" instead of a silent cap.
+    let visitsCountQuery = this.db
+      .selectFrom('van_store_visits')
+      .select(sql<number>`count(*)`.as('total'))
+      .where('tenant_id', '=', tenantId);
+    if (filters?.tripId) visitsCountQuery = visitsCountQuery.where('trip_id', '=', filters.tripId);
+    if (filters?.repId) visitsCountQuery = visitsCountQuery.where('rep_id', '=', filters.repId);
+    if (filters?.customerId) visitsCountQuery = visitsCountQuery.where('customer_id', '=', filters.customerId);
+    if (filters?.noSaleOnly) visitsCountQuery = visitsCountQuery.where('has_sale', '=', false);
+    if (filters?.date) {
+      visitsCountQuery = visitsCountQuery.where(
+        sql`DATE(check_in_at AT TIME ZONE ${businessTimezone})`,
+        '=',
+        filters.date,
+      );
+    }
+    const visitsCountRow = await visitsCountQuery.executeTakeFirst();
+    const storeVisitsTotal = Number(visitsCountRow?.total || 0);
+    const totalCount = storeVisitsTotal + directVisits.length;
+    const truncated = storeVisitsTotal > rows.length || directVisits.length >= limit;
+
     return {
       ok: true,
       metrics,
+      totalCount,
+      returnedCount: allVisits.length,
+      truncated,
       visits: allVisits.map((r: any) => ({
         id: r.id,
         tripId: r.trip_id,
@@ -176,7 +226,21 @@ export class VanFieldExecutionHistorySlice {
         customerName: r.customer_name,
         checkInAt: r.check_in_at,
         checkOutAt: r.check_out_at,
-        dwellTimeSeconds: r.dwell_time_seconds,
+        // Rep GPS actually captured at check-in / sale — the
+        // supervisor badge must distinguish "rep GPS recorded, shop
+        // location still learning" from "no GPS from the phone".
+        checkInLat: r.check_in_lat != null ? Number(r.check_in_lat) : null,
+        checkInLng: r.check_in_lng != null ? Number(r.check_in_lng) : null,
+        gpsReason:
+          r.check_in_lat == null || r.check_in_lng == null
+            ? 'rep_gps_missing'
+            : r.is_unmapped_customer
+              ? 'shop_unmapped'
+              : null,
+        gpsMissingReason: r.gps_missing_reason ?? null,
+        dwellTimeSeconds: Number(r.dwell_time_seconds || 0),
+        dwellKnown: r.dwell_known !== false,
+        isStillOpen: r.dwell_known !== false && !r.check_out_at,
         isGeofenceValid: r.is_geofence_valid,
         // INV-VAN-GEOFENCE-NO-COORDS: keep null as null — `|| 0`
         // here used to resurrect the false "مطابق (0م)" for

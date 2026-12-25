@@ -89,6 +89,7 @@ export class VanFieldExecutionService {
       customerId?: number;
       date?: string;
       noSaleOnly?: boolean;
+      limit?: number;
     },
   ) {
     return this.historySlice.getVisitsHistory(tenantId, filters);

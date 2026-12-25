@@ -49,6 +49,7 @@ export class VanTripLifecycleService {
       deps.moveVanPharmacyBatches,
       deps.moveVanInventoryBatches,
       deps.resolveSystemAuthContext,
+      deps.recordSuspicionEvent,
     );
     this.submitSettlement = new SubmitSettlementService(
       deps.db,
@@ -125,8 +126,7 @@ export class VanTripLifecycleService {
       phone?: string;
       address?: string;
       balance: number;
-      otherRepsBalance?: number;
-      totalCompanyBalance?: number;
+      availableCredit?: number | null;
       creditLimit?: number;
       creditUnlimited?: boolean;
       customerCode?: string;
@@ -184,8 +184,17 @@ export class VanTripLifecycleService {
       /** Load requisition driving this dispatch, when dispatched from a permit. */
       requisitionId?: number;
       executingUserId?: number;
+      deviceTime?: string;
     },
-  ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
+  ): Promise<{
+    ok: boolean;
+    tripId: number;
+    totalLoadedValue: number;
+    itemsCount: number;
+    serverTime: string;
+    timezone: string;
+    clockSkewMinutes: number | null;
+  }> {
     return this.tripOpenLoadService.openTripAndLoad(repId, tenantId, accountId, payload);
   }
 
@@ -223,10 +232,12 @@ export class VanTripLifecycleService {
   ): Promise<{
     ok: boolean;
     tripId: number;
-    expectedCash: number;
+    expectedCash?: number;
+    expenseReimbursementDue?: number;
     countedCash: number;
     perDayCash?: PerDayCashInput[];
-    variance: number;
+    variance?: number;
+    isBlindCash?: boolean;
     distanceKm: number;
     status: 'submitted_by_rep';
     message: string;
@@ -336,7 +347,7 @@ export class VanTripLifecycleService {
   async listTripsForAdmin(
     tenantId: string,
     filters?: { repId?: number; status?: string; dateFrom?: string; dateTo?: string },
-  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }> {
+  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; timezone: string }> {
     return this.tripAdminReads.listTripsForAdmin(tenantId, filters);
   }
 

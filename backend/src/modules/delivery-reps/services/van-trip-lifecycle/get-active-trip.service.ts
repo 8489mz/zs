@@ -6,17 +6,22 @@ import {
   calculateRepTargetMetrics,
   evaluateBatchExpiryStatus,
   extractAssignedRepIds,
+  repVisibleAvailableCredit,
   resolveIsolatedRepCustomerBalance,
   getVanRepDiscountCapPercent,
-  type RepTargetCalculationResult,
 } from '../../rep-target.engine';
 import { getTenantTimezone, todayTenantDate } from '../../../../common/utils/tenant-timezone.util';
 import { getCashDiscountPercent } from '../../../../common/utils/rep-settings.slice';
 import { loadVanStockCountCeilingInputs, physicalCountCeiling } from './van-stock-count-ceiling.slice';
 import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../../../accounting/accounting-door';
-import { type VanTripLifecycleDeps, type VanStockItem, type VanTripSummary } from './van-trip-types';
+import {
+  type GetActiveTripResult,
+  type VanStockItem,
+  type VanTripLifecycleDeps,
+  type VanTripSummary,
+} from './van-trip-types';
 import { collectPackagingUnits, pickDefaultPackagingUnit } from '../../../../common/utils/packaging-units.util';
-import { getVanFeatureFlags, type VanFeatureFlags } from '../van-feature-lock.helper';
+import { getVanFeatureFlags } from '../van-feature-lock.helper';
 import {
   getVanTenantTax,
   loadAssignedVehicle,
@@ -24,6 +29,7 @@ import {
   type VanReceiptSettings,
 } from './active-trip-reads.helper';
 import { isCreditUnlimited } from '../../../../common/utils/customer-credit-limit';
+import { loadVanBlindSettings } from '../van-blind-settings.helper';
 @Injectable()
 export class GetActiveTripService {
   constructor(
@@ -45,86 +51,10 @@ export class GetActiveTripService {
   /**
    * Retrieves active open trip and current car inventory for a delivery representative.
    */
-  async getActiveTrip(
-    repId: number,
-    tenantId: string,
-    accountId: string,
-  ): Promise<{
-    hasActiveTrip: boolean;
-    trip?: VanTripSummary;
-    assignedVehicle?: {
-      id: number;
-      plateNumber: string;
-      modelName?: string;
-      vehicleType: string;
-      currentOdometer: number;
-      fuelType: string;
-      licenseExpiresAt?: string;
-      status: string;
-    } | null;
-    vanLocation?: { id: number; name: string };
-    inventory: VanStockItem[];
-    customers: {
-      id: number;
-      name: string;
-      phone?: string;
-      address?: string;
-      balance: number;
-      otherRepsBalance?: number;
-      totalCompanyBalance?: number;
-      creditLimit?: number;
-      creditUnlimited?: boolean;
-      customerCode?: string;
-      route?: string;
-      assignedRepIds?: number[];
-      locationUrl?: string;
-      priceListId?: number | null;
-    }[];
-    recentSales: any[];
-    sales?: any[];
-    collections?: any[];
-    returns?: any[];
-    swaps?: any[];
-    targetMetrics?: RepTargetCalculationResult;
-    requireSupervisorPinForSettlement?: boolean;
-    isBlindSettlement?: boolean;
-    // INV-VAN-OFFLINE-TIMESTAMPS: the server clock anchor for the
-    // van page (useServerClock) — the receipt date and every
-    // displayed date derive from this, never the device clock.
-    serverTime: string;
-    serverTimezone: string;
-    // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the tenant rep
-    // discount cap %, resolved once per active-trip load so the
-    // checkout gates on the same value the server enforces.
-    discountCapPercent: number;
-    cashDiscountPercent: number;
-    // INV-VAN-TAX-CASH-PAID-TOTAL: tenant tax resolved with the same
-    // keys/mode the field-sale writer enforces, so the driver
-    // checkout charges and declares the tax-inclusive total.
-    taxRate: number;
-    taxMode: 'inclusive' | 'exclusive';
-    vanFeatures: VanFeatureFlags;
-    // Whitelisted shop-identity/print settings for the rep device
-    // receipt (see loadVanReceiptSettings) — sent with AND without
-    // an active trip so identity is cached before the first sale.
-    receiptSettings: VanReceiptSettings;
-    priceLists: Array<{
-      id: number;
-      name: string;
-      type: string;
-      defaultDiscountPercent: number;
-      isDefault: boolean;
-      items: Array<{
-        productId: number | null;
-        categoryId: number | null;
-        minQuantity: number;
-        fixedPrice: number | null;
-        discountPercent: number | null;
-      }>;
-    }>;
-  }> {
+  async getActiveTrip(repId: number, tenantId: string, accountId: string): Promise<GetActiveTripResult> {
     const requireSupervisorPinForSettlement = await this.isSupervisorPinRequiredForSettlement(tenantId);
-    const isBlindSettlement = await this.isBlindSettlementEnabled(tenantId);
+    const blindSettings = await loadVanBlindSettings(this.anyDb, tenantId);
+    const isBlindSettlement = blindSettings.blindCash;
     const serverTimezone = await getTenantTimezone(this.anyDb, tenantId);
     const serverTime = new Date().toISOString();
     const discountCapPercent = await getVanRepDiscountCapPercent(this.anyDb, tenantId);
@@ -609,8 +539,14 @@ export class GetActiveTripService {
         phone: c.phone || '',
         address: c.address || '',
         balance: isolated.repBalance,
-        otherRepsBalance: isolated.otherRepsBalance,
-        totalCompanyBalance: isolated.totalCustomerBalance,
+        // Cross-rep privacy: own share + server-derived available
+        // credit only — never the total or another rep's share.
+        availableCredit: repVisibleAvailableCredit({
+          creditLimit: Number(c.creditLimit || 0),
+          creditUnlimited: isCreditUnlimited(c.creditUnlimitedRaw, Number(c.creditLimit || 0)),
+          totalCustomerBalance: isolated.totalCustomerBalance,
+          moneyDigits,
+        }),
         creditLimit: Number(c.creditLimit || 0),
         creditUnlimited: isCreditUnlimited(c.creditUnlimitedRaw, Number(c.creditLimit || 0)),
         customerCode: normalizeCustomerCode(meta.customer_code || meta.code, cid),
@@ -928,9 +864,12 @@ export class GetActiveTripService {
         inventory,
         customers,
         recentSales: [],
-        targetMetrics,
+        targetMetrics: blindSettings.showRepTargets ? targetMetrics : undefined,
         requireSupervisorPinForSettlement,
         isBlindSettlement,
+        isBlindCount: blindSettings.blindCount,
+        isBlindCash: blindSettings.blindCash,
+        showRepTargets: blindSettings.showRepTargets,
         serverTime,
         serverTimezone,
         discountCapPercent,
@@ -983,9 +922,12 @@ export class GetActiveTripService {
       collections: tripCollections,
       returns: tripReturns,
       swaps: tripSwaps,
-      targetMetrics,
+      targetMetrics: blindSettings.showRepTargets ? targetMetrics : undefined,
       requireSupervisorPinForSettlement,
       isBlindSettlement,
+      isBlindCount: blindSettings.blindCount,
+      isBlindCash: blindSettings.blindCash,
+      showRepTargets: blindSettings.showRepTargets,
       serverTime,
       serverTimezone,
       discountCapPercent,

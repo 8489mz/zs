@@ -65,6 +65,7 @@ export {
 export {
   hasGpsCoordinates,
   aggregateCustomerBalancesByRep,
+  repVisibleAvailableCredit,
   resolveIsolatedRepCustomerBalance,
   validateIsolatedRepCollection,
 } from './rep-target/rep-balances.slice';

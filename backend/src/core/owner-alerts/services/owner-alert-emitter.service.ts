@@ -14,6 +14,7 @@ import {
   type SaleDiscountOrCostAlertInput,
   type SaleReturnAlertInput,
   type ShiftCloseAlertInput,
+  type VanRadarAlertInput,
   type VelocityPostCommitInput,
 } from '../../../common/utils/owner-alert.port';
 import { buildOutboxDedupeKey, evaluateManualDiscountAndPriceEdit } from '../engines/owner-alert-rules.engine';
@@ -25,6 +26,7 @@ import {
   formatSaleReturnAlert,
   formatShiftCloseDigestAlert,
   formatShiftShortageAlert,
+  formatVanRadarAlert,
   formatVelocitySpikeAlert,
   type FormatAlertContext,
 } from '../engines/owner-alert-formatter.engine';
@@ -165,6 +167,48 @@ export class OwnerAlertEmitterService extends OwnerAlertPort {
     return keySets.every(
       (keys) => selectRecipientsForAlert(cached.settings, cached.activeRecipients, keys).length === 0,
     );
+  }
+
+  /**
+   * Van owner radar (INV-VAN-OWNER-RADAR-TELEGRAM): every recorded
+   * VAN_SUSPICION_* event fans out to owner recipients who keep the
+   * van_radar pref on. Dedupe bucket = rep + event code per 15
+   * minutes, so a rep hammering one gate floods neither Telegram nor
+   * the outbox; the audit log still keeps every single event.
+   */
+  async enqueueVanRadar(trx: OwnerAlertDbHandle, input: VanRadarAlertInput): Promise<void> {
+    if (
+      !isCloudSaasOwnerAlertsRuntime() ||
+      !this.settingsCache.mightBeActive(input.tenantId) ||
+      this.nobodyWantsAny(input.tenantId, [['van_radar']])
+    ) {
+      return;
+    }
+    await this.runSafelyInTransaction(trx, async () => {
+      const bundle = await this.resolveActiveBundle(trx, input.tenantId);
+      if (!bundle) return;
+      const recipients = selectRecipientsForAlert(bundle.settings, bundle.activeRecipients, ['van_radar']);
+      if (recipients.length === 0) return;
+      const ctx = this.buildFormatCtx(bundle, input.moneyDigits, input.occurredAt);
+      const bucket = Math.floor(Date.now() / (15 * 60 * 1000));
+      await this.fanOutOutboxRows(trx, {
+        tenantId: input.tenantId,
+        accountId: input.accountId,
+        recipients,
+        eventType: 'van_radar',
+        severity: input.severity === 'critical' ? 'critical' : input.severity === 'high' ? 'warning' : 'info',
+        baseDedupeKey: `van_radar:${input.repId}:${input.eventCode}:${bucket}`,
+        messageHtml: formatVanRadarAlert(input, ctx),
+        payloadJson: {
+          eventCode: input.eventCode,
+          repId: input.repId,
+          repName: input.repName,
+          customerName: input.customerName ?? null,
+          amountInvolved: input.amountInvolved ?? null,
+          wasBlocked: input.wasBlocked,
+        },
+      });
+    });
   }
 
   async enqueueSaleCancelled(trx: OwnerAlertDbHandle, input: SaleCancelledAlertInput): Promise<void> {

@@ -38,6 +38,7 @@ export interface RepTargetSummary {
 }
 
 export interface TripAdminDetails {
+  timezone?: string;
   trip: VanTripSummary & {
     repPhone?: string;
     submittedPerDayCash?: Array<{ businessDay: string; countedCash: number }> | string | null;
@@ -59,6 +60,8 @@ export interface TripAdminDetails {
     total: number;
     paymentMethod: string;
     createdAt: string;
+    // Offline invoice arrival instant on the server (null online).
+    receivedAt?: string | null;
     customerName: string;
     customerPhone: string;
     deliveryGpsLat?: number;
@@ -66,8 +69,31 @@ export interface TripAdminDetails {
     distanceMeters?: number | null;
     isWithinGeofence?: boolean | null;
     geofenceStatus?: 'within_range' | 'out_of_range' | 'missing_rep_gps' | 'missing_customer_gps';
+    items?: Array<{ name: string; qty: number; unitPrice: number; lineTotal: number }>;
     isCreditOverridden?: boolean;
     creditOverrideReason?: string;
+  }>;
+  // Store visits on the trip — present for an OPEN trip too, so
+  // the supervisor expands it mid-day without closing it.
+  visits?: Array<{
+    id: number;
+    customerId: number | null;
+    customerName: string | null;
+    checkInAt: string;
+    checkOutAt: string | null;
+    dwellTimeSeconds: number;
+    dwellKnown?: boolean;
+    isStillOpen: boolean;
+    checkInLat: number | null;
+    checkInLng: number | null;
+    isGeofenceValid: boolean;
+    geofenceDistanceMeters: number | null;
+    isUnmappedCustomer: boolean;
+    hasSale: boolean;
+    saleId: number | null;
+    saleAmount: number;
+    noSaleReason: string | null;
+    gpsReason: 'rep_gps_missing' | 'shop_unmapped' | null;
   }>;
   collections: Array<{
     id: number;
@@ -125,7 +151,7 @@ export interface VanCustomerItineraryItem {
   gpsLat?: number | null;
   gpsLng?: number | null;
   balance: number;
-  totalCompanyBalance?: number;
+  availableCredit?: number | null;
   creditLimit: number;
   creditUnlimited?: boolean;
   visitStatus: 'pending' | 'positive' | 'negative';
@@ -141,6 +167,8 @@ export interface VanCustomerItineraryItem {
     notes?: string;
   } | null;
   repeatedNegativesCount: number;
+  loadedPreSale?: { count: number; totalAmount: number; orderNumbers: string[] } | null;
+  loadedCustomerLoad?: { count: number; docNos: string[]; itemsCount: number } | null;
   hasRepeatedNegativeAlert: boolean;
 }
 

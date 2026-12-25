@@ -22,6 +22,7 @@ import { computeVanLoadAvailableQty, getLocationAvailability } from '../../../..
 import { parseRequisitionItems, pendingHoldQtyFor } from '../van-load-availability.helper';
 import { type VanTripLifecycleDeps } from './van-trip-types';
 import { assertVanLoadBatchCover } from '../van-inventory-batches.helper';
+import { checkVanDeviceClock } from '../../van-clock-skew.helper';
 
 /**
  * INV-VAN-LOAD-AVAILABLE-QTY (F10): the pending load permits that will
@@ -67,6 +68,9 @@ export class TripOpenLoadService {
     private readonly moveVanPharmacyBatches: VanTripLifecycleDeps['moveVanPharmacyBatches'],
     private readonly moveVanInventoryBatches: VanTripLifecycleDeps['moveVanInventoryBatches'],
     private readonly resolveSystemAuthContext: VanTripLifecycleDeps['resolveSystemAuthContext'],
+    // Radar sink for the trip-open device-clock skew check (optional:
+    // spec harnesses construct this service without it).
+    private readonly recordSuspicionEvent?: VanTripLifecycleDeps['recordSuspicionEvent'],
   ) {}
 
   private get anyDb(): any {
@@ -90,8 +94,18 @@ export class TripOpenLoadService {
       requisitionId?: number;
       /** Staff user executing the load; binds branch scope for an unbound rep. */
       executingUserId?: number;
+      /** Rep device clock instant (ISO) for the skew check. */
+      deviceTime?: string;
     },
-  ): Promise<{ ok: boolean; tripId: number; totalLoadedValue: number; itemsCount: number }> {
+  ): Promise<{
+    ok: boolean;
+    tripId: number;
+    totalLoadedValue: number;
+    itemsCount: number;
+    serverTime: string;
+    timezone: string;
+    clockSkewMinutes: number | null;
+  }> {
     const q = payload.externalTrx || this.anyDb;
     const existingTrip = await q
       .selectFrom('van_sales_trips as vt')
@@ -472,11 +486,26 @@ export class TripOpenLoadService {
       throw err;
     });
 
+    // Device-clock skew check at trip open: warn + radar evidence
+    // beyond 5min, never blocks the open; clock fields let the phone
+    // refresh its stored server offset.
+    const clock = await checkVanDeviceClock({
+      deviceTime: payload.deviceTime,
+      timezone: tenantTimezone,
+      context: 'trip-open',
+      tenantId,
+      accountId,
+      repId: Number(repId),
+      tripId: createdTripId,
+      recordSuspicionEvent: this.recordSuspicionEvent,
+    });
+
     return {
       ok: true,
       tripId: createdTripId,
       totalLoadedValue: roundMoney(totalLoadedValue, moneyDigits),
       itemsCount: payload.items?.length || 0,
+      ...clock,
     };
   }
 

@@ -51,7 +51,10 @@ const overdueCheckNoPin = evaluateCreditLimitCheck({
 
 assert.equal(overdueCheckNoPin.allowed, false);
 assert.equal(overdueCheckNoPin.reasonCode, 'CUSTOMER_HAS_OVERDUE_INVOICES');
-assert.ok(overdueCheckNoPin.errorMessageAr?.includes('فواتير متأخرة مستحقة السداد منذ (45) يوماً'));
+assert.ok(
+  overdueCheckNoPin.errorMessageAr?.includes('فواتير متأخرة مستحقة السداد') &&
+    !overdueCheckNoPin.errorMessageAr?.includes('45'),
+);
 
 // Supervisor provides verified override PIN with signed rationale
 const overdueCheckWithPin = evaluateCreditLimitCheck({

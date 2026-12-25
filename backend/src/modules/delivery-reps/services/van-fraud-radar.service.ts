@@ -6,6 +6,8 @@ import { AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
 import { WhatsAppGatewayService } from '../../settings/services/whatsapp-gateway.service';
 import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../../accounting/accounting-door';
 import { resolveRepLinkedUserId } from './van-common.util';
+import { OwnerAlertPort } from '../../../common/utils/owner-alert.port';
+import { validateVanOfflineCreatedAt } from '../van-offline-timestamps.helper';
 
 export type VanSuspicionSeverity = 'medium' | 'high' | 'critical';
 
@@ -35,6 +37,13 @@ export const VAN_RADAR_EVENT_CODES = [
   AUDIT_EVENT_CODES.VAN_SUSPICION_SETTLEMENT_SHORTAGE,
   AUDIT_EVENT_CODES.VAN_SUSPICION_FAKE_CUSTOMER,
   AUDIT_EVENT_CODES.VAN_SUSPICION_LOCATION_CLUSTER,
+  AUDIT_EVENT_CODES.VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT,
+  AUDIT_EVENT_CODES.VAN_SUSPICION_UNAUTHORIZED_CASH_DISCOUNT,
+  AUDIT_EVENT_CODES.VAN_SUSPICION_CASH_COLLECTION_FLAG,
+  AUDIT_EVENT_CODES.VAN_SUSPICION_CREDIT_LIMIT_FLAG,
+  AUDIT_EVENT_CODES.VAN_SUSPICION_MANY_INVOICES_SAME_PLACE,
+  AUDIT_EVENT_CODES.VAN_SUSPICION_DATE_CHANGE_ATTEMPT,
+  AUDIT_EVENT_CODES.VAN_SUSPICION_REPEATED_SETTLEMENT_SHORTAGE,
 ] as const;
 
 export type VanRadarEventCode = (typeof VAN_RADAR_EVENT_CODES)[number] | string;
@@ -77,6 +86,8 @@ export interface VanFraudRadarEvent {
   titleAr: string;
   detailsAr: string;
   amountInvolved: number;
+  /** true = system stopped it (attempt); false = it posted (committed evidence). */
+  wasBlocked: boolean;
   metadata: Record<string, any>;
   createdAt: string;
 }
@@ -102,6 +113,10 @@ export interface VanRepRiskProfile {
   invalidPinCount: number;
   unauthorizedLoadOrSettleCount: number;
   settlementShortageCount: number;
+  /** Attempts the system stopped before they posted. */
+  blockedAttemptsCount: number;
+  /** Signals on operations that DID post — committed evidence to review. */
+  committedSignalsCount: number;
   totalAmountAtRisk: number;
   riskScore: number;
   riskLevel: 'safe' | 'watch' | 'high_risk';
@@ -129,8 +144,11 @@ export function classifyVanSuspicionCategory(eventCode: string): VanSuspicionCat
   switch (eventCode) {
     case AUDIT_EVENT_CODES.VAN_SUSPICION_PRICE_MANIPULATION:
     case AUDIT_EVENT_CODES.VAN_SUSPICION_UNAUTHORIZED_BONUS:
+    case AUDIT_EVENT_CODES.VAN_SUSPICION_DISCOUNT_ABOVE_LIMIT:
+    case AUDIT_EVENT_CODES.VAN_SUSPICION_UNAUTHORIZED_CASH_DISCOUNT:
       return 'price_bonus';
     case AUDIT_EVENT_CODES.VAN_SUSPICION_CREDIT_BYPASS:
+    case AUDIT_EVENT_CODES.VAN_SUSPICION_CREDIT_LIMIT_FLAG:
     case AUDIT_EVENT_CODES.VAN_SUSPICION_FAKE_CUSTOMER:
     case AUDIT_EVENT_CODES.VAN_SUSPICION_LOCATION_CLUSTER:
       return 'credit_customer';
@@ -142,8 +160,10 @@ export function classifyVanSuspicionCategory(eventCode: string): VanSuspicionCat
     case AUDIT_EVENT_CODES.VAN_SUSPICION_EXPENSE_ABUSE:
       return 'expense_card';
     case AUDIT_EVENT_CODES.VAN_SUSPICION_GEOFENCE_VIOLATION:
+    case AUDIT_EVENT_CODES.VAN_SUSPICION_MANY_INVOICES_SAME_PLACE:
       return 'geofence';
     case AUDIT_EVENT_CODES.VAN_SUSPICION_SETTLEMENT_SHORTAGE:
+    case AUDIT_EVENT_CODES.VAN_SUSPICION_REPEATED_SETTLEMENT_SHORTAGE:
       return 'settlement_shortage';
     default:
       return 'odometer_auth';
@@ -160,6 +180,7 @@ export class VanFraudRadarService {
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     @Optional() private readonly whatsappService?: WhatsAppGatewayService,
+    @Optional() private readonly ownerAlertPort?: OwnerAlertPort,
   ) {}
 
   private get anyDb(): any {
@@ -225,10 +246,12 @@ export class VanFraudRadarService {
       // the old 2-decimal cut dropped it before the event was persisted).
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(this.anyDb, params.tenantId));
       const amountInvolved = Number.isFinite(Number(rawAmount)) ? roundMoney(Number(rawAmount), moneyDigits) : 0;
-      const wasBlocked =
-        params.wasBlocked !== undefined
-          ? params.wasBlocked
-          : params.eventCode !== AUDIT_EVENT_CODES.VAN_SUSPICION_SETTLEMENT_SHORTAGE;
+      // Default FALSE: only a caller whose gate actually stopped the
+      // operation passes wasBlocked:true explicitly. A committed
+      // operation with a suspicion signal is evidence, not a block —
+      // defaulting true inflated blockedAttempts and told the owner
+      // the system had stopped things that had in fact posted.
+      const wasBlocked = params.wasBlocked === true;
 
       const payloadJson = {
         repId: repIdNum,
@@ -257,6 +280,21 @@ export class VanFraudRadarService {
         })
         .execute();
 
+      await this.dispatchOwnerTelegramAlert({
+        tenantId: params.tenantId,
+        accountId: params.accountId || 'default',
+        eventCode: String(params.eventCode),
+        repId: repIdNum,
+        repName: resolvedRepName,
+        customerName: resolvedCustomerName || null,
+        titleAr,
+        detailsAr,
+        amountInvolved: amountInvolved > 0 ? amountInvolved : null,
+        wasBlocked,
+        severity,
+        moneyDigits,
+      });
+
       await this.dispatchOwnerWhatsAppAlert({
         tenantId: params.tenantId,
         repId: repIdNum,
@@ -267,8 +305,201 @@ export class VanFraudRadarService {
         amount: amountInvolved > 0 ? amountInvolved : null,
         wasBlocked,
       });
+      if (String(params.eventCode) === AUDIT_EVENT_CODES.VAN_SUSPICION_SETTLEMENT_SHORTAGE) {
+        await this.maybeFlagRepeatedSettlementShortage(params, repIdNum, resolvedRepName);
+      }
     } catch (err: any) {
       this.logger.warn(`Failed to record van suspicion event (${params.eventCode}): ${err?.message}`);
+    }
+  }
+
+  /**
+   * Telegram owner radar: reuse the platform owner-alerts outbox
+   * (per-tenant recipients, masked chat ids, bot token only in server
+   * env — never per-tenant storage). Failure never breaks the sale.
+   */
+  private async dispatchOwnerTelegramAlert(params: {
+    tenantId: string;
+    accountId: string;
+    eventCode: string;
+    repId: number;
+    repName: string;
+    customerName: string | null;
+    titleAr: string;
+    detailsAr: string;
+    amountInvolved: number | null;
+    wasBlocked: boolean;
+    severity: VanSuspicionSeverity;
+    moneyDigits: number;
+  }): Promise<void> {
+    if (!this.ownerAlertPort) return;
+    try {
+      await this.ownerAlertPort.enqueueVanRadar(this.anyDb, params);
+    } catch (err: any) {
+      this.logger.warn(`Failed to enqueue van radar Telegram alert: ${err?.message}`);
+    }
+  }
+
+  /** 3+ settlement shortages for one rep inside 30 days = pattern, not accident. */
+  private async maybeFlagRepeatedSettlementShortage(
+    params: RecordVanSuspicionParams,
+    repIdNum: number,
+    repName: string,
+  ): Promise<void> {
+    if (repIdNum <= 0) return;
+    const cutoff = new Date(Date.now() - 30 * 24 * 3600 * 1000);
+    const rows = await this.anyDb
+      .selectFrom('audit_logs')
+      .select(['id', 'details'])
+      .where('tenant_id', '=', params.tenantId)
+      .where('event_code', '=', AUDIT_EVENT_CODES.VAN_SUSPICION_SETTLEMENT_SHORTAGE)
+      .where('created_at', '>=', cutoff)
+      .orderBy('id', 'desc')
+      .limit(50)
+      .execute();
+    let count = 0;
+    for (const row of rows) {
+      try {
+        const parsed = typeof row.details === 'string' ? JSON.parse(row.details) : row.details;
+        if (Number(parsed?.repId || 0) === repIdNum) count++;
+      } catch {
+        /* unreadable row never counts */
+      }
+    }
+    if (count < 3) return;
+    await this.recordSuspicionEvent({
+      tenantId: params.tenantId,
+      accountId: params.accountId,
+      repId: repIdNum,
+      repName,
+      tripId: params.tripId,
+      eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_REPEATED_SETTLEMENT_SHORTAGE,
+      severity: 'critical',
+      titleAr: 'عجز تصفية متكرر',
+      detailsAr: `المندوب سجل عجز تصفية ${count} مرات خلال آخر 30 يوم — نمط متكرر يحتاج مراجعة الإدارة`,
+      amountInvolved: params.amountInvolved ?? params.amount ?? null,
+      wasBlocked: false,
+      metadata: { shortageCount30d: count },
+    });
+  }
+
+  /**
+   * Many invoices from one spot: 4+ different customers invoiced by
+   * the same rep within 50m today (coffee-shop selling). Signal only.
+   * Called after a field sale posts; reads van_field_visits GPS.
+   */
+  async checkManyInvoicesSamePlace(params: {
+    tenantId: string;
+    accountId?: string | null;
+    repId: number;
+    repName?: string;
+    tripId?: number | null;
+    lat: number | null | undefined;
+    lng: number | null | undefined;
+  }): Promise<void> {
+    try {
+      const lat = Number(params.lat);
+      const lng = Number(params.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || params.repId <= 0) return;
+      const since = new Date(Date.now() - 24 * 3600 * 1000);
+      const rows = await this.anyDb
+        .selectFrom('van_field_visits')
+        .select(['customer_id', 'gps_lat', 'gps_lng'])
+        .where('tenant_id', '=', params.tenantId)
+        .where('rep_id', '=', params.repId)
+        .where('visit_type', '=', 'positive')
+        .where('created_at', '>=', since)
+        .where('gps_lat', 'is not', null)
+        .limit(200)
+        .execute();
+      const customers = new Set<number>();
+      for (const row of rows) {
+        const dLat = (Number(row.gps_lat) - lat) * 111_320;
+        const dLng = (Number(row.gps_lng) - lng) * 111_320 * Math.cos((lat * Math.PI) / 180);
+        if (Math.hypot(dLat, dLng) <= 50 && row.customer_id) customers.add(Number(row.customer_id));
+      }
+      if (customers.size < 4) return;
+      await this.recordSuspicionEvent({
+        tenantId: params.tenantId,
+        accountId: params.accountId,
+        repId: params.repId,
+        repName: params.repName,
+        tripId: params.tripId,
+        eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_MANY_INVOICES_SAME_PLACE,
+        severity: 'high',
+        titleAr: 'فواتير كتير من نفس المكان',
+        detailsAr: `المندوب عمل فواتير لـ ${customers.size} عملاء مختلفين من نفس المكان تقريبًا خلال آخر 24 ساعة`,
+        wasBlocked: false,
+        metadata: { distinctCustomers: customers.size, radiusMeters: 50 },
+      });
+    } catch (err: any) {
+      this.logger.warn(`Same-place invoice check skipped: ${err?.message}`);
+    }
+  }
+
+  /**
+   * Offline-stamp gate + owner radar in one call: validates the
+   * claimed instant (validateVanOfflineCreatedAt, unchanged bounds);
+   * on rejection records the date-change attempt, then rethrows so
+   * the gate's refusal stands exactly as before.
+   */
+  async validateOfflineCreatedAtOrRecord(params: {
+    tenantId: string;
+    accountId?: string | null;
+    repId: number;
+    tripId?: number | null;
+    offlineCreatedAt: unknown;
+    movementAr: string;
+  }): Promise<Date | null> {
+    try {
+      return validateVanOfflineCreatedAt(params.offlineCreatedAt);
+    } catch (err) {
+      await this.checkDateChangeAttempt(params);
+      throw err;
+    }
+  }
+
+  /**
+   * Device-date change attempt: an offline movement whose claimed
+   * instant is in the future beyond clock skew, or older than the
+   * 7-day offline bound, means the phone clock was moved. The gate
+   * still rejects it; this records the attempt for the owner.
+   */
+  async checkDateChangeAttempt(params: {
+    tenantId: string;
+    accountId?: string | null;
+    repId: number;
+    repName?: string;
+    tripId?: number | null;
+    offlineCreatedAt: unknown;
+    movementAr: string;
+  }): Promise<void> {
+    try {
+      const raw = params.offlineCreatedAt;
+      if (!raw) return;
+      const claimed = raw instanceof Date ? raw : new Date(String(raw));
+      if (!Number.isFinite(claimed.getTime())) return;
+      const skewMs = claimed.getTime() - Date.now();
+      const future = skewMs > 5 * 60 * 1000;
+      const tooOld = skewMs < -7 * 24 * 3600 * 1000;
+      if (!future && !tooOld) return;
+      await this.recordSuspicionEvent({
+        tenantId: params.tenantId,
+        accountId: params.accountId,
+        repId: params.repId,
+        repName: params.repName,
+        tripId: params.tripId,
+        eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_DATE_CHANGE_ATTEMPT,
+        severity: 'critical',
+        titleAr: 'محاولة تغيير تاريخ التليفون',
+        detailsAr: future
+          ? `${params.movementAr} جت بتاريخ في المستقبل (${claimed.toISOString()}) — تاريخ التليفون متقدم عن تاريخ السيرفر`
+          : `${params.movementAr} جت بتاريخ أقدم من حد الأوفلاين المسموح (${claimed.toISOString()})`,
+        wasBlocked: true,
+        metadata: { claimedAt: claimed.toISOString(), skewMs },
+      });
+    } catch (err: any) {
+      this.logger.warn(`Date-change check skipped: ${err?.message}`);
     }
   }
 
@@ -347,6 +578,7 @@ export class VanFraudRadarService {
       titleAr: String(parsed.titleAr || row.action || 'شبهة تلاعب ميداني'),
       detailsAr: String(parsed.detailsAr || row.details || ''),
       amountInvolved: Number(parsed.amountInvolved || 0),
+      wasBlocked: parsed.wasBlocked === true,
       metadata: parsed.metadata && typeof parsed.metadata === 'object' ? parsed.metadata : {},
       createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
     };
@@ -405,6 +637,8 @@ export class VanFraudRadarService {
         invalidPinCount: 0,
         unauthorizedLoadOrSettleCount: 0,
         settlementShortageCount: 0,
+        blockedAttemptsCount: 0,
+        committedSignalsCount: 0,
         totalAmountAtRisk: 0,
         riskScore: 0,
         riskLevel: 'safe',
@@ -464,6 +698,8 @@ export class VanFraudRadarService {
           invalidPinCount: 0,
           unauthorizedLoadOrSettleCount: 0,
           settlementShortageCount: 0,
+          blockedAttemptsCount: 0,
+          committedSignalsCount: 0,
           totalAmountAtRisk: 0,
           riskScore: 0,
           riskLevel: 'safe',
@@ -475,6 +711,8 @@ export class VanFraudRadarService {
 
       if (profile) {
         profile.totalSuspicionEvents++;
+        if (ev.wasBlocked) profile.blockedAttemptsCount++;
+        else profile.committedSignalsCount++;
         if (ev.severity === 'critical') profile.criticalEventsCount++;
         else if (ev.severity === 'high') profile.highEventsCount++;
         else profile.mediumEventsCount++;
@@ -524,6 +762,7 @@ export class VanFraudRadarService {
             profile.unauthorizedLoadOrSettleCount++;
             break;
           case AUDIT_EVENT_CODES.VAN_SUSPICION_SETTLEMENT_SHORTAGE:
+          case AUDIT_EVENT_CODES.VAN_SUSPICION_REPEATED_SETTLEMENT_SHORTAGE:
             profile.settlementShortageCount++;
             break;
         }
@@ -557,6 +796,7 @@ export class VanFraudRadarService {
       }
       if (p.invalidPinCount > 0) flags.push(`تخمين رمز المشرف (${p.invalidPinCount})`);
       if (p.settlementShortageCount > 0) flags.push(`عجز تصفية (${p.settlementShortageCount})`);
+      if (p.committedSignalsCount > 0) flags.push(`عمليات تمت وتحتاج مراجعة (${p.committedSignalsCount})`);
       p.flags = flags;
 
       if (p.riskScore >= 50 || p.criticalEventsCount >= 1) {

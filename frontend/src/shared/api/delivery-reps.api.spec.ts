@@ -290,7 +290,14 @@ describe('driverPortalApi PIN storage, legacy purge and logout', () => {
     expect(httpMock).toHaveBeenCalledTimes(1);
     const [url, init] = httpMock.mock.calls[0] as [string, { method: string; body: string }];
     expect(url).toBe('/api/driver-portal/login');
-    expect(JSON.parse(init.body)).toEqual({ phone: '01012345678', pinCode: '9753', companyCode: 'emad' });
+    const loginBody = JSON.parse(init.body);
+    expect(loginBody).toEqual({
+      phone: '01012345678',
+      pinCode: '9753',
+      companyCode: 'emad',
+      deviceTime: expect.any(String),
+    });
+    expect(Number.isNaN(Date.parse(loginBody.deviceTime))).toBe(false);
     expect(localStorage.getItem('zs_driver_portal_token')).toBe('fresh-token');
     expect(storedRep().id).toBe(7);
     expect(localStorage.getItem('zs_driver_portal_must_change_pin')).toBe('1');

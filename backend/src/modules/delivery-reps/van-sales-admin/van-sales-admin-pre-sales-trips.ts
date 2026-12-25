@@ -93,13 +93,13 @@ export class VanSalesAdminPreSalesTripsSlice {
     // renders the KPI from here, never by summing the rows.
     // (4d): the settled/all-trips KPI rides the same envelope so the
     // tab can show the all-trips total beside the open-only cards.
-    const { trips, kpi, allTripsKpi } = await this.vanSalesService.listTripsForAdmin(tenantId, {
+    const { trips, kpi, allTripsKpi, timezone } = await this.vanSalesService.listTripsForAdmin(tenantId, {
       repId: repId ? Number(repId) : undefined,
       status,
       dateFrom,
       dateTo,
     });
-    return { ok: true, trips, kpi, allTripsKpi };
+    return { ok: true, trips, kpi, allTripsKpi, timezone };
   }
 
   async getTripDetails(req: RequestWithAuth, id: number, page: string, pageSize: string) {

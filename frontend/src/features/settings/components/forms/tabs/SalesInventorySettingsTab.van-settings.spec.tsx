@@ -50,7 +50,7 @@ vi.mock('@/features/pos', () => ({
   },
 }));
 
-const BLIND_LABEL = 'إلزام التوريد العمياني لكاش المناديب (Blind Settlement)';
+const BLIND_LABEL = 'جرد أعمى';
 const CAP_LABEL = 'سقف خصم المناديب %';
 const CASH_LABEL = 'خصم الدفع النقدي %';
 
@@ -111,7 +111,9 @@ function expectCards(blind: boolean, cap: boolean, cash: boolean) {
   expect(screen.queryByText(BLIND_LABEL) !== null).toBe(blind);
   expect(screen.queryByText(CAP_LABEL) !== null).toBe(cap);
   expect(screen.queryByText(CASH_LABEL) !== null).toBe(cash);
-  expect(document.getElementById('vanSettlementBlindMode') !== null).toBe(blind);
+  expect(document.getElementById('vanBlindCountMode') !== null).toBe(blind);
+  expect(document.getElementById('vanBlindCashMode') !== null).toBe(blind);
+  expect(document.getElementById('vanShowRepTargets') !== null).toBe(blind);
   expect(document.getElementById('vanRepDiscountCapPercent') !== null).toBe(cap);
   expect(document.getElementById('cashDiscountPercent') !== null).toBe(cash);
 }

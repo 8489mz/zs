@@ -15,6 +15,7 @@
  * - SubmitLoadRequisitionDto + LoadRequisitionItemDto
  *   (submit-load-requisition.dto.ts)
  */
+import { correctedNow, resolveVanTimezone } from '../utils/van-clock';
 
 export function generateVanClientTxId(): string {
   // One real UUID per offline operation: the server deduplicates
@@ -36,11 +37,16 @@ export function generateVanClientTxId(): string {
 }
 
 export function vanOfflineTodayYYMMDD(): string {
-  const d = new Date();
-  const yy = String(d.getFullYear()).slice(-2);
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yy}${mm}${dd}`;
+  // Doc-number day from the corrected clock in the tenant zone —
+  // a phone 2h behind near midnight must not date the doc yesterday.
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: resolveVanTimezone(),
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(correctedNow());
+  const get = (type: string) => parts.find((part) => part.type === type)?.value || '';
+  return `${get('year').slice(-2)}${get('month')}${get('day')}`;
 }
 
 type Raw = Record<string, unknown>;

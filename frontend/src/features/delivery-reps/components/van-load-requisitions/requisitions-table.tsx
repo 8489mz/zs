@@ -136,6 +136,9 @@ export function RequisitionsTable({
                     </td>
                     <td style={{ padding: '8px 8px', fontWeight: 700, color: '#0f172a', fontSize: '12px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'middle' }}>
                       {r.repName}
+                      {r.customerName ? (
+                        <div style={{ fontSize: '10.5px', fontWeight: 800, color: '#170e5e' }}>لعميل: {r.customerName}</div>
+                      ) : null}
                     </td>
                     <td style={{ padding: '8px 6px', verticalAlign: 'middle' }}>
                       {r.vehiclePlate ? (

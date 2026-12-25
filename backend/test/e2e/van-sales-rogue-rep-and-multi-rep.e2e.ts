@@ -1178,17 +1178,19 @@ async function main(): Promise<void> {
     const sharedForRep2 = rep2Customers.find((c) => c.id === sharedCustomerId)!;
     const sharedForRep3 = rep3Customers.find((c) => c.id === sharedCustomerId)!;
 
+    // Cross-rep debt privacy: each rep sees ONLY his own share;
+    // the total (4800) and other reps' shares never ride the payload.
     assert.equal(sharedForRep1.balance, 1500, 'Rep 1 isolated balance must be 1,500');
-    assert.equal(sharedForRep1.otherRepsBalance, 3300, 'Rep 1 sees 3,300 owed to other reps');
-    assert.equal(sharedForRep1.totalCompanyBalance, 4800, 'Total company balance is 4,800');
+    assert.equal((sharedForRep1 as any).otherRepsBalance, undefined, 'Rep 1 must not see other reps debt');
+    assert.equal((sharedForRep1 as any).totalCompanyBalance, undefined, 'Rep 1 must not see total debt');
 
     assert.equal(sharedForRep2.balance, 2400, 'Rep 2 isolated balance must be 2,400');
-    assert.equal(sharedForRep2.otherRepsBalance, 2400, 'Rep 2 sees 2,400 owed to other reps');
-    assert.equal(sharedForRep2.totalCompanyBalance, 4800, 'Total company balance is 4,800');
+    assert.equal((sharedForRep2 as any).otherRepsBalance, undefined, 'Rep 2 must not see other reps debt');
+    assert.equal((sharedForRep2 as any).totalCompanyBalance, undefined, 'Rep 2 must not see total debt');
 
     assert.equal(sharedForRep3.balance, 900, 'Rep 3 isolated balance must be 900');
-    assert.equal(sharedForRep3.otherRepsBalance, 3900, 'Rep 3 sees 3,900 owed to other reps');
-    assert.equal(sharedForRep3.totalCompanyBalance, 4800, 'Total company balance is 4,800');
+    assert.equal((sharedForRep3 as any).otherRepsBalance, undefined, 'Rep 3 must not see other reps debt');
+    assert.equal((sharedForRep3 as any).totalCompanyBalance, undefined, 'Rep 3 must not see total debt');
 
     console.log('4. Testing cross-rep collection blocking and valid isolated collections across the 3 reps...');
     // Rogue attempt: Rep 3 (owed 900) tries to collect 2,000 EGP (encroaching on Rep 1 & Rep 2's debt!)

@@ -115,7 +115,10 @@ export class VanTransferReviewService {
   }
 
   /** The accountant's queue: every pending non-cash van amount. */
-  async listPendingTransferReviews(tenantId: string, filters?: { repId?: number; tripId?: number; limit?: number }) {
+  async listPendingTransferReviews(
+    tenantId: string,
+    filters?: { repId?: number; tripId?: number; limit?: number; status?: string },
+  ) {
     const limit = Math.min(Math.max(Number(filters?.limit || 200), 1), 500);
     let saleQuery = this.anyDb
       .selectFrom('sales as s')
@@ -137,9 +140,19 @@ export class VanTransferReviewService {
         'r.name as rep_name',
         's.van_trip_id as trip_id',
         's.created_at',
+        's.transfer_review_status',
+        's.transfer_reviewed_at',
       ])
       .where('s.tenant_id', '=', tenantId)
-      .where('s.transfer_review_status', '=', 'pending_review');
+      .where(
+        's.transfer_review_status',
+        filters?.status === 'all' ? 'in' : '=',
+        filters?.status === 'all'
+          ? ['pending_review', 'confirmed']
+          : filters?.status === 'confirmed'
+            ? 'confirmed'
+            : 'pending_review',
+      );
     if (filters?.repId) saleQuery = saleQuery.where('s.delivery_rep_id', '=', filters.repId);
     if (filters?.tripId) saleQuery = saleQuery.where('s.van_trip_id', '=', filters.tripId);
     const saleRows = await saleQuery.orderBy('s.created_at', 'desc').execute();
@@ -163,9 +176,19 @@ export class VanTransferReviewService {
         'r.name as rep_name',
         'p.van_trip_id as trip_id',
         'p.created_at',
+        'p.transfer_review_status',
+        'p.transfer_reviewed_at',
       ])
       .where('p.tenant_id', '=', tenantId)
-      .where('p.transfer_review_status', '=', 'pending_review');
+      .where(
+        'p.transfer_review_status',
+        filters?.status === 'all' ? 'in' : '=',
+        filters?.status === 'all'
+          ? ['pending_review', 'confirmed']
+          : filters?.status === 'confirmed'
+            ? 'confirmed'
+            : 'pending_review',
+      );
     if (filters?.repId) collectionQuery = collectionQuery.where('p.rep_id', '=', filters.repId);
     if (filters?.tripId) collectionQuery = collectionQuery.where('p.van_trip_id', '=', filters.tripId);
     const collectionRows = await collectionQuery.orderBy('p.created_at', 'desc').execute();
@@ -277,5 +300,7 @@ function normalizeReviewRow(row: any) {
     repName: row.rep_name ?? null,
     tripId: row.trip_id != null ? Number(row.trip_id) : null,
     createdAt: row.created_at ?? null,
+    transferReviewStatus: row.transfer_review_status ?? null,
+    transferReviewedAt: row.transfer_reviewed_at ?? null,
   };
 }

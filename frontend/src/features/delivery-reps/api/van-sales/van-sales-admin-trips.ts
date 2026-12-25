@@ -21,17 +21,27 @@ export const vanAdminTripsApi = {
     status?: string;
     dateFrom?: string;
     dateTo?: string;
-  }): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }> => {
+  }): Promise<{
+    trips: VanTripSummary[];
+    kpi: OpenTripsCashKpi;
+    allTripsKpi: AllTripsCashKpi;
+    timezone?: string;
+  }> => {
     const searchParams = new URLSearchParams();
     if (filters?.repId) searchParams.set('repId', String(filters.repId));
     if (filters?.status) searchParams.set('status', filters.status);
     if (filters?.dateFrom) searchParams.set('dateFrom', filters.dateFrom);
     if (filters?.dateTo) searchParams.set('dateTo', filters.dateTo);
     const qs = searchParams.toString();
-    const res = await http<{ ok: boolean; trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi }>(
+    const res = await http<{ ok: boolean; trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; timezone?: string }>(
       `/api/van-sales/admin/trips${qs ? `?${qs}` : ''}`,
     );
-    return { trips: res.trips || [], kpi: res.kpi, allTripsKpi: res.allTripsKpi };
+    return {
+      trips: res.trips || [],
+      kpi: res.kpi,
+      allTripsKpi: res.allTripsKpi,
+      timezone: res.timezone,
+    };
   },
 
   getTripDetails: async (tripId: number): Promise<TripAdminDetails> => {
@@ -53,7 +63,13 @@ export const vanAdminTripsApi = {
       notes?: string;
     },
     idempotencyKey?: string,
-  ): Promise<{ ok: boolean; status?: string; variance?: number; expectedCash?: number; countedCash?: number }> => {
+  ): Promise<{
+    ok: boolean;
+    status?: string;
+    variance?: number;
+    expectedCash?: number;
+    countedCash?: number;
+  }> => {
     return http(`/api/van-sales/admin/trips/${tripId}/settle`, {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -174,7 +190,9 @@ export const vanAdminTripsApi = {
   },
 
   approveDamagedSwap: async (id: number): Promise<{ ok: boolean; swapId: number; status: string }> => {
-    return http(`/api/van-sales/admin/damaged-swaps/${id}/approve`, { method: 'POST' });
+    return http(`/api/van-sales/admin/damaged-swaps/${id}/approve`, {
+      method: 'POST',
+    });
   },
 
   rejectDamagedSwap: async (id: number, reason: string): Promise<{ ok: boolean; swapId: number; status: string }> => {
@@ -204,6 +222,7 @@ export const vanAdminTripsApi = {
 
   createAdminLoadRequisition: async (payload: {
     repId: number;
+    customerId?: number;
     sourceWarehouseId?: number;
     items: {
       productId: number;
@@ -220,7 +239,13 @@ export const vanAdminTripsApi = {
     }[];
     notes?: string;
     dispatchImmediately?: boolean;
-  }): Promise<{ ok: boolean; docNo: string; requisitionId: number; dispatched: boolean; tripId?: number }> => {
+  }): Promise<{
+    ok: boolean;
+    docNo: string;
+    requisitionId: number;
+    dispatched: boolean;
+    tripId?: number;
+  }> => {
     return http('/api/van-sales/admin/requisitions', {
       method: 'POST',
       body: JSON.stringify(payload),

@@ -5750,7 +5750,8 @@
       "s58": "(Net prices after discount):",
       "s60": "| Previously Returned:",
       "s65": "Return Price:",
-      "s84": "The amount exceeds the current debt ({{balance}} EGP) — a collection larger than the debt cannot be recorded"
+      "s84": "The extra {{advance}} EGP will be recorded as an advance payment, and the customer will have {{credit}} EGP in credit",
+      "s85": "The customer has no debt — the amount will be recorded as an advance payment and they will have {{advance}} EGP in credit"
     },
     "van_customer_statement_modal": {
       "s0": "Customer Statement of Account",

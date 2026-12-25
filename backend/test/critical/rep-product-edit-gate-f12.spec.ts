@@ -113,7 +113,7 @@ const NEW_INV = 'INV-REP-PRODUCT-EDIT-GATE-F12';
 // packages stacked after F12 re-pin this spec's guard assertion
 // to the newest tail INV; the invariants-file assertion still pins
 // F12 (its line stays in ARCHITECTURE_INVARIANTS.md exactly once).
-const NEW_SPEC = 'visibility-activity-settings-lock.spec.ts';
+const NEW_SPEC = 'van-clock-skew.spec.ts';
 
 // Earlier chain specs (wiring loop §4): the R1 list plus the R1–R4,
 // HR1 and HR2 specs, whose wiring assertions the re-pin sweep moves

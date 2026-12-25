@@ -66,8 +66,9 @@ async function main(): Promise<void> {
       CREATE TABLE van_field_visits (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, visit_type text, sale_id bigint, created_at timestamptz DEFAULT NOW());
       CREATE TABLE sales (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, total numeric DEFAULT 0, paid_amount numeric DEFAULT 0, status text, payment_type text, customer_id bigint, delivery_rep_id bigint, van_trip_id bigint, created_at timestamptz DEFAULT NOW());
       CREATE TABLE sale_items (id bigserial PRIMARY KEY, sale_id bigint, tenant_id text, account_id text, product_id bigint, unit_price numeric DEFAULT 0, created_at timestamptz DEFAULT NOW());
-      CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric DEFAULT 0, note text, transfer_reference text, created_at timestamptz DEFAULT NOW());
-      CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, entry_type text, amount numeric DEFAULT 0, note text, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric DEFAULT 0, note text, transfer_reference text, van_trip_id bigint, rep_id bigint, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, entry_type text, amount numeric DEFAULT 0, note text, reference_type text, reference_id bigint, van_trip_id bigint, created_at timestamptz DEFAULT NOW());
+      CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, sale_id bigint, status text, total_amount numeric DEFAULT 0, created_at timestamptz DEFAULT NOW());
       CREATE TABLE settings (tenant_id text, key text, value text);
       CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
     `);
@@ -147,7 +148,9 @@ async function main(): Promise<void> {
           address: 'Addr 100',
           balance: 50,
           credit_limit: 100,
-          metadata: null,
+          // Cross-rep privacy: the statement balance is the rep's own
+          // share — exclusively assigned to OWN, so his share is 50.
+          metadata: JSON.stringify({ assigned_rep_ids: [REP_OWN] }),
         },
         {
           id: 200,

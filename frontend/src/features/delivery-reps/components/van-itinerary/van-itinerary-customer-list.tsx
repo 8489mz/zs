@@ -15,6 +15,7 @@ import {
   AlertTriangleIcon,
 } from '@/shared/components/icons/AppIcons';
 import type { VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
+import { vanDebtBadge, VAN_DEBT_BADGE_COLORS } from '@/features/delivery-reps/utils/van-money.utils';
 
 interface VanItineraryCustomerListProps {
   currentPage: number;
@@ -417,6 +418,44 @@ export const VanItineraryCustomerList: React.FC<VanItineraryCustomerListProps> =
                           </div>
                         </div>
 
+                        {/* Loaded pre-sale badge: order on this van ready to deliver */}
+                        {item.loadedPreSale && item.loadedPreSale.count > 0 && (
+                          <div
+                            style={{
+                              backgroundColor: '#eef2ff',
+                              border: '1px solid #c7d2fe',
+                              borderRadius: '6px',
+                              padding: '3px 8px',
+                              fontSize: '10.5px',
+                              fontWeight: 800,
+                              color: '#170e5e',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <span>
+                              حجز محمل على العربية: {item.loadedPreSale.count} طلبية
+                              {item.loadedPreSale.orderNumbers.length > 0
+                                ? ` (${item.loadedPreSale.orderNumbers.map((n) => `#${n}`).join('، ')})`
+                                : ''}
+                              {' '}· {Number(item.loadedPreSale.totalAmount).toFixed(2)} <CurrencySymbol />
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Customer-tagged load badge: opens pre-order draft */}
+                        {item.loadedCustomerLoad && item.loadedCustomerLoad.count > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => window.dispatchEvent(new CustomEvent('van-open-customer-preorder', { detail: { customerId: item.customerId } }))}
+                            style={{ backgroundColor: '#ecfdf5', border: '1px solid #6ee7b7', borderRadius: '6px', padding: '3px 8px', fontSize: '10.5px', fontWeight: 800, color: '#065f46', whiteSpace: 'nowrap', cursor: 'pointer' }}
+                          >
+                            تحميل محمل لعميلك: {item.loadedCustomerLoad.itemsCount} صنف — افتح الطلب
+                          </button>
+                        )}
+
                         {/* Repeated Negative Alert Badge */}
                         {item.hasRepeatedNegativeAlert && (
                           <div
@@ -458,15 +497,9 @@ export const VanItineraryCustomerList: React.FC<VanItineraryCustomerListProps> =
                             )}
                             <span style={{ fontSize: '10.5px', color: '#64748b' }}>{item.route}</span>
                           </div>
-                          <div>
-                            <span style={{ color: '#64748b', fontSize: '10.5px' }}>{t('delivery_reps.van_itinerary_tab.s84', "المديونية:")} </span>
-                            <strong style={{ color: item.balance > 0 ? '#b91c1c' : item.balance < 0 ? '#0284c7' : '#475569', fontSize: '11.5px' }}>
-                              {item.balance === 0
-                                ? t('delivery_reps.van_itinerary_tab.s85', "خالص (0)")
-                                : item.balance < 0
-                                ? `دائن (${Math.abs(item.balance).toFixed(0)})`
-                                : item.balance.toFixed(0)}{' '}
-                              <CurrencySymbol />
+                          <div style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            <strong dir="ltr" style={{ color: VAN_DEBT_BADGE_COLORS[vanDebtBadge(item.balance).tone], fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+                              {vanDebtBadge(item.balance).text} <CurrencySymbol />
                             </strong>
                           </div>
                         </div>

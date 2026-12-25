@@ -1,7 +1,7 @@
 import { sql, type Kysely } from 'kysely';
 
 /*
- * Migration 2040000000385: explicit drawer link for document cash
+ * Migration 2040000000386: explicit drawer link for document cash
  * (INV-DRAWER-DOCUMENT-CASH-LINK).
  *
  * Cash purchases, maintenance receipts/refunds, pharmacy receipts and

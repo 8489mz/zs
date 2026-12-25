@@ -4,6 +4,7 @@ import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { FileTextIcon, MapPinIcon, PhoneIcon, RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 import type { CustomerOption } from './van-sale-types';
 import { VanCustomerCreditLines } from '../van-customer-credit-lines';
+import { vanDebtBadge, VAN_DEBT_BADGE_COLORS } from '../../utils/van-money.utils';
 
 export interface SaleCustomerCardProps {
   selectedCustomer: CustomerOption;
@@ -104,18 +105,18 @@ export function SaleCustomerCard({
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: '#334155', flexWrap: 'wrap' }}>
         <span
           style={{
-            backgroundColor: selectedCustomer.balance > 0 ? '#fef2f2' : '#f8fafc',
-            color: selectedCustomer.balance > 0 ? '#991b1b' : '#475569',
-            border: `1px solid ${selectedCustomer.balance > 0 ? '#fecaca' : '#e2e8f0'}`,
+            backgroundColor: selectedCustomer.balance > 0 ? '#fef2f2' : selectedCustomer.balance === 0 ? '#f0fdf4' : '#eff6ff',
+            color: VAN_DEBT_BADGE_COLORS[vanDebtBadge(selectedCustomer.balance, 2).tone],
+            border: `1px solid ${selectedCustomer.balance > 0 ? '#fecaca' : selectedCustomer.balance === 0 ? '#bbf7d0' : '#bfdbfe'}`,
             padding: '2px 7px',
             borderRadius: '5px',
             fontWeight: 700,
             fontSize: '11px',
+            whiteSpace: 'nowrap',
           }}
         >
-          {selectedCustomer.balance > 0 ? t('delivery_reps.van_sale_tab.s10', "المديونية: ") : t('delivery_reps.van_sale_tab.s11', "الحساب: ")}
-          <strong>
-            {selectedCustomer.balance === 0 ? t('delivery_reps.van_sale_tab.s12', "خالص (0.00)") : selectedCustomer.balance.toFixed(2)}
+          <strong dir="ltr" style={{ whiteSpace: 'nowrap' }}>
+            {vanDebtBadge(selectedCustomer.balance, 2).text}
           </strong> <CurrencySymbol />
         </span>
         {selectedCustomer.phone && (

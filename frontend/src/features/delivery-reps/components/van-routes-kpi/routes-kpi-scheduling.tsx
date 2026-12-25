@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import type { Dispatch, SetStateAction } from 'react';
+import { formatVanDateTime } from '../../utils/van-clock';
+import { vanRepColor } from '../../utils/van-rep-color';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { SupervisorCustomerRouteItem } from '../../api/van-sales.api';
 import { normalizeDayKey } from '../VanItineraryTab';
 import { WEEKDAYS } from './van-routes-kpi-consts';
@@ -68,6 +70,8 @@ export function RoutesKpiScheduling({
   openScheduleModal,
 }: RoutesKpiSchedulingProps) {
   const { t: __t } = useTranslation();
+  const [expandedCustomerId, setExpandedCustomerId] = useState<number | null>(null);
+  const [expandedDebtId, setExpandedDebtId] = useState<number | null>(null);
   return (
     <div
       style={{
@@ -189,7 +193,7 @@ export function RoutesKpiScheduling({
         </div>
 
         {/* Route Filter */}
-        <div style={{ flex: '0 1 200px', minWidth: '160px' }}>
+        <div style={{ flex: '0 1 200px', width: '17%' }}>
           <CustomSelect
             value={routeFilter}
             onChange={(val) => setRouteFilter(val as any)}
@@ -281,7 +285,7 @@ export function RoutesKpiScheduling({
         </div>
       ) : (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'right', fontSize: '12px', tableLayout: 'fixed' }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
                 <th style={{ padding: '10px 14px', width: '38px', textAlign: 'center' }}>
@@ -294,12 +298,12 @@ export function RoutesKpiScheduling({
                   />
                 </th>
                 <th style={{ padding: '10px 14px', fontWeight: 700, width: '90px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s91', __t('delivery_reps.van_routes_kpi_admin_tab.s91', "كود المحل"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, minWidth: '170px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s92', __t('delivery_reps.van_routes_kpi_admin_tab.s92', "اسم المحل / العميل"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, minWidth: '150px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s93', __t('delivery_reps.van_routes_kpi_admin_tab.s93', "المندوب المسؤول"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, minWidth: '130px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s94', __t('delivery_reps.van_routes_kpi_admin_tab.s94', "خط السير"))}</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700, width: '20%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s92', __t('delivery_reps.van_routes_kpi_admin_tab.s92', "اسم المحل / العميل"))}</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700, width: '15%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s93', __t('delivery_reps.van_routes_kpi_admin_tab.s93', "المندوب المسؤول"))}</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700, width: '13%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s94', __t('delivery_reps.van_routes_kpi_admin_tab.s94', "خط السير"))}</th>
                 <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'center', width: '90px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s95', __t('delivery_reps.van_routes_kpi_admin_tab.s95', "الترتيب"))}</th>
                 <th style={{ padding: '10px 14px', fontWeight: 700, minWidth: '160px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s96', __t('delivery_reps.van_routes_kpi_admin_tab.s96', "أيام الزيارة الأسبوعية"))}</th>
-                <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'left', minWidth: '100px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s97', __t('delivery_reps.van_routes_kpi_admin_tab.s97', "رصيد المديونية"))}</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'left', width: '12%' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s97', __t('delivery_reps.van_routes_kpi_admin_tab.s97', "رصيد المديونية"))}</th>
                 <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'center', width: '110px' }}>{__t('delivery_reps.van_routes_kpi_admin_tab.s98', __t('delivery_reps.van_routes_kpi_admin_tab.s98', "الإجراءات"))}</th>
               </tr>
             </thead>
@@ -326,27 +330,37 @@ export function RoutesKpiScheduling({
                     <td style={{ padding: '10px 14px', fontFamily: 'monospace', fontWeight: 700, color: '#64748b' }}>
                       {c.customerCode ? c.customerCode.replace(/^#/, '') : `C-${String(c.customerId).padStart(4, '0')}`}
                     </td>
-                    <td style={{ padding: '10px 14px' }}>
-                      <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '13px' }}>
-                        {c.customerName}
-                      </div>
-                      {(c.customerPhone || c.customerAddress) && (
-                        <div style={{ fontSize: '11px', color: '#64748b', display: 'flex', gap: '8px', marginTop: '2px', alignItems: 'center' }}>
-                          {c.customerPhone && <span>{c.customerPhone}</span>}
-                          {c.customerPhone && c.customerAddress && <span>•</span>}
-                          {c.customerAddress && <span>{c.customerAddress}</span>}
+                    <td
+                      style={{ padding: '10px 14px', cursor: 'pointer' }}
+                      title={[c.customerName, c.customerPhone, c.customerAddress].filter(Boolean).join('\n')}
+                      onClick={() => setExpandedCustomerId(expandedCustomerId === c.customerId ? null : c.customerId)}
+                    >
+                      {[c.customerName, c.customerPhone, c.customerAddress].filter(Boolean).map((line, li) => (
+                        <div
+                          key={li}
+                          style={{
+                            fontWeight: li === 0 ? 800 : 500,
+                            color: li === 0 ? '#0f172a' : '#64748b',
+                            fontSize: li === 0 ? '13px' : '11px',
+                            whiteSpace: expandedCustomerId === c.customerId ? 'normal' : 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            wordBreak: 'break-word',
+                          }}
+                        >
+                          {line}
                         </div>
-                      )}
+                      ))}
                     </td>
                     <td style={{ padding: '10px 14px' }}>
                       {Array.isArray(c.assignedRepNames) && c.assignedRepNames.length > 0 ? (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
                           {c.assignedRepNames.map((rName, idx) => (
                             <span
                               key={`${c.customerId}-rep-${idx}`}
                               style={{
-                                background: '#e0f2fe',
-                                color: '#0369a1',
+                                background: vanRepColor(rName).bg,
+                                color: vanRepColor(rName).fg,
                                 padding: '3px 8px',
                                 borderRadius: '6px',
                                 fontWeight: 700,
@@ -364,8 +378,8 @@ export function RoutesKpiScheduling({
                       ) : c.assignedRepName ? (
                         <span
                           style={{
-                            background: '#e0f2fe',
-                            color: '#0369a1',
+                            background: vanRepColor(c.assignedRepName).bg,
+                            color: vanRepColor(c.assignedRepName).fg,
                             padding: '3px 8px',
                             borderRadius: '6px',
                             fontWeight: 700,
@@ -404,14 +418,14 @@ export function RoutesKpiScheduling({
                           fontSize: '11.5px',
                         }}
                       >
-                        {c.route || __t('delivery_reps.van_routes_kpi_admin_tab.s100', __t('delivery_reps.van_routes_kpi_admin_tab.s100', "غير محدد"))}
+                        {(c.route || 'غير محدد').replace(/خط\s*/g, '').split(/\s+/).map((w: string, wi: number) => (<span key={wi} style={{ display: 'block' }}>{w}</span>))}
                       </span>
                     </td>
                     <td style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 800, color: '#170e5e' }}>
                       #{c.routeSequence || 1}
                     </td>
                     <td style={{ padding: '10px 14px' }}>
-                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, auto)', gap: '4px', justifyContent: 'start' }}>
                         {((Array.isArray(c.visitDays) && c.visitDays.length > 0) ? c.visitDays : (c.visitDay ? [c.visitDay] : [])).length > 0 ? (
                           ((Array.isArray(c.visitDays) && c.visitDays.length > 0) ? c.visitDays : [c.visitDay!]).map((d: string) => {
                             const found = WEEKDAYS.find((w) => w.id === d || w.id === normalizeDayKey(d) || w.label === d);
@@ -440,7 +454,12 @@ export function RoutesKpiScheduling({
                       <div style={{ fontWeight: 800, fontSize: '13px', color: Number(c.balance || 0) > 0 ? '#b91c1c' : '#15803d' }}>
                         {__t('delivery_reps.van_routes_kpi_admin_tab.s102', __t('delivery_reps.van_routes_kpi_admin_tab.s102', "إجمالي:"))} {Number(c.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <CurrencySymbol />
                       </div>
-                      {Array.isArray(c.repBalances) && c.repBalances.filter((rb) => rb.balance !== 0).length > 0 && (
+                      {Array.isArray(c.repBalances) && c.repBalances.filter((rb) => rb.balance !== 0).length > 0 && expandedDebtId !== c.customerId && (
+                        <div title={c.repBalances.filter((rb) => rb.balance !== 0).map((rb) => `${rb.repName}: ${Number(rb.balance || 0).toFixed(2)}`).join(' • ')} onClick={() => setExpandedDebtId(c.customerId)} style={{ cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontSize: '10.5px', color: '#9f1239', fontWeight: 700, marginTop: '4px' }}>
+                          {c.repBalances.filter((rb) => rb.balance !== 0).map((rb) => `${rb.repName}: ${Number(rb.balance || 0).toFixed(2)}`).join(' • ')} ▸
+                        </div>
+                      )}
+                      {Array.isArray(c.repBalances) && c.repBalances.filter((rb) => rb.balance !== 0).length > 0 && expandedDebtId === c.customerId && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginTop: '4px' }}>
                           {c.repBalances
                             .filter((rb) => rb.balance !== 0)
@@ -461,7 +480,13 @@ export function RoutesKpiScheduling({
                                   fontWeight: 700,
                                 }}
                               >
-                                <span>{rb.repName}:</span>
+                                <span>
+                                  {rb.repName}:
+                                  <span style={{ display: 'block', fontSize: '9.5px', color: '#64748b', fontWeight: 600 }}>
+                                    آخر بيع: {rb.lastSaleAt ? formatVanDateTime(rb.lastSaleAt) : '—'} • آخر تحصيل:{' '}
+                                    {rb.lastCollectionAt ? formatVanDateTime(rb.lastCollectionAt) : '—'}
+                                  </span>
+                                </span>
                                 <span>
                                   {Number(rb.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} <CurrencySymbol />
                                 </span>

@@ -57,7 +57,20 @@ export class RecordFieldCollectionSlice {
 
     // INV-VAN-OFFLINE-TIMESTAMPS: the gate runs first, before any
     // read — a tampered or stale offline stamp fails fast.
-    const offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
+    let offlineCreatedAt: Date | null;
+    try {
+      offlineCreatedAt = validateVanOfflineCreatedAt(payload.offlineCreatedAt);
+    } catch (err) {
+      await this.deps.vanFraudRadarService?.checkDateChangeAttempt?.({
+        tenantId,
+        accountId,
+        repId,
+        tripId: payload.tripId,
+        offlineCreatedAt: payload.offlineCreatedAt,
+        movementAr: 'تحصيل ميداني',
+      });
+      throw err;
+    }
 
     // INV-VAN-COLLECTION-GPS: the acting rep's flags are loaded
     // once, lazily, on the pool handle before any read — the GPS gate
@@ -87,6 +100,7 @@ export class RecordFieldCollectionSlice {
           tripId: payload.tripId,
           customerId: payload.customerId,
           eventCode: 'VAN_SUSPICION_CASH_COLLECTION_FLAG',
+          wasBlocked: true,
           severity: 'high',
           titleAr: 'محاولة تحصيل نقدي بدون صلاحية تحصيل نقدي (can_collect_cash مغلقة)',
           detailsAr: `حاول المندوب تحصيل مبلغ نقدي بقيمة ${amount} ج.م رغم أن صلاحية التحصيل النقدي (can_collect_cash) مغلقة له.`,
@@ -154,6 +168,10 @@ export class RecordFieldCollectionSlice {
     let repPreviousBalance = 0;
     let repNewBalance = 0;
 
+    // Advance-over-debt radar facts, captured under the customer lock
+    // and emitted AFTER commit (a rolled-back collection must not
+    // leave a radar event; a replay returns before this is set).
+    let advanceRadar: { advanceAmount: number; companyPreviousBalance: number } | null = null;
     // M18 (INV-REP-VAN-MONEY-AUDIT-ATTRIBUTION): the posting identity
     // and the audit actor are resolved here, on the pool handle
     // BEFORE the transaction starts (P2 pattern — same hoist as the
@@ -294,6 +312,7 @@ export class RecordFieldCollectionSlice {
               customerId: payload.customerId,
               customerName: lockedCust.name,
               eventCode: 'VAN_SUSPICION_GEOFENCE_VIOLATION',
+              wasBlocked: false,
               severity: 'high',
               titleAr: 'تحصيل نقدية خارج النطاق الجغرافي لدكان العميل',
               detailsAr: `قام المندوب بتسجيل سند تحصيل بقيمة ${amount} ج.م للعميل "${lockedCust.name}" وهو يبعد مسافة (${geo.distanceMeters} متر) عن موقع المحل المسجل (المسموح ${geo.maxAllowedMeters}م).`,
@@ -346,6 +365,7 @@ export class RecordFieldCollectionSlice {
           customerId: payload.customerId,
           customerName: String(lockedCust.name || cust.name || ''),
           eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_CROSS_REP_COLLECTION,
+          wasBlocked: true,
           severity: 'high',
           titleAr: 'محاولة تحصيل مديونية تخص مندوباً آخر على عميل مشترك',
           detailsAr:
@@ -369,6 +389,13 @@ export class RecordFieldCollectionSlice {
       repPreviousBalance = validation.repPreviousBalance;
       repNewBalance = validation.repNewBalance;
 
+      const advanceAmount = roundMoney(
+        Math.max(0, amount - Math.max(0, validation.companyPreviousBalance)),
+        moneyDigits,
+      );
+      if (advanceAmount > 0) {
+        advanceRadar = { advanceAmount, companyPreviousBalance: validation.companyPreviousBalance };
+      }
       // The balance move itself happens at the ledger site below
       // through the canonical owner (its note carries the receipt
       // number generated from the payment row), still inside this
@@ -450,22 +477,9 @@ export class RecordFieldCollectionSlice {
       });
       finalBalance = appliedCollection.balanceAfter;
 
-      // INV-REP-COLLECTION-TOTAL-BALANCE-CAP (defence in depth): the
-      // engine gate above refuses any collection above the customer's
-      // total debt, so this must never fire — but the write itself must
-      // never commit a negative customer balance even if a future
-      // caller reaches it without the gate. Throwing here rolls the
-      // whole collection transaction back. The comparison is at book
-      // digits so a sub-minor-unit residue in a legacy balance cannot
-      // refuse a collection the gate allowed.
-      if (roundMoney(finalBalance, moneyDigits) < 0) {
-        throw new AppError(
-          `لا يمكن تحصيل مبلغ (${amount} ج.م) من العميل "${lockedCust.name}" أكبر من مديونية العميل — الرصيد بعد التحصيل سالب (${finalBalance} ج.م)`,
-          'REP_COLLECTION_EXCEEDS_TOTAL_BALANCE',
-          422,
-        );
-      }
-
+      // INV-VAN-COLLECTION-ADVANCE-CREDIT: finalBalance may go
+      // negative — that is the customer's advance credit (له),
+      // shown blue on the debt badge and drawn down by later sales.
       if (isInstapayCollection) {
         await trxAny
           .updateTable('van_sales_trips')
@@ -529,6 +543,29 @@ export class RecordFieldCollectionSlice {
 
     if (replayResult) return replayResult;
 
+    const advanceRadarFacts = advanceRadar as { advanceAmount: number; companyPreviousBalance: number } | null;
+    if (advanceRadarFacts) {
+      await this.deps.recordSuspicionEvent({
+        tenantId,
+        accountId,
+        repId,
+        tripId: payload.tripId,
+        customerId: payload.customerId,
+        customerName: cust.name,
+        eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_CASH_COLLECTION_FLAG,
+        wasBlocked: false,
+        severity: 'medium',
+        titleAr: 'تحصيل دفعة مقدمة فوق مديونية العميل',
+        detailsAr: `حصّل المندوب مبلغ (${amount} ج.م) من العميل "${cust.name}" ومديونيته عند الشركة قبل التحصيل (${advanceRadarFacts.companyPreviousBalance} ج.م)، فاتسجلت زيادة (${advanceRadarFacts.advanceAmount} ج.م) رصيد دائن للعميل (له). التحصيل تم — التنبيه لمراجعة الإدارة.`,
+        amountInvolved: advanceRadarFacts.advanceAmount,
+        metadata: {
+          kind: 'advance_collection',
+          collectionAmount: amount,
+          companyPreviousBalance: advanceRadarFacts.companyPreviousBalance,
+          receiptNo,
+        },
+      });
+    }
     return {
       ok: true,
       receiptNo,

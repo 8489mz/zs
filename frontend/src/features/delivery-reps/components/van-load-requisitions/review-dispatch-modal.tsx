@@ -89,7 +89,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
           open={Boolean(selectedReq)}
           onClose={() => onClose()}
           title={`مراجعة إذن تحميل البضاعة #${selectedReq.docNo}`}
-          subtitle={`المندوب: ${selectedReq.repName} • المستودع المصدر: ${selectedReq.sourceWarehouseName}`}
+          subtitle={`المندوب: ${selectedReq.repName}${selectedReq.customerName ? ` • لعميل: ${selectedReq.customerName}` : ''} • المستودع المصدر: ${selectedReq.sourceWarehouseName}`}
           width="min(1080px, 96vw)"
           maxWidth="1080px"
         >
@@ -204,10 +204,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                         // unknown, server stays authority) and, for
                         // rep-requested lines, the requested qty itself.
                         // Supervisor-added lines (requestedQty 0) are exempt.
-                        const maxApprovedQty = Math.min(
-                          avail > 0 ? avail : Number.POSITIVE_INFINITY,
-                          it.requestedQty > 0 ? it.requestedQty : Number.POSITIVE_INFINITY,
-                        );
+                        const maxApprovedQty = avail > 0 ? avail : Number.POSITIVE_INFINITY;
                         const cartonPlusDisabled =
                           ((it.approvedCartons || 0) + 1) * mult + (it.approvedPieces || 0) > maxApprovedQty;
                         const piecesPlusDisabled =

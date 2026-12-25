@@ -10,6 +10,7 @@ import {
   extractAssignedRepIds,
   hasGpsCoordinates,
   loadRepPermissions,
+  repVisibleAvailableCredit,
   resolveIsolatedRepCustomerBalance,
 } from '../../rep-target.engine';
 import {
@@ -18,11 +19,13 @@ import {
   isCustomerScheduledForDay,
 } from '../../van-routes-schedule.util';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
+import type { ListFieldVisitsFilters } from '../../van-sales/van-sales-types';
 import {
   recordCustomerLocationObservation,
   recordLocationClusterAlertIfConfirmed,
 } from '../van-customer-location.helper';
 import { isCreditUnlimited } from '../../../../common/utils/customer-credit-limit';
+import { isVanFeatureEnabled } from '../van-feature-lock.helper';
 
 export class VanRoutesVisitsSlice {
   constructor(
@@ -239,6 +242,104 @@ export class VanRoutesVisitsSlice {
       .groupBy('customer_id')
       .execute();
 
+    // Route-card badge: customer has a pre-sale order loaded on this
+    // rep's van ready for door delivery. Locked feature = no query,
+    // no badge (week-1 default stays off).
+    const loadedPreSaleMap = new Map<number, { count: number; totalAmount: number; orderNumbers: string[] }>();
+    if (await isVanFeatureEnabled(this.anyDb, tenantId, 'preSales')) {
+      const loadedRows = await this.anyDb
+        .selectFrom('sales_orders')
+        .select(['customer_id as customerId', 'order_number as orderNumber', 'total_amount as totalAmount'])
+        .where('tenant_id', '=', tenantId)
+        .where('order_source', '=', 'pre_sales_rep')
+        .where('status', '=', 'loaded')
+        .where((eb: any) => eb.or([eb('assigned_rep_id', '=', numRepId), eb('rep_id', '=', numRepId)]))
+        .execute()
+        .catch(() => []);
+      for (const row of loadedRows) {
+        const key = Number(row.customerId);
+        if (!key) continue;
+        const entry = loadedPreSaleMap.get(key) || { count: 0, totalAmount: 0, orderNumbers: [] };
+        entry.count += 1;
+        entry.totalAmount += Number(row.totalAmount || 0);
+        if (row.orderNumber) entry.orderNumbers.push(String(row.orderNumber));
+        loadedPreSaleMap.set(key, entry);
+      }
+    }
+
+    // Customer-tagged load badge: a dispatched requisition this rep
+    // requested FOR a customer is on the van; the card opens it as a
+    // pre-order draft (edit add/remove, then normal invoice/print).
+    const loadedCustomerLoadMap = new Map<number, { count: number; docNos: string[]; itemsCount: number }>();
+    // Bound to the rep's CURRENT open trip: a dispatched tag from a
+    // settled trip is no longer on the van and must not badge. A
+    // legacy row with no trip link counts only while recent (7d).
+    const openTrip = await this.anyDb
+      .selectFrom('van_sales_trips')
+      .select(['id'])
+      .where('tenant_id', '=', tenantId)
+      .where('rep_id', '=', numRepId)
+      .where('status', '=', 'open')
+      .orderBy('id', 'desc')
+      .executeTakeFirst()
+      .catch(() => null);
+    const recentCutoff = new Date(Date.now() - 7 * 24 * 3600 * 1000);
+    const taggedRows = await this.anyDb
+      .selectFrom('van_load_requisitions')
+      .select([
+        'customer_id as customerId',
+        'doc_no as docNo',
+        'approved_items as approvedItems',
+        'requested_items as requestedItems',
+        'trip_id as tripId',
+        'created_at as createdAt',
+      ])
+      .where('tenant_id', '=', tenantId)
+      .where('rep_id', '=', numRepId)
+      .where('status', '=', 'dispatched')
+      .where('customer_id', 'is not', null)
+      .orderBy('id', 'desc')
+      .limit(50)
+      .execute()
+      .catch(() => []);
+    // Badge clears once the customer was actually sold to on the
+    // current trip — the tagged load has been delivered.
+    const soldOnTrip = new Set<number>();
+    if (openTrip) {
+      const soldRows = await this.anyDb
+        .selectFrom('sales')
+        .select(['customer_id as customerId'])
+        .where('tenant_id', '=', tenantId)
+        .where('van_trip_id', '=', Number(openTrip.id))
+        .where('customer_id', 'is not', null)
+        .execute()
+        .catch(() => []);
+      for (const s of soldRows) soldOnTrip.add(Number(s.customerId));
+    }
+    for (const row of taggedRows) {
+      const key = Number(row.customerId);
+      if (!key || soldOnTrip.has(key)) continue;
+      const rowTripId = row.tripId != null ? Number(row.tripId) : null;
+      if (rowTripId != null) {
+        if (!openTrip || rowTripId !== Number(openTrip.id)) continue;
+      } else if (!row.createdAt || new Date(row.createdAt) < recentCutoff) {
+        continue;
+      }
+      const raw = row.approvedItems || row.requestedItems;
+      let items: any[] = [];
+      try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        items = Array.isArray(parsed) ? parsed : [];
+      } catch {
+        items = [];
+      }
+      const entry = loadedCustomerLoadMap.get(key) || { count: 0, docNos: [], itemsCount: 0 };
+      entry.count += 1;
+      if (row.docNo) entry.docNos.push(String(row.docNo));
+      entry.itemsCount += Array.isArray(items) ? items.length : 0;
+      loadedCustomerLoadMap.set(key, entry);
+    }
+
     const negativeMap = new Map<number, number>();
     for (const r of recentNegativeCounts) {
       negativeMap.set(Number(r.customerId), Number(r.negativeCount || 0));
@@ -316,13 +417,20 @@ export class VanRoutesVisitsSlice {
           gpsLat: coords?.lat ?? null,
           gpsLng: coords?.lng ?? null,
           balance: isolated.repBalance,
-          totalCompanyBalance: isolated.totalCustomerBalance,
+          availableCredit: repVisibleAvailableCredit({
+            creditLimit: Number(c.creditLimit || 0),
+            creditUnlimited: isCreditUnlimited(c.creditUnlimitedRaw, Number(c.creditLimit || 0)),
+            totalCustomerBalance: isolated.totalCustomerBalance,
+            moneyDigits,
+          }),
           creditLimit: Number(c.creditLimit || 0),
           creditUnlimited: isCreditUnlimited(c.creditUnlimitedRaw, Number(c.creditLimit || 0)),
           visitStatus: status,
           todayVisit: todayVisit || null,
           repeatedNegativesCount: totalNegatives,
           hasRepeatedNegativeAlert: totalNegatives >= 3,
+          loadedPreSale: loadedPreSaleMap.get(cId) || null,
+          loadedCustomerLoad: loadedCustomerLoadMap.get(cId) || null,
         };
       })
       .sort((a: any, b: any) => {
@@ -466,6 +574,7 @@ export class VanRoutesVisitsSlice {
           customerId: payload.customerId,
           customerName: custRow.name,
           eventCode: 'VAN_SUSPICION_GEOFENCE_VIOLATION',
+          wasBlocked: false,
           severity: 'medium',
           titleAr: 'تسجيل زيارة ميدانية خارج النطاق الجغرافي للعميل (Ghost Visit)',
           detailsAr: `سجل المندوب زيارة (${payload.visitType === 'negative' ? 'سلبية' : 'إيجابية'}) للعميل "${custRow.name}" من على بعد ${Math.round(geo.distanceMeters || 0)} متر (الحد المسموح 300 متر).`,
@@ -529,10 +638,7 @@ export class VanRoutesVisitsSlice {
     };
   }
 
-  async listFieldVisits(
-    tenantId: string,
-    filters?: { repId?: number; customerId?: number; visitType?: string; dateFrom?: string; dateTo?: string },
-  ) {
+  async listFieldVisits(tenantId: string, filters?: ListFieldVisitsFilters) {
     let query = this.anyDb
       .selectFrom('van_field_visits as vfv')
       .leftJoin('customers as c', (join: any) =>
@@ -566,6 +672,7 @@ export class VanRoutesVisitsSlice {
 
     if (filters?.repId) query = query.where('vfv.rep_id', '=', filters.repId);
     if (filters?.customerId) query = query.where('vfv.customer_id', '=', filters.customerId);
+    if (filters?.tripId) query = query.where('vfv.trip_id', '=', filters.tripId);
     if (filters?.visitType) query = query.where('vfv.visit_type', '=', filters.visitType);
     if (filters?.dateFrom) query = query.where('vfv.visited_at', '>=', filters.dateFrom);
     if (filters?.dateTo) query = query.where('vfv.visited_at', '<=', `${filters.dateTo} 23:59:59`);
@@ -607,6 +714,7 @@ export class VanRoutesVisitsSlice {
 
       if (filters?.repId) sq = sq.where('s.delivery_rep_id', '=', filters.repId);
       if (filters?.customerId) sq = sq.where('s.customer_id', '=', filters.customerId);
+      if (filters?.tripId) sq = sq.where('s.van_trip_id', '=', filters.tripId);
       if (filters?.dateFrom) sq = sq.where('s.created_at', '>=', new Date(filters.dateFrom));
       if (filters?.dateTo) sq = sq.where('s.created_at', '<=', new Date(`${filters.dateTo} 23:59:59`));
       if (linkedSaleIds.length > 0) {

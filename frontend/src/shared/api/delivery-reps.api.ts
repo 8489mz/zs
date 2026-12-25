@@ -307,7 +307,19 @@ export const driverPortalApi = {
   // on the device through driver-session-storage (owner decision
   // 2026-12-23: close + reopen offline stays logged in). Any legacy
   // plaintext-PIN auth cache is purged before the attempt.
-  login: async (phone: string, pinCode: string, companyCode?: string): Promise<{ token: string; rep: DriverPortalUser; mustChangePin?: boolean }> => {
+  login: async (
+    phone: string,
+    pinCode: string,
+    companyCode?: string,
+  ): Promise<{
+    token: string;
+    rep: DriverPortalUser;
+    mustChangePin?: boolean;
+    // Device-clock skew check fields from the server.
+    serverTime?: string;
+    timezone?: string;
+    clockSkewMinutes?: number | null;
+  }> => {
     const cleanPhone = phone.trim();
     const cleanPin = pinCode.trim();
     purgeLegacyDriverLocalStorage();
@@ -316,9 +328,23 @@ export const driverPortalApi = {
       throw new Error('أنت غير متصل بالإنترنت حالياً. تسجيل الدخول يتطلب اتصالاً بالخادم للتحقق من رمز الدخول.');
     }
 
-    const res = await http<{ token: string; rep: DriverPortalUser; mustChangePin?: boolean }>('/api/driver-portal/login', {
+    const res = await http<{
+      token: string;
+      rep: DriverPortalUser;
+      mustChangePin?: boolean;
+      serverTime?: string;
+      timezone?: string;
+      clockSkewMinutes?: number | null;
+    }>('/api/driver-portal/login', {
       method: 'POST',
-      body: JSON.stringify({ phone: cleanPhone, pinCode: cleanPin, ...(companyCode ? { companyCode } : {}) }),
+      // deviceTime lets the server measure phone-clock skew and
+      // return the offset anchor (warn + radar, never a refusal).
+      body: JSON.stringify({
+        phone: cleanPhone,
+        pinCode: cleanPin,
+        deviceTime: new Date().toISOString(),
+        ...(companyCode ? { companyCode } : {}),
+      }),
     });
     if (res?.token) {
       storeDriverSession({ token: res.token, rep: res.rep, mustChangePin: res.mustChangePin === true });

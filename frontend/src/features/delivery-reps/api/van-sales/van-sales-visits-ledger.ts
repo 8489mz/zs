@@ -74,13 +74,22 @@ export const vanVisitsLedgerApi = {
     customerId?: number;
     date?: string;
     noSaleOnly?: boolean;
-  }): Promise<{ ok: boolean; metrics: any; visits: any[] }> => {
+    limit?: number;
+  }): Promise<{
+    ok: boolean;
+    metrics: any;
+    visits: any[];
+    totalCount?: number;
+    returnedCount?: number;
+    truncated?: boolean;
+  }> => {
     const q = new URLSearchParams();
     if (params?.tripId) q.set('tripId', String(params.tripId));
     if (params?.repId) q.set('repId', String(params.repId));
     if (params?.customerId) q.set('customerId', String(params.customerId));
     if (params?.date) q.set('date', params.date);
     if (params?.noSaleOnly) q.set('noSaleOnly', 'true');
+    if (params?.limit) q.set('limit', String(params.limit));
     const qs = q.toString() ? `?${q.toString()}` : '';
     return http(`/api/van-sales/admin/visits${qs}`);
   },

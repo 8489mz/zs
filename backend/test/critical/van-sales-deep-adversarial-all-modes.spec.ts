@@ -291,7 +291,7 @@ const crossRepEncroachment = validateIsolatedRepCollection({
 });
 assert.equal(crossRepEncroachment.allowed, false);
 assert.equal(crossRepEncroachment.errorCode, 'REP_ISOLATED_BALANCE_EXCEEDED');
-assert.ok(crossRepEncroachment.errorMessage?.includes('تخص مناديب آخرين'));
+assert.ok(crossRepEncroachment.errorMessage?.includes('مندوباً آخر'));
 
 // Vector 2.4: Zero-Balance Rep Attempting Collection on Shared Debtor
 // Rep 1 has 0 balance, Rep 2 has 3,000 EGP. Rep 1 tries to collect 500 EGP.

@@ -144,6 +144,8 @@ export interface VanRepRiskProfile {
   invalidPinCount: number;
   unauthorizedLoadOrSettleCount: number;
   settlementShortageCount: number;
+  blockedAttemptsCount: number;
+  committedSignalsCount: number;
   totalAmountAtRisk: number;
   riskScore: number;
   riskLevel: 'safe' | 'watch' | 'high_risk';
