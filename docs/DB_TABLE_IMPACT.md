@@ -11,8 +11,8 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 43 (23) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 24 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
-| `sales` | 7 | 32 (22) | 6 | 20 | 227 (118) |
-| `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 70 (37) |
+| `sales` | 7 | 32 (22) | 6 | 20 | 229 (118) |
+| `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 71 (38) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 205 (80) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 73 (38) |
 
@@ -235,7 +235,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settle-trip-side-effects.helper.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts` | 2 | select, raw-sql |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/submit-settlement.service.ts` | 1 | select |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/trip-admin-reads.service.ts` | 2 | select, join |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/trip-admin-reads.service.ts` | 4 | select, join, raw-sql |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/van-reports/van-reports-invoice-returns.helper.ts` | 1 | join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/van-reports/van-reports-overview.service.ts` | 1 | raw-sql |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/van-reports/van-reports-query.helper.ts` | 2 | select |
@@ -343,6 +343,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-transfer.helper.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-rep-financial-ledger/rep-shortage-custody.slice.ts` | 2 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/settlement-helpers.service.ts` | 2 | select |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/trip-admin-reads.service.ts` | 1 | raw-sql |
 | `modules/hr` | `backend/src/modules/hr/services/hr-advances.service.ts` | 1 | raw-sql |
 | `modules/hr` | `backend/src/modules/hr/services/hr-payroll-posting.service.ts` | 4 | raw-sql |
 | `modules/purchases` | `backend/src/modules/purchases/helpers/purchase-drawer-cash.helper.ts` | 1 | select |
