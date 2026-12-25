@@ -26,12 +26,7 @@ import type { ExecuteFieldSaleInternalPayload } from './van-field-sales-types';
 import { VanBonusEntitlementGate } from './van-bonus-entitlement-gate.helper';
 import { VanSmartDiscountGate, type SmartDiscountGateContext } from './van-smart-discount-gate.helper';
 import { recordSaleLocationLearning } from '../van-customer-location.helper';
-import {
-  linkOpenVisitToSale,
-  resolveEffectiveSaleGps,
-  resolveOpenVisitForSale,
-  type ResolvedOpenVisit,
-} from './van-visit-sale-link.helper';
+import { linkOpenVisitToSale, resolveEffectiveSaleGps, resolveOpenVisitForSale, type ResolvedOpenVisit } from './van-visit-sale-link.helper';
 import { assertCustomerPhoneIsNotRepPhone } from '../../../../common/utils/rep-linked-user.util';
 import { findTenantCustomerByPhoneOrName } from '../../../../common/utils/customer-credit-permissions.util';
 import { loadCustomerOverdueFromLedger } from '../../../../common/utils/customer-overdue-ledger.util';
@@ -68,9 +63,6 @@ export class ExecuteFieldSaleInternalSlice {
   public async executeFieldSaleInternal(repId: number, tenantId: string, accountId: string, payload: ExecuteFieldSaleInternalPayload) {
 
     // INV-VAN-OFFLINE-TIMESTAMPS: the gate runs first, before any read — a tampered
-    // or stale offline stamp fails fast and writes nothing.
-    // Owner radar records a future/stale claimed instant (phone clock
-    // moved) before the gate's rejection stands unchanged.
     const offlineCreatedAt = await this.vanFraudRadarService.validateOfflineCreatedAtOrRecord({
       tenantId, accountId, repId, tripId: payload.tripId,
       offlineCreatedAt: payload.offlineCreatedAt, movementAr: 'فاتورة بيع ميداني',
@@ -94,7 +86,6 @@ export class ExecuteFieldSaleInternalSlice {
     let resolvedCustomerId: number | null = payload.customerId ? Number(payload.customerId) : null;
     let customerName = payload.customerName || 'عميل نقدي ميداني';
     // INV-VAN-FIELD-SALE-WHOLESALE-PRICE: the customer's type drives the price branch
-    // below, so it is loaded BEFORE the item loop (the in-transaction customer read is after the loop — too late).
     let customerType: string | null = null;
 
     const trimmedCustomerName = String(payload.customerName || '').trim();
@@ -104,14 +95,8 @@ export class ExecuteFieldSaleInternalSlice {
     }
 
     let isNewCustomer = false;
-    // Owner decision 2026-12-24: cross-rep customer sale posts; the
-    // alert is recorded inside the sale transaction below.
     let crossRepServingIds: number[] = [];
     if (!resolvedCustomerId && payload.customerName && payload.customerName.trim() && payload.customerName !== 'عميل نقدي ميداني') {
-      // Van Package 4 slice B (P1-08): the shared tenant-scoped match
-      // — phone-normalized first, then exact name — instead of the
-      // exact-name-only lookup that duplicated a shop typed with a
-      // country-prefix phone and missed the phone identity entirely.
       const existing = await findTenantCustomerByPhoneOrName(this.anyDb, tenantId, {
         phone: payload.customerPhone,
         name: payload.customerName.trim(),
@@ -138,10 +123,6 @@ export class ExecuteFieldSaleInternalSlice {
       customerName = cust.name;
       customerType = (cust).customer_type || null;
 
-      // F3 + owner decision 2026-12-24: another rep's customer no
-      // longer blocks (assigned rep may be sick); the sale posts and
-      // a manager alert is recorded. Selling by customerId NEVER
-      // auto-appends this rep to the customer's assignment.
       const routeGate = await assertRouteGate(this.anyDb, repId, tenantId, resolvedCustomerId);
       if (routeGate.crossRep) crossRepServingIds = routeGate.servingRepIds;
     }
@@ -151,13 +132,9 @@ export class ExecuteFieldSaleInternalSlice {
     let subtotalSale = 0;
     let discountSale = 0;
     // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the rep-granted discount accumulated over
-    // the lines (explicit line discounts + lowered-price deltas below the authorized price),
-    // and the authorized pre-discount gross it is measured against. Offers never enter
-    // repLineDiscountTotal: they are system discounts, measured into systemAuthorizedPrice before this.
     let repLineDiscountTotal = 0;
     let capBaseTotal = 0;
     // INV-VAN-PRICE-LIST-WIRING: the SYSTEM cash discount for this
-    // sale (computed in the cash branch, after the rep-cap check).
     let systemCashDiscountAmount = 0;
     let createdSaleId = 0;
     let cashPaid = 0;
@@ -167,14 +144,8 @@ export class ExecuteFieldSaleInternalSlice {
     let effectiveGpsMissingReason: string | null =
       effectiveGpsLat != null && effectiveGpsLng != null ? null : payload.gpsMissingReason || null;
     let resolvedOpenVisit: ResolvedOpenVisit | null = null;
-    // Hoisted so the return echo below the transaction uses the same
-    // helper; assigned inside the callback, on the transaction handle.
     let toBookMoney: (value: unknown) => number = (value) => Number(value ?? 0);
 
-    // H9 (D4): load the acting rep's permission flags ONCE, here on
-    // the pool handle BEFORE the transaction starts. The flags are
-    // read-only config, and the discount + credit-limit gates below
-    // reuse these loaded flags. A flags read must never run inside
     // the open transaction: in Postgres ANY error aborts the
     // transaction, and the catch in loadRepPermissions (a schema
     // without a permissions column) could not un-abort it — the sale
@@ -1295,20 +1266,9 @@ export class ExecuteFieldSaleInternalSlice {
         })
         : [];
 
-      // Resolve any open store visit before inserting the sale so we can
-      // inherit check-in GPS when checkout geolocation timed out indoors.
-      resolvedOpenVisit = await resolveOpenVisitForSale(trxAny, {
-        tenantId,
-        tripId: payload.tripId,
-        repId,
-        resolvedCustomerId,
-      });
-      const resolvedGps = resolveEffectiveSaleGps({
-        payloadLat: payload.deliveryGpsLat,
-        payloadLng: payload.deliveryGpsLng,
-        openVisit: resolvedOpenVisit,
-        gpsMissingReason: payload.gpsMissingReason,
-      });
+      // Inherit open-visit check-in GPS when checkout timed out indoors.
+      resolvedOpenVisit = await resolveOpenVisitForSale(trxAny, { tenantId, tripId: payload.tripId, repId, resolvedCustomerId });
+      const resolvedGps = resolveEffectiveSaleGps({ payloadLat: payload.deliveryGpsLat, payloadLng: payload.deliveryGpsLng, openVisit: resolvedOpenVisit, gpsMissingReason: payload.gpsMissingReason });
       effectiveGpsLat = resolvedGps.lat;
       effectiveGpsLng = resolvedGps.lng;
       effectiveGpsMissingReason = resolvedGps.gpsMissingReason;

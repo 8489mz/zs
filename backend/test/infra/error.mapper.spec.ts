@@ -76,7 +76,7 @@ function run(): void {
   });
   assert.equal(check.getStatus(), 400);
   assert.deepEqual(check.getResponse(), {
-    message: 'قيمة غير صحيحة في أحد الحقول.',
+    message: 'قيمة غير صحيحة في الحقل المرتبط بالقيد (stock_transfers_location_diff). راجع القيمة المدخلة ثم أعد المحاولة.',
     code: 'DB_CHECK_VIOLATION',
     details: { constraint: 'stock_transfers_location_diff' },
   });
