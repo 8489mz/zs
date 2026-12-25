@@ -86,7 +86,9 @@ function fontSpec(sizePx: number, weight: 400 | 600 | 700 | 800 = 400): string {
 }
 
 function lineH(sizePx: number, ratio: number): number {
-  return Math.max(sizePx + 3, Math.round(sizePx * ratio));
+  const raw = Math.max(sizePx + 4, Math.round(sizePx * ratio));
+  // Even line height aligns wrapped lines identically to any 2px vertical grid.
+  return raw % 2 === 0 ? raw : raw + 1;
 }
 
 function adaptiveBrandSize(name: string, base: number, ultra: boolean): number {
@@ -264,7 +266,7 @@ export async function renderPosReceiptModelToCanvas(
   const blocks: DrawCardBlock[] = [];
 
   const drawDashedHLine = (c: CanvasRenderingContext2D, x1: number, x2: number, yy: number) => {
-    c.lineWidth = 1;
+    c.lineWidth = 1.5;
     c.setLineDash([5, 3]);
     c.beginPath();
     c.moveTo(x1, yy);
@@ -301,7 +303,7 @@ export async function renderPosReceiptModelToCanvas(
     const detailLines: string[] = [];
     if (model.store.phone) detailLines.push(model.store.phone);
     if (model.store.address) {
-      ctx.font = fontSpec(detailSize, 700);
+      ctx.font = fontSpec(detailSize, 600);
       detailLines.push(...wrapTextLines(ctx, model.store.address, innerW - (logoImg ? base.logoMaxW + 10 : 0)));
     }
     if (model.store.taxNumber) detailLines.push(`الرقم الضريبي: ${model.store.taxNumber}`);
@@ -338,7 +340,7 @@ export async function renderPosReceiptModelToCanvas(
         c.fillText(fittedBrand.text, copyCenterX, cy + brandH / 2);
         cy += brandH;
         const dLineH = lineH(detailSize, base.lineHeightRatio);
-        c.font = fontSpec(detailSize, 700);
+        c.font = fontSpec(detailSize, 600);
         for (const d of detailLines) {
           c.fillText(d, copyCenterX, cy + dLineH / 2);
           cy += dLineH;
@@ -362,40 +364,39 @@ export async function renderPosReceiptModelToCanvas(
     if (ultra) {
       // Ultra-compact: inline ' | '-separated wrapped meta lines
       const joined = visibleMeta.map(formatMeta).join(' | ');
-      ctx.font = fontSpec(mSize, 700);
+      ctx.font = fontSpec(mSize, 600);
       const wrapped = wrapTextLines(ctx, joined, innerW);
       const h = padY * 2 + wrapped.length * mLineH;
       blocks.push({
         framed: false,
         height: h,
         draw: (c, x, y, w) => {
-          c.font = fontSpec(mSize, 700);
+          c.font = fontSpec(mSize, 600);
           c.textAlign = 'right';
           wrapped.forEach((seg, i) => c.fillText(seg, x + w - padX, y + padY + i * mLineH + mLineH / 2));
         },
       });
     } else if (model.metaPaired) {
-      // Strict 2-per-row compact meta pairing (owner 2026-12-24):
-      // Every two non-fullWidth facts share one row, each clipped cleanly to halfW
-      // so long customer names or addresses never push onto solo lines and bloat
-      // receipt length. An odd leftover item uses full innerW cleanly.
+      // Strict 2-per-row compact meta pairing (owner 2026-12-24/25):
+      // Cleaner 600 weight (700 for invoice number badge) + 8px breathing gap
+      // so dashed dividers never touch Arabic descenders or smudge digits.
       const pairGap = 10;
       const halfW = Math.floor((innerW - pairGap) / 2);
       type MetaLayoutRow =
-        | { kind: 'pair'; left: { text: string; weight: 700 | 800 }; right: { text: string; weight: 700 | 800 }; height: number }
-        | { kind: 'full'; lines: string[]; weight: 700 | 800; height: number };
+        | { kind: 'pair'; left: { text: string; weight: 600 | 700 }; right: { text: string; weight: 600 | 700 }; height: number }
+        | { kind: 'full'; lines: string[]; weight: 600 | 700; height: number };
 
       const layoutRows: MetaLayoutRow[] = [];
       let i = 0;
       while (i < visibleMeta.length) {
         const r1 = visibleMeta[i];
         const t1 = formatMeta(r1);
-        const w1: 700 | 800 = r1.isBadge ? 800 : 700;
+        const w1: 600 | 700 = r1.isBadge ? 700 : 600;
 
         if (!r1.fullWidth && i + 1 < visibleMeta.length && !visibleMeta[i + 1].fullWidth) {
           const r2 = visibleMeta[i + 1];
           const t2 = formatMeta(r2);
-          const w2: 700 | 800 = r2.isBadge ? 800 : 700;
+          const w2: 600 | 700 = r2.isBadge ? 700 : 600;
           ctx.font = fontSpec(mSize, w1);
           const rightText = truncateToWidth(ctx, t1, halfW);
           ctx.font = fontSpec(mSize, w2);
@@ -421,7 +422,7 @@ export async function renderPosReceiptModelToCanvas(
         i += 1;
       }
 
-      const rowGap = boxed ? 5 : 4;
+      const rowGap = boxed ? 8 : 6;
       const h =
         padY * 2 +
         layoutRows.reduce((s, r) => s + r.height, 0) +
@@ -458,9 +459,9 @@ export async function renderPosReceiptModelToCanvas(
         },
       });
     } else {
-      const rowGap = boxed ? 6 : 4;
+      const rowGap = boxed ? 8 : 6;
       const preparedMeta = visibleMeta.map((row) => {
-        const w: 700 | 800 = row.isBadge ? 800 : 700;
+        const w: 600 | 700 = row.isBadge ? 700 : 600;
         if (row.fullWidth || (!String(row.label || '').trim() && row.noColon)) {
           ctx.font = fontSpec(mSize, w);
           const wrapped = wrapTextMaxLines(ctx, formatMeta(row), innerW, 2);
@@ -510,11 +511,11 @@ export async function renderPosReceiptModelToCanvas(
   // 3. Items Table Card (uniform fixed bold font — long item names wrap cleanly onto 2 lines instead of shrinking)
   {
     const thSize = ultra ? Math.max(14, base.tableHeaderFontPx - 2) : base.tableHeaderFontPx;
-    const thH = lineH(thSize, 1.32);
+    const thH = lineH(thSize, 1.36);
     const itSize = ultra ? Math.max(14, base.itemFontPx - 2) : base.itemFontPx;
     const itLineH = lineH(itSize, base.lineHeightRatio);
     const subSize = Math.max(14, base.smallFontPx - 1);
-    const subLineH = lineH(subSize, 1.22);
+    const subLineH = lineH(subSize, 1.24);
     const numMinSize = Math.max(14, itSize - 2);
 
     // Fixed RTL column widths: Name 50%, Qty 16%, Price 16%, Total 18%
@@ -524,16 +525,16 @@ export async function renderPosReceiptModelToCanvas(
     const totalColW = innerW - nameColW - qtyColW - priceColW;
 
     const preparedItems = model.items.map((item) => {
-      ctx.font = fontSpec(itSize, 700);
+      ctx.font = fontSpec(itSize, 600);
       const nameLines = wrapTextMaxLines(ctx, item.name, nameColW - 6, 2);
-      const fittedQty = fitSingleLineText(ctx, item.qtyText, qtyColW - 2, itSize, numMinSize, 700);
-      const fittedPrice = fitSingleLineText(ctx, item.priceText, priceColW - 2, itSize, numMinSize, 700);
-      const fittedTotal = fitSingleLineText(ctx, item.totalText, totalColW - 2, itSize, numMinSize, 800);
+      const fittedQty = fitSingleLineText(ctx, item.qtyText, qtyColW - 2, itSize, numMinSize, 600);
+      const fittedPrice = fitSingleLineText(ctx, item.priceText, priceColW - 2, itSize, numMinSize, 600);
+      const fittedTotal = fitSingleLineText(ctx, item.totalText, totalColW - 2, itSize, numMinSize, 700);
       const subs = [item.nameEn, item.offerText, item.lineDiscountText, item.modifiersText, item.serialsText].filter(
         (s): s is string => Boolean(s),
       );
       const mainH = Math.max(1, nameLines.length) * itLineH;
-      const rowH = mainH + subs.length * subLineH + 6;
+      const rowH = mainH + subs.length * subLineH + 8;
       return { nameLines, fittedQty, fittedPrice, fittedTotal, subs, mainH, rowH };
     });
 
@@ -558,7 +559,7 @@ export async function renderPosReceiptModelToCanvas(
         c.fillStyle = '#000000';
         c.fillRect(left, cy, innerW, thH);
         c.fillStyle = '#ffffff';
-        c.font = fontSpec(thSize, 800);
+        c.font = fontSpec(thSize, 700);
         c.textAlign = 'right';
         c.fillText('الصنف', right - 4, cy + thH / 2);
         c.textAlign = 'center';
@@ -569,7 +570,7 @@ export async function renderPosReceiptModelToCanvas(
         cy += thH + 2;
 
         if (preparedItems.length === 0) {
-          c.font = fontSpec(itSize, 700);
+          c.font = fontSpec(itSize, 600);
           c.textAlign = 'center';
           c.fillText('لا توجد أصناف', x + w / 2, cy + emptyRowH / 2);
           return;
@@ -577,26 +578,26 @@ export async function renderPosReceiptModelToCanvas(
 
         preparedItems.forEach((row, idx) => {
           const midY = cy + row.mainH / 2;
-          c.font = fontSpec(itSize, 700);
+          c.font = fontSpec(itSize, 600);
           c.textAlign = 'right';
           row.nameLines.forEach((seg, lineIdx) => {
             c.fillText(seg, right - 2, cy + lineIdx * itLineH + itLineH / 2);
           });
 
-          c.font = fontSpec(row.fittedQty.sizePx, 700);
+          c.font = fontSpec(row.fittedQty.sizePx, 600);
           c.textAlign = 'center';
           c.fillText(row.fittedQty.text, qtyRight - qtyColW / 2, midY);
 
-          c.font = fontSpec(row.fittedPrice.sizePx, 700);
+          c.font = fontSpec(row.fittedPrice.sizePx, 600);
           c.textAlign = 'center';
           c.fillText(row.fittedPrice.text, totalRight + priceColW / 2, midY);
 
-          c.font = fontSpec(row.fittedTotal.sizePx, 800);
+          c.font = fontSpec(row.fittedTotal.sizePx, 700);
           c.textAlign = 'center';
           c.fillText(row.fittedTotal.text, left + totalColW / 2, midY);
 
           let subY = cy + row.mainH;
-          c.font = fontSpec(subSize, 700);
+          c.font = fontSpec(subSize, 600);
           for (const sub of row.subs) {
             c.textAlign = 'right';
             c.fillText(sub, right - 4, subY + subLineH / 2);
@@ -604,7 +605,7 @@ export async function renderPosReceiptModelToCanvas(
           }
 
           if (idx < preparedItems.length - 1) {
-            drawDashedHLine(c, left, right, cy + row.rowH - 3);
+            drawDashedHLine(c, left, right, cy + row.rowH - 4);
           }
           cy += row.rowH;
         });
@@ -618,7 +619,7 @@ export async function renderPosReceiptModelToCanvas(
     const strongSize = ultra ? Math.max(16, base.totalStrongFontPx - 2) : base.totalStrongFontPx;
     const rowMetrics = model.totalsRows.map((row) => {
       const sz = row.strong ? strongSize : tSize;
-      const rh = lineH(sz, base.lineHeightRatio) + (row.strong ? 7 : 4);
+      const rh = lineH(sz, base.lineHeightRatio) + (row.strong ? 8 : 4);
       return { row, sz, rh };
     });
     const savingsH = model.savingsBanner ? lineH(base.smallFontPx, base.lineHeightRatio) + 10 : 0;
@@ -645,12 +646,14 @@ export async function renderPosReceiptModelToCanvas(
             drawDashedHLine(c, left, right, cy + 1);
           }
           const labelStr = row.noColon ? row.label : `${row.label}:`;
-          const fitL = fitSingleLineText(c, labelStr, Math.floor(innerW * 0.56), sz, Math.max(14, sz - 2), row.strong ? 800 : 700);
-          const fitV = fitSingleLineText(c, row.value, Math.floor(innerW * 0.42), sz, Math.max(14, sz - 2), 800);
-          c.font = fontSpec(fitL.sizePx, row.strong ? 800 : 700);
+          const labelWeight: 600 | 700 = row.strong ? 700 : 600;
+          const valueWeight: 700 | 800 = row.strong ? 800 : 700;
+          const fitL = fitSingleLineText(c, labelStr, Math.floor(innerW * 0.56), sz, Math.max(14, sz - 2), labelWeight);
+          const fitV = fitSingleLineText(c, row.value, Math.floor(innerW * 0.42), sz, Math.max(14, sz - 2), valueWeight);
+          c.font = fontSpec(fitL.sizePx, labelWeight);
           c.textAlign = 'right';
           c.fillText(fitL.text, right, cy + rh / 2);
-          c.font = fontSpec(fitV.sizePx, 800);
+          c.font = fontSpec(fitV.sizePx, valueWeight);
           c.textAlign = 'left';
           c.fillText(fitV.text, left, cy + rh / 2);
           if (row.strong && boxed && !nextStrong) {
@@ -692,17 +695,17 @@ export async function renderPosReceiptModelToCanvas(
         const left = x + padX;
         const right = x + w - padX;
         let cy = y + padY;
-        c.font = fontSpec(pSize, 800);
+        c.font = fontSpec(pSize, 700);
         c.textAlign = 'right';
         c.fillText('تفصيل المدفوعات', right, cy + titleH / 2);
         cy += titleH;
         for (const p of model.payments) {
           c.lineWidth = 1;
           c.strokeRect(left, cy, innerW, chipH);
-          c.font = fontSpec(pSize, 700);
+          c.font = fontSpec(pSize, 600);
           c.textAlign = 'right';
           c.fillText(p.label, right - 6, cy + chipH / 2);
-          c.font = fontSpec(pSize, 800);
+          c.font = fontSpec(pSize, 700);
           c.textAlign = 'left';
           c.fillText(p.amountText, left + 6, cy + chipH / 2);
           cy += chipH + 3;
@@ -722,7 +725,7 @@ export async function renderPosReceiptModelToCanvas(
         dashedTop: !boxed && !ultra,
         height: h,
         draw: (c, x, y, w) => {
-          c.font = fontSpec(s, 700);
+          c.font = fontSpec(s, 600);
           c.textAlign = 'right';
           c.fillText(`${extra.label}:`, x + w - padX, y + padY + rh / 2);
           c.textAlign = 'left';
@@ -735,9 +738,9 @@ export async function renderPosReceiptModelToCanvas(
     if (extra.kind === 'balance-box') {
       const titleSize = base.smallFontPx + 1;
       const rowSize = base.smallFontPx;
-      const titleH = lineH(titleSize, base.lineHeightRatio) + 4;
-      const rowH = lineH(rowSize, base.lineHeightRatio) + 4;
-      const noticeH = extra.notice ? lineH(rowSize, base.lineHeightRatio) + 4 : 0;
+      const titleH = lineH(titleSize, base.lineHeightRatio) + 6;
+      const rowH = lineH(rowSize, base.lineHeightRatio) + 6;
+      const noticeH = extra.notice ? lineH(rowSize, base.lineHeightRatio) + 6 : 0;
       const h = padY * 2 + titleH + extra.rows.length * rowH + noticeH;
       blocks.push({
         framed: true, // Balance box always has a crisp solid border (same as HTML)
@@ -746,30 +749,30 @@ export async function renderPosReceiptModelToCanvas(
           const left = x + padX;
           const right = x + w - padX;
           let cy = y + padY;
-          c.font = fontSpec(titleSize, 800);
+          c.font = fontSpec(titleSize, 700);
           c.textAlign = 'center';
-          c.fillText(extra.title, x + w / 2, cy + titleH / 2);
+          c.fillText(extra.title, x + w / 2, cy + (titleH - 4) / 2);
           cy += titleH;
-          drawDashedHLine(c, left, right, cy - 1);
+          drawDashedHLine(c, left, right, cy - 2);
 
           extra.rows.forEach((row, idx) => {
             if (idx > 0) drawDashedHLine(c, left, right, cy);
             const leftText = `${row.leftLabel}: ${row.leftValue}`;
             const rightText = `${row.rightLabel}: ${row.rightValue}`;
             const halfW = Math.floor((innerW - 8) / 2);
-            const fitRight = fitSingleLineText(c, leftText, halfW, rowSize, Math.max(14, rowSize - 2), 700);
+            const fitRight = fitSingleLineText(c, leftText, halfW, rowSize, Math.max(14, rowSize - 2), 600);
             const fitLeft = fitSingleLineText(
               c,
               rightText,
               halfW,
               row.emphasizeRight ? rowSize + 1 : rowSize,
               Math.max(14, rowSize - 2),
-              800,
+              row.emphasizeRight ? 700 : 600,
             );
-            c.font = fontSpec(fitRight.sizePx, 700);
+            c.font = fontSpec(fitRight.sizePx, 600);
             c.textAlign = 'right';
             c.fillText(fitRight.text, right, cy + rowH / 2);
-            c.font = fontSpec(fitLeft.sizePx, 800);
+            c.font = fontSpec(fitLeft.sizePx, row.emphasizeRight ? 700 : 600);
             c.textAlign = 'left';
             c.fillText(fitLeft.text, left, cy + rowH / 2);
             cy += rowH;
@@ -777,8 +780,8 @@ export async function renderPosReceiptModelToCanvas(
 
           if (extra.notice) {
             drawDashedHLine(c, left, right, cy);
-            const fitNotice = fitSingleLineText(c, extra.notice, innerW, rowSize, Math.max(14, rowSize - 2), 800);
-            c.font = fontSpec(fitNotice.sizePx, 800);
+            const fitNotice = fitSingleLineText(c, extra.notice, innerW, rowSize, Math.max(14, rowSize - 2), 700);
+            c.font = fontSpec(fitNotice.sizePx, 700);
             c.textAlign = 'center';
             c.fillText(fitNotice.text, x + w / 2, cy + noticeH / 2);
           }
@@ -801,7 +804,9 @@ export async function renderPosReceiptModelToCanvas(
       draw: (c, x, y, w) => {
         let cy = y + padY;
         for (const { l, sz, rh } of entries) {
-          const weight: 700 | 800 = l.bold ? 800 : 700;
+          // Uniform clean 600 weight for transfer/branding lines so phone digits
+          // (01018017522) and small Arabic letters stay open and sharp on 203 DPI thermal heads.
+          const weight: 600 = 600;
           const fit = fitSingleLineText(c, l.text, innerW, sz, Math.max(14, sz - 2), weight);
           c.font = fontSpec(fit.sizePx, weight);
           c.textAlign = 'center';
@@ -890,7 +895,8 @@ export async function renderPosReceiptModelToCanvas(
 }
 
 function cLineBox(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
-  c.lineWidth = 1.5;
+  // 2px crisp solid box border survives both m=0 (203 DPI) and optional m=2 fast mode.
+  c.lineWidth = 2;
   c.strokeStyle = '#000000';
   c.setLineDash([]);
   c.strokeRect(x, y, w, h);

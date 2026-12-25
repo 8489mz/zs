@@ -578,8 +578,8 @@ export const VanSalesReceiptModal: React.FC<VanSalesReceiptModalProps> = ({
           ))}
         </div>
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', margin: '0 0 10px', fontSize: '12px' }}>
-          <span style={{ color: '#64748b', fontWeight: 700 }}>سرعة الطباعة:</span>
-          {([['fast', 'سريعة (افتراضي)'], ['high', 'دقة عالية']] as const).map(([m, label]) => (
+          <span style={{ color: '#64748b', fontWeight: 700 }}>جودة الطباعة:</span>
+          {([['high', 'حاد وسريع (افتراضي)'], ['fast', 'فائق السرعة']] as const).map(([m, label]) => (
             <button key={m} type="button" onClick={() => { setRasterMode(m); saveBluetoothRasterMode(m); }} style={{ border: rasterMode === m ? '1px solid #170e5e' : '1px solid #e2e8f0', backgroundColor: rasterMode === m ? '#170e5e' : '#f8fafc', color: rasterMode === m ? '#ffffff' : '#334155', borderRadius: '6px', padding: '4px 10px', fontSize: '11.5px', fontWeight: 800, cursor: 'pointer' }}>{label}</button>
           ))}
         </div>

@@ -25,16 +25,16 @@ export const BLUETOOTH_PRINTER_WIDTH_KEY = 'zs_van_bluetooth_printer_width';
 export const DEFAULT_BLUETOOTH_PRINTER_WIDTH: BluetoothPrinterWidth = '80mm';
 
 /**
- * Rocket Print raster density mode (INV-VAN-ROCKET-PRINT-AND-OFFLINE-HARDENING):
- * - 'fast' (default): GS v 0 m=2 (double-height) — full 203 DPI horizontal
- *   sharpness for crisp Arabic typography with 2:1 OR-combined vertical rows
- *   (~50% fewer bytes = ~2.5x faster on both Android APK and iPhone Bluefy)
- *   + 20-byte native ESC/POS GS k Code128 barcode instead of ~2.8KB raster bars.
- * - 'high': GS v 0 m=0 full 203x203 DPI raster.
+ * Rocket Print raster density mode (INV-VAN-PRINT-CLARITY-AND-OFFLINE-CREDIT):
+ * - 'high' (default): GS v 0 m=0 full 203x203 DPI crisp typography + clean speed
+ *   wins (2x2 compact meta, 20-byte native GS k Code128 barcode, 0ms/350ms sync,
+ *   Android Classic zero-preamble & ESC J white-row skipping, 4KB SPP bridge).
+ * - 'fast' (optional): GS v 0 m=2 double-height (~50% fewer bytes) using average
+ *   luminance (<115) so white glyph interiors & inverted headers stay readable.
  */
 export type ThermalRasterSpeedMode = 'fast' | 'high';
-export const BLUETOOTH_RASTER_MODE_KEY = 'zs_van_bluetooth_raster_mode';
-export const DEFAULT_BLUETOOTH_RASTER_MODE: ThermalRasterSpeedMode = 'fast';
+export const BLUETOOTH_RASTER_MODE_KEY = 'zs_van_bluetooth_raster_mode_v2';
+export const DEFAULT_BLUETOOTH_RASTER_MODE: ThermalRasterSpeedMode = 'high';
 
 export function resolveBluetoothRasterMode(): ThermalRasterSpeedMode {
   if (typeof localStorage === 'undefined') return DEFAULT_BLUETOOTH_RASTER_MODE;
@@ -295,10 +295,20 @@ export function pixelsToRasterBytes(
   const includePreamble = options.includePreamble !== false;
   const skipWhiteRows = options.skipWhiteRows === true;
   const barcodeText = sanitizeAsciiBarcode(options.nativeBarcodeText);
-  const isBlack = (x: number, y: number): boolean => {
+  const pixelLum = (x: number, y: number): number => {
     const i = (y * widthPx + x) * 4;
-    const lum = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
-    return rgba[i + 3] > 128 && lum < 128;
+    if (rgba[i + 3] <= 128) return 255;
+    return 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+  };
+  const isBlack = (x: number, y: number): boolean => pixelLum(x, y) < 128;
+  // Average-luminance vertical merge for optional m=2 fast mode:
+  // unlike logical OR (which dilated black strokes by +1-2px vertically, closed
+  // digit interiors like 0/8/5, and ate inverted white-on-black header text),
+  // requiring mean luminance < 115 across (y, y+1) keeps 2px solid borders crisp
+  // while preserving 1px white glyph holes and inverted header letters.
+  const isMergedPairBlack = (x: number, y: number, y2: number): boolean => {
+    if (y2 === -1) return isBlack(x, y);
+    return (pixelLum(x, y) + pixelLum(x, y2)) * 0.5 < 115;
   };
   let top = 0;
   let bottom = heightPx - 1;
@@ -321,8 +331,8 @@ export function pixelsToRasterBytes(
   const rowStep = doubleHeight ? 2 : 1;
   const rasterModeByte = doubleHeight ? 0x02 : 0x00;
 
-  // Build packed 1-bit rows (when doubleHeight=true, OR-merge adjacent vertical pairs
-  // so 1px horizontal card borders and Arabic diacritics never drop out).
+  // Build packed 1-bit rows (when doubleHeight=true, average-luminance merge
+  // prevents black dilation from closing digit interiors or eating inverted headers).
   const packedRows: Uint8Array[] = [];
   const packedRowIsWhite: boolean[] = [];
   for (let y = top; y <= bottom; y += rowStep) {
@@ -333,7 +343,7 @@ export function pixelsToRasterBytes(
       let byte = 0;
       for (let bit = 0; bit < 8; bit++) {
         const x = xb * 8 + bit;
-        if (x < widthPx && (isBlack(x, y) || (y2 !== -1 && isBlack(x, y2)))) {
+        if (x < widthPx && (doubleHeight ? isMergedPairBlack(x, y, y2) : isBlack(x, y))) {
           byte |= 0x80 >> bit;
         }
       }
