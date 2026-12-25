@@ -453,8 +453,13 @@ export function TargetMetricsCard({ data, isTargetMetricsExpanded, setIsTargetMe
           {!isTargetMetricsExpanded && (
             <div
               style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
+                display: 'flex',
+                flexDirection: 'row',
+                flexWrap: 'nowrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                width: '100%',
+                boxSizing: 'border-box',
                 paddingTop: '10px',
                 marginTop: '10px',
                 borderTop: '1px dashed #e2e8f0',
@@ -463,7 +468,7 @@ export function TargetMetricsCard({ data, isTargetMetricsExpanded, setIsTargetMe
               }}
             >
               {data.targetMetrics.targetAmount > 0 ? (
-                <div style={{ minWidth: 0 }}>
+                <div style={{ flex: '1 1 0', minWidth: 0 }}>
                   <span style={{ color: '#64748b', display: 'block' }}>المبيعات</span>
                   <strong style={{ color: data.targetMetrics.isTargetAchieved ? '#16a34a' : '#1d4ed8', whiteSpace: 'nowrap' }}>
                     {data.targetMetrics.achievementRate}%
@@ -476,7 +481,7 @@ export function TargetMetricsCard({ data, isTargetMetricsExpanded, setIsTargetMe
                 <div />
               )}
               {(data.targetMetrics.collectionTarget ?? 0) > 0 ? (
-                <div style={{ minWidth: 0 }}>
+                <div style={{ flex: '1 1 0', minWidth: 0 }}>
                   <span style={{ color: '#64748b', display: 'block' }}>التحصيل</span>
                   <strong style={{ color: data.targetMetrics.isCollectionAchieved ? '#16a34a' : '#0284c7', whiteSpace: 'nowrap' }}>
                     {data.targetMetrics.collectionAchievementRate ?? 0}%
@@ -489,7 +494,7 @@ export function TargetMetricsCard({ data, isTargetMetricsExpanded, setIsTargetMe
                 <div />
               )}
               {(data.targetMetrics.visitsTarget ?? 0) > 0 ? (
-                <div style={{ minWidth: 0 }}>
+                <div style={{ flex: '1 1 0', minWidth: 0 }}>
                   <span style={{ color: '#64748b', display: 'block' }}>الزيارات</span>
                   <strong style={{ color: data.targetMetrics.isVisitsAchieved ? '#16a34a' : '#7c3aed', whiteSpace: 'nowrap' }}>
                     {data.targetMetrics.visitsAchievementRate ?? 0}%

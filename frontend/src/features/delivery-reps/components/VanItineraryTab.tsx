@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   VanCustomerItineraryItem,
-  RepTargetMetrics,
   VanStockItem,
 } from '../api/van-sales.api';
 import { VanCustomerStatementModal } from './VanCustomerStatementModal';
@@ -40,7 +39,6 @@ interface VanItineraryTabProps {
   } | null;
   onStartVisit?: (customerId: number, customerName: string, onSuccess?: () => void) => void;
   onEndVisit?: () => void;
-  targetMetrics?: RepTargetMetrics;
   inventory?: VanStockItem[];
   allAvailableCustomers?: Array<{ id: number; name: string; phone?: string }>;
 }
@@ -55,7 +53,6 @@ export const VanItineraryTab: React.FC<VanItineraryTabProps> = ({
   activeVisit,
   onStartVisit,
   onEndVisit,
-  targetMetrics,
   inventory,
   allAvailableCustomers,
 }) => {
@@ -112,7 +109,6 @@ export const VanItineraryTab: React.FC<VanItineraryTabProps> = ({
       ) : (
         <>
           <VanItineraryToolbar
-            targetMetrics={targetMetrics}
             searchTerm={filters.searchTerm}
             setSearchTerm={filters.setSearchTerm}
             routeFilter={filters.routeFilter}

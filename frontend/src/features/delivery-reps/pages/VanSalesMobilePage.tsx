@@ -554,10 +554,6 @@ export default function VanSalesMobilePage() {
 
       {/* Main Container */}
       <main style={{ padding: '8px 10px calc(92px + env(safe-area-inset-bottom, 0px))', maxWidth: '1280px', width: '100%', margin: '0 auto', boxSizing: 'border-box', minWidth: 0 }}>
-        {/* Targets card lives ONLY on the اليومية (settle) page. */}
-        {currentTab === 'settle' && (
-          <TargetMetricsCard data={data} isTargetMetricsExpanded={isTargetMetricsExpanded} setIsTargetMetricsExpanded={setIsTargetMetricsExpanded} />
-        )}
         {isLoading ? (
           <div style={{ textAlign: 'center', padding: '60px 0', color: '#94a3b8', fontWeight: 700 }}>{__t('delivery_reps.van_sales_mobile_page.s52', __t('delivery_reps.van_sales_mobile_page.s52', "جاري تحميل بيانات رحلة الفان..."))}</div>
         ) : (
@@ -682,14 +678,18 @@ export default function VanSalesMobilePage() {
               />
             )}
             {currentTab === 'settle' && (
-              <SettleTab
-                settle={settle}
-                data={data}
-                tripExpensesList={tripExpensesList}
-                tripPackagingList={tripPackagingList}
-                activeVisit={activeVisit}
-                showAlert={showAlert}
-              />
+              <>
+                <SettleTab
+                  settle={settle}
+                  data={data}
+                  tripExpensesList={tripExpensesList}
+                  tripPackagingList={tripPackagingList}
+                  activeVisit={activeVisit}
+                  showAlert={showAlert}
+                />
+                {/* Targets card: اليومية only, at the very bottom, collapsed by default. */}
+                <TargetMetricsCard data={data} isTargetMetricsExpanded={isTargetMetricsExpanded} setIsTargetMetricsExpanded={setIsTargetMetricsExpanded} />
+              </>
             )}
           </>
         )}

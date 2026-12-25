@@ -515,7 +515,6 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
                 activeVisit={activeVisit}
                 onStartVisit={handleStartVisit}
                 onEndVisit={handleEndVisit}
-                targetMetrics={data?.targetMetrics}
                 inventory={data?.inventory || []}
                 allAvailableCustomers={allAvailableCustomers}
                 onSelectCustomerForSale={(customerId) => {
