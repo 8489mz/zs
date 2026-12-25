@@ -33,4 +33,4 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * = bump both here in the same package.
  */
 export const MIGRATION_COUNT = 486;
-export const MIGRATION_TAIL = '2040000000386_drawer_cash_document_link';
+export const MIGRATION_TAIL = '2040000000387_product_bonus_enabled';
