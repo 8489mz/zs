@@ -1,4 +1,5 @@
 import { Kysely, sql } from '../../../../database/kysely';
+import type { SqlBool } from 'kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import { BreadcrumbPayload } from './van-field-execution.types';
@@ -63,7 +64,7 @@ export class VanFieldExecutionBreadcrumbsSlice {
       .execute();
 
     // Fetch trip sales with recorded GPS to attach operational details to waypoints
-    const salesWaypoints = await (this.db as any)
+    const salesWaypoints = await this.db
       .selectFrom('sales as s')
       .leftJoin('customers as c', (join: any) =>
         join.onRef('c.id', '=', 's.customer_id').onRef('c.tenant_id', '=', 's.tenant_id'),
@@ -82,8 +83,8 @@ export class VanFieldExecutionBreadcrumbsSlice {
       ])
       .where('s.tenant_id', '=', tenantId)
       .where('s.van_trip_id', '=', tripId)
-      .where('s.delivery_gps_lat', 'is not', null)
-      .where('s.delivery_gps_lng', 'is not', null)
+      .where(sql<SqlBool>`s.delivery_gps_lat is not null`)
+      .where(sql<SqlBool>`s.delivery_gps_lng is not null`)
       .orderBy('s.created_at', 'asc')
       .execute();
 
@@ -91,7 +92,7 @@ export class VanFieldExecutionBreadcrumbsSlice {
     // with sale + visit instants, deduped — a trip full of sales
     // must never read "no tracking points" because the phone's
     // breadcrumb POST was offline or never fired.
-    const visitWaypoints = await (this.db as any)
+    const visitWaypoints = await this.db
       .selectFrom('van_store_visits as v')
       .select([
         'v.id',

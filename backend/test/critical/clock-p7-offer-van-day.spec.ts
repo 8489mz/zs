@@ -279,7 +279,11 @@ async function main(): Promise<void> {
 
       const service = new VanFieldExecutionService(db, {} as never);
       const kuwait = await service.getVisitsHistory(TENANT, { date: '2026-04-09' });
-      assert.equal((kuwait as any).visits.length, 2, 'Kuwait 04-09 sees the check-in + the direct sale');
+      assert.equal(
+        (kuwait as any).visits.length,
+        1,
+        'Kuwait 04-09 sees the check-in merged with its direct sale (one stop)',
+      );
       assert.ok(
         (kuwait as any).visits.some((v: any) => Number(v.id) === 1),
         'Kuwait 04-09 sees the check-in visit',
@@ -288,7 +292,7 @@ async function main(): Promise<void> {
         (kuwait as any).visits.some((v: any) => Number(v.saleId) === 1),
         'Kuwait 04-09 sees the direct sale',
       );
-      assert.equal((kuwait as any).metrics.totalVisits, 2);
+      assert.equal((kuwait as any).metrics.totalVisits, 1);
       assert.equal((kuwait as any).metrics.totalSalesAmount, 120);
       assert.equal((kuwait as any).metrics.totalCollectionsAmount, 50);
 

@@ -154,9 +154,9 @@ export class VanFieldExecutionHistorySlice {
     // into that visit — real duration check-in->sale/check-out,
     // one row — instead of a no-sale visit + unknown-duration sale.
     const unmergedDirect: any[] = [];
-    for (const dv of directVisits as any[]) {
+    for (const dv of directVisits) {
       const saleMs = new Date(dv.check_in_at).getTime();
-      const match = (rows as any[]).find((r) => {
+      const match = (rows as Array<(typeof rows)[number] & { gps_missing_reason?: string | null }>).find((r) => {
         if (r.sale_id) return false;
         if (Number(r.trip_id) !== Number(dv.trip_id)) return false;
         if (dv.customer_id == null || Number(r.customer_id) !== Number(dv.customer_id)) return false;
