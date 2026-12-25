@@ -255,7 +255,7 @@ async function main(): Promise<void> {
     // Invariant entry exactly once, as the guard tail.
     const invariants = readFileSync(path.join(REPO_ROOT, 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
     assert.equal(invariants.split('- INV-VERTICAL-ACTIVITY-NOT-MODULE ').length - 1, 1);
-    assert.equal(GUARD_TAIL_INV, 'INV-VAN-GPS-SUNMI-LOW-ACCURACY-FIRST');
+    assert.equal(GUARD_TAIL_INV, 'INV-CHECK-VIOLATION-NAMES-FIELD');
 
     console.log('vertical-activity-not-module: all assertions passed');
   } finally {
