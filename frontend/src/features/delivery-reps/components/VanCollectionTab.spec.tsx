@@ -408,32 +408,27 @@ function proofButton() {
   return screen.getByRole('button', { name: 'إثبات تحصيل النقدية' });
 }
 
-describe('VanCollectionTab over-collection guard (WC2d)', () => {
-  it('case 9: amount 9,999 vs debt 460 -> inline error, proof disabled, no submit', () => {
+describe('VanCollectionTab advance collection (INV-VAN-COLLECTION-ADVANCE-CREDIT)', () => {
+  it('case 9: amount 9,999 vs debt 460 -> advance notice, proof enabled, submits', () => {
     renderCollection();
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '9999' } });
-    expect(
-      screen.getByText(
-        'المبلغ يتجاوز المديونية الحالية (460.00 ج.م) — لا يمكن إثبات تحصيل أكبر من الدين',
-      ),
-    ).toBeTruthy();
-    expect(proofButton()).toBeDisabled();
+    expect(screen.getByText(/الزيادة 9539.00 ج.م هتتسجل دفعة مقدمة/)).toBeTruthy();
+    expect(proofButton()).not.toBeDisabled();
     fireEvent.click(proofButton());
-    expect(mockSubmitCollection).not.toHaveBeenCalled();
+    expect(mockSubmitCollection).toHaveBeenCalledTimes(1);
   });
 
-  it('case 10: amount 460.01 vs debt 460 -> same block (strictly above)', () => {
+  it('case 10: amount 460.01 vs debt 460 -> advance notice, proof enabled', () => {
     renderCollection();
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '460.01' } });
-    expect(screen.getByText(/يتجاوز المديونية الحالية/)).toBeTruthy();
-    expect(proofButton()).toBeDisabled();
-    expect(mockSubmitCollection).not.toHaveBeenCalled();
+    expect(screen.getByText(/دفعة مقدمة/)).toBeTruthy();
+    expect(proofButton()).not.toBeDisabled();
   });
 
   it('case 11: amount 460 exactly (full payment) -> no error, proof fires once', () => {
     renderCollection();
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '460' } });
-    expect(screen.queryByText(/يتجاوز المديونية الحالية/)).toBeNull();
+    expect(screen.queryByText(/دفعة مقدمة/)).toBeNull();
     expect(proofButton()).not.toBeDisabled();
     fireEvent.click(proofButton());
     expect(mockSubmitCollection).toHaveBeenCalledTimes(1);
@@ -442,7 +437,7 @@ describe('VanCollectionTab over-collection guard (WC2d)', () => {
   it('case 12: amount 400 (partial) -> no error, proof enabled', () => {
     renderCollection();
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '400' } });
-    expect(screen.queryByText(/يتجاوز المديونية الحالية/)).toBeNull();
+    expect(screen.queryByText(/دفعة مقدمة/)).toBeNull();
     expect(proofButton()).not.toBeDisabled();
   });
 });
