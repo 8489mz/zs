@@ -4,7 +4,7 @@
 // The facade calls the hook once and passes hook values as props; the
 // itinerary tab takes the trip data and the sale and collection setters
 // as props, and the banner takes the tab router values as props.
-import { readVanGps, storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
+import { readVanGps, requestVanGps, storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useRef } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
@@ -86,7 +86,9 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     return () => clearInterval(interval);
   }, [activeVisit]);
 
-  const requestGpsPosition = (): Promise<{ latitude: number; longitude: number }> => {
+  const requestGpsPosition = async (): Promise<{ latitude: number; longitude: number }> => {
+    const fast = await requestVanGps();
+    if (fast) return { latitude: Number(fast.lat.toFixed(6)), longitude: Number(fast.lng.toFixed(6)) };
     return new Promise((resolve, reject) => {
       if (typeof navigator === 'undefined' || !navigator.geolocation) {
         return reject(new Error('خدمة تحديد المواقع (GPS) غير مدعومة على هذا الجهاز أو المتصفح.'));

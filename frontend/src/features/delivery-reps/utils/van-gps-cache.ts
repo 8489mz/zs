@@ -11,3 +11,29 @@ export function readVanGps(): { lat: number; lng: number } | null {
     return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
   } catch { return null; }
 }
+
+// INV-VAN-GPS-SUNMI-LOW-ACCURACY-FIRST: Sunmi indoors times out on
+// high-accuracy-only fixes. A recent cached fix wins instantly;
+// otherwise try network/low accuracy first (fast indoors), then
+// high accuracy. Never blocks longer than the old single attempt.
+export async function requestVanGps(): Promise<{ lat: number; lng: number } | null> {
+  const cached = readVanGps();
+  if (cached) return cached;
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return null;
+  const attempt = (opts: PositionOptions) =>
+    new Promise<{ lat: number; lng: number } | null>((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          storeVanGps(pos.coords.latitude, pos.coords.longitude);
+          resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        },
+        () => resolve(null),
+        opts,
+      );
+    });
+  return (
+    (await attempt({ timeout: 4000, enableHighAccuracy: false, maximumAge: 120000 })) ||
+    (await attempt({ timeout: 8000, enableHighAccuracy: true, maximumAge: 120000 })) ||
+    readVanGps()
+  );
+}

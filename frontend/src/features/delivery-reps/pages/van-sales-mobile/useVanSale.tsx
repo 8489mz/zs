@@ -9,7 +9,7 @@ import React, { useState, useMemo, useRef, useEffect, useCallback, type Dispatch
 import { useMutation, type QueryClient } from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse, VanStockItem, VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
 import { useServerClock } from '@/shared/hooks/use-server-clock';
-import { readVanGps, storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
+import { readVanGps, requestVanGps, storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { applySaleToTripCache } from '@/features/delivery-reps/pages/van-sales-mobile/van-trip-kpi';
 import { convertCartQtyOnUnitSwitch, maxQtyInSaleUnit } from '@/features/delivery-reps/components/van-sale/van-cart-unit';
@@ -885,26 +885,12 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({
             // `catch {}`. The sale is NOT blocked: a dead fix in a
             // basement must not refuse real merchant work.
             let gpsMissingReason: 'timeout' | 'denied' | 'unavailable' | undefined;
-            if (typeof navigator !== 'undefined' && navigator.geolocation) {
-              try {
-                const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-                  navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000, enableHighAccuracy: true, maximumAge: 120000 });
-                });
-                gpsLat = pos.coords.latitude;
-                gpsLng = pos.coords.longitude;
-                storeVanGps(gpsLat, gpsLng);
-              } catch (err: any) {
-                const cached = readVanGps();
-                if (cached) {
-                  gpsLat = cached.lat;
-                  gpsLng = cached.lng;
-                } else {
-                  const code = Number(err?.code);
-                  gpsMissingReason = code === 1 ? 'denied' : code === 2 ? 'unavailable' : 'timeout';
-                }
-              }
+            const fix = await requestVanGps();
+            if (fix) {
+              gpsLat = fix.lat;
+              gpsLng = fix.lng;
             } else {
-              gpsMissingReason = 'unavailable';
+              gpsMissingReason = 'timeout';
             }
 
             if (gpsLat != null && gpsLng != null && data.trip?.id) {
