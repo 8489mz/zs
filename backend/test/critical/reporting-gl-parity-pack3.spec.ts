@@ -319,6 +319,7 @@ async function testSalesListTotalsAndPayments(): Promise<void> {
     const nowIso = new Date().toISOString();
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE IF NOT EXISTS import_shipments (id text PRIMARY KEY, tenant_id text, shipping_expense_id bigint, customs_expense_id bigint, transport_expense_id bigint);
       CREATE TABLE IF NOT EXISTS customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, rep_id bigint, amount numeric DEFAULT 0, note text, payment_channel text, branch_id bigint, location_id bigint, van_trip_id bigint, created_by bigint, payment_date timestamptz DEFAULT NOW(), created_at timestamptz DEFAULT NOW());
       CREATE TABLE IF NOT EXISTS van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, sale_id bigint, status text, total_amount numeric DEFAULT 0, items_json jsonb, approved_at timestamptz, created_at timestamptz DEFAULT NOW());
       CREATE TABLE IF NOT EXISTS journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, status text, source_type text, entry_date timestamptz, branch_id bigint, location_id bigint, created_by bigint);
@@ -431,6 +432,7 @@ async function testEmployeeSummaryAndDynamicPivot(): Promise<void> {
   try {
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE IF NOT EXISTS import_shipments (id text PRIMARY KEY, tenant_id text, shipping_expense_id bigint, customs_expense_id bigint, transport_expense_id bigint);
       CREATE TABLE IF NOT EXISTS customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, rep_id bigint, amount numeric DEFAULT 0, note text, payment_channel text, branch_id bigint, location_id bigint, van_trip_id bigint, created_by bigint, payment_date timestamptz DEFAULT NOW(), created_at timestamptz DEFAULT NOW());
       CREATE TABLE IF NOT EXISTS journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, status text, source_type text, entry_date timestamptz, branch_id bigint, location_id bigint, created_by bigint);
       CREATE TABLE IF NOT EXISTS journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, account_id bigint, journal_entry_id bigint, debit numeric DEFAULT 0, credit numeric DEFAULT 0);
@@ -603,6 +605,7 @@ async function testVatDeclarationAndVanTargets(): Promise<void> {
   try {
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE IF NOT EXISTS import_shipments (id text PRIMARY KEY, tenant_id text, shipping_expense_id bigint, customs_expense_id bigint, transport_expense_id bigint);
       CREATE TABLE IF NOT EXISTS stock_locations (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, location_type text, branch_id bigint, is_active boolean DEFAULT true);
       CREATE TABLE IF NOT EXISTS customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, rep_id bigint, amount numeric DEFAULT 0, note text, payment_channel text, branch_id bigint, location_id bigint, van_trip_id bigint, created_by bigint, payment_date timestamptz DEFAULT NOW(), created_at timestamptz DEFAULT NOW());
       CREATE TABLE IF NOT EXISTS journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, status text, source_type text, entry_date timestamptz, branch_id bigint, location_id bigint, created_by bigint);
@@ -749,6 +752,7 @@ async function testCashMovementSubAccountsAndTimezoneAlignment(): Promise<void> 
   try {
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE IF NOT EXISTS import_shipments (id text PRIMARY KEY, tenant_id text, shipping_expense_id bigint, customs_expense_id bigint, transport_expense_id bigint);
       CREATE TABLE IF NOT EXISTS stock_locations (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, location_type text, branch_id bigint, is_active boolean DEFAULT true);
       CREATE TABLE IF NOT EXISTS customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, rep_id bigint, amount numeric DEFAULT 0, note text, payment_channel text, branch_id bigint, location_id bigint, van_trip_id bigint, created_by bigint, payment_date timestamptz DEFAULT NOW(), created_at timestamptz DEFAULT NOW());
       CREATE TABLE IF NOT EXISTS van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, sale_id bigint, status text, total_amount numeric DEFAULT 0, items_json jsonb, approved_at timestamptz, created_at timestamptz DEFAULT NOW());
@@ -891,6 +895,7 @@ async function testPassThroughLiabilitiesExcludedFromRevenueAndProfit(): Promise
 
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE IF NOT EXISTS import_shipments (id text PRIMARY KEY, tenant_id text, shipping_expense_id bigint, customs_expense_id bigint, transport_expense_id bigint);
       CREATE TABLE IF NOT EXISTS stock_locations (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, location_type text, branch_id bigint, is_active boolean DEFAULT true);
       CREATE TABLE IF NOT EXISTS customer_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, rep_id bigint, amount numeric DEFAULT 0, note text, payment_channel text, branch_id bigint, location_id bigint, van_trip_id bigint, created_by bigint, payment_date timestamptz DEFAULT NOW(), created_at timestamptz DEFAULT NOW());
       CREATE TABLE IF NOT EXISTS van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, customer_id bigint, sale_id bigint, status text, total_amount numeric DEFAULT 0, items_json jsonb, approved_at timestamptz, created_at timestamptz DEFAULT NOW());
