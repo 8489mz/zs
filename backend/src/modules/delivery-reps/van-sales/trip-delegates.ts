@@ -79,7 +79,13 @@ export class TripDelegatesService {
   async listTripsForAdmin(
     tenantId: string,
     filters?: { repId?: number; status?: string; dateFrom?: string; dateTo?: string },
-  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; dayKpi: VanDayCashKpi; timezone: string }> {
+  ): Promise<{
+    trips: VanTripSummary[];
+    kpi: OpenTripsCashKpi;
+    allTripsKpi: AllTripsCashKpi;
+    dayKpi: VanDayCashKpi;
+    timezone: string;
+  }> {
     return this.getTripLifecycle().listTripsForAdmin(tenantId, filters);
   }
 
