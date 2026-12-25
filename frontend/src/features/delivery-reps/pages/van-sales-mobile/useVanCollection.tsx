@@ -22,6 +22,7 @@ import { VanCollectionReceiptModal } from '@/features/delivery-reps/components/V
 import { VanCollectionReceiptData } from '@/features/delivery-reps/utils/van-collection-receipt.utils';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 import { correctedNowIso } from '@/features/delivery-reps/utils/van-clock';
+import { isVanOfflineQueueableError } from '@/features/delivery-reps/pages/van-sales-mobile/van-queueable-error';
 
 export type VanActiveVisit = {
   customerId: number;
@@ -106,11 +107,12 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
     try {
       return await vanSalesApi.recordCollection(payload);
     } catch (err: any) {
-      const isNetworkErr =
-        !err?.status ||
-        err?.status === 0 ||
-        err?.message?.toLowerCase().includes('failed to fetch');
-      if (isNetworkErr) {
+      // Deploy window: the http layer already retried a maintenance
+      // 503 for its full budget; if the write still cannot land
+      // (maintenance/gateway/network), queue it in the offline
+      // outbox under the same clientTxId instead of losing the
+      // collection.
+      if (isVanOfflineQueueableError(err)) {
         return recordOffline();
       }
       throw err;

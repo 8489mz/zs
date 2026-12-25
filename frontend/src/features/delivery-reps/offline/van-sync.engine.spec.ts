@@ -368,6 +368,45 @@ describe('Live Van Sales Offline DB & Sync Engine (P0-2)', () => {
     expect(stillPending[0].attempts).toBe(0);
   });
 
+  it('pauses the batch on deploy maintenance 503 without burning attempts or quarantining', async () => {
+    setDriverSession('tenant-alpha', 10);
+    await vanOfflineDb.recordOfflineSale({
+      tripId: 104,
+      customerId: 5,
+      customerName: 'عميل نشر',
+      items: [{ productId: 1, qty: 1, unitPrice: 40 }],
+      paymentMethod: 'cash',
+    });
+    await vanOfflineDb.recordOfflineSale({
+      tripId: 104,
+      customerId: 6,
+      customerName: 'عميل نشر ثان',
+      items: [{ productId: 1, qty: 1, unitPrice: 60 }],
+      paymentMethod: 'cash',
+    });
+
+    const maintenanceErr = Object.assign(new Error('Deploy in progress'), {
+      status: 503,
+      code: 'maintenance',
+    });
+    const executeSaleSpy = vi
+      .spyOn(vanSalesApi, 'executeSale')
+      .mockRejectedValue(maintenanceErr);
+
+    // More passes than MAX_ATTEMPTS: a deploy window must never
+    // quarantine queued work, and the batch pauses at the first item.
+    for (let pass = 0; pass < VAN_OFFLINE_MAX_ATTEMPTS + 2; pass++) {
+      const res = await vanSyncEngine.syncAll();
+      expect(res.quarantinedCount).toBe(0);
+      expect(res.syncedCount).toBe(0);
+    }
+    expect(executeSaleSpy).toHaveBeenCalledTimes(VAN_OFFLINE_MAX_ATTEMPTS + 2);
+    const pending = await vanOfflineDb.getPendingOutbox();
+    expect(pending).toHaveLength(2);
+    expect(pending.map((item) => item.attempts ?? 0)).toEqual([0, 0]);
+    expect(await vanOfflineDb.getFailedOutbox()).toHaveLength(0);
+  });
+
   it('dispatches sync event even when syncedCount=0 and fires non-blocking quarantine alert on failure', async () => {
     setDriverSession('tenant-alpha', 10, 'مندوب اختبار');
     const created = await vanOfflineDb.recordOfflineSale({

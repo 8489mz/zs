@@ -32,6 +32,18 @@ export interface HttpRequestInit extends RequestInit {
   timeoutMs?: number;
   skipUnauthorizedInterceptor?: boolean;
   treatTimeoutAsOffline?: boolean;
+  /**
+   * Total backoff budget (ms) for deploy-window retries: a write the
+   * nginx write-block refused with 503 maintenance (it never reached
+   * the backend, so replaying it cannot double-post), or a read that
+   * hit a 502/503/504 gateway while the backend restarts. 0 disables
+   * the retry for callers that fail fast into their own offline queue.
+   * Defaults: writes 180s, reads 15s — except callers that set an
+   * explicit timeoutMs below the 30s default, which have declared a
+   * fail-fast latency budget (POS boot reads, POS sale, interactive
+   * van reads) and are never held in a retry loop.
+   */
+  deployRetryBudgetMs?: number;
 }
 const RAW_API_BASE = import.meta.env?.VITE_API_BASE_URL?.trim();
 const CSRF_COOKIE_NAME = import.meta.env?.VITE_CSRF_COOKIE_NAME?.trim() || 'csrf_token';
@@ -292,77 +304,181 @@ export function resolveRequestUrl(path: string) {
   return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
+const DEPLOY_WRITE_RETRY_BUDGET_MS = 180_000;
+const DEPLOY_READ_RETRY_BUDGET_MS = 15_000;
+const DEPLOY_WRITE_RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 15_000];
+const DEPLOY_READ_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000];
+
+/**
+ * The deploy write-block (nginx, during backup/migrate/swap) refuses
+ * every write with 503 {"error":"maintenance"} before it reaches the
+ * backend. That refusal is the ONLY write failure that is provably
+ * un-posted, so it is the only one replayed automatically. Any other
+ * 5xx/429 write outcome is unknown or rate-limited and never retried.
+ */
+export function isDeployMaintenancePayload(status: number, payload: unknown): boolean {
+  if (status !== 503 || !payload || typeof payload !== 'object') return false;
+  const candidate = payload as { error?: unknown; code?: unknown };
+  return candidate.error === 'maintenance' || candidate.code === 'maintenance';
+}
+
+export function isDeployMaintenanceError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { status?: unknown; code?: unknown; details?: unknown };
+  if (candidate.status !== 503) return false;
+  return candidate.code === 'maintenance' || isDeployMaintenancePayload(503, candidate.details);
+}
+
+function deployRetryBudgetMs(init: HttpRequestInit | undefined, isWrite: boolean): number {
+  if (init?.deployRetryBudgetMs != null) return Math.max(0, init.deployRetryBudgetMs);
+  // An explicit sub-default timeout is a declared fail-fast budget
+  // (POS sale/boot reads queue or fall back to cache immediately);
+  // holding those callers in a deploy retry would block the cashier.
+  if (init?.timeoutMs != null && init.timeoutMs < REQUEST_TIMEOUT_MS) return 0;
+  return isWrite ? DEPLOY_WRITE_RETRY_BUDGET_MS : DEPLOY_READ_RETRY_BUDGET_MS;
+}
+
+function isReplayableBody(body: BodyInit | null | undefined): boolean {
+  if (body == null || typeof body === 'string') return true;
+  if (typeof FormData !== 'undefined' && body instanceof FormData) return true;
+  if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) return true;
+  if (typeof Blob !== 'undefined' && body instanceof Blob) return true;
+  if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) return true;
+  // A ReadableStream body is consumed by the first attempt.
+  return false;
+}
+
+function waitForDeployRetry(delayMs: number, callerSignal?: AbortSignal | null): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (callerSignal?.aborted) {
+      reject(new DOMException('The operation was aborted.', 'AbortError'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      callerSignal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, delayMs);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException('The operation was aborted.', 'AbortError'));
+    };
+    callerSignal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export async function http<T>(path: string, init?: HttpRequestInit): Promise<T> {
-  const { signal, clear } = withTimeout(init);
+  const method = String(init?.method || 'GET').toUpperCase();
+  const isWrite = isUnsafeMethod(method);
+  const isRead = method === 'GET' || method === 'HEAD';
+  const retryBudgetMs = deployRetryBudgetMs(init, isWrite);
+  const retryDelaysMs = isWrite ? DEPLOY_WRITE_RETRY_DELAYS_MS : DEPLOY_READ_RETRY_DELAYS_MS;
+  let retryWaitedMs = 0;
+  let retryIndex = 0;
 
-  try {
-    const { headers: _overrideHeaders, ...restInit } = init || {};
-    const response = await fetch(resolveRequestUrl(path), {
-      credentials: 'include',
-      ...restInit,
-      headers: buildHeaders(init),
-      signal
-    });
+  for (;;) {
+    // Fresh timeout per attempt: a retry after a long backoff must
+    // not inherit an already-expired deadline.
+    const { signal, clear } = withTimeout(init);
+    try {
+      const {
+        headers: _overrideHeaders,
+        timeoutMs: _timeoutMs,
+        skipUnauthorizedInterceptor: _skipUnauthorized,
+        treatTimeoutAsOffline: _treatTimeout,
+        deployRetryBudgetMs: _deployRetryBudget,
+        ...restInit
+      } = init || {};
+      const response = await fetch(resolveRequestUrl(path), {
+        credentials: 'include',
+        ...restInit,
+        headers: buildHeaders(init),
+        signal
+      });
 
-    if (response.status === 502 || response.status === 503 || response.status === 504) {
-      markNetworkFailure(`http_${response.status}`);
-    } else {
-      markNetworkSuccess('http_response');
-    }
-
-    if (response.status === 204) {
-      return null as T;
-    }
-
-    const contentType = response.headers.get('content-type') || '';
-    const rawPayload = await response.text();
-
-    let payload: unknown = rawPayload;
-    if (contentType.includes('application/json')) {
-      try {
-        payload = rawPayload ? JSON.parse(rawPayload) : null;
-      } catch {
-        payload = rawPayload;
+      if (response.status === 502 || response.status === 503 || response.status === 504) {
+        markNetworkFailure(`http_${response.status}`);
+      } else {
+        markNetworkSuccess('http_response');
       }
-    }
 
-    if (!response.ok) {
-      if (response.status === 401) {
-        clearClientAuthStorage();
-        if (!unauthorizedRecoveryDispatched && !init?.skipUnauthorizedInterceptor) {
-          unauthorizedRecoveryDispatched = true;
-          emitWindowEvent(APP_UNAUTHORIZED_EVENT, {
-            path,
-            status: response.status,
-            message: 'تم تحديث الجلسة. من فضلك سجّل الدخول مرة أخرى.',
-          });
+      if (response.status === 204) {
+        return null as T;
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      const rawPayload = await response.text();
+
+      let payload: unknown = rawPayload;
+      if (contentType.includes('application/json')) {
+        try {
+          payload = rawPayload ? JSON.parse(rawPayload) : null;
+        } catch {
+          payload = rawPayload;
         }
       }
 
-      throw new ApiError(
-        buildErrorMessage(payload, 'تعذر تنفيذ العملية المطلوبة.'),
-        response.status,
-        { code: extractCode(payload), details: payload }
-      );
-    }
+      if (!response.ok) {
+        const maintenance = isDeployMaintenancePayload(response.status, payload);
+        const gateway = [502, 503, 504].includes(response.status);
+        const retryable =
+          retryBudgetMs > retryWaitedMs &&
+          isReplayableBody(init?.body) &&
+          ((isWrite && maintenance) || (isRead && gateway));
+        if (retryable) {
+          const plannedDelayMs =
+            retryDelaysMs[Math.min(retryIndex, retryDelaysMs.length - 1)];
+          const delayMs = Math.min(plannedDelayMs, retryBudgetMs - retryWaitedMs);
+          retryIndex += 1;
+          retryWaitedMs += delayMs;
+          clear();
+          // Retry-After (120s) is deliberately not honoured as the
+          // poll interval: most deploy windows close sooner, and
+          // each refused attempt is a cheap nginx 503 that never
+          // reaches the backend.
+          await waitForDeployRetry(delayMs, init?.signal);
+          continue;
+        }
 
-    return payload as T;
-  } catch (error) {
-    if (error instanceof ApiError) {
-      throw error;
-    }
+        if (response.status === 401) {
+          clearClientAuthStorage();
+          if (!unauthorizedRecoveryDispatched && !init?.skipUnauthorizedInterceptor) {
+            unauthorizedRecoveryDispatched = true;
+            emitWindowEvent(APP_UNAUTHORIZED_EVENT, {
+              path,
+              status: response.status,
+              message: 'تم تحديث الجلسة. من فضلك سجّل الدخول مرة أخرى.',
+            });
+          }
+        }
 
-    if (error instanceof DOMException && error.name === 'AbortError') {
-      if (init?.treatTimeoutAsOffline) {
-        markNetworkFailure('http_timeout');
+        throw new ApiError(
+          buildErrorMessage(payload, 'تعذر تنفيذ العملية المطلوبة.'),
+          response.status,
+          {
+            code: maintenance ? 'maintenance' : extractCode(payload),
+            details: payload
+          }
+        );
       }
-      throw new ApiError('انتهت مهلة الطلب. حاول مرة أخرى.', 408, { code: 'timeout' });
-    }
 
-    markNetworkFailure('http_network_error', { silent: true });
-    emitWindowEvent(APP_NETWORK_STATE_EVENT, { online: false, path, source: 'http_network_error' });
-    throw new ApiError('تعذر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.', 0, { code: 'network_error', details: error });
-  } finally {
-    clear();
+      return payload as T;
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        if (init?.treatTimeoutAsOffline) {
+          markNetworkFailure('http_timeout');
+        }
+        throw new ApiError('انتهت مهلة الطلب. حاول مرة أخرى.', 408, { code: 'timeout' });
+      }
+
+      markNetworkFailure('http_network_error', { silent: true });
+      emitWindowEvent(APP_NETWORK_STATE_EVENT, { online: false, path, source: 'http_network_error' });
+      throw new ApiError('تعذر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.', 0, { code: 'network_error', details: error });
+    } finally {
+      clear();
+    }
   }
 }

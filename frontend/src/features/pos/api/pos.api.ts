@@ -162,6 +162,10 @@ async function postSale(
     headers,
     timeoutMs: requestOptions?.timeoutMs ?? (isDesktop ? undefined : POS_INTERACTIVE_SALE_TIMEOUT_MS),
     treatTimeoutAsOffline: requestOptions?.treatTimeoutAsOffline ?? !isDesktop,
+    // The cashier is never held in a deploy retry: a maintenance 503
+    // fails fast into the POS offline queue, which replays the sale
+    // after the deploy window closes.
+    deployRetryBudgetMs: 0,
   });
   if ('saleId' in result && result.saleId && !result.sale) {
     // The idempotency interceptor replays the committed operation reference.

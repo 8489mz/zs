@@ -9,6 +9,7 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   delete (window as unknown as Record<string, unknown>).electronRuntime;
   window.localStorage.clear();
@@ -115,5 +116,115 @@ describe('http client', () => {
     const event = listener.mock.calls[0][0] as CustomEvent<{ online: boolean; path: string }>;
     expect(event.detail.path).toBe('/health');
     expect(typeof event.detail.online).toBe('boolean');
+  });
+});
+
+describe('deploy-window retry', () => {
+  const maintenance = () =>
+    jsonResponse(
+      { error: 'maintenance', message: 'Deploy in progress; writes are temporarily blocked, retry shortly.' },
+      503,
+    );
+
+  it('replays a write refused by the deploy write-block until it lands', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => maintenance())
+      .mockImplementationOnce(async () => maintenance())
+      .mockImplementation(async () => jsonResponse({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const promise = http('/orders', { method: 'POST', body: JSON.stringify({ id: 1 }) });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(4_000);
+    await expect(promise).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    for (const [, init] of fetchMock.mock.calls as Array<[string, RequestInit]>) {
+      expect(init.body).toBe(JSON.stringify({ id: 1 }));
+    }
+  });
+
+  it('never replays a write with an unknown or rate-limited outcome', async () => {
+    for (const response of [
+      jsonResponse({ error: 'Service Unavailable' }, 503),
+      jsonResponse({ error: 'maintenance' }, 429),
+      jsonResponse({ message: 'boom' }, 500),
+      jsonResponse({ message: 'bad gateway' }, 502),
+    ]) {
+      const fetchMock = vi.fn().mockResolvedValue(response);
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(
+        http('/orders', { method: 'POST', body: JSON.stringify({ id: 1 }) }),
+      ).rejects.toMatchObject({ status: response.status });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('gives up after the write retry budget with a maintenance code', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockImplementation(async () => maintenance());
+    vi.stubGlobal('fetch', fetchMock);
+
+    const promise = http('/orders', {
+      method: 'POST',
+      body: JSON.stringify({ id: 1 }),
+      deployRetryBudgetMs: 6_000,
+    });
+    const assertion = expect(promise).rejects.toMatchObject({
+      status: 503,
+      code: 'maintenance',
+    });
+    await vi.advanceTimersByTimeAsync(6_000);
+    await assertion;
+    // Initial attempt + retries after 2s and 4s of backoff.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('retries a read briefly on gateway errors, then surfaces the failure', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => jsonResponse({ message: 'bad gateway' }, 502))
+      .mockImplementation(async () => jsonResponse({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const promise = http('/orders');
+    await vi.advanceTimersByTimeAsync(1_000);
+    await expect(promise).resolves.toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops the backoff wait when the caller aborts', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockImplementation(async () => maintenance());
+    vi.stubGlobal('fetch', fetchMock);
+    const controller = new AbortController();
+
+    const promise = http('/orders', {
+      method: 'POST',
+      body: JSON.stringify({ id: 1 }),
+      signal: controller.signal,
+    });
+    const assertion = expect(promise).rejects.toMatchObject({ status: 408, code: 'timeout' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    controller.abort();
+    await assertion;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('never holds a fail-fast caller (explicit short timeout or zero budget) in the retry', async () => {
+    for (const init of [
+      { method: 'POST', body: '{}', timeoutMs: 4_500 },
+      { method: 'POST', body: '{}', deployRetryBudgetMs: 0 },
+    ]) {
+      const fetchMock = vi.fn().mockImplementation(async () => maintenance());
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(http('/orders', init)).rejects.toMatchObject({
+        status: 503,
+        code: 'maintenance',
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
   });
 });

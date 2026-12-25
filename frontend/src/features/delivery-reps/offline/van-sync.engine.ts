@@ -14,6 +14,7 @@ import {
 import { vanSalesApi } from '../api/van-sales.api';
 import { buildVanExecuteSaleSyncPayload } from '../utils/van-money.utils';
 import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
+import { isDeployMaintenanceError } from '@/lib/http';
 
 export interface SyncResult {
   syncedCount: number;
@@ -214,6 +215,15 @@ export const vanSyncEngine = {
 
           // 401 means session expired — pause batch without burning retry budget or quarantining invoices.
           if (httpStatus === 401) {
+            break;
+          }
+
+          // Deploy write-block maintenance 503: the write never
+          // reached the backend and the http layer already retried
+          // it for its full budget. Pause the batch like a 401 —
+          // a deploy window must never burn MAX_ATTEMPTS or
+          // quarantine queued sales/collections.
+          if (isDeployMaintenanceError(itemErr)) {
             break;
           }
 
