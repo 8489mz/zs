@@ -89,7 +89,7 @@ describe("van-clock", () => {
       { serverTime: "2026-12-24T23:30:00.000Z", timezone: "Africa/Cairo" },
       deviceNow,
     );
-    expect(tenantTodayKey()).toBe("2026-12-25");
+    expect(tenantTodayKey(undefined, deviceNow)).toBe("2026-12-25");
   });
 
   it("visit duration shows real seconds, never a rounded fake minute", () => {

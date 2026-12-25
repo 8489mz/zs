@@ -215,13 +215,13 @@ export function formatVanDateTime(
 /** Tenant-zone calendar day (YYYY-MM-DD) of the corrected now —
  *  the supervisor visits date filter must open on the COMPANY day,
  *  not the viewing device's day. */
-export function tenantTodayKey(timezone?: string | null): string {
+export function tenantTodayKey(timezone?: string | null, deviceNowMs: number = Date.now()): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: resolveVanTimezone(timezone),
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(correctedNow());
+  }).formatToParts(correctedNow(deviceNowMs));
   const get = (t: string) => parts.find((p) => p.type === t)?.value || "";
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
