@@ -241,7 +241,10 @@ export async function linkOpenVisitToSale(
       if (colSet.has('is_unmapped_customer')) {
         values.is_unmapped_customer = geo.isUnmappedCustomer;
       }
-      await trxAny.insertInto('van_store_visits').values({ ...values, tenant_id: tenantId }).execute();
+      await trxAny
+        .insertInto('van_store_visits')
+        .values({ ...values, tenant_id: tenantId })
+        .execute();
     }
   }
 
