@@ -12,6 +12,7 @@ import { type DayBucket, type PerDayCashInput } from '../van-settlement-split.en
 import { type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import type {
   AllTripsCashKpi,
+  VanDayCashKpi,
   OpenTripsCashKpi,
   VanStockItem,
   VanTripSummary,
@@ -347,7 +348,7 @@ export class VanTripLifecycleService {
   async listTripsForAdmin(
     tenantId: string,
     filters?: { repId?: number; status?: string; dateFrom?: string; dateTo?: string },
-  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; dayKpi: any; timezone: string }> {
+  ): Promise<{ trips: VanTripSummary[]; kpi: OpenTripsCashKpi; allTripsKpi: AllTripsCashKpi; dayKpi: VanDayCashKpi; timezone: string }> {
     return this.tripAdminReads.listTripsForAdmin(tenantId, filters);
   }
 
