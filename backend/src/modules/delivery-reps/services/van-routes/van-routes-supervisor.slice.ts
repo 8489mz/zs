@@ -588,7 +588,9 @@ export class VanRoutesSupervisorSlice {
     }
 
     if (filters?.route && filters.route !== 'all') {
-      results = results.filter((c: any) => c.route === filters.route || (Array.isArray(c.routes) && c.routes.includes(filters.route)));
+      results = results.filter(
+        (c: any) => c.route === filters.route || (Array.isArray(c.routes) && c.routes.includes(filters.route)),
+      );
     }
 
     return results;

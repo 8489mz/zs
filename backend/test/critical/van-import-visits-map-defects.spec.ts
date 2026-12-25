@@ -90,7 +90,10 @@ async function main(): Promise<void> {
     );
     assert.equal(first.inserted, 1);
     assert.equal(opening[0].amount, 63833, 'thousands separator parsed as thousands');
-    assert.ok((first.warnings as string[]).some((w) => w.includes('أقل من الدين الافتتاحي')), 'credit<debt warns');
+    assert.ok(
+      (first.warnings as string[]).some((w) => w.includes('أقل من الدين الافتتاحي')),
+      'credit<debt warns',
+    );
 
     // Second rep sheet, different spelling, same shop: merge reps,
     // opening balance ignored WITH warning, address/credit preserved.
@@ -108,7 +111,10 @@ async function main(): Promise<void> {
     assert.equal(second.inserted, 0, 'Arabic spelling variant does not duplicate');
     assert.equal(second.updated, 1);
     assert.equal(opening.length, 1, 'opening debt posted once only');
-    assert.ok((second.warnings as string[]).some((w) => w.includes('تجاهل الرصيد الافتتاحي')), 'ignored balance warned');
+    assert.ok(
+      (second.warnings as string[]).some((w) => w.includes('تجاهل الرصيد الافتتاحي')),
+      'ignored balance warned',
+    );
     const rows = (
       await sql<{ name: string; address: string; credit_limit: string; metadata: string }>`
         SELECT name, address, credit_limit, metadata FROM customers WHERE tenant_id='t1'

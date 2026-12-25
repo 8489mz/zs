@@ -17,8 +17,15 @@ export async function linkOpenVisitToSale(
   },
 ): Promise<void> {
   const {
-    tenantId, accountId, tripId, repId, resolvedCustomerId,
-    createdSaleId, totalSale, deliveryGpsLat, deliveryGpsLng,
+    tenantId,
+    accountId,
+    tripId,
+    repId,
+    resolvedCustomerId,
+    createdSaleId,
+    totalSale,
+    deliveryGpsLat,
+    deliveryGpsLng,
   } = args;
   // INV-VAN-VISIT-SALE-LINK: link the open store visit to this
   // sale (has_sale/sale_id/amount) and drop a trail point, in
