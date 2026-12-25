@@ -876,6 +876,12 @@ export function EditProductForm({
               </label>
             </div>
           )}
+          <div style={{ marginTop: '0.85rem', paddingTop: '0.65rem', borderTop: '1px solid #f1f5f9' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600, color: '#166534' }}>
+              <input type="checkbox" {...form.register('bonusEnabled')} disabled={isFormDisabled} style={{ width: 18, height: 18 }} />
+              <span>{t('products.edit_product_form.s86', "السماح ببونص المندوب لهذا الصنف (يظهر زر + بونص للمندوب مع عرض BOGO مفعّل)")}</span>
+            </label>
+          </div>
         </div>
 
         {/* SFDA Food & Beverage Nutrition / Allergens Card */}

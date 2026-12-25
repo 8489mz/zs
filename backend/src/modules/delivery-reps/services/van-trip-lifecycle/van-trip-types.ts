@@ -37,6 +37,7 @@ export interface VanStockItem {
   originalPrice?: number;
   discountPerUnit?: number;
   hasActiveOffer?: boolean;
+  bonusEnabled?: boolean;
   offerBadge?: string;
   packagingUnit?: { name: string; multiplier: number };
   packagingUnits?: { name: string; multiplier: number; isSaleUnitDefault?: boolean }[];

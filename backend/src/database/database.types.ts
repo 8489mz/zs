@@ -472,6 +472,7 @@ export interface ProductTable {
   is_vegetarian?: boolean | null;
   is_gluten_free?: boolean | null;
   is_high_risk_shrinkage?: ColumnType<boolean, boolean | undefined, boolean | undefined>;
+  bonus_enabled?: ColumnType<boolean, boolean | undefined, boolean | undefined>;
 }
 
 export interface ProductSerialTable {

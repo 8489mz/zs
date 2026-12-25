@@ -94,6 +94,7 @@ export interface Product {
   isVegetarian?: boolean;
   isGlutenFree?: boolean;
   isHighRiskShrinkage?: boolean;
+  bonusEnabled?: boolean;
   metadata?: Record<string, any> | null;
 }
 

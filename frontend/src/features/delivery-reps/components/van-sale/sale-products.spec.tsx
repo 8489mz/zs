@@ -1,8 +1,11 @@
 /*
- * Bonus toggle visibility: bonus is entitled only by an active
- * free-bonus (BOGO) promotion, so the +بونص button renders only on
- * the promotion's bonus product (or a line already marked bonus) —
- * never on every cart line. No promotion -> no button anywhere.
+ * Bonus toggle visibility: bonus needs BOTH the per-item dashboard
+ * toggle (bonusEnabled, default off) AND an active free-bonus
+ * (BOGO) promotion entitling the qty, so the +بونص button renders
+ * only on an enabled promotion bonus product (or a line already
+ * marked bonus, so it can be unmarked) — never on every cart line.
+ * Either gate missing -> no button. The per-line discount boxes
+ * sit in one fixed-width slot so they align across rows.
  */
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -32,10 +35,15 @@ const cart: CartItem[] = [
     unitPrice: 30,
     maxQty: 10,
     unitName: "علبة",
+    bonusEnabled: true,
   },
 ];
 
-function renderProducts(promoEvaluation: any, items: CartItem[] = cart) {
+function renderProducts(
+  promoEvaluation: any,
+  items: CartItem[] = cart,
+  extra: Record<string, unknown> = {},
+) {
   return render(
     <SaleProducts
       availableInventory={[]}
@@ -49,9 +57,25 @@ function renderProducts(promoEvaluation: any, items: CartItem[] = cart) {
       setIsPickerOpen={() => {}}
       totalPieces={3}
       onToggleBonus={() => {}}
+      {...extra}
     />,
   );
 }
+
+const bogoFor = (productId: number) => ({
+  appliedPromotions: [
+    {
+      description: "اشتري واحصل على بونص",
+      applyType: "free_bonus",
+      bonusItems: [{ productId, bonusQty: 1 }],
+    },
+  ],
+  bonusItemsToAdd: [
+    { productId, productName: "صنف", qty: 1, unitPrice: 0, isBonus: true },
+  ],
+  totalPromotionalDiscount: 0,
+  upsellNudges: [],
+});
 
 describe("SaleProducts bonus button", () => {
   it("no promotion -> no bonus button on any line", () => {
@@ -99,13 +123,13 @@ describe("SaleProducts bonus button", () => {
     expect(style.flexShrink).toBe("0");
   });
 
-  it("bonusItemsToAdd alone (no appliedPromotions entry) still shows the button", () => {
+  it("bonusItemsToAdd alone (no appliedPromotions entry) still shows the button on an enabled item", () => {
     renderProducts({
       appliedPromotions: [],
       bonusItemsToAdd: [
         {
-          productId: 1,
-          productName: "صنف عادي",
+          productId: 2,
+          productName: "صنف البونص",
           qty: 1,
           unitPrice: 0,
           isBonus: true,
@@ -115,6 +139,41 @@ describe("SaleProducts bonus button", () => {
       upsellNudges: [],
     });
     expect(screen.getAllByText("+ بونص")).toHaveLength(1);
+  });
+
+  it("active BOGO on a non-enabled item -> no bonus button (dashboard toggle off)", () => {
+    renderProducts(bogoFor(1));
+    expect(screen.queryByText("+ بونص")).toBeNull();
+  });
+
+  it("bonus-enabled item without a promotion -> no bonus button (entitlement still binds)", () => {
+    renderProducts(null);
+    expect(screen.queryByText("+ بونص")).toBeNull();
+  });
+
+  it("discount boxes align in one fixed-width slot across rows, bonus row keeps the slot", () => {
+    renderProducts(
+      null,
+      [
+        { ...cart[0], availableUnits: [
+          { id: 1, name: "علبة", multiplier: 1, isBase: true },
+          { id: 2, name: "كرتونة كبيرة جداً", multiplier: 12, isBase: false },
+        ] },
+        { ...cart[1], isBonus: true, unitPrice: 0 },
+        { productId: 3, name: "صنف ثالث", qty: 1, unitPrice: 10, maxQty: 5, unitName: "قطعة" },
+      ],
+      { canGiveDiscount: true, discountCapPercent: 5, onLineDiscountChange: () => {} },
+    );
+    const slots = screen.getAllByTestId("van-line-discount-slot");
+    expect(slots).toHaveLength(3);
+    for (const slot of slots) {
+      expect((slot as HTMLElement).style.width).toBe("104px");
+      expect((slot as HTMLElement).style.flexShrink).toBe("0");
+    }
+    // Two editable discount inputs (the bonus row slot stays empty).
+    expect(slots[0].querySelector("input")).toBeTruthy();
+    expect(slots[1].querySelector("input")).toBeNull();
+    expect(slots[2].querySelector("input")).toBeTruthy();
   });
 
   it("a line already marked bonus keeps its toggle so it can be unmarked", () => {

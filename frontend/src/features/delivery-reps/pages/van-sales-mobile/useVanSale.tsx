@@ -262,6 +262,7 @@ export function useVanSale({
           unitMultiplier: mult,
           availableUnits: item.availableUnits,
           costPrice: Number(item.costPrice || 0) * mult,
+          bonusEnabled: Boolean(item.bonusEnabled),
           isBonus: false,
         },
       ];

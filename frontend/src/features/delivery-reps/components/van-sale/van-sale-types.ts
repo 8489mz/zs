@@ -16,6 +16,9 @@ export interface CartItem {
   unitName?: string;
   unitMultiplier?: number;
   isBonus?: boolean;
+  // Per-item bonus permission from the product dashboard toggle:
+  // +بونص shows only on enabled items (BOGO entitlement still binds).
+  bonusEnabled?: boolean;
   bonusReason?: string;
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: per-line TOTAL
   // discount amount (POS lineDiscount semantics).

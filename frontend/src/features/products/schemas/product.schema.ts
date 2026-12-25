@@ -60,6 +60,8 @@ export const productFormSchema = z.object({
   isSpicy: z.boolean().default(false),
   isVegetarian: z.boolean().default(false),
   isGlutenFree: z.boolean().default(false),
+  // Per-item van bonus permission (dashboard toggle, default off).
+  bonusEnabled: z.boolean().default(false),
   metadata: z.object({
     imageUrl: z.string().optional(),
     expiryDate: z.string().optional(),

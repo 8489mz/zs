@@ -30,12 +30,13 @@ export class VanBonusEntitlementGate {
       bonusBaseQty: number;
       freeInsideBaseQty: number;
       bonusAttemptedValue: number;
+      bonusEnabled: boolean;
     }
   >();
   private bonusGateAgg(pid: number, productName: string) {
     let agg = this.bonusGateByProduct.get(pid);
     if (!agg) {
-      agg = { productName, paidBaseQty: 0, bonusBaseQty: 0, freeInsideBaseQty: 0, bonusAttemptedValue: 0 };
+      agg = { productName, paidBaseQty: 0, bonusBaseQty: 0, freeInsideBaseQty: 0, bonusAttemptedValue: 0, bonusEnabled: false };
       this.bonusGateByProduct.set(pid, agg);
     }
     return agg;
@@ -47,6 +48,7 @@ export class VanBonusEntitlementGate {
     isBonus: boolean,
     baseQty: number,
     attemptedValueIncrement: number,
+    bonusEnabled = false,
   ): void {
     // P0-08: record this line in the bonus-entitlement aggregates;
     // the gate itself runs after the loop (see bonusGateByProduct).
@@ -54,6 +56,10 @@ export class VanBonusEntitlementGate {
     // existed (or a PIN), never the entitled quantity: paid 3 on
     // buy-2-get-1 plus a bonus line of 5 posted in full.
     const agg = this.bonusGateAgg(pid, productName);
+    // Per-item bonus permission from the product dashboard toggle:
+    // a bonus line on a non-enabled item refuses in assertEntitlement
+    // even when a BOGO promotion would entitle the quantity.
+    agg.bonusEnabled = bonusEnabled;
     if (isBonus) {
       agg.bonusBaseQty = Number((agg.bonusBaseQty + baseQty).toFixed(4));
       agg.bonusAttemptedValue = this.toBookMoney(agg.bonusAttemptedValue + attemptedValueIncrement);
@@ -108,6 +114,27 @@ export class VanBonusEntitlementGate {
     {
       for (const [pid, agg] of this.bonusGateByProduct) {
         if (agg.bonusBaseQty <= 0) continue;
+        if (!agg.bonusEnabled) {
+          await params.recordSuspicionEvent({
+            tenantId: params.tenantId,
+            accountId: params.accountId,
+            repId: params.repId,
+            tripId: params.tripId,
+            customerId: params.customerId,
+            customerName: params.customerName,
+            eventCode: 'VAN_SUSPICION_UNAUTHORIZED_BONUS',
+            wasBlocked: true,
+            severity: 'high',
+            titleAr: 'محاولة صرف بونص لصنف غير مفعّل له البونص',
+            detailsAr: `حاول المندوب صرف ${agg.bonusBaseQty} من الصنف "${agg.productName}" كبونص مجاني بقيمة ${agg.bonusAttemptedValue} ج.م والصنف غير مفعّل له البونص من الإدارة.`,
+            attemptedAmount: agg.bonusAttemptedValue,
+          });
+          throw new AppError(
+            `البونص غير مفعّل للصنف "${agg.productName}" من الإدارة — شيل البونص أو فعّله من بيانات الصنف`,
+            'BONUS_NOT_ENABLED_FOR_ITEM',
+            403,
+          );
+        }
         const activeBogoOffers = (params.offersByProduct.get(pid) || []).filter(
           (o: any) =>
             o.offer_type === 'bogo' && isOfferActive(o, params.offerTodayIso, params.saleNow, params.businessTimezone),
