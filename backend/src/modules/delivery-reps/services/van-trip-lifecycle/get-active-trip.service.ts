@@ -24,6 +24,7 @@ import {
   type VanReceiptSettings,
 } from './active-trip-reads.helper';
 import { isCreditUnlimited } from '../../../../common/utils/customer-credit-limit';
+import { loadVanBlindSettings } from '../van-blind-settings.helper';
 @Injectable()
 export class GetActiveTripService {
   constructor(
@@ -88,6 +89,9 @@ export class GetActiveTripService {
     targetMetrics?: RepTargetCalculationResult;
     requireSupervisorPinForSettlement?: boolean;
     isBlindSettlement?: boolean;
+    isBlindCount?: boolean;
+    isBlindCash?: boolean;
+    showRepTargets?: boolean;
     // INV-VAN-OFFLINE-TIMESTAMPS: the server clock anchor for the
     // van page (useServerClock) — the receipt date and every
     // displayed date derive from this, never the device clock.
@@ -124,7 +128,8 @@ export class GetActiveTripService {
     }>;
   }> {
     const requireSupervisorPinForSettlement = await this.isSupervisorPinRequiredForSettlement(tenantId);
-    const isBlindSettlement = await this.isBlindSettlementEnabled(tenantId);
+    const blindSettings = await loadVanBlindSettings(this.anyDb, tenantId);
+    const isBlindSettlement = blindSettings.blindCash;
     const serverTimezone = await getTenantTimezone(this.anyDb, tenantId);
     const serverTime = new Date().toISOString();
     const discountCapPercent = await getVanRepDiscountCapPercent(this.anyDb, tenantId);
@@ -928,9 +933,12 @@ export class GetActiveTripService {
         inventory,
         customers,
         recentSales: [],
-        targetMetrics,
+        targetMetrics: blindSettings.showRepTargets ? targetMetrics : undefined,
         requireSupervisorPinForSettlement,
         isBlindSettlement,
+        isBlindCount: blindSettings.blindCount,
+        isBlindCash: blindSettings.blindCash,
+        showRepTargets: blindSettings.showRepTargets,
         serverTime,
         serverTimezone,
         discountCapPercent,
@@ -983,9 +991,12 @@ export class GetActiveTripService {
       collections: tripCollections,
       returns: tripReturns,
       swaps: tripSwaps,
-      targetMetrics,
+      targetMetrics: blindSettings.showRepTargets ? targetMetrics : undefined,
       requireSupervisorPinForSettlement,
       isBlindSettlement,
+      isBlindCount: blindSettings.blindCount,
+      isBlindCash: blindSettings.blindCash,
+      showRepTargets: blindSettings.showRepTargets,
       serverTime,
       serverTimezone,
       discountCapPercent,

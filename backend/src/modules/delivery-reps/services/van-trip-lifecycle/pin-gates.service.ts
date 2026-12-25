@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { loadVanBlindSettings } from '../van-blind-settings.helper';
 import { Kysely, sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import { phoneIdentifiersMatch } from '../../../../common/utils/rep-linked-user.util';
@@ -211,20 +212,7 @@ export class VanTripPinGatesService {
    * Configurable via system settings (vanSettlementBlindMode).
    */
   async isBlindSettlementEnabled(tenantId: string): Promise<boolean> {
-    const row = await this.anyDb
-      .selectFrom('settings')
-      .select(['value'])
-      .where('tenant_id', '=', tenantId)
-      .where((eb: any) =>
-        eb.or([eb('key', '=', 'vanSettlementBlindMode'), eb('key', '=', 'van_settlement_blind_mode')]),
-      )
-      .executeTakeFirst();
-    if (!row?.value) return false;
-    try {
-      const parsed = typeof row.value === 'string' ? JSON.parse(row.value) : row.value;
-      return Boolean(parsed === true || parsed === 'true' || parsed === 1 || parsed === '1');
-    } catch {
-      return row.value === 'true' || row.value === '1';
-    }
+    const settings = await loadVanBlindSettings(this.anyDb, tenantId);
+    return settings.blindCash;
   }
 }

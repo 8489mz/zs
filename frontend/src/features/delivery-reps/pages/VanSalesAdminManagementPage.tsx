@@ -50,7 +50,6 @@ export default function VanSalesAdminManagementPage() {
 
   // Settlement & Governance Settings State
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
-  const [blindSettlementDraft, setBlindSettlementDraft] = useState(false);
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the ONE tenant-level
   // rep discount cap % (default 5).
   const [discountCapDraft, setDiscountCapDraft] = useState<number>(5);
@@ -72,7 +71,6 @@ export default function VanSalesAdminManagementPage() {
 
   useEffect(() => {
     if (settingsQuery.data) {
-      setBlindSettlementDraft(Boolean(settingsQuery.data.vanSettlementBlindMode));
       const storedCap = Number(settingsQuery.data.vanRepDiscountCapPercent);
       // INV-VAN-REP-DISCOUNT-CAP-RANGE: no clamp here — a stored
       // out-of-range value must reach the draft so the dialog shows
@@ -342,11 +340,9 @@ export default function VanSalesAdminManagementPage() {
       {/* Quick Van Settlement & Governance Settings Modal */}
       {isSettingsModalOpen && (
         <AdminSettingsDialog
-          blindSettlementDraft={blindSettlementDraft}
           discountCapDraft={discountCapDraft}
           isSavingSettings={isSavingSettings}
           isSettingsModalOpen={isSettingsModalOpen}
-          setBlindSettlementDraft={setBlindSettlementDraft}
           setDiscountCapDraft={setDiscountCapDraft}
           setIsSavingSettings={setIsSavingSettings}
           setIsSettingsModalOpen={setIsSettingsModalOpen}

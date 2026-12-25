@@ -8,9 +8,11 @@ export interface StockAuditProps {
   audit: ReturnType<typeof useStockAudit>;
   inventory: VanStockItem[];
   t: TFunction;
+  /** جرد أعمى: names only, counter starts 0, no expected qty. */
+  isBlindCount?: boolean;
 }
 
-export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) => {
+export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t, isBlindCount = false }) => {
   const {
     showStockAudit,
     setShowStockAudit,
@@ -43,7 +45,7 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                 <span style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
                   {t('delivery_reps.van_settle_tab.s37', "جرد وتدقيق بضاعة السيارة المتبقية (")}{inventory.length} {t('delivery_reps.van_settle_tab.s38', "صنف)")}
                 </span>
-                {stockAuditSummary.shortageCount > 0 && (
+                {!isBlindCount && stockAuditSummary.shortageCount > 0 && (
                   <span
                     style={{
                       backgroundColor: '#fee2e2',
@@ -110,6 +112,7 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                       boxSizing: 'border-box',
                     }}
                   />
+                  {!isBlindCount && (
                   <button
                     type="button"
                     onClick={handleMatchAllStock}
@@ -128,6 +131,7 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                   >
                     {t('delivery_reps.van_settle_tab.s45', "مطابقة الكل دفترياً")}
                   </button>
+                  )}
                 </div>
 
                 {/* Items Grid */}
@@ -155,8 +159,8 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                       <div
                         key={item.productId}
                         style={{
-                          backgroundColor: isImplausible ? '#fef2f2' : isShort ? '#fff5f5' : isOver ? '#f0f9ff' : '#f8fafc',
-                          border: `1px solid ${isImplausible ? '#dc2626' : isShort ? '#fecaca' : isOver ? '#bae6fd' : '#e2e8f0'}`,
+                          backgroundColor: isBlindCount ? '#f8fafc' : isImplausible ? '#fef2f2' : isShort ? '#fff5f5' : isOver ? '#f0f9ff' : '#f8fafc',
+                          border: `1px solid ${!isBlindCount && isImplausible ? '#dc2626' : !isBlindCount && isShort ? '#fecaca' : !isBlindCount && isOver ? '#bae6fd' : '#e2e8f0'}`,
                           borderRadius: '8px',
                           padding: '6px 8px',
                           display: 'flex',
@@ -170,15 +174,15 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                             {item.productName}
                           </div>
                           <div style={{ fontSize: '10.5px', color: '#64748b', display: 'flex', gap: '6px', alignItems: 'center', whiteSpace: 'nowrap', overflow: 'hidden' }}>
-                            <span>{t('delivery_reps.van_settle_tab.s46', "دفتري بالسيارة:")} <b>{sysQty}</b></span>
+                            {!isBlindCount && <span><b>{sysQty}</b></span>}
                             {item.barcode && <span>• {item.barcode}</span>}
-                            {item.ceilingQty !== undefined && item.ceilingQty !== null && (
+                            {!isBlindCount && item.ceilingQty !== undefined && item.ceilingQty !== null && (
                               <span style={{ color: isImplausible ? '#b91c1c' : '#64748b', fontWeight: isImplausible ? 800 : 400 }}>
                                 • {t('delivery_reps.van_settle_tab.countCeilingLabel', "الحد الأقصى:")} <b>{Number(item.ceilingQty)}</b>
                               </span>
                             )}
                           </div>
-                          {isImplausible && (
+                          {!isBlindCount && isImplausible && (
                             <div style={{ fontSize: '10px', color: '#b91c1c', fontWeight: 800, marginTop: '2px' }}>
                               {t('delivery_reps.van_settle_tab.countCeilingExceededRow', "العدد يتجاوز السقف المادي للسيارة — راجع العدّ الفعلي؛ لا يمكن التصفية بهذا العدد.")}
                             </div>
@@ -186,16 +190,16 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                         </div>
 
                         {/* Stepper with strict RTL Standard: [+] on right, [-] on left */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '3px', order: 2 }}>
                           <button
                             type="button"
                             onClick={() => {
-                              const cur = hasEntered ? Number(enteredStr) : sysQty;
+                              const cur = hasEntered ? Number(enteredStr) : isBlindCount ? 0 : sysQty;
                               handleSetItemCount(item.productId, String(cur + 1));
                             }}
                             style={{
-                              width: '28px',
-                              height: '28px',
+                              width: '24px',
+                              height: '24px',
                               borderRadius: '4px',
                               border: '1px solid #cbd5e1',
                               backgroundColor: '#ffffff',
@@ -215,14 +219,14 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                             min="0"
                             step="1"
                             value={enteredStr !== undefined ? enteredStr : ''}
-                            placeholder={String(sysQty)}
+                            placeholder={isBlindCount ? '0' : String(sysQty)}
                             onChange={(e) => handleSetItemCount(item.productId, e.target.value)}
                             style={{
-                              width: '54px',
-                              flex: '0 0 54px',
-                              height: '28px',
+                              width: '44px',
+                              flex: '0 0 44px',
+                              height: '24px',
                               borderRadius: '4px',
-                              border: `1px solid ${isShort ? '#ef4444' : '#cbd5e1'}`,
+                              border: `1px solid ${!isBlindCount && isShort ? '#ef4444' : '#cbd5e1'}`,
                               textAlign: 'center',
                               fontSize: '12px',
                               fontWeight: 800,
@@ -232,12 +236,12 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                           <button
                             type="button"
                             onClick={() => {
-                              const cur = hasEntered ? Number(enteredStr) : sysQty;
+                              const cur = hasEntered ? Number(enteredStr) : isBlindCount ? 0 : sysQty;
                               handleSetItemCount(item.productId, String(Math.max(0, cur - 1)));
                             }}
                             style={{
-                              width: '28px',
-                              height: '28px',
+                              width: '24px',
+                              height: '24px',
                               borderRadius: '4px',
                               border: '1px solid #cbd5e1',
                               backgroundColor: '#ffffff',
@@ -254,8 +258,12 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                         </div>
 
                         {/* Status Badge */}
-                        <div style={{ width: '54px', textAlign: 'center', flexShrink: 0 }}>
-                          {isImplausible ? (
+                        <div style={{ width: '44px', textAlign: 'center', flexShrink: 0, order: 1 }}>
+                          {isBlindCount ? (
+                            <span style={{ fontSize: '10px', fontWeight: 800, color: hasEntered ? '#15803d' : '#94a3b8' }}>
+                              {hasEntered ? 'اتعدّ' : 'لسه'}
+                            </span>
+                          ) : isImplausible ? (
                             <span style={{ fontSize: '10px', fontWeight: 800, color: '#ffffff', backgroundColor: '#dc2626', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
                               {t('delivery_reps.van_settle_tab.countCeilingExceededShort', "تجاوز السقف")}
                             </span>
@@ -272,7 +280,7 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t }) =
                               {t('delivery_reps.van_settle_tab.s48', "مطابق")}
                             </span>
                           ) : (
-                            <span style={{ fontSize: '10px', color: '#94a3b8' }}>{t('delivery_reps.van_settle_tab.s49', "دفتري")}</span>
+                            <span style={{ fontSize: '10px', color: '#94a3b8' }}>لسه</span>
                           )}
                         </div>
                       </div>

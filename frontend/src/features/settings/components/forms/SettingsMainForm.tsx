@@ -100,6 +100,9 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
       defaultDeliveryFee: 0,
       vanSettlementRequireSupervisorPin: false,
       vanSettlementBlindMode: false,
+      vanBlindCountMode: true,
+      vanBlindCashMode: true,
+      vanShowRepTargets: true,
       vanRepDiscountCapPercent: 5,
       cashDiscountPercent: 0,
       allowNegativeStockSales: false,
@@ -369,6 +372,9 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
       defaultDeliveryFee: Number(settings.defaultDeliveryFee ?? 0),
       vanSettlementRequireSupervisorPin: (settings as any).vanSettlementRequireSupervisorPin === true,
       vanSettlementBlindMode: (settings as any).vanSettlementBlindMode === true,
+      vanBlindCountMode: (settings as any).vanBlindCountMode ?? (settings as any).vanSettlementBlindMode ?? true,
+      vanBlindCashMode: (settings as any).vanBlindCashMode ?? (settings as any).vanSettlementBlindMode ?? true,
+      vanShowRepTargets: (settings as any).vanShowRepTargets ?? true,
       // INV-VAN-REP-DISCOUNT-CAP-RANGE: no clamp here — a stored
       // out-of-range value must reach the form so the schema range
       // error fires instead of the value being silently rewritten.

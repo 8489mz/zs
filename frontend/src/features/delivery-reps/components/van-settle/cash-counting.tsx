@@ -123,9 +123,11 @@ export const CashCounting: React.FC<CashCountingProps> = ({
                   <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>
                     {t('delivery_reps.van_settle_tab.perDayLabel', "يوم")} {day.businessDay}
                   </span>
-                  <span style={{ fontSize: '10.5px', color: '#64748b', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }}>
-                    {t('delivery_reps.van_settle_tab.perDayDue', "مستحق")} {Number(day.due || 0).toFixed(2)} <CurrencySymbol />
-                  </span>
+                  {!isBlindSettlement && (
+                    <span style={{ fontSize: '10.5px', color: '#64748b', whiteSpace: 'nowrap', flex: 1, minWidth: 0 }}>
+                      {t('delivery_reps.van_settle_tab.perDayDue', "مستحق")} {Number(day.due || 0).toFixed(2)} <CurrencySymbol />
+                    </span>
+                  )}
                   <input
                     type="number"
                     step="0.01"
@@ -173,7 +175,7 @@ export const CashCounting: React.FC<CashCountingProps> = ({
           />
 
           {/* Reconciliation Match Indicator */}
-          {countedCash !== '' && !isNaN(countedNum) && (
+          {!isBlindSettlement && countedCash !== '' && !isNaN(countedNum) && (
             <div
               style={{
                 marginTop: '6px',

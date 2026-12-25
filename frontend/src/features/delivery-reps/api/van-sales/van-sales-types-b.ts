@@ -115,6 +115,9 @@ export interface VanActiveTripResponse {
   }[];
   targetMetrics?: RepTargetMetrics;
   isBlindSettlement?: boolean;
+  isBlindCount?: boolean;
+  isBlindCash?: boolean;
+  showRepTargets?: boolean;
 }
 
 export interface DriverSaleHistoryItem {

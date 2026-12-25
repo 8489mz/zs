@@ -35,6 +35,8 @@ interface VanSalesHistoryTabProps {
   onViewReceipt: (receiptData: VanSaleReceiptData) => void;
   onGoToNewSale?: () => void;
   warehouseName?: string;
+  /** كاش أعمى: rows stay, expected cash totals hide. */
+  isBlindCash?: boolean;
 }
 
 export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
@@ -43,6 +45,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
   onViewReceipt,
   onGoToNewSale,
   warehouseName: _warehouseName,
+  isBlindCash = false,
 }) => {
   const { t } = useTranslation();
   const [dateScope, setDateScope] = useState<'today' | 'yesterday' | 'week' | 'all'>('today');
@@ -328,14 +331,14 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
           <div style={{ flex: '1 1 0', minWidth: 0, borderInlineEnd: '1px solid #e2e8f0', padding: '2px 4px' }}>
             <div style={{ fontSize: '9.5px', color: '#64748b', fontWeight: 700, marginBottom: '2px' }}>{t('delivery_reps.van_sales_history_tab.s6', "المبيعات")}</div>
             <div style={{ fontSize: '11.5px', fontWeight: 900, color: '#170e5e', whiteSpace: 'nowrap' }}>
-              {metrics.totalSales.toFixed(2)} <CurrencySymbol />
+              {isBlindCash ? 'محجوب' : <>{metrics.totalSales.toFixed(2)} <CurrencySymbol /></>}
             </div>
           </div>
 
           <div style={{ flex: '1 1 0', minWidth: 0, borderInlineEnd: '1px solid #e2e8f0', padding: '2px 4px' }}>
             <div style={{ fontSize: '9.5px', color: '#166534', fontWeight: 700, marginBottom: '2px' }}>{t('delivery_reps.van_sales_history_tab.s7', "النقدي")}</div>
             <div style={{ fontSize: '11.5px', fontWeight: 900, color: '#166534', whiteSpace: 'nowrap' }}>
-              {metrics.cashSales.toFixed(2)} <CurrencySymbol />
+              {isBlindCash ? 'محجوب' : <>{metrics.cashSales.toFixed(2)} <CurrencySymbol /></>}
             </div>
           </div>
 

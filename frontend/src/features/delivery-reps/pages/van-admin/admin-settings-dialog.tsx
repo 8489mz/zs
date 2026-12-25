@@ -7,22 +7,18 @@ import { settingsApi } from '@/features/settings';
 import { toast } from '@/shared/components/system-alert';
 
 export interface AdminSettingsDialogProps {
-  blindSettlementDraft: boolean;
   discountCapDraft: number;
   isSavingSettings: boolean;
   isSettingsModalOpen: boolean;
-  setBlindSettlementDraft: Dispatch<SetStateAction<boolean>>;
   setDiscountCapDraft: Dispatch<SetStateAction<number>>;
   setIsSavingSettings: Dispatch<SetStateAction<boolean>>;
   setIsSettingsModalOpen: Dispatch<SetStateAction<boolean>>;
 }
 
 export function AdminSettingsDialog({
-  blindSettlementDraft,
   discountCapDraft,
   isSavingSettings,
   isSettingsModalOpen,
-  setBlindSettlementDraft,
   setDiscountCapDraft,
   setIsSavingSettings,
   setIsSettingsModalOpen,
@@ -40,11 +36,17 @@ export function AdminSettingsDialog({
     queryKey: ['van-settlement-settings'],
     queryFn: () => settingsApi.settings(),
   });
+  const [blindCountDraft, setBlindCountDraft] = useState(true);
+  const [blindCashDraft, setBlindCashDraft] = useState(true);
+  const [showTargetsDraft, setShowTargetsDraft] = useState(true);
   const [preSalesDraft, setPreSalesDraft] = useState(false);
   const [bogoDraft, setBogoDraft] = useState(false);
   const [autoCommissionDraft, setAutoCommissionDraft] = useState(false);
   useEffect(() => {
     if (featureSettings) {
+      setBlindCountDraft(featureSettings.vanBlindCountMode ?? featureSettings.vanSettlementBlindMode ?? true);
+      setBlindCashDraft(featureSettings.vanBlindCashMode ?? featureSettings.vanSettlementBlindMode ?? true);
+      setShowTargetsDraft(featureSettings.vanShowRepTargets ?? true);
       setPreSalesDraft(featureSettings.vanPreSalesEnabled === true);
       setBogoDraft(featureSettings.vanBogoEnabled === true);
       setAutoCommissionDraft(featureSettings.vanAutoCommissionEnabled === true);
@@ -82,36 +84,19 @@ export function AdminSettingsDialog({
       width="540px"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '4px 0' }} dir="rtl">
-        {/* Setting 1.5: Blind Settlement Mode */}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: '12px 14px',
-            borderRadius: '10px',
-            border: '1px solid #e2e8f0',
-            backgroundColor: '#f8fafc',
-            gap: '12px',
-          }}
-        >
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', marginBottom: '3px' }}>
-              {t('delivery_reps.van_sales_admin_management_page.s54', "إلزام التوريد والجرد العمياني (Blind Cash Settlement)")}
+        {([
+          { key: 'blindCount', label: 'جرد أعمى', hint: 'مفعل افتراضياً: أسماء الأصناف بس، العدّاد من صفر، الفرق للمدير.', checked: blindCountDraft, onChange: setBlindCountDraft },
+          { key: 'blindCash', label: 'كاش اليومية أعمى', hint: 'مفعل افتراضياً: خانة فاضية، المتوقع والفرق للمدير، سجل اليوم باين.', checked: blindCashDraft, onChange: setBlindCashDraft },
+          { key: 'showTargets', label: 'إظهار هدف المندوب الشهري', hint: 'مفعل افتراضياً: شريط تقدم هدف البيع والتحصيل عند المندوب.', checked: showTargetsDraft, onChange: setShowTargetsDraft },
+        ]).map((toggle) => (
+          <div key={toggle.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', borderRadius: '10px', border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', gap: '12px' }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a', marginBottom: '3px' }}>{toggle.label}</div>
+              <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>{toggle.hint}</div>
             </div>
-            <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>
-              {blindSettlementDraft
-                ? t('delivery_reps.van_sales_admin_management_page.s55', "مفعل: إخفاء صافي النقدية المتوقعة وزر المطابقة؛ يُلزم المندوب بعدّ الكاش الفعلي واحتساب الفروقات رقابياً بالخزينة.")
-                : t('delivery_reps.van_sales_admin_management_page.s56', "معطل: يظهر صافي النقدية المتوقعة وزر المطابقة أمام المندوب بشفافية لتسريع التصفية.")}
-            </div>
+            <input type="checkbox" checked={toggle.checked} onChange={(e) => toggle.onChange(e.target.checked)} style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#170e5e' }} />
           </div>
-          <input
-            type="checkbox"
-            checked={blindSettlementDraft}
-            onChange={(e) => setBlindSettlementDraft(e.target.checked)}
-            style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: '#170e5e', marginTop: '2px' }}
-          />
-        </div>
+        ))}
 
         {/* Setting 1.6: Rep Discount Cap (INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING) */}
         <div
@@ -218,7 +203,10 @@ export function AdminSettingsDialog({
               setIsSavingSettings(true);
               try {
                 await settingsApi.update({
-                  vanSettlementBlindMode: blindSettlementDraft,
+                  vanBlindCountMode: blindCountDraft,
+                  vanBlindCashMode: blindCashDraft,
+                  vanShowRepTargets: showTargetsDraft,
+                  vanSettlementBlindMode: blindCashDraft,
                   vanRepDiscountCapPercent: discountCapDraft,
                   vanPreSalesEnabled: preSalesDraft,
                   vanBogoEnabled: bogoDraft,

@@ -34,6 +34,7 @@ export const VanSettleTab: React.FC<VanSettleTabProps> = ({
   onSubmitSettle,
   isSubmitting,
   isBlindSettlement = false,
+  isBlindCount = false,
 }) => {
   const { t } = useTranslation();
   const [activeSection, setActiveSection] = useState<'settle' | 'activity'>('settle');
@@ -204,7 +205,7 @@ export const VanSettleTab: React.FC<VanSettleTabProps> = ({
           t={t}
         />
 
-        <StockAudit audit={audit} inventory={inventory} t={t} />
+        <StockAudit audit={audit} inventory={inventory} t={t} isBlindCount={isBlindCount} />
 
         <SettleSubmit
           unloadRemaining={unloadRemaining}
