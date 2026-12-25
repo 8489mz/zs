@@ -79,7 +79,7 @@ export function FraudRadarRiskMatrix({
         ) : (
           <table
             style={{
-              width: '100%', minWidth: 820,
+              width: '100%',
               minWidth: '980px',
               tableLayout: 'fixed',
               borderCollapse: 'collapse',

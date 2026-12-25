@@ -26,6 +26,7 @@ import type { ExecuteFieldSaleInternalPayload } from './van-field-sales-types';
 import { VanBonusEntitlementGate } from './van-bonus-entitlement-gate.helper';
 import { VanSmartDiscountGate, type SmartDiscountGateContext } from './van-smart-discount-gate.helper';
 import { recordSaleLocationLearning } from '../van-customer-location.helper';
+import { linkOpenVisitToSale } from './van-visit-sale-link.helper';
 import { assertCustomerPhoneIsNotRepPhone } from '../../../../common/utils/rep-linked-user.util';
 import { findTenantCustomerByPhoneOrName } from '../../../../common/utils/customer-credit-permissions.util';
 import { loadCustomerOverdueFromLedger } from '../../../../common/utils/customer-overdue-ledger.util';
@@ -57,16 +58,9 @@ export class ExecuteFieldSaleInternalSlice {
     this.verifySupervisorPin = deps.verifySupervisorPin;
   }
 
-  private get anyDb(): any {
-    return this.db;
-  }
+  private get anyDb(): any { return this.db; }
 
-  public async executeFieldSaleInternal(
-    repId: number,
-    tenantId: string,
-    accountId: string,
-    payload: ExecuteFieldSaleInternalPayload,
-  ) {
+  public async executeFieldSaleInternal(repId: number, tenantId: string, accountId: string, payload: ExecuteFieldSaleInternalPayload) {
 
     // INV-VAN-OFFLINE-TIMESTAMPS: the gate runs first, before any read — a tampered
     // or stale offline stamp fails fast and writes nothing.
@@ -1396,59 +1390,7 @@ export class ExecuteFieldSaleInternalSlice {
           .execute();
       }
 
-      // INV-VAN-VISIT-SALE-LINK: link the open store visit to this
-      // sale (has_sale/sale_id/amount) and drop a trail point, in
-      // the sale transaction. Without the link the supervisor saw
-      // a no-sale visit PLUS a direct-sale visit of unknown
-      // duration for one real shop stop.
-      const visitsTable = await sql<{
-        reg: string | null;
-      }>`SELECT to_regclass('public.van_store_visits')::text AS reg`.execute(trxAny);
-      if (resolvedCustomerId && visitsTable.rows[0]?.reg) {
-        const openVisit = await trxAny
-          .selectFrom('van_store_visits')
-          .select(['id'])
-          .where('tenant_id', '=', tenantId)
-          .where('trip_id', '=', payload.tripId)
-          .where('rep_id', '=', repId)
-          .where('customer_id', '=', resolvedCustomerId)
-          .where('check_out_at', 'is', null)
-          .orderBy('check_in_at', 'desc')
-          .executeTakeFirst();
-        if (openVisit) {
-          await trxAny
-            .updateTable('van_store_visits')
-            .set({
-              has_sale: true,
-              sale_id: createdSaleId,
-              sale_amount: Number(totalSale || 0),
-              updated_at: sql`NOW()`,
-            })
-            .where('id', '=', Number(openVisit.id))
-            .where('tenant_id', '=', tenantId)
-            .execute();
-        }
-      }
-      const crumbsTable = await sql<{
-        reg: string | null;
-      }>`SELECT to_regclass('public.van_rep_live_breadcrumbs')::text AS reg`.execute(trxAny);
-      if (crumbsTable.rows[0]?.reg && payload.deliveryGpsLat != null && payload.deliveryGpsLng != null) {
-        await trxAny
-          .insertInto('van_rep_live_breadcrumbs')
-          .values({
-            tenant_id: tenantId,
-            account_id: accountId,
-            trip_id: payload.tripId,
-            rep_id: repId,
-            latitude: Number(payload.deliveryGpsLat),
-            longitude: Number(payload.deliveryGpsLng),
-            speed_kmh: 0,
-            battery_level: 100,
-            recorded_at: sql`NOW()`,
-            created_at: sql`NOW()`,
-          })
-          .execute();
-      }
+      await linkOpenVisitToSale(trxAny, { tenantId, accountId, tripId: payload.tripId, repId, resolvedCustomerId, createdSaleId, totalSale, deliveryGpsLat: payload.deliveryGpsLat, deliveryGpsLng: payload.deliveryGpsLng });
 
       for (let recordIdx = 0; recordIdx < saleItemRecords.length; recordIdx++) {
         const it = saleItemRecords[recordIdx];

@@ -84,7 +84,7 @@ export function RequisitionsTable({
         ) : (
           <table
             style={{
-              width: '100%', minWidth: 820,
+              width: '100%',
               minWidth: '1080px',
               borderCollapse: 'collapse',
               textAlign: 'right',

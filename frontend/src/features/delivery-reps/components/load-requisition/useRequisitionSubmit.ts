@@ -72,7 +72,6 @@ export function useRequisitionSubmit({
   distinctItemsCount,
   totalUnitsCount,
   driverName,
-  isAdmin,
   notes,
   customerId,
   selectedRepId,

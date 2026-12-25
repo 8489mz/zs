@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/shared/ui/button';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
-import { RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 import { VanFloatingActionBar } from '../VanFloatingActionBar';
 import type { RequisitionLineItem } from './LoadRequisitionTypes';
 import type { VanLoadRequisitionRecord } from '../../hooks/useDriverLoadRequisition';
