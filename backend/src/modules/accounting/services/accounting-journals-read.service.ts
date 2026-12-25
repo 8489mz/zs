@@ -1,5 +1,9 @@
 import { tenantBaseCurrency } from '../accounting-currency';
-import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import {
+  getTenantTimezone,
+  tenantDayEndInstant,
+  tenantDayStartInstant,
+} from '../../../common/utils/tenant-timezone.util';
 import { type MoneyDigits, currencyMoneyDigits } from '../engines/money-minor-units.engine';
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { Kysely, sql } from '../../../database/kysely';
@@ -153,8 +157,18 @@ export class AccountingJournalsReadService {
     const pageSize = Math.min(200, Math.max(1, Number(filters.pageSize || 20)));
     const offset = (page - 1) * pageSize;
 
-    const dateFrom = filters.dateFrom ? new Date(filters.dateFrom) : null;
-    const dateTo = filters.dateTo ? new Date(filters.dateTo) : null;
+    // Bare YYYY-MM-DD bounds are tenant calendar days; full datetimes keep their handling.
+    const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+    const dateFrom = !filters.dateFrom
+      ? null
+      : isDay(filters.dateFrom)
+        ? tenantDayStartInstant(filters.dateFrom, tenantTimezone)
+        : new Date(filters.dateFrom);
+    const dateToExclusive = !filters.dateTo
+      ? null
+      : isDay(filters.dateTo)
+        ? new Date(tenantDayEndInstant(filters.dateTo, tenantTimezone).getTime() + 1)
+        : nextAccountingDay(new Date(filters.dateTo));
 
     let countQuery = this.db.selectFrom('journal_entries').where(this.tenantPredicate(auth));
     let rowsQuery = this.db
@@ -212,7 +226,7 @@ export class AccountingJournalsReadService {
               and vrs.id = je.source_id and vrs.tenant_id = je.tenant_id and vrs.tenant_id = ${tenantId} limit 1),
           (select coalesce(dr.full_name, dr.name) from sales s
              join delivery_representatives dr on dr.id = s.delivery_rep_id and dr.tenant_id = s.tenant_id
-            where je.source_type = 'delivery_rep_settlement' and s.id = je.source_id and s.tenant_id = je.tenant_id and s.tenant_id = ${tenantId} limit 1)
+            where je.source_type in ('delivery_rep_settlement', 'delivery_rep_prepaid_variance') and s.id = je.source_id and s.tenant_id = je.tenant_id and s.tenant_id = ${tenantId} limit 1)
         )`.as('rep_name'),
         sql<string | null>`(select cc.name from journal_entry_lines l
              join cost_centers cc on cc.id = l.cost_center_id and cc.tenant_id = l.tenant_id
@@ -226,9 +240,9 @@ export class AccountingJournalsReadService {
       countQuery = countQuery.where('entry_date', '>=', dateFrom);
       rowsQuery = rowsQuery.where('je.entry_date', '>=', dateFrom);
     }
-    if (dateTo) {
-      countQuery = countQuery.where('entry_date', '<', nextAccountingDay(dateTo));
-      rowsQuery = rowsQuery.where('je.entry_date', '<', nextAccountingDay(dateTo));
+    if (dateToExclusive) {
+      countQuery = countQuery.where('entry_date', '<', dateToExclusive);
+      rowsQuery = rowsQuery.where('je.entry_date', '<', dateToExclusive);
     }
     if (filters.status) {
       countQuery = countQuery.where('status', '=', filters.status);

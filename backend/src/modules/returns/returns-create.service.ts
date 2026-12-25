@@ -377,7 +377,17 @@ export class ReturnsCreateService {
     }
     const isAdminRole = auth.role === 'admin' || auth.role === 'super_admin';
     const cleanPin = String(managerPin || '').trim();
-    if (!isAdminRole && cashRefundOut > 0 && cashRefundOut >= (await this.getLargeCashRefundThreshold(auth, trx))) {
+    // INV-SPIRIT-LARGE-CASH-REFUND: cumulative per invoice, so splitting a refund
+    // through exchanges cannot stay under the threshold.
+    const cumulativeCashRefund = roundBookMoney(
+      context.refundBase.previousCashRefunded + cashRefundOut,
+      exchangeDigits,
+    );
+    if (
+      !isAdminRole &&
+      cashRefundOut > 0 &&
+      cumulativeCashRefund >= (await this.getLargeCashRefundThreshold(auth, trx))
+    ) {
       await this.verifyManagerAuthorization(trx, cleanPin, auth);
     }
     const allocations: Array<{ tender: RefundTender; amount: number }> = [];

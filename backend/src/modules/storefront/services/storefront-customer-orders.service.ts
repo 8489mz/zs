@@ -5,7 +5,7 @@ import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage
 import { CreateOnlineOrderDto } from '../dto/create-online-order.dto';
 import { CustomerOrderRefDto } from '../dto/customer-order-lookup.dto';
 import { resolveOrderLinePrice, formatVariantLineName } from '../engines/online-order-pricing.engine';
-import { verifyOrderAccessToken } from '../engines/online-order-access.engine';
+import { verifyOrderAccessToken, normalizePublicPaymentMethod } from '../engines/online-order-access.engine';
 import { reserveLocationStock, releaseLocationStock } from '../../../common/utils/location-stock-ledger';
 import {
   isReservationExpired,
@@ -75,6 +75,7 @@ export interface StorefrontCustomerOrdersDeps {
     appliedCouponCode: string | null;
     /** Coupon whose use must be claimed in the order transaction (null when none, or already claimed). */
     couponId: number | null;
+    deliveryZoneRequired?: boolean;
   }>;
   normalizeOnlineOrderModifiers: (raw: unknown) => any[];
   onlineOrderModifiersTotal: (modifiers: any[] | undefined) => number;
@@ -254,30 +255,43 @@ export class StorefrontCustomerOrdersService {
 
   async cancelCustomerOrder(slug: string, orderNumber: string, token: string | undefined) {
     const tenant = await this.getTenantBySlug(slug);
-    const order = await this.findCustomerOrderByToken(tenant.id, orderNumber, token);
-
-    if (order.status !== 'pending') {
-      throw new BadRequestException('لا يمكن إلغاء الطلب لأنه قيد التجهيز أو تم اعتماده بالفعل من المتجر');
-    }
-
-    // A dine-in order is already on the kitchen screen; changes go through the staff.
-    if (order.kitchen_draft_sale_id) {
-      throw new BadRequestException('تم إرسال طلبك للمطبخ بالفعل، يرجى طلب الإلغاء من فريق الخدمة');
-    }
-
-    if (order.sale_id) {
-      throw new BadRequestException('لا يمكن إلغاء الطلب لأنه تم إصدار فاتورة له');
-    }
-
-    // Paid online orders are not cancelled from the public side: the money has to be refunded,
-    // and that is a merchant decision.
-    if (order.payment_status === 'paid') {
-      throw new BadRequestException(
-        'لا يمكن إلغاء طلب تم سداده إلكترونياً من هنا، يرجى التواصل مع المتجر لاسترداد المبلغ',
-      );
-    }
+    const found = await this.findCustomerOrderByToken(tenant.id, orderNumber, token);
 
     await this.db.transaction().execute(async (trx) => {
+      // Every state check runs on the locked row, so a payment or a POS pickup cannot slip in between.
+      const order = await trx
+        .selectFrom('online_orders')
+        .selectAll()
+        .where('id', '=', found.id)
+        .where(sql<boolean>`tenant_id = ${tenant.id}`)
+        .forUpdate()
+        .executeTakeFirst();
+
+      if (!order) {
+        throw new NotFoundException('الطلب غير موجود');
+      }
+
+      if (order.status !== 'pending') {
+        throw new BadRequestException('لا يمكن إلغاء الطلب لأنه قيد التجهيز أو تم اعتماده بالفعل من المتجر');
+      }
+
+      // A dine-in order is already on the kitchen screen; changes go through the staff.
+      if (order.kitchen_draft_sale_id) {
+        throw new BadRequestException('تم إرسال طلبك للمطبخ بالفعل، يرجى طلب الإلغاء من فريق الخدمة');
+      }
+
+      if (order.sale_id) {
+        throw new BadRequestException('لا يمكن إلغاء الطلب لأنه تم إصدار فاتورة له');
+      }
+
+      // Paid online orders are not cancelled from the public side: the money has to be refunded,
+      // and that is a merchant decision.
+      if (order.payment_status === 'paid') {
+        throw new BadRequestException(
+          'لا يمكن إلغاء طلب تم سداده إلكترونياً من هنا، يرجى التواصل مع المتجر لاسترداد المبلغ',
+        );
+      }
+
       const cancelled = await trx
         .updateTable('online_orders')
         .set({
@@ -289,6 +303,7 @@ export class StorefrontCustomerOrdersService {
         .where(sql<boolean>`tenant_id = ${tenant.id}`)
         .where('status', '=', 'pending')
         .where('sale_id', 'is', null)
+        .where(sql<boolean>`COALESCE(payment_status, 'pending') <> 'paid'`)
         .executeTakeFirst();
 
       if (Number(cancelled?.numUpdatedRows || 0) === 0) {
@@ -355,6 +370,8 @@ export class StorefrontCustomerOrdersService {
     const isPickup = order.fulfillment_type === 'pickup';
     const isDineIn = order.fulfillment_type === 'dine_in' || order.order_type === 'dine_in';
     const minOrder = isDineIn ? 0 : Number(settings.get('storefront_min_order') || 0);
+
+    const nextPaymentMethod = dto.paymentMethod ? normalizePublicPaymentMethod(dto.paymentMethod) : null;
 
     if (dto.customerPhone) {
       assertValidCustomerPhone(dto.customerPhone, String(dto.countryCode || order.country_code || 'EG').toUpperCase());
@@ -619,7 +636,7 @@ export class StorefrontCustomerOrdersService {
           customer_phone: (dto.customerPhone || order.customer_phone).trim(),
           customer_address: dto.customerAddress ? dto.customerAddress.trim() : order.customer_address,
           customer_notes: dto.customerNotes ? dto.customerNotes.trim() : order.customer_notes,
-          payment_method: dto.paymentMethod || order.payment_method,
+          payment_method: nextPaymentMethod || order.payment_method,
           updated_at: new Date(),
         })
         .where('id', '=', order.id)
@@ -628,6 +645,7 @@ export class StorefrontCustomerOrdersService {
         // racing the cashier's "load into cart" rewrote an order the cashier was already billing.
         .where('status', '=', 'pending')
         .where('sale_id', 'is', null)
+        .where(sql<boolean>`COALESCE(payment_status, 'pending') <> 'paid'`)
         .executeTakeFirst();
 
       // Throwing inside the transaction also rolls back the coupon claim/release above.

@@ -3,7 +3,6 @@ import { Selectable, Kysely, sql } from 'kysely';
 import { TenantTable, Database } from '../../../database/database.types';
 import { couponDayState, getTenantTimezone, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
 import { PlanFeatureService } from '../../../core/auth/services/plan-feature.service';
-import { parseTenantExtraFeatures } from '../engines/storefront-entitlement.engine';
 import { resolveOrderLinePrice, formatVariantLineName } from '../engines/online-order-pricing.engine';
 import { resolveBestStorefrontOffer, RawStorefrontOffer } from '../engines/storefront-offers.engine';
 import { roundMoney } from '../../accounting/engines/money-minor-units.engine';
@@ -12,6 +11,10 @@ import {
   type ModifierGroupRule,
   type ModifierPriceTruth,
 } from '../../sales/helpers/restaurant-modifier-contract.helper';
+import {
+  isTableOrderingActivity,
+  TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE,
+} from '../engines/storefront-entitlement.engine';
 import { offerTimezone, storefrontMoneyDigits } from '../storefront-helpers';
 import type { QuoteCartDto } from '../dto/storefront-public-write.dto';
 
@@ -59,13 +62,11 @@ export interface StorefrontOrderQuoteDeps {
 @Injectable()
 export class StorefrontOrderQuoteService {
   private readonly db: Kysely<Database>;
-  private readonly planFeatureService?: PlanFeatureService;
   private readonly getTenantBySlug: (slug: string) => Promise<Selectable<TenantTable>>;
   private readonly getTenantSettingsMap: (tenantId: string) => Promise<Map<string, string>>;
 
   constructor(deps: StorefrontOrderQuoteDeps) {
     this.db = deps.db;
-    this.planFeatureService = deps.planFeatureService;
     this.getTenantBySlug = deps.getTenantBySlug;
     this.getTenantSettingsMap = deps.getTenantSettingsMap;
   }
@@ -110,12 +111,9 @@ export class StorefrontOrderQuoteService {
    * stock, offer or order work — the caller runs this BEFORE pricing
    * the lines, so the re-priced modifiers feed the line totals.
    *
-   * Gated on the restaurant feature with the exact call createSale
-   * uses, so a non-restaurant tenant keeps today's behaviour (its
-   * modifiers, if any, are stored as sent with no group rules) —
-   * exactly like a POS sale with the feature off. A missing
-   * planFeatureService fails closed to "off" (createOnlineOrder
-   * already refuses without it, so this is unreachable there).
+   * Runs for EVERY activity: this is an anonymous public route, so a
+   * client modifier price is never trusted, whatever the tenant's plan.
+   * Client-sent cost fields are dropped for the same reason.
    *
    * SCOPE (decided, never-ask): the contract runs ONLY on lines that
    * actually carry modifiers. A modifier-less line is untouched — the
@@ -134,16 +132,6 @@ export class StorefrontOrderQuoteService {
     tenant: { id: string; plan_id?: string | null; extra_features?: unknown; activity_type?: string | null },
   ): Promise<void> {
     if (!items.some((item) => Array.isArray(item.modifiers) && item.modifiers.length > 0)) return;
-    const restaurantEnabled = this.planFeatureService
-      ? this.planFeatureService.hasFeature(
-          tenant.plan_id ?? undefined,
-          parseTenantExtraFeatures(tenant.extra_features),
-          'restaurant',
-          undefined,
-          tenant.activity_type ?? undefined,
-        )
-      : false;
-    if (!restaurantEnabled) return;
 
     const optionIds = new Set<number>();
     const modProductIds = new Set<number>();
@@ -231,7 +219,12 @@ export class StorefrontOrderQuoteService {
     }
     const repriced = enforceRestaurantModifierContract(items, truth, linkedGroups);
     repriced.forEach((item, index) => {
-      items[index].modifiers = item.modifiers;
+      items[index].modifiers = item.modifiers?.map((mod) => {
+        const trusted: Record<string, any> = { ...mod };
+        delete trusted.costPrice;
+        delete trusted.cost_price;
+        return trusted;
+      });
     });
   }
 
@@ -255,6 +248,8 @@ export class StorefrontOrderQuoteService {
       subtotal: number;
       couponCode?: string | null;
       alreadyClaimedCouponCode?: string | null;
+      /** Quote only: report a missing zone instead of refusing the request. */
+      previewOnly?: boolean;
     },
   ): Promise<{
     deliveryFee: number;
@@ -264,28 +259,46 @@ export class StorefrontOrderQuoteService {
     appliedCouponCode: string | null;
     /** Coupon whose use must be claimed in the order transaction (null when none, or already claimed). */
     couponId: number | null;
+    deliveryZoneRequired?: boolean;
   }> {
     const { isDineIn, isPickup, subtotal } = params;
     let deliveryFee = isDineIn || isPickup ? 0 : Number(settings.get('storefront_delivery_fee') || 0);
     let deliveryZoneId: number | null = null;
     let deliveryZoneName: string | null = null;
 
-    if (!isDineIn && !isPickup && params.deliveryZoneId) {
-      const zone = await this.db
+    let deliveryZoneRequired = false;
+
+    if (!isDineIn && !isPickup) {
+      // A tenant with zones prices delivery by zone only; the flat fee never stands in for one.
+      const zones = await this.db
         .selectFrom('storefront_delivery_zones')
         .selectAll()
         .where(sql<boolean>`tenant_id = ${tenantId}`)
-        .where('id', '=', params.deliveryZoneId)
         .where('is_active', '=', true)
-        .executeTakeFirst();
+        .execute();
+      const zoneName = String(params.deliveryZoneName || '').trim();
 
-      if (zone) {
-        deliveryZoneId = zone.id;
-        deliveryZoneName = zone.name;
-        deliveryFee = Number(zone.delivery_fee || 0);
+      if (zones.length > 0) {
+        let zone: (typeof zones)[number] | undefined;
+        if (params.deliveryZoneId) {
+          zone = zones.find((z) => Number(z.id) === Number(params.deliveryZoneId));
+        } else if (zoneName) {
+          const named = zones.filter((z) => String(z.name).trim() === zoneName);
+          zone = named.length === 1 ? named[0] : undefined;
+        }
+
+        if (zone) {
+          deliveryZoneId = zone.id;
+          deliveryZoneName = zone.name;
+          deliveryFee = Number(zone.delivery_fee || 0);
+        } else if (params.previewOnly) {
+          deliveryZoneRequired = true;
+        } else {
+          throw new BadRequestException('يرجى اختيار منطقة توصيل صحيحة لحساب رسوم التوصيل');
+        }
+      } else if (!params.deliveryZoneId && zoneName) {
+        deliveryZoneName = zoneName;
       }
-    } else if (!isDineIn && !isPickup && params.deliveryZoneName && params.deliveryZoneName.trim()) {
-      deliveryZoneName = params.deliveryZoneName.trim();
     }
 
     // Automatic free-shipping rule
@@ -353,7 +366,15 @@ export class StorefrontOrderQuoteService {
       }
     }
 
-    return { deliveryFee, deliveryZoneId, deliveryZoneName, discountAmount, appliedCouponCode, couponId };
+    return {
+      deliveryFee,
+      deliveryZoneId,
+      deliveryZoneName,
+      discountAmount,
+      appliedCouponCode,
+      couponId,
+      deliveryZoneRequired,
+    };
   }
 
   /**
@@ -366,6 +387,10 @@ export class StorefrontOrderQuoteService {
     const isDineIn = dto.orderType === 'dine_in' || Boolean(dto.tableNumber);
     const isPickup = dto.fulfillmentType === 'pickup';
 
+    if (isDineIn && !isTableOrderingActivity(tenant.activity_type)) {
+      throw new BadRequestException(TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE);
+    }
+
     if (!dto.items || dto.items.length === 0) {
       return {
         ok: true,
@@ -376,6 +401,7 @@ export class StorefrontOrderQuoteService {
         deliveryFee: 0,
         totalAmount: 0,
         items: [],
+        deliveryZoneRequired: false,
       };
     }
 
@@ -496,7 +522,7 @@ export class StorefrontOrderQuoteService {
       });
     }
 
-    const { deliveryFee, deliveryZoneId, deliveryZoneName, discountAmount, appliedCouponCode } =
+    const { deliveryFee, deliveryZoneId, deliveryZoneName, discountAmount, appliedCouponCode, deliveryZoneRequired } =
       await this.resolveOrderCharges(tenant.id, settings, {
         isDineIn,
         isPickup,
@@ -504,6 +530,7 @@ export class StorefrontOrderQuoteService {
         deliveryZoneName: dto.deliveryZoneName,
         subtotal,
         couponCode: dto.couponCode,
+        previewOnly: true,
       });
 
     const bogoSavings = Math.max(0, roundMoney(originalSubtotal - subtotal, moneyDigits));
@@ -519,6 +546,7 @@ export class StorefrontOrderQuoteService {
       deliveryZoneId,
       deliveryZoneName,
       appliedCouponCode,
+      deliveryZoneRequired: Boolean(deliveryZoneRequired),
       totalAmount: roundMoney(totalAmount, moneyDigits),
       items: validatedItems,
     };

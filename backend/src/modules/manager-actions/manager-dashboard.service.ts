@@ -4,17 +4,33 @@ import { Database } from '../../database/database.types';
 import { Kysely, sql } from '../../database/kysely';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
+import {
+  isBranchRestricted,
+  type ReportBranchScope,
+  reportBranchPredicate,
+  reportBranchScopeKey,
+  scopeReportQuery,
+} from '../../common/utils/report-branch-scope.util';
+import { tenantBaseCurrency } from '../../common/utils/tenant-base-currency.util';
+import { currencyMoneyDigits, roundMoney } from '../../common/utils/money-minor-units.engine';
+import {
+  fetchApprovedVanFieldReturnsSummary,
+  type VanReturnsScopeQuery,
+} from '../../common/utils/van-field-returns-summary.util';
 
 type Row = Record<string, any>;
 function n(value: unknown): number {
   const x = Number(value ?? 0);
   return Number.isFinite(x) ? x : 0;
 }
-function m(value: number): number {
+type Digits = 2 | 3;
+type ScopedQuery = VanReturnsScopeQuery & ReportBranchScope;
+/** Percentages and quantities; money goes through roundMoney at book digits. */
+function r2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 function pct(current: number, previous: number): number | null {
-  return previous ? m(((current - previous) / previous) * 100) : null;
+  return previous ? r2(((current - previous) / previous) * 100) : null;
 }
 function ageDays(value: unknown, now: Date): number | null {
   if (!value) return null;
@@ -37,11 +53,16 @@ export class ManagerDashboardService {
   async overview(auth?: AuthContext) {
     const scope = auth ? requireTenantScope(auth) : { tenantId: '', accountId: '' };
     const tenantId = scope.tenantId;
+    const query: ScopedQuery = auth ? await scopeReportQuery(this.db, auth, {} as ScopedQuery) : {};
+    const restricted = isBranchRestricted(query);
+    const cacheKey = `${tenantId}|${reportBranchScopeKey(query)}`;
     const nowMs = Date.now();
-    const cached = this.overviewCache.get(tenantId);
+    const cached = this.overviewCache.get(cacheKey);
     if (cached && nowMs < cached.expiresAt) {
       return cached.data;
     }
+    const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
+    const m = (value: number) => roundMoney(value, digits);
     const now = new Date();
     const last30Start = new Date(now);
     last30Start.setUTCDate(last30Start.getUTCDate() - 30);
@@ -61,21 +82,24 @@ export class ManagerDashboardService {
       products,
       customers,
       settingsRows,
+      vanReturns,
     ] = await Promise.all([
       // Financial queries must fail visibly instead of falling back to zeros.
-      this.salesTotals(last30Start, now, tenantId),
-      this.salesTotals(previous30Start, last30Start, tenantId),
-      this.returnTotals(last30Start, now, tenantId),
-      this.saleReturnTax(last30Start, now, tenantId),
-      this.expenseTotals(last30Start, now, tenantId),
-      this.issuedMaterialsTotal(last30Start, now, tenantId),
-      this.servicesTotals(last30Start, now, tenantId),
-      this.profitRows(last30Start, now, tenantId),
-      this.safeRows(() => this.productStockRows(last30Start, oneYearAgo, tenantId)),
-      this.safeRows(() => this.customerDebtRows(tenantId)),
+      this.salesTotals(last30Start, now, tenantId, query),
+      this.salesTotals(previous30Start, last30Start, tenantId, query),
+      this.returnTotals(last30Start, now, tenantId, query),
+      this.saleReturnTax(last30Start, now, tenantId, query),
+      this.expenseTotals(last30Start, now, tenantId, query),
+      this.issuedMaterialsTotal(last30Start, now, tenantId, query),
+      this.servicesTotals(last30Start, now, tenantId, query),
+      this.profitRows(last30Start, now, tenantId, query),
+      this.safeRows(() => this.productStockRows(last30Start, oneYearAgo, tenantId, query)),
+      // Customer balances are tenant-level, so a branch-restricted user gets none.
+      this.safeRows(async () => (restricted ? [] : this.customerDebtRows(tenantId))),
       this.safeRows(() =>
         this.db.selectFrom('settings').select(['key', 'value']).where(this.tenantClause(tenantId)).execute(),
       ),
+      fetchApprovedVanFieldReturnsSummary({ db: this.db, tenantId, fromDate: last30Start, toDate: now, query }),
     ]);
     const settingsMap = settingsRows.reduce<Record<string, any>>((acc, row) => {
       try {
@@ -90,9 +114,10 @@ export class ManagerDashboardService {
     const salesTotal = m(n(salesLast30?.total));
     const salesCount = n(salesLast30?.count);
     const previousTotal = m(n(salesPrevious30?.total));
-    const salesReturnsTotal = m(n(returnsLast30.find((r) => r.return_type === 'sale')?.total));
+    // Van field returns are combined exactly as reportSummary does it.
+    const salesReturnsTotal = m(n(returnsLast30.find((r) => r.return_type === 'sale')?.total) + vanReturns.total);
     const salesTax = m(n(salesLast30?.tax));
-    const returnedTax = m(n(returnTaxLast30?.tax));
+    const returnedTax = m(n(returnTaxLast30?.tax) + vanReturns.taxTotal);
     // INV-SERVICES-PROFIT: services are real collected revenue, so they
     // count in the dashboard profit exactly as the sales report counts
     // them (buildCommercialSummary adds servicesTotal to revenueTotal
@@ -111,11 +136,11 @@ export class ManagerDashboardService {
     const netSales = m(
       salesTotal + servicesTotal - salesTax - freelanceDelivery - tipsTotal - salesReturnsTotal + returnedTax,
     );
-    const cogs = m(profitRows.reduce((total, row) => total + n(row.cost), 0));
+    const cogs = m(profitRows.reduce((total, row) => total + n(row.cost), 0) - vanReturns.returnedCogs);
     const grossProfit = m(netSales - cogs);
     const expenses = m(n(expensesLast30?.total) + n(issuedMaterialsLast30?.total));
-    const productProfit = this.buildProductProfit(profitRows);
-    const categoryProfit = this.buildCategoryProfit(profitRows);
+    const productProfit = this.buildProductProfit(profitRows, digits);
+    const categoryProfit = this.buildCategoryProfit(profitRows, digits);
     const result = {
       scope,
       salesLast30: {
@@ -134,12 +159,12 @@ export class ManagerDashboardService {
           .sort((a, b) => b.revenue - a.revenue)
           .slice(0, 5),
       },
-      stagnant: this.buildStagnant(products, now, stagnantThresholdDays),
+      stagnant: this.buildStagnant(products, now, stagnantThresholdDays, digits),
       buying: this.buildBuying(products, productProfit),
-      collection: this.buildCollection(customers),
+      collection: this.buildCollection(customers, digits),
     };
-    this.overviewCache.delete(tenantId);
-    this.overviewCache.set(tenantId, { expiresAt: nowMs + this.OVERVIEW_CACHE_TTL_MS, data: result });
+    this.overviewCache.delete(cacheKey);
+    this.overviewCache.set(cacheKey, { expiresAt: nowMs + this.OVERVIEW_CACHE_TTL_MS, data: result });
     for (const [key, value] of this.overviewCache) {
       if (value.expiresAt <= nowMs) this.overviewCache.delete(key);
     }
@@ -169,7 +194,7 @@ export class ManagerDashboardService {
     return alias ? sql<boolean>`${sql.ref(`${alias}.tenant_id`)} = ${tenantId}` : sql<boolean>`tenant_id = ${tenantId}`;
   }
 
-  private salesTotals(from: Date, to: Date, tenantId: string): Promise<Row | undefined> {
+  private salesTotals(from: Date, to: Date, tenantId: string, query: ScopedQuery): Promise<Row | undefined> {
     return this.db
       .selectFrom('sales')
       .select([
@@ -188,19 +213,21 @@ export class ManagerDashboardService {
       .where('created_at', '>=', from)
       .where('created_at', '<', to)
       .where(this.tenantClause(tenantId))
+      .where(reportBranchPredicate(query, 'branch_id'))
       .executeTakeFirst();
   }
-  private returnTotals(from: Date, to: Date, tenantId: string): Promise<Row[]> {
+  private returnTotals(from: Date, to: Date, tenantId: string, query: ScopedQuery): Promise<Row[]> {
     return this.db
       .selectFrom('return_documents')
       .select(['return_type', sql<number>`coalesce(sum(total), 0)`.as('total')])
       .where('created_at', '>=', from)
       .where('created_at', '<', to)
       .where(this.tenantClause(tenantId))
+      .where(reportBranchPredicate(query, 'branch_id'))
       .groupBy('return_type')
       .execute();
   }
-  private expenseTotals(from: Date, to: Date, tenantId: string): Promise<Row | undefined> {
+  private expenseTotals(from: Date, to: Date, tenantId: string, query: ScopedQuery): Promise<Row | undefined> {
     return this.db
       .selectFrom('expenses')
       .select(sql<number>`coalesce(sum(amount), 0)`.as('total'))
@@ -208,6 +235,7 @@ export class ManagerDashboardService {
       .where('expense_date', '>=', from)
       .where('expense_date', '<', to)
       .where(this.tenantClause(tenantId))
+      .where(reportBranchPredicate(query, 'branch_id'))
       .executeTakeFirst();
   }
   // INV-SERVICES-PROFIT: same predicates as the sales-report aggregate
@@ -215,7 +243,7 @@ export class ManagerDashboardService {
   // service_date inside the window. `(db as any)` because the typed
   // ServicesTable omits the real is_active column (migration
   // 1710000001000), the same cast the reports helper already uses.
-  private servicesTotals(from: Date, to: Date, tenantId: string): Promise<Row | undefined> {
+  private servicesTotals(from: Date, to: Date, tenantId: string, query: ScopedQuery): Promise<Row | undefined> {
     return (this.db as any)
       .selectFrom('services')
       .select(sql<number>`coalesce(sum(amount), 0)`.as('total'))
@@ -223,9 +251,10 @@ export class ManagerDashboardService {
       .where('service_date', '>=', from)
       .where('service_date', '<', to)
       .where(this.tenantClause(tenantId))
+      .where(reportBranchPredicate(query, 'branch_id'))
       .executeTakeFirst();
   }
-  private saleReturnTax(from: Date, to: Date, tenantId: string): Promise<Row | undefined> {
+  private saleReturnTax(from: Date, to: Date, tenantId: string, query: ScopedQuery): Promise<Row | undefined> {
     return this.db
       .selectFrom('return_items as ri')
       .innerJoin('return_documents as rd', (join: any) =>
@@ -237,20 +266,28 @@ export class ManagerDashboardService {
       .where('rd.created_at', '<', to)
       .where(this.tenantClause(tenantId, 'rd'))
       .where(this.tenantClause(tenantId, 'ri'))
+      .where(reportBranchPredicate(query, 'rd.branch_id'))
       .executeTakeFirst();
   }
-  private issuedMaterialsTotal(from: Date, to: Date, tenantId: string): Promise<Row | undefined> {
+  private issuedMaterialsTotal(from: Date, to: Date, tenantId: string, query: ScopedQuery): Promise<Row | undefined> {
     return this.db
       .selectFrom('stock_movements')
-      .select(sql<number>`coalesce(sum(total_cost), 0)`.as('total'))
-      .where('movement_type', '=', 'transfer_final_issue')
-      .where('reason', '=', 'final_issue')
+      .select(
+        // A reversal row carries a positive total_cost, so it is netted here.
+        sql<number>`coalesce(sum(case when movement_type = 'transfer_final_issue_reversal' then -total_cost else total_cost end), 0)`.as(
+          'total',
+        ),
+      )
+      .where(
+        sql<boolean>`((movement_type = 'transfer_final_issue' and reason = 'final_issue') or (movement_type = 'transfer_final_issue_reversal' and reason = 'final_issue_reversal'))`,
+      )
       .where('created_at', '>=', from)
       .where('created_at', '<', to)
       .where(this.tenantClause(tenantId))
+      .where(reportBranchPredicate(query, 'branch_id'))
       .executeTakeFirst();
   }
-  private async profitRows(from: Date, to: Date, tenantId: string): Promise<Row[]> {
+  private async profitRows(from: Date, to: Date, tenantId: string, query: ScopedQuery): Promise<Row[]> {
     // Income and cost use the original sale-line selling unit. cost_price must
     // NOT be multiplied by unit_multiplier again (carton sales were inflated).
     // Use two period-scoped streams: a return today may reference an old sale.
@@ -265,6 +302,7 @@ export class ManagerDashboardService {
         join sales s on s.id = si.sale_id and s.tenant_id = si.tenant_id
         where si.tenant_id = ${tenantId} and s.status = 'posted'
           and s.created_at >= ${from} and s.created_at < ${to}
+          and ${reportBranchPredicate(query, 's.branch_id')}
         union all
         select ri.product_id, ri.product_name,
           -(ri.qty * coalesce(si.unit_multiplier, 1)) as qty,
@@ -275,6 +313,7 @@ export class ManagerDashboardService {
         left join sale_items si on si.id = ri.sale_item_id and si.tenant_id = ri.tenant_id
         where ri.tenant_id = ${tenantId} and rd.return_type = 'sale'
           and rd.created_at >= ${from} and rd.created_at < ${to}
+          and ${reportBranchPredicate(query, 'rd.branch_id')}
       )
       select a.product_id, a.product_name, p.category_id, c.name as category_name,
         coalesce(sum(a.qty), 0) as qty,
@@ -287,7 +326,13 @@ export class ManagerDashboardService {
     `.execute(this.db);
     return result.rows;
   }
-  private productStockRows(last30Start: Date, oneYearAgo: Date, tenantId: string): Promise<Row[]> {
+  private productStockRows(last30Start: Date, oneYearAgo: Date, tenantId: string, query: ScopedQuery): Promise<Row[]> {
+    // products.stock_qty is company-wide; a restricted user sums their own locations.
+    const stockQty = isBranchRestricted(query)
+      ? sql<number>`coalesce((select sum(pls.qty) from product_location_stock pls
+          where pls.product_id = p.id and pls.tenant_id = p.tenant_id and pls.tenant_id = ${tenantId}
+            and ${reportBranchPredicate(query, 'pls.branch_id')}), 0)`
+      : sql<number>`p.stock_qty`;
     return this.db
       .selectFrom('products as p')
       .leftJoin('product_categories as c', (join: any) =>
@@ -312,6 +357,7 @@ export class ManagerDashboardService {
             .where('si.product_id', 'is not', null)
             .where(this.tenantClause(tenantId, 's'))
             .where(this.tenantClause(tenantId, 'si'))
+            .where(reportBranchPredicate(query, 's.branch_id'))
             .groupBy('si.product_id')
             .as('sales_activity'),
         (join: any) => join.onRef('sales_activity.product_id', '=', 'p.id'),
@@ -320,7 +366,7 @@ export class ManagerDashboardService {
         'p.id',
         'p.name',
         'c.name as category_name',
-        'p.stock_qty',
+        stockQty.as('stock_qty'),
         'p.min_stock_qty',
         'p.cost_price',
         'p.retail_price',
@@ -341,7 +387,8 @@ export class ManagerDashboardService {
       .execute();
   }
 
-  private buildProductProfit(rows: Row[]) {
+  private buildProductProfit(rows: Row[], digits: Digits) {
+    const m = (value: number) => roundMoney(value, digits);
     return rows
       .map((r) => {
         const revenue = m(n(r.revenue));
@@ -351,16 +398,17 @@ export class ManagerDashboardService {
           productId: String(r.product_id || ''),
           name: r.product_name || 'صنف غير محدد',
           categoryName: r.category_name || '',
-          qty: m(n(r.qty)),
+          qty: r2(n(r.qty)),
           revenue,
           cost,
           grossProfit,
-          marginPercent: revenue > 0 ? m((grossProfit / revenue) * 100) : 0,
+          marginPercent: revenue > 0 ? r2((grossProfit / revenue) * 100) : 0,
         };
       })
       .sort((a, b) => b.grossProfit - a.grossProfit);
   }
-  private buildCategoryProfit(rows: Row[]) {
+  private buildCategoryProfit(rows: Row[], digits: Digits) {
+    const m = (value: number) => roundMoney(value, digits);
     const map = new Map<string, any>();
     for (const r of rows) {
       const key = String(r.category_id || 'uncategorized');
@@ -375,11 +423,12 @@ export class ManagerDashboardService {
         revenue: m(r.revenue),
         cost: m(r.cost),
         grossProfit: m(r.revenue - r.cost),
-        marginPercent: r.revenue > 0 ? m(((r.revenue - r.cost) / r.revenue) * 100) : 0,
+        marginPercent: r.revenue > 0 ? r2(((r.revenue - r.cost) / r.revenue) * 100) : 0,
       }))
       .sort((a, b) => b.grossProfit - a.grossProfit);
   }
-  private buildStagnant(products: Row[], now: Date, thresholdDays = 30) {
+  private buildStagnant(products: Row[], now: Date, thresholdDays: number, digits: Digits) {
+    const m = (value: number) => roundMoney(value, digits);
     const items = products
       .map((p) => {
         const days = ageDays(p.last_sold_at, now);
@@ -414,7 +463,7 @@ export class ManagerDashboardService {
       const stockQty = n(p.stock_qty);
       const minStockQty = n(p.min_stock_qty);
       const dailyVelocity = soldQty30 / 30;
-      const daysToRunOut = dailyVelocity > 0 ? m(stockQty / dailyVelocity) : null;
+      const daysToRunOut = dailyVelocity > 0 ? r2(stockQty / dailyVelocity) : null;
       const profit = profits.get(productId);
       const priorityScore =
         (stockQty <= 0 ? 100 : 0) +
@@ -446,7 +495,8 @@ export class ManagerDashboardService {
       priorityTotal: priorityAll.length,
     };
   }
-  private buildCollection(customers: Row[]) {
+  private buildCollection(customers: Row[], digits: Digits) {
+    const m = (value: number) => roundMoney(value, digits);
     const rows = customers
       .map((c) => {
         const balance = m(n(c.balance));
@@ -456,7 +506,7 @@ export class ManagerDashboardService {
           name: c.name || '',
           balance,
           creditLimit,
-          creditUsagePercent: creditLimit > 0 ? m((balance / creditLimit) * 100) : null,
+          creditUsagePercent: creditLimit > 0 ? r2((balance / creditLimit) * 100) : null,
         };
       })
       .filter((c) => c.balance > 0)

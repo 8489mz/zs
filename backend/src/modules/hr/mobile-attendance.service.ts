@@ -6,7 +6,7 @@ import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { AppError } from '../../common/errors/app-error';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { assertPortalTenantAllowed, assertTenantFeature } from '../../core/auth/utils/portal-tenant-status';
-import { LoginAttemptLimiter } from '../../common/utils/login-attempt-limiter';
+import { buildPhoneLoginLimiterKey, LoginAttemptLimiter } from '../../common/utils/login-attempt-limiter';
 import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/password-hasher';
 import { assertSecurePasscode } from '../../core/auth/utils/password-policy';
 import { getTenantTimezone, todayTenantDate, formatTimeInTimezone } from '../../common/utils/tenant-timezone.util';
@@ -85,7 +85,7 @@ export class MobileAttendanceService {
       throw new AppError('رقم الهاتف ورمز الدخول السريع (PIN) مطلوبان', 'INVALID_CREDENTIALS', 400);
     }
 
-    const rateLimitKey = `mobile-punch:${rawPhone.toLowerCase()}:${(companyScope || '').toLowerCase()}`;
+    const rateLimitKey = buildPhoneLoginLimiterKey('mobile-punch', rawPhone, companyScope);
     this.loginLimiter.assertNotLocked(rateLimitKey);
 
     try {

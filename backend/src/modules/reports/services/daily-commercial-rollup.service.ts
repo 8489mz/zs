@@ -5,8 +5,11 @@ import { Database } from '../../../database/database.types';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import { scopeReportQuery } from '../../../common/utils/report-branch-scope.util';
+import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
+import { AppError } from '../../../common/errors/app-error';
 import { assertReportRangeWithinCap, getBusinessDayBounds } from '../helpers/reports-range.helper';
-import { fetchApprovedVanFieldReturnsSummary } from '../helpers/reports-van-returns.helper';
+import { fetchApprovedVanFieldReturnsSummary } from '../../../common/utils/van-field-returns-summary.util';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 
 export interface DailyRollupSummary {
@@ -50,6 +53,18 @@ export class DailyCommercialRollupService {
   private toBookMoney(value: unknown, digits: MoneyDigits): number {
     const n = Number(value || 0);
     return Number.isFinite(n) ? roundMoney(n, digits) : 0;
+  }
+
+  /**
+   * INV-REPORTS-BRANCH-SCOPE for the rollup endpoints: a restricted user never
+   * gets the tenant-wide row (403 on a foreign branch comes from scopeReportQuery).
+   */
+  async resolveRollupBranchId(auth: AuthContext, branchId?: number): Promise<number | undefined> {
+    const { branchScopeIds } = await scopeReportQuery(this.db, auth, { branchId });
+    if (!branchScopeIds) return branchId;
+    if (Number(branchId || 0) > 0) return Number(branchId);
+    if (branchScopeIds.length === 1) return branchScopeIds[0];
+    throw new AppError('اختر الفرع لعرض التقرير', 'BRANCH_SCOPE_FORBIDDEN', 403);
   }
 
   /**

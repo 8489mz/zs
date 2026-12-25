@@ -43,6 +43,9 @@ import {
   calculateSubscriptionTotals,
 } from '../../src/modules/sales/engines/subscription-billing.engine';
 import { CommercialSubscriptionService } from '../../src/modules/sales/services/commercial-subscription.service';
+import { SalesFinanceService } from '../../src/modules/sales/services/sales-finance.service';
+import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
+import { AccountingTenantFoundationService } from '../../src/modules/accounting/accounting-tenant-foundation.service';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 function main(): void {
@@ -166,7 +169,11 @@ async function serviceMain(): Promise<void> {
     // 4a. KWD tenant: recurring sale at 3-decimal book precision.
     await seedTenant('t-kwd', 'KWD');
     await seedSubscription('t-kwd', 'sub-kwd', 3, 0.125, 14);
-    const kwdService = new CommercialSubscriptionService(db);
+    const kwdService = new CommercialSubscriptionService(
+      db,
+      new SalesFinanceService(db),
+      new AccountingPostingService(new AccountingTenantFoundationService()),
+    );
     const kwdResult = await kwdService.generateDueInvoices(authFor('t-kwd'));
     assert.equal(kwdResult.generatedInvoices.length, 1);
     const kwdSale = await anyDb
@@ -181,7 +188,11 @@ async function serviceMain(): Promise<void> {
     // 4b. EGP tenant: historical 2-decimal results preserved end to end.
     await seedTenant('t-egp', 'EGP');
     await seedSubscription('t-egp', 'sub-egp', 5, 200, 14);
-    const egpService = new CommercialSubscriptionService(db);
+    const egpService = new CommercialSubscriptionService(
+      db,
+      new SalesFinanceService(db),
+      new AccountingPostingService(new AccountingTenantFoundationService()),
+    );
     await egpService.generateDueInvoices(authFor('t-egp'));
     const egpSale = await anyDb
       .selectFrom('sales')

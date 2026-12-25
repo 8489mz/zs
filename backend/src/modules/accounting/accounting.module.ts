@@ -7,6 +7,8 @@ import { TenantAccountingFoundationPort } from '../../common/utils/tenant-accoun
 import { AccountingIntegrityPort } from '../../common/utils/accounting-integrity.port';
 import { InventoryAdjustmentPostingPort } from '../../common/utils/inventory-adjustment-posting.port';
 import { InventoryAdjustmentPostingAdapter } from './inventory-adjustment-posting.adapter';
+import { SalePostingPort } from '../../common/utils/sale-posting.port';
+import { SalePostingAdapter } from './sale-posting.adapter';
 import { AccountingController } from './accounting.controller';
 import { AccountingPostingService } from './accounting-posting.service';
 import { AccountingService } from './accounting.service';
@@ -39,6 +41,8 @@ import { ArCollectionsService } from './services/ar-collections.service';
     AccountingPostingService,
     InventoryAdjustmentPostingAdapter,
     { provide: InventoryAdjustmentPostingPort, useExisting: InventoryAdjustmentPostingAdapter },
+    SalePostingAdapter,
+    { provide: SalePostingPort, useExisting: SalePostingAdapter },
     AccountingTenantFoundationService,
     { provide: TenantAccountingFoundationPort, useExisting: AccountingTenantFoundationService },
     BalanceSheetService,
@@ -63,6 +67,7 @@ import { ArCollectionsService } from './services/ar-collections.service';
     AccountingService,
     AccountingPostingService,
     InventoryAdjustmentPostingPort,
+    SalePostingPort,
     AccountingTenantFoundationService,
     TenantAccountingFoundationPort,
     BalanceSheetService,

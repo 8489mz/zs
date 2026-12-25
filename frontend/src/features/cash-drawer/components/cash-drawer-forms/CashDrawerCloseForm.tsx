@@ -12,6 +12,7 @@ import { formatCurrency } from '@/lib/format';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
+import { PasswordReveal } from '@/shared/components/password-reveal';
 import { Button } from '@/shared/ui/button';
 import { printZReport } from '@/shared/utils/cash-drawer-receipt';
 import { fetchAndPrintShiftSoldItems } from '@/shared/utils/shift-sold-items-receipt';
@@ -245,21 +246,24 @@ export function CashDrawerCloseForm({
 
                   <div className="close-shift-pin-col">
                     <Field label={t('cash_drawer.cash_drawer_forms_panel.s73', "كلمة مرور المستخدم الحالي (تأكيد الإغلاق)")}>
-                      <input
-                        type="password"
-                        placeholder={t('cash_drawer.cash_drawer_forms_panel.s74', "أدخل كلمة المرور لتأكيد الإغلاق")}
-                        required
-                        {...closeForm.register('managerPin')}
-                        autoComplete="new-password"
-                        data-lpignore="true"
-                        data-1p-ignore="true"
-                        data-form-type="other"
-                        autoCorrect="off"
-                        autoCapitalize="off"
-                        spellCheck={false}
-                        disabled={closeMutation.isPending}
-                        style={{ width: '100%' }}
-                      />
+                      <PasswordReveal>
+                        <input
+                          type="password"
+                          aria-label={t('cash_drawer.cash_drawer_forms_panel.s73', "كلمة مرور المستخدم الحالي (تأكيد الإغلاق)")}
+                          placeholder={t('cash_drawer.cash_drawer_forms_panel.s74', "أدخل كلمة المرور لتأكيد الإغلاق")}
+                          required
+                          {...closeForm.register('managerPin')}
+                          autoComplete="new-password"
+                          data-lpignore="true"
+                          data-1p-ignore="true"
+                          data-form-type="other"
+                          autoCorrect="off"
+                          autoCapitalize="off"
+                          spellCheck={false}
+                          disabled={closeMutation.isPending}
+                          style={{ width: '100%' }}
+                        />
+                      </PasswordReveal>
                     </Field>
                   </div>
                 </div>
@@ -538,21 +542,24 @@ export function CashDrawerCloseForm({
 
                   <div className="close-shift-pin-col">
                     <Field label={t('cash_drawer.cash_drawer_forms_panel.s95', "كلمة مرور المستخدم الحالي (تأكيد الإغلاق)")}>
-                      <input
-                        type="password"
-                        placeholder={t('cash_drawer.cash_drawer_forms_panel.s96', "أدخل كلمة المرور لتأكيد الإغلاق")}
-                        required
-                        {...closeForm.register('managerPin')}
-                        autoComplete="new-password"
-                        data-lpignore="true"
-                        data-1p-ignore="true"
-                        data-form-type="other"
-                        autoCorrect="off"
-                        autoCapitalize="off"
-                        spellCheck={false}
-                        disabled={closeMutation.isPending}
-                        style={{ width: '100%' }}
-                      />
+                      <PasswordReveal>
+                        <input
+                          type="password"
+                          aria-label={t('cash_drawer.cash_drawer_forms_panel.s95', "كلمة مرور المستخدم الحالي (تأكيد الإغلاق)")}
+                          placeholder={t('cash_drawer.cash_drawer_forms_panel.s96', "أدخل كلمة المرور لتأكيد الإغلاق")}
+                          required
+                          {...closeForm.register('managerPin')}
+                          autoComplete="new-password"
+                          data-lpignore="true"
+                          data-1p-ignore="true"
+                          data-form-type="other"
+                          autoCorrect="off"
+                          autoCapitalize="off"
+                          spellCheck={false}
+                          disabled={closeMutation.isPending}
+                          style={{ width: '100%' }}
+                        />
+                      </PasswordReveal>
                     </Field>
                   </div>
                 </div>

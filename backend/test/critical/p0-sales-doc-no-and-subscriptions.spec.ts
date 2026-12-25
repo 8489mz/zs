@@ -89,6 +89,9 @@ async function makeSalesDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       payment_channel text NOT NULL DEFAULT 'credit',
       subtotal numeric(14,2) NOT NULL DEFAULT 0,
       tax_amount numeric(14,2) NOT NULL DEFAULT 0,
+      tax_rate numeric(14,2) NOT NULL DEFAULT 0,
+      prices_include_tax boolean NOT NULL DEFAULT false,
+      created_by bigint,
       total numeric(14,2) NOT NULL DEFAULT 0,
       paid_amount numeric(14,2) NOT NULL DEFAULT 0,
       status text NOT NULL DEFAULT 'posted',
@@ -96,6 +99,14 @@ async function makeSalesDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       note text NOT NULL DEFAULT '',
       created_at timestamptz NOT NULL DEFAULT NOW(),
       updated_at timestamptz NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE sale_items (
+      id bigserial PRIMARY KEY, tenant_id text, account_id text, sale_id bigint,
+      product_id bigint, product_name text, qty numeric, unit_price numeric,
+      line_total numeric, line_discount numeric, net_unit_price numeric,
+      net_line_total numeric, allocated_discount numeric, allocated_tax numeric,
+      unit_name text, unit_multiplier numeric, cost_price numeric,
+      price_type text, notes text, modifiers text, serials text
     );
   `);
   return { pg, db };
@@ -254,9 +265,27 @@ async function main(): Promise<void> {
       await seedSubscription(db, 't-alpha', 'alpha-2', 2000);
       await seedSubscription(db, 't-beta', 'beta-1', 500);
 
-      const service = new CommercialSubscriptionService(db);
+      const ledgerAmounts: number[] = [];
+      const postedSaleIds: number[] = [];
+      const service = new CommercialSubscriptionService(
+        db,
+        {
+          createCustomerLedgerEntry: async (_trx: any, _c: number, amount: number) => {
+            ledgerAmounts.push(amount);
+          },
+        } as any,
+        {
+          postSale: async (_trx: any, saleId: number) => {
+            postedSaleIds.push(saleId);
+            return { posted: true, journalEntryId: saleId };
+          },
+        } as any,
+      );
       const alphaRun = await service.generateDueInvoices(authFor('t-alpha'));
+      assert.deepEqual(alphaRun.failures, [], 'no subscription invoice may fail silently');
       assert.equal(alphaRun.processedCount, 2);
+      assert.equal(ledgerAmounts.length, 2);
+      assert.equal(postedSaleIds.length, 2);
       assert.equal(alphaRun.generatedInvoices.length, 2);
       assert.notEqual(
         alphaRun.generatedInvoices[0],

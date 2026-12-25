@@ -267,6 +267,7 @@ export class ReturnsPurchaseReturnService {
       returnedQtyByProduct.set(pId, (returnedQtyByProduct.get(pId) || 0) + q);
     }
 
+    const returnResiduals: Array<{ productId: number; cogsVariance: number; locationId: number | null }> = [];
     for (const requestItem of [...items].sort((a, b) => a.productId - b.productId)) {
       const matchingLines = purchaseItems.filter((entry) => Number(entry.product_id) === requestItem.productId);
       if (!requestItem.purchaseItemId && matchingLines.length > 1) {
@@ -512,7 +513,7 @@ export class ReturnsPurchaseReturnService {
       // applies. Never in postPurchaseReturn: recovery re-posts
       // journals for already-created documents and must never
       // reprice stock twice.
-      await revalueStockReturn(
+      const { residualVariance } = await revalueStockReturn(
         trx,
         scope.tenantId,
         requestItem.productId,
@@ -520,6 +521,13 @@ export class ReturnsPurchaseReturnService {
         preparedLine.stockDelta,
         roundBookMoney(preparedLine.qty * originalCost.perSoldUnit, moneyDigits),
       );
+      if (residualVariance) {
+        returnResiduals.push({
+          productId: requestItem.productId,
+          cogsVariance: residualVariance,
+          locationId: itemLocationId ? Number(itemLocationId) : null,
+        });
+      }
       normalizedLines.push({
         productId: preparedLine.productId,
         productName: preparedLine.productName,
@@ -642,6 +650,21 @@ export class ReturnsPurchaseReturnService {
         },
         auth,
       );
+    if (returnResiduals.length > 0 && typeof this.accountingPosting.postNegativeStockCogsVariance === 'function') {
+      await this.accountingPosting.postNegativeStockCogsVariance(
+        trx,
+        {
+          sourceType: 'purchase_return',
+          sourceId: returnDocumentId,
+          docLabel: returnDocNo,
+          items: returnResiduals,
+          branchId: purchase.branch_id,
+          locationId: purchase.location_id,
+          reason: 'return_cost_difference',
+        },
+        auth,
+      );
+    }
     if (payableCents > 0 && purchase.supplier_id) {
       await this.addSupplierLedgerEntry(
         trx,

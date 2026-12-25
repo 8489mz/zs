@@ -142,7 +142,14 @@ export class BostaService {
     // 3. حساب قيمة التحصيل (COD)
     // إذا كان الطلب مسدداً إلكترونياً فإن مبلغ التحصيل يكون 0، وإلا فإن المبلغ هو الإجمالي
     const totalOrderAmount = Number(order.total_amount || 0);
-    const isPaidOnline = order.payment_status === 'paid';
+    // A sandbox or simulated payment collected nothing: the courier still takes the cash.
+    const isPaidOnline =
+      order.payment_status === 'paid' &&
+      !['mock', 'simulation'].includes(
+        String(order.gateway_provider || '')
+          .trim()
+          .toLowerCase(),
+      );
     // Prompt 8 [X16]: COD and recipient come from the DB order only;
     // DTO cod/receiver fields stay accepted for legacy payloads, ignored.
     const finalCod = isPaidOnline ? 0 : totalOrderAmount;

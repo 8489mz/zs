@@ -11,7 +11,7 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from '../../database/kysely';
+import { Kysely, sql, type Transaction } from '../../database/kysely';
 import { type RawBuilder } from 'kysely';
 import { AuditService } from '../../core/audit/audit.service';
 import {
@@ -24,6 +24,7 @@ import { SalesFinanceService } from '../sales/services/sales-finance.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
+import { lockOwnOpenShift, type LockedOpenShift } from '../../common/utils/drawer-cash-link.util';
 import { Database } from '../../database/database.types';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 
@@ -60,25 +61,12 @@ export class DeliveryRepsSettlementsService {
     this.getDeliveryFeeMode = deps.getDeliveryFeeMode;
   }
 
-  private async findOwnOpenShift(
-    trx: Kysely<Database>,
-    actor: AuthContext,
-  ): Promise<{ id: number; branchId: number | null; locationId: number | null } | null> {
-    const shift = await trx
-      .selectFrom('cashier_shifts')
-      .select(['id', 'branch_id', 'location_id'])
-      .where('opened_by', '=', actor.userId)
-      .where('status', '=', 'open')
-      .where(this.tenantPredicate(actor))
-      .orderBy('id', 'desc')
-      .executeTakeFirst();
-
-    if (!shift || !shift.id) return null;
-    return {
-      id: Number(shift.id),
-      branchId: shift.branch_id ? Number(shift.branch_id) : null,
-      locationId: shift.location_id ? Number(shift.location_id) : null,
-    };
+  // INV-DRAWER-DOCUMENT-CASH-LINK: the receiving shift stays row-locked until
+  // the settlement commits, so a concurrent close cannot freeze expected_cash
+  // between this read and the cash row. Callers lock the sale rows first.
+  private findOwnOpenShift(trx: Transaction<Database>, actor: AuthContext): Promise<LockedOpenShift | null> {
+    const { tenantId } = requireTenantScope(actor);
+    return lockOwnOpenShift(trx, { tenantId, userId: actor.userId });
   }
 
   async settleOrder(
@@ -181,9 +169,9 @@ export class DeliveryRepsSettlementsService {
       // fee-reconciliation gate (fee = 0 - 0, never the remaining
       // fee) and double-book the cash Dr 1110 already holds.
       // A counted amount that differs from the book cash due is
-      // reported as variance; for a rep-prepaid order the variance
-      // is a drawer variance at close (no 7200/7100 leg exists for
-      // it — the GL booked the full cash at creation).
+      // reported as variance; for a rep-prepaid order it is booked
+      // on its own (delivery_rep_prepaid_variance), because the GL
+      // booked the full cash at creation.
       if (isCourierCash || isPrepaidByRep) {
         const openShift = await this.findOwnOpenShift(trx, actor);
         if (!openShift) throw new AppError('لا بد من فتح وردية أولاً لاستلام الفلوس من المندوب', 'NO_OPEN_SHIFT', 400);
@@ -215,10 +203,8 @@ export class DeliveryRepsSettlementsService {
         // order a shortage is booked to 7200 and an overage to
         // 7100 by postDeliveryRepSettlement, and the receivable is
         // cleared by cash received + variance, never by unreceived
-        // cash. For a rep-prepaid order the variance is reported
-        // and surfaces as drawer variance at close — no 7200/7100
-        // leg is booked, because the GL booked the full cash at
-        // creation (see the branch comment above).
+        // cash. For a rep-prepaid order only the variance is booked
+        // (see the branch comment above).
         const countedCash =
           payload?.countedCashAmount !== undefined && payload?.countedCashAmount !== null
             ? roundMoney(Number(payload.countedCashAmount), settleDigits)
@@ -289,6 +275,16 @@ export class DeliveryRepsSettlementsService {
             countedCash: settledCashAmount,
             repId: sale.delivery_rep_id ? Number(sale.delivery_rep_id) : null,
           });
+        } else {
+          await this.accountingPosting.postDeliveryRepPrepaidVariance(
+            trx,
+            saleId,
+            settlementVariance,
+            branchId,
+            locationId,
+            actor,
+            { repId: sale.delivery_rep_id ? Number(sale.delivery_rep_id) : null },
+          );
         }
       }
 
@@ -558,9 +554,6 @@ export class DeliveryRepsSettlementsService {
       }
     }
     const result = await this.db.transaction().execute(async (trx) => {
-      const openShift = await this.findOwnOpenShift(trx, actor);
-      if (!openShift) throw new AppError('لا بد من فتح وردية أولاً لاستلام الفلوس من المندوب', 'NO_OPEN_SHIFT', 400);
-
       const unsettledOrders = await trx
         .selectFrom('sales')
         .select(['id', 'total', 'customer_id', 'delivery_fee', 'delivery_fee_mode', 'paid_amount', 'collection_status'])
@@ -581,6 +574,11 @@ export class DeliveryRepsSettlementsService {
         .limit(201)
         .forUpdate()
         .execute();
+
+      // Sale rows first, then the shift: the same lock order as the single-order
+      // paths, so two settlements by one cashier cannot deadlock each other.
+      const openShift = await this.findOwnOpenShift(trx, actor);
+      if (!openShift) throw new AppError('لا بد من فتح وردية أولاً لاستلام الفلوس من المندوب', 'NO_OPEN_SHIFT', 400);
 
       if (unsettledOrders.length > 200) {
         throw new AppError(
@@ -732,14 +730,26 @@ export class DeliveryRepsSettlementsService {
       }
 
       for (const order of unsettledOrders) {
-        // INV-REP-PREPAID-SHIFT-TREASURY (M6/A7): the GL legs below
-        // are COD ONLY, exactly like the single-order path — a
-        // rep-prepaid order's GL was fully posted at creation, and
-        // its cash reaches the drawer through the single batch
-        // treasury row above. Posting a settlement journal for it
-        // would fail the fee-reconciliation gate and double-book
-        // the cash. The counted allocation for it is simply unused.
-        if (String(order.collection_status || '') !== 'cod') continue;
+        // INV-REP-PREPAID-SHIFT-TREASURY (M6/A7): the settlement
+        // legs below are COD ONLY, exactly like the single-order
+        // path — a rep-prepaid order's GL was fully posted at
+        // creation, and its cash reaches the drawer through the
+        // single batch treasury row above. Posting a settlement
+        // journal for it would fail the fee-reconciliation gate and
+        // double-book the cash; only its counted difference is booked.
+        if (String(order.collection_status || '') !== 'cod') {
+          const due = cashDue(order);
+          await this.accountingPosting.postDeliveryRepPrepaidVariance(
+            trx,
+            Number(order.id),
+            roundMoney((countedByOrderId.get(Number(order.id)) ?? due) - due, moneyDigits),
+            openShift.branchId,
+            openShift.locationId,
+            actor,
+            { repId: Number(repId), repName: repRow?.name ? String(repRow.name) : undefined },
+          );
+          continue;
+        }
         const basis = basisByOrderId.get(Number(order.id))!;
         // D-SF-02 (INV-SF-COD-CUSTODY-GL): same as settleOrder —
         // the receivable already left the customer's books at

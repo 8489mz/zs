@@ -11,6 +11,7 @@ import { AccountingTenantFoundationService } from '../../accounting/accounting-t
 import { postPharmacyCashReceipt } from '../pharmacy-accounting';
 import { AppError } from '../../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
+import { resolveDrawerCashLink } from '../../../common/utils/drawer-cash-link.util';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, toMinorUnits } from '../../accounting/engines/money-minor-units.engine';
 import { UpsertPrescriptionDto } from '../dto/upsert-prescription.dto';
@@ -130,6 +131,16 @@ export class PrescriptionsSlice {
     const initialRxNo = String(dto.prescriptionNo || '').trim() || 'PENDING_RX';
     const itemsJsonStr = JSON.stringify(dto.items ?? []);
     return this.db.transaction().execute(async (trx) => {
+      // INV-DRAWER-DOCUMENT-CASH-LINK: lock the cashier shift before any write.
+      const cashLink =
+        status === 'dispensed' && cashMinor > 0
+          ? await resolveDrawerCashLink(trx, {
+              actor: { tenantId: scope.tenantId, userId: Number(auth.userId), role: String(auth.role) },
+              direction: 'in',
+              amount: patientCash,
+              digits,
+            })
+          : null;
       let rx: any;
       if (dto.id) {
         const previous = await trx
@@ -246,6 +257,7 @@ export class PrescriptionsSlice {
           createdBy: auth.userId ? Number(auth.userId) : null,
           paymentChannel: 'cash',
           moneyDigits: digits,
+          cashierShiftId: cashLink?.cashierShiftId,
         });
         await postPharmacyCashReceipt(
           trx,

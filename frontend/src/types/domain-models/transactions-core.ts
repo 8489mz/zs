@@ -68,6 +68,7 @@ export interface Sale {
   vanTripId?: number | string | null;
   tenderedAmount?: number;
   changeAmount?: number;
+  storeCreditUsed?: number;
   deliveryFee?: number;
   orderType?: string;
   tableNumber?: string;

@@ -387,7 +387,11 @@ const CONTROLLERS = [
 // added 1 dual-served route — GET /api/driver-portal/van-sales/receipt-settings
 // (+ automatic /api/v1/... twin); additions only, zero routes removed/renamed
 // — 1773 legacy routes.
-const LEGACY_SHA256 = '89c92df29c0525368369403419b519e4a14984fe8abc22bc3f3964ca39e2a765';
+// RE-PIN (storefront closed-store/studio preview, 2026-12-25): added 1
+// dual-served route — GET /api/storefront/admin/catalog (+ automatic
+// /api/v1/... twin); additions only, zero routes removed/renamed
+// — 1774 legacy routes.
+const LEGACY_SHA256 = '904aa9586ecb94ba7e02b285ba7a04f686f625e98c0dcafbaf7060d3eeaf4c27';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

@@ -1,6 +1,7 @@
 import type { RawBuilder } from 'kysely';
 import { Kysely, sql } from '../../database/kysely';
 import { Database } from '../../database/database.types';
+import { notInLaterShiftWindow, shiftDrawerTreasuryRows } from '../../common/utils/shift-drawer-sql.util';
 
 export type IntegrityCheckRunner = (code: string, query: RawBuilder<unknown>) => Promise<void>;
 
@@ -403,10 +404,23 @@ function buildTreasuryGlReconciliationQuery(
   `;
 }
 
+/** INV-SHIFT-WINDOW-LATEST-OPENED for a row of `alias` inside shift `cs`. */
+function ownShiftWindow(alias: string) {
+  return notInLaterShiftWindow({
+    tenantId: sql`cs.tenant_id`,
+    openerId: sql`cs.opened_by`,
+    shiftId: sql`cs.id`,
+    rowAt: sql.ref(`${alias}.created_at`),
+    rowBranchId: sql.ref(`${alias}.branch_id`),
+    rowLocationId: sql.ref(`${alias}.location_id`),
+  });
+}
+
 function buildShiftSaleAttributionPredicate(): RawBuilder<unknown> {
   // Mirrors CashDrawerComputeService.shiftSaleCashAttribution for closed shifts
   // (INV-SHIFT-SALE-CASH-ATTRIBUTION): opener match OR POS station terminal_code
-  // match when the sale creator had no covering shift of their own.
+  // match when the sale creator had no covering shift of their own, OR that
+  // creator's sale when this was the only shift whose window covered it.
   return sql`(
     (
       (s.created_by = cs.opened_by AND COALESCE(s.collection_status, '') <> 'prepaid_by_rep')
@@ -425,7 +439,38 @@ function buildShiftSaleAttributionPredicate(): RawBuilder<unknown> {
             AND (cs2.location_id IS NULL OR s.location_id IS NULL OR cs2.location_id = s.location_id)
         )
       )
+      OR (
+        COALESCE(s.collection_status, '') <> 'prepaid_by_rep'
+        AND NOT EXISTS (
+          SELECT 1
+          FROM cashier_shifts own
+          WHERE own.tenant_id = cs.tenant_id
+            AND own.opened_by = s.created_by
+            AND s.created_at >= own.created_at
+            AND (own.closed_at IS NULL OR s.created_at <= own.closed_at)
+            AND (own.branch_id IS NULL OR s.branch_id IS NULL OR own.branch_id = s.branch_id)
+            AND (own.location_id IS NULL OR s.location_id IS NULL OR own.location_id = s.location_id)
+        )
+        AND (
+          SELECT COUNT(*)
+          FROM cashier_shifts cover
+          WHERE cover.tenant_id = cs.tenant_id
+            AND s.created_at >= cover.created_at
+            AND (cover.closed_at IS NULL OR s.created_at <= cover.closed_at)
+            AND (cover.branch_id IS NULL OR s.branch_id IS NULL OR cover.branch_id = s.branch_id)
+            AND (cover.location_id IS NULL OR s.location_id IS NULL OR cover.location_id = s.location_id)
+            AND ${notInLaterShiftWindow({
+              tenantId: sql`cover.tenant_id`,
+              openerId: sql`cover.opened_by`,
+              shiftId: sql`cover.id`,
+              rowAt: sql`s.created_at`,
+              rowBranchId: sql`s.branch_id`,
+              rowLocationId: sql`s.location_id`,
+            })}
+        ) = 1
+      )
     )
+    AND ${ownShiftWindow('s')}
     AND s.created_at >= cs.created_at
     AND (cs.closed_at IS NULL OR s.created_at <= cs.closed_at)
     AND (cs.branch_id IS NULL OR s.branch_id IS NULL OR s.branch_id = cs.branch_id)
@@ -445,8 +490,7 @@ function buildCashierShiftsReconciliationQuery(
         SELECT SUM(tt.amount)
         FROM treasury_transactions tt
         WHERE tt.tenant_id = cs.tenant_id
-          AND tt.reference_type = 'cashier_shift'
-          AND tt.reference_id = cs.id
+          AND ${shiftDrawerTreasuryRows(sql`cs.id`)}
           AND COALESCE(tt.payment_channel, 'cash') = 'cash'
           AND (tt.return_document_id IS NULL OR tt.txn_type = 'purchase_return_refund')
           AND COALESCE(tt.txn_type, '') NOT IN ('supplier_payment_schedule', 'supplier_payment', 'movement_reversal')
@@ -541,6 +585,7 @@ function buildCashierShiftsReconciliationQuery(
           AND (cs.closed_at IS NULL OR sv.created_at <= cs.closed_at)
           AND (cs.branch_id IS NULL OR sv.branch_id IS NULL OR sv.branch_id = cs.branch_id)
           AND (cs.location_id IS NULL OR sv.location_id IS NULL OR sv.location_id = cs.location_id)
+          AND ${ownShiftWindow('sv')}
       ), 0)`
     : sql`0::numeric`;
 
@@ -556,6 +601,7 @@ function buildCashierShiftsReconciliationQuery(
           AND (cs.closed_at IS NULL OR cp.created_at <= cs.closed_at)
           AND (cs.branch_id IS NULL OR cp.branch_id IS NULL OR cp.branch_id = cs.branch_id)
           AND (cs.location_id IS NULL OR cp.location_id IS NULL OR cp.location_id = cs.location_id)
+          AND ${ownShiftWindow('cp')}
       ), 0)`
     : sql`0::numeric`;
 
@@ -589,6 +635,7 @@ function buildCashierShiftsReconciliationQuery(
           AND (cs.closed_at IS NULL OR sp.created_at <= cs.closed_at)
           AND (cs.branch_id IS NULL OR sp.branch_id IS NULL OR sp.branch_id = cs.branch_id)
           AND (cs.location_id IS NULL OR sp.location_id IS NULL OR sp.location_id = cs.location_id)
+          AND ${ownShiftWindow('sp')}
       ), 0)`
     : sql`0::numeric`;
 
@@ -616,6 +663,7 @@ function buildCashierShiftsReconciliationQuery(
           AND (cs.closed_at IS NULL OR e.created_at <= cs.closed_at)
           AND (cs.branch_id IS NULL OR e.branch_id IS NULL OR e.branch_id = cs.branch_id)
           AND (cs.location_id IS NULL OR e.location_id IS NULL OR e.location_id = cs.location_id)
+          AND ${ownShiftWindow('e')}
       ), 0)`
     : sql`0::numeric`;
 

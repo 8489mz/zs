@@ -1,3 +1,7 @@
+import {
+  isTableOrderingActivity,
+  TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE,
+} from '../engines/storefront-entitlement.engine';
 import { ForbiddenException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { verifyTableBillToken } from '../engines/table-bill-token.engine';
 import { Selectable, Kysely, sql } from 'kysely';
@@ -5,6 +9,8 @@ import { Database } from '../../../database/database.types';
 import { computeTableBillTotals } from '../engines/table-bill.engine';
 import { storefrontMoneyDigits } from '../storefront-helpers';
 import type { PayTableBillDto } from '../dto/storefront-public-write.dto';
+import { roundMoney } from '../../../common/utils/money-minor-units.engine';
+import { decodeStoredModifiers, storedModifierList } from '../../../common/utils/stored-line-modifiers.util';
 
 /**
  * StorefrontTableBillService — slice T10 of the storefront split.
@@ -60,6 +66,10 @@ export class StorefrontTableBillService {
     // table number without the signed QR token sees nothing.
     if (!verifyTableBillToken(tableToken, String(tenant.id), cleanSlug, cleanTable)) {
       throw new ForbiddenException('رابط الطاولة غير صالح — امسح رمز QR الموجود على الطاولة');
+    }
+
+    if (!isTableOrderingActivity(tenant.activity_type)) {
+      throw new ForbiddenException(TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE);
     }
 
     // 1. Look for active held sale draft for this table
@@ -154,16 +164,14 @@ export class StorefrontTableBillService {
       .where('held_sale_id', '=', heldSale.id)
       .execute();
 
+    const settings = await this.getTenantSettingsMap(tenant.id);
+    const digits = storefrontMoneyDigits(settings, tenant);
     const formattedItems = items.map((it) => {
-      let mods: any[] = [];
-      try {
-        if (typeof it.modifiers === 'string' && it.modifiers.trim()) {
-          mods = JSON.parse(it.modifiers);
-        } else if (Array.isArray(it.modifiers)) {
-          mods = it.modifiers;
-        }
-      } catch {}
-      const itemTotal = Number(it.qty) * Number(it.unit_price);
+      const mods = storedModifierList(it.modifiers) ?? [];
+      const modifiersTotal = mods.reduce((sum, mod) => sum + Number(mod.price || 0) * Number(mod.qty || 1), 0);
+      const stored = decodeStoredModifiers(it.modifiers) as { held?: { lineDiscount?: unknown } } | null;
+      const grossTotal = roundMoney(Number(it.qty) * (Number(it.unit_price) + modifiersTotal), digits);
+      const itemTotal = roundMoney(grossTotal - Number(stored?.held?.lineDiscount || 0), digits);
       return {
         name: it.product_name,
         qty: Number(it.qty),
@@ -173,14 +181,16 @@ export class StorefrontTableBillService {
       };
     });
 
-    const subtotal = formattedItems.reduce((acc, it) => acc + it.total, 0);
+    const subtotal = roundMoney(
+      formattedItems.reduce((acc, it) => acc + it.total, 0),
+      digits,
+    );
     const discount = Number(heldSale.discount || 0);
 
     // Read settings to check service charge and tax. Rates arrive raw so
     // the table-bill engine can tell "never set" from "garbled": only an
     // absent rate falls back (0 tax, 12 service percent); a present but
     // invalid rate fails closed inside the engine.
-    const settings = await this.getTenantSettingsMap(tenant.id);
     const serviceChargeEnabled =
       settings.get('restaurant_service_charge_enabled') === 'true' ||
       settings.get('restaurantServiceChargeEnabled') === 'true';
@@ -191,7 +201,7 @@ export class StorefrontTableBillService {
       serviceChargePercent:
         settings.get('restaurant_service_charge_rate') ?? settings.get('restaurantServiceChargePercent'),
       taxRate: settings.get('tax_rate') ?? settings.get('taxRate'),
-      digits: storefrontMoneyDigits(settings, tenant),
+      digits,
     });
     const serviceCharge = totals.serviceCharge;
     const tax = totals.tax;

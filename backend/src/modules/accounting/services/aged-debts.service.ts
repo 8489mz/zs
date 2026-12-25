@@ -1,5 +1,5 @@
 import { nextAccountingDay, resolveBusinessDateKey } from '../engines/accounting-date.engine';
-import { getTenantTimezone, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
+import { getTenantTimezone, tenantDayEndInstant, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
 import { tenantBaseCurrency } from '../accounting-currency';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../engines/money-minor-units.engine';
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
@@ -112,7 +112,8 @@ export class AgedDebtsService {
     const dust = 10 ** -digits;
     let asOfDate: Date;
     try {
-      asOfDate = nextAccountingDay(asOfDay);
+      nextAccountingDay(asOfDay); // input validation only: UTC midnight is not the tenant day bound
+      asOfDate = new Date(tenantDayEndInstant(asOfDay, tenantTz).getTime() + 1);
     } catch {
       throw new BadRequestException('Invalid asOfDate');
     }

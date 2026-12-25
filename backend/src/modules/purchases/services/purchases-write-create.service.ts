@@ -9,6 +9,7 @@ import { upsertInventoryBatchFromReceipt } from '../helpers/inventory-batch-rece
 import { validatePurchaseCreateDiscipline } from '../helpers/purchase-create-validation.helper';
 import { insertValidatedPurchaseSerials } from '../helpers/receive-goods-serials.helper';
 import { insertClaimedPurchaseAttachments } from '../helpers/purchase-attachments-insert.helper';
+import { assertPurchaseLocations } from '../helpers/purchase-location-guard.helper';
 import { computeInvoiceTotals } from '../../../common/utils/invoice-totals';
 import { allocateLandedCosts } from '../engines/landed-cost-allocation.engine';
 import { valueStockReceipt } from '../../accounting/inventory-valuation';
@@ -37,6 +38,7 @@ import {
   normalizeBillNumber,
   type HistoricalPurchaseRecord,
 } from '../engines/duplicate-bill-detector.engine';
+import { assertImportProjectInTenant } from '../helpers/purchase-import-project.helper';
 import { assertSupplierInvoiceUnique } from '../helpers/supplier-invoice-uniqueness.helper';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import {
@@ -50,7 +52,10 @@ import { AuditService } from '../../../core/audit/audit.service';
 import { PurchasesFinanceService } from './purchases-finance.service';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { IdempotencyService } from '../../../core/idempotency/idempotency.service';
+import type { CashDrawerBalancePort } from '../../../common/utils/cash-drawer-balance.port';
+import { prelockPurchaseDrawer, resolvePurchaseCashLeg } from '../helpers/purchase-drawer-cash.helper';
 import type {
+  AtReceiptLandedCosts,
   PurchaseNegativeStockVarianceItem,
   PurchaseRepricingCandidate,
   PurchaseRepricingProduct,
@@ -64,6 +69,7 @@ export interface PurchasesWriteCreateDeps {
   financeService: PurchasesFinanceService;
   accountingPosting: AccountingPostingService;
   idempotency: IdempotencyService;
+  cashDrawerService?: CashDrawerBalancePort;
   // Bound cross-slice deps (S10 form): the facade binds its own delegate
   // methods so this slice stays standalone-compilable. The repricing
   // methods live in S1; the permission/response helpers live in S2.
@@ -90,6 +96,7 @@ export class PurchasesWriteCreateService {
   private readonly financeService: PurchasesFinanceService;
   private readonly accountingPosting: AccountingPostingService;
   private readonly idempotency: IdempotencyService;
+  private readonly cashDrawerService?: CashDrawerBalancePort;
   private readonly buildPurchaseRepricingCandidate: PurchasesWriteCreateDeps['buildPurchaseRepricingCandidate'];
   private readonly buildPurchaseRepricingInsights: PurchasesWriteCreateDeps['buildPurchaseRepricingInsights'];
   private readonly hasPermission: PurchasesWriteCreateDeps['hasPermission'];
@@ -102,6 +109,7 @@ export class PurchasesWriteCreateService {
     this.financeService = deps.financeService;
     this.accountingPosting = deps.accountingPosting;
     this.idempotency = deps.idempotency;
+    this.cashDrawerService = deps.cashDrawerService;
     this.buildPurchaseRepricingCandidate = deps.buildPurchaseRepricingCandidate;
     this.buildPurchaseRepricingInsights = deps.buildPurchaseRepricingInsights;
     this.hasPermission = deps.hasPermission;
@@ -123,17 +131,7 @@ export class PurchasesWriteCreateService {
     moneyDigits: 2 | 3,
     supplierId: number,
     lifecycleStatus?: string,
-  ): {
-    total: number;
-    allocationMethod: 'value' | 'qty' | 'equal';
-    notes: string;
-    costs: Array<{
-      costType: 'freight' | 'customs' | 'handling' | 'insurance' | 'other';
-      description: string;
-      amount: number;
-      vendorId: number | null;
-    }>;
-  } | null {
+  ): AtReceiptLandedCosts | null {
     if (!landedCosts || !Array.isArray(landedCosts.costs) || !landedCosts.costs.length) return null;
     if (lifecycleStatus === 'purchase_order') {
       throw new AppError(
@@ -314,6 +312,13 @@ export class PurchasesWriteCreateService {
           'PURCHASE_DUPLICATE_PRODUCT',
           'Purchase must not contain duplicate product rows with the same unit and cost',
         );
+        await assertPurchaseLocations(trx, scope.tenantId, {
+          branchId: payload.branchId,
+          headerLocationId: payload.locationId,
+          locationIds: items.map((item) => item.locationId),
+        });
+        const paysCashNow = payload.paymentType !== 'credit' && payload.lifecycleStatus !== 'purchase_order';
+        if (paysCashNow) await prelockPurchaseDrawer(trx, auth, payload.cashSource, this.cashDrawerService);
         await lockStockProducts(trx, { ...scope, productIds: items.map((item) => item.productId) });
 
         const normalizedItems = [];
@@ -521,27 +526,29 @@ export class PurchasesWriteCreateService {
           );
         }
 
-        if (payload.importProjectId) {
-          const imp = await trx
-            .selectFrom('import_projects')
-            .select('id')
-            .where('id', '=', payload.importProjectId)
-            .where('tenant_id', '=', scope.tenantId)
-            .executeTakeFirst();
-          if (!imp) {
-            throw new AppError(
-              'مشروع الاستيراد المحدد غير موجود أو لا ينتمي لهذه المنشأة.',
-              'IMPORT_PROJECT_NOT_FOUND',
-              400,
-            );
-          }
-        }
+        await assertImportProjectInTenant(trx, scope.tenantId, payload.importProjectId);
+
+        // INV-DRAWER-DOCUMENT-CASH-LINK: a purchase order moves no cash yet;
+        // it only remembers the requested source for the receipt.
+        const cashLeg = paysCashNow
+          ? await resolvePurchaseCashLeg(trx, {
+              auth,
+              amount: total,
+              digits: moneyDigits,
+              requestedCashSource: payload.cashSource,
+              branchId,
+              locationId,
+              drawer: this.cashDrawerService,
+            })
+          : null;
+        const cashSource = paymentType === 'cash' ? (cashLeg ? cashLeg.cashSource : payload.cashSource) : null;
 
         const insert = await trx
           .insertInto('purchases')
           .values({
             supplier_id: supplier.id,
             payment_type: paymentType,
+            ...(cashSource ? { cash_source: cashSource } : {}),
             subtotal: roundMoney(subtotal, moneyDigits),
             discount,
             tax_rate: Number(payload.taxRate || 0),
@@ -865,6 +872,8 @@ export class PurchasesWriteCreateService {
               auth,
               branchId,
               locationId,
+              'cash',
+              cashLeg,
             );
           }
 

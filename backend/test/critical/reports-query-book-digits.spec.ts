@@ -98,7 +98,7 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
     CREATE TABLE manufacturing_bom_lines (id bigint PRIMARY KEY, tenant_id text, bom_id bigint, component_product_id bigint, quantity numeric, unit_name text);
     CREATE TABLE pos_modifier_options (id bigint PRIMARY KEY, tenant_id text, name text, component_product_id bigint, consumption_qty numeric, unit_name text);
     CREATE TABLE restaurant_food_waste_logs (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, quantity numeric, total_cost numeric, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, qty numeric, movement_type text, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE stock_movements (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, qty numeric, movement_type text, reference_type text, branch_id bigint, created_at timestamptz DEFAULT NOW());
   `);
   return { pg, db };
 }

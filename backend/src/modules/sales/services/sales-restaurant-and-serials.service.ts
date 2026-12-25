@@ -15,7 +15,16 @@ import { scaledBomOverhead } from '../../../common/utils/manufacturing-overhead.
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { Kysely, sql, type Transaction } from '../../../database/kysely';
 import { AppError } from '../../../common/errors/app-error';
-import { previewAssignedLocationStockQty } from '../../../common/utils/location-stock-ledger';
+import {
+  claimBomFreeStock,
+  findSubBomIdIfShort,
+  loadRestaurantBom,
+  loadRestaurantBomLines,
+  requiredBomMaterialQty,
+  resolveComponentFreeStock,
+  seedBomFreeStock,
+  settleComponentClaim,
+} from '../helpers/bom-free-stock.helper';
 import { recordStockMovement } from '../../../common/utils/stock-movement-writer';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { Database } from '../../../database/database.types';
@@ -425,6 +434,7 @@ export class SalesRestaurantAndSerialsHelper {
     auth: AuthContext,
     visitedProductIds: Set<number> = new Set(),
     depth = 0,
+    freeStock: Map<number, number> = new Map(),
   ) {
     if (depth > 6) {
       throw new AppError('تجاوز الحد الأقصى لعمق شجرة التركيبات التصنيعية المتداخلة', 'BOM_RECURSION_LIMIT', 400);
@@ -438,6 +448,7 @@ export class SalesRestaurantAndSerialsHelper {
     ) {
       return;
     }
+    seedBomFreeStock(freeStock, items);
     for (const item of [...items].sort((a, b) => a.productId - b.productId)) {
       if (!item.hasBOM || !item.bomId) continue;
       if (visitedProductIds.has(item.productId)) {
@@ -449,21 +460,12 @@ export class SalesRestaurantAndSerialsHelper {
       }
       const nextVisited = new Set(visitedProductIds);
       nextVisited.add(item.productId);
-      const shortfall = item.requiredQty - item.availableQty;
+      const shortfall = claimBomFreeStock(freeStock, item);
       if (shortfall <= 0) continue;
       const qtyToProduce = shortfall;
       const baseShortfall = Number(qtyToProduce.toFixed(3)); // requiredQty and availableQty are already base stock units
 
-      const bom = await trx
-        .selectFrom('manufacturing_boms')
-        .select(['expected_cost', 'quantity', 'overhead_cost', 'is_active'])
-        .where('id', '=', item.bomId)
-        .where('product_id', '=', item.productId)
-        .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-        .executeTakeFirst();
-      if (!bom || !bom.is_active || !Number.isFinite(Number(bom.quantity)) || Number(bom.quantity) <= 0) {
-        throw new AppError('الوجبة مرتبطة بوصفة BOM غير صالحة أو غير نشطة', 'RESTAURANT_BOM_INVALID', 409);
-      }
+      const bom = await loadRestaurantBom(trx, item.bomId, item.productId, scope.tenantId);
 
       const bomQuantity = Number(bom.quantity);
       // Same book-precision rule as manufacturing completion: the work order
@@ -492,84 +494,58 @@ export class SalesRestaurantAndSerialsHelper {
 
       const woId = Number(wo.id);
 
-      const bomLines = await trx
-        .selectFrom('manufacturing_bom_lines as l')
-        .innerJoin('products as p', (join: any) =>
-          join.onRef('p.id', '=', 'l.component_product_id').on('p.tenant_id', '=', scope.tenantId),
-        )
-        .select([
-          'l.component_product_id',
-          'l.quantity',
-          'l.unit_multiplier',
-          'l.expected_cost',
-          'l.waste_percentage',
-          'p.name as component_name',
-        ])
-        .where('l.bom_id', '=', item.bomId)
-        .where('l.tenant_id', '=', scope.tenantId)
-        .execute();
-      if (!bomLines.length) {
-        throw new AppError('وصفة الوجبة لا تحتوي على خامات', 'RESTAURANT_BOM_EMPTY', 409);
-      }
+      const bomLines = await loadRestaurantBomLines(trx, item.bomId, scope.tenantId);
 
       for (const line of [...bomLines].sort(
         (a, b) => Number(a.component_product_id) - Number(b.component_product_id),
       )) {
-        const wasteFactor = 1 / (1 - Number(line.waste_percentage || 0) / 100);
-        const lineMultiplier = Number(line.unit_multiplier || 1);
-        const quantityConsumedInSelectedUnit = Number(line.quantity) * wasteFactor * (baseShortfall / bomQuantity);
-        const requiredMaterialQty = Number((quantityConsumedInSelectedUnit * lineMultiplier).toFixed(3));
-        if (
-          !Number.isFinite(requiredMaterialQty) ||
-          requiredMaterialQty <= 0 ||
-          !Number.isFinite(Number(line.waste_percentage)) ||
-          Number(line.waste_percentage) < 0 ||
-          Number(line.waste_percentage) >= 100
-        ) {
-          throw new AppError('معدل استهلاك أو نسبة هدر الوصفة غير صالحة', 'RESTAURANT_BOM_QUANTITY_INVALID', 409);
-        }
+        const requiredMaterialQty = requiredBomMaterialQty(line, baseShortfall, bomQuantity);
 
         // Recursive BOM check
-        const componentStock = await previewAssignedLocationStockQty(trx, {
-          tenantId: scope.tenantId,
-          accountId: scope.accountId,
-          productId: Number(line.component_product_id),
+        const componentId = Number(line.component_product_id);
+        const componentStock = await resolveComponentFreeStock(
+          trx,
+          freeStock,
+          componentId,
+          scope,
           branchId,
-          locationId: locationId || 0,
-        });
+          locationId,
+        );
+        // A recursive production below records its own claim.
+        let claimRecorded = false;
 
-        if (componentStock < requiredMaterialQty) {
-          const subBom = await trx
-            .selectFrom('manufacturing_boms')
-            .select(['id', 'is_active'])
-            .where('product_id', '=', Number(line.component_product_id))
-            .where('is_active', '=', true)
-            .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-            .executeTakeFirst();
-
-          if (subBom) {
-            await this.autoProduceShortfall(
-              trx,
-              [
-                {
-                  productId: Number(line.component_product_id),
-                  requiredQty: requiredMaterialQty,
-                  availableQty: componentStock,
-                  hasBOM: true,
-                  bomId: subBom.id,
-                  unitMultiplier: 1, // base units
-                },
-              ],
-              saleId,
-              branchId,
-              locationId,
-              scope,
-              auth,
-              nextVisited,
-              depth + 1,
-            );
-          }
+        const subBomId = await findSubBomIdIfShort(
+          trx,
+          componentId,
+          scope.tenantId,
+          componentStock,
+          requiredMaterialQty,
+        );
+        if (subBomId) {
+          await this.autoProduceShortfall(
+            trx,
+            [
+              {
+                productId: componentId,
+                requiredQty: requiredMaterialQty,
+                availableQty: componentStock,
+                hasBOM: true,
+                bomId: subBomId,
+                unitMultiplier: 1,
+              },
+            ],
+            saleId,
+            branchId,
+            locationId,
+            scope,
+            auth,
+            nextVisited,
+            depth + 1,
+            freeStock,
+          );
+          claimRecorded = true;
         }
+        settleComponentClaim(freeStock, componentId, componentStock, requiredMaterialQty, claimRecorded);
 
         const material = await trx
           .selectFrom('products')

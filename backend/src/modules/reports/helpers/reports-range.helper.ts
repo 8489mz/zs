@@ -1,5 +1,6 @@
 import { ReportRangeQueryDto } from '../dto/report-query.dto';
 import { AppError } from '../../../common/errors/app-error';
+import { reportBranchRowVisible } from '../../../common/utils/report-branch-scope.util';
 
 export type Range = {
   from: string;
@@ -149,8 +150,17 @@ export function parseRange(
   const today = getBusinessDayBounds(new Date(), timezone);
   const thirtyDaysAgo = new Date(today.start);
   thirtyDaysAgo.setUTCDate(thirtyDaysAgo.getUTCDate() - 30);
-  const from = query.from || thirtyDaysAgo.toISOString();
-  const to = query.to || today.end.toISOString();
+  const rawFrom = query.from || thirtyDaysAgo.toISOString();
+  const rawTo = query.to || today.end.toISOString();
+  // A bare calendar date means the whole tenant day (same rule as resolveTenantDayRange).
+  const from =
+    BARE_DATE_RE.test(rawFrom.trim()) && !Number.isNaN(Date.parse(rawFrom.trim()))
+      ? resolveTenantDayRange(rawFrom, undefined, timezone).from!.toISOString()
+      : rawFrom;
+  const to =
+    BARE_DATE_RE.test(rawTo.trim()) && !Number.isNaN(Date.parse(rawTo.trim()))
+      ? resolveTenantDayRange(undefined, rawTo, timezone).to!.toISOString()
+      : rawTo;
   if (options?.allowFullHistoryRange) {
     // Prompt 9 exception, partner statement only: the ledger page is
     // bounded (pageSize capped at 200) and its totals aggregate in SQL,
@@ -161,7 +171,13 @@ export function parseRange(
       throw new AppError('تاريخ البداية بعد تاريخ النهاية', 'INVALID_DATE_RANGE', 400);
     }
   } else {
-    assertReportRangeWithinCap(new Date(from), new Date(to));
+    // Order is checked on the expanded bounds; the day cap stays on the raw
+    // values so an end-of-day expansion never turns a valid range into a 400.
+    if (new Date(to).getTime() < new Date(from).getTime()) {
+      assertReportRangeWithinCap(new Date(from), new Date(to));
+    }
+    const rawFromMs = new Date(rawFrom).getTime();
+    assertReportRangeWithinCap(new Date(rawFromMs), new Date(Math.max(rawFromMs, new Date(rawTo).getTime())));
   }
 
   return {
@@ -294,7 +310,7 @@ export function filterScope<
   T extends { branch_id?: number | null; location_id?: number | null; created_by?: number | null },
 >(rows: T[], query: ReportRangeQueryDto): T[] {
   return rows.filter((row) => {
-    if (query.branchId && Number(row.branch_id || 0) !== Number(query.branchId)) return false;
+    if (!reportBranchRowVisible(query, row.branch_id)) return false;
     if (query.locationId && Number(row.location_id || 0) !== Number(query.locationId)) return false;
     if (query.userId && Number(row.created_by || 0) !== Number(query.userId)) return false;
     return true;

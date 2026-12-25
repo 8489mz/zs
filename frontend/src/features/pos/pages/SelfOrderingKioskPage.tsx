@@ -261,9 +261,15 @@ export function SelfOrderingKioskPage() {
     createOrder,
     listTerminals,
     initiateTerminalCharge,
+    dineInAllowed,
   } = useSelfOrderingKiosk(currentSlug, { categoryId: selectedCategory, search: searchQuery });
 
   const eightySixedIds = useKiosk86Items(currentSlug);
+
+  // Stores without table ordering take takeaway only.
+  useEffect(() => {
+    if (dineInAllowed === false && diningMode === 'dine_in') setDiningMode('takeaway');
+  }, [dineInAllowed, diningMode]);
 
   const products = useMemo(
     () => filterKioskMenuItems(catalogData?.products || [], eightySixedIds),
@@ -679,7 +685,7 @@ export function SelfOrderingKioskPage() {
   };
 
   if (!diningMode) {
-    return <KioskWelcomeScreen storeDisplayName={storeDisplayName} onSelectMode={setDiningMode} />;
+    return <KioskWelcomeScreen storeDisplayName={storeDisplayName} onSelectMode={setDiningMode} allowDineIn={dineInAllowed !== false} />;
   }
 
   if (orderConfirmedData) {

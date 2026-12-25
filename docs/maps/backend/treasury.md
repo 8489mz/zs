@@ -17,7 +17,7 @@
 
 ## Kysely / SQL Table Footprint
 - **Writes (2):** `expenses`, `treasury_transfers`
-- **Reads (11):** `cashier_shifts`[FIN], `journal_entries`[FIN], `journal_entry_lines`[FIN], `accounting_accounts`, `accounting_settings`, `branches`, `cost_centers`, `expenses`, `stock_locations`, `treasury_transfers`, `users`
+- **Reads (12):** `cashier_shifts`[FIN], `journal_entries`[FIN], `journal_entry_lines`[FIN], `treasury_transactions`[FIN], `accounting_accounts`, `accounting_settings`, `branches`, `cost_centers`, `expenses`, `stock_locations`, `treasury_transfers`, `users`
 
 ## Module Neighbors
 - **Outbound (1):** `accounting` (5)

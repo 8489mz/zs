@@ -8,7 +8,7 @@ import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { AppError } from '../../common/errors/app-error';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { assertPortalTenantAllowed, assertTenantFeature } from '../../core/auth/utils/portal-tenant-status';
-import { LoginAttemptLimiter } from '../../common/utils/login-attempt-limiter';
+import { buildPhoneLoginLimiterKey, LoginAttemptLimiter } from '../../common/utils/login-attempt-limiter';
 import { formatDailyDocumentNumber } from '../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import {
@@ -150,7 +150,7 @@ export class MaritimeCustomerPortalService {
       throw new AppError('رقم الهاتف ورمز الدخول السري (PIN) مطلوبان', 'INVALID_CREDENTIALS', 400);
     }
 
-    const rateLimitKey = `freight-customer-portal:${rawPhone.toLowerCase()}:${String(companyScope || '').toLowerCase()}`;
+    const rateLimitKey = buildPhoneLoginLimiterKey('freight-customer-portal', rawPhone, companyScope);
     this.customerLoginLimiter.assertNotLocked(rateLimitKey);
 
     try {

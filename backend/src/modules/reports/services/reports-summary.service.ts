@@ -11,7 +11,12 @@ import { ReportRangeQueryDto } from '../dto/report-query.dto';
 import { buildPagination } from '../helpers/reports-range.helper';
 import { buildCustomerRfmPayload } from '../helpers/reports-summary.helper';
 import { buildReportListState } from '../helpers/reports-query.helper';
-import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import { getTenantTimezone, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
+import {
+  isBranchRestricted,
+  reportBranchPredicate,
+  scopeReportQuery,
+} from '../../../common/utils/report-branch-scope.util';
 import { applyPartnerLedgerSearch, applySignedAmountFilter } from '../helpers/reports-query-pipeline.helper';
 import {
   buildCustomerBalancesPayload,
@@ -48,20 +53,85 @@ export class ReportsSummaryService {
     };
   }
 
+  /**
+   * Aging as in accounting/aged-debts: the balance is the ledger sum, spread
+   * newest-first over the positive ledger charges (payments settle the oldest
+   * first), aged in tenant calendar days. Cumulative rounding keeps the four
+   * buckets adding up exactly to the balance.
+   */
+  private async agingRows(
+    type: 'customer' | 'supplier',
+    tenantId: string,
+    digits: number,
+    timezone: string,
+    asOfDay: string,
+  ) {
+    const isCust = type === 'customer';
+    const partnerTable = sql.table(isCust ? 'customers' : 'suppliers');
+    const ledgerTable = sql.table(isCust ? 'customer_ledger' : 'supplier_ledger');
+    const partnerFk = sql.ref(isCust ? 'l.customer_id' : 'l.supplier_id');
+    const metadata = isCust ? sql`p.metadata` : sql`null`;
+    const result = await sql<{
+      id: number;
+      name: string | null;
+      phone: string | null;
+      metadata: unknown;
+      total_balance: number | string;
+      current_amount: number | string;
+      days_31_to_60: number | string;
+      days_61_to_90: number | string;
+      days_over_90: number | string;
+    }>`
+      with movements as (
+        select l.id, ${partnerFk} as partner_id, l.created_at, l.amount::numeric as amount
+        from ${ledgerTable} l
+        where l.tenant_id = ${tenantId}
+      ), balances as (
+        select partner_id, sum(amount) as balance from movements group by partner_id
+      ), partners as (
+        select p.id, p.name, p.phone, ${metadata} as metadata, b.balance
+        from ${partnerTable} p join balances b on b.partner_id = p.id
+        where p.tenant_id = ${tenantId} and round(b.balance, ${digits}) > 0
+        order by b.balance desc, p.id asc
+        limit 1000
+      ), charges as (
+        select m.partner_id, m.amount, p.balance,
+               ${asOfDay}::date - (m.created_at at time zone ${timezone})::date as days_old,
+               coalesce(sum(m.amount) over (
+                 partition by m.partner_id order by m.created_at desc, m.id desc
+                 rows between unbounded preceding and 1 preceding
+               ), 0) as prior_total
+        from movements m join partners p on p.id = m.partner_id
+        where m.amount > 0
+      ), allocated as (
+        select partner_id, days_old, greatest(0, least(amount, balance - prior_total)) as amount from charges
+      ), buckets as (
+        select partner_id,
+               coalesce(sum(amount) filter (where days_old <= 30), 0) as to_30,
+               coalesce(sum(amount) filter (where days_old <= 60), 0) as to_60,
+               coalesce(sum(amount) filter (where days_old <= 90), 0) as to_90
+        from allocated group by partner_id
+      )
+      select p.id, p.name, p.phone, p.metadata,
+             round(p.balance, ${digits}) as total_balance,
+             round(coalesce(b.to_30, 0), ${digits}) as current_amount,
+             round(coalesce(b.to_60, 0), ${digits}) - round(coalesce(b.to_30, 0), ${digits}) as days_31_to_60,
+             round(coalesce(b.to_90, 0), ${digits}) - round(coalesce(b.to_60, 0), ${digits}) as days_61_to_90,
+             round(p.balance, ${digits}) - round(coalesce(b.to_90, 0), ${digits}) as days_over_90
+      from partners p left join buckets b on b.partner_id = p.id
+      order by p.balance desc, p.id asc
+    `.execute(this.db);
+    return result.rows;
+  }
+
   async debtAgingReport(auth: AuthContext, deliveryRepId?: number): Promise<Record<string, unknown>> {
     const tenantId = this.tenantId(auth);
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
     const toAgingMoney = (amount: number) => toMoney(amount, digits);
-    const now = new Date();
+    const timezone = await getTenantTimezone(this.db, tenantId);
+    const asOfDay = todayTenantDate(timezone);
 
-    const rawCustomerRows = await this.db
-      .selectFrom('customers')
-      .select(['id', 'name', 'phone', 'balance', 'credit_limit', 'metadata'])
-      .where('tenant_id', '=', tenantId)
-      .where('balance', '>', 0)
-      .orderBy('balance', 'desc')
-      .limit(1000)
-      .execute();
+    const rawCustomerRows = await this.agingRows('customer', tenantId, digits, timezone, asOfDay);
 
     // Optional rep/route scoping (Wave 3 #16): keep only customers whose
     // metadata assigns them to deliveryRepId OR who have posted credit
@@ -97,51 +167,12 @@ export class ReportsSummaryService {
       });
     }
 
-    const cutoff31 = new Date(now.getTime() - 31 * 24 * 60 * 60 * 1000);
-    const cutoff61 = new Date(now.getTime() - 61 * 24 * 60 * 60 * 1000);
-    const cutoff91 = new Date(now.getTime() - 91 * 24 * 60 * 60 * 1000);
-    const customerIds = customerRows.map((c) => Number(c.id));
-    const customerAging = customerIds.length
-      ? await sql<{
-          partner_id: number;
-          current_amount: number;
-          days_31_to_60: number;
-          days_61_to_90: number;
-        }>`
-      with ordered as (
-        select s.customer_id as partner_id,
-               greatest(0, s.total - coalesce(s.paid_amount, 0)) as total,
-               s.created_at, c.balance,
-               coalesce(sum(greatest(0, s.total - coalesce(s.paid_amount, 0))) over (
-                 partition by s.customer_id order by s.created_at desc, s.id desc
-                 rows between unbounded preceding and 1 preceding
-               ), 0) as prior_total
-        from sales s
-        join customers c on c.id = s.customer_id and c.tenant_id = s.tenant_id
-        where s.tenant_id = ${tenantId} and c.balance > 0
-          and s.customer_id in (${sql.join(customerIds)})
-          and s.payment_type = 'credit' and s.status = 'posted'
-          and s.total - coalesce(s.paid_amount, 0) > 0
-      ), allocated as (
-        select partner_id, created_at, greatest(0, least(total, balance - prior_total)) as amount
-        from ordered
-      )
-      select partner_id,
-             coalesce(sum(amount) filter (where created_at > ${cutoff31}), 0) as current_amount,
-             coalesce(sum(amount) filter (where created_at <= ${cutoff31} and created_at > ${cutoff61}), 0) as days_31_to_60,
-             coalesce(sum(amount) filter (where created_at <= ${cutoff61} and created_at > ${cutoff91}), 0) as days_61_to_90
-      from allocated group by partner_id
-    `.execute(this.db)
-      : { rows: [] };
-    const agingByCustomer = new Map(customerAging.rows.map((row) => [Number(row.partner_id), row]));
-
     const receivables = customerRows.map((cust) => {
-      const balance = Number(cust.balance || 0);
-      const aging = agingByCustomer.get(Number(cust.id));
-      const current = Number(aging?.current_amount || 0);
-      const days31To60 = Number(aging?.days_31_to_60 || 0);
-      const days61To90 = Number(aging?.days_61_to_90 || 0);
-      const over90 = Math.max(0, balance - current - days31To60 - days61To90);
+      const balance = Number(cust.total_balance || 0);
+      const current = Number(cust.current_amount || 0);
+      const days31To60 = Number(cust.days_31_to_60 || 0);
+      const days61To90 = Number(cust.days_61_to_90 || 0);
+      const over90 = Number(cust.days_over_90 || 0);
 
       return {
         id: String(cust.id),
@@ -155,55 +186,14 @@ export class ReportsSummaryService {
       };
     });
 
-    const supplierRows = await this.db
-      .selectFrom('suppliers')
-      .select(['id', 'name', 'phone', 'balance'])
-      .where('tenant_id', '=', tenantId)
-      .where('balance', '>', 0)
-      .orderBy('balance', 'desc')
-      .limit(1000)
-      .execute();
-
-    const supplierAging = supplierRows.length
-      ? await sql<{
-          partner_id: number;
-          current_amount: number;
-          days_31_to_60: number;
-          days_61_to_90: number;
-        }>`
-      with ordered as (
-        select p.supplier_id as partner_id,
-               greatest(0, p.total - coalesce(p.paid_amount, 0)) as total,
-               p.created_at, s.balance,
-               coalesce(sum(greatest(0, p.total - coalesce(p.paid_amount, 0))) over (
-                 partition by p.supplier_id order by p.created_at desc, p.id desc
-                 rows between unbounded preceding and 1 preceding
-               ), 0) as prior_total
-        from purchases p
-        join suppliers s on s.id = p.supplier_id and s.tenant_id = p.tenant_id
-        where p.tenant_id = ${tenantId} and s.balance > 0
-          and p.payment_type = 'credit' and p.status = 'posted'
-          and p.total - coalesce(p.paid_amount, 0) > 0
-      ), allocated as (
-        select partner_id, created_at, greatest(0, least(total, balance - prior_total)) as amount
-        from ordered
-      )
-      select partner_id,
-             coalesce(sum(amount) filter (where created_at > ${cutoff31}), 0) as current_amount,
-             coalesce(sum(amount) filter (where created_at <= ${cutoff31} and created_at > ${cutoff61}), 0) as days_31_to_60,
-             coalesce(sum(amount) filter (where created_at <= ${cutoff61} and created_at > ${cutoff91}), 0) as days_61_to_90
-      from allocated group by partner_id
-    `.execute(this.db)
-      : { rows: [] };
-    const agingBySupplier = new Map(supplierAging.rows.map((row) => [Number(row.partner_id), row]));
+    const supplierRows = await this.agingRows('supplier', tenantId, digits, timezone, asOfDay);
 
     const payables = supplierRows.map((sup) => {
-      const balance = Number(sup.balance || 0);
-      const aging = agingBySupplier.get(Number(sup.id));
-      const current = Number(aging?.current_amount || 0);
-      const days31To60 = Number(aging?.days_31_to_60 || 0);
-      const days61To90 = Number(aging?.days_61_to_90 || 0);
-      const over90 = Math.max(0, balance - current - days31To60 - days61To90);
+      const balance = Number(sup.total_balance || 0);
+      const current = Number(sup.current_amount || 0);
+      const days31To60 = Number(sup.days_31_to_60 || 0);
+      const days61To90 = Number(sup.days_61_to_90 || 0);
+      const over90 = Number(sup.days_over_90 || 0);
 
       return {
         id: String(sup.id),
@@ -268,7 +258,7 @@ export class ReportsSummaryService {
       )
       .select([
         'si.product_id',
-        sql<number>`SUM(si.qty)`.as('qty_sold_30d'),
+        sql<number>`SUM(si.qty * coalesce(si.unit_multiplier, 1))`.as('qty_sold_30d'),
         sql<number>`COUNT(DISTINCT s.id)`.as('orders_count_30d'),
       ])
       .where('s.tenant_id', '=', tenantId)
@@ -355,9 +345,19 @@ export class ReportsSummaryService {
 
   async deadStockReport(query: ReportRangeQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     const scope = this.scope(auth);
+    const scoped = await scopeReportQuery(this.db, auth, query);
     const days = Math.max(7, Math.min(365, Number(query.days || 60)));
     const cutoffDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
     const { search, searchPattern, page, pageSize, offset } = buildReportListState(query, 20, { includeRange: false });
+
+    // products.stock_qty is company-wide; a branch-restricted user sums their own locations.
+    const stockExpr = query.locationId
+      ? sql<number>`coalesce(pls.qty, 0)`
+      : isBranchRestricted(scoped)
+        ? sql<number>`coalesce((select sum(bs.qty) from product_location_stock bs
+            where bs.product_id = p.id and bs.tenant_id = p.tenant_id
+              and ${reportBranchPredicate(scoped, 'bs.branch_id')}), 0)`
+        : sql<number>`p.stock_qty`;
 
     let baseQuery: any = this.db
       .selectFrom('products as p')
@@ -376,9 +376,10 @@ export class ReportsSummaryService {
           join.onRef('pls.product_id', '=', 'p.id').onRef('pls.tenant_id', '=', 'p.tenant_id'),
         )
         .where('pls.location_id', '=', query.locationId)
+        .where(reportBranchPredicate(scoped, 'pls.branch_id'))
         .where('pls.qty', '>', 0);
     } else {
-      baseQuery = baseQuery.where('p.stock_qty', '>', 0);
+      baseQuery = baseQuery.where(sql<boolean>`${stockExpr} > 0`);
     }
 
     baseQuery = baseQuery.where(sql<boolean>`NOT EXISTS (
@@ -388,6 +389,7 @@ export class ReportsSummaryService {
         AND sa.status = 'posted'
         AND sa.created_at >= ${cutoffDate}
         AND sa.tenant_id = ${scope.tenantId}
+        AND ${reportBranchPredicate(scoped, 'sa.branch_id')}
     )`);
 
     if (search) {
@@ -404,7 +406,7 @@ export class ReportsSummaryService {
     const totalItems = Number(countRow?.count || 0);
     const pagination = buildPagination(page, pageSize, totalItems);
 
-    const stockCol = query.locationId ? sql<number>`coalesce(pls.qty, 0)`.as('stock_qty') : 'p.stock_qty';
+    const stockCol = stockExpr.as('stock_qty');
     const rows = await baseQuery
       .select([
         'p.id',
@@ -421,9 +423,10 @@ export class ReportsSummaryService {
           WHERE si.product_id = p.id
             AND sa.status = 'posted'
             AND sa.tenant_id = ${scope.tenantId}
+            AND ${reportBranchPredicate(scoped, 'sa.branch_id')}
         )`.as('last_sale_date'),
       ])
-      .orderBy(query.locationId ? 'pls.qty' : 'p.stock_qty', 'desc')
+      .orderBy(stockExpr, 'desc')
       .orderBy('p.id', 'asc')
       .limit(pageSize)
       .offset(offset)
@@ -457,13 +460,9 @@ export class ReportsSummaryService {
 
     const summaryAgg = await baseQuery
       .select([
-        sql<number>`coalesce(sum(${query.locationId ? sql`pls.qty` : sql`p.stock_qty`}), 0)`.as('total_qty'),
-        sql<number>`coalesce(sum((${query.locationId ? sql`pls.qty` : sql`p.stock_qty`}) * coalesce(p.cost_price, 0)), 0)`.as(
-          'total_tied_capital',
-        ),
-        sql<number>`coalesce(sum((${query.locationId ? sql`pls.qty` : sql`p.stock_qty`}) * coalesce(p.retail_price, 0)), 0)`.as(
-          'total_retail_value',
-        ),
+        sql<number>`coalesce(sum(${stockExpr}), 0)`.as('total_qty'),
+        sql<number>`coalesce(sum((${stockExpr}) * coalesce(p.cost_price, 0)), 0)`.as('total_tied_capital'),
+        sql<number>`coalesce(sum((${stockExpr}) * coalesce(p.retail_price, 0)), 0)`.as('total_retail_value'),
       ])
       .executeTakeFirst();
 
@@ -487,6 +486,7 @@ export class ReportsSummaryService {
     const { search, searchPattern } = buildReportListState(query, 50, { includeRange: false });
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, this.tenantId(auth)));
 
+    const scoped = await scopeReportQuery(this.db, auth, query);
     const twoYearsAgo = new Date();
     twoYearsAgo.setUTCFullYear(twoYearsAgo.getUTCFullYear() - 2);
 
@@ -507,6 +507,7 @@ export class ReportsSummaryService {
       ])
       .where('s.status', '=', 'posted')
       .where('s.created_at', '>=', twoYearsAgo)
+      .where(reportBranchPredicate(scoped, 's.branch_id'))
       .where(this.tenantPredicate(auth, 's'))
       .where(this.tenantPredicate(auth, 'c'))
       .groupBy(['c.id', 'c.name', 'c.phone', 'c.balance', 'c.loyalty_points']);

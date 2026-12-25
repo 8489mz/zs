@@ -19,6 +19,7 @@ export interface StorefrontInfo {
   freeShippingMinOrder?: number;
   deliveryFee: number;
   deliveryZones?: StorefrontDeliveryZone[];
+  tableOrderingEnabled?: boolean;
   minOrder: number;
   whatsappPhone: string;
   currency: string;
@@ -222,6 +223,7 @@ export interface QuoteCartItemResult {
 
 export interface QuoteCartResponse {
   ok: boolean;
+  deliveryZoneRequired?: boolean;
   subtotal: number;
   originalSubtotal: number;
   bogoSavings: number;

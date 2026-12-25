@@ -1,5 +1,6 @@
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
+import { notInLaterShiftWindow } from '../../../common/utils/shift-drawer-sql.util';
 import { roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 
 export type ShiftCustomerCollectionsByChannel = {
@@ -16,6 +17,7 @@ export type ShiftCustomerCollectionsByChannel = {
 export type ShiftCollectionWindow = {
   tenantId: string;
   openerId: number;
+  shiftId: number;
   createdAt: string | Date | null | undefined;
   closedAt: string | Date | null | undefined;
   branchId: number | string | null | undefined;
@@ -80,6 +82,14 @@ export async function computeShiftCustomerCollectionsByChannel(
       and (${window.closedAt || null}::timestamptz is null or cp.created_at <= ${window.closedAt || null})
       and (${window.branchId || null}::int is null or cp.branch_id is null or cp.branch_id = ${Number(window.branchId || 0) || null})
       and (${window.locationId || null}::int is null or cp.location_id is null or cp.location_id = ${Number(window.locationId || 0) || null})
+      and ${notInLaterShiftWindow({
+        tenantId: window.tenantId,
+        openerId,
+        shiftId: window.shiftId,
+        rowAt: sql`cp.created_at`,
+        rowBranchId: sql`cp.branch_id`,
+        rowLocationId: sql`cp.location_id`,
+      })}
   `.execute(db);
   const row = result.rows?.[0] || {};
   const toMoney = (value: unknown): number => roundMoney(Number(value || 0), bookDigits);

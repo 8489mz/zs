@@ -4,7 +4,12 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { type AccountingPostingService } from '../accounting-posting.service';
 import { lockAccountingPeriod } from '../accounting-period-lock';
-import { nextAccountingDay, resolveBusinessDateKey } from '../engines/accounting-date.engine';
+import { resolveBusinessDateKey } from '../engines/accounting-date.engine';
+import {
+  getTenantTimezone,
+  tenantDayEndInstant,
+  tenantDayStartInstant,
+} from '../../../common/utils/tenant-timezone.util';
 import { assertAccountingCloseReady } from '../accounting-close-readiness';
 import { tenantBaseCurrency } from '../accounting-currency';
 import { currencyMoneyDigits, type MoneyDigits } from '../engines/money-minor-units.engine';
@@ -71,6 +76,18 @@ export class FiscalYearCloseService {
     return this.buildFiscalYearClosePreview(auth, id, this.db, digits);
   }
 
+  /* [start, endExclusive) of the year in tenant business days: the same
+   * entry_date bounds as the P&L, balance sheet and trial balance. */
+  private async yearWindow(db: Kysely<Database>, tenantId: string, startDate: string, endDate: string) {
+    const timeZone = await getTenantTimezone(db, tenantId);
+    const lastInstant = tenantDayEndInstant(endDate, timeZone);
+    return {
+      start: tenantDayStartInstant(startDate, timeZone),
+      lastInstant,
+      endExclusive: new Date(lastInstant.getTime() + 1),
+    };
+  }
+
   private async buildFiscalYearClosePreview(
     auth: AuthContext,
     id: number,
@@ -96,14 +113,15 @@ export class FiscalYearCloseService {
 
     const startDate = this.formatDate(fy.start_date);
     const endDate = this.formatDate(fy.end_date);
+    const window = await this.yearWindow(db, tenantId, startDate, endDate);
 
     // 1. Audit: Check unposted / draft journal entries in the period
     const unpostedResult = await db
       .selectFrom('journal_entries')
       .select(sql<number>`COUNT(*)`.as('count'))
       .where('tenant_id', '=', tenantId)
-      .where('entry_date', '>=', startDate as any)
-      .where('entry_date', '<', nextAccountingDay(endDate))
+      .where('entry_date', '>=', window.start)
+      .where('entry_date', '<', window.endExclusive)
       .where('status', '=', 'draft')
       .executeTakeFirst();
 
@@ -132,8 +150,8 @@ export class FiscalYearCloseService {
       .where('jel.tenant_id', '=', tenantId)
       .where('je.status', '=', 'posted')
       .where('je.source_type', 'not in', ['fiscal_year_closing', 'fiscal_year_reopen'])
-      .where('je.entry_date', '>=', startDate)
-      .where('je.entry_date', '<', nextAccountingDay(endDate))
+      .where('je.entry_date', '>=', window.start)
+      .where('je.entry_date', '<', window.endExclusive)
       .groupBy('jel.account_id')
       .execute();
 
@@ -365,13 +383,14 @@ export class FiscalYearCloseService {
       if (lockedFy.status === 'closed') throw new BadRequestException('هذه السنة المالية مقفلة بالفعل.');
 
       await assertAccountingCloseReady(trx, tenantId, this.formatDate(fy.start_date), endDate);
+      const window = await this.yearWindow(trx, tenantId, this.formatDate(fy.start_date), endDate);
       const liveDrafts = await trx
         .selectFrom('journal_entries')
         .select(sql<number>`COUNT(*)`.as('count'))
         .where('tenant_id', '=', tenantId)
         .where('status', '=', 'draft')
-        .where('entry_date', '>=', this.formatDate(fy.start_date) as any)
-        .where('entry_date', '<', nextAccountingDay(endDate))
+        .where('entry_date', '>=', window.start)
+        .where('entry_date', '<', window.endExclusive)
         .executeTakeFirst();
       if (Number(liveDrafts?.count || 0) > 0) {
         throw new BadRequestException('ظهرت مسودات قيود داخل السنة المالية؛ يرجى تسويتها قبل الإقفال.');
@@ -442,7 +461,9 @@ export class FiscalYearCloseService {
           sourceId: fy.id,
           tenantId,
           accountId: auth.accountId || tenantId,
-          entryDate: new Date(endDate),
+          // Last instant of the year-end business day: UTC midnight of endDate is
+          // still the PREVIOUS day west of UTC, which the posting boundary rejects.
+          entryDate: window.lastInstant,
           description,
           createdBy: userId,
           lines: resolveClosingJournalAccounts(

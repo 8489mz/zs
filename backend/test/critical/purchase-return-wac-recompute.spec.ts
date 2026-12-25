@@ -97,7 +97,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, branch_id bigint);
     CREATE TABLE users (id bigint PRIMARY KEY, tenant_id text, default_branch_id bigint);
     CREATE TABLE user_branches (tenant_id text, user_id bigint, branch_id bigint);
-    CREATE TABLE accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text,
+    CREATE TABLE accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text, account_type text,
       name_ar text DEFAULT '', name_en text DEFAULT '', is_active boolean DEFAULT true,
       allow_manual_entries boolean DEFAULT true, is_tax boolean DEFAULT false, account_group text DEFAULT '',
       is_control_account boolean DEFAULT false, is_receivable boolean DEFAULT false, is_payable boolean DEFAULT false, is_inventory boolean DEFAULT false);
@@ -167,12 +167,26 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     INSERT INTO accounting_settings VALUES
       (1,'t1',1110,1120,1130,2110,1140,4100,4300,5100,2120,1150,NULL,NULL,NULL,NULL,NULL,NULL);
   `);
+  const accountTypes: Record<number, string> = {
+    1110: 'asset',
+    1120: 'asset',
+    1130: 'asset',
+    1140: 'asset',
+    1150: 'asset',
+    2110: 'liability',
+    2120: 'liability',
+    4100: 'revenue',
+    5100: 'expense',
+    5190: 'expense',
+    7290: 'expense',
+  };
   for (const code of [1110, 1120, 1130, 1140, 1150, 2110, 2120, 4100, 5100, 5190, 7290]) {
-    await pg.query('INSERT INTO accounting_accounts(id,tenant_id,code,is_tax) VALUES ($1,$2,$3,$4)', [
+    await pg.query('INSERT INTO accounting_accounts(id,tenant_id,code,is_tax,account_type) VALUES ($1,$2,$3,$4,$5)', [
       code,
       't1',
       String(code),
       code === 1150 || code === 2120,
+      accountTypes[code],
     ]);
   }
   return { pg, db };
@@ -447,17 +461,14 @@ async function main(): Promise<void> {
       'posting must keep the original-cost variance computation',
     );
     const engineSource = readFileSync(
-      resolve(__dirname, '../../src/modules/accounting/engines/inventory-valuation.engine.ts'),
+      resolve(__dirname, '../../src/common/utils/inventory-valuation.engine.ts'),
       'utf8',
     );
     assert.ok(
       engineSource.includes('export function weightedReturnCost('),
       'the blend must live in the canonical engine',
     );
-    const writerSource = readFileSync(
-      resolve(__dirname, '../../src/modules/accounting/inventory-valuation.ts'),
-      'utf8',
-    );
+    const writerSource = readFileSync(resolve(__dirname, '../../src/common/utils/inventory-valuation.util.ts'), 'utf8');
     assert.ok(
       writerSource.includes('export async function revalueStockReturn('),
       'the writer must live beside valueStockReceipt',

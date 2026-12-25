@@ -1,8 +1,30 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/app/query-keys';
 
+// Report and statement queries: mark stale only (refetch on next mount), so
+// the 5-minute staleTime does not serve old figures after a mutation.
+const REPORT_QUERY_PREFIXES = [
+  'reports',
+  'reports-summary',
+  'dashboard-manager-overview',
+  'trial-balance',
+  'balance-sheet',
+  'cash-flow',
+  'aged-receivables',
+  'aged-payables',
+  'accounting-journals',
+  'accounting-trial-balance',
+];
+
+async function markReportsStale(queryClient: QueryClient) {
+  await Promise.all(
+    REPORT_QUERY_PREFIXES.map((prefix) => queryClient.invalidateQueries({ queryKey: [prefix], refetchType: 'none' })),
+  );
+}
+
 export async function invalidateDashboardOverview(queryClient: QueryClient) {
   await queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] });
+  await queryClient.invalidateQueries({ queryKey: ['dashboard-manager-overview'] });
   await queryClient.invalidateQueries({ queryKey: ['manager-actions'] });
 }
 
@@ -75,6 +97,7 @@ export async function invalidateInventoryDomain(
     queryClient.invalidateQueries({ queryKey: ['locationCategories'] }),
     queryClient.invalidateQueries({ queryKey: ['locationCategoryProducts'] }),
     invalidateAuditLogs(queryClient),
+    markReportsStale(queryClient),
   ];
   if (includeProducts) tasks.push(queryClient.invalidateQueries({ queryKey: queryKeys.products }));
   if (includeProducts) tasks.push(queryClient.invalidateQueries({ queryKey: ['products', 'pos'] }));
@@ -113,7 +136,7 @@ export async function invalidateSalesDomain(
     queryClient.invalidateQueries({ queryKey: ['location-stocks'], refetchType: 'none' }),
     queryClient.invalidateQueries({ queryKey: queryKeys.treasury, refetchType: 'none' }),
     queryClient.invalidateQueries({ queryKey: queryKeys.cashierShifts, refetchType: 'none' }),
-    queryClient.invalidateQueries({ queryKey: ['reports-summary'], refetchType: 'none' }),
+    markReportsStale(queryClient),
     queryClient.invalidateQueries({ queryKey: ['delivery-rep-orders'], refetchType: 'none' }),
     queryClient.invalidateQueries({ queryKey: ['delivery-rep-summary'], refetchType: 'none' }),
     queryClient.invalidateQueries({ queryKey: queryKeys.auditLogs, refetchType: 'none' }),
@@ -146,9 +169,7 @@ export async function invalidatePurchasesDomain(
     queryClient.invalidateQueries({ queryKey: queryKeys.inventoryReport, refetchType: 'none' }),
     queryClient.invalidateQueries({ queryKey: queryKeys.stockMovements, refetchType: 'none' }),
     queryClient.invalidateQueries({ queryKey: queryKeys.treasury, refetchType: 'none' }),
-    queryClient.invalidateQueries({ queryKey: ['reports-summary'], refetchType: 'none' }),
-    queryClient.invalidateQueries({ queryKey: ['accounting-journals'], refetchType: 'none' }),
-    queryClient.invalidateQueries({ queryKey: ['accounting-trial-balance'], refetchType: 'none' }),
+    markReportsStale(queryClient),
     queryClient.invalidateQueries({ queryKey: ['pricing-preview'], refetchType: 'none' }),
   ];
 
@@ -185,6 +206,7 @@ export async function invalidateTreasuryDomain(queryClient: QueryClient) {
     // 'active' for the expenses key in this same function.
     queryClient.invalidateQueries({ queryKey: queryKeys.cashierShifts, refetchType: 'active' }),
     queryClient.invalidateQueries({ queryKey: queryKeys.cashierShiftsPage('open:pos'), refetchType: 'active' }),
+    markReportsStale(queryClient),
   ]);
 }
 
@@ -199,6 +221,7 @@ export async function invalidateAccountsDomain(queryClient: QueryClient, activeC
     queryClient.invalidateQueries({ queryKey: queryKeys.supplierBalances }),
     queryClient.invalidateQueries({ queryKey: queryKeys.treasury }),
     queryClient.invalidateQueries({ queryKey: queryKeys.cashierShifts }),
+    markReportsStale(queryClient),
   ];
   if (activeCustomerId) tasks.push(queryClient.invalidateQueries({ queryKey: queryKeys.customerLedger(activeCustomerId) }));
   if (activeSupplierId) tasks.push(queryClient.invalidateQueries({ queryKey: queryKeys.supplierLedger(activeSupplierId) }));

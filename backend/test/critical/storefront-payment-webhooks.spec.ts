@@ -20,6 +20,7 @@ interface MockOrder {
   gateway_transaction_id?: string;
   gateway_order_id?: string;
   stock_reserved?: boolean;
+  branch_id?: number;
 }
 
 function createMockDb(orders: MockOrder[], settingsMap: Record<string, string>) {
@@ -554,6 +555,7 @@ async function testOnlinePaidOrderSaleConversion(): Promise<void> {
     payment_status: 'paid',
     status: 'confirmed',
     gateway_provider: 'paymob',
+    branch_id: 1,
   };
 
   let capturedSalePayload: any = null;

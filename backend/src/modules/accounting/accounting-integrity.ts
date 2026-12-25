@@ -47,13 +47,9 @@ export interface AccountingIntegrityReport {
 }
 
 /** Shared by the read-only audit and the locked fiscal-close gate. */
-export function missingSourcePostingIssues(
-  tenantId: string,
-  start?: string,
-  endExclusive?: string | Date,
-): RawBuilder<unknown> {
-  const range = (column: string) => sql`(${start ? sql`${sql.ref(column)} >= ${start}::date` : sql`true`}
-    AND ${endExclusive ? sql`${sql.ref(column)} < ${endExclusive}::date` : sql`true`})`;
+export function missingSourcePostingIssues(tenantId: string, start?: Date, endExclusive?: Date): RawBuilder<unknown> {
+  const range = (column: string) => sql`(${start ? sql`${sql.ref(column)} >= ${start}` : sql`true`}
+    AND ${endExclusive ? sql`${sql.ref(column)} < ${endExclusive}` : sql`true`})`;
   return sql`
     SELECT 'sale' AS source_type,s.id FROM sales s WHERE s.tenant_id=${tenantId} AND s.status='posted' AND ${range('s.created_at')} AND (s.total>0 OR EXISTS (SELECT 1 FROM sale_items i WHERE i.tenant_id=s.tenant_id AND i.sale_id=s.id AND i.qty*i.cost_price>0)) AND NOT EXISTS (
       SELECT 1 FROM journal_entries j WHERE j.tenant_id=s.tenant_id AND j.source_id=s.id AND j.status='posted'
@@ -231,7 +227,7 @@ export async function inspectAccountingIntegrity(
         'maintenance_delivery','maintenance_part_issue','maintenance_part_return','pharmacy_clinical_service',
         'pharmacy_prescription_cash','contracting_ipc','contracting_subcontract_ipc','contracting_subcontractor_payment',
         'marketplace_settlement','maritime_carrier_credit_note','customer_installment_interest','installment_interest_accrual',
-        'manufacturing_work_order','delivery_rep_settlement','van_trip_settlement','van_field_collection','van_field_return',
+        'manufacturing_work_order','delivery_rep_settlement','delivery_rep_prepaid_variance','van_trip_settlement','van_field_collection','van_field_return',
         'hr_payroll_item_payment','food_waste','hr_payroll_accrual','hr_payroll_payment','hr_employee_loan_disbursement',
         'hr_employee_loan_repayment','hr_end_of_service_settlement','customer_opening_balance','supplier_opening_balance',
         'inventory_adjustment','damaged_stock','stock_count','service','service_reversal','cashier_shift_variance',

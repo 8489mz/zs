@@ -435,10 +435,11 @@ async function testEmployeeSummaryAndDynamicPivot(): Promise<void> {
       CREATE TABLE purchases (id bigint PRIMARY KEY, tenant_id text, total numeric, status text, created_by bigint, created_at timestamptz);
       CREATE TABLE return_documents (id bigint PRIMARY KEY, tenant_id text, return_type text, invoice_id bigint, total numeric, created_by bigint, created_at timestamptz);
       CREATE TABLE return_items (id bigserial PRIMARY KEY, tenant_id text, return_document_id bigint, sale_item_id bigint, product_id bigint, qty numeric, line_total numeric, allocated_tax numeric DEFAULT 0, cost_price numeric);
-      CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, sale_id bigint, rep_id bigint, status text, total_amount numeric, items_json jsonb, approved_at timestamptz, created_at timestamptz);
+      CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, sale_id bigint, rep_id bigint, trip_id bigint, status text, total_amount numeric, items_json jsonb, approved_at timestamptz, created_at timestamptz);
       CREATE TABLE expenses (id bigint PRIMARY KEY, tenant_id text, amount numeric, created_by bigint, expense_date timestamptz, cancelled_at timestamptz);
       CREATE TABLE audit_logs (id bigserial PRIMARY KEY, tenant_id text, created_by bigint, created_at timestamptz);
       CREATE TABLE cashier_shifts (id bigserial PRIMARY KEY, tenant_id text, opened_by bigint, status text, created_at timestamptz);
+      CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, van_location_id bigint);
     `);
     const anyDb = db as any;
     await anyDb
@@ -867,6 +868,7 @@ async function testPassThroughLiabilitiesExcludedFromRevenueAndProfit(): Promise
 
     await pg.exec(`
       CREATE TABLE settings (tenant_id text, key text, value text);
+      CREATE TABLE currency_exchange_rates (tenant_id text, currency_code text, is_base boolean, exchange_rate numeric);
       CREATE TABLE sales (id bigint PRIMARY KEY, tenant_id text, account_id text, total numeric, tax_amount numeric DEFAULT 0, discount numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, tip_amount numeric DEFAULT 0, delivery_rep_id bigint, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, status text, prices_include_tax boolean DEFAULT false);
       CREATE TABLE purchases (id bigint PRIMARY KEY, tenant_id text, account_id text, total numeric, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz, status text);
       CREATE TABLE services (id bigint PRIMARY KEY, tenant_id text, account_id text, amount numeric, branch_id bigint, location_id bigint, created_by bigint, service_date timestamptz, is_active boolean DEFAULT true);

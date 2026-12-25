@@ -98,7 +98,10 @@ async function main() {
   const openShiftRes = await client.post(
     '/api/cashier-shifts/open',
     {
-      openingCash: 0,
+      // The cash purchase below (50) is attributed to this open shift's
+      // drawer under INV-DRAWER-DOCUMENT-CASH-LINK; seed it so the
+      // drawer-sufficiency guard passes instead of 400ing the flow.
+      openingCash: 100,
       locationId: Number(location.id),
       note: 'E2E commercial flow shift',
     },

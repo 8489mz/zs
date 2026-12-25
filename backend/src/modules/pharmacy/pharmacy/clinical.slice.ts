@@ -7,6 +7,7 @@ import { AccountingTenantFoundationService } from '../../accounting/accounting-t
 import { postPharmacyCashReceipt } from '../pharmacy-accounting';
 import { AppError } from '../../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
+import { resolveDrawerCashLink } from '../../../common/utils/drawer-cash-link.util';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, toMinorUnits } from '../../accounting/engines/money-minor-units.engine';
 import { UpsertClinicalServiceDto } from '../dto/upsert-clinical-service.dto';
@@ -45,6 +46,16 @@ export class ClinicalSlice {
 
     // Persist the source, collected cash and its immutable GL as one economic event.
     return this.db.transaction().execute(async (trx) => {
+      // INV-DRAWER-DOCUMENT-CASH-LINK: lock the cashier shift before any write.
+      const cashLink =
+        fee > 0
+          ? await resolveDrawerCashLink(trx, {
+              actor: { tenantId: scope.tenantId, userId: Number(auth.userId), role: String(auth.role) },
+              direction: 'in',
+              amount: fee,
+              digits,
+            })
+          : null;
       const service = await trx
         .insertInto('pharmacy_clinical_services')
         .values({
@@ -72,6 +83,7 @@ export class ClinicalSlice {
           createdBy: auth.userId ? Number(auth.userId) : null,
           paymentChannel: 'cash',
           moneyDigits: digits,
+          cashierShiftId: cashLink?.cashierShiftId,
         });
         await postPharmacyCashReceipt(
           trx,

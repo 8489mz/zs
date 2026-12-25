@@ -16,7 +16,7 @@ import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import type { Category, Product, ProductCustomerPrice, ProductUnit, Supplier, Location } from '@/types/domain';
 import { ProductCustomerPricesCard } from './ProductCustomerPricesCard';
 import { FashionGroupEditorCard } from './FashionGroupEditorCard';
-import { buildUpdatePayload, normalizeCustomerPrices, refetchAndSelectProduct, toProductFormValues } from './product-workspace.utils';
+import { buildUpdatePayload, editedCostFields, normalizeCustomerPrices, refetchAndSelectProduct, toProductFormValues } from './product-workspace.utils';
 import { normalizeNumericStyleCode } from '@/features/products/lib/style-code';
 import { shouldShowExpiryDateField } from '@/features/products/utils/product-visibility.utils';
 
@@ -73,7 +73,7 @@ export function ProductEditorCard({ product, categories, suppliers, customers, l
   const mutation = useMutation({
     mutationFn: async (values: ProductFormOutput) => {
       if (!product) throw new Error('اختر صنفًا أولًا');
-      return productsApi.update(product.id, buildUpdatePayload({ ...omitStock(values), itemKind: watchedItemKind }, product, units, customerPrices));
+      return productsApi.update(product.id, { ...buildUpdatePayload({ ...omitStock(values), itemKind: watchedItemKind }, product, units, customerPrices), ...editedCostFields(values, product) });
     },
     onSuccess: async () => {
       if (!product) return;

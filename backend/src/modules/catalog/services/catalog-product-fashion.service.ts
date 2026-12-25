@@ -64,6 +64,7 @@ import { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 import { NormalizedUpsertProduct, SaveFashionGroupDto, UpsertProductDto } from '../dto/upsert-product.dto';
 import { ProductOfferColumnCapabilities, ProductWriteExecutor } from './catalog-product-types';
 import { tierChanged } from './catalog-price-change.helper';
+import { isCostChange, lockFashionDraftCosts } from './product-cost-update.helper';
 
 export interface CatalogProductFashionDeps {
   db: Kysely<Database>;
@@ -389,6 +390,13 @@ export class CatalogProductFashionService {
           );
         }
       }
+      // INV-PRODUCT-COST-PRESERVED: lock each existing size's cost before any write.
+      const suppliedCosts = lockFashionDraftCosts(
+        drafts,
+        byId,
+        this.hasPermission(actor, 'canViewCost'),
+        this.hasPermission(actor, 'canEditPrice'),
+      );
       if (newStyle !== originalStyle) {
         const taken = await trx
           .selectFrom('products')
@@ -401,6 +409,8 @@ export class CatalogProductFashionService {
       }
 
       const oldIds = existing.map((p) => Number(p.id));
+      // Merged units are already carried at the target cost; never revalue them.
+      const heldQtyBeforeSave = new Map(existing.map((p) => [Number(p.id), Number(p.stock_qty || 0)]));
       const removedWithStock = existing.filter(
         (p) =>
           !seenIds.has(Number(p.id)) &&
@@ -711,8 +721,9 @@ export class CatalogProductFashionService {
       for (const { id, value } of drafts) {
         if (id) {
           const prior = byId.get(id)!;
+          const suppliedCost = suppliedCosts.get(id);
           const priceChanged =
-            Number(prior.cost_price) !== value.costPrice ||
+            isCostChange(suppliedCost, prior.cost_price) ||
             Number(prior.retail_price) !== value.retailPrice ||
             Number(prior.wholesale_price) !== value.wholesalePrice ||
             tierChanged(value.halfWholesalePrice, prior.half_wholesale_price) ||
@@ -819,7 +830,7 @@ export class CatalogProductFashionService {
               size: value.size || null,
               category_id: value.categoryId,
               supplier_id: value.supplierId,
-              cost_price: value.costPrice,
+              ...(suppliedCost !== undefined ? { cost_price: suppliedCost } : {}),
               retail_price: value.retailPrice,
               wholesale_price: value.wholesalePrice,
               half_wholesale_price:
@@ -849,10 +860,11 @@ export class CatalogProductFashionService {
           // Prompt 6 [I16]: cost change on stocked variant posts the
           // revaluation journal for the pre-existing units (the stock
           // delta above is already valued at the new cost).
+          const heldQty = heldQtyBeforeSave.get(id) ?? 0;
           const revalueQty =
             value.stock !== undefined && value.stock !== null
-              ? Math.min(Number(prior.stock_qty || 0), Math.max(0, Number(value.stock)))
-              : Number(prior.stock_qty || 0);
+              ? Math.min(heldQty, Math.max(0, Number(value.stock)))
+              : heldQty;
           if (
             Math.abs(revalueQty) > 0.00001 &&
             Math.abs(value.costPrice - Number(prior.cost_price || 0)) > 0.0001 &&

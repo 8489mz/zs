@@ -14,6 +14,8 @@ import { type ShiftCustomerCollectionsByChannel } from './helpers/shift-customer
 import { type ShiftDiscountSummary } from './helpers/shift-discount-summary.helper';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { type TenantScope } from '../../core/auth/utils/tenant-boundary';
+import { drawerLinkedMovementLabel } from './helpers/shift-linked-movement-label.helper';
+import { notInLaterShiftWindow, shiftDrawerTreasuryRows } from '../../common/utils/shift-drawer-sql.util';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { applyCashierShiftPostCloseCorrection } from '../../common/utils/cashier-shift-writer';
 import { Database } from '../../database/database.types';
@@ -310,12 +312,12 @@ export class CashDrawerReadsService {
       note?: string | null;
       txn_type?: string | null;
       created_at?: string | Date | null;
+      reference_type?: string | null;
     }>`
-      select tt.id, tt.amount, tt.note, tt.txn_type, tt.created_at
+      select tt.id, tt.amount, tt.note, tt.txn_type, tt.created_at, tt.reference_type
       from treasury_transactions tt
       where tt.tenant_id = ${scope.tenantId}
-        and tt.reference_type = 'cashier_shift'
-        and tt.reference_id = ${shiftId}
+        and ${shiftDrawerTreasuryRows(shiftId)}
         and coalesce(tt.payment_channel,'cash') = 'cash'
         and (tt.return_document_id is null or tt.txn_type = 'purchase_return_refund')
         and coalesce(tt.txn_type, '') not in ('supplier_payment_schedule', 'supplier_payment', 'movement_reversal')
@@ -334,6 +336,19 @@ export class CashDrawerReadsService {
     for (const tt of ttRows.rows || []) {
       const amt = Number(tt.amount || 0);
       const rawNote = String(tt.note || '').trim();
+      // Document cash linked to this shift is undone from its own document only.
+      const linkedLabel = drawerLinkedMovementLabel(tt.reference_type, amt);
+      if (linkedLabel) {
+        items.push({
+          id: `tt-${tt.id}`,
+          kind: amt > 0 ? 'cash_in' : 'cash_out',
+          kindLabel: linkedLabel,
+          amount: Math.abs(amt),
+          note: rawNote || linkedLabel,
+          createdAt: tt.created_at ? new Date(tt.created_at).toISOString() : '',
+        });
+        continue;
+      }
       const isPurchaseRefund = tt.txn_type === 'purchase_return_refund';
       const isSaleCancellation = tt.txn_type === 'sale_cancel_restore';
       const isSafeDrop = tt.txn_type === 'safe_drop';
@@ -405,6 +420,14 @@ export class CashDrawerReadsService {
           and (${shift.closed_at || null}::timestamptz is null or e.created_at <= ${shift.closed_at || null})
           and (${shift.branch_id || null}::int is null or e.branch_id is null or e.branch_id = ${Number(shift.branch_id || 0) || null})
           and (${shift.location_id || null}::int is null or e.location_id is null or e.location_id = ${Number(shift.location_id || 0) || null})
+          and ${notInLaterShiftWindow({
+            tenantId: scope.tenantId,
+            openerId,
+            shiftId,
+            rowAt: sql`e.created_at`,
+            rowBranchId: sql`e.branch_id`,
+            rowLocationId: sql`e.location_id`,
+          })}
         order by e.id asc
       `.execute(this.db);
 
@@ -441,6 +464,14 @@ export class CashDrawerReadsService {
           and (${shift.closed_at || null}::timestamptz is null or sp.created_at <= ${shift.closed_at || null})
           and (${shift.branch_id || null}::int is null or sp.branch_id is null or sp.branch_id = ${Number(shift.branch_id || 0) || null})
           and (${shift.location_id || null}::int is null or sp.location_id is null or sp.location_id = ${Number(shift.location_id || 0) || null})
+          and ${notInLaterShiftWindow({
+            tenantId: scope.tenantId,
+            openerId,
+            shiftId,
+            rowAt: sql`sp.created_at`,
+            rowBranchId: sql`sp.branch_id`,
+            rowLocationId: sql`sp.location_id`,
+          })}
         order by sp.id asc
       `.execute(this.db);
 
@@ -473,6 +504,14 @@ export class CashDrawerReadsService {
           and (${shift.closed_at || null}::timestamptz is null or cp.created_at <= ${shift.closed_at || null})
           and (${shift.branch_id || null}::int is null or cp.branch_id is null or cp.branch_id = ${Number(shift.branch_id || 0) || null})
           and (${shift.location_id || null}::int is null or cp.location_id is null or cp.location_id = ${Number(shift.location_id || 0) || null})
+          and ${notInLaterShiftWindow({
+            tenantId: scope.tenantId,
+            openerId,
+            shiftId,
+            rowAt: sql`cp.created_at`,
+            rowBranchId: sql`cp.branch_id`,
+            rowLocationId: sql`cp.location_id`,
+          })}
         order by cp.id asc
       `.execute(this.db);
       for (const receipt of customerRows.rows || []) {

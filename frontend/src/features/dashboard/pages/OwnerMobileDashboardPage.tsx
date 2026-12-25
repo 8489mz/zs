@@ -4,6 +4,7 @@ import {Navigate, Link} from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { dashboardApi } from '@/features/dashboard/api/dashboard.api';
 import { cashDrawerApi } from '@/lib/api/cash-drawer';
+import { salesApi } from '@/shared/api/sales.api';
 import { formatCurrency, todayLocalDateKey } from '@/lib/format';
 import { SmartphoneIcon, ShoppingCartIcon, BarChartIcon, FileTextIcon, RefreshCwIcon, AlertTriangleIcon } from '@/shared/components/icons/AppIcons';
 import { useHasAnyPermission, useHasFeature } from '@/shared/hooks/use-permission';
@@ -39,6 +40,8 @@ export function OwnerMobileDashboardPage() {
   const hasReportsFeature = useHasFeature('reports') || isPlatformAdminUser;
   const canViewReports = useHasAnyPermission('reports') || isPlatformAdminUser;
 
+  const canViewSales = useHasAnyPermission('sales') || isPlatformAdminUser;
+
   const [range, setRange] = useState<TimeRange>('today');
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date>(new Date());
   const { from, to } = useMemo(() => getRangeDates(range), [range]);
@@ -64,13 +67,21 @@ export function OwnerMobileDashboardPage() {
     enabled: hasReportsFeature && canViewReports,
   });
 
+  const recentSalesQuery = useQuery({
+    queryKey: ['owner-mobile-recent-sales', from, to],
+    // Over-fetch so that dropping cancelled invoices still leaves 6.
+    queryFn: async () => (await salesApi.listPage({ page: 1, pageSize: 30, dateFrom: from, dateTo: to })).rows,
+    refetchInterval: 30000,
+    enabled: hasReportsFeature && canViewReports && canViewSales,
+  });
+
   const overview = overviewQuery.data;
   const openShifts = shiftsQuery.data || [];
 
   // Calculate live cash in drawers
   const totalOpenCash = useMemo(() => {
     return openShifts.reduce((sum, shift) => {
-      const expected = Number((shift as any).expectedCash || (shift as any).opening_balance || 0);
+      const expected = Number(shift.expectedCash ?? shift.openingCash ?? 0);
       return sum + expected;
     }, 0);
   }, [openShifts]);
@@ -79,18 +90,18 @@ export function OwnerMobileDashboardPage() {
     return <Navigate to={findWorkspaceFallbackRoute(user, navigationItems) || '/pos'} replace />;
   }
 
-  const overviewData = overview as any;
-  const netSales = Number(overviewData?.profitSummary?.netSales || overviewData?.moneyInsight?.total || 0);
-  const netProfit = Number(overviewData?.profitSummary?.netProfit || 0);
-  const invoiceCount = Number(overviewData?.moneyInsight?.count || 0);
-  const avgBasket = Number(overviewData?.moneyInsight?.averageInvoice || (invoiceCount > 0 ? netSales / invoiceCount : 0));
-  const topProducts: any[] = overviewData?.topProducts?.slice(0, 5) || [];
-  const recentSales: any[] = overviewData?.recentSales?.slice(0, 6) || [];
-  const lowStock: any[] = overviewData?.lowStockProducts?.slice(0, 4) || [];
+  const netSales = Number(overview?.summary?.sales.netSales || 0);
+  const netProfit = Number(overview?.summary?.commercial.netOperatingProfit || 0);
+  const invoiceCount = Number(overview?.summary?.sales.count || 0);
+  const avgBasket = invoiceCount > 0 ? netSales / invoiceCount : 0;
+  const topProducts = overview?.summary?.topProducts?.slice(0, 5) || [];
+  const recentSales = (canViewSales ? recentSalesQuery.data || [] : []).filter((s) => s.status !== 'cancelled').slice(0, 6);
+  const lowStock = overview?.lowStock?.slice(0, 4) || [];
 
   const handleManualRefresh = () => {
     void overviewQuery.refetch();
     void shiftsQuery.refetch();
+    if (canViewSales) void recentSalesQuery.refetch();
   };
 
   return (
@@ -310,8 +321,8 @@ export function OwnerMobileDashboardPage() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {topProducts.map((p: any, idx: number) => (
-                <div key={p.productId || idx} style={{
+              {topProducts.map((p, idx) => (
+                <div key={p.name || idx} style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -338,7 +349,7 @@ export function OwnerMobileDashboardPage() {
                     <span style={{ fontWeight: 600, color: '#1e293b' }}>{p.name}</span>
                   </div>
                   <div style={{ textAlign: 'left' }}>
-                    <span style={{ fontWeight: 700, color: '#0f172a' }}>{formatCurrency(p.total)}</span>
+                    <span style={{ fontWeight: 700, color: '#0f172a' }}>{formatCurrency(p.revenue)}</span>
                     <span style={{ fontSize: '11px', color: '#64748b', marginRight: '6px' }}>({p.qty} {t('dashboard.owner_mobile_dashboard_page.s17', "قطعة)")}</span>
                   </div>
                 </div>
@@ -362,8 +373,8 @@ export function OwnerMobileDashboardPage() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {recentSales.map((s: any, idx: number) => {
-                const isPaid = (s.paidAmount || s.paid_amount || s.total) >= s.total;
+              {recentSales.map((s, idx) => {
+                const isPaid = s.paymentType !== 'credit' || Number(s.paidAmount || 0) >= Number(s.total || 0);
                 return (
                   <div key={s.id || idx} style={{
                     display: 'flex',
@@ -376,7 +387,7 @@ export function OwnerMobileDashboardPage() {
                     <div>
                       <div style={{ fontWeight: 700, color: '#1e293b' }}>{s.docNo || s.id}</div>
                       <div style={{ fontSize: '11px', color: '#64748b' }}>
-                        {s.customerName || s.customer_name || t('dashboard.owner_mobile_dashboard_page.s20', "عميل نقدي")} • {s.date ? new Date(s.date).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : t('dashboard.owner_mobile_dashboard_page.s21', "الآن")}
+                        {s.customerName || t('dashboard.owner_mobile_dashboard_page.s20', "عميل نقدي")} • {s.date ? new Date(s.date).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : t('dashboard.owner_mobile_dashboard_page.s21', "الآن")}
                       </div>
                     </div>
                     <div style={{ textAlign: 'left' }}>
@@ -412,7 +423,7 @@ export function OwnerMobileDashboardPage() {
               <span>{t('dashboard.owner_mobile_dashboard_page.s24', "تنبيه أصناف قاربت على النفاد")}</span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              {lowStock.map((item: any, idx: number) => (
+              {lowStock.map((item, idx) => (
                 <span key={item.id || idx} style={{
                   background: '#ffffff',
                   border: '1px solid #fcd34d',
@@ -421,7 +432,7 @@ export function OwnerMobileDashboardPage() {
                   fontSize: '12px',
                   color: '#78350f',
                 }}>
-                  {item.name} ({item.stock || item.quantity || 0} {t('dashboard.owner_mobile_dashboard_page.s25', "متبقي)")}
+                  {item.name} ({item.stock || 0} {t('dashboard.owner_mobile_dashboard_page.s25', "متبقي)")}
                 </span>
               ))}
             </div>

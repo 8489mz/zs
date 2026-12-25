@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsInt, IsNumber, IsOptional, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, Min, ValidateNested } from 'class-validator';
 
 // INV-DTO-PILOT-PURCHASES-INVENTORY (D2 pilot): POST
 // /api/purchases/:id/receive-goods took an inline body type, so the
@@ -29,4 +29,9 @@ export class ReceivePurchaseGoodsDto {
   @ValidateNested({ each: true })
   @Type(() => ReceivePurchaseGoodsItemDto)
   receivedItems!: ReceivePurchaseGoodsItemDto[];
+
+  /* INV-DRAWER-DOCUMENT-CASH-LINK: payment source of a cash draft. */
+  @IsOptional()
+  @IsIn(['cash_drawer', 'main_treasury'])
+  cashSource?: 'cash_drawer' | 'main_treasury';
 }

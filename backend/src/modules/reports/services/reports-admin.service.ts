@@ -22,6 +22,9 @@ import { buildReportListState } from '../helpers/reports-query.helper';
 import { buildPagination, getBusinessDayBounds } from '../helpers/reports-range.helper';
 import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
 import { runReadOnlyReport } from '../../../common/utils/read-only-report-tx';
+import { reportBranchPredicate, scopeReportQuery } from '../../../common/utils/report-branch-scope.util';
+import { tenantBaseCurrency } from '../../../common/utils/tenant-base-currency.util';
+import { currencyMoneyDigits } from '../../../common/utils/money-minor-units.engine';
 
 @Injectable()
 export class ReportsAdminService {
@@ -46,6 +49,7 @@ export class ReportsAdminService {
       );
     }
     return runReadOnlyReport(this.db, async (db) => {
+      const scoped = await scopeReportQuery(db, auth, query);
       const timezone = await getTenantTimezone(db, scope.tenantId);
       const { fromDate, toDate, searchPattern, filter, page, pageSize, offset } = buildReportListState(query, 25, {
         timezone,
@@ -111,12 +115,10 @@ export class ReportsAdminService {
         .where('t.created_at', '<=', toDate!)
         .where(this.tenantPredicate(auth, 't'));
 
-      if (query.branchId) {
-        const branchId = Number(query.branchId);
-        countQuery = countQuery.where('t.branch_id', '=', branchId);
-        rowsQuery = rowsQuery.where('t.branch_id', '=', branchId);
-        summaryQuery = summaryQuery.where('t.branch_id', '=', branchId);
-      }
+      const branchPredicate = reportBranchPredicate(scoped, 't.branch_id');
+      countQuery = countQuery.where(branchPredicate);
+      rowsQuery = rowsQuery.where(branchPredicate);
+      summaryQuery = summaryQuery.where(branchPredicate);
       if (query.locationId) {
         const locationId = Number(query.locationId);
         countQuery = countQuery.where('t.location_id', '=', locationId);
@@ -166,6 +168,7 @@ export class ReportsAdminService {
           totalItems,
           summaryRow: summaryRow as TreasurySummaryRow | null,
           nextCursor,
+          digits: currencyMoneyDigits(await tenantBaseCurrency(db, scope.tenantId)),
         }),
         scope,
       };
@@ -265,6 +268,11 @@ export class ReportsAdminService {
       throw new AppError('Missing required permissions', 'FORBIDDEN', 403);
     }
     return runReadOnlyReport(dbHandle, async (db) => {
+      const scoped = await scopeReportQuery(db, auth, query);
+      const inBranch = (column: string) => reportBranchPredicate(scoped, column);
+      const vanBranch = reportBranchPredicate(scoped, sql`coalesce(s.branch_id, van_loc.branch_id)`);
+      const vanBranchJoin = sql`left join van_sales_trips vt on vt.id = vfr.trip_id and vt.tenant_id = vfr.tenant_id
+            left join stock_locations van_loc on van_loc.id = vt.van_location_id and van_loc.tenant_id = vfr.tenant_id`;
       const timezone = await getTenantTimezone(db, tenantId);
 
       const { fromDate, toDate, searchPattern, page, pageSize, offset } = buildReportListState(query, 20, {
@@ -299,13 +307,15 @@ export class ReportsAdminService {
                    count(*)::int as returns_count,
                    coalesce(sum(vfr.total_amount), 0)::numeric as returns_total,
                    coalesce(sum(case when coalesce(s.total, 0) > 0 then least(coalesce(vfr.total_amount, 0), coalesce(vfr.total_amount, 0) * coalesce(s.tax_amount, 0) / s.total) else 0 end), 0)::numeric as returns_tax_total,
-                   max(vfr.created_at) as last_returns_at
+                   max(coalesce(vfr.approved_at, vfr.created_at)) as last_returns_at
             from van_field_returns vfr
             inner join sales s on s.id = vfr.sale_id and s.tenant_id = vfr.tenant_id
+            ${vanBranchJoin}
             where vfr.tenant_id = ${tenantId}
               and vfr.status = 'approved'
-              and vfr.created_at >= ${fromDate!}
-              and vfr.created_at <= ${toDate!}
+              and coalesce(vfr.approved_at, vfr.created_at) >= ${fromDate!}
+              and coalesce(vfr.approved_at, vfr.created_at) <= ${toDate!}
+              and ${vanBranch}
               and s.created_by is not null
             group by s.created_by
           ),
@@ -313,8 +323,12 @@ export class ReportsAdminService {
             select s.created_by as user_id,
                    coalesce(sum(
                      coalesce(nullif(it->>'qty', '')::numeric, 0)
-                     * coalesce(nullif(it->>'unitMultiplier', '')::numeric, 1)
-                     * coalesce(nullif(it->>'costPrice', '')::numeric, si2.cost_price, p.cost_price, 0)
+                     * coalesce(
+                         si2.cost_price,
+                         si3.cost_price,
+                         coalesce(nullif(greatest(nullif(it->>'unitMultiplier', '')::numeric, 0), 0), 1)
+                           * coalesce(nullif(it->>'costPrice', '')::numeric, p.cost_price, 0)
+                       )
                    ), 0)::numeric as returned_cogs
             from van_field_returns vfr
             inner join sales s on s.id = vfr.sale_id and s.tenant_id = vfr.tenant_id
@@ -322,11 +336,19 @@ export class ReportsAdminService {
               case when jsonb_typeof(vfr.items_json) = 'array' then vfr.items_json else '[]'::jsonb end
             ) as it
             left join sale_items si2 on si2.id = nullif(it->>'saleItemId', '')::bigint and si2.tenant_id = vfr.tenant_id
+              and si2.sale_id = vfr.sale_id and si2.product_id = nullif(it->>'productId', '')::bigint
+            left join lateral (
+              select case when count(*) = 1 then max(x.cost_price) end as cost_price from sale_items x
+              where x.tenant_id = vfr.tenant_id and x.sale_id = vfr.sale_id
+                and x.product_id = nullif(it->>'productId', '')::bigint
+            ) si3 on true
+            ${vanBranchJoin}
             left join products p on p.id = nullif(it->>'productId', '')::bigint and p.tenant_id = vfr.tenant_id
             where vfr.tenant_id = ${tenantId}
               and vfr.status = 'approved'
-              and vfr.created_at >= ${fromDate!}
-              and vfr.created_at <= ${toDate!}
+              and coalesce(vfr.approved_at, vfr.created_at) >= ${fromDate!}
+              and coalesce(vfr.approved_at, vfr.created_at) <= ${toDate!}
+              and ${vanBranch}
               and s.created_by is not null
             group by s.created_by
           )`
@@ -338,19 +360,19 @@ export class ReportsAdminService {
           )`;
 
       const baseMetricsCte = sql`
-        with sales_agg as (select created_by as user_id, count(*)::int as sales_count, coalesce(sum(total), 0)::numeric as sales_total, coalesce(sum(coalesce(tax_amount, 0)), 0)::numeric as sales_tax_total, max(created_at) as last_sales_at from sales where sales.tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and status = 'posted' group by created_by),
-        purchases_agg as (select created_by as user_id, count(*)::int as purchases_count, coalesce(sum(total), 0)::numeric as purchases_total, max(created_at) as last_purchases_at from purchases where purchases.tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and status = 'posted' group by created_by),
-        returns_agg as (select created_by as user_id, count(*)::int as returns_count, coalesce(sum(total), 0)::numeric as returns_total, max(created_at) as last_returns_at from return_documents where return_documents.tenant_id = ${tenantId} and return_type = 'sale' and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null group by created_by),
-        returns_tax_agg as (select rd.created_by as user_id, coalesce(sum(coalesce(ri.allocated_tax, 0)), 0)::numeric as returns_tax_total from return_items ri inner join return_documents rd on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id where rd.tenant_id = ${tenantId} and rd.return_type = 'sale' and rd.created_at >= ${fromDate!} and rd.created_at <= ${toDate!} and rd.created_by is not null group by rd.created_by),
+        with sales_agg as (select created_by as user_id, count(*)::int as sales_count, coalesce(sum(total), 0)::numeric as sales_total, coalesce(sum(coalesce(tax_amount, 0)), 0)::numeric as sales_tax_total, max(created_at) as last_sales_at from sales where sales.tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and status = 'posted' and ${inBranch('sales.branch_id')} group by created_by),
+        purchases_agg as (select created_by as user_id, count(*)::int as purchases_count, coalesce(sum(total), 0)::numeric as purchases_total, max(created_at) as last_purchases_at from purchases where purchases.tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and status = 'posted' and ${inBranch('purchases.branch_id')} group by created_by),
+        returns_agg as (select created_by as user_id, count(*)::int as returns_count, coalesce(sum(total), 0)::numeric as returns_total, max(created_at) as last_returns_at from return_documents where return_documents.tenant_id = ${tenantId} and return_type = 'sale' and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null and ${inBranch('return_documents.branch_id')} group by created_by),
+        returns_tax_agg as (select rd.created_by as user_id, coalesce(sum(coalesce(ri.allocated_tax, 0)), 0)::numeric as returns_tax_total from return_items ri inner join return_documents rd on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id where rd.tenant_id = ${tenantId} and rd.return_type = 'sale' and rd.created_at >= ${fromDate!} and rd.created_at <= ${toDate!} and rd.created_by is not null and ${inBranch('rd.branch_id')} group by rd.created_by),
         ${vanReturnsAggCte},
-        expenses_agg as (select created_by as user_id, count(*)::int as expenses_count, coalesce(sum(amount), 0)::numeric as expenses_total, max(expense_date) as last_expenses_at from expenses where expenses.tenant_id = ${tenantId} and nullif(to_jsonb(expenses)->>'cancelled_at', '') is null and expense_date >= ${fromDate!} and expense_date <= ${toDate!} and created_by is not null group by created_by),
+        expenses_agg as (select created_by as user_id, count(*)::int as expenses_count, coalesce(sum(amount), 0)::numeric as expenses_total, max(expense_date) as last_expenses_at from expenses where expenses.tenant_id = ${tenantId} and nullif(to_jsonb(expenses)->>'cancelled_at', '') is null and expense_date >= ${fromDate!} and expense_date <= ${toDate!} and created_by is not null and ${inBranch('expenses.branch_id')} group by created_by),
         audit_agg as (select created_by as user_id, count(*)::int as audit_count, max(created_at) as last_audit_at from audit_logs where audit_logs.tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and created_by is not null group by created_by),
-        shifts_agg as (select opened_by as user_id, count(*)::int as shifts_count, sum(case when status = 'open' then 1 else 0 end)::int as open_shifts, max(created_at) as last_shift_at from cashier_shifts where cashier_shifts.tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} group by opened_by),
+        shifts_agg as (select opened_by as user_id, count(*)::int as shifts_count, sum(case when status = 'open' then 1 else 0 end)::int as open_shifts, max(created_at) as last_shift_at from cashier_shifts where cashier_shifts.tenant_id = ${tenantId} and created_at >= ${fromDate!} and created_at <= ${toDate!} and ${inBranch('cashier_shifts.branch_id')} group by opened_by),
         -- F13 + Wave 3 #16: per-user sales COGS and net profit deduct sales VAT
         -- and approved van field returns (net of VAT & returned COGS) so VAT and
         -- field returns never inflate employee profit.
-        sales_cogs_agg as (select s.created_by as user_id, coalesce(sum(si.qty * si.cost_price), 0)::numeric as sales_cogs from sale_items si inner join sales s on s.id = si.sale_id and s.tenant_id = si.tenant_id where s.tenant_id = ${tenantId} and s.created_at >= ${fromDate!} and s.created_at <= ${toDate!} and s.created_by is not null and s.status = 'posted' group by s.created_by),
-        returned_cogs_agg as (select rd.created_by as user_id, coalesce(sum(ri.qty * coalesce(ri.cost_price, si.cost_price, p.cost_price, 0)), 0)::numeric as returned_cogs from return_items ri inner join return_documents rd on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id left join sale_items si on si.id = ri.sale_item_id and si.tenant_id = ri.tenant_id left join products p on p.id = ri.product_id and p.tenant_id = ri.tenant_id where rd.tenant_id = ${tenantId} and rd.return_type = 'sale' and rd.created_at >= ${fromDate!} and rd.created_at <= ${toDate!} and rd.created_by is not null group by rd.created_by),
+        sales_cogs_agg as (select s.created_by as user_id, coalesce(sum(si.qty * si.cost_price), 0)::numeric as sales_cogs from sale_items si inner join sales s on s.id = si.sale_id and s.tenant_id = si.tenant_id where s.tenant_id = ${tenantId} and s.created_at >= ${fromDate!} and s.created_at <= ${toDate!} and s.created_by is not null and s.status = 'posted' and ${inBranch('s.branch_id')} group by s.created_by),
+        returned_cogs_agg as (select rd.created_by as user_id, coalesce(sum(ri.qty * coalesce(ri.cost_price, si.cost_price, p.cost_price, 0)), 0)::numeric as returned_cogs from return_items ri inner join return_documents rd on rd.id = ri.return_document_id and rd.tenant_id = ri.tenant_id left join sale_items si on si.id = ri.sale_item_id and si.tenant_id = ri.tenant_id left join products p on p.id = ri.product_id and p.tenant_id = ri.tenant_id where rd.tenant_id = ${tenantId} and rd.return_type = 'sale' and rd.created_at >= ${fromDate!} and rd.created_at <= ${toDate!} and rd.created_by is not null and ${inBranch('rd.branch_id')} group by rd.created_by),
         employee_metrics as (
           select u.id, u.username, u.display_name, u.role, u.is_active,
           coalesce(sa.sales_count, 0) as sales_count, coalesce(sa.sales_total, 0) as sales_total,
@@ -443,7 +465,9 @@ export class ReportsAdminService {
     if (!(userId > 0)) throw new AppError('Invalid user', 'INVALID_USER_ID', 400);
 
     return runReadOnlyReport(this.db, async (db) => {
-      const summaryPayload = (await this.employeeSummary({ ...query, userId, page: 1, pageSize: 1 }, auth, db)) as {
+      const scoped = await scopeReportQuery(db, auth, query);
+      const inBranch = (column: string) => reportBranchPredicate(scoped, column);
+      const summaryPayload = (await this.employeeSummary({ ...scoped, userId, page: 1, pageSize: 1 }, auth, db)) as {
         rows?: Array<Record<string, unknown>>;
         summary?: Record<string, unknown>;
       };
@@ -458,21 +482,26 @@ export class ReportsAdminService {
       const activityType = String(query.activityType || 'all')
         .trim()
         .toLowerCase();
-      const activityClause = activityType && activityType !== 'all' ? sql` and activity_type = ${activityType}` : sql``;
+      // The filter speaks in plurals (sales/purchases); the rows are tagged sale/purchase.
+      const activityTag =
+        ({ sales: 'sale', purchases: 'purchase' } as Record<string, string>)[activityType] || activityType;
+      const activityClause = activityTag && activityTag !== 'all' ? sql` and activity_type = ${activityTag}` : sql``;
+      // Audit lines need the audit permission here too, exactly as auditLogs requires.
+      const canSeeAudit = auth.permissions.includes('audit') || auth.role === 'super_admin';
 
       const activitiesResult = await sql<any>`
         with activities as (
-          select 'sale'::text as activity_type, concat('فاتورة بيع ', coalesce(s.doc_no, concat('#', s.id::text))) as title, nullif(s.note, '') as details, s.total::numeric as amount, s.created_at, coalesce(s.doc_no, concat('#', s.id::text)) as reference_label from sales s where s.tenant_id = ${tenantId} and s.created_by = ${userId} and s.status = 'posted' and s.created_at >= ${fromDate!} and s.created_at <= ${toDate!}
+          select 'sale'::text as activity_type, concat('فاتورة بيع ', coalesce(s.doc_no, concat('#', s.id::text))) as title, nullif(s.note, '') as details, s.total::numeric as amount, s.created_at, coalesce(s.doc_no, concat('#', s.id::text)) as reference_label from sales s where s.tenant_id = ${tenantId} and ${inBranch('s.branch_id')} and s.created_by = ${userId} and s.status = 'posted' and s.created_at >= ${fromDate!} and s.created_at <= ${toDate!}
           union all
-          select 'purchase'::text as activity_type, concat('فاتورة شراء ', coalesce(p.doc_no, concat('#', p.id::text))) as title, nullif(p.note, '') as details, p.total::numeric as amount, p.created_at, coalesce(p.doc_no, concat('#', p.id::text)) as reference_label from purchases p where p.tenant_id = ${tenantId} and p.created_by = ${userId} and p.status = 'posted' and p.created_at >= ${fromDate!} and p.created_at <= ${toDate!}
+          select 'purchase'::text as activity_type, concat('فاتورة شراء ', coalesce(p.doc_no, concat('#', p.id::text))) as title, nullif(p.note, '') as details, p.total::numeric as amount, p.created_at, coalesce(p.doc_no, concat('#', p.id::text)) as reference_label from purchases p where p.tenant_id = ${tenantId} and ${inBranch('p.branch_id')} and p.created_by = ${userId} and p.status = 'posted' and p.created_at >= ${fromDate!} and p.created_at <= ${toDate!}
           union all
-          select 'returns'::text as activity_type, concat('مرتجع ', coalesce(r.doc_no, concat('#', r.id::text))) as title, nullif(r.note, '') as details, r.total::numeric as amount, r.created_at, coalesce(r.doc_no, concat('#', r.id::text)) as reference_label from return_documents r where r.tenant_id = ${tenantId} and r.created_by = ${userId} and r.created_at >= ${fromDate!} and r.created_at <= ${toDate!}
+          select 'returns'::text as activity_type, concat('مرتجع ', coalesce(r.doc_no, concat('#', r.id::text))) as title, nullif(r.note, '') as details, r.total::numeric as amount, r.created_at, coalesce(r.doc_no, concat('#', r.id::text)) as reference_label from return_documents r where r.tenant_id = ${tenantId} and ${inBranch('r.branch_id')} and r.created_by = ${userId} and r.created_at >= ${fromDate!} and r.created_at <= ${toDate!}
           union all
-          select 'expenses'::text as activity_type, concat('مصروف ', e.title) as title, nullif(e.note, '') as details, e.amount::numeric as amount, e.expense_date as created_at, concat('#', e.id::text) as reference_label from expenses e where e.tenant_id = ${tenantId} and nullif(to_jsonb(e)->>'cancelled_at', '') is null and e.created_by = ${userId} and e.expense_date >= ${fromDate!} and e.expense_date <= ${toDate!}
+          select 'expenses'::text as activity_type, concat('مصروف ', e.title) as title, nullif(e.note, '') as details, e.amount::numeric as amount, e.expense_date as created_at, concat('#', e.id::text) as reference_label from expenses e where e.tenant_id = ${tenantId} and ${inBranch('e.branch_id')} and nullif(to_jsonb(e)->>'cancelled_at', '') is null and e.created_by = ${userId} and e.expense_date >= ${fromDate!} and e.expense_date <= ${toDate!}
           union all
-          select 'shifts'::text as activity_type, concat('فتح وردية ', coalesce(cs.doc_no, concat('#', cs.id::text))) as title, nullif(cs.opening_note, '') as details, cs.opening_cash::numeric as amount, cs.created_at, coalesce(cs.doc_no, concat('#', cs.id::text)) as reference_label from cashier_shifts cs where cs.tenant_id = ${tenantId} and cs.opened_by = ${userId} and cs.created_at >= ${fromDate!} and cs.created_at <= ${toDate!}
+          select 'shifts'::text as activity_type, concat('فتح وردية ', coalesce(cs.doc_no, concat('#', cs.id::text))) as title, nullif(cs.opening_note, '') as details, cs.opening_cash::numeric as amount, cs.created_at, coalesce(cs.doc_no, concat('#', cs.id::text)) as reference_label from cashier_shifts cs where cs.tenant_id = ${tenantId} and ${inBranch('cs.branch_id')} and cs.opened_by = ${userId} and cs.created_at >= ${fromDate!} and cs.created_at <= ${toDate!}
           union all
-          select 'audit'::text as activity_type, a.action as title, nullif(a.details, '') as details, null::numeric as amount, a.created_at, concat('#', a.id::text) as reference_label from audit_logs a where a.tenant_id = ${tenantId} and a.created_by = ${userId} and a.created_at >= ${fromDate!} and a.created_at <= ${toDate!}
+          select 'audit'::text as activity_type, a.action as title, nullif(a.details, '') as details, null::numeric as amount, a.created_at, concat('#', a.id::text) as reference_label from audit_logs a where a.tenant_id = ${tenantId} and ${canSeeAudit}::boolean and a.created_by = ${userId} and a.created_at >= ${fromDate!} and a.created_at <= ${toDate!}
         ) select * from activities where 1 = 1 ${activityClause} order by created_at desc, reference_label desc limit ${limit}`.execute(
         db,
       );

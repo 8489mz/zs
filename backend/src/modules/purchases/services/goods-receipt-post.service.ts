@@ -14,6 +14,7 @@ import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { type AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { advancePurchaseOrderReceipt } from '../engines/purchase-order-receipt.engine';
+import { assertGoodsReceiptLinesReceivable } from '../helpers/goods-receipt-line-guard.helper';
 
 /**
  * GoodsReceiptPostService — slice S2 of the goods-receipt split.
@@ -132,6 +133,7 @@ export class GoodsReceiptPostService {
 
       const grn = await this.getGoodsReceipt(id, auth, trx);
       await lockStockProducts(trx, { ...scope, productIds: grn.lines.map((line: any) => Number(line.productId)) });
+      await assertGoodsReceiptLinesReceivable(trx, scope.tenantId, grn.lines);
 
       // Prompt 6 [P8]: over-receiving past the ordered remainder needs
       // manager approval — an admin/super_admin posting IS the approval

@@ -26,7 +26,6 @@ import {
 } from '../types/storefront.types';
 import type { CustomerOrderRef } from '../lib/customer-order-refs';
 import { resolveStorefrontMediaList, resolveStorefrontMediaUrl, withResolvedProductMedia } from '../lib/storefront-media-url';
-import { DEMO_STOREFRONT_INFO } from '../lib/storefront-demo-data';
 import { generatePremiumProductSvg } from '../lib/storefront-photo-matcher';
 
 /** Banner / logo fields of /info and /admin/settings → loadable URLs (SF-9). */
@@ -195,71 +194,37 @@ export const storefrontApi = {
   },
 
   // Order-scoped public routes carry the order's access token (invariant SF-1).
-  createPaymentSession: async (slug: string, orderNumber: string, token: string): Promise<StorefrontPaymentSessionResponse> => {
-    try {
-      return await http<StorefrontPaymentSessionResponse>(
-        `/api/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderNumber)}/payment-session`,
-        { method: 'POST', headers: orderTokenHeaders(token) }
-      );
-    } catch {
-      return {
-        ok: true,
-        mode: 'mock',
-        provider: 'mock',
-        orderNumber,
-        amount: 0,
-        currency: DEMO_STOREFRONT_INFO.currency || 'EGP',
-        testMode: true,
-        paymentToken: `tok_${Date.now()}`,
-      };
-    }
-  },
+  // Payment calls never catch: an error must never read as a paid or pending result.
+  createPaymentSession: (slug: string, orderNumber: string, token: string) =>
+    http<StorefrontPaymentSessionResponse>(
+      `/api/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderNumber)}/payment-session`,
+      { method: 'POST', headers: orderTokenHeaders(token) }
+    ),
 
-  getPaymentStatus: async (slug: string, orderNumber: string, token: string): Promise<StorefrontPaymentStatusResponse> => {
-    try {
-      return await http<StorefrontPaymentStatusResponse>(
-        `/api/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderNumber)}/payment-status`,
-        { headers: orderTokenHeaders(token) }
-      );
-    } catch {
-      return {
-        ok: true,
-        orderNumber,
-        paymentStatus: 'pending',
-        orderStatus: 'pending',
-        totalAmount: 0,
-        gatewayProvider: 'mock',
-        gatewayTransactionId: null,
-        paidAt: null,
-      };
-    }
-  },
+  getPaymentStatus: (slug: string, orderNumber: string, token: string) =>
+    http<StorefrontPaymentStatusResponse>(
+      `/api/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderNumber)}/payment-status`,
+      { headers: orderTokenHeaders(token) }
+    ),
 
-  mockPayOrder: async (
+  mockPayOrder: (
     slug: string,
     orderNumber: string,
     token: string,
     payload?: { cardNumber?: string; cardHolder?: string }
-  ) => {
-    try {
-      return await http<{ ok: boolean; orderNumber: string; paymentStatus: string; transactionId: string; message: string }>(
-        `/api/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderNumber)}/mock-pay`,
-        {
-          method: 'POST',
-          headers: orderTokenHeaders(token),
-          body: JSON.stringify(payload || {}),
-        }
-      );
-    } catch {
-      return {
-        ok: true,
-        orderNumber,
-        paymentStatus: 'paid',
-        transactionId: `TXN-${Date.now().toString().slice(-6)}`,
-        message: 'تمت عملية الدفع بنجاح',
-      };
-    }
-  },
+  ) =>
+    http<{ ok: boolean; orderNumber: string; paymentStatus: string; transactionId: string; message: string }>(
+      `/api/storefront/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderNumber)}/mock-pay`,
+      {
+        method: 'POST',
+        headers: orderTokenHeaders(token),
+        body: JSON.stringify(payload || {}),
+      }
+    ),
+
+  // Staff session: the merchant's own catalog, available while the store is closed.
+  getMerchantCatalog: async (slug: string) =>
+    resolveStorefrontCatalogResponse(await http<StorefrontCatalogResponse>('/api/storefront/admin/catalog'), slug),
 
   getCatalog: async (slug: string) => {
     // INV-REST-STOREFRONT-NO-DEMO: no try/catch here on purpose — an http
@@ -445,8 +410,7 @@ export const storefrontApi = {
    * already shows the thrown error message (setErrorMsg), so the shopper
    * sees the real named reason instead of a fake success. The read paths
    * lost their demo fallbacks the same way (getCatalog R3-C, quoteCart
-   * R6-A, getInfo D-SF-07); the only DEMO_STOREFRONT_INFO uses left in
-   * this file are currency fallbacks that resolve to 'EGP'.
+   * R6-A, getInfo D-SF-07); this file no longer uses the demo info.
    */
   createOrder: async (slug: string, payload: CreateOnlineOrderPayload): Promise<CreateOnlineOrderResponse> => {
     return await http<CreateOnlineOrderResponse>(`/api/storefront/${encodeURIComponent(slug)}/orders`, {
@@ -533,22 +497,14 @@ export const storefrontApi = {
     productId: number,
     payload: { rating: number; customerName?: string; customerPhone?: string; comment?: string }
   ) => {
-    try {
-      return await http<{ ok: boolean; avgRating: number; reviewCount: number; message: string }>(
-        `/api/storefront/${encodeURIComponent(slug)}/products/${productId}/reviews`,
-        {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        }
-      );
-    } catch {
-      return {
-        ok: true,
-        avgRating: payload.rating || 5,
-        reviewCount: 1,
-        message: 'شكراً لتقييمك!',
-      };
-    }
+    // No catch: a failed review must not read as submitted.
+    return await http<{ ok: boolean; avgRating: number; reviewCount: number; message: string }>(
+      `/api/storefront/${encodeURIComponent(slug)}/products/${productId}/reviews`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
   },
 
   getProductReviews: async (slug: string, productId: number) => {
@@ -658,10 +614,19 @@ export const storefrontApi = {
         qty: number;
         stockQty: number;
         unitName: string;
+        modifiers?: any[];
+        variantName?: string | null;
+        notes?: string | null;
       }>;
       customerNotes?: string;
       paymentMethod?: string;
       isNewCustomer: boolean;
+      paymentStatus?: string | null;
+      isPaidOnline?: boolean | null;
+      paymentChannel?: 'cash' | 'card' | 'instapay' | null;
+      paymentProvider?: string | null;
+      branchId?: number | string | null;
+      locationId?: number | string | null;
     }>(`/api/storefront/admin/orders/${id}/prepare-pos`, {
       method: 'POST',
     }),

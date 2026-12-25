@@ -6,6 +6,7 @@ import { Field } from '@/shared/ui/field';
 import { Button } from '@/shared/ui/button';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
+import { PasswordReveal } from '@/shared/components/password-reveal';
 import { cashDrawerApi } from '@/lib/api/cash-drawer';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { useAuthStore } from '@/stores/auth-store';
@@ -299,31 +300,34 @@ export function PosOpenShiftModal(props: PosOpenShiftModalProps) {
 
               {isPasswordRequired && (
                 <Field label={t('pos.pos_workspace.pos_open_shift_modal.password_label', 'كلمة مرور المستخدم الحالي (تأكيد الفتح)')}>
-                  <input
-                    type="password"
-                    placeholder={t('pos.pos_workspace.pos_open_shift_modal.password_placeholder', 'أدخل كلمة المرور لتأكيد فتح الوردية')}
-                    required
-                    {...register('password', { required: true })}
-                    disabled={isPending}
-                    autoComplete="new-password"
-                    data-lpignore="true"
-                    data-1p-ignore="true"
-                    data-form-type="other"
-                    autoCorrect="off"
-                    autoCapitalize="off"
-                    spellCheck={false}
-                    style={{
-                      width: '100%',
-                      height: '36px',
-                      boxSizing: 'border-box',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      padding: '0 10px',
-                      fontSize: '13px',
-                      fontWeight: 700,
-                      background: '#ffffff',
-                    }}
-                  />
+                  <PasswordReveal>
+                    <input
+                      type="password"
+                      aria-label={t('pos.pos_workspace.pos_open_shift_modal.password_label', 'كلمة مرور المستخدم الحالي (تأكيد الفتح)')}
+                      placeholder={t('pos.pos_workspace.pos_open_shift_modal.password_placeholder', 'أدخل كلمة المرور لتأكيد فتح الوردية')}
+                      required
+                      {...register('password', { required: true })}
+                      disabled={isPending}
+                      autoComplete="new-password"
+                      data-lpignore="true"
+                      data-1p-ignore="true"
+                      data-form-type="other"
+                      autoCorrect="off"
+                      autoCapitalize="off"
+                      spellCheck={false}
+                      style={{
+                        width: '100%',
+                        height: '36px',
+                        boxSizing: 'border-box',
+                        borderRadius: '8px',
+                        border: '1px solid #cbd5e1',
+                        padding: '0 10px',
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        background: '#ffffff',
+                      }}
+                    />
+                  </PasswordReveal>
                 </Field>
               )}
             </div>
@@ -331,31 +335,34 @@ export function PosOpenShiftModal(props: PosOpenShiftModalProps) {
 
           {SINGLE_STORE_MODE && isPasswordRequired && (
             <Field label={t('pos.pos_workspace.pos_open_shift_modal.password_label', 'كلمة مرور المستخدم الحالي (تأكيد الفتح)')}>
-              <input
-                type="password"
-                placeholder={t('pos.pos_workspace.pos_open_shift_modal.password_placeholder', 'أدخل كلمة المرور لتأكيد فتح الوردية')}
-                required
-                {...register('password', { required: true })}
-                disabled={isPending}
-                autoComplete="new-password"
-                data-lpignore="true"
-                data-1p-ignore="true"
-                data-form-type="other"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                style={{
-                  width: '100%',
-                  height: '36px',
-                  boxSizing: 'border-box',
-                  borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  padding: '0 10px',
-                  fontSize: '13px',
-                  fontWeight: 700,
-                  background: '#ffffff',
-                }}
-              />
+              <PasswordReveal>
+                <input
+                  type="password"
+                  aria-label={t('pos.pos_workspace.pos_open_shift_modal.password_label', 'كلمة مرور المستخدم الحالي (تأكيد الفتح)')}
+                  placeholder={t('pos.pos_workspace.pos_open_shift_modal.password_placeholder', 'أدخل كلمة المرور لتأكيد فتح الوردية')}
+                  required
+                  {...register('password', { required: true })}
+                  disabled={isPending}
+                  autoComplete="new-password"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-form-type="other"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  style={{
+                    width: '100%',
+                    height: '36px',
+                    boxSizing: 'border-box',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                    padding: '0 10px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    background: '#ffffff',
+                  }}
+                />
+              </PasswordReveal>
             </Field>
           )}
 

@@ -37,6 +37,8 @@ import {
   assertCashDrawerSufficientForPayout,
   resolveSupplierCashSource,
 } from '../../../common/utils/cash-drawer-payout.util';
+import { requireMainTreasuryAccountId } from '../../../common/utils/main-treasury-account.util';
+import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids';
 
 type ScheduleRow = {
   id: number;
@@ -578,6 +580,10 @@ export class SupplierPaymentSchedulesService {
           .forUpdate()
           .executeTakeFirst();
         if (!supplier) throw new AppError('Supplier not found', 'SUPPLIER_NOT_FOUND', 404);
+        await assertTenantOwnsIds(trx, tenantScope.tenantId, [
+          { table: 'branches', ids: [payload.branchId] },
+          { table: 'stock_locations', ids: [payload.locationId] },
+        ]);
         const installment = await db
           .selectFrom('supplier_payment_schedules')
           .selectAll()
@@ -784,6 +790,10 @@ export class SupplierPaymentSchedulesService {
           branchId,
           locationId,
           paymentChannel,
+          // The journal credits 1111 for this source; the treasury row must match.
+          paymentChannel === 'cash' && payload.cashSource === 'main_treasury'
+            ? { chartAccountId: await requireMainTreasuryAccountId(trx, tenantScope.tenantId) }
+            : undefined,
         );
         const posting = await this.accountingPosting.postSupplierPaymentScheduleSettlement(
           trx,

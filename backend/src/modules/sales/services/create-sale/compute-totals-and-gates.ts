@@ -324,6 +324,40 @@ export class ComputeTotalsAndGatesService {
         await this.authz.authorizeDiscountOverride(String(normalized.managerPin || '').trim(), auth, trx);
       }
     }
+    // Online twin of the gate above: a price cut and a discount are each capped
+    // alone, so stacked they beat the cap. manualPriceReductions holds only
+    // cashier edits (measured from offer/list price, approved terms skipped).
+    if (!ctx.isOfflineSyncSale) {
+      const reductionAmount = roundSaleResidual(
+        (ctx.manualPriceReductions || []).reduce((sum, line) => sum + line.reductionAmount, 0),
+        moneyDigits,
+      );
+      // A plain rounding discount (same allowance as assertDiscountChangeAllowed) stays free.
+      const configuredAllowance = Number(settingsMap.get('posSmallDiscountFlatAllowance'));
+      const flatAllowance = Number.isFinite(configuredAllowance) && configuredAllowance >= 0 ? configuredAllowance : 2;
+      if (reductionAmount > 0.0001 && unapprovedDiscount > flatAllowance + 0.0001) {
+        const combinedCap = resolvePriceListDiscountCap(settingsMap);
+        const combinedGate = decideOfflineCombinedDiscountGate({
+          isOfflineSyncSale: false,
+          appliesToOnlineSale: true,
+          driftAmount: reductionAmount,
+          unapprovedDiscount,
+          grossDiscountBase,
+          capPercent: combinedCap.capPercent,
+          fixedCapAmount: combinedCap.fixedCapAmount,
+        });
+        const isAdminForCombinedGate = auth.role === 'admin' || auth.role === 'super_admin';
+        // Without canDiscount the discount gate above has already verified this PIN.
+        if (
+          combinedGate.needsManagerPin &&
+          !isAdminForCombinedGate &&
+          !this.authz.hasPermission(auth, '*') &&
+          this.authz.hasPermission(auth, 'canDiscount')
+        ) {
+          await this.authz.authorizeDiscountOverride(String(normalized.managerPin || '').trim(), auth, trx);
+        }
+      }
+    }
     if (effectiveDiscount > subtotal) throw new AppError('Discount cannot exceed subtotal', 'INVALID_DISCOUNT', 400);
     // R4-A (INV-REST-SALE-MONEY-TRUTH): the dine-in service charge
     // is a tenant decision, not a client assertion — same shape as

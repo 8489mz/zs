@@ -17,7 +17,7 @@
 
 ## Kysely / SQL Table Footprint
 - **Writes (0):** none
-- **Reads (16):** `customer_ledger`[FIN], `sales`[FIN], `audit_logs`, `customer_installments`, `customers`, `expenses`, `online_orders`, `pharmacy_batches`, `product_categories`, `products`, `return_documents`, `return_items`, `sale_items`, `services`, `settings`, `stock_movements`
+- **Reads (17):** `customer_ledger`[FIN], `sales`[FIN], `audit_logs`, `customer_installments`, `customers`, `expenses`, `online_orders`, `pharmacy_batches`, `product_categories`, `product_location_stock`, `products`, `return_documents`, `return_items`, `sale_items`, `services`, `settings`, `stock_movements`
 
 ## Module Neighbors
 - **Outbound (0):** none

@@ -16,6 +16,7 @@ import { PurchasesFinanceService } from './purchases-finance.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
+import { resolvePurchaseCashRestore } from '../helpers/purchase-drawer-cash.helper';
 import { reversePurchaseTrackedStock } from '../helpers/purchase-cancellation-trace.helper';
 import { assertPurchaseHasNoSettledAllocations } from '../helpers/supplier-payment-allocation.helper';
 import { buildPurchaseReferenceNote, calculatePurchaseStockDecrease } from '../helpers/purchases-write.helper';
@@ -207,7 +208,13 @@ export class PurchasesWriteCancelService {
       if (purchase.payment_type === 'credit' && purchase.supplier_id) {
         await lockSuppliersAsc(trx, scope.tenantId, [Number(purchase.supplier_id)]);
       }
+      // INV-DRAWER-DOCUMENT-CASH-LINK: where the cash returns (shift lock before stock locks).
+      const restoreLeg =
+        purchase.payment_type === 'credit' && purchase.supplier_id
+          ? null
+          : await resolvePurchaseCashRestore(trx, auth, purchase);
       await lockStockProducts(trx, { ...scope, productIds: items.map((item) => Number(item.product_id)) });
+      const cancelResiduals: Array<{ productId: number; cogsVariance: number; locationId: number | null }> = [];
       for (const item of [...items].sort((a, b) => Number(a.product_id || 0) - Number(b.product_id || 0))) {
         if (!item.product_id) continue;
         if (cancelServiceProductIds.has(Number(item.product_id))) continue;
@@ -296,7 +303,7 @@ export class PurchasesWriteCancelService {
             Number(purchase.tax_rate || 0),
             Boolean(purchase.prices_include_tax),
           );
-          await revalueStockReturn(
+          const { residualVariance } = await revalueStockReturn(
             trx,
             scope.tenantId,
             Number(item.product_id),
@@ -304,7 +311,30 @@ export class PurchasesWriteCancelService {
             removeQty,
             roundMoney(removeQty * removedBaseUnitCost, moneyDigits),
           );
+          if (residualVariance) {
+            cancelResiduals.push({
+              productId: Number(item.product_id),
+              cogsVariance: residualVariance,
+              locationId: itemLocationId ? Number(itemLocationId) : null,
+            });
+          }
         }
+      }
+
+      if (cancelResiduals.length > 0 && typeof this.accountingPosting.postNegativeStockCogsVariance === 'function') {
+        await this.accountingPosting.postNegativeStockCogsVariance(
+          trx,
+          {
+            sourceType: 'purchase_cancel',
+            sourceId: purchaseId,
+            docLabel: `PUR-${purchaseId}`,
+            items: cancelResiduals,
+            branchId: purchase.branch_id,
+            locationId: purchase.location_id,
+            reason: 'return_cost_difference',
+          },
+          auth,
+        );
       }
 
       if (purchase.payment_type === 'credit' && purchase.supplier_id) {
@@ -345,6 +375,8 @@ export class PurchasesWriteCancelService {
           auth,
           purchase.branch_id,
           purchase.location_id,
+          'cash',
+          restoreLeg,
         );
       }
 

@@ -744,32 +744,32 @@ async function main(): Promise<void> {
       console.log('  86’d modifier component rejection passed');
     }
 
-    // (h) GATE: a non-restaurant tenant is NOT contract-enforced — the
-    // mandatory group is not enforced and an unknown option's client
-    // price is stored as sent (POS parity for the feature-off path).
+    // (h) GATE: the public route never trusts a client modifier price,
+    // whatever the activity — an unknown option on a non-restaurant
+    // tenant is refused instead of being stored at the price sent.
     {
       await resetDb(pg);
       await seedFoundation(db);
       const service = buildService(db);
-      const result: any = await service.createOnlineOrder(SLUG3, {
-        customerName: 'عميل اختبار',
-        customerPhone: '01012345678',
-        countryCode: 'EG',
-        customerAddress: 'شارع التحرير 12، القاهرة',
-        orderType: 'delivery',
-        fulfillmentType: 'delivery',
-        items: [{ productId: 301, quantity: 1, modifiers: [{ optionId: 9999, name: 'Ghost', qty: 1, price: 77 }] }],
-        paymentMethod: 'cod',
-      } as any);
-      assert.equal(result.ok, true, 'the non-restaurant order must be created without contract enforcement');
-      assert.equal(
-        Number(result.totalAmount),
-        177,
-        'the non-restaurant total keeps the client modifier price as sent (100 + 77)',
+      await assert.rejects(
+        service.createOnlineOrder(SLUG3, {
+          customerName: 'عميل اختبار',
+          customerPhone: '01012345678',
+          countryCode: 'EG',
+          customerAddress: 'شارع التحرير 12، القاهرة',
+          orderType: 'delivery',
+          fulfillmentType: 'delivery',
+          items: [{ productId: 301, quantity: 1, modifiers: [{ optionId: 9999, name: 'Ghost', qty: 1, price: 77 }] }],
+          paymentMethod: 'cod',
+        } as any),
+        (error: unknown) => {
+          expectAppErrorCode(error, 'RESTAURANT_MODIFIER_OPTION_INVALID', 422);
+          return true;
+        },
+        'a non-restaurant order must not accept a client modifier price with no server truth',
       );
-      const order = await readOrder(db, Number(result.orderId));
-      assert.equal(Number(storedModifiers(order)[0]?.price), 77, 'the non-restaurant modifier is stored as sent');
-      console.log('  non-restaurant gate pass-through passed');
+      assert.equal(await countOrders(db, TENANT3), 0, 'the refused order leaves no order row');
+      console.log('  non-restaurant server pricing passed');
     }
 
     // (i) EDIT: updateCustomerOrder keeps the modifiers, re-priced, with

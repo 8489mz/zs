@@ -6,6 +6,11 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AccountingPostingService } from '../accounting-posting.service';
 import { tenantBaseCurrency } from '../accounting-currency';
+import {
+  getTenantTimezone,
+  tenantDayEndInstant,
+  tenantDayStartInstant,
+} from '../../../common/utils/tenant-timezone.util';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../engines/money-minor-units.engine';
 import { readJournalEntryNo } from '../engines/journal-number.engine';
 import {
@@ -452,6 +457,10 @@ export class WithholdingTaxService {
       const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
       const toBookMoney = (value: number): number => roundMoney(value, bookDigits);
 
+      const tz = await getTenantTimezone(trx as any, tenantId);
+      const fromInstant = tenantDayStartInstant(fromDate.slice(0, 10), tz);
+      const toExclusive = new Date(tenantDayEndInstant(toDate.slice(0, 10), tz).getTime() + 1);
+
       // Fetch purchases that exceed 300 EGP and are not cancelled
       const purchases = await trx
         .selectFrom('purchases as p')
@@ -460,7 +469,7 @@ export class WithholdingTaxService {
         )
         .where('p.tenant_id', '=', tenantId)
         .where('p.status', '=', 'posted')
-        .where(sql<boolean>`p.created_at >= ${fromDate}::date AND p.created_at < (${toDate}::date + interval '1 day')`)
+        .where(sql<boolean>`p.created_at >= ${fromInstant} AND p.created_at < ${toExclusive}`)
         .where('p.subtotal', '>=', 300) // Egyptian legal minimum threshold for Form 41
         .select([
           'p.id as purchase_id',

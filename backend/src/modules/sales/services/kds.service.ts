@@ -12,6 +12,9 @@ import {
   type KdsStation,
   type KdsTicketStatus,
 } from '../helpers/kds-station.helper';
+import { storedModifierList } from '../../../common/utils/stored-line-modifiers.util';
+import { branchScopeSqlPredicate } from '../../../common/utils/branch-scope-predicate.util';
+import { kdsBranchVisible, loadKdsBranchIds } from '../helpers/kds-branch-scope.helper';
 
 export type { KdsStation, KdsTicketStatus, KdsItemStatus };
 export type KdsUrgencyLevel = 'normal' | 'warning' | 'critical';
@@ -215,21 +218,27 @@ export class KdsService {
 
   private async assertTicketOwned(
     db: Kysely<Database>,
-    tenantId: string,
+    auth: AuthContext,
+    branchIds: number[] | null,
     ticketId: number,
     itemId?: number,
   ): Promise<void> {
+    const { tenantId } = requireTenantScope(auth);
     if (!Number.isSafeInteger(ticketId) || ticketId <= 0) {
       throw new BadRequestException('رقم تذكرة المطبخ غير صالح');
     }
     if (ticketId >= 10_000_000) {
       const agg = await db
         .selectFrom('pos_aggregator_orders')
-        .select(['id', 'status', 'order_payload', 'created_at'])
+        .select(['id', 'status', 'order_payload', 'created_at', 'branch_id'])
         .where('id', '=', ticketId - 10_000_000)
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst();
-      if (!agg || !['received', 'preparing', 'ready', 'picked_up'].includes(String(agg.status))) {
+      if (
+        !agg ||
+        !['received', 'preparing', 'ready', 'picked_up'].includes(String(agg.status)) ||
+        !kdsBranchVisible(auth, branchIds, agg.branch_id)
+      ) {
         throw new NotFoundException('تذكرة التوصيل غير موجودة أو ألغيت');
       }
       // R4-E I18: state may only be written inside the 14h ticket window,
@@ -255,14 +264,15 @@ export class KdsService {
     }
     const sale = await db
       .selectFrom('sales')
-      .select(['id', 'status', 'order_type', 'created_at'])
+      .select(['id', 'status', 'order_type', 'created_at', 'branch_id'])
       .where('id', '=', ticketId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
     if (
       !sale ||
       sale.status === 'cancelled' ||
-      !['dine_in', 'takeaway', 'delivery'].includes(String(sale.order_type || 'dine_in'))
+      !['dine_in', 'takeaway', 'delivery'].includes(String(sale.order_type || 'dine_in')) ||
+      !kdsBranchVisible(auth, branchIds, sale.branch_id)
     ) {
       throw new NotFoundException('تذكرة المطعم غير موجودة أو ألغيت');
     }
@@ -328,6 +338,33 @@ export class KdsService {
     await this.saveKdsStoreState(tenantId, state, trx);
   }
 
+  /** The recall button must not point at another branch's ticket. */
+  private async visibleLastServedId(
+    auth: AuthContext,
+    branchIds: number[] | null,
+    lastId: number | undefined,
+    db: Kysely<Database> = this.db,
+  ): Promise<number | undefined> {
+    if (!lastId || !branchIds) return lastId;
+    const { tenantId } = requireTenantScope(auth);
+    if (lastId >= 10_000_000) {
+      const agg = await db
+        .selectFrom('pos_aggregator_orders')
+        .select(['branch_id'])
+        .where('id', '=', lastId - 10_000_000)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      return agg && kdsBranchVisible(auth, branchIds, agg.branch_id) ? lastId : undefined;
+    }
+    const sale = await db
+      .selectFrom('sales')
+      .select(['branch_id'])
+      .where('id', '=', lastId)
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    return sale && kdsBranchVisible(auth, branchIds, sale.branch_id) ? lastId : undefined;
+  }
+
   /**
    * Get all active kitchen tickets (pending, cooking, ready) within the last 14 hours
    */
@@ -344,6 +381,7 @@ export class KdsService {
   }> {
     const { tenantId } = requireTenantScope(auth);
     const runtimeState = await this.getKdsStoreState(tenantId);
+    const branchIds = await loadKdsBranchIds(this.db, auth);
 
     // Fetch sales from the past 14 hours
     const fourteenHoursAgo = new Date(Date.now() - 14 * 60 * 60 * 1000);
@@ -379,6 +417,11 @@ export class KdsService {
       .where('s.created_at', '>=', fourteenHoursAgo)
       .where('s.status', '!=', 'cancelled')
       .where('s.order_type', 'in', ['dine_in', 'takeaway', 'delivery']);
+    if (branchIds) {
+      salesQuery = salesQuery.where(
+        sql<boolean>`(s.branch_id IS NULL OR ${branchScopeSqlPredicate(auth, branchIds, 's.branch_id')})`,
+      );
+    }
     if (servedIds.length) salesQuery = salesQuery.where(sql<boolean>`s.id <> ALL(${servedIds}::bigint[])`);
     // R4-E I16: the banner needs the real total, not just the flag.
     const countRow = await salesQuery
@@ -471,16 +514,7 @@ export class KdsService {
         const itemStatus: KdsItemStatus =
           ticketStored?.itemsStatus?.[String(itemId)] || (ticketStatus === 'ready' ? 'ready' : 'pending');
 
-        let mods: Array<{ name: string; qty?: number; price?: number }> = [];
-        if (typeof item.modifiers === 'string') {
-          try {
-            mods = JSON.parse(item.modifiers);
-          } catch {
-            mods = [];
-          }
-        } else if (Array.isArray(item.modifiers)) {
-          mods = item.modifiers;
-        }
+        const mods = storedModifierList<{ name: string; qty?: number; price?: number }>(item.modifiers) ?? [];
 
         return {
           id: itemId,
@@ -568,6 +602,7 @@ export class KdsService {
         'o.rider_name',
         'o.order_payload',
         'o.created_at',
+        'o.branch_id',
         'a.code as aggregator_code',
         'a.name as aggregator_name',
       ])
@@ -578,6 +613,7 @@ export class KdsService {
       .execute();
 
     for (const agg of aggOrders) {
+      if (!kdsBranchVisible(auth, branchIds, agg.branch_id)) continue;
       const aggTicketId = 10_000_000 + Number(agg.id);
       const ticketStored = runtimeState.tickets[String(aggTicketId)];
       const mappedStatus: KdsTicketStatus =
@@ -670,7 +706,7 @@ export class KdsService {
     return {
       tickets,
       stats,
-      lastServedId: runtimeState.lastServedId,
+      lastServedId: await this.visibleLastServedId(auth, branchIds, runtimeState.lastServedId),
       truncated,
       totalActive,
       kdsStateCorrupt: runtimeState.corrupt === true,
@@ -686,8 +722,9 @@ export class KdsService {
     ticketId: number,
   ): Promise<{ ticketId: number; newStatus: KdsTicketStatus }> {
     const { tenantId } = requireTenantScope(auth);
+    const branchIds = await loadKdsBranchIds(this.db, auth);
     return this.withKdsWrite(tenantId, async (trx) => {
-      await this.assertTicketOwned(trx, tenantId, ticketId);
+      await this.assertTicketOwned(trx, auth, branchIds, ticketId);
       const runtimeState = await this.getKdsStoreState(tenantId, trx);
       const existing = runtimeState.tickets[String(ticketId)];
       let currentStatus: KdsTicketStatus = existing?.status || 'pending';
@@ -753,8 +790,9 @@ export class KdsService {
     status: KdsTicketStatus,
   ): Promise<{ ticketId: number; status: KdsTicketStatus }> {
     const { tenantId } = requireTenantScope(auth);
+    const branchIds = await loadKdsBranchIds(this.db, auth);
     return this.withKdsWrite(tenantId, async (trx) => {
-      await this.assertTicketOwned(trx, tenantId, ticketId);
+      await this.assertTicketOwned(trx, auth, branchIds, ticketId);
       if (!['pending', 'cooking', 'ready', 'served'].includes(status)) {
         throw new BadRequestException('حالة تذكرة المطبخ غير صالحة');
       }
@@ -829,8 +867,9 @@ export class KdsService {
     status: KdsItemStatus,
   ): Promise<{ ticketId: number; itemId: number; itemStatus: KdsItemStatus }> {
     const { tenantId } = requireTenantScope(auth);
+    const branchIds = await loadKdsBranchIds(this.db, auth);
     return this.withKdsWrite(tenantId, async (trx) => {
-      await this.assertTicketOwned(trx, tenantId, ticketId, itemId);
+      await this.assertTicketOwned(trx, auth, branchIds, ticketId, itemId);
       if (!['pending', 'cooking', 'ready'].includes(status)) {
         throw new BadRequestException('حالة صنف المطبخ غير صالحة');
       }
@@ -865,11 +904,16 @@ export class KdsService {
     auth: AuthContext,
   ): Promise<{ recalled: boolean; ticketId?: number; status?: KdsTicketStatus }> {
     const { tenantId } = requireTenantScope(auth);
+    const branchIds = await loadKdsBranchIds(this.db, auth);
     return this.withKdsWrite(tenantId, async (trx) => {
       const runtimeState = await this.getKdsStoreState(tenantId, trx);
 
       const lastId = runtimeState.lastServedId;
-      if (!lastId || !runtimeState.tickets[String(lastId)]) {
+      if (
+        !lastId ||
+        !runtimeState.tickets[String(lastId)] ||
+        !(await this.visibleLastServedId(auth, branchIds, lastId, trx))
+      ) {
         return { recalled: false };
       }
 
@@ -891,9 +935,10 @@ export class KdsService {
     course?: 'appetizer' | 'main' | 'dessert' | 'beverage',
   ): Promise<{ ticketId: number; course: string }> {
     const { tenantId } = requireTenantScope(auth);
+    const branchIds = await loadKdsBranchIds(this.db, auth);
     return this.withKdsWrite(tenantId, async (trx) => {
       if (ticketId >= 10_000_000) throw new BadRequestException('إطلاق دورة التحضير يخص فواتير المطعم فقط');
-      await this.assertTicketOwned(trx, tenantId, ticketId);
+      await this.assertTicketOwned(trx, auth, branchIds, ticketId);
       if (course && !['appetizer', 'main', 'dessert', 'beverage'].includes(course)) {
         throw new BadRequestException('مرحلة التحضير غير صالحة');
       }

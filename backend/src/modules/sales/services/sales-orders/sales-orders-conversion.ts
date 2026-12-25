@@ -13,6 +13,7 @@ import {
   resolveConversionPaymentTerms,
 } from '../../helpers/sales-write.helper';
 import { assertSalesOrderMoney, recomputeSalesOrderMoney } from '../../helpers/sales-order-money.helper';
+import { loadConversionTax } from '../../helpers/conversion-tax.helper';
 
 export class SalesOrdersConversion {
   constructor(
@@ -307,7 +308,12 @@ export class SalesOrdersConversion {
         unitName: item.unit_name || undefined,
       }));
 
-      const totalAmount = recomputedOrderMoney.total;
+      const conversionTax = await loadConversionTax(this.db, scope.tenantId, {
+        subtotal: recomputedOrderMoney.subtotal,
+        discountAmount: order.discount_amount,
+        taxAmount: order.tax_amount,
+      });
+      const totalAmount = conversionTax.total;
 
       // INV-CONVERSION-PAYMENT-TERMS-CARRIED: carry the stored
       // payment_terms ('cash' | 'credit', van pre-sales only) into the
@@ -331,6 +337,9 @@ export class SalesOrdersConversion {
         discount: globalDiscount,
         paymentType: paymentTerms,
         paymentChannel: paymentTerms,
+        taxRate: conversionTax.taxRate,
+        pricesIncludeTax: conversionTax.pricesIncludeTax,
+        expectedTotal: totalAmount,
         source: 'dashboard',
         payments:
           paymentTerms === 'credit'

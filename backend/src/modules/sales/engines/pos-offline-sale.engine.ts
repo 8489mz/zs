@@ -166,13 +166,15 @@ export function decideOfflineCombinedDiscountGate(params: {
   grossDiscountBase: number;
   capPercent: number;
   fixedCapAmount?: number | null;
+  // Online sales reuse the gate with driftAmount = the cashier's manual price cuts.
+  appliesToOnlineSale?: boolean;
 }): { needsManagerPin: boolean; combinedDiscount: number; combinedPercent: number } {
   const drift = Math.max(0, Number(params.driftAmount || 0));
   const unapproved = Math.max(0, Number(params.unapprovedDiscount || 0));
   const combinedDiscount = drift + unapproved;
   const base = Math.max(0, Number(params.grossDiscountBase || 0)) + drift;
   const combinedPercent = base > 0 ? (combinedDiscount / base) * 100 : 0;
-  if (!params.isOfflineSyncSale || !(drift > 0.0001) || !(unapproved > 0.0001)) {
+  if (!(params.isOfflineSyncSale || params.appliesToOnlineSale) || !(drift > 0.0001) || !(unapproved > 0.0001)) {
     return { needsManagerPin: false, combinedDiscount, combinedPercent };
   }
   const fixedCap = Number(params.fixedCapAmount || 0);

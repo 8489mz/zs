@@ -295,8 +295,8 @@ export function usePosWorkspaceDerived(params: PosWorkspaceDerivedParams) {
   }, [canEditPrice, params.cart, defaultPriceByProductId, productById, bookDigits]);
 
   const isDelivery = params.orderType === 'delivery';
-  const isDeliveryCod = isDelivery && params.collectionStatus === 'cod';
-  const hasDeliveryWithoutRep = isDeliveryCod && (!params.deliveryRepId || Number(params.deliveryRepId) <= 0);
+  const needsDeliveryRep = isDelivery && (params.collectionStatus === 'cod' || params.collectionStatus === 'prepaid_by_rep');
+  const hasDeliveryWithoutRep = needsDeliveryRep && (!params.deliveryRepId || Number(params.deliveryRepId) <= 0);
 
   const canSubmitSale = useMemo(() => Boolean(
     params.cart.length

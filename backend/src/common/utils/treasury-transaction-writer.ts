@@ -3,6 +3,7 @@ import { sql, type Transaction } from '../../database/kysely';
 import type { Database, TreasuryTransactionTable } from '../../database/database.types';
 import { AppError } from '../errors/app-error';
 import { roundMoney, type MoneyDigits } from '../../modules/accounting/engines/money-minor-units.engine';
+import { DRAWER_LINKED_REFERENCE_TYPES } from './drawer-cash-link.util';
 
 /**
  * Priority 3C — Canonical Treasury Transaction Writer (`treasury_transactions`).
@@ -80,6 +81,12 @@ export interface RecordTreasuryTransactionParams {
   /** Exact GL cash/bank account this row mirrors; resolved from the channel when omitted. */
   chartAccountId?: number;
   requestKey?: string | null;
+  /**
+   * Shift whose drawer this document cash moved through
+   * (INV-DRAWER-DOCUMENT-CASH-LINK); cash rows of
+   * DRAWER_LINKED_REFERENCE_TYPES only.
+   */
+  cashierShiftId?: number | null;
   createdAt?: Date | string;
   moneyDigits?: MoneyDigits;
 }
@@ -134,6 +141,7 @@ interface ValidatedTreasuryEntry {
   tenantId: string;
   paymentChannel: TreasuryPaymentChannel;
   chartAccountId: number | null;
+  cashierShiftId: number | null;
 }
 
 function validateAndBuildRow(params: RecordTreasuryTransactionParams): ValidatedTreasuryEntry {
@@ -225,6 +233,23 @@ function validateAndBuildRow(params: RecordTreasuryTransactionParams): Validated
     }
   }
 
+  let cashierShiftId: number | null = null;
+  if (params.cashierShiftId != null) {
+    cashierShiftId = Number(params.cashierShiftId);
+    if (!Number.isSafeInteger(cashierShiftId) || cashierShiftId <= 0) {
+      throw new AppError('Invalid cashierShiftId for treasury transaction', 'INVALID_TREASURY_REFERENCE', 400);
+    }
+    // Any other reference type is already counted in expected cash from its
+    // own table or shift reference; a link there would count it twice.
+    if (paymentChannel !== 'cash' || !DRAWER_LINKED_REFERENCE_TYPES.has(referenceType || '')) {
+      throw new AppError(
+        `Treasury row (${paymentChannel}, ${referenceType}) cannot carry a drawer shift link`,
+        'TREASURY_SHIFT_LINK_FORBIDDEN',
+        500,
+      );
+    }
+  }
+
   let createdAtField: { created_at: string } | Record<string, never> = {};
   if (params.createdAt !== undefined) {
     if (params.createdAt instanceof Date) {
@@ -263,7 +288,7 @@ function validateAndBuildRow(params: RecordTreasuryTransactionParams): Validated
     ...createdAtField,
   };
 
-  return { row, amount, tenantId, paymentChannel, chartAccountId };
+  return { row, amount, tenantId, paymentChannel, chartAccountId, cashierShiftId };
 }
 
 /** Channel for a chart account code: 111x is physical cash, anything else bank-side. */
@@ -274,6 +299,7 @@ export function treasuryChannelForAccountCode(code: string | null | undefined): 
 interface TreasurySchemaProbe {
   hasPaymentChannel: boolean;
   hasChartAccountId: boolean;
+  hasCashierShiftId: boolean;
   hasAccountsTable: boolean;
   hasSettingsTable: boolean;
 }
@@ -284,6 +310,7 @@ async function probeTreasurySchema(trx: TreasuryTransactionExecutor): Promise<Tr
     result = await sql<{
       has_payment_channel: boolean;
       has_chart_account_id: boolean;
+      has_cashier_shift_id: boolean;
       has_accounts: boolean;
       has_settings: boolean;
     }>`
@@ -294,18 +321,28 @@ async function probeTreasurySchema(trx: TreasuryTransactionExecutor): Promise<Tr
       EXISTS (SELECT 1 FROM information_schema.columns
               WHERE table_schema = current_schema() AND table_name = 'treasury_transactions'
                 AND column_name = 'chart_account_id') AS has_chart_account_id,
+      EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'treasury_transactions'
+                AND column_name = 'cashier_shift_id') AS has_cashier_shift_id,
       to_regclass('accounting_accounts') IS NOT NULL AS has_accounts,
       to_regclass('accounting_settings') IS NOT NULL AS has_settings
     `.execute(trx as any);
   } catch {
     // Minimal fake executor (unit harness): no raw-SQL surface, so no
     // optional columns to fill — the insert builder records the row.
-    return { hasPaymentChannel: false, hasChartAccountId: false, hasAccountsTable: false, hasSettingsTable: false };
+    return {
+      hasPaymentChannel: false,
+      hasChartAccountId: false,
+      hasCashierShiftId: false,
+      hasAccountsTable: false,
+      hasSettingsTable: false,
+    };
   }
   const row = result.rows[0];
   return {
     hasPaymentChannel: Boolean(row?.has_payment_channel),
     hasChartAccountId: Boolean(row?.has_chart_account_id),
+    hasCashierShiftId: Boolean(row?.has_cashier_shift_id),
     hasAccountsTable: Boolean(row?.has_accounts),
     hasSettingsTable: Boolean(row?.has_settings),
   };
@@ -387,6 +424,7 @@ async function finalizeTreasuryRows(
       ...entry.row,
       ...(probe.hasPaymentChannel ? { payment_channel: entry.paymentChannel } : {}),
       ...(probe.hasChartAccountId ? { chart_account_id: chartAccountId } : {}),
+      ...(probe.hasCashierShiftId && entry.cashierShiftId != null ? { cashier_shift_id: entry.cashierShiftId } : {}),
     } as Insertable<TreasuryTransactionTable>);
   }
   return rows;

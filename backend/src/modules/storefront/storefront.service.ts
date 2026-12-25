@@ -1,8 +1,17 @@
-import { Inject, Injectable, NotFoundException, BadRequestException, Optional, Logger } from '@nestjs/common';
-import { Kysely, sql, type Transaction } from 'kysely';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+  Optional,
+  Logger,
+} from '@nestjs/common';
+import { Kysely, sql, type Selectable, type Transaction } from 'kysely';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
+import { isDesktopRuntimeMode } from '../../config/app-mode';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { getTenantTimezone, todayTenantDate } from '../../common/utils/tenant-timezone.util';
@@ -17,7 +26,8 @@ import { SalesService } from '../sales/sales.service';
 import { KdsService } from '../sales/services/kds.service';
 import { StorefrontMediaService } from './storefront-media.service';
 import { WhatsAppGatewayService } from '../settings/services/whatsapp-gateway.service';
-import { PlanFeatureService } from '../../core/auth/services/plan-feature.service';
+import { PlanFeatureService, loadTenantFeatureOverrides } from '../../core/auth/services/plan-feature.service';
+import { isStorefrontEntitledForOrders, STOREFRONT_CLOSED_MESSAGE } from './engines/storefront-entitlement.engine';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { assertTenantOperational } from '../../core/auth/utils/portal-tenant-status';
 import { CustomerOrderRefDto } from './dto/customer-order-lookup.dto';
@@ -201,8 +211,11 @@ export class StorefrontService {
       }
     }
 
+    // Alias fallback is for the single-tenant desktop runtime only: in the
+    // cloud it would serve another tenant's store under an unknown slug.
     if (
       !tenant &&
+      isDesktopRuntimeMode(process.env.APP_MODE) &&
       (cleanSlug === 'default' ||
         cleanSlug === 'demo' ||
         cleanSlug === 'almhnds' ||
@@ -246,6 +259,33 @@ export class StorefrontService {
     return map;
   }
 
+  /** Open = tenant toggle on AND plan entitlement; fails closed without the plan resolver. */
+  private async isStorefrontOpen(tenant: Selectable<Database['tenants']>): Promise<boolean> {
+    const row = await this.db
+      .selectFrom('settings')
+      .select(['value'])
+      .where(sql<boolean>`tenant_id = ${tenant.id}`)
+      .where('key', '=', 'storefront_enabled')
+      .executeTakeFirst();
+    if (row) {
+      let value: string = row.value;
+      try {
+        const parsed: unknown = JSON.parse(row.value);
+        value = typeof parsed === 'string' ? parsed : JSON.stringify(parsed);
+      } catch {}
+      if (value === 'false') return false;
+    }
+    if (!this.planFeatureService) return false;
+    const featureOverrides = await loadTenantFeatureOverrides(this.db as never, tenant.id);
+    return isStorefrontEntitledForOrders({ ...tenant, featureOverrides }, this.planFeatureService);
+  }
+
+  /** A closed store exposes no catalog, price or stock. Runs before any cache read. */
+  private async assertStorefrontOpen(slug: string): Promise<void> {
+    const tenant = await this.getTenantBySlug(slug);
+    if (!(await this.isStorefrontOpen(tenant))) throw new ForbiddenException(STOREFRONT_CLOSED_MESSAGE);
+  }
+
   public static invalidateGlobalCatalogCache(slug?: string) {
     return StorefrontCatalogService.invalidateGlobalCatalogCache(slug);
   }
@@ -253,10 +293,30 @@ export class StorefrontService {
   // --- Public Storefront Methods ---
 
   async getStorefrontInfo(slug: string) {
-    return this.catalogDetailService.getStorefrontInfo(slug);
+    const tenant = await this.getTenantBySlug(slug);
+    const open = await this.isStorefrontOpen(tenant);
+    const info = await this.catalogDetailService.getStorefrontInfo(slug);
+    if (open) return info;
+    // Closed store: identity only, no fees, zones, phones or banners.
+    return {
+      slug: info.slug,
+      businessName: info.businessName,
+      title: info.title,
+      enabled: false,
+      logoUrl: info.logoUrl,
+      logo_url: info.logo_url,
+      brandColor: info.brandColor,
+      currency: info.currency,
+      tableOrderingEnabled: false,
+      bannerUrls: [],
+      bannerPositions: [],
+      deliveryZones: [],
+      midBanners: [],
+    } as unknown as typeof info;
   }
 
   async getStorefrontCatalogJson(slug: string): Promise<string> {
+    await this.assertStorefrontOpen(slug);
     return this.catalogService.getStorefrontCatalogJson(slug);
   }
 
@@ -264,26 +324,40 @@ export class StorefrontService {
     slug: string,
     query: { page?: unknown; pageSize?: unknown; limit?: unknown; categoryId?: unknown; q?: unknown },
   ) {
+    await this.assertStorefrontOpen(slug);
     return this.catalogService.getStorefrontCatalogPage(slug, query);
   }
 
   async getStorefrontCatalog(slug: string) {
+    await this.assertStorefrontOpen(slug);
     return this.catalogService.getStorefrontCatalog(slug);
   }
 
+  /** Merchant studio read of the own catalog, open or not. Tenant comes from the session. */
+  async getMerchantCatalog(actor: AuthContext) {
+    const { tenantId } = requireTenantScope(actor);
+    const tenant = await this.db.selectFrom('tenants').select(['slug']).where('id', '=', tenantId).executeTakeFirst();
+    if (!tenant?.slug) throw new NotFoundException('المتجر غير موجود');
+    return this.catalogService.getStorefrontCatalog(tenant.slug);
+  }
+
   async getSearchSuggestions(slug: string, query: string) {
+    await this.assertStorefrontOpen(slug);
     return this.catalogService.getSearchSuggestions(slug, query);
   }
 
   async getProductDetails(slug: string, productId: number) {
+    await this.assertStorefrontOpen(slug);
     return this.catalogService.getProductDetails(slug, productId);
   }
 
   async getProductModifiers(slug: string, productId: number) {
+    await this.assertStorefrontOpen(slug);
     return this.catalogDetailService.getProductModifiers(slug, productId);
   }
 
   async quoteOnlineOrder(slug: string, dto: QuoteCartDto) {
+    await this.assertStorefrontOpen(slug);
     return this.orderQuoteService.quoteOnlineOrder(slug, dto);
   }
 
@@ -363,10 +437,12 @@ export class StorefrontService {
   }
 
   async submitProductReview(slug: string, productId: number, dto: CreateProductReviewDto) {
+    await this.assertStorefrontOpen(slug);
     return this.engagementService.submitProductReview(slug, productId, dto);
   }
 
   async getProductReviews(slug: string, productId: number) {
+    await this.assertStorefrontOpen(slug);
     return this.engagementService.getProductReviews(slug, productId);
   }
 
@@ -419,6 +495,7 @@ export class StorefrontService {
   // --- Abandoned Carts & Recovery ---
 
   async recordAbandonedCart(slug: string, dto: RecordAbandonedCartDto) {
+    await this.assertStorefrontOpen(slug);
     return this.engagementService.recordAbandonedCart(slug, dto);
   }
 
@@ -437,6 +514,7 @@ export class StorefrontService {
   }
 
   async getActiveTableBill(slug: string, tableNumber: string, tableToken?: string) {
+    await this.assertStorefrontOpen(slug);
     return this.tableBillService.getActiveTableBill(slug, tableNumber, tableToken);
   }
 

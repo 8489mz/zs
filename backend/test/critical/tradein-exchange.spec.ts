@@ -122,6 +122,7 @@ const FIXTURE_DDL = `
     branch_id INTEGER,
     location_id INTEGER,
     notes TEXT,
+    cash_source VARCHAR(32),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
@@ -202,6 +203,7 @@ const FIXTURE_DDL = `
     branch_id INTEGER,
     location_id INTEGER,
     created_by INTEGER,
+    cashier_shift_id BIGINT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
   CREATE TABLE sales (
@@ -217,6 +219,10 @@ const FIXTURE_DDL = `
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
   CREATE TABLE stock_locations (id INTEGER PRIMARY KEY, tenant_id TEXT, branch_id INTEGER, is_active BOOLEAN DEFAULT TRUE);
+  CREATE TABLE cashier_shifts (
+    id SERIAL PRIMARY KEY, tenant_id TEXT NOT NULL, opened_by INTEGER,
+    status VARCHAR(50) NOT NULL DEFAULT 'open', branch_id INTEGER, location_id INTEGER
+  );
   INSERT INTO stock_locations VALUES (1, 't1', NULL, TRUE);
   CREATE TABLE settings (
     tenant_id TEXT NOT NULL,

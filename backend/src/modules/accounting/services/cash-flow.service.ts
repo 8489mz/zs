@@ -2,6 +2,11 @@ import { nextAccountingDay, resolveBusinessDateKey } from '../engines/accounting
 import { tenantBaseCurrency } from '../accounting-currency';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../engines/money-minor-units.engine';
 import { classifyCashFlow } from '../engines/cash-flow-classification.engine';
+import {
+  getTenantTimezone,
+  tenantDayEndInstant,
+  tenantDayStartInstant,
+} from '../../../common/utils/tenant-timezone.util';
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { Kysely, sql } from 'kysely';
 import { KYSELY_DB } from '../../../database/database.constants';
@@ -54,18 +59,22 @@ export class CashFlowService {
     const tenantId = auth.tenantId;
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId ?? ''));
 
-    // UTC calendar bounds include every database microsecond of the last day.
-    // The default "today" is the tenant-local business day, never the UTC day.
+    // Tenant business-day bounds [start of dateFrom, end of dateTo], the same
+    // instants as the P&L, balance sheet and trial balance. The default "today"
+    // is the tenant-local business day, never the UTC day.
     const today = await resolveBusinessDateKey(this.db, tenantId ?? '', new Date());
+    const timeZone = await getTenantTimezone(this.db, tenantId ?? '');
     const parseReportBoundary = (input?: string, isEnd = false): { date: Date; dateStr: string } => {
       const dateStr = input ? input.slice(0, 10) : isEnd ? today : `${today.slice(0, 4)}-01-01`;
-      let end: Date;
       try {
-        end = nextAccountingDay(dateStr);
+        nextAccountingDay(dateStr); // calendar-day validation only
       } catch {
         throw new BadRequestException('تاريخ التقرير غير صالح.');
       }
-      return { date: isEnd ? end : new Date(`${dateStr}T00:00:00.000Z`), dateStr };
+      const date = isEnd
+        ? new Date(tenantDayEndInstant(dateStr, timeZone).getTime() + 1)
+        : tenantDayStartInstant(dateStr, timeZone);
+      return { date, dateStr };
     };
 
     const fromBoundary = parseReportBoundary(params.dateFrom, false);

@@ -111,6 +111,7 @@ export class DeliveryCustodyService {
       .where('source_id', '=', saleId)
       .where('tenant_id', '=', scope.tenantId)
       .where('status', '=', 'posted')
+      .where('reversed_by_entry_id', 'is', null)
       .executeTakeFirst();
     if (existing) return { posted: false, journalEntryId: Number(existing.id), amount: 0, customerId, docNo };
 
@@ -177,6 +178,7 @@ export class DeliveryCustodyService {
       .where('source_id', '=', saleId)
       .where('tenant_id', '=', scope.tenantId)
       .where('status', '=', 'posted')
+      .where('reversed_by_entry_id', 'is', null)
       .executeTakeFirst();
     return Boolean(existing);
   }
@@ -208,6 +210,7 @@ export class DeliveryCustodyService {
       .where('source_type', '=', 'delivery_custody_reclassification')
       .where('source_id', '=', saleId)
       .where('status', '=', 'posted')
+      .where('reversed_by_entry_id', 'is', null)
       .executeTakeFirst();
     if (!entry) return { partnerType: 'none', partnerId: null };
     const leg = await queryable

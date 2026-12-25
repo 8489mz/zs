@@ -93,7 +93,7 @@ const PINNED_BUSINESS_WRITES: Record<TableName, Record<string, number>> = {
     // a pending non-cash van sale — no money column moves.
     'backend/src/modules/delivery-reps/services/van-transfer-review.service.ts': 1,
     'backend/src/modules/import-sales/services/import-container-preorders.service.ts': 2,
-    'backend/src/modules/sales/services/commercial-subscription.service.ts': 1,
+    'backend/src/modules/sales/services/commercial-subscription-invoice.helper.ts': 1,
     'backend/src/modules/sales/services/create-sale/finalize-sale.ts': 1,
     'backend/src/modules/sales/services/create-sale/insert-sale-and-stock.ts': 2,
     'backend/src/modules/sales/services/kds.service.ts': 1,

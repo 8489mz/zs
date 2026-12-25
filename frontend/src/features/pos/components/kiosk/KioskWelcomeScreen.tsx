@@ -8,12 +8,13 @@ import { UtensilsIcon, ShoppingBagIcon } from '@/shared/components/icons/AppIcon
 export interface KioskWelcomeScreenProps {
   storeDisplayName: string;
   onSelectMode: (mode: 'dine_in' | 'takeaway') => void;
+  allowDineIn?: boolean;
 }
 
 // ==========================================
 // الشاشة 1: الترحيب واختيار نوع الطلب
 // ==========================================
-export function KioskWelcomeScreen({ storeDisplayName, onSelectMode }: KioskWelcomeScreenProps) {
+export function KioskWelcomeScreen({ storeDisplayName, onSelectMode, allowDineIn = true }: KioskWelcomeScreenProps) {
   const { t: __t } = useTranslation();
 
   return (
@@ -57,7 +58,8 @@ export function KioskWelcomeScreen({ storeDisplayName, onSelectMode }: KioskWelc
         </p>
 
         {/* بطاقتي الاختيار للمس المريح */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: allowDineIn ? '1fr 1fr' : '1fr', gap: '24px' }}>
+          {allowDineIn && (
           <button
             type="button"
             onClick={() => onSelectMode('dine_in')}
@@ -98,6 +100,7 @@ export function KioskWelcomeScreen({ storeDisplayName, onSelectMode }: KioskWelc
               </div>
             </div>
           </button>
+          )}
 
           <button
             type="button"

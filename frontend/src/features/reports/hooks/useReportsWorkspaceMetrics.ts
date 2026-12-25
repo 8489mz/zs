@@ -50,8 +50,9 @@ export function useReportsWorkspaceMetrics({
   balancesQuery,
   employeesQuery,
 }: MetricsInput) {
-  const financialCards = accountingFinancialSummary?.cards;
-  const cashTotals = accountingCashMovement?.totals;
+  // Accounting figures are tenant-wide: never mix them into a scoped view.
+  const financialCards = scopeFiltered ? undefined : accountingFinancialSummary?.cards;
+  const cashTotals = scopeFiltered ? undefined : accountingCashMovement?.totals;
   const receivablesTotals = accountingReceivablesPayables?.totals;
   const inventoryTotals = accountingInventoryValue?.totals;
   const accountingGrossMarginPercent = financialCards?.netSales
@@ -218,20 +219,20 @@ export function useReportsWorkspaceMetrics({
     {
       label: 'هامش الربح',
       helper: 'نسبة مباشرة للنطاق الحالي',
-      value: accountingGrossMarginPercent ?? report?.commercial.grossMarginPercent ?? 0,
+      value: report?.commercial.grossMarginPercent ?? accountingGrossMarginPercent ?? 0,
       tone: 'warning' as const,
       formatter: (value: number) => formatPercent(value),
       decimals: 2,
-      progress: Math.max(10, Math.min(100, Math.round(accountingGrossMarginPercent ?? report?.commercial.grossMarginPercent ?? 0))),
+      progress: Math.max(10, Math.min(100, Math.round(report?.commercial.grossMarginPercent ?? accountingGrossMarginPercent ?? 0))),
     },
   ]), [accountingGrossMarginPercent, cashTotals?.netMovement, financialCards, report, spotlightValues]);
 
   const movementBars = useMemo(() => ([
-    { label: 'البيع', value: financialCards?.netSales ?? report?.sales.netSales ?? 0, tone: 'primary' as const },
+    { label: 'البيع', value: report?.sales.netSales ?? financialCards?.netSales ?? 0, tone: 'primary' as const },
     { label: 'الخدمات', value: report?.services?.total || 0, tone: 'success' as const },
     { label: 'الشراء', value: report?.purchases.netPurchases || 0, tone: 'warning' as const },
-    { label: 'المصروفات', value: financialCards?.operatingExpenses ?? report?.expenses.total ?? 0, tone: 'danger' as const },
-    { label: 'المرتجعات والخصومات', value: financialCards ? financialCards.salesReturns + financialCards.salesDiscounts : report?.returns.total || 0, tone: 'danger' as const },
+    { label: 'المصروفات', value: report?.expenses.total ?? financialCards?.operatingExpenses ?? 0, tone: 'danger' as const },
+    { label: 'المرتجعات والخصومات', value: report?.returns.total ?? (financialCards ? financialCards.salesReturns + financialCards.salesDiscounts : 0), tone: 'danger' as const },
   ]), [financialCards, report]);
 
   const sectionMeta = reportsSections.find((entry) => entry.key === currentSection) || reportsSections[0];
@@ -252,19 +253,19 @@ export function useReportsWorkspaceMetrics({
       net_profit: 'ابدأ بصافي الربح التشغيلي ثم راجع الإيرادات والتكلفة والمصروفات لتحديد مصدر التغير.'
     };
     const attentionBySection: Record<ReportsSectionKey, string> = {
-      overview: formatCurrency(financialCards?.netProfit ?? report?.commercial.netOperatingProfit ?? 0),
+      overview: formatCurrency(report?.commercial.netOperatingProfit ?? financialCards?.netProfit ?? 0),
       sales: formatCurrency(salesDailyAverage),
       purchases: formatCurrency(purchaseDailyAverage),
       inventory: inventoryTotals ? formatCurrency(inventoryTotals.totalInventoryValue) : `${inventoryQuery.data?.summary?.lowStock || 0} صنف منخفض`,
       balances: receivablesTotals ? formatCurrency(receivablesTotals.customerReceivables - receivablesTotals.supplierPayables) : `${balancesQuery.data?.summary?.overLimit || 0} فوق الحد`,
       customers: 'تحليل ولاء وشرائح العملاء',
-      treasury: formatCurrency(cashTotals?.netMovement ?? financialCards?.netCashMovement ?? report?.treasury.net ?? 0),
+      treasury: formatCurrency(report?.treasury.net ?? cashTotals?.netMovement ?? financialCards?.netCashMovement ?? 0),
       employees: 'راجع سجل الموظفين بالتفصيل',
       aging: 'متابعة الديون والتحصيل',
       forecasting: 'تنبؤات حركة المخزون',
       food_cost_variance: 'مراقبة تكلفة الهدر وفروقات المكونات',
       menu_engineering: 'تحليل مصفوفة هندسة المنيو (BCG)',
-      net_profit: formatCurrency(financialCards?.netProfit ?? report?.commercial.netOperatingProfit ?? 0)
+      net_profit: formatCurrency(report?.commercial.netOperatingProfit ?? financialCards?.netProfit ?? 0)
     };
 
     return [

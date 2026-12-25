@@ -94,6 +94,42 @@ export class SalesReturnReliefService {
   }
 
   /**
+   * The part of this sale's courier fee already taken off 2115 outside
+   * returns: kept by the courier at settlement, or paid from the drawer
+   * for a prepaid online order. A return cannot relieve it again.
+   */
+  private async courierFeeAlreadyPaid(queryable: DbOrTx, tenantId: string, saleId: number): Promise<number> {
+    const journals = await queryable
+      .selectFrom('journal_entries')
+      .select('id')
+      .where('source_type', 'in', ['delivery_rep_settlement', 'sale_courier_cash_payout'])
+      .where('source_id', '=', saleId)
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .where('status', 'in', ['draft', 'posted'])
+      .execute();
+    if (journals.length === 0) return 0;
+    const payable = await queryable
+      .selectFrom('accounting_accounts')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('code', '=', '2115')
+      .executeTakeFirst();
+    if (!payable) return 0;
+    const debited = await queryable
+      .selectFrom('journal_entry_lines')
+      .select(sql<number>`coalesce(sum(debit), 0)`.as('debited'))
+      .where(
+        'journal_entry_id',
+        'in',
+        journals.map((row) => Number(row.id)),
+      )
+      .where('account_id', '=', Number(payable.id))
+      .where(sql<boolean>`tenant_id = ${tenantId}`)
+      .executeTakeFirst();
+    return Number(debited?.debited || 0);
+  }
+
+  /**
    * R7-A (INV-REST-RETURN-PAYOUT-TRUTH) F2: the receivable a prior
    * return of this sale already reversed, read back from the posted
    * return journals (Cr 1130 legs). Mirrors priorSalesReturnRelief:
@@ -289,7 +325,11 @@ export class SalesReturnReliefService {
     if (sale && (tipRelief > 0 || courierRelief > 0)) {
       const priorRelief = await this.priorSalesReturnRelief(queryable, tenantId, Number(sale.id), excludeReturnId);
       tipRelief = toBookMoney(Math.max(0, Math.min(tipRelief, saleTip - priorRelief.tip)));
-      courierRelief = toBookMoney(Math.max(0, Math.min(courierRelief, saleDeliveryFee - priorRelief.courier)));
+      const paidToCourier =
+        courierRelief > 0 ? await this.courierFeeAlreadyPaid(queryable, tenantId, Number(sale.id)) : 0;
+      courierRelief = toBookMoney(
+        Math.max(0, Math.min(courierRelief, saleDeliveryFee - priorRelief.courier - paidToCourier)),
+      );
     }
     const totalRelief = toBookMoney(tipRelief + courierRelief);
     return { tipRelief, courierRelief, totalRelief };

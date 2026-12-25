@@ -911,14 +911,14 @@ export class ImportShipmentsService {
         const handleExpense = async (cost: number, accountId: string | undefined, existingId: number | null, title: string) => {
           if (!accountId || cost <= 0) return existingId;
           if (existingId !== null) {
-            await trx.updateTable('expenses').set({ amount: cost, account_id: accountId })
+            await trx.updateTable('expenses').set({ amount: cost, account_id: accountId, cash_source: 'deferred_payable' })
               .where('tenant_id', '=', tenantId).where('id', '=', existingId).execute();
             return existingId;
           }
           const expense = await trx.insertInto('expenses').values({
             tenant_id: tenantId, account_id: accountId, title: `${title} للحاوية ${shipment.container_number}`,
             amount: cost, expense_date: await resolveBusinessDateKey(trx, tenantId, new Date()), created_by: userId,
-            note: '', branch_id: null, location_id: null,
+            note: '', cash_source: 'deferred_payable', branch_id: null, location_id: null,
           }).returning('id').executeTakeFirstOrThrow();
           return expense.id;
         };

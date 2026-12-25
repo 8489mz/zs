@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { StorefrontService } from './storefront.service';
 import { buildStorePublicBase } from './engines/store-public-url.engine';
+import { STOREFRONT_CLOSED_MESSAGE } from './engines/storefront-entitlement.engine';
 
 /**
  * يولّد صفحة HTML صغيرة تحمل وسوم Open Graph / Twitter Card لزواحف التواصل.
@@ -22,6 +23,7 @@ type PreviewPayload = {
   image: string;
   url: string;
   siteName: string;
+  noindex?: boolean;
   price?: { amount: number; currency: string; availability: 'in stock' | 'out of stock' };
 };
 
@@ -52,6 +54,18 @@ export class StorefrontSocialPreviewService {
     const currency = String(info?.currency || 'ج.م');
     const storeUrl =
       buildStorePublicBase(origin, slug) || `${origin.replace(/\/$/, '')}/st/${encodeURIComponent(slug)}`;
+
+    // A closed store gets a neutral page: no product, price, availability or image, no catalog read.
+    if (info?.enabled === false) {
+      return this.renderHtml({
+        title: siteName,
+        description: STOREFRONT_CLOSED_MESSAGE,
+        image: '',
+        url: storeUrl,
+        siteName,
+        noindex: true,
+      });
+    }
 
     let payload: PreviewPayload = {
       title: String(info?.title || siteName),
@@ -99,7 +113,12 @@ export class StorefrontSocialPreviewService {
     return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8" />
+  <meta charset="utf-8" />${
+    p.noindex
+      ? `
+  <meta name="robots" content="noindex" />`
+      : ''
+  }
   <title>${escapeHtml(p.title)}</title>
   <meta name="description" content="${escapeHtml(p.description)}" />
   <link rel="canonical" href="${escapeHtml(p.url)}" />

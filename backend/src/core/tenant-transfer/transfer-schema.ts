@@ -12,6 +12,8 @@ export const PLATFORM_TENANT_TABLES = new Set<string>([
   'tenant_offline_id_blocks',
   'tenant_feature_overrides',
   'password_reset_tokens',
+  // Server-side billing record the payment webhook trusts for plan, duration and amount.
+  'subscription_payment_orders',
 ]);
 
 // Ephemeral tables skipped in ID-remap mode (old idempotency/webhook caches hold stale IDs or global dedup keys).

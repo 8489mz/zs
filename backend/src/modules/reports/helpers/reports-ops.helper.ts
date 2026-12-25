@@ -1,5 +1,6 @@
 import { buildPagination } from './reports-range.helper';
 import { toMoney } from './reports-math.helper';
+import type { MoneyDigits } from '../../../common/utils/money-minor-units.engine';
 
 export type TreasuryTransactionRow = {
   id?: number | string | null;
@@ -49,11 +50,11 @@ export function mapTreasuryTransactions(rows: TreasuryTransactionRow[]) {
   }));
 }
 
-export function buildTreasurySummary(summaryRow: TreasurySummaryRow | null | undefined) {
+export function buildTreasurySummary(summaryRow: TreasurySummaryRow | null | undefined, digits: MoneyDigits = 2) {
   return {
-    cashIn: toMoney(summaryRow?.cash_in ?? 0),
-    cashOut: Math.abs(toMoney(summaryRow?.cash_out ?? 0)),
-    net: toMoney(summaryRow?.net_total ?? 0),
+    cashIn: toMoney(summaryRow?.cash_in ?? 0, digits),
+    cashOut: Math.abs(toMoney(summaryRow?.cash_out ?? 0, digits)),
+    net: toMoney(summaryRow?.net_total ?? 0, digits),
   };
 }
 
@@ -64,12 +65,13 @@ export function buildTreasuryPayload(args: {
   totalItems: number;
   summaryRow?: TreasurySummaryRow | null;
   nextCursor?: string | null;
+  digits?: MoneyDigits;
 }) {
-  const { rows, page, pageSize, totalItems, summaryRow, nextCursor } = args;
+  const { rows, page, pageSize, totalItems, summaryRow, nextCursor, digits } = args;
   return {
     treasury: mapTreasuryTransactions(rows),
     pagination: buildPagination(page, pageSize, totalItems, nextCursor),
-    summary: buildTreasurySummary(summaryRow),
+    summary: buildTreasurySummary(summaryRow, digits),
   };
 }
 

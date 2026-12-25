@@ -3,6 +3,8 @@ import { getCurrencyDecimals, getGlobalCurrencySymbol } from '@/lib/currencies';
 import React from 'react';
 import { StandardDialog, StandardDialogFooter } from '@/shared/components/StandardDialog';
 import { CustomSelect } from '@/shared/ui/custom-select';
+import { CashPayoutSourceField } from '@/shared/components/CashPayoutSourceField';
+import type { CashPayoutSourceState } from '@/shared/hooks/useCashPayoutSource';
 import { BrandCombobox } from '@/shared/components/BrandCombobox';
 import type { UpsertTradeInPayload } from '../api/tradein.api';
 
@@ -14,6 +16,7 @@ interface CreateTradeInModalProps {
   onSubmit: (e: React.FormEvent) => void;
   isPending: boolean;
   serialLabel: string;
+  cashPayout: CashPayoutSourceState;
 }
 
 export function CreateTradeInModal({
@@ -24,6 +27,7 @@ export function CreateTradeInModal({
   onSubmit,
   isPending,
   serialLabel,
+  cashPayout,
 }: CreateTradeInModalProps) {
   const { t } = useTranslation();
   if (!isOpen) return null;
@@ -181,6 +185,9 @@ export function CreateTradeInModal({
                   ]}
                 />
               </div>
+              {(formData.paymentMethod || 'cash') === 'cash' ? (
+                <CashPayoutSourceField source={cashPayout} amount={formData.agreedPurchasePrice} disabled={isPending} />
+              ) : null}
             </div>
           </div>
 

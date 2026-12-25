@@ -194,7 +194,14 @@ export class GccShippingService {
 
     // 3. احتساب مبالغ الدفع عند الاستلام (COD) والعملة
     const totalOrderAmount = Number(order.total_amount || 0);
-    const isPaidOnline = order.payment_status === 'paid';
+    // A sandbox or simulated payment collected nothing: the courier still takes the cash.
+    const isPaidOnline =
+      order.payment_status === 'paid' &&
+      !['mock', 'simulation'].includes(
+        String(order.gateway_provider || '')
+          .trim()
+          .toLowerCase(),
+      );
     // Prompt 8 [X16]: COD, currency and recipient derive from the DB
     // order and tenant settings only; DTO values are ignored.
     const finalCod = isPaidOnline ? 0 : totalOrderAmount;
@@ -493,7 +500,13 @@ export class GccShippingService {
 
     const settings = await this.readSettings(tenantId);
     const carrier: GccCarrier = (order.gcc_shipping_carrier as GccCarrier) || 'aramex';
-    const isPaid = order.payment_status === 'paid';
+    const isPaid =
+      order.payment_status === 'paid' &&
+      !['mock', 'simulation'].includes(
+        String(order.gateway_provider || '')
+          .trim()
+          .toLowerCase(),
+      );
     const codAmount = isPaid ? 0 : Number(order.total_amount || 0);
 
     return {

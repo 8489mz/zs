@@ -731,3 +731,12 @@
 - Prompt 9 (2026-12-22): POS offline queue IndexedDB-primary with awaited durable writes under a cross-tab lock; cashier never blocked beyond the durable write. Pinned by prompt9-pos-offline-sync.spec.ts.
 
 - Van-critical P1 (2026-12-23): an applied price-list line over the discount cap or below max(cost, min selling price) needs manager PIN approval regardless of list creator (own/legacy/no creator/other) and never lowers the POS floor. Evidence: `backend/test/critical/van-critical-p1-price-list-floor-rollup.spec.ts` (written, not run locally).
+- Installment receipts (2026-12-24): a plan installment payment is recorded on the collector's open-shift branch and location, falling back to the plan's branch when there is no open shift (`INV-DRAWER-DOCUMENT-CASH-LINK`). The plan down payment follows the same rule, and a plan linked to an invoice requires that customer's own posted invoice. No dedicated spec yet.
+- Wave 1 sales audit (2026-12-25): a sale edit keeps every stored field the caller omits (delivery fee, tip, service charge, line discounts, modifiers, serials, store credit), refuses a settled delivery, and validates branch/location; edit, cancel and payment adjustment never credit a customer twice after courier dispatch; edit loyalty moves only pro-rata to what was removed; cancelling an unsettled rep-prepaid delivery never touches the drawer; `prepaid_by_rep` requires a courier; an online price cut plus discount is judged together against the discount cap. Type-checked only, no dedicated spec yet.
+
+- فواتير الاشتراك الدورية (2026-12-25): كل عقد يُفوتر في معاملة مستقلة ببنود ومديونية وقيد؛ سطر الصنف المخزني مرفوض، والعقد المتعثر يظهر في `failures` دون إيقاف البقية.
+- تحويل عرض السعر وأمر البيع (2026-12-25): ضريبة المستند تنتقل بنسبة المنشأة، وأي عدم تطابق يُرفض بـ `CONVERSION_TAX_MISMATCH`.
+- التقسيط (2026-12-25): خطة نشطة واحدة لكل فاتورة بسقف المتبقي (أو مديونية العميل)، والتحصيل لا يتجاوز المديونية، ولا تعديل لفاتورة عليها خطة نشطة، والإلغاء يُلغي الخطة غير المحركة فقط.
+- عربون التوصيل النقدي (2026-12-25) يُسجل في الخزينة عند إنشاء الفاتورة.
+
+- إضافات السطر المخزنة (2026-12-25): كل القراءات تمر عبر `common/utils/stored-line-modifiers.util.ts` (قائمة أو غلاف `{mods,...}`)، ومنها المطبخ والتقارير وفاتورة الطاولة. فاتورة توصيل COD غير مدفوعة لا تُنسب لرحلة الفان.

@@ -21,7 +21,11 @@ import {
   assertPortalTenantAllowed,
   assertTenantFeature,
 } from '../../core/auth/utils/portal-tenant-status';
-import { LoginAttemptLimiter, normalizePhoneForRateLimit } from '../../common/utils/login-attempt-limiter';
+import {
+  buildPhoneLoginLimiterKey,
+  LoginAttemptLimiter,
+  normalizePhoneForRateLimit,
+} from '../../common/utils/login-attempt-limiter';
 import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/password-hasher';
 import { assertSecurePasscode } from '../../core/auth/utils/password-policy';
 import {
@@ -96,7 +100,7 @@ export class DeliveryRepsDriverAuthService {
 
     // M14: مفتاح المحدِّد يستخدم رقم الهاتف بعد التطبيع (نفس تطبيع
     // المطابقة أدناه) — فالصيغ +20 / 0 / خام تشترك في دلو واحد.
-    const rateLimitKey = `driver-portal:${normalizePhoneForRateLimit(rawPhone)}:${String(companyScope || '').toLowerCase()}`;
+    const rateLimitKey = buildPhoneLoginLimiterKey('driver-portal', rawPhone, companyScope);
     this.driverLoginLimiter.assertNotLocked(rateLimitKey);
 
     try {

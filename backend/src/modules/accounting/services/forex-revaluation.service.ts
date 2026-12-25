@@ -6,10 +6,9 @@ import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { formatDailyDocumentNumber } from '../../../common/utils/document-number.util';
-import { getTenantTimezone } from '../../../common/utils/tenant-timezone.util';
+import { getTenantTimezone, tenantDayEndInstant } from '../../../common/utils/tenant-timezone.util';
 import { AccountingPostingService } from '../accounting-posting.service';
 import { lockAccountingPeriod } from '../accounting-period-lock';
-import { nextAccountingDay } from '../engines/accounting-date.engine';
 import { calculateForexDifference, forexOffsetCode } from '../engines/forex-difference.engine';
 import { currencyMoneyDigits, roundMoney } from '../engines/money-minor-units.engine';
 import { Type } from 'class-transformer';
@@ -180,6 +179,9 @@ export class ForexRevaluationService {
       .execute();
 
     const accountIds = accounts.map((account) => Number(account.id));
+    const periodEndExclusive = new Date(
+      tenantDayEndInstant(dto.periodDate, await getTenantTimezone(queryable, tenantId)).getTime() + 1,
+    );
     const balances = accountIds.length
       ? await queryable
           .selectFrom('journal_entry_lines as l')
@@ -190,7 +192,7 @@ export class ForexRevaluationService {
           .where('l.tenant_id', '=', tenantId)
           .where('l.account_id', 'in', accountIds)
           .where('h.status', '=', 'posted')
-          .where('h.entry_date', '<', nextAccountingDay(dto.periodDate))
+          .where('h.entry_date', '<', periodEndExclusive)
           .groupBy('l.account_id')
           .execute()
       : [];

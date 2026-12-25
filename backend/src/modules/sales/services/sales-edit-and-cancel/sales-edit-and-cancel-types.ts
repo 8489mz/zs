@@ -176,6 +176,23 @@ export async function resolveSalePriorCustomerDebtAndRepCash(
   return { oldCustomerDebt: unpaidRemainder, oldRepCash: 0 };
 }
 
+/**
+ * A dispatched COD sale already moved its receivable to courier custody
+ * (GL reclassification + 'delivery_custody_transfer' customer leg), so an
+ * edit / cancel / payment adjustment must not credit the customer again.
+ * Call before any journal reversal.
+ */
+export async function isReceivableInCourierCustody(
+  trx: any,
+  accountingPosting: AccountingPostingService,
+  sale: { delivery_status?: unknown; delivery_rep_id?: unknown },
+  saleId: number,
+  auth: AuthContext,
+): Promise<boolean> {
+  if (!sale.delivery_status || !sale.delivery_rep_id) return false;
+  return accountingPosting.hasDeliveryCustodyReclassification(trx, saleId, auth);
+}
+
 export type SalesEditAndCancelDeps = {
   db: Kysely<Database>;
   tx: TransactionHelper;

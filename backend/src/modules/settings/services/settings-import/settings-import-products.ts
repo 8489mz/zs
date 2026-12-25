@@ -16,6 +16,7 @@ import {
   type DbExecutor,
   type TenantScope,
 } from './settings-import-shared';
+import { buildImportUpdatePatch, lockImportedProduct } from './settings-import-products-update';
 import type { Database } from '../../../../database/database.types';
 import type { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import type { AuditService } from '../../../../core/audit/audit.service';
@@ -106,6 +107,7 @@ export class SettingsImportProducts {
       let skipped = 0;
       let stockQtyIgnoredOnUpdate = 0;
       const unitWarnings: string[] = [];
+      const updateWarnings: string[] = [];
       const locationsCache = new Map<string, { locationId: number; branchId: number | null }>();
 
       for (const rawRow of rows) {
@@ -245,24 +247,44 @@ export class SettingsImportProducts {
         };
 
         let productId: number;
+        let unitBarcode = barcode;
         if (existing) {
           productId = Number(existing.id);
           const rawStock = row.stockQty ?? this.pickCell(lookup, ['الكمية', 'stock', 'stockQty', 'qty']);
           const requestedStockQty = parseImportNumber(rawStock);
           if (Math.abs(requestedStockQty) > 0.0001) stockQtyIgnoredOnUpdate += 1;
 
+          const locked = await lockImportedProduct(trx, scope, productId);
+          unitBarcode = barcode || locked.barcode || null;
+
           let metaObj: Record<string, any> = {};
-          if (typeof existing.metadata === 'string') {
+          if (typeof locked.metadata === 'string') {
             try {
-              metaObj = JSON.parse(existing.metadata);
+              metaObj = JSON.parse(locked.metadata);
             } catch {}
-          } else if (existing.metadata && typeof existing.metadata === 'object') {
-            metaObj = { ...(existing.metadata as Record<string, any>) };
+          } else if (locked.metadata && typeof locked.metadata === 'object') {
+            metaObj = { ...(locked.metadata as Record<string, any>) };
           }
           if (rawImageUrl) {
             metaObj.imageUrl = rawImageUrl;
           }
           const metaPayload = rawImageUrl ? { metadata: JSON.stringify(metaObj) } : {};
+          const { patch, warnings } = buildImportUpdatePatch({
+            row,
+            lookup,
+            pickCell: (cells, aliases) => this.pickCell(cells, aliases),
+            productName: name,
+            arabicName,
+            englishName,
+            nameEn: resolvedNames.nameEn,
+            barcode,
+            categoryId,
+            supplierId,
+            rawType,
+            itemType,
+            current: locked,
+          });
+          updateWarnings.push(...warnings);
 
           // Empty cell never wipes stored price/barcode/category/
           // supplier on re-import (same rule as customers).
@@ -280,9 +302,13 @@ export class SettingsImportProducts {
             min_stock_qty: minStockQty > 0 ? minStockQty : Number(existing.min_stock_qty || 0),
             notes: payload.notes || existing.notes || '',
           };
+          // Branch present-only patch wins over the preserved payload;
+          // a stocked item's cost is never re-priced by re-import.
+          const updateSet: Record<string, unknown> = { ...preservedPayload, ...patch, ...metaPayload };
+          if (!('cost_price' in patch)) updateSet.cost_price = existing.cost_price;
           await trx
             .updateTable('products')
-            .set({ ...preservedPayload, ...metaPayload, updated_at: sql`NOW()` })
+            .set({ ...updateSet, updated_at: sql`NOW()` })
             .where('id', '=', productId)
             .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
             .execute();
@@ -358,7 +384,7 @@ export class SettingsImportProducts {
             productId,
             row,
             lookup,
-            barcode,
+            unitBarcode,
             Boolean(existing),
             actor,
             name,
@@ -366,7 +392,7 @@ export class SettingsImportProducts {
         );
       }
 
-      return { inserted, updated, skipped, stockQtyIgnoredOnUpdate, unitWarnings };
+      return { inserted, updated, skipped, stockQtyIgnoredOnUpdate, unitWarnings, updateWarnings };
     });
 
     await this.audit.log(
@@ -385,6 +411,7 @@ export class SettingsImportProducts {
               `تم إهمال stockQty لعدد ${result.stockQtyIgnoredOnUpdate} من الأصناف الموجودة مسبقًا. استخدم إدخال الرصيد الأولي أو تعديل المخزون بدلًا من هذا.`,
             ]
           : []),
+        ...result.updateWarnings,
         ...result.unitWarnings,
       ],
     };

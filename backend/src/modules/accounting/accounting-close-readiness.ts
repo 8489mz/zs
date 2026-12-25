@@ -2,7 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Kysely, sql } from '../../database/kysely';
 import { Database } from '../../database/database.types';
 import { missingSourcePostingIssues } from './accounting-integrity';
-import { nextAccountingDay } from './engines/accounting-date.engine';
+import { getTenantTimezone, tenantDayEndInstant, tenantDayStartInstant } from '../../common/utils/tenant-timezone.util';
 
 /** Caller holds accounting-period lock; deferred postings must settle before sign-off. */
 export async function assertAccountingCloseReady(
@@ -26,8 +26,11 @@ export async function assertAccountingCloseReady(
     .limit(1)
     .executeTakeFirst();
   if (pending) throw new BadRequestException('توجد قيود فاشلة بانتظار الاسترداد؛ يجب تسويتها قبل إقفال الدفاتر.');
+  const tz = await getTenantTimezone(db, tenantId);
+  const startInstant = tenantDayStartInstant(start, tz);
+  const endExclusive = new Date(tenantDayEndInstant(end, tz).getTime() + 1);
   const missing =
-    await sql`SELECT * FROM (${missingSourcePostingIssues(tenantId, start, nextAccountingDay(end))}) AS missing_sources LIMIT 1`.execute(
+    await sql`SELECT * FROM (${missingSourcePostingIssues(tenantId, startInstant, endExclusive)}) AS missing_sources LIMIT 1`.execute(
       db,
     );
   if (missing.rows.length)

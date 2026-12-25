@@ -6,6 +6,7 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { listRepScopedCustomerIds, resolveRestrictedRepId } from '../../../common/utils/rep-linked-user.util';
 import { generatePhoneSearchVariants } from '../../../core/utils/phone-utils';
 import { type RawBuilder } from 'kysely';
+import { storedModifierList } from '../../../common/utils/stored-line-modifiers.util';
 
 export interface CustomerDeliveryProfileSliceBoundDeps {
   tenantPredicate(actor: AuthContext, alias?: string): RawBuilder<boolean>;
@@ -251,16 +252,7 @@ export class CustomerDeliveryProfileSlice {
       const items = saleItems
         .filter((it) => Number(it.sale_id) === Number(sale.id))
         .map((it) => {
-          let parsedModifiers: any[] = [];
-          if (typeof it.modifiers === 'string') {
-            try {
-              parsedModifiers = JSON.parse(it.modifiers || '[]');
-            } catch {
-              parsedModifiers = [];
-            }
-          } else if (Array.isArray(it.modifiers)) {
-            parsedModifiers = it.modifiers;
-          }
+          const parsedModifiers = storedModifierList(it.modifiers) ?? [];
 
           return {
             id: Number(it.id),

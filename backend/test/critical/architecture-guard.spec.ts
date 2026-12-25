@@ -620,7 +620,7 @@ async function main(): Promise<void> {
       file: 'backend/src/modules/reports/helpers/reports-menu-engineering.helper.ts',
       reason: 'menu-engineering report aggregates (read-only report; no posting)',
       toFixed2: 0,
-      inlineRound: 13,
+      inlineRound: 2,
     },
     {
       file: 'backend/src/modules/reports/services/reports-summary.service.ts',
@@ -976,7 +976,7 @@ async function main(): Promise<void> {
     importInventory.includes('weightedReceiptCost('),
     'import inventory cost must blend through weightedReceiptCost',
   );
-  const inventoryValuation = readFile('backend/src/modules/accounting/inventory-valuation.ts');
+  const inventoryValuation = readFile('backend/src/common/utils/inventory-valuation.util.ts');
   assert.ok(
     inventoryValuation.includes('weightedReceiptCost('),
     'valueStockReceipt must blend through weightedReceiptCost',

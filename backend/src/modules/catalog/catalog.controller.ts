@@ -18,7 +18,7 @@ import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { CatalogService } from './catalog.service';
 import { UpsertCategoryDto } from './dto/upsert-category.dto';
-import { UpsertProductDto, SaveFashionGroupDto } from './dto/upsert-product.dto';
+import { UpsertProductDto, UpdateProductDto, SaveFashionGroupDto } from './dto/upsert-product.dto';
 import {
   AddProductSerialsDto,
   BulkArchiveProductsDto,
@@ -183,7 +183,7 @@ export class CatalogController {
   @RequirePermissions('products')
   updateProduct(
     @Param('id', ParseIntPipe) id: number,
-    @Body() payload: UpsertProductDto,
+    @Body() payload: UpdateProductDto,
     @Req() req: RequestWithAuth,
   ): Promise<Record<string, unknown>> {
     return this.catalogService.updateProduct(id, payload, req.authContext!);

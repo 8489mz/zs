@@ -14,7 +14,9 @@ import {
   CLIENT_BUSINESS_DATE_PAST_DAYS,
   CLIENT_INSTALLMENT_SCHEDULE_YEARS,
 } from '../../../common/utils/client-date-bounds.util';
+import { lockOwnOpenShift } from '../../../common/utils/drawer-cash-link.util';
 import { SalesFinanceService } from './sales-finance.service';
+import { assertInstallmentWithinDebt, assertPlanWithinDebt, lockSaleForNewPlan } from './sale-installment-plan.helper';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import {
@@ -138,6 +140,22 @@ export class CustomerInstallmentsService {
       { table: 'branches', ids: [dto.branchId] },
     ]);
 
+    // A plan may only finance the same customer's posted invoice.
+    if (dto.saleId) {
+      const sale = await this.db
+        .selectFrom('sales')
+        .select(['customer_id', 'status'])
+        .where('id', '=', Number(dto.saleId))
+        .where('tenant_id', '=', scope.tenantId)
+        .executeTakeFirst();
+      if (Number(sale?.customer_id || 0) !== Number(dto.customerId)) {
+        throw new AppError('الفاتورة المحددة لا تخص هذا العميل', 'INSTALLMENT_SALE_CUSTOMER_MISMATCH', 409);
+      }
+      if (sale?.status !== 'posted') {
+        throw new AppError('لا يمكن تقسيط فاتورة غير مرحّلة', 'INSTALLMENT_SALE_NOT_POSTED', 409);
+      }
+    }
+
     // Single-server-clock rule (P6, RC-5): startDate was not even
     // parse-checked while firstDueDate was — asymmetric. Both are now
     // checked against the tenant day: the plan starts inside
@@ -222,6 +240,20 @@ export class CustomerInstallmentsService {
       }
       const scheduleAmounts = splitInstallmentSchedule(totalWithInterest, installmentCount, bookDigits);
       const monthlyAmount = scheduleAmounts[0];
+
+      // Lock order of the existing sale paths: invoice, then shift, then customer.
+      const lockedSale = dto.saleId ? await lockSaleForNewPlan(trx, scope.tenantId, Number(dto.saleId)) : null;
+      // INV-DRAWER-DOCUMENT-CASH-LINK: the down payment belongs to the collector's branch
+      // (their open shift), not the plan's. Locked before any write.
+      const shift =
+        downPayment > 0 ? await lockOwnOpenShift(trx, { tenantId: scope.tenantId, userId: Number(auth.userId) }) : null;
+      await assertPlanWithinDebt(trx, this.accountingPosting, {
+        tenantId: scope.tenantId,
+        customerId: Number(dto.customerId),
+        lockedSale,
+        totalAmount,
+        digits: bookDigits,
+      });
       // 1. Insert temporary plan to obtain collision-proof identity (Invariant #10 & #13)
       const tempNumber = `INST-TMP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const inserted = await trx
@@ -314,6 +346,10 @@ export class CustomerInstallmentsService {
 
       // If there is a down payment, record in customer payments, subledger, treasury, and accounting
       if (downPayment > 0) {
+        const planBranchId = dto.branchId ? Number(dto.branchId) : null;
+        const branchId = shift?.branchId ?? planBranchId;
+        const locationId = shift?.branchId ? shift.locationId : null;
+
         const insertedPayment = await trx
           .insertInto('customer_payments')
           .values({
@@ -322,14 +358,14 @@ export class CustomerInstallmentsService {
             customer_id: Number(dto.customerId),
             amount: downPayment,
             note: `دفعة مقدمة لخطة تقسيط #${planNumber}`,
-            branch_id: dto.branchId ? Number(dto.branchId) : null,
+            branch_id: branchId,
+            ...(locationId ? { location_id: locationId } : {}),
             created_by: auth.userId || null,
           })
           .returning('id')
           .executeTakeFirstOrThrow();
 
         const paymentId = Number(insertedPayment.id);
-        const branchId = dto.branchId ? Number(dto.branchId) : null;
         const fullDesc = `دفعة مقدمة لخطة تقسيط #${planNumber}`;
 
         // 1. Customer Subledger & Balance
@@ -342,7 +378,7 @@ export class CustomerInstallmentsService {
           paymentId,
           auth,
           branchId,
-          null,
+          locationId,
         );
 
         // 2. Treasury Transaction
@@ -355,7 +391,7 @@ export class CustomerInstallmentsService {
           paymentId,
           auth,
           branchId,
-          null,
+          locationId,
         );
 
         // 3. General Ledger Double-Entry Posting
@@ -701,6 +737,10 @@ export class CustomerInstallmentsService {
         throw new AppError('Payment amount must be greater than 0', 'INVALID_AMOUNT', 400);
       }
 
+      // INV-DRAWER-DOCUMENT-CASH-LINK: the receipt belongs to the collector's branch
+      // (their open shift), not the plan's. Locked before any write.
+      const shift = await lockOwnOpenShift(trx, { tenantId: scope.tenantId, userId: Number(auth.userId) });
+
       // 1. Pessimistic lock on the installment row (Invariant #13)
       const installment = await trx
         .selectFrom('customer_installments')
@@ -742,8 +782,14 @@ export class CustomerInstallmentsService {
         );
       }
 
+      await assertInstallmentWithinDebt(trx, scope.tenantId, Number(installment.customer_id), payAmount, bookDigits);
+
       const newPaidAmount = this.roundBook(currentPaid + payAmount, bookDigits);
       const newStatus = newPaidAmount >= totalRequired ? 'paid' : 'partially_paid';
+
+      const planBranchId = plan?.branch_id ? Number(plan.branch_id) : null;
+      const branchId = shift?.branchId ?? planBranchId;
+      const locationId = shift?.branchId ? shift.locationId : null;
 
       // 3. Insert customer payment first to get identity for document numbering (Invariant #10 & #13)
       // INV-INSTALLMENT-PAYMENT-CHANNEL: the payment_channel (and the
@@ -759,7 +805,8 @@ export class CustomerInstallmentsService {
           payment_channel: paymentChannel,
           transfer_reference: transferReference,
           note: `سداد قسط رقم ${installment.installment_number} لخطة ${plan?.plan_number || ''}`,
-          branch_id: plan?.branch_id ? Number(plan.branch_id) : null,
+          branch_id: branchId,
+          ...(locationId ? { location_id: locationId } : {}),
           created_by: auth.userId || null,
         })
         .returning('id')
@@ -774,7 +821,6 @@ export class CustomerInstallmentsService {
         4,
         await getTenantTimezone(trx, scope.tenantId),
       );
-      const branchId = plan?.branch_id ? Number(plan.branch_id) : null;
       const fullDesc = `سداد قسط رقم ${installment.installment_number} (إيصال #${receiptNo})`;
 
       // 4. Update installment with authoritative receipt number and status
@@ -804,7 +850,7 @@ export class CustomerInstallmentsService {
         paymentId,
         auth,
         branchId,
-        null,
+        locationId,
       );
 
       // 6. Treasury Transaction
@@ -820,7 +866,7 @@ export class CustomerInstallmentsService {
         paymentId,
         auth,
         branchId,
-        null,
+        locationId,
         paymentChannel,
       );
 
@@ -907,8 +953,10 @@ export class CustomerInstallmentsService {
         .selectFrom('customer_installments')
         .select([
           sql<number>`COALESCE(SUM(paid_amount), 0)`.as('total_collected'),
-          sql<number>`COALESCE(COUNT(CASE WHEN status != 'paid' THEN 1 END), 0)`.as('unpaid_installments_count'),
-          sql<number>`COALESCE(SUM(CASE WHEN status != 'paid' THEN (amount - paid_amount) ELSE 0 END), 0)`.as(
+          sql<number>`COALESCE(COUNT(CASE WHEN status NOT IN ('paid', 'cancelled') THEN 1 END), 0)`.as(
+            'unpaid_installments_count',
+          ),
+          sql<number>`COALESCE(SUM(CASE WHEN status NOT IN ('paid', 'cancelled') THEN (amount - paid_amount) ELSE 0 END), 0)`.as(
             'unpaid_installments_amount',
           ),
         ])
@@ -922,7 +970,7 @@ export class CustomerInstallmentsService {
           sql<number>`COALESCE(SUM(amount - paid_amount), 0)`.as('overdue_amount'),
         ])
         .where(this.tenantPredicate(auth))
-        .where('status', '!=', 'paid')
+        .where('status', 'not in', ['paid', 'cancelled'])
         .where(sql<boolean>`due_date < ${todayStr}::date`)
         .executeTakeFirst(),
     ]);

@@ -154,3 +154,19 @@ export async function syncVanTripReturnCounters(args: {
     // Minimal test schema without van_sales_trips
   }
 }
+
+/** INV-SALE-RETURN-CASH-ONLY: what COD settlement cleared is paid cash. */
+export function settledCodPaidAmount(args: {
+  sale: { paid_amount?: unknown; total?: unknown; store_credit_used?: unknown };
+  originalPaid: number;
+  previousDebtReversed: number;
+  moneyDigits: 2 | 3;
+  roundBookMoney: (value: number, digits: 2 | 3) => number;
+}): number {
+  const paidBefore = Math.max(args.originalPaid, Number(args.sale.paid_amount || 0));
+  const cleared = Math.max(
+    0,
+    Number(args.sale.total || 0) - Number(args.sale.store_credit_used || 0) - paidBefore - args.previousDebtReversed,
+  );
+  return args.roundBookMoney(paidBefore + cleared, args.moneyDigits);
+}

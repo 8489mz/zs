@@ -391,8 +391,10 @@ async function main(): Promise<void> {
     'the shared loader must keep its preparePos call byte-identical',
   );
   assert.ok(
-    sharedLoader.includes('const posItems: PosItem[] = data.items.map((it) => ({'),
-    'the shared loader must keep its PosItem mapping byte-identical',
+    sharedLoader.includes('const posItems: PosItem[] = [];') &&
+      sharedLoader.includes('for (const it of data.items) {') &&
+      sharedLoader.includes('posItems.push({'),
+    'the shared loader must keep its PosItem loop mapping',
   );
   assert.ok(
     sharedLoader.includes('persistDraftSnapshot({'),

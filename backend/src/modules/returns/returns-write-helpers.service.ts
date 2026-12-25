@@ -1,3 +1,5 @@
+import { formatDailyDocumentNumber } from '../../common/utils/document-number.util';
+import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { resolveBusinessDateKey } from '../accounting/engines/accounting-date.engine';
 import { updateBatchRow } from '../../common/utils/batch-ledger-writer';
 import { tenantBaseCurrency } from '../accounting/accounting-currency';
@@ -412,13 +414,10 @@ export class ReturnsWriteHelpersService {
       return `${prefix}-${returnDocId}`;
     }
 
-    // Daily date-based numbering: ZR-YYMMDD-0001 or ZPR-YYMMDD-0001
-    const now = new Date();
-    const yy = String(now.getFullYear()).slice(-2);
-    const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const dd = String(now.getDate()).padStart(2, '0');
-    const datePrefix = `${yy}${mm}${dd}`;
-    const seq = String(returnDocId).padStart(4, '0');
+    // Daily date-based numbering: ZR-YYMMDD-0001 or ZPR-YYMMDD-0001.
+    // The day is the tenant's business day, never the server clock's.
+    const timeZone = await getTenantTimezone(trx, this.scope(auth).tenantId);
+    const [, datePrefix, seq] = formatDailyDocumentNumber(prefix, returnDocId, new Date(), 4, timeZone).split('-');
     return `${prefix}-${datePrefix}-${seq}`;
   }
 

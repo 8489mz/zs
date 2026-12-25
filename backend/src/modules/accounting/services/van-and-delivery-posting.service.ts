@@ -13,6 +13,7 @@ import type { DbOrTx } from '../accounting-posting.service';
 import type { VanAndDeliveryPostingDeps } from './van-and-delivery-posting/van-and-delivery-posting.types';
 import { PostVanDamagedSwapSlice } from './van-and-delivery-posting/post-van-damaged-swap.slice';
 import { PostDeliveryRepSettlementSlice } from './van-and-delivery-posting/post-delivery-rep-settlement.slice';
+import { PostDeliveryRepPrepaidVarianceSlice } from './van-and-delivery-posting/post-delivery-rep-prepaid-variance.slice';
 import { PostRepShortageCashCollectionSlice } from './van-and-delivery-posting/post-rep-shortage-cash-collection.slice';
 import { PostRepShortageWaiverSlice } from './van-and-delivery-posting/post-rep-shortage-waiver.slice';
 import { PostRepExpenseReimbursementSlice } from './van-and-delivery-posting/post-rep-expense-reimbursement.slice';
@@ -86,6 +87,21 @@ export class VanAndDeliveryPostingService {
       getTenantAccountingSettings: (queryable, tenantId) => this.getTenantAccountingSettings(queryable, tenantId),
       deliverySettlementBasis: (queryable, saleId, auth) => this.deliverySettlementBasis(queryable, saleId, auth),
       deliveryCustodyPartner: (queryable, tenantId, saleId) => this.deliveryCustodyPartner(queryable, tenantId, saleId),
+      addLine: (lines, next, digits) => this.addLine(lines, next, digits),
+    }));
+  }
+
+  private postDeliveryRepPrepaidVarianceSliceInstance?: PostDeliveryRepPrepaidVarianceSlice;
+  private get postDeliveryRepPrepaidVarianceSlice(): PostDeliveryRepPrepaidVarianceSlice {
+    return (this.postDeliveryRepPrepaidVarianceSliceInstance ??= new PostDeliveryRepPrepaidVarianceSlice({
+      resolveSystemAccountByCode: (queryable, tenantId, code) =>
+        this.resolveSystemAccountByCode(queryable, tenantId, code),
+      maxAllowedDifference: (bookDigits) => this.maxAllowedDifference(bookDigits),
+      resolveAccountWithFallback: (queryable, tenantId, configuredId, fallbackCode) =>
+        this.resolveAccountWithFallback(queryable, tenantId, configuredId, fallbackCode),
+      toMoney: (value, digits) => this.toMoney(value, digits),
+      insertPostedJournal: (queryable, params) => this.insertPostedJournal(queryable, params),
+      getTenantAccountingSettings: (queryable, tenantId) => this.getTenantAccountingSettings(queryable, tenantId),
       addLine: (lines, next, digits) => this.addLine(lines, next, digits),
     }));
   }
@@ -216,6 +232,26 @@ export class VanAndDeliveryPostingService {
       queryable,
       saleId,
       amount,
+      branchId,
+      locationId,
+      auth,
+      opts,
+    );
+  }
+
+  async postDeliveryRepPrepaidVariance(
+    queryable: DbOrTx,
+    saleId: number,
+    variance: number,
+    branchId: number | null,
+    locationId: number | null,
+    auth: AuthContext,
+    opts?: { repId?: number | null; repName?: string | null; costCenterId?: number | null },
+  ): Promise<{ posted: boolean; journalEntryId: number | null }> {
+    return this.postDeliveryRepPrepaidVarianceSlice.postDeliveryRepPrepaidVariance(
+      queryable,
+      saleId,
+      variance,
       branchId,
       locationId,
       auth,

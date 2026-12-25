@@ -451,7 +451,7 @@ export class AccountingPostingService {
     return this.salesReturnsPosting.priorSalesReturnRelief(queryable, tenantId, saleId, excludeReturnId);
   }
 
-  private async priorSalesReturnReceivableCredit(
+  async priorSalesReturnReceivableCredit(
     queryable: DbOrTx,
     tenantId: string,
     saleId: number,
@@ -673,21 +673,10 @@ export class AccountingPostingService {
   async postDeliveryRepSettlement(queryable: DbOrTx, saleId: number, amount: number, branchId: number | null, locationId: number | null, auth: AuthContext, opts?: { countedCash?: number; repId?: number | null; repName?: string | null; costCenterId?: number | null }): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.vanAndDeliveryPosting.postDeliveryRepSettlement(queryable, saleId, amount, branchId, locationId, auth, opts);
   }
-
-  async postRepShortageCashCollection(
-    queryable: DbOrTx,
-    settlementItemId: number,
-    params: {
-      amount: number;
-      entryType: 'cash_shortage' | 'stock_shortage';
-      branchId: number | null;
-      locationId: number | null;
-      repId?: number | null;
-      repName?: string | null;
-      costCenterId?: number | null;
-    },
-    auth: AuthContext,
-  ): Promise<number> {
+  async postDeliveryRepPrepaidVariance(queryable: DbOrTx, saleId: number, variance: number, branchId: number | null, locationId: number | null, auth: AuthContext, opts?: { repId?: number | null; repName?: string | null; costCenterId?: number | null }): Promise<{ posted: boolean; journalEntryId: number | null }> {
+    return this.vanAndDeliveryPosting.postDeliveryRepPrepaidVariance(queryable, saleId, variance, branchId, locationId, auth, opts);
+  }
+  async postRepShortageCashCollection(queryable: DbOrTx, settlementItemId: number, params: { amount: number; entryType: 'cash_shortage' | 'stock_shortage'; branchId: number | null; locationId: number | null; repId?: number | null; repName?: string | null; costCenterId?: number | null }, auth: AuthContext  ): Promise<number> {
     return this.vanAndDeliveryPosting.postRepShortageCashCollection(queryable, settlementItemId, params, auth);
   }
 
@@ -989,8 +978,8 @@ export class AccountingPostingService {
   async revalueStockReceipt(queryable: DbOrTx, tenantId: string, productId: number, afterQty: number, qty: number, value: number): Promise<WeightedReceiptValuation> {
     return valueStockReceipt(queryable as Kysely<Database>, tenantId, productId, afterQty, qty, value);
   }
-  async revalueStockReturn(queryable: DbOrTx, tenantId: string, productId: number, globalAfter: number, returnedQty: number, returnedValue: number): Promise<void> {
-    await revalueStockReturn(queryable as Kysely<Database>, tenantId, productId, globalAfter, returnedQty, returnedValue);
+  async revalueStockReturn(queryable: DbOrTx, tenantId: string, productId: number, globalAfter: number, returnedQty: number, returnedValue: number): Promise<{ residualVariance: number }> {
+    return revalueStockReturn(queryable as Kysely<Database>, tenantId, productId, globalAfter, returnedQty, returnedValue);
   }
   async postInventoryCostRevaluation(
     queryable: DbOrTx,

@@ -103,9 +103,15 @@ export class InsertSaleAndStockService {
     // stamped its rep in Phase 4; a counter sale gains both the
     // trip and the rep. Anything else posts exactly as before,
     // with both columns NULL.
+    // An unpaid COD delivery settles only through the COD path: stamping it
+    // with the trip would make the trip expect the same money again.
+    const hasCashPaymentLeg = payments.some(
+      (payment) => payment.paymentChannel === 'cash' && Number(payment.amount || 0) > 0,
+    );
+    const isUnpaidCodDelivery = collectionStatus === 'cod' && !hasCashPaymentLeg;
     let vanTripId: number | null = null;
     let attributedRepId: number | null = deliveryRepId;
-    const tripCandidate = vanTripAttribution;
+    const tripCandidate = isUnpaidCodDelivery ? null : vanTripAttribution;
     if (tripCandidate) {
       const tripOpen = await lockOpenTripRow(trx, scope.tenantId, tripCandidate.tripId);
       if (tripOpen) {
@@ -120,9 +126,6 @@ export class InsertSaleAndStockService {
     // cashier shift (rep_cash_remittance) and posts Dr 1110 / Cr 1130.
     // Marking collection_status = 'prepaid_by_rep' keeps the creation shift
     // from double-counting the cash before trip settlement.
-    const hasCashPaymentLeg = payments.some(
-      (payment) => payment.paymentChannel === 'cash' && Number(payment.amount || 0) > 0,
-    );
     const effectiveCollectionStatus = vanTripId != null && hasCashPaymentLeg ? 'prepaid_by_rep' : collectionStatus;
 
     const saleInsert = await trx

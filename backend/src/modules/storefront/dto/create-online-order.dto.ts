@@ -160,7 +160,8 @@ export class CreateOnlineOrderDto {
   couponCode?: string;
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @IsPositive()
   deliveryZoneId?: number;
 
   @IsOptional()
@@ -180,7 +181,8 @@ export class CreateOnlineOrderDto {
   fulfillmentType?: 'delivery' | 'pickup' | 'dine_in';
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @IsPositive()
   pickupBranchId?: number;
 
   @IsOptional()

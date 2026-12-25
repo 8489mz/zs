@@ -207,7 +207,8 @@ export class MarketplaceSyncRepricingService {
         reason = `تم الالتزام بالحد الأدنى (${minPrice} ج.م) لحماية الهامش الربحي ومنع البيع بخسارة`;
       }
 
-      if (m.maxPrice && m.maxPrice > 0 && targetPrice > m.maxPrice) {
+      // A ceiling below the floor must never pull the price under the floor.
+      if (m.maxPrice && m.maxPrice >= minPrice && targetPrice > m.maxPrice) {
         targetPrice = m.maxPrice;
         reason = `تم الالتزام بالحد الأقصى للسعر (${m.maxPrice} ج.م)`;
       }

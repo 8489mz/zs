@@ -10,6 +10,7 @@ import type { Database } from '../../../../database/database.types';
 import { calculateSalesReturnCost, resolveSalesReturnCostLines } from '../../engines/sales-return-cost.engine';
 import { cogsResidualAmount, type CogsResidualGroup } from '../../engines/cogs-residual.engine';
 import type { MoneyDigits } from '../../engines/money-minor-units.engine';
+import { loadServiceProductIds } from '../../../../common/utils/service-products.util';
 import { residualModifierList, residualSoldUnitRemaining } from './sales-returns-posting-types';
 
 export class SaleCogsResidualService {
@@ -131,6 +132,8 @@ export class SaleCogsResidualService {
         remainingByProduct.set(id, (remainingByProduct.get(id) || 0) + Number(row.qty || 0));
       }
     }
+    // Service lines never left stock, so they never credit inventory.
+    const serviceIds = await loadServiceProductIds(queryable, tenantId, [...soldProductIds]);
     // Restocked base quantity per product-and-cost group (return mode
     // only): returned sold units converted back to base units through
     // each line's own multiplier, so the reconstructed post-sale
@@ -140,7 +143,7 @@ export class SaleCogsResidualService {
     if (qtySoldBySaleItemId) {
       for (const item of saleItems) {
         const returned = qtySoldBySaleItemId.get(Number(item.id));
-        if (!(returned! > 0)) continue;
+        if (!(returned! > 0) || serviceIds.has(Number(item.product_id || 0))) continue;
         const rawMultiplier = Number(item.unit_multiplier ?? 1);
         const multiplier = Number.isFinite(rawMultiplier) && rawMultiplier > 0 ? rawMultiplier : 1;
         const key = `${Number(item.product_id || 0)}|${Number(item.cost_price || 0)}`;
@@ -153,7 +156,7 @@ export class SaleCogsResidualService {
       const productId = Number(item.product_id || 0);
       const unitCost = Number(item.cost_price || 0);
       const qtySold = qtySoldBySaleItemId ? qtySoldBySaleItemId.get(Number(item.id)) || 0 : Number(item.qty || 0);
-      if (qtySoldBySaleItemId && !(qtySold > 0)) return;
+      if (serviceIds.has(productId) || (qtySoldBySaleItemId && !(qtySold > 0))) return;
       const key = `${productId}|${unitCost}`;
       const existing = grouped.get(key);
       if (existing) {

@@ -9,6 +9,14 @@ const locationOnlyMovements = new Set([
   'transfer_transit_cancel',
   'transfer_cancel',
   'stock_assign',
+  // Van transfers are written in equal and opposite pairs; bin moves change no balance.
+  'van_load_out',
+  'van_load_in',
+  'van_unload_out',
+  'van_unload_in',
+  'van_transfer_out',
+  'van_transfer_in',
+  'bin_reassign',
 ]);
 const globalMovements = new Set([
   'opening_balance',
@@ -42,6 +50,15 @@ const globalMovements = new Set([
   'tradein_in',
   'transfer_final_issue',
   'transfer_transit_loss',
+  'van_sale',
+  'van_sale_return',
+  'van_stock_shortage',
+  'van_stock_overage',
+  'van_swap_out',
+  'van_swap_damaged_in',
+  'import_receipt_reversal',
+  'transfer_final_issue_reversal',
+  'inventory_adjustment',
 ]);
 
 export function stockMovementGlobalDelta(type: string, qty: number): number {

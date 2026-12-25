@@ -5,6 +5,7 @@ import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../common/errors/app-error';
 import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
+import { lockOwnOpenShift } from '../../common/utils/drawer-cash-link.util';
 import { boundedPage } from '../../common/utils/bounded-page';
 import { getTenantTimezone, todayTenantDate } from '../../common/utils/tenant-timezone.util';
 import { KYSELY_DB } from '../../database/database.constants';
@@ -44,10 +45,22 @@ export class ServicesService {
   }
 
   private async getOpenShiftFinanceScope(
-    db: Kysely<Database>,
+    db: Transaction<Database>,
     auth: AuthContext,
+    paymentChannel: ServicePaymentChannel,
   ): Promise<ServiceFinanceScope & { hasOpenShift: boolean }> {
     const scope = requireTenantScope(auth);
+    // INV-DRAWER-DOCUMENT-CASH-LINK: cash keeps the shift row locked until the
+    // service commits, so a concurrent close cannot miss it. Card moves no
+    // drawer cash and takes no lock.
+    if (paymentChannel === 'cash') {
+      const shift = await lockOwnOpenShift(db, { tenantId: scope.tenantId, userId: auth.userId });
+      return {
+        hasOpenShift: shift != null,
+        branchId: shift?.branchId ?? null,
+        locationId: shift?.locationId ?? null,
+      };
+    }
     const result = await sql<{
       id?: number | string | null;
       branch_id?: number | string | null;
@@ -166,7 +179,9 @@ export class ServicesService {
   // even though services.created_at never moves. Card services have
   // no treasury leg, so (b) is what protects them. Checked inside
   // the transaction AFTER the FOR UPDATE lock, BEFORE any reversal,
-  // so a refused call changes nothing.
+  // so a refused call changes nothing. Matching shifts are locked FOR
+  // UPDATE whatever their status (INV-DRAWER-DOCUMENT-CASH-LINK): a close
+  // still in flight is waited for and its final status is what is judged.
   private async assertServiceNotInClosedShift(
     db: Kysely<Database>,
     serviceId: number,
@@ -184,11 +199,10 @@ export class ServicesService {
     const locationId = this.toNullableNumber(serviceRow.location_id);
     const createdBy = Number(serviceRow.created_by || 0) || null;
     const createdAt = serviceRow.created_at ? new Date(serviceRow.created_at) : null;
-    const found = await sql<{ id: number }>`
-      select cs.id
+    const found = await sql<{ id: number; status: string }>`
+      select cs.id, cs.status
       from cashier_shifts cs
       where cs.tenant_id = ${tenantScope.tenantId}
-        and cs.status = 'closed'
         and (
           exists (
             select 1 from treasury_transactions tt
@@ -209,9 +223,10 @@ export class ServicesService {
             and (cs.location_id is null or ${locationId}::int is null or ${locationId}::int = cs.location_id)
           )
         )
-      limit 1
+      order by cs.id
+      for update of cs
     `.execute(db);
-    if (found.rows?.length) {
+    if (found.rows?.some((shift) => shift.status === 'closed')) {
       throw new AppError(
         operation === 'delete' ? 'لا يمكن حذف خدمة تنتمي إلى وردية مغلقة' : 'لا يمكن تعديل خدمة تنتمي إلى وردية مغلقة',
         'SERVICE_SHIFT_CLOSED',
@@ -381,7 +396,7 @@ export class ServicesService {
     } = { serviceId: 0, postingResult: null, treasuryTransactionId: null };
 
     const finalResponse = await this.tx.runInTransaction(this.db, async (trx) => {
-      const financeScope = await this.getOpenShiftFinanceScope(trx, auth);
+      const financeScope = await this.getOpenShiftFinanceScope(trx, auth, normalizedService.paymentChannel);
       if (normalizedService.paymentChannel === 'cash' && auth.role === 'cashier' && !financeScope.hasOpenShift) {
         throw new AppError('يجب فتح وردية كاشير أولاً قبل تسجيل خدمة نقدية', 'OPEN_SHIFT_REQUIRED', 400);
       }

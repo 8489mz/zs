@@ -480,3 +480,12 @@ The shared accounting posting adapter now books inventory-adjustment, damaged-st
   - الاختبار الجديد `backend/test/critical/negative-stock-cogs-variance.spec.ts` (مدرج في `critical-specs.json` و`package.json`): يغطي السيناريوهات الخمسة حرفياً (وحدة + تكامل PGlite عبر `createPurchase` و`postGoodsReceipt` و`applyPurchaseLandedCosts` + عملة `KWD` بثلاث منازل عشرية) مع التحقق الفعلي من `inspectAccountingIntegrity` (صفر انحراف في `INVENTORY_GL_VALUATION`).
   - تحديث الاختبارات المرتبطة بالسياسة السابقة (`negative-stock-wac.spec.ts`, `arch02-accounting-engines.spec.ts`, `wac-single-writer.spec.ts`, `import-wac-unification.spec.ts`) لتعكس سياسة `INV-NEGATIVE-STOCK-COGS-VARIANCE` الجديدة.
 - **القيود:** هذا التحديث يغطي الحزمة (2) فقط ولم يُنفّذ `git commit`/`git push` بعد بانتظار مراجعة واعتماد المستخدم.
+## 24 December 2026 — ربط نقدية المستندات بدرج الوردية ويوم المستأجر في الإقفال (`INV-DRAWER-DOCUMENT-CASH-LINK`, `INV-SHIFT-WINDOW-LATEST-OPENED`)
+
+- النقدية المتوقعة للوردية تشمل نقدية المشتريات والصيانة والصيدلية وشراء الأجهزة المستعملة عبر `treasury_transactions.cashier_shift_id`، وكل حركة تُحسب مرة واحدة. تقرير السلامة يستخدم المعادلة نفسها، وقد يُظهر فروقاً في ورديات قديمة حُسبت بالمعادلة السابقة.
+- إعادة فتح وردية قديمة بعد رفض مراجعة إغلاقها لا تسحب حركات وردية أحدث لنفس المستخدم.
+- الكتابة النقدية وإغلاق الوردية يتنافسان على قفل صف الوردية؛ الخاسر يُرفض بـ `SHIFT_CLOSED_CONCURRENTLY` بدل ضياع المبلغ.
+- إقفال السنة المالية وقائمة التدفقات النقدية يحددان السنة واليوم بتوقيت المستأجر بدل UTC. السنوات المقفلة لا يُعاد حسابها.
+- الأدلة: `purchase-cash-source-drawer`, `shift-row-lock-concurrent-close`, `shift-review-reject-after-later-shift`, `shift-close-approve-expected-parity`, `fiscal-close-cash-flow-tenant-day` (في `backend/test/critical/`).
+
+- مصروف الخزينة الرئيسية (2026-12-25) يُسجل على حساب الخزينة الرئيسية، وإلغاؤه يعكس على نفس حساب الصف الأصلي.

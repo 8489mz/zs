@@ -4,6 +4,8 @@ import { Button } from '@/shared/ui/button';
 import { PaperclipIcon , XIcon } from '@/shared/components/icons/AppIcons';
 import { Field } from '@/shared/ui/field';
 import { CustomSelect } from '@/shared/ui/custom-select';
+import { CashPayoutSourceField } from '@/shared/components/CashPayoutSourceField';
+import type { CashPayoutSourceState } from '@/shared/hooks/useCashPayoutSource';
 import { SearchableCombobox } from '@/shared/ui/searchable-combobox';
 import { SUPPORTED_CURRENCIES } from '@/lib/currencies';
 import { useTranslation } from '../../utils/i18n-purchase-prototype';
@@ -35,6 +37,7 @@ interface HeaderSectionProps {
   setCurrency: (val: string) => void;
   paymentType: 'cash' | 'credit';
   setPaymentType: (val: 'cash' | 'credit') => void;
+  cashPayout: CashPayoutSourceState;
   contact: string;
   setContact: (val: string) => void;
   contactsList: ContactOption[];
@@ -240,6 +243,13 @@ export function PurchaseOrderHeaderSection(props: HeaderSectionProps) {
               ]}
             />
           </Field>
+          {props.paymentType === 'cash' ? (
+            <CashPayoutSourceField
+              source={props.cashPayout}
+              amount={props.total}
+              disabled={props.createMutationPending || props.isPolling}
+            />
+          ) : null}
 
           {/* Row 2: التاريخ - التاريخ المطلوب - العملة */}
           <Field label={t('date')} error={props.validationErrors.date}>

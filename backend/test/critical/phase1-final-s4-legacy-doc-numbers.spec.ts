@@ -145,6 +145,14 @@ const SUBSCRIPTION_SERVICE = path.join(
   'services',
   'commercial-subscription.service.ts',
 );
+const SUBSCRIPTION_INVOICE_HELPER = path.join(
+  BACKEND,
+  'src',
+  'modules',
+  'sales',
+  'services',
+  'commercial-subscription-invoice.helper.ts',
+);
 const DEMO_SEED = path.join(
   BACKEND,
   'src',
@@ -318,7 +326,12 @@ async function main(): Promise<void> {
       'subscription billing must loop over every due subscription in one run',
     );
     assert.ok(
-      subscription.includes("pg_advisory_xact_lock(hashtext('daily_seq:sales')"),
+      subscription.includes('generateSubscriptionInvoice(deps, auth, sub.id, todayKey, now)'),
+      'subscription billing must delegate each contract to the atomic invoice helper',
+    );
+    const subscriptionHelper = fs.readFileSync(SUBSCRIPTION_INVOICE_HELPER, 'utf8');
+    assert.ok(
+      subscriptionHelper.includes("pg_advisory_xact_lock(hashtext('daily_seq:sales')"),
       'subscription billing must allocate SUB-INV via a transaction-held tenant+day advisory lock (migration 0355 closes sales.doc_no)',
     );
     const demoSeed = fs.readFileSync(DEMO_SEED, 'utf8');

@@ -191,7 +191,7 @@ export class ReportsController {
 
   @Get(['reports/rollups/multi-year-comparison', 'v1/reports/rollups/multi-year-comparison'])
   @RequireAnyPermission('reports', 'dashboard')
-  multiYearRollupComparison(
+  async multiYearRollupComparison(
     @Query('years') yearsParam: string,
     @Query('branchId') branchId: string,
     @Req() req: RequestWithAuth,
@@ -201,19 +201,21 @@ export class ReportsController {
       .map((y) => parseInt(y.trim(), 10))
       .filter((y) => !isNaN(y) && y >= 2020 && y <= 2040);
     const targetYears = years.length > 0 ? years : [new Date().getFullYear() - 1, new Date().getFullYear()];
-    const branch = branchId ? parseInt(branchId, 10) : undefined;
+    const requested = branchId ? parseInt(branchId, 10) : undefined;
+    const branch = await this.rollupService.resolveRollupBranchId(req.authContext!, requested);
     return this.rollupService.getHistoricalMultiYearComparison(req.authContext!.tenantId!, targetYears, branch);
   }
 
   @Post(['reports/rollups/compute-day', 'v1/reports/rollups/compute-day'])
   @RequirePermissions('reports')
-  computeDayRollup(@Body('date') date: string, @Body('branchId') branchId: number, @Req() req: RequestWithAuth) {
+  async computeDayRollup(@Body('date') date: string, @Body('branchId') branchId: number, @Req() req: RequestWithAuth) {
     // No date supplied: the rollup service owns the default (it holds
     // the tenant's db handle and resolves the tenant-local day). Passing
     // an empty string lets it default instead of stamping the UTC day,
     // which is the wrong business day around local midnight.
     const targetDate = (date || '').trim();
-    return this.rollupService.computeAndStoreDailyRollup(req.authContext!.tenantId!, targetDate, branchId);
+    const branch = await this.rollupService.resolveRollupBranchId(req.authContext!, branchId);
+    return this.rollupService.computeAndStoreDailyRollup(req.authContext!.tenantId!, targetDate, branch);
   }
 
   // INV-VAN-PROFIT-REP-REPORTING: one-off backfill after the returns
@@ -221,17 +223,18 @@ export class ReportsController {
   // aggregates, never journals). Run once after deploy, repeatable.
   @Post(['reports/rollups/recompute-range', 'v1/reports/rollups/recompute-range'])
   @RequirePermissions('reports')
-  recomputeRangeRollups(
+  async recomputeRangeRollups(
     @Body('dateFrom') dateFrom: string,
     @Body('dateTo') dateTo: string,
     @Body('branchId') branchId: number,
     @Req() req: RequestWithAuth,
   ) {
+    const branch = await this.rollupService.resolveRollupBranchId(req.authContext!, branchId);
     return this.rollupService.recomputeRollupsForRange(
       req.authContext!.tenantId!,
       (dateFrom || '').trim(),
       (dateTo || '').trim(),
-      branchId,
+      branch,
     );
   }
 }

@@ -26,6 +26,8 @@ export type VariantDraft = {
   useCustomPricing: boolean;
   pricingEditorOpen: boolean;
   costPrice: number;
+  /** Cost the editor was opened on; undefined for a new size. */
+  originalCostPrice?: number;
   retailPrice: number;
   wholesalePrice: number;
   stock?: number;
@@ -117,6 +119,7 @@ export function toVariantRows(products: Product[]) {
         useCustomPricing,
         pricingEditorOpen: false,
         costPrice,
+        originalCostPrice: costPrice,
         retailPrice,
         wholesalePrice,
         stock: Number(entry.stock ?? 0),
@@ -217,9 +220,22 @@ export function buildGroupSaveRows(rows: VariantDraft[], fallbackMinStock: numbe
     wholesalePrice: Number(row.wholesalePrice || 0),
     stock: Number(row.stock || 0),
     originalStock: row.originalStock,
+    originalCostPrice: row.originalCostPrice,
     minStock: Number(row.minStock ?? fallbackMinStock),
     imageUrl: row.imageUrl,
   })).filter((row) => Boolean(variantLabel(row))));
+}
+
+/**
+ * Like editedCostFields: an existing size sends its cost only when the user
+ * changed it, with the value the editor was opened on, so an untouched or
+ * hidden cost can never overwrite the stored average.
+ */
+function variantCostFields(common: CommonDraft, row: VariantDraft, source?: Product) {
+  const next = Number((row.useCustomPricing ? row.costPrice : common.costPrice) || 0);
+  if (!source) return { costPrice: next };
+  const previous = Number(row.originalCostPrice ?? source.costPrice ?? 0);
+  return next === previous ? {} : { costPrice: next, expectedCostPrice: previous };
 }
 
 export function buildPayload(common: CommonDraft, row: VariantDraft, source?: Product, originalLocationId?: string) {
@@ -238,7 +254,7 @@ export function buildPayload(common: CommonDraft, row: VariantDraft, source?: Pr
     // row without a photo sends nothing and inherits nothing (unlike the
     // create flow, where children inherit the parent photo).
     ...(row.imageUrl ? { imageUrl: row.imageUrl } : source ? { imageUrl: '' } : {}),
-    costPrice: Number((row.useCustomPricing ? row.costPrice : common.costPrice) || 0),
+    ...variantCostFields(common, row, source),
     retailPrice: Number((row.useCustomPricing ? row.retailPrice : common.retailPrice) || 0),
     wholesalePrice: Number((row.useCustomPricing ? row.wholesalePrice : common.wholesalePrice) || 0),
     minStock: Number(row.id ? (row.minStock ?? common.minStock) : common.minStock),

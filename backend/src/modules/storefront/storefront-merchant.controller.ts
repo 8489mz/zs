@@ -46,6 +46,13 @@ export class StorefrontMerchantController {
     private readonly reaperScheduler: StorefrontReservationSchedulerService,
   ) {}
 
+  // Studio preview of the own catalog; the public route refuses a closed store.
+  @Get('catalog')
+  @RequireAnyPermission('storefront', 'sales', 'settings')
+  getCatalog(@Req() req: RequestWithAuth) {
+    return this.service.getMerchantCatalog(req.authContext!);
+  }
+
   @Get('orders')
   listOrders(@Query() query: Record<string, unknown>, @Req() req: RequestWithAuth) {
     return this.service.listOrders(query, req.authContext!);

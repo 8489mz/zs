@@ -194,9 +194,11 @@ export class MarketplaceSyncSimulationService {
           delivery_fee: 0,
           total_amount: totalAmount,
           status: 'confirmed',
-          payment_method: 'marketplace_prepaid',
+          // No money was collected: these markers keep resolveOnlineOrderCollection from
+          // treating the test order as prepaid, so conversion never books a paid invoice.
+          payment_method: 'marketplace_simulation',
           payment_status: 'paid',
-          gateway_provider: marketplace,
+          gateway_provider: 'simulation',
           shipping_carrier: marketplace === 'amazon' ? 'amazon_fbm' : 'noon_direct',
           created_at: new Date(),
           updated_at: new Date(),

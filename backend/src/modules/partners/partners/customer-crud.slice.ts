@@ -409,6 +409,8 @@ export class CustomerCrudSlice {
         'price_list_id',
         'customer_type',
         'credit_limit',
+        // Tolerant read: databases without the column yield NULL.
+        sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('credit_unlimited'),
       ])
       .where('id', '=', id)
       .where('is_active', '=', true)
@@ -555,12 +557,12 @@ export class CustomerCrudSlice {
     // assignment is an explicit-permission act; re-saving the same
     // values (the normal form round-trip) is not.
     const existingCreditLimit = Number((existing as { credit_limit?: unknown }).credit_limit || 0);
+    const existingUnlimited = ['true', 't'].includes(String(existing.credit_unlimited ?? ''));
     const creditDaysChanged =
       clampCreditDays(existingMetaObj.credit_days ?? existingMetaObj.credit_terms_days) !==
       clampCreditDays(metaToSave?.credit_days ?? metaToSave?.credit_terms_days);
     if (
-      (payload.creditUnlimited !== undefined &&
-        Boolean(payload.creditUnlimited) !== Boolean((existing as { credit_unlimited?: unknown }).credit_unlimited)) ||
+      (payload.creditUnlimited !== undefined && Boolean(payload.creditUnlimited) !== existingUnlimited) ||
       Math.abs(Number(payload.creditLimit || 0) - existingCreditLimit) > 0.0001 ||
       (nextCustomerType === 'credit' && String(existing.customer_type || 'cash') !== 'credit') ||
       creditDaysChanged

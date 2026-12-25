@@ -10,10 +10,12 @@ import { type TenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../common/errors/app-error';
 import { ensureReturnQtyWithinLimit } from '../../common/utils/financial-integrity';
 import { lockStockProducts } from '../../common/utils/location-stock-ledger';
+import { loadServiceProductIds } from '../../common/utils/service-products.util';
 import { restoreReturnedSerials } from './helpers/returns-serial-reentry.helper';
+import { loadCookedRecipeProductIds } from './helpers/cooked-recipe-return.helper';
 import { recordStockMovement } from '../../common/utils/stock-movement-writer';
 import { buildSaleReturnLine, calculateReturnDocumentTotal } from './helpers/returns-write.helper';
-import { computeCustodyCashRefund, resolveVanFieldCashLeg, syncVanTripReturnCounters } from './helpers/van-custody-return.helper';
+import { computeCustodyCashRefund, resolveVanFieldCashLeg, settledCodPaidAmount, syncVanTripReturnCounters } from './helpers/van-custody-return.helper';
 import { Database } from '../../database/database.types';
 import { CreateReturnDto } from './dto/create-return.dto';
 import { AccountingPostingService } from '../accounting/accounting-posting.service';
@@ -146,13 +148,16 @@ export class ReturnsSaleReturnService {
         400,
       );
     }
+    // Courier settlement clears a COD order without moving paid_amount.
+    const isSettledCodDelivery =
+      linkedVanTripId <= 0 && sale.collection_status === 'cod' && sale.delivery_status === 'settled';
     // INV-RETURN-CONDITIONAL-DISCOUNT-FORFEIT: the forfeit reprices a
     // refund; an exchange grants store credit for the return total
     // instead, so the two must never mix in one document.
     if (exchangePrepared && (payload.forfeitHeaderDiscount || payload.goodwillRefundAmount != null)) {
       throw new AppError('إلغاء خصم الفاتورة أو التسوية الودية غير متاح مع الاستبدال', 'FORFEIT_EXCHANGE_NOT_SUPPORTED', 400);
     }
-    if (exchangePrepared && (!sale.customer_id || hasUnpaidExchangeBalance(Number(sale.total), Number(sale.paid_amount), Number(sale.store_credit_used || 0), moneyDigits))) {
+    if (exchangePrepared && (!sale.customer_id || (!isSettledCodDelivery && hasUnpaidExchangeBalance(Number(sale.total), Number(sale.paid_amount), Number(sale.store_credit_used || 0), moneyDigits)))) {
       throw new AppError('الاستبدال يتطلب فاتورة مسددة وعميلها مسجلاً؛ سوِّ المديونية أولاً', 'EXCHANGE_UNPAID_SOURCE', 422);
     }
     if (payload.settlementMode === 'store_credit' && !sale.customer_id) {
@@ -220,6 +225,13 @@ export class ReturnsSaleReturnService {
     const previousCashRefunded = priorTotal('cash');
     const previousNonCashRefunded = priorTotal('card');
     const previousDebtReversed = priorTotal('receivable');
+    // INV-SALE-RETURN-CASH-ONLY: what settlement cleared (the invoice
+    // less store credit, earlier payments and the receivable returns
+    // took off before it) is paid cash, so nothing of it is still debt.
+    if (isSettledCodDelivery) {
+      originalPaid = settledCodPaidAmount({ sale, originalPaid, previousDebtReversed, moneyDigits, roundBookMoney });
+      originalCashPaid = originalPaid;
+    }
     const normalizedLines: Array<{ productId: number; productName: string; qty: number; unitTotal: number; lineTotal: number; allocatedTax: number; costPrice?: number | null; saleItemId?: number; purchaseItemId?: number }> = [];
 
     const pendingQtyByProduct = new Map<number, number>();
@@ -327,6 +339,8 @@ export class ReturnsSaleReturnService {
     }
 
     const negativeStockVariances: Array<{ productId: number; productName?: string | null; cogsVariance: number; branchId?: number | null; locationId?: number | null }> = [];
+    const serviceIds = await loadServiceProductIds(trx, scope.tenantId, items.map((entry) => entry.productId));
+    const cookedRecipeIds = await loadCookedRecipeProductIds(trx, sale, scope.tenantId, items.map((entry) => entry.productId));
     for (const requestItem of [...items].sort((a, b) => a.productId - b.productId)) {
       const matchingLines = saleItems.filter((entry) => Number(entry.product_id) === requestItem.productId);
       if (!requestItem.saleItemId && matchingLines.length > 1) {
@@ -347,7 +361,8 @@ export class ReturnsSaleReturnService {
         .where('sale_line_id', '=', saleLineId)
         .where('product_id', '!=', Number(saleItem.product_id))
         .executeTakeFirst();
-      const isPreparedComposite = Boolean(consumedComponent);
+      // A cooked recipe meal consumed its ingredients even with no stock modifier.
+      const isPreparedComposite = Boolean(consumedComponent) || cookedRecipeIds.has(Number(saleItem.product_id));
       // INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: the legacy-priced
       // branch blocks only when unreconciled invoice money (discount
       // or tax) is actually at stake — the purchase-guard precedent,
@@ -392,7 +407,9 @@ export class ReturnsSaleReturnService {
         throw new AppError('Composite serialized item requires manual stock reconciliation',
           'COMPOSITE_RETURN_SERIAL_RECONCILIATION_REQUIRED', 409);
       }
-      if (!isPreparedComposite) {
+      // A service never left stock: same financial-only path as a prepared composite.
+      const isFinancialOnly = isPreparedComposite || serviceIds.has(requestItem.productId);
+      if (!isFinancialOnly) {
       const previouslyReturnedBaseQty = Number((
         (returnedQtyByLine.get(saleLineId) || 0) +
         (pendingQtyByLine.get(saleLineId) || 0) - requestItem.qty
@@ -482,8 +499,8 @@ export class ReturnsSaleReturnService {
          if (v2.cogsVariance !== 0) negativeStockVariances.push({ productId: requestItem.productId, productName: preparedLine.productName, cogsVariance: v2.cogsVariance, branchId: sale.branch_id, locationId: sale.location_id });
       }
 
-      } // End restock path. Prepared meals remain consumed and must never create stock.
-      normalizedLines.push({ productId: preparedLine.productId, productName: preparedLine.productName, qty: preparedLine.qty, unitTotal: preparedLine.unitTotal, lineTotal: preparedLine.lineTotal, allocatedTax: preparedLine.allocatedTax, costPrice: isPreparedComposite ? 0 : Number(saleItem.cost_price || 0), saleItemId: saleLineId });
+      } // End restock path. Prepared meals and services must never create stock.
+      normalizedLines.push({ productId: preparedLine.productId, productName: preparedLine.productName, qty: preparedLine.qty, unitTotal: preparedLine.unitTotal, lineTotal: preparedLine.lineTotal, allocatedTax: preparedLine.allocatedTax, costPrice: isFinancialOnly ? 0 : Number(saleItem.cost_price || 0), saleItemId: saleLineId });
     }
 
     const originalGoodsTotal = calculateReturnDocumentTotal(normalizedLines, moneyDigits);

@@ -190,9 +190,9 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
     stableOnClose();
   }, [clearInlineManagerApproval, pos, stableOnClose]);
   const handleConfirmSale = useCallback((tenderedAmountOverride?: number) => {
-    const isCod = pos.collectionStatus === 'cod';
-    if (pos.orderType === 'delivery' && isCod && (!pos.deliveryRepId || Number(pos.deliveryRepId) <= 0)) {
-      pos.setSubmitMessage('يرجى اختيار مندوب التوصيل لتسجيل عهدة التحصيل عليه (في حالة تحصيل من العميل).');
+    const needsRep = pos.collectionStatus === 'cod' || pos.collectionStatus === 'prepaid_by_rep';
+    if (pos.orderType === 'delivery' && needsRep && (!pos.deliveryRepId || Number(pos.deliveryRepId) <= 0)) {
+      pos.setSubmitMessage('يرجى اختيار مندوب التوصيل لتسجيل عهدة التحصيل عليه (تحصيل من العميل أو سداد مقدم من المندوب).');
       return;
     }
     // INV-REST-PAID-GATES-2 (R4-D, I40): when the terminal approved an

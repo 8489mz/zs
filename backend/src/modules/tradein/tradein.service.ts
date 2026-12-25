@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Kysely, sql } from '../../database/kysely';
 import { AuditService } from '../../core/audit/audit.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
@@ -16,6 +16,9 @@ import {
 } from '../../common/utils/serial-location-balance.helper';
 
 import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
+import { resolveDrawerCashLink } from '../../common/utils/drawer-cash-link.util';
+import { requireMainTreasuryAccountId } from '../../common/utils/main-treasury-account.util';
+import { CashDrawerBalancePort } from '../../common/utils/cash-drawer-balance.port';
 import { formatDailyDocumentNumber } from '../../common/utils/document-number.util';
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { UpsertTradeInDto } from './dto/upsert-tradein.dto';
@@ -48,6 +51,7 @@ export class TradeInService {
     private readonly tx: TransactionHelper,
     private readonly audit: AuditService,
     private readonly accountingPosting: AccountingPostingService,
+    @Optional() private readonly cashDrawer?: CashDrawerBalancePort,
   ) {}
 
   async listTransactions(
@@ -299,6 +303,24 @@ export class TradeInService {
       const rawNotes = payload.deviceConditionNotes?.trim() || '';
       const formattedConditionNotes = `[الحالة: ${conditionTag}] ${rawNotes}`.trim();
 
+      // INV-DRAWER-DOCUMENT-CASH-LINK: resolve where the cash leaves from, locking the
+      // shift before any write. Bank payouts and exchanges move no cash.
+      const cashLink =
+        agreed > 0 && !isExchange && payload.paymentMethod !== 'bank'
+          ? await resolveDrawerCashLink(trx, {
+              actor: { tenantId: scope.tenantId, userId: Number(auth.userId), role: String(auth.role) },
+              direction: 'out',
+              amount: agreed,
+              digits: currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId)),
+              requestedCashSource: payload.cashSource,
+              computeExpectedCash: this.cashDrawer
+                ? (shiftId) => this.cashDrawer!.computeShiftExpectedCash(shiftId, auth, trx)
+                : undefined,
+            })
+          : null;
+      const mainTreasuryAccountId =
+        cashLink?.cashSource === 'main_treasury' ? await requireMainTreasuryAccountId(trx, scope.tenantId) : undefined;
+
       // Insert transaction placeholder to obtain atomic sequence ID
       const insertedTxn = await trx
         .insertInto('trade_in_transactions')
@@ -326,6 +348,7 @@ export class TradeInService {
           branch_id: payload.branchId ?? null,
           location_id: payload.locationId ?? null,
           notes: payload.notes?.trim() ?? null,
+          ...(cashLink?.cashSource ? { cash_source: cashLink.cashSource } : {}),
         })
         .returning('id')
         .executeTakeFirst();
@@ -530,6 +553,8 @@ export class TradeInService {
           branchId: payload.branchId ?? null,
           locationId: payload.locationId ?? null,
           createdBy: auth.userId ? Number(auth.userId) : null,
+          cashierShiftId: cashLink?.cashierShiftId,
+          chartAccountId: mainTreasuryAccountId,
         });
       }
 

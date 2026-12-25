@@ -90,7 +90,6 @@ export function buildUpdatePayload(
     styleCode: values.styleCode || '',
     color: values.color || '',
     size: values.size || '',
-    costPrice: Number(values.costPrice || 0),
     retailPrice: Number(values.retailPrice || 0),
     wholesalePrice: Number(values.wholesalePrice || 0),
     // INV-PRODUCT-EDIT-HALF-WHOLESALE: the half-wholesale price must travel
@@ -146,6 +145,17 @@ export function buildUpdatePayload(
       .filter((entry) => entry.customerId > 0 && entry.price >= 0),
     fashionVariants: []
   };
+}
+
+/**
+ * buildUpdatePayload never carries the cost. Only an edit form whose user
+ * changed the field sends it, with the value the form was opened on so the
+ * server can refuse a stale write.
+ */
+export function editedCostFields(values: ProductFormOutput, existingProduct: Product) {
+  const previous = Number(existingProduct.costPrice || 0);
+  const next = Number(values.costPrice || 0);
+  return next === previous ? {} : { costPrice: next, expectedCostPrice: previous };
 }
 
 export async function refetchAndSelectProduct(queryClient: ReturnType<typeof useQueryClient>, productId: string) {

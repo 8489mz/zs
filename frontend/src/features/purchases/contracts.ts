@@ -93,6 +93,7 @@ export function buildPurchasePayload(
     allowDuplicateOverride: Boolean(values.allowDuplicateOverride),
     duplicateOverrideReason: values.duplicateOverrideReason ? String(values.duplicateOverrideReason).trim() : undefined,
     paymentType: values.paymentType,
+    ...(values.paymentType === 'cash' && values.cashSource ? { cashSource: values.cashSource } : {}),
     discount,
     branchId: values.branchId ? Number(values.branchId) : null,
     locationId: values.locationId ? Number(values.locationId) : null,

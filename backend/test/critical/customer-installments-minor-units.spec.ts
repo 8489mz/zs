@@ -140,7 +140,7 @@ async function main(): Promise<void> {
       CREATE TABLE customer_installments (id bigserial PRIMARY KEY, tenant_id text, account_id text, plan_id bigint, sale_id bigint, customer_id bigint, installment_number int, due_date date, amount numeric, paid_amount numeric DEFAULT 0, status text, payment_method text, receipt_no text, notes text, paid_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
       INSERT INTO settings VALUES ('t-kwd', 'currency', 'KWD'), ('t-egp', 'currency', 'EGP');
       INSERT INTO currency_exchange_rates VALUES ('t-kwd', 'KWD', true, 1), ('t-egp', 'EGP', true, 1);
-      INSERT INTO customers VALUES (1, 't-kwd', 'KWD Customer', '0100', 0), (2, 't-egp', 'EGP Customer', '0101', 0);
+      INSERT INTO customers VALUES (1, 't-kwd', 'KWD Customer', '0100', 1000), (2, 't-egp', 'EGP Customer', '0101', 1000);
     `);
     const foundation = {
       ensureForAuth: async () => undefined,

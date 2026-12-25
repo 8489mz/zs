@@ -1,3 +1,7 @@
+import {
+  isTableOrderingActivity,
+  TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE,
+} from '../engines/storefront-entitlement.engine';
 import { ForbiddenException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { type Selectable, Kysely, sql } from 'kysely';
 import { Database } from '../../../database/database.types';
@@ -501,6 +505,9 @@ export class StorefrontSettingsService {
     // and never an unauthenticated slug guesser.
     if (!actorTenantId || String(tenant.id) !== String(actorTenantId)) {
       throw new ForbiddenException('روابط QR الطاولات متاحة لموظفي نفس المتجر فقط');
+    }
+    if (!isTableOrderingActivity(tenant.activity_type)) {
+      throw new ForbiddenException(TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE);
     }
     const origin = baseUrl || process.env.APP_URL || 'http://localhost:5173';
     const start = Math.max(1, Number(fromTable || 1));

@@ -247,6 +247,7 @@ async function setupDatabase(): Promise<{ db: Kysely<Database>; accounts: Record
       branch_id BIGINT NULL,
       location_id BIGINT NULL,
       created_by BIGINT NULL REFERENCES users(id),
+      cashier_shift_id BIGINT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
@@ -261,6 +262,7 @@ async function setupDatabase(): Promise<{ db: Kysely<Database>; accounts: Record
       branch_id BIGINT,
       location_id BIGINT,
       created_by BIGINT,
+      cash_source TEXT,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
 
@@ -452,6 +454,7 @@ async function setupDatabase(): Promise<{ db: Kysely<Database>; accounts: Record
       terms_template TEXT,
       lifecycle_status TEXT,
       matched_status TEXT,
+      cash_source TEXT,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
 

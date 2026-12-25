@@ -206,7 +206,7 @@ export function PosCheckoutDeliverySection({ pos, deliveryReps, isMobile: isMobi
 
   if (pos.orderType !== 'delivery') return null;
 
-  const isRepRequired = pos.collectionStatus === 'cod';
+  const isRepRequired = pos.collectionStatus === 'cod' || pos.collectionStatus === 'prepaid_by_rep';
   const isRepMissing = isRepRequired && !selectedRep;
 
   return (

@@ -264,6 +264,24 @@ function buildUpdateService(opts: { sale: any; counters: any }) {
   const trx: any = {
     selectFrom: (table: string) => {
       if (table === 'sales') return chainable({ executeTakeFirst: async () => opts.sale });
+      if (table === 'sale_items') {
+        return chainable({
+          execute: async () => [
+            {
+              id: 1,
+              sale_id: 7,
+              product_id: 1,
+              qty: 1,
+              unit_price: 100,
+              unit_multiplier: 1,
+              line_discount: 0,
+              modifiers: '[]',
+              serials: null,
+              notes: null,
+            },
+          ],
+        });
+      }
       if (table === 'settings') return chainable({ executeTakeFirst: async () => ({ value: 'EGP' }) });
       if (table === 'currency_exchange_rates') {
         return chainable({ execute: async () => [{ currency_code: 'EGP', exchange_rate: 1 }] });

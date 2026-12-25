@@ -9,6 +9,8 @@ import { PlanFeatureService, loadTenantFeatureOverrides } from '../../../core/au
 import {
   isStorefrontEntitledForOrders,
   STOREFRONT_NOT_ENTITLED_MESSAGE,
+  isTableOrderingActivity,
+  TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE,
 } from '../engines/storefront-entitlement.engine';
 import { resolveOrderLinePrice, formatVariantLineName } from '../engines/online-order-pricing.engine';
 import {
@@ -16,6 +18,7 @@ import {
   issueIdempotentOrderAccessToken,
   verifyOrderAccessToken,
   buildOrderTrackingUrl,
+  normalizePublicPaymentMethod,
 } from '../engines/online-order-access.engine';
 import { reserveLocationStock } from '../../../common/utils/location-stock-ledger';
 import {
@@ -109,6 +112,7 @@ export interface StorefrontOrderCreateDeps {
     discountAmount: number;
     appliedCouponCode: string | null;
     couponId: number | null;
+    deliveryZoneRequired?: boolean;
   }>;
   normalizeOnlineOrderModifiers: (raw: unknown) => any[];
   onlineOrderModifiersTotal: (modifiers: any[] | undefined) => number;
@@ -191,6 +195,12 @@ export class StorefrontOrderCreateService {
         throw new BadRequestException('خدمة الطلب من الطاولة غير مفعلة لهذا المتجر');
       }
     }
+
+    if (isDineIn && !isTableOrderingActivity(tenant.activity_type)) {
+      throw new BadRequestException(TABLE_ORDERING_RESTAURANT_ONLY_MESSAGE);
+    }
+
+    const paymentMethod = normalizePublicPaymentMethod(dto.paymentMethod);
 
     const cleanKey = dto.idempotencyKey?.trim() || '';
     const accessToken = cleanKey ? issueIdempotentOrderAccessToken(tenant.id, cleanKey) : issueOrderAccessToken();
@@ -498,7 +508,24 @@ export class StorefrontOrderCreateService {
     const branchId = primaryBranch ? Number(primaryBranch.id) : null;
     const accountId = `${tenant.id}:main`;
 
-    const targetBranchId = isPickup ? (dto.pickupBranchId ? Number(dto.pickupBranchId) : branchId) : branchId;
+    // A client-named pickup branch must be an active branch of this tenant: stock and the invoice follow it.
+    let pickupBranch: typeof primaryBranch;
+    if (isPickup && dto.pickupBranchId != null) {
+      const requestedId = Number(dto.pickupBranchId);
+      if (Number.isInteger(requestedId) && requestedId > 0) {
+        pickupBranch = await this.db
+          .selectFrom('branches')
+          .select(['id', 'default_stock_location_id', 'sales_stock_mode', 'allow_external_sales_stock'])
+          .where('id', '=', requestedId)
+          .where(sql<boolean>`tenant_id = ${tenant.id}`)
+          .where('is_active', '=', true)
+          .executeTakeFirst();
+      }
+      if (!pickupBranch) {
+        throw new BadRequestException('فرع الاستلام غير متاح لهذا المتجر');
+      }
+    }
+    const targetBranchId = pickupBranch ? Number(pickupBranch.id) : branchId;
 
     // INV-REST-FNB-TRUTH-2 (R-I11): 86 enforcement — an 86'd line
     // fails as 422 ITEM_86ED naming the item, before any stock is
@@ -554,25 +581,7 @@ export class StorefrontOrderCreateService {
      * الآن المساران يسألان نفس المحرك. وطلب المتجر يحجز في مخزن واحد (العمود مفرد)، فنختار أول
      * مخزن في ترتيب الأولوية يغطي **كل** أسطر الطلب.
      */
-    let targetBranch:
-      | {
-          id: number | string;
-          default_stock_location_id?: number | string | null;
-          sales_stock_mode?: string | null;
-          allow_external_sales_stock?: boolean | null;
-        }
-      | undefined;
-    if (targetBranchId) {
-      targetBranch =
-        primaryBranch && targetBranchId === Number(primaryBranch.id)
-          ? primaryBranch
-          : await this.db
-              .selectFrom('branches')
-              .select(['id', 'default_stock_location_id', 'sales_stock_mode', 'allow_external_sales_stock'])
-              .where('id', '=', targetBranchId)
-              .where(sql<boolean>`tenant_id = ${tenant.id}`)
-              .executeTakeFirst();
-    }
+    const targetBranch = pickupBranch ?? primaryBranch;
 
     let targetLocationId: number | null = targetBranch?.default_stock_location_id
       ? Number(targetBranch.default_stock_location_id)
@@ -701,13 +710,13 @@ export class StorefrontOrderCreateService {
           coupon_code: appliedCouponCode,
           total_amount: roundedTotalAmount,
           status: 'pending',
-          payment_method: dto.paymentMethod || 'cod',
+          payment_method: paymentMethod,
           payment_status: 'pending',
-          branch_id: branchId,
+          branch_id: targetBranchId,
           order_type: isDineIn ? 'dine_in' : 'delivery',
           fulfillment_type: isDineIn ? 'dine_in' : isPickup ? 'pickup' : 'delivery',
           country_code: countryCode,
-          pickup_branch_id: isPickup ? dto.pickupBranchId || branchId : null,
+          pickup_branch_id: isPickup ? targetBranchId : null,
           table_number: dto.tableNumber ? String(dto.tableNumber).trim() : null,
           sale_id: null,
           access_token_hash: accessToken.hash,
@@ -757,7 +766,7 @@ export class StorefrontOrderCreateService {
             note: isDineIn
               ? `طلب ذاتي من الطاولة (${dto.tableNumber}) بالـ QR — مسودة للمطبخ، تُرحَّل من الكاشير`
               : 'طلب استلام ذاتي بالـ QR — مسودة للمطبخ، تُرحَّل من الكاشير',
-            branch_id: branchId,
+            branch_id: targetBranchId,
             location_id: null,
             created_by: null,
             cancelled_at: null,
@@ -896,9 +905,9 @@ export class StorefrontOrderCreateService {
       .join('\n');
 
     const paymentLabel =
-      dto.paymentMethod === 'credit_card'
+      paymentMethod === 'credit_card'
         ? 'بطاقة بنكية أونلاين (فيزا / ماستركارد)'
-        : dto.paymentMethod === 'instapay_wallet'
+        : paymentMethod === 'instapay_wallet'
           ? 'تحويل مسبق (إنستاباي / محفظة)'
           : 'دفع عند الاستلام (كاش)';
     const notesPart = dto.customerNotes ? `\nملاحظات: ${dto.customerNotes}` : '';

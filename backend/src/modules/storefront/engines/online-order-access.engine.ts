@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { buildStorePublicBase } from './store-public-url.engine';
 
@@ -92,6 +93,29 @@ export const MARKETPLACE_PROVIDERS = ['amazon', 'noon', 'jumia', 'trendyol'] as 
 /** Checkout method the marketplace sync writes for orders the marketplace already collected. */
 export const MARKETPLACE_PREPAID_PAYMENT_METHOD = 'marketplace_prepaid';
 
+/** Methods a shopper may name. A method is an intention, never proof of payment (SF-3). */
+const PUBLIC_PAYMENT_METHODS: readonly string[] = [
+  'cod',
+  'cash',
+  'cash_on_delivery',
+  'instapay_wallet',
+  'credit_card',
+  'card',
+  'qr_mobile',
+  'online',
+];
+
+export function normalizePublicPaymentMethod(raw: unknown): string {
+  const method =
+    String(raw ?? '')
+      .trim()
+      .toLowerCase() || 'cod';
+  if (!PUBLIC_PAYMENT_METHODS.includes(method)) {
+    throw new BadRequestException('طريقة الدفع غير مدعومة');
+  }
+  return method;
+}
+
 export interface OnlineOrderPaymentState {
   payment_status?: string | null;
   payment_method?: string | null;
@@ -117,9 +141,11 @@ export function resolveOnlineOrderCollection(order: OnlineOrderPaymentState): On
     .toLowerCase();
   const isMarketplace =
     (MARKETPLACE_PROVIDERS as readonly string[]).includes(provider) ||
-    String(order.payment_method || '')
-      .trim()
-      .toLowerCase() === MARKETPLACE_PREPAID_PAYMENT_METHOD;
+    // The method alone counts only with no gateway on the row: a sandbox ('mock') payment never does.
+    (!provider &&
+      String(order.payment_method || '')
+        .trim()
+        .toLowerCase() === MARKETPLACE_PREPAID_PAYMENT_METHOD);
   const collected =
     order.payment_status === 'paid' &&
     ((COLLECTING_PAYMENT_PROVIDERS as readonly string[]).includes(provider) || isMarketplace);
