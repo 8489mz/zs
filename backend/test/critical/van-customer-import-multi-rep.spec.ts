@@ -27,6 +27,8 @@ import { PGliteDialect } from 'kysely-pglite-dialect';
 import { freshPGlite } from '../helpers/pglite-clone';
 import { Database } from '../../src/database/database.types';
 import { SettingsImportCustomers } from '../../src/modules/settings/services/settings-import/settings-import-customers';
+import { customerRouteOrNameAssignment } from '../../src/modules/delivery-reps/rep-target/rep-ids.slice';
+import { parseCustomerRepAssignment } from '../../src/modules/settings/services/settings-import/customer-rep-assignment';
 import { isCustomerScheduledForDay } from '../../src/modules/delivery-reps/van-routes-schedule.util';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
@@ -210,6 +212,38 @@ async function main(): Promise<void> {
     assert.deepEqual(baraka.meta.rep_schedules, [], 'plain form is the unified schedule');
     assert.equal(baraka.meta.owner_name, 'أبو يوسف');
     assert.equal(baraka.customer_type, 'cash');
+
+    // INV-VAN-IMPORT-REP-LINK-HEAL (Emad live 2026-12-26): sheet
+    // imported before reps registered -> no assigned ids, yet route
+    // "عربية 9471" / stored rep name must surface the customer to
+    // that rep (exclusive), shared route stays shared, explicit ids
+    // stay authoritative, other plate sees nothing.
+    assert.equal(
+      customerRouteOrNameAssignment({ route: 'عربية 9471', routes: ['عربية 9471'] }, 'بيتر مجدي', '9471'),
+      'exclusive',
+    );
+    assert.equal(
+      customerRouteOrNameAssignment({ routes: ['عربية 1961', 'عربية 9471'] }, 'بيتر مجدي', '9471'),
+      'shared',
+    );
+    assert.equal(customerRouteOrNameAssignment({ assigned_rep_names: ['بيتر مجدي'] }, 'بيتر مجدي', ''), 'exclusive');
+    assert.equal(
+      customerRouteOrNameAssignment({ route: 'عربية 9471', assigned_rep_ids: [99] }, 'بيتر مجدي', '9471'),
+      null,
+    );
+    assert.equal(customerRouteOrNameAssignment({ route: 'عربية 1961' }, 'بيتر مجدي', '9471'), null);
+    // Spelling variant of the rep name still links at import.
+    const variant = parseCustomerRepAssignment({
+      repsCell: 'بيتر مجدى',
+      visitDaysCell: '',
+      legacyVisitDayCell: '',
+      reps: [{ id: 5, name: 'بيتر مجدي' }],
+    });
+    assert.deepEqual(
+      variant.linkedReps.map((r) => r.id),
+      [5],
+      'Arabic spelling variant links',
+    );
 
     console.log('van-customer-import-multi-rep.spec: ok');
   } finally {

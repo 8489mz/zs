@@ -7,6 +7,7 @@ import {
   calculateRepTargetMetrics,
   evaluateBatchExpiryStatus,
   extractAssignedRepIds,
+  customerRouteOrNameAssignment,
   repVisibleAvailableCredit,
   resolveIsolatedRepCustomerBalance,
   getVanRepDiscountCapPercent,
@@ -513,7 +514,14 @@ export class GetActiveTripService {
     const servedCustomerIds = await this.listRepServedCustomerIds(tenantId, Number(repId));
     const scopedCustomerRows = customerRows.filter((c: any) => {
       const cid = Number(c.id);
-      return extractAssignedRepIds(c.metadata).includes(Number(repId)) || servedCustomerIds.has(cid);
+      return (
+        extractAssignedRepIds(c.metadata).includes(Number(repId)) ||
+        servedCustomerIds.has(cid) ||
+        // INV-VAN-IMPORT-REP-LINK-HEAL: imported before the rep was
+        // registered — sheet route/name assignment still counts.
+        customerRouteOrNameAssignment(c.metadata, String(tripRow.repName || ''), String(tripRow.vehiclePlate || '')) !==
+          null
+      );
     });
 
     const customerIds: number[] = [];
@@ -543,10 +551,14 @@ export class GetActiveTripService {
         meta = c.metadata;
       }
       const assignedRepIds = extractAssignedRepIds(meta);
+      const healedExclusive =
+        assignedRepIds.length === 0 &&
+        customerRouteOrNameAssignment(meta, String(tripRow.repName || ''), String(tripRow.vehiclePlate || '')) ===
+          'exclusive';
       const isolated = resolveIsolatedRepCustomerBalance({
         repId: Number(repId),
         breakdown: repBalancesMap.get(cid),
-        assignedRepIds,
+        assignedRepIds: healedExclusive ? [Number(repId)] : assignedRepIds,
         fallbackTotalBalance: Number(c.balance || 0),
         moneyDigits,
       });
