@@ -24,6 +24,9 @@ export interface VanSaleCheckoutModalProps {
   cartTotal: number;
   cartSubtotal?: number;
   cartDiscount?: number;
+  // The same basket at credit-term prices: a credit or partial sale
+  // charges it for the whole invoice. Absent: one price set, as before.
+  creditSale?: { cart: NonNullable<VanSaleCheckoutModalProps['cart']>; total: number };
   cartItemsCount: number;
   cartTotalPieces: number;
   cart?: Array<{
@@ -149,6 +152,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   cartTotal,
   cartSubtotal: _cartSubtotal,
   cartDiscount: _cartDiscount,
+  creditSale,
   cartItemsCount,
   cartTotalPieces,
   cart,
@@ -311,28 +315,30 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     return isNaN(val) || val < 0 ? 0 : val;
   }, [cashInput]);
 
-  const afterRepDiscount = useMemo(() => {
+  // Cash-terms figures. They alone decide whether the typed amount is
+  // a partial payment, and they are what card and wallets charge.
+  const cashAfterRepDiscount = useMemo(() => {
     return Math.max(0, roundMoney(cartTotal - cashDiscountAmount));
   }, [cartTotal, cashDiscountAmount]);
 
   const eligibleSystemCashDiscount = useMemo(() => {
-    if (paymentMethod !== 'cash' || !(systemCashDiscountPercent > 0) || !(afterRepDiscount > 0)) return 0;
-    const computed = roundMoney(afterRepDiscount * (systemCashDiscountPercent / 100));
-    return computed > 0 && computed < afterRepDiscount ? computed : 0;
-  }, [paymentMethod, systemCashDiscountPercent, afterRepDiscount]);
+    if (paymentMethod !== 'cash' || !(systemCashDiscountPercent > 0) || !(cashAfterRepDiscount > 0)) return 0;
+    const computed = roundMoney(cashAfterRepDiscount * (systemCashDiscountPercent / 100));
+    return computed > 0 && computed < cashAfterRepDiscount ? computed : 0;
+  }, [paymentMethod, systemCashDiscountPercent, cashAfterRepDiscount]);
 
   // INV-VAN-TAX-CASH-PAID-TOTAL: every due below is the tax-inclusive
   // amount the customer pays or owes — tax resolves on the final net
   // base (after rep + system cash discounts), exactly as the server
   // gates the paidAmount declaration.
-  const dueAfterRepDiscount = useMemo(
-    () => applyVanTax(afterRepDiscount, taxRate, taxMode),
-    [afterRepDiscount, taxRate, taxMode],
+  const cashTermsDue = useMemo(
+    () => applyVanTax(cashAfterRepDiscount, taxRate, taxMode),
+    [cashAfterRepDiscount, taxRate, taxMode],
   );
 
   const fullCashTax = useMemo(
-    () => applyVanTax(Math.max(0, roundMoney(afterRepDiscount - eligibleSystemCashDiscount)), taxRate, taxMode),
-    [afterRepDiscount, eligibleSystemCashDiscount, taxRate, taxMode],
+    () => applyVanTax(Math.max(0, roundMoney(cashAfterRepDiscount - eligibleSystemCashDiscount)), taxRate, taxMode),
+    [cashAfterRepDiscount, eligibleSystemCashDiscount, taxRate, taxMode],
   );
 
   const fullCashNetDue = fullCashTax.total;
@@ -340,6 +346,15 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   const isActuallySplit = useMemo(() => {
     return paymentMethod === 'cash' && cashPaid > 0 && cashPaid < fullCashNetDue - 0.001;
   }, [paymentMethod, cashPaid, fullCashNetDue]);
+
+  // Credit and partial sales charge the credit-term basket.
+  const onCreditTerms = paymentMethod === 'credit' || isActuallySplit;
+  const saleCart = onCreditTerms && creditSale ? creditSale.cart : cart;
+  const saleTotal = onCreditTerms && creditSale ? creditSale.total : cartTotal;
+  const dueAfterRepDiscount = useMemo(
+    () => applyVanTax(Math.max(0, roundMoney(saleTotal - cashDiscountAmount)), taxRate, taxMode),
+    [saleTotal, cashDiscountAmount, taxRate, taxMode],
+  );
 
   const systemCashDiscountAmount = useMemo(() => {
     return paymentMethod === 'cash' && !isActuallySplit ? eligibleSystemCashDiscount : 0;
@@ -391,15 +406,15 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   const isElectronicWalletPayment = paymentMethod === 'instapay' || paymentMethod === 'vodafone_cash';
 
   const combinedDiscountPercent = useMemo(() => {
-    const lines = cart || [];
+    const lines = saleCart || [];
     const gross = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : c.qty * c.unitPrice), 0);
     const lineDiscounts = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : Number(c.lineDiscount || 0)), 0);
     return gross > 0 ? ((lineDiscounts + cashDiscountAmount) / gross) * 100 : 0;
-  }, [cart, cashDiscountAmount]);
+  }, [saleCart, cashDiscountAmount]);
 
   const isDiscountAboveCap = useMemo(() => {
     const effectiveCap = discountCapPercent ?? 5;
-    const lines = cart || [];
+    const lines = saleCart || [];
     const grossBeforeLineDiscounts = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : c.qty * c.unitPrice), 0);
     const lineDiscountsSum = lines.reduce((sum, c) => sum + (c.isBonus ? 0 : Number(c.lineDiscount || 0)), 0);
     const combinedPct =
@@ -411,7 +426,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       const ld = Number(c.lineDiscount || 0);
       return lineGross > 0 && ld > 0 && (ld / lineGross) * 100 > effectiveCap + 0.001;
     });
-  }, [cart, cashDiscountAmount, discountCapPercent]);
+  }, [saleCart, cashDiscountAmount, discountCapPercent]);
 
   // Smart-discount cost floor preview: a rep discount (line +
   // allocated invoice share) pushing a line net below its frozen
@@ -420,7 +435,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   // limit", never cost or margin. Absent cost data (old snapshot)
   // previews nothing; the server stays the authority.
   const isDiscountBelowItemLimit = useMemo(() => {
-    const lines = (cart || []).filter((c) => !c.isBonus && c.qty > 0);
+    const lines = (saleCart || []).filter((c) => !c.isBonus && c.qty > 0);
     const cartNet = lines.reduce(
       (sum, c) => sum + Math.max(0, c.qty * c.unitPrice - Number(c.lineDiscount || 0)),
       0,
@@ -434,7 +449,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       const repDiscount = Number(c.lineDiscount || 0) + invoiceShare;
       return repDiscount > 0 && lineNet - invoiceShare + 0.001 < cost * c.qty;
     });
-  }, [cart, cashDiscountAmount]);
+  }, [saleCart, cashDiscountAmount]);
 
   const needsSupervisorPin = isDiscountAboveCap || isDiscountBelowItemLimit;
 
@@ -468,8 +483,8 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     // disabled for the same cart (sale-checkout.tsx); this is the
     // second layer for any path that opens the modal directly. The
     // backend bonus gate refuses a bonus-only sale the same way.
-    const hasChargedLine = (cart || []).some((c) => !c.isBonus && c.qty > 0 && c.unitPrice > 0);
-    const isZeroTotalSale = cartTotal <= 0 || (cart !== undefined && cart.length > 0 && !hasChargedLine);
+    const hasChargedLine = (saleCart || []).some((c) => !c.isBonus && c.qty > 0 && c.unitPrice > 0);
+    const isZeroTotalSale = saleTotal <= 0 || (saleCart !== undefined && saleCart.length > 0 && !hasChargedLine);
     if (isZeroTotalSale) {
       setValidationError('إجمالي الفاتورة 0.00 ج.م — الفاتورة بونص بالكامل بلا أصناف مدفوعة. أضف صنفاً مدفوعاً قبل إتمام البيع.');
       return;
@@ -527,7 +542,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         ? dueAfterRepDiscount.total
         : (finalMethod === 'cash'
           ? fullCashNetDue
-          : (finalMethod === 'split' ? cashPaid : (finalMethod === 'card' ? dueAfterRepDiscount.total : 0))),
+          : (finalMethod === 'split' ? Math.min(cashPaid, dueAfterRepDiscount.total) : (finalMethod === 'card' ? dueAfterRepDiscount.total : 0))),
       cashDiscountAmount: cashDiscountAmount > 0 ? cashDiscountAmount : undefined,
       notes: localNotes,
       cartonsCount: Number(cartonsCount) || undefined,
@@ -627,11 +642,11 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           t={t}
           customerDisplayName={customerDisplayName}
           customer={customer}
-          cartTotal={cartTotal}
+          cartTotal={saleTotal}
           />
 
         <VanCheckoutItemsPreview
-          cart={cart}
+          cart={saleCart}
           setShowItemsPreview={setShowItemsPreview}
           t={t}
           cartItemsCount={cartItemsCount}
@@ -656,13 +671,19 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         <VanCheckoutWalletCard
           paymentMethod={paymentMethod}
           t={t}
-          cartTotal={dueAfterRepDiscount.total}
+          cartTotal={cashTermsDue.total}
           setPaymentMethod={setPaymentMethod}
           setWalletType={setWalletType}
           transferReference={transferReference}
           setTransferReference={setTransferReference}
           setValidationError={setValidationError}
           />
+
+        {onCreditTerms && creditSale && Math.abs(creditSale.total - cartTotal) > 0.001 && (
+          <div role="status" style={{ backgroundColor: '#f5f3ff', border: '1px solid #ddd6fe', borderRadius: '6px', padding: '6px 10px', fontSize: '11.5px', fontWeight: 700, color: '#5b21b6' }}>
+            سعر الآجل مطبق على الفاتورة كلها: {dueAfterRepDiscount.total.toFixed(2)} بدل {cashTermsDue.total.toFixed(2)}
+          </div>
+        )}
 
         <VanCheckoutPaymentBody
           paymentMethod={paymentMethod}
@@ -681,7 +702,10 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           showCashDiscount={showCashDiscount}
           cashDiscountAmount={cashDiscountAmount}
           setShowCashDiscount={setShowCashDiscount}
-          cartTotal={cartTotal}
+          cartTotal={saleTotal}
+          cashTotal={cartTotal}
+          cashDue={fullCashNetDue}
+          keepTypedCash={isActuallySplit && creditSale !== undefined}
           setCashDiscountAmount={setCashDiscountAmount}
           hasCustomer={hasCustomer}
           customerBalanceAfter={customerBalanceAfter}

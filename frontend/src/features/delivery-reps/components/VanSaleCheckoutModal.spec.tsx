@@ -506,3 +506,15 @@ describe('VanSaleCheckoutModal tenant tax (INV-VAN-TAX-CASH-PAID-TOTAL)', () => 
     expect(screen.getByText('فصل مالي: محول للشركة ولا يُحتسب كاش على المندوب')).toBeTruthy();
   });
 });
+
+describe('VanSaleCheckoutModal without a credit-term basket', () => {
+  it('a partial payment keeps the one price set and shows no credit-price line', () => {
+    const { onConfirmCheckout } = renderModal({ customer: customerNoPhone });
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '50' } });
+    expect(screen.queryByText(/سعر الآجل مطبق/)).toBeNull();
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ paymentMethod: 'split', paidAmount: 50 }),
+    );
+  });
+});

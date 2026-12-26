@@ -38,6 +38,27 @@ export function applyLinePrice(line: CartItem, price: VanLinePrice): CartItem {
   };
 }
 
+/** Charged total, pre-discount subtotal and the difference, for one price set. */
+export function cartTotals(lines: CartItem[]) {
+  let total = 0;
+  let subtotal = 0;
+  for (const c of lines) {
+    if (c.isBonus) continue;
+    total += c.qty * c.unitPrice - (c.lineDiscount || 0);
+    subtotal +=
+      c.qty *
+      (c.originalPrice && c.originalPrice > c.unitPrice
+        ? c.originalPrice
+        : c.unitPrice);
+  }
+  return {
+    cart: lines,
+    total,
+    subtotal,
+    discount: Math.max(0, subtotal - total),
+  };
+}
+
 const samePrice = (a: CartItem, b: CartItem) =>
   Math.abs(a.unitPrice - b.unitPrice) <= 0.0001 &&
   a.originalPrice === b.originalPrice &&

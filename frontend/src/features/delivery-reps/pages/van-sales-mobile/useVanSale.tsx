@@ -30,8 +30,9 @@ import { VanSaleCheckoutModal } from '@/features/delivery-reps/components/VanSal
 import { VanSalesReceiptModal } from '@/features/delivery-reps/components/VanSalesReceiptModal';
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
-import { applyLinePrice, useVanCartPricing } from '@/features/delivery-reps/pages/van-sales-mobile/useVanCartPricing';
+import { applyLinePrice, cartTotals, useVanCartPricing } from '@/features/delivery-reps/pages/van-sales-mobile/useVanCartPricing';
 import { recordOfflineSaleFallback } from '@/features/delivery-reps/pages/van-sales-mobile/van-sale-offline-fallback';
+import { vanSaleTerms } from '@/features/delivery-reps/utils/van-line-price.utils';
 import { isVanOfflineQueueableError } from '@/features/delivery-reps/utils/van-queueable-error';
 
 export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
@@ -146,7 +147,7 @@ export function useVanSale({
     [allAvailableCustomers, selectedCustomerId],
   );
 
-  const { priceLine, priceOrderLines } = useVanCartPricing({
+  const { priceLine, repriceLines, priceOrderLines } = useVanCartPricing({
     data,
     customers: allAvailableCustomers,
     selectedCustomer,
@@ -294,19 +295,11 @@ export function useVanSale({
     );
   };
 
-  const cartTotal = useMemo(() => cart.reduce((sum, c) => sum + (c.isBonus ? 0 : c.qty * c.unitPrice - (c.lineDiscount || 0)), 0), [cart]);
-
-  const cartSubtotal = useMemo(() => {
-    return cart.reduce((sum, c) => {
-      if (c.isBonus) return sum;
-      const orig = (c.originalPrice && c.originalPrice > c.unitPrice) ? c.originalPrice : c.unitPrice;
-      return sum + c.qty * orig;
-    }, 0);
-  }, [cart]);
-
-  const cartDiscount = useMemo(() => {
-    return Math.max(0, cartSubtotal - cartTotal);
-  }, [cartSubtotal, cartTotal]);
+  // cart carries cash-term prices; creditSale is the same basket as a
+  // credit or partial sale charges it.
+  const cashSale = useMemo(() => cartTotals(cart), [cart]);
+  const creditSale = useMemo(() => cartTotals(repriceLines(cart, 'credit')), [cart, repriceLines]);
+  const { total: cartTotal, subtotal: cartSubtotal, discount: cartDiscount } = cashSale;
 
   // Stable clientTxId (same pattern as useVanSettle's
   // useStableIdempotencyKey): a retry of the SAME basket after a
@@ -340,10 +333,13 @@ export function useVanSale({
     }
   };
 
+  // What was actually sent, for the receipt.
+  const soldSaleRef = useRef<any>(null);
   const executeSaleMutation = useMutation({
     networkMode: 'always',
-    mutationFn: async (payload: any) =>
-      saleIdempotency.run(
+    mutationFn: async (payload: any) => {
+      soldSaleRef.current = payload;
+      return saleIdempotency.run(
         (key) => executeSaleAttempt({ ...payload, clientTxId: `van_sale_${key}` }),
         {
           scope: `van-sale:${payload.tripId}`,
@@ -360,8 +356,10 @@ export function useVanSale({
           }),
           releaseOnClientError: false,
         },
-      ),
+      );
+    },
     onSuccess: (res: any) => {
+      const sold = soldSaleRef.current;
       // INV-VAN-PORTAL-KPI-STRIP-LAG: apply the just-completed sale
       // to the cached trip row at once, before the invalidation
       // below — the strip reads that row, and a refetch that misses
@@ -395,8 +393,9 @@ export function useVanSale({
       setLastSaleReceipt({
         ...res,
         autoShareWhatsApp: pendingAutoShareWhatsAppRef.current,
-        subtotal: res.subtotal ?? cartSubtotal,
-        discount: res.discount ?? cartDiscount,
+        // The receipt shows the price set that was actually sold.
+        subtotal: res.subtotal ?? sold.subtotal,
+        discount: res.discount ?? sold.discount,
         paidAmount: res.cashPaid,
         remainingCredit: res.creditOwed,
         customerTotalBalance: matchedCustomer?.balance != null ? Number(matchedCustomer.balance) : undefined,
@@ -410,9 +409,9 @@ export function useVanSale({
         customerPhone: matchedCustomer?.phone || '',
         customerCode: matchedCustomer?.customerCode || '',
         customerAddress: matchedCustomer?.address || '',
-        items: cart.map((c) => ({
+        items: sold.items.map((c: any) => ({
           productId: c.productId,
-          name: c.name,
+          name: cart.find((line) => line.productId === c.productId)?.name,
           qty: c.qty,
           unitPrice: c.unitPrice,
           originalPrice: c.originalPrice,
@@ -481,6 +480,7 @@ export function useVanSale({
     cartTotal,
     cartSubtotal,
     cartDiscount,
+    creditSale,
     promoEvaluation,
     setPromoEvaluation,
     executeSaleMutation,
@@ -725,6 +725,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data
     cartonsCount, setCartonsCount, deliveryProofPhoto, setDeliveryProofPhoto, saleNotes, setSaleNotes,
     isCheckoutProcessing, setIsCheckoutProcessing, isCheckoutProcessingRef, pendingAutoShareWhatsAppRef,
     customerSelectedAtRef, selectedCustomerId, newCustomerName, allAvailableCustomers, executeSaleMutation,
+    creditSale,
   } = sale;
   return (
     <>
@@ -737,6 +738,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data
           cartTotal={cartTotal}
           cartSubtotal={cartSubtotal}
           cartDiscount={cartDiscount}
+          creditSale={creditSale}
           cartItemsCount={cart.length}
           cartTotalPieces={cart.reduce((s, it) => s + it.qty, 0)}
           customer={allAvailableCustomers.find((c) => String(c.id) === String(selectedCustomerId)) || null}
@@ -787,6 +789,11 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data
             if (gpsLat != null && gpsLng != null && data.trip?.id) {
               void vanSalesApi.recordBreadcrumb({ tripId: data.trip.id, latitude: gpsLat, longitude: gpsLng }).catch(() => {});
             }
+            // The final method picks the price set: credit and partial
+            // sales send the credit-term lines and their totals.
+            const sold = vanSaleTerms(checkoutData.paymentMethod) === 'credit'
+              ? creditSale
+              : { cart, subtotal: cartSubtotal, discount: cartDiscount };
             try {
               executeSaleMutation.mutate({
                 tripId: data.trip!.id,
@@ -799,8 +806,8 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data
                 // refuses to queue a sale carrying it (PIN is
                 // verified online, never stored on the device).
                 supervisorOverridePin: checkoutData.supervisorOverridePin,
-                subtotal: cartSubtotal,
-                discount: cartDiscount,
+                subtotal: sold.subtotal,
+                discount: sold.discount,
                 notes: [checkoutData.notes, checkoutData.geofenceWarning].filter(Boolean).join(' — ') || undefined,
                 deliveryGpsLat: gpsLat,
                 deliveryGpsLng: gpsLng,
@@ -820,7 +827,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data
                       itemsCount: cart.length,
                     }
                   : undefined,
-                items: cart.map((c) => ({
+                items: sold.cart.map((c) => ({
                   productId: c.productId,
                   qty: c.qty,
                   unitPrice: c.unitPrice,
