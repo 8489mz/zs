@@ -67,6 +67,10 @@ export class CreateCommercialSubscriptionDto {
   @IsString()
   notes?: string;
 
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => SubscriptionLineItemDto)
@@ -77,4 +81,14 @@ export class UpdateSubscriptionStatusDto {
   @IsString()
   @IsIn(['draft', 'active', 'paused', 'canceled'])
   status!: 'draft' | 'active' | 'paused' | 'canceled';
+
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
+}
+
+export class GenerateDueSubscriptionsDto {
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
 }

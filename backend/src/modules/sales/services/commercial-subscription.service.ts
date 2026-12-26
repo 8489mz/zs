@@ -16,6 +16,7 @@ import { CreateCommercialSubscriptionDto, UpdateSubscriptionStatusDto } from '..
 import { calculateSubscriptionTotals, calculateSubscriptionLineTotals } from '../engines/subscription-billing.engine';
 import { resolveSaleTaxRate } from '../engines/sale-tax-rate.engine';
 import { SalePostingPort } from '../../../common/utils/sale-posting.port';
+import { assertSubscriptionApproval, assertSubscriptionCredit } from './commercial-subscription-gates.helper';
 import { generateSubscriptionInvoice } from './commercial-subscription-invoice.helper';
 import { SalesFinanceService } from './sales-finance.service';
 
@@ -72,6 +73,7 @@ export class CommercialSubscriptionService {
     this.assertAccess(auth);
     const scope = requireTenantScope(auth);
     const tenantId = scope.tenantId;
+    await assertSubscriptionApproval(this.db, auth, dto.managerPin);
 
     // Verify customer exists
     const customer = await this.db
@@ -120,6 +122,7 @@ export class CommercialSubscriptionService {
       { table: 'products', ids: resolvedLines.map((line) => line.productId) },
     ]);
     const totals = calculateSubscriptionTotals(resolvedLines, digits);
+    await assertSubscriptionCredit(this.db, tenantId, dto.customerId, totals.grandTotal, digits);
     const subscriptionId = `sub_${randomUUID()}`;
 
     // Execute in transaction
@@ -286,6 +289,7 @@ export class CommercialSubscriptionService {
   async updateStatus(auth: AuthContext, id: string, dto: UpdateSubscriptionStatusDto): Promise<{ success: boolean }> {
     this.assertAccess(auth);
     const scope = requireTenantScope(auth);
+    if (dto.status === 'active') await assertSubscriptionApproval(this.db, auth, dto.managerPin);
 
     await this.db
       .updateTable('commercial_subscriptions')
@@ -304,7 +308,10 @@ export class CommercialSubscriptionService {
    * Scheduled or manual engine run: Generates sales invoices for all due subscriptions.
    * One failing contract (credit limit, stock line, ...) never stops the others.
    */
-  async generateDueInvoices(auth: AuthContext): Promise<{
+  async generateDueInvoices(
+    auth: AuthContext,
+    managerPin?: string,
+  ): Promise<{
     processedCount: number;
     generatedInvoices: string[];
     failures: Array<{ contractNumber: string; message: string }>;
@@ -312,6 +319,7 @@ export class CommercialSubscriptionService {
     this.assertAccess(auth);
     const scope = requireTenantScope(auth);
     const tenantId = scope.tenantId;
+    await assertSubscriptionApproval(this.db, auth, managerPin);
     const now = new Date();
     // Billing-due is a business-day decision: compare the stored DATE
     // against the tenant-local day, not the UTC day.
