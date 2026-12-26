@@ -844,29 +844,35 @@ export class GetActiveTripService {
       todayVisits,
     };
 
+    // Sent identically with and without an open trip: add any new
+    // rep setting/value HERE, once, and both responses carry it.
+    const sharedResponse: Omit<GetActiveTripResult, 'hasActiveTrip' | 'recentSales'> = {
+      assignedVehicle,
+      vanLocation: vanLoc,
+      inventory,
+      customers,
+      targetMetrics: blindSettings.showRepTargets ? targetMetrics : undefined,
+      requireSupervisorPinForSettlement,
+      isBlindSettlement,
+      isBlindCount: blindSettings.blindCount,
+      isBlindCash: blindSettings.blindCash,
+      showRepTargets: blindSettings.showRepTargets,
+      serverTime,
+      serverTimezone,
+      discountCapPercent,
+      cashDiscountPercent,
+      taxRate,
+      taxMode,
+      vanFeatures,
+      receiptSettings,
+      priceLists,
+    };
+
     if (!tripRow) {
       return {
         hasActiveTrip: false,
-        assignedVehicle,
-        vanLocation: vanLoc,
-        inventory,
-        customers,
         recentSales: [],
-        targetMetrics: blindSettings.showRepTargets ? targetMetrics : undefined,
-        requireSupervisorPinForSettlement,
-        isBlindSettlement,
-        isBlindCount: blindSettings.blindCount,
-        isBlindCash: blindSettings.blindCash,
-        showRepTargets: blindSettings.showRepTargets,
-        serverTime,
-        serverTimezone,
-        discountCapPercent,
-        cashDiscountPercent,
-        taxRate,
-        taxMode,
-        vanFeatures,
-        receiptSettings,
-        priceLists,
+        ...sharedResponse,
       };
     }
 
@@ -901,30 +907,12 @@ export class GetActiveTripService {
     return {
       hasActiveTrip: true,
       trip,
-      assignedVehicle,
-      vanLocation: vanLoc,
-      inventory,
-      customers,
       recentSales,
       sales: recentSales,
       collections: tripCollections,
       returns: tripReturns,
       swaps: tripSwaps,
-      targetMetrics: blindSettings.showRepTargets ? targetMetrics : undefined,
-      requireSupervisorPinForSettlement,
-      isBlindSettlement,
-      isBlindCount: blindSettings.blindCount,
-      isBlindCash: blindSettings.blindCash,
-      showRepTargets: blindSettings.showRepTargets,
-      serverTime,
-      serverTimezone,
-      discountCapPercent,
-      cashDiscountPercent,
-      taxRate,
-      taxMode,
-      vanFeatures,
-      receiptSettings,
-      priceLists,
+      ...sharedResponse,
     };
   }
 }

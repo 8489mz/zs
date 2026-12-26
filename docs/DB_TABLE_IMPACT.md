@@ -84,12 +84,12 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
 | `common/utils` | `backend/src/common/utils/customer-overdue-ledger.util.ts` | 1 | select |
+| `common/utils` | `backend/src/common/utils/customer-rep-balances.util.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity.ts` | 1 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-reports.service.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/post-sale-edit.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/post-sale.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/delivery-reps-reads.service.ts` | 1 | select |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-common.util.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-expenses-packaging-customers.service.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/refund-legs-cluster.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/get-active-trip.service.ts` | 1 | select |
@@ -178,6 +178,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Owner | File | Sites | Ops |
 | --- | --- | ---: | --- |
+| `common/utils` | `backend/src/common/utils/customer-rep-balances.util.ts` | 2 | join |
 | `common/utils` | `backend/src/common/utils/rep-linked-user.util.ts` | 1 | select |
 | `common/utils` | `backend/src/common/utils/rep-route-gate.ts` | 1 | select |
 | `common/utils` | `backend/src/common/utils/sales-discount-filter.helper.ts` | 1 | raw-sql |
@@ -215,7 +216,6 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/rep-month-figures.helper.ts` | 3 | select, join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-client-tx-idempotency.helper.ts` | 2 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-collections-and-swaps/rep-scoped-reads.slice.ts` | 1 | select |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-common.util.ts` | 2 | join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-customer-location.helper.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-expenses-packaging-customers.service.ts` | 3 | select, join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-execution/van-field-execution-breadcrumbs.slice.ts` | 1 | select |

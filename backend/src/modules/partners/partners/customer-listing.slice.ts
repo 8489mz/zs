@@ -9,7 +9,7 @@ import {
 } from '../helpers/partners-listing.helper';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.engine';
-import { getCustomerRepBalancesMap } from '../../delivery-reps/services/van-common.util';
+import { getCustomerRepBalancesMap } from '../../../common/utils/customer-rep-balances.util';
 import { listRepScopedCustomerIds, resolveRestrictedRepId } from '../../../common/utils/rep-linked-user.util';
 import type { RawBuilder } from 'kysely';
 
