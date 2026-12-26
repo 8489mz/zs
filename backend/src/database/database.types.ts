@@ -903,7 +903,7 @@ export interface VanFieldReturnTable {
   customer_id: number;
   sale_id?: number | null;
   status: 'pending_approval' | 'approved' | 'rejected' | string;
-  return_reason: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request' | string;
+  return_reason: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request' | string | null;
   refund_method?: 'credit' | 'cash' | string;
   total_amount: number;
   items_json: ColumnType<string | any, string | any, string | any>;

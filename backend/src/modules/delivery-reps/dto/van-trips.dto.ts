@@ -349,3 +349,14 @@ export class ReturnLoadItemDto {
   @IsNotEmpty()
   supervisorPassword!: string;
 }
+
+export class ReverseFieldCollectionDto {
+  @IsString()
+  @IsNotEmpty()
+  supervisorPassword!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason!: string;
+}

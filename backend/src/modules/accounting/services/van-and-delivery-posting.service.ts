@@ -226,7 +226,13 @@ export class VanAndDeliveryPostingService {
     branchId: number | null,
     locationId: number | null,
     auth: AuthContext,
-    opts?: { countedCash?: number; repId?: number | null; repName?: string | null; costCenterId?: number | null },
+    opts?: {
+      countedCash?: number;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
+      reversalReason?: string;
+    },
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.postDeliveryRepSettlementSlice.postDeliveryRepSettlement(
       queryable,
@@ -246,7 +252,7 @@ export class VanAndDeliveryPostingService {
     branchId: number | null,
     locationId: number | null,
     auth: AuthContext,
-    opts?: { repId?: number | null; repName?: string | null; costCenterId?: number | null },
+    opts?: { repId?: number | null; repName?: string | null; costCenterId?: number | null; reversalReason?: string },
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.postDeliveryRepPrepaidVarianceSlice.postDeliveryRepPrepaidVariance(
       queryable,
@@ -378,6 +384,7 @@ export class VanAndDeliveryPostingService {
       repId?: number | null;
       repName?: string | null;
       costCenterId?: number | null;
+      reversalReason?: string;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {

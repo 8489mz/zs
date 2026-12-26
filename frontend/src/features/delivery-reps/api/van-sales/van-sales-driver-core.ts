@@ -279,7 +279,7 @@ export const vanDriverCoreApi = {
     // REQUIRED for a new van field return — unlinked returns are
     // refused by the server (RETURN_REQUIRES_SALE_ID).
     saleId: number;
-    returnReason: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
+    returnReason?: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
     refundMethod?: 'credit' | 'cash';
     items: { productId: number; qty: number; unitPrice: number; saleItemId?: number }[];
     notes?: string;

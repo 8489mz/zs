@@ -11,9 +11,9 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 43 (23) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 25 (22) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
-| `sales` | 7 | 32 (22) | 6 | 20 | 230 (118) |
+| `sales` | 7 | 32 (22) | 6 | 20 | 231 (119) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 71 (38) |
-| `journal_entries` | 1 | 16 (6) | 1 | 16 | 205 (80) |
+| `journal_entries` | 1 | 16 (6) | 1 | 16 | 209 (81) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 73 (38) |
 
 ## `treasury_transactions`
@@ -223,6 +223,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-execution/van-field-execution-surveys.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-execution/van-field-execution-visits.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-field-sales/list-driver-sales.ts` | 1 | select |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-payment-reversal.service.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/approve-field-return.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/get-customer-eligible-sales.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/list-field-returns.slice.ts` | 1 | join |
@@ -448,7 +449,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-rep-shortage-cash-collection.slice.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-rep-shortage-waiver.slice.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-van-damaged-swap.slice.ts` | 2 | select |
-| `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-van-field-collection.slice.ts` | 2 | select |
+| `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-van-field-collection.slice.ts` | 3 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-van-field-return.slice.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-van-stock-transfer.slice.ts` | 2 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-van-trip-settlement.slice.ts` | 2 | select |
@@ -456,6 +457,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-movement-reversal.helper.ts` | 1 | raw-sql |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-prompt5.helper.ts` | 1 | raw-sql |
 | `modules/contracting` | `backend/src/modules/contracting/services/contracting-posting.service.ts` | 3 | select, join |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-payment-reversal.service.ts` | 3 | select, raw-sql |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-rep-financial-ledger/rep-shortage-custody.slice.ts` | 4 | join |
 | `modules/hr` | `backend/src/modules/hr/services/end-of-service.service.ts` | 2 | join |
 | `modules/hr` | `backend/src/modules/hr/services/hr-payroll-runs.service.ts` | 1 | raw-sql |

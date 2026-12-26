@@ -7,6 +7,8 @@ import type {
   VanDamagedSwapRecord,
   VanFieldReturnRecord,
   VanLoadRequisitionRecord,
+  VanReversalItem,
+  VanReversibleCollection,
 } from './van-sales-types-b';
 import type { TripAdminDetails } from './van-sales-types-c';
 
@@ -288,6 +290,34 @@ export const vanAdminTripsApi = {
     payload: { productId: number; qty: number; supervisorPassword: string },
   ): Promise<{ ok: boolean; returnedQty: number; documents: { docNo: string }[] }> => {
     return http(`/api/van-sales/admin/requisitions/${id}/return-item`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // INV-VAN-PAYMENT-REVERSAL-AUDIT: reversals page + supervisor
+  // payment reversal (password + mandatory reason server-side).
+  getReversals: async (filters: {
+    type?: string;
+    from?: string;
+    to?: string;
+    rep?: string;
+    customer?: string;
+    actor?: string;
+  }): Promise<{ items: VanReversalItem[]; collections: VanReversibleCollection[]; monthlyCounts?: { repName: string; count: number }[] }> => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) params.set(key, value);
+    }
+    const qs = params.toString();
+    return http(`/api/van-sales/admin/reversals${qs ? `?${qs}` : ''}`);
+  },
+
+  reverseFieldCollection: async (
+    id: number,
+    payload: { supervisorPassword: string; reason: string },
+  ): Promise<{ ok: boolean; receiptNo: string; amount: number; newBalance: number }> => {
+    return http(`/api/van-sales/admin/collections/${id}/reverse`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });

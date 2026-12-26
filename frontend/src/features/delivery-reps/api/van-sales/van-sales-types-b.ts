@@ -210,7 +210,7 @@ export interface VanFieldReturnRecord {
   saleId?: number;
   saleDocNo?: string;
   status: 'pending_approval' | 'approved' | 'rejected';
-  returnReason: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
+  returnReason?: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
   totalAmount: number;
   items: Array<{ productId: number; productName?: string; qty: number; unitPrice: number; saleItemId?: number }>;
   notes?: string;
@@ -393,4 +393,30 @@ export interface DriverAvailableProduct {
   batchNumber?: string | null;
   expiryStatus?: 'expired' | 'near_expiry' | 'valid' | 'no_expiry';
   daysToExpiry?: number | null;
+}
+
+// INV-VAN-PAYMENT-REVERSAL-AUDIT: one reversals list row.
+export interface VanReversalItem {
+  kind: 'invoice_cancel' | 'field_return' | 'payment_reversal';
+  id: number;
+  docNo: string;
+  amount: number;
+  at: string | null;
+  originalAt?: string | null;
+  gapMinutes?: number | null;
+  reason: string;
+  repName: string;
+  customerName: string;
+  actorName: string;
+}
+
+export interface VanReversibleCollection {
+  id: number;
+  amount: number;
+  channel: string;
+  receiptNo: string;
+  createdAt: string | null;
+  tripId: number;
+  customerName: string;
+  repName: string;
 }

@@ -271,7 +271,7 @@ export function VanFieldReturnsAdminTab() {
             </thead>
             <tbody>
               {returns.map((r) => {
-                const reasonInfo = REASON_LABELS[r.returnReason] || { label: r.returnReason, color: '#475569', bg: '#f1f5f9' };
+                const reasonInfo = (r.returnReason ? REASON_LABELS[r.returnReason] : undefined) || { label: r.returnReason || 'بدون سبب', color: '#475569', bg: '#f1f5f9' };
                 return (
                   <tr key={r.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                     <td style={{ padding: '12px 14px', fontFamily: 'monospace', fontWeight: 800, color: '#0f172a' }}>
@@ -423,7 +423,7 @@ export function VanFieldReturnsAdminTab() {
               </div>
               <div>
                 <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{t('delivery_reps.van_field_returns_admin_tab.s34', "سبب المرتجع:")}</span>
-                <strong style={{ fontSize: '12.5px', color: '#b91c1c' }}>{REASON_LABELS[selectedReturn.returnReason]?.label || selectedReturn.returnReason}</strong>
+                <strong style={{ fontSize: '12.5px', color: '#b91c1c' }}>{(selectedReturn.returnReason ? REASON_LABELS[selectedReturn.returnReason]?.label : undefined) || selectedReturn.returnReason || 'بدون سبب'}</strong>
               </div>
               <div>
                 <span style={{ fontSize: '11px', color: '#64748b', display: 'block' }}>{t('delivery_reps.van_field_returns_admin_tab.s35', "إجمالي القيمة:")}</span>
