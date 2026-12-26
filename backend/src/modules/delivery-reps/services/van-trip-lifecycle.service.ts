@@ -5,6 +5,7 @@ import { GetActiveTripService } from './van-trip-lifecycle/get-active-trip.servi
 import { TripOpenLoadService } from './van-trip-lifecycle/trip-open-load.service';
 import { SubmitSettlementService } from './van-trip-lifecycle/submit-settlement.service';
 import { SettleTripService } from './van-trip-lifecycle/settle-trip.service';
+import { resolveDeferredStockCount, type DeferredReturnMode } from './van-trip-lifecycle/deferred-stock-count.slice';
 import { SettlementHelpersService } from './van-trip-lifecycle/settlement-helpers.service';
 import { TripAdminReadsService } from './van-trip-lifecycle/trip-admin-reads.service';
 import { type RepTargetCalculationResult } from '../rep-target.engine';
@@ -30,7 +31,9 @@ export class VanTripLifecycleService {
   private readonly settleTripService: SettleTripService;
   private readonly tripAdminReads: TripAdminReadsService;
 
+  private readonly deps: VanTripLifecycleDeps;
   constructor(deps: VanTripLifecycleDeps) {
+    this.deps = deps;
     this.pinGates = new VanTripPinGatesService(deps.db, deps.vanFraudRadarService);
     this.settlementHelpersService = new SettlementHelpersService();
     this.activeTrip = new GetActiveTripService(
@@ -257,6 +260,7 @@ export class VanTripLifecycleService {
       unloadRemainingToWarehouse: boolean;
       countedStock?: { productId: number; countedQty: number }[];
       nightStockApproved?: boolean;
+      deferStockCount?: boolean;
       nightStockNotes?: string;
       endOdometer?: number;
       chargeStockVarianceToRep?: boolean;
@@ -301,6 +305,35 @@ export class VanTripLifecycleService {
     stockVariances?: any[];
   }> {
     return this.settleTripService.settleTrip(repId, tenantId, accountId, payload, authContext);
+  }
+
+  async resolveDeferredStockCount(
+    repId: number,
+    tenantId: string,
+    accountId: string,
+    payload: {
+      countedStock: { productId: number; countedQty: number }[];
+      returnMode: DeferredReturnMode;
+      returnStock?: { productId: number; qty: number }[];
+      actorUserId?: number | null;
+    },
+  ) {
+    return resolveDeferredStockCount(
+      {
+        db: this.deps.db,
+        accountingPosting: this.deps.accountingPosting,
+        moveVanStock: this.deps.moveVanStock,
+        moveVanPharmacyBatches: this.deps.moveVanPharmacyBatches,
+        moveVanInventoryBatches: this.deps.moveVanInventoryBatches,
+        deductVanSalePharmacyBatches: this.deps.deductVanSalePharmacyBatches,
+        deductVanSaleInventoryBatches: this.deps.deductVanSaleInventoryBatches,
+        resolveSystemAuthContext: this.deps.resolveSystemAuthContext,
+      },
+      repId,
+      tenantId,
+      accountId,
+      payload,
+    );
   }
 
   private async computeTripDayBuckets(

@@ -137,6 +137,10 @@ export class SettleTripDriverDto {
   nightStockApproved?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  deferStockCount?: boolean;
+
+  @IsOptional()
   @IsInt()
   @Min(1)
   activeVisitCustomerId?: number;
@@ -156,6 +160,32 @@ export class SettleTripDriverDto {
   @IsOptional()
   @IsString()
   supervisorOverridePin?: string;
+}
+
+export class DeferredReturnStockDto {
+  @IsInt()
+  @Min(1)
+  productId!: number;
+
+  @IsNumber()
+  @Min(0)
+  qty!: number;
+}
+
+export class ResolveDeferredStockCountDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CountedStockDto)
+  countedStock!: CountedStockDto[];
+
+  @IsIn(['keep', 'return_all', 'return_part'])
+  returnMode!: 'keep' | 'return_all' | 'return_part';
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DeferredReturnStockDto)
+  returnStock?: DeferredReturnStockDto[];
 }
 
 export class SubmitTripSettlementDto {

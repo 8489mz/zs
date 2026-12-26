@@ -93,6 +93,10 @@ export class SettleTripAdminDto {
   nightStockApproved?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  deferStockCount?: boolean;
+
+  @IsOptional()
   @IsString()
   nightStockNotes?: string;
 

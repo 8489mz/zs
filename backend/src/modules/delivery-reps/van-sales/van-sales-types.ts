@@ -338,6 +338,7 @@ export type SettleTripPayload = {
   unloadRemainingToWarehouse: boolean;
   countedStock?: { productId: number; countedQty: number }[];
   nightStockApproved?: boolean;
+  deferStockCount?: boolean;
   nightStockNotes?: string;
   endOdometer?: number;
   chargeStockVarianceToRep?: boolean;
