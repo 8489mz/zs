@@ -318,6 +318,7 @@ export class ExecuteFieldSaleInternalSlice {
         costLineTotal: number;
         repLineDiscount: number;
         soldAtEarlierPrice: boolean;
+        currentMinLineTotal: number;
       }> = [];
       // INV-VAN-FEFO-BATCHES: batch allocations per sale item, in the same
       // order as saleItemRecords (one entry per loop iteration).
@@ -613,7 +614,8 @@ export class ExecuteFieldSaleInternalSlice {
           ? 'bonus'
           : (earlier?.pricingTierType ?? (offerPrice.offerApplied ? 'offer' : vanBaseTierType(customerType, isCreditSale)));
         const unitOfferSavings = isBonus ? 0 : (earlier?.unitOfferSavings ?? offerPrice.unitOfferSavings);
-        if (offerPrice.freeUnits != null) {
+        // Free units come from the current offer, which did not price an earlier-price line.
+        if (!earlier && offerPrice.freeUnits != null) {
           bonusGate.recordFreeInside(pid, prod.name || `صنف #${pid}`, offerPrice.freeUnits, multiplier);
         }
         let unitPrice = systemAuthorizedPrice;
@@ -750,9 +752,7 @@ export class ExecuteFieldSaleInternalSlice {
         const netLineAfterRepDiscount = toBookMoney(lineGrossCharged - lineDiscount);
         // An accepted earlier price is already collected, and cost often
         // rises with the price: no cost gate, only a note in the alert.
-        if (earlier) {
-          oldPrices.noteBelowCost(prod.name || `صنف #${pid}`, netLineAfterRepDiscount, costLineTotal);
-        } else {
+        if (!earlier) {
           await discountGate.assertLineAboveCost(discountGateCtx(), {
             productName: prod.name || pid,
             isBonus,
@@ -780,7 +780,9 @@ export class ExecuteFieldSaleInternalSlice {
           soldAtEarlierPrice: Boolean(earlier),
           unitMultiplier: multiplier,
           qty: inputQty,
-          minSellingPrice: Number(prod.min_selling_price || 0),
+          // Managers raise the minimum with the price; the earlier one is unknown.
+          minSellingPrice: earlier ? 0 : Number(prod.min_selling_price || 0),
+          currentMinLineTotal: toBookMoney(Number(prod.min_selling_price || 0) * multiplier * inputQty),
           // A list line above the cap never lowers the floor:
           // its approved-terms price falls back to the tier base
           // (offers do not stack on a list line), exactly as POS.
@@ -788,9 +790,7 @@ export class ExecuteFieldSaleInternalSlice {
           // remains approved terms, also exactly as POS.
           effectiveAllowedUnitPrice: listVerdict?.needsManagerPin
             ? toBookMoney(defaultBasePrice * multiplier)
-            : earlier
-              ? Math.min(systemAuthorizedPrice, unitPrice)
-              : systemAuthorizedPrice,
+            : systemAuthorizedPrice,
           costLineTotal,
           repLineDiscount,
         });
@@ -921,6 +921,8 @@ export class ExecuteFieldSaleInternalSlice {
           });
         }
       }
+
+      oldPrices.noteBelowCurrent(floorLineInputs, floorAllocations, saleItemRecords);
 
       // Selling-floor check (helper): refused below the floor
       // unless the supervisor approval was actually used above.

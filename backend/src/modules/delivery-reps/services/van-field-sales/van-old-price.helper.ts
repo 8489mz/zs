@@ -60,6 +60,7 @@ export class VanOldPriceBook {
   private readonly proof;
   private readonly accepted: AcceptedLine[] = [];
   private readonly belowCost: string[] = [];
+  private readonly belowMinimum: string[] = [];
 
   constructor(private readonly ctx: VanOldPriceContext) {
     this.proof = verifyVanPriceProof(ctx.scope, ctx.rawProof);
@@ -191,8 +192,23 @@ export class VanOldPriceBook {
     return earlier;
   }
 
-  noteBelowCost(productName: string, netLineTotal: number, costLineTotal: number) {
-    if (costLineTotal > 0 && netLineTotal + 0.001 < costLineTotal) this.belowCost.push(productName);
+  /** Alert notes on each accepted line's final net, after any invoice discount share. */
+  noteBelowCurrent(
+    lines: Array<{
+      soldAtEarlierPrice: boolean;
+      productName: string;
+      costLineTotal: number;
+      currentMinLineTotal: number;
+    }>,
+    allocations: Array<{ netLineTotal: number }> | null,
+    saleItems: Array<{ line_total?: unknown }>,
+  ) {
+    lines.forEach((line, index) => {
+      if (!line.soldAtEarlierPrice) return;
+      const net = allocations ? allocations[index].netLineTotal : Number(saleItems[index].line_total || 0);
+      if (net + 0.001 < line.costLineTotal) this.belowCost.push(line.productName);
+      if (net + 0.001 < line.currentMinLineTotal) this.belowMinimum.push(line.productName);
+    });
   }
 
   /** One row per invoice, on the sale's own transaction. */
@@ -220,6 +236,7 @@ export class VanOldPriceBook {
         lines: this.accepted,
         totalDifference,
         ...(this.belowCost.length ? { belowCurrentCost: this.belowCost } : {}),
+        ...(this.belowMinimum.length ? { belowCurrentMinimum: this.belowMinimum } : {}),
       }),
       actor,
       { eventCode: AUDIT_EVENT_CODES.VAN_OFFLINE_OLD_PRICE_SALE },

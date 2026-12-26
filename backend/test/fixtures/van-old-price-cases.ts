@@ -216,6 +216,49 @@ export async function oldPriceSaleCases(h: Harness): Promise<void> {
     await accepted('cost raised with the price', () => sell(costly, 100, proofFor(costly)), paid(100));
     assert.deepEqual(alerts.at(-1).belowCurrentCost, [`Product ${costly}`]);
 
+    // Price and minimum raised together: the collected amount is still accepted.
+    const floored = await product();
+    await update(floored, { retail_price: 110, min_selling_price: 105 });
+    await accepted(
+      'line discount under a raised minimum',
+      () =>
+        sell(floored, 100, proofFor(floored), {
+          paidAmount: 97,
+          items: [{ productId: floored, qty: 1, unitPrice: 100, lineDiscount: 3 }],
+        }),
+      paid(97),
+    );
+    assert.deepEqual(alerts.at(-1).belowCurrentMinimum, [`Product ${floored}`]);
+
+    const shared = await product({ cost: 98 });
+    await update(shared, { retail_price: 110, min_selling_price: 105 });
+    await accepted(
+      'invoice discount under a raised minimum and cost',
+      () => sell(shared, 100, proofFor(shared), { paidAmount: 97, cashDiscountAmount: 3 }),
+      paid(97),
+    );
+    assert.deepEqual(alerts.at(-1).belowCurrentMinimum, [`Product ${shared}`]);
+    assert.deepEqual(alerts.at(-1).belowCurrentCost, [`Product ${shared}`]);
+
+    const oldLine = await product();
+    await update(oldLine, { retail_price: 110 });
+    const currentLine = await product();
+    await update(currentLine, { min_selling_price: 100 });
+    const salesCount = async () => (await db.selectFrom('sales').select('id').execute()).length;
+    const untouched = { sales: await salesCount(), alerts: alerts.length };
+    await assert.rejects(
+      sell(oldLine, 100, proofFor(oldLine), {
+        paidAmount: 197,
+        items: [
+          { productId: oldLine, qty: 1, unitPrice: 100 },
+          { productId: currentLine, qty: 1, unitPrice: 100, lineDiscount: 3 },
+        ],
+      }),
+      (e: any) => e.code === 'VAN_SALE_BELOW_FLOOR',
+      'current-price line keeps its minimum',
+    );
+    assert.deepEqual({ sales: await salesCount(), alerts: alerts.length }, untouched, 'mixed invoice: nothing posted');
+
     const target = await product();
     await update(target, { retail_price: 120 });
     await refused('wrong price', () => sell(target, 70, proofFor(target)));
