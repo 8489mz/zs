@@ -18,13 +18,13 @@
 | [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 27 | 21 | 7/24 | products |
 | [`contracting`](backend/contracting.md) | Tier-2 Quarantine | DAG | 55 | 148 | 48/51 | contracting |
 | [`crm`](backend/crm.md) | Secondary | DAG | 4 | 9 | 3/4 | crm |
-| [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 185 | 149 | 39/65 | delivery-reps |
+| [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 188 | 149 | 39/65 | delivery-reps |
 | [`gcc-shipping`](backend/gcc-shipping.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
 | [`hr`](backend/hr.md) | Tier-2 Quarantine | DAG | 51 | 136 | 28/35 | hr |
 | [`import-sales`](backend/import-sales.md) | Primary (Tier 1) | DAG | 45 | 89 | 42/54 | import-sales |
 | [`inventory`](backend/inventory.md) | Core (Tier 1) | DAG | 49 | 57 | 19/39 | inventory, products |
 | [`maintenance`](backend/maintenance.md) | Primary (Tier 1) | DAG | 13 | 9 | 2/10 | maintenance |
-| [`manager-actions`](backend/manager-actions.md) | Primary (Tier 1) | DAG | 5 | 2 | 0/18 | approvals |
+| [`manager-actions`](backend/manager-actions.md) | Primary (Tier 1) | DAG | 6 | 2 | 0/18 | approvals |
 | [`manufacturing`](backend/manufacturing.md) | Primary (Tier 1) | DAG | 7 | 16 | 8/15 | manufacturing |
 | [`maritime-freight`](backend/maritime-freight.md) | Tier-2 Quarantine | DAG | 61 | 112 | 29/31 | maritime-freight |
 | [`partners`](backend/partners.md) | Core (Tier 1) | DAG | 18 | 25 | 6/15 | accounts, customers, suppliers |
@@ -63,7 +63,7 @@
 | [`crm`](frontend/crm.md) | DAG | 10 | 1 | 1 | 1 | crm |
 | [`customers`](frontend/customers.md) | DAG | 24 | 2 | 2 | 5 | partners |
 | [`dashboard`](frontend/dashboard.md) | DAG | 28 | 4 | 3 | 5 | reports |
-| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 281 | 19 | 17 | 75 | delivery-reps |
+| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 282 | 19 | 17 | 76 | delivery-reps |
 | [`hr`](frontend/hr.md) | DAG | 148 | 52 | 7 | 8 | hr |
 | [`import-sales`](frontend/import-sales.md) | DAG | 68 | 2 | 12 | 14 | import-sales |
 | [`inventory`](frontend/inventory.md) | DAG | 98 | 12 | 7 | 14 | inventory |
