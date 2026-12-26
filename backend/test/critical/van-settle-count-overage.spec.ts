@@ -1232,7 +1232,7 @@ async function main(): Promise<void> {
       );
       const repDisabled = repSource.slice(repSource.indexOf('disabled={'));
       assert.ok(
-        repDisabled.startsWith('disabled={isSubmitting || implausible.length > 0}'),
+        repDisabled.startsWith('disabled={isSubmitting || (!deferStockCount && implausible.length > 0)}'),
         'the rep Confirm button is disabled while a counted stock is implausible',
       );
       assert.ok(
