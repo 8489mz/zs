@@ -24,6 +24,8 @@ export function SaleCustomerForm({
           {t('delivery_reps.van_sale_tab.s19', "اختيار المحل / العميل:")}
         </label>
         <CustomSelect
+          mobileListOnly={false}
+          openOnFocus
           value=""
           onChange={(val) => onSelectCustomer(val ? Number(val) : '')}
           options={[
