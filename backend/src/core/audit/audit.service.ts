@@ -93,6 +93,7 @@ export const AUDIT_EVENT_CODES = {
   // money action, naming the real actor — the van money actions
   // previously wrote no audit.log row at all.
   VAN_FIELD_SALE: 'VAN_FIELD_SALE',
+  VAN_OFFLINE_OLD_PRICE_SALE: 'VAN_OFFLINE_OLD_PRICE_SALE',
   VAN_FIELD_COLLECTION: 'VAN_FIELD_COLLECTION',
   VAN_TRIP_SETTLEMENT: 'VAN_TRIP_SETTLEMENT',
   VAN_TRIP_SETTLEMENT_SUBMITTED: 'VAN_TRIP_SETTLEMENT_SUBMITTED',

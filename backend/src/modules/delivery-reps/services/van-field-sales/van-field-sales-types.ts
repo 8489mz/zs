@@ -40,6 +40,8 @@ export type ExecuteFieldSaleInternalPayload = {
   packagingBreakdown?: { cartonsCount?: number; piecesCount?: number; itemsCount?: number };
   clientTxId?: string;
   cashDiscountAmount?: number;
+  /** The signed prices the phone priced this cart with (van-price-proof). */
+  priceProof?: string;
   // Smart-discount gate (owner decision 2026-12-24): supervisor
   // code for a discount above the tenant cap % or below the item's
   // frozen cost. Verified online only, never stored.

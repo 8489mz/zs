@@ -26,6 +26,8 @@ import type { ExecuteFieldSaleInternalPayload } from './van-field-sales-types';
 import { parseVanSaleTaxSettings } from './parse-van-sale-tax-settings.helper';
 import { VanBonusEntitlementGate } from './van-bonus-entitlement-gate.helper';
 import { VanSmartDiscountGate, type SmartDiscountGateContext } from './van-smart-discount-gate.helper';
+import { vanBaseTierType, vanOfferLinePrice, vanTierBasePrice, type VanPricingTier } from './van-line-unit-price.helper';
+import { VanOldPriceBook } from './van-old-price.helper';
 import { recordSaleLocationLearning } from '../van-customer-location.helper';
 import { linkOpenVisitToSale, resolveEffectiveSaleGps, resolveOpenVisitForSale, type ResolvedOpenVisit } from './van-visit-sale-link.helper';
 import { assertCustomerPhoneIsNotRepPhone } from '../../../../common/utils/rep-linked-user.util';
@@ -315,6 +317,7 @@ export class ExecuteFieldSaleInternalSlice {
         // discount is allocated.
         costLineTotal: number;
         repLineDiscount: number;
+        soldAtEarlierPrice: boolean;
       }> = [];
       // INV-VAN-FEFO-BATCHES: batch allocations per sale item, in the same
       // order as saleItemRecords (one entry per loop iteration).
@@ -398,6 +401,30 @@ export class ExecuteFieldSaleInternalSlice {
       const priceListContext = await resolvePriceListContext(trxAny, tenantId, resolvedCustomerId);
 
       const bonusGate = new VanBonusEntitlementGate(toBookMoney);
+      const oldPrices = new VanOldPriceBook({
+        scope: { tenantId, repId: Number(repId), tripId: Number(payload.tripId) },
+        rawProof: payload.priceProof,
+        offlineCreatedAt,
+        now: saleNow,
+        businessTimezone,
+        customerType,
+        isCreditSale: isCreditOrSplit,
+        paymentTerms: enginePaymentTerms,
+        bookDigits,
+        toBookMoney,
+        pickOffer: pickBestApplicableOffer,
+        resolveListPrice: resolveListEffectivePrice,
+        assignedPriceListId: async () => {
+          if (!resolvedCustomerId) return null;
+          const row = await trxAny
+            .selectFrom('customers')
+            .select(['price_list_id'])
+            .where('tenant_id', '=', tenantId)
+            .where('id', '=', resolvedCustomerId)
+            .executeTakeFirst();
+          return row?.price_list_id ? Number(row.price_list_id) : null;
+        },
+      });
 
       for (const item of sortedItems) {
         const pid = Number(item.productId);
@@ -449,17 +476,7 @@ export class ExecuteFieldSaleInternalSlice {
         // is charged half_wholesale_price, falling back to
         // wholesale_price (then retail) when it is NULL — never to
         // zero, never straight to retail while wholesale is set.
-        const defaultBasePrice = customerType === 'wholesale' && prod.wholesale_price != null && Number(prod.wholesale_price) > 0
-          ? Number(prod.wholesale_price)
-          : (customerType === 'half_wholesale'
-            ? (prod.half_wholesale_price != null && Number(prod.half_wholesale_price) > 0
-              ? Number(prod.half_wholesale_price)
-              : (prod.wholesale_price != null && Number(prod.wholesale_price) > 0
-                ? Number(prod.wholesale_price)
-                : Number(prod.retail_price || 0)))
-            : (isCreditSale && prod.credit_price != null && Number(prod.credit_price) > 0
-              ? Number(prod.credit_price)
-              : Number(prod.retail_price || 0)));
+        const defaultBasePrice = vanTierBasePrice(prod, customerType, isCreditSale);
 
         // INV-VAN-PRICE-LIST-WIRING: the customer's assigned list (or
         // the tenant default), resolved once per sale above, discounts
@@ -497,13 +514,37 @@ export class ExecuteFieldSaleInternalSlice {
         // a system price, judged by the price-list cap exactly as in
         // POS. Bonus lines are exempt: their 0 is the bonus, owned
         // by the bonus-entitlement gate.
+        // Offers are skipped when a list rule applies to this line (the
+        // list price is already the negotiated authority).
+        // INV-OFFER-SELECTION-SHARED-POS-VAN: the shared POS selector,
+        // qualified on the SOLD quantity (inputQty) at the sale instant.
+        const baseUnitPrice = toBookMoney(effectiveBasePrice * multiplier);
+        const matchingOffer =
+          isBonus || listApplies
+            ? null
+            : pickBestApplicableOffer(activeOffers, offerTodayIso, inputQty, baseUnitPrice, saleNow, bookDigits, businessTimezone);
+        const offerPrice = vanOfferLinePrice({ offer: matchingOffer, inputQty, multiplier, effectiveBasePrice, toBookMoney });
+        const earlier = isBonus
+          ? null
+          : await oldPrices.accept({
+              productId: pid,
+              productName: prod.name || `صنف #${pid}`,
+              inputQty,
+              multiplier,
+              clientUnitPrice: item.unitPrice,
+              currentUnitPrice: offerPrice.unitPrice,
+            });
+
+        // An accepted earlier price is judged on its own list values, and
+        // on the cap only: today's cost is not what it was sold against.
+        const judged = earlier ? earlier.list : listPrice;
         const listVerdict =
-          listApplies && listPrice.appliedRule !== 'list_no_discount' && !isBonus
+          judged.appliedRule !== 'none' && judged.appliedRule !== 'list_no_discount' && !isBonus
             ? evaluateAppliedPriceListLine({
-                basePrice: listPrice.basePrice,
-                effectivePrice: listPrice.effectivePrice,
-                costPrice: Number(prod.cost_price || 0),
-                minSellingPrice: Number(prod.min_selling_price || 0),
+                basePrice: judged.basePrice,
+                effectivePrice: judged.effectivePrice,
+                costPrice: earlier ? 0 : Number(prod.cost_price || 0),
+                minSellingPrice: earlier ? 0 : Number(prod.min_selling_price || 0),
                 capPercent: priceListCap.capPercent,
                 fixedCapAmount: priceListCap.fixedCapAmount,
               })
@@ -566,71 +607,15 @@ export class ExecuteFieldSaleInternalSlice {
 
         // The undiscounted unit price at book digits: the single baseline
         // for offer savings and for the original-price fallback below.
-        const baseUnitPrice = toBookMoney(effectiveBasePrice * multiplier);
-        let systemAuthorizedPrice = baseUnitPrice;
-        let pricingTierType: 'cash' | 'credit' | 'offer' | 'bonus' | 'wholesale' | 'half_wholesale' = isBonus ? 'bonus' : (customerType === 'wholesale' ? 'wholesale' : (customerType === 'half_wholesale' ? 'half_wholesale' : (isCreditSale ? 'credit' : 'cash')));
-        let unitOfferSavings = 0;
-
-        if (isBonus) {
-          systemAuthorizedPrice = 0;
-          pricingTierType = 'bonus';
-        } else if (!listApplies) {
-          // INV-VAN-PRICE-LIST-WIRING: offers are skipped when a list
-          // rule applies to this line (the list price is already the
-          // negotiated authority); the offer block below runs only on
-          // the tier base.
-          // INV-OFFER-SELECTION-SHARED-POS-VAN: the winner is the
-          // shared POS selector — lowest adjusted price among offers
-          // active at the sale instant, qualified on the SOLD
-          // quantity (inputQty), never on base units, never by
-          // highest minimum quantity. The per-type price derivation
-          // below is unchanged and still computes from the winner.
-          const matchingOffer = pickBestApplicableOffer(activeOffers, offerTodayIso, inputQty, baseUnitPrice, saleNow, bookDigits, businessTimezone);
-
-          if (matchingOffer) {
-            const offerVal = Number(matchingOffer.value || 0);
-            if (matchingOffer.offer_type === 'percent' && offerVal > 0) {
-              const discountedBase = Math.max(0, toBookMoney(effectiveBasePrice * (1 - offerVal / 100)));
-              systemAuthorizedPrice = toBookMoney(discountedBase * multiplier);
-              pricingTierType = 'offer';
-              unitOfferSavings = Math.max(0, toBookMoney(baseUnitPrice - systemAuthorizedPrice));
-            } else if (matchingOffer.offer_type === 'fixed' && offerVal > 0) {
-              const discountedBase = Math.max(0, toBookMoney(effectiveBasePrice - offerVal));
-              systemAuthorizedPrice = toBookMoney(discountedBase * multiplier);
-              pricingTierType = 'offer';
-              unitOfferSavings = Math.max(0, toBookMoney(baseUnitPrice - systemAuthorizedPrice));
-            } else if (matchingOffer.offer_type === 'price' && offerVal > 0) {
-              systemAuthorizedPrice = toBookMoney(offerVal * multiplier);
-              pricingTierType = 'offer';
-              unitOfferSavings = Math.max(0, toBookMoney(baseUnitPrice - systemAuthorizedPrice));
-            } else if (matchingOffer.offer_type === 'bundle' && offerVal > 0) {
-              const minQ = Math.max(1, Number(matchingOffer.min_qty || 1));
-              const bundles = Math.floor(inputQty / minQ);
-              const rem = inputQty % minQ;
-              const bundleTotal = (bundles * offerVal) + (rem * effectiveBasePrice);
-              systemAuthorizedPrice = toBookMoney((bundleTotal / inputQty) * multiplier);
-              pricingTierType = 'offer';
-              unitOfferSavings = Math.max(0, toBookMoney(baseUnitPrice - systemAuthorizedPrice));
-            } else if (matchingOffer.offer_type === 'bogo') {
-              const buyQ = Math.max(1, Number(matchingOffer.bogo_buy_qty || 1));
-              const getQ = Math.max(1, Number(matchingOffer.bogo_get_qty || 1));
-              const discPct = Math.min(100, Math.max(0, Number(matchingOffer.bogo_discount_percent ?? (offerVal || 100))));
-              const cycle = buyQ + getQ;
-              if (inputQty >= cycle) {
-                const fullCycles = Math.floor(inputQty / cycle);
-                const rem = inputQty % cycle;
-                const freeUnits = (fullCycles * getQ) + Math.max(0, rem - buyQ);
-                bonusGate.recordFreeInside(pid, prod.name || `صنف #${pid}`, freeUnits, multiplier);
-                const discAmt = freeUnits * effectiveBasePrice * (discPct / 100);
-                const netTot = Math.max(0, (inputQty * effectiveBasePrice) - discAmt);
-                systemAuthorizedPrice = toBookMoney((netTot / inputQty) * multiplier);
-                pricingTierType = 'offer';
-                unitOfferSavings = Math.max(0, toBookMoney(baseUnitPrice - systemAuthorizedPrice));
-              }
-            }
-          }
+        const lineBaseUnitPrice = earlier?.baseUnitPrice ?? baseUnitPrice;
+        const systemAuthorizedPrice = isBonus ? 0 : (earlier?.unitPrice ?? offerPrice.unitPrice);
+        const pricingTierType: VanPricingTier = isBonus
+          ? 'bonus'
+          : (earlier?.pricingTierType ?? (offerPrice.offerApplied ? 'offer' : vanBaseTierType(customerType, isCreditSale)));
+        const unitOfferSavings = isBonus ? 0 : (earlier?.unitOfferSavings ?? offerPrice.unitOfferSavings);
+        if (offerPrice.freeUnits != null) {
+          bonusGate.recordFreeInside(pid, prod.name || `صنف #${pid}`, offerPrice.freeUnits, multiplier);
         }
-
         let unitPrice = systemAuthorizedPrice;
 
         // Security Invariant: Price Integrity Guard against Client Tampering
@@ -763,19 +748,25 @@ export class ExecuteFieldSaleInternalSlice {
         const costLineTotal = toBookMoney(Number(prod.cost_price || 0) * multiplier * inputQty);
         const repLineDiscount = toBookMoney(priceCutDelta + lineDiscount);
         const netLineAfterRepDiscount = toBookMoney(lineGrossCharged - lineDiscount);
-        await discountGate.assertLineAboveCost(discountGateCtx(), {
-          productName: prod.name || pid,
-          isBonus,
-          repLineDiscount,
-          costLineTotal,
-          netLineTotal: netLineAfterRepDiscount,
-        });
+        // An accepted earlier price is already collected, and cost often
+        // rises with the price: no cost gate, only a note in the alert.
+        if (earlier) {
+          oldPrices.noteBelowCost(prod.name || `صنف #${pid}`, netLineAfterRepDiscount, costLineTotal);
+        } else {
+          await discountGate.assertLineAboveCost(discountGateCtx(), {
+            productName: prod.name || pid,
+            isBonus,
+            repLineDiscount,
+            costLineTotal,
+            netLineTotal: netLineAfterRepDiscount,
+          });
+        }
         repLineDiscountTotal = toBookMoney(repLineDiscountTotal + priceCutDelta + lineDiscount);
         capBaseTotal = toBookMoney(capBaseTotal + lineGrossAuthorized);
 
         const originalPrice = (item).originalPrice
           ? toBookMoney((item).originalPrice)
-          : (isBonus ? baseUnitPrice : Math.max(unitPrice, baseUnitPrice));
+          : (isBonus ? lineBaseUnitPrice : Math.max(unitPrice, lineBaseUnitPrice));
         const lineTotal = toBookMoney(unitPrice * inputQty - lineDiscount);
         const lineSubtotal = toBookMoney(originalPrice * inputQty);
         totalSale += lineTotal;
@@ -785,7 +776,8 @@ export class ExecuteFieldSaleInternalSlice {
           productId: pid,
           productName: prod.name || `صنف #${pid}`,
           isService: isBonus || prod.item_type === 'service',
-          costPrice: Number(prod.cost_price || 0) * multiplier,
+          costPrice: earlier ? 0 : Number(prod.cost_price || 0) * multiplier,
+          soldAtEarlierPrice: Boolean(earlier),
           unitMultiplier: multiplier,
           qty: inputQty,
           minSellingPrice: Number(prod.min_selling_price || 0),
@@ -796,7 +788,9 @@ export class ExecuteFieldSaleInternalSlice {
           // remains approved terms, also exactly as POS.
           effectiveAllowedUnitPrice: listVerdict?.needsManagerPin
             ? toBookMoney(defaultBasePrice * multiplier)
-            : systemAuthorizedPrice,
+            : earlier
+              ? Math.min(systemAuthorizedPrice, unitPrice)
+              : systemAuthorizedPrice,
           costLineTotal,
           repLineDiscount,
         });
@@ -915,6 +909,7 @@ export class ExecuteFieldSaleInternalSlice {
           const allocatedShare = toBookMoney(
             Number(saleItemRecords[index].line_total || 0) - floorAllocations[index].netLineTotal,
           );
+          if (line.soldAtEarlierPrice) continue;
           await discountGate.assertInvoiceAllocationAboveCost(discountGateCtx(), {
             productName: line.productName,
             isService: line.isService,
@@ -1563,6 +1558,12 @@ export class ExecuteFieldSaleInternalSlice {
           { eventCode: AUDIT_EVENT_CODES.VAN_FIELD_SALE },
         );
       }
+      await oldPrices.recordAlert(
+        this.audit,
+        trx,
+        { userId: auditActor.userId, tenantId, accountId },
+        { repName: auditActor.repName, customerName, docNo },
+      );
     });
 
     // GPS location learning after posting (best-effort, never blocks).

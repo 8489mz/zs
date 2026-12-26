@@ -60,6 +60,7 @@ export class VanSalesDriverSalesSlice {
       packagingBreakdown?: { cartonsCount?: number; piecesCount?: number; itemsCount?: number };
       clientTxId?: string;
       cashDiscountAmount?: number;
+      priceProof?: string;
       supervisorOverridePin?: string;
       supervisorOverrideReason?: string;
       transferReference?: string;
