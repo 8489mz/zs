@@ -53,8 +53,9 @@ describe('van price proof', () => {
   });
 
   it('survives the outbox serializer', () => {
-    const payload = buildVanExecuteSaleSyncPayload({ tripId: 1, items: [], priceProof: proofFor(5) && 'proof' } as any);
-    expect(payload.priceProof).toBe('proof');
+    const priceProof = buildVanPriceProof(data, { items: [{ productId: 1 }] });
+    const sale = { tripId: 1, items: [], paymentMethod: 'cash' as const, priceProof };
+    expect(buildVanExecuteSaleSyncPayload(sale).priceProof).toBe(priceProof);
   });
 
   it('stays out of the idempotency fingerprint', () => {
