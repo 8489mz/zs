@@ -33,6 +33,7 @@ import type { ManualPriceReductionLine } from '../../../../common/utils/owner-al
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
 import { applyEditedSaleWacReblend, parseSaleLineFrozenCosts, recordWacMovementAccumulation, type WacProductAccumulator } from '../../helpers/sale-edit-wac.helper';
 import { assertSaleHasNoActiveInstallmentPlan } from '../sale-installment-plan.helper';
+import { assertSellableSaleLocation } from '../../helpers/assert-sale-location.helper';
 
 export class UpdateSaleService {
   constructor(
@@ -267,21 +268,7 @@ export class UpdateSaleService {
       // Validate an explicitly selected sale warehouse too: the default branch
       // guard alone does not protect manually entered or edited invoices.
       if (normalized.locationId) {
-        const selectedLocation = await trx.selectFrom('stock_locations')
-          .select(['id', 'is_active', 'location_type', 'branch_id'])
-          .where('id', '=', normalized.locationId)
-          .where('tenant_id', '=', scope.tenantId)
-          .where('account_id', '=', scope.accountId)
-          .executeTakeFirst();
-        if (!selectedLocation || !selectedLocation.is_active) {
-          throw new AppError('مخزن البيع غير موجود أو غير نشط', 'SALE_LOCATION_UNAVAILABLE', 409);
-        }
-        if (['damaged', 'in_transit', 'quarantine'].includes(selectedLocation.location_type || '')) {
-          throw new AppError('لا يمكن بيع المخزون التالف أو البضاعة بالطريق أو المحجوز صحياً', 'SALE_LOCATION_NOT_SELLABLE', 409);
-        }
-        if (normalized.branchId && selectedLocation.branch_id != null && Number(selectedLocation.branch_id) !== Number(normalized.branchId)) {
-          throw new AppError('مخزن البيع يتبع فرعاً آخر', 'SALE_LOCATION_BRANCH_MISMATCH', 409);
-        }
+        await assertSellableSaleLocation(trx, scope, normalized.locationId, normalized.branchId);
       }
 
       let eligibleLocations = [{ id: normalized.locationId, branchId: normalized.branchId }];

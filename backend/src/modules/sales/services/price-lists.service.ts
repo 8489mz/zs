@@ -29,6 +29,7 @@ import {
   type PriceListCapProduct,
 } from '../engines/price-list-discount-cap.engine';
 import { authorizeManagerSecret } from '../../../common/utils/manager-approval';
+import { loadPosDiscountCapSettings } from '../helpers/pos-discount-cap-settings.helper';
 
 /*
  * D5 sales — UpsertPriceListDto converted from an interface to
@@ -540,30 +541,7 @@ export class PriceListsService {
         );
       }
     }
-    const settingRows = await this.db
-      .selectFrom('settings')
-      .select(['key', 'value'])
-      .where('tenant_id', '=', tenantId)
-      .where('key', 'in', [
-        'posMaxDiscountThresholdEnabled',
-        'posMaxDiscountThresholdType',
-        'posMaxDiscountThresholdValue',
-      ])
-      .execute()
-      .catch(() => []);
-    const settings = new Map<string, unknown>();
-    for (const row of settingRows) {
-      let value: unknown = row.value;
-      if (typeof value === 'string') {
-        try {
-          value = JSON.parse(value);
-        } catch {
-          value = row.value;
-        }
-      }
-      settings.set(String(row.key), value);
-    }
-    const cap = resolvePriceListDiscountCap(settings);
+    const cap = resolvePriceListDiscountCap(await loadPosDiscountCapSettings(this.db, tenantId));
     const verdict = evaluatePriceListDiscount({
       type,
       defaultPercent: Number(defaultPercent || 0),

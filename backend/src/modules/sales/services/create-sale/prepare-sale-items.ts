@@ -26,6 +26,7 @@ import {
   priceListIsOwn,
   resolvePriceListDiscountCap,
 } from '../../engines/price-list-discount-cap.engine';
+import { loadPosDiscountCapSettings } from '../../helpers/pos-discount-cap-settings.helper';
 
 export class PrepareSaleItemsService {
   constructor(
@@ -179,30 +180,7 @@ export class PrepareSaleItemsService {
     let offlineDriftCapPercent = 10;
     let priceListCap = resolvePriceListDiscountCap(new Map());
     if (isOfflineSyncSale || priceListContext) {
-      const capRows = await trx
-        .selectFrom('settings')
-        .select(['key', 'value'])
-        .where('tenant_id', '=', scope.tenantId)
-        .where('key', 'in', [
-          'posMaxDiscountThresholdEnabled',
-          'posMaxDiscountThresholdType',
-          'posMaxDiscountThresholdValue',
-        ])
-        .execute()
-        .catch(() => []);
-      const capSettings = new Map<string, unknown>();
-      for (const row of capRows) {
-        let value: unknown = row.value;
-        if (typeof value === 'string') {
-          try {
-            value = JSON.parse(value);
-          } catch {
-            value = row.value;
-          }
-        }
-        capSettings.set(String(row.key), value);
-      }
-      priceListCap = resolvePriceListDiscountCap(capSettings);
+      priceListCap = resolvePriceListDiscountCap(await loadPosDiscountCapSettings(trx, scope.tenantId));
       offlineDriftCapPercent = priceListCap.capPercent;
     }
     for (const item of normalized.items) {
