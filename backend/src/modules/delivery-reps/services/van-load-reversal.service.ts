@@ -74,7 +74,7 @@ export class VanLoadReversalService {
     const authorized = await authorizeManagerSecret(this.db, auth, payload.supervisorPassword);
 
     return await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx as any;
+      const trxAny: Kysely<any> = trx;
       const req = await trxAny
         .selectFrom('van_load_requisitions')
         .selectAll()
@@ -173,7 +173,7 @@ export class VanLoadReversalService {
         .executeTakeFirst();
       if (!prod) throw new AppError(`الصنف رقم #${productId} غير موجود في النظام`, 'PRODUCT_NOT_FOUND', 404);
 
-      const vanLoc = await getOrCreateVanLocation(trx as any, Number(req.rep_id), tenantId, accountId);
+      const vanLoc = await getOrCreateVanLocation(trx, Number(req.rep_id), tenantId, accountId);
       const vanStock = await trxAny
         .selectFrom('product_location_stock')
         .select(['qty'])
@@ -256,7 +256,7 @@ export class VanLoadReversalService {
           })
           .execute();
 
-        await moveVanStock(trx as any, {
+        await moveVanStock(trx, {
           productId,
           delta: -returnQty,
           locationId: vanLoc.id,
@@ -271,15 +271,15 @@ export class VanLoadReversalService {
           unitCost,
         });
         await moveVanPharmacyBatchesHelper(
-          trx as any,
+          trx,
           { tenantId, accountId },
           productId,
           returnQty,
           vanLoc.id,
           sourceId,
         );
-        await moveVanInventoryBatches(trx as any, { tenantId, accountId }, productId, returnQty, vanLoc.id, sourceId);
-        await moveVanStock(trx as any, {
+        await moveVanInventoryBatches(trx, { tenantId, accountId }, productId, returnQty, vanLoc.id, sourceId);
+        await moveVanStock(trx, {
           productId,
           delta: returnQty,
           locationId: sourceId,
@@ -330,7 +330,7 @@ export class VanLoadReversalService {
 
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {
         await this.audit.logWithExecutor(
-          trx as any,
+          trx,
           'إرجاع صنف من إذن تحميل مصروف للمخزن',
           `أرجع المشرف ${authorized.authorizedByName} كمية ${qty} من الصنف "${prod.name || productId}" من إذن التحميل #${req.doc_no} (رحلة #${trip.id}) إلى المخزن بمستند إرجاع ${documents.map((d) => d.docNo).join('، ')} — السبب: ${reason}. الإذن الأصلي لم يُعدَّل.`,
           { userId: auth.userId ?? null, tenantId, accountId },

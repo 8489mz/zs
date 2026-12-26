@@ -15,7 +15,7 @@
  * 1. The new supervisor-only key 'deliveryRepsAdmin' is registered
  *    in SUPER_ADMIN_PERMISSIONS (so the activation owner and the
  *    platform super_admin hold it) and has an Arabic label.
- * 2. The full 71-route admin-controller table: 68 routes require
+ * 2. The full 72-route admin-controller table: 69 routes require
  *    exactly ['deliveryRepsAdmin']; the transfer-review pair
  *    (migration 0383) requires supervisor-or-accounting;
  *    financial-ledger/push-to-payroll
@@ -26,7 +26,7 @@
  *    holder — that openness is exactly the trial leak (a rep reading
  *    another rep's trips and figures).
  * 3. A rep holding only 'deliveryReps' (even with 'sales' +
- *    'inventory') is 403 on ALL 71 admin routes; a sales-only user
+ *    'inventory') is 403 on ALL 72 admin routes; a sales-only user
  *    is 403 on all 71.
  * 4. A supervisor holding 'deliveryRepsAdmin' passes the 68 routes
  *    (payroll push still needs its HR gate); the platform
@@ -146,10 +146,10 @@ async function main(): Promise<void> {
     console.log('1. deliveryRepsAdmin registered (SUPER_ADMIN_PERMISSIONS + Arabic label), passed');
   }
 
-  // 2. The full 71-route admin table: 68 supervisor-only, transfer-review
+  // 2. The full 72-route admin table: 69 supervisor-only, transfer-review
   // pair supervisor-or-accounting, payroll push keeps its HR gate.
   {
-    assert.equal(handlerMethods.length, 71, `expected 71 admin routes, found ${handlerMethods.length}`);
+    assert.equal(handlerMethods.length, 72, `expected 72 admin routes, found ${handlerMethods.length}`);
     assert.equal(
       Reflect.getMetadata(REQUIRED_FEATURE_KEY, VanSalesAdminController),
       'deliveryReps',
@@ -191,10 +191,10 @@ async function main(): Promise<void> {
       undefined,
       'financial-ledger/push-to-payroll must not gain a deliveryRepsAdmin gate',
     );
-    console.log('2. admin-controller table (68 supervisor-only + 2 transfer-review + payroll HR gate), passed');
+    console.log('2. admin-controller table (69 supervisor-only + 2 transfer-review + payroll HR gate), passed');
   }
 
-  // 3. A rep is 403 on ALL 71 admin routes — even with sales + inventory.
+  // 3. A rep is 403 on ALL 72 admin routes — even with sales + inventory.
   {
     const rep = authContext({ permissions: ['deliveryReps'] });
     const repWide = authContext({ permissions: ['deliveryReps', 'sales', 'inventory'] });
@@ -215,7 +215,7 @@ async function main(): Promise<void> {
         `sales-only user must be 403 on ${method}`,
       );
     }
-    console.log('3. rep (deliveryReps / +sales+inventory) and sales-only: 403 on all 71 admin routes, passed');
+    console.log('3. rep (deliveryReps / +sales+inventory) and sales-only: 403 on all 72 admin routes, passed');
   }
 
   // 4. A supervisor holding deliveryRepsAdmin passes; payroll push still needs its HR gate.
