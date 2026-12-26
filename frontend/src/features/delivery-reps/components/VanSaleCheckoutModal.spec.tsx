@@ -506,3 +506,72 @@ describe('VanSaleCheckoutModal tenant tax (INV-VAN-TAX-CASH-PAID-TOTAL)', () => 
     expect(screen.getByText('فصل مالي: محول للشركة ولا يُحتسب كاش على المندوب')).toBeTruthy();
   });
 });
+
+describe('VanSaleCheckoutModal without a credit-term basket', () => {
+  it('a partial payment keeps the one price set and shows no credit-price line', () => {
+    const { onConfirmCheckout } = renderModal({ customer: customerNoPhone });
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '50' } });
+    expect(screen.queryByText(/سعر الآجل مطبق/)).toBeNull();
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({ paymentMethod: 'split', paidAmount: 50 }),
+    );
+  });
+});
+
+describe('VanSaleCheckoutModal partial payment boundaries', () => {
+  const basket = (price: number) => [{ productId: 1, name: 'صنف', qty: 1, unitPrice: price }];
+  const open = (creditTotal: number) =>
+    renderModal({
+      customer: customerNoPhone,
+      cartTotal: 100,
+      cart: basket(100),
+      creditSale: { cart: basket(creditTotal), total: creditTotal },
+    });
+  const type = (value: string) => fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value } });
+  const confirm = () => fireEvent.click(screen.getByText(CONFIRM_LABEL));
+
+  it.each([
+    ['just below the cash total', '99.99', 'split', 99.99],
+    ['equal to the cash total', '100', 'cash', 100],
+    ['above the cash total (the rest is change)', '150', 'cash', 100],
+  ])('%s', (_label, typed, paymentMethod, paidAmount) => {
+    const { onConfirmCheckout } = open(110);
+    type(typed);
+    confirm();
+    expect(onConfirmCheckout).toHaveBeenCalledWith(expect.objectContaining({ paymentMethod, paidAmount }));
+    expect(screen.queryByText(/-\d+\.\d{2}/)).toBeNull();
+  });
+
+  it('keeps the same boundaries after switching to credit and back to cash', () => {
+    const { onConfirmCheckout } = open(110);
+    fireEvent.click(screen.getByText('آجل (بالكامل)'));
+    fireEvent.click(screen.getByText('نقدي (كاش)'));
+    type('100');
+    confirm();
+    expect(onConfirmCheckout).toHaveBeenLastCalledWith(
+      expect.objectContaining({ paymentMethod: 'cash', paidAmount: 100 }),
+    );
+  });
+
+  it.each(['90', '95', '99.99'])(
+    'blocks %s when the credit total (90) is below the cash total: no split with nothing left',
+    (typed) => {
+      const { onConfirmCheckout } = open(90);
+      type(typed);
+      confirm();
+      expect(screen.getByText(/يغطي إجمالي الآجل \(90\.00\)/)).toBeTruthy();
+      expect(onConfirmCheckout).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['89.99', 'split', 89.99],
+    ['100', 'cash', 100],
+  ])('lower credit total: %s confirms as %s', (typed, paymentMethod, paidAmount) => {
+    const { onConfirmCheckout } = open(90);
+    type(typed);
+    confirm();
+    expect(onConfirmCheckout).toHaveBeenCalledWith(expect.objectContaining({ paymentMethod, paidAmount }));
+  });
+});

@@ -307,6 +307,43 @@ async function main(): Promise<void> {
     );
     console.log('6. fast GET /receipt-settings endpoint hygiene and no-store header, passed');
 
+    // 7. Phones that were not updated keep reading the same
+    // offer-inclusive fields; the new pricing inputs sit beside them.
+    await pg.query(
+      `INSERT INTO product_offers (tenant_id, product_id, offer_type, value, start_date, end_date, min_qty) VALUES
+        ($1, 1, 'percent', 10, '2020-01-01', '2999-12-31', 1)`,
+      [TENANT],
+    );
+    const offered = (await service.getActiveTrip(REP_ID, TENANT, ACCOUNT)).inventory.find((it) => it.productId === 1);
+    assert.deepEqual(
+      {
+        retailPrice: offered?.retailPrice,
+        originalPrice: offered?.originalPrice,
+        offerBadge: offered?.offerBadge,
+        hasActiveOffer: offered?.hasActiveOffer,
+        discountPerUnit: offered?.discountPerUnit,
+      },
+      { retailPrice: 90, originalPrice: 100, offerBadge: 'خصم 10%', hasActiveOffer: true, discountPerUnit: 10 },
+    );
+    assert.equal(offered?.baseRetailPrice, 100);
+    assert.equal(offered?.halfWholesalePrice, 0);
+    assert.deepEqual(offered?.offers, [
+      {
+        offerType: 'percent',
+        value: 10,
+        minQty: 1,
+        startDate: '2020-01-01',
+        endDate: '2999-12-31',
+        bogoBuyQty: null,
+        bogoGetQty: null,
+        bogoDiscountPercent: null,
+        happyHourStart: null,
+        happyHourEnd: null,
+        daysOfWeek: null,
+      },
+    ]);
+    console.log('7. offer fields unchanged for older phones, pricing inputs added, passed');
+
     console.log('van-active-trip-rep-data-hygiene: all cases passed');
   } finally {
     await db.destroy();

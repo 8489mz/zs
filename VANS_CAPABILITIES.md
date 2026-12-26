@@ -34,7 +34,7 @@
 | الطلب | السهولة | الملفات | الفخاخ |
 | --- | --- | --- | --- |
 | 1. شكل/حقول إيصال 80مم | متوسط | `fe/utils/van-sales-receipt.utils.ts` (`buildVanSalePosDocument`). لنوع قسم جديد: `frontend/src/lib/pos-printing/` (`template-document.ts`، `model-lines.ts`، `model-thermal-canvas.ts`) | ملفات `pos-printing` مشتركة مع الكاشير؛ استخدم `extraMetaRows`/`extraSections`. لا يلزم APK جديد ما لم يتغير جسر `VanPrinter`؛ أي دالة جسر جديدة يُفحص وجودها قبل النداء. |
-| 2. خصم / BOGO / سقف ائتمان | صعب | `dr/services/van-field-sales/execute-field-sale-internal.ts`، `van-bonus-entitlement-gate.helper.ts`، `dr/van-trip-reconciliation/evaluate-credit-limit-check.slice.ts`، `rep-settings.slice.ts`. الهاتف: `useVanSale.tsx`، `van-money.utils.ts`، `van-customer-credit.ts` | عدّل الطرفين معاً وإلا رفض السيرفر البيع وسجل اشتباه تلاعب بالسعر. |
+| 2. خصم / BOGO / سقف ائتمان | صعب | `dr/services/van-field-sales/execute-field-sale-internal.ts`، `van-bonus-entitlement-gate.helper.ts`، `dr/van-trip-reconciliation/evaluate-credit-limit-check.slice.ts`، `rep-settings.slice.ts`. الهاتف: `useVanSale.tsx`، `van-money.utils.ts`، `van-customer-credit.ts` | عدّل الطرفين معاً وإلا رفض السيرفر البيع وسجل اشتباه تلاعب بالسعر. أي تغيير في تسعير السيرفر (الشرائح، قوائم الأسعار، العروض) يلزمه تعديل `fe/utils/van-line-price.utils.ts` وملف الحالات `backend/test/fixtures/van-line-price-cases.json`. |
 | 3. تارجت / عمولة | سهل | `dr/rep-target/rep-commission.slice.ts`، `rep-target-metrics.slice.ts`، `dr/services/rep-month-figures.helper.ts`، `van-targets.service.ts` | العرض يُحسب لحظياً، فتغيير المعادلة يغيّر أرقام الشهور السابقة (المستحق المسجل في `van_rep_commission_claims` بعد أول صرف لا يُعاد حسابه فيه). |
 | 4. حقل جديد في الفاتورة / إذن التحميل / التصفية | متوسط | البيع: `ExecuteSaleDto`، `useVanSale.tsx`، `van-sale-offline-fallback.ts`، `recordOfflineSale`، `buildVanExecuteSaleSyncPayload`. الإذن: `submit-load-requisition.dto.ts`، `buildVanLoadRequisitionSyncPayload`. التصفية: `SubmitTripSettlementDto`، `useVanSettle.tsx` | اجعله اختيارياً وانشر السيرفر أولاً (`forbidNonWhitelisted` يرفض 400). نسيان الـ serializer يُسقط الحقل في الأوفلاين فقط. |
 | 5. مرتجع / استبدال / موافقة مشرف | صعب | `dr/services/van-returns/*`، `dr/services/van-collections-and-swaps/*`، `assert-no-pending-trip-approvals.slice.ts`، `pin-gates.service.ts` | الموافقة تمس المخزون ودفتر العميل والعهدة والقيد معاً. PIN المشرف ملغى في هذه المسارات وفي التصفية (قرار المالك 2026-12-24)؛ بوابة الخصم الذكي في البيع وحدها تقبل `supervisorOverridePin`. |
@@ -52,6 +52,14 @@
 ## التحديثات الحالية
 
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
+
+<a id="cap-van-phone-pricing-parity"></a>
+### تسعير هاتف المندوب يطابق السيرفر (2026-12-26)
+- **السلوك:** السلة وشاشة الدفع تسعّران بقواعد كاتب البيع: شريحة العميل (قطاعي/جملة/نصف جملة/آجل)، ثم قائمة الأسعار (قاعدة الصنف ثم خصم القائمة الافتراضي، ومع وجود قائمة لا تُطبق العروض)، وإلا أفضل عرض سارٍ بساعة السيرفر. البيع الآجل والجزئي بسعر الآجل للفاتورة كلها أونلاين وأوفلاين، مع سطر يوضح الفرق للمندوب؛ البطاقة والمحافظ بسعر النقدي. مبلغ يساوي إجمالي النقدي أو يتجاوزه بيع نقدي كامل؛ ولو كان إجمالي الآجل أقل من النقدي، يُمنع تأكيد مبلغ يغطي الآجل ولا يبلغ النقدي. حساب السيرفر لم يتغير.
+- **التوافق:** رد الرحلة النشطة يضيف `baseRetailPrice` و`halfWholesalePrice` و`offers[]` والحقول القديمة بقيمها؛ صنف بلا `offers` (سيرفر أو snapshot قديم) يُسعَّر على `retailPrice`، ونصف الجملة بلا سعر شريحته على القطاعي، والحقول الفارغة أو النصية لا تنتج صفراً ولا NaN.
+- **حدود معروفة:** قاعدة الفئة في قائمة الأسعار لا يطبقها كاتب البيع فيتجاهلها الهاتف عمداً؛ لكن قوائم `markup_cost` يحوّل `get-active-trip` قاعدة الفئة فيها إلى سعر صنف. سعر أو عرض تغيّر أثناء الأوفلاين، وطلبات pre-sales، و`VanSaleNewInvoiceModal` خارج هذه القدرة.
+- **المصادر:** `fe/utils/van-line-price.utils.ts`، `fe/pages/van-sales-mobile/useVanCartPricing.ts`، `dr/services/van-trip-lifecycle/van-offer-payload.helper.ts`.
+- **الاختبارات:** ملف الحالات `backend/test/fixtures/van-line-price-cases.json` يقرؤه `van-line-price.utils.spec.ts` و`van-price-list-wiring.spec.ts` (بيع حقيقي)، و`useVanSale.credit-pricing.spec.tsx`، وحالة التوافق في `van-active-trip-rep-data-hygiene.spec.ts`.
 
 <a id="cap-van-maps-visits-gps-tables-root-fix"></a>
 ### إصلاحات جذرية للخريطة والزيارات وGPS وجداول الإدارة وأزرار الموبايل (2026-12-25)

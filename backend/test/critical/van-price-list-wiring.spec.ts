@@ -48,6 +48,8 @@
 
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely, sql } from 'kysely';
@@ -502,6 +504,100 @@ async function seedPin(db: Kysely<Database>, pin: string): Promise<void> {
 
 function errorCode(e: unknown): string {
   return (e as any)?.code ? String((e as any).code) : '';
+}
+
+/** One shared case file pins the writer AND the phone's copy of its pricing
+ * (frontend van-line-price.utils): the expected price is the writer's own. */
+async function linePriceParityCases(): Promise<void> {
+  const cases: any[] = JSON.parse(readFileSync(resolve(__dirname, '../fixtures/van-line-price-cases.json'), 'utf8'));
+  const { pg, db } = await makeDb();
+  const anyDb = db as any;
+  try {
+    await seedFoundation(db);
+    await seedTrip(db, 1);
+    await pg.exec('ALTER TABLE products ADD COLUMN category_id bigint');
+    await setSetting(db, 'vanBogoEnabled', 'true');
+    const service = buildService(db);
+    for (const [index, c] of cases.entries()) {
+      const id = 1000 + index;
+      await seedProduct(db, id, c.product);
+      await anyDb.updateTable('products').set({ category_id: id }).where('id', '=', id).execute();
+      if (c.multiplier > 1) {
+        await anyDb
+          .insertInto('product_units')
+          .values({ tenant_id: TENANT, product_id: id, name: 'carton', multiplier: c.multiplier })
+          .execute();
+      }
+      if (c.list) {
+        await seedList(db, id, { isDefault: !c.list.assigned, defaultDiscount: c.list.defaultDiscountPercent });
+        for (const rule of c.list.rules) {
+          await anyDb
+            .insertInto('price_list_items')
+            .values({
+              tenant_id: TENANT,
+              account_id: ACCOUNT,
+              price_list_id: id,
+              product_id: rule.category ? null : id,
+              category_id: rule.category ? id : null,
+              min_quantity: rule.minQuantity,
+              fixed_price: rule.fixedPrice,
+              discount_percent: rule.discountPercent,
+            })
+            .execute();
+        }
+      }
+      await seedCustomer(db, id, c.customerType, c.list?.assigned ? id : null);
+      for (const o of c.offers) {
+        await anyDb
+          .insertInto('product_offers')
+          .values({
+            tenant_id: TENANT,
+            product_id: id,
+            is_active: true,
+            offer_type: o.offerType,
+            value: o.value,
+            min_qty: o.minQty,
+            start_date: o.startDate,
+            end_date: o.endDate,
+            bogo_buy_qty: o.bogoBuyQty,
+            bogo_get_qty: o.bogoGetQty,
+            bogo_discount_percent: o.bogoDiscountPercent,
+            happy_hour_start: o.happyHourStart,
+            happy_hour_end: o.happyHourEnd,
+            days_of_week: o.daysOfWeek,
+          })
+          .execute();
+      }
+
+      const sell = async (unitPrice: number): Promise<number> => {
+        const unit = c.multiplier > 1 ? { unitName: 'carton', unitMultiplier: c.multiplier } : {};
+        const res = await service.executeFieldSale(1, TENANT, ACCOUNT, {
+          tripId: 1,
+          customerId: id,
+          paymentMethod: c.paymentMethod,
+          // A cash sale must state the money received; a partial one some of it.
+          ...(c.paymentMethod === 'cash' ? { paidAmount: Math.round(c.expectedUnitPrice * c.qty * 100) / 100 } : {}),
+          ...(c.paymentMethod === 'split' ? { paidAmount: 1 } : {}),
+          items: [{ productId: id, qty: c.qty, unitPrice, ...unit }],
+        });
+        return Number((await saleItems(db, res.saleId))[0].unit_price);
+      };
+      // A higher phone price is replaced by the writer's own price, so
+      // this pins the authorized price exactly (cash states its total up
+      // front, so there the lower-bound refusal and this echo pin it)...
+      if (c.paymentMethod !== 'cash') {
+        assert.equal(await sell(99999), c.expectedUnitPrice, `${c.name}: writer price`);
+      } else {
+        await assert.rejects(sell(c.expectedUnitPrice - 0.06), `${c.name}: below the writer price`);
+      }
+      // ...and the phone sending it is accepted as is.
+      assert.equal(await sell(c.expectedUnitPrice), c.expectedUnitPrice, `${c.name}: phone price accepted`);
+      if (c.list) await anyDb.deleteFrom('price_lists').where('id', '=', id).execute();
+    }
+  } finally {
+    await db.destroy();
+  }
+  console.log(`14. ${cases.length} shared line-price cases match the sale writer, passed`);
 }
 
 async function main(): Promise<void> {
@@ -1169,6 +1265,7 @@ async function main(): Promise<void> {
     console.log('13. POS allowed-price tiers + list override passed');
   }
 
+  await linePriceParityCases();
   console.log('ALL VAN PRICE-LIST WIRING CASES PASSED');
 }
 

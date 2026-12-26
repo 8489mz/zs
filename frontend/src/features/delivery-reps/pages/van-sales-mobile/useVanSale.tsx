@@ -5,7 +5,7 @@
 // tabs and modals take the trip data and the visit and router values
 // as props.
 import { useTranslation } from 'react-i18next';
-import React, { useState, useMemo, useRef, useEffect, useCallback, type Dispatch, type SetStateAction } from 'react';
+import React, { useState, useMemo, useRef, useEffect, type Dispatch, type SetStateAction } from 'react';
 import { useMutation, type QueryClient } from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse, VanStockItem, VanCustomerItineraryItem } from '@/features/delivery-reps/api/van-sales.api';
 import { useServerClock } from '@/shared/hooks/use-server-clock';
@@ -22,7 +22,6 @@ import { toast } from '@/shared/components/system-alert';
 import { VanSaleTab, CartItem } from '@/features/delivery-reps/components/VanSaleTab';
 import {
   hasActiveBogoPromotion,
-  refreshStoredBonusPrice,
   toggleBonusLine,
 } from '@/features/delivery-reps/components/van-sale/van-sale-bonus';
 import { VanPreSalesTab } from '@/features/delivery-reps/components/VanPreSalesTab';
@@ -31,7 +30,9 @@ import { VanSaleCheckoutModal } from '@/features/delivery-reps/components/VanSal
 import { VanSalesReceiptModal } from '@/features/delivery-reps/components/VanSalesReceiptModal';
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
+import { applyLinePrice, cartTotals, useVanCartPricing } from '@/features/delivery-reps/pages/van-sales-mobile/useVanCartPricing';
 import { recordOfflineSaleFallback } from '@/features/delivery-reps/pages/van-sales-mobile/van-sale-offline-fallback';
+import { vanSaleTerms } from '@/features/delivery-reps/utils/van-line-price.utils';
 import { isVanOfflineQueueableError } from '@/features/delivery-reps/utils/van-queueable-error';
 
 export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
@@ -146,88 +147,17 @@ export function useVanSale({
     [allAvailableCustomers, selectedCustomerId],
   );
 
-  // Mirror server price-list resolution (resolveListEffectivePrice) locally so the rep sees
-  // the exact customer price-list price BEFORE checkout instead of being surprised on submit.
-  const resolvePreviewBasePiecePrice = useCallback(
-    (item: VanStockItem | undefined, baseQtyPieces: number): number => {
-      if (!item) return 0;
-      const isWholesaleCust = selectedCustomer?.customer_type === 'wholesale';
-      const isCreditCust = selectedCustomer?.customer_type === 'credit';
-      const basePrice =
-        isWholesaleCust && item.wholesalePrice != null && Number(item.wholesalePrice) > 0
-          ? Number(item.wholesalePrice)
-          : isCreditCust && item.creditPrice != null && Number(item.creditPrice) > 0
-          ? Number(item.creditPrice)
-          : Number(item.retailPrice || 0);
-
-      const lists = data?.priceLists || [];
-      if (!lists.length) return basePrice;
-      const assignedId = selectedCustomer?.priceListId != null ? Number(selectedCustomer.priceListId) : null;
-      const activeList =
-        (assignedId ? lists.find((pl) => pl.id === assignedId) : undefined) ||
-        lists.find((pl) => pl.isDefault);
-      if (!activeList) return basePrice;
-
-      const qtyPieces = Math.max(1, Number(baseQtyPieces || 1));
-      const matchingProdRule = activeList.items
-        .filter((r) => r.productId === item.productId && r.minQuantity <= qtyPieces)
-        .sort((a, b) => b.minQuantity - a.minQuantity)[0];
-      const matchingCatRule =
-        !matchingProdRule && item.categoryId != null
-          ? activeList.items
-              .filter((r) => r.productId == null && r.categoryId === item.categoryId && r.minQuantity <= qtyPieces)
-              .sort((a, b) => b.minQuantity - a.minQuantity)[0]
-          : undefined;
-      const matched = matchingProdRule || matchingCatRule;
-      const isMarkupCost = activeList.type === 'markup_cost';
-      const unitCost = Math.max(0, Number(item.costPrice || 0));
-
-      if (matched) {
-        if (matched.fixedPrice != null && matched.fixedPrice >= 0) {
-          return Number(matched.fixedPrice);
-        }
-        if (matched.discountPercent != null && matched.discountPercent > 0) {
-          if (isMarkupCost && unitCost > 0) {
-            return Math.round(unitCost * (1 + matched.discountPercent / 100) * 100) / 100;
-          }
-          return Math.round(Math.max(0, basePrice * (1 - matched.discountPercent / 100)) * 100) / 100;
-        }
-      }
-      if (activeList.defaultDiscountPercent > 0) {
-        if (isMarkupCost && unitCost > 0) {
-          return Math.round(unitCost * (1 + activeList.defaultDiscountPercent / 100) * 100) / 100;
-        }
-        return Math.round(Math.max(0, basePrice * (1 - activeList.defaultDiscountPercent / 100)) * 100) / 100;
-      }
-      return basePrice;
-    },
-    [selectedCustomer, data?.priceLists],
-  );
-
-  // Reprice existing cart lines whenever the selected customer (and therefore price tier/list) changes.
-  useEffect(() => {
-    if (!data?.inventory?.length) return;
-    setCart((prev) => {
-      if (!prev.length) return prev;
-      let changed = false;
-      const next = prev.map((c) => {
-        if (c.isBonus) return c;
-        const stockItem = data.inventory.find((it) => it.productId === c.productId);
-        if (!stockItem) return c;
-        const mult = Number(c.unitMultiplier || 1);
-        const piecePrice = resolvePreviewBasePiecePrice(stockItem, c.qty * mult);
-        const nextPrice = Math.round(piecePrice * mult * 100) / 100;
-        if (Math.abs(nextPrice - c.unitPrice) > 0.001) {
-          changed = true;
-          return { ...c, unitPrice: nextPrice };
-        }
-        return c;
-      });
-      return changed ? next : prev;
-    });
-  }, [selectedCustomerId, resolvePreviewBasePiecePrice, data?.inventory]);
+  const { priceLine, repriceLines, priceOrderLines } = useVanCartPricing({
+    data,
+    customers: allAvailableCustomers,
+    selectedCustomer,
+    setCart,
+    now: serverClock.now,
+  });
 
   const addToCart = (item: VanStockItem) => {
+    // A bonus auto-insert passes a stub item: price from the van row.
+    const stockItem = data?.inventory?.find((it) => it.productId === item.productId) || item;
     setCart((prev) => {
       const exists = prev.find((c) => c.productId === item.productId);
       if (exists) {
@@ -239,33 +169,26 @@ export function useVanSale({
         return prev.map((c) => {
           if (c.productId !== item.productId) return c;
           const nextQty = c.qty + 1;
-          const mult = Number(c.unitMultiplier || 1);
-          const nextPrice = c.isBonus ? 0 : Math.round(resolvePreviewBasePiecePrice(item, nextQty * mult) * mult * 100) / 100;
-          return { ...c, qty: nextQty, unitPrice: nextPrice };
+          return applyLinePrice({ ...c, qty: nextQty }, priceLine(stockItem, nextQty, Number(c.unitMultiplier || 1)));
         });
       }
       const initialUnit = item.availableUnits?.[0];
       const mult = initialUnit?.multiplier || 1;
-      const startUnitPrice = Math.round(resolvePreviewBasePiecePrice(item, mult) * mult * 100) / 100;
-      return [
-        ...prev,
-        {
-          productId: item.productId,
-          name: item.productName,
-          qty: 1,
-          unitPrice: startUnitPrice,
-          originalPrice: item.originalPrice,
-          offerBadge: item.offerBadge,
-          maxQty: item.qty,
-          unitId: initialUnit?.id,
-          unitName: initialUnit?.name || (typeof item.packagingUnit === 'string' ? item.packagingUnit : item.packagingUnit?.name) || 'قطعة',
-          unitMultiplier: mult,
-          availableUnits: item.availableUnits,
-          costPrice: Number(item.costPrice || 0) * mult,
-          bonusEnabled: Boolean(item.bonusEnabled),
-          isBonus: false,
-        },
-      ];
+      const line: CartItem = {
+        productId: item.productId,
+        name: item.productName,
+        qty: 1,
+        unitPrice: 0,
+        maxQty: item.qty,
+        unitId: initialUnit?.id,
+        unitName: initialUnit?.name || (typeof item.packagingUnit === 'string' ? item.packagingUnit : item.packagingUnit?.name) || 'قطعة',
+        unitMultiplier: mult,
+        availableUnits: item.availableUnits,
+        costPrice: Number(item.costPrice || 0) * mult,
+        bonusEnabled: Boolean(item.bonusEnabled),
+        isBonus: false,
+      };
+      return [...prev, applyLinePrice(line, priceLine(stockItem, 1, mult))];
     });
   };
 
@@ -283,11 +206,9 @@ export function useVanSale({
           // nothing was stored — see van-sale-bonus.ts).
           if (nextBonus) return toggleBonusLine(c);
           const stockItem = data?.inventory?.find((it) => it.productId === productId);
-          const mult = Number(c.unitMultiplier || 1);
-          const recomputed = stockItem
-            ? Math.round(resolvePreviewBasePiecePrice(stockItem, c.qty * mult) * mult * 100) / 100
-            : undefined;
-          return toggleBonusLine(c, recomputed);
+          if (!stockItem) return toggleBonusLine(c);
+          const price = priceLine(stockItem, c.qty, Number(c.unitMultiplier || 1));
+          return applyLinePrice(toggleBonusLine(c, price.unitPrice), price);
         }
         return c;
       }),
@@ -313,28 +234,20 @@ export function useVanSale({
             showAlert('error', 'رصيد السيارة لا يكفي لوحدة واحدة من الوحدة المختارة');
             return c;
           }
-          const basePrice = stockItem
-            ? resolvePreviewBasePiecePrice(stockItem, convertedQty * mult)
-            : (c.originalPrice || c.unitPrice);
-          const newUnitPrice = c.isBonus ? 0 : Math.round(basePrice * mult * 100) / 100;
+          const price = stockItem ? priceLine(stockItem, convertedQty, mult) : undefined;
+          const fallbackPrice = Math.round((c.originalPrice || c.unitPrice) * mult * 100) / 100;
           const nextLine = {
             ...c,
             qty: convertedQty,
             unitId: c.availableUnits?.find((un) => un.name === unitName && Number(un.multiplier) === mult)?.id,
             unitName,
             unitMultiplier: mult,
-            unitPrice: newUnitPrice,
             costPrice: stockItem ? Number(stockItem.costPrice || 0) * mult : c.costPrice,
-            lineDiscount: c.lineDiscount
-              ? Math.min(c.lineDiscount, convertedQty * newUnitPrice) || undefined
-              : undefined,
           };
           // INV-VAN-BONUS-PRICE-RESTORE: changing the unit while the
-          // line is bonus keeps the stored pre-bonus price honest —
-          // otherwise toggle-off restores the old unit's price.
-          return c.isBonus && stockItem
-            ? refreshStoredBonusPrice(nextLine, Math.round(basePrice * mult * 100) / 100)
-            : nextLine;
+          // line is bonus keeps the stored pre-bonus price honest.
+          if (price) return applyLinePrice(nextLine, price);
+          return c.isBonus ? nextLine : applyLinePrice(nextLine, { unitPrice: fallbackPrice });
         }
         return c;
       }),
@@ -353,22 +266,12 @@ export function useVanSale({
               return c;
             }
             if (next <= 0) return { ...c, qty: next };
+            // A qty change can move the offer or the price-list tier; on a
+            // bonus line it refreshes the stored pre-bonus price only.
             const stockItem = data?.inventory?.find((it) => it.productId === productId);
-            const mult = Number(c.unitMultiplier || 1);
-            const nextPrice =
-              !c.isBonus && stockItem
-                ? Math.round(resolvePreviewBasePiecePrice(stockItem, next * mult) * mult * 100) / 100
-                : c.unitPrice;
-            const updated = { ...c, qty: next, unitPrice: nextPrice };
-            // INV-VAN-BONUS-PRICE-RESTORE: a qty change while the
-            // line is bonus refreshes the stored pre-bonus price
-            // (tier prices can move with qty); the charged price
-            // stays 0 until toggle-off.
-            return c.isBonus && stockItem
-              ? refreshStoredBonusPrice(
-                  updated,
-                  Math.round(resolvePreviewBasePiecePrice(stockItem, next * mult) * mult * 100) / 100,
-                )
+            const updated = { ...c, qty: next };
+            return stockItem
+              ? applyLinePrice(updated, priceLine(stockItem, next, Number(c.unitMultiplier || 1)))
               : updated;
           }
           return c;
@@ -392,19 +295,11 @@ export function useVanSale({
     );
   };
 
-  const cartTotal = useMemo(() => cart.reduce((sum, c) => sum + (c.isBonus ? 0 : c.qty * c.unitPrice - (c.lineDiscount || 0)), 0), [cart]);
-
-  const cartSubtotal = useMemo(() => {
-    return cart.reduce((sum, c) => {
-      if (c.isBonus) return sum;
-      const orig = (c.originalPrice && c.originalPrice > c.unitPrice) ? c.originalPrice : c.unitPrice;
-      return sum + c.qty * orig;
-    }, 0);
-  }, [cart]);
-
-  const cartDiscount = useMemo(() => {
-    return Math.max(0, cartSubtotal - cartTotal);
-  }, [cartSubtotal, cartTotal]);
+  // cart carries cash-term prices; creditSale is the same basket as a
+  // credit or partial sale charges it.
+  const cashSale = useMemo(() => cartTotals(cart), [cart]);
+  const creditSale = useMemo(() => cartTotals(repriceLines(cart, 'credit')), [cart, repriceLines]);
+  const { total: cartTotal, subtotal: cartSubtotal, discount: cartDiscount } = cashSale;
 
   // Stable clientTxId (same pattern as useVanSettle's
   // useStableIdempotencyKey): a retry of the SAME basket after a
@@ -438,10 +333,13 @@ export function useVanSale({
     }
   };
 
+  // What was actually sent, for the receipt.
+  const soldSaleRef = useRef<any>(null);
   const executeSaleMutation = useMutation({
     networkMode: 'always',
-    mutationFn: async (payload: any) =>
-      saleIdempotency.run(
+    mutationFn: async (payload: any) => {
+      soldSaleRef.current = payload;
+      return saleIdempotency.run(
         (key) => executeSaleAttempt({ ...payload, clientTxId: `van_sale_${key}` }),
         {
           scope: `van-sale:${payload.tripId}`,
@@ -458,8 +356,10 @@ export function useVanSale({
           }),
           releaseOnClientError: false,
         },
-      ),
+      );
+    },
     onSuccess: (res: any) => {
+      const sold = soldSaleRef.current;
       // INV-VAN-PORTAL-KPI-STRIP-LAG: apply the just-completed sale
       // to the cached trip row at once, before the invalidation
       // below — the strip reads that row, and a refetch that misses
@@ -493,8 +393,9 @@ export function useVanSale({
       setLastSaleReceipt({
         ...res,
         autoShareWhatsApp: pendingAutoShareWhatsAppRef.current,
-        subtotal: res.subtotal ?? cartSubtotal,
-        discount: res.discount ?? cartDiscount,
+        // The receipt shows the price set that was actually sold.
+        subtotal: res.subtotal ?? sold.subtotal,
+        discount: res.discount ?? sold.discount,
         paidAmount: res.cashPaid,
         remainingCredit: res.creditOwed,
         customerTotalBalance: matchedCustomer?.balance != null ? Number(matchedCustomer.balance) : undefined,
@@ -508,9 +409,9 @@ export function useVanSale({
         customerPhone: matchedCustomer?.phone || '',
         customerCode: matchedCustomer?.customerCode || '',
         customerAddress: matchedCustomer?.address || '',
-        items: cart.map((c) => ({
+        items: sold.items.map((c: any) => ({
           productId: c.productId,
-          name: c.name,
+          name: cart.find((line) => line.productId === c.productId)?.name,
           qty: c.qty,
           unitPrice: c.unitPrice,
           originalPrice: c.originalPrice,
@@ -569,6 +470,7 @@ export function useVanSale({
     pendingAutoShareWhatsAppRef,
     customerSelectedAtRef,
     addToCart,
+    priceOrderLines,
     toggleCartItemBonus,
     changeCartItemUnit,
     updateCartQty,
@@ -578,6 +480,7 @@ export function useVanSale({
     cartTotal,
     cartSubtotal,
     cartDiscount,
+    creditSale,
     promoEvaluation,
     setPromoEvaluation,
     executeSaleMutation,
@@ -822,6 +725,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data
     cartonsCount, setCartonsCount, deliveryProofPhoto, setDeliveryProofPhoto, saleNotes, setSaleNotes,
     isCheckoutProcessing, setIsCheckoutProcessing, isCheckoutProcessingRef, pendingAutoShareWhatsAppRef,
     customerSelectedAtRef, selectedCustomerId, newCustomerName, allAvailableCustomers, executeSaleMutation,
+    creditSale,
   } = sale;
   return (
     <>
@@ -834,6 +738,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data
           cartTotal={cartTotal}
           cartSubtotal={cartSubtotal}
           cartDiscount={cartDiscount}
+          creditSale={creditSale}
           cartItemsCount={cart.length}
           cartTotalPieces={cart.reduce((s, it) => s + it.qty, 0)}
           customer={allAvailableCustomers.find((c) => String(c.id) === String(selectedCustomerId)) || null}
@@ -884,6 +789,11 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data
             if (gpsLat != null && gpsLng != null && data.trip?.id) {
               void vanSalesApi.recordBreadcrumb({ tripId: data.trip.id, latitude: gpsLat, longitude: gpsLng }).catch(() => {});
             }
+            // The final method picks the price set: credit and partial
+            // sales send the credit-term lines and their totals.
+            const sold = vanSaleTerms(checkoutData.paymentMethod) === 'credit'
+              ? creditSale
+              : { cart, subtotal: cartSubtotal, discount: cartDiscount };
             try {
               executeSaleMutation.mutate({
                 tripId: data.trip!.id,
@@ -896,8 +806,8 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data
                 // refuses to queue a sale carrying it (PIN is
                 // verified online, never stored on the device).
                 supervisorOverridePin: checkoutData.supervisorOverridePin,
-                subtotal: cartSubtotal,
-                discount: cartDiscount,
+                subtotal: sold.subtotal,
+                discount: sold.discount,
                 notes: [checkoutData.notes, checkoutData.geofenceWarning].filter(Boolean).join(' — ') || undefined,
                 deliveryGpsLat: gpsLat,
                 deliveryGpsLng: gpsLng,
@@ -917,7 +827,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data
                       itemsCount: cart.length,
                     }
                   : undefined,
-                items: cart.map((c) => ({
+                items: sold.cart.map((c) => ({
                   productId: c.productId,
                   qty: c.qty,
                   unitPrice: c.unitPrice,

@@ -147,6 +147,8 @@ export default function VanSalesMobilePage() {
   // merge in, and an existing cart is replaced only after confirm.
   const cartRef = useRef(cart);
   cartRef.current = cart;
+  const priceOrderLinesRef = useRef(sale.priceOrderLines);
+  priceOrderLinesRef.current = sale.priceOrderLines;
   useEffect(() => {
     const onOpenPreorder = async (e: Event) => {
       const customerId = Number((e as CustomEvent).detail?.customerId || 0);
@@ -207,9 +209,7 @@ export default function VanSalesMobilePage() {
             productId: stock.productId,
             name: stock.productName,
             qty,
-            unitPrice: Math.round(Number(stock.retailPrice || 0) * unitMult * 100) / 100,
-            originalPrice: stock.originalPrice,
-            offerBadge: stock.offerBadge,
+            unitPrice: 0,
             maxQty: stock.qty,
             unitId: packUnit?.id,
             unitName: packUnit?.name || it.unitName || 'قطعة',
@@ -224,7 +224,7 @@ export default function VanSalesMobilePage() {
           return;
         }
         setSelectedCustomerId(customerId);
-        setCart(lines);
+        setCart(priceOrderLinesRef.current(lines, customerId));
         setActiveTab('sale');
         showAlert('success', 'اتفتح طلب العميل المحمل — عدّل الأصناف وبعدين اصدر الفاتورة واطبعها');
       } catch {

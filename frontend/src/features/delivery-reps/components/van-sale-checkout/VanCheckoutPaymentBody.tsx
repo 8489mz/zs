@@ -21,6 +21,11 @@ export interface VanCheckoutPaymentBodyProps {
   cashDiscountAmount: number;
   setShowCashDiscount: Dispatch<SetStateAction<boolean>>;
   cartTotal: number;
+  /** Cash-terms figures for refilling the cash field; default to the invoice's own. */
+  cashTotal?: number;
+  cashDue?: number;
+  /** A partial amount the rep typed is never replaced by a discount chip. */
+  keepTypedCash?: boolean;
   setCashDiscountAmount: Dispatch<SetStateAction<number>>;
   hasCustomer: boolean;
   customerBalanceAfter: number;
@@ -48,6 +53,9 @@ export function VanCheckoutPaymentBody({
   cashDiscountAmount,
   setShowCashDiscount,
   cartTotal,
+  cashTotal = cartTotal,
+  cashDue = netCashDue,
+  keepTypedCash = false,
   setCashDiscountAmount,
   hasCustomer,
   customerBalanceAfter,
@@ -117,7 +125,7 @@ export function VanCheckoutPaymentBody({
               />
               <button
                 type="button"
-                onClick={() => setCashInput(netCashDue.toFixed(2))}
+                onClick={() => setCashInput(cashDue.toFixed(2))}
                 style={{
                   height: '38px',
                   padding: '0 12px',
@@ -244,7 +252,8 @@ export function VanCheckoutPaymentBody({
                     onChange={(e) => {
                       const val = Math.max(0, Math.min(cartTotal, Number(e.target.value) || 0));
                       setCashDiscountAmount(val);
-                      const afterRep = Math.max(0, roundMoney(cartTotal - val));
+                      if (keepTypedCash) return;
+                      const afterRep = Math.max(0, roundMoney(cashTotal - val));
                       const sysDisc = systemCashDiscountPercent > 0 ? roundMoney(afterRep * (systemCashDiscountPercent / 100)) : 0;
                       const net = Math.max(0, roundMoney(afterRep - (sysDisc > 0 && sysDisc < afterRep ? sysDisc : 0)));
                       setCashInput(applyVanTax(net, taxRate, taxMode).total.toFixed(2));
@@ -269,7 +278,8 @@ export function VanCheckoutPaymentBody({
                         type="button"
                         onClick={() => {
                           setCashDiscountAmount(discountVal);
-                          const afterRep = Math.max(0, roundMoney(cartTotal - discountVal));
+                          if (keepTypedCash) return;
+                          const afterRep = Math.max(0, roundMoney(cashTotal - discountVal));
                           const sysDisc = systemCashDiscountPercent > 0 ? roundMoney(afterRep * (systemCashDiscountPercent / 100)) : 0;
                           const net = Math.max(0, roundMoney(afterRep - (sysDisc > 0 && sysDisc < afterRep ? sysDisc : 0)));
                           setCashInput(applyVanTax(net, taxRate, taxMode).total.toFixed(2));
@@ -294,8 +304,9 @@ export function VanCheckoutPaymentBody({
                     onClick={() => {
                       setCashDiscountAmount(0);
                       setShowCashDiscount(false);
-                      const sysDisc = systemCashDiscountPercent > 0 ? roundMoney(cartTotal * (systemCashDiscountPercent / 100)) : 0;
-                      const net = Math.max(0, roundMoney(cartTotal - (sysDisc > 0 && sysDisc < cartTotal ? sysDisc : 0)));
+                      if (keepTypedCash) return;
+                      const sysDisc = systemCashDiscountPercent > 0 ? roundMoney(cashTotal * (systemCashDiscountPercent / 100)) : 0;
+                      const net = Math.max(0, roundMoney(cashTotal - (sysDisc > 0 && sysDisc < cashTotal ? sysDisc : 0)));
                       setCashInput(applyVanTax(net, taxRate, taxMode).total.toFixed(2));
                     }}
                     style={{

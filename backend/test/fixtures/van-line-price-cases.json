@@ -1,0 +1,872 @@
+[
+  {
+    "name": "cash customer - cash sale",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 100
+  },
+  {
+    "name": "cash customer - credit sale",
+    "customerType": "cash",
+    "paymentMethod": "credit",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 120
+  },
+  {
+    "name": "cash customer - partial (split) sale",
+    "customerType": "cash",
+    "paymentMethod": "split",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 120
+  },
+  {
+    "name": "cash customer - card sale",
+    "customerType": "cash",
+    "paymentMethod": "card",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 100
+  },
+  {
+    "name": "credit-type customer - cash sale",
+    "customerType": "credit",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 100
+  },
+  {
+    "name": "credit-type customer - credit sale",
+    "customerType": "credit",
+    "paymentMethod": "credit",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 120
+  },
+  {
+    "name": "credit sale - product without credit price",
+    "customerType": "cash",
+    "paymentMethod": "credit",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 0
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 100
+  },
+  {
+    "name": "half wholesale - cash sale",
+    "customerType": "half_wholesale",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 70
+  },
+  {
+    "name": "half wholesale - credit sale without list",
+    "customerType": "half_wholesale",
+    "paymentMethod": "credit",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 70
+  },
+  {
+    "name": "half wholesale - credit sale with list",
+    "customerType": "half_wholesale",
+    "paymentMethod": "credit",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": {
+      "assigned": true,
+      "defaultDiscountPercent": 0,
+      "rules": [
+        {
+          "minQuantity": 1,
+          "fixedPrice": null,
+          "discountPercent": 10
+        }
+      ]
+    },
+    "expectedUnitPrice": 108
+  },
+  {
+    "name": "half wholesale - no half price",
+    "customerType": "half_wholesale",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": null,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 80
+  },
+  {
+    "name": "wholesale - cash sale",
+    "customerType": "wholesale",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 80
+  },
+  {
+    "name": "wholesale - credit sale",
+    "customerType": "wholesale",
+    "paymentMethod": "credit",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 80
+  },
+  {
+    "name": "wholesale - cash sale with offer",
+    "customerType": "wholesale",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 10,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 72
+  },
+  {
+    "name": "wholesale - no wholesale price, credit sale",
+    "customerType": "wholesale",
+    "paymentMethod": "credit",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 0,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": null,
+    "expectedUnitPrice": 120
+  },
+  {
+    "name": "offer min qty 10 - qty 3",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 3,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 10,
+        "minQty": 10,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 100
+  },
+  {
+    "name": "offer min qty 10 - qty 10",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 10,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 10,
+        "minQty": 10,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 90
+  },
+  {
+    "name": "two offers - cheapest is not the newest",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 30,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      },
+      {
+        "offerType": "percent",
+        "value": 5,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 70
+  },
+  {
+    "name": "percent offer",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 15,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 85
+  },
+  {
+    "name": "fixed offer",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "fixed",
+        "value": 7,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 93
+  },
+  {
+    "name": "price offer",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "price",
+        "value": 85,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 85
+  },
+  {
+    "name": "bundle offer",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 4,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "bundle",
+        "value": 250,
+        "minQty": 3,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 87.5
+  },
+  {
+    "name": "bogo offer",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 5,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "bogo",
+        "value": 100,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": 2,
+        "bogoGetQty": 1,
+        "bogoDiscountPercent": 100,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 80
+  },
+  {
+    "name": "offer on the credit base",
+    "customerType": "cash",
+    "paymentMethod": "credit",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 10,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 108
+  },
+  {
+    "name": "offer on the half wholesale base",
+    "customerType": "half_wholesale",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 10,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 63
+  },
+  {
+    "name": "expired offer is ignored",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 10,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2020-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 100
+  },
+  {
+    "name": "offer with all days and full-day happy hour",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 10,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": "00:00",
+        "happyHourEnd": "23:59",
+        "daysOfWeek": "0,1,2,3,4,5,6"
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 90
+  },
+  {
+    "name": "percent list with offer",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 30,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": {
+      "assigned": true,
+      "defaultDiscountPercent": 0,
+      "rules": [
+        {
+          "minQuantity": 1,
+          "fixedPrice": null,
+          "discountPercent": 10
+        }
+      ]
+    },
+    "expectedUnitPrice": 90
+  },
+  {
+    "name": "default list with no matching rule, with offer",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 30,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": {
+      "assigned": false,
+      "defaultDiscountPercent": 0,
+      "rules": []
+    },
+    "expectedUnitPrice": 100
+  },
+  {
+    "name": "default list percentage",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": {
+      "assigned": false,
+      "defaultDiscountPercent": 5,
+      "rules": []
+    },
+    "expectedUnitPrice": 95
+  },
+  {
+    "name": "list quantity rule counted in pieces - carton",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 12,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": {
+      "assigned": true,
+      "defaultDiscountPercent": 0,
+      "rules": [
+        {
+          "minQuantity": 12,
+          "fixedPrice": 92,
+          "discountPercent": null
+        }
+      ]
+    },
+    "expectedUnitPrice": 1104
+  },
+  {
+    "name": "category-only list rule is ignored",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": {
+      "assigned": true,
+      "defaultDiscountPercent": 0,
+      "rules": [
+        {
+          "minQuantity": 1,
+          "fixedPrice": null,
+          "discountPercent": 10,
+          "category": true
+        }
+      ]
+    },
+    "expectedUnitPrice": 100
+  },
+  {
+    "name": "carton with percent offer",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 12,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "percent",
+        "value": 12.5,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 1050
+  },
+  {
+    "name": "carton with fixed offer",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 12,
+    "product": {
+      "retail": 100,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [
+      {
+        "offerType": "fixed",
+        "value": 10,
+        "minQty": 1,
+        "startDate": "2020-01-01",
+        "endDate": "2999-12-31",
+        "bogoBuyQty": null,
+        "bogoGetQty": null,
+        "bogoDiscountPercent": null,
+        "happyHourStart": null,
+        "happyHourEnd": null,
+        "daysOfWeek": null
+      }
+    ],
+    "list": null,
+    "expectedUnitPrice": 1080
+  },
+  {
+    "name": "list percentage with fraction",
+    "customerType": "cash",
+    "paymentMethod": "cash",
+    "qty": 1,
+    "multiplier": 1,
+    "product": {
+      "retail": 99.99,
+      "wholesale": 80,
+      "half": 70,
+      "credit": 120
+    },
+    "offers": [],
+    "list": {
+      "assigned": true,
+      "defaultDiscountPercent": 0,
+      "rules": [
+        {
+          "minQuantity": 1,
+          "fixedPrice": null,
+          "discountPercent": 8.5
+        }
+      ]
+    },
+    "expectedUnitPrice": 91.49
+  }
+]
