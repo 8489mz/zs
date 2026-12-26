@@ -269,7 +269,11 @@ async function main(): Promise<void> {
       .where('tenant_id', '=', TENANT)
       .execute();
     assert.equal(paymentRows.length, 1, 'one payment row must be written');
-    assert.equal(Number(ledgerRows[0].reference_id), Number(paymentRows[0].id), 'ledger reference_id is the payment id, never the trip id');
+    assert.equal(
+      Number(ledgerRows[0].reference_id),
+      Number(paymentRows[0].id),
+      'ledger reference_id is the payment id, never the trip id',
+    );
 
     // 2. SOURCE PIN (readers): the three backend lists that filter
     // customer_ledger by entry_type 'payment' must include the new
