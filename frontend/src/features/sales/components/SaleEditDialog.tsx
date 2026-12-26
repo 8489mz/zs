@@ -7,7 +7,7 @@ import { DraftStateNotice } from '@/shared/components/draft-state-notice';
 import { useUnsavedChangesGuard } from '@/shared/hooks/use-unsaved-changes-guard';
 import { formatCurrency } from '@/lib/format';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
-import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
+import { currencyMoneyDigits, extractInclusiveTax, roundMoneyValue } from '@/shared/utils/money';
 import { useAuthStore } from '@/stores/auth-store';
 import type { Sale } from '@/types/domain';
 import { useTranslation } from "react-i18next";
@@ -103,7 +103,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
     const taxable = Math.max(0, computedSubTotal - discount);
     const taxRate = Number(sale.taxRate || 0);
     if (!taxRate) return 0;
-    if (sale.pricesIncludeTax) return roundMoneyValue(taxable - taxable / (1 + taxRate / 100), bookDigits);
+    if (sale.pricesIncludeTax) return extractInclusiveTax(taxable, taxRate, bookDigits);
     return roundMoneyValue(taxable * (taxRate / 100), bookDigits);
   }, [computedSubTotal, discount, sale, bookDigits]);
 

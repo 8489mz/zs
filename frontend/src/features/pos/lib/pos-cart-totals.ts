@@ -17,7 +17,7 @@
  * and gross subtotals are identical, so every existing total is
  * unchanged. */
 
-import { currencyMoneyDigits, roundMoneyValue, type MoneyDigits } from '@/shared/utils/money';
+import { currencyMoneyDigits, extractInclusiveTax, roundMoneyValue, type MoneyDigits } from '@/shared/utils/money';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 import { calcCartLineDiscount, calcCartLineTotal, clampDiscountPercent } from '@/features/pos/lib/pos-modifier-totals';
 import type { PosItem } from '@/features/pos/types/pos.types';
@@ -135,7 +135,7 @@ export function computePosCartTotals(input: PosCartTotalsInput): PosCartTotals {
   if (taxRate > 0) {
     if (pricesIncludeTax) {
       total = roundMoneyValue(baseBeforeTax + deliveryFee + tipAmount, digits);
-      taxAmount = roundMoneyValue(baseBeforeTax - (baseBeforeTax / (1 + taxRate / 100)), digits);
+      taxAmount = extractInclusiveTax(baseBeforeTax, taxRate, digits);
     } else {
       taxAmount = roundMoneyValue(baseBeforeTax * (taxRate / 100), digits);
       total = roundMoneyValue(baseBeforeTax + taxAmount + deliveryFee + tipAmount, digits);

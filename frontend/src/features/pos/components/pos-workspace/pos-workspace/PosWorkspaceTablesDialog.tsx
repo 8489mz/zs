@@ -8,7 +8,7 @@ import { posApi } from '@/features/pos/api/pos.api';
 import { applyPosLineTransfer } from '@/features/pos/lib/pos.domain';
 import { transferTableOrder } from '@/features/pos/lib/pos-table-transfer';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
-import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
+import { currencyMoneyDigits, extractInclusiveTax, roundMoneyValue } from '@/shared/utils/money';
 import { calcCartLineTotal } from '@/features/pos/lib/pos-modifier-totals';
 import { printGuestCheck } from '@/lib/pos-printing';
 import { persistHeldDrafts } from '@/features/pos/lib/pos.persistence';
@@ -78,7 +78,7 @@ export function PosWorkspaceTablesDialog({
               if (taxRate > 0) {
                 if (String(pos.settingsQuery.data?.taxMode || 'exclusive') === 'inclusive') {
                   total = baseBeforeTax;
-                  taxAmount = roundMoneyValue(baseBeforeTax - (baseBeforeTax / (1 + taxRate / 100)), bookDigits);
+                  taxAmount = extractInclusiveTax(baseBeforeTax, taxRate, bookDigits);
                 } else {
                   taxAmount = roundMoneyValue(baseBeforeTax * (taxRate / 100), bookDigits);
                   total = roundMoneyValue(baseBeforeTax + taxAmount, bookDigits);
