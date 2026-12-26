@@ -139,7 +139,6 @@ export class ComputeTotalsAndGatesService {
         moneyDigits,
       ),
     );
-    const grossDiscountBase = roundSaleResidual(subtotal + lineDiscountTotal, moneyDigits);
     // F1a (INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING): the tenant rep
     // cap binds the COMBINED discount in POS too. The portal path
     // enforces it; POS never did, so a rep posted 8% (4% line + 4%
@@ -302,7 +301,9 @@ export class ComputeTotalsAndGatesService {
         }
       }
     }
-    await this.assertDiscountChangeAllowed(trx, auth, unapprovedDiscount, normalized.managerPin, grossDiscountBase);
+    // The cashier cap is measured on the net after line discounts (the
+    // stored subtotal), as on edit and hold. The rep cap above keeps gross.
+    await this.assertDiscountChangeAllowed(trx, auth, unapprovedDiscount, normalized.managerPin, subtotal);
     // INV-POS-OFFLINE-DRIFT-COMBINED-DISCOUNT-CAP: accepted offline
     // price drift stacks with the invoice/line discount under ONE
     // cap. The gate above judged the invoice discount against the
@@ -317,7 +318,7 @@ export class ComputeTotalsAndGatesService {
         isOfflineSyncSale: true,
         driftAmount: Number(ctx.offlinePriceDriftAmount || 0),
         unapprovedDiscount,
-        grossDiscountBase,
+        grossDiscountBase: subtotal,
         capPercent: combinedCap.capPercent,
         fixedCapAmount: combinedCap.fixedCapAmount,
       });
@@ -344,7 +345,7 @@ export class ComputeTotalsAndGatesService {
           appliesToOnlineSale: true,
           driftAmount: reductionAmount,
           unapprovedDiscount,
-          grossDiscountBase,
+          grossDiscountBase: subtotal,
           capPercent: combinedCap.capPercent,
           fixedCapAmount: combinedCap.fixedCapAmount,
         });
