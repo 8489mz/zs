@@ -5,10 +5,19 @@ import {
   tenantBaseCurrency,
   currencyMoneyDigits,
   roundMoney,
+  AccountingPostingService,
+  AccountingTenantFoundationService,
   type MoneyDigits,
 } from '../../accounting/accounting-door';
 
-export { roundMoney, type MoneyDigits };
+export {
+  roundMoney,
+  tenantBaseCurrency,
+  currencyMoneyDigits,
+  AccountingPostingService,
+  AccountingTenantFoundationService,
+  type MoneyDigits,
+};
 import { formatLocalCalendarDay } from '../../../common/utils/tenant-timezone.util';
 import { AppError } from '../../../common/errors/app-error';
 export { generateDailySequenceNumber } from '../../../common/utils/daily-sequence.util';
