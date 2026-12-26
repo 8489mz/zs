@@ -407,7 +407,11 @@ const CONTROLLERS = [
 // POST /api/van-sales/admin/collections/:id/reverse (+ automatic
 // /api/v1/... twins); additions only, zero routes removed/renamed
 // — 1779 legacy routes.
-const LEGACY_SHA256 = 'e83f4b15b2f5b9895e7dc754b1b02af8b695658e79158ed411986718938a024c';
+// RE-PIN (statement customer-payment details, 2026-12-26): added 1
+// dual-served route — GET /api/customer-payments/:id (+ automatic
+// /api/v1/... twin); additions only, zero routes removed/renamed
+// — 1780 legacy routes.
+const LEGACY_SHA256 = 'd2101262e946cb36a1869987c883ef40156973c54de130745912eebbd15e2ce9';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [
