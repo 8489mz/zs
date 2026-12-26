@@ -550,6 +550,92 @@ export class PurchasesQueryService {
     };
   }
 
+  /* INV-STATEMENT-CUSTOMER-PAYMENT-DETAILS: single customer-payment
+   * read for the customer statement details button, mirroring
+   * getSupplierPaymentById. Accepts the payment id, or the COL/REC
+   * document number legacy van-collection ledger rows carry in
+   * their note (their reference_id is the trip id, never a payment
+   * or sale id). A missing payment throws PAYMENT_NOT_FOUND, never
+   * SALE_NOT_FOUND. */
+  async getCustomerPaymentById(idOrDocNo: string, auth: AuthContext): Promise<Record<string, unknown>> {
+    const scope = requireTenantScope(auth);
+    const ref = String(idOrDocNo || '').trim();
+    const numericId = /^\d+$/.test(ref) ? Number(ref) : null;
+    let query = this.db
+      .selectFrom('customer_payments as cp')
+      .leftJoin('customers as c', (j) =>
+        j.onRef('c.id', '=', 'cp.customer_id').onRef('c.tenant_id', '=', 'cp.tenant_id'),
+      )
+      .leftJoin('delivery_representatives as dr', (j) =>
+        j.onRef('dr.id', '=', 'cp.rep_id').onRef('dr.tenant_id', '=', 'cp.tenant_id'),
+      )
+      .leftJoin('branches as b', (j) => j.onRef('b.id', '=', 'cp.branch_id').onRef('b.tenant_id', '=', 'cp.tenant_id'))
+      .leftJoin('stock_locations as l', (j) =>
+        j.onRef('l.id', '=', 'cp.location_id').onRef('l.tenant_id', '=', 'cp.tenant_id'),
+      )
+      .leftJoin('users as u', (j) => j.onRef('u.id', '=', 'cp.created_by').onRef('u.tenant_id', '=', 'cp.tenant_id'))
+      .select([
+        'cp.id',
+        'cp.customer_id',
+        'c.name as customer_name',
+        'cp.amount',
+        'cp.note',
+        'cp.payment_channel',
+        'cp.instapay_address',
+        'cp.transfer_reference',
+        'cp.branch_id',
+        'cp.location_id',
+        'cp.created_at',
+        'dr.name as rep_name',
+        'b.name as branch_name',
+        'l.name as location_name',
+        'u.username as created_by_name',
+      ])
+      .where(this.tenantPredicate(auth, 'cp'));
+    query = numericId != null ? query.where('cp.id', '=', numericId) : query.where('cp.note', 'like', `%#${ref}%`);
+    const row = await query.executeTakeFirst();
+
+    if (!row) throw new AppError('Customer payment not found', 'PAYMENT_NOT_FOUND', 404);
+
+    const journal = await this.db
+      .selectFrom('journal_entries')
+      .select(['id', 'entry_no'])
+      .where('source_type', 'in', ['customer_payment', 'van_field_collection'])
+      .where('source_id', '=', Number(row.id))
+      .where('tenant_id', '=', scope.tenantId)
+      .where('status', 'in', ['draft', 'posted'])
+      .orderBy('id', 'desc')
+      .executeTakeFirst();
+
+    const docNo =
+      String(row.note || '')
+        .match(/#((?:COL|REC)-[A-Z0-9-]+)/i)?.[1]
+        ?.toUpperCase() || (numericId == null ? ref.toUpperCase() : `REC-${row.id}`);
+    return {
+      customerPayment: {
+        id: String(row.id),
+        docNo,
+        customerId: String(row.customer_id),
+        customerName: row.customer_name || '',
+        amount: Number(row.amount || 0),
+        note: row.note || '',
+        date: row.created_at,
+        paymentChannel: row.payment_channel || 'cash',
+        instapayAddress: row.instapay_address || '',
+        transferReference: row.transfer_reference || '',
+        repName: row.rep_name || '',
+        branchId: row.branch_id ? String(row.branch_id) : '',
+        locationId: row.location_id ? String(row.location_id) : '',
+        branchName: row.branch_name || '',
+        locationName: row.location_name || '',
+        createdBy: row.created_by_name || '',
+        journalEntryId: journal ? String(journal.id) : '',
+        journalNo: journal ? journal.entry_no || '' : '',
+      },
+      scope,
+    };
+  }
+
   async checkDuplicateBill(
     candidate: {
       supplierId: number;
