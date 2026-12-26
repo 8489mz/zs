@@ -343,6 +343,9 @@ describe('VanSalesMobilePage collection/invoice submit guards', () => {
   async function submitCollectionFirstAttempt() {
     fireEvent.click(screen.getByText('تحصيل نقدية'));
     await screen.findByText('إثبات تحصيل النقدية');
+    // INV-VAN-PAYMENT-REVERSAL-AUDIT: amount starts at zero (never
+    // prefilled with the full debt) — the rep types what was paid.
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: String(COLLECTION_AMOUNT) } });
     fireEvent.click(screen.getByText('إثبات تحصيل النقدية'));
   }
 
@@ -480,7 +483,7 @@ describe('VanSalesMobilePage collection amount must be positive (R10-P0-3)', () 
     fireEvent.click(screen.getByText('تحصيل / مرتجع'));
     await screen.findByText('تحصيل نقدية');
     // The grid's per-customer "تحصيل نقدية" action selects the customer
-    // for collection (amount defaults to the 460 balance); only then
+    // for collection (amount starts at zero since 2026-12-26); only then
     // does the active box with the proof button render. Picking the
     // customer on the sale tab alone does NOT select it for collection.
     fireEvent.click(screen.getByText('تحصيل نقدية'));

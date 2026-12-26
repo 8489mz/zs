@@ -84,6 +84,7 @@ export class PostVanFieldCollectionSlice {
       repId?: number | null;
       repName?: string | null;
       costCenterId?: number | null;
+      reversalReason?: string;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
@@ -95,10 +96,12 @@ export class PostVanFieldCollectionSlice {
     const amount = toBookMoney(params.amount);
     if (!(amount > 0)) return { posted: false, journalEntryId: null };
 
+    const isReversal = params.reversalReason !== undefined;
+    const sourceType = isReversal ? 'van_field_collection_reversal' : 'van_field_collection';
     const existing = await queryable
       .selectFrom('journal_entries')
       .select('id')
-      .where('source_type', '=', 'van_field_collection')
+      .where('source_type', '=', sourceType)
       .where('source_id', '=', collectionId)
       .where('tenant_id', '=', scope.tenantId)
       .executeTakeFirst();
@@ -121,40 +124,62 @@ export class PostVanFieldCollectionSlice {
     const debitAccountId = electronic
       ? await this.resolveAccountWithFallback(queryable, scope.tenantId, settings.bank_account_id, '1120')
       : receivableAccountId;
-    const lines: JournalLineDraft[] = [
-      {
-        accountId: debitAccountId,
-        description: electronic ? 'تحصيل ميداني إلكتروني إلى البنك' : 'تحصيل ميداني بواسطة مندوب - عهدة نقدية',
-        debit: amount,
-        credit: 0,
-        partnerType: 'none',
-        partnerId: null,
-        branchId,
-        locationId,
-        controlAccountCustody: !electronic,
-      },
-      {
-        accountId: receivableAccountId,
-        description: `تحصيل ميداني بواسطة مندوب - سداد مديونية عميل`,
-        debit: 0,
-        credit: amount,
-        partnerType: 'customer',
-        partnerId: params.customerId,
-        branchId,
-        locationId,
-      },
-    ];
+    // INV-VAN-PAYMENT-REVERSAL-AUDIT: the reversal journal is the
+    // exact mirror of the collection journal — customer receivable
+    // debited back, custody/bank credited — keyed on the original
+    // payment id under its own source type, so a second reversal
+    // of the same payment dedups instead of posting twice.
+    const custodyLine: JournalLineDraft = {
+      accountId: debitAccountId,
+      description: isReversal
+        ? 'عكس تحصيل ميداني - إخراج من عهدة المندوب/البنك'
+        : electronic
+          ? 'تحصيل ميداني إلكتروني إلى البنك'
+          : 'تحصيل ميداني بواسطة مندوب - عهدة نقدية',
+      debit: isReversal ? 0 : amount,
+      credit: isReversal ? amount : 0,
+      partnerType: 'none',
+      partnerId: null,
+      branchId,
+      locationId,
+      controlAccountCustody: !electronic,
+    };
+    const customerLine: JournalLineDraft = {
+      accountId: receivableAccountId,
+      description: isReversal
+        ? 'عكس تحصيل ميداني - إعادة مديونية العميل'
+        : 'تحصيل ميداني بواسطة مندوب - سداد مديونية عميل',
+      debit: isReversal ? amount : 0,
+      credit: isReversal ? 0 : amount,
+      partnerType: 'customer',
+      partnerId: params.customerId,
+      branchId,
+      locationId,
+    };
+    const lines: JournalLineDraft[] = isReversal ? [customerLine, custodyLine] : [custodyLine, customerLine];
+    const originalEntry = isReversal
+      ? await queryable
+          .selectFrom('journal_entries')
+          .select('id')
+          .where('source_type', '=', 'van_field_collection')
+          .where('source_id', '=', collectionId)
+          .where('tenant_id', '=', scope.tenantId)
+          .executeTakeFirst()
+      : null;
 
     const repName = await resolveRepAttributionName(queryable, scope.tenantId, params);
     stampRepAttribution(lines, params, repName);
     try {
       const entryId = await this.insertPostedJournal(queryable, {
-        sourceType: 'van_field_collection',
+        sourceType,
         sourceId: collectionId,
         tenantId: scope.tenantId,
         accountId: scope.accountId,
         entryDate: new Date(),
-        description: `قيد تحصيل ميداني #${collectionId}${repAttributionSuffix(params, repName)}`,
+        description: isReversal
+          ? `قيد عكس تحصيل ميداني #${collectionId} — السبب: ${params.reversalReason}${repAttributionSuffix(params, repName)}`
+          : `قيد تحصيل ميداني #${collectionId}${repAttributionSuffix(params, repName)}`,
+        reversalOfEntryId: originalEntry ? Number(originalEntry.id) : null,
         branchId,
         locationId,
         createdBy: auth.userId,
@@ -167,7 +192,7 @@ export class PostVanFieldCollectionSlice {
         const existing2 = await queryable
           .selectFrom('journal_entries')
           .select('id')
-          .where('source_type', '=', 'van_field_collection')
+          .where('source_type', '=', sourceType)
           .where('source_id', '=', collectionId)
           .where('tenant_id', '=', scope.tenantId)
           .executeTakeFirst();

@@ -670,13 +670,13 @@ export class AccountingPostingService {
   async postManufacturingUnbuildOrder(queryable: DbOrTx, unbuildId: number, auth: AuthContext): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.inventoryManufacturingCashPosting.postManufacturingUnbuildOrder(queryable, unbuildId, auth);
   }
-  async postDeliveryRepSettlement(queryable: DbOrTx, saleId: number, amount: number, branchId: number | null, locationId: number | null, auth: AuthContext, opts?: { countedCash?: number; repId?: number | null; repName?: string | null; costCenterId?: number | null }): Promise<{ posted: boolean; journalEntryId: number | null }> {
+  async postDeliveryRepSettlement(queryable: DbOrTx, saleId: number, amount: number, branchId: number | null, locationId: number | null, auth: AuthContext, opts?: { countedCash?: number; repId?: number | null; repName?: string | null; costCenterId?: number | null; reversalReason?: string }): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.vanAndDeliveryPosting.postDeliveryRepSettlement(queryable, saleId, amount, branchId, locationId, auth, opts);
   }
-  async postDeliveryRepPrepaidVariance(queryable: DbOrTx, saleId: number, variance: number, branchId: number | null, locationId: number | null, auth: AuthContext, opts?: { repId?: number | null; repName?: string | null; costCenterId?: number | null }): Promise<{ posted: boolean; journalEntryId: number | null }> {
+  async postDeliveryRepPrepaidVariance(queryable: DbOrTx, saleId: number, variance: number, branchId: number | null, locationId: number | null, auth: AuthContext, opts?: { repId?: number | null; repName?: string | null; costCenterId?: number | null; reversalReason?: string }): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.vanAndDeliveryPosting.postDeliveryRepPrepaidVariance(queryable, saleId, variance, branchId, locationId, auth, opts);
   }
-  async postRepShortageCashCollection(queryable: DbOrTx, settlementItemId: number, params: { amount: number; entryType: 'cash_shortage' | 'stock_shortage'; branchId: number | null; locationId: number | null; repId?: number | null; repName?: string | null; costCenterId?: number | null }, auth: AuthContext  ): Promise<number> {
+  async postRepShortageCashCollection(queryable: DbOrTx, settlementItemId: number, params: { amount: number; entryType: 'cash_shortage' | 'stock_shortage'; branchId: number | null; locationId: number | null; repId?: number | null; repName?: string | null; costCenterId?: number | null; reversalReason?: string }, auth: AuthContext  ): Promise<number> {
     return this.vanAndDeliveryPosting.postRepShortageCashCollection(queryable, settlementItemId, params, auth);
   }
 
@@ -766,7 +766,7 @@ export class AccountingPostingService {
   async postVanFieldCollection(
     queryable: DbOrTx,
     collectionId: number,
-    params: { amount: number; customerId: number; branchId: number | null; locationId: number | null; paymentMethod?: string; transferReference?: string; repId?: number | null; repName?: string | null; costCenterId?: number | null },
+    params: { amount: number; customerId: number; branchId: number | null; locationId: number | null; paymentMethod?: string; transferReference?: string; repId?: number | null; repName?: string | null; costCenterId?: number | null; reversalReason?: string },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.vanAndDeliveryPosting.postVanFieldCollection(queryable, collectionId, params, auth);
