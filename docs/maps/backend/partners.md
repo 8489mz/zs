@@ -20,7 +20,7 @@
 - **Reads (15):** `customer_ledger`[FIN], `sales`[FIN], `supplier_ledger`[FIN], `branches`, `customer_loyalty_logs`, `customer_payments`, `customers`, `partner_addresses`, `partner_contacts`, `price_lists`, `purchases`, `return_documents`, `sale_items`, `supplier_payments`, `suppliers`
 
 ## Module Neighbors
-- **Outbound (2):** `accounting` (11), `delivery-reps` (2)
+- **Outbound (2):** `accounting` (11), `delivery-reps` (1)
 - **Inbound (0):** none
 
 ## Linked Critical Tests (15)
