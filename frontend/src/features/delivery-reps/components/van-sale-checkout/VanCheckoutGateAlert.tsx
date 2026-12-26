@@ -8,6 +8,11 @@ export interface VanCheckoutGateAlertProps {
   isDiscountBelowItemLimit?: boolean;
   discountCapPercent?: number;
   combinedDiscountPercent?: number;
+  // The cap binds per line AND combined: when one line fired the
+  // gate while the combined percent stayed under the cap, the
+  // alert names that line instead of claiming the combined
+  // percent exceeded the cap (INV-VAN-DISCOUNT-CAP-MESSAGE-NAMES-LINE).
+  aboveCapLine?: { name: string; percent: number } | null;
   hasBonusItems: boolean;
   hasActiveBogoPromotion?: boolean;
   isGeofenceWarning: boolean;
@@ -29,6 +34,7 @@ export function VanCheckoutGateAlert({
   isDiscountBelowItemLimit = false,
   discountCapPercent = 5,
   combinedDiscountPercent,
+  aboveCapLine = null,
   hasBonusItems,
   hasActiveBogoPromotion = false,
   isGeofenceWarning,
@@ -37,7 +43,9 @@ export function VanCheckoutGateAlert({
   const lines: string[] = [];
   if (isDiscountAboveCap) {
     lines.push(
-      `الخصم (${(combinedDiscountPercent ?? 0).toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent}%) — يا تدخّل كود المشرف يا تقلّل الخصم عشان الفاتورة تعدي.`,
+      aboveCapLine
+        ? `الخصم على الصنف "${aboveCapLine.name}" (${aboveCapLine.percent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent}%) — السقف على كل صنف لوحده وعلى إجمالي الفاتورة. يا تدخّل كود المشرف يا تقلّل الخصم عشان الفاتورة تعدي.`
+        : `الخصم (${(combinedDiscountPercent ?? 0).toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent}%) — يا تدخّل كود المشرف يا تقلّل الخصم عشان الفاتورة تعدي.`,
     );
   }
   if (isDiscountBelowItemLimit) {

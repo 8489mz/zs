@@ -127,7 +127,7 @@ export function AdminSettingsDialog({
                 {t('delivery_reps.van_sales_admin_management_page.s65', "سقف خصم المندوب %")}
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>
-                {t('delivery_reps.van_sales_admin_management_page.s66', "الحد الأقصى للخصم الإجمالي (سطور + فاتورة) الذي يمنحه أي مندوب. الافتراضي 5%. فوق الحد الفاتورة بتتقفل والمندوب يقلل الخصم. صفر يعني منع الخصم تماماً.")}
+                {t('delivery_reps.van_sales_admin_management_page.s66', "الحد الأقصى لخصم المندوب على كل صنف لوحده وعلى إجمالي الفاتورة (سطور + فاتورة). الافتراضي 5%. فوق الحد الفاتورة بتتقفل والمندوب يقلل الخصم. صفر يعني منع الخصم تماماً.")}
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>

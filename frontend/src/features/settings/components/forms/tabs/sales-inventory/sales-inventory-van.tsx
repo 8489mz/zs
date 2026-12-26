@@ -89,7 +89,7 @@ export function SalesInventoryVanSettings({ form, disabled, showVanSettings }: S
                   <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>
                     {t(
                       'settings.forms.tabs.sales_inventory_settings_tab.van_rep_discount_cap_desc',
-                      'الحد الأقصى للخصم الإجمالي (خصم السطور + خصم الفاتورة) الذي يمنحه أي مندوب. الافتراضي 5%. فوق الحد الفاتورة بتتقفل والمندوب يقلل الخصم. صفر يعني منع الخصم تماماً.',
+                      'الحد الأقصى لخصم المندوب على كل صنف لوحده وعلى إجمالي الفاتورة (خصم السطور + خصم الفاتورة). الافتراضي 5%. فوق الحد الفاتورة بتتقفل والمندوب يقلل الخصم. صفر يعني منع الخصم تماماً.',
                     )}
                   </small>
                 </div>
