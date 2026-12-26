@@ -55,4 +55,35 @@ describe("SaleCustomerForm mobile customer search (INV-VAN-CUSTOMER-SEARCH-ONE-T
     expect(screen.getByText("بقالة الأمانة")).toBeTruthy();
     expect(screen.queryByText("ماركت السلام")).toBeNull();
   });
+
+  // INV-VAN-CUSTOMER-OPTION-NAME-CODE-ONLY: search options read name then
+  // code only — no debt/ceiling/available hint squeezing the name out —
+  // and the full name wraps instead of clipping to the code.
+  it("option shows full name then code only, no debt hint, name wraps", () => {
+    mockMobileViewport();
+    render(
+      <SaleCustomerForm
+        customers={[
+          {
+            id: 9,
+            name: "سوبر ماركت الشريف للمواد الغذائية",
+            balance: 8500,
+            creditLimit: 20000,
+            availableCredit: 11500,
+            customerCode: "8228",
+            route: "عربية 9471",
+          },
+        ]}
+        newCustomerName=""
+        onNewCustomerNameChange={() => {}}
+        onSelectCustomer={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole("combobox"));
+    const label = screen.getByText("سوبر ماركت الشريف للمواد الغذائية [8228]");
+    expect(label.style.whiteSpace).toBe("normal");
+    expect(screen.queryByText(/مديونيته معك/)).toBeNull();
+    expect(screen.queryByText(/سقف/)).toBeNull();
+    expect(screen.queryByText(/المتاح/)).toBeNull();
+  });
 });

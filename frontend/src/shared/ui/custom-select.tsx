@@ -509,7 +509,7 @@ export function CustomSelect({
                           {opt.icon}
                         </span>
                       )}
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{getOptionLabel(opt.label)}</span>
+                      <span style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', overflowWrap: 'break-word', lineHeight: 1.35 }}>{getOptionLabel(opt.label)}</span>
                     </div>
                     {opt.hint && (
                       <span
