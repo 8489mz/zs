@@ -48,6 +48,7 @@ export {
   type CustomerRepBalanceItem,
   type CustomerRepBalanceBreakdown,
   extractAssignedRepIds,
+  customerRouteOrNameAssignment,
 } from './rep-target/rep-ids.slice';
 export {
   type RepPermissionFlags,

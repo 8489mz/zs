@@ -37,14 +37,9 @@ function formatWorkspaceName(name: string, isEn = false) {
     const translated = translateUiText(name);
     return translated || name;
   }
-  const match = name.match(/^(.*?) (ل\S+.*)$/);
-  if (match) {
-    return (
-      <>
-        {match[1]}<br />{match[2]}
-      </>
-    );
-  }
+  // Natural wrap only: a forced break before «ل…» crammed the rest of the
+  // name onto one narrow line and the 2-line clamp ellipsised it
+  // («عماد فخري / للتجارة…») while empty sidebar width sat unused.
   return name;
 }
 

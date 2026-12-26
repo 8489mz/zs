@@ -21,6 +21,8 @@
  * the customer is matched by phone/name as before, never duplicated.
  */
 
+import { normalizeArabicSearch } from '../../../../common/utils/arabic-search.util';
+
 export interface ImportRepRef {
   id: number;
   name: string;
@@ -86,8 +88,8 @@ export function parsePerRepVisitDays(cell: string): Array<{ repName: string; day
 }
 
 function resolveRep(name: string, reps: ImportRepRef[]): ImportRepRef | null {
-  const wanted = name.trim().toLowerCase();
-  const byName = reps.find((rep) => rep.name.trim().toLowerCase() === wanted);
+  const wanted = normalizeArabicSearch(name);
+  const byName = reps.find((rep) => normalizeArabicSearch(rep.name) === wanted);
   if (byName) return byName;
   const numericId = Number(name);
   if (Number.isInteger(numericId) && numericId > 0) {

@@ -391,7 +391,10 @@ export class SettingsImportCustomers {
           }
         }
         if (routeSequence > 0) metaPayload.route_sequence = routeSequence;
-        if (assignment.hasAssignment && assignment.linkedReps.length > 0) {
+        if (assignment.hasAssignment) {
+          // INV-VAN-IMPORT-REP-LINK-HEAL: requested names are stored
+          // even when no rep matched yet, so registering the rep
+          // later heals the link by name; ids stay linked-only.
           // INV-IMPORT-SHARED-SHOP-MERGE: union with existing reps —
           // the second rep's sheet must not unlink the first rep.
           // All-unlinked names preserve the stored link entirely.
