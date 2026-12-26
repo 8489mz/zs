@@ -1,3 +1,17 @@
+export interface VanStockOffer {
+  offerType: string;
+  value: number;
+  minQty: number;
+  startDate: string | null;
+  endDate: string | null;
+  bogoBuyQty: number | null;
+  bogoGetQty: number | null;
+  bogoDiscountPercent: number | null;
+  happyHourStart: string | null;
+  happyHourEnd: string | null;
+  daysOfWeek: string | null;
+}
+
 export interface VanStockItem {
   productId: number;
   productName: string;
@@ -17,6 +31,11 @@ export interface VanStockItem {
   // exposure as the already-exposed costPrice); the rep cart uses it
   // for wholesale-typed customers, the writer stays authoritative.
   wholesalePrice?: number;
+  // Phone-side pricing inputs. Absent on an older server or snapshot:
+  // the line then prices from retailPrice with no offer logic.
+  baseRetailPrice?: number;
+  halfWholesalePrice?: number;
+  offers?: VanStockOffer[];
   creditPrice?: number | null;
   consumerPrice?: number | null;
   categoryId?: number | null;

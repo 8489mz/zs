@@ -16,6 +16,20 @@ import type { RepTargetCalculationResult } from '../../rep-target.engine';
 import type { VanFeatureFlags } from '../van-feature-lock.helper';
 import type { VanReceiptSettings } from './active-trip-reads.helper';
 
+export interface VanStockOffer {
+  offerType: string;
+  value: number;
+  minQty: number;
+  startDate: string | null;
+  endDate: string | null;
+  bogoBuyQty: number | null;
+  bogoGetQty: number | null;
+  bogoDiscountPercent: number | null;
+  happyHourStart: string | null;
+  happyHourEnd: string | null;
+  daysOfWeek: string | null;
+}
+
 export interface VanStockItem {
   productId: number;
   productName: string;
@@ -31,6 +45,9 @@ export interface VanStockItem {
   // enforces the same ceiling, so the two can never disagree.
   ceilingQty?: number;
   wholesalePrice?: number;
+  baseRetailPrice?: number;
+  halfWholesalePrice?: number;
+  offers?: VanStockOffer[];
   creditPrice?: number | null;
   categoryId?: number | null;
   unitName?: string;

@@ -23,6 +23,7 @@ import {
 } from './van-trip-types';
 import { collectPackagingUnits, pickDefaultPackagingUnit } from '../../../../common/utils/packaging-units.util';
 import { getVanFeatureFlags } from '../van-feature-lock.helper';
+import { buildVanOffersByProduct } from './van-offer-payload.helper';
 import {
   getVanTenantTax,
   loadAssignedVehicle,
@@ -141,6 +142,7 @@ export class GetActiveTripService {
         sql<number>`cast(coalesce(p.cost_price, 0) as numeric)`.as('costPrice'),
         sql<number>`cast(coalesce(p.retail_price, 0) as numeric)`.as('retailPrice'),
         sql<number>`cast(coalesce(p.wholesale_price, 0) as numeric)`.as('wholesalePrice'),
+        sql<string | null>`to_jsonb(p)->>'half_wholesale_price'`.as('halfWholesalePrice'),
         'pu.name as unitName',
       ])
       .where('pls.location_id', '=', vanLoc.id)
@@ -197,6 +199,9 @@ export class GetActiveTripService {
               'bogo_buy_qty',
               'bogo_get_qty',
               'bogo_discount_percent',
+              sql<string | null>`to_jsonb(product_offers)->>'happy_hour_start'`.as('happy_hour_start'),
+              sql<string | null>`to_jsonb(product_offers)->>'happy_hour_end'`.as('happy_hour_end'),
+              sql<string | null>`to_jsonb(product_offers)->>'days_of_week'`.as('days_of_week'),
             ])
             .where('product_id', 'in', prodIds)
             .where('tenant_id', '=', tenantId)
@@ -211,6 +216,7 @@ export class GetActiveTripService {
             .execute()
         : [];
 
+    const offerPayloadByProdId = buildVanOffersByProduct(activeOffers, vanFeatures.bogo);
     const offersByProdId = new Map<number, any>();
     for (const off of activeOffers) {
       if (!vanFeatures.bogo && off.offer_type === 'bogo') continue; // week-1 BOGO lock
@@ -444,6 +450,12 @@ export class GetActiveTripService {
         // price for the rep cart; the writer re-derives the
         // authoritative price server-side.
         wholesalePrice: Number(r.wholesalePrice || 0),
+        // Phone-side pricing inputs: the pre-offer retail base, the
+        // half-wholesale tier and every offer in its window. retailPrice
+        // above stays offer-inclusive for older phones.
+        baseRetailPrice: baseRetail,
+        halfWholesalePrice: Number(r.halfWholesalePrice || 0),
+        offers: offerPayloadByProdId.get(pid) ?? [],
         creditPrice: productExtrasById.get(pid)?.creditPrice ?? null,
         categoryId: productExtrasById.get(pid)?.categoryId ?? null,
         originalPrice: offer && discountPerUnit > 0 ? baseRetail : undefined,
