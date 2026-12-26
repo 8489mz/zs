@@ -1,6 +1,8 @@
 import { type MoneyDigits, roundMoney as roundBookMoney } from '../../accounting/engines/money-minor-units.engine';
 import { isValidCoordinatePair } from './rep-geo.slice';
-import type { CustomerRepLedgerEntryInput, CustomerRepBalanceBreakdown } from './rep-ids.slice';
+import type { CustomerRepBalanceBreakdown } from './rep-ids.slice';
+
+export { aggregateCustomerBalancesByRep } from '../../../common/utils/customer-rep-balances.util';
 
 /**
  * H9 (D4): a visit carries usable GPS only when both coordinates are
@@ -10,108 +12,6 @@ import type { CustomerRepLedgerEntryInput, CustomerRepBalanceBreakdown } from '.
  */
 export function hasGpsCoordinates(lat: unknown, lng: unknown): boolean {
   return isValidCoordinatePair(Number(lat), Number(lng));
-}
-
-/**
- * Pure aggregation engine for Rep-to-Rep Customer Account Isolation (عزل حسابات المناديب للعميل المشترك).
- * Ensures that if Rep 1 is owed 500 EGP and Rep 2 is owed 2,000 EGP by the same shop (e.g. "محل البركة" C-0002),
- * each rep's balance is strictly isolated, while the Supervisor/Owner sees the unified 2,500 EGP total
- * alongside each rep's exact share.
- */
-export function aggregateCustomerBalancesByRep(
-  entries: CustomerRepLedgerEntryInput[],
-  // Defaulted (not `?`) so the required `digits` may follow it: a
-  // required parameter cannot follow an optional one (TS1016).
-  customerTotalBalances: Record<number, number> | undefined = undefined,
-  digits: MoneyDigits,
-): Map<number, CustomerRepBalanceBreakdown> {
-  const result = new Map<number, CustomerRepBalanceBreakdown>();
-
-  const ensureCustomer = (customerId: number): CustomerRepBalanceBreakdown => {
-    let item = result.get(customerId);
-    if (!item) {
-      item = {
-        customerId,
-        totalCustomerBalance: 0,
-        totalRepBalance: 0,
-        unassignedBalance: 0,
-        repBalances: [],
-        byRepId: {},
-      };
-      result.set(customerId, item);
-    }
-    return item;
-  };
-
-  if (customerTotalBalances) {
-    for (const [cidKey, bal] of Object.entries(customerTotalBalances)) {
-      const cid = Number(cidKey);
-      if (Number.isInteger(cid) && cid > 0) {
-        const item = ensureCustomer(cid);
-        item.totalCustomerBalance = roundBookMoney(Number(bal || 0), digits);
-      }
-    }
-  }
-
-  for (const row of entries || []) {
-    const cid = Number(row.customerId);
-    if (!Number.isInteger(cid) || cid <= 0) continue;
-    const amt = roundBookMoney(Number(row.amount || 0), digits);
-    if (amt === 0) continue;
-
-    const item = ensureCustomer(cid);
-    const repId = row.repId !== undefined && row.repId !== null ? Number(row.repId) : null;
-
-    if (repId && Number.isInteger(repId) && repId > 0) {
-      let repItem = item.byRepId[repId];
-      if (!repItem) {
-        repItem = {
-          repId,
-          repName: String(row.repName || `مندوب #${repId}`).trim(),
-          balance: 0,
-          totalDebit: 0,
-          totalCredit: 0,
-        };
-        item.byRepId[repId] = repItem;
-      } else if (row.repName && repItem.repName.startsWith('مندوب #')) {
-        repItem.repName = String(row.repName).trim();
-      }
-
-      repItem.balance = roundBookMoney(repItem.balance + amt, digits);
-      if (amt > 0) {
-        repItem.totalDebit = roundBookMoney(repItem.totalDebit + amt, digits);
-      } else {
-        repItem.totalCredit = roundBookMoney(repItem.totalCredit + Math.abs(amt), digits);
-      }
-    } else {
-      item.unassignedBalance = roundBookMoney(item.unassignedBalance + amt, digits);
-    }
-  }
-
-  for (const [cid, item] of result.entries()) {
-    const repList = Object.values(item.byRepId).sort((a, b) => {
-      if (b.balance !== a.balance) return b.balance - a.balance;
-      return a.repId - b.repId;
-    });
-    item.repBalances = repList;
-    item.totalRepBalance = roundBookMoney(
-      repList.reduce((sum, r) => sum + r.balance, 0),
-      digits,
-    );
-
-    const hasExplicitCustomerTotal =
-      customerTotalBalances !== undefined && Object.prototype.hasOwnProperty.call(customerTotalBalances, cid);
-
-    if (hasExplicitCustomerTotal) {
-      const explicitTotal = roundBookMoney(Number(customerTotalBalances![cid] || 0), digits);
-      item.totalCustomerBalance = explicitTotal;
-      item.unassignedBalance = roundBookMoney(explicitTotal - item.totalRepBalance, digits);
-    } else {
-      item.totalCustomerBalance = roundBookMoney(item.totalRepBalance + item.unassignedBalance, digits);
-    }
-  }
-
-  return result;
 }
 
 /**

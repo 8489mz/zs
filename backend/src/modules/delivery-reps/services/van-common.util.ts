@@ -328,11 +328,7 @@ export async function getMonthlyOfficialHolidayDates(
   }
 }
 
-import {
-  aggregateCustomerBalancesByRep,
-  CustomerRepBalanceBreakdown,
-  CustomerRepLedgerEntryInput,
-} from '../rep-target.engine';
+export { getCustomerRepBalancesMap } from '../../../common/utils/customer-rep-balances.util';
 
 /**
  * Format customer code consistently as C-XXXX (e.g. C-0001, C-04185).
@@ -357,105 +353,6 @@ export function normalizeCustomerCode(code: string | undefined | null, fallbackI
     return code.trim().replace(/^#/, '');
   }
   return formatCustomerCode(fallbackId);
-}
-
-/**
- * Computes per-customer per-rep isolated balance breakdowns from `customer_ledger`
- * joined with `van_sales_trips`, `sales`, `van_field_returns`, and `delivery_representatives`.
- */
-export async function getCustomerRepBalancesMap(
-  anyDb: any,
-  tenantId: string,
-  options: {
-    customerIds?: number[];
-    customerTotalBalances?: Record<number, number>;
-    // REQUIRED (INV-REP-COMMISSION-DIGITS): balances are money, so the
-    // aggregation must round at the tenant's book digits, never at an
-    // assumed 2 decimals. Callers derive it from the tenant's base
-    // currency and reuse the same value for the isolated-balance
-    // calls that read this map.
-    moneyDigits: MoneyDigits;
-  },
-): Promise<Map<number, CustomerRepBalanceBreakdown>> {
-  const customerIds = (options?.customerIds || []).filter((id) => Number.isInteger(Number(id)) && Number(id) > 0);
-  if (options?.customerIds && customerIds.length === 0) {
-    return aggregateCustomerBalancesByRep([], options?.customerTotalBalances, options.moneyDigits);
-  }
-
-  const repIdExpr = sql<
-    number | null
-  >`COALESCE(vt.rep_id, s.delivery_rep_id, vfr.rep_id, rds.delivery_rep_id, cp.rep_id)`;
-
-  let query = anyDb
-    .selectFrom('customer_ledger as cl')
-    .leftJoin('van_sales_trips as vt', (join: any) =>
-      join.onRef('vt.id', '=', 'cl.van_trip_id').onRef('vt.tenant_id', '=', 'cl.tenant_id'),
-    )
-    .leftJoin('sales as s', (join: any) =>
-      join
-        .onRef('s.id', '=', 'cl.reference_id')
-        .onRef('s.tenant_id', '=', 'cl.tenant_id')
-        .on('cl.reference_type', '=', 'sale'),
-    )
-    .leftJoin('van_field_returns as vfr', (join: any) =>
-      join
-        .onRef('vfr.id', '=', 'cl.reference_id')
-        .onRef('vfr.tenant_id', '=', 'cl.tenant_id')
-        .on('cl.reference_type', '=', 'van_field_return'),
-    )
-    // Older office returns and receipts carry no van_trip_id: resolve the rep
-    // at read time. Every join is on a primary key, so no row is duplicated.
-    .leftJoin('return_documents as rd', (join: any) =>
-      join
-        .onRef('rd.id', '=', 'cl.reference_id')
-        .onRef('rd.tenant_id', '=', 'cl.tenant_id')
-        .on('cl.reference_type', '=', 'return_document')
-        .on('rd.return_type', '=', 'sale'),
-    )
-    .leftJoin('sales as rds', (join: any) =>
-      join.onRef('rds.id', '=', 'rd.invoice_id').onRef('rds.tenant_id', '=', 'rd.tenant_id'),
-    )
-    .leftJoin('customer_payments as cp', (join: any) =>
-      join
-        .onRef('cp.id', '=', 'cl.reference_id')
-        .onRef('cp.tenant_id', '=', 'cl.tenant_id')
-        .on('cl.reference_type', '=', 'customer_payment'),
-    )
-    .leftJoin('delivery_representatives as dr', (join: any) =>
-      join.on('dr.id', '=', repIdExpr).onRef('dr.tenant_id', '=', 'cl.tenant_id'),
-    )
-    .select([
-      'cl.customer_id',
-      repIdExpr.as('rep_id'),
-      'dr.name as rep_name',
-      sql<number>`COALESCE(SUM(CASE WHEN cl.amount > 0 THEN cl.amount ELSE 0 END), 0)`.as('total_debit'),
-      sql<number>`COALESCE(SUM(CASE WHEN cl.amount < 0 THEN cl.amount ELSE 0 END), 0)`.as('total_credit_neg'),
-    ])
-    .where('cl.tenant_id', '=', tenantId)
-    .groupBy(['cl.customer_id', repIdExpr, 'dr.name']);
-
-  if (customerIds.length > 0) {
-    query = query.where('cl.customer_id', 'in', customerIds);
-  }
-
-  const rows = await query.execute();
-  const entries: CustomerRepLedgerEntryInput[] = [];
-
-  for (const r of rows || []) {
-    const cid = Number(r.customer_id);
-    const repId = r.rep_id !== null && r.rep_id !== undefined ? Number(r.rep_id) : null;
-    const repName = r.rep_name ? String(r.rep_name) : null;
-    const debit = Number(r.total_debit || 0);
-    const creditNeg = Number(r.total_credit_neg || 0);
-    if (debit !== 0) {
-      entries.push({ customerId: cid, repId, repName, amount: debit });
-    }
-    if (creditNeg !== 0) {
-      entries.push({ customerId: cid, repId, repName, amount: creditNeg });
-    }
-  }
-
-  return aggregateCustomerBalancesByRep(entries, options?.customerTotalBalances, options.moneyDigits);
 }
 
 /**

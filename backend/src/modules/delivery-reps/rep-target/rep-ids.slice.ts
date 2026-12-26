@@ -1,30 +1,8 @@
-export interface CustomerRepLedgerEntryInput {
-  customerId: number;
-  repId: number | null;
-  repName?: string | null;
-  amount: number; // positive = debit (sale), negative = credit (payment / return)
-}
-
-export interface CustomerRepBalanceItem {
-  repId: number;
-  repName: string;
-  balance: number;
-  totalDebit: number;
-  totalCredit: number;
-  /** Supervisor debt-by-rep view only: latest field sale /
-   *  collection instants for this customer+rep. */
-  lastSaleAt?: string | null;
-  lastCollectionAt?: string | null;
-}
-
-export interface CustomerRepBalanceBreakdown {
-  customerId: number;
-  totalCustomerBalance: number;
-  totalRepBalance: number;
-  unassignedBalance: number;
-  repBalances: CustomerRepBalanceItem[];
-  byRepId: Record<number, CustomerRepBalanceItem>;
-}
+export type {
+  CustomerRepLedgerEntryInput,
+  CustomerRepBalanceItem,
+  CustomerRepBalanceBreakdown,
+} from '../../../common/utils/customer-rep-balances.util';
 
 /**
  * Extracts all assigned representative IDs from customer metadata,
