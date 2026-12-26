@@ -12,6 +12,7 @@ import {
   IsString,
   Min,
   ValidateNested,
+  MaxLength,
 } from 'class-validator';
 import { CountedStockDto, PerDayCashDto } from './van-trips.dto';
 
@@ -307,6 +308,13 @@ export class ExecuteSaleDto {
   @IsOptional()
   @IsNumber()
   cashDiscountAmount?: number;
+
+  // The signed prices the phone priced the cart with. Unparsable or
+  // forged content counts as absent (van-price-proof).
+  @IsOptional()
+  @IsString()
+  @MaxLength(2_000_000)
+  priceProof?: string;
 
   // INV-DRIVER-EXECUTE-SALE-TOTALS: client-computed display echoes —
   // the driver checkout always sends the cart subtotal and the

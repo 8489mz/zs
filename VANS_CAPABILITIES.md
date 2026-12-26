@@ -17,9 +17,9 @@
 
 ### أ) سلسلة إضافة إعداد جديد للمندوب (ونقاط السقوط الصامت)
 
-1. شاشة المشرف `fe/pages/van-admin/admin-settings-dialog.tsx`: الحالة، والتحميل في `useEffect`، وحمولة `settingsApi.update`.
+1. شاشة المشرف `fe/pages/van-admin/admin-settings-dialog.tsx`: الحالة، والتحميل في `useEffect`، ثم `fe/utils/van-settings-draft.ts` (الافتراضي وحمولة المتغير فقط).
 2. الأنواع: `frontend/src/types/domain-models/settings.ts` و`system.ts`.
-3. لو سيظهر في الإعدادات العامة أيضاً: `st/components/forms/SettingsMainForm.tsx` (القيم الافتراضية وhydrate)، `st/schemas/settings.schema.ts`، `buildSettingsUpdatePayload` في `st/contracts.ts` (**سقوط صامت 1**: بدونه تُرسل القيمة القديمة)، `st/components/forms/settings-field-metadata.ts`، `st/components/forms/tabs/sales-inventory/sales-inventory-van.tsx`.
+3. لو سيظهر في الإعدادات العامة أيضاً: `st/components/forms/SettingsMainForm.tsx` (القيم الافتراضية وhydrate)، `st/schemas/settings.schema.ts`، `buildSettingsUpdatePayload` في `st/contracts.ts` (**سقوط صامت 1**: بدونه لا يصل التعديل إلى السيرفر)، `st/components/forms/settings-field-metadata.ts`، `st/components/forms/tabs/sales-inventory/sales-inventory-van.tsx`.
 4. `UpdateSettingsDto` كائن حر بلا تحقق لكل مفتاح؛ مدى القيمة يُفحص يدوياً في `backend/src/modules/settings/settings/settings-save.ts`.
 5. `settings-read-allowlist.ts` (**سقوط صامت 2**: يحكم الكتابة أيضاً؛ المفتاح الناقص يُحذف ويُسجل في التدقيق فقط).
 6. `settings-write-allowlist.ts`: البادئة `van` يملكها نشاط `wholesale_van` فقط (**سقوط صامت 3** لو الفان إضافة عند نشاط آخر: تغيير القيمة يُسقط ويظهر في `overriddenKeys` فقط).
@@ -52,6 +52,12 @@
 ## التحديثات الحالية
 
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
+
+<a id="cap-van-settings-no-overwrite"></a>
+### شاشتا الإعدادات لا تكتبان قيماً قديمة فوق بعضهما (2026-12-26)
+- الشاشة العامة ونافذة إعدادات الفان ترسلان من مفاتيح الفان (`van*`) وخصم النقدي ما تغيّر فقط: `dropUnchangedVanSettings` في `frontend/src/features/settings/lib/van-settings-changes.ts`. مفاتيح الجرد والكاش الأعمى الثلاثة تُرسل معاً، و`vanSalesModuleEnabled` يُرسل دائماً من الشاشة العامة.
+- كل حفظ يبطل كاش الشاشة الأخرى. مفتاح فان جديد في النافذة يضاف في `delivery-reps/utils/van-settings-draft.ts`.
+- لم يتغير: السيرفر يحفظ المفاتيح المرسلة فقط، وباقي مفاتيح الإعدادات العامة تُرسل كلها كما كانت.
 
 <a id="cap-van-phone-pricing-parity"></a>
 ### تسعير هاتف المندوب يطابق السيرفر (2026-12-26)
@@ -1116,3 +1122,12 @@
 - **Deploy-window write resilience (2026-12-25):** a server deploy no longer loses rep work — writes refused by the deploy write-block (503 maintenance, never reached the backend) retry automatically in the shared http client for up to 180s, reads retry gateway errors briefly, and a van sale/collection that still cannot land queues in the offline outbox under the same clientTxId (deduplicated on sync) instead of failing visibly and being lost; the van sync engine pauses on maintenance without burning attempts or quarantining. The POS cashier is never held in the retry and still queues instantly. Evidence: `http.spec.ts`, `van-queueable-error.spec.ts`, `useVanSaleCollection.stable-client-tx.spec.tsx`, `van-sync.engine.spec.ts` (fail-first proven against the pre-fix sources).
 - **Per-item bonus toggle + aligned discount column (2026-12-25):** the admin enables bonus per item from the product create/edit form (`products.bonus_enabled`, default off); the rep cart shows +بونص only on enabled items that also have an active BOGO entitlement, auto-insert skips non-enabled items with a named message, and the server refuses a manual bonus on a non-enabled item (`BONUS_NOT_ENABLED_FOR_ITEM`). Per-line discount boxes align in one fixed-width column across cart rows. Evidence: `sale-products.spec.tsx`, `van-pack2-bogo-settled-lock.spec.ts`.
 - **Day cash total (2026-12-25):** supervisor day total = POS-shift opening cash + POS cash + van cash from today's dated cash events (cash/split sales and cash collections minus approved/ordinary cash refunds), regardless of when the still-open trip opened; cumulative trip counters are never used for today. Evidence: `van-trips-open-cash-kpi.spec.ts` case 7 (RED van cash 0 for a yesterday-open trip, GREEN after).
+
+### 2026-12-26 — تغيير السعر أثناء الرحلة والبيع أوفلاين بالسعر القديم
+- السعر الجديد يسري فورًا على الرحلة المفتوحة، ويصل للهاتف المتصل مع التحديث الدوري مع تنبيه «تم تحديث الأسعار» (فقط عند تغيّر سعر أو عرض أو قاعدة قائمة، لا عند حركة المخزون)، والسلة المفتوحة تُعاد تسعيرها.
+- السيرفر يوقّع الأسعار التي يسلّمها مع الرحلة المفتوحة (HMAC مربوط بالمنشأة والمندوب والرحلة)، والهاتف يعيدها مع الفاتورة (`priceProof`) خارج بصمة مفتاح منع التكرار. بدون ترحيل قاعدة بيانات أو نقطة نهاية جديدة.
+- فاتورة أوفلاين بسعر يطابق السعر الموقّع السابق تُقبل بالمبلغ المحصّل، دون حدث تلاعب، مع تنبيه إداري «بيع أوفلاين بسعر قديم قبل التحديث» (يذكر البيع تحت التكلفة الحالية إن وجد). سعر لا يطابق الحالي ولا الموقّع يُرفض مع `VAN_SUSPICION_PRICE_MANIPULATION` كالسابق.
+- بيع متصل بالسعر القديم لحظة التغيير: 409 `VAN_PRICES_UPDATED`، والهاتف يعيد تحميل الرحلة ولا يحفظ الفاتورة أوفلاين.
+- حكم قائمة الأسعار على السعر القديم هو السقف فقط، ولا يُطبّق على السطر المقبول حد التكلفة الحالية ولا حد البيع الأدنى الحالي (صلاحية الخصم وسقفه تظل ملزمة)، ويُذكر في التنبيه إن نزل صافيه النهائي تحت أيٍّ منهما؛ سطور السعر الحالي في الفاتورة نفسها تحتفظ بكل الحدود.
+- **حدود:** تغيير نوع العميل أو تعيين قائمته أثناء انقطاع الهاتف غير مغطى؛ وهاتف معبوث به يعيد إرسال سعر أقدم حقيقي من نفس الرحلة المفتوحة يُقبل لكنه يترك تنبيهًا دائمًا.
+- الأدلة: `backend/test/fixtures/van-old-price-cases.ts` (ضمن `van-price-list-wiring.spec.ts`)، `frontend/src/features/delivery-reps/__tests__/van-price-proof.spec.ts`.

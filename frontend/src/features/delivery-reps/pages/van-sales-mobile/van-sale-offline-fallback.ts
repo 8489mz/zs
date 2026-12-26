@@ -19,6 +19,7 @@ export async function recordOfflineSaleFallback(
   const offRes = await vanOfflineDb.recordOfflineSale({
     tripId: payload.tripId,
     clientTxId: payload.clientTxId,
+    priceProof: payload.priceProof,
     customerId: payload.customerId,
     customerName: payload.customerName,
     customerPhone: payload.customerPhone,
