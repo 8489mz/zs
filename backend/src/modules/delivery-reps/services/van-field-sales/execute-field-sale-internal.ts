@@ -23,6 +23,7 @@ import type { Database } from '../../../../database/database.types';
 import type { VanFraudRadarService } from '../van-fraud-radar.service';
 import type { VanFieldSalesDeps } from '../van-field-sales.service';
 import type { ExecuteFieldSaleInternalPayload } from './van-field-sales-types';
+import { parseVanSaleTaxSettings } from './parse-van-sale-tax-settings.helper';
 import { VanBonusEntitlementGate } from './van-bonus-entitlement-gate.helper';
 import { VanSmartDiscountGate, type SmartDiscountGateContext } from './van-smart-discount-gate.helper';
 import { recordSaleLocationLearning } from '../van-customer-location.helper';
@@ -972,26 +973,7 @@ export class ExecuteFieldSaleInternalSlice {
         .where('tenant_id', '=', tenantId)
         .where('key', 'in', ['taxRate', 'tax_rate', 'taxMode'])
         .execute();
-      let configuredTaxRate: unknown;
-      let vanPricesIncludeTax = false;
-      for (const row of taxSettingRows) {
-        const rawValue = (row).value;
-        let parsedValue: unknown = rawValue;
-        try {
-          parsedValue = typeof rawValue === 'string' ? JSON.parse(rawValue) : rawValue;
-        } catch {
-          parsedValue = rawValue;
-        }
-        if ((row).key === 'taxMode') {
-          vanPricesIncludeTax = parsedValue === 'inclusive' || parsedValue === true;
-          continue;
-        }
-        if ((row).key === 'taxRate') {
-          configuredTaxRate = parsedValue;
-          continue;
-        }
-        if (configuredTaxRate === undefined) configuredTaxRate = parsedValue;
-      }
+      const { configuredTaxRate, vanPricesIncludeTax } = parseVanSaleTaxSettings(taxSettingRows);
       const vanTaxRate = resolveSaleTaxRate(configuredTaxRate, configuredTaxRate);
       const vanTotals = computeInvoiceTotals(subtotalSale, discountSale, vanTaxRate, vanPricesIncludeTax, 0, 0, 0, bookDigits);
       const vanTaxAmount = toBookMoney(vanTotals.taxAmount);
