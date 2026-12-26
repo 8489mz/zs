@@ -150,7 +150,7 @@ export class VanLateDiscountService {
         .where('sale_id', '=', saleId)
         .executeTakeFirst();
       const priorAmount = Number(priorRows?.amount || 0);
-      const remaining = roundMoney((total - priorAmount), 3);
+      const remaining = roundMoney(total - priorAmount, 3);
       if (amount > remaining + 0.0005) {
         throw new AppError(
           `الخصم المطلوب (${amount}) أكبر من المتبقي القابل للخصم على الفاتورة (${remaining} من إجمالي ${total}) — قلّل الخصم لحد المتبقي`,
@@ -321,7 +321,7 @@ export class VanLateDiscountService {
         cashAmount,
         creditAmount,
         electronicAmount,
-        remaining: roundMoney((remaining - amount), 3),
+        remaining: roundMoney(remaining - amount, 3),
         newBalance,
         journalEntryId: journal.journalEntryId,
       };
@@ -350,7 +350,7 @@ export class VanLateDiscountService {
       cashAmount: Number(row.cash_amount || 0),
       creditAmount: Number(row.credit_amount || 0),
       electronicAmount: Number(row.electronic_amount || 0),
-      remaining: roundMoney((Number(sale?.total || 0) - Number(priorRows?.amount || 0)), 3),
+      remaining: roundMoney(Number(sale?.total || 0) - Number(priorRows?.amount || 0), 3),
       newBalance: null,
       journalEntryId: row.journal_entry_id ? Number(row.journal_entry_id) : null,
     };
@@ -397,7 +397,7 @@ export class VanLateDiscountService {
         docNo: row.docNo || `#${row.id}`,
         total: Number(row.total || 0),
         granted: Number(row.granted || 0),
-        remaining: roundMoney((Number(row.total || 0) - Number(row.granted || 0)), 3),
+        remaining: roundMoney(Number(row.total || 0) - Number(row.granted || 0), 3),
         paymentType: row.paymentType || 'cash',
         createdAt: row.createdAt,
         tripId: Number(row.tripId),
