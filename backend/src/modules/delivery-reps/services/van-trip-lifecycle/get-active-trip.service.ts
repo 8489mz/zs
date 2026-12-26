@@ -519,7 +519,7 @@ export class GetActiveTripService {
         servedCustomerIds.has(cid) ||
         // INV-VAN-IMPORT-REP-LINK-HEAL: imported before the rep was
         // registered — sheet route/name assignment still counts.
-        customerRouteOrNameAssignment(c.metadata, String(tripRow.repName || ''), String(tripRow.vehiclePlate || '')) !==
+        customerRouteOrNameAssignment(c.metadata, String(tripRow?.repName || ''), String(tripRow?.vehiclePlate || '')) !==
           null
       );
     });
@@ -553,7 +553,7 @@ export class GetActiveTripService {
       const assignedRepIds = extractAssignedRepIds(meta);
       const healedExclusive =
         assignedRepIds.length === 0 &&
-        customerRouteOrNameAssignment(meta, String(tripRow.repName || ''), String(tripRow.vehiclePlate || '')) ===
+        customerRouteOrNameAssignment(meta, String(tripRow?.repName || ''), String(tripRow?.vehiclePlate || '')) ===
           'exclusive';
       const isolated = resolveIsolatedRepCustomerBalance({
         repId: Number(repId),
