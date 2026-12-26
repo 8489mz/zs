@@ -1,3 +1,4 @@
+import type { ListPricingResult } from '@/features/pos/hooks/usePosPriceListPricing';
 import type { Dispatch, SetStateAction } from 'react';
 import type { PaymentType, PaymentChannel, HeldPosDraft } from '@/features/pos/hooks/usePosWorkspace';
 import type { PosItem, PosPriceType } from '@/features/pos/types/pos.types';
@@ -134,6 +135,8 @@ export interface PosWorkspaceActionParams {
   // short payment reach the server.
   canSubmitSale: boolean;
   canSubmitHint: string;
+  /** Waits for price-list pricing; anything but 'ready' stops the submit. */
+  ensureListPricing?: () => Promise<ListPricingResult>;
   heldDrafts: HeldPosDraft[];
   quickCustomerMutation: { mutateAsync: (payload: { name: string; phone: string; address: string; balance: number; type: Customer['type']; creditLimit: number }) => Promise<unknown> };
   createSale: { mutateAsync: (payload: CreatePosSaleInput) => Promise<unknown>; isError?: boolean; isPending?: boolean; reset?: () => void };
