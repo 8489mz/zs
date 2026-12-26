@@ -366,6 +366,7 @@ export const vanDriverCoreApi = {
     // nightStockApproved is the rep's own declaration to keep
     // remaining stock in the van overnight instead of unloading it.
     nightStockApproved?: boolean;
+    deferStockCount?: boolean;
     endOdometer?: number;
     activeVisitCustomerId?: number;
     // Required by the backend DTO: the same stable key useVanSettle
@@ -410,6 +411,18 @@ export const vanDriverCoreApi = {
     return http('/api/driver-portal/van-sales/trips/settle', {
       method: 'POST',
       headers: buildIdempotencyHeaders(idempotencyKey, getDriverAuthHeaders()),
+      body: JSON.stringify(payload),
+    });
+  },
+
+  resolveDeferredStockCount: async (payload: {
+    countedStock: { productId: number; countedQty: number }[];
+    returnMode: 'keep' | 'return_all' | 'return_part';
+    returnStock?: { productId: number; qty: number }[];
+  }): Promise<{ ok: boolean; tripId: number; shortageCost: number; overageCost: number; returnedItems: number }> => {
+    return http('/api/driver-portal/van-sales/trips/deferred-stock-count', {
+      method: 'POST',
+      headers: getDriverAuthHeaders(),
       body: JSON.stringify(payload),
     });
   },

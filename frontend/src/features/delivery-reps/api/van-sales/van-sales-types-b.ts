@@ -127,6 +127,11 @@ export interface VanActiveTripResponse {
   targetMetrics?: RepTargetMetrics;
   isBlindSettlement?: boolean;
   isBlindCount?: boolean;
+  pendingDeferredCount?: {
+    tripId: number;
+    deferredAt: string;
+    items: { productId: number; productName: string; expectedQty?: number }[];
+  } | null;
   isBlindCash?: boolean;
   showRepTargets?: boolean;
 }

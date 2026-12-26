@@ -1,0 +1,289 @@
+import { sql } from '../../../../database/kysely';
+import { AppError } from '../../../../common/errors/app-error';
+import {
+  AccountingPostingService,
+  tenantBaseCurrency,
+  currencyMoneyDigits,
+  roundMoney,
+} from '../../../accounting/accounting-door';
+import type { VanTripLifecycleDeps } from './van-trip-types';
+import { resolveSettlementBranchId } from './settlement-helpers.service';
+
+/**
+ * INV-VAN-DEFERRED-STOCK-COUNT (client order 2026-12-26): morning
+ * resolution of a count deferred at last night's cash-only close.
+ * The count reconciles against the book snapshot stamped on the
+ * settled trip — shortage deducts van stock and books Dr 1160
+ * (pending on the rep, supervisor decides) / Cr 1140, overage adds
+ * stock Dr 1140 / Cr 7100, exactly like the settle-night audit.
+ * Disposition after counting: keep all in the vehicle (load more on
+ * top), return all to the source warehouse, or return part per
+ * item. Until this resolves, no new load dispenses for the rep.
+ */
+export interface DeferredCountDeps {
+  db: any;
+  accountingPosting: AccountingPostingService;
+  moveVanStock: VanTripLifecycleDeps['moveVanStock'];
+  moveVanPharmacyBatches: VanTripLifecycleDeps['moveVanPharmacyBatches'];
+  moveVanInventoryBatches: VanTripLifecycleDeps['moveVanInventoryBatches'];
+  deductVanSalePharmacyBatches: VanTripLifecycleDeps['deductVanSalePharmacyBatches'];
+  deductVanSaleInventoryBatches: VanTripLifecycleDeps['deductVanSaleInventoryBatches'];
+  resolveSystemAuthContext: VanTripLifecycleDeps['resolveSystemAuthContext'];
+}
+
+export type DeferredReturnMode = 'keep' | 'return_all' | 'return_part';
+
+export async function resolveDeferredStockCount(
+  deps: DeferredCountDeps,
+  repId: number,
+  tenantId: string,
+  accountId: string,
+  payload: {
+    countedStock: { productId: number; countedQty: number }[];
+    returnMode: DeferredReturnMode;
+    returnStock?: { productId: number; qty: number }[];
+    actorUserId?: number | null;
+  },
+) {
+  const systemAuth = await deps.resolveSystemAuthContext(tenantId, accountId);
+  let result: any = null;
+  await deps.db.transaction().execute(async (trx: any) => {
+    const trxAny = trx as any;
+    const trip = await trxAny
+      .selectFrom('van_sales_trips')
+      .select(['id', 'van_location_id', 'source_warehouse_id', 'stock_count_snapshot', 'stock_count_deferred_at'])
+      .where('tenant_id', '=', tenantId)
+      .where('rep_id', '=', repId)
+      .where('stock_count_deferred_at', 'is not', null)
+      .where('stock_count_resolved_at', 'is', null)
+      .orderBy('id', 'desc')
+      .forUpdate()
+      .executeTakeFirst();
+    if (!trip) {
+      throw new AppError('لا يوجد جرد صباحي معلّق لهذا المندوب', 'VAN_NO_DEFERRED_COUNT', 404);
+    }
+    const snapshot: Array<{ productId: number; productName: string; expectedQty: number; costPrice: number }> =
+      typeof trip.stock_count_snapshot === 'string'
+        ? JSON.parse(trip.stock_count_snapshot)
+        : trip.stock_count_snapshot || [];
+    const countedMap = new Map((payload.countedStock || []).map((c) => [Number(c.productId), Number(c.countedQty)]));
+    const missing = snapshot.filter(
+      (s) => !countedMap.has(Number(s.productId)) || !(countedMap.get(Number(s.productId))! >= 0),
+    );
+    if (missing.length > 0) {
+      throw new AppError(
+        `الجرد الصباحي ناقص: لم تُعدّ الأصناف التالية — ${missing.map((m) => m.productName).join('، ')}`,
+        'VAN_DEFERRED_COUNT_INCOMPLETE',
+        422,
+      );
+    }
+    const vanLocationId = Number(trip.van_location_id);
+    const warehouseId = Number(trip.source_warehouse_id);
+    const digits = currencyMoneyDigits(await tenantBaseCurrency(trxAny, tenantId));
+    let shortageCost = 0;
+    let overageCost = 0;
+    const variances: any[] = [];
+    for (const item of [...snapshot].sort((a, b) => a.productId - b.productId)) {
+      const counted = countedMap.get(Number(item.productId))!;
+      const varianceQty = counted - Number(item.expectedQty);
+      if (varianceQty === 0) continue;
+      const varianceCost = roundMoney(Math.abs(varianceQty) * Number(item.costPrice || 0), digits);
+      variances.push({ ...item, countedQty: counted, varianceQty, varianceCost });
+      if (varianceQty < 0) {
+        shortageCost = roundMoney(shortageCost + varianceCost, digits);
+        await deps.moveVanStock(trx, {
+          productId: item.productId,
+          delta: varianceQty,
+          locationId: vanLocationId,
+          tenantId,
+          accountId,
+          userId: payload.actorUserId || null,
+          movementType: 'van_stock_shortage',
+          note: `عجز جرد صباحي مؤجل - رحلة #${trip.id}`,
+          referenceType: 'van_sales_trip',
+          referenceId: Number(trip.id),
+          skipGlobalUpdate: false,
+          unitCost: item.costPrice,
+        });
+        await deps.deductVanSalePharmacyBatches(
+          trx,
+          item.productId,
+          Math.abs(varianceQty),
+          { tenantId, accountId },
+          vanLocationId,
+          false,
+        );
+        await deps.deductVanSaleInventoryBatches(
+          trx,
+          item.productId,
+          Math.abs(varianceQty),
+          { tenantId, accountId },
+          vanLocationId,
+          false,
+        );
+      } else {
+        overageCost = roundMoney(overageCost + varianceCost, digits);
+        await deps.moveVanStock(trx, {
+          productId: item.productId,
+          delta: varianceQty,
+          locationId: vanLocationId,
+          tenantId,
+          accountId,
+          userId: payload.actorUserId || null,
+          movementType: 'van_stock_overage',
+          note: `زيادة جرد صباحي مؤجل - رحلة #${trip.id}`,
+          referenceType: 'van_sales_trip',
+          referenceId: Number(trip.id),
+          skipGlobalUpdate: false,
+          unitCost: item.costPrice,
+        });
+      }
+    }
+    // Disposition: keep all / return all / return part to warehouse.
+    const returnMap = new Map<number, number>();
+    if (payload.returnMode === 'return_all') {
+      for (const item of snapshot) returnMap.set(Number(item.productId), countedMap.get(Number(item.productId))!);
+    } else if (payload.returnMode === 'return_part') {
+      for (const r of payload.returnStock || []) {
+        const qty = Number(r.qty || 0);
+        const counted = countedMap.get(Number(r.productId));
+        if (counted === undefined || qty < 0 || qty > counted) {
+          throw new AppError('كمية الإرجاع للمستودع أكبر من المعدود فعلياً', 'VAN_DEFERRED_RETURN_EXCEEDS_COUNT', 422);
+        }
+        if (qty > 0) returnMap.set(Number(r.productId), qty);
+      }
+    }
+    let returnedCost = 0;
+    let returnedItems = 0;
+    for (const item of [...snapshot].sort((a, b) => a.productId - b.productId)) {
+      const qty = returnMap.get(Number(item.productId)) || 0;
+      if (qty <= 0) continue;
+      returnedCost = roundMoney(returnedCost + qty * Number(item.costPrice || 0), digits);
+      returnedItems++;
+      await deps.moveVanStock(trx, {
+        productId: item.productId,
+        delta: -qty,
+        locationId: vanLocationId,
+        tenantId,
+        accountId,
+        userId: payload.actorUserId || null,
+        movementType: 'van_unload_out',
+        note: `إرجاع للمستودع بعد الجرد الصباحي - رحلة #${trip.id}`,
+        referenceType: 'van_sales_trip',
+        referenceId: Number(trip.id),
+        skipGlobalUpdate: false,
+        unitCost: item.costPrice,
+      });
+      await deps.moveVanPharmacyBatches(trx, { tenantId, accountId }, item.productId, qty, vanLocationId, warehouseId);
+      await deps.moveVanInventoryBatches(trx, { tenantId, accountId }, item.productId, qty, vanLocationId, warehouseId);
+      await deps.moveVanStock(trx, {
+        productId: item.productId,
+        delta: qty,
+        locationId: warehouseId,
+        tenantId,
+        accountId,
+        userId: payload.actorUserId || null,
+        movementType: 'van_unload_in',
+        note: `استلام من سيارة التوزيع بعد الجرد الصباحي - رحلة #${trip.id}`,
+        referenceType: 'van_sales_trip',
+        referenceId: Number(trip.id),
+        skipGlobalUpdate: false,
+        unitCost: item.costPrice,
+      });
+    }
+    const branchId = await resolveSettlementBranchId(trxAny, tenantId, vanLocationId, warehouseId);
+    if (shortageCost > 0 || overageCost > 0) {
+      await deps.accountingPosting.postVanTripSettlement(
+        trx,
+        Number(trip.id),
+        {
+          expectedCash: 0,
+          countedCash: 0,
+          branchId,
+          locationId: vanLocationId,
+          stockShortageAmount: shortageCost,
+          stockOverageAmount: overageCost,
+          chargeStockVarianceToRep: true,
+          repId: Number(repId),
+          journalSourceType: 'van_deferred_stock_count',
+        },
+        systemAuth,
+      );
+    }
+    if (returnedCost > 0) {
+      await deps.accountingPosting.postVanStockTransfer(
+        trx,
+        Number(trip.id),
+        {
+          sourceLocationId: vanLocationId,
+          targetLocationId: warehouseId,
+          totalCost: returnedCost,
+          branchId,
+          type: 'unload',
+          repId: Number(repId),
+          journalSourceType: 'van_deferred_count_return',
+        },
+        systemAuth,
+      );
+    }
+    if (shortageCost > 0) {
+      await trxAny
+        .insertInto('van_rep_financial_settlements')
+        .values({
+          tenant_id: tenantId,
+          account_id: accountId,
+          rep_id: repId,
+          trip_id: Number(trip.id),
+          entry_type: 'stock_shortage',
+          amount: shortageCost,
+          status: 'pending',
+          notes: `عجز جرد صباحي مؤجل رحلة #${trip.id} (محمل على المندوب)`,
+          created_at: sql`NOW()`,
+          updated_at: sql`NOW()`,
+        })
+        .execute();
+    }
+    if (overageCost > 0) {
+      await trxAny
+        .insertInto('van_rep_financial_settlements')
+        .values({
+          tenant_id: tenantId,
+          account_id: accountId,
+          rep_id: repId,
+          trip_id: Number(trip.id),
+          entry_type: 'stock_overage',
+          amount: overageCost,
+          status: 'settled',
+          settled_at: sql`NOW()`,
+          settlement_method: 'stock_audit',
+          notes: `زيادة جرد صباحي مؤجل رحلة #${trip.id}`,
+          created_at: sql`NOW()`,
+          updated_at: sql`NOW()`,
+        })
+        .execute();
+    }
+    await trxAny
+      .updateTable('van_sales_trips')
+      .set({
+        stock_count_resolved_at: sql`NOW()`,
+        stock_count_resolved_by: payload.actorUserId || null,
+        stock_variance_amount: shortageCost,
+        stock_variance_details: variances.length ? JSON.stringify(variances) : null,
+        updated_at: sql`NOW()`,
+      })
+      .where('id', '=', trip.id)
+      .where('tenant_id', '=', tenantId)
+      .execute();
+    result = {
+      ok: true,
+      tripId: Number(trip.id),
+      shortageCost,
+      overageCost,
+      returnedItems,
+      returnedCost,
+      returnMode: payload.returnMode,
+      variances,
+    };
+  });
+  return result;
+}

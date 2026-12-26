@@ -97,6 +97,7 @@ export class VanSalesDriverTripsSettleSlice {
       // admin's post-close review). Merely not unloading is NOT
       // approval.
       nightStockApproved?: boolean;
+      deferStockCount?: boolean;
       activeVisitCustomerId?: number;
       // Required by SettleTripDriverDto: the stable per-attempt id
       // the rep UI mints; it is the idempotency key below.
@@ -147,6 +148,7 @@ export class VanSalesDriverTripsSettleSlice {
         supervisorApprovalMethod,
         supervisorId,
         nightStockApproved,
+        deferStockCount: Boolean(body.deferStockCount),
         nightStockNotes: nightStockApproved
           ? 'تم الإبقاء على البضاعة في سيارة التوزيع لليوم التالي بإقرار المندوب (تُراجَع بعد الإغلاق)'
           : undefined,
@@ -174,6 +176,18 @@ export class VanSalesDriverTripsSettleSlice {
       );
     }
     return run();
+  }
+
+  async resolveDeferredStockCount(
+    authHeader: string,
+    body: {
+      countedStock: { productId: number; countedQty: number }[];
+      returnMode: 'keep' | 'return_all' | 'return_part';
+      returnStock?: { productId: number; qty: number }[];
+    },
+  ) {
+    const driver = await this.verifyDriver(authHeader);
+    return this.vanSalesService.resolveDeferredStockCount(driver.repId, driver.tenantId, driver.accountId, body);
   }
 
   async submitTripSettlement(

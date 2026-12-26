@@ -732,6 +732,7 @@ export class AccountingPostingService {
       repId?: number | null;
       repName?: string | null;
       costCenterId?: number | null;
+      journalSourceType?: string;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {

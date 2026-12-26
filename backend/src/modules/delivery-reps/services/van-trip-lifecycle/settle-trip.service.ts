@@ -76,6 +76,7 @@ export class SettleTripService {
       unloadRemainingToWarehouse: boolean;
       countedStock?: { productId: number; countedQty: number }[];
       nightStockApproved?: boolean;
+      deferStockCount?: boolean;
       nightStockNotes?: string;
       endOdometer?: number;
       chargeStockVarianceToRep?: boolean;
@@ -450,21 +451,46 @@ export class SettleTripService {
         .where(sql<boolean>`cast(pls.qty as numeric) > 0`)
         .execute();
 
+      // INV-VAN-DEFERRED-STOCK-COUNT (client order 2026-12-26): the
+      // day may close on cash alone ONLY while the goods stay in the
+      // vehicle overnight. Deferring while unloading is refused —
+      // goods entering the warehouse are counted at the door. The
+      // book snapshot is stamped on the trip; no variance is booked
+      // tonight, and no new load may dispense until the morning
+      // count resolves it (trip-open-load gate).
+      const deferStockCount = Boolean(payload.deferStockCount) && remainingStocks.length > 0;
+      if (payload.deferStockCount && payload.unloadRemainingToWarehouse) {
+        throw new AppError(
+          'لا يمكن تأجيل الجرد مع تفريغ البضاعة للمستودع — البضاعة الداخلة للمستودع تُجرد عند الاستلام',
+          'VAN_DEFER_COUNT_WITH_UNLOAD',
+          422,
+        );
+      }
+      if (deferStockCount && !payload.nightStockApproved) {
+        throw new AppError(
+          'تأجيل الجرد لبكرة الصبح يتطلب إقرار إبقاء البضاعة في السيارة لليوم التالي',
+          'VAN_DEFER_COUNT_NEEDS_NIGHT_STOCK',
+          422,
+        );
+      }
+
       // 2. Physical Stock Audit Reconciliation via pure engine, with the
       // physical ceiling on every count (the slice refuses an over-ceiling
       // count, 422 VAN_STOCK_COUNT_IMPLAUSIBLE, before any stock move below).
       const stockAuditDigits = currencyMoneyDigits(await tenantBaseCurrency(trxAny, tenantId));
-      stockAuditResult = await auditSettleStockCounts(trxAny, {
-        tenantId,
-        tripId: payload.tripId,
-        vanLocationId,
-        openedAt: lockedTrip.opened_at ?? null,
-        remainingStocks,
-        countedStock: payload.countedStock,
-        digits: stockAuditDigits,
-      });
-      totalStockVarianceCost = stockAuditResult.totalStockShortageCost;
-      totalStockOverageCost = stockAuditResult.totalStockOverageCost;
+      stockAuditResult = deferStockCount
+        ? null
+        : await auditSettleStockCounts(trxAny, {
+            tenantId,
+            tripId: payload.tripId,
+            vanLocationId,
+            openedAt: lockedTrip.opened_at ?? null,
+            remainingStocks,
+            countedStock: payload.countedStock,
+            digits: stockAuditDigits,
+          });
+      totalStockVarianceCost = stockAuditResult?.totalStockShortageCost ?? 0;
+      totalStockOverageCost = stockAuditResult?.totalStockOverageCost ?? 0;
 
       // INV-VAN-SETTLE-COUNT-OVERAGE-VISIBLE: an item nobody counted
       // is NOT certified balanced. Refuse the settle — inside the
@@ -476,7 +502,7 @@ export class SettleTripService {
       // flag certifying an unverified item as balanced would be the
       // same false certification this fix removes. A van with no
       // remaining stock has no uncounted items and settles normally.
-      if (stockAuditResult.hasUncountedItems) {
+      if (stockAuditResult?.hasUncountedItems) {
         const names = stockAuditResult.uncountedItems.map((u) => `${u.productName} (#${u.productId})`).join('، ');
         throw new AppError(
           `لا يمكن تصفية الرحلة قبل اكتمال الجرد: الأصناف التالية لم تُعدّ بعد — ${names}. أعدّ كل صنف في السيارة (أو أكّد كميته بعد الفحص الفعلي) ثم أعد التصفية.`,
@@ -486,7 +512,7 @@ export class SettleTripService {
       }
 
       // Deduct missing stock items if shortage was detected
-      for (const itemVariance of stockAuditResult.itemVariances) {
+      for (const itemVariance of stockAuditResult?.itemVariances ?? []) {
         if (itemVariance.status === 'shortage' && itemVariance.varianceQty < 0) {
           const shortageQty = Math.abs(itemVariance.varianceQty);
           await this.moveVanStock(trx, {
@@ -535,7 +561,7 @@ export class SettleTripService {
       // postVanTripSettlement), never by a silent stock or income
       // increase. No pharmacy-batch move: found units carry no batch
       // identity to attach them to.
-      for (const itemVariance of stockAuditResult.itemVariances) {
+      for (const itemVariance of stockAuditResult?.itemVariances ?? []) {
         if (itemVariance.status === 'overage' && itemVariance.varianceQty > 0) {
           await this.moveVanStock(trx, {
             productId: itemVariance.productId,
@@ -683,6 +709,21 @@ export class SettleTripService {
           night_stock_approved: Boolean(payload.nightStockApproved),
           night_stock_approved_by: payload.nightStockApproved ? actorUserId || null : null,
           night_stock_notes: payload.nightStockNotes || null,
+          ...(deferStockCount
+            ? {
+                stock_count_deferred_at: sql`NOW()`,
+                stock_count_snapshot: JSON.stringify(
+                  remainingStocks.map((r: any) => ({
+                    productId: Number(r.productId),
+                    productName: String(r.name || ''),
+                    expectedQty: Number(r.qty || 0),
+                    costPrice: Number(r.costPrice || 0),
+                  })),
+                ),
+                stock_count_resolved_at: null,
+                stock_count_resolved_by: null,
+              }
+            : {}),
           end_odometer: effectiveEndOdometer ?? null,
           distance_km: odometerResult.distanceKm,
           variance: cashVariance,

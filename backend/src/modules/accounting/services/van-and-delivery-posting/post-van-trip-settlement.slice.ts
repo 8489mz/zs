@@ -104,6 +104,8 @@ export class PostVanTripSettlementSlice {
       repId?: number | null;
       repName?: string | null;
       costCenterId?: number | null;
+      /** Explicit journal identity (deferred morning count). */
+      journalSourceType?: string;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
@@ -116,7 +118,7 @@ export class PostVanTripSettlementSlice {
     const existing = await queryable
       .selectFrom('journal_entries')
       .select('id')
-      .where('source_type', '=', 'van_trip_settlement')
+      .where('source_type', '=', params.journalSourceType ?? 'van_trip_settlement')
       .where('source_id', '=', tripId)
       .where('tenant_id', '=', scope.tenantId)
       .executeTakeFirst();
@@ -321,7 +323,7 @@ export class PostVanTripSettlementSlice {
     stampRepAttribution(lines, params, repName);
     try {
       const entryId = await this.insertPostedJournal(queryable, {
-        sourceType: 'van_trip_settlement',
+        sourceType: params.journalSourceType ?? 'van_trip_settlement',
         sourceId: tripId,
         tenantId: scope.tenantId,
         accountId: scope.accountId,
@@ -339,7 +341,7 @@ export class PostVanTripSettlementSlice {
         const existing2 = await queryable
           .selectFrom('journal_entries')
           .select('id')
-          .where('source_type', '=', 'van_trip_settlement')
+          .where('source_type', '=', params.journalSourceType ?? 'van_trip_settlement')
           .where('source_id', '=', tripId)
           .where('tenant_id', '=', scope.tenantId)
           .executeTakeFirst();
