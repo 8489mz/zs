@@ -1,22 +1,10 @@
 // Cart pricing for the van sale: every price a cart line carries comes
 // from resolveVanLinePrice, the phone's mirror of the sale writer.
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  type Dispatch,
-  type SetStateAction,
-} from "react";
-import type {
-  VanActiveTripResponse,
-  VanStockItem,
-} from "@/features/delivery-reps/api/van-sales.api";
-import type { CartItem } from "@/features/delivery-reps/components/VanSaleTab";
-import { refreshStoredBonusPrice } from "@/features/delivery-reps/components/van-sale/van-sale-bonus";
-import {
-  resolveVanLinePrice,
-  type VanLinePrice,
-} from "@/features/delivery-reps/utils/van-line-price.utils";
+import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
+import type { VanActiveTripResponse, VanStockItem } from '@/features/delivery-reps/api/van-sales.api';
+import type { CartItem } from '@/features/delivery-reps/components/VanSaleTab';
+import { refreshStoredBonusPrice } from '@/features/delivery-reps/components/van-sale/van-sale-bonus';
+import { resolveVanLinePrice, type VanLinePrice } from '@/features/delivery-reps/utils/van-line-price.utils';
 
 type PricingCustomer = {
   id: number;
@@ -32,9 +20,7 @@ export function applyLinePrice(line: CartItem, price: VanLinePrice): CartItem {
     unitPrice: price.unitPrice,
     originalPrice: price.originalPrice,
     offerBadge: price.offerBadge,
-    lineDiscount: line.lineDiscount
-      ? Math.min(line.lineDiscount, line.qty * price.unitPrice) || undefined
-      : undefined,
+    lineDiscount: line.lineDiscount ? Math.min(line.lineDiscount, line.qty * price.unitPrice) || undefined : undefined,
   };
 }
 
@@ -45,11 +31,7 @@ export function cartTotals(lines: CartItem[]) {
   for (const c of lines) {
     if (c.isBonus) continue;
     total += c.qty * c.unitPrice - (c.lineDiscount || 0);
-    subtotal +=
-      c.qty *
-      (c.originalPrice && c.originalPrice > c.unitPrice
-        ? c.originalPrice
-        : c.unitPrice);
+    subtotal += c.qty * (c.originalPrice && c.originalPrice > c.unitPrice ? c.originalPrice : c.unitPrice);
   }
   return {
     cart: lines,
@@ -87,7 +69,7 @@ export function useVanCartPricing({
       item: VanStockItem,
       qty: number,
       multiplier: number,
-      paymentMethod: "cash" | "credit" = "cash",
+      paymentMethod: 'cash' | 'credit' = 'cash',
       customer: PricingCustomer | null = selectedCustomer,
     ) =>
       resolveVanLinePrice({
@@ -104,39 +86,26 @@ export function useVanCartPricing({
   );
 
   const repriceLines = useCallback(
-    (
-      lines: CartItem[],
-      paymentMethod: "cash" | "credit",
-      customer: PricingCustomer | null = selectedCustomer,
-    ) =>
+    (lines: CartItem[], paymentMethod: 'cash' | 'credit', customer: PricingCustomer | null = selectedCustomer) =>
       lines.map((line) => {
-        const item = data?.inventory?.find(
-          (it) => it.productId === line.productId,
-        );
+        const item = data?.inventory?.find((it) => it.productId === line.productId);
         if (!item) return line;
         const mult = Number(line.unitMultiplier || 1);
-        return applyLinePrice(
-          line,
-          priceLine(item, line.qty, mult, paymentMethod, customer),
-        );
+        return applyLinePrice(line, priceLine(item, line.qty, mult, paymentMethod, customer));
       }),
     [data?.inventory, priceLine, selectedCustomer],
   );
 
   /** Lines opened from a loaded customer order price for THAT customer. */
   const priceOrderLines = (lines: CartItem[], customerId: number) =>
-    repriceLines(
-      lines,
-      "cash",
-      customers.find((c) => Number(c.id) === customerId) || null,
-    );
+    repriceLines(lines, 'cash', customers.find((c) => Number(c.id) === customerId) || null);
 
   // Reprice existing cart lines whenever the customer (and therefore the
   // price tier/list) or the trip inventory changes.
   useEffect(() => {
     if (!data?.inventory?.length) return;
     setCart((prev) => {
-      const next = repriceLines(prev, "cash");
+      const next = repriceLines(prev, 'cash');
       return next.every((line, i) => samePrice(line, prev[i])) ? prev : next;
     });
   }, [repriceLines, data?.inventory, setCart]);

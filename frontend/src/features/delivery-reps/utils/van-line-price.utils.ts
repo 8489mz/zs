@@ -3,21 +3,12 @@
 // pickBestApplicableOffer). The server is the authority: any change to
 // its pricing must be mirrored here and in
 // backend/test/fixtures/van-line-price-cases.json, which pins both.
-import type {
-  VanStockItem,
-  VanStockOffer,
-} from "@/features/delivery-reps/api/van-sales/van-sales-types-a";
-import type { VanActiveTripResponse } from "@/features/delivery-reps/api/van-sales.api";
-import {
-  currencyMoneyDigits,
-  roundMoneyValue,
-  type MoneyDigits,
-} from "@/shared/utils/money";
-import { getGlobalSystemCurrency } from "@/lib/currencies";
+import type { VanStockItem, VanStockOffer } from '@/features/delivery-reps/api/van-sales/van-sales-types-a';
+import type { VanActiveTripResponse } from '@/features/delivery-reps/api/van-sales.api';
+import { currencyMoneyDigits, roundMoneyValue, type MoneyDigits } from '@/shared/utils/money';
+import { getGlobalSystemCurrency } from '@/lib/currencies';
 
-export type VanPriceList = NonNullable<
-  VanActiveTripResponse["priceLists"]
->[number];
+export type VanPriceList = NonNullable<VanActiveTripResponse['priceLists']>[number];
 
 export interface VanLinePriceInput {
   item: VanStockItem;
@@ -44,10 +35,8 @@ export interface VanLinePrice {
   offerBadge?: string;
 }
 
-export function vanSaleTerms(paymentMethod: string): "cash" | "credit" {
-  return paymentMethod === "credit" || paymentMethod === "split"
-    ? "credit"
-    : "cash";
+export function vanSaleTerms(paymentMethod: string): 'cash' | 'credit' {
+  return paymentMethod === 'credit' || paymentMethod === 'split' ? 'credit' : 'cash';
 }
 
 const positive = (value: unknown): number => {
@@ -55,53 +44,45 @@ const positive = (value: unknown): number => {
   return n > 0 ? n : 0;
 };
 
-function zonedClock(
-  now: Date,
-  timezone?: string,
-): { day: string; weekday: number; minutes: number } {
+function zonedClock(now: Date, timezone?: string): { day: string; weekday: number; minutes: number } {
   const format = (timeZone: string) =>
-    new Intl.DateTimeFormat("en-US", {
+    new Intl.DateTimeFormat('en-US', {
       timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      weekday: "short",
-      hour: "numeric",
-      minute: "numeric",
-      hourCycle: "h23",
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      weekday: 'short',
+      hour: 'numeric',
+      minute: 'numeric',
+      hourCycle: 'h23',
     }).formatToParts(now);
   let parts: Intl.DateTimeFormatPart[];
   try {
-    parts = format(timezone || "Africa/Cairo");
+    parts = format(timezone || 'Africa/Cairo');
   } catch {
-    parts = format("Africa/Cairo");
+    parts = format('Africa/Cairo');
   }
-  const get = (type: string) => parts.find((p) => p.type === type)?.value || "";
+  const get = (type: string) => parts.find((p) => p.type === type)?.value || '';
   return {
-    day: `${get("year")}-${get("month")}-${get("day")}`,
-    weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(
-      get("weekday"),
-    ),
-    minutes: Number(get("hour")) * 60 + Number(get("minute")),
+    day: `${get('year')}-${get('month')}-${get('day')}`,
+    weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday')),
+    minutes: Number(get('hour')) * 60 + Number(get('minute')),
   };
 }
 
-function isOfferActive(
-  offer: VanStockOffer,
-  clock: ReturnType<typeof zonedClock>,
-): boolean {
+function isOfferActive(offer: VanStockOffer, clock: ReturnType<typeof zonedClock>): boolean {
   if (offer.startDate && offer.startDate > clock.day) return false;
   if (offer.endDate && offer.endDate < clock.day) return false;
   if (offer.daysOfWeek?.trim()) {
     const allowed = offer.daysOfWeek
-      .split(",")
+      .split(',')
       .map((d) => Number(d.trim()))
       .filter((d) => !Number.isNaN(d));
     if (allowed.length > 0 && !allowed.includes(clock.weekday)) return false;
   }
   if (offer.happyHourStart?.trim() && offer.happyHourEnd?.trim()) {
     const toMinutes = (value: string) => {
-      const [h, m] = value.split(":").map(Number);
+      const [h, m] = value.split(':').map(Number);
       return (h || 0) * 60 + (m || 0);
     };
     const start = toMinutes(offer.happyHourStart);
@@ -116,11 +97,8 @@ function isOfferActive(
 }
 
 function offerMinQty(offer: VanStockOffer): number {
-  if (offer.offerType === "bogo") {
-    return (
-      Math.max(1, Number(offer.bogoBuyQty || 1)) +
-      Math.max(1, Number(offer.bogoGetQty || 1))
-    );
+  if (offer.offerType === 'bogo') {
+    return Math.max(1, Number(offer.bogoBuyQty || 1)) + Math.max(1, Number(offer.bogoGetQty || 1));
   }
   return Math.max(1, Number(offer.minQty || 1));
 }
@@ -129,37 +107,24 @@ function bogoTerms(offer: VanStockOffer) {
   return {
     buy: Math.max(1, Number(offer.bogoBuyQty || 1)),
     get: Math.max(1, Number(offer.bogoGetQty || 1)),
-    pct: Math.min(
-      100,
-      Math.max(
-        0,
-        Number(offer.bogoDiscountPercent ?? (Number(offer.value || 0) || 100)),
-      ),
-    ),
+    pct: Math.min(100, Math.max(0, Number(offer.bogoDiscountPercent ?? (Number(offer.value || 0) || 100)))),
   };
 }
 
 /** Mirrors calculateOfferAdjustedPrice: used only to RANK offers. */
-function rankingPrice(
-  base: number,
-  offer: VanStockOffer,
-  qty: number,
-  digits: MoneyDigits,
-): number {
+function rankingPrice(base: number, offer: VanStockOffer, qty: number, digits: MoneyDigits): number {
   const value = Number(offer.value || 0);
   const round = (n: number) => roundMoneyValue(n, digits);
   const q = Math.max(1, qty || 1);
-  if (offer.offerType === "percent" && value > 0)
-    return round(Math.max(0, base - (base * value) / 100));
-  if (offer.offerType === "fixed" && value > 0)
-    return round(Math.max(0, base - value));
-  if (offer.offerType === "price") return round(Math.max(0, value));
-  if (offer.offerType === "bundle") {
+  if (offer.offerType === 'percent' && value > 0) return round(Math.max(0, base - (base * value) / 100));
+  if (offer.offerType === 'fixed' && value > 0) return round(Math.max(0, base - value));
+  if (offer.offerType === 'price') return round(Math.max(0, value));
+  if (offer.offerType === 'bundle') {
     const minQty = Math.max(1, Number(offer.minQty || 1));
     if (q < minQty) return round(base);
     return round((Math.floor(q / minQty) * value + (q % minQty) * base) / q);
   }
-  if (offer.offerType === "bogo") {
+  if (offer.offerType === 'bogo') {
     const { buy, get, pct } = bogoTerms(offer);
     const cycle = buy + get;
     if (q < cycle) return round(base);
@@ -181,8 +146,7 @@ function pickOffer(
     .filter((o) => isOfferActive(o, clock) && qty >= offerMinQty(o))
     .sort(
       (a, b) =>
-        rankingPrice(baseUnitPrice, a, qty, digits) -
-          rankingPrice(baseUnitPrice, b, qty, digits) ||
+        rankingPrice(baseUnitPrice, a, qty, digits) - rankingPrice(baseUnitPrice, b, qty, digits) ||
         offerMinQty(b) - offerMinQty(a) ||
         Number(b.value || 0) - Number(a.value || 0),
     )[0];
@@ -198,24 +162,21 @@ function offerUnitPrice(
 ): number | null {
   const value = Number(offer.value || 0);
   const round = (n: number) => roundMoneyValue(n, digits);
-  if (offer.offerType === "percent" && value > 0) {
+  if (offer.offerType === 'percent' && value > 0) {
     return round(Math.max(0, round(base * (1 - value / 100))) * multiplier);
   }
-  if (offer.offerType === "fixed" && value > 0)
-    return round(Math.max(0, round(base - value)) * multiplier);
-  if (offer.offerType === "price" && value > 0)
-    return round(value * multiplier);
-  if (offer.offerType === "bundle" && value > 0) {
+  if (offer.offerType === 'fixed' && value > 0) return round(Math.max(0, round(base - value)) * multiplier);
+  if (offer.offerType === 'price' && value > 0) return round(value * multiplier);
+  if (offer.offerType === 'bundle' && value > 0) {
     const minQty = Math.max(1, Number(offer.minQty || 1));
     const total = Math.floor(qty / minQty) * value + (qty % minQty) * base;
     return round((total / qty) * multiplier);
   }
-  if (offer.offerType === "bogo") {
+  if (offer.offerType === 'bogo') {
     const { buy, get, pct } = bogoTerms(offer);
     const cycle = buy + get;
     if (qty < cycle) return null;
-    const free =
-      Math.floor(qty / cycle) * get + Math.max(0, (qty % cycle) - buy);
+    const free = Math.floor(qty / cycle) * get + Math.max(0, (qty % cycle) - buy);
     const net = Math.max(0, qty * base - free * base * (pct / 100));
     return round((net / qty) * multiplier);
   }
@@ -224,17 +185,14 @@ function offerUnitPrice(
 
 function offerBadgeText(offer: VanStockOffer): string {
   const value = Number(offer.value || 0);
-  if (offer.offerType === "percent") return `خصم ${value}%`;
-  if (offer.offerType === "fixed") return `خصم ${value} ج.م`;
-  if (offer.offerType === "bundle")
-    return `باقة ${offerMinQty(offer)} قطع بسعر ${value}`;
-  if (offer.offerType === "bogo") {
+  if (offer.offerType === 'percent') return `خصم ${value}%`;
+  if (offer.offerType === 'fixed') return `خصم ${value} ج.م`;
+  if (offer.offerType === 'bundle') return `باقة ${offerMinQty(offer)} قطع بسعر ${value}`;
+  if (offer.offerType === 'bogo') {
     const { buy, get, pct } = bogoTerms(offer);
-    return pct === 100
-      ? `اشتري ${buy} واحصل على ${get} مجاناً`
-      : `اشتري ${buy} و${get} بخصم ${pct}%`;
+    return pct === 100 ? `اشتري ${buy} واحصل على ${get} مجاناً` : `اشتري ${buy} و${get} بخصم ${pct}%`;
   }
-  return "سعر عرض خاص";
+  return 'سعر عرض خاص';
 }
 
 /**
@@ -253,21 +211,16 @@ function listPiecePrice(
   const rule = list.items
     .filter((r) => r.productId === item.productId && r.minQuantity <= pieces)
     .sort((a, b) => b.minQuantity - a.minQuantity)[0];
-  if (rule?.fixedPrice != null && rule.fixedPrice >= 0)
-    return Number(rule.fixedPrice);
+  if (rule?.fixedPrice != null && rule.fixedPrice >= 0) return Number(rule.fixedPrice);
 
-  const isMarkupCost = list.type === "markup_cost";
+  const isMarkupCost = list.type === 'markup_cost';
   // The rep response carries no cost: markup lists arrive as ready
   // fixed prices. An older snapshot may still hold the cost.
   const unitCost = Math.max(0, Number(item.costPrice || 0));
   const rulePct = Number(rule?.discountPercent || 0);
-  const pct = Math.min(
-    isMarkupCost ? 1000 : 90,
-    rulePct > 0 ? rulePct : Number(list.defaultDiscountPercent || 0),
-  );
+  const pct = Math.min(isMarkupCost ? 1000 : 90, rulePct > 0 ? rulePct : Number(list.defaultDiscountPercent || 0));
   if (!(pct > 0)) return base;
-  if (isMarkupCost && unitCost > 0)
-    return roundMoneyValue(unitCost * (1 + pct / 100), digits);
+  if (isMarkupCost && unitCost > 0) return roundMoneyValue(unitCost * (1 + pct / 100), digits);
   return roundMoneyValue(Math.max(0, base * (1 - pct / 100)), digits);
 }
 
@@ -277,64 +230,45 @@ export function resolveVanLinePrice(input: VanLinePriceInput): VanLinePrice {
   const multiplier = Number(input.multiplier || 1);
   const qty = Number(input.qty || 1);
   const type = customer?.customer_type;
-  const creditTerms = vanSaleTerms(input.paymentMethod) === "credit";
+  const creditTerms = vanSaleTerms(input.paymentMethod) === 'credit';
   // An older server or snapshot sends no offers: retailPrice (offer
   // included) is then the retail base and no offer logic runs.
   const legacy = item.offers === undefined;
-  const retail = Number(
-    (legacy ? item.retailPrice : (item.baseRetailPrice ?? item.retailPrice)) ||
-      0,
-  );
+  const retail = Number((legacy ? item.retailPrice : (item.baseRetailPrice ?? item.retailPrice)) || 0);
   const wholesale = positive(item.wholesalePrice);
   const credit = creditTerms ? positive(item.creditPrice) : 0;
 
   let base: number;
-  if (type === "wholesale" && wholesale) base = wholesale;
-  else if (type === "half_wholesale" && !legacy)
-    base = positive(item.halfWholesalePrice) || wholesale || retail;
-  else base = (type === "half_wholesale" ? 0 : credit) || retail;
+  if (type === 'wholesale' && wholesale) base = wholesale;
+  else if (type === 'half_wholesale' && !legacy) base = positive(item.halfWholesalePrice) || wholesale || retail;
+  else base = (type === 'half_wholesale' ? 0 : credit) || retail;
 
   const lists = input.priceLists || [];
-  const assignedId =
-    customer?.priceListId != null ? Number(customer.priceListId) : null;
-  const list =
-    (assignedId ? lists.find((l) => l.id === assignedId) : undefined) ||
-    lists.find((l) => l.isDefault);
+  const assignedId = customer?.priceListId != null ? Number(customer.priceListId) : null;
+  const list = (assignedId ? lists.find((l) => l.id === assignedId) : undefined) || lists.find((l) => l.isDefault);
 
   if (list) {
     // A list replaces the offers entirely, and on credit terms it
     // discounts from the credit price (never for a wholesale customer).
-    const listBase = type !== "wholesale" && credit ? credit : base;
-    const piece = listPiecePrice(
-      list,
-      item,
-      listBase,
-      Math.max(1, qty * multiplier),
-      digits,
-    );
+    const listBase = type !== 'wholesale' && credit ? credit : base;
+    const piece = listPiecePrice(list, item, listBase, Math.max(1, qty * multiplier), digits);
     return { unitPrice: roundMoneyValue(piece * multiplier, digits) };
   }
 
   const baseUnitPrice = roundMoneyValue(base * multiplier, digits);
   if (legacy) {
-    const offerIncluded =
-      base === retail && Number(item.originalPrice || 0) > retail;
+    const offerIncluded = base === retail && Number(item.originalPrice || 0) > retail;
     return offerIncluded
       ? {
           unitPrice: baseUnitPrice,
-          originalPrice: roundMoneyValue(
-            Number(item.originalPrice) * multiplier,
-            digits,
-          ),
+          originalPrice: roundMoneyValue(Number(item.originalPrice) * multiplier, digits),
           offerBadge: item.offerBadge,
         }
       : { unitPrice: baseUnitPrice };
   }
 
   const offer = pickOffer(item.offers || [], input, baseUnitPrice, digits);
-  const offered = offer
-    ? offerUnitPrice(offer, base, qty, multiplier, digits)
-    : null;
+  const offered = offer ? offerUnitPrice(offer, base, qty, multiplier, digits) : null;
   if (!offer || offered == null) return { unitPrice: baseUnitPrice };
   return {
     unitPrice: offered,
