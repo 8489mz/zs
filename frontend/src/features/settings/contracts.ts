@@ -19,6 +19,17 @@ function cleanWalletProviderName(provider: unknown, walletNumber: unknown) {
   return name === 'فودافون كاش' && !cleanTransferNumber(walletNumber) ? '' : name;
 }
 
+const WEEK_START_DAYS = ['saturday', 'sunday', 'monday'] as const;
+type WeekStartDay = (typeof WEEK_START_DAYS)[number];
+
+// The server stores this setting as week_start_day; weekStartDay is the
+// older spelling.
+export function readStoredWeekStartDay(settings: unknown): WeekStartDay {
+  const current = settings as Record<string, any> | undefined;
+  const stored = [current?.week_start_day, current?.weekStartDay].find((day) => WEEK_START_DAYS.includes(day));
+  return stored ?? 'saturday';
+}
+
 // INV-FE3-FRONTEND-BOOK-DIGITS: taxRate is a PERCENT, not money — it
 // keeps 2dp on purpose (renamed from normalizeMoney so the next reader
 // does not "fix" it into money rounding). Money below uses normalizeMoney.
@@ -81,7 +92,8 @@ export function buildSettingsUpdatePayload(
     ? (values.paperSize === 'receipt' ? 'receipt' : 'a4')
     : (current?.paperSize === 'a4' ? 'a4' : 'receipt');
 
-  const managerPin = values.managerPin !== undefined ? cleanText(values.managerPin) : cleanText(current?.managerPin);
+  // Only a typed PIN travels; the stored one is never sent back.
+  const managerPin = cleanText(values.managerPin);
   const autoBackup = values.autoBackup !== undefined
     ? (values.autoBackup === 'off' ? 'off' : 'on')
     : (current?.autoBackup === 'off' ? 'off' : 'on');
@@ -117,8 +129,17 @@ export function buildSettingsUpdatePayload(
     ? Math.max(0, normalizeMoney(Number(values.defaultDeliveryFee || 0), bookDigits))
     : Math.max(0, normalizeMoney(Number(current?.defaultDeliveryFee || 0), bookDigits));
 
+  const { managerPin: _storedPin, ...carried } = (currentSettings || {}) as Record<string, any>;
+  // Form fields the server takes as they are.
+  const passthrough = Object.fromEntries(
+    ['country', 'enableGuestPagers', 'vanSettlementRequireSupervisorPin']
+      .filter((key) => (values as Record<string, any>)[key] !== undefined)
+      .map((key) => [key, (values as Record<string, any>)[key]]),
+  );
+
   const settings = {
-    ...(currentSettings || {}),
+    ...(carried as AppSettings),
+    ...passthrough,
     storeName,
     brandName,
     phone,
@@ -484,9 +505,9 @@ export function buildSettingsUpdatePayload(
     timezone: values.timezone !== undefined
       ? cleanText(values.timezone, 'Africa/Cairo')
       : cleanText(current?.timezone, 'Africa/Cairo'),
-    weekStartDay: ['saturday', 'sunday', 'monday'].includes(values.weekStartDay)
-      ? values.weekStartDay
-      : (['saturday', 'sunday', 'monday'].includes(current?.weekStartDay) ? current?.weekStartDay : 'saturday'),
+    weekStartDay: WEEK_START_DAYS.includes(values.weekStartDay)
+      ? (values.weekStartDay as WeekStartDay)
+      : readStoredWeekStartDay(current),
     dateFormat: values.dateFormat !== undefined
       ? (values.dateFormat === 'yyyy-MM-dd' ? 'yyyy-MM-dd' : 'dd/MM/yyyy')
       : (current?.dateFormat === 'yyyy-MM-dd' ? 'yyyy-MM-dd' : 'dd/MM/yyyy'),

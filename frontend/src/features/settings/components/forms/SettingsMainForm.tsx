@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,15 +10,17 @@ import { normalizeText, type SettingsMainFormProps } from '@/features/settings/c
 import { useLocalePreference } from '@/shared/locale/LocaleProvider';
 import { useSettingsUpdateMutation } from '@/features/settings/hooks/useSettingsMutations';
 import { buildZPayFormValues, buildAntiTheftFormValues } from '@/features/settings/contracts';
-import { resolveBridgePrinter, resolveElectronPrinter } from '@/lib/printer-preferences';
-import { isPrintToggleOn } from '@/lib/pos-printing/shared';
+import { buildSettingsFormValues } from '@/features/settings/lib/settings-form-values';
+import { applyVerticalSubmitRules, classifySubmitVertical } from '@/features/settings/lib/settings-vertical-rules';
+import type { SettingsFormSnapshot } from '@/features/settings/lib/settings-changes';
+import { resolveElectronPrinter } from '@/lib/printer-preferences';
 import { useAuthStore } from '@/stores/auth-store';
 
-import { SETTINGS_FIELD_METADATA, parseBoundedNumber, parseRawNumber } from './settings-field-metadata';
+import { SETTINGS_FIELD_METADATA } from './settings-field-metadata';
 import { SettingsMainFormSetupBanner } from './settings-main-form/settings-main-form-setup-banner';
 import { SettingsMainFormNotices } from './settings-main-form/settings-main-form-notices';
 import { SettingsMainFormTabs } from './settings-main-form/settings-main-form-tabs';
-import { DEFAULT_DISPLAY_SURFACE_THEME, normalizeDisplaySurfaceTheme } from '@/lib/theme';
+import { DEFAULT_DISPLAY_SURFACE_THEME } from '@/lib/theme';
 import { SettingsMainFormActions } from './settings-main-form/settings-main-form-actions';
 export { SETTINGS_FIELD_METADATA };
 
@@ -208,11 +210,23 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
   });
 
   const tenant = useAuthStore((s) => s.tenant);
-  const mutation = useSettingsUpdateMutation(settings, setupMode ? onSetupAdvance : undefined);
+  // The settings and values the form currently compares against.
+  const openedRef = useRef<SettingsFormSnapshot | null>(null);
+  const mutation = useSettingsUpdateMutation(settings, setupMode ? onSetupAdvance : undefined, {
+    setupMode,
+    getOpened: () => {
+      const opened = openedRef.current;
+      if (!opened) return null;
+      const values = { ...opened.values };
+      applyVerticalSubmitRules(values, tenant, opened.settings);
+      return { settings: opened.settings, values };
+    },
+    onSaved: (saved) => form.reset({ ...saved, managerPin: '' } as SettingsFormInput),
+  });
   const [showSaveSuccess, setShowSaveSuccess] = useState(false);
 
   useEffect(() => {
-    if (mutation.isSuccess) {
+    if (mutation.isSuccess && mutation.data) {
       setShowSaveSuccess(true);
       const timer = window.setTimeout(() => setShowSaveSuccess(false), 3500);
       return () => window.clearTimeout(timer);
@@ -285,7 +299,7 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
   useEffect(() => {
     if (!systemPrinters.length || !settings) return;
     for (const key of ['posElectronCashierPrinter', 'posElectronKitchenPrinter', 'posElectronBarcodePrinter', 'posElectronDocumentPrinter'] as const) {
-      const saved = String((settings as any)[key] || '').trim();
+      const saved = resolveElectronPrinter(key === 'posElectronCashierPrinter' ? 'cashier' : key === 'posElectronKitchenPrinter' ? 'kitchen' : key === 'posElectronBarcodePrinter' ? 'barcode' : 'document', settings);
       if (saved && form.getValues(key) !== saved) form.setValue(key, saved, { shouldDirty: false });
     }
   }, [systemPrinters, settings, form]);
@@ -330,228 +344,17 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
 
   useEffect(() => {
     if (!settings) return;
-    const clothingEnabled = settings.clothingModuleEnabled === true;
-    const rawActivity = String(tenant?.activityType || tenant?.pillar || settings.activityType || (settings as any)?.businessIndustry || tenant?.businessName || settings?.storeName || 'retail_general').trim().toLowerCase();
-    const isContractingVertical = rawActivity === 'contracting' || rawActivity === 'construction' || rawActivity === 'مقاولات';
-    const isMaritimeVertical = rawActivity === 'maritime_freight' || rawActivity === 'maritime' || rawActivity === 'freight' || rawActivity === 'shipping' || rawActivity === 'شحن';
-    const isWholesaleVertical = rawActivity === 'wholesale_van' || rawActivity === 'wholesale' || rawActivity === 'distribution' || rawActivity.includes('توزيع') || rawActivity.includes('فان') || rawActivity.includes('جمل');
-    const isWarehousingVertical = rawActivity === 'warehousing' || rawActivity === 'warehouse' || rawActivity === 'wms' || rawActivity.includes('مخازن') || rawActivity.includes('مستودع');
-
-    form.reset({
-      storeName: settings.storeName || 'Z Systems',
-      brandName: settings.brandName || settings.storeName || 'Z Systems',
-      phone: settings.phone || '',
-      address: settings.address || '',
-      lowStockThreshold: Number(settings.lowStockThreshold || 5),
-      invoiceFooter: settings.invoiceFooter || '',
-      invoiceQR: settings.invoiceQR || '',
-      taxNumber: settings.taxNumber || '',
-      taxRate: Number(settings.taxRate || 0),
-      taxMode: settings.taxMode === 'inclusive' ? 'inclusive' : 'exclusive',
-      paperSize: settings.paperSize === 'receipt' ? 'receipt' : 'a4',
-      receiptWidthMm: settings.receiptWidthMm === 58 ? 58 : 80,
-      managerPin: '',
-      autoBackup: settings.autoBackup === 'off' ? 'off' : 'on',
-      accentColor: settings.accentColor || '#170c5c',
-      displaySurfaceTheme: normalizeDisplaySurfaceTheme(settings.displaySurfaceTheme) ?? DEFAULT_DISPLAY_SURFACE_THEME,
-      logoData: settings.logoData || '',
-      businessIndustry: ((settings as any)?.businessIndustry as any) || (isWholesaleVertical ? 'wholesale' : 'general'),
-      currentBranchId: settings.currentBranchId || '',
-      currentLocationId: settings.currentLocationId || '',
-      clothingModuleEnabled: clothingEnabled,
-      enableMobileStoreFeatures: settings.enableMobileStoreFeatures === true,
-      enablePharmacyModule: settings.enablePharmacyModule === true,
-      servicesModuleEnabled: settings.servicesModuleEnabled === true,
-      maintenanceProfile: settings.maintenanceProfile || 'mobile',
-      enableEnterpriseFeatures: isContractingVertical || isMaritimeVertical || isWholesaleVertical || isWarehousingVertical ? true : (settings.enableEnterpriseFeatures === true),
-      technicianCommissionRate: Number(settings.technicianCommissionRate ?? 30),
-      defaultProductKind: clothingEnabled && settings.defaultProductKind === 'fashion' ? 'fashion' : 'standard',
-      defaultPosMode: settings.defaultPosMode === 'touch' ? 'touch' : 'scanner',
-      deliveryFeeMode: settings.deliveryFeeMode === 'store_fleet' ? 'store_fleet' : 'freelance_courier',
-      storeFleetCommissionRate: Number(settings.storeFleetCommissionRate ?? 0),
-      defaultDeliveryFee: Number(settings.defaultDeliveryFee ?? 0),
-      vanSettlementRequireSupervisorPin: settings.vanSettlementRequireSupervisorPin === true,
-      vanSettlementBlindMode: settings.vanSettlementBlindMode === true,
-      vanBlindCountMode: settings.vanBlindCountMode ?? settings.vanSettlementBlindMode ?? true,
-      vanBlindCashMode: settings.vanBlindCashMode ?? settings.vanSettlementBlindMode ?? true,
-      vanShowRepTargets: settings.vanShowRepTargets ?? true,
-      // INV-VAN-REP-DISCOUNT-CAP-RANGE: no clamp here — a stored
-      // out-of-range value must reach the form so the schema range
-      // error fires instead of the value being silently rewritten.
-      vanRepDiscountCapPercent: parseRawNumber(
-        (settings as any).vanRepDiscountCapPercent ?? (settings as any).van_rep_discount_cap_percent,
-        5,
-      ),
-      cashDiscountPercent: parseBoundedNumber(
-        (settings as any).cashDiscountPercent ?? (settings as any).cash_discount_percent,
-        0,
-        0,
-        100,
-      ),
-      manufacturingModuleEnabled: settings.manufacturingModuleEnabled === true,
-      importModuleEnabled: settings.importModuleEnabled === true,
-      maritimeFreightModuleEnabled: isMaritimeVertical ? true : (settings.maritimeFreightModuleEnabled === true),
-      contractingModuleEnabled: isContractingVertical ? true : (settings.contractingModuleEnabled === true),
-      comboModuleEnabled: settings.comboModuleEnabled === true,
-      restaurantModuleEnabled: settings.restaurantModuleEnabled === true,
-      phoneOrdersModuleEnabled: settings.phoneOrdersModuleEnabled === true,
-      posShowCartMeta: settings.posShowCartMeta === true,
-      posProductCardLayout: (settings.posProductCardLayout as any) || 'comfortable',
-      posShowSearchBar: settings.posShowSearchBar !== false,
-      posShowPriceTierToggle: settings.posShowPriceTierToggle !== false,
-      posDefaultPriceType: settings.posDefaultPriceType === 'wholesale' ? 'wholesale' : 'retail',
-      posShowCategories: settings.posShowCategories !== false,
-      posShowQuickFilters: settings.posShowQuickFilters !== false,
-      posShowDaypartRow: settings.posShowDaypartRow === true,
-      posDuplicateScanMode: settings.posDuplicateScanMode === 'separate_line' ? 'separate_line' : 'merge',
-      printMergeIdenticalReceiptItems: settings.printMergeIdenticalReceiptItems === true,
-      posMobileGridColumns: settings.posMobileGridColumns === '3' ? '3' : settings.posMobileGridColumns === '2' ? '2' : 'auto',
-      posAutoHideBottomNav: settings.posAutoHideBottomNav !== false,
-      printDeliveryRepOnReceipt: settings.printDeliveryRepOnReceipt === true,
-      posModuleEnabled: isContractingVertical || isMaritimeVertical || isWholesaleVertical || isWarehousingVertical ? false : (settings.posModuleEnabled !== false),
-      purchasesModuleEnabled: isContractingVertical || isMaritimeVertical ? true : (settings.purchasesModuleEnabled !== false),
-      inventoryModuleEnabled: isContractingVertical ? true : (isMaritimeVertical ? false : (settings.inventoryModuleEnabled !== false)),
-      hrModuleEnabled: isContractingVertical || isMaritimeVertical ? true : (settings.hrModuleEnabled === true),
-      storefrontModuleEnabled: isWarehousingVertical || isContractingVertical || isMaritimeVertical || isWholesaleVertical ? false : (settings.storefrontModuleEnabled === true),
-      installmentsModuleEnabled: isWholesaleVertical ? true : (settings.installmentsModuleEnabled === true),
-      fixedAssetsModuleEnabled: isContractingVertical || isMaritimeVertical ? true : (settings.fixedAssetsModuleEnabled === true),
-      taxDeclarationModuleEnabled: isContractingVertical || isMaritimeVertical ? true : (settings.taxDeclarationModuleEnabled === true),
-      deliveryFleetModuleEnabled: isWholesaleVertical ? true : (settings.deliveryFleetModuleEnabled === true),
-      deliveryRepsModuleEnabled: settings.deliveryRepsModuleEnabled !== undefined
-        ? settings.deliveryRepsModuleEnabled === true
-        : (!isWholesaleVertical && settings.deliveryFleetModuleEnabled === true),
-      vanSalesModuleEnabled: isWholesaleVertical
-        ? true
-        : (settings.vanSalesModuleEnabled !== undefined
-          ? settings.vanSalesModuleEnabled === true
-          : (isWholesaleVertical && settings.deliveryFleetModuleEnabled === true)),
-      allowNegativeStockSales: settings.allowNegativeStockSales === true || settings.allowSellingBelowStock === true,
-      posHideOutOfStockItems: settings.posHideOutOfStockItems === true,
-      allowZeroPurchaseCost: settings.allowZeroPurchaseCost === true,
-      requireCashierShiftForSales: isWholesaleVertical || isWarehousingVertical || isContractingVertical || isMaritimeVertical ? false : (settings.requireCashierShiftForSales !== false),
-      requirePasswordOnShiftOpen: settings.requirePasswordOnShiftOpen === true,
-      restaurantTablesCount: Math.min(200, Math.max(1, Math.floor(Number(settings.restaurantTablesCount || 12)))),
-      loyaltyEnabled: (settings as any)?.loyaltyEnabled === true,
-      loyaltyPointsPer100Egp: Number((settings as any)?.loyaltyPointsPer100Egp ?? 10),
-      loyaltyPointRedeemValue: Number((settings as any)?.loyaltyPointRedeemValue ?? 0.1),
-      loyaltyMinRedeemPoints: Number((settings as any)?.loyaltyMinRedeemPoints ?? 50),
-      loyaltyMaxDiscountPercentage: Number((settings as any)?.loyaltyMaxDiscountPercentage ?? 50),
-      printShowLoyaltyPoints: (settings as any)?.printShowLoyaltyPoints === true,
-      posMaxDiscountThresholdEnabled: settings.posMaxDiscountThresholdEnabled === true,
-      posMaxDiscountThresholdType: (settings.posMaxDiscountThresholdType as any) || 'percentage',
-      posMaxDiscountThresholdValue: Number(settings.posMaxDiscountThresholdValue ?? 10),
-      posSmallDiscountFlatAllowance: Number((settings as any).posSmallDiscountFlatAllowance ?? 2),
-      posLargeCashRefundThreshold: Number((settings as any).posLargeCashRefundThreshold ?? 500),
-      posKitchenPrinterEnabled: settings.posKitchenPrinterEnabled === true,
-      posAutoPrintReceipt: settings.posAutoPrintReceipt !== false,
-      posCashDrawerPrinterEnabled: settings.posCashDrawerPrinterEnabled === true,
-      posKitchenPrinterAuto: settings.posKitchenPrinterAuto === true,
-      posKitchenPrinterMode: settings.posKitchenPrinterMode || 'detailed',
-      posKitchenLanguage: (settings as any).posKitchenLanguage || 'dual',
-      printBilingualItemNames: (settings as any).printBilingualItemNames === true,
-      posElectronCashierPrinter: resolveElectronPrinter('cashier', settings), posElectronKitchenPrinter: resolveElectronPrinter('kitchen', settings), posElectronBarcodePrinter: resolveElectronPrinter('barcode', settings), posElectronDocumentPrinter: resolveElectronPrinter('document', settings),
-      posWindowsPrinterName: resolveBridgePrinter('cashier', settings), posWindowsBarcodePrinterName: resolveBridgePrinter('barcode', settings), posWindowsDocumentPrinterName: resolveBridgePrinter('document', settings),
-      posNetworkThermalPrinterIp: settings.posNetworkThermalPrinterIp || '',
-      posNetworkThermalPrinterPort: Number((settings as any).posNetworkThermalPrinterPort ?? 9100) || 9100,
-      weightedBarcodeEnabled: settings.weightedBarcodeEnabled === true,
-      weightedBarcodePrefix: String(settings.weightedBarcodePrefix || '21').replace(/\D/g, '') || '21',
-      weightedBarcodeProductCodeLength: Math.min(8, Math.max(3, Math.floor(Number(settings.weightedBarcodeProductCodeLength || 5)))),
-      weightedBarcodeWeightDigits: Math.min(8, Math.max(3, Math.floor(Number(settings.weightedBarcodeWeightDigits || 5)))),
-      weightedBarcodeWeightDecimals: Math.min(3, Math.max(0, Math.floor(Number(settings.weightedBarcodeWeightDecimals ?? 3)))),
-      weightedBarcodeValueMode: settings.weightedBarcodeValueMode === 'price' ? 'price' : 'weight',
-      printShowLogo: isPrintToggleOn(settings.printShowLogo, true),
-      printShowDocumentType: isPrintToggleOn(settings.printShowDocumentType, true),
-      printShowDocumentNumber: isPrintToggleOn(settings.printShowDocumentNumber, true),
-      printShowOrderType: isPrintToggleOn(settings.printShowOrderType, true),
-      printShowPhone: isPrintToggleOn(settings.printShowPhone, true),
-      printShowAddress: isPrintToggleOn(settings.printShowAddress, true),
-      printShowTaxNumber: isPrintToggleOn(settings.printShowTaxNumber, false),
-      printShowCustomer: isPrintToggleOn(settings.printShowCustomer, true),
-      printShowDeliveryCustomerDetails: isPrintToggleOn(settings.printShowDeliveryCustomerDetails, true),
-      printShowCashier: isPrintToggleOn(settings.printShowCashier, true),
-      printShowBranch: isPrintToggleOn(settings.printShowBranch, true),
-      printShowLocation: isPrintToggleOn(settings.printShowLocation, true),
-      printShowTax: isPrintToggleOn(settings.printShowTax, true),
-      printShowPaymentMethod: isPrintToggleOn(settings.printShowPaymentMethod, true),
-      printShowItemSummary: isPrintToggleOn(settings.printShowItemSummary, true),
-      printShowItemCount: isPrintToggleOn(settings.printShowItemCount, true),
-      printShowPiecesCount: isPrintToggleOn(settings.printShowPiecesCount, true),
-      printShowPaymentBreakdown: isPrintToggleOn(settings.printShowPaymentBreakdown, true),
-      printShowDate: isPrintToggleOn(settings.printShowDate, true),
-      printShowHijriDate: isPrintToggleOn(settings.printShowHijriDate, false),
-      printShowItemOffers: isPrintToggleOn(settings.printShowItemOffers, true),
-      printShowConsumerPriceOnReceipt: isPrintToggleOn(settings.printShowConsumerPriceOnReceipt, false),
-      printShowDiscountBreakdown: isPrintToggleOn(settings.printShowDiscountBreakdown, true),
-      printShowSavingsBanner: isPrintToggleOn(settings.printShowSavingsBanner, true),
-      printShowInvoiceBarcode: isPrintToggleOn(settings.printShowInvoiceBarcode, true),
-      printShowFooter: isPrintToggleOn(settings.printShowFooter, true),
-      vanPrintShowCustomerBalance: isPrintToggleOn(settings.vanPrintShowCustomerBalance, true),
-      vanPrintShowTransferNumbers: isPrintToggleOn(settings.vanPrintShowTransferNumbers, true),
-      vanPrintShowCustomerAddress: isPrintToggleOn(settings.vanPrintShowCustomerAddress, true),
-      vanPrintShowItemCount: isPrintToggleOn(settings.vanPrintShowItemCount, true),
-      vanPrintShowRepVehicle: isPrintToggleOn(settings.vanPrintShowRepVehicle, true),
-      vanPrintShowWarehouse: isPrintToggleOn(settings.vanPrintShowWarehouse, true),
-      printCompactReceipt: isPrintToggleOn(settings.printCompactReceipt, true),
-      posReceiptTheme: settings.posReceiptTheme || 'classic',
-      printNumberFormat: settings.printNumberFormat === 'english' ? 'english' : 'arabic',
-      printDualReceiptForOnlineDelivery: Boolean(settings.printDualReceiptForOnlineDelivery),
-      uiLanguage: settings.uiLanguage === 'en' ? 'en' : 'ar',
-      currency: String(settings.currency || 'EGP').trim() || 'EGP',
-      timezone: String(settings.timezone || 'Africa/Cairo').trim() || 'Africa/Cairo',
-      weekStartDay: (['sunday', 'monday'].includes(settings.weekStartDay || '') ? settings.weekStartDay : 'saturday') as 'saturday' | 'sunday' | 'monday',
-      dateFormat: settings.dateFormat === 'dd/MM/yyyy' ? 'dd/MM/yyyy' : 'yyyy-MM-dd',
-      timeFormat: settings.timeFormat === '12h' ? '12h' : '24h',
-      whatsappLinkMode: settings.whatsappLinkMode === 'app' ? 'app' : settings.whatsappLinkMode === 'web' ? 'web' : 'wa_me',
-      defaultBranchIssueMode: settings.defaultBranchIssueMode === 'transfer_to_branch_stock' ? 'transfer_to_branch_stock' : 'final_issue',
-      invoiceNumberingScheme: settings.invoiceNumberingScheme === 'sequential' ? 'sequential' : 'daily',
-      expiryAlertDays: Math.max(1, Number(settings.expiryAlertDays || 60)),
-      stagnantProductDays: Math.max(1, Number(settings.stagnantProductDays || 60)),
-      posTerminalEnabled: settings.posTerminalEnabled === true,
-      posTerminalProvider: (['geidea', 'paymob', 'fawry', 'network_international', 'mock_sandbox'].includes(settings.posTerminalProvider as any) ? settings.posTerminalProvider : 'mock_sandbox') as any,
-      posTerminalName: settings.posTerminalName || 'جهاز الكاشير الرئيسي (EDC)',
-      posTerminalIp: settings.posTerminalIp || '192.168.1.150',
-      posTerminalPort: Number(settings.posTerminalPort || 8080),
-      posTerminals: (Array.isArray(settings.posTerminals) && settings.posTerminals.length > 0)
-        ? settings.posTerminals.map((t: any, idx: number) => ({
-            id: t.id || `term-${idx + 1}`,
-            name: t.name || `ماكينة ${idx + 1}`,
-            provider: (['geidea', 'paymob', 'fawry', 'network_international', 'mock_sandbox'].includes(t.provider) ? t.provider : 'fawry') as any,
-            ip: t.ip || '192.168.1.150',
-            port: Number(t.port || 8080),
-            enabled: Boolean(t.enabled),
-            isDefault: t.isDefault ?? (idx === 0),
-          }))
-        : [
-            {
-              id: 'term-1',
-              name: settings.posTerminalName || 'جهاز الكاشير الرئيسي (EDC)',
-              provider: (['geidea', 'paymob', 'fawry', 'network_international', 'mock_sandbox'].includes(settings.posTerminalProvider as any) ? settings.posTerminalProvider : 'fawry') as any,
-              ip: settings.posTerminalIp || '192.168.1.150',
-              port: Number(settings.posTerminalPort || 8080),
-              enabled: settings.posTerminalEnabled === true,
-              isDefault: true,
-            },
-          ],
-      contractingRetentionPercent: Number((settings as any).contractingRetentionPercent ?? 5),
-      contractingAdvanceRecoveryMode: ((settings as any).contractingAdvanceRecoveryMode as any) || 'proportional',
-      contractingDefaultProfitMargin: Number((settings as any).contractingDefaultProfitMargin ?? 15),
-      contractingDefaultOverhead: Number((settings as any).contractingDefaultOverhead ?? 7),
-      contractingDefaultWaste: Number((settings as any).contractingDefaultWaste ?? 5),
-      contractingRequireBoqLinkForIssue: (settings as any).contractingRequireBoqLinkForIssue === true,
-      maritimeDemurrageFreeDays: Number((settings as any).maritimeDemurrageFreeDays ?? 14),
-      maritimeDefaultCurrency: (['EGP', 'USD', 'EUR'].includes((settings as any).maritimeDefaultCurrency) ? (settings as any).maritimeDefaultCurrency : 'USD') as 'EGP' | 'USD' | 'EUR',
-      importLandedCostMethod: ((settings as any).importLandedCostMethod as any) || 'by_value',
-      importAutoLinkBankExpenses: ((settings as any).importAutoLinkBankExpenses as any) || 'auto_link',
-      servicesBillingMethod: ((settings as any).servicesBillingMethod as any) || 'deliverable',
-      servicesContractRenewalNoticeDays: Number((settings as any).servicesContractRenewalNoticeDays ?? 30),
-      ...buildZPayFormValues(settings),
-      ...buildAntiTheftFormValues(settings),
-    });
+    const values = buildSettingsFormValues(settings, tenant);
+    // Another screen saved while this one is open: untouched fields take the
+    // new values, edited ones stay, and both are compared with this snapshot.
+    const edited = Object.keys(form.formState.dirtyFields).length > 0;
+    form.reset(values, edited ? { keepDirtyValues: true } : undefined);
+    openedRef.current = { settings, values };
   }, [settings, form, branches]);
 
   useEffect(() => {
     const selectedLocationId = form.getValues('currentLocationId');
-    if (selectedLocationId && !visibleLocations.some((location) => String(location.id) === String(selectedLocationId))) {
+    if (selectedLocationId && visibleLocations.length > 0 && !visibleLocations.some((location) => String(location.id) === String(selectedLocationId))) {
       form.setValue('currentLocationId', '', { shouldDirty: false });
     }
   }, [visibleLocations, form]);
@@ -703,16 +506,10 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
         }
       }
 
-      const rawActivity = String(values.businessIndustry || tenant?.activityType || tenant?.pillar || settings?.activityType || tenant?.businessName || settings?.storeName || 'retail_general').trim().toLowerCase();
-      const isContractingVertical = rawActivity === 'contracting' || rawActivity === 'construction' || rawActivity === 'مقاولات';
-      const isMaritimeVertical = rawActivity === 'maritime_freight' || rawActivity === 'maritime' || rawActivity === 'freight' || rawActivity === 'shipping' || rawActivity === 'شحن';
-      const isManufacturingVertical = rawActivity === 'manufacturing' || rawActivity === 'production' || rawActivity === 'تصنيع' || rawActivity === 'مصنع';
-      const isServicesVertical = rawActivity === 'services' || rawActivity === 'consulting' || rawActivity === 'استشارات';
-      const isWholesaleVertical = rawActivity === 'wholesale_van' || rawActivity === 'wholesale' || rawActivity === 'distribution' || rawActivity.includes('توزيع') || rawActivity.includes('فان') || rawActivity.includes('جمل');
-      const isWarehousingVertical = rawActivity === 'warehousing' || rawActivity === 'warehouse' || rawActivity === 'wms' || rawActivity.includes('مخازن') || rawActivity.includes('مستودع');
-
       values.currentBranchId = branchIdToUse;
       values.currentLocationId = locationIdToUse;
+
+      const { isMaritimeVertical } = classifySubmitVertical(values, tenant, settings);
 
       const isBranchMissing = !String(values.currentBranchId || '').trim();
       const isLocationMissing = !isMaritimeVertical && !String(values.currentLocationId || '').trim();
@@ -747,80 +544,7 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
 
       form.clearErrors('root.serverError');
 
-      if (isContractingVertical) {
-        values.contractingModuleEnabled = true;
-        values.purchasesModuleEnabled = true;
-        values.inventoryModuleEnabled = true;
-        values.hrModuleEnabled = true;
-        values.enableEnterpriseFeatures = true;
-        values.fixedAssetsModuleEnabled = true;
-        values.taxDeclarationModuleEnabled = true;
-        values.posModuleEnabled = false;
-        values.maritimeFreightModuleEnabled = false;
-        values.manufacturingModuleEnabled = false;
-        values.servicesModuleEnabled = false;
-      } else if (isMaritimeVertical) {
-        values.maritimeFreightModuleEnabled = true;
-        values.purchasesModuleEnabled = true;
-        values.hrModuleEnabled = true;
-        values.enableEnterpriseFeatures = true;
-        values.fixedAssetsModuleEnabled = true;
-        values.taxDeclarationModuleEnabled = true;
-        values.contractingModuleEnabled = false;
-        values.manufacturingModuleEnabled = false;
-        values.inventoryModuleEnabled = false;
-        values.posModuleEnabled = false;
-        values.servicesModuleEnabled = false;
-      } else if (isManufacturingVertical) {
-        values.manufacturingModuleEnabled = true;
-        values.purchasesModuleEnabled = true;
-        values.inventoryModuleEnabled = true;
-        values.hrModuleEnabled = true;
-        values.enableEnterpriseFeatures = true;
-        values.fixedAssetsModuleEnabled = true;
-        values.taxDeclarationModuleEnabled = true;
-        values.contractingModuleEnabled = false;
-        values.maritimeFreightModuleEnabled = false;
-        values.servicesModuleEnabled = false;
-        values.posModuleEnabled = false;
-      } else if (isWholesaleVertical) {
-        values.posModuleEnabled = false;
-        values.requireCashierShiftForSales = false;
-        values.requirePasswordOnShiftOpen = false;
-        values.vanSalesModuleEnabled = true;
-        values.deliveryFleetModuleEnabled = true;
-        values.deliveryRepsModuleEnabled = false;
-        values.enableEnterpriseFeatures = true;
-        values.installmentsModuleEnabled = true;
-        values.contractingModuleEnabled = false;
-        values.maritimeFreightModuleEnabled = false;
-        values.manufacturingModuleEnabled = false;
-        values.servicesModuleEnabled = false;
-      } else if (isWarehousingVertical) {
-        values.posModuleEnabled = false;
-        values.requireCashierShiftForSales = false;
-        values.requirePasswordOnShiftOpen = false;
-        values.inventoryModuleEnabled = true;
-        values.purchasesModuleEnabled = true;
-        values.enableEnterpriseFeatures = true;
-        values.contractingModuleEnabled = false;
-        values.maritimeFreightModuleEnabled = false;
-        values.manufacturingModuleEnabled = false;
-        values.servicesModuleEnabled = false;
-        values.deliveryRepsModuleEnabled = false;
-        values.deliveryFleetModuleEnabled = false;
-        values.vanSalesModuleEnabled = false;
-        values.storefrontModuleEnabled = false;
-      } else {
-        values.contractingModuleEnabled = false;
-        values.maritimeFreightModuleEnabled = false;
-        values.manufacturingModuleEnabled = false;
-        if (!isServicesVertical) {
-          values.servicesModuleEnabled = false;
-        }
-      }
-
-      values.activityType = values.businessIndustry;
+      applyVerticalSubmitRules(values, tenant, settings);
 
       mutation.mutate(values);
     },

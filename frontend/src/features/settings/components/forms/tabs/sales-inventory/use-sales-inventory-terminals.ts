@@ -70,8 +70,9 @@ export function useSalesInventoryTerminals({
   // Keep terminals in sync if settings loads from API
   useEffect(() => {
     if (Array.isArray(settings?.posTerminals) && settings.posTerminals.length > 0) {
+      // The form itself takes stored values on refresh and keeps edits.
+      if (form.getFieldState('posTerminals').isDirty) return;
       setTerminalsList(settings.posTerminals as PosTerminalDeviceConfig[]);
-      form.setValue('posTerminals', settings.posTerminals as any);
     }
   }, [settings?.posTerminals]);
 
