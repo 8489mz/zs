@@ -96,8 +96,7 @@ export function SettingsDemoDataWizardPasswordModal(props: SettingsDemoDataWizar
               if (e.key === 'Enter' && password.trim()) {
                 seedMutation.mutate({ activityType: selectedActivityKey, pass: password });
               }
-            }}
-          />
+            }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
 
           {errorMessage && (
             <div style={{ fontSize: '0.82rem', color: '#be123c', fontWeight: 700 }}>

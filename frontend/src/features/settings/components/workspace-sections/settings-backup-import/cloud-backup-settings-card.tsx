@@ -158,8 +158,7 @@ export function CloudBackupSettingsCard({ canManage }: { canManage: boolean }) {
               onChange={(e) => setConfig({ ...config, secretAccessKey: e.target.value })}
               placeholder="••••••••••••••••••••••••"
               disabled={!canManage || loading}
-              style={{ height: '36px', borderRadius: '6px', fontSize: '0.8rem', border: '1px solid #cbd5e1', padding: '0 8px' }}
-            />
+              style={{ height: '36px', borderRadius: '6px', fontSize: '0.8rem', border: '1px solid #cbd5e1', padding: '0 8px' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </label>
 
           <label className="field" style={{ margin: 0 }}>

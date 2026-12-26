@@ -120,9 +120,8 @@ export function CashDrawerOpenForm({
                   required
                   {...openForm.register('password', { required: requirePasswordOnShiftOpen })}
                   disabled={openMutation.isPending}
-                  autoComplete="off"
-                  data-lpignore="true"
-                />
+                  autoComplete="new-password"
+                  data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
               </PasswordReveal>
             </Field>
           ) : null}

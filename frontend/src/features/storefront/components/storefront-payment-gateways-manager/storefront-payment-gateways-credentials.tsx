@@ -79,8 +79,7 @@ export function StorefrontPaymentGatewaysCredentials(props: StorefrontPaymentGat
               outline: 'none',
               boxSizing: 'border-box',
               direction: 'ltr',
-            }}
-          />
+            }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           <span style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', display: 'block' }}>
             {t('storefront.storefront_payment_gateways_manager.s46', "المفتاح السري لإنشاء جلسات الدفع وخصم الفواتير عبر خوادم Tap.")}
           </span>
@@ -145,8 +144,7 @@ export function StorefrontPaymentGatewaysCredentials(props: StorefrontPaymentGat
               outline: 'none',
               boxSizing: 'border-box',
               direction: 'ltr',
-            }}
-          />
+            }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
         </div>
 
         <div>
@@ -189,8 +187,7 @@ export function StorefrontPaymentGatewaysCredentials(props: StorefrontPaymentGat
               outline: 'none',
               boxSizing: 'border-box',
               direction: 'ltr',
-            }}
-          />
+            }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           <span style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', display: 'block' }}>
             {t('storefront.storefront_payment_gateways_manager.s57', "للتحقق من صحة أحداث سترايب عند استلام إشعارات الدفع التلقائية (checkout.session.completed).")}
           </span>
@@ -227,8 +224,7 @@ export function StorefrontPaymentGatewaysCredentials(props: StorefrontPaymentGat
               outline: 'none',
               boxSizing: 'border-box',
               direction: 'ltr',
-            }}
-          />
+            }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
@@ -295,8 +291,7 @@ export function StorefrontPaymentGatewaysCredentials(props: StorefrontPaymentGat
               outline: 'none',
               boxSizing: 'border-box',
               direction: 'ltr',
-            }}
-          />
+            }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           <span style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', display: 'block' }}>
             {t('storefront.storefront_payment_gateways_manager.s68', "يُستخدم لتأكيد صحة التوقيع الرقمي للـ Webhook ومنع تزوير عمليات الدفع نهائياً.")}
           </span>
@@ -333,8 +328,7 @@ export function StorefrontPaymentGatewaysCredentials(props: StorefrontPaymentGat
               outline: 'none',
               boxSizing: 'border-box',
               direction: 'ltr',
-            }}
-          />
+            }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           <span style={{ fontSize: '11px', color: '#64748b', marginTop: '4px', display: 'block' }}>
             {t('storefront.storefront_payment_gateways_manager.s73', "يُرسل في الترويسة (Header) الخاصة بالطلب للتحقق من هوية التاجر.")}
           </span>

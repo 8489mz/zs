@@ -174,7 +174,7 @@ export function ActionConfirmDialog({
               name="pin_verification_entry"
               placeholder={managerPinPlaceholder || (String(managerPinHint || '').includes(__t('shared.action_confirm_dialog.s2', "كلمة مرور")) || managerPinLabel?.includes(__t('shared.action_confirm_dialog.s3', "كلمة مرور")) ? __t('shared.action_confirm_dialog.s4', "أدخل كلمة المرور الحالية") : __t('shared.action_confirm_dialog.s5', "أدخل الرمز"))}
               inputMode={managerPinInputType === 'password' || String(managerPinHint || '').includes(__t('shared.action_confirm_dialog.s6', "كلمة مرور")) || managerPinLabel?.includes(__t('shared.action_confirm_dialog.s7', "كلمة مرور")) ? undefined : 'numeric'}
-              autoComplete="current-password"
+              autoComplete="new-password"
               data-lpignore="true"
               data-1p-ignore="true"
               data-form-type="other"

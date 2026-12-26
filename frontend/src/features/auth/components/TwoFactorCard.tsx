@@ -241,11 +241,10 @@ export function TwoFactorCard() {
                 onChange={(e) => setDisablePassword(e.target.value)}
                 type="password"
                 dir="ltr"
-                autoComplete="current-password"
+                autoComplete="new-password"
                 spellCheck={false}
                 placeholder="••••••••"
-                style={inputControlStyle}
-              />
+                style={inputControlStyle} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
               <div style={{ ...noticeStyle('info'), marginTop: 8 }}>
                 {t('auth.two_factor_card.s24', "الإيقاف يحتاج كلمة المرور ورمزاً صالحاً معاً — جلسة مفتوحة وحدها لا تكفي لنزع الحماية.")}
               </div>

@@ -140,8 +140,7 @@ export function DriverPinChangeScreen({ user, onChanged, onLogout }: DriverPinCh
                 textAlign: 'left',
                 letterSpacing: '4px',
                 outline: 'none',
-              }}
-            />
+              }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </div>
 
           <div>
@@ -167,8 +166,7 @@ export function DriverPinChangeScreen({ user, onChanged, onLogout }: DriverPinCh
                 textAlign: 'left',
                 letterSpacing: '4px',
                 outline: 'none',
-              }}
-            />
+              }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </div>
 
           <div>
@@ -194,8 +192,7 @@ export function DriverPinChangeScreen({ user, onChanged, onLogout }: DriverPinCh
                 textAlign: 'left',
                 letterSpacing: '4px',
                 outline: 'none',
-              }}
-            />
+              }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </div>
 
           <button

@@ -69,8 +69,7 @@ export function QuickCashAdvanceManagerAuth({ requiresManagerAuth, parsedAmount,
                 boxSizing: 'border-box',
                 backgroundColor: '#ffffff',
                 border: '1px solid #cbd5e1',
-              }}
-            />
+              }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </div>
         )}
       </div>

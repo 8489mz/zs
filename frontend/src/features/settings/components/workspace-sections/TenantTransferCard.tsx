@@ -277,8 +277,7 @@ export function TenantTransferCard({ canManage }: { canManage: boolean }) {
                     borderRadius: '8px',
                     fontSize: '0.82rem',
                     direction: 'ltr',
-                  }}
-                />
+                  }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
               )}
 
               <Button
@@ -488,7 +487,7 @@ export function TenantTransferCard({ canManage }: { canManage: boolean }) {
                   type="password"
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
-                  autoComplete="off"
+                  autoComplete="new-password"
                   style={{
                     flex: 1,
                     padding: '7px 10px',
@@ -496,8 +495,7 @@ export function TenantTransferCard({ canManage }: { canManage: boolean }) {
                     borderRadius: '8px',
                     fontSize: '0.84rem',
                     direction: 'ltr',
-                  }}
-                />
+                  }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
                 <Button
                   type="button"
                   variant="secondary"

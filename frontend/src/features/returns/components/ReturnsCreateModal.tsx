@@ -879,8 +879,7 @@ export function ReturnsCreateModal(props: Props) {
                         if (e.target.value.trim()) setPinError(false);
                       }}
                       placeholder="أدخل رمز المدير للموافقة"
-                      style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: pinError ? '1px solid #ef4444' : '1px solid #cbd5e1', fontSize: '12px' }}
-                    />
+                      style={{ width: '100%', padding: '6px 10px', borderRadius: '6px', border: pinError ? '1px solid #ef4444' : '1px solid #cbd5e1', fontSize: '12px' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
                     {managerPinHint ? (
                       <div style={{ fontSize: '11px', color: '#64748b', lineHeight: '1.4' }}>{managerPinHint}</div>
                     ) : null}

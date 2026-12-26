@@ -157,11 +157,10 @@ export const PriceListModal: React.FC<PriceListModalProps> = ({
           </label>
           <input
             type="password"
-            autoComplete="off"
+            autoComplete="new-password"
             value={formData.managerPin || ''}
             onChange={(e) => setFormData({ ...formData, managerPin: e.target.value })}
-            style={{ width: '100%', height: '38px', padding: '0 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: 'var(--font-body)', boxSizing: 'border-box' }}
-          />
+            style={{ width: '100%', height: '38px', padding: '0 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: 'var(--font-body)', boxSizing: 'border-box' }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
         </div>
 
         {/* Volume Tiers & Specific Item Rules */}

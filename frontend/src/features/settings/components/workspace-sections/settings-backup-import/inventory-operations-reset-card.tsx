@@ -292,8 +292,7 @@ export function InventoryOperationsResetCard({ canManage }: { canManage: boolean
                     fontSize: '0.9rem',
                     outline: 'none',
                     boxSizing: 'border-box',
-                  }}
-                />
+                  }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}

@@ -145,8 +145,7 @@ export function EmployeeSelfServiceEditModal({ editingEmployee, setEditingEmploy
                 direction: 'ltr',
                 textAlign: 'left',
                 boxSizing: 'border-box',
-              }}
-            />
+              }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
               يمكنك تعيين كلمة مرور بأحرف وأرقام أو رمز PIN قوي. يُحظر استخدام الرموز البديهية مثل 0000 أو 1234 أو نهاية رقم الهاتف.
             </span>

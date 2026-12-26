@@ -184,8 +184,7 @@ export function MaritimeSettingsTabServerCards({ __t, smtpCardLocked, setSmtpCar
                 value={config.smtpPassword || ''}
                 onChange={(e) => setConfig({ ...config, smtpPassword: e.target.value })}
                 placeholder={__t('maritime_freight.maritime_settings_tab.s28', "أدخل كلمة المرور أو رمز التطبيق")}
-                style={{ width: '100%', padding: '7px 10px', border: '1px solid #c7d2fe', borderRadius: '6px', fontSize: '0.8125rem' }}
-              />
+                style={{ width: '100%', padding: '7px 10px', border: '1px solid #c7d2fe', borderRadius: '6px', fontSize: '0.8125rem' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             )}
 
             <span style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '2px', display: 'block' }}>
@@ -334,8 +333,7 @@ export function MaritimeSettingsTabServerCards({ __t, smtpCardLocked, setSmtpCar
                 value={config.imapPassword || ''}
                 onChange={(e) => setConfig({ ...config, imapPassword: e.target.value })}
                 placeholder={__t('maritime_freight.maritime_settings_tab.s46', "نفس كلمة مرور البريد أو رمز التطبيق")}
-                style={{ width: '100%', padding: '7px 10px', border: '1px solid #c7d2fe', borderRadius: '6px', fontSize: '0.8125rem' }}
-              />
+                style={{ width: '100%', padding: '7px 10px', border: '1px solid #c7d2fe', borderRadius: '6px', fontSize: '0.8125rem' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             )}
           </div>
 

@@ -758,7 +758,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
               id="van-supervisor-pin"
               type="password"
               inputMode="numeric"
-              autoComplete="off"
+              autoComplete="new-password"
               value={supervisorPin}
               onChange={(e) => {
                 setSupervisorPin(e.target.value);
@@ -774,8 +774,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
                 fontWeight: 700,
                 textAlign: 'center',
                 letterSpacing: '2px',
-              }}
-            />
+              }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
             <span style={{ color: '#9a3412', fontSize: '11px', fontWeight: 600 }}>
               الكود بيتحقق منه على السيرفر ومش بيتحفظ على الجهاز — اعتماد الخصم فوق الحد محتاج إنترنت، ولو مفيش اتصال قلّل الخصم.
             </span>

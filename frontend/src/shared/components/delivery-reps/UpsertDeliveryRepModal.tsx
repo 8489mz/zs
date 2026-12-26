@@ -83,7 +83,7 @@ export function UpsertDeliveryRepModal({
       if (rep) {
         setNameInput(rep.name || '');
         setPhoneInput(rep.phone || '');
-        setPinCodeInput(rep.pin_code || '');
+        setPinCodeInput(''); // blank = keep current PIN; never preload/autofill a secret into an edit form
         setFullNameInput(rep.full_name || '');
         setNationalIdInput(rep.national_id || '');
         setAddressInput(rep.address || '');
@@ -458,8 +458,7 @@ export function UpsertDeliveryRepModal({
                       direction: 'ltr',
                       textAlign: 'center',
                     }}
-                    title={t('shared.delivery_reps.upsert_delivery_rep_modal.s25', "رمز مكون من 4 إلى 6 أرقام يتيح للمندوب تسجيل الدخول لتطبيق الهاتف")}
-                  />
+                    title={t('shared.delivery_reps.upsert_delivery_rep_modal.s25', "رمز مكون من 4 إلى 6 أرقام يتيح للمندوب تسجيل الدخول لتطبيق الهاتف")} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
                   {rep && (rep.has_pin || (rep as any).hasPin || (rep as any).pin_hash || rep.pin_code) && (
                     <span style={{ display: 'block', fontSize: '9px', color: '#16a34a', marginTop: '2px', fontWeight: 600, whiteSpace: 'nowrap' }}>
                       {t('shared.delivery_reps.upsert_delivery_rep_modal.s26', "الرمز مفعّل (اتركه للحفظ)")}

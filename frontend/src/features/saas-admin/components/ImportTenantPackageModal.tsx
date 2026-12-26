@@ -349,9 +349,8 @@ export function ImportTenantPackageModal({
                       type="password"
                       value={passphrase}
                       onChange={(e) => setPassphrase(e.target.value)}
-                      autoComplete="off"
-                      style={{ ...inputStyle, direction: 'ltr', flex: 1 }}
-                    />
+                      autoComplete="new-password"
+                      style={{ ...inputStyle, direction: 'ltr', flex: 1 }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
                     <Button
                       type="button"
                       variant="secondary"

@@ -105,8 +105,7 @@ export function SettingsWhatsAppGateway(props: SettingsWhatsAppGatewayProps) {
               placeholder={t('settings.workspace_sections.settings_whats_app_gateway_section.s87', "رمز الـ Token السري الخاص بحسابك...")}
               value={currentConfig.token || ''}
               onChange={(e) => setForm({ ...currentConfig, token: e.target.value })}
-              style={{ width: '100%', padding: '7px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', background: '#ffffff', direction: 'ltr', textAlign: 'left', boxSizing: 'border-box' }}
-            />
+              style={{ width: '100%', padding: '7px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12.5px', background: '#ffffff', direction: 'ltr', textAlign: 'left', boxSizing: 'border-box' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </div>
 
           {currentConfig.provider === 'custom_webhook' && (

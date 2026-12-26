@@ -100,8 +100,7 @@ export function ResetPasswordPage() {
               autoCorrect="off"
               autoCapitalize="off"
               spellCheck={false}
-              placeholder={t('auth.reset_password_page.s13', "أدخل كلمة المرور الجديدة")}
-            />
+              placeholder={t('auth.reset_password_page.s13', "أدخل كلمة المرور الجديدة")} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
             <button
               type="button"
               className="login-pwd-toggle-btn"
@@ -130,8 +129,7 @@ export function ResetPasswordPage() {
               autoCorrect="off"
               autoCapitalize="off"
               spellCheck={false}
-              placeholder={t('auth.reset_password_page.s17', "أعد إدخال كلمة المرور")}
-            />
+              placeholder={t('auth.reset_password_page.s17', "أعد إدخال كلمة المرور")} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
           </div>
           {form.formState.errors.confirmPassword?.message && (
             <span className="login-field-error-text">{form.formState.errors.confirmPassword?.message}</span>

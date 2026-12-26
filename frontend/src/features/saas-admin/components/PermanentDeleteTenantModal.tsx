@@ -202,9 +202,8 @@ export function PermanentDeleteTenantModal({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="كلمة مرور السوبر أدمن"
-          autoComplete="off"
-          style={inputStyle}
-        />
+          autoComplete="new-password"
+          style={inputStyle} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
       </label>
     </StandardDialog>
   );

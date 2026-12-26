@@ -228,8 +228,7 @@ export const VanSalesLogin: React.FC<VanSalesLoginProps> = ({ onLoginSuccess }) 
                 textAlign: 'left',
 
                 outline: 'none',
-              }}
-            />
+              }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             <span style={{ display: 'block', fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>
               {__t('delivery_reps.van_sales_login.s8', __t('delivery_reps.van_sales_login.s8', "* الرمز السري المخصص لمندوب الفان من إدارة المستودعات"))}
             </span>
