@@ -10,6 +10,45 @@
 
 **مجالات مرتبطة:** [التوصيل وأجور المناديب](DELIVERY_CAPABILITIES.md) · [المبيعات ونقاط البيع](SALES_CAPABILITIES.md) · [المخزون والمستودعات](INVENTORY_CAPABILITIES.md) · [الموارد البشرية والرواتب](HR_CAPABILITIES.md) · [المحاسبة والخزينة والقيود](ACCOUNTING_CAPABILITIES.md)
 
+<a id="cap-van-safe-maintenance-guide"></a>
+## دليل الصيانة والتعديل الآمن
+
+المسارات المختصرة: `dr/` = `backend/src/modules/delivery-reps/`، و`fe/` = `frontend/src/features/delivery-reps/`، و`st/` = `frontend/src/features/settings/`.
+
+### أ) سلسلة إضافة إعداد جديد للمندوب (ونقاط السقوط الصامت)
+
+1. شاشة المشرف `fe/pages/van-admin/admin-settings-dialog.tsx`: الحالة، والتحميل في `useEffect`، وحمولة `settingsApi.update`.
+2. الأنواع: `frontend/src/types/domain-models/settings.ts` و`system.ts`.
+3. لو سيظهر في الإعدادات العامة أيضاً: `st/components/forms/SettingsMainForm.tsx` (القيم الافتراضية وhydrate)، `st/schemas/settings.schema.ts`، `buildSettingsUpdatePayload` في `st/contracts.ts` (**سقوط صامت 1**: بدونه تُرسل القيمة القديمة)، `st/components/forms/settings-field-metadata.ts`، `st/components/forms/tabs/sales-inventory/sales-inventory-van.tsx`.
+4. `UpdateSettingsDto` كائن حر بلا تحقق لكل مفتاح؛ مدى القيمة يُفحص يدوياً في `backend/src/modules/settings/settings/settings-save.ts`.
+5. `settings-read-allowlist.ts` (**سقوط صامت 2**: يحكم الكتابة أيضاً؛ المفتاح الناقص يُحذف ويُسجل في التدقيق فقط).
+6. `settings-write-allowlist.ts`: البادئة `van` يملكها نشاط `wholesale_van` فقط (**سقوط صامت 3** لو الفان إضافة عند نشاط آخر: تغيير القيمة يُسقط ويظهر في `overriddenKeys` فقط).
+7. قارئ السيرفر حسب النوع: `dr/services/van-blind-settings.helper.ts`، أو `dr/services/van-feature-lock.helper.ts`، أو `backend/src/common/utils/rep-settings.slice.ts`، أو `VAN_RECEIPT_SETTINGS_KEYS` في `active-trip-reads.helper.ts` للطباعة (**سقوط صامت 4**).
+8. `dr/services/van-trip-lifecycle/get-active-trip.service.ts`: أضفه مرة واحدة في `sharedResponse` (**سقوط صامت 5** لو لم يدخل الرد)، ثم `van-trip-types.ts` (`GetActiveTripResult`) و`fe/api/van-sales/van-sales-types-*.ts`.
+9. إعداد طباعة: `VAN_RECEIPT_MANAGED_KEYS` (**سقوط صامت 6**: تبقى قيمة قديمة على الهاتف؛ يحرسه `van-receipt-keys-parity.spec.ts`) ثم `resolveVanReceiptPrintOptions`. سمِّ المفتاح `vanPrintShow…` لأن تحويل النص `"false"` إلى منطقي مربوط بالاسم في `loadVanReceiptSettings`.
+10. الأوفلاين: رد الرحلة يُحفظ كاملاً (`saveSnapshot`) بلا قائمة مفاتيح، لكن الشاشة يجب أن تتحمل غياب المفتاح في snapshot قديم.
+11. أي قاعدة مالية أو رقابية تُنفذ في السيرفر، لا بإخفاء الزر فقط.
+
+### ب) خريطة الصيانة السريعة
+
+| الطلب | السهولة | الملفات | الفخاخ |
+| --- | --- | --- | --- |
+| 1. شكل/حقول إيصال 80مم | متوسط | `fe/utils/van-sales-receipt.utils.ts` (`buildVanSalePosDocument`). لنوع قسم جديد: `frontend/src/lib/pos-printing/` (`template-document.ts`، `model-lines.ts`، `model-thermal-canvas.ts`) | ملفات `pos-printing` مشتركة مع الكاشير؛ استخدم `extraMetaRows`/`extraSections`. لا يلزم APK جديد ما لم يتغير جسر `VanPrinter`؛ أي دالة جسر جديدة يُفحص وجودها قبل النداء. |
+| 2. خصم / BOGO / سقف ائتمان | صعب | `dr/services/van-field-sales/execute-field-sale-internal.ts`، `van-bonus-entitlement-gate.helper.ts`، `dr/van-trip-reconciliation/evaluate-credit-limit-check.slice.ts`، `rep-settings.slice.ts`. الهاتف: `useVanSale.tsx`، `van-money.utils.ts`، `van-customer-credit.ts` | عدّل الطرفين معاً وإلا رفض السيرفر البيع وسجل اشتباه تلاعب بالسعر. |
+| 3. تارجت / عمولة | سهل | `dr/rep-target/rep-commission.slice.ts`، `rep-target-metrics.slice.ts`، `dr/services/rep-month-figures.helper.ts`، `van-targets.service.ts` | العرض يُحسب لحظياً، فتغيير المعادلة يغيّر أرقام الشهور السابقة (المستحق المسجل في `van_rep_commission_claims` بعد أول صرف لا يُعاد حسابه فيه). |
+| 4. حقل جديد في الفاتورة / إذن التحميل / التصفية | متوسط | البيع: `ExecuteSaleDto`، `useVanSale.tsx`، `van-sale-offline-fallback.ts`، `recordOfflineSale`، `buildVanExecuteSaleSyncPayload`. الإذن: `submit-load-requisition.dto.ts`، `buildVanLoadRequisitionSyncPayload`. التصفية: `SubmitTripSettlementDto`، `useVanSettle.tsx` | اجعله اختيارياً وانشر السيرفر أولاً (`forbidNonWhitelisted` يرفض 400). نسيان الـ serializer يُسقط الحقل في الأوفلاين فقط. |
+| 5. مرتجع / استبدال / موافقة مشرف | صعب | `dr/services/van-returns/*`، `dr/services/van-collections-and-swaps/*`، `assert-no-pending-trip-approvals.slice.ts`، `pin-gates.service.ts` | الموافقة تمس المخزون ودفتر العميل والعهدة والقيد معاً. PIN المشرف ملغى في هذه المسارات وفي التصفية (قرار المالك 2026-12-24)؛ بوابة الخصم الذكي في البيع وحدها تقبل `supervisorOverridePin`. |
+| 6. عمود / فلتر تقرير | سهل | `dr/van-reports/van-reports-query.helper.ts`، `van-reports-query2.helper.ts`، `van-reports-tabs.service.ts`. الواجهة: `van-reports.api.ts`، `tab-tables.tsx`، `trips-tables.tsx`، `reports-export.ts` | أعمدة ورقة الملخص في Excel يدوية؛ ورقة التبويب تأخذ صفوف السيرفر كما هي. |
+| 7. سلوك لعميل (مستأجر) واحد | متوسط | `van-feature-lock.helper.ts` + سلسلة الجزء (أ) | مفتاح إعداد افتراضيه مقفول؛ لا يُكتب اسم شركة في الكود. |
+| 8. عملية أوفلاين جديدة | صعب | `fe/offline/van-offline-outbox.ts`، `van-offline-serializers.ts`، `van-sync.engine.ts`، `van-offline-snapshot.helper.ts`، `VanFailedOutboxBanner.tsx`، DTO بلاغ الحجر، `van-offline-quarantine-alert.service.ts` | تحتاج منع تكرار في السيرفر بـ `clientTxId`؛ النسخة القديمة من التطبيق تحجر النوع المجهول. |
+
+### ج) قواعد أمان
+
+1. طريقة دفع جديدة: حارس `UnhandledVanSalePaymentMethods` (`van-field-sales-types.ts`) ثم سلسلتا `execute-field-sale-internal.ts` و`payment_channel`، وقائمة `COLLECTION_PAYMENT_METHODS` للتحصيل.
+2. `post-sale.ts` (`backend/src/modules/accounting/services/sales-returns-posting/`) و`frontend/src/lib/pos-printing/` مشتركان مع كل الأنشطة.
+3. لا تضف منطقاً عاماً إلى `van-common.util.ts`؛ المشترك مع موديولات أخرى مكانه `backend/src/common/utils/`.
+4. انقل منطقاً خارج `execute-field-sale-internal.ts` قبل الإضافة إليه (فوق سقف الحجم).
+
 ## التحديثات الحالية
 
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
