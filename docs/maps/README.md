@@ -31,7 +31,7 @@
 | [`pharmacy`](backend/pharmacy.md) | Primary (Tier 1) | DAG | 22 | 19 | 4/11 | pharmacy |
 | [`pricing`](backend/pricing.md) | Primary (Tier 1) | DAG | 4 | 8 | 5/8 | pricing-center |
 | [`public`](backend/public.md) | Secondary | DAG | 5 | 3 | 10/2 | public-trial |
-| [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 66 | 47 | 26/47 | purchases |
+| [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 66 | 48 | 26/49 | purchases |
 | [`reports`](backend/reports.md) | Secondary | DAG | 28 | 26 | 2/34 | dashboard, reports |
 | [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 22 | 6 | 7/29 | returns |
 | [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 25 | 40 | 16/15 | saas-admin |
@@ -51,7 +51,7 @@
 | Feature | SCC | Files | Pages | APIs | Specs | BE Counterparts |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | [`accounting`](frontend/accounting.md) | DAG | 71 | 20 | 5 | 6 | accounting |
-| [`accounts`](frontend/accounts.md) | DAG | 35 | 1 | 3 | 5 | partners |
+| [`accounts`](frontend/accounts.md) | DAG | 35 | 1 | 3 | 6 | partners |
 | [`activation`](frontend/activation.md) | DAG | 22 | 4 | 1 | 3 | activation |
 | [`ai-copilot`](frontend/ai-copilot.md) | DAG | 9 | 0 | 0 | 0 | ai-copilot |
 | [`approvals`](frontend/approvals.md) | DAG | 8 | 1 | 1 | 1 | approvals, manager-actions |

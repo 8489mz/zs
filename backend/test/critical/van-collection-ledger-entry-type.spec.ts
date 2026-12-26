@@ -258,7 +258,9 @@ async function main(): Promise<void> {
       'customer_collection',
       'van collection ledger row must be customer_collection, never the generic payment',
     );
-    assert.equal(ledgerRows[0].reference_type, 'van_collection');
+    /* INV-STATEMENT-CUSTOMER-PAYMENT-DETAILS: the ledger row
+     * references the payment itself, trip stays on van_trip_id. */
+    assert.equal(ledgerRows[0].reference_type, 'customer_payment');
     assert.equal(Number(ledgerRows[0].amount), -40);
     assert.equal(Number(ledgerRows[0].balance_after), 60);
     const paymentRows = await anyDb
@@ -267,6 +269,11 @@ async function main(): Promise<void> {
       .where('tenant_id', '=', TENANT)
       .execute();
     assert.equal(paymentRows.length, 1, 'one payment row must be written');
+    assert.equal(
+      Number(ledgerRows[0].reference_id),
+      Number(paymentRows[0].id),
+      'ledger reference_id is the payment id, never the trip id',
+    );
 
     // 2. SOURCE PIN (readers): the three backend lists that filter
     // customer_ledger by entry_type 'payment' must include the new
