@@ -138,7 +138,7 @@ async function main() {
   console.log("====================================================\n");
 
   const args = process.argv.slice(2);
-  const shouldPush = args.includes("--push");
+  const shouldPush = !args.includes("--no-push");
   const explicitVersion = args.find((arg) => !arg.startsWith("--")) || null;
 
   const originals = PKG_PATHS.map((filePath) =>
