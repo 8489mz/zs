@@ -164,7 +164,7 @@ export class SettingsSave {
       }
     }
 
-    await assertProductionLocationSetting(this.db, this.tenantPredicate(actor), normalizedPayload);
+    await assertProductionLocationSetting(this.db, this.scope(actor).tenantId, normalizedPayload);
 
     if ('uiLanguage' in normalizedPayload) {
       normalizedPayload.uiLanguage =
