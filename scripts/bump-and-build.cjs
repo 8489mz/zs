@@ -132,6 +132,25 @@ function updateJsonVersion(filePath, newVersion) {
   fs.writeFileSync(filePath, updated, "utf8");
 }
 
+function writeReleaseManifests(version) {
+  const manifest = {
+    changelog: `• إصدار ${version}: توحيد رقم الإصدار في كل المصادر بعد ترقيته إلى ${version}.`,
+    generatedAt: new Date().toISOString(),
+    patchUrl: `https://github.com/8489mx/zs/releases/download/v${version}/Z-ERP-Patch-v${version}.zip`,
+    requiresPasscode: true,
+    version,
+  };
+  const body = JSON.stringify(manifest, null, 2) + "\n";
+  fs.mkdirSync(path.join(ROOT, "releases"), { recursive: true });
+  fs.writeFileSync(MANIFEST_PATH, body, "utf8");
+  fs.writeFileSync(
+    path.join(ROOT, `releases/manifest-${version}.json`),
+    body,
+    "utf8",
+  );
+  return ["releases/manifest-latest.json", `releases/manifest-${version}.json`];
+}
+
 async function main() {
   console.log("====================================================");
   console.log("🚀 [build:new] Starting Auto-Version Bump & Build...");
@@ -186,10 +205,15 @@ async function main() {
   } catch {
     branch = "";
   }
+  const manifestRelPaths = writeReleaseManifests(nextVersion);
   if (branch === "main") {
     try {
+      execSync(`git add ${manifestRelPaths.join(" ")}`, {
+        cwd: ROOT,
+        stdio: "inherit",
+      });
       execSync(
-        `git commit --only ${PKG_REL_PATHS.join(" ")} -m "chore(release): bump version to v${nextVersion}"`,
+        `git commit --only ${[...PKG_REL_PATHS, ...manifestRelPaths].join(" ")} -m "chore(release): bump version to v${nextVersion}"`,
         { cwd: ROOT, stdio: "inherit" },
       );
       if (shouldPush) {
