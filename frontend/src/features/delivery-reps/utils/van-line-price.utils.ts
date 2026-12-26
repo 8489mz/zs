@@ -39,10 +39,12 @@ export function vanSaleTerms(paymentMethod: string): 'cash' | 'credit' {
   return paymentMethod === 'credit' || paymentMethod === 'split' ? 'credit' : 'cash';
 }
 
-const positive = (value: unknown): number => {
+// A stored snapshot may hold null or text where a number is expected.
+const finite = (value: unknown): number => {
   const n = Number(value ?? 0);
-  return n > 0 ? n : 0;
+  return Number.isFinite(n) ? n : 0;
 };
+const positive = (value: unknown): number => Math.max(0, finite(value));
 
 function zonedClock(now: Date, timezone?: string): { day: string; weekday: number; minutes: number } {
   const format = (timeZone: string) =>
@@ -107,13 +109,13 @@ function bogoTerms(offer: VanStockOffer) {
   return {
     buy: Math.max(1, Number(offer.bogoBuyQty || 1)),
     get: Math.max(1, Number(offer.bogoGetQty || 1)),
-    pct: Math.min(100, Math.max(0, Number(offer.bogoDiscountPercent ?? (Number(offer.value || 0) || 100)))),
+    pct: Math.min(100, Math.max(0, Number(offer.bogoDiscountPercent ?? (finite(offer.value) || 100)))),
   };
 }
 
 /** Mirrors calculateOfferAdjustedPrice: used only to RANK offers. */
 function rankingPrice(base: number, offer: VanStockOffer, qty: number, digits: MoneyDigits): number {
-  const value = Number(offer.value || 0);
+  const value = finite(offer.value);
   const round = (n: number) => roundMoneyValue(n, digits);
   const q = Math.max(1, qty || 1);
   if (offer.offerType === 'percent' && value > 0) return round(Math.max(0, base - (base * value) / 100));
@@ -160,7 +162,7 @@ function offerUnitPrice(
   multiplier: number,
   digits: MoneyDigits,
 ): number | null {
-  const value = Number(offer.value || 0);
+  const value = finite(offer.value);
   const round = (n: number) => roundMoneyValue(n, digits);
   if (offer.offerType === 'percent' && value > 0) {
     return round(Math.max(0, round(base * (1 - value / 100))) * multiplier);
@@ -184,7 +186,7 @@ function offerUnitPrice(
 }
 
 function offerBadgeText(offer: VanStockOffer): string {
-  const value = Number(offer.value || 0);
+  const value = finite(offer.value);
   if (offer.offerType === 'percent') return `خصم ${value}%`;
   if (offer.offerType === 'fixed') return `خصم ${value} ج.م`;
   if (offer.offerType === 'bundle') return `باقة ${offerMinQty(offer)} قطع بسعر ${value}`;
@@ -227,20 +229,22 @@ function listPiecePrice(
 export function resolveVanLinePrice(input: VanLinePriceInput): VanLinePrice {
   const { item, customer } = input;
   const digits = input.digits ?? currencyMoneyDigits(getGlobalSystemCurrency());
-  const multiplier = Number(input.multiplier || 1);
-  const qty = Number(input.qty || 1);
+  const multiplier = positive(input.multiplier) || 1;
+  const qty = positive(input.qty) || 1;
   const type = customer?.customer_type;
   const creditTerms = vanSaleTerms(input.paymentMethod) === 'credit';
   // An older server or snapshot sends no offers: retailPrice (offer
   // included) is then the retail base and no offer logic runs.
-  const legacy = item.offers === undefined;
-  const retail = Number((legacy ? item.retailPrice : (item.baseRetailPrice ?? item.retailPrice)) || 0);
+  const legacy = !Array.isArray(item.offers);
+  const retail = (legacy ? 0 : positive(item.baseRetailPrice)) || positive(item.retailPrice);
+  // Without the half-wholesale tier (old data) such a customer keeps retail.
+  const hasHalfTier = !legacy && item.halfWholesalePrice != null;
   const wholesale = positive(item.wholesalePrice);
   const credit = creditTerms ? positive(item.creditPrice) : 0;
 
   let base: number;
   if (type === 'wholesale' && wholesale) base = wholesale;
-  else if (type === 'half_wholesale' && !legacy) base = positive(item.halfWholesalePrice) || wholesale || retail;
+  else if (type === 'half_wholesale' && hasHalfTier) base = positive(item.halfWholesalePrice) || wholesale || retail;
   else base = (type === 'half_wholesale' ? 0 : credit) || retail;
 
   const lists = input.priceLists || [];

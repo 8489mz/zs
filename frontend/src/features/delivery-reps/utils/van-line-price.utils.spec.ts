@@ -135,4 +135,32 @@ describe('resolveVanLinePrice display and compatibility', () => {
       unitPrice: 80,
     });
   });
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['text', 'abc'],
+  ])('never prices an old snapshot at zero or NaN: fields %s', (_label, junk) => {
+    const broken = item({
+      retailPrice: 90,
+      baseRetailPrice: junk as never,
+      wholesalePrice: junk as never,
+      halfWholesalePrice: junk as never,
+      creditPrice: junk as never,
+      costPrice: junk as never,
+      offers: junk as never,
+    });
+    for (const customer_type of ['cash', 'wholesale', 'half_wholesale', 'credit']) {
+      for (const paymentMethod of ['cash', 'credit']) {
+        const price = resolveVanLinePrice({ ...base, paymentMethod, item: broken, customer: { customer_type } });
+        expect(price.unitPrice).toBe(90);
+      }
+    }
+  });
+
+  it('reads numbers stored as text', () => {
+    const text = item({ retailPrice: '90' as never, baseRetailPrice: '100' as never, creditPrice: '120' as never });
+    expect(resolveVanLinePrice({ ...base, item: text }).unitPrice).toBe(100);
+    expect(resolveVanLinePrice({ ...base, item: text, paymentMethod: 'credit' }).unitPrice).toBe(120);
+  });
 });
