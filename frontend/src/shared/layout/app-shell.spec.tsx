@@ -394,5 +394,39 @@ describe('AppShell', () => {
     expect(keys).toContain('delivery-reps');
     unmount();
   });
+
+  it('INV-SIDEBAR-COMPANY-NAME-FULL: sidebar company name wraps naturally with no forced break or spacer stealing width', () => {
+    useAuthStore.setState({
+      user: { ...buildUser(), role: 'admin', permissions: ['*'] },
+      tenant: {
+        id: 't-emad',
+        accountId: 'a-emad',
+        slug: 'emad',
+        businessName: 'عماد فخري للتجارة والتوكيلات',
+        activityType: 'wholesale_van',
+        status: 'active',
+        isTrial: false,
+        trialEndsAt: null,
+        trialDaysRemaining: null,
+        features: ['catalog', 'products', 'sales', 'sessions', 'cashDrawer'],
+      },
+      storeName: 'عماد فخري للتجارة والتوكيلات',
+      theme: 'light',
+      initialized: true,
+    });
+
+    settingsMock.mockResolvedValue({
+      activityType: 'wholesale_van',
+      businessIndustry: 'wholesale_van',
+      posModuleEnabled: false,
+    });
+
+    const { unmount } = renderShell('/dashboard');
+    const title = document.querySelector('.brand-title');
+    expect(title?.textContent).toBe('عماد فخري للتجارة والتوكيلات');
+    expect(title?.querySelector('br')).toBeNull();
+    expect(document.querySelector('.brand-logo-spacer')).toBeNull();
+    unmount();
+  });
 });
 

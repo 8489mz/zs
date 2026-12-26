@@ -128,7 +128,6 @@ export function AppShellSidebar({
               </span>
             </div>
           </div>
-          <div className="brand-logo-spacer" aria-hidden="true" />
         </div>
 
       {/* Centered Expandable Search Micro-Interaction */}
