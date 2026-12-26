@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Put,
+  Optional,
   Query,
   Req,
   UseGuards,
@@ -23,6 +24,7 @@ import {
 import { VanRoutesService } from './services/van-routes.service';
 import { VanFieldExecutionService } from './services/van-field-execution.service';
 import { VanTransferReviewService } from './services/van-transfer-review.service';
+import { VanLoadReversalService } from './services/van-load-reversal.service';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
@@ -57,6 +59,7 @@ import {
   CreateAdminRequisitionDto,
   CreateVehicleDto,
   RejectWithReasonDto,
+  ReturnLoadItemDto,
   ReviewRequisitionDto,
   SettleTripAdminDto,
   UpdateVehicleDto,
@@ -79,9 +82,10 @@ export class VanSalesAdminController {
     private readonly vanRoutesService: VanRoutesService,
     private readonly vanFieldExecutionService: VanFieldExecutionService,
     private readonly vanTransferReviewService: VanTransferReviewService,
+    @Optional() private readonly vanLoadReversalService?: VanLoadReversalService,
   ) {
     this.adminPreSalesTrips = new VanSalesAdminPreSalesTripsSlice(this.vanSalesService, this.vanPreSalesService);
-    this.adminFleet = new VanSalesAdminFleetSlice(this.vanSalesService);
+    this.adminFleet = new VanSalesAdminFleetSlice(this.vanSalesService, this.vanLoadReversalService);
     this.adminTargets = new VanSalesAdminTargetsSlice(this.vanSalesService, this.vanRoutesService);
     this.adminOps = new VanSalesAdminOpsSlice(this.vanSalesService, this.vanTransferReviewService);
     this.adminPromotionsLedger = new VanSalesAdminPromotionsLedgerSlice(
@@ -322,6 +326,16 @@ export class VanSalesAdminController {
     @Body() body: RejectWithReasonDto,
   ) {
     return this.adminFleet.rejectRequisition(req, id, body);
+  }
+
+  @Post('requisitions/:id/return-item')
+  @RequirePermissions('deliveryRepsAdmin')
+  async returnLoadItem(
+    @Req() req: RequestWithAuth,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: ReturnLoadItemDto,
+  ) {
+    return this.adminFleet.returnLoadItem(req, id, body);
   }
 
   @Delete('requisitions/:id')

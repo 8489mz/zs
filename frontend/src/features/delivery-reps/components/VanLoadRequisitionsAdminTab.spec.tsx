@@ -649,10 +649,11 @@ describe('rejected requisition preview shows zero approved qty (INV-VAN-LOAD-REQ
   }
 
   // The review table's per-line cells, in column order: item,
-  // requested, available, approved. The footer row mirrors it.
+  // requested, available, approved (+ return action on dispatched
+  // permits, INV-VAN-LOAD-REVERSAL-DOCUMENT). The footer mirrors it.
   function approvedCell(row: HTMLElement) {
     const cells = row.querySelectorAll('td');
-    expect(cells.length).toBe(4);
+    expect([4, 5]).toContain(cells.length);
     return cells[3];
   }
 
@@ -684,6 +685,13 @@ describe('rejected requisition preview shows zero approved qty (INV-VAN-LOAD-REQ
     expect(approved.textContent).toContain('2 كرتونة');
     const footer = screen.getByText(/إجمالي الأصناف:/).closest('tr') as HTMLElement;
     expect(approvedCell(footer).textContent).toContain('40 وحدة');
+    // Return-to-warehouse button beside the dispatched line opens
+    // quantity + supervisor password only (no reason field).
+    fireEvent.click(screen.getByRole('button', { name: 'إرجاع للمخزن' }));
+    expect(await screen.findByText('إرجاع صنف للمخزن')).toBeTruthy();
+    expect(screen.getByText('الكمية المرتجعة للمخزن')).toBeTruthy();
+    expect(screen.getByText('كلمة مرور المشرف للتأكيد')).toBeTruthy();
+    expect(screen.queryByText('سبب الإرجاع')).toBeNull();
   });
 
   it('pending requisition: the approved qty stays the supervisor draft', async () => {

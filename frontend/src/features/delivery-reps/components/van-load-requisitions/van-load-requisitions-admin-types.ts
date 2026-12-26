@@ -23,4 +23,6 @@ export interface AdminReviewLine {
   /** Orders still holding part of the reserved qty (display only). */
   reservedHolds?: VanLoadReservedHold[];
   warehouseStocks?: { warehouseId: number; warehouseName: string; qty: number }[];
+  /** Qty already returned to the warehouse via linked reversal documents. */
+  returnedQty?: number;
 }
