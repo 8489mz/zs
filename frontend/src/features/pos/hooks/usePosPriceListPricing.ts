@@ -14,8 +14,11 @@ import { isCloudSaasOfflineEligible } from '@/lib/runtime-environment';
 import type { MoneyDigits } from '@/shared/utils/money';
 import type { Product } from '@/types/domain';
 
-/** 'updated' means the cart changed while waiting: the cashier reviews the total first. */
-export type ListPricingResult = 'ready' | 'updated' | 'failed';
+/**
+ * 'updated' means the cart changed while waiting: the cashier reviews the total first.
+ * 'busy' means an earlier press is still waiting: only that one may go on.
+ */
+export type ListPricingResult = 'ready' | 'updated' | 'failed' | 'busy';
 
 type PricingRun = {
   key: string;
@@ -94,6 +97,7 @@ export function usePosPriceListPricing(params: Params) {
   };
   const run = useRef<PricingRun | null>(null);
   const tokenRef = useRef(0);
+  const waiting = useRef(false);
 
   const priceCart = useCallback(
     async (token: number): Promise<ListPricingResult> => {
@@ -175,11 +179,19 @@ export function usePosPriceListPricing(params: Params) {
 
   const ensureListPricing = useCallback(async (): Promise<ListPricingResult> => {
     if (!latest.current.cart.length) return 'ready';
+    // A second press during the wait would otherwise submit a second sale.
+    if (waiting.current) return 'busy';
     let entry = run.current;
     // A failed run asks the server again on the next press.
     if (!entry || entry.key !== latest.current.requestKey || entry.settled === 'failed') entry = start();
     // Already finished before this press: the cashier is looking at its prices.
-    return entry.settled ? 'ready' : entry.result;
+    if (entry.settled) return 'ready';
+    waiting.current = true;
+    try {
+      return await entry.result;
+    } finally {
+      waiting.current = false;
+    }
   }, [start]);
 
   return { ensureListPricing };

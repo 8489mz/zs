@@ -147,6 +147,7 @@ export function createPosWorkspaceAsyncActions(
   async function waitForListPricing(): Promise<boolean> {
     const pricing = params.ensureListPricing ? await params.ensureListPricing() : 'ready';
     if (pricing === 'ready') return true;
+    if (pricing === 'busy') return false;
     params.setSubmitMessage(pricing === 'failed' ? LIST_PRICING_FAILED_MESSAGE : LIST_PRICING_UPDATED_MESSAGE);
     params.requestBarcodeFocus();
     return false;

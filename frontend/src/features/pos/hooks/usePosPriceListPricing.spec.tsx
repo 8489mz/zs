@@ -80,6 +80,26 @@ describe('submit waits for price list pricing', () => {
     await expect(result.current.ensureListPricing()).resolves.toBe('ready');
   });
 
+  it('lets only the first press go on while pricing is awaited', async () => {
+    let release: (value: unknown) => void = () => undefined;
+    vi.mocked(posApi.calculatePriceListPrice).mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }) as never,
+    );
+    const { result } = setup();
+    await waitFor(() => expect(posApi.calculatePriceListPrice).toHaveBeenCalled());
+
+    const first = result.current.ensureListPricing();
+    await expect(result.current.ensureListPricing()).resolves.toBe('busy');
+    await act(async () => {
+      release({ ...answer, appliedRule: 'none' });
+      await first;
+    });
+    await expect(first).resolves.toBe('ready');
+    await expect(result.current.ensureListPricing()).resolves.toBe('ready');
+  });
+
   it('reports a failure and asks again on the next press', async () => {
     vi.mocked(posApi.calculatePriceListPrice).mockRejectedValue(Object.assign(new Error('bad'), { status: 500 }));
     const { result } = setup();
