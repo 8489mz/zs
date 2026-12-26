@@ -15,10 +15,15 @@ export type PartnersListQuery = {
 
 export function parsePartnersListQuery(query: Record<string, unknown>): PartnersListQuery {
   const page = Math.max(1, Number(query.page || 1));
-  const pageSize = Math.max(1, Math.min(100, Number(query.pageSize || 10)));
-  const q = String(query.q || '').trim();
+  // INV-POS-CUSTOMER-SEARCH-PARAM: POS sends ?search=<term>&limit=10.
+  // Honor those aliases — ignoring them silently dropped the POS
+  // customer search and returned the first customers by id, so a
+  // later-added (e.g. wholesale) customer never appeared in POS.
+  const pageSize = Math.max(1, Math.min(100, Number(query.pageSize || query.limit || 10)));
+  const q = String(query.q || query.search || '').trim();
   const filter = String(query.filter || 'all').trim();
-  const isUnpagedDefault = query.pageSize === undefined && query.page === undefined;
+  const isUnpagedDefault =
+    query.pageSize === undefined && query.page === undefined && query.limit === undefined;
   return { page, pageSize, q, filter, isUnpagedDefault };
 }
 
