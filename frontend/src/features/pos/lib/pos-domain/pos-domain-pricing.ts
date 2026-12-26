@@ -24,19 +24,24 @@ export function getProductItemCode(product: Product, unit?: ProductUnit) {
   return String(product.styleCode || unit?.barcode || product.barcode || product.id || '').trim();
 }
 
-export function getProductPrice(product: Product, priceType: PosPriceType, qty = 1, unitMultiplier = 1, digits: MoneyDigits) {
-  // INV-VAN-PRICE-LIST-WIRING: the 4-tier base. half_wholesale falls
-  // back to wholesale (then retail) when NULL; credit falls back to
-  // retail. Mirrors the server's calculateAllowedSaleUnitPrice tier
-  // base so the displayed price is the price that posts.
-  const basePrice = Number(
+/**
+ * Tier price of one sold unit, rounded before any offer as the server does.
+ * half_wholesale falls back to wholesale (then retail); credit falls back to retail.
+ */
+export function getTierUnitPrice(product: Product, priceType: PosPriceType, unitMultiplier = 1, digits: MoneyDigits) {
+  const tierPrice = Number(
     priceType === 'wholesale' ? (product.wholesalePrice || product.retailPrice || 0)
     : priceType === 'half_wholesale' ? (product.halfWholesalePrice || product.wholesalePrice || product.retailPrice || 0)
     : priceType === 'credit' ? (product.creditPrice || product.retailPrice || 0)
     : (product.retailPrice || 0),
-  ) * unitMultiplier;
+  );
+  return roundMoneyValue(tierPrice * unitMultiplier, digits);
+}
+
+export function getProductPrice(product: Product, priceType: PosPriceType, qty = 1, unitMultiplier = 1, digits: MoneyDigits) {
+  const basePrice = getTierUnitPrice(product, priceType, unitMultiplier, digits);
   const offer = getApplicableOffer(product, priceType, qty, new Date(), unitMultiplier, digits);
-  return offer ? getOfferAppliedPrice(basePrice, offer, qty, digits) : roundMoneyValue(basePrice, digits);
+  return offer ? getOfferAppliedPrice(basePrice, offer, qty, digits, unitMultiplier) : basePrice;
 }
 
 export function getOfferDisplayName(offer: ProductOffer) {
@@ -54,9 +59,9 @@ export function getOfferDisplayName(offer: ProductOffer) {
 
 export function repriceCartLine(item: PosItem, product: Product, qty: number, digits: MoneyDigits) {
   const unitMultiplier = Number.isFinite(item.unitMultiplier) && item.unitMultiplier > 0 ? item.unitMultiplier : 1;
-  const basePrice = Number(item.priceType === 'wholesale' ? product.wholesalePrice || product.retailPrice || 0 : product.retailPrice || 0) * unitMultiplier;
+  const basePrice = getTierUnitPrice(product, item.priceType, unitMultiplier, digits);
   const offer = getApplicableOffer(product, item.priceType, qty, new Date(), unitMultiplier, digits);
-  const effectivePrice = offer ? getOfferAppliedPrice(basePrice, offer, qty, digits) : roundMoneyValue(basePrice, digits);
+  const effectivePrice = offer ? getOfferAppliedPrice(basePrice, offer, qty, digits, unitMultiplier) : basePrice;
 
   let origPrice = basePrice;
   let offerDiscount = 0;

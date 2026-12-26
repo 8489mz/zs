@@ -107,7 +107,12 @@ function item2(): void {
   // extracted to its own helper for the file-size cap; the selling-
   // floor refusal lives there and the sale path must still call it.
   const vanGate = read('../../src/modules/delivery-reps/services/van-field-sales/van-smart-discount-gate.helper.ts');
-  assert.ok(prepare.includes('evaluateAppliedPriceListLine'), 'POS judges applied list lines');
+  // The POS judgement lives in the line-price function sale, edit and hold share.
+  const linePrice = read('../../src/modules/sales/services/sale-line-allowed-price.ts');
+  assert.ok(
+    prepare.includes('judgeSaleLineList') && linePrice.includes('evaluateAppliedPriceListLine'),
+    'POS judges applied list lines',
+  );
   assert.ok(prepare.includes('priceListNeedsManagerPin'), 'POS carries the PIN flag');
   assert.ok(gates.includes('priceListNeedsManagerPin'), 'POS gates the sale on manager PIN');
   assert.ok(van.includes('evaluateAppliedPriceListLine'), 'van judges applied list lines');

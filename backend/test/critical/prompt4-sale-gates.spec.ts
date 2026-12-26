@@ -61,7 +61,10 @@ async function main(): Promise<void> {
   assert.ok(update.includes('resolveVerifiedSaleUnit'), 'verified unit in update');
   assert.ok(update.includes('fetchSaleUnitsByProduct'), 'stored units fetched in update');
   assert.ok(update.includes("'half_wholesale'") && update.includes("'credit'"), 'half/credit tiers derived');
-  assert.ok(update.includes('halfWholesalePrice') && update.includes('creditPrice'), 'half/credit prices passed');
+  // Sale, edit and hold price lines through one function; the half and credit prices are passed there.
+  const linePrice = read('../../src/modules/sales/services/sale-line-allowed-price.ts');
+  assert.ok(update.includes('resolveSaleLineAllowedPrice'), 'edit prices through the shared function');
+  assert.ok(linePrice.includes('halfWholesalePrice') && linePrice.includes('creditPrice'), 'half/credit prices passed');
 
   // S11: only capped-converted loyalty points are deducted.
   const compute = read('../../src/modules/sales/services/create-sale/compute-totals-and-gates.ts');

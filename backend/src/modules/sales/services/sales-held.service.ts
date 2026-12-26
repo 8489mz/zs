@@ -19,7 +19,8 @@ import { assertTenantOwnsIds } from '../../../core/tenant/assert-tenant-owns-ids
 import { Database } from '../../../database/database.types';
 import { TransactionHelper } from '../../../database/helpers/transaction.helper';
 import { HeldSaleDto } from '../dto/held-sale.dto';
-import { calculateAllowedSaleUnitPrice } from '../helpers/sales-write.helper';
+import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../common/utils/sale-unit-multiplier.engine';
+import { adoptListUnitPrice, loadSaleListLookup, resolveSaleLineAllowedPrice } from './sale-line-allowed-price';
 import { SalesAuthorizationService } from './sales-authorization.service';
 import { SalesQueryService } from './sales-query.service';
 
@@ -118,19 +119,25 @@ export class HeldSalesService {
 
       if (!items.length)
         throw new AppError('Held draft must include at least one item', 'HELD_DRAFT_ITEMS_REQUIRED', 400);
-      /* INV-POS-LINE-DISCOUNT: the hold gate counts line discounts
-       * exactly like createSale does — holding a discounted draft is
-       * granting the discount, not deferring it. */
-      const heldLineDiscountTotal = roundMoney(
-        items.reduce((sum, item) => sum + Number((item as { lineDiscount?: number }).lineDiscount || 0), 0),
-        moneyDigits,
-      );
-      await this.assertDiscountChangeAllowed(
-        trx,
-        auth,
-        roundMoney(Number(payload.discount || 0) + heldLineDiscountTotal, moneyDigits),
-        payload.managerPin,
-      );
+      // The same inputs a sale judges prices with, read once for the draft.
+      const productIds = items.map((item) => item.productId);
+      const customer = payload.customerId
+        ? await trx
+            .selectFrom('customers')
+            .select(['customer_type'])
+            .where('id', '=', Number(payload.customerId))
+            .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+            .executeTakeFirst()
+        : undefined;
+      const saleUnitsByProduct = await fetchSaleUnitsByProduct(trx, scope.tenantId, productIds);
+      const categoryRows = await trx
+        .selectFrom('products as p')
+        .select(['p.id', sql<string | null>`to_jsonb(p)->>'category_id'`.as('category_id')])
+        .where('p.id', 'in', productIds)
+        .where(sql<boolean>`p.tenant_id = ${scope.tenantId}`)
+        .execute();
+      const categoryByProduct = new Map(categoryRows.map((row) => [Number(row.id), row.category_id]));
+      const listLookup = await loadSaleListLookup(trx, scope.tenantId, payload.customerId, categoryRows);
 
       for (const item of items) {
         let finalProductName = item.productName;
@@ -142,7 +149,16 @@ export class HeldSalesService {
               .onRef('b.tenant_id', '=', 'p.tenant_id')
               .on('b.is_active', '=', true),
           )
-          .select(['p.id', 'p.retail_price', 'p.wholesale_price', 'b.id as bom_id'])
+          .select([
+            'p.id',
+            'p.retail_price',
+            'p.wholesale_price',
+            'p.half_wholesale_price',
+            'p.credit_price',
+            'p.cost_price',
+            'p.item_type',
+            'b.id as bom_id',
+          ])
           .where('p.id', '=', item.productId)
           .where(sql<boolean>`p.tenant_id = ${scope.tenantId}`)
           .where('p.is_active', '=', true)
@@ -170,25 +186,65 @@ export class HeldSalesService {
         }
         item.productName = finalProductName;
 
+        if (product.item_type === 'service') {
+          item.unitMultiplier = 1;
+        } else {
+          const unit = resolveVerifiedSaleUnit(item.productId, saleUnitsByProduct.get(item.productId) || [], item);
+          item.unitMultiplier = unit.multiplier;
+        }
         const activeOffers = await this.getCurrentProductOffers(trx, item.productId, scope.tenantId);
-        const allowedUnitPrice = calculateAllowedSaleUnitPrice({
-          retailPrice: product.retail_price,
-          wholesalePrice: product.wholesale_price,
-          priceType: item.priceType,
+        const linePrice = await resolveSaleLineAllowedPrice({
+          trx,
+          tenantId: scope.tenantId,
+          customerType: customer?.customer_type,
+          paymentType: payload.paymentType,
+          lookup: listLookup,
+          product: { ...product, category_id: categoryByProduct.get(item.productId) },
+          unitMultiplier: item.unitMultiplier,
           offers: activeOffers,
           qty: item.qty,
           businessTimezone,
           moneyDigits,
         });
+        item.priceType = linePrice.priceType;
+        item.unitPrice = adoptListUnitPrice(linePrice, item.unitPrice);
         await this.assertUnitPriceChangeAllowed(
           trx,
           auth,
           item.unitPrice,
-          allowedUnitPrice,
+          linePrice.allowedUnitPrice,
           item.productId,
           payload.managerPin,
         );
       }
+
+      /* INV-POS-LINE-DISCOUNT: the hold gate counts line discounts
+       * exactly like createSale does — holding a discounted draft is
+       * granting the discount, not deferring it. */
+      const heldLineDiscountTotal = roundMoney(
+        items.reduce((sum, item) => sum + Number((item as { lineDiscount?: number }).lineDiscount || 0), 0),
+        moneyDigits,
+      );
+      // The cap is measured on the net after line discounts, as at sale.
+      const heldNetSubtotal = items.reduce((sum, item) => {
+        const modifiers = (Array.isArray(item.modifiers) ? item.modifiers : []) as Array<{
+          price?: unknown;
+          qty?: unknown;
+        }>;
+        const modifiersTotal = modifiers.reduce((acc, mod) => acc + Number(mod.price || 0) * Number(mod.qty || 1), 0);
+        const gross = item.qty * (item.unitPrice + modifiersTotal);
+        return roundMoney(
+          sum + roundMoney(Math.max(0, gross - Number(item.lineDiscount || 0)), moneyDigits),
+          moneyDigits,
+        );
+      }, 0);
+      await this.assertDiscountChangeAllowed(
+        trx,
+        auth,
+        roundMoney(Number(payload.discount || 0) + heldLineDiscountTotal, moneyDigits),
+        payload.managerPin,
+        heldNetSubtotal,
+      );
 
       type SalePaymentChannel = 'cash' | 'card' | 'wallet' | 'instapay' | 'mixed' | 'credit';
       const rawRequestedChannel = String(payload.paymentChannel || '').trim();
