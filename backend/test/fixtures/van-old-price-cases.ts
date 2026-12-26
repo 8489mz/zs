@@ -4,6 +4,8 @@
  * which owns the schema and the seed helpers.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { VanSalesService } from '../../src/modules/delivery-reps/van-sales.service';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
 import { signTripPrices } from '../../src/modules/delivery-reps/services/van-trip-lifecycle/van-price-proof.helper';
@@ -29,7 +31,9 @@ export async function oldPriceSaleCases(h: Harness): Promise<void> {
     await h.seedFoundation(db);
     await h.seedTrip(db, 1);
     // The shared harness schema predates these columns.
-    await pg.exec('ALTER TABLE sales ADD COLUMN IF NOT EXISTS client_tx_id text; ALTER TABLE products ADD COLUMN IF NOT EXISTS category_id bigint');
+    await pg.exec(
+      'ALTER TABLE sales ADD COLUMN IF NOT EXISTS client_tx_id text; ALTER TABLE products ADD COLUMN IF NOT EXISTS category_id bigint',
+    );
     const audit = {
       log: async () => {},
       logWithExecutor: async (_trx: unknown, action: string, details: string, _actor: unknown, options: any) => {
@@ -235,6 +239,69 @@ export async function oldPriceSaleCases(h: Harness): Promise<void> {
       'online race',
     );
     assert.deepEqual({ alerts: alerts.length, events: events.length }, quiet, 'online race: no event, no alert');
+
+    // The shared phone/writer cases, signed and then repriced: the old-price
+    // evaluator must reach the same number the writer and the phone did.
+    await db.insertInto('settings').values({ tenant_id: h.tenant, key: 'vanBogoEnabled', value: 'true' }).execute();
+    const cases: any[] = JSON.parse(readFileSync(resolve(__dirname, 'van-line-price-cases.json'), 'utf8'));
+    for (const [index, c] of cases.entries()) {
+      const id = 4000 + index;
+      await h.seedProduct(db, id, c.product);
+      await update(id, { category_id: id });
+      if (c.multiplier > 1) {
+        await db
+          .insertInto('product_units')
+          .values({ tenant_id: h.tenant, product_id: id, name: 'carton', multiplier: c.multiplier })
+          .execute();
+      }
+      await h.seedCustomer(db, id, c.customerType);
+      const list = c.list && {
+        id,
+        type: 'percentage',
+        defaultDiscountPercent: c.list.defaultDiscountPercent,
+        isDefault: !c.list.assigned,
+        items: c.list.rules.map((rule: any) => ({
+          productId: rule.category ? null : id,
+          categoryId: rule.category ? id : null,
+          minQuantity: rule.minQuantity,
+          fixedPrice: rule.fixedPrice,
+          discountPercent: rule.discountPercent,
+        })),
+      };
+      if (c.list?.assigned) {
+        await h.seedList(db, id, { defaultDiscount: 0 });
+        await db.updateTable('customers').set({ price_list_id: id }).where('id', '=', id).execute();
+      }
+      const proof = proofFor(
+        id,
+        {
+          baseRetailPrice: c.product.retail,
+          wholesalePrice: c.product.wholesale,
+          halfWholesalePrice: c.product.half ?? 0,
+          creditPrice: c.product.credit,
+          offers: c.offers,
+        },
+        list,
+      );
+      // Today's prices are all higher, with no offer and a list that gives nothing.
+      await update(id, {
+        retail_price: 90000,
+        wholesale_price: 90000,
+        half_wholesale_price: 90000,
+        credit_price: 90000,
+      });
+      const total = Math.round(c.expectedUnitPrice * c.qty * 100) / 100;
+      const unit = c.multiplier > 1 ? { unitName: 'carton', unitMultiplier: c.multiplier } : {};
+      const before = alerts.length;
+      await sell(id, c.expectedUnitPrice, proof, {
+        customerId: id,
+        paymentMethod: c.paymentMethod,
+        paidAmount: c.paymentMethod === 'cash' ? total : c.paymentMethod === 'split' ? 1 : undefined,
+        items: [{ productId: id, qty: c.qty, unitPrice: c.expectedUnitPrice, ...unit }],
+      }).catch((error) => assert.fail(`${c.name}: ${error.message}`));
+      assert.equal(alerts.length, before + 1, `${c.name}: accepted as an old price`);
+      assert.equal(alerts.at(-1).lines[0].oldUnitPrice, c.expectedUnitPrice, c.name);
+    }
   } finally {
     await db.destroy();
   }
