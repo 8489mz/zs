@@ -14,6 +14,7 @@ import { ElectronDirectPrintersSection, buildElectronPrinterOptions } from './El
 import { BridgeDirectPrintersSection } from './BridgeDirectPrintersSection';
 import { VanPrintingSettingsSection } from './VanPrintingSettingsSection';
 import { buildPrintingPreviewIframeHtml, buildPrintingTestReceiptDocument } from './printing-test-receipt';
+import { isSettingsVerticalVisible } from '@/shared/verticals/activity-subtype';
 
 const checkboxGridStyle: CSSProperties = {
   display: 'grid',
@@ -141,9 +142,10 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
   const { t } = useTranslation();
   const watchedFormValues = form.watch();
   const rawActivity = String(form.watch('businessIndustry') || settings?.businessIndustry || (settings as any)?.activityType || 'retail_general').trim().toLowerCase();
-  const isContractingVertical = rawActivity === 'contracting' || rawActivity === 'construction' || rawActivity === 'مقاولات' || Boolean(form.watch('contractingModuleEnabled'));
-  const isMaritimeVertical = rawActivity === 'maritime_freight' || rawActivity === 'maritime' || rawActivity === 'freight' || rawActivity === 'shipping' || rawActivity === 'شحن' || Boolean(form.watch('maritimeFreightModuleEnabled'));
-  const isManufacturingVertical = rawActivity === 'manufacturing' || rawActivity === 'production' || rawActivity === 'تصنيع' || rawActivity === 'مصنع';
+  const settingsLike = { activityType: settings?.activityType, businessIndustry: rawActivity, contractingModuleEnabled: form.watch('contractingModuleEnabled'), maritimeFreightModuleEnabled: form.watch('maritimeFreightModuleEnabled'), restaurantModuleEnabled: form.watch('restaurantModuleEnabled') };
+  const isContractingVertical = isSettingsVerticalVisible('contracting', settingsLike);
+  const isMaritimeVertical = isSettingsVerticalVisible('maritime', settingsLike);
+  const isManufacturingVertical = isSettingsVerticalVisible('manufacturing', settingsLike);
   const isServicesVertical = rawActivity === 'services' || rawActivity === 'consulting' || rawActivity === 'استشارات';
   const isNonPosVertical = isContractingVertical || isMaritimeVertical || isServicesVertical || isManufacturingVertical;
   const isPosModuleEnabled = Boolean(form.watch('posModuleEnabled') ?? settings?.posModuleEnabled ?? true);
@@ -228,7 +230,7 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
     });
     return () => { cancelled = true; };
   }, []);
-  const isRestaurantVertical = ['restaurant', 'cafe', 'مطعم', 'كافيه'].includes(rawActivity) || Boolean(form.watch('restaurantModuleEnabled'));
+  const isRestaurantVertical = isSettingsVerticalVisible('restaurant', settingsLike);
   return (
     <div style={{ display: activeTab === 'printing' ? 'block' : 'none' }}>
       {/* ===== 1. إعدادات الإيصال ونمط الفاتورة العامة ===== */}
