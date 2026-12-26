@@ -5,7 +5,7 @@ import {
   REQUIRED_PERMISSIONS_KEY,
   REQUIRED_ANY_PERMISSIONS_KEY,
 } from '../../../core/auth/decorators/permissions.decorator';
-import { REQUIRED_FEATURE_KEY } from '../../../core/auth/decorators/feature.decorator';
+import { ADDITIONAL_FEATURE_KEY, REQUIRED_FEATURE_KEY } from '../../../core/auth/decorators/feature.decorator';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { ConfigService } from '@nestjs/config';
 import { PlanFeatureService } from '../services/plan-feature.service';
@@ -22,6 +22,11 @@ export class PermissionsGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const requiredFeature = this.reflector.getAllAndOverride<string>(REQUIRED_FEATURE_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
+    const additionalFeature = this.reflector.getAllAndOverride<string>(ADDITIONAL_FEATURE_KEY, [
       context.getHandler(),
       context.getClass(),
     ]);
@@ -68,21 +73,22 @@ export class PermissionsGuard implements CanActivate {
     const isSuperAdmin = auth.role === 'super_admin' && isPlatformTenantId(auth.tenantId);
 
     // 1. Mandatory Feature Check: MUST RUN FIRST before permission checks to prevent guard bypass
-    if (!isSuperAdmin && requiredFeature && auth) {
+    const features = [requiredFeature, additionalFeature].filter(Boolean);
+    if (!isSuperAdmin && features.length > 0 && auth) {
       // P10: the super-admin per-tenant overrides ride on the auth context
       // (loaded from tenant_feature_overrides at session resolution), so a
       // hide override refuses the endpoint even when the user holds the
       // permission, and a grant opens it even where the mode default blocks it.
-      if (
-        !this.planFeatureService.hasFeature(
+      const granted = (feature: string) =>
+        this.planFeatureService.hasFeature(
           auth.planId,
           auth.extraFeatures,
-          requiredFeature,
+          feature,
           auth.pillar,
           auth.activityType,
           auth.featureOverrides,
-        )
-      ) {
+        );
+      if (!features.every(granted)) {
         throw new ForbiddenException(
           'هذه الميزة غير متاحة في باقتك الحالية أو نشاط منشأتك. يرجى مراجعة إدارة المنظومة.',
         );

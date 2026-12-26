@@ -54,7 +54,7 @@ export const ACTIVITY_PINS = {
     "supermarket van-sales/management",
   ],
   /** Verticals whose screens are not in appRoutes (the restaurant displays live in the root router). */
-  verticalsWithoutAppRoute: ["restaurant"],
+  verticalsWithoutAppRoute: [] as string[],
   /** Plan-level gaps: 'activity feature plans'. Profile defaults list these for the UI while the plan rows do not grant them; a packaging decision, see VERTICALS_CAPABILITIES.md. */
   listedButRefused: [
     "appliances_installments installments plan_basic,tier_band1_L1,tier_band2_L1,tier_band3_L1,tier_band4_L1,tier_band5_L1",

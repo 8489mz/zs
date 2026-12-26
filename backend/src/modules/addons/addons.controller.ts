@@ -6,7 +6,7 @@ import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.in
 import { UpsertAddonDto } from './dto/upsert-addon.dto';
 import { AddonsService } from './addons.service';
 import { ModifierGroupDto } from './dto/modifier-group-write.dto';
-import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
+import { RequireAdditionalFeature, RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller(['api/addons', 'api/v1/addons'])
 @UseGuards(SessionAuthGuard, PermissionsGuard)
@@ -47,12 +47,14 @@ export class AddonsController {
   }
 
   @Post('modifier-groups')
+  @RequireAdditionalFeature('restaurant')
   @RequirePermissions('products')
   createModifierGroup(@Body() payload: ModifierGroupDto, @Req() req: RequestWithAuth) {
     return this.addonsService.createModifierGroup(payload, req.authContext!);
   }
 
   @Put('modifier-groups/:id')
+  @RequireAdditionalFeature('restaurant')
   @RequirePermissions('products')
   updateModifierGroup(
     @Param('id', ParseIntPipe) id: number,
@@ -63,6 +65,7 @@ export class AddonsController {
   }
 
   @Delete('modifier-groups/:id')
+  @RequireAdditionalFeature('restaurant')
   @RequirePermissions('products')
   deleteModifierGroup(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithAuth) {
     return this.addonsService.deleteModifierGroup(id, req.authContext!);
@@ -75,6 +78,7 @@ export class AddonsController {
   }
 
   @Post('products/:productId/modifiers')
+  @RequireAdditionalFeature('restaurant')
   @RequirePermissions('products')
   linkProductModifiers(
     @Param('productId', ParseIntPipe) productId: number,

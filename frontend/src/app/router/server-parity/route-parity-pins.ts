@@ -22,8 +22,8 @@ export const PARITY_PINS: Record<string, [string, string]> = {
     "the UI also asks for the feature of the activity that owns the screen",
   ],
   "products/modifiers feature": [
-    "ui=restaurant server=catalog",
-    "the UI also asks for the feature of the activity that owns the screen",
+    "ui=restaurant server=catalog+restaurant",
+    "the shared catalog feature is carried by every plan",
   ],
   "sales/price-lists feature": [
     "ui=catalog+pricing server=pricing",

@@ -1,7 +1,10 @@
 import { strict as assert } from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { Reflector } from '@nestjs/core';
 import ts from 'typescript';
+import { PermissionsGuard } from '../../src/core/auth/guards/permissions.guard';
+import { AddonsController } from '../../src/modules/addons/addons.controller';
 import { VERTICAL_HANDLER_CENSUS, type VerticalHandlerGate } from './helpers/vertical-handler-census';
 
 /*
@@ -77,7 +80,26 @@ function actualGate(handler: Handler, vertical: string): VerticalHandlerGate['ga
   return handler.classFeature === vertical ? 'class' : 'none';
 }
 
+/** The guard asks a handler-gated endpoint for both the controller's feature and its own. */
+function assertGuardAsksBoth(): void {
+  const run = (features: string[]) => {
+    const planFeatures = { hasFeature: (_p: string, _e: string[], code: string) => features.includes(code) };
+    const permissions = { hasAllPermissions: () => true, hasAnyPermission: () => true };
+    const guard = new PermissionsGuard(new Reflector(), permissions as never, planFeatures as never, {} as never);
+    const request = { authContext: { role: 'admin', tenantId: 't1', permissions: ['products'] } };
+    return guard.canActivate({
+      getHandler: () => AddonsController.prototype.createModifierGroup,
+      getClass: () => AddonsController,
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as never);
+  };
+  assert.equal(run(['catalog', 'restaurant']), true);
+  assert.throws(() => run(['catalog']));
+  assert.throws(() => run(['restaurant']));
+}
+
 function main(): void {
+  assertGuardAsksBoth();
   const found = scan();
   assert.deepEqual(
     [...found.keys()].sort(),

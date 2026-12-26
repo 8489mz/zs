@@ -8,7 +8,7 @@ import { ReportsService } from './reports.service';
 import { DynamicPivotService } from './services/dynamic-pivot.service';
 import { DailyCommercialRollupService } from './services/daily-commercial-rollup.service';
 import { ExecuteDynamicPivotDto, SavePivotTemplateDto } from './dto/dynamic-pivot.dto';
-import { RequireFeature } from '../../core/auth/decorators/feature.decorator';
+import { RequireAdditionalFeature, RequireFeature } from '../../core/auth/decorators/feature.decorator';
 
 @Controller('api')
 @UseGuards(SessionAuthGuard, PermissionsGuard)
@@ -76,6 +76,7 @@ export class ReportsController {
   }
 
   @Get(['reports/restaurant/food-cost-variance', 'v1/reports/restaurant/food-cost-variance'])
+  @RequireAdditionalFeature('restaurant')
   @RequirePermissions('reports')
   foodCostVarianceReport(
     @Query() query: ReportRangeQueryDto,
@@ -85,6 +86,7 @@ export class ReportsController {
   }
 
   @Get(['reports/restaurant/menu-engineering', 'v1/reports/restaurant/menu-engineering'])
+  @RequireAdditionalFeature('restaurant')
   @RequirePermissions('reports')
   menuEngineeringReport(
     @Query() query: ReportRangeQueryDto,

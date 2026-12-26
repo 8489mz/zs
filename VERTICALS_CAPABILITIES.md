@@ -36,7 +36,7 @@
 ## طبقات الخادم بالترتيب
 
 1. المصادقة: `SessionAuthGuard`.
-2. `PermissionsGuard`: الميزة أولاً (`@RequireFeature`، وقرار الدالة يغلب قرار المتحكم)، ثم `@RequirePermissions` (كلها) أو `@RequireAnyPermission` (إحداها). مدير المنصة داخل شركة المنصة وحده يتجاوزها.
+2. `PermissionsGuard`: الميزة أولاً (`@RequireFeature`، وقرار الدالة يغلب قرار المتحكم)، ثم `@RequireAdditionalFeature` إن وُجدت (ميزة ثانية فوق ميزة المتحكم، مثل تحليلات المنيو وإعداد خيارات الأصناف للمطاعم)، ثم `@RequirePermissions` (كلها) أو `@RequireAnyPermission` (إحداها). مدير المنصة داخل شركة المنصة وحده يتجاوزها.
 3. `PlanFeatureService.hasFeature` بالترتيب: استثناءات الشركة (`featureOverrides`) ← الميزات الإضافية ← لا باقة يعني لا ميزة ← حواجز القطاع ← ميزات الباقة ← الأساسيات التشغيلية.
 4. فحوص الخدمة لما هو أضيق من ميزة، مثل روابط الطاولات وفاتورة الطاولة (أنشطة طلب الطاولة فقط).
 5. كل استعلام مقيد بـ`tenant_id`.
@@ -44,13 +44,13 @@
 ## طبقات الواجهة بالترتيب
 
 1. `session.service.ts` يبني `tenant.features` من الباقة والنشاط والاستثناءات.
-2. `frontend/src/app/router/access.ts`: ميزة المسار وصلاحيته، وتنطبق على الروابط في القوائم.
+2. `frontend/src/app/router/access.ts`: صلاحية المسار، وتنطبق على الروابط في القوائم؛ و`route-feature-map.ts` ميزة النشاط الذي يملك الشاشة، و`route-server-features.ts` الميزة الثانية التي يطلبها الخادم لبياناتها. المسارات ذات المعاملات تطابق بنمطها.
 3. `shared/verticals/vertical-scope/is-route-allowed-in-vertical.ts`: حجب شاشات القطاعات الأخرى.
 4. مفاتيح تشغيل الموديولات في الإعدادات تخفي ولا تمنح أهلية.
 
 ## إضافة شاشة أو مسار بأمان
 
-1. ضع على المتحكم `@RequireFeature` وصلاحية صريحة؛ وإن كان المسار يخص قطاعاً واحداً داخل متحكم مشترك فبيّن بوابته.
+1. ضع على المتحكم `@RequireFeature` وصلاحية صريحة؛ وإن كان المسار يخص قطاعاً واحداً داخل متحكم مشترك فضع `@RequireAdditionalFeature` أو فحصاً في الخدمة.
 2. أضف المسار إلى `appRoutes` مع ميزة وصلاحية صريحتين مطابقتين للخادم.
 3. أضف سطره في `frontend/src/app/router/server-parity/route-server-table.ts`.
 4. للدالة القطاعية في متحكم مشترك أضف سطراً في `backend/test/critical/helpers/vertical-handler-census.ts`.

@@ -18,7 +18,7 @@ export const ROUTE_SERVER_TABLE: Record<string, string> = {
   "products/new": "CatalogController.createProduct",
   "products/:id/edit": "CatalogController.getProduct",
   "products/imei-history": "CatalogController.lookupSerial",
-  "products/modifiers": "AddonsController.listModifierGroups",
+  "products/modifiers": "AddonsController.createModifierGroup",
   sales: "SalesController.listSales",
   "sales/orders/new": "SalesOrdersController.createOrder",
   "sales-orders-new": "SalesOrdersController.createOrder",
