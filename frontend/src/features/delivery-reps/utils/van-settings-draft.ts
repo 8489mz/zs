@@ -1,5 +1,3 @@
-import { dropUnchangedVanSettings } from '@/features/settings';
-
 export interface VanSettingsDrafts {
   blindCount: boolean;
   blindCash: boolean;
@@ -24,7 +22,8 @@ export function vanSettingsDrafts(stored: Record<string, any>): VanSettingsDraft
   };
 }
 
-function toSettings(drafts: VanSettingsDrafts): Record<string, unknown> {
+/** The settings keys the dialog owns, as the server stores them. */
+export function vanSettingsPayload(drafts: VanSettingsDrafts): Record<string, unknown> {
   return {
     vanBlindCountMode: drafts.blindCount,
     vanBlindCashMode: drafts.blindCash,
@@ -35,9 +34,4 @@ function toSettings(drafts: VanSettingsDrafts): Record<string, unknown> {
     vanBogoEnabled: drafts.bogo,
     vanAutoCommissionEnabled: drafts.autoCommission,
   };
-}
-
-/** Only what the manager changed in the dialog; empty when nothing did. */
-export function changedVanSettings(stored: Record<string, any>, drafts: VanSettingsDrafts) {
-  return dropUnchangedVanSettings(toSettings(drafts), toSettings(vanSettingsDrafts(stored)));
 }

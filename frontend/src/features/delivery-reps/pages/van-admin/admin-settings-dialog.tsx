@@ -3,9 +3,9 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
-import { settingsApi } from '@/features/settings';
+import { dropUnchangedVanSettings, settingsApi } from '@/features/settings';
 import { queryKeys } from '@/app/query-keys';
-import { changedVanSettings, vanSettingsDrafts } from '@/features/delivery-reps/utils/van-settings-draft';
+import { vanSettingsDrafts, vanSettingsPayload } from '@/features/delivery-reps/utils/van-settings-draft';
 import { toast } from '@/shared/components/system-alert';
 
 export interface AdminSettingsDialogProps {
@@ -226,15 +226,18 @@ export function AdminSettingsDialog({
             variant="primary"
             onClick={async () => {
               if (!featureSettings) return;
-              const changes = changedVanSettings(featureSettings, {
-                blindCount: blindCountDraft,
-                blindCash: blindCashDraft,
-                showTargets: showTargetsDraft,
-                discountCap: discountCapDraft,
-                preSales: preSalesDraft,
-                bogo: bogoDraft,
-                autoCommission: autoCommissionDraft,
-              });
+              const changes = dropUnchangedVanSettings(
+                vanSettingsPayload({
+                  blindCount: blindCountDraft,
+                  blindCash: blindCashDraft,
+                  showTargets: showTargetsDraft,
+                  discountCap: discountCapDraft,
+                  preSales: preSalesDraft,
+                  bogo: bogoDraft,
+                  autoCommission: autoCommissionDraft,
+                }),
+                vanSettingsPayload(vanSettingsDrafts(featureSettings)),
+              );
               if (Object.keys(changes).length === 0) {
                 setIsSettingsModalOpen(false);
                 return;

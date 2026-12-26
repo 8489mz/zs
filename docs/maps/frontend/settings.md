@@ -14,7 +14,7 @@
 
 ## Feature Neighbors
 - **Outbound (4):** `hr` (1), `maintenance` (2), `pos` (3), `storefront` (13)
-- **Inbound (8):** `activation` (8), `apps-store` (5), `audit` (1), `contracting` (1), `delivery-reps` (3), `maritime-freight` (1), `saas-admin` (1), `updates` (1)
+- **Inbound (8):** `activation` (8), `apps-store` (5), `audit` (1), `contracting` (1), `delivery-reps` (2), `maritime-freight` (1), `saas-admin` (1), `updates` (1)
 
 ## Linked Feature Tests (27)
 - `__tests__/OwnerAlertsSection.spec.tsx`, `__tests__/SettingsBackupRestore.contract.test.tsx`, `__tests__/TenantTransferCard.spec.tsx`, `__tests__/auto-backup-ui-honesty.spec.tsx`, `components/ImportWorkbench.spec.tsx`, `components/forms/tabs/PrintingSettingsTab.spec.tsx`, `components/forms/tabs/SalesInventorySettingsTab.van-settings.spec.tsx`, `components/forms/tabs/SalesInventorySettingsTab.weighted-barcode.spec.tsx`, `components/modular-configurator/modular-presets.spec.ts`, `components/user-management-activity-log.spec.tsx`, `components/user-management.shared.spec.ts`, `components/workspace-sections/IndustryModeSelectorCard.spec.tsx` *(+15 more)*
