@@ -102,6 +102,7 @@ export function VanReversalsAdminTab() {
     backgroundColor: "#f8fafc",
     boxSizing: "border-box",
     minWidth: 0,
+    width: "100%",
   };
 
   return (
@@ -120,7 +121,14 @@ export function VanReversalsAdminTab() {
         والعميل ومين عمل العملية وسببها.
       </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+      <div
+        data-testid="reversals-filters"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gap: "8px",
+        }}
+      >
         <select
           aria-label="نوع العملية"
           value={type}
