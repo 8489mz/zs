@@ -13,7 +13,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
 | `sales` | 7 | 32 (22) | 6 | 20 | 231 (119) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 71 (38) |
-| `journal_entries` | 1 | 16 (6) | 1 | 16 | 209 (81) |
+| `journal_entries` | 1 | 16 (6) | 1 | 16 | 210 (81) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 73 (38) |
 
 ## `treasury_transactions`
@@ -472,7 +472,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-invoicing.service.ts` | 5 | select, join |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-job-close.service.ts` | 1 | select |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-jobs-core.service.ts` | 2 | select |
-| `modules/purchases` | `backend/src/modules/purchases/services/purchases-query.service.ts` | 1 | select |
+| `modules/purchases` | `backend/src/modules/purchases/services/purchases-query.service.ts` | 2 | select |
 | `modules/returns` | `backend/src/modules/returns/returns-reads.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/restaurant-fnb/restaurant-fnb-manager-comp.ts` | 2 | select |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/adjust-sale-payments.service.ts` | 1 | select |
