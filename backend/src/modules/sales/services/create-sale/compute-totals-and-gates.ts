@@ -54,12 +54,13 @@ export class ComputeTotalsAndGatesService {
     // the stored tax_rate and the computed totals agree exactly.
     // The legacy `tax_rate` spelling falls back behind `taxRate`,
     // mirroring the held-draft bill formatter's defensive read.
-    assertTaxExemptionAllowed(
+    await assertTaxExemptionAllowed(
       auth,
       normalized.taxRate,
       settingsMap.get('taxRate') ?? settingsMap.get('tax_rate'),
       Boolean(effectiveTerms),
       normalized.managerPin,
+      (pin) => this.authz.authorizeDiscountOverride(pin, auth, trx),
     );
     normalized.taxRate = resolveSaleTaxRate(
       normalized.taxRate,

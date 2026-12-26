@@ -34,6 +34,7 @@ import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-s
 import { applyEditedSaleWacReblend, parseSaleLineFrozenCosts, recordWacMovementAccumulation, type WacProductAccumulator } from '../../helpers/sale-edit-wac.helper';
 import { assertSaleHasNoActiveInstallmentPlan } from '../sale-installment-plan.helper';
 import { assertSellableSaleLocation } from '../../helpers/assert-sale-location.helper';
+import { assertTaxExemptionAllowed } from '../../helpers/prompt4-sale-gates.helper';
 
 export class UpdateSaleService {
   constructor(
@@ -681,6 +682,17 @@ export class UpdateSaleService {
       // gate before the replacement totals are computed — otherwise an
       // edit could rewrite a posted invoice's tax rate and history.
       const taxSettingsMap = await this.getTenantSettingsMap(trx, scope.tenantId);
+      // An invoice already stored exempt that stays exempt is not a new exemption.
+      if (Number(sale.tax_rate || 0) !== 0) {
+        await assertTaxExemptionAllowed(
+          auth,
+          normalized.taxRate,
+          taxSettingsMap.get('taxRate') ?? taxSettingsMap.get('tax_rate'),
+          false,
+          managerPin,
+          (pin) => this.authz.authorizeDiscountOverride(pin, auth, trx),
+        );
+      }
       normalized.taxRate = resolveSaleTaxRate(
         normalized.taxRate,
         taxSettingsMap.get('taxRate') ?? taxSettingsMap.get('tax_rate'),

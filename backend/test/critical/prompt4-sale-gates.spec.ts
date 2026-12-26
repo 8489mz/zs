@@ -15,7 +15,7 @@ const read = (rel: string) => fs.readFileSync(path.join(__dirname, rel), 'utf8')
 const cashier = { role: 'cashier', permissions: ['sales', 'dashboard'] };
 const manager = { role: 'cashier', permissions: ['sales', 'canEditInvoices'] };
 
-function main(): void {
+async function main(): Promise<void> {
   for (const method of ['createSale', 'adjustSalePayments', 'updateSale', 'cancelSale'] as const) {
     assert.equal(
       Reflect.getMetadata(REQUIRE_IDEMPOTENCY_KEY, SalesController.prototype[method]),
@@ -35,12 +35,18 @@ function main(): void {
   assertDashboardSourceAllowed(cashier, 'pos', false);
 
   // Tax exemption: 0 against a configured rate needs authority/PIN/internal.
-  assert.throws(() => assertTaxExemptionAllowed(cashier, 0, 14, false), /الضريبة/);
-  assertTaxExemptionAllowed(manager, 0, 14, false);
-  assertTaxExemptionAllowed(cashier, 0, 14, false, '1234');
-  assertTaxExemptionAllowed(cashier, 0, 14, true);
-  assertTaxExemptionAllowed(cashier, 14, 14, false);
-  assertTaxExemptionAllowed(cashier, 0, 0, false);
+  // Rule: a manager PIN counts only after the authorizer accepts it.
+  const accepts = async () => undefined;
+  const refuses = async () => {
+    throw new Error('MANAGER_AUTH_INVALID');
+  };
+  await assert.rejects(() => assertTaxExemptionAllowed(cashier, 0, 14, false, undefined, accepts), /الضريبة/);
+  await assertTaxExemptionAllowed(manager, 0, 14, false, undefined, refuses);
+  await assertTaxExemptionAllowed(cashier, 0, 14, false, '1234', accepts);
+  await assert.rejects(() => assertTaxExemptionAllowed(cashier, 0, 14, false, '9999', refuses), /MANAGER_AUTH_INVALID/);
+  await assertTaxExemptionAllowed(cashier, 0, 14, true, undefined, refuses);
+  await assertTaxExemptionAllowed(cashier, 14, 14, false, undefined, refuses);
+  await assertTaxExemptionAllowed(cashier, 0, 0, false, undefined, refuses);
 
   // Discount/price ceiling binds by default (10%) without the optional toggle.
   const pricing = read('../../src/modules/sales/services/sales-stock-and-pricing.helper.ts');
@@ -64,4 +70,7 @@ function main(): void {
   console.log('prompt4-sale-gates.spec: ok');
 }
 
-main();
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
