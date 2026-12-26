@@ -17,9 +17,9 @@
 
 ### أ) سلسلة إضافة إعداد جديد للمندوب (ونقاط السقوط الصامت)
 
-1. شاشة المشرف `fe/pages/van-admin/admin-settings-dialog.tsx`: الحالة، والتحميل في `useEffect`، وحمولة `settingsApi.update`.
+1. شاشة المشرف `fe/pages/van-admin/admin-settings-dialog.tsx`: الحالة، والتحميل في `useEffect`، ثم `fe/utils/van-settings-draft.ts` (الافتراضي وحمولة المتغير فقط).
 2. الأنواع: `frontend/src/types/domain-models/settings.ts` و`system.ts`.
-3. لو سيظهر في الإعدادات العامة أيضاً: `st/components/forms/SettingsMainForm.tsx` (القيم الافتراضية وhydrate)، `st/schemas/settings.schema.ts`، `buildSettingsUpdatePayload` في `st/contracts.ts` (**سقوط صامت 1**: بدونه تُرسل القيمة القديمة)، `st/components/forms/settings-field-metadata.ts`، `st/components/forms/tabs/sales-inventory/sales-inventory-van.tsx`.
+3. لو سيظهر في الإعدادات العامة أيضاً: `st/components/forms/SettingsMainForm.tsx` (القيم الافتراضية وhydrate)، `st/schemas/settings.schema.ts`، `buildSettingsUpdatePayload` في `st/contracts.ts` (**سقوط صامت 1**: بدونه لا يصل التعديل إلى السيرفر)، `st/components/forms/settings-field-metadata.ts`، `st/components/forms/tabs/sales-inventory/sales-inventory-van.tsx`.
 4. `UpdateSettingsDto` كائن حر بلا تحقق لكل مفتاح؛ مدى القيمة يُفحص يدوياً في `backend/src/modules/settings/settings/settings-save.ts`.
 5. `settings-read-allowlist.ts` (**سقوط صامت 2**: يحكم الكتابة أيضاً؛ المفتاح الناقص يُحذف ويُسجل في التدقيق فقط).
 6. `settings-write-allowlist.ts`: البادئة `van` يملكها نشاط `wholesale_van` فقط (**سقوط صامت 3** لو الفان إضافة عند نشاط آخر: تغيير القيمة يُسقط ويظهر في `overriddenKeys` فقط).
@@ -52,6 +52,12 @@
 ## التحديثات الحالية
 
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
+
+<a id="cap-van-settings-no-overwrite"></a>
+### شاشتا الإعدادات لا تكتبان قيماً قديمة فوق بعضهما (2026-12-26)
+- الشاشة العامة ونافذة إعدادات الفان ترسلان من مفاتيح الفان (`van*`) وخصم النقدي ما تغيّر فقط: `dropUnchangedVanSettings` في `frontend/src/features/settings/lib/van-settings-changes.ts`. مفاتيح الجرد والكاش الأعمى الثلاثة تُرسل معاً، و`vanSalesModuleEnabled` يُرسل دائماً من الشاشة العامة.
+- كل حفظ يبطل كاش الشاشة الأخرى. مفتاح فان جديد في النافذة يضاف في `delivery-reps/utils/van-settings-draft.ts`.
+- لم يتغير: السيرفر يحفظ المفاتيح المرسلة فقط، وباقي مفاتيح الإعدادات العامة تُرسل كلها كما كانت.
 
 <a id="cap-van-phone-pricing-parity"></a>
 ### تسعير هاتف المندوب يطابق السيرفر (2026-12-26)
