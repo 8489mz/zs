@@ -17,7 +17,6 @@ import {
   evaluateNightStockRetention,
 } from '../../van-trip-reconciliation.engine';
 import type { VanStockAuditResult } from '../../van-trip-reconciliation/van-trip-reconciliation.types';
-import { auditSettleStockCounts } from './van-stock-count-ceiling.slice';
 import {
   allocateDayRemittance,
   normalizePerDayCash,
@@ -31,6 +30,7 @@ import type { VanTripLifecycleDeps, SettleTripServiceResult } from './van-trip-t
 import { resolveSettlementBranchId, type SettlementHelpersService } from './settlement-helpers.service';
 import { finishActiveVisitOnSettlement, updateSettledVehicleOdometer } from './settle-trip-side-effects.helper';
 import { assertNoPendingTripApprovals } from './assert-no-pending-trip-approvals.slice';
+import { auditUnlessDeferred, evaluateDeferredCount } from './deferred-stock-count.slice';
 import {
   loadTripTransferReviewTotals,
   buildTransferReviewSettlementEcho,
@@ -451,46 +451,23 @@ export class SettleTripService {
         .where(sql<boolean>`cast(pls.qty as numeric) > 0`)
         .execute();
 
-      // INV-VAN-DEFERRED-STOCK-COUNT (client order 2026-12-26): the
-      // day may close on cash alone ONLY while the goods stay in the
-      // vehicle overnight. Deferring while unloading is refused —
-      // goods entering the warehouse are counted at the door. The
-      // book snapshot is stamped on the trip; no variance is booked
-      // tonight, and no new load may dispense until the morning
-      // count resolves it (trip-open-load gate).
-      const deferStockCount = Boolean(payload.deferStockCount) && remainingStocks.length > 0;
-      if (payload.deferStockCount && payload.unloadRemainingToWarehouse) {
-        throw new AppError(
-          'لا يمكن تأجيل الجرد مع تفريغ البضاعة للمستودع — البضاعة الداخلة للمستودع تُجرد عند الاستلام',
-          'VAN_DEFER_COUNT_WITH_UNLOAD',
-          422,
-        );
-      }
-      if (deferStockCount && !payload.nightStockApproved) {
-        throw new AppError(
-          'تأجيل الجرد لبكرة الصبح يتطلب إقرار إبقاء البضاعة في السيارة لليوم التالي',
-          'VAN_DEFER_COUNT_NEEDS_NIGHT_STOCK',
-          422,
-        );
-      }
+      // INV-VAN-DEFERRED-STOCK-COUNT: cash-only close, snapshot stamped below.
+      const deferredSnapshot = evaluateDeferredCount(payload, remainingStocks);
+      const deferStockCount = deferredSnapshot !== null;
 
-      // 2. Physical Stock Audit Reconciliation via pure engine, with the
-      // physical ceiling on every count (the slice refuses an over-ceiling
-      // count, 422 VAN_STOCK_COUNT_IMPLAUSIBLE, before any stock move below).
-      const stockAuditDigits = currencyMoneyDigits(await tenantBaseCurrency(trxAny, tenantId));
-      stockAuditResult = deferStockCount
-        ? null
-        : await auditSettleStockCounts(trxAny, {
-            tenantId,
-            tripId: payload.tripId,
-            vanLocationId,
-            openedAt: lockedTrip.opened_at ?? null,
-            remainingStocks,
-            countedStock: payload.countedStock,
-            digits: stockAuditDigits,
-          });
-      totalStockVarianceCost = stockAuditResult?.totalStockShortageCost ?? 0;
-      totalStockOverageCost = stockAuditResult?.totalStockOverageCost ?? 0;
+      // 2. Physical stock audit (skipped when deferred to morning).
+      const audit = await auditUnlessDeferred(trxAny, {
+        defer: deferStockCount,
+        tenantId,
+        tripId: payload.tripId,
+        vanLocationId,
+        openedAt: lockedTrip.opened_at ?? null,
+        remainingStocks,
+        countedStock: payload.countedStock,
+      });
+      stockAuditResult = audit.result;
+      totalStockVarianceCost = audit.shortageCost;
+      totalStockOverageCost = audit.overageCost;
 
       // INV-VAN-SETTLE-COUNT-OVERAGE-VISIBLE: an item nobody counted
       // is NOT certified balanced. Refuse the settle — inside the
@@ -709,17 +686,10 @@ export class SettleTripService {
           night_stock_approved: Boolean(payload.nightStockApproved),
           night_stock_approved_by: payload.nightStockApproved ? actorUserId || null : null,
           night_stock_notes: payload.nightStockNotes || null,
-          ...(deferStockCount
+          ...(deferredSnapshot
             ? {
                 stock_count_deferred_at: sql`NOW()`,
-                stock_count_snapshot: JSON.stringify(
-                  remainingStocks.map((r: any) => ({
-                    productId: Number(r.productId),
-                    productName: String(r.name || ''),
-                    expectedQty: Number(r.qty || 0),
-                    costPrice: Number(r.costPrice || 0),
-                  })),
-                ),
+                stock_count_snapshot: deferredSnapshot,
                 stock_count_resolved_at: null,
                 stock_count_resolved_by: null,
               }

@@ -8,6 +8,7 @@ import {
 } from '../../../accounting/accounting-door';
 import type { VanTripLifecycleDeps } from './van-trip-types';
 import { resolveSettlementBranchId } from './settlement-helpers.service';
+import { auditSettleStockCounts } from './van-stock-count-ceiling.slice';
 
 /**
  * INV-VAN-DEFERRED-STOCK-COUNT (client order 2026-12-26): morning
@@ -29,6 +30,61 @@ export interface DeferredCountDeps {
   deductVanSalePharmacyBatches: VanTripLifecycleDeps['deductVanSalePharmacyBatches'];
   deductVanSaleInventoryBatches: VanTripLifecycleDeps['deductVanSaleInventoryBatches'];
   resolveSystemAuthContext: VanTripLifecycleDeps['resolveSystemAuthContext'];
+}
+
+/**
+ * Settle-night gate: deferral is legal only while goods stay in the
+ * vehicle overnight; unloading counts at the warehouse door.
+ * Returns the book snapshot JSON to stamp on the settled trip, or
+ * null when this settle counts tonight as usual.
+ */
+export function evaluateDeferredCount(
+  payload: { deferStockCount?: boolean; unloadRemainingToWarehouse: boolean; nightStockApproved?: boolean },
+  remainingStocks: Array<{ productId: unknown; name?: unknown; qty?: unknown; costPrice?: unknown }>,
+): string | null {
+  if (!payload.deferStockCount || remainingStocks.length === 0) return null;
+  if (payload.unloadRemainingToWarehouse) {
+    throw new AppError(
+      'لا يمكن تأجيل الجرد مع تفريغ البضاعة للمستودع — البضاعة الداخلة للمستودع تُجرد عند الاستلام',
+      'VAN_DEFER_COUNT_WITH_UNLOAD',
+      422,
+    );
+  }
+  if (!payload.nightStockApproved) {
+    throw new AppError(
+      'تأجيل الجرد لبكرة الصبح يتطلب إقرار إبقاء البضاعة في السيارة لليوم التالي',
+      'VAN_DEFER_COUNT_NEEDS_NIGHT_STOCK',
+      422,
+    );
+  }
+  return JSON.stringify(
+    remainingStocks.map((r) => ({
+      productId: Number(r.productId),
+      productName: String(r.name || ''),
+      expectedQty: Number(r.qty || 0),
+      costPrice: Number(r.costPrice || 0),
+    })),
+  );
+}
+
+/** Settle-night audit, skipped entirely when the count is deferred. */
+export async function auditUnlessDeferred(
+  trx: any,
+  args: {
+    defer: boolean;
+    tenantId: string;
+    tripId: number;
+    vanLocationId: number;
+    openedAt: string | Date | null;
+    remainingStocks: any[];
+    countedStock?: { productId: number; countedQty: number }[];
+  },
+): Promise<{ result: any; shortageCost: number; overageCost: number }> {
+  if (args.defer) return { result: null, shortageCost: 0, overageCost: 0 };
+  const digits = currencyMoneyDigits(await tenantBaseCurrency(trx, args.tenantId));
+  const { defer: _defer, ...auditArgs } = args;
+  const result = await auditSettleStockCounts(trx, { ...auditArgs, digits });
+  return { result, shortageCost: result?.totalStockShortageCost ?? 0, overageCost: result?.totalStockOverageCost ?? 0 };
 }
 
 export type DeferredReturnMode = 'keep' | 'return_all' | 'return_part';

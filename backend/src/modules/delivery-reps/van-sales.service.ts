@@ -413,11 +413,9 @@ export class VanSalesService {
     }
     return this.repEmployeeLink;
   }
-
   async recordSuspicionEvent(params: RecordVanSuspicionParams) {
     return this.fraudRadar.recordSuspicionEvent(params);
   }
-
   async getFraudRadarSummary(tenantId: string, options?: { days?: number; repId?: number }) {
     return this.fraudRadar.getFraudRadarSummary(tenantId, options);
   }
@@ -687,7 +685,6 @@ export class VanSalesService {
   ): Promise<SettleTripResult> {
     return this.tripDelegates.settleTrip(repId, tenantId, accountId, payload, authContext);
   }
-
   async resolveDeferredStockCount(repId: number, tenantId: string, accountId: string, payload: any) {
     return this.tripDelegates.resolveDeferredStockCount(repId, tenantId, accountId, payload);
   }
