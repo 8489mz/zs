@@ -497,6 +497,15 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       return;
     }
 
+    // A credit-term total below the cash total: an amount between the two
+    // is short for cash and leaves nothing to put on credit.
+    if (finalMethod === 'split' && cashPaid >= dueAfterRepDiscount.total - 0.001) {
+      setValidationError(
+        `المبلغ المستلم أقل من إجمالي النقدي (${fullCashNetDue.toFixed(2)}) ويغطي إجمالي الآجل (${dueAfterRepDiscount.total.toFixed(2)}). حصّل إجمالي النقدي كاملاً، أو أدخل مبلغاً أقل من إجمالي الآجل ليكون سداداً جزئياً.`,
+      );
+      return;
+    }
+
     if (finalMethod === 'split' && !hasCustomer) {
       setValidationError('المبلغ المدفوع أقل من إجمالي الفاتورة، ويتطلب ترحيل المتبقي آجل تحديد العميل.');
       return;
@@ -542,7 +551,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
         ? dueAfterRepDiscount.total
         : (finalMethod === 'cash'
           ? fullCashNetDue
-          : (finalMethod === 'split' ? Math.min(cashPaid, dueAfterRepDiscount.total) : (finalMethod === 'card' ? dueAfterRepDiscount.total : 0))),
+          : (finalMethod === 'split' ? cashPaid : (finalMethod === 'card' ? dueAfterRepDiscount.total : 0))),
       cashDiscountAmount: cashDiscountAmount > 0 ? cashDiscountAmount : undefined,
       notes: localNotes,
       cartonsCount: Number(cartonsCount) || undefined,
