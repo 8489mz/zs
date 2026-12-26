@@ -53,6 +53,22 @@ export type ExecuteFieldSaleInternalPayload = {
   visitStartedAt?: string;
 };
 
+/**
+ * Compile-time guard, types only (no runtime effect). Adding a method
+ * to `paymentMethod` above fails typecheck here until it is listed.
+ * Neither if/else chain in execute-field-sale-internal.ts has a final
+ * else, so before listing it, handle it in BOTH:
+ *   1. the cash/credit split (`cashPaid` / `creditOwed`);
+ *   2. the trip counters update (`van_sales_trips` + customer ledger).
+ * Otherwise the invoice posts with zero cash and zero credit.
+ * Check the `payment_channel` values there too.
+ */
+type HandledVanSalePaymentMethod = 'cash' | 'credit' | 'card' | 'split' | 'instapay' | 'vodafone_cash';
+type AssertNever<T extends never> = T;
+export type UnhandledVanSalePaymentMethods = AssertNever<
+  Exclude<ExecuteFieldSaleInternalPayload['paymentMethod'], HandledVanSalePaymentMethod>
+>;
+
 export type ListDriverSalesFilters = {
   dateScope?: 'today' | 'yesterday' | 'week' | 'all';
   customerId?: number;
