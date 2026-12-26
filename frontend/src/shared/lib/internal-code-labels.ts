@@ -191,6 +191,7 @@ export const INTERNAL_CODE_LABELS: Record<string, InternalCodeLabel> = {
   van_damaged_swap: { ar: 'استبدال تالف', en: 'Damaged Swap' },
   van_field_collection: { ar: 'تحصيل ميداني', en: 'Field Collection' },
   van_field_return: { ar: 'مرتجع ميداني', en: 'Field Return' },
+  van_late_discount: { ar: 'خصم لاحق معتمد', en: 'Approved Late Discount' },
   van_load_transfer: { ar: 'تحميل سيارة توزيع', en: 'Van Load Transfer' },
   van_sales_settlement: { ar: 'تسوية مبيعات توزيع', en: 'Van Sales Settlement' },
   van_trip_settlement: { ar: 'تسوية رحلة', en: 'Trip Settlement' },

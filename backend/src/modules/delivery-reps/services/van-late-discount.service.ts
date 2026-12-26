@@ -7,7 +7,7 @@ import { authorizeManagerSecret } from '../../../common/utils/manager-approval';
 import { applyCustomerSubledgerEntry } from '../../../common/utils/partner-ledger-writer';
 import { AuditService, AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
 import type { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
-import { AccountingPostingService, AccountingTenantFoundationService } from './van-common.util';
+import { AccountingPostingService, AccountingTenantFoundationService, roundMoney } from './van-common.util';
 
 /**
  * INV-VAN-LATE-DISCOUNT-ADJUSTMENT: the discount the rep agreed
@@ -65,7 +65,7 @@ export class VanLateDiscountService {
     if (!String(payload.supervisorPassword || '').trim()) {
       throw new AppError('يرجى إدخال كلمة مرور المشرف لتأكيد الخصم اللاحق', 'SUPERVISOR_PASSWORD_REQUIRED', 400);
     }
-    const amount = Math.round(Number(payload.amount || 0) * 1000) / 1000;
+    const amount = roundMoney(Number(payload.amount || 0), 3);
     if (!(amount > 0)) {
       throw new AppError('قيمة الخصم اللاحق لازم تكون أكبر من صفر', 'LATE_DISCOUNT_AMOUNT_INVALID', 400);
     }
@@ -150,7 +150,7 @@ export class VanLateDiscountService {
         .where('sale_id', '=', saleId)
         .executeTakeFirst();
       const priorAmount = Number(priorRows?.amount || 0);
-      const remaining = Math.round((total - priorAmount) * 1000) / 1000;
+      const remaining = roundMoney((total - priorAmount), 3);
       if (amount > remaining + 0.0005) {
         throw new AppError(
           `الخصم المطلوب (${amount}) أكبر من المتبقي القابل للخصم على الفاتورة (${remaining} من إجمالي ${total}) — قلّل الخصم لحد المتبقي`,
@@ -321,7 +321,7 @@ export class VanLateDiscountService {
         cashAmount,
         creditAmount,
         electronicAmount,
-        remaining: Math.round((remaining - amount) * 1000) / 1000,
+        remaining: roundMoney((remaining - amount), 3),
         newBalance,
         journalEntryId: journal.journalEntryId,
       };
@@ -350,7 +350,7 @@ export class VanLateDiscountService {
       cashAmount: Number(row.cash_amount || 0),
       creditAmount: Number(row.credit_amount || 0),
       electronicAmount: Number(row.electronic_amount || 0),
-      remaining: Math.round((Number(sale?.total || 0) - Number(priorRows?.amount || 0)) * 1000) / 1000,
+      remaining: roundMoney((Number(sale?.total || 0) - Number(priorRows?.amount || 0)), 3),
       newBalance: null,
       journalEntryId: row.journal_entry_id ? Number(row.journal_entry_id) : null,
     };
@@ -397,7 +397,7 @@ export class VanLateDiscountService {
         docNo: row.docNo || `#${row.id}`,
         total: Number(row.total || 0),
         granted: Number(row.granted || 0),
-        remaining: Math.round((Number(row.total || 0) - Number(row.granted || 0)) * 1000) / 1000,
+        remaining: roundMoney((Number(row.total || 0) - Number(row.granted || 0)), 3),
         paymentType: row.paymentType || 'cash',
         createdAt: row.createdAt,
         tripId: Number(row.tripId),

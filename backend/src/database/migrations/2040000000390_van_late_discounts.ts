@@ -32,21 +32,9 @@ export async function up(db: Kysely<any>): Promise<void> {
       approved_by bigint,
       journal_entry_id bigint,
       client_tx_id text,
-      created_at timestamptz NOT NULL DEFAULT NOW()
+      created_at timestamptz NOT NULL DEFAULT NOW(),
+      UNIQUE (tenant_id, client_tx_id)
     )
-  `.execute(db);
-  await sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS uq_van_late_discounts_client_tx
-      ON van_late_discounts (tenant_id, client_tx_id)
-      WHERE client_tx_id IS NOT NULL
-  `.execute(db);
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_van_late_discounts_sale
-      ON van_late_discounts (tenant_id, sale_id)
-  `.execute(db);
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_van_late_discounts_trip
-      ON van_late_discounts (tenant_id, van_trip_id)
   `.execute(db);
 }
 
