@@ -318,6 +318,7 @@ export interface VanLoadRequisitionRecord {
   status: 'pending' | 'approved' | 'rejected' | 'dispatched';
   requestedItems: RequisitionItemRecord[];
   approvedItems: RequisitionItemRecord[];
+  returnedItems?: { productId: number; qty: number }[];
   notes?: string;
   customerId?: number | null;
   customerName?: string;

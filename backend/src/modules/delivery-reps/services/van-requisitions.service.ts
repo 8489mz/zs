@@ -526,6 +526,39 @@ export class VanRequisitionsService {
       }
     }
 
+    // INV-VAN-LOAD-REVERSAL-DOCUMENT: quantities already returned to
+    // the warehouse through linked reversal documents, per permit
+    // and product — the preview shows them beside the loaded qty so
+    // the supervisor sees what remains returnable. The permit row
+    // itself is never rewritten.
+    try {
+      const reversalRows = await this.anyDb
+        .selectFrom('stock_transfer_items as sti')
+        .innerJoin('stock_transfers as st', (join: any) =>
+          join.onRef('st.id', '=', 'sti.transfer_id').onRef('st.tenant_id', '=', 'sti.tenant_id'),
+        )
+        .select(['sti.product_id as productId', 'sti.qty as qty', 'st.note as note'])
+        .where('sti.tenant_id', '=', tenantId)
+        .where('st.status', '=', 'received')
+        .where(sql<boolean>`st.note LIKE '%[van-load-reversal:req:%'`)
+        .execute();
+      const returnedByReq = new Map<number, Map<number, number>>();
+      for (const row of reversalRows || []) {
+        const match = String(row.note || '').match(/\[van-load-reversal:req:(\d+)\]/);
+        if (!match) continue;
+        const reqId = Number(match[1]);
+        const byProduct = returnedByReq.get(reqId) || new Map<number, number>();
+        byProduct.set(Number(row.productId), (byProduct.get(Number(row.productId)) || 0) + Number(row.qty || 0));
+        returnedByReq.set(reqId, byProduct);
+      }
+      for (const r of parsedRows) {
+        const byProduct = returnedByReq.get(Number(r.id));
+        r.returnedItems = byProduct ? [...byProduct.entries()].map(([productId, qty]) => ({ productId, qty })) : [];
+      }
+    } catch {
+      for (const r of parsedRows) r.returnedItems = [];
+    }
+
     return parsedRows;
   }
 

@@ -398,7 +398,11 @@ const CONTROLLERS = [
 // RE-PIN (password change skip, 2026-12-26): added 1 dual-served route
 // — POST /api/auth/skip-password-change (+ automatic /api/v1/... twin);
 // additions only, zero routes removed/renamed — 1776 legacy routes.
-const LEGACY_SHA256 = '5f10a4d8476efe8c5d2fa9e9ef1ed21ea6e7ccd28560e3f43cba59bce7cf92bc';
+// RE-PIN (dispatched permit item return, 2026-12-26): added 1
+// dual-served route — POST /api/van-sales/admin/requisitions/:id/return-item
+// (+ automatic /api/v1/... twin); additions only, zero routes
+// removed/renamed — 1777 legacy routes.
+const LEGACY_SHA256 = 'fc72e249dd83a5d09c44dde55d7d99c1e3bff3f800a09ed50e6629d7df4b91fb';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

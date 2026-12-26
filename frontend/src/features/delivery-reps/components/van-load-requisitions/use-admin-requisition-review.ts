@@ -121,6 +121,7 @@ export function useAdminRequisitionReview(
         onHandQty: it.onHandQty ?? orig?.onHandQty ?? 0,
         reservedQty: it.reservedQty ?? orig?.reservedQty ?? 0,
         reservedHolds: it.reservedHolds ?? orig?.reservedHolds ?? [],
+        returnedQty: (req.returnedItems || []).find((r) => r.productId === it.productId)?.qty || 0,
       };
     });
     setReviewLines(lines);

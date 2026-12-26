@@ -383,7 +383,7 @@ const PINNED_BACKEND_EDGES: Record<string, number> = {
   'catalog->inventory': 7,
   'catalog->storefront': 9,
   'contracting->accounting': 21,
-  'delivery-reps->accounting': 66,
+  'delivery-reps->accounting': 67, // +1 (2026-12-26): van-load-reversal service, one accounting-door statement for the unload journal
   'delivery-reps->cash-drawer': 6,
   // Van reports V1 (2026-12-21): 1 -> 2 — one consolidated re-export of
   // dateKey/resolveTenantDayRange for tenant-timezone period presets.

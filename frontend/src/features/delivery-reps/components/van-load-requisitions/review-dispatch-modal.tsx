@@ -20,6 +20,7 @@ export interface ReviewDispatchModalProps {
   onUpdateLineQty: (productId: number, newQty: number) => void;
   onUpdateLineCartonsPieces: (productId: number, cartons: number, pieces: number) => void;
   onRemoveLine: (productId: number) => void;
+  onReturnItem?: (line: AdminReviewLine) => void;
   onAddProduct: (prod: DriverAvailableProduct) => void;
   onSaveReviewed: () => void;
   onDispatch: (req: VanLoadRequisitionRecord) => Promise<void>;
@@ -50,6 +51,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
     onUpdateLineQty,
     onUpdateLineCartonsPieces,
     onRemoveLine,
+    onReturnItem,
     onAddProduct,
     onSaveReviewed,
     onDispatch,
@@ -173,7 +175,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                     <col style={{ width: selectedReq.status === 'pending' ? '18%' : '20%' }} />
                     <col style={{ width: selectedReq.status === 'pending' ? '18%' : '20%' }} />
                     <col style={{ width: selectedReq.status === 'pending' ? '28%' : '24%' }} />
-                    {selectedReq.status === 'pending' && <col style={{ width: '6%' }} />}
+                    {(selectedReq.status === 'pending' || selectedReq.status === 'dispatched') && <col style={{ width: selectedReq.status === 'dispatched' ? '16%' : '6%' }} />}
                   </colgroup>
                   <thead>
                     <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569', position: 'sticky', top: 0, zIndex: 2 }}>
@@ -181,15 +183,15 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                       <th style={{ padding: '9px 12px', fontWeight: 700, textAlign: 'center' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s64', "طلب المندوب")}</th>
                       <th style={{ padding: '9px 12px', fontWeight: 700, textAlign: 'center' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s65', "المتاح بالمستودع")}</th>
                       <th style={{ padding: '9px 12px', fontWeight: 700, textAlign: 'center' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s66', "المعتمد للصرف")}</th>
-                      {selectedReq.status === 'pending' && (
-                        <th style={{ padding: '9px 12px', textAlign: 'center' }}>{t('delivery_reps.van_load_requisitions_admin_tab.s67', "حذف")}</th>
+                      {(selectedReq.status === 'pending' || selectedReq.status === 'dispatched') && (
+                        <th style={{ padding: '9px 12px', textAlign: 'center' }}>{selectedReq.status === 'dispatched' ? 'إرجاع' : t('delivery_reps.van_load_requisitions_admin_tab.s67', "حذف")}</th>
                       )}
                     </tr>
                   </thead>
                   <tbody>
                     {reviewLines.length === 0 ? (
                       <tr>
-                        <td colSpan={selectedReq.status === 'pending' ? 5 : 4} style={{ padding: '24px', textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>
+                        <td colSpan={selectedReq.status === 'pending' || selectedReq.status === 'dispatched' ? 5 : 4} style={{ padding: '24px', textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>
                           {t('delivery_reps.van_load_requisitions_admin_tab.s68', "لا توجد أصناف في هذا الإذن. يمكنك إضافة أصناف بالأسفل.")}
                         </td>
                       </tr>
@@ -621,6 +623,35 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                 </div>
                               )}
                             </td>
+                            {selectedReq.status === 'dispatched' && (
+                              <td style={{ padding: '10px 12px', textAlign: 'center', verticalAlign: 'middle' }}>
+                                {(it.returnedQty || 0) > 0 && (
+                                  <div style={{ fontSize: '10.5px', color: '#b45309', fontWeight: 700, marginBottom: '4px' }}>
+                                    أُرجع للمخزن: {it.returnedQty} {it.unit || 'قطعة'}
+                                  </div>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => onReturnItem?.(it)}
+                                  disabled={it.approvedQty - (it.returnedQty || 0) <= 0}
+                                  style={{
+                                    background: '#fff7ed',
+                                    border: '1px solid #fed7aa',
+                                    color: '#c2410c',
+                                    cursor: it.approvedQty - (it.returnedQty || 0) <= 0 ? 'not-allowed' : 'pointer',
+                                    opacity: it.approvedQty - (it.returnedQty || 0) <= 0 ? 0.45 : 1,
+                                    padding: '5px 10px',
+                                    borderRadius: '6px',
+                                    fontSize: '11.5px',
+                                    fontWeight: 800,
+                                    whiteSpace: 'normal',
+                                  }}
+                                  title="إرجاع كمية من هذا الصنف للمخزن بمستند إرجاع مرتبط بالإذن"
+                                >
+                                  إرجاع للمخزن
+                                </button>
+                              </td>
+                            )}
                             {selectedReq.status === 'pending' && (
                               <td style={{ padding: '10px 12px', textAlign: 'center', verticalAlign: 'middle' }}>
                                 <button
@@ -665,7 +696,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                             المتبقي: {Number(reviewLines.reduce((acc, l) => acc + Math.max(0, (l.requestedQty || 0) - (l.approvedQty || 0)), 0).toFixed(3))} {t('delivery_reps.van_load_requisitions_admin_tab.s98', "وحدة")}
                           </div>
                         </td>
-                        {selectedReq.status === 'pending' && <td />}
+                        {(selectedReq.status === 'pending' || selectedReq.status === 'dispatched') && <td />}
                       </tr>
                     </tfoot>
                   )}

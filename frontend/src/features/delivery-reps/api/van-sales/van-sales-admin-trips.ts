@@ -283,6 +283,16 @@ export const vanAdminTripsApi = {
     });
   },
 
+  returnLoadItem: async (
+    id: number,
+    payload: { productId: number; qty: number; supervisorPassword: string },
+  ): Promise<{ ok: boolean; returnedQty: number; documents: { docNo: string }[] }> => {
+    return http(`/api/van-sales/admin/requisitions/${id}/return-item`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   deleteRequisition: async (id: number): Promise<{ ok: boolean; requisitionId: number; docNo: string }> => {
     return http(`/api/van-sales/admin/requisitions/${id}`, {
       method: 'DELETE',

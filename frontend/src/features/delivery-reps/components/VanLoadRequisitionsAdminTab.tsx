@@ -8,6 +8,8 @@ import { RequisitionsFilterBar } from './van-load-requisitions/requisitions-filt
 import { RequisitionsTable } from './van-load-requisitions/requisitions-table';
 import { ReviewDispatchModal } from './van-load-requisitions/review-dispatch-modal';
 import { RejectReasonModal } from './van-load-requisitions/reject-reason-modal';
+import { ReturnLoadItemDialog } from './van-load-requisitions/return-load-item-dialog';
+import type { AdminReviewLine } from './van-load-requisitions/van-load-requisitions-admin-types';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { printRequisition } from './van-load-requisitions/print-requisition';
 import { useAdminRequisitionReview } from './van-load-requisitions/use-admin-requisition-review';
@@ -22,6 +24,7 @@ export function VanLoadRequisitionsAdminTab() {
   const [productSearch, setProductSearch] = useState('');
   const [adminNotes, setAdminNotes] = useState<string>('');
   const [activePrintMenuId, setActivePrintMenuId] = useState<number | null>(null);
+  const [returnLine, setReturnLine] = useState<AdminReviewLine | null>(null);
 
   const { data: settings } = useSettingsQuery();
   const defaultPaperSize = (settings?.paperSize === 'receipt' ? 'receipt' : 'a4') as 'a4' | 'receipt';
@@ -118,6 +121,7 @@ export function VanLoadRequisitionsAdminTab() {
     dispatchMutation,
     rejectMutation,
     deleteMutation,
+    returnItemMutation,
     handleDeleteRequisition,
     handleDispatch,
     handleSaveReviewedItems,
@@ -197,6 +201,7 @@ export function VanLoadRequisitionsAdminTab() {
         onUpdateLineQty={handleUpdateLineApprovedQty}
         onUpdateLineCartonsPieces={handleUpdateLineCartonsPieces}
         onRemoveLine={handleRemoveReviewLine}
+        onReturnItem={setReturnLine}
         onAddProduct={handleAddProductToReview}
         onSaveReviewed={handleSaveReviewedItems}
         onDispatch={handleDispatch}
@@ -217,6 +222,15 @@ export function VanLoadRequisitionsAdminTab() {
         isDispatchPending={dispatchMutation.isPending}
         isDeletePending={deleteMutation.isPending}
         onClose={() => setSelectedReq(null)}
+      />
+
+      <ReturnLoadItemDialog
+        line={returnLine}
+        isPending={returnItemMutation.isPending}
+        onClose={() => setReturnLine(null)}
+        onConfirm={(payload) =>
+          returnItemMutation.mutate(payload, { onSuccess: () => setReturnLine(null) })
+        }
       />
 
       <RejectReasonModal
