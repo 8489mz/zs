@@ -113,11 +113,9 @@ export class SessionService {
       lockoutMinutes: this.configService.get<number>('LOGIN_LOCKOUT_MINUTES') ?? 15,
     };
   }
-
   private scope(auth: AuthContext) {
     return requireTenantScope(auth);
   }
-
   private resolveUserTenantContext(user: { tenant_id?: string | null; account_id?: string | null }): { tenantId: string; accountId: string } {
     const tenantId = toNonEmpty(user.tenant_id);
     const accountId = toNonEmpty(user.account_id);
@@ -240,7 +238,6 @@ export class SessionService {
     this.authCache.setTenantPayload(tenantId, payload);
     return payload;
   }
-
   async resolveAuthContext(sessionId: string): Promise<AuthContext | null> {
     if (!sessionId) return null;
 
@@ -317,7 +314,6 @@ export class SessionService {
     return auth;
 
   }
-
   async authenticate(
     identifier: string,
     password: string,
@@ -870,7 +866,6 @@ export class SessionService {
       return true;
     });
   }
-
   async logout(sessionId: string, auth?: AuthContext): Promise<void> {
     this.authCache.invalidateSession(sessionId);
     let query = this.db.deleteFrom('sessions').where('id', '=', sessionId);
@@ -881,7 +876,6 @@ export class SessionService {
     }
     await (auth ? query.execute() : runWithoutTenantScope('logout:session-delete-without-auth', () => query.execute()));
   }
-
   async listSessions(auth: AuthContext, userId: number = auth.userId): Promise<Array<Record<string, unknown>>> {
     const { tenantId } = this.scope(auth);
     const rows = await this.db.selectFrom('sessions').select(['id', 'created_at', 'expires_at', 'last_seen_at', 'ip_address', 'user_agent']).where('user_id', '=', userId).where(sql<boolean>`tenant_id = ${tenantId}`).orderBy('created_at', 'desc').execute();
@@ -911,7 +905,6 @@ export class SessionService {
     const result = await this.db.deleteFrom('sessions').where('id', '=', target.id).where('user_id', '=', userId).where(sql<boolean>`tenant_id = ${tenantId}`).executeTakeFirst();
     return Number(result.numDeletedRows ?? 0);
   }
-
   async revokeOtherSessions(auth: AuthContext, keepSessionId: string, userId: number = auth.userId): Promise<number> {
     this.authCache.invalidateUserSessions(userId);
     const { tenantId } = this.scope(auth);

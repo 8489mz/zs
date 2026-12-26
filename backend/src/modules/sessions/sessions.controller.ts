@@ -418,7 +418,11 @@ export class SessionsController {
   @UseGuards(SessionAuthGuard)
   async skipPasswordChange(@Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
     await this.sessionService.skipPasswordChange(req.authContext!);
-    await this.auditService.log('تخطي تغيير كلمة المرور', 'اختار المستخدم المتابعة بكلمة المرور الحالية', req.authContext!);
+    await this.auditService.log(
+      'تخطي تغيير كلمة المرور',
+      'اختار المستخدم المتابعة بكلمة المرور الحالية',
+      req.authContext!,
+    );
     return { ok: true };
   }
 

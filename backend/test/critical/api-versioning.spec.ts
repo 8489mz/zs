@@ -395,7 +395,10 @@ const CONTROLLERS = [
 // dual-served route — POST /api/saas-admin/tenants/:id/purge
 // (+ automatic /api/v1/... twin); additions only, zero routes
 // removed/renamed — 1775 legacy routes.
-const LEGACY_SHA256 = '9b0678babfbfa77c1c1abdbdc45b4b49ee9cade5e3f47610f10d393a08fc3b54';
+// RE-PIN (password change skip, 2026-12-26): added 1 dual-served route
+// — POST /api/auth/skip-password-change (+ automatic /api/v1/... twin);
+// additions only, zero routes removed/renamed — 1776 legacy routes.
+const LEGACY_SHA256 = '5f10a4d8476efe8c5d2fa9e9ef1ed21ea6e7ccd28560e3f43cba59bce7cf92bc';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [
