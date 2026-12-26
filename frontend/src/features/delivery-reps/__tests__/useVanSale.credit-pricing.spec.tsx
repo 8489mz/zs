@@ -5,7 +5,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestQueryClient } from '@/test/test-query-client';
-import { SaleCheckoutModal, useVanSale } from './useVanSale';
+import { SaleCheckoutModal, useVanSale } from '@/features/delivery-reps/pages/van-sales-mobile/useVanSale';
 
 const { executeSale, offlineFallback } = vi.hoisted(() => ({
   executeSale: vi.fn(),
