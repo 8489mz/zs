@@ -42,8 +42,8 @@ export function useSettingsUpdateMutation(
     mutationFn: async (values: SettingsFormValues) => {
       const opened = form?.getOpened();
       const sent = opened
-        ? selectFormChanges({ opened, submitted: values, setupMode: form?.setupMode })
-        : selectPatch(currentSettings, values);
+        ? selectFormChanges({ opened, submitted: values, setupMode: form?.setupMode, build: buildSettingsUpdatePayload })
+        : selectPatch(currentSettings, values, buildSettingsUpdatePayload);
       sentRef.current = sent;
       if (Object.keys(sent).length === 0) return null;
       return settingsApi.update({ settings: sent });

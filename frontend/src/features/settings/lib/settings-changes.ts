@@ -77,13 +77,15 @@ export function selectFormChanges(input: {
   opened: SettingsFormSnapshot;
   submitted: SettingsRecord;
   setupMode?: boolean;
+  build?: typeof buildSettingsUpdatePayload;
 }): SettingsRecord {
+  const build = input.build ?? buildSettingsUpdatePayload;
   const { settings } = input.opened;
   const stored = settings as unknown as SettingsRecord;
   const shown = input.opened.values as unknown as SettingsRecord;
-  const next = buildSettingsUpdatePayload(settings, input.submitted).settings as unknown as SettingsRecord;
-  const baseline = buildSettingsUpdatePayload(settings, parseSettingsFormValues(shown)).settings as unknown as SettingsRecord;
-  const assumed = buildSettingsUpdatePayload(settings, {}).settings as unknown as SettingsRecord;
+  const next = build(settings, input.submitted).settings as unknown as SettingsRecord;
+  const baseline = build(settings, parseSettingsFormValues(shown)).settings as unknown as SettingsRecord;
+  const assumed = build(settings, {}).settings as unknown as SettingsRecord;
 
   const keys = Object.keys(next).filter((key) => {
     if (differs(next[key], baseline[key])) return true;
@@ -95,8 +97,12 @@ export function selectFormChanges(input: {
 }
 
 /** The payload of a caller that passes only the keys it means to write. */
-export function selectPatch(current: AppSettings | undefined, patch: SettingsRecord): SettingsRecord {
-  const next = buildSettingsUpdatePayload(current, patch).settings as unknown as SettingsRecord;
+export function selectPatch(
+  current: AppSettings | undefined,
+  patch: SettingsRecord,
+  build: typeof buildSettingsUpdatePayload = buildSettingsUpdatePayload,
+): SettingsRecord {
+  const next = build(current, patch).settings as unknown as SettingsRecord;
   const keys = Object.keys(patch).filter((key) => patch[key] !== undefined && (key !== 'managerPin' || Boolean(patch[key])));
   return pickWithGroups(next, keys);
 }
