@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useRef, useState, useEffect, useCallback } from 'react';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { settingsApi } from '@/shared/api/settings.api';
 import { useQueryClient } from '@tanstack/react-query';
@@ -144,6 +144,10 @@ export function usePosUiCustomization() {
     };
   }, [settingsQuery.data]);
 
+  // Choices kept on this device whose save to the tenant failed: they no
+  // longer look edited, so the next save has to carry them explicitly.
+  const unsavedKeysRef = useRef(new Set<string>());
+
   const saveCustomization = useCallback(
     async (patch: Partial<PosUiCustomization>, persistToTenant = true) => {
       const next: PosUiCustomization = {
@@ -176,8 +180,11 @@ export function usePosUiCustomization() {
         try {
           // Only what the user actually changed reaches the shared settings.
           const changed: Partial<PosUiCustomization> = Object.fromEntries(
-            Object.entries(patch).filter(([key, value]) => value !== customization[key as keyof PosUiCustomization]),
+            Object.entries(patch).filter(
+              ([key, value]) => unsavedKeysRef.current.has(key) || value !== customization[key as keyof PosUiCustomization],
+            ),
           );
+          Object.keys(changed).forEach((key) => unsavedKeysRef.current.add(key));
           const payload: Record<string, any> = {};
           if (changed.showSearchBar !== undefined) payload.posShowSearchBar = changed.showSearchBar;
           if (changed.showPriceTierToggle !== undefined) payload.posShowPriceTierToggle = changed.showPriceTierToggle;
@@ -194,6 +201,7 @@ export function usePosUiCustomization() {
 
           if (Object.keys(payload).length > 0) {
             await settingsApi.update(payload);
+            Object.keys(changed).forEach((key) => unsavedKeysRef.current.delete(key));
             void queryClient.invalidateQueries({ queryKey: ['settings'] });
           }
         } catch {
