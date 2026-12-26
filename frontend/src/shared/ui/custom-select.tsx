@@ -59,13 +59,13 @@ export function CustomSelect({
     () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 768px)').matches,
   );
   useEffect(() => {
-    if (!mobileListOnly || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     const mq = window.matchMedia('(max-width: 768px)');
     const onChange = () => setIsMobileViewport(mq.matches);
     onChange();
     mq.addEventListener?.('change', onChange);
     return () => mq.removeEventListener?.('change', onChange);
-  }, [mobileListOnly]);
+  }, []);
   const listOnly = mobileListOnly && isMobileViewport && !onCreateOption;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -350,6 +350,11 @@ export function CustomSelect({
             target.select();
             requestAnimationFrame(() => {
               target.select();
+              // Mobile search select: lift the field to the top so the
+              // names list sits above the keyboard, not behind it.
+              if (isMobileViewport && typeof target.scrollIntoView === 'function') {
+                target.scrollIntoView({ block: 'start', behavior: 'smooth' });
+              }
             });
           }}
           onClick={(e) => {
@@ -504,7 +509,7 @@ export function CustomSelect({
                           {opt.icon}
                         </span>
                       )}
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{getOptionLabel(opt.label)}</span>
+                      <span style={{ flex: 1, minWidth: 0, whiteSpace: 'normal', overflowWrap: 'break-word', lineHeight: 1.35 }}>{getOptionLabel(opt.label)}</span>
                     </div>
                     {opt.hint && (
                       <span
