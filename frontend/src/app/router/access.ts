@@ -2,7 +2,10 @@ import { isDesktopOfflineApp, isPlatformAdmin, canManagePlatformModules } from '
 import { normalizeArabicSearchKey } from '@/lib/arabic-normalization';
 
 export { canManagePlatformModules };
+export { routeFeatureMap };
 
+import { routeFeatureMap } from '@/app/router/route-feature-map';
+import { matchRoutePattern, routeServerFeatureMap } from '@/app/router/route-server-features';
 import type { NavigationItemDefinition } from '@/app/router/types';
 import type { AuthUser } from '@/types/auth';
 
@@ -31,6 +34,12 @@ const MARITIME_ROUTE_PERMISSIONS = [
   'maritimeInquiries',
 ];
 
+const HR_HUB_PERMISSIONS = ['hr', 'hrEmployees', 'hrAttendance', 'hrContracts', 'hrLoans', 'hrPayrollView', 'hrPayrollManage', 'hrPayrollApprove', 'hrSalaryView', 'hrSalaryManage'];
+// Manufacturing has no permission key of its own: the server asks for stock or catalog.
+const MANUFACTURING_ROUTE_PERMISSIONS = ['inventory', 'products'];
+const IMPORT_OPERATION_PERMISSIONS = ['accounting', 'inventory', 'purchases'];
+const IMPORT_READ_PERMISSIONS = [...IMPORT_OPERATION_PERMISSIONS, 'reports'];
+
 export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   dashboard: 'dashboard',
   '/': 'dashboard',
@@ -50,14 +59,14 @@ export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   '/sales/subscriptions': 'sales',
   'sales-orders': 'sales',
   '/sales/orders': 'sales',
-  crm: ['sales', 'customers', 'crm', 'contracting', 'maritime_freight', 'manufacturing'],
-  '/crm': ['sales', 'customers', 'crm', 'contracting', 'maritime_freight', 'manufacturing'],
-  'online-orders': 'sales',
-  '/online-orders': 'sales',
-  installments: 'sales',
-  '/installments': 'sales',
-  'vat-declaration': 'sales',
-  '/vat-declaration': 'sales',
+  crm: ['sales', 'customers', 'crm'],
+  '/crm': ['sales', 'customers', 'crm'],
+  'online-orders': ['sales', 'storefront'],
+  '/online-orders': ['sales', 'storefront'],
+  installments: ['sales', 'customers'],
+  '/installments': ['sales', 'customers'],
+  'vat-declaration': ['accounting', 'reports'],
+  '/vat-declaration': ['accounting', 'reports'],
   displays: 'sales',
   '/displays': 'sales',
   // Restaurant display screens: the backend read permission is 'sales'
@@ -140,21 +149,21 @@ export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   'inventory-issue-orders': 'inventory',
   '/inventory/issue-orders': 'inventory',
   '/inventory/transfers': 'inventory',
-  'inventory-issue-order-new': 'inventory',
-  '/inventory/issue-order/new': 'inventory',
-  '/inventory/issue-orders/new': 'inventory',
-  'price-lists': ['sales', 'products', 'pricingCenterView'],
-  '/price-lists': ['sales', 'products', 'pricingCenterView'],
-  'sales/price-lists': ['sales', 'products', 'pricingCenterView'],
-  '/sales/price-lists': ['sales', 'products', 'pricingCenterView'],
-  quotations: ['sales', 'crm'],
-  '/quotations': ['sales', 'crm'],
-  'quotations/new': ['sales', 'crm'],
-  '/quotations/new': ['sales', 'crm'],
-  'sales/quotations': ['sales', 'crm'],
-  '/sales/quotations': ['sales', 'crm'],
-  'sales/quotations/new': ['sales', 'crm'],
-  '/sales/quotations/new': ['sales', 'crm'],
+  'inventory-issue-order-new': 'canAdjustInventory',
+  '/inventory/issue-order/new': 'canAdjustInventory',
+  '/inventory/issue-orders/new': 'canAdjustInventory',
+  'price-lists': ['sales', 'products', 'pricingCenterView', 'pricingCenterManage', 'canEditPrice'],
+  '/price-lists': ['sales', 'products', 'pricingCenterView', 'pricingCenterManage', 'canEditPrice'],
+  'sales/price-lists': ['sales', 'products', 'pricingCenterView', 'pricingCenterManage', 'canEditPrice'],
+  '/sales/price-lists': ['sales', 'products', 'pricingCenterView', 'pricingCenterManage', 'canEditPrice'],
+  quotations: 'sales',
+  '/quotations': 'sales',
+  'quotations/new': 'sales',
+  '/quotations/new': 'sales',
+  'sales/quotations': 'sales',
+  '/sales/quotations': 'sales',
+  'sales/quotations/new': 'sales',
+  '/sales/quotations/new': 'sales',
   'product-categories': 'products',
   '/product-categories': 'products',
   'products/categories': 'products',
@@ -248,14 +257,14 @@ export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   '/expenses': 'treasury',
   services: 'services',
   '/services': 'services',
-  maintenance: 'sales',
-  '/maintenance': 'sales',
+  maintenance: ['services', 'sales'],
+  '/maintenance': ['services', 'sales'],
   'trade-in': 'purchases',
   '/trade-in': 'purchases',
-  'imei-history': 'products',
-  '/products/imei-history': 'products',
-  hr: ['hr', 'hrEmployees', 'hrAttendance', 'hrContracts', 'hrLoans', 'hrPayrollView', 'hrPayrollManage', 'hrPayrollApprove', 'hrSalaryView', 'hrSalaryManage'],
-  '/hr': ['hr', 'hrEmployees', 'hrAttendance', 'hrContracts', 'hrLoans', 'hrPayrollView', 'hrPayrollManage', 'hrPayrollApprove', 'hrSalaryView', 'hrSalaryManage'],
+  'imei-history': 'sales',
+  '/products/imei-history': 'sales',
+  hr: HR_HUB_PERMISSIONS,
+  '/hr': HR_HUB_PERMISSIONS,
   'hr/employees': 'hrEmployees',
   '/hr/employees': 'hrEmployees',
   'hr/employees/new': 'hrEmployees',
@@ -298,22 +307,22 @@ export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   '/apps': ['settings', 'canManageSettings'],
   'apps-store': ['settings', 'canManageSettings'],
   '/apps-store': ['settings', 'canManageSettings'],
-  'manufacturing-components': 'manufacturing',
-  'manufacturing-boms': 'manufacturing',
-  'manufacturing-work-orders': 'manufacturing',
-  'manufacturing-settings': 'manufacturing',
-  'manufacturing/boms': 'manufacturing',
-  '/manufacturing/boms': 'manufacturing',
-  'manufacturing/boms/new': 'manufacturing',
-  '/manufacturing/boms/new': 'manufacturing',
-  'manufacturing/work-orders': 'manufacturing',
-  '/manufacturing/work-orders': 'manufacturing',
-  'manufacturing/work-orders/new': 'manufacturing',
-  '/manufacturing/work-orders/new': 'manufacturing',
-  'manufacturing/settings': 'manufacturing',
-  '/manufacturing/settings': 'manufacturing',
-  'manufacturing/components': 'manufacturing',
-  '/manufacturing/components': 'manufacturing',
+  'manufacturing-components': MANUFACTURING_ROUTE_PERMISSIONS,
+  'manufacturing-boms': MANUFACTURING_ROUTE_PERMISSIONS,
+  'manufacturing-work-orders': MANUFACTURING_ROUTE_PERMISSIONS,
+  'manufacturing-settings': MANUFACTURING_ROUTE_PERMISSIONS,
+  'manufacturing/boms': MANUFACTURING_ROUTE_PERMISSIONS,
+  '/manufacturing/boms': MANUFACTURING_ROUTE_PERMISSIONS,
+  'manufacturing/boms/new': MANUFACTURING_ROUTE_PERMISSIONS,
+  '/manufacturing/boms/new': MANUFACTURING_ROUTE_PERMISSIONS,
+  'manufacturing/work-orders': MANUFACTURING_ROUTE_PERMISSIONS,
+  '/manufacturing/work-orders': MANUFACTURING_ROUTE_PERMISSIONS,
+  'manufacturing/work-orders/new': MANUFACTURING_ROUTE_PERMISSIONS,
+  '/manufacturing/work-orders/new': MANUFACTURING_ROUTE_PERMISSIONS,
+  'manufacturing/settings': MANUFACTURING_ROUTE_PERMISSIONS,
+  '/manufacturing/settings': MANUFACTURING_ROUTE_PERMISSIONS,
+  'manufacturing/components': MANUFACTURING_ROUTE_PERMISSIONS,
+  '/manufacturing/components': MANUFACTURING_ROUTE_PERMISSIONS,
   'purchase-returns': 'returns',
   '/purchase-returns': 'returns',
   // Dedicated verticals: the suite root opens for any of the
@@ -345,334 +354,95 @@ export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   'contracting-subcontracts': 'contractingSubcontractors',
   'contracting-daily-logs': 'contractingDailyLogs',
   'contracting-rfis': 'contractingProjects',
+  'products/:id/edit': 'products',
+  'sales/orders/new': 'sales',
+  'sales-orders-new': 'sales',
+  'tax-dispatcher': 'sales',
+  'purchases/orders/new': 'purchases',
+  'purchases-orders-new': 'purchases',
+  'inventory/warehouses/:id': 'inventory',
+  'inventory/counts': 'inventory',
+  'inventory/:section': 'inventory',
+  'inventory/issue-order/new': 'canAdjustInventory',
+  'suppliers/new-prototype': 'suppliers',
+  'reports/pivot-builder': 'reports',
+  'reports-pivot-builder': 'reports',
+  'reports/:section': 'reports',
+  'hr/employees/:id/print-contract': 'hrEmployees',
+  'hr/mobile-punch': HR_HUB_PERMISSIONS,
+  'accounting/bank-reconciliation': 'accounting',
+  'accounting/trial-balance': 'accounting',
+  'accounting/collections': 'accounting',
+  'finance/collections': 'accounting',
+  'accounting/fiscal-years': 'accounting',
+  'accounting/forex': 'accounting',
+  'accounting-bank-reconciliation': 'accounting',
+  'accounting-trial-balance': 'accounting',
+  'accounting-collections': 'accounting',
+  'accounting-fiscal-years': 'accounting',
+  'accounting-forex': 'accounting',
+  'settings/overview': ['settings', 'canManageSettings'],
+  'settings/locations': ['settings', 'canManageSettings'],
+  'settings/:section': ['settings', 'canManageSettings'],
+  'manufacturing/boms/:id/edit': MANUFACTURING_ROUTE_PERMISSIONS,
+  'manufacturing/work-centers': MANUFACTURING_ROUTE_PERMISSIONS,
+  'manufacturing-work-centers': MANUFACTURING_ROUTE_PERMISSIONS,
+  pharmacy: ['pharmacy', 'dashboard', 'reports'],
+  'pharmacy-dashboard': ['pharmacy', 'dashboard', 'reports'],
+  'pharmacy/drugs': ['pharmacy', 'products', 'sales'],
+  'pharmacy-drugs': ['pharmacy', 'products', 'sales'],
+  'pharmacy/batches': ['pharmacy', 'inventory', 'sales'],
+  'pharmacy-batches': ['pharmacy', 'inventory', 'sales'],
+  'pharmacy/prescriptions': ['pharmacy', 'sales'],
+  'pharmacy-prescriptions': ['pharmacy', 'sales'],
+  'pharmacy/clinical-services': ['pharmacy', 'sales'],
+  'pharmacy-clinical': ['pharmacy', 'sales'],
+  'pharmacy/shortages': ['pharmacy', 'sales', 'purchases'],
+  'pharmacy-shortages': ['pharmacy', 'sales', 'purchases'],
+  'import-sales': IMPORT_READ_PERMISSIONS,
+  'import/shipments': IMPORT_READ_PERMISSIONS,
+  'import-sales/command-center': IMPORT_READ_PERMISSIONS,
+  'import-command-center': IMPORT_READ_PERMISSIONS,
+  'import-sales/projects': IMPORT_OPERATION_PERMISSIONS,
+  'import-projects': IMPORT_OPERATION_PERMISSIONS,
+  'import-sales/china-sourcing': IMPORT_OPERATION_PERMISSIONS,
+  'import-china-sourcing': IMPORT_OPERATION_PERMISSIONS,
+  'import-sales/shipments': IMPORT_OPERATION_PERMISSIONS,
+  'import-shipments': IMPORT_OPERATION_PERMISSIONS,
+  'import-sales/compliance': IMPORT_OPERATION_PERMISSIONS,
+  'import-compliance': IMPORT_OPERATION_PERMISSIONS,
+  'import-sales/customs-brokers': IMPORT_OPERATION_PERMISSIONS,
+  'import-customs-brokers': IMPORT_OPERATION_PERMISSIONS,
+  'import-sales/container-deposits': IMPORT_OPERATION_PERMISSIONS,
+  'import-container-deposits': IMPORT_OPERATION_PERMISSIONS,
+  'import-sales/shipments/:id': IMPORT_OPERATION_PERMISSIONS,
+  'import-sales/supplier-credit': ['accounting', 'purchases'],
+  'import-supplier-credit': ['accounting', 'purchases'],
+  'import-sales/approvals': ['accounting', 'purchases'],
+  'import-approvals': ['accounting', 'purchases'],
+  'import-sales/fx-treasury': ['accounting', 'treasury'],
+  'import-fx-treasury': ['accounting', 'treasury'],
+  'import-sales/reconciliation': ['accounting', 'reports'],
+  'import-reconciliation': ['accounting', 'reports'],
+  'import-sales/profit-pool': ['accounting', 'canViewProfit'],
+  'import-profit-pool': ['accounting', 'canViewProfit'],
+  'maritime/*': MARITIME_ROUTE_PERMISSIONS,
+  'maritime-freight/*': MARITIME_ROUTE_PERMISSIONS,
+  'maritime-dashboard': MARITIME_ROUTE_PERMISSIONS,
+  'maritime-radar': MARITIME_ROUTE_PERMISSIONS,
+  'maritime-audit': MARITIME_ROUTE_PERMISSIONS,
+  'maritime-agents': MARITIME_ROUTE_PERMISSIONS,
+  'maritime-trucking': MARITIME_ROUTE_PERMISSIONS,
+  'maritime/settings': { all: ['maritimePolicies', 'canManageSettings'] },
+  'contracting/master-boq': 'contractingBoq',
+  'contracting/*': CONTRACTING_ROUTE_PERMISSIONS,
+  'contracting-tender': CONTRACTING_ROUTE_PERMISSIONS,
+  'contracting-planning': CONTRACTING_ROUTE_PERMISSIONS,
+  'contracting-closeout': CONTRACTING_ROUTE_PERMISSIONS,
   qz: null,
   '/qz': null,
 };
 
-export const routeFeatureMap: Record<string, string | null> = {
-  dashboard: 'reports',
-  '/': 'reports',
-  'owner-companion': 'reports',
-  '/owner-companion': 'reports',
-  'owner-mobile': 'reports',
-  '/owner-mobile': 'reports',
-  'mobile/owner': 'reports',
-  '/mobile/owner': 'reports',
-  catalog: 'catalog',
-  products: 'catalog',
-  'product-new': 'catalog',
-  'products/new': 'catalog',
-  '/products/new': 'catalog',
-  'product-categories': 'catalog',
-  services: 'services',
-  '/services': 'services',
-  'sales-orders': 'sales',
-  '/sales-orders': 'sales',
-  '/sales/orders': 'sales',
-  'price-lists': 'catalog',
-  '/price-lists': 'catalog',
-  '/sales/price-lists': 'catalog',
-  crm: null,
-  '/crm': null,
-  quotations: 'sales',
-  '/quotations': 'sales',
-  'quotations/new': 'sales',
-  '/quotations/new': 'sales',
-  'sales/quotations/new': 'sales',
-  '/sales/quotations/new': 'sales',
-  installments: 'installments',
-  '/installments': 'installments',
-  'vat-declaration': 'vat_declaration',
-  '/vat-declaration': 'vat_declaration',
-  displays: 'sales',
-  '/displays': 'sales',
-  kds: 'restaurant',
-  '/kds': 'restaurant',
-  'pos-waiter': 'restaurant',
-  'pos/waiter': 'restaurant',
-  '/pos/waiter': 'restaurant',
-  'pos-order-status': 'restaurant',
-  'pos/order-status': 'restaurant',
-  '/pos/order-status': 'restaurant',
-  'pos-kiosk': 'restaurant',
-  'pos/kiosk': 'restaurant',
-  '/pos/kiosk': 'restaurant',
-  // Signage and the customer-facing display are retail screens too:
-  // the sales feature (every POS tenant carries it), never the
-  // restaurant feature, so a retail tenant keeps them.
-  signage: 'sales',
-  '/signage': 'sales',
-  'customer-display': 'sales',
-  'pos/customer-display': 'sales',
-  '/pos/customer-display': 'sales',
-  pos: 'sales',
-  '/pos': 'sales',
-  returns: 'sales',
-  '/returns': 'sales',
-  customers: 'sales',
-  '/customers': 'sales',
-  'pricing-center': 'catalog',
-  '/pricing-center': 'catalog',
-  'cash-drawer': 'cashDrawer',
-  '/cash-drawer': 'cashDrawer',
-  treasury: 'cashDrawer',
-  '/treasury': 'cashDrawer',
-  expenses: 'cashDrawer',
-  '/expenses': 'cashDrawer',
-
-  // Purchases
-  purchases: 'purchases',
-  '/purchases': 'purchases',
-  'purchases-orders': 'purchases',
-  '/purchases/orders': 'purchases',
-  'purchases-rfqs': 'purchases',
-  '/purchases/rfqs': 'purchases',
-  'purchases-new': 'purchases',
-  '/purchases/new': 'purchases',
-  'purchases-reorder': 'purchases',
-  '/purchases/reorder': 'purchases',
-  'purchase-returns': 'purchases',
-  '/purchase-returns': 'purchases',
-  suppliers: 'purchases',
-  '/suppliers': 'purchases',
-
-  // Inventory
-  inventory: 'inventory',
-  '/inventory': 'inventory',
-  'inventory-batches': 'inventory',
-  '/inventory/batches': 'inventory',
-  'inventory-bins': 'inventory',
-  '/inventory/bins': 'inventory',
-  'inventory-issue-orders': 'inventory',
-  '/inventory/transfers': 'inventory',
-  'inventory-warehouses': 'inventory',
-  '/inventory/warehouses': 'inventory',
-  'inventory-tree': 'inventory',
-  '/inventory-tree': 'inventory',
-  '/inventory/tree': 'inventory',
-  'inventory-issue-order-new': 'inventory',
-  '/inventory/issue-order/new': 'inventory',
-
-  // Reports
-  reports: 'reports',
-  '/reports': 'reports',
-  'reports-overview': 'reports',
-  '/reports/overview': 'reports',
-  'reports-sales': 'reports',
-  '/reports/sales': 'reports',
-  'reports-treasury': 'reports',
-  '/reports/treasury': 'reports',
-  'reports-inventory': 'reports',
-  '/reports/inventory': 'reports',
-  'reports-purchases': 'reports',
-  '/reports/purchases': 'reports',
-  'reports-balances': 'accounting',
-  '/reports/balances': 'accounting',
-  'reports-employees': 'hr',
-  '/reports/employees': 'hr',
-  audit: 'reports',
-  '/audit': 'reports',
-
-  // HR
-  hr: 'hr',
-  '/hr': 'hr',
-  'hr-settlements': 'hr',
-  '/hr/settlements': 'hr',
-
-  // Manufacturing
-  manufacturing: 'manufacturing',
-  '/manufacturing': 'manufacturing',
-  'manufacturing-components': 'manufacturing',
-  '/manufacturing/components': 'manufacturing',
-  'manufacturing-boms': 'manufacturing',
-  '/manufacturing/boms': 'manufacturing',
-  'manufacturing-work-orders': 'manufacturing',
-  '/manufacturing/work-orders': 'manufacturing',
-  'manufacturing-work-centers': 'manufacturing',
-  '/manufacturing/work-centers': 'manufacturing',
-  'manufacturing-settings': 'manufacturing',
-  '/manufacturing/settings': 'manufacturing',
-
-  // Accounting
-  accounting: 'accounting',
-  '/accounting': 'accounting',
-  accounts: 'accounting',
-  '/accounts': 'accounting',
-  'accounting-accounts': 'accounting',
-  '/accounting/accounts': 'accounting',
-  'accounting-cost-centers': 'accounting',
-  '/accounting/cost-centers': 'accounting',
-  'accounting-journal-entries': 'accounting',
-  '/accounting/journal-entries': 'accounting',
-  'accounting-payment-allocation': 'accounting',
-  '/accounting/payment-allocation': 'accounting',
-  'accounting-bank-reconciliation': 'accounting',
-  '/accounting/bank-reconciliation': 'accounting',
-  'accounting-cheques': 'accounting',
-  '/accounting/cheques': 'accounting',
-  'accounting-withholding-tax': 'accounting',
-  '/accounting/withholding-tax': 'accounting',
-  'accounting-balance-sheet': 'accounting',
-  '/accounting/balance-sheet': 'accounting',
-  'accounting-cash-flow': 'accounting',
-  '/accounting/cash-flow': 'accounting',
-  'accounting-aged-debts': 'accounting',
-  '/accounting/aged-debts': 'accounting',
-  'accounting-fixed-assets': 'fixed_assets',
-  '/accounting-fixed-assets': 'fixed_assets',
-  '/accounting/fixed-assets': 'fixed_assets',
-  'accounting-settings': 'accounting',
-  '/accounting/settings': 'accounting',
-  'accounting-financial-summary': 'accounting',
-  '/accounting/financial-summary': 'accounting',
-  'accounting-receivables-payables': 'accounting',
-  '/accounting/receivables-payables': 'accounting',
-  'accounting-cash-movement': 'accounting',
-  '/accounting/cash-movement': 'accounting',
-  'accounting-inventory-value': 'accounting',
-  '/accounting/inventory-value': 'accounting',
-
-  // Delivery & Van Sales
-  'delivery-reps': 'deliveryReps',
-  '/delivery-reps': 'deliveryReps',
-  'driver-mobile': 'deliveryReps',
-  '/driver-mobile': 'deliveryReps',
-  'van-sales-admin': 'deliveryReps',
-  '/van-sales/admin': 'deliveryReps',
-  '/inventory/van-sales': 'deliveryReps',
-  'van-sales-reports': 'deliveryReps',
-  'inventory/van-sales/reports': 'deliveryReps',
-  '/inventory/van-sales/reports': 'deliveryReps',
-  'van-sales-mobile': 'deliveryReps',
-  'van-sales/mobile': 'deliveryReps',
-  '/van-sales/mobile': 'deliveryReps',
-  'mobile/van-sales': 'deliveryReps',
-  '/mobile/van-sales': 'deliveryReps',
-
-  // Approvals center: plan feature here, manager role in canAccess*.
-  approvals: 'approvals',
-  '/approvals': 'approvals',
-
-  // Mobile hub is the native landing screen: open to any signed-in
-  // user, its tiles carry their own gates.
-  mobile: null,
-  '/mobile': null,
-  'mobile-hub': null,
-
-  // Tax & Reference
-  'tax-dispatcher': 'taxIntegration',
-  '/tax-dispatcher': 'taxIntegration',
-  'settings/reference': null,
-  'settings/tax-integration': 'taxIntegration',
-
-  // Online Storefront (the store itself and its settings stay feature-gated).
-  // INV-STOREFRONT-ORDERS: the recorded-orders list is NOT a storefront feature —
-  // it is the tenant's own order record, and the backend list endpoint already
-  // allows it to 'sales'. A tenant whose storefront is off (or was never on)
-  // must still reach its recorded orders here, so this route carries no feature
-  // requirement; the 'sales' permission in routePermissionMap still applies.
-  storefront: 'storefront',
-  '/storefront': 'storefront',
-  'settings/storefront': 'storefront',
-  '/settings/storefront': 'storefront',
-  'settings/marketplaces': 'storefront',
-  '/settings/marketplaces': 'storefront',
-
-  // Mobile / Maintenance
-  maintenance: 'maintenance',
-  '/maintenance': 'maintenance',
-  'trade-in': 'maintenance',
-  '/trade-in': 'maintenance',
-  'imei-history': 'maintenance',
-  '/imei-history': 'maintenance',
-  '/products/imei-history': 'maintenance',
-
-  // Pharmacy
-  pharmacy: 'pharmacy',
-  '/pharmacy': 'pharmacy',
-  'pharmacy-dashboard': 'pharmacy',
-  '/pharmacy/dashboard': 'pharmacy',
-  'pharmacy-drugs': 'pharmacy',
-  '/pharmacy/drugs': 'pharmacy',
-  'pharmacy-prescriptions': 'pharmacy',
-  '/pharmacy/prescriptions': 'pharmacy',
-  'pharmacy-shortages': 'pharmacy',
-  '/pharmacy/shortages': 'pharmacy',
-  'pharmacy-batches': 'pharmacy',
-  '/pharmacy/batches': 'pharmacy',
-  'pharmacy-clinical': 'pharmacy',
-  '/pharmacy/clinical': 'pharmacy',
-
-  // Import
-  import: 'import',
-  '/import': 'import',
-  'import-sales': 'import',
-  '/import-sales': 'import',
-  'import-command-center': 'import',
-  '/import-sales/command-center': 'import',
-  'import-projects': 'import',
-  '/import-sales/projects': 'import',
-  'import-china-sourcing': 'import',
-  '/import-sales/china-sourcing': 'import',
-  'import-shipments': 'import',
-  '/import/shipments': 'import',
-  '/import-sales/shipments': 'import',
-  'import-compliance': 'import',
-  '/import-sales/compliance': 'import',
-  'import-customs-brokers': 'import',
-  '/import-sales/customs-brokers': 'import',
-  'import-container-deposits': 'import',
-  '/import-sales/container-deposits': 'import',
-  'import-supplier-credit': 'import',
-  '/import/supplier-credit': 'import',
-  '/import-sales/supplier-credit': 'import',
-  'import-fx-treasury': 'import',
-  '/import-sales/fx-treasury': 'import',
-  'import-approvals': 'import',
-  '/import-sales/approvals': 'import',
-  'import-reconciliation': 'import',
-  '/import-sales/reconciliation': 'import',
-  'import-profit-pool': 'import',
-  '/import/profit-pool': 'import',
-  '/import-sales/profit-pool': 'import',
-
-  // Other modules
-  restaurant: 'restaurant',
-  '/restaurant': 'restaurant',
-  'product-modifiers': 'restaurant',
-  '/products/modifiers': 'restaurant',
-  clothing: 'clothing',
-  '/clothing': 'clothing',
-
-  // Maritime Freight
-  maritime: 'maritime_freight',
-  '/maritime': 'maritime_freight',
-  'maritime-freight': 'maritime_freight',
-  '/maritime-freight': 'maritime_freight',
-  'maritime-inquiries': 'maritime_freight',
-  'maritime-rfqs': 'maritime_freight',
-  'maritime-matrix': 'maritime_freight',
-  'maritime-quotations': 'maritime_freight',
-  'maritime-jobs': 'maritime_freight',
-  'maritime-containers': 'maritime_freight',
-  'maritime-lines': 'maritime_freight',
-  'maritime-settings': 'maritime_freight',
-
-  // Contracting & Construction
-  contracting: 'contracting',
-  '/contracting': 'contracting',
-  'contracting-projects': 'contracting',
-  'contracting-boq': 'contracting',
-  'contracting-financials': 'contracting',
-  'contracting-procurement': 'contracting',
-  'contracting-field': 'contracting',
-  'contracting-master-boq': 'contracting',
-  'contracting-change-orders': 'contracting',
-  'contracting-invoices': 'contracting',
-  'contracting-subcontracts': 'contracting',
-  'contracting-daily-logs': 'contracting',
-  'contracting-rfis': 'contracting',
-};
 
 function normalizeAccessKey(value: string) {
   const trimmed = String(value || '').trim();
@@ -716,6 +486,8 @@ export function getRoutePermissionRequirement(target: string) {
   const normalized = normalizeAccessKey(target);
   const directMatch = routePermissionMap[normalized] ?? routePermissionMap[`/${normalized}`];
   if (directMatch) return directMatch;
+  const patternMatch = matchRoutePattern(routePermissionMap, normalized);
+  if (patternMatch) return patternMatch;
   if (normalized.startsWith('hr/')) {
     if (normalized.startsWith('hr/employees')) return routePermissionMap['hr/employees'] ?? 'hrEmployees';
     if (normalized.startsWith('hr/attendance')) return routePermissionMap['hr/attendance'] ?? 'hrAttendance';
@@ -739,6 +511,8 @@ export function getRouteFeatureRequirement(target: string) {
   const normalized = normalizeAccessKey(target);
   const directMatch = routeFeatureMap[normalized] ?? routeFeatureMap[`/${normalized}`];
   if (directMatch !== undefined) return directMatch;
+  const patternMatch = matchRoutePattern(routeFeatureMap, normalized);
+  if (patternMatch !== undefined) return patternMatch;
   const [rootSegment] = normalized.split('/').filter(Boolean);
   if (!rootSegment) return null;
   const rootMatch = routeFeatureMap[rootSegment] ?? routeFeatureMap[`/${rootSegment}`];
@@ -819,7 +593,6 @@ export function tenantHasFeature(
     if ((isAllInclusiveVertical || !hasExplicitFeatures) && verticalFeatures.includes(feature)) {
       return true;
     }
-    if (vertical === 'manufacturing' && feature === 'manufacturing') return true;
     if (vertical === 'import_export' && feature === 'import') return true;
     // P10 (INV-VAN-GENERAL-FEATURE-OVERRIDES): the wholesale_van
     // deliveryReps grant is a LEGACY fallback only — once the server
@@ -869,10 +642,21 @@ export function hasRequiredFeature(target: string, user?: AuthUser | null, setti
     return false;
   }
 
+  // The server's second feature for this screen's data, read from the listed features
+  // only: the commerce core shortcut in tenantHasFeature must not stand in for it.
+  const serverFeature = getRouteServerFeature(target);
+  if (serverFeature && tenant?.features?.length && !tenant.features.includes(serverFeature)) return false;
+
   const requiredFeature = getRouteFeatureRequirement(target);
   if (!requiredFeature) return true;
 
   return tenantHasFeature(requiredFeature, tenant, user, settings);
+}
+
+export function getRouteServerFeature(target: string): string | null {
+  const normalized = normalizeAccessKey(target);
+  const [rootSegment] = normalized.split('/').filter(Boolean);
+  return routeServerFeatureMap[normalized] ?? routeServerFeatureMap[rootSegment ?? ''] ?? null;
 }
 
 // The approvals center has no permission key of its own: the backend

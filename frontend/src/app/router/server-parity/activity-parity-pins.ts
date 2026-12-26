@@ -3,19 +3,9 @@
  */
 export const ACTIVITY_PINS = {
   /** Screens the UI opens although the server refuses their feature. */
-  openedRefused: ["services mobile/van-sales"],
+  openedRefused: [] as string[],
   /** The same with every module switch on. */
-  openedRefusedWithSwitches: [
-    "retail_general manufacturing/boms",
-    "retail_general manufacturing/boms/:id/edit",
-    "retail_general manufacturing/boms/new",
-    "retail_general manufacturing/components",
-    "retail_general manufacturing/settings",
-    "retail_general manufacturing/work-centers",
-    "retail_general manufacturing/work-orders",
-    "retail_general manufacturing/work-orders/new",
-    "services mobile/van-sales",
-  ],
+  openedRefusedWithSwitches: [] as string[],
   /** The van supervisor console belongs to van distribution: other activities reach it through the van sales module switch. */
   hiddenDefault: [
     "appliances_installments inventory/van-sales",

@@ -704,7 +704,10 @@ export function resolvePillarScopedFeatures(
     // Pillar is commerce: remove isolated vertical modules (contracting, maritime_freight, manufacturing) unless explicitly granted
     if (!explicitPlus.includes('contracting')) candidates.delete('contracting');
     if (!explicitPlus.includes('maritime_freight')) candidates.delete('maritime_freight');
-    if (!explicitPlus.includes('manufacturing')) candidates.delete('manufacturing');
+    // Its own activity keeps manufacturing listed, as the server guard grants it there.
+    if (profile.subVertical !== 'manufacturing' && !explicitPlus.includes('manufacturing')) {
+      candidates.delete('manufacturing');
+    }
 
     // Remove specialized commerce verticals that do not match the subVertical unless explicitly granted
     if (profile.subVertical !== 'pharmacy' && !explicitPlus.includes('pharmacy')) {

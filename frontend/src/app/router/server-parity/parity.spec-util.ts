@@ -2,6 +2,7 @@ import { appRoutes } from "@/app/router/registry";
 import {
   getRouteFeatureRequirement,
   getRoutePermissionRequirement,
+  getRouteServerFeature,
   routeFeatureMap,
   routePermissionMap,
 } from "@/app/router/access";
@@ -19,7 +20,9 @@ export const routePaths: string[] = appRoutes.map(
 
 export function uiFeatures(route: string): string[] {
   const feature = getRouteFeatureRequirement(route);
-  return feature ? [feature] : [];
+  return [...new Set([feature, getRouteServerFeature(route)])].filter(
+    (code): code is string => Boolean(code),
+  );
 }
 
 export function uiPermission(route: string): string {

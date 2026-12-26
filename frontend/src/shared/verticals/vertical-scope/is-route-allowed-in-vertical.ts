@@ -127,7 +127,9 @@ export function isDeepSuiteRoute(target: string): boolean {
  * Enforces strict boundaries between business models across desktop, mobile, search, and routes.
  */
 export function isRouteAllowedInVertical(vertical: BusinessVertical, target: string, settings?: any, grantedFeatures?: string[]): boolean {
-  const key = normalizeKey(target);
+  // The hub spelling of the representative's screen follows the same rule as the screen.
+  const rawKey = normalizeKey(target);
+  const key = rawKey === 'mobile/van-sales' ? 'van-sales/mobile' : rawKey;
 
   // INV-STOREFRONT-ORDERS: the recorded-orders list is the tenant's own order record,
   // not a storefront feature — every vertical allows it so an admin can always reach
