@@ -104,6 +104,8 @@ export class UpdateSaleService {
         throw new AppError('لا يمكن تعديل فاتورة توصيل تم تسويتها مع المندوب', 'SALE_DELIVERY_SETTLED', 400);
       }
       assertSaleNotZatcaSigned((sale).zatca_status);
+      // The invoice keeps the tax mode it was issued under.
+      normalized.pricesIncludeTax = Boolean(sale.prices_include_tax);
 
       const currentItems = await trx
         .selectFrom('sale_items')
@@ -716,11 +718,11 @@ export class UpdateSaleService {
         normalized.serviceCharge = recomputedEditServiceCharge;
       }
       const { taxAmount, total } = roundSaleInvoiceTotals(
-        computeInvoiceTotals(subtotal, normalized.discount, normalized.taxRate, normalized.pricesIncludeTax, normalized.deliveryFee, normalized.serviceCharge, Number((normalized).tipAmount || 0)),
+        computeInvoiceTotals(subtotal, normalized.discount, normalized.taxRate, normalized.pricesIncludeTax, normalized.deliveryFee, normalized.serviceCharge, Number((normalized).tipAmount || 0), moneyDigits),
         moneyDigits,
       );
       const { taxAmount: itemOnlyTaxAmount } = roundSaleInvoiceTotals(
-        computeInvoiceTotals(subtotal, normalized.discount, normalized.taxRate, normalized.pricesIncludeTax, 0, 0, 0),
+        computeInvoiceTotals(subtotal, normalized.discount, normalized.taxRate, normalized.pricesIncludeTax, 0, 0, 0, moneyDigits),
         moneyDigits,
       );
       const allocatedLines = allocateInvoiceDiscount({

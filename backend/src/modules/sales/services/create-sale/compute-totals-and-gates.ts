@@ -6,7 +6,7 @@ import { allocateInvoiceDiscount } from '../../engines/invoice-discount.engine';
 import { decideOfflineCombinedDiscountGate } from '../../engines/pos-offline-sale.engine';
 import { resolvePriceListDiscountCap } from '../../engines/price-list-discount-cap.engine';
 import { resolveSaleServiceCharge } from '../../engines/sale-service-charge.engine';
-import { resolveSaleTaxRate } from '../../engines/sale-tax-rate.engine';
+import { resolvePricesIncludeTax, resolveSaleTaxRate } from '../../engines/sale-tax-rate.engine';
 import {
   calculateCollectibleTotal,
   findBelowFloorSaleItems,
@@ -66,6 +66,7 @@ export class ComputeTotalsAndGatesService {
       normalized.taxRate,
       settingsMap.get('taxRate') ?? settingsMap.get('tax_rate'),
     );
+    normalized.pricesIncludeTax = resolvePricesIncludeTax(settingsMap.get('taxMode'));
 
     const loyaltyEnabledVal = settingsMap.get('loyaltyEnabled');
     const loyaltyEnabled = loyaltyEnabledVal === true || loyaltyEnabledVal === 'true';
@@ -394,6 +395,7 @@ export class ComputeTotalsAndGatesService {
         normalized.deliveryFee,
         normalized.serviceCharge,
         Number(normalized.tipAmount || 0),
+        moneyDigits,
       ),
       moneyDigits,
     );

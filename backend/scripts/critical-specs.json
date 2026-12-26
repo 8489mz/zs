@@ -723,6 +723,7 @@
     "test/critical/pos-invoice-totals-parity.spec.ts",
     "test/critical/pos-discount-cap-resolution.spec.ts",
     "test/critical/pos-activity-boundary.spec.ts",
+    "test/critical/sale-tax-authority-and-mode.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }
