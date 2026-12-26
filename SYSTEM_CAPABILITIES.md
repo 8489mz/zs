@@ -44,6 +44,7 @@ flowchart TD
 | التسعير والعروض | [PRICING_CAPABILITIES.md](PRICING_CAPABILITIES.md) | `addons`, `pricing` |
 | التقارير والتحليلات | [REPORTS_CAPABILITIES.md](REPORTS_CAPABILITIES.md) | `reports` |
 | تكاملات شركات الشحن | [SHIPPING_CAPABILITIES.md](SHIPPING_CAPABILITIES.md) | `bosta`, `gcc-shipping` |
+| الأنشطة وأهلية الشاشات والمسارات | [VERTICALS_CAPABILITIES.md](VERTICALS_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | المطاعم والأغذية | [RESTAURANT_CAPABILITIES.md](RESTAURANT_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | الاستيراد والتجارة الدولية | [IMPORT_CAPABILITIES.md](IMPORT_CAPABILITIES.md) | `import-sales` |
 | التجزئة والأنشطة التجارية | [RETAIL_COMMERCE_CAPABILITIES.md](RETAIL_COMMERCE_CAPABILITIES.md) | مجال مشترك/قطاعي |
