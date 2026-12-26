@@ -141,7 +141,7 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
 }: PrintingTabProps) {
   const { t } = useTranslation();
   const watchedFormValues = form.watch();
-  const rawActivity = String(form.watch('businessIndustry') || settings?.businessIndustry || (settings as any)?.activityType || 'retail_general').trim().toLowerCase();
+  const rawActivity = String(form.watch('businessIndustry') || settings?.businessIndustry || settings?.activityType || 'retail_general').trim().toLowerCase();
   const settingsLike = { activityType: settings?.activityType, businessIndustry: rawActivity, contractingModuleEnabled: form.watch('contractingModuleEnabled'), maritimeFreightModuleEnabled: form.watch('maritimeFreightModuleEnabled'), restaurantModuleEnabled: form.watch('restaurantModuleEnabled') };
   const isContractingVertical = isSettingsVerticalVisible('contracting', settingsLike);
   const isMaritimeVertical = isSettingsVerticalVisible('maritime', settingsLike);
