@@ -197,7 +197,7 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
     expect(screen.getByText(/تاخده منه بالتليفون/)).toBeTruthy();
-    expect(screen.getByText(/تقلّل الخصم لحد الحد المسموح/)).toBeTruthy();
+    expect(screen.getAllByText(/تقلّل الخصم لحد الحد ده/).length).toBeGreaterThan(0);
   });
 
   it('INV-VAN-DISCOUNT-CAP-MESSAGE-NAMES-LINE: combined 4.57% under the cap but one line at 10% names that line, never claims 4.57% exceeded 5%', () => {
@@ -220,6 +220,11 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
 
     expect(screen.getByPlaceholderText(/PIN/)).toBeTruthy();
     expect(screen.getByText(/صنف الخصم الكبير.*10\.00%/)).toBeTruthy();
+    // Max allowed discount on that line in EGP (5% of 1000) and
+    // the three ways out: reduce, supervisor PIN, or supervisor
+    // raises the cap in settings.
+    expect(screen.getByText(/أقصى خصم مسموح على الصنف ده 50\.00 ج\.م/)).toBeTruthy();
+    expect(screen.getByText(/يرفع سقف الخصم/)).toBeTruthy();
     expect(screen.queryByText(/\(4\.57%\) عدى الحد/)).toBeNull();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();

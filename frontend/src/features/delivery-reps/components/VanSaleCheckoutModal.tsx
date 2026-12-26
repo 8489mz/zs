@@ -425,9 +425,13 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     const combinedPct =
       grossBeforeLineDiscounts > 0 ? ((lineDiscountsSum + cashDiscountAmount) / grossBeforeLineDiscounts) * 100 : 0;
     if (combinedPct > effectiveCap + 0.001) {
-      return { kind: 'combined' as const, percent: combinedPct };
+      return {
+        kind: 'combined' as const,
+        percent: combinedPct,
+        maxAllowedAmount: (effectiveCap / 100) * grossBeforeLineDiscounts,
+      };
     }
-    let worst: { kind: 'line'; name: string; percent: number } | null = null;
+    let worst: { kind: 'line'; name: string; percent: number; maxAllowedAmount: number } | null = null;
     for (const c of lines) {
       if (c.isBonus) continue;
       const lineGross = c.qty * c.unitPrice;
@@ -435,7 +439,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       if (lineGross <= 0 || ld <= 0) continue;
       const pct = (ld / lineGross) * 100;
       if (pct > effectiveCap + 0.001 && (!worst || pct > worst.percent)) {
-        worst = { kind: 'line', name: c.name, percent: pct };
+        worst = { kind: 'line', name: c.name, percent: pct, maxAllowedAmount: (effectiveCap / 100) * lineGross };
       }
     }
     return worst;
@@ -445,8 +449,8 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
 
   const discountCapMessage = discountCapBreach
     ? discountCapBreach.kind === 'line'
-      ? `الخصم على الصنف "${discountCapBreach.name}" (${discountCapBreach.percent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent ?? 5}%) — السقف على كل صنف لوحده وعلى إجمالي الفاتورة. يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي.`
-      : `الخصم (${combinedDiscountPercent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent ?? 5}%). يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي.`
+      ? `الخصم على الصنف "${discountCapBreach.name}" (${discountCapBreach.percent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent ?? 5}%) — السقف على كل صنف لوحده وعلى إجمالي الفاتورة، وأقصى خصم مسموح على الصنف ده ${discountCapBreach.maxAllowedAmount.toFixed(2)} ج.م. يا تقلّل الخصم لحد الحد ده، يا تدخّل كود المشرف (تاخده منه بالتليفون)، أو المشرف يرفع سقف الخصم من الإعدادات.`
+      : `الخصم (${combinedDiscountPercent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent ?? 5}%) — أقصى خصم مسموح على الفاتورة دي ${discountCapBreach.maxAllowedAmount.toFixed(2)} ج.م. يا تقلّل الخصم لحد الحد ده، يا تدخّل كود المشرف (تاخده منه بالتليفون)، أو المشرف يرفع سقف الخصم من الإعدادات.`
     : '';
 
   // Smart-discount cost floor preview: a rep discount (line +
@@ -753,8 +757,15 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
           combinedDiscountPercent={combinedDiscountPercent}
           aboveCapLine={
             discountCapBreach?.kind === 'line'
-              ? { name: discountCapBreach.name, percent: discountCapBreach.percent }
+              ? {
+                  name: discountCapBreach.name,
+                  percent: discountCapBreach.percent,
+                  maxAllowedAmount: discountCapBreach.maxAllowedAmount,
+                }
               : null
+          }
+          combinedMaxAllowedAmount={
+            discountCapBreach?.kind === 'combined' ? discountCapBreach.maxAllowedAmount : undefined
           }
           hasBonusItems={hasBonusItems}
           hasActiveBogoPromotion={hasActiveBogoPromotion}
