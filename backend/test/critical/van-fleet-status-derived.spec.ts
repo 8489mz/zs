@@ -61,7 +61,10 @@ import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
 import { VanFleetVehiclesSlice } from '../../src/modules/delivery-reps/services/van-fleet/van-fleet-vehicles.slice';
 import { VanFleetDriversSlice } from '../../src/modules/delivery-reps/services/van-fleet/van-fleet-drivers.slice';
-import { deriveFleetVehicleStatus } from '../../src/modules/delivery-reps/services/van-common.util';
+import {
+  deriveFleetVehicleStatus,
+  getOrCreateVanLocation,
+} from '../../src/modules/delivery-reps/services/van-common.util';
 
 const TENANT = 't-van-fleet-status';
 const ACCOUNT = 'a-van-fleet-status';
@@ -228,7 +231,153 @@ async function main(): Promise<void> {
     assert.equal(v4b.assigned_rep_id, null, 'drivers: removing the shift clears the rep');
     assert.equal(v4b.status, 'available', 'drivers: clearing the rep derives available');
 
-    console.log('van fleet status derived checks passed (16 cases)');
+    // 17. INV-VAN-ONE-WAREHOUSE-PER-VEHICLE: a rep who already owns a
+    // van location (VAN_<repId> from his first load) registering his
+    // plate in the fleet adopts that location — no duplicate VAN-CAR
+    // warehouse beside it (Emad 1961/9471).
+    const repLoc = await anyDb
+      .insertInto('stock_locations')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        branch_id: 1,
+        name: 'سيارة مندوب: Rep 25 (1961)',
+        code: 'VAN_25',
+        location_type: 'van_stock',
+        is_active: true,
+      })
+      .returning(['id'])
+      .executeTakeFirstOrThrow();
+    await anyDb
+      .insertInto('delivery_representatives')
+      .values({
+        id: 25,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        name: 'Rep 25',
+        phone: '01000000025',
+        vehicle_plate: '1961',
+        van_location_id: Number(repLoc.id),
+        is_van_rep: true,
+        is_active: true,
+      })
+      .execute();
+    const locCountBefore = (
+      await anyDb.selectFrom('stock_locations').selectAll().where('tenant_id', '=', TENANT).execute()
+    ).length;
+    await vehicles.createFleetVehicle(TENANT, ACCOUNT, { plateNumber: '1961', assignedRepId: 25 });
+    const v1961 = await vehicleRow(await vehicleId('1961'));
+    assert.equal(Number(v1961.van_location_id), Number(repLoc.id), 'fleet create adopts the rep van warehouse');
+    const locCountAfter = (
+      await anyDb.selectFrom('stock_locations').selectAll().where('tenant_id', '=', TENANT).execute()
+    ).length;
+    assert.equal(locCountAfter, locCountBefore, 'fleet create mints no duplicate warehouse');
+
+    // 18. The same plate cannot be registered twice.
+    await assert.rejects(
+      () => vehicles.createFleetVehicle(TENANT, ACCOUNT, { plateNumber: '1961' }),
+      /مسجلة بالفعل/,
+      'duplicate plate is refused',
+    );
+
+    // 19. Reverse door: a rep with the plate but no location pointer
+    // adopts the fleet vehicle warehouse instead of minting VAN_<id>.
+    await anyDb
+      .insertInto('delivery_representatives')
+      .values({
+        id: 26,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        name: 'Rep 26',
+        phone: '01000000026',
+        vehicle_plate: '9471',
+        is_van_rep: true,
+        is_active: true,
+      })
+      .execute();
+    await vehicles.createFleetVehicle(TENANT, ACCOUNT, { plateNumber: '9471' });
+    const v9471 = await vehicleRow(await vehicleId('9471'));
+    const adopted = await getOrCreateVanLocation(db, 26, TENANT, ACCOUNT);
+    assert.equal(adopted.id, Number(v9471.van_location_id), 'rep load adopts the fleet warehouse');
+    const ownRows = await anyDb
+      .selectFrom('stock_locations')
+      .selectAll()
+      .where('tenant_id', '=', TENANT)
+      .where('code', '=', 'VAN_26')
+      .execute();
+    assert.equal(ownRows.length, 0, 'no second VAN_<repId> warehouse minted');
+
+    // 20. Manual assignment door: fleet vehicle created manually and
+    // a rep manually carrying the plate with his own loaded VAN_<id>
+    // warehouse — assigning him adopts his warehouse into the vehicle
+    // and deactivates the empty fleet orphan, never strands his stock.
+    const rep27Loc = await anyDb
+      .insertInto('stock_locations')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        branch_id: 1,
+        name: 'سيارة مندوب: Rep 27 (5555)',
+        code: 'VAN_27',
+        location_type: 'van_stock',
+        is_active: true,
+      })
+      .returning(['id'])
+      .executeTakeFirstOrThrow();
+    await anyDb
+      .insertInto('delivery_representatives')
+      .values({
+        id: 27,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        name: 'Rep 27',
+        phone: '01000000027',
+        vehicle_plate: '5555',
+        van_location_id: Number(rep27Loc.id),
+        is_van_rep: true,
+        is_active: true,
+      })
+      .execute();
+    await anyDb
+      .insertInto('fleet_vehicles')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        plate_number: '6666',
+        status: 'available',
+        assigned_rep_id: null,
+      })
+      .execute();
+    const orphanLoc = await anyDb
+      .insertInto('stock_locations')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        branch_id: 1,
+        name: 'سيارة فان (6666) - أسطول التوزيع',
+        code: 'VAN-CAR-1-1',
+        location_type: 'van_stock',
+        is_active: true,
+      })
+      .returning(['id'])
+      .executeTakeFirstOrThrow();
+    await anyDb
+      .updateTable('fleet_vehicles')
+      .set({ van_location_id: Number(orphanLoc.id) })
+      .where('tenant_id', '=', TENANT)
+      .where('plate_number', '=', '6666')
+      .execute();
+    await vehicles.assignVehicleRep(TENANT, await vehicleId('6666'), 27);
+    const v6666 = await vehicleRow(await vehicleId('6666'));
+    assert.equal(Number(v6666.van_location_id), Number(rep27Loc.id), 'manual assign adopts the rep loaded warehouse');
+    const orphanRow = await anyDb
+      .selectFrom('stock_locations')
+      .selectAll()
+      .where('id', '=', Number(orphanLoc.id))
+      .executeTakeFirst();
+    assert.equal(orphanRow.is_active, false, 'empty fleet orphan deactivated');
+
+    console.log('van fleet status derived checks passed (20 cases)');
   } finally {
     await db.destroy();
   }
