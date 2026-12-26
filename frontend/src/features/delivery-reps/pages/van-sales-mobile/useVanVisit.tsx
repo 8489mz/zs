@@ -29,39 +29,80 @@ export interface UseVanVisitDeps {
   switchCart?: { current: { getItemCount: () => number; clear: () => void } };
 }
 
+export interface VanActiveVisit {
+  customerId: number;
+  customerName: string;
+  startedAt: number;
+  startedTimeStr?: string;
+  latitude?: number;
+  longitude?: number;
+  // P7 (RC-10): the server visit id from checkInVisit — ending the
+  // visit calls checkOutVisit on it. Absent when the check-in never
+  // reached the server (offline).
+  visitId?: number;
+  // INV-VAN-ACTIVE-VISIT-SESSION-SCOPED: the visit belongs to ONE
+  // tenant+rep. Live 2026-12-26: Peter's open visit (Emad tenant)
+  // banner appeared for the trial rep in a different tenant after
+  // logout/login on the same phone — the stored visit carried no
+  // scope and restored for whoever opened the portal next.
+  tenantId: string;
+  repId: number;
+}
+
+/** Restore the stored visit ONLY for its own tenant+rep. A foreign
+ * or legacy unscoped entry is wiped, never adopted — adopting it
+ * leaks one client's customer into another rep's portal. */
+function readScopedActiveVisit(
+  session: UseVanVisitDeps['session'],
+): VanActiveVisit | null {
+  try {
+    const saved = localStorage.getItem('zs_van_active_visit');
+    if (!saved) return null;
+    const parsed = JSON.parse(saved);
+    if (
+      !session?.rep ||
+      parsed?.tenantId !== session.rep.tenantId ||
+      Number(parsed?.repId) !== Number(session.rep.id)
+    ) {
+      localStorage.removeItem('zs_van_active_visit');
+      return null;
+    }
+    return parsed as VanActiveVisit;
+  } catch {
+    return null;
+  }
+}
+
 export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
   const { t: __t } = useTranslation();
   // Active Customer Visit Tracking
-  const [activeVisit, setActiveVisit] = useState<{
-    customerId: number;
-    customerName: string;
-    startedAt: number;
-    startedTimeStr?: string;
-    latitude?: number;
-    longitude?: number;
-    // P7 (RC-10): the server visit id from checkInVisit — ending the
-    // visit calls checkOutVisit on it. Absent when the check-in never
-    // reached the server (offline) or for a visit restored from an
-    // older localStorage entry written before this field existed.
-    visitId?: number;
-  } | null>(() => {
-    try {
-      const saved = localStorage.getItem('zs_van_active_visit');
-      if (saved) return JSON.parse(saved);
-    } catch {}
-    return null;
-  });
+  const [activeVisit, setActiveVisit] = useState<VanActiveVisit | null>(() =>
+    readScopedActiveVisit(session),
+  );
 
   const [visitDurationSecs, setVisitDurationSecs] = useState<number>(() => {
-    try {
-      const saved = localStorage.getItem('zs_van_active_visit');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return Math.max(0, Math.floor((Date.now() - parsed.startedAt) / 1000));
-      }
-    } catch {}
-    return 0;
+    const restored = readScopedActiveVisit(session);
+    return restored
+      ? Math.max(0, Math.floor((Date.now() - restored.startedAt) / 1000))
+      : 0;
   });
+
+  // INV-VAN-ACTIVE-VISIT-SESSION-SCOPED: if the session identity
+  // changes under a mounted portal (logout -> another rep/tenant
+  // login), a visit from the previous identity must vanish with it
+  // — in state AND storage — never ride into the next portal.
+  const sessionTenantId = session?.rep?.tenantId;
+  const sessionRepId = session?.rep?.id;
+  useEffect(() => {
+    if (
+      activeVisit &&
+      (activeVisit.tenantId !== sessionTenantId ||
+        Number(activeVisit.repId) !== Number(sessionRepId))
+    ) {
+      setActiveVisit(null);
+      try { localStorage.removeItem('zs_van_active_visit'); } catch {}
+    }
+  }, [activeVisit, sessionTenantId, sessionRepId]);
 
   // GPS Mandatory Check State for Store Visits
   const [isCheckingGps, setIsCheckingGps] = useState<boolean>(false);
@@ -190,11 +231,13 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     if (session?.rep?.permissions?.require_gps_on_visit === false) {
       const now = Date.now();
       const nowStr = correctedNow().toLocaleTimeString('ar-EG-u-nu-latn', { timeZone: resolveVanTimezone(), hour: '2-digit', minute: '2-digit' });
-      const visitData = {
+      const visitData: VanActiveVisit = {
         customerId,
         customerName,
         startedAt: now,
         startedTimeStr: nowStr,
+        tenantId: session?.rep?.tenantId ?? '',
+        repId: Number(session?.rep?.id ?? 0),
       };
       setActiveVisit(visitData);
       try {
@@ -224,13 +267,15 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
       const coords = await requestGpsPosition();
       const now = Date.now();
       const nowStr = correctedNow().toLocaleTimeString('ar-EG-u-nu-latn', { timeZone: resolveVanTimezone(), hour: '2-digit', minute: '2-digit' });
-      const visitData = {
+      const visitData: VanActiveVisit = {
         customerId,
         customerName,
         startedAt: now,
         startedTimeStr: nowStr,
         latitude: coords.latitude,
         longitude: coords.longitude,
+        tenantId: session?.rep?.tenantId ?? '',
+        repId: Number(session?.rep?.id ?? 0),
       };
       setActiveVisit(visitData);
       try {
