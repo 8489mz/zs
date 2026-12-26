@@ -26,6 +26,7 @@ import { VanFieldExecutionService } from './services/van-field-execution.service
 import { VanTransferReviewService } from './services/van-transfer-review.service';
 import { VanLoadReversalService } from './services/van-load-reversal.service';
 import { VanPaymentReversalService } from './services/van-payment-reversal.service';
+import { VanLateDiscountService } from './services/van-late-discount.service';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
@@ -61,6 +62,7 @@ import {
   CreateAdminRequisitionDto,
   CreateVehicleDto,
   RejectWithReasonDto,
+  GrantLateDiscountDto,
   ReturnLoadItemDto,
   ReverseFieldCollectionDto,
   ReviewRequisitionDto,
@@ -87,6 +89,7 @@ export class VanSalesAdminController {
     private readonly vanTransferReviewService: VanTransferReviewService,
     @Optional() private readonly vanLoadReversalService?: VanLoadReversalService,
     @Optional() private readonly vanPaymentReversalService?: VanPaymentReversalService,
+    @Optional() private readonly vanLateDiscountService?: VanLateDiscountService,
   ) {
     this.adminPreSalesTrips = new VanSalesAdminPreSalesTripsSlice(this.vanSalesService, this.vanPreSalesService);
     this.adminFleet = new VanSalesAdminFleetSlice(this.vanSalesService, this.vanLoadReversalService);
@@ -724,12 +727,13 @@ export class VanSalesAdminController {
   ) {
     const { tenantId } = requireTenantScope(req.authContext!);
     if (!this.vanPaymentReversalService) throw new Error('VanPaymentReversalService is not wired');
-    const [items, collections, monthlyCounts] = await Promise.all([
+    const [items, collections, monthlyCounts, invoices] = await Promise.all([
       this.vanPaymentReversalService.listReversals(tenantId, { type, from, to, rep, customer, actor }),
       this.vanPaymentReversalService.listReversibleCollections(tenantId),
       this.vanPaymentReversalService.monthlyReversalCounts(tenantId),
+      this.vanLateDiscountService ? this.vanLateDiscountService.listDiscountableInvoices(tenantId) : [],
     ]);
-    return { items, collections, monthlyCounts };
+    return { items, collections, monthlyCounts, invoices };
   }
 
   @Post('collections/:id/reverse')
@@ -742,6 +746,21 @@ export class VanSalesAdminController {
     const { tenantId, accountId } = requireTenantScope(req.authContext!);
     if (!this.vanPaymentReversalService) throw new Error('VanPaymentReversalService is not wired');
     return this.vanPaymentReversalService.reverseFieldCollection(tenantId, accountId, id, body, req.authContext!);
+  }
+
+  // INV-VAN-LATE-DISCOUNT-ADJUSTMENT: supervisor grants the missed
+  // discount on a posted open-trip invoice (password + mandatory
+  // reason in the service); the invoice itself is never edited.
+  @Post('invoices/:id/late-discount')
+  @RequirePermissions('deliveryRepsAdmin')
+  async grantLateDiscount(
+    @Req() req: RequestWithAuth,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: GrantLateDiscountDto,
+  ) {
+    const { tenantId, accountId } = requireTenantScope(req.authContext!);
+    if (!this.vanLateDiscountService) throw new Error('VanLateDiscountService is not wired');
+    return this.vanLateDiscountService.grantLateDiscount(tenantId, accountId, id, body, req.authContext!);
   }
 
   @Post('financial-ledger/auto-create-employee')

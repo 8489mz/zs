@@ -402,7 +402,7 @@ export interface DriverAvailableProduct {
 
 // INV-VAN-PAYMENT-REVERSAL-AUDIT: one reversals list row.
 export interface VanReversalItem {
-  kind: 'invoice_cancel' | 'field_return' | 'payment_reversal';
+  kind: 'invoice_cancel' | 'field_return' | 'payment_reversal' | 'late_discount';
   id: number;
   docNo: string;
   amount: number;
@@ -420,6 +420,21 @@ export interface VanReversibleCollection {
   amount: number;
   channel: string;
   receiptNo: string;
+  createdAt: string | null;
+  tripId: number;
+  customerName: string;
+  repName: string;
+}
+
+// INV-VAN-LATE-DISCOUNT-ADJUSTMENT: open-trip invoice the
+// supervisor may still grant a missed discount on.
+export interface VanDiscountableInvoice {
+  id: number;
+  docNo: string;
+  total: number;
+  granted: number;
+  remaining: number;
+  paymentType: string;
   createdAt: string | null;
   tripId: number;
   customerName: string;

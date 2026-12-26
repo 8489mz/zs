@@ -6,6 +6,7 @@ import { toast } from "@/shared/components/system-alert";
 import { getGlobalCurrencySymbol } from "@/lib/currencies";
 import { vanSalesApi } from "../api/van-sales.api";
 import type {
+  VanDiscountableInvoice,
   VanReversalItem,
   VanReversibleCollection,
 } from "../api/van-sales/van-sales-types-b";
@@ -14,6 +15,16 @@ const KIND_LABELS: Record<VanReversalItem["kind"], string> = {
   invoice_cancel: "فاتورة ملغية",
   field_return: "مرتجع معتمد",
   payment_reversal: "دفعة معكوسة",
+  late_discount: "خصم لاحق معتمد",
+};
+
+const PAYMENT_TYPE_LABELS: Record<string, string> = {
+  cash: "نقدي",
+  credit: "آجل",
+  split: "مجزأة",
+  card: "كارت",
+  instapay: "إنستاباي",
+  vodafone_cash: "فودافون كاش",
 };
 
 const REASON_LABELS: Record<string, string> = {
@@ -56,6 +67,11 @@ export function VanReversalsAdminTab() {
   );
   const [reason, setReason] = useState("");
   const [password, setPassword] = useState("");
+  const [discounting, setDiscounting] =
+    useState<VanDiscountableInvoice | null>(null);
+  const [discountAmount, setDiscountAmount] = useState("");
+  const [discountReason, setDiscountReason] = useState("");
+  const [discountPassword, setDiscountPassword] = useState("");
 
   const { data, isLoading } = useQuery({
     queryKey: ["van-admin-reversals", type, from, to, rep, customer, actor],
@@ -71,6 +87,7 @@ export function VanReversalsAdminTab() {
   });
   const items = data?.items || [];
   const collections = data?.collections || [];
+  const invoices = data?.invoices || [];
   const monthlyCounts = data?.monthlyCounts || [];
 
   const reverseMutation = useMutation({
@@ -91,6 +108,38 @@ export function VanReversalsAdminTab() {
       queryClient.invalidateQueries({ queryKey: ["van-admin-reversals"] });
     },
     onError: (err: any) => toast.error(err?.message || "تعذر عكس الدفعة"),
+  });
+
+  const grantMutation = useMutation({
+    mutationFn: () => {
+      if (!discounting) throw new Error("اختر الفاتورة أولاً");
+      const amount = Number(discountAmount);
+      if (!(amount > 0)) throw new Error("اكتب قيمة الخصم اللاحق");
+      if (amount > discounting.remaining)
+        throw new Error(
+          `الخصم أكبر من المتبقي القابل للخصم على الفاتورة (${discounting.remaining})`,
+        );
+      if (discountReason.trim().length < 3)
+        throw new Error("سبب الخصم اللاحق إجباري");
+      if (!discountPassword.trim()) throw new Error("أدخل كلمة مرور المشرف");
+      return vanSalesApi.grantLateDiscount(discounting.id, {
+        amount,
+        supervisorPassword: discountPassword,
+        reason: discountReason.trim(),
+        clientTxId: `late-discount-${discounting.id}-${Date.now()}`,
+      });
+    },
+    onSuccess: (res) => {
+      toast.success(
+        `اتمنح خصم لاحق ${res.amount} على الفاتورة ${res.docNo} — الكاش المتوقع من المندوب قل بنفس القيمة`,
+      );
+      setDiscounting(null);
+      setDiscountAmount("");
+      setDiscountReason("");
+      setDiscountPassword("");
+      queryClient.invalidateQueries({ queryKey: ["van-admin-reversals"] });
+    },
+    onError: (err: any) => toast.error(err?.message || "تعذر منح الخصم اللاحق"),
   });
 
   const inputStyle: React.CSSProperties = {
@@ -117,8 +166,8 @@ export function VanReversalsAdminTab() {
     >
       <div style={{ fontWeight: 900, fontSize: "15px" }}>العمليات العكسية</div>
       <div style={{ fontSize: "12px", color: "#64748b" }}>
-        فواتير ملغية ومرتجعات معتمدة ودفعات معكوسة — بالتاريخ والساعة والمندوب
-        والعميل ومين عمل العملية وسببها.
+        فواتير ملغية ومرتجعات معتمدة ودفعات معكوسة وخصومات لاحقة معتمدة —
+        بالتاريخ والساعة والمندوب والعميل ومين عمل العملية وسببها.
       </div>
 
       <div
@@ -139,6 +188,7 @@ export function VanReversalsAdminTab() {
           <option value="invoice_cancel">فواتير ملغية</option>
           <option value="field_return">مرتجعات معتمدة</option>
           <option value="payment_reversal">دفعات معكوسة</option>
+          <option value="late_discount">خصومات لاحقة معتمدة</option>
         </select>
         <input
           aria-label="من تاريخ"
@@ -246,6 +296,79 @@ export function VanReversalsAdminTab() {
           {monthlyCounts.map((row) => `${row.repName}: ${row.count}`).join("، ")}
         </div>
       )}
+
+      <div style={{ fontWeight: 900, fontSize: "14px", marginTop: "6px" }}>
+        فواتير رحلات مفتوحة — خصم لاحق
+      </div>
+      <div style={{ fontSize: "12px", color: "#64748b" }}>
+        المندوب اتفق على خصم ومعرفش يعمله فطلّع الفاتورة بسعرها وحصّل أقل؟
+        امنح الخصم من هنا بكلمة مرور المشرف وسبب إجباري — الفاتورة ما
+        بتتعدلش، والكاش المتوقع من المندوب بيقل بقيمة الخصم فالدرج ما
+        يعجزش. لازم قبل قفل اليومية.
+      </div>
+      <div style={{ overflowX: "auto" }}>
+        <table
+          style={{
+            width: "100%",
+            borderCollapse: "collapse",
+            fontSize: "12.5px",
+            minWidth: "720px",
+          }}
+        >
+          <thead>
+            <tr style={{ backgroundColor: "#f1f5f9", textAlign: "right" }}>
+              <th style={{ padding: "8px" }}>الفاتورة</th>
+              <th style={{ padding: "8px" }}>التاريخ والساعة</th>
+              <th style={{ padding: "8px" }}>الإجمالي</th>
+              <th style={{ padding: "8px" }}>المتبقي للخصم</th>
+              <th style={{ padding: "8px" }}>الدفع</th>
+              <th style={{ padding: "8px" }}>المندوب</th>
+              <th style={{ padding: "8px" }}>العميل</th>
+              <th style={{ padding: "8px" }}>إجراء</th>
+            </tr>
+          </thead>
+          <tbody>
+            {invoices.map((invoice) => (
+              <tr key={invoice.id} style={{ borderTop: "1px solid #e2e8f0" }}>
+                <td style={{ padding: "8px" }}>{invoice.docNo}</td>
+                <td style={{ padding: "8px", whiteSpace: "nowrap" }}>
+                  {formatAt(invoice.createdAt)}
+                </td>
+                <td style={{ padding: "8px", whiteSpace: "nowrap" }}>
+                  {invoice.total.toFixed(2)} {getGlobalCurrencySymbol()}
+                </td>
+                <td style={{ padding: "8px", whiteSpace: "nowrap" }}>
+                  {invoice.remaining.toFixed(2)} {getGlobalCurrencySymbol()}
+                </td>
+                <td style={{ padding: "8px" }}>
+                  {PAYMENT_TYPE_LABELS[invoice.paymentType] || invoice.paymentType}
+                </td>
+                <td style={{ padding: "8px" }}>{invoice.repName || "—"}</td>
+                <td style={{ padding: "8px" }}>{invoice.customerName || "—"}</td>
+                <td style={{ padding: "8px" }}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setDiscounting(invoice)}
+                  >
+                    خصم لاحق
+                  </Button>
+                </td>
+              </tr>
+            ))}
+            {!isLoading && invoices.length === 0 && (
+              <tr>
+                <td
+                  colSpan={8}
+                  style={{ padding: "16px", textAlign: "center", color: "#64748b" }}
+                >
+                  مفيش فواتير على رحلات مفتوحة
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
 
       <div style={{ fontWeight: 900, fontSize: "14px", marginTop: "6px" }}>
         تحصيلات حديثة على رحلات مفتوحة
@@ -368,6 +491,77 @@ export function VanReversalsAdminTab() {
               onClick={() => reverseMutation.mutate()}
             >
               تأكيد عكس الدفعة
+            </Button>
+          </div>
+        )}
+      </StandardDialog>
+
+      <StandardDialog
+        open={Boolean(discounting)}
+        title="منح خصم لاحق على فاتورة"
+        onClose={() => setDiscounting(null)}
+      >
+        {discounting && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div style={{ fontSize: "13px" }}>
+              فاتورة {discounting.docNo} — إجماليها {discounting.total.toFixed(2)}{" "}
+              {getGlobalCurrencySymbol()} (
+              {PAYMENT_TYPE_LABELS[discounting.paymentType] || discounting.paymentType}
+              ) للعميل {discounting.customerName} (المندوب {discounting.repName}).
+              المتبقي القابل للخصم {discounting.remaining.toFixed(2)}{" "}
+              {getGlobalCurrencySymbol()}. الفاتورة ما هتتعدلش؛ الخصم هيتسجل
+              مستند لوحده والكاش المتوقع من المندوب هيقل بقيمته.
+            </div>
+            <label style={{ fontSize: "12px", fontWeight: 700 }}>
+              قيمة الخصم اللاحق (إجباري)
+              <input
+                aria-label="قيمة الخصم اللاحق"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                value={discountAmount}
+                onChange={(e) => setDiscountAmount(e.target.value)}
+                placeholder="مثال: 50"
+                style={{ ...inputStyle, width: "100%", marginTop: "4px" }}
+              />
+            </label>
+            <label style={{ fontSize: "12px", fontWeight: 700 }}>
+              سبب الخصم اللاحق (إجباري)
+              <input
+                aria-label="سبب الخصم اللاحق"
+                value={discountReason}
+                onChange={(e) => setDiscountReason(e.target.value)}
+                placeholder="مثال: خصم متفق عليه والمندوب معرفش يعمله عشان سقف الخصم"
+                style={{ ...inputStyle, width: "100%", marginTop: "4px" }}
+              />
+            </label>
+            <label style={{ fontSize: "12px", fontWeight: 700 }}>
+              كلمة مرور المشرف
+              <input
+                aria-label="كلمة مرور المشرف للخصم"
+                type="password"
+                autoComplete="new-password"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-form-type="other"
+                value={discountPassword}
+                onChange={(e) => setDiscountPassword(e.target.value)}
+                style={{ ...inputStyle, width: "100%", marginTop: "4px" }}
+              />
+            </label>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={
+                grantMutation.isPending ||
+                !(Number(discountAmount) > 0) ||
+                Number(discountAmount) > discounting.remaining ||
+                discountReason.trim().length < 3 ||
+                !discountPassword.trim()
+              }
+              onClick={() => grantMutation.mutate()}
+            >
+              تأكيد الخصم اللاحق
             </Button>
           </div>
         )}
