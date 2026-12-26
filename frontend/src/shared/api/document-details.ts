@@ -43,6 +43,27 @@ export interface SupplierPaymentDetail {
 
 type SupplierPaymentDetailPayload = SupplierPaymentDetail | { supplierPayment?: SupplierPaymentDetail | null; data?: unknown; result?: unknown };
 
+export interface CustomerPaymentDetail {
+  id: string;
+  docNo: string;
+  customerId: string;
+  customerName: string;
+  amount: number;
+  note: string;
+  date: string;
+  paymentChannel: string;
+  instapayAddress: string;
+  transferReference: string;
+  repName: string;
+  branchName: string;
+  locationName: string;
+  createdBy: string;
+  journalEntryId: string;
+  journalNo: string;
+}
+
+type CustomerPaymentDetailPayload = CustomerPaymentDetail | { customerPayment?: CustomerPaymentDetail | null; data?: unknown; result?: unknown };
+
 export interface ReturnDocumentItem {
   id: string;
   productId: string;
@@ -83,6 +104,11 @@ export const documentDetailsApi = {
    * read, never from purchaseById (a payment id fed to /api/purchases/:id
    * either 404s or returns an unrelated invoice on an id collision). */
   supplierPaymentById: async (id: string) => unwrapByKey<SupplierPaymentDetail>(await http<SupplierPaymentDetailPayload>(`/api/supplier-payments/${id}`), 'supplierPayment'),
+  /* INV-STATEMENT-CUSTOMER-PAYMENT-DETAILS: a customer statement
+   * payment / van collection row is a receipt, not an invoice --
+   * its details come from the single-payment read (payment id, or
+   * the COL document number on legacy van rows), never saleById. */
+  customerPaymentById: async (id: string) => unwrapByKey<CustomerPaymentDetail>(await http<CustomerPaymentDetailPayload>(`/api/customer-payments/${encodeURIComponent(id)}`), 'customerPayment'),
   /* INV-STATEMENT-RETURN-ROW-DETAILS: a statement return row is a return,
    * not its parent invoice -- its details come from the single-return
    * read, never from purchaseById / saleById (a return id fed to

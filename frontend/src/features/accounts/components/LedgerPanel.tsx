@@ -11,7 +11,7 @@ import { AccountsInvoiceDetailCard } from '@/features/accounts/components/Accoun
 import { formatLedgerEntryType } from '@/features/accounts/utils/ledger-format.utils';
 
 type Entry = CustomerLedgerEntry | SupplierLedgerEntry;
-type SupportedDocumentType = 'sale' | 'purchase' | 'supplier_payment' | 'purchase_return' | 'sale_return';
+type SupportedDocumentType = 'sale' | 'purchase' | 'supplier_payment' | 'customer_payment' | 'purchase_return' | 'sale_return';
 type SelectedLedgerDocument = { key: string; type: SupportedDocumentType; referenceId: string; label: string };
 
 function readEntryText(entry: Entry, keys: string[]) {
@@ -33,6 +33,22 @@ export function inferDocumentType(entry: Entry): SupportedDocumentType | '' {
    * and the payment id was then fed to purchaseById -- which 404s, or
    * silently shows an unrelated invoice when the ids collide. */
   if (referenceType === 'supplier_payment' || entryType === 'supplier_payment') return 'supplier_payment';
+  /* INV-STATEMENT-CUSTOMER-PAYMENT-DETAILS: a customer payment /
+   * van collection is its own document type, never a sale. Without
+   * this early return the fallthrough below classified it 'sale'
+   * ('customer_collection'.includes('customer')) and the reference
+   * id -- the TRIP id on legacy van rows -- was fed to saleById,
+   * which 404s SALE_NOT_FOUND (or shows an unrelated invoice when
+   * the ids collide). */
+  if (
+    referenceType === 'customer_payment' ||
+    referenceType === 'van_collection' ||
+    referenceType === 'van_collection_reversal' ||
+    entryType === 'customer_payment' ||
+    entryType === 'customer_collection' ||
+    entryType === 'customer_collection_reversal' ||
+    entryType === 'collection'
+  ) return 'customer_payment';
   /* INV-STATEMENT-RETURN-ROW-DETAILS: a return is its own document type,
    * never its parent invoice. Without this early return the fallthrough
    * below classified it 'purchase' ('purchase_return'.includes('purchase'))
@@ -65,6 +81,17 @@ export function inferDocumentType(entry: Entry): SupportedDocumentType | '' {
 }
 
 function inferDocumentId(entry: Entry, type: SupportedDocumentType | '') {
+  const referenceType = readEntryText(entry, ['reference_type', 'referenceType']).toLowerCase();
+  /* INV-STATEMENT-CUSTOMER-PAYMENT-DETAILS: legacy van collection
+   * rows carry reference_id = trip id; the payment itself is named
+   * only by its COL document number in the note. Resolve by that
+   * number, never by the trip id. New rows carry the payment id. */
+  if (type === 'customer_payment' && (referenceType === 'van_collection' || referenceType === 'van_collection_reversal')) {
+    const note = readEntryText(entry, ['note', 'description']);
+    const docMatch = note.match(/#((?:COL|REC)-[A-Z0-9-]+)/i);
+    if (docMatch?.[1]) return docMatch[1].toUpperCase();
+    if (referenceType === 'van_collection') return '';
+  }
   const referenceId = readEntryText(entry, ['reference_id', 'referenceId']);
   if (referenceId) return referenceId;
 
@@ -95,14 +122,14 @@ function inferDocumentId(entry: Entry, type: SupportedDocumentType | '') {
 
 export function getDocumentReference(entry: Entry): SelectedLedgerDocument | null {
   const type = inferDocumentType(entry);
-  if (type !== 'sale' && type !== 'purchase' && type !== 'supplier_payment' && type !== 'purchase_return' && type !== 'sale_return') return null;
+  if (type !== 'sale' && type !== 'purchase' && type !== 'supplier_payment' && type !== 'customer_payment' && type !== 'purchase_return' && type !== 'sale_return') return null;
 
   const referenceId = inferDocumentId(entry, type);
   if (!referenceId) return null;
 
   const docNo = readEntryText(entry, ['doc_no', 'docNo', 'documentNo']);
   const note = readEntryText(entry, ['note', 'description']);
-  const label = docNo || note || (type === 'sale' ? `فاتورة بيع #${referenceId}` : type === 'supplier_payment' ? `سند صرف #${referenceId}` : type === 'purchase_return' ? `مرتجع مشتريات #${referenceId}` : type === 'sale_return' ? `مرتجع مبيعات #${referenceId}` : `فاتورة شراء #${referenceId}`);
+  const label = docNo || note || (type === 'sale' ? `فاتورة بيع #${referenceId}` : type === 'supplier_payment' ? `سند صرف #${referenceId}` : type === 'customer_payment' ? `سند قبض #${referenceId}` : type === 'purchase_return' ? `مرتجع مشتريات #${referenceId}` : type === 'sale_return' ? `مرتجع مبيعات #${referenceId}` : `فاتورة شراء #${referenceId}`);
 
   return {
     key: `${type}-${referenceId}`,
@@ -165,6 +192,12 @@ export function LedgerPanel({
     queryKey: ['accounts-ledger-supplier-payment-detail', selectedDocument?.type, selectedDocument?.referenceId],
     queryFn: () => documentDetailsApi.supplierPaymentById(String(selectedDocument?.referenceId || '')),
     enabled: selectedDocument?.type === 'supplier_payment' && Boolean(selectedDocument?.referenceId),
+  });
+
+  const customerPaymentDetailQuery = useQuery({
+    queryKey: ['accounts-ledger-customer-payment-detail', selectedDocument?.type, selectedDocument?.referenceId],
+    queryFn: () => documentDetailsApi.customerPaymentById(String(selectedDocument?.referenceId || '')),
+    enabled: selectedDocument?.type === 'customer_payment' && Boolean(selectedDocument?.referenceId),
   });
 
   const returnDetailQuery = useQuery({
@@ -268,7 +301,7 @@ export function LedgerPanel({
           if (document.type === 'purchase_return' || document.type === 'sale_return') {
             return t('accounts.ledger_panel.s21', "اضغط لعرض تفاصيل المرتجع");
           }
-          return document.type === 'supplier_payment'
+          return document.type === 'supplier_payment' || document.type === 'customer_payment'
             ? t('accounts.ledger_panel.s20', "اضغط لعرض تفاصيل الدفع")
             : t('accounts.ledger_panel.s18', "اضغط لعرض تفاصيل الفاتورة");
         }}
@@ -285,11 +318,12 @@ export function LedgerPanel({
         <AccountsInvoiceDetailCard
           selectedLabel={selectedDocument?.label || ''}
           documentType={selectedDocument?.type || null}
-          isLoading={saleDetailQuery.isLoading || purchaseDetailQuery.isLoading || supplierPaymentDetailQuery.isLoading || returnDetailQuery.isLoading}
-          error={saleDetailQuery.error || purchaseDetailQuery.error || supplierPaymentDetailQuery.error || returnDetailQuery.error}
+          isLoading={saleDetailQuery.isLoading || purchaseDetailQuery.isLoading || supplierPaymentDetailQuery.isLoading || customerPaymentDetailQuery.isLoading || returnDetailQuery.isLoading}
+          error={saleDetailQuery.error || purchaseDetailQuery.error || supplierPaymentDetailQuery.error || customerPaymentDetailQuery.error || returnDetailQuery.error}
           sale={saleDetailQuery.data || null}
           purchase={purchaseDetailQuery.data || null}
           supplierPayment={supplierPaymentDetailQuery.data || null}
+          customerPayment={customerPaymentDetailQuery.data || null}
           returnDocument={returnDetailQuery.data || null}
         />
       </div>

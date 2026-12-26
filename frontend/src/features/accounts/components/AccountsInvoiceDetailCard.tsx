@@ -5,16 +5,17 @@ import { SharedSaleDetailCard, SharedPurchaseDetailCard } from '@/shared/compone
 import { Card } from '@/shared/ui/card';
 import { formatCurrency, formatDate } from '@/lib/format';
 import type { Purchase, Sale } from '@/types/domain';
-import type { ReturnDocumentDetail, SupplierPaymentDetail } from '@/shared/api/document-details';
+import type { CustomerPaymentDetail, ReturnDocumentDetail, SupplierPaymentDetail } from '@/shared/api/document-details';
 
 interface AccountsInvoiceDetailCardProps {
   selectedLabel: string;
-  documentType: 'sale' | 'purchase' | 'supplier_payment' | 'purchase_return' | 'sale_return' | null;
+  documentType: 'sale' | 'purchase' | 'supplier_payment' | 'customer_payment' | 'purchase_return' | 'sale_return' | null;
   isLoading: boolean;
   error?: unknown;
   sale?: Sale | null;
   purchase?: Purchase | null;
   supplierPayment?: SupplierPaymentDetail | null;
+  customerPayment?: CustomerPaymentDetail | null;
   returnDocument?: ReturnDocumentDetail | null;
 }
 
@@ -209,6 +210,36 @@ function normalizeSupplierPayment(value: unknown): SupplierPaymentDetail | null 
   };
 }
 
+/* INV-STATEMENT-CUSTOMER-PAYMENT-DETAILS: the receipt's own data --
+ * COL/REC voucher, JE journal number, amount, customer, rep, date,
+ * note and channel. Rendered only for documentType
+ * 'customer_payment', so a collection row can never be shown
+ * through the sale card. */
+function normalizeCustomerPayment(value: unknown): CustomerPaymentDetail | null {
+  const record = unwrapDocumentPayload(value, 'customerPayment');
+  if (!record) return null;
+  const id = firstText(record, ['id'], '');
+  if (!id && !firstText(record, ['docNo', 'doc_no'], '')) return null;
+  return {
+    id,
+    docNo: firstText(record, ['docNo', 'doc_no'], id ? `REC-${id}` : ''),
+    customerId: firstText(record, ['customerId', 'customer_id'], ''),
+    customerName: firstText(record, ['customerName', 'customer_name'], '—'),
+    amount: firstNumber(record, ['amount'], 0),
+    note: firstText(record, ['note'], ''),
+    date: firstText(record, ['date', 'createdAt', 'created_at'], ''),
+    paymentChannel: firstText(record, ['paymentChannel', 'payment_channel'], 'cash'),
+    instapayAddress: firstText(record, ['instapayAddress', 'instapay_address'], ''),
+    transferReference: firstText(record, ['transferReference', 'transfer_reference'], ''),
+    repName: firstText(record, ['repName', 'rep_name'], ''),
+    branchName: firstText(record, ['branchName', 'branch_name'], ''),
+    locationName: firstText(record, ['locationName', 'location_name'], ''),
+    createdBy: firstText(record, ['createdBy', 'created_by'], ''),
+    journalEntryId: firstText(record, ['journalEntryId', 'journal_entry_id'], ''),
+    journalNo: firstText(record, ['journalNo', 'journal_no', 'entryNo', 'entry_no'], ''),
+  };
+}
+
 function paymentChannelLabel(channel: string, t: TFunction): string {
   switch (channel.toLowerCase()) {
     case 'bank': return t('accounts.accounts_invoice_detail_card.s5', "تحويل بنكي");
@@ -272,15 +303,17 @@ export function AccountsInvoiceDetailCard({
   sale,
   purchase,
   supplierPayment,
+  customerPayment,
   returnDocument,
 }: AccountsInvoiceDetailCardProps) {
   const { t } = useTranslation();
   const normalizedSale = documentType === 'sale' ? normalizeSale(sale) : null;
   const normalizedPurchase = documentType === 'purchase' ? normalizePurchase(purchase) : null;
   const normalizedSupplierPayment = documentType === 'supplier_payment' ? normalizeSupplierPayment(supplierPayment) : null;
+  const normalizedCustomerPayment = documentType === 'customer_payment' ? normalizeCustomerPayment(customerPayment) : null;
   const normalizedReturnDocument = documentType === 'purchase_return' || documentType === 'sale_return' ? normalizeReturnDocument(returnDocument) : null;
   const hasSelectedDocument = Boolean(documentType);
-  const isPayment = documentType === 'supplier_payment';
+  const isPayment = documentType === 'supplier_payment' || documentType === 'customer_payment';
   const isReturn = documentType === 'purchase_return' || documentType === 'sale_return';
 
   return (
@@ -298,7 +331,7 @@ export function AccountsInvoiceDetailCard({
         : isReturn
           ? t('accounts.accounts_invoice_detail_card.s25', "تعذر تحميل تفاصيل المرتجع")
           : t('accounts.accounts_invoice_detail_card.s1', "تعذر تحميل تفاصيل الفاتورة")}
-      isEmpty={!hasSelectedDocument || (!normalizedSale && !normalizedPurchase && !normalizedSupplierPayment && !normalizedReturnDocument)}
+      isEmpty={!hasSelectedDocument || (!normalizedSale && !normalizedPurchase && !normalizedSupplierPayment && !normalizedCustomerPayment && !normalizedReturnDocument)}
       emptyTitle={isPayment
         ? t('accounts.accounts_invoice_detail_card.s12', "اختر دفعة من القيود لعرض تفاصيلها")
         : isReturn
@@ -330,6 +363,26 @@ export function AccountsInvoiceDetailCard({
           </div>
           {normalizedSupplierPayment.note ? (
             <div className="muted small" style={{ marginTop: 12 }}>{t('accounts.accounts_invoice_detail_card.s23', "الملاحظة:")} {normalizedSupplierPayment.note}</div>
+          ) : null}
+        </Card>
+      ) : documentType === 'customer_payment' && normalizedCustomerPayment ? (
+        <Card title={`${t('accounts.accounts_invoice_detail_card.s14', "تفاصيل الدفع")} ${normalizedCustomerPayment.docNo}`}>
+          <div className="stats-grid compact-grid">
+            <div className="stat-card"><span>{t('accounts.accounts_invoice_detail_card.s41', "العميل")}</span><strong>{normalizedCustomerPayment.customerName}</strong></div>
+            <div className="stat-card"><span>{t('accounts.accounts_invoice_detail_card.s16', "رقم السند")}</span><strong>{normalizedCustomerPayment.docNo}</strong></div>
+            <div className="stat-card"><span>{t('accounts.accounts_invoice_detail_card.s17', "رقم القيد")}</span><strong>{normalizedCustomerPayment.journalNo || '—'}</strong></div>
+            <div className="stat-card"><span>{t('accounts.accounts_invoice_detail_card.s18', "المبلغ")}</span><strong>{formatCurrency(normalizedCustomerPayment.amount)}</strong></div>
+            <div className="stat-card"><span>{t('accounts.accounts_invoice_detail_card.s19', "التاريخ")}</span><strong>{formatDate(normalizedCustomerPayment.date)}</strong></div>
+            <div className="stat-card"><span>{t('accounts.accounts_invoice_detail_card.s20', "وسيلة الدفع")}</span><strong>{paymentChannelLabel(normalizedCustomerPayment.paymentChannel, t)}</strong></div>
+            {normalizedCustomerPayment.repName ? (
+              <div className="stat-card"><span>{t('accounts.accounts_invoice_detail_card.s42', "المندوب")}</span><strong>{normalizedCustomerPayment.repName}</strong></div>
+            ) : null}
+            {normalizedCustomerPayment.transferReference ? (
+              <div className="stat-card"><span>{t('accounts.accounts_invoice_detail_card.s43', "مرجع التحويل")}</span><strong>{normalizedCustomerPayment.transferReference}</strong></div>
+            ) : null}
+          </div>
+          {normalizedCustomerPayment.note ? (
+            <div className="muted small" style={{ marginTop: 12 }}>{t('accounts.accounts_invoice_detail_card.s23', "الملاحظة:")} {normalizedCustomerPayment.note}</div>
           ) : null}
         </Card>
       ) : (documentType === 'purchase_return' || documentType === 'sale_return') && normalizedReturnDocument ? (
