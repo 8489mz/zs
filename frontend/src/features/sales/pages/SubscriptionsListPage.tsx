@@ -80,7 +80,7 @@ export const SubscriptionsListPage: FC = () => {
     }
   };
 
-  const handleStatusChange = async (id: string, newStatus: 'active' | 'paused' | 'cancelled', managerPin?: string) => {
+  const handleStatusChange = async (id: string, newStatus: 'active' | 'paused' | 'canceled', managerPin?: string) => {
     if (newStatus === 'active' && needsPin && !managerPin) {
       setPinRequest({ resumeId: id });
       return;
@@ -124,7 +124,7 @@ export const SubscriptionsListPage: FC = () => {
         return <span style={{ padding: '3px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, background: '#dcfce7', color: '#15803d' }}>{t('sales.subscriptions_list_page.s0', "نشط ومفعل")}</span>;
       case 'paused':
         return <span style={{ padding: '3px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, background: '#fef3c7', color: '#b45309' }}>{t('sales.subscriptions_list_page.s1', "موقوف مؤقتاً")}</span>;
-      case 'cancelled':
+      case 'canceled':
         return <span style={{ padding: '3px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, background: '#fee2e2', color: '#b91c1c' }}>{t('sales.subscriptions_list_page.s2', "ملغي")}</span>;
       case 'expired':
         return <span style={{ padding: '3px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, background: '#f1f5f9', color: '#64748b' }}>{t('sales.subscriptions_list_page.s3', "منتهي")}</span>;
@@ -338,9 +338,9 @@ export const SubscriptionsListPage: FC = () => {
                             {t('sales.subscriptions_list_page.s30', "استئناف")}
                           </button>
                         )}
-                        {sub.status !== 'cancelled' && (
+                        {sub.status !== 'canceled' && (
                           <button
-                            onClick={() => handleStatusChange(sub.id, 'cancelled')}
+                            onClick={() => handleStatusChange(sub.id, 'canceled')}
                             style={{ padding: '4px 8px', fontSize: '11.5px', borderRadius: '6px', border: '1px solid #fecaca', background: '#fee2e2', color: '#991b1b', cursor: 'pointer' }}
                           >
                             {t('sales.subscriptions_list_page.s31', "إلغاء")}
