@@ -174,28 +174,35 @@ export function usePosUiCustomization() {
 
       if (persistToTenant) {
         try {
+          // Only what the user actually changed reaches the shared settings.
+          const changed: Partial<PosUiCustomization> = Object.fromEntries(
+            Object.entries(patch).filter(([key, value]) => value !== customization[key as keyof PosUiCustomization]),
+          );
           const payload: Record<string, any> = {};
-          if (patch.showSearchBar !== undefined) payload.posShowSearchBar = patch.showSearchBar;
-          if (patch.showPriceTierToggle !== undefined) payload.posShowPriceTierToggle = patch.showPriceTierToggle;
-          if (patch.defaultPriceType !== undefined) payload.posDefaultPriceType = patch.defaultPriceType;
-          if (patch.showCategories !== undefined) payload.posShowCategories = patch.showCategories;
-          if (patch.showQuickFilters !== undefined) payload.posShowQuickFilters = patch.showQuickFilters;
-          if (patch.mobileGridColumns !== undefined) payload.posMobileGridColumns = patch.mobileGridColumns;
-          if (patch.autoHideBottomNav !== undefined) payload.posAutoHideBottomNav = patch.autoHideBottomNav;
-          if (patch.cardLayout !== undefined) payload.posProductCardLayout = patch.cardLayout;
-          if (patch.mobileCardLayout !== undefined) payload.posMobileCardLayout = patch.mobileCardLayout;
-          if (patch.checkoutMode !== undefined) payload.posCheckoutMode = patch.checkoutMode;
-          if (patch.defaultPaymentChannel !== undefined) payload.posDefaultPaymentChannel = patch.defaultPaymentChannel;
-          if (patch.hideOutOfStockItems !== undefined) payload.posHideOutOfStockItems = patch.hideOutOfStockItems;
+          if (changed.showSearchBar !== undefined) payload.posShowSearchBar = changed.showSearchBar;
+          if (changed.showPriceTierToggle !== undefined) payload.posShowPriceTierToggle = changed.showPriceTierToggle;
+          if (changed.defaultPriceType !== undefined) payload.posDefaultPriceType = changed.defaultPriceType;
+          if (changed.showCategories !== undefined) payload.posShowCategories = changed.showCategories;
+          if (changed.showQuickFilters !== undefined) payload.posShowQuickFilters = changed.showQuickFilters;
+          if (changed.mobileGridColumns !== undefined) payload.posMobileGridColumns = changed.mobileGridColumns;
+          if (changed.autoHideBottomNav !== undefined) payload.posAutoHideBottomNav = changed.autoHideBottomNav;
+          if (changed.cardLayout !== undefined) payload.posProductCardLayout = changed.cardLayout;
+          if (changed.mobileCardLayout !== undefined) payload.posMobileCardLayout = changed.mobileCardLayout;
+          if (changed.checkoutMode !== undefined) payload.posCheckoutMode = changed.checkoutMode;
+          if (changed.defaultPaymentChannel !== undefined) payload.posDefaultPaymentChannel = changed.defaultPaymentChannel;
+          if (changed.hideOutOfStockItems !== undefined) payload.posHideOutOfStockItems = changed.hideOutOfStockItems;
 
           if (Object.keys(payload).length > 0) {
             await settingsApi.update(payload);
             void queryClient.invalidateQueries({ queryKey: ['settings'] });
           }
         } catch {
-          // Local storage fallback ensures the device keeps the user's choice
+          // Local storage fallback ensures the device keeps the user's choice;
+          // the caller words its message from this result.
+          return false;
         }
       }
+      return true;
     },
     [customization, queryClient]
   );

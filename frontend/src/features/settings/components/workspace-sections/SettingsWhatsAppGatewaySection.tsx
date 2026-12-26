@@ -312,7 +312,18 @@ export function SettingsWhatsAppGatewaySection() {
 
   const handleSaveAll = () => {
     setFeedback(null);
-    saveMutation.mutate(currentConfig);
+    if (!data) {
+      toast.error('تعذر تحميل إعدادات الواتساب الحالية، لم يتم الحفظ.');
+      return;
+    }
+    const changes = Object.fromEntries(
+      Object.entries(form).filter(([key, value]) => data[key as keyof WhatsAppGatewayConfig] !== value),
+    ) as Partial<WhatsAppGatewayConfig>;
+    if (!Object.keys(changes).length) {
+      toast.info('لا توجد تغييرات جديدة للحفظ.');
+      return;
+    }
+    saveMutation.mutate(changes);
   };
 
   const webhookUrl = typeof window !== 'undefined'

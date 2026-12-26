@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { settingsApi } from '@/shared/api/settings.api';
 import { toast } from '@/shared/components/system-alert';
 import { RefreshCwIcon, ShieldCheckIcon } from '@/shared/components/icons/AppIcons';
 import type { AntiTheftSettingsSnapshot } from '../../api/cashier-fraud-radar.api';
+import { changedAntiTheftSettings, rebaseAntiTheftDraft } from '../../lib/anti-theft-settings';
 
 interface Props {
   initialSettings: AntiTheftSettingsSnapshot;
@@ -13,30 +14,27 @@ interface Props {
 export function AntiTheftControlsTab({ initialSettings, onSaved }: Props) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<AntiTheftSettingsSnapshot>(initialSettings);
+  const openedRef = useRef(initialSettings);
 
   useEffect(() => {
-    setDraft(initialSettings);
+    const opened = openedRef.current;
+    openedRef.current = initialSettings;
+    setDraft((current) => rebaseAntiTheftDraft(opened, current, initialSettings));
   }, [initialSettings]);
 
   const saveMutation = useMutation({
-    mutationFn: (next: AntiTheftSettingsSnapshot) =>
-      settingsApi.update({
-        antiTheftRequirePinForNoSale: next.requirePinForNoSale,
-        antiTheftEnforceMandatoryReceiptPrint: next.enforceMandatoryReceiptPrint,
-        antiTheftLockWeightedManualEdit: next.lockWeightedManualEdit,
-        antiTheftRequireElectronicPaymentRef: next.requireElectronicPaymentRef,
-        antiTheftStrictTwoStepTransfers: next.strictTwoStepTransfers,
-        antiTheftRequireManagerForWriteOff: next.requireManagerForWriteOff,
-        antiTheftEnforceBlindStockCount: next.enforceBlindStockCount,
-        antiTheftEnforceBlindPurchaseReceiving: next.enforceBlindPurchaseReceiving,
-        antiTheftBlockOverdueDeliveryRep: next.blockOverdueDeliveryRep,
-        antiTheftCartClearAlertThreshold: Math.max(0, Number(next.cartClearAlertThreshold || 0)),
-        antiTheftWriteOffAlertThreshold: Math.max(0, Number(next.writeOffAlertThreshold || 0)),
-        antiTheftInTransitAlertHours: Math.max(1, Number(next.inTransitAlertHours || 4)),
-        antiTheftDeliveryOverdueHours: Math.max(1, Number(next.deliveryOverdueHours || 20)),
-        antiTheftDefaultDeliveryCustodyCap: Math.max(0, Number(next.defaultDeliveryCustodyCap || 0)),
-      }),
-    onSuccess: () => {
+    mutationFn: async (next: AntiTheftSettingsSnapshot) => {
+      const changes = changedAntiTheftSettings(openedRef.current, next);
+      if (!Object.keys(changes).length) return null;
+      await settingsApi.update(changes);
+      return next;
+    },
+    onSuccess: (saved) => {
+      if (!saved) {
+        toast.info('لا توجد تغييرات جديدة للحفظ.');
+        return;
+      }
+      openedRef.current = saved;
       toast.success('تم حفظ وتفعيل إعدادات درع منع الخسائر والسرقة بنجاح');
       void queryClient.invalidateQueries({ queryKey: ['settings'] });
       void queryClient.invalidateQueries({ queryKey: ['loss-prevention-command-center'] });

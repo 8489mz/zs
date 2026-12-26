@@ -127,9 +127,7 @@ export function HrSettingsAttendanceSection({ navigate }: { navigate: NavigateTo
     }
 
     try {
-      const existing = (policiesQuery.data || {}) as Record<string, any>;
       await mutations.updatePayrollPolicies.mutateAsync({
-        ...existing,
         workHoursPerDay: rawHours,
         latenessGracePeriodMinutes: rawGrace,
         overtimeMultiplier: rawMult,
@@ -464,12 +462,10 @@ export function HrSettingsPayrollSection({ navigate }: { navigate: NavigateTo })
         statutoryLegalReference: statutoryDraft.statutoryLegalReference || 'اللائحة الداخلية للمنشأة',
         statutoryReviewed: true,
         hrWeekendDays: draft.hrWeekendDays,
-        // N2: the scalar cap is this tenant's control; an empty field omits
-        // the key so the per-currency map (or the 2,000 default) applies.
-        // The map itself is preserved verbatim: this form rebuilds its
-        // payload and must not wipe entries configured per currency.
-        ...(capValue !== null ? { directAdvanceCashCap: capValue } : {}),
-        directAdvanceCashCapByCurrency: (policiesQuery.data as any)?.directAdvanceCashCapByCurrency,
+        // N2: the scalar cap is this tenant's control; an empty field clears
+        // it (null) so the per-currency map (or the 2,000 default) applies.
+        // The map is not sent: the server keeps the fields it is not given.
+        directAdvanceCashCap: capValue,
       });
       toast.success('تم حفظ واعتماد سياسات وقواعد المرتبات بنجاح');
     } catch (error) {

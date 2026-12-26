@@ -71,7 +71,19 @@ export const SettingsDailyDigestSection: React.FC = () => {
   });
 
   const handleSave = () => {
-    saveMutation.mutate(config);
+    const stored = query.data;
+    if (!stored) {
+      toast.error('تعذر تحميل إعدادات الملخص الحالية، لم يتم الحفظ.');
+      return;
+    }
+    const changes = Object.fromEntries(
+      Object.entries(config).filter(([key, value]) => stored[key as keyof DailyDigestConfig] !== value),
+    ) as Partial<DailyDigestConfig>;
+    if (!Object.keys(changes).length) {
+      toast.info('لا توجد تغييرات جديدة للحفظ.');
+      return;
+    }
+    saveMutation.mutate(changes);
   };
 
   const handleSendTest = () => {

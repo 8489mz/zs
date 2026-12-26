@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useState, useEffect } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import {
   maritimeApi,
   MaritimePipelineConfig,
@@ -49,10 +49,13 @@ export function MaritimePipelineSettingsTab() {
   const [runningTrigger, setRunningTrigger] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  const loadedRef = useRef(false);
+
   const loadSettings = async () => {
     try {
       setLoading(true);
       const data = await maritimeApi.getPipelineSettings();
+      loadedRef.current = true;
       if (data) {
         setConfig(data);
       }
@@ -68,6 +71,11 @@ export function MaritimePipelineSettingsTab() {
   }, []);
 
   const handleSave = async () => {
+    // Without the stored values the form holds placeholders that would replace them.
+    if (!loadedRef.current) {
+      toast.error('تعذر تحميل إعدادات الشحن الحالية، لم يتم الحفظ.');
+      return;
+    }
     try {
       setSaving(true);
       setFeedback(null);
