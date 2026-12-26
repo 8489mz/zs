@@ -131,17 +131,20 @@ export class VanPaymentReversalService {
       const electronic = channel !== 'cash';
       const receiptNo = String(payment.note || '').match(/#([A-Z0-9-]+)/)?.[1] || `#${paymentId}`;
 
-      const applied = await applyCustomerSubledgerEntry(trx as any, {
-        customerId: Number(payment.customer_id),
-        entryType: 'customer_collection_reversal',
-        amount,
-        note: `عكس تحصيل ميداني ${receiptNo} — السبب: ${reason}`,
-        referenceType: 'van_collection_reversal',
-        referenceId: paymentId,
-        vanTripId: Number(payment.van_trip_id),
-        tenantId,
-        accountId,
-      });
+      const applied = await applyCustomerSubledgerEntry(
+        trx as unknown as Parameters<typeof applyCustomerSubledgerEntry>[0],
+        {
+          customerId: Number(payment.customer_id),
+          entryType: 'customer_collection_reversal',
+          amount,
+          note: `عكس تحصيل ميداني ${receiptNo} — السبب: ${reason}`,
+          referenceType: 'van_collection_reversal',
+          referenceId: paymentId,
+          vanTripId: Number(payment.van_trip_id),
+          tenantId,
+          accountId,
+        },
+      );
 
       await trxAny
         .updateTable('van_sales_trips')
