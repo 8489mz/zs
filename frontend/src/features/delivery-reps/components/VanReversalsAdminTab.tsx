@@ -232,6 +232,13 @@ export function VanReversalsAdminTab() {
         </table>
       </div>
 
+      {monthlyCounts.length > 0 && (
+        <div style={{ fontSize: "12.5px", color: "#334155" }}>
+          <strong>عمليات عكسية الشهر ده لكل مندوب:</strong>{" "}
+          {monthlyCounts.map((row) => `${row.repName}: ${row.count}`).join("، ")}
+        </div>
+      )}
+
       <div style={{ fontWeight: 900, fontSize: "14px", marginTop: "6px" }}>
         تحصيلات حديثة على رحلات مفتوحة
       </div>
@@ -278,7 +285,7 @@ export function VanReversalsAdminTab() {
                 <td style={{ padding: "8px" }}>
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="secondary"
                     onClick={() => setReversing(collection)}
                   >
                     عكس الدفعة

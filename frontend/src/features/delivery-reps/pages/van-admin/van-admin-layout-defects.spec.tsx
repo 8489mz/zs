@@ -37,7 +37,7 @@ describe('van admin layout defects (tabs truncation, route badge stacking, clipp
     }
 
     const buttons = Array.from(container.querySelectorAll('button'));
-    expect(buttons.length).toBe(14);
+    expect(buttons.length).toBe(15); // + reversals tab 2026-12-26
     for (const btn of buttons) {
       expect(btn.style.fontWeight).toBe('600');
       expect(btn.style.textOverflow).not.toBe('ellipsis');
