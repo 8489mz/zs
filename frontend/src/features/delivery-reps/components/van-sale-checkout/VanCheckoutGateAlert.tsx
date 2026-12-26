@@ -12,7 +12,8 @@ export interface VanCheckoutGateAlertProps {
   // gate while the combined percent stayed under the cap, the
   // alert names that line instead of claiming the combined
   // percent exceeded the cap (INV-VAN-DISCOUNT-CAP-MESSAGE-NAMES-LINE).
-  aboveCapLine?: { name: string; percent: number } | null;
+  aboveCapLine?: { name: string; percent: number; maxAllowedAmount?: number } | null;
+  combinedMaxAllowedAmount?: number;
   hasBonusItems: boolean;
   hasActiveBogoPromotion?: boolean;
   isGeofenceWarning: boolean;
@@ -35,6 +36,7 @@ export function VanCheckoutGateAlert({
   discountCapPercent = 5,
   combinedDiscountPercent,
   aboveCapLine = null,
+  combinedMaxAllowedAmount,
   hasBonusItems,
   hasActiveBogoPromotion = false,
   isGeofenceWarning,
@@ -44,8 +46,8 @@ export function VanCheckoutGateAlert({
   if (isDiscountAboveCap) {
     lines.push(
       aboveCapLine
-        ? `الخصم على الصنف "${aboveCapLine.name}" (${aboveCapLine.percent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent}%) — السقف على كل صنف لوحده وعلى إجمالي الفاتورة. يا تدخّل كود المشرف يا تقلّل الخصم عشان الفاتورة تعدي.`
-        : `الخصم (${(combinedDiscountPercent ?? 0).toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent}%) — يا تدخّل كود المشرف يا تقلّل الخصم عشان الفاتورة تعدي.`,
+        ? `الخصم على الصنف "${aboveCapLine.name}" (${aboveCapLine.percent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent}%) — السقف على كل صنف لوحده وعلى إجمالي الفاتورة${aboveCapLine.maxAllowedAmount != null ? `، وأقصى خصم مسموح على الصنف ده ${aboveCapLine.maxAllowedAmount.toFixed(2)} ج.م` : ''}. يا تقلّل الخصم لحد الحد ده، يا تدخّل كود المشرف، أو المشرف يرفع سقف الخصم من الإعدادات.`
+        : `الخصم (${(combinedDiscountPercent ?? 0).toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent}%)${combinedMaxAllowedAmount != null ? ` — أقصى خصم مسموح على الفاتورة دي ${combinedMaxAllowedAmount.toFixed(2)} ج.م` : ''}. يا تقلّل الخصم لحد الحد ده، يا تدخّل كود المشرف، أو المشرف يرفع سقف الخصم من الإعدادات.`,
     );
   }
   if (isDiscountBelowItemLimit) {
