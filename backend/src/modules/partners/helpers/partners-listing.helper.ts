@@ -22,8 +22,7 @@ export function parsePartnersListQuery(query: Record<string, unknown>): Partners
   const pageSize = Math.max(1, Math.min(100, Number(query.pageSize || query.limit || 10)));
   const q = String(query.q || query.search || '').trim();
   const filter = String(query.filter || 'all').trim();
-  const isUnpagedDefault =
-    query.pageSize === undefined && query.page === undefined && query.limit === undefined;
+  const isUnpagedDefault = query.pageSize === undefined && query.page === undefined && query.limit === undefined;
   return { page, pageSize, q, filter, isUnpagedDefault };
 }
 
