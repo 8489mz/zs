@@ -390,3 +390,51 @@ export function isModuleCardVisibleForActivity(
     return true;
   return flagOn(settings?.[key]);
 }
+
+/**
+ * Settings-section visibility per activity (INV-SETTINGS-ACTIVITY-ONLY):
+ * a recorded specific activity sees only its own vertical settings
+ * sections — a van tenant on an all-modules package must not see
+ * contracting / maritime / manufacturing / maintenance settings just
+ * because those module switches are on. Module switches are package
+ * add-on gates, never identity. Only a generic/unrecorded activity
+ * falls back to the module switch, so legacy tenants with no
+ * recorded activity keep reaching their sections.
+ */
+export type SettingsVertical =
+  | "contracting"
+  | "maritime"
+  | "manufacturing"
+  | "restaurant"
+  | "pharmacy"
+  | "clothing"
+  | "maintenance"
+  | "auto_parts"
+  | "services"
+  | "import_export";
+
+const SETTINGS_VERTICAL_FLAG: Record<SettingsVertical, string[]> = {
+  contracting: ["contractingModuleEnabled"],
+  maritime: ["maritimeFreightModuleEnabled"],
+  manufacturing: ["manufacturingModuleEnabled"],
+  restaurant: ["restaurantModuleEnabled"],
+  pharmacy: ["enablePharmacyModule", "pharmacyModuleEnabled"],
+  clothing: ["clothingModuleEnabled"],
+  maintenance: ["enableMobileStoreFeatures"],
+  auto_parts: ["autoPartsModuleEnabled"],
+  services: ["servicesModuleEnabled"],
+  import_export: ["importModuleEnabled"],
+};
+
+export function isSettingsVerticalVisible(
+  vertical: SettingsVertical,
+  settings?: SettingsLike,
+  tenant?: TenantLike,
+): boolean {
+  const subtype = resolveActivitySubtype(settings, tenant);
+  if (subtype === vertical) return true;
+  if (subtype !== "unknown" && subtype !== "retail_general") return false;
+  if (vertical === "clothing" && settings?.defaultProductKind === "fashion")
+    return true;
+  return SETTINGS_VERTICAL_FLAG[vertical].some((key) => flagOn(settings?.[key]));
+}

@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-VAN-ONE-WAREHOUSE-PER-VEHICLE';
+export const GUARD_TAIL_INV = 'INV-SETTINGS-ACTIVITY-ONLY';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;
