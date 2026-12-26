@@ -32,9 +32,9 @@
 
 | الموضوع | السيرفر | الشاشة | ما يقفل التطابق |
 | --- | --- | --- | --- |
-| سعر السطر وشرائح العميل | `calculateAllowedSaleUnitPrice` في `sl/helpers/sales-write.helper.ts` | `fe/lib/pos-domain/pos-domain-pricing.ts` | `pos-line-price-parity.spec.ts` في الطرفين وملف `backend/test/fixtures/pos-line-price-cases.json`؛ وللفان `van-line-price-cases.json` |
+| سعر السطر وشرائح العميل | `sl/services/sale-line-allowed-price.ts` للبيع والتعديل والتعليق، فوق `calculateAllowedSaleUnitPrice` | `fe/lib/pos-domain/pos-domain-pricing.ts` | `sale-line-price-rules.spec.ts`، و`pos-line-price-parity.spec.ts` في الطرفين وملف `backend/test/fixtures/pos-line-price-cases.json`؛ وللفان `van-line-price-cases.json` |
 | العروض | `pickBestApplicableOffer` و`calculateOfferAdjustedPrice` (نفس الملف) | `pos-domain-offers.ts` | نفس ملف حالات السعر |
-| قوائم الأسعار | `sl/engines/price-list-resolution.engine.ts` و`sl/services/price-lists.service.ts` | `fe/hooks/usePosWorkspaceDerived.ts` | `prompt4-modifiers-price-lists.spec.ts` |
+| قوائم الأسعار | `sl/engines/price-list-resolution.engine.ts` و`sl/services/price-lists.service.ts` | `fe/hooks/usePosPriceListPricing.ts` و`fe/lib/pos-domain/pos-domain-price-list.ts` | `prompt4-modifiers-price-lists.spec.ts`، `pos-price-list-preview.spec.ts`، `usePosPriceListPricing.spec.tsx` |
 | سقف الخصم | `sl/engines/price-list-discount-cap.engine.ts`، قراءة الإعداد `sl/helpers/pos-discount-cap-settings.helper.ts`، البوابتان في `sl/services/sales-stock-and-pricing.helper.ts` | مربعات الخصم والـ PIN | `pos-discount-cap-resolution.spec.ts`، `closure-batch1-s2-price-list-cap.spec.ts` |
 | الإجماليات والضريبة | `backend/src/common/utils/invoice-totals.ts` و`tax-engine.ts`، `sl/engines/sale-tax-rate.engine.ts`، `sale-service-charge.engine.ts`، `invoice-discount.engine.ts` | `fe/lib/pos-cart-totals.ts` و`pos-modifier-totals.ts` | `pos-invoice-totals-parity.spec.ts` في الطرفين وملف `pos-invoice-totals-cases.json` |
 | الدفعات | `sl/engines/sale-tender.engine.ts` و`pos-submit-gates.engine.ts` | `fe/contracts.ts` ومكونات `pos-checkout-payment/` | `sales-writer-create.spec.ts`، `prompt4-sale-gates.spec.ts` |
@@ -44,6 +44,19 @@
 | الأوفلاين (سحابة فقط) | `sl/engines/pos-offline-sale.engine.ts`، `sl/services/pos-offline-device.service.ts` | `fe/lib/pos-offline-sync.ts`، `pos-offline-vault.ts`، `fe/hooks/usePosOfflineSync.ts` | `pos-offline-payload-parity.spec.ts` |
 
 قاعدة: أي تغيير في حساب السعر أو الإجمالي يُعدَّل في الطرفين في نفس الـcommit، مع إضافة حالة لملف الحالات المشترك. لا تغيّر توقع حالة قائمة لتمرير الاختبار.
+
+<a id="cap-pos-price-rules"></a>
+## قواعد السعر والخصم
+
+- **دالة واحدة:** البيع والتعديل وتعليق الفاتورة تحسب السعر المسموح من `sl/services/sale-line-allowed-price.ts`: الشريحة من نوع العميل المحفوظ، ومعامل الوحدة من قاعدة البيانات.
+- **قوائم الأسعار:** قائمة العميل، وإلا الافتراضية (ومنها العميل العابر)، بقواعد الصنف ثم قواعد التصنيف. التعديل يطبق نفس حكم سقف الخصم وأرضية البيع.
+- **القائمة والعرض لا يتراكمان:** في شريحة التجزئة يأخذ العميل الأقل بينهما، والسطر الذي يكسبه العرض لا يحاسب كسطر قائمة. شرائح الجملة ونصف الجملة والآجل لا تأخذ العروض العامة.
+- **السعر الخاص للقطعة:** عرض `price` على وحدة معاملها M يساوي القيمة × M. لا تغيير في عروض `fixed` و`bundle` على الوحدات الأكبر.
+- **التقريب:** سعر الشريحة × المعامل يُقرّب بخانات المنشأة قبل تطبيق العرض، في الطرفين.
+- **سقف خصم الكاشير:** يُقاس على الصافي بعد خصومات السطور في البيع والتعديل والتعليق وبوابتي الجمع. سقف مناديب الفان يبقى على الإجمالي قبل خصم السطور.
+- **انتظار التسعير:** الإتمام والتعليق ينتظران تسعير القائمة. إن تغيرت الأسعار أثناء الانتظار يراجع الكاشير الإجمالي ويعيد التأكيد، وإن فشل التسعير تظهر رسالة ويعيد المحاولة.
+- **الأوفلاين:** سعر محصّل أعلى من المسموح ليس تخفيضاً ولا يُرفض عند المزامنة.
+- **الضريبة والاعتماد:** «الأسعار تشمل الضريبة» من إعداد `taxMode` عند البيع ومن الفاتورة المحفوظة عند التعديل. إعفاء فاتورة منشأة خاضعة للضريبة يحتاج صلاحية أو رمز مدير مقبول، وكذلك اعتماد العقود الدورية. يقفل ذلك `sale-tax-authority-and-mode.spec.ts` و`subscription-approval-and-conversion-tax-mode.spec.ts`.
 
 ### ج) قواعد الأنشطة: أين تعيش وأين لا تدخل
 

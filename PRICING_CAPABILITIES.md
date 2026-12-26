@@ -122,3 +122,7 @@
 <!-- migrated:cap-104:end -->
 
 - Prompt 4 (2026-12-22): pricing apply rebuilds preview inside its transaction under a per-tenant advisory lock, locks changed products ascending, rechecks expected old prices on update, and preview/apply are capped at 5000 products.
+
+## أولوية سعر السطر في الكاشير
+
+- قائمة أسعار العميل (أو الافتراضية) بقواعد الصنف ثم التصنيف؛ وفي التجزئة يُؤخذ الأقل بينها وبين العرض العام دون تراكم. عرض السعر الخاص للقطعة ويُضرب في معامل الوحدة. التفاصيل في [قلب الكاشير](POS_CAPABILITIES.md#cap-pos-price-rules).
