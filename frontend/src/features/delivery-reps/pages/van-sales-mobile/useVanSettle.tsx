@@ -7,13 +7,14 @@
 // as props.
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
-import { useMutation, useQuery, type QueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { vanSalesApi, VanActiveTripResponse, VanTripExpense, VanPackagingMovement } from '@/features/delivery-reps/api/van-sales.api';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { vanSyncEngine } from '@/features/delivery-reps/offline/van-sync.engine';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { ClockIcon } from '@/shared/components/icons/AppIcons';
 import { VanSettleTab } from '@/features/delivery-reps/components/VanSettleTab';
+import { DeferredCountCard } from '@/features/delivery-reps/components/van-settle/deferred-count-card';
 import { VanSettlementReceiptModal } from '@/features/delivery-reps/components/VanSettlementReceiptModal';
 import { VanTripExpenseModal } from '@/features/delivery-reps/components/VanTripExpenseModal';
 import { VanTripPackagingModal } from '@/features/delivery-reps/components/VanTripPackagingModal';
@@ -201,6 +202,7 @@ export const SettleTab: React.FC<SettleTabProps> = ({
   showAlert,
 }) => {
   const { t: __t } = useTranslation();
+  const queryClient = useQueryClient();
   const {
     countedCash,
     setCountedCash,
@@ -243,6 +245,7 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                   onSubmitSettle={async (
                     countedStock?: { productId: number; countedQty: number }[],
                     nightStockApproved?: boolean,
+                    deferStockCount?: boolean,
                   ) => {
             const isBlind = data?.isBlindCash ?? data?.isBlindSettlement ?? true;
                     const expectedToRemit = Number((data.trip as any)?.expectedCashToRemit ?? data.trip?.cashCollected ?? 0);
@@ -326,10 +329,17 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                       unloadRemainingToWarehouse: unloadRemaining,
                       countedStock,
                       nightStockApproved,
+                      deferStockCount,
                       activeVisitCustomerId: activeCustId,
                     });
                   }}
                   isSubmitting={settleTripMutation.isPending}
+                />
+              ) : data?.pendingDeferredCount ? (
+                <DeferredCountCard
+                  pending={data.pendingDeferredCount}
+                  showAlert={showAlert}
+                  onDone={() => queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] })}
                 />
               ) : (
                 <div style={{ backgroundColor: '#ffffff', borderRadius: '16px', border: '1px solid #e2e8f0', padding: '36px 20px', textAlign: 'center' }}>

@@ -73,6 +73,7 @@ export interface VanSettleTabProps {
   onSubmitSettle: (
     countedStock?: { productId: number; countedQty: number }[],
     nightStockApproved?: boolean,
+    deferStockCount?: boolean,
   ) => void;
   isSubmitting: boolean;
   isBlindSettlement?: boolean;

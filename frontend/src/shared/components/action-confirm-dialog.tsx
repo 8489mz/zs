@@ -127,6 +127,21 @@ export function ActionConfirmDialog({
                 placeholder={confirmationKeyword}
                 autoFocus={!managerPinRequired}
                 disabled={isBusy}
+                style={{
+                  width: '100%',
+                  minHeight: 42,
+                  padding: '8px 14px',
+                  borderRadius: 10,
+                  border: '1.5px solid #94a3b8',
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  WebkitTextFillColor: '#0f172a',
+                  caretColor: '#0f172a',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  boxSizing: 'border-box',
+                  outline: 'none',
+                }}
               />
             </label>
             <div className="muted small" style={{ marginTop: 8 }}>
@@ -138,7 +153,7 @@ export function ActionConfirmDialog({
         {reasonRequired ? (
           <div className="field" style={{ marginTop: 16 }}>
             <label>
-              <span>{reasonLabel}</span>
+              <span style={{ display: 'block', fontWeight: 700, fontSize: 13, color: '#1e293b', marginBottom: 6 }}>{reasonLabel}</span>
               <textarea
                 value={reason}
                 onChange={(event) => {
@@ -148,6 +163,24 @@ export function ActionConfirmDialog({
                 placeholder={reasonPlaceholder}
                 rows={3}
                 disabled={isBusy}
+                style={{
+                  width: '100%',
+                  minHeight: 72,
+                  padding: '10px 14px',
+                  borderRadius: 10,
+                  border: '1.5px solid #94a3b8',
+                  background: '#ffffff',
+                  color: '#0f172a',
+                  WebkitTextFillColor: '#0f172a',
+                  caretColor: '#0f172a',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  lineHeight: 1.6,
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                  boxSizing: 'border-box',
+                  outline: 'none',
+                  resize: 'vertical',
+                }}
               />
             </label>
             <div className="muted small" style={{ marginTop: 8 }}>

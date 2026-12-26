@@ -298,6 +298,12 @@ export interface GetActiveTripResult {
   requireSupervisorPinForSettlement?: boolean;
   isBlindSettlement?: boolean;
   isBlindCount?: boolean;
+  /** INV-VAN-DEFERRED-STOCK-COUNT: morning count owed before any new load. Names only when blind. */
+  pendingDeferredCount?: {
+    tripId: number;
+    deferredAt: string;
+    items: { productId: number; productName: string; expectedQty?: number }[];
+  } | null;
   isBlindCash?: boolean;
   showRepTargets?: boolean;
   // INV-VAN-OFFLINE-TIMESTAMPS: the server clock anchor for the

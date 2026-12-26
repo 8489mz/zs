@@ -410,8 +410,8 @@ const CONTROLLERS = [
 // RE-PIN (statement customer-payment details, 2026-12-26): added 1
 // dual-served route — GET /api/customer-payments/:id (+ automatic
 // /api/v1/... twin); additions only, zero routes removed/renamed
-// — 1780 legacy routes.
-const LEGACY_SHA256 = 'd2101262e946cb36a1869987c883ef40156973c54de130745912eebbd15e2ce9';
+// — 1781 legacy routes.
+const LEGACY_SHA256 = '6380f62e431029abd6a068633ad18bcb483d0eac718a73c5a2931ef44e14bfaf';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

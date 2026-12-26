@@ -69,6 +69,13 @@ describe("VanReversalsAdminTab", () => {
       </QueryClientProvider>,
     );
 
+    // INV-REVERSALS-FILTERS-COMPACT: filters in one compact grid row
+    // (wrapping to two rows on narrower desktop), never one per row.
+    const filters = screen.getByTestId("reversals-filters");
+    expect(filters.style.display).toBe("grid");
+    expect(filters.style.gridTemplateColumns).toContain("auto-fit");
+    expect(filters.children).toHaveLength(6);
+
     expect(await screen.findByText("دفعة معكوسة")).toBeTruthy();
     expect(screen.getByText("اتسجلت مرتين بالغلط")).toBeTruthy();
     expect(screen.getAllByText("المشرف").length).toBeGreaterThan(0);

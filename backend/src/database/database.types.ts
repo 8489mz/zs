@@ -886,6 +886,10 @@ export interface VanSalesTripTable {
   night_stock_approved?: boolean;
   night_stock_approved_by?: number | null;
   night_stock_notes?: string | null;
+  stock_count_deferred_at?: Date | string | null;
+  stock_count_snapshot?: any | null;
+  stock_count_resolved_at?: Date | string | null;
+  stock_count_resolved_by?: number | null;
   distance_km?: number | null;
   total_instapay_sales?: number;
   total_instapay_collections?: number;
