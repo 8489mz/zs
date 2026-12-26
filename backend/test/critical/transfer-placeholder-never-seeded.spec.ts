@@ -157,7 +157,7 @@ async function main(): Promise<void> {
       .filter((line) => line.startsWith('- INV-'))
       .map((line) => line.split(' ')[1]);
     assert.equal(ids[ids.length - 1], GUARD_TAIL_INV, 'the guard tail pin must name the newest entry');
-    assert.equal(GUARD_TAIL_INV, 'INV-CANCEL-REASON-TEXT-VISIBLE');
+    assert.equal(GUARD_TAIL_INV, 'INV-SALES-ACTIONS-FIXED-COLUMNS');
   }
   console.log('  (e) invariant pins passed');
 
