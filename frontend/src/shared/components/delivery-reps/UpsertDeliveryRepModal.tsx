@@ -8,6 +8,7 @@ import { systemAlert } from '@/shared/components/system-alert';
 import { deliveryRepsApi, type DeliveryRep, type UpsertDeliveryRepPayload } from '@/shared/api/delivery-reps.api';
 import { settingsApi } from '@/shared/api/settings.api';
 import { XIcon, TruckIcon, LayersIcon, PackageIcon, CheckShieldIcon } from '@/shared/components/icons/AppIcons';
+import { buildRepVehicleOptions } from './rep-vehicle-options';
 
 export interface UpsertDeliveryRepModalProps {
   open: boolean;
@@ -35,6 +36,16 @@ export function UpsertDeliveryRepModal({
     enabled: open,
   });
   const fleetVehicles = vehiclesQuery.data || [];
+
+  // Plates already carried by reps count as registered vehicles too:
+  // with no fleet rows the dropdown used to vanish into free text.
+  const repsQuery = useQuery({
+    queryKey: ['delivery-reps'],
+    queryFn: deliveryRepsApi.list,
+    enabled: open,
+  });
+  const allReps = repsQuery.data || [];
+  const vehicleOptions = buildRepVehicleOptions(fleetVehicles, allReps, '');
 
   const branchesQuery = useQuery({
     queryKey: ['branches-list'],
@@ -541,7 +552,6 @@ export function UpsertDeliveryRepModal({
               <span style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
                 {repTypeInput === 'van' ? t('shared.delivery_reps.upsert_delivery_rep_modal.s34', "بيانات سيارة التوزيع (الفان)") : repTypeInput === 'both' ? t('shared.delivery_reps.upsert_delivery_rep_modal.s35', "بيانات المركبة / السيارة") : t('shared.delivery_reps.upsert_delivery_rep_modal.s36', "بيانات دراجة التوصيل / المركبة")}
               </span>
-              {fleetVehicles.length > 0 ? (
                 <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '8px', alignItems: 'flex-start' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
@@ -550,12 +560,9 @@ export function UpsertDeliveryRepModal({
                     <CustomSelect
                       options={[
                         { value: '', label: t('shared.delivery_reps.upsert_delivery_rep_modal.s38', "— إدخال يدوي / غير مسجلة —") },
-                        ...fleetVehicles.map((v) => ({
-                          value: v.plateNumber,
-                          label: `${v.plateNumber}${v.modelName ? ` (${v.modelName})` : ''}`,
-                        })),
+                        ...buildRepVehicleOptions(fleetVehicles, allReps, vehiclePlateInput),
                       ]}
-                      value={fleetVehicles.some((v) => v.plateNumber === vehiclePlateInput) ? vehiclePlateInput : ''}
+                      value={vehicleOptions.some((o) => o.value === vehiclePlateInput.trim()) ? vehiclePlateInput.trim() : ''}
                       onChange={(val) => {
                         if (val) setVehiclePlateInput(val);
                       }}
@@ -583,29 +590,6 @@ export function UpsertDeliveryRepModal({
                     />
                   </div>
                 </div>
-              ) : (
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', fontWeight: 600, color: '#475569', marginBottom: '4px' }}>
-                    {t('shared.delivery_reps.upsert_delivery_rep_modal.s42', "رقم لوحة المركبة / السيارة")}
-                  </label>
-                  <input
-                    type="text"
-                    placeholder={repTypeInput === 'van' ? t('shared.delivery_reps.upsert_delivery_rep_modal.s43', "مثال: 5678 ن و ر (سيارة فان)") : t('shared.delivery_reps.upsert_delivery_rep_modal.s44', "مثال: 1234 ص ع")}
-                    value={vehiclePlateInput}
-                    onChange={(e) => setVehiclePlateInput(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '5px 8px',
-                      height: '32px',
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '6px',
-                      fontSize: '12px',
-                      background: '#ffffff',
-                      boxSizing: 'border-box',
-                    }}
-                  />
-                </div>
-              )}
             </div>
 
             {/* 4b. Home branch (van load scope) */}

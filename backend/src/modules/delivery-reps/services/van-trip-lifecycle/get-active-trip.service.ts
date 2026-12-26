@@ -519,8 +519,11 @@ export class GetActiveTripService {
         servedCustomerIds.has(cid) ||
         // INV-VAN-IMPORT-REP-LINK-HEAL: imported before the rep was
         // registered — sheet route/name assignment still counts.
-        customerRouteOrNameAssignment(c.metadata, String(tripRow?.repName || ''), String(tripRow?.vehiclePlate || '')) !==
-          null
+        customerRouteOrNameAssignment(
+          c.metadata,
+          String(tripRow?.repName || ''),
+          String(tripRow?.vehiclePlate || ''),
+        ) !== null
       );
     });
 
