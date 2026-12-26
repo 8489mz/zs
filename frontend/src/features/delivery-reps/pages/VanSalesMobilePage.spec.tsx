@@ -742,3 +742,49 @@ describe('VanSalesMobilePage mid-visit customer switch (INV-VAN-MID-VISIT-SWITCH
     await waitFor(() => expect(screen.queryByText('إتمام البيع والسداد (75.00 ج.م)')).toBeNull());
   });
 });
+
+/* INV-VAN-ACTIVE-VISIT-SESSION-SCOPED — live 2026-12-26: Peter's open
+ * visit (Emad tenant) banner appeared for the trial rep in a DIFFERENT
+ * tenant after logout/login on the same phone. The stored visit carried
+ * no tenant/rep scope and the page never remounted across the session
+ * switch. A stored visit may only restore for its own tenant+rep;
+ * legacy unscoped entries are dropped, never adopted. */
+describe('VanSalesMobilePage active visit session scope', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    mockGetActiveTrip.mockResolvedValue(activeTripResponse());
+    currentRep.value = repWithFlag(false);
+  });
+
+  it('a stored visit from another tenant/rep never renders and is wiped', async () => {
+    localStorage.setItem('zs_van_active_visit', JSON.stringify({
+      customerId: 99, customerName: 'الأمراء الفيروز', startedAt: Date.now() - 60000,
+      startedTimeStr: '02:36 م', tenantId: 'emad', repId: 7, visitId: 5,
+    }));
+    renderPage();
+    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    expect(screen.queryByText('الأمراء الفيروز')).toBeNull();
+    expect(localStorage.getItem('zs_van_active_visit')).toBeNull();
+  });
+
+  it('a legacy unscoped stored visit is dropped, not adopted', async () => {
+    localStorage.setItem('zs_van_active_visit', JSON.stringify({
+      customerId: 99, customerName: 'الأمراء الفيروز', startedAt: Date.now() - 60000,
+    }));
+    renderPage();
+    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    expect(screen.queryByText('الأمراء الفيروز')).toBeNull();
+    expect(localStorage.getItem('zs_van_active_visit')).toBeNull();
+  });
+
+  it('the same tenant+rep stored visit still restores', async () => {
+    localStorage.setItem('zs_van_active_visit', JSON.stringify({
+      customerId: 1, customerName: CUSTOMER_NAME, startedAt: Date.now() - 60000,
+      startedTimeStr: '02:36 م', tenantId: 'test10k', repId: 37, visitId: 5,
+    }));
+    renderPage();
+    expect(await screen.findByText(CUSTOMER_NAME)).toBeTruthy();
+    expect(localStorage.getItem('zs_van_active_visit')).not.toBeNull();
+  });
+});

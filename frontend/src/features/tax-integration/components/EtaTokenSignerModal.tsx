@@ -437,8 +437,7 @@ export function EtaTokenSignerModal({ open, onClose, saleId, docNo }: EtaTokenSi
                   border: '1px solid #e2e8f0',
                   fontSize: '0.875rem',
                   boxSizing: 'border-box',
-                }}
-              />
+                }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             </div>
             <div>
               <label
@@ -464,8 +463,7 @@ export function EtaTokenSignerModal({ open, onClose, saleId, docNo }: EtaTokenSi
                   border: '1px solid #e2e8f0',
                   fontSize: '0.875rem',
                   boxSizing: 'border-box',
-                }}
-              />
+                }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             </div>
 
             <div

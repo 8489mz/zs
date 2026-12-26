@@ -88,7 +88,7 @@ export function PosGlobalOfflineSyncHost() {
               if (e.key === 'Enter' && approvalPin.trim()) settleDeviceApproval(approvalPin.trim());
             }}
             placeholder="رمز المدير أو كلمة المرور"
-            autoComplete="off"
+            autoComplete="new-password"
             data-autofocus
             style={{
               height: '38px',
@@ -98,8 +98,7 @@ export function PosGlobalOfflineSyncHost() {
               fontSize: '0.95rem',
               width: '100%',
               boxSizing: 'border-box',
-            }}
-          />
+            }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
           <div style={{ display: 'flex', gap: '10px' }}>
             <button
               type="button"

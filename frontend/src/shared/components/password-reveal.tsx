@@ -20,6 +20,12 @@ export function PasswordReveal({ children }: PasswordRevealProps) {
     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%' }}>
       {cloneElement(children, {
         ...(show ? { type: 'text' } : {}),
+        autoComplete: 'new-password',
+        ...({
+          'data-lpignore': 'true',
+          'data-1p-ignore': 'true',
+          'data-form-type': 'other',
+        } as Record<string, string>),
         style: { ...style, flex: 1, minWidth: 0 },
       })}
       <button

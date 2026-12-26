@@ -146,8 +146,7 @@ export function BostaSettingsCard() {
               borderRadius: '8px',
               border: '1px solid #cbd5e1',
               fontSize: '0.88rem',
-            }}
-          />
+            }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
         </div>
 
         {/* Pickup Business Name */}

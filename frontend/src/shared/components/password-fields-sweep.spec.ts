@@ -96,6 +96,39 @@ describe('password fields are real password inputs', () => {
     }
   });
 
+  it('no password input accepts browser autofill anywhere (edit forms included)', () => {
+    const offenders: string[] = [];
+    for (const file of walk(SRC)) {
+      const source = fs.readFileSync(file, 'utf8');
+      const rel = path.relative(SRC, file);
+      for (const match of source.matchAll(/<input\b[\s\S]*?\s\/>/g)) {
+        const tag = match[0];
+        if (tag.includes('decoy_password_prevent_fill')) continue;
+        const type = tag.match(/type=(?:"([^"]*)"|\{([^}]*)\})/);
+        const typeValue = type ? (type[1] ?? type[2]) : '';
+        if (!typeValue.includes('password')) continue;
+        for (const attr of [
+          'autoComplete="new-password"',
+          'data-lpignore="true"',
+          'data-1p-ignore="true"',
+          'data-form-type="other"',
+        ]) {
+          if (!tag.includes(attr)) offenders.push(`${rel}: missing ${attr}: ${tag.replace(/\s+/g, ' ').slice(0, 120)}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('rep edit PIN starts blank and blank means unchanged', () => {
+    const source = fs.readFileSync(
+      path.join(SRC, 'shared/components/delivery-reps/UpsertDeliveryRepModal.tsx'),
+      'utf8',
+    );
+    expect(source).not.toContain('setPinCodeInput(rep.pin_code');
+    expect(source).toContain('pinCode: trimmedPin || undefined');
+  });
+
   it('the shared toggle input hides by default', () => {
     const source = fs.readFileSync(path.join(SRC, 'shared/components/password-toggle-input.tsx'), 'utf8');
     expect(source).toContain('useState(false)');

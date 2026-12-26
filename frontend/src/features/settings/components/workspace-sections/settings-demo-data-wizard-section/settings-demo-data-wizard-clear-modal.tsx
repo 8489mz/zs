@@ -82,8 +82,7 @@ export function SettingsDemoDataWizardClearModal(props: SettingsDemoDataWizardCl
               fontSize: '0.95rem',
               outline: 'none',
               boxSizing: 'border-box',
-            }}
-          />
+            }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
         </div>
 
         <div className="standard-dialog-footer" style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', padding: '14px 20px', borderTop: '1px solid #e2e8f0', background: '#f8fafc' }}>

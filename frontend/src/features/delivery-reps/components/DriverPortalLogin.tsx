@@ -221,8 +221,7 @@ export const DriverPortalLogin: React.FC<DriverPortalLoginProps> = ({ onLoginSuc
                 textAlign: 'left',
                 letterSpacing: '4px',
                 outline: 'none',
-              }}
-            />
+              }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             <span style={{ display: 'block', fontSize: '11px', color: '#94a3b8', marginTop: '4px' }}>
               {__t('delivery_reps.driver_portal_login.s6', __t('delivery_reps.driver_portal_login.s6', "* كلمة المرور أو الرمز السري المسجل لك من قبل إدارة الفرع"))}
             </span>

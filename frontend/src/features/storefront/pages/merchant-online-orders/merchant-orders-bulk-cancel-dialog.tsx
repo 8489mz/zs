@@ -117,8 +117,7 @@ export function MerchantOrdersBulkCancelDialog({
               border: '1.5px solid #cbd5e1',
               fontSize: '13px',
               outline: 'none',
-            }}
-          />
+            }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
             {t('storefront.merchant_online_orders_page.s66', "لن يتم قبول كلمة مرور الكاشير أو أي مستخدم لا يملك صلاحية مدير النظام (Admin).")}
           </span>

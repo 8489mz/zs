@@ -81,8 +81,7 @@ export function FreightPortalPinCard({ customerId }: { customerId: string }) {
               setPin(event.target.value);
               setClientErrors([]);
             }}
-            style={{ height: '36px', fontSize: '12.5px' }}
-          />
+            style={{ height: '36px', fontSize: '12.5px' }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
         </Field>
         <Field label={__t('customers.freight_portal_pin_card.s3', 'تأكيد الرمز الجديد')}>
           <input
@@ -94,8 +93,7 @@ export function FreightPortalPinCard({ customerId }: { customerId: string }) {
               setConfirmPin(event.target.value);
               setClientErrors([]);
             }}
-            style={{ height: '36px', fontSize: '12.5px' }}
-          />
+            style={{ height: '36px', fontSize: '12.5px' }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
         </Field>
       </div>
 

@@ -52,8 +52,7 @@ export function MaritimePortalLoginScreen({ loginError, handleLoginSubmit, login
               placeholder={t('maritime_freight.maritime_customer_portal_page.s7', "الرمز السري الخاص بك")}
               dir="ltr"
               required
-              style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '13.5px', boxSizing: 'border-box', outline: 'none' }}
-            />
+              style={{ width: '100%', padding: '10px 12px', borderRadius: '10px', border: '1px solid #cbd5e1', fontSize: '13.5px', boxSizing: 'border-box', outline: 'none' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </div>
 
           <div>

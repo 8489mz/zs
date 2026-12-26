@@ -267,7 +267,7 @@ export function FirstRunImportPackageDialog({
                     type="password"
                     value={passphrase}
                     onChange={(e) => setPassphrase(e.target.value)}
-                    autoComplete="off"
+                    autoComplete="new-password"
                     style={{
                       width: '100%',
                       padding: '7px 10px',
@@ -275,8 +275,7 @@ export function FirstRunImportPackageDialog({
                       borderRadius: '8px',
                       fontSize: '0.82rem',
                       direction: 'ltr',
-                    }}
-                  />
+                    }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
                 </div>
                 <Button
                   type="button"

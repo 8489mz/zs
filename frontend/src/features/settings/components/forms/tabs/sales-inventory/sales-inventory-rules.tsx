@@ -308,8 +308,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                           disabled={disabled}
                           placeholder={t('settings.forms.tabs.sales_inventory_settings_tab.s133', "أدخل الرمز الجديد (4 - 10 أرقام)")}
                           style={fieldControlStyle}
-                          autoFocus
-                        />
+                          autoFocus data-form-type="other" />
                         <button
                           type="button"
                           onClick={() => {

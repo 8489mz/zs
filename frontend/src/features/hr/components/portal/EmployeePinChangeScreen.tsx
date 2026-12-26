@@ -126,8 +126,7 @@ export function EmployeePinChangeScreen({ user, onChanged, onLogout }: EmployeeP
               onChange={(e) => setCurrentPin(e.target.value)}
               placeholder={__t('hr.portal.employee_pin_change_screen.s3', "أدخل الرمز الحالي")}
               required
-              style={{ width: '100%', padding: '12px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '16px', boxSizing: 'border-box', outline: 'none' }}
-            />
+              style={{ width: '100%', padding: '12px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '16px', boxSizing: 'border-box', outline: 'none' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </div>
 
           <div>
@@ -141,8 +140,7 @@ export function EmployeePinChangeScreen({ user, onChanged, onLogout }: EmployeeP
               onChange={(e) => setNewPin(e.target.value)}
               placeholder={__t('hr.portal.employee_pin_change_screen.s5', "4 أحرف على الأقل")}
               required
-              style={{ width: '100%', padding: '12px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '16px', boxSizing: 'border-box', outline: 'none' }}
-            />
+              style={{ width: '100%', padding: '12px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '16px', boxSizing: 'border-box', outline: 'none' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </div>
 
           <div>
@@ -156,8 +154,7 @@ export function EmployeePinChangeScreen({ user, onChanged, onLogout }: EmployeeP
               onChange={(e) => setConfirmPin(e.target.value)}
               placeholder={__t('hr.portal.employee_pin_change_screen.s7', "أعد إدخال الرمز الجديد")}
               required
-              style={{ width: '100%', padding: '12px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '16px', boxSizing: 'border-box', outline: 'none' }}
-            />
+              style={{ width: '100%', padding: '12px 14px', borderRadius: '10px', border: '1px solid #cbd5e1', backgroundColor: '#f8fafc', fontSize: '16px', boxSizing: 'border-box', outline: 'none' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           </div>
 
           <button

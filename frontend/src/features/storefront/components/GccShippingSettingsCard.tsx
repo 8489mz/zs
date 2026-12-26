@@ -265,8 +265,7 @@ export function GccShippingSettingsCard() {
                 value={formData.aramexPassword || ''}
                 onChange={(e) => setFormData({ ...formData, aramexPassword: e.target.value })}
                 placeholder="••••••••"
-                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.86rem' }}
-              />
+                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.86rem' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             </div>
 
             <div>
@@ -291,8 +290,7 @@ export function GccShippingSettingsCard() {
                 value={formData.aramexAccountPin || ''}
                 onChange={(e) => setFormData({ ...formData, aramexAccountPin: e.target.value })}
                 placeholder="••••••••"
-                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.86rem' }}
-              />
+                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.86rem' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             </div>
 
             <div>
@@ -352,8 +350,7 @@ export function GccShippingSettingsCard() {
                 value={formData.smsaPassKey || ''}
                 onChange={(e) => setFormData({ ...formData, smsaPassKey: e.target.value })}
                 placeholder="SMSA Secret PassKey provided by SMSA sales"
-                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.86rem' }}
-              />
+                style={{ width: '100%', padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '0.86rem' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
             </div>
 
             <div>

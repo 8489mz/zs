@@ -302,8 +302,7 @@ export function PosWorkspaceHeaderModals(props: PosWorkspaceHeaderModalsProps) {
                   color: '#0f172a',
                   background: '#fffafa',
                   outline: 'none',
-                }}
-              />
+                }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
             </div>
           )}
         </div>

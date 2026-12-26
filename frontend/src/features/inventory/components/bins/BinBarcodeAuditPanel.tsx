@@ -95,8 +95,7 @@ export const BinBarcodeAuditPanel: React.FC<BinBarcodeAuditPanelProps> = ({
           value={managerPin}
           onChange={(e) => onManagerPinChange(e.target.value)}
           placeholder={t('inventory.bins.bin_barcode_audit_panel.s20', "كلمة مرور المدير لاعتماد فروق الجرد (عند الحاجة)")}
-          style={{ width: '100%', marginTop: '12px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}
-        />
+          style={{ width: '100%', marginTop: '12px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
         {auditFeedback && (
           <div
             style={{

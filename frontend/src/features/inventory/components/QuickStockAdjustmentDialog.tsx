@@ -544,8 +544,7 @@ export function QuickStockAdjustmentDialog({
                   autoComplete="new-password"
                   {...adjustmentForm.register('managerPin')}
                   placeholder="أدخل كلمة مرور حساب مدير محدد..."
-                  disabled={isSubmitting || !canManageInventory}
-                />
+                  disabled={isSubmitting || !canManageInventory} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
               </Field>
             )}
 
@@ -646,8 +645,7 @@ export function QuickStockAdjustmentDialog({
                   autoComplete="new-password"
                   {...damagedForm.register('managerPin')}
                   placeholder="أدخل كلمة مرور حساب مدير محدد..."
-                  disabled={isSubmitting || !canManageInventory}
-                />
+                  disabled={isSubmitting || !canManageInventory} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
               </Field>
             )}
 

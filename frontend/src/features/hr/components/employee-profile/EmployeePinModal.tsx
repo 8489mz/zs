@@ -111,8 +111,7 @@ export function EmployeePinModal({
               direction: 'ltr',
               textAlign: 'left',
               boxSizing: 'border-box',
-            }}
-          />
+            }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
             يمكنك كتابة كلمة مرور حقيقية بأحرف وأرقام، أو رمز PIN قوي لا يقل عن 4 أرقام (يُمنع 0000 أو 1234).
           </span>

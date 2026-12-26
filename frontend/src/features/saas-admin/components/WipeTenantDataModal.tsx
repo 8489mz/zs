@@ -148,8 +148,7 @@ export function WipeTenantDataModal({ tenant, onClose, onSuccess }: WipeTenantDa
                   borderRadius: '8px',
                   border: '1px solid #cbd5e1',
                   fontSize: '13px',
-                }}
-              />
+                }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
               <button
                 type="button"
                 onClick={() => setShowPassword((p) => !p)}

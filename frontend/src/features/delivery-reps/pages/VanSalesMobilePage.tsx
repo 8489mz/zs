@@ -31,6 +31,20 @@ declare global {
 }
 
 export default function VanSalesMobilePage() {
+  const shell = useVanShell();
+  // INV-VAN-ACTIVE-VISIT-SESSION-SCOPED: the portal body remounts
+  // per session identity. Logout -> another rep/tenant login on the
+  // same phone must start from clean hook state (active visit, cart,
+  // selected customers) — live 2026-12-26 Peter's open visit banner
+  // rode into the trial tenant's portal because the page stayed
+  // mounted across the switch and only storage was wiped.
+  const identityKey = shell.session?.rep
+    ? `${shell.session.rep.tenantId}:${shell.session.rep.id}`
+    : 'anon';
+  return <VanSalesMobilePortal key={identityKey} shell={shell} />;
+}
+
+function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell> }) {
   const { t: __t } = useTranslation();
   const {
     queryClient,
@@ -49,7 +63,7 @@ export default function VanSalesMobilePage() {
     handleLogout,
     alert,
     showAlert,
-  } = useVanShell();
+  } = shell;
 
   // INV-VAN-ERP-LINK-GATED & INV-VANREP-SHELL-1: hide the ERP console link
   // for non-supervisors AND always inside the dedicated Van Rep APK shell.

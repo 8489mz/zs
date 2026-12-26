@@ -347,7 +347,7 @@ export function InventoryActionsPanel({ products, selectedProduct = null, select
               <Field label={t('inventory.inventory_actions_panel.s25', "ملاحظات")}><textarea rows={3} {...adjustmentForm.register('note')} disabled={adjustmentMutation.isPending || !canManageInventory} /></Field>
               {requireManagerForWriteOff ? (
                 <Field label="كلمة مرور المدير المعتمد (عند خصم يبلغ حد الاعتماد أو تفعيل الدرع)">
-                  <input type="password" autoComplete="new-password" {...adjustmentForm.register('managerPin')} disabled={adjustmentMutation.isPending || !canManageInventory} placeholder="كلمة مرور حساب مدير محدد" />
+                  <input type="password" autoComplete="new-password" {...adjustmentForm.register('managerPin')} disabled={adjustmentMutation.isPending || !canManageInventory} placeholder="كلمة مرور حساب مدير محدد" data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
                 </Field>
               ) : null}
               {!canManageInventory ? <div className="muted small">{t('inventory.inventory_actions_panel.s26', "هذا الحساب يملك صلاحية متابعة المخزون فقط. تنفيذ التسويات والتالف يتطلب canAdjustInventory.")}</div> : null}
@@ -439,7 +439,7 @@ export function InventoryActionsPanel({ products, selectedProduct = null, select
               <Field label={t('inventory.inventory_actions_panel.s46', "ملاحظات وتفاصيل التلف (8 أحرف على الأقل)")} error={damagedForm.formState.errors.note?.message}><textarea rows={3} {...damagedForm.register('note')} disabled={damagedMutation.isPending || !canManageInventory} placeholder={t('inventory.inventory_actions_panel.s47', "تفاصيل التلف أو محضر الهالك...")} /></Field>
               {requireManagerForWriteOff ? (
                 <Field label="كلمة مرور المدير المعتمد (مطلوبة لاعتماد تالف يبلغ حد الاعتماد أو عند تفعيل الدرع)">
-                  <input type="password" autoComplete="new-password" {...damagedForm.register('managerPin')} disabled={damagedMutation.isPending || !canManageInventory} placeholder="كلمة مرور حساب مدير محدد" />
+                  <input type="password" autoComplete="new-password" {...damagedForm.register('managerPin')} disabled={damagedMutation.isPending || !canManageInventory} placeholder="كلمة مرور حساب مدير محدد" data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
                 </Field>
               ) : null}
               <div className="stats-grid compact-grid workspace-stats-grid inventory-damage-mini-grid" style={{ marginTop: 12 }}>

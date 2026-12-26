@@ -194,8 +194,7 @@ export function AmazonConfigTab({ amazonCfg, setAmazonCfg, saveMutation, testMut
             value={amazonCfg.refreshToken}
             onChange={(e) => setAmazonCfg({ ...amazonCfg, refreshToken: e.target.value })}
             placeholder="Atzr|IQEBLz4k6..."
-            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
-          />
+            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
         </div>
 
         <div>
@@ -327,8 +326,7 @@ export function NoonConfigTab({ noonCfg, setNoonCfg, saveMutation, testMutation,
             value={noonCfg.apiKey}
             onChange={(e) => setNoonCfg({ ...noonCfg, apiKey: e.target.value })}
             placeholder="key_live_noon_..."
-            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
-          />
+            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
         </div>
 
         <div>
@@ -460,8 +458,7 @@ export function JumiaConfigTab({ jumiaCfg, setJumiaCfg, saveMutation, testMutati
             value={jumiaCfg.apiKey}
             onChange={(e) => setJumiaCfg({ ...jumiaCfg, apiKey: e.target.value })}
             placeholder="jumia_api_key_..."
-            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
-          />
+            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
         </div>
 
         <div>
@@ -556,8 +553,7 @@ export function TrendyolConfigTab({ trendyolCfg, setTrendyolCfg, saveMutation, t
             value={trendyolCfg.apiKey}
             onChange={(e) => setTrendyolCfg({ ...trendyolCfg, apiKey: e.target.value })}
             placeholder="trendyol_api_key_..."
-            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
-          />
+            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
         </div>
 
         <div>
@@ -569,8 +565,7 @@ export function TrendyolConfigTab({ trendyolCfg, setTrendyolCfg, saveMutation, t
             value={trendyolCfg.apiSecret}
             onChange={(e) => setTrendyolCfg({ ...trendyolCfg, apiSecret: e.target.value })}
             placeholder="••••••••"
-            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
-          />
+            style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13.5px' }} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
         </div>
 
         <div>
