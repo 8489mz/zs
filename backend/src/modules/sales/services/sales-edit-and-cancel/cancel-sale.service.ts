@@ -54,6 +54,12 @@ export class CancelSaleService {
     auth: AuthContext,
   ): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
+    // INV-VAN-PAYMENT-REVERSAL-AUDIT: cancelling a posted invoice is
+    // a money reversal — the reason is mandatory server-side for
+    // every actor (the dialog already required it; an API caller
+    // must not bypass it), so the reversals page always shows why.
+    if (String(reason || '').trim().length < 3)
+      throw new AppError('سبب إلغاء الفاتورة إجباري — اكتب سبباً واضحاً قبل التأكيد.', 'CANCEL_REASON_REQUIRED', 400);
     const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
     if (!isAdmin && !managerPin)
       throw new AppError('رمز اعتماد المدير مطلوب لإلغاء الفاتورة.', 'MANAGER_AUTH_REQUIRED', 400);
@@ -117,6 +123,37 @@ export class CancelSaleService {
       // delivery_status='settled' stamp (historical settled sales may
       // not carry it); correction is by return only.
       assertVanTripNotSettled(tripState);
+      // Neon hardening (2026-12-26): a VAN invoice cancel is a
+      // supervisor-only void on an OPEN trip — never the rep/cashier
+      // who sold it, never after submission/settlement. The void
+      // itself posts the reversal journal below; prior returns and
+      // later payments already refuse above/below.
+      if (tripId) {
+        const isSupervisor = isAdmin || (auth.permissions || []).includes('deliveryRepsAdmin');
+        if (!isSupervisor)
+          throw new AppError(
+            'إلغاء فاتورة فان للمشرف فقط — المندوب أو الكاشير لا يلغي فاتورته',
+            'VAN_CANCEL_SUPERVISOR_ONLY',
+            403,
+          );
+        const tripRow = await trx
+          .selectFrom('van_sales_trips')
+          .select(['status', 'settlement_status'])
+          .where('id', '=', tripId)
+          .where('tenant_id', '=', scope.tenantId)
+          .executeTakeFirst();
+        if (
+          !tripRow ||
+          tripRow.status !== 'open' ||
+          tripRow.settlement_status === 'settled' ||
+          tripRow.settlement_status === 'submitted_by_rep'
+        )
+          throw new AppError(
+            'إلغاء فاتورة الفان متاح فقط والرحلة مفتوحة؛ بعد التقديم أو التصفية استخدم مرتجعاً أو تسوية محاسبية',
+            'VAN_CANCEL_TRIP_NOT_OPEN',
+            409,
+          );
+      }
       const existingReturn = await trx
         .selectFrom('return_documents')
         .select('id')

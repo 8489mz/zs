@@ -183,8 +183,10 @@ describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
     expect(src).not.toContain('handleAddStockItemToReturn');
     expect(src).not.toContain('resolveUnlinkedUnitPrice');
     expect(src).not.toContain('VanStockItem');
-    // R10-P0-5: the submit gate requires BOTH explicit choices.
-    expect(src).toContain('!refundMethod || !returnReason');
+    // R10-P0-5 settlement stays explicit; the return reason became
+    // optional 2026-12-26 (INV-VAN-PAYMENT-REVERSAL-AUDIT).
+    expect(src).toContain('!refundMethod}');
+    expect(src).not.toContain('!refundMethod || !returnReason');
     // One level deeper than the customers/components specs, so the
     // frontend dir is five levels up, not four.
     const frontendDir = path.resolve(__dirname, '../../../../..');
@@ -204,9 +206,9 @@ describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
     expect(submitButton()).toBeDisabled();
   });
 
-  it('case 6 (R10-P0-5): settlement chosen, no reason -> submit disabled', () => {
+  it('case 6 (owner 2026-12-26): settlement chosen, no reason -> submit enabled (reason optional)', () => {
     renderForm({ sale: cashSale, refundMethod: 'cash', returnReason: '', returnCart: [cartItem], totalReturnAmount: 144 });
-    expect(submitButton()).toBeDisabled();
+    expect(submitButton()).not.toBeDisabled();
   });
 
   it('case 7 (R10-P0-5): both explicitly chosen -> submit enabled and fires', () => {

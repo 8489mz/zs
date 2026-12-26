@@ -369,7 +369,7 @@ export function CollectionReturnForm({
       {/* 6. Return Reason Selection */}
       <div>
         <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
-          {t('delivery_reps.van_collection_tab.s73', "سبب المرتجع (إلزامي):")}
+          {t('delivery_reps.van_collection_tab.s73', "سبب المرتجع (اختياري):")}
         </label>
         <CustomSelect
           value={returnReason}
@@ -403,7 +403,7 @@ export function CollectionReturnForm({
         // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: no explicit
         // settlement AND reason, no submit — add-item alone must
         // never send a cash-out the rep never chose.
-        disabled={isSubmittingReturn || returnCart.length === 0 || !refundMethod || !returnReason}
+        disabled={isSubmittingReturn || returnCart.length === 0 || !refundMethod}
         style={{ backgroundColor: '#dc2626', color: '#ffffff', height: '42px', fontSize: '12.5px', fontWeight: 800 }}
       >
         {isSubmittingReturn ? t('delivery_reps.van_collection_tab.s78', "جاري رفع إذن المرتجع للإدارة...") : `إرسال إذن المرتجع للإدارة (${totalReturnAmount.toFixed(2)} ${getGlobalCurrencySymbol()})`}
