@@ -70,9 +70,6 @@ const PINNED: Record<string, string[]> = {
   [`${SETTINGS}/settings-import/settings-import-guards.ts`]: ['dynamic insert', 'insert suppliers balance=0'],
   [`${SETTINGS}/settings-import/settings-import-suppliers-stock.ts`]: ['insert suppliers balance=0'],
 
-  // reviewed split write: routed to the owner in the next change
-  'backend/src/modules/import-sales/services/import-foreign-transfers.service.ts': ['update suppliers {balance}'],
-
   // reviewed repair: admin reconcile rewrites the balance from the ledger sum
   [`${SETTINGS}/settings-admin.service.ts`]: ['update suppliers {balance,updated_at}'],
 

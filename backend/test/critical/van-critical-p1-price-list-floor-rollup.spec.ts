@@ -29,6 +29,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { freshPGlite } from '../helpers/pglite-clone';
+import { ensureReportSummaryTables } from '../helpers/report-summary-tables';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -156,6 +157,7 @@ async function item6(): Promise<void> {
       INSERT INTO expenses VALUES (1,'${TENANT}',NULL,50,'2026-11-09 14:00:00+02',NULL);
       INSERT INTO expenses VALUES (2,'${TENANT}',NULL,400,'2026-11-09 14:00:00+02','2026-11-09 15:00:00+02');
     `);
+    await ensureReportSummaryTables(pg);
 
     const rollup = new DailyCommercialRollupService(db);
     const day = await rollup.computeAndStoreDailyRollup(TENANT, '2026-11-09');

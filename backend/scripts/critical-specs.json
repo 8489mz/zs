@@ -540,6 +540,7 @@
     "test/critical/treasury-journal-pairing.spec.ts",
     "test/critical/journal-double-entry-guard.spec.ts",
     "test/critical/posted-document-mutation-guard.spec.ts",
+    "test/critical/profit-parity-across-reports.spec.ts",
     "test/critical/customer-subledger-canonical-writer.spec.ts",
     "test/critical/purchase-batch-parity.spec.ts",
     "test/critical/idempotency-required-key.spec.ts",

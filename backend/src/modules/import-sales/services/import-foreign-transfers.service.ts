@@ -1,13 +1,13 @@
 import { Injectable, BadRequestException, ConflictException } from '@nestjs/common';
 import { AccountingPostingService } from '../../accounting/accounting-posting.service';
 import { AccountingTenantFoundationService } from '../../accounting/accounting-tenant-foundation.service';
-import { Kysely, sql, Transaction } from 'kysely';
+import { Kysely, Transaction } from 'kysely';
 import { Database } from '../../../database/database.types';
 import { RecordForeignTransferDto } from '../dto/import-sales.dto';
 import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 import { resolveFxRate } from '../../accounting/fx-rate-resolution';
 import { isPaymentMethod, validatePaymentEvidence } from '../engines/import-payment-method.engine';
-import { recordSupplierLedgerEntry } from '../../../common/utils/partner-ledger-writer';
+import { applySupplierSubledgerEntry } from '../../../common/utils/partner-ledger-writer';
 import { recordTreasuryTransaction } from '../../../common/utils/treasury-transaction-writer';
 
 /**
@@ -271,7 +271,7 @@ export class ImportForeignTransfersService {
 
       const supplier = await trx
         .selectFrom('suppliers')
-        .select(['id', 'name', 'account_id', 'balance'])
+        .select(['id', 'name', 'account_id'])
         .where('id', '=', sId)
         .where('tenant_id', '=', tenantId)
         .forUpdate()
@@ -455,16 +455,12 @@ export class ImportForeignTransfersService {
 
       // The shared supplier ledger and suppliers.balance are BASE-CURRENCY EGP.
       // The original foreign-currency units belong only in amount_foreign / Proforma.
-      const currentSupplierBalance = Number(supplier.balance || 0);
-      const newSupplierBalance = currentSupplierBalance - contractValue;
-
-      await recordSupplierLedgerEntry(trx, {
+      await applySupplierSubledgerEntry(trx, {
         tenantId,
         accountId: supplier.account_id ? String(supplier.account_id) : tenantId,
         supplierId: supplier.id,
         entryType: 'payment',
         amount: -contractValue,
-        balanceAfter: newSupplierBalance,
         note:
           `حوالة خارجية FT-${paymentId} (${cleanForeign} ${currency || 'USD'})` +
           (forexVarianceEgp !== 0 ? ` [فروق صرف: ${forexVarianceEgp.toFixed(2)} ج.م]` : ''),
@@ -475,15 +471,6 @@ export class ImportForeignTransfersService {
         locationId: null,
         createdBy: userId,
       });
-
-      await trx
-        .updateTable('suppliers')
-        .set((eb) => ({
-          balance: sql`${eb.ref('balance')} - ${contractValue}`,
-        }))
-        .where('id', '=', sId)
-        .where('tenant_id', '=', tenantId)
-        .execute();
 
       const postingService =
         this.accountingPosting ?? new AccountingPostingService(new AccountingTenantFoundationService());

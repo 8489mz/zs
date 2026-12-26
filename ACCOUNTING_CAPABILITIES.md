@@ -489,3 +489,14 @@ The shared accounting posting adapter now books inventory-adjustment, damaged-st
 - الأدلة: `purchase-cash-source-drawer`, `shift-row-lock-concurrent-close`, `shift-review-reject-after-later-shift`, `shift-close-approve-expected-parity`, `fiscal-close-cash-flow-tenant-day` (في `backend/test/critical/`).
 
 - مصروف الخزينة الرئيسية (2026-12-25) يُسجل على حساب الخزينة الرئيسية، وإلغاؤه يعكس على نفس حساب الصف الأصلي.
+
+## 26 December 2026 — ledger, treasury and report parity guards
+
+- Balance, subledger, treasury and journal rows are written only at pinned sites; journal metadata updates never touch amounts, accounts, dates or status beyond the existing sites. Pin: `supplier-treasury-journal-single-owner` (scanner `backend/test/helpers/financial-write-scanner.ts`).
+- Every treasury write is registered with the posting that balances it; the drawer-to-drawer transfer is a net-zero pair. Pin: `treasury-journal-pairing`.
+- Manual, draft, posting-core and reversal journal writes refuse an unbalanced entry. Pin: `journal-double-entry-guard`.
+- Money columns of posted-document tables are updated or deleted only at pinned sites. Pin: `posted-document-mutation-guard`.
+- Customer and supplier balance, ledger sum and statement closing balance are one figure. Pin: `customer-supplier-statements`.
+- Foreign supplier transfers move the balance and the ledger row through `applySupplierSubledgerEntry`.
+- The cost center report rounds at book digits and leaves out fiscal year closing and reopen entries.
+- Net profit matches across the financial summary, net profit report, manager dashboard, daily rollups and ledger income statement. A cancelled expense is dropped from its own day by the operational reports and reversed in the books on the cancellation day, so the ledger agrees over ranges holding both days. Pin: `profit-parity-across-reports`.
