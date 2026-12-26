@@ -15,6 +15,7 @@ import { grantVerticalPermissionsToTenantAdmins } from '../../../core/auth/const
 import { FEATURE_TO_MODULE_MAP } from '../../../core/tenant/feature-module-map';
 import { evaluateActivitySwitch, intersectModulePatchWithPlan } from './activity-switch-eligibility';
 import { assertNoSecretWriteKeys, filterSettingsWritePayload } from './settings-write-allowlist';
+import { assertProductionLocationSetting } from './production-location-setting';
 import { hashManagerPin, isBcryptHash, MANAGER_PIN_SETTING_KEYS } from '../../../common/utils/manager-approval';
 import { VAN_REP_DISCOUNT_CAP_SETTING_KEYS } from '../../../common/utils/rep-settings.slice';
 import {
@@ -162,6 +163,8 @@ export class SettingsSave {
         delete normalizedPayload.currentLocationId;
       }
     }
+
+    await assertProductionLocationSetting(this.db, this.tenantPredicate(actor), normalizedPayload);
 
     if ('uiLanguage' in normalizedPayload) {
       normalizedPayload.uiLanguage =

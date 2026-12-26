@@ -4,15 +4,17 @@ import { Button } from '@/shared/ui/button';
 import { SearchableCombobox } from '@/shared/ui/searchable-combobox';
 import { FormSection } from '@/shared/components/form-section';
 
-import { http } from '@/lib/http';
+import { getErrorMessage } from '@/lib/errors';
+import { settingsApi } from '@/shared/api/settings.api';
+import {
+  DEFAULT_PRODUCTION_LOCATION_KEY,
+  loadDefaultProductionLocation,
+  loadProductionLocations,
+  type LocationOption,
+} from '@/features/manufacturing/lib/production-location';
 import { ManufacturingLayout } from '@/features/manufacturing/components/ManufacturingLayout';
 
 import { systemAlert } from '@/shared/components/system-alert';
-
-type LocationOption = {
-  id: string;
-  name: string;
-};
 
 export default function ManufacturingSettingsPage() {
   const { t } = useTranslation();
@@ -22,72 +24,31 @@ export default function ManufacturingSettingsPage() {
   const [selectedLocation, setSelectedLocation] = useState<LocationOption | null>(null);
   
   const [isSaving, setIsSaving] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    http<{ locations: any[] }>('/api/locations')
-    .then(data => {
-      if (data.locations) {
-        setLocations(data.locations.map((l: any) => ({
-          id: String(l.id),
-          name: l.name
-        })));
-      }
-    })
-    .catch(() => {
-      // Mock locations if backend is not available
-      setLocations([
-        { id: '1', name: 'المخزن الرئيسي' },
-        { id: '2', name: 'مخزن الخامات' },
-        { id: '3', name: 'مخزن الإنتاج التام' }
-      ]);
-    });
-  }, []);
-
-  useEffect(() => {
-    if (locations.length > 0 && !selectedLocation) {
-      http<any>('/api/settings').then(res => {
-        const settings = res?.settings || res || {};
-        const savedId = settings['manufacturing.default_production_location'] || localStorage.getItem('manufacturing.default_production_location');
-        if (savedId) {
-          const loc = locations.find(l => String(l.id) === String(savedId));
-          if (loc) {
-            setSelectedLocation(loc);
-            setLocationQuery(loc.name);
-          }
+    loadProductionLocations()
+      .then(async (options) => {
+        setLocations(options);
+        const saved = await loadDefaultProductionLocation(options);
+        if (saved) {
+          setSelectedLocation(saved);
+          setLocationQuery(saved.name);
         }
-      }).catch(() => {
-        const savedId = localStorage.getItem('manufacturing.default_production_location');
-        if (savedId) {
-          const loc = locations.find(l => String(l.id) === String(savedId));
-          if (loc) {
-            setSelectedLocation(loc);
-            setLocationQuery(loc.name);
-          }
-        }
+        setIsLoaded(true);
+      })
+      .catch((error: unknown) => {
+        systemAlert(getErrorMessage(error, 'تعذر تحميل إعدادات التصنيع'));
       });
-    }
-  }, [locations, selectedLocation]);
+  }, []);
 
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await http('/api/settings', {
-        method: 'PUT',
-        body: JSON.stringify({
-          settings: {
-            'manufacturing.default_production_location': selectedLocation?.id || ''
-          }
-        })
-      });
+      await settingsApi.update({ [DEFAULT_PRODUCTION_LOCATION_KEY]: selectedLocation?.id || '' });
       systemAlert('تم حفظ الإعدادات بنجاح');
-    } catch {
-      // Fallback to localStorage if backend is not available
-      if (selectedLocation?.id) {
-        localStorage.setItem('manufacturing.default_production_location', selectedLocation.id);
-      } else {
-        localStorage.removeItem('manufacturing.default_production_location');
-      }
-      systemAlert('تم حفظ الإعدادات بنجاح (محلياً)');
+    } catch (error) {
+      systemAlert(getErrorMessage(error, 'تعذر حفظ الإعدادات'));
     } finally {
       setIsSaving(false);
     }
@@ -116,7 +77,7 @@ export default function ManufacturingSettingsPage() {
             />
           </div>
 
-          <Button type="button" variant="primary" onClick={handleSave} disabled={isSaving}>
+          <Button type="button" variant="primary" onClick={handleSave} disabled={isSaving || !isLoaded}>
              {isSaving ? t('manufacturing.manufacturing_settings_page.s7', "جاري الحفظ...") : t('manufacturing.manufacturing_settings_page.s8', "حفظ الإعدادات")}
           </Button>
         </FormSection>
