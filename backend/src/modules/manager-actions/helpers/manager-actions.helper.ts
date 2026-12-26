@@ -1,3 +1,6 @@
+import { AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
+import { oldPriceSaleInsight } from './van-old-price-insight.helper';
+
 export type ManagerActionDomain =
   | 'products'
   | 'sales'
@@ -596,6 +599,10 @@ export function buildManagerActionInsights({
 
   if (vanSuspicionAlerts && vanSuspicionAlerts.length > 0) {
     for (const alert of vanSuspicionAlerts) {
+      if (alert.event_code === AUDIT_EVENT_CODES.VAN_OFFLINE_OLD_PRICE_SALE) {
+        insights.push(buildInsight(oldPriceSaleInsight(alert)));
+        continue;
+      }
       const id = String(alert.id);
       let parsed: Record<string, any> = {};
       try {

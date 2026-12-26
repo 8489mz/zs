@@ -25,6 +25,7 @@ import {
 import { collectPackagingUnits, pickDefaultPackagingUnit } from '../../../../common/utils/packaging-units.util';
 import { getVanFeatureFlags } from '../van-feature-lock.helper';
 import { buildVanOffersByProduct } from './van-offer-payload.helper';
+import { signTripPrices } from './van-price-proof.helper';
 import {
   getVanTenantTax,
   loadAssignedVehicle,
@@ -940,6 +941,8 @@ export class GetActiveTripService {
       returns: tripReturns,
       swaps: tripSwaps,
       ...sharedResponse,
+      // Signs `inventory` and `priceLists` in place (the phone returns them with a sale).
+      priceProof: signTripPrices({ tenantId, repId, tripId: trip.id }, inventory, priceLists, serverTime),
     };
   }
 }

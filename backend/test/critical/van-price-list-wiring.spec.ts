@@ -65,6 +65,7 @@ import {
 } from '../../src/modules/sales/engines/price-list-resolution.engine';
 import { PriceListsService } from '../../src/modules/sales/services/price-lists.service';
 import { PartnersService } from '../../src/modules/partners/partners.service';
+import { oldPriceSaleCases } from '../fixtures/van-old-price-cases';
 import { calculateAllowedSaleUnitPrice } from '../../src/modules/sales/helpers/sales-write.helper';
 
 const TENANT = 't-van-price-list';
@@ -1266,6 +1267,17 @@ async function main(): Promise<void> {
   }
 
   await linePriceParityCases();
+  await oldPriceSaleCases({
+    tenant: TENANT,
+    account: ACCOUNT,
+    makeDb,
+    seedFoundation,
+    seedTrip,
+    seedProduct,
+    seedCustomer,
+    seedList,
+    seedOffer,
+  });
   console.log('ALL VAN PRICE-LIST WIRING CASES PASSED');
 }
 

@@ -286,16 +286,23 @@ export class ManagerActionsService {
     return this.inBranchScope(query, scope, 'branch_id').execute();
   }
 
-  private loadVanSuspicionAlerts(tenantId: string): Promise<ManagerActionVanSuspicionRow[]> {
+  private async loadVanSuspicionAlerts(tenantId: string): Promise<ManagerActionVanSuspicionRow[]> {
     const cutoff = new Date(Date.now() - 48 * 3600 * 1000);
-    return this.db
-      .selectFrom('audit_logs')
-      .select(['id', 'event_code', 'details', 'created_at'])
-      .where('tenant_id', '=', tenantId)
-      .where('event_code', 'in', VAN_SUSPICION_EVENT_CODES)
-      .where('created_at', '>=', cutoff)
-      .orderBy('created_at', 'desc')
-      .limit(15)
-      .execute();
+    const load = (codes: string[]) =>
+      this.db
+        .selectFrom('audit_logs')
+        .select(['id', 'event_code', 'details', 'created_at'])
+        .where('tenant_id', '=', tenantId)
+        .where('event_code', 'in', codes)
+        .where('created_at', '>=', cutoff)
+        .orderBy('created_at', 'desc')
+        .limit(15)
+        .execute();
+    // Read apart so that neither kind pushes the other out of its limit.
+    const [suspicions, oldPriceSales] = await Promise.all([
+      load(VAN_SUSPICION_EVENT_CODES),
+      load([AUDIT_EVENT_CODES.VAN_OFFLINE_OLD_PRICE_SALE]),
+    ]);
+    return [...suspicions, ...oldPriceSales];
   }
 }

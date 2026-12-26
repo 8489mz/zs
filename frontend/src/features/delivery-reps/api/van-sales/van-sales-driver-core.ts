@@ -74,6 +74,7 @@ export const vanDriverCoreApi = {
 
   executeSale: async (payload: {
     tripId: number;
+    priceProof?: string;
     customerId?: number;
     customerName?: string;
     customerPhone?: string;

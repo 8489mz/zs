@@ -36,6 +36,8 @@ export interface VanStockItem {
   baseRetailPrice?: number;
   halfWholesalePrice?: number;
   offers?: VanStockOffer[];
+  /** Server signature of these prices, returned with a sale. */
+  priceSig?: string;
   creditPrice?: number | null;
   consumerPrice?: number | null;
   categoryId?: number | null;

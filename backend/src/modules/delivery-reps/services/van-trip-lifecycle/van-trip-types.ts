@@ -48,6 +48,8 @@ export interface VanStockItem {
   baseRetailPrice?: number;
   halfWholesalePrice?: number;
   offers?: VanStockOffer[];
+  /** Server signature of this item's prices (van-price-proof). */
+  priceSig?: string;
   creditPrice?: number | null;
   categoryId?: number | null;
   unitName?: string;
@@ -303,6 +305,14 @@ export interface GetActiveTripResult {
   // displayed date derive from this, never the device clock.
   serverTime: string;
   serverTimezone: string;
+  /** Signed header of the delivered prices; open trips only. */
+  priceProof?: {
+    priceVersion: string;
+    issuedAt: string;
+    listIds: number[];
+    defaultListId: number | null;
+    sig: string;
+  };
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the tenant rep
   // discount cap %, resolved once per active-trip load so the
   // checkout gates on the same value the server enforces.
@@ -324,6 +334,7 @@ export interface GetActiveTripResult {
     type: string;
     defaultDiscountPercent: number;
     isDefault: boolean;
+    priceSig?: string;
     items: Array<{
       productId: number | null;
       categoryId: number | null;

@@ -5,6 +5,7 @@ import { settingsApi } from '@/features/settings/api/settings.api';
 import { useAuthStore } from '@/stores/auth-store';
 import { buildBranchPayload, buildLocationPayload, buildSettingsUpdatePayload } from '@/features/settings/contracts';
 import { FORCED_SETTINGS_KEY_LABELS_AR, findOverriddenSettingsValues } from '@/features/settings/lib/settings-save-feedback';
+import { dropUnchangedVanSettings } from '@/features/settings/lib/van-settings-changes';
 import { setGlobalSystemCurrency } from '@/lib/currencies';
 import { authApi } from '@/shared/api/auth';
 import { toast } from '@/shared/components/system-alert';
@@ -20,7 +21,11 @@ export function useSettingsUpdateMutation(currentSettings?: AppSettings, onSucce
   const queryClient = useQueryClient();
   const updateSessionMeta = useAuthStore((state) => state.updateSessionMeta);
   return useMutation({
-    mutationFn: (values: SettingsFormValues) => settingsApi.update(buildSettingsUpdatePayload(currentSettings, values)),
+    mutationFn: (values: SettingsFormValues) => {
+      const next = buildSettingsUpdatePayload(currentSettings, values).settings;
+      const baseline = buildSettingsUpdatePayload(currentSettings, {}).settings;
+      return settingsApi.update({ settings: dropUnchangedVanSettings(next, baseline) });
+    },
     onSuccess: async (updatedSettings, variables) => {
       const currentTenant = useAuthStore.getState().tenant;
       const newActivity = (updatedSettings as any)?.activityType;
@@ -56,6 +61,8 @@ export function useSettingsUpdateMutation(currentSettings?: AppSettings, onSucce
         queryClient.invalidateQueries({ queryKey: queryKeys.settings }),
         queryClient.invalidateQueries({ queryKey: queryKeys.posSettings }),
         queryClient.invalidateQueries({ queryKey: ['auth'] }),
+        // The van settings dialog reads the same keys from its own cache.
+        queryClient.invalidateQueries({ queryKey: ['van-settlement-settings'] }),
         invalidateAuditLogs(queryClient),
       ]);
       // INV-REST-SUCCESS-FEEDBACK-TRUTH: never toast success for a value
