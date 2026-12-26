@@ -10,6 +10,7 @@ import { PlusIcon, Trash2Icon } from '@/shared/components/icons/AppIcons';
 import { customersApi } from '@/shared/api/customers.api';
 import type { Customer } from '@/types/domain';
 import { commercialSubscriptionsApi, type CreateSubscriptionPayload } from '../api/commercial-subscriptions.api';
+import { SubscriptionPinField, useNeedsSubscriptionPin } from './subscription-approval';
 
 interface CreateSubscriptionModalProps {
   open: boolean;
@@ -41,6 +42,8 @@ export const CreateSubscriptionModal: React.FC<CreateSubscriptionModalProps> = (
     { description: 'خدمة اشتراك شهرية / صيانة دورية', quantity: 1, unitPrice: 1000, taxRate: 15 },
   ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const needsPin = useNeedsSubscriptionPin();
+  const [managerPin, setManagerPin] = useState('');
 
   useEffect(() => {
     if (open) {
@@ -113,6 +116,11 @@ export const CreateSubscriptionModal: React.FC<CreateSubscriptionModalProps> = (
       return;
     }
 
+    if (needsPin && !managerPin.trim()) {
+      toast.warning('يرجى إدخال رمز اعتماد المدير');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const payload: CreateSubscriptionPayload = {
@@ -124,6 +132,7 @@ export const CreateSubscriptionModal: React.FC<CreateSubscriptionModalProps> = (
         autoRenew,
         paymentMethod,
         notes: notes.trim() || undefined,
+        managerPin: needsPin ? managerPin.trim() : undefined,
         lines: lines.map((l) => ({
           description: l.description.trim(),
           quantity: Number(l.quantity),
@@ -134,6 +143,7 @@ export const CreateSubscriptionModal: React.FC<CreateSubscriptionModalProps> = (
 
       await commercialSubscriptionsApi.create(payload);
       toast.success('تم إنشاء عقد الاشتراك وتفعيله بنجاح');
+      setManagerPin('');
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -368,6 +378,8 @@ export const CreateSubscriptionModal: React.FC<CreateSubscriptionModalProps> = (
             style={{ width: '100%', padding: '8px', borderRadius: '8px', border: '1px solid #cbd5e1', resize: 'vertical' }}
           />
         </div>
+
+        {needsPin && <SubscriptionPinField value={managerPin} onChange={setManagerPin} disabled={isSubmitting} />}
 
         <StandardDialogFooter
           onClose={onClose}
