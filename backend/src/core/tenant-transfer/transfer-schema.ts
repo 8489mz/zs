@@ -31,6 +31,9 @@ export const CROSS_ENV_CLEAR_TABLES = new Set<string>(['user_mfa']);
 // Preserved on the target desktop during SaaS -> Electron import, and stripped when importing Electron -> Cloud.
 export const DESKTOP_LOCAL_SETTING_KEYS = new Set<string>([
   'activation.license',
+  'activation.monotonicLastSeenAt',
+  'activation.legacyOrigin',
+  'activation.legacyGraceStartedAt',
   'backupFolderPath',
   'backupAutomation',
   'autoBackup',

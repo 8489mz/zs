@@ -96,6 +96,10 @@ test('All Electron bootstrap, printing, maintenance, and packaging assets exist 
   const requiredFiles = [
     'frontend/electron/main.cjs',
     'frontend/electron/preload.cjs',
+    'frontend/electron/activation-gate.cjs',
+    'frontend/electron/activation-public-key.cjs',
+    'frontend/electron/activation-preload.cjs',
+    'frontend/electron/activation.html',
     'frontend/electron/postgres-manager.cjs',
     'frontend/electron/runtime-config.cjs',
     'frontend/electron/loading.html',
@@ -141,6 +145,9 @@ test('Electron build config and Vite desktop mode preserve relative paths and un
   assert.ok(Array.isArray(buildCfg.asarUnpack), 'frontend build.asarUnpack must be configured');
   assert.ok(buildCfg.asarUnpack.includes('electron/backend/**/*'), 'electron/backend/**/* must stay unpacked');
   assert.ok(buildCfg.asarUnpack.includes('dist/**/*'), 'dist/**/* must stay unpacked for OTA patching');
+  assert.ok(buildCfg.electronFuses && buildCfg.electronFuses.enableEmbeddedAsarIntegrityValidation === true, 'ASAR integrity fuse must be enabled');
+  assert.ok(buildCfg.electronFuses && buildCfg.electronFuses.onlyLoadAppFromAsar === true, 'onlyLoadAppFromAsar fuse must be enabled');
+  assert.ok(buildCfg.electronFuses && buildCfg.electronFuses.enableNodeCliInspectArguments === false, 'inspect CLI fuse must be disabled');
   assert.ok(Array.isArray(buildCfg.files) && buildCfg.files.includes('dist/**/*'));
   assert.ok(buildCfg.files.includes('electron/**/*'));
   assert.equal(buildCfg.directories?.output, '../release');

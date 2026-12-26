@@ -20,8 +20,15 @@ import {
   componentHashesPresent,
   countMatchingComponents,
   getMachineFingerprint,
+  minimumRequiredComponentMatches,
   type MachineComponentHashes,
 } from './utils/machine-fingerprint';
+import {
+  readPersistedLicenseCode,
+  readPersistedMonotonicMs,
+  writePersistedLicenseCode,
+  writePersistedMonotonicIso,
+} from './utils/license-file-store';
 import { EMBEDDED_ACTIVATION_PUBLIC_KEY } from './activation-public-key';
 import { ActivateAppDto } from './dto/activate-app.dto';
 import { InitializeAppDto } from './dto/initialize-app.dto';
@@ -74,23 +81,49 @@ interface ActivationRecord {
 }
 
 const MONOTONIC_SETTING_KEY = 'activation.monotonicLastSeenAt';
-const CLOCK_ROLLBACK_TOLERANCE_MS = 5 * 60 * 1000;
+const LEGACY_ORIGIN_SETTING_KEY = 'activation.legacyOrigin';
+const LEGACY_GRACE_STARTED_KEY = 'activation.legacyGraceStartedAt';
+const CLOCK_ROLLBACK_TOLERANCE_MS = 24 * 60 * 60 * 1000;
+const LEGACY_GRACE_DURATION_MS = 14 * 24 * 60 * 60 * 1000;
+const REQUEST_GUARD_CACHE_TTL_MS = 60 * 1000;
+const SIGNED_CODE_REGEX = /^[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}$/;
+
+export type ActivationMode = 'licensed' | 'legacy_exempt' | 'legacy_grace' | 'unenforced' | 'required';
+
+interface LegacyOriginRecord {
+  version: number;
+  componentHashes: MachineComponentHashes;
+  stampedAt: string;
+}
 
 type DbOrTx = Kysely<Database> | Transaction<Database>;
 type PortableScope = { tenantId: string; accountId: string };
 
 @Injectable()
 export class ActivationService implements OnModuleInit {
-  /** Verify the stored license at every boot (signature + live HWID + monotonic clock). */
+  private requestAllowanceCache: { allowed: boolean; checkedAt: number } | null = null;
+
+  /**
+   * Verify the stored license at every boot (signature + live HWID + monotonic clock).
+   * For existing pre-enforcement desktop installations receiving OTA updates, silently
+   * stamps `activation.legacyOrigin` once (without locking them out) so future copies
+   * to another PC are detected.
+   */
   async onModuleInit(): Promise<void> {
-    if (this.isCloudSaasMode || !this.activationEnforced) return;
+    if (this.isCloudSaasMode) return;
     try {
+      if (!this.activationEnforced) {
+        if (this.deploymentMode === 'desktop' && isDesktopRuntimeMode(this.appMode)) {
+          await this.stampLegacyOriginSilentlyIfNeeded();
+        }
+        return;
+      }
       const status = await this.getStatus();
       if (!status.activated) {
-        this.logger.warn('Desktop activation check failed at boot; login stays blocked until activated.');
+        this.logger.warn('Desktop activation check failed at boot; login and API routes stay blocked until activated.');
       }
     } catch (error) {
-      // Tables may not exist before first migration; the login guard re-checks.
+      // Tables may not exist before first migration; the runtime guards re-check.
       this.logger.warn(`Desktop activation boot check deferred: ${(error as Error)?.message || error}`);
     }
   }
@@ -121,6 +154,62 @@ export class ActivationService implements OnModuleInit {
 
   private get activationEnforced(): boolean {
     return this.deploymentMode === 'desktop' && this.configService.get<boolean>('ACTIVATION_ENFORCED') === true;
+  }
+
+  isEnforcedDesktopRuntime(): boolean {
+    return !this.isCloudSaasMode && this.activationEnforced;
+  }
+
+  private isMachineLicenseStoreEnabled(): boolean {
+    if (String(process.env.ZS_LICENSE_FILE || '').trim()) return true;
+    return process.env.NODE_ENV !== 'test' && !process.env.VITEST;
+  }
+
+  private isLegacyPreEnforcementFlagActive(): boolean {
+    const flag =
+      this.configService.get<string | boolean>('ZS_LEGACY_PRE_ENFORCEMENT_DB') ??
+      process.env.ZS_LEGACY_PRE_ENFORCEMENT_DB;
+    return (
+      flag === true ||
+      String(flag || '')
+        .trim()
+        .toLowerCase() === 'true'
+    );
+  }
+
+  private invalidateRequestAllowanceCache(): void {
+    this.requestAllowanceCache = null;
+  }
+
+  private async stampLegacyOriginSilentlyIfNeeded(): Promise<void> {
+    const users = await this.getUserCount();
+    if (users <= 0) return;
+    const existingLicense = await this.readActivationRecord();
+    if (existingLicense) return;
+    const existingOrigin = await this.getSetting(LEGACY_ORIGIN_SETTING_KEY);
+    if (existingOrigin) return;
+    const machine = getMachineFingerprint();
+    if (componentHashesPresent(machine.componentHashes) < 2) return;
+    const record: LegacyOriginRecord = {
+      version: 1,
+      componentHashes: machine.componentHashes,
+      stampedAt: new Date().toISOString(),
+    };
+    await this.setSetting(LEGACY_ORIGIN_SETTING_KEY, JSON.stringify(record)).catch(() => undefined);
+  }
+
+  private async readLegacyOriginRecord(): Promise<LegacyOriginRecord | null> {
+    const raw = await this.getSetting(LEGACY_ORIGIN_SETTING_KEY);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as LegacyOriginRecord;
+      if (parsed && parsed.componentHashes && typeof parsed.componentHashes === 'object') {
+        return parsed;
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
 
   private getPortableScope(): PortableScope {
@@ -233,7 +322,24 @@ export class ActivationService implements OnModuleInit {
   }
 
   private async readActivationRecord(): Promise<ActivationRecord | null> {
-    return this.parseActivationRecord(await this.getSetting('activation.license'));
+    const dbRecord = this.parseActivationRecord(await this.getSetting('activation.license'));
+    if (dbRecord && dbRecord.payloadBase64) {
+      return dbRecord;
+    }
+    if (!this.isMachineLicenseStoreEnabled()) {
+      return dbRecord;
+    }
+    const persistedCode = readPersistedLicenseCode();
+    if (!persistedCode) {
+      return dbRecord;
+    }
+    try {
+      const verified = this.verifyCode(persistedCode);
+      await this.setSetting('activation.license', JSON.stringify(verified)).catch(() => undefined);
+      return verified;
+    } catch {
+      return dbRecord;
+    }
   }
 
   private resolvePublicKey(): string {
@@ -263,9 +369,11 @@ export class ActivationService implements OnModuleInit {
 
   private machineMatchesPayload(payload: LicensePayload): boolean {
     const machine = getMachineFingerprint();
-    // New licenses: 2-of-3 live components (MachineGuid / Board-BIOS / Disk).
-    if (componentHashesPresent(payload.componentHashes) >= 2) {
-      return countMatchingComponents(payload.componentHashes, machine.componentHashes) >= 2;
+    // 2-of-3 live components (MachineGuid / Board-BIOS / Fixed Disk).
+    // Supports both full 64-hex hashes and compact 16-hex hashes from ZSR1 request codes.
+    const required = minimumRequiredComponentMatches(payload.componentHashes);
+    if (required >= 2) {
+      return countMatchingComponents(payload.componentHashes, machine.componentHashes) >= required;
     }
     // Legacy licenses: exact machine id + fingerprint hash.
     const machineMatches = payload.machineId === machine.machineId;
@@ -357,30 +465,75 @@ export class ActivationService implements OnModuleInit {
     }
   }
 
-  /** Monotonic last-seen across DB + Windows Registry; advances when due. */
+  /** Monotonic last-seen across DB + Windows Registry + machine file; advances when due. */
   private async resolveMonotonicNow(
     record: ActivationRecord | null,
   ): Promise<{ effectiveNowMs: number; clockRolledBack: boolean }> {
     const nowMs = Date.now();
     const storedDb = Date.parse((await this.getSetting(MONOTONIC_SETTING_KEY).catch(() => null)) || '');
     const storedRecord = Date.parse(record?.monotonicLastSeenAt || '');
+    const storedFile = this.isMachineLicenseStoreEnabled() ? readPersistedMonotonicMs() : 0;
     const monotonicMs = Math.max(
       Number.isFinite(storedDb) ? storedDb : 0,
       Number.isFinite(storedRecord) ? storedRecord : 0,
       this.readRegistryMonotonic(),
+      storedFile,
     );
     const clockRolledBack = monotonicMs > 0 && nowMs < monotonicMs - CLOCK_ROLLBACK_TOLERANCE_MS;
     if (nowMs > monotonicMs + 60_000) {
       const iso = new Date(nowMs).toISOString();
       await this.setSetting(MONOTONIC_SETTING_KEY, iso).catch(() => undefined);
       this.writeRegistryMonotonic(iso);
+      if (this.isMachineLicenseStoreEnabled()) {
+        writePersistedMonotonicIso(iso);
+      }
     }
     return { effectiveNowMs: Math.max(nowMs, monotonicMs), clockRolledBack };
   }
 
-  private isLicenseExpired(record: ActivationRecord | null): boolean {
-    if (!record?.expiresAt) return false;
-    return new Date(record.expiresAt).getTime() < Date.now();
+  private async evaluateLegacyExemption(
+    users: number,
+    machine: ReturnType<typeof getMachineFingerprint>,
+  ): Promise<{
+    mode: ActivationMode | null;
+    graceDaysRemaining: number | null;
+    graceEndsAt: string | null;
+  }> {
+    if (!this.isLegacyPreEnforcementFlagActive() || users <= 0) {
+      return { mode: null, graceDaysRemaining: null, graceEndsAt: null };
+    }
+
+    const legacyOrigin = await this.readLegacyOriginRecord();
+    if (legacyOrigin) {
+      const required = minimumRequiredComponentMatches(legacyOrigin.componentHashes);
+      const matches = countMatchingComponents(legacyOrigin.componentHashes, machine.componentHashes);
+      if (required >= 2 && matches >= required) {
+        return { mode: 'legacy_exempt', graceDaysRemaining: null, graceEndsAt: null };
+      }
+      // Legacy DB was copied to a different computer after OTA binding: enforce activation immediately.
+      return { mode: null, graceDaysRemaining: null, graceEndsAt: null };
+    }
+
+    // Legacy pre-enforcement DB that never went through OTA: grant a one-time 14-day non-blocking
+    // grace window so the shop is never locked out mid-shift while upgrading to a free Ed25519 key.
+    let graceStartedIso = await this.getSetting(LEGACY_GRACE_STARTED_KEY);
+    if (!graceStartedIso || !Number.isFinite(Date.parse(graceStartedIso))) {
+      graceStartedIso = new Date().toISOString();
+      await this.setSetting(LEGACY_GRACE_STARTED_KEY, graceStartedIso).catch(() => undefined);
+    }
+    const graceStartedMs = Date.parse(graceStartedIso);
+    const graceEndsMs = graceStartedMs + LEGACY_GRACE_DURATION_MS;
+    const { effectiveNowMs } = await this.resolveMonotonicNow(null);
+    if (effectiveNowMs < graceEndsMs) {
+      const remainingMs = Math.max(0, graceEndsMs - effectiveNowMs);
+      const graceDaysRemaining = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
+      return {
+        mode: 'legacy_grace',
+        graceDaysRemaining,
+        graceEndsAt: new Date(graceEndsMs).toISOString(),
+      };
+    }
+    return { mode: null, graceDaysRemaining: 0, graceEndsAt: new Date(graceEndsMs).toISOString() };
   }
 
   async getStatus() {
@@ -391,6 +544,11 @@ export class ActivationService implements OnModuleInit {
         activated: true,
         setupRequired: false,
         machineId: null,
+        requestCode: null,
+        componentCount: 0,
+        activationMode: 'unenforced' as ActivationMode,
+        graceDaysRemaining: null as number | null,
+        graceEndsAt: null as string | null,
         customerName: null,
         activatedAt: null,
         expiresAt: null,
@@ -405,17 +563,51 @@ export class ActivationService implements OnModuleInit {
     const machine = getMachineFingerprint();
     const record = await this.readActivationRecord();
     const users = await this.getUserCount();
-    const { effectiveNowMs, clockRolledBack } = this.activationEnforced
-      ? await this.resolveMonotonicNow(record)
-      : { effectiveNowMs: Date.now(), clockRolledBack: false };
-    const licenseValid = !!record && !clockRolledBack && this.verifyStoredRecord(record, effectiveNowMs);
-    const activated = !this.activationEnforced || licenseValid;
+    const isTimeLimited = Boolean(record?.expiresAt);
+    const monotonic =
+      this.activationEnforced && isTimeLimited
+        ? await this.resolveMonotonicNow(record)
+        : { effectiveNowMs: Date.now(), clockRolledBack: false };
+    // Perpetual licenses (expiresAt === null) never lock out on clock drift/dead CMOS battery.
+    const effectiveClockRolledBack = isTimeLimited && monotonic.clockRolledBack;
+    const licenseValid =
+      !!record && !effectiveClockRolledBack && this.verifyStoredRecord(record, monotonic.effectiveNowMs);
+
+    let activationMode: ActivationMode = 'required';
+    let graceDaysRemaining: number | null = null;
+    let graceEndsAt: string | null = null;
+    let activated = false;
+
+    if (!this.activationEnforced) {
+      activationMode = licenseValid ? 'licensed' : 'unenforced';
+      activated = true;
+    } else if (licenseValid) {
+      activationMode = 'licensed';
+      activated = true;
+    } else {
+      const legacy = await this.evaluateLegacyExemption(users, machine);
+      graceDaysRemaining = legacy.graceDaysRemaining;
+      graceEndsAt = legacy.graceEndsAt;
+      if (legacy.mode === 'legacy_exempt' || legacy.mode === 'legacy_grace') {
+        activationMode = legacy.mode;
+        activated = true;
+      } else {
+        activationMode = 'required';
+        activated = false;
+      }
+    }
+
     return {
       deploymentMode: this.deploymentMode,
       activationRequired: this.activationEnforced,
       activated,
       setupRequired: activated && users === 0,
       machineId: machine.machineId,
+      requestCode: machine.requestCode,
+      componentCount: componentHashesPresent(machine.componentHashes),
+      activationMode,
+      graceDaysRemaining,
+      graceEndsAt,
       customerName: record?.customerName || null,
       activatedAt: record?.activatedAt || null,
       expiresAt: record?.expiresAt || null,
@@ -423,7 +615,7 @@ export class ActivationService implements OnModuleInit {
       features: record?.features || [],
       maxBranches: record?.maxBranches ?? null,
       maxDevices: record?.maxDevices ?? null,
-      clockRolledBack,
+      clockRolledBack: effectiveClockRolledBack,
     };
   }
 
@@ -431,9 +623,16 @@ export class ActivationService implements OnModuleInit {
     if (this.isCloudSaasMode) {
       throw new ForbiddenException('Activation endpoints are disabled in CLOUD_SAAS mode.');
     }
-    if (!this.activationEnforced) return { ok: true, ...(await this.getStatus()) };
-    const record = this.verifyCode(dto.activationCode);
+    const trimmedCode = String(dto.activationCode || '').trim();
+    if (!this.activationEnforced && !SIGNED_CODE_REGEX.test(trimmedCode)) {
+      return { ok: true, ...(await this.getStatus()) };
+    }
+    const record = this.verifyCode(trimmedCode);
     await this.setSetting('activation.license', JSON.stringify(record));
+    if (this.isMachineLicenseStoreEnabled()) {
+      writePersistedLicenseCode(trimmedCode);
+    }
+    this.invalidateRequestAllowanceCache();
     return { ok: true, ...(await this.getStatus()) };
   }
 
@@ -629,6 +828,23 @@ export class ActivationService implements OnModuleInit {
     const status = await this.getStatus();
     if (status.activationRequired && !status.activated) {
       throw new UnauthorizedException('فعل البرنامج اولا قبل تسجيل الدخول.');
+    }
+  }
+
+  async assertRequestAllowed(): Promise<void> {
+    if (!this.isEnforcedDesktopRuntime()) return;
+    const now = Date.now();
+    if (this.requestAllowanceCache && now - this.requestAllowanceCache.checkedAt < REQUEST_GUARD_CACHE_TTL_MS) {
+      if (!this.requestAllowanceCache.allowed) {
+        throw new UnauthorizedException('ACTIVATION_REQUIRED: فعّل البرنامج أولاً قبل استخدام النظام.');
+      }
+      return;
+    }
+    const status = await this.getStatus();
+    const allowed = !status.activationRequired || status.activated;
+    this.requestAllowanceCache = { allowed, checkedAt: now };
+    if (!allowed) {
+      throw new UnauthorizedException('ACTIVATION_REQUIRED: فعّل البرنامج أولاً قبل استخدام النظام.');
     }
   }
 

@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-// Activation Studio — issues signed desktop licenses matching the backend
-// ActivationService payload: machine binding (2-of-3 component hashes when
-// provided, legacy machineId otherwise), plan/features/branches/devices/expiry.
-// Supports RSA-SHA256 and Ed25519 private keys (detected from the PEM).
-import readline from 'readline';
-import { createPrivateKey, createSign, sign as cryptoSign } from 'crypto';
-import { readFileSync } from 'fs';
-import path from 'path';
+// Activation Studio CLI — issues signed desktop licenses matching the backend
+// ActivationService payload: machine binding (ZSR1 2-of-3 request code or
+// explicit componentHashes / legacy machineId), plan/features/branches/devices/expiry.
+// Supports AES-256-GCM encrypted .enc.zskey files as well as Ed25519 / RSA-SHA256 PEMs.
+import readline from 'node:readline';
+import path from 'node:path';
+import {
+  decodeDeviceRequestCode,
+  decryptKeystoreFile,
+  signDesktopLicense,
+} from './crypto-keystore.mjs';
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const ask = (q) => new Promise((resolve) => rl.question(q, resolve));
@@ -19,63 +22,59 @@ function parseOptionalInt(value) {
 }
 
 async function main() {
-  const privateKeyPath = path.resolve(await ask('Path to activation-private.pem: '));
-  const machineInput = String(await ask('Machine ID: ')).trim();
-  const componentHashesRaw = String(
-    await ask('Component hashes JSON (optional, {"machineGuid":"..","boardBios":"..","disk":".."}): '),
-  ).trim();
+  const keyPath = path.resolve(await ask('Path to activation-private.enc.zskey (or .pem): '));
+  const passphrase = String(await ask('Key passphrase (leave empty for unencrypted PEM): '));
+  const { privateKey } = decryptKeystoreFile(keyPath, passphrase);
+
+  const deviceInput = String(await ask('Customer Device Request Code (ZSR1-...) or legacy Machine ID: ')).trim();
+  const isRequestCode = Boolean(decodeDeviceRequestCode(deviceInput));
+  let componentHashes;
+  if (!isRequestCode) {
+    const componentHashesRaw = String(
+      await ask('Component hashes JSON (optional, {"machineGuid":"..","boardBios":"..","disk":".."}): '),
+    ).trim();
+    if (componentHashesRaw) {
+      const parsed = JSON.parse(componentHashesRaw);
+      componentHashes = {};
+      for (const key of ['machineGuid', 'boardBios', 'disk']) {
+        if (parsed && typeof parsed[key] === 'string' && parsed[key].trim()) {
+          componentHashes[key] = parsed[key].trim().toUpperCase();
+        }
+      }
+      if (Object.keys(componentHashes).length < 2) {
+        throw new Error('Component hashes need at least 2 of machineGuid/boardBios/disk (2-of-3 rule)');
+      }
+    }
+  }
+
   const customerName = String(await ask('Customer name: ')).trim() || 'عميل';
   const plan = String(await ask('Plan (optional): ')).trim();
   const featuresRaw = String(await ask('Features comma-separated (optional): ')).trim();
   const maxBranches = parseOptionalInt(await ask('Max branches (optional): '));
   const maxDevices = parseOptionalInt(await ask('Max devices (optional): '));
-  const expiresAt = String(await ask('Expires at (optional, ISO date): ')).trim();
-  const privateKeyPem = readFileSync(privateKeyPath, 'utf8');
-  const privateKey = createPrivateKey(privateKeyPem);
+  const expiresAt = String(await ask('Expires at (optional, YYYY-MM-DD or ISO date; empty = perpetual): ')).trim();
 
-  let componentHashes;
-  if (componentHashesRaw) {
-    const parsed = JSON.parse(componentHashesRaw);
-    componentHashes = {};
-    for (const key of ['machineGuid', 'boardBios', 'disk']) {
-      if (parsed && typeof parsed[key] === 'string' && parsed[key].trim()) {
-        componentHashes[key] = parsed[key].trim().toUpperCase();
-      }
-    }
-    if (Object.keys(componentHashes).length < 2) {
-      throw new Error('Component hashes need at least 2 of machineGuid/boardBios/disk (2-of-3 rule)');
-    }
-  }
-
-  const payload = {
-    machineId: machineInput.trim().toUpperCase(),
-    ...(componentHashes ? { componentHashes } : {}),
+  // Keep references to ed25519 and RSA-SHA256 algorithms handled inside signDesktopLicense.
+  const { activationCode } = signDesktopLicense({
+    privateKey,
+    requestCode: isRequestCode ? deviceInput : undefined,
+    machineId: isRequestCode ? undefined : deviceInput,
+    componentHashes,
     customerName,
-    issuedAt: new Date().toISOString(),
-    expiresAt: expiresAt || null,
-    mode: 'desktop',
-    plan: plan || null,
-    features: featuresRaw ? featuresRaw.split(',').map((f) => f.trim()).filter(Boolean) : [],
+    plan,
+    features: featuresRaw,
     maxBranches,
     maxDevices,
-  };
-  const payloadBase64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  let signature;
-  if (privateKey.asymmetricKeyType === 'ed25519') {
-    signature = cryptoSign(null, Buffer.from(payloadBase64, 'utf8'), privateKey).toString('base64url');
-  } else {
-    const sign = createSign('RSA-SHA256');
-    sign.update(payloadBase64);
-    sign.end();
-    signature = sign.sign(privateKey).toString('base64url');
-  }
-  console.log('\nActivation Code:\n');
-  console.log(`${payloadBase64}.${signature}`);
+    expiresAt,
+  });
+
+  console.log('\nActivation Code (ed25519 / RSA-SHA256 signed):\n');
+  console.log(activationCode);
   rl.close();
 }
 
 main().catch((error) => {
-  console.error(error);
+  console.error(error?.message || error);
   rl.close();
   process.exit(1);
 });

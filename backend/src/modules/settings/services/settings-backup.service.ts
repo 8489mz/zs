@@ -30,7 +30,9 @@ import {
   listBackupFilePaths,
   resolveAutomatedBackupFolder,
   restoreBackupFiles,
+  restoreLocalActivationSettings,
   rotateOldBackups,
+  snapshotLocalActivationSettings,
   validateBackupFilesBeforeRestore,
 } from './settings-backup-desktop';
 import { backupTempPath, removeQuietly } from './settings-backup-stream';
@@ -702,6 +704,8 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
           )`.execute(trx);
         }
 
+        const preservedActivationSettings = await snapshotLocalActivationSettings(trx, scope.tenantId);
+
         for (const table of CLEAR_ORDER) {
           if (preservedCredentialTables.has(String(table))) continue;
           if (!(await this.tableExists(String(table))) || !(await this.tableHasColumn(String(table), 'tenant_id'))) continue;
@@ -943,6 +947,8 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
             existingUserIds,
           );
         }
+
+        await restoreLocalActivationSettings(trx, preservedActivationSettings, scope);
 
         // 4. replica mode above disables FK enforcement, so nothing would stop a bad remap from
         // committing. Check every FK of the restored tables ourselves before the commit.

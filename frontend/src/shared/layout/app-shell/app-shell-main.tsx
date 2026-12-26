@@ -23,6 +23,12 @@ const PwaInstallBanner = lazy(() => import('@/shared/components/PwaInstallBanner
 const QuickAttendanceShortcut = lazy(() => import('@/shared/layout/quick-attendance-shortcut').then((m) => ({ default: m.QuickAttendanceShortcut })));
 const SidebarContextMenu = lazy(() => import('@/shared/layout/SidebarContextMenu').then((m) => ({ default: m.SidebarContextMenu })));
 const ImpersonationBanner = lazy(() => import('@/shared/system/impersonation-banner').then((m) => ({ default: m.ImpersonationBanner })));
+const DesktopActivationGraceBanner = lazy(() =>
+  import('@/shared/system/desktop-activation-grace-banner').then((m) => ({ default: m.DesktopActivationGraceBanner })),
+);
+const DesktopLicenseManualUpgradeTrigger = lazy(() =>
+  import('@/shared/system/desktop-activation-grace-banner').then((m) => ({ default: m.DesktopLicenseManualUpgradeTrigger })),
+);
 const GlobalSearchModal = lazy(() => import('@/shared/components/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal })));
 const DeveloperActivationPanel = lazy(() => import('@/shared/system/DeveloperActivationPanel').then((m) => ({ default: m.DeveloperActivationPanel })));
 const LiveOrderNotificationBanner = lazy(() => import('@/features/storefront/components/LiveOrderNotificationBanner').then((m) => ({ default: m.LiveOrderNotificationBanner })));
@@ -99,6 +105,9 @@ export function AppShellMain({
               ) : null}
               <BootstrapAdminBanner />
               <TrialStatusBanner />
+              <Suspense fallback={null}>
+                <DesktopActivationGraceBanner />
+              </Suspense>
               <SystemStatusBanner />
             </div>
           )}
@@ -213,6 +222,9 @@ export function AppShellMain({
                   <CheckCircleIcon size={14} color="#059669" /> {__t('shared.layout.app_shell.s15', "متصل ومؤمّن")}
                 </span>
               </div>
+              <Suspense fallback={null}>
+                <DesktopLicenseManualUpgradeTrigger />
+              </Suspense>
             </div>
 
             <div style={{ display: 'flex', gap: '10px', justifyContent: 'center' }}>

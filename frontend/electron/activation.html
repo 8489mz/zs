@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تفعيل منظومة Z Systems</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .shell {
+      width: min(680px, 94vw);
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 14px;
+      gap: 12px;
+    }
+    .header-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: #eef2ff;
+      color: #170e5e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .title {
+      font-size: 18px;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.3;
+    }
+    .subtitle {
+      font-size: 12.5px;
+      color: #64748b;
+      margin-top: 2px;
+    }
+    .version-pill {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #170e5e;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-family: Consolas, monospace;
+      direction: ltr;
+    }
+    .steps {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .step-card {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #334155;
+      line-height: 1.5;
+    }
+    .step-card strong {
+      display: block;
+      color: #170e5e;
+      font-size: 12.5px;
+      margin-bottom: 2px;
+    }
+    .field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #1e293b;
+      margin-bottom: 6px;
+    }
+    .field-hint {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #64748b;
+    }
+    .request-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .request-code {
+      flex: 1;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+      direction: ltr;
+      text-align: left;
+      word-break: break-all;
+      user-select: all;
+    }
+    textarea {
+      width: 100%;
+      height: 92px;
+      resize: none;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 12.5px;
+      color: #0f172a;
+      direction: ltr;
+      text-align: left;
+      outline: none;
+    }
+    textarea:focus {
+      border-color: #170e5e;
+      box-shadow: 0 0 0 3px rgba(23, 14, 94, 0.12);
+    }
+    .alert {
+      display: none;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.5;
+    }
+    .alert.error {
+      display: block;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+    }
+    .alert.success {
+      display: block;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #166534;
+    }
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 6px;
+      border-top: 1px solid #f1f5f9;
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      border-radius: 9px;
+      padding: 9px 16px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+      font-family: inherit;
+    }
+    .btn-primary {
+      background: #170e5e;
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: #1e1477; }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-secondary {
+      background: #ffffff;
+      color: #334155;
+      border-color: #cbd5e1;
+    }
+    .btn-secondary:hover { background: #f8fafc; }
+    .meta-note {
+      font-size: 11.5px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="header">
+      <div class="header-title-wrap">
+        <div class="brand-badge" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <path d="m9 12 2 2 4-4"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="title">تفعيل نسخة سطح المكتب — Z Systems</div>
+          <div class="subtitle">التفعيل يتم لمرة واحدة فقط لهذا الجهاز ويعمل بالكامل بدون إنترنت.</div>
+        </div>
+      </div>
+      <div class="version-pill" id="versionPill">v1.0.0</div>
+    </div>
+
+    <div class="steps">
+      <div class="step-card">
+        <strong>1. أرسل رمز هذا الجهاز للإدارة</strong>
+        اضغط على «نسخ رمز الجهاز» وأرسله عبر واتساب.
+      </div>
+      <div class="step-card">
+        <strong>2. الصق كود التفعيل المعتمد</strong>
+        أدخل الكود الذي يصلك واضغط «تفعيل وبدء التشغيل».
+      </div>
+    </div>
+
+    <div>
+      <div class="field-label">
+        <span>رمز طلب الجهاز (Device Request Code)</span>
+        <span class="field-hint" id="componentHint">جاري قراءة بصمة الجهاز...</span>
+      </div>
+      <div class="request-box">
+        <div class="request-code" id="requestCodeText">جاري التجهيز...</div>
+        <button type="button" class="btn btn-secondary" id="copyBtn" disabled>نسخ رمز الجهاز</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="field-label">
+        <span>كود التفعيل</span>
+        <span class="field-hint">صالح لهذا الجهاز فقط</span>
+      </div>
+      <textarea id="codeInput" placeholder="الصق كود التفعيل بالكامل هنا..."></textarea>
+    </div>
+
+    <div id="statusAlert" class="alert" role="alert"></div>
+
+    <div class="footer">
+      <span class="meta-note">التفعيل يستمر تلقائياً بعد التحديثات وإعادة التثبيت على نفس الجهاز.</span>
+      <div class="actions">
+        <button type="button" class="btn btn-secondary" id="closeBtn">إغلاق</button>
+        <button type="button" class="btn btn-primary" id="activateBtn" disabled>تفعيل وبدء التشغيل</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const requestCodeEl = document.getElementById('requestCodeText');
+    const componentHintEl = document.getElementById('componentHint');
+    const versionPillEl = document.getElementById('versionPill');
+    const copyBtn = document.getElementById('copyBtn');
+    const codeInput = document.getElementById('codeInput');
+    const activateBtn = document.getElementById('activateBtn');
+    const closeBtn = document.getElementById('closeBtn');
+    const statusAlert = document.getElementById('statusAlert');
+
+    function showStatus(type, text) {
+      statusAlert.className = 'alert ' + type;
+      statusAlert.textContent = text;
+    }
+
+    function clearStatus() {
+      statusAlert.className = 'alert';
+      statusAlert.textContent = '';
+    }
+
+    async function loadInfo() {
+      try {
+        const info = await window.electronActivationGate.getInfo();
+        requestCodeEl.textContent = info.requestCode || info.machineId || 'تعذر قراءة الرمز';
+        versionPillEl.textContent = 'v' + (info.version || '1.0.0');
+        const count = Number(info.componentCount || 0);
+        componentHintEl.textContent = count >= 2
+          ? 'حماية مرنة (تطابق ' + count + ' مكونات عتاد)'
+          : 'معرف الجهاز الفريد';
+        copyBtn.disabled = !info.requestCode;
+      } catch (err) {
+        showStatus('error', 'تعذر قراءة بصمة الجهاز. أعد تشغيل البرنامج.');
+      }
+    }
+
+    copyBtn.addEventListener('click', async () => {
+      try {
+        const res = await window.electronActivationGate.copyRequestCode();
+        if (res && res.ok) {
+          copyBtn.textContent = 'تم النسخ';
+          setTimeout(() => { copyBtn.textContent = 'نسخ رمز الجهاز'; }, 2000);
+        }
+      } catch {}
+    });
+
+    codeInput.addEventListener('input', () => {
+      clearStatus();
+      activateBtn.disabled = !codeInput.value.trim();
+    });
+
+    activateBtn.addEventListener('click', async () => {
+      const code = codeInput.value.trim();
+      if (!code) return;
+      clearStatus();
+      activateBtn.disabled = true;
+      activateBtn.textContent = 'جاري التحقق...';
+      try {
+        const res = await window.electronActivationGate.submitCode(code);
+        if (res && res.ok) {
+          showStatus('success', 'تم التفعيل بنجاح — جاري تشغيل المنظومة...');
+        } else {
+          showStatus('error', (res && res.error) || 'كود التفعيل غير صالح لهذا الجهاز.');
+          activateBtn.disabled = false;
+          activateBtn.textContent = 'تفعيل وبدء التشغيل';
+        }
+      } catch (err) {
+        showStatus('error', 'حدث خطأ أثناء التحقق من الكود.');
+        activateBtn.disabled = false;
+        activateBtn.textContent = 'تفعيل وبدء التشغيل';
+      }
+    });
+
+    closeBtn.addEventListener('click', () => {
+      window.electronActivationGate.closeApp();
+    });
+
+    loadInfo();
+  </script>
+</body>
+</html>

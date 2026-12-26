@@ -22,6 +22,8 @@ export const ACTIVATION_SETTING_KEYS: ReadonlySet<string> = new Set([
   'activation_license',
   'activationLicense',
   'activation.monotonicLastSeenAt',
+  'activation.legacyOrigin',
+  'activation.legacyGraceStartedAt',
 ]);
 
 /** Keys no restore/import/settings-save may write, for any role. */
