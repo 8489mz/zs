@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
 import { settingsApi } from '@/features/settings';
+import { queryKeys } from '@/app/query-keys';
+import { changedVanSettings, vanSettingsDrafts } from '@/features/delivery-reps/utils/van-settings-draft';
 import { toast } from '@/shared/components/system-alert';
 
 export interface AdminSettingsDialogProps {
@@ -44,12 +46,13 @@ export function AdminSettingsDialog({
   const [autoCommissionDraft, setAutoCommissionDraft] = useState(false);
   useEffect(() => {
     if (featureSettings) {
-      setBlindCountDraft(featureSettings.vanBlindCountMode ?? featureSettings.vanSettlementBlindMode ?? true);
-      setBlindCashDraft(featureSettings.vanBlindCashMode ?? featureSettings.vanSettlementBlindMode ?? true);
-      setShowTargetsDraft(featureSettings.vanShowRepTargets ?? true);
-      setPreSalesDraft(featureSettings.vanPreSalesEnabled === true);
-      setBogoDraft(featureSettings.vanBogoEnabled === true);
-      setAutoCommissionDraft(featureSettings.vanAutoCommissionEnabled === true);
+      const stored = vanSettingsDrafts(featureSettings);
+      setBlindCountDraft(stored.blindCount);
+      setBlindCashDraft(stored.blindCash);
+      setShowTargetsDraft(stored.showTargets);
+      setPreSalesDraft(stored.preSales);
+      setBogoDraft(stored.bogo);
+      setAutoCommissionDraft(stored.autoCommission);
     }
   }, [featureSettings]);
   const featureToggles = [
@@ -222,25 +225,32 @@ export function AdminSettingsDialog({
           <Button
             variant="primary"
             onClick={async () => {
-              if (!settingsLoaded) return;
+              if (!featureSettings) return;
+              const changes = changedVanSettings(featureSettings, {
+                blindCount: blindCountDraft,
+                blindCash: blindCashDraft,
+                showTargets: showTargetsDraft,
+                discountCap: discountCapDraft,
+                preSales: preSalesDraft,
+                bogo: bogoDraft,
+                autoCommission: autoCommissionDraft,
+              });
+              if (Object.keys(changes).length === 0) {
+                setIsSettingsModalOpen(false);
+                return;
+              }
               setIsSavingSettings(true);
               try {
-                await settingsApi.update({
-                  vanBlindCountMode: blindCountDraft,
-                  vanBlindCashMode: blindCashDraft,
-                  vanShowRepTargets: showTargetsDraft,
-                  vanSettlementBlindMode: blindCashDraft,
-                  vanRepDiscountCapPercent: discountCapDraft,
-                  vanPreSalesEnabled: preSalesDraft,
-                  vanBogoEnabled: bogoDraft,
-                  vanAutoCommissionEnabled: autoCommissionDraft,
-                });
+                await settingsApi.update(changes);
                 await queryClient.invalidateQueries({
                   queryKey: ['van-settlement-settings'],
                 });
                 await queryClient.invalidateQueries({
                   queryKey: ['van-sales-active-trip'],
                 });
+                // The general settings screen and the POS read the same keys.
+                await queryClient.invalidateQueries({ queryKey: queryKeys.settings });
+                await queryClient.invalidateQueries({ queryKey: queryKeys.posSettings });
                 toast.success(t('delivery_reps.van_sales_admin_management_page.s61', "تم حفظ إعدادات تصفية الفان والرقابة بنجاح"));
                 setIsSettingsModalOpen(false);
               } catch (err: any) {
