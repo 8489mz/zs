@@ -37,7 +37,7 @@
 | [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 25 | 40 | 16/15 | saas-admin |
 | [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 127 | 113 | 48/76 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
-| [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 16 | 4/4 | auth |
+| [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 17 | 4/4 | auth |
 | [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 87 | 80 | 13/33 | apps-store, settings, updates |
 | [`storefront`](backend/storefront.md) | Primary (Tier 1) | DAG | 64 | 89 | 14/29 | storefront |
 | [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 22 | 4/13 | tax-integration |

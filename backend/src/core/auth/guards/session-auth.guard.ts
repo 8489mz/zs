@@ -144,6 +144,7 @@ export class SessionAuthGuard implements CanActivate {
       const method = String(request.method || '').toUpperCase();
       const allowedWhileMustChange =
         /\/api\/(?:v1\/)?auth\/change-password$/.test(path) ||
+        /\/api\/(?:v1\/)?auth\/skip-password-change$/.test(path) ||
         /\/api\/(?:v1\/)?users\/me\/password$/.test(path) ||
         (method === 'GET' && /\/api\/(?:v1\/)?auth\/me$/.test(path)) ||
         (method === 'POST' && /\/api\/(?:v1\/)?auth\/logout$/.test(path));

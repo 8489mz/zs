@@ -308,7 +308,25 @@ export function PasswordRotationGate() {
             >
               {isSubmitting ? t('shared.system.password_rotation_gate.s8', "جارٍ التحديث...") : t('shared.system.password_rotation_gate.s9', "تحديث كلمة المرور")}
             </Button>
-
+            <Button
+              type="button"
+              disabled={isSubmitting}
+              onClick={async () => {
+                setIsSubmitting(true);
+                setError('');
+                try {
+                  await authApi.skipPasswordChange();
+                  updateUser({ mustChangePassword: false });
+                } catch (skipError) {
+                  setError(skipError instanceof Error ? skipError.message : 'تعذر التخطي. حاول مرة أخرى.');
+                } finally {
+                  setIsSubmitting(false);
+                }
+              }}
+              style={{ width: '100%', height: '40px', fontWeight: 700, fontSize: '0.88rem', background: 'transparent', color: '#334155', border: '1px solid #cbd5e1', borderRadius: '8px' }}
+            >
+              {t('shared.system.password_rotation_gate.s11', "المتابعة بكلمة المرور الحالية (تخطي)")}
+            </Button>
           </div>
         </form>
       </div>

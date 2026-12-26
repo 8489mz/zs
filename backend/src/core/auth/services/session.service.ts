@@ -969,6 +969,12 @@ export class SessionService {
   }
 
 
+  async skipPasswordChange(auth: AuthContext): Promise<void> {
+    const { tenantId } = this.scope(auth);
+    await this.db.updateTable('users').set({ must_change_password: false }).where('id', '=', auth.userId).where(sql<boolean>`tenant_id = ${tenantId}`).execute();
+    this.authCache.invalidateUserSessions(auth.userId);
+  }
+
   async buildMePayload(auth: AuthContext): Promise<Record<string, unknown>> {
     const { tenantId } = this.scope(auth);
     const profile = await this.getSessionUserProfile(auth);

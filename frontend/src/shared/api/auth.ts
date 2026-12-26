@@ -59,6 +59,9 @@ export const authApi = {
       body: JSON.stringify(payload)
     });
   },
+  skipPasswordChange() {
+    return http<{ ok: boolean }>('/api/auth/skip-password-change', { method: 'POST' });
+  },
   // مسارات عامة: من نسي كلمة مروره لا يملك جلسة، فلا مُعترِض 401 عليها.
   requestPasswordReset(payload: RequestPasswordResetPayload) {
     return http<{ ok: boolean }>('/api/auth/password-reset/request', {
