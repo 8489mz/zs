@@ -18,7 +18,12 @@ export async function assertProductionLocationSetting(
   const id = Number(raw);
   const location =
     Number.isInteger(id) && id > 0
-      ? await db.selectFrom('stock_locations').select(['id']).where('id', '=', id).where(tenantPredicate).executeTakeFirst()
+      ? await db
+          .selectFrom('stock_locations')
+          .select(['id'])
+          .where('id', '=', id)
+          .where(tenantPredicate)
+          .executeTakeFirst()
       : null;
   if (!location) {
     throw new AppError('موقع الإنتاج الافتراضي المحدد غير موجود', 'INVALID_PRODUCTION_LOCATION', 400);
