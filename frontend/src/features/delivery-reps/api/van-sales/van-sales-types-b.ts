@@ -26,12 +26,21 @@ export interface VanActiveTripResponse {
   // merged into the settings cache on every active-trip load (the
   // rep device cannot read the settings endpoint itself).
   receiptSettings?: Partial<AppSettings>;
+  /** Signed header of the delivered prices; open trips only. */
+  priceProof?: {
+    priceVersion: string;
+    issuedAt: string;
+    listIds: number[];
+    defaultListId: number | null;
+    sig: string;
+  };
   priceLists?: Array<{
     id: number;
     name: string;
     type: string;
     defaultDiscountPercent: number;
     isDefault: boolean;
+    priceSig?: string;
     items: Array<{
       productId: number | null;
       categoryId: number | null;

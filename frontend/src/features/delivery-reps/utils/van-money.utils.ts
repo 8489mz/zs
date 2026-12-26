@@ -296,6 +296,7 @@ export function buildVanExecuteSaleSyncPayload(raw: Record<string, unknown>): Re
   if (typeof raw.recipientSignature === 'string' && raw.recipientSignature) {
     payload.recipientSignature = raw.recipientSignature;
   }
+  if (typeof raw.priceProof === 'string' && raw.priceProof) payload.priceProof = raw.priceProof;
   if (typeof raw.offlineCreatedAt === 'string' && raw.offlineCreatedAt) {
     payload.offlineCreatedAt = raw.offlineCreatedAt;
   }

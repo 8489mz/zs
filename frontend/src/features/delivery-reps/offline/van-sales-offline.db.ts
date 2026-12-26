@@ -258,6 +258,7 @@ export const vanOfflineDb = {
    */
   recordOfflineSale: async (params: {
     tripId: number;
+    priceProof?: string;
     clientTxId?: string;
     customerId?: number | null;
     customerName?: string;

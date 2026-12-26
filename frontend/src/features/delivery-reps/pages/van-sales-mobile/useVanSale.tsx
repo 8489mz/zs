@@ -30,6 +30,7 @@ import { VanSaleCheckoutModal } from '@/features/delivery-reps/components/VanSal
 import { VanSalesReceiptModal } from '@/features/delivery-reps/components/VanSalesReceiptModal';
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
+import { buildVanPriceProof } from '@/features/delivery-reps/utils/van-price-proof.utils';
 import { applyLinePrice, cartTotals, useVanCartPricing } from '@/features/delivery-reps/pages/van-sales-mobile/useVanCartPricing';
 import { recordOfflineSaleFallback } from '@/features/delivery-reps/pages/van-sales-mobile/van-sale-offline-fallback';
 import { vanSaleTerms } from '@/features/delivery-reps/utils/van-line-price.utils';
@@ -313,7 +314,10 @@ export function useVanSale({
   // the fingerprint: they can legitimately differ on a retry of the
   // same sale and must not rotate the id.
   const saleIdempotency = useStableIdempotencyKey();
-  const executeSaleAttempt = async (payload: any) => {
+  const executeSaleAttempt = async (basket: any) => {
+    // Attached here, outside the idempotency fingerprint: its issue time
+    // changes on every fetch and must not mint a new clientTxId.
+    const payload = { ...basket, priceProof: buildVanPriceProof(data, basket) };
     const isActuallyOffline = typeof navigator !== 'undefined' && !navigator.onLine;
     if (isActuallyOffline) {
       return recordOfflineSaleFallback(payload, data);
@@ -438,7 +442,13 @@ export function useVanSale({
       queryClient.invalidateQueries({ queryKey: ['driver-itinerary'] });
       queryClient.invalidateQueries({ queryKey: ['driver-sales-history'] });
     },
-    onError: (err: any) => showAlert('error', err?.message || 'فشل إصدار الفاتورة'),
+    onError: (err: any) => {
+      // Prices changed while this cart was open: fetch them at once.
+      if (err?.code === 'VAN_PRICES_UPDATED') {
+        queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] });
+      }
+      showAlert('error', err?.message || 'فشل إصدار الفاتورة');
+    },
     onSettled: () => {
       isCheckoutProcessingRef.current = false;
       setIsCheckoutProcessing(false);

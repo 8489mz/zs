@@ -15,6 +15,7 @@ import { driverPortalApi } from '@/shared/api/delivery-reps.api';
 import { toast } from '@/shared/components/system-alert';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { vanSyncEngine } from '@/features/delivery-reps/offline/van-sync.engine';
+import { didVanPricesChange } from '@/features/delivery-reps/utils/van-price-proof.utils';
 import { cacheVanReceiptSettings } from '@/features/delivery-reps/api/van-sales/van-receipt-settings-cache';
 import { clockSkewWarningAr, isClockSkewWarning } from '@/features/delivery-reps/utils/van-clock';
 
@@ -81,6 +82,12 @@ export function useVanTrip({
       try {
         const live = await vanSalesApi.getActiveTrip();
         if (live) {
+          // Read before the snapshot below is overwritten: after a reopen it is the only earlier copy.
+          const previous =
+            queryClient.getQueryData<VanActiveTripResponse>(['van-sales-active-trip']) ??
+            (await vanOfflineDb.getOfflineActiveTrip().catch(() => null));
+          if (didVanPricesChange(previous, live)) toast.info('تم تحديث الأسعار');
+
           if (live.hasActiveTrip) {
             void vanOfflineDb.saveSnapshot(live, session);
           } else {
