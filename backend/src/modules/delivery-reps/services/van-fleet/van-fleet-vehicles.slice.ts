@@ -239,16 +239,17 @@ export class VanFleetVehiclesSlice {
             .execute(trx)
             .then((r: any) => r.rows?.[0]?.reg ?? null)
             .catch(() => null);
-          const orphanStock = stockTable
-            ? await trxAny
-                .selectFrom('product_location_stock')
-                .select((eb: any) => eb.fn.sum('qty').as('qty'))
-                .where('tenant_id', '=', tenantId)
-                .where('location_id', '=', orphanId)
-                .executeTakeFirst()
-                .catch(() => null)
-            : null;
-          if (!orphanTrips && !(Number((orphanStock as any)?.qty || 0) > 0)) {
+          const orphanStockQty = stockTable
+            ? await sql<{ qty: string | null }>`
+                SELECT COALESCE(SUM(qty), 0)::text AS qty
+                FROM product_location_stock
+                WHERE tenant_id = ${tenantId} AND location_id = ${orphanId}
+              `
+                .execute(trx)
+                .then((r) => Number(r.rows?.[0]?.qty || 0))
+                .catch(() => 0)
+            : 0;
+          if (!orphanTrips && !(orphanStockQty > 0)) {
             await trxAny
               .updateTable('stock_locations')
               .set({ is_active: false })
