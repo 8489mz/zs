@@ -455,7 +455,8 @@ export class SettleTripService {
       const deferredSnapshot = evaluateDeferredCount(payload, remainingStocks);
       const deferStockCount = deferredSnapshot !== null;
 
-      // 2. Physical stock audit (skipped when deferred to morning).
+      // 2. Physical stock audit (skipped when deferred to morning);
+      // over-ceiling counts refuse VAN_STOCK_COUNT_IMPLAUSIBLE inside.
       const audit = await auditUnlessDeferred(trxAny, {
         defer: deferStockCount,
         tenantId,

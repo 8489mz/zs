@@ -1,11 +1,6 @@
 import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
-import {
-  AccountingPostingService,
-  tenantBaseCurrency,
-  currencyMoneyDigits,
-  roundMoney,
-} from '../../../accounting/accounting-door';
+import { AccountingPostingService, tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../van-common.util';
 import type { VanTripLifecycleDeps } from './van-trip-types';
 import { resolveSettlementBranchId } from './settlement-helpers.service';
 import { auditSettleStockCounts } from './van-stock-count-ceiling.slice';
@@ -104,7 +99,7 @@ export async function resolveDeferredStockCount(
   const systemAuth = await deps.resolveSystemAuthContext(tenantId, accountId);
   let result: any = null;
   await deps.db.transaction().execute(async (trx: any) => {
-    const trxAny = trx as any;
+    const trxAny: any = trx;
     const trip = await trxAny
       .selectFrom('van_sales_trips')
       .select(['id', 'van_location_id', 'source_warehouse_id', 'stock_count_snapshot', 'stock_count_deferred_at'])

@@ -61,6 +61,15 @@ async function findPendingLoadHolds(
  * dispenses on top of a vehicle whose morning count is still owed.
  */
 export async function assertNoPendingDeferredCount(q: any, tenantId: string, repId: number): Promise<void> {
+  // Pre-migration schemas (hand-built test harnesses) have no deferred
+  // columns; probing information_schema first keeps a missing column
+  // from aborting the caller's transaction.
+  const col = await sql<{
+    ok: number;
+  }>`select 1 as ok from information_schema.columns where table_name = 'van_sales_trips' and column_name = 'stock_count_deferred_at'`.execute(
+    q,
+  );
+  if (!col.rows?.length) return;
   const pending = await q
     .selectFrom('van_sales_trips')
     .select(['id'])
@@ -68,8 +77,7 @@ export async function assertNoPendingDeferredCount(q: any, tenantId: string, rep
     .where('tenant_id', '=', tenantId)
     .where('stock_count_deferred_at', 'is not', null)
     .where('stock_count_resolved_at', 'is', null)
-    .executeTakeFirst()
-    .catch(() => null);
+    .executeTakeFirst();
   if (pending) {
     throw new AppError(
       'يوجد جرد صباحي معلّق لبضاعة السيارة من إغلاق امبارح — اعمل الجرد الأول (إبقاء أو إرجاع للمستودع) قبل أي تحميل جديد',
