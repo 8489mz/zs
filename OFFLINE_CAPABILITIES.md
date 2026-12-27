@@ -50,7 +50,12 @@
 
 <a id="offline-desktop-printing"></a>
 ### الطباعة
-- طباعة الإيصالات والملصقات وفتح الدرج تتم من Electron (`frontend/electron/thermal-label-printer.cjs` و`kick-drawer.ps1`). تفاصيل الكاشير والمطبخ تضاف في الجزء التالي من هذه الحزمة.
+- طباعة الإيصالات والملصقات وفتح الدرج تتم من Electron: `silent-print.cjs` يختار طابور Windows الحراري (`thermal-label-printer.cjs` و`thermal-spool-runner.cjs`) ثم Chromium، وفتح الدرج عبر `kick-drawer.ps1`.
+- لا يعاد إرسال المستند تلقائياً إلا عند التأكد أنه لم يُرسل شيء (لم تبدأ خدمة الطابور، أو فشلت الكتابة إليها، أو فشل صريح). عند انتهاء المهلة أو انقطاع الخدمة بعد الإرسال تعود النتيجة «غير مؤكدة».
+- الطباعة المتعثرة أو غير المؤكدة تظهر في الكاشير بزر «طباعة متعثرة»: العدد والعنوان وإعادة الطباعة والتجاهل. القائمة تحتفظ بآخر 5 مستندات وتنبّه عند حذف الأقدم، ولا تبقى بعد إغلاق الصفحة.
+- فاتورة مطعم محفوظة بدون إنترنت (النسخة السحابية) تطبع تذكرة المطبخ محلياً مرة واحدة عند مفتاح الطباعة التلقائية بعد الترحيل، ولا تُطبع ثانية عند المزامنة.
+- عند تعذر التأكد من وصول طلب طابعة الشبكة للخادم يظهر تنبيه بمراجعة المطبخ بدلاً من طباعة نسخة محلية.
+- حفظ الإعدادات لا يغيّر طابعة هذا الجهاز المختارة سابقاً إلا إذا تغيّرت قيمة الطابعة نفسها في هذا الحفظ.
 
 ## الحدود وقرارات المالك
 
@@ -60,5 +65,5 @@
 
 ## التحقق
 
-- `desktop-mode-isolation-guard` · `desktop-cloud-leak-guard` · `desktop-migration-upgrade-guard` · `desktop-migration-upgrade-data` · `desktop-migration-backup-safety` · `electron-secrets-window` · `backup-interrupted-leftovers` (في `backend/test/critical/`).
+- `desktop-mode-isolation-guard` · `desktop-cloud-leak-guard` · `desktop-migration-upgrade-guard` · `desktop-migration-upgrade-data` · `desktop-migration-backup-safety` · `electron-secrets-window` · `backup-interrupted-leftovers` · `electron-print-outcome` · `kitchen-printer-send` (في `backend/test/critical/`).
 - لم يُشغّل تطبيق Electron ولا بناء إنتاجي في هذه الجولة.
