@@ -95,7 +95,10 @@ export async function auditUnlessDeferred(
  */
 export async function clearSupersededDeferredCounts(
   trx: any,
-  args: { tenantId: string; repId: number; exceptTripId: number; actorUserId?: number | null },
+  tenantId: string,
+  repId: number,
+  exceptTripId: number,
+  actorUserId?: number | null,
 ): Promise<void> {
   const col = await sql<{
     ok: number;
@@ -107,15 +110,91 @@ export async function clearSupersededDeferredCounts(
     .updateTable('van_sales_trips')
     .set({
       stock_count_resolved_at: sql`NOW()`,
-      stock_count_resolved_by: args.actorUserId || null,
+      stock_count_resolved_by: actorUserId || null,
       updated_at: sql`NOW()`,
     })
-    .where('tenant_id', '=', args.tenantId)
-    .where('rep_id', '=', args.repId)
-    .where('id', '!=', args.exceptTripId)
+    .where('tenant_id', '=', tenantId)
+    .where('rep_id', '=', repId)
+    .where('id', '!=', exceptTripId)
     .where('stock_count_deferred_at', 'is not', null)
     .where('stock_count_resolved_at', 'is', null)
     .execute();
+}
+
+export async function settleDeferredAudit(
+  trx: any,
+  payload: any,
+  remainingStocks: any[],
+  tenantId: string,
+  vanLocationId: number,
+  openedAt: any,
+) {
+  const deferredSnapshot = evaluateDeferredCount(payload, remainingStocks);
+  const audit = await auditUnlessDeferred(trx, {
+    defer: deferredSnapshot !== null,
+    tenantId,
+    tripId: payload.tripId,
+    vanLocationId,
+    openedAt,
+    remainingStocks,
+    countedStock: payload.countedStock,
+  });
+  return { deferredSnapshot, ...audit };
+}
+
+/** Pending cumulative count for rep screens (current book merged). */
+export async function loadPendingDeferredCount(db: any, tenantId: string, repId: number, blind: boolean) {
+  const row = await db
+    .selectFrom('van_sales_trips')
+    .select(['id', 'van_location_id', 'stock_count_deferred_at', 'stock_count_snapshot'])
+    .where('tenant_id', '=', tenantId)
+    .where('rep_id', '=', repId)
+    .where('stock_count_deferred_at', 'is not', null)
+    .where('stock_count_resolved_at', 'is', null)
+    .orderBy('id', 'desc')
+    .executeTakeFirst()
+    .catch(() => null);
+  if (!row) return null;
+  const snap =
+    (typeof row.stock_count_snapshot === 'string' ? JSON.parse(row.stock_count_snapshot) : row.stock_count_snapshot) ||
+    [];
+  const current = await db
+    .selectFrom('product_location_stock as pls')
+    .innerJoin('products as p', (join: any) =>
+      join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+    )
+    .select([
+      'pls.product_id as productId',
+      sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
+      sql<string>`coalesce(p.name, '')`.as('name'),
+    ])
+    .where('pls.location_id', '=', Number(row.van_location_id))
+    .where('pls.tenant_id', '=', tenantId)
+    .where(sql<boolean>`cast(pls.qty as numeric) <> 0`)
+    .execute()
+    .catch(() => []);
+  const byId = new Map<number, any>();
+  for (const i of snap)
+    byId.set(Number(i.productId), {
+      productId: Number(i.productId),
+      productName: String(i.productName || ''),
+      expectedQty: 0,
+    });
+  for (const r of current)
+    byId.set(Number(r.productId), {
+      productId: Number(r.productId),
+      productName: String(r.name || ''),
+      expectedQty: Number(r.qty || 0),
+    });
+  return {
+    tripId: Number(row.id),
+    deferredAt: String(row.stock_count_deferred_at),
+    items: [...byId.values()].map((i: any) => ({
+      productId: i.productId,
+      productName: i.productName,
+      ...(blind ? {} : { expectedQty: i.expectedQty }),
+    })),
+  };
 }
 
 export type DeferredReturnMode = 'keep' | 'return_all' | 'return_part';
