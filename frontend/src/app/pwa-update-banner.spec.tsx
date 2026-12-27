@@ -326,7 +326,10 @@ describe('PwaUpdateBanner', () => {
     // Unit-level simulation of two deploys. Running build-a, build-b
     // waiting: the banner shows once and a re-announce of the same
     // waiting worker after dismissal stays hidden.
-    (globalThis as Record<string, unknown>).__APP_BUILD_ID__ = 'build-a';
+    const meta = document.createElement('meta');
+    meta.setAttribute('name', 'app-build-id');
+    meta.setAttribute('content', 'build-a');
+    document.head.appendChild(meta);
     try {
       render(<PwaUpdateBanner />);
       await announceUpdate(fakeWorkbox('/sw.js?v=build-b'));
@@ -340,14 +343,14 @@ describe('PwaUpdateBanner', () => {
       // build-b worker is still the waiting one (old worker controls):
       // announcing it again must not bring the banner back.
       localStorage.clear();
-      (globalThis as Record<string, unknown>).__APP_BUILD_ID__ = 'build-b';
+      meta.setAttribute('content', 'build-b');
       await announceUpdateHidden(fakeWorkbox('/sw.js?v=build-b'));
 
       // A genuinely newer build still shows the banner.
       await announceUpdate(fakeWorkbox('/sw.js?v=build-c'));
       expect(screen.getByText(BANNER_TEXT)).toBeInTheDocument();
     } finally {
-      delete (globalThis as Record<string, unknown>).__APP_BUILD_ID__;
+      meta.remove();
     }
   });
 });

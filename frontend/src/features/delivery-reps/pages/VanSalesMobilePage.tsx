@@ -21,6 +21,7 @@ import { VanFailedOutboxBanner } from '@/features/delivery-reps/components/VanFa
 import { VanApkDownloadBanner } from '../components/VanApkDownloadBanner';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { isVanRepShell } from '@/lib/van-rep-shell';
+import { appBuildId } from '@/lib/build-id';
 import { systemConfirm } from '@/shared/components/system-alert';
 import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, installVanRepSwipeBack, installVanRepOpenScrollGuard } from '../utils/van-rep-device-guards';
 
@@ -393,7 +394,7 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
                   alignItems: 'center',
                 }}
               >
-                {typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : 'dev'}
+                {appBuildId()}
               </span>
             </div>
           </div>

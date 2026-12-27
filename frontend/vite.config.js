@@ -12,6 +12,26 @@ export default defineConfig(function (_a) {
     return {
         base: isDesktop ? './' : '/',
         plugins: [
+            {
+                // INV-SERVICE-WORKER-BUILD-MARKER: the tag is the deployed commit
+                // (git short HEAD; CI env / the static version file / timestamp only
+                // as fallbacks — see scripts/get-build-tag.ts), so two consecutive
+                // deploys never share a worker URL and a dismissed update banner
+                // re-shows on the next build. It is injected as a meta tag in
+                // index.html, never into a JS bundle: inlining it renamed 361
+                // asset files per deploy through the entry-hash cascade. The one
+                // reader is src/lib/build-id.ts.
+                name: 'app-build-id-meta',
+                transformIndexHtml: function () {
+                    return [
+                        {
+                            tag: 'meta',
+                            attrs: { name: 'app-build-id', content: getBuildTag({ root: __dirname }) },
+                            injectTo: 'head',
+                        },
+                    ];
+                },
+            },
             react(),
             VitePWA({
                 // INV-PWA-UPDATE-PROMPT: 'prompt', never the automatic registration
@@ -156,12 +176,6 @@ export default defineConfig(function (_a) {
         resolve: { alias: { '@': path.resolve(__dirname, './src') } },
         define: {
             __APP_VERSION__: JSON.stringify(pkg.version),
-            // INV-SERVICE-WORKER-BUILD-MARKER: the tag is the deployed commit
-            // (git short HEAD; CI env / the static version file / timestamp only
-            // as fallbacks — see scripts/get-build-tag.ts), so two consecutive
-            // deploys never share a worker URL and a dismissed update banner
-            // re-shows on the next build. The static file alone froze the tag.
-            __APP_BUILD_ID__: JSON.stringify(getBuildTag({ root: __dirname })),
         },
         server: {
             host: true,

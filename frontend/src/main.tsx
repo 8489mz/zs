@@ -11,6 +11,7 @@ initErrorTracking();
 
 import { reportFrontendError } from '@/lib/frontend-error-report';
 import { isElectronOrSelfContainedDesktop } from '@/lib/runtime-environment';
+import { readBuildId } from '@/lib/build-id';
 
 const reportGlobalError = (error: any, type: string) => {
   reportFrontendError({
@@ -75,7 +76,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isElectron
   } else {
     import('workbox-window')
       .then(({ Workbox }) => {
-        const swUrl = `/sw.js?v=${typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : Date.now()}`;
+        const swUrl = `/sw.js?v=${readBuildId() ?? Date.now()}`;
         const wb = new Workbox(swUrl, { scope: '/' });
 
         // INV-NO-FORCED-UPDATE-RELOAD: a deployed build must never interrupt

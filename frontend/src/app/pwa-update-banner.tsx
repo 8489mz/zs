@@ -23,6 +23,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Workbox } from 'workbox-window';
+import { readBuildId } from '@/lib/build-id';
 
 /** Persistent (localStorage) key for the dismissed update. The stored value is the WAITING
  * worker's script URL, so a new build re-shows the banner. Only a real
@@ -89,9 +90,7 @@ function workerBuildId(workerId: string | null): string | null {
 }
 
 function runningBuildId(): string | null {
-  return typeof __APP_BUILD_ID__ !== 'undefined' && __APP_BUILD_ID__
-    ? String(__APP_BUILD_ID__)
-    : null;
+  return readBuildId();
 }
 
 async function resolveWaitingWorkerId(wb: Workbox): Promise<string | null> {
