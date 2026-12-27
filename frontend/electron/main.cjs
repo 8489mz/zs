@@ -29,8 +29,12 @@ const {
   warmThermalSpooler,
   shutdownThermalSpooler,
 } = require('./thermal-label-printer.cjs');
-let sharedChromiumPrintWin = null;
-let chromiumPrintQueue = Promise.resolve();
+const { createSilentPrinter } = require('./silent-print.cjs');
+const silentPrinter = createSilentPrinter({
+  BrowserWindow,
+  printThermalLabels: printThermalLabelsOnWindows,
+  printThermalReceipt: printThermalReceiptOnWindows,
+});
 let runtimeConfigInstance = null;
 let seasonalThemeStore = null;
 let currentConfig = null;
@@ -949,12 +953,7 @@ app.whenReady().then(async () => {
     isQuitting = true;
     cleanShutdownPromise = (async () => {
       try { shutdownThermalSpooler(); } catch {}
-      try {
-        if (sharedChromiumPrintWin && !sharedChromiumPrintWin.isDestroyed()) {
-          sharedChromiumPrintWin.destroy();
-        }
-        sharedChromiumPrintWin = null;
-      } catch {}
+      try { silentPrinter.dispose(); } catch {}
       // Destroy all renderer windows so Chromium child processes release file handles before update swap.
       try {
         for (const win of BrowserWindow.getAllWindows()) {
@@ -1052,108 +1051,7 @@ app.whenReady().then(async () => {
     }
   });
 
-  ipcMain.handle('print-html-silent', async (_event, options = {}) => {
-    const { html, deviceName, pageSize, receiptWidthMm, pageSizeMm, orientation } = options || {};
-    if (typeof html !== 'string' || !html.trim() || html.length > 4 * 1024 * 1024) {
-      return { ok: false, error: 'Invalid print document' };
-    }
-    const customWidthMm = Number(pageSizeMm && pageSizeMm.widthMm);
-    const customHeightMm = Number(pageSizeMm && pageSizeMm.heightMm);
-    const hasCustomLabelSize =
-      Number.isFinite(customWidthMm) && customWidthMm > 0 && Number.isFinite(customHeightMm) && customHeightMm > 0;
-    if (process.platform === 'win32' && hasCustomLabelSize) {
-      const thermalRes = await printThermalLabelsOnWindows({
-        BrowserWindow,
-        html,
-        deviceName,
-        widthMm: customWidthMm,
-        heightMm: customHeightMm,
-      });
-      if (thermalRes && thermalRes.ok) {
-        return thermalRes;
-      }
-      console.warn('[ELECTRON] Windows thermal label spooler failed, falling back to Chromium print:', thermalRes && thermalRes.error);
-    }
-    if (process.platform === 'win32' && pageSize === 'receipt' && !hasCustomLabelSize) {
-      const receiptRes = await printThermalReceiptOnWindows({
-        BrowserWindow,
-        html,
-        deviceName,
-        receiptWidthMm: receiptWidthMm === 58 ? 58 : 80,
-      });
-      if (receiptRes && receiptRes.ok) {
-        return receiptRes;
-      }
-      console.warn('[ELECTRON] Windows thermal receipt spooler failed, falling back to Chromium print:', receiptRes && receiptRes.error);
-    }
-    const resolvedPageSize =
-      hasCustomLabelSize
-        ? { width: Math.round(customWidthMm * 1000), height: Math.round(customHeightMm * 1000) }
-        : pageSize === 'receipt'
-          ? { width: receiptWidthMm === 58 ? 58000 : 80000, height: 297000 }
-          : (pageSize === 'A4' ? 'A4' : undefined);
-    const runChromiumSilentPrint = () => new Promise((resolve) => {
-      let completed = false;
-      const cleanupListeners = (win) => {
-        if (!win || win.isDestroyed()) return;
-        win.webContents.removeListener('did-fail-load', onFail);
-        win.webContents.removeListener('did-finish-load', onFinish);
-      };
-      const finish = (result) => {
-        if (completed) return;
-        completed = true;
-        clearTimeout(watchdog);
-        cleanupListeners(sharedChromiumPrintWin);
-        resolve(result);
-      };
-      const watchdog = setTimeout(() => {
-        try {
-          if (sharedChromiumPrintWin && !sharedChromiumPrintWin.isDestroyed()) {
-            sharedChromiumPrintWin.destroy();
-          }
-          sharedChromiumPrintWin = null;
-        } catch {}
-        finish({ ok: false, error: 'Printing timed out' });
-      }, 30000);
-      const onFail = (_e, code, reason) =>
-        finish({ ok: false, error: `Print document failed to load (${code}): ${reason}` });
-      const onFinish = () => {
-        setTimeout(() => {
-          if (completed || !sharedChromiumPrintWin || sharedChromiumPrintWin.isDestroyed()) return;
-          try {
-            sharedChromiumPrintWin.webContents.print({
-              silent: true,
-              printBackground: true,
-              deviceName: typeof deviceName === 'string' ? deviceName : undefined,
-              margins: { marginType: 'none' },
-              ...(orientation === 'landscape' ? { landscape: true } : {}),
-              pageSize: resolvedPageSize
-            }, (success, reason) => finish(success ? { ok: true } : { ok: false, error: reason || 'Print failed' }));
-          } catch (error) {
-            finish({ ok: false, error: String(error.message || error) });
-          }
-        }, 20);
-      };
-      try {
-        if (!sharedChromiumPrintWin || sharedChromiumPrintWin.isDestroyed()) {
-          sharedChromiumPrintWin = new BrowserWindow({
-            show: false,
-            webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, javascript: false }
-          });
-        }
-        sharedChromiumPrintWin.webContents.once('did-fail-load', onFail);
-        sharedChromiumPrintWin.webContents.once('did-finish-load', onFinish);
-        sharedChromiumPrintWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-          .catch((error) => finish({ ok: false, error: String(error.message || error) }));
-      } catch (error) {
-        finish({ ok: false, error: String(error.message || error) });
-      }
-    });
-
-    const queuedPrint = chromiumPrintQueue.catch(() => {}).then(runChromiumSilentPrint);
-    chromiumPrintQueue = queuedPrint.catch(() => {});
-    return queuedPrint;
-  });
+  ipcMain.handle('print-html-silent', (_event, options = {}) => silentPrinter.print(options));
 
   // Handle IPC for Cash Drawer Kick
   ipcMain.handle('kick-cash-drawer', async (e, { deviceName } = {}) => {

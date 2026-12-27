@@ -149,12 +149,15 @@ test('Electron build config and Vite desktop mode preserve relative paths and un
   assert.match(viteConfig, /base:\s*isDesktop\s*\?\s*'\.\/'\s*:\s*'\/'/);
 
   // Guard silent print custom label geometry + clean print window teardown
-  assert.ok(/pageSizeMm/.test(main), 'main.cjs print-html-silent must support custom pageSizeMm');
+  const silentPrint = readText('frontend/electron/silent-print.cjs');
+  assert.ok(/ipcMain\.handle\('print-html-silent'[^\n]*silentPrinter\.print\(options\)/.test(main), 'main.cjs must route print-html-silent to the silent printer');
+  assert.ok(/silentPrinter\.dispose\(\)/.test(main), 'main.cjs must dispose the hidden print window on shutdown');
+  assert.ok(/pageSizeMm/.test(silentPrint), 'print-html-silent must support custom pageSizeMm');
   assert.ok(
-    /orientation === 'landscape'[\s\S]*landscape:\s*true/.test(main),
-    'main.cjs print-html-silent must support landscape orientation',
+    /orientation === 'landscape'[\s\S]*landscape:\s*true/.test(silentPrint),
+    'print-html-silent must support landscape orientation',
   );
-  assert.ok(/sharedChromiumPrintWin\.destroy\(\)/.test(main), 'main.cjs print-html-silent must destroy hidden print window on finish');
+  assert.ok(/chromiumWin\.destroy\(\)/.test(silentPrint), 'print-html-silent must destroy its hidden print window');
 });
 
 if (process.env.ZS_VERIFY_ELECTRON_RUNTIME === '1') {

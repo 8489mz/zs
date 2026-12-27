@@ -730,6 +730,7 @@
     "test/critical/desktop-migration-backup-safety.spec.ts",
     "test/critical/electron-secrets-window.spec.ts",
     "test/critical/backup-interrupted-leftovers.spec.ts",
+    "test/critical/electron-print-outcome.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }
