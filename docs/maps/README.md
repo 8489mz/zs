@@ -25,7 +25,7 @@
 | [`inventory`](backend/inventory.md) | Core (Tier 1) | DAG | 49 | 57 | 19/39 | inventory, products |
 | [`maintenance`](backend/maintenance.md) | Primary (Tier 1) | DAG | 13 | 9 | 2/10 | maintenance |
 | [`manager-actions`](backend/manager-actions.md) | Primary (Tier 1) | DAG | 6 | 2 | 0/18 | approvals |
-| [`manufacturing`](backend/manufacturing.md) | Primary (Tier 1) | DAG | 7 | 16 | 8/15 | manufacturing |
+| [`manufacturing`](backend/manufacturing.md) | Primary (Tier 1) | DAG | 8 | 16 | 8/15 | manufacturing |
 | [`maritime-freight`](backend/maritime-freight.md) | Tier-2 Quarantine | DAG | 61 | 112 | 29/31 | maritime-freight |
 | [`partners`](backend/partners.md) | Core (Tier 1) | DAG | 18 | 25 | 6/15 | accounts, customers, suppliers |
 | [`pharmacy`](backend/pharmacy.md) | Primary (Tier 1) | DAG | 22 | 19 | 4/11 | pharmacy |

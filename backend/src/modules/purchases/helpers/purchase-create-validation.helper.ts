@@ -1,6 +1,7 @@
 import { Kysely, sql } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import { applyDocumentUnits, type DocumentUnitClaim } from '../../../common/utils/document-unit-multiplier.engine';
 
 /**
  * Prompt 6 [P11] — purchase creation discipline: lifecycle status is
@@ -60,5 +61,31 @@ export async function validatePurchaseCreateDiscipline(
         );
       }
     }
+  }
+}
+
+/** Server-only: lines of the order being converted. Never read from the body. */
+export type KeptUnits = ReadonlyArray<DocumentUnitClaim>;
+
+/** The request lines of a new purchase, with the server-decided unit multiplier. */
+export async function requirePurchaseLines<T extends { productId: number; unitName?: string; unitMultiplier?: number }>(
+  db: Kysely<Database>,
+  tenantId: string,
+  lines: T[] | undefined,
+  kept?: KeptUnits,
+): Promise<T[]> {
+  const items = lines || [];
+  if (!items.length) throw new AppError('Purchase must include at least one item', 'PURCHASE_ITEMS_REQUIRED', 400);
+  await applyDocumentUnits(db, tenantId, items, { kept });
+  return items;
+}
+
+/** A stored boolean setting, kept either as JSON or as plain text. */
+export function isSettingOn(value: string | null | undefined): boolean {
+  if (!value) return false;
+  try {
+    return JSON.parse(value) === true;
+  } catch {
+    return String(value).toLowerCase() === 'true';
   }
 }

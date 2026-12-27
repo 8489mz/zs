@@ -35,7 +35,7 @@ import {
   upsertWorkCenter,
 } from './manufacturing-work-centers.helper';
 import { roundBaseQty } from '../../../common/utils/unit-base-qty.util';
-import { resolveDocumentUnits, type DocumentUnitClaim } from '../../../common/utils/document-unit-multiplier.engine';
+import { verifiedBomLines } from './manufacturing-bom-units.helper';
 
 @Injectable()
 export class ManufacturingService {
@@ -66,22 +66,6 @@ export class ManufacturingService {
     if (owned.length !== requested.length) {
       throw new AppError('BOM product not found in tenant', 'BOM_PRODUCT_NOT_FOUND', 404);
     }
-  }
-
-  /** Each recipe line with the multiplier the component's own units give. */
-  private async verifiedBomLines(
-    trx: Kysely<Database> | Transaction<Database>,
-    tenantId: string,
-    lines: CreateBomDto['lines'],
-    kept: DocumentUnitClaim[] = [],
-  ): Promise<Array<CreateBomDto['lines'][number] & { unitMultiplier: number }>> {
-    const units = await resolveDocumentUnits(
-      trx,
-      tenantId,
-      lines.map((line) => ({ ...line, productId: line.componentProductId })),
-      { kept, measures: true },
-    );
-    return lines.map((line, index) => ({ ...line, unitMultiplier: units[index]?.multiplier ?? 1 }));
   }
 
   private async assertNoCircularDependency(
@@ -169,7 +153,7 @@ export class ManufacturingService {
 
       bomId = Number(bom.id);
 
-      const lines = (await this.verifiedBomLines(trx, scope.tenantId, payload.lines)).map((line) => ({
+      const lines = (await verifiedBomLines(trx, scope.tenantId, payload.lines)).map((line) => ({
         tenant_id: scope.tenantId,
         bom_id: bomId,
         component_product_id: line.componentProductId,
@@ -286,7 +270,7 @@ export class ManufacturingService {
         .where('tenant_id', '=', scope.tenantId)
         .where('bom_id', '=', id)
         .execute();
-      const verified = await this.verifiedBomLines(
+      const verified = await verifiedBomLines(
         trx,
         scope.tenantId,
         payload.lines,
