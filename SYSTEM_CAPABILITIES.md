@@ -21,6 +21,7 @@ flowchart TD
 | --- | --- | --- |
 | الهوية والأمان وعزل الشركات | [PLATFORM_CAPABILITIES.md](PLATFORM_CAPABILITIES.md) | `activation`, `sessions`, `users` |
 | التشغيل والنشر والأداء والنسخ الاحتياطي | [RUNTIME_CAPABILITIES.md](RUNTIME_CAPABILITIES.md) | مجال مشترك/قطاعي |
+| النسخة المكتبية والعمل بدون إنترنت | [OFFLINE_CAPABILITIES.md](OFFLINE_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | الواجهة والتنقل والتوطين | [UI_CAPABILITIES.md](UI_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | التحقق والتدقيق والسجلات المشتركة | [QA_CAPABILITIES.md](QA_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | الإعدادات والأنشطة والباقات | [SETTINGS_CAPABILITIES.md](SETTINGS_CAPABILITIES.md) | `settings` |

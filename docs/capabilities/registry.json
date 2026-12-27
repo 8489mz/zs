@@ -18,6 +18,12 @@
       "modules": []
     },
     {
+      "id": "offline",
+      "title": "النسخة المكتبية والعمل بدون إنترنت",
+      "file": "OFFLINE_CAPABILITIES.md",
+      "modules": []
+    },
+    {
       "id": "ui",
       "title": "الواجهة والتنقل والتوطين",
       "file": "UI_CAPABILITIES.md",
