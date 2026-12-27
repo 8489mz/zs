@@ -2,6 +2,7 @@ import { Kysely, sql } from '../../../../database/kysely';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import { FLEET_VEHICLE_STATUSES, deriveFleetVehicleStatus } from '../van-common.util';
+import { syncVehiclePlateRename } from './van-fleet-plate-sync.helper';
 
 export class VanFleetVehiclesSlice {
   constructor(private readonly db: Kysely<Database>) {}
@@ -206,6 +207,62 @@ export class VanFleetVehiclesSlice {
       }
     }
 
+    // INV-VAN-ONE-WAREHOUSE-PER-VEHICLE: manually assigning a rep who
+    // already owns a van warehouse (VAN_<repId> from his first load,
+    // plate typed on the rep) must not strand that loaded location
+    // by repointing him at the fleet VAN-CAR warehouse. The rep's
+    // existing location wins and the vehicle adopts it; the fleet
+    // orphan is deactivated only when it holds no stock and no trip
+    // ever used it, so nothing loaded is ever hidden.
+    let effectiveLocationId = vehicle.van_location_id ? Number(vehicle.van_location_id) : null;
+    if (nextRepId) {
+      const nextRep = await trxAny
+        .selectFrom('delivery_representatives')
+        .select(['van_location_id'])
+        .where('id', '=', nextRepId)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst();
+      const repLocationId = nextRep?.van_location_id ? Number(nextRep.van_location_id) : null;
+      if (repLocationId && repLocationId !== effectiveLocationId) {
+        const orphanId = effectiveLocationId;
+        effectiveLocationId = repLocationId;
+        if (orphanId) {
+          const orphanTrips = await trxAny
+            .selectFrom('van_sales_trips')
+            .select(['id'])
+            .where('tenant_id', '=', tenantId)
+            .where('van_location_id', '=', orphanId)
+            .executeTakeFirst()
+            .catch(() => null);
+          const stockTable = await sql<{ reg: string | null }>`
+            SELECT to_regclass('product_location_stock')::text AS reg
+          `
+            .execute(trx)
+            .then((r: any) => r.rows?.[0]?.reg ?? null)
+            .catch(() => null);
+          const orphanStockQty = stockTable
+            ? await sql<{ qty: string | null }>`
+                SELECT COALESCE(SUM(qty), 0)::text AS qty
+                FROM product_location_stock
+                WHERE tenant_id = ${tenantId} AND location_id = ${orphanId}
+              `
+                .execute(trx)
+                .then((r) => Number(r.rows?.[0]?.qty || 0))
+                .catch(() => 0)
+            : 0;
+          if (!orphanTrips && !(orphanStockQty > 0)) {
+            await trxAny
+              .updateTable('stock_locations')
+              .set({ is_active: false })
+              .where('id', '=', orphanId)
+              .where('tenant_id', '=', tenantId)
+              .execute()
+              .catch(() => null);
+          }
+        }
+      }
+    }
+
     if (currentRepId) {
       await trxAny
         .updateTable('delivery_representatives')
@@ -219,6 +276,7 @@ export class VanFleetVehiclesSlice {
       .updateTable('fleet_vehicles')
       .set({
         assigned_rep_id: nextRepId,
+        van_location_id: effectiveLocationId,
         status: deriveFleetVehicleStatus(nextRepId, undefined, vehicle.status),
         updated_at: sql`NOW()`,
       })
@@ -231,7 +289,7 @@ export class VanFleetVehiclesSlice {
         .updateTable('delivery_representatives')
         .set({
           is_van_rep: true,
-          van_location_id: vehicle.van_location_id,
+          van_location_id: effectiveLocationId,
           vehicle_plate: vehicle.plate_number,
           updated_at: sql`NOW()`,
         })
@@ -291,19 +349,55 @@ export class VanFleetVehiclesSlice {
         }
       }
 
-      const loc = await trxAny
-        .insertInto('stock_locations')
-        .values({
-          name: locationName,
-          code: locationCode,
-          branch_id: effectiveBranchId,
-          location_type: 'van_stock',
-          is_active: true,
-          tenant_id: tenantId,
-          account_id: accountId,
-        })
-        .returning(['id', 'name'])
-        .executeTakeFirstOrThrow();
+      // INV-VAN-ONE-WAREHOUSE-PER-VEHICLE: one plate = one vehicle =
+      // one van warehouse. A second fleet row for the same plate is
+      // refused, and when the assigned rep (or a rep already carrying
+      // this plate) already owns a van location (VAN_<repId> from his
+      // first load), the fleet vehicle adopts THAT location instead
+      // of minting a duplicate VAN-CAR warehouse beside it and
+      // orphaning the loaded one (Emad 1961/9471).
+      const samePlate = await trxAny
+        .selectFrom('fleet_vehicles')
+        .select(['id'])
+        .where('tenant_id', '=', tenantId)
+        .where('plate_number', '=', plateNumber)
+        .executeTakeFirst();
+      if (samePlate) {
+        throw new AppError(
+          `المركبة بلوحة "${plateNumber}" مسجلة بالفعل في الأسطول`,
+          'VEHICLE_PLATE_ALREADY_REGISTERED',
+          400,
+        );
+      }
+      const ownerRep = await trxAny
+        .selectFrom('delivery_representatives')
+        .select(['id', 'van_location_id'])
+        .where('tenant_id', '=', tenantId)
+        .where('van_location_id', 'is not', null)
+        .where((eb: any) =>
+          payload.assignedRepId
+            ? eb.or([eb('id', '=', Number(payload.assignedRepId)), eb('vehicle_plate', '=', plateNumber)])
+            : eb('vehicle_plate', '=', plateNumber),
+        )
+        .orderBy('id', 'asc')
+        .executeTakeFirst();
+      const reusedLocationId = ownerRep?.van_location_id ? Number(ownerRep.van_location_id) : null;
+
+      const loc = reusedLocationId
+        ? { id: reusedLocationId, name: locationName }
+        : await trxAny
+            .insertInto('stock_locations')
+            .values({
+              name: locationName,
+              code: locationCode,
+              branch_id: effectiveBranchId,
+              location_type: 'van_stock',
+              is_active: true,
+              tenant_id: tenantId,
+              account_id: accountId,
+            })
+            .returning(['id', 'name'])
+            .executeTakeFirstOrThrow();
 
       const inserted = await trxAny
         .insertInto('fleet_vehicles')
@@ -387,6 +481,25 @@ export class VanFleetVehiclesSlice {
         .executeTakeFirst();
       if (!existing) throw new AppError('المركبة غير موجودة', 'NOT_FOUND', 404);
 
+      const oldPlate = String(existing.plate_number || '').trim();
+      const newPlate = payload.plateNumber?.trim() || oldPlate;
+      if (newPlate !== oldPlate) {
+        const clash = await trxAny
+          .selectFrom('fleet_vehicles')
+          .select(['id'])
+          .where('tenant_id', '=', tenantId)
+          .where('plate_number', '=', newPlate)
+          .where('id', '!=', id)
+          .executeTakeFirst();
+        if (clash) {
+          throw new AppError(
+            `المركبة بلوحة "${newPlate}" مسجلة بالفعل في الأسطول`,
+            'VEHICLE_PLATE_ALREADY_REGISTERED',
+            400,
+          );
+        }
+      }
+
       if (payload.assignedRepId !== undefined) {
         await this.reassignVehicleRep(
           trx,
@@ -395,7 +508,7 @@ export class VanFleetVehiclesSlice {
             id: Number(existing.id),
             van_location_id: existing.van_location_id ? Number(existing.van_location_id) : null,
             assigned_rep_id: existing.assigned_rep_id ? Number(existing.assigned_rep_id) : null,
-            plate_number: payload.plateNumber?.trim() || existing.plate_number,
+            plate_number: newPlate,
             status: existing.status || 'available',
           },
           payload.assignedRepId ? Number(payload.assignedRepId) : null,
@@ -406,16 +519,20 @@ export class VanFleetVehiclesSlice {
         payload.assignedRepId !== undefined
           ? await trxAny
               .selectFrom('fleet_vehicles')
-              .select(['assigned_rep_id', 'status'])
+              .select(['assigned_rep_id', 'status', 'van_location_id'])
               .where('id', '=', id)
               .where('tenant_id', '=', tenantId)
               .executeTakeFirstOrThrow()
-          : { assigned_rep_id: existing.assigned_rep_id, status: existing.status };
+          : {
+              assigned_rep_id: existing.assigned_rep_id,
+              status: existing.status,
+              van_location_id: existing.van_location_id,
+            };
 
       await trxAny
         .updateTable('fleet_vehicles')
         .set({
-          plate_number: payload.plateNumber?.trim() || existing.plate_number,
+          plate_number: newPlate,
           model_name: payload.modelName !== undefined ? payload.modelName?.trim() : existing.model_name,
           vehicle_type: payload.vehicleType || existing.vehicle_type,
           vin_chassis: payload.vinChassis !== undefined ? payload.vinChassis?.trim() : existing.vin_chassis,
@@ -444,6 +561,46 @@ export class VanFleetVehiclesSlice {
         .where('id', '=', id)
         .where('tenant_id', '=', tenantId)
         .execute();
+
+      // INV-VAN-VEHICLE-PLATE-SYNC: the rename follows the rep,
+      // the warehouse names and customer route text, same trx. A
+      // rename that already happened before this fix left the old
+      // plate in the warehouse name and on the rep; re-saving the
+      // vehicle with the same plate heals those stale copies.
+      let syncOldPlate = oldPlate;
+      if (syncOldPlate === newPlate && afterReassign.van_location_id) {
+        const loc = await trxAny
+          .selectFrom('stock_locations')
+          .select(['name'])
+          .where('tenant_id', '=', tenantId)
+          .where('id', '=', Number(afterReassign.van_location_id))
+          .executeTakeFirst()
+          .catch(() => null);
+        const stale = String(loc?.name || '')
+          .match(/\(([^)]+)\)/)?.[1]
+          ?.trim();
+        if (stale && stale !== newPlate) {
+          const staleRep = await trxAny
+            .selectFrom('delivery_representatives')
+            .select(['id'])
+            .where('tenant_id', '=', tenantId)
+            .where('vehicle_plate', '=', stale)
+            .executeTakeFirst()
+            .catch(() => null);
+          if (staleRep) syncOldPlate = stale;
+        }
+      }
+      await syncVehiclePlateRename(
+        trxAny,
+        tenantId,
+        {
+          id,
+          assignedRepId: afterReassign.assigned_rep_id ? Number(afterReassign.assigned_rep_id) : null,
+          vanLocationId: afterReassign.van_location_id ? Number(afterReassign.van_location_id) : null,
+        },
+        syncOldPlate,
+        newPlate,
+      );
     });
 
     return this.listFleetVehicles(tenantId);

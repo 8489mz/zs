@@ -10,10 +10,13 @@ import { describe, expect, it, vi } from "vitest";
 import { VanReversalsAdminTab } from "./VanReversalsAdminTab";
 import { createTestQueryClient } from "@/test/test-query-client";
 
-const { mockGetReversals, mockReverse } = vi.hoisted(() => ({
-  mockGetReversals: vi.fn(),
-  mockReverse: vi.fn(),
-}));
+const { mockGetReversals, mockReverse, mockGrantLateDiscount } = vi.hoisted(
+  () => ({
+    mockGetReversals: vi.fn(),
+    mockReverse: vi.fn(),
+    mockGrantLateDiscount: vi.fn(),
+  }),
+);
 
 vi.mock("../api/van-sales.api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/van-sales.api")>();
@@ -23,6 +26,7 @@ vi.mock("../api/van-sales.api", async (importOriginal) => {
       ...actual.vanSalesApi,
       getReversals: mockGetReversals,
       reverseFieldCollection: mockReverse,
+      grantLateDiscount: mockGrantLateDiscount,
     },
   };
 });
@@ -43,6 +47,20 @@ describe("VanReversalsAdminTab", () => {
           actorName: "المشرف",
         },
       ],
+      invoices: [
+        {
+          id: 77,
+          docNo: "VAN-261226-0001",
+          total: 1000,
+          granted: 0,
+          remaining: 1000,
+          paymentType: "cash",
+          createdAt: "2026-12-26T14:00:00.000Z",
+          tripId: 55,
+          customerName: "ماركت النور",
+          repName: "بيتر مجدي",
+        },
+      ],
       collections: [
         {
           id: 42,
@@ -55,6 +73,15 @@ describe("VanReversalsAdminTab", () => {
           repName: "بيتر مجدي",
         },
       ],
+    });
+    mockGrantLateDiscount.mockResolvedValue({
+      ok: true,
+      id: 5,
+      docNo: "VAN-261226-0001",
+      amount: 50,
+      cashAmount: 50,
+      creditAmount: 0,
+      remaining: 950,
     });
     mockReverse.mockResolvedValue({
       ok: true,
@@ -98,6 +125,33 @@ describe("VanReversalsAdminTab", () => {
         supervisorPassword: "supervisor-pass-1",
         reason: "اتسجلت مرتين",
       }),
+    );
+
+    // INV-VAN-LATE-DISCOUNT-ADJUSTMENT: an open-trip invoice grants
+    // the missed discount with amount + mandatory reason + password.
+    fireEvent.click(await screen.findByText("خصم لاحق"));
+    const grantConfirm = await screen.findByText("تأكيد الخصم اللاحق");
+    expect((grantConfirm as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("قيمة الخصم اللاحق"), {
+      target: { value: "50" },
+    });
+    fireEvent.change(screen.getByLabelText("سبب الخصم اللاحق"), {
+      target: { value: "خصم متفق عليه والمندوب معرفش يعمله" },
+    });
+    fireEvent.change(screen.getByLabelText("كلمة مرور المشرف للخصم"), {
+      target: { value: "supervisor-pass-1" },
+    });
+    expect((grantConfirm as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(grantConfirm);
+    await waitFor(() =>
+      expect(mockGrantLateDiscount).toHaveBeenCalledWith(
+        77,
+        expect.objectContaining({
+          amount: 50,
+          supervisorPassword: "supervisor-pass-1",
+          reason: "خصم متفق عليه والمندوب معرفش يعمله",
+        }),
+      ),
     );
   });
 });

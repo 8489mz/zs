@@ -775,6 +775,15 @@ export class AccountingPostingService {
 
   
 
+  async postVanLateDiscount(
+    queryable: DbOrTx,
+    lateDiscountId: number,
+    params: { saleDocNo: string; cashAmount: number; creditAmount: number; electronicAmount: number; customerId: number | null; branchId: number | null; locationId: number | null; reason: string; repId?: number | null; repName?: string | null },
+    auth: AuthContext,
+  ): Promise<{ posted: boolean; journalEntryId: number | null }> {
+    return this.vanAndDeliveryPosting.postVanLateDiscount(queryable, lateDiscountId, params, auth);
+  }
+
   async postVanFieldReturn(
     queryable: DbOrTx,
     returnId: number,

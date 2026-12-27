@@ -354,6 +354,26 @@ export class ReturnLoadItemDto {
   supervisorPassword!: string;
 }
 
+export class GrantLateDiscountDto {
+  @IsNumber()
+  @Min(0.001)
+  amount!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  supervisorPassword!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  clientTxId?: string;
+}
+
 export class ReverseFieldCollectionDto {
   @IsString()
   @IsNotEmpty()
