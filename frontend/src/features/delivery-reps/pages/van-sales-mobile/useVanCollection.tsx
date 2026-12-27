@@ -14,7 +14,7 @@ import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { formatCurrency } from '@/lib/format';
 import { Button } from '@/shared/ui/button';
 import { ReceiptIcon } from '@/shared/components/icons/AppIcons';
-import { toast } from '@/shared/components/system-alert';
+import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { captureVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import { VanCollectionTab } from '@/features/delivery-reps/components/VanCollectionTab';
@@ -176,7 +176,12 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
       queryClient.invalidateQueries({ queryKey: ['driver-itinerary'] });
       queryClient.invalidateQueries({ queryKey: ['driver-sales-history'] });
     },
-    onError: (err: any) => showAlert('error', err?.message || 'فشل تسجيل التحصيل'),
+    onError: (err: any) => {
+      // INV-VAN-DUPLICATE-COLLECTION-WARNING: the duplicate warning
+      // is a confirm dialog in submitCollection, not an error toast.
+      if (err?.code === 'VAN_DUPLICATE_COLLECTION_TODAY') return;
+      showAlert('error', err?.message || 'فشل تسجيل التحصيل');
+    },
     onSettled: () => {
       isCollectionProcessingRef.current = false;
       setIsCollectionProcessing(false);
@@ -248,17 +253,41 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
       }
       showAlert('warning', `${gpsFailure || 'تعذّر تحديد موقع GPS.'} سيُسجَّل السند بدون إحداثيات.`);
     }
+    const payload = {
+      tripId: data.trip.id,
+      customerId: Number(colCustomerId),
+      amount: Number(colAmount),
+      paymentMethod: colPaymentMethod,
+      transferReference: colPaymentMethod !== 'cash' && colTransferRef.trim() ? colTransferRef.trim() : undefined,
+      gpsLat: finalGpsLat,
+      gpsLng: finalGpsLng,
+    };
     try {
-      recordCollectionMutation.mutate({
-        tripId: data.trip.id,
-        customerId: Number(colCustomerId),
-        amount: Number(colAmount),
-        paymentMethod: colPaymentMethod,
-        transferReference: colPaymentMethod !== 'cash' && colTransferRef.trim() ? colTransferRef.trim() : undefined,
-        gpsLat: finalGpsLat,
-        gpsLng: finalGpsLng,
-      });
-    } catch (err) {
+      await recordCollectionMutation.mutateAsync(payload);
+    } catch (err: any) {
+      // INV-VAN-DUPLICATE-COLLECTION-WARNING: same customer + same
+      // amount already collected today — the server refused with
+      // the first receipt's time/number; the rep confirms only if
+      // this is a real second payment, then the SAME payload (and
+      // the same stable clientTxId) resubmits with the confirm
+      // flag. Declining records nothing.
+      if (err?.code === 'VAN_DUPLICATE_COLLECTION_TODAY') {
+        const confirmed = await systemConfirm({
+          title: 'تحصيل مكرر النهاردة؟',
+          message: err?.message || 'اتسجل تحصيل بنفس المبلغ من نفس العميل النهاردة.',
+          confirmText: 'أيوه، دفعة تانية — سجلها',
+          cancelText: 'لا، تراجع',
+        });
+        if (confirmed) {
+          try {
+            await recordCollectionMutation.mutateAsync({ ...payload, confirmDuplicateCollection: true });
+          } catch {
+            // onError already surfaced the real refusal.
+          }
+        }
+      }
+      // Other refusals already surfaced via onError.
+    } finally {
       isCollectionProcessingRef.current = false;
       setIsCollectionProcessing(false);
     }

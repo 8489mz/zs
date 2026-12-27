@@ -30,7 +30,7 @@ import type { VanTripLifecycleDeps, SettleTripServiceResult } from './van-trip-t
 import { resolveSettlementBranchId, type SettlementHelpersService } from './settlement-helpers.service';
 import { finishActiveVisitOnSettlement, updateSettledVehicleOdometer } from './settle-trip-side-effects.helper';
 import { assertNoPendingTripApprovals } from './assert-no-pending-trip-approvals.slice';
-import { auditUnlessDeferred, evaluateDeferredCount } from './deferred-stock-count.slice';
+import { clearSupersededDeferredCounts as clearDeferred, settleDeferredAudit } from './deferred-stock-count.slice';
 import {
   loadTripTransferReviewTotals,
   buildTransferReviewSettlementEcho,
@@ -451,21 +451,15 @@ export class SettleTripService {
         .where(sql<boolean>`cast(pls.qty as numeric) > 0`)
         .execute();
 
-      // INV-VAN-DEFERRED-STOCK-COUNT: cash-only close, snapshot stamped below.
-      const deferredSnapshot = evaluateDeferredCount(payload, remainingStocks);
-      const deferStockCount = deferredSnapshot !== null;
-
-      // 2. Physical stock audit (skipped when deferred to morning);
-      // over-ceiling counts refuse VAN_STOCK_COUNT_IMPLAUSIBLE inside.
-      const audit = await auditUnlessDeferred(trxAny, {
-        defer: deferStockCount,
-        tenantId,
-        tripId: payload.tripId,
-        vanLocationId,
-        openedAt: lockedTrip.opened_at ?? null,
+      const audit = await settleDeferredAudit(
+        trxAny,
+        payload,
         remainingStocks,
-        countedStock: payload.countedStock,
-      });
+        tenantId,
+        vanLocationId,
+        lockedTrip.opened_at ?? null,
+      );
+      const deferredSnapshot = audit.deferredSnapshot;
       stockAuditResult = audit.result;
       totalStockVarianceCost = audit.shortageCost;
       totalStockOverageCost = audit.overageCost;
@@ -660,6 +654,7 @@ export class SettleTripService {
         }
       }
 
+      await clearDeferred(trxAny, tenantId, Number(repId), Number(payload.tripId), actorUserId || null);
       await updateSettledVehicleOdometer(trxAny, tenantId, lockedTrip.vehicle_id, effectiveEndOdometer);
       // 6. Update trip status to settled
       // INV-VAN-DAILY-SPLIT-SETTLEMENT: stamp a legacy trip's day

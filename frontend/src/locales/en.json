@@ -7278,7 +7278,7 @@
       "perDayLabel": "Day",
       "perDayDue": "Due",
       "perDayPlaceholder": "Counted...",
-      "nightStockApprovalLabel": "Keep remaining stock in van overnight with explicit supervisor approval (authorized via PIN)",
+      "nightStockApprovalLabel": "Keep remaining stock in van overnight on the rep declaration (reviewed after close)",
       "stockAuditIncompleteError": "Complete physical count for all van items or click Match All Book Stock before settling",
       "s63": "Invoices",
       "s64": "Collections",

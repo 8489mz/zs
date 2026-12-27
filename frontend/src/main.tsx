@@ -35,11 +35,13 @@ import { initProductIconTheme } from '@/shared/components/icons/product-icon-the
 import { initDisplaySurfaceThemeEarly } from '@/lib/theme';
 import { initSeasonalThemeEarly } from '@/lib/seasonal-theme';
 import { initUniversalHorizontalScroll } from '@/shared/utils/horizontal-scroll';
+import { initArabicDigitInputs } from '@/shared/utils/arabic-digits';
 
 initProductIconTheme();
 initDisplaySurfaceThemeEarly();
 initSeasonalThemeEarly();
 initUniversalHorizontalScroll();
+initArabicDigitInputs();
 
 // Native Mobile Bridge Initialization (Status bar, hardware back button, splash screen)
 if (typeof window !== 'undefined') {

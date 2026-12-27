@@ -226,6 +226,84 @@ export function AdminNavTabs({
     );
   };
 
+  // INV-VAN-ADMIN-TABS-GROUPED (owner 2026-12-27): the 16 flat tabs
+  // consolidate into 6 logical groups with the active group's tabs
+  // underneath — no function lost, every old ?tab= deep link still
+  // lands on its tab (its group is derived), and pending counts
+  // aggregate onto the group button so an alert in a closed group
+  // is never hidden.
+  const allTabs: NavTabItem[] = [...row1Tabs, ...row2Tabs];
+  const tabByKey = new Map(allTabs.map((tab) => [tab.key, tab]));
+  const groups: { label: string; keys: VanAdminTabKey[] }[] = [
+    { label: 'التشغيل اليومي', keys: ['trips', 'requisitions', ...(preSalesEnabled ? (['presales'] as VanAdminTabKey[]) : [])] },
+    { label: 'الحسابات والمراجعة', keys: ['financial_ledger', 'transfer_reviews', 'reversals'] },
+    { label: 'المرتجعات والتالف', keys: ['returns', 'damaged_swaps'] },
+    { label: 'الرقابة والميدان', keys: ['routes_kpis', 'visits_tracking', 'customer_locations', 'radar'] },
+    { label: 'البيع والتارجت', keys: ['targets', 'promotions'] },
+    { label: 'المناديب والعربيات', keys: ['drivers', 'fleet'] },
+  ];
+  const activeGroup = groups.find((g) => g.keys.includes(activeTab)) || groups[0];
+  const groupCount = (keys: VanAdminTabKey[]) =>
+    keys.reduce((sum, key) => {
+      const count = tabByKey.get(key)?.count;
+      return sum + (typeof count === 'number' ? count : 0);
+    }, 0);
+
+  const renderGroupButton = (group: { label: string; keys: VanAdminTabKey[] }) => {
+    const isActive = group === activeGroup;
+    const count = groupCount(group.keys);
+    return (
+      <button
+        key={group.label}
+        type="button"
+        onClick={() => {
+          const first = group.keys[0];
+          setActiveTab(first);
+          setSearchParams({ tab: first });
+        }}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '6px',
+          minHeight: '38px',
+          padding: '6px 12px',
+          borderRadius: '9px',
+          fontSize: '12.5px',
+          fontWeight: 600,
+          border: isActive ? '1px solid #170e5e' : '1px solid #e2e8f0',
+          background: isActive ? '#170e5e' : '#f8fafc',
+          color: isActive ? '#ffffff' : '#334155',
+          cursor: 'pointer',
+          transition: 'none',
+          boxSizing: 'border-box',
+          whiteSpace: 'nowrap',
+          flex: '1 0 auto',
+        }}
+      >
+        <span>{group.label}</span>
+        {count > 0 && (
+          <span
+            style={{
+              flexShrink: 0,
+              background: isActive ? 'rgba(255,255,255,0.22)' : '#fee2e2',
+              color: isActive ? '#ffffff' : '#dc2626',
+              fontSize: '10.5px',
+              fontWeight: 700,
+              padding: '1px 6px',
+              borderRadius: '10px',
+              minWidth: '16px',
+              textAlign: 'center',
+              lineHeight: '15px',
+            }}
+          >
+            {count}
+          </span>
+        )}
+      </button>
+    );
+  };
+
   return (
     <div
       style={{
@@ -241,17 +319,12 @@ export function AdminNavTabs({
         boxSizing: 'border-box',
       }}
     >
-      {/* Row 1: Core Field Operations, Cash/Stock Ledgers & Requisitions */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', width: '100%' }}>
-        {row1Tabs.map(renderTabButton)}
+        {groups.map(renderGroupButton)}
       </div>
-
-      {/* Subtle Row Separator */}
       <div style={{ height: '1px', backgroundColor: '#f1f5f9', margin: '1px 2px' }} />
-
-      {/* Row 2: Governance, Commercial, Tracking & Fleet (never ellipsis-clipped) */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', width: '100%' }}>
-        {row2Tabs.map(renderTabButton)}
+        {activeGroup.keys.map((key) => tabByKey.get(key)).filter(Boolean).map((tab) => renderTabButton(tab as NavTabItem))}
       </div>
     </div>
   );

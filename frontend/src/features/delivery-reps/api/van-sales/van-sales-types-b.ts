@@ -440,3 +440,31 @@ export interface VanDiscountableInvoice {
   customerName: string;
   repName: string;
 }
+
+// INV-VAN-SUPERVISOR-VEHICLE-STOCK: what is physically in each
+// vehicle, its open trip and any pending morning count.
+export interface VanVehicleStockItem {
+  productId: number;
+  productName: string;
+  qty: number;
+  costPrice: number;
+  retailPrice: number;
+}
+
+export interface VanVehicleStockRecord {
+  repId: number;
+  repName: string;
+  vehiclePlate: string;
+  vanLocationId: number | null;
+  vanLocationName: string | null;
+  openTrip: { tripId: number; openedAt: string | null } | null;
+  pendingDeferredCount: {
+    tripId: number;
+    deferredAt: string | null;
+    sourceWarehouseId: number | null;
+    items: { productId: number; productName: string; expectedQty: number }[];
+  } | null;
+  items: VanVehicleStockItem[];
+  totalQty: number;
+  totalRetailValue: number;
+}

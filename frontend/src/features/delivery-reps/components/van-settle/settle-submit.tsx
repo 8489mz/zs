@@ -124,7 +124,7 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
               style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: '#170e5e' }}
             />
             <label htmlFor="deferCountCheck" style={{ fontSize: '11.5px', fontWeight: 700, color: '#1e40af', cursor: 'pointer' }}>
-              إغلاق اليوم على الكاش بس وتأجيل جرد البضاعة لبكرة الصبح (قبل أي تحميل جديد)
+              إغلاق اليوم على الكاش بس وتأجيل جرد البضاعة (تجرد في أي وقت، والتحميل فوقها شغال)
             </label>
           </div>
         )}

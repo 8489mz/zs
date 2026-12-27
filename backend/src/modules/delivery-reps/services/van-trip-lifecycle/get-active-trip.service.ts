@@ -34,6 +34,7 @@ import {
 } from './active-trip-reads.helper';
 import { isCreditUnlimited } from '../../../../common/utils/customer-credit-limit';
 import { loadVanBlindSettings } from '../van-blind-settings.helper';
+import { loadPendingDeferredCount } from './deferred-stock-count.slice';
 @Injectable()
 export class GetActiveTripService {
   constructor(
@@ -58,34 +59,7 @@ export class GetActiveTripService {
   async getActiveTrip(repId: number, tenantId: string, accountId: string): Promise<GetActiveTripResult> {
     const requireSupervisorPinForSettlement = await this.isSupervisorPinRequiredForSettlement(tenantId);
     const blindSettings = await loadVanBlindSettings(this.anyDb, tenantId);
-    // INV-VAN-DEFERRED-STOCK-COUNT: surface the morning count owed
-    // from last night's cash-only close; expected qty only when the
-    // count is not blind.
-    const pendingDeferredRow = await this.anyDb
-      .selectFrom('van_sales_trips')
-      .select(['id', 'stock_count_deferred_at', 'stock_count_snapshot'])
-      .where('tenant_id', '=', tenantId)
-      .where('rep_id', '=', repId)
-      .where('stock_count_deferred_at', 'is not', null)
-      .where('stock_count_resolved_at', 'is', null)
-      .orderBy('id', 'desc')
-      .executeTakeFirst()
-      .catch(() => null);
-    const pendingDeferredCount = pendingDeferredRow
-      ? {
-          tripId: Number(pendingDeferredRow.id),
-          deferredAt: String(pendingDeferredRow.stock_count_deferred_at),
-          items: (
-            (typeof pendingDeferredRow.stock_count_snapshot === 'string'
-              ? JSON.parse(pendingDeferredRow.stock_count_snapshot)
-              : pendingDeferredRow.stock_count_snapshot) || []
-          ).map((i: any) => ({
-            productId: Number(i.productId),
-            productName: String(i.productName || ''),
-            ...(blindSettings.blindCount ? {} : { expectedQty: Number(i.expectedQty || 0) }),
-          })),
-        }
-      : null;
+    const pendingDeferredCount = await loadPendingDeferredCount(this.anyDb, tenantId, repId, blindSettings.blindCount);
     const isBlindSettlement = blindSettings.blindCash;
     const serverTimezone = await getTenantTimezone(this.anyDb, tenantId);
     const serverTime = new Date().toISOString();

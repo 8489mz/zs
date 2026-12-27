@@ -657,7 +657,9 @@ async function main(): Promise<void> {
     // S7 (distinct keys, sequential <5s). Two EQUAL cash collections
     // under distinct clientTxIds seconds apart are two collections:
     // the fingerprint cache and the database twin check are
-    // keyless-only, so the second posts its own payment/journal.
+    // keyless-only, so the second posts its own payment/journal
+    // once the rep confirms the duplicate warning
+    // (INV-VAN-DUPLICATE-COLLECTION-WARNING).
     // A same-key retry still replays the first.
     {
       clearCollectionCaches();
@@ -675,6 +677,7 @@ async function main(): Promise<void> {
         amount: 100,
         paymentMethod: 'cash',
         clientTxId: 'm8-distinct-seq-b',
+        confirmDuplicateCollection: true,
       });
       assert.notEqual(second.receiptNo, first.receiptNo, 'distinct keys have distinct receipts');
       assert.equal(first.previousBalance, 400);

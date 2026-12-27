@@ -219,6 +219,16 @@ export const SettleTab: React.FC<SettleTabProps> = ({
   } = settle;
   return (
     <>
+            {/* Pending cumulative count: countable anytime, even mid-trip */}
+              {data?.pendingDeferredCount && data?.hasActiveTrip ? (
+                <div style={{ marginBottom: '12px' }}>
+                  <DeferredCountCard
+                    pending={data.pendingDeferredCount}
+                    showAlert={showAlert}
+                    onDone={() => queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] })}
+                  />
+                </div>
+              ) : null}
             {/* TAB CONTENT: SETTLE (Active Trip Only) */}
               {data?.hasActiveTrip ? (
                 <VanSettleTab
