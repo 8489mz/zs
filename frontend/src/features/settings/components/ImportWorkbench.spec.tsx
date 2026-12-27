@@ -105,7 +105,7 @@ describe('ImportWorkbench', () => {
     const onImportRows = vi.fn().mockResolvedValue({
       inserted: 1,
       updated: 1,
-      warnings: ['تم تجاهل stockQty للمنتج الموجود.'],
+      warnings: ['تم تجاهل stockQty للمنتج الموجود.', 'الصف 3 (برتقال): العميل موجود مسبقًا، فتم تجاهل الرصيد الافتتاحي 500 ولم يتغير رصيده الحالي.'],
     });
 
     const { container } = render(
@@ -129,8 +129,14 @@ describe('ImportWorkbench', () => {
       ]);
     });
 
-    expect(await screen.findByText(/تحذيرات:/)).toBeInTheDocument();
-    expect(screen.getByText(/تم تجاهل stockQty للمنتج الموجود/)).toBeInTheDocument();
+    expect(await screen.findByText(/تمت العملية بنجاح/)).toBeInTheDocument();
+    expect(screen.getByText(/2 ملحوظة \(الاستيراد نجح، دي مش أخطاء\)/)).toBeInTheDocument();
+    const detailsToggle = screen.getByText(/عرض تفاصيل الملحوظات \(2\)/);
+    const details = detailsToggle.closest('details');
+    expect(details).not.toHaveAttribute('open');
+    await user.click(detailsToggle);
+    expect(details).toHaveAttribute('open');
+    expect(screen.getByText('تم تجاهل stockQty للمنتج الموجود.')).toBeInTheDocument();
   });
 
   it('renders custom templateOptions and triggers download callbacks', async () => {    const onDownloadRetail = vi.fn();

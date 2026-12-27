@@ -35,6 +35,7 @@ export function DriverNewLoadRequisitionView({
   mode = 'driver',
   onBack,
   onRequisitionSubmitted,
+  initialRepId,
 }: DriverNewLoadRequisitionViewProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -59,7 +60,7 @@ export function DriverNewLoadRequisitionView({
   const [submittedDocNo, setSubmittedDocNo] = useState<string | null>(null);
 
   // Admin Mode State:
-  const [selectedRepId, setSelectedRepId] = useState<string>('');
+  const [selectedRepId, setSelectedRepId] = useState<string>(initialRepId ? String(initialRepId) : '');
   const [adminSubmitResult, setAdminSubmitResult] = useState<{
     docNo: string;
     dispatched: boolean;
@@ -245,7 +246,9 @@ export function DriverNewLoadRequisitionView({
       if (typeof restored.notes === 'string') {
         setNotes(restored.notes);
       }
-      if (isAdmin && restored.selectedRepId) {
+      // Load-more from vehicle stock names its rep explicitly; a
+      // stale draft must not silently switch the permit to another rep.
+      if (isAdmin && restored.selectedRepId && !initialRepId) {
         setSelectedRepId(restored.selectedRepId);
       }
     },

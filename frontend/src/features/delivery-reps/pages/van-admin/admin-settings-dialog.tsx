@@ -38,8 +38,8 @@ export function AdminSettingsDialog({
     queryKey: ['van-settlement-settings'],
     queryFn: () => settingsApi.settings(),
   });
-  const [blindCountDraft, setBlindCountDraft] = useState(true);
-  const [blindCashDraft, setBlindCashDraft] = useState(true);
+  const [blindCountDraft, setBlindCountDraft] = useState(false);
+  const [blindCashDraft, setBlindCashDraft] = useState(false);
   const [showTargetsDraft, setShowTargetsDraft] = useState(true);
   const [preSalesDraft, setPreSalesDraft] = useState(false);
   const [bogoDraft, setBogoDraft] = useState(false);
@@ -96,8 +96,8 @@ export function AdminSettingsDialog({
         dir="rtl"
       >
         {([
-          { key: 'blindCount', label: 'جرد أعمى', hint: 'مفعل افتراضياً: أسماء الأصناف بس، العدّاد من صفر، الفرق للمدير.', checked: blindCountDraft, onChange: setBlindCountDraft },
-          { key: 'blindCash', label: 'كاش اليومية أعمى', hint: 'مفعل افتراضياً: خانة فاضية، المتوقع والفرق للمدير، سجل اليوم باين.', checked: blindCashDraft, onChange: setBlindCashDraft },
+          { key: 'blindCount', label: 'حجب كمية الجرد', hint: 'اختياري، مقفول افتراضياً: أسماء الأصناف بس، العدّاد من صفر، الفرق للمدير.', checked: blindCountDraft, onChange: setBlindCountDraft },
+          { key: 'blindCash', label: 'حجب كاش اليومية', hint: 'اختياري، مقفول افتراضياً: خانة فاضية، المتوقع والفرق للمدير، سجل اليوم باين.', checked: blindCashDraft, onChange: setBlindCashDraft },
           { key: 'showTargets', label: 'إظهار هدف المندوب الشهري', hint: 'مفعل افتراضياً: شريط تقدم هدف البيع والتحصيل عند المندوب.', checked: showTargetsDraft, onChange: setShowTargetsDraft },
         ]).map((toggle) => (
           <div key={toggle.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', borderRadius: '10px', border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', gap: '12px' }}>
@@ -127,7 +127,7 @@ export function AdminSettingsDialog({
                 {t('delivery_reps.van_sales_admin_management_page.s65', "سقف خصم المندوب %")}
               </div>
               <div style={{ fontSize: '11px', color: '#64748b', lineHeight: 1.5 }}>
-                {t('delivery_reps.van_sales_admin_management_page.s66', "الحد الأقصى للخصم الإجمالي (سطور + فاتورة) الذي يمنحه أي مندوب. الافتراضي 5%. فوق الحد الفاتورة بتتقفل والمندوب يقلل الخصم. صفر يعني منع الخصم تماماً.")}
+                {t('delivery_reps.van_sales_admin_management_page.s66', "الحد الأقصى لخصم المندوب على كل صنف لوحده وعلى إجمالي الفاتورة (سطور + فاتورة). الافتراضي 5%. فوق الحد الفاتورة بتتقفل والمندوب يقلل الخصم. صفر يعني منع الخصم تماماً.")}
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>

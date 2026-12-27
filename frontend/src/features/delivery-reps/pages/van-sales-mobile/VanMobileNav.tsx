@@ -10,6 +10,7 @@ import type { CartItem } from '@/features/delivery-reps/components/VanSaleTab';
 export interface VanMobileNavProps {
   currentTab: 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
   setActiveTab: Dispatch<SetStateAction<'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions'>>;
+  onRouteTabTap?: () => void;
   data: VanActiveTripResponse | undefined;
   itinerary: VanCustomerItineraryItem[];
   maintenanceAlerts: FleetMaintenanceAlert[];
@@ -19,6 +20,7 @@ export interface VanMobileNavProps {
 export const TopNav: React.FC<VanMobileNavProps> = ({
   currentTab,
   setActiveTab,
+  onRouteTabTap,
   data,
   itinerary,
   maintenanceAlerts,
@@ -33,7 +35,7 @@ export const TopNav: React.FC<VanMobileNavProps> = ({
                 <>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('itinerary')}
+                    onClick={() => { onRouteTabTap?.(); setActiveTab('itinerary'); }}
                     style={{
                       flex: 1,
                       minWidth: '70px',
@@ -213,7 +215,7 @@ export const TopNav: React.FC<VanMobileNavProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('itinerary')}
+                    onClick={() => { onRouteTabTap?.(); setActiveTab('itinerary'); }}
                     style={{
                       flex: 1,
                       minWidth: '70px',
@@ -313,6 +315,7 @@ export const TopNav: React.FC<VanMobileNavProps> = ({
 export const BottomNav: React.FC<VanMobileNavProps> = ({
   currentTab,
   setActiveTab,
+  onRouteTabTap,
   data,
   cart,
 }) => {
@@ -361,7 +364,7 @@ export const BottomNav: React.FC<VanMobileNavProps> = ({
           <>
             <button
               type="button"
-              onClick={() => setActiveTab('itinerary')}
+              onClick={() => { onRouteTabTap?.(); setActiveTab('itinerary'); }}
               style={{
                 flex: 1,
                 minWidth: 0,
@@ -659,7 +662,7 @@ export const BottomNav: React.FC<VanMobileNavProps> = ({
 
             <button
               type="button"
-              onClick={() => setActiveTab('itinerary')}
+              onClick={() => { onRouteTabTap?.(); setActiveTab('itinerary'); }}
               style={{
                 flex: 1,
                 minWidth: 0,

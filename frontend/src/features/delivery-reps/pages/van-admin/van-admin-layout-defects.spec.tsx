@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -26,18 +26,25 @@ describe('van admin layout defects (tabs truncation, route badge stacking, clipp
       />,
     );
 
-    for (const fullLabel of [
-      'بيانات مناديب التوزيع',
-      'رادار الشبهات والأمان',
-      'مستهدفات البيع والتارجت',
-      'مواقع العملاء GPS',
-      'مراجعة التحويلات',
+    // INV-VAN-ADMIN-TABS-GROUPED (2026-12-27): 16 flat tabs became
+    // 6 logical groups; every tab stays reachable through its group
+    // (no function lost) and names are never truncated.
+    for (const groupLabel of [
+      'التشغيل اليومي',
+      'الحسابات والمراجعة',
+      'المرتجعات والتالف',
+      'الرقابة والميدان',
+      'البيع والتارجت',
+      'المناديب والعربيات',
     ]) {
-      expect(screen.getByText(fullLabel)).toBeTruthy();
+      expect(screen.getByText(groupLabel)).toBeTruthy();
     }
+    // Active group (trips) tabs are visible without any click.
+    expect(screen.getByText('رحلات التوزيع')).toBeTruthy();
+    expect(screen.getByText('أذونات التحميل')).toBeTruthy();
 
     const buttons = Array.from(container.querySelectorAll('button'));
-    expect(buttons.length).toBe(15); // + reversals tab 2026-12-26
+    expect(buttons.length).toBe(8); // 6 groups + 2 active-group tabs (presales locked)
     for (const btn of buttons) {
       expect(btn.style.fontWeight).toBe('600');
       expect(btn.style.textOverflow).not.toBe('ellipsis');
@@ -46,6 +53,51 @@ describe('van admin layout defects (tabs truncation, route badge stacking, clipp
         expect(span.style.overflow).not.toBe('hidden');
       }
     }
+  });
+
+  it('AdminNavTabs groups reach every tab and aggregate pending counts on the group', () => {
+    const setActiveTab = vi.fn();
+    const { rerender } = render(
+      <AdminNavTabs
+        activeTab="trips"
+        pendingRequisitions={[{} as never]}
+        pendingReturns={[{} as never, {} as never]}
+        pendingSwaps={[]}
+        pendingShortagesCount={0}
+        setActiveTab={setActiveTab}
+        setSearchParams={vi.fn() as never}
+        suspicionEventsCount={3}
+        isRepsLoading={false}
+        vanDrivers={[]}
+        preSalesEnabled={false}
+      />,
+    );
+    // Pending returns (2) aggregate onto their closed group; radar
+    // suspicion (3) onto الرقابة والميدان — alerts never hide.
+    expect(screen.getByText('المرتجعات والتالف').closest('button')?.textContent).toContain('2');
+    expect(screen.getByText('الرقابة والميدان').closest('button')?.textContent).toContain('3');
+    // Clicking a group opens its first tab.
+    fireEvent.click(screen.getByText('المناديب والعربيات'));
+    expect(setActiveTab).toHaveBeenCalledWith('drivers');
+    // Deep link to a tab in another group shows that group's tabs.
+    rerender(
+      <AdminNavTabs
+        activeTab="reversals"
+        pendingRequisitions={[]}
+        pendingReturns={[]}
+        pendingSwaps={[]}
+        pendingShortagesCount={0}
+        setActiveTab={setActiveTab}
+        setSearchParams={vi.fn() as never}
+        suspicionEventsCount={0}
+        isRepsLoading={false}
+        vanDrivers={[]}
+        preSalesEnabled={false}
+      />,
+    );
+    expect(screen.getByText('العمليات العكسية')).toBeTruthy();
+    expect(screen.getByText('مراجعة التحويلات')).toBeTruthy();
+    expect(screen.getByText('تسويات وحسابات المناديب')).toBeTruthy();
   });
 
   it('RoutesKpiScheduling renders multi-word route names as one unbroken pill (never split into stacked word blocks)', () => {

@@ -6,8 +6,7 @@ import type {
 } from "@/features/settings/schemas/settings.schema";
 import { FormSection } from "@/shared/components/form-section";
 import {
-  isClothingVariantsEnabled,
-  isMaintenanceActivity,
+  isSettingsVerticalVisible,
   resolveActivitySubtype,
 } from "@/shared/verticals/activity-subtype";
 
@@ -49,8 +48,8 @@ export function ModulesSettingsOwnerActivity({
       "services",
       "import_export",
     ].includes(subtype) && form.watch("posModuleEnabled") !== false;
-  const showCommission = isMaintenanceActivity(settingsLike);
-  const showClothing = isClothingVariantsEnabled(settingsLike);
+  const showCommission = isSettingsVerticalVisible("maintenance", settingsLike);
+  const showClothing = isSettingsVerticalVisible("clothing", settingsLike);
 
   if (!showWeighted && !showCommission && !showClothing) return null;
 

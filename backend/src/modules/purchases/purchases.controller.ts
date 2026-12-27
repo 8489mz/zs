@@ -370,6 +370,14 @@ export class PurchasesController {
     );
   }
 
+  /* INV-STATEMENT-CUSTOMER-PAYMENT-DETAILS: statement receipt read;
+   * :id is the payment id or its COL/REC document number. */
+  @Get(['customer-payments/:id', 'v1/customer-payments/:id'])
+  @RequirePermissions('accounts')
+  getCustomerPayment(@Param('id') id: string, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
+    return this.purchasesService.getCustomerPaymentById(id, req.authContext!);
+  }
+
   @Post(['customer-payments', 'v1/customer-payments'])
   @RequirePermissions('accounts')
   @RequireIdempotencyKey()

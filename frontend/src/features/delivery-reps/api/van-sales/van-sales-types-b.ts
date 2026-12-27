@@ -127,6 +127,11 @@ export interface VanActiveTripResponse {
   targetMetrics?: RepTargetMetrics;
   isBlindSettlement?: boolean;
   isBlindCount?: boolean;
+  pendingDeferredCount?: {
+    tripId: number;
+    deferredAt: string;
+    items: { productId: number; productName: string; expectedQty?: number }[];
+  } | null;
   isBlindCash?: boolean;
   showRepTargets?: boolean;
 }
@@ -397,7 +402,7 @@ export interface DriverAvailableProduct {
 
 // INV-VAN-PAYMENT-REVERSAL-AUDIT: one reversals list row.
 export interface VanReversalItem {
-  kind: 'invoice_cancel' | 'field_return' | 'payment_reversal';
+  kind: 'invoice_cancel' | 'field_return' | 'payment_reversal' | 'late_discount';
   id: number;
   docNo: string;
   amount: number;
@@ -419,4 +424,47 @@ export interface VanReversibleCollection {
   tripId: number;
   customerName: string;
   repName: string;
+}
+
+// INV-VAN-LATE-DISCOUNT-ADJUSTMENT: open-trip invoice the
+// supervisor may still grant a missed discount on.
+export interface VanDiscountableInvoice {
+  id: number;
+  docNo: string;
+  total: number;
+  granted: number;
+  remaining: number;
+  paymentType: string;
+  createdAt: string | null;
+  tripId: number;
+  customerName: string;
+  repName: string;
+}
+
+// INV-VAN-SUPERVISOR-VEHICLE-STOCK: what is physically in each
+// vehicle, its open trip and any pending morning count.
+export interface VanVehicleStockItem {
+  productId: number;
+  productName: string;
+  qty: number;
+  costPrice: number;
+  retailPrice: number;
+}
+
+export interface VanVehicleStockRecord {
+  repId: number;
+  repName: string;
+  vehiclePlate: string;
+  vanLocationId: number | null;
+  vanLocationName: string | null;
+  openTrip: { tripId: number; openedAt: string | null } | null;
+  pendingDeferredCount: {
+    tripId: number;
+    deferredAt: string | null;
+    sourceWarehouseId: number | null;
+    items: { productId: number; productName: string; expectedQty: number }[];
+  } | null;
+  items: VanVehicleStockItem[];
+  totalQty: number;
+  totalRetailValue: number;
 }

@@ -5,9 +5,9 @@
  * Census: one legacy toggle existed (vanSettlementBlindMode,
  * default OFF) covering cash+count together, and the cashier shift
  * close is already blind by role. This splits van into two owner
- * toggles, both DEFAULT ON (blind):
- * - vanBlindCountMode (جرد أعمى): item names only, counter from 0.
- * - vanBlindCashMode (كاش اليومية أعمى): empty field, rep writes;
+ * toggles, both DEFAULT OFF (visible; owner opts in to hide):
+ * - vanBlindCountMode (حجب كمية الجرد): item names only, counter from 0.
+ * - vanBlindCashMode (حجب كاش اليومية): empty field, rep writes;
  *   expected totals/variance manager-only. Day history rows stay
  *   visible; only expected totals/variance hide.
  * Legacy key, when explicitly stored and a new key is absent, is
@@ -40,8 +40,8 @@ export function resolveVanBlindSettings(rows: Record<string, unknown>): VanBlind
   const cash = parseBool(rows.vanBlindCashMode);
   const show = parseBool(rows.vanShowRepTargets);
   return {
-    blindCount: count ?? legacy ?? true,
-    blindCash: cash ?? legacy ?? true,
+    blindCount: count ?? legacy ?? false,
+    blindCash: cash ?? legacy ?? false,
     showRepTargets: show ?? true,
   };
 }
