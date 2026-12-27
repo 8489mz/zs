@@ -14,20 +14,22 @@ on:
       - 'scripts/report-system-map-drift.mjs'
       - 'backend/src/modules/**'
       - 'frontend/src/features/**'
-  # Every push to main, NO path filter: the deploy gate verifies a
-  # successful Documentation integrity run on the exact SHA being
-  # deployed, so every main SHA must have one — a path-filtered skip
-  # would block deployment of code-only pushes forever. This job is
-  # cheap (checkout + two node scripts), so running it on every main
-  # push costs ~1 minute.
-  push:
-    branches:
-      - main
+  # Every push to main, NO path filter — but as a reusable workflow
+  # called by deploy-oracle.yml, whose deploy job `needs` this
+  # workflow and ci-full in the same run on the exact same SHA. No
+  # push trigger here: a standalone main run would duplicate the
+  # called run. This job is cheap (checkout + two node scripts), so
+  # running it on every main push costs ~1 minute.
+  workflow_call:
 
 concurrency:
-  # Superseded runs are cancelled, including on main (same policy as
-  # ci.yml / ci-full.yml; deploy-oracle.yml itself never cancels).
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Superseded runs are cancelled, including on main: a newer main
+  # push cancelling this check also skips that older run's deploy
+  # job (needs), which is the safe outcome — the newer SHA deploys
+  # after its own checks. Literal prefix, never ${{ github.workflow }}:
+  # inside a reusable workflow that is the CALLER's name, which would
+  # group this check with ci-full and the deploy run itself.
+  group: documentation-integrity-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

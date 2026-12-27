@@ -719,6 +719,12 @@
     "test/critical/visibility-activity-settings-lock.spec.ts",
     "test/critical/van-import-visits-map-defects.spec.ts",
     "test/critical/van-sale-real-schema.spec.ts",
+    "test/critical/van-payment-reversal-audit.spec.ts",
+    "test/critical/van-deferred-stock-count.spec.ts",
+    "test/critical/van-late-discount-adjustment.spec.ts",
+    "test/critical/van-electronic-collection-treasury.spec.ts",
+    "test/critical/van-vehicle-stock-admin.spec.ts",
+    "test/critical/van-duplicate-collection-warning.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }

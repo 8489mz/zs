@@ -524,6 +524,9 @@ export class TripAdminReadsService {
       .select([
         's.id',
         's.doc_no as docNo',
+        's.status as status',
+        sql<string | null>`to_jsonb(s)->>'cancelled_at'`.as('cancelledAt'),
+        sql<string | null>`to_jsonb(s)->>'cancel_reason'`.as('cancelReason'),
         sql<number>`cast(coalesce(s.total, 0) as numeric)`.as('total'),
         sql<string>`coalesce(s.payment_type, 'cash')`.as('paymentMethod'),
         's.created_at as createdAt',

@@ -106,7 +106,8 @@ export class VanReturnsService {
       tripId: number;
       customerId: number;
       saleId?: number | null;
-      returnReason: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
+      returnReason?:
+        'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
       refundMethod?: 'credit' | 'cash';
       items: {
         productId: number;

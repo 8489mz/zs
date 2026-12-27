@@ -235,6 +235,8 @@ function renderPage() {
 }
 
 async function pickCustomer() {
+  // INV-VAN-REFRESH-LANDS-ROUTE: the portal lands on خط السير now.
+  fireEvent.click((await screen.findAllByText('فاتورة بيع'))[0]);
   const picker = await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
   fireEvent.click(picker);
   const option = await screen.findByText(CUSTOMER_NAME);

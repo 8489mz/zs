@@ -58,6 +58,10 @@ export class PurchasesService {
     return this.queryService.getSupplierPaymentById(id, auth);
   }
 
+  getCustomerPaymentById(idOrDocNo: string, auth: AuthContext): Promise<Record<string, unknown>> {
+    return this.queryService.getCustomerPaymentById(idOrDocNo, auth);
+  }
+
   createSupplierPayment(
     payload: CreateSupplierPaymentDto,
     auth: AuthContext,

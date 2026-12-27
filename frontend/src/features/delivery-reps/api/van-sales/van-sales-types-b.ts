@@ -127,6 +127,11 @@ export interface VanActiveTripResponse {
   targetMetrics?: RepTargetMetrics;
   isBlindSettlement?: boolean;
   isBlindCount?: boolean;
+  pendingDeferredCount?: {
+    tripId: number;
+    deferredAt: string;
+    items: { productId: number; productName: string; expectedQty?: number }[];
+  } | null;
   isBlindCash?: boolean;
   showRepTargets?: boolean;
 }
@@ -210,7 +215,7 @@ export interface VanFieldReturnRecord {
   saleId?: number;
   saleDocNo?: string;
   status: 'pending_approval' | 'approved' | 'rejected';
-  returnReason: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
+  returnReason?: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
   totalAmount: number;
   items: Array<{ productId: number; productName?: string; qty: number; unitPrice: number; saleItemId?: number }>;
   notes?: string;
@@ -393,4 +398,73 @@ export interface DriverAvailableProduct {
   batchNumber?: string | null;
   expiryStatus?: 'expired' | 'near_expiry' | 'valid' | 'no_expiry';
   daysToExpiry?: number | null;
+}
+
+// INV-VAN-PAYMENT-REVERSAL-AUDIT: one reversals list row.
+export interface VanReversalItem {
+  kind: 'invoice_cancel' | 'field_return' | 'payment_reversal' | 'late_discount';
+  id: number;
+  docNo: string;
+  amount: number;
+  at: string | null;
+  originalAt?: string | null;
+  gapMinutes?: number | null;
+  reason: string;
+  repName: string;
+  customerName: string;
+  actorName: string;
+}
+
+export interface VanReversibleCollection {
+  id: number;
+  amount: number;
+  channel: string;
+  receiptNo: string;
+  createdAt: string | null;
+  tripId: number;
+  customerName: string;
+  repName: string;
+}
+
+// INV-VAN-LATE-DISCOUNT-ADJUSTMENT: open-trip invoice the
+// supervisor may still grant a missed discount on.
+export interface VanDiscountableInvoice {
+  id: number;
+  docNo: string;
+  total: number;
+  granted: number;
+  remaining: number;
+  paymentType: string;
+  createdAt: string | null;
+  tripId: number;
+  customerName: string;
+  repName: string;
+}
+
+// INV-VAN-SUPERVISOR-VEHICLE-STOCK: what is physically in each
+// vehicle, its open trip and any pending morning count.
+export interface VanVehicleStockItem {
+  productId: number;
+  productName: string;
+  qty: number;
+  costPrice: number;
+  retailPrice: number;
+}
+
+export interface VanVehicleStockRecord {
+  repId: number;
+  repName: string;
+  vehiclePlate: string;
+  vanLocationId: number | null;
+  vanLocationName: string | null;
+  openTrip: { tripId: number; openedAt: string | null } | null;
+  pendingDeferredCount: {
+    tripId: number;
+    deferredAt: string | null;
+    sourceWarehouseId: number | null;
+    items: { productId: number; productName: string; expectedQty: number }[];
+  } | null;
+  items: VanVehicleStockItem[];
+  totalQty: number;
+  totalRetailValue: number;
 }

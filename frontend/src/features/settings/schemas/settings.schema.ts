@@ -92,8 +92,8 @@ export const settingsFormSchema = z.object({
   defaultDeliveryFee: z.coerce.number().min(0).default(0),
   vanSettlementRequireSupervisorPin: z.boolean().default(false).optional(),
   vanSettlementBlindMode: z.boolean().default(false).optional(),
-  vanBlindCountMode: z.boolean().default(true).optional(),
-  vanBlindCashMode: z.boolean().default(true).optional(),
+  vanBlindCountMode: z.boolean().default(false).optional(),
+  vanBlindCashMode: z.boolean().default(false).optional(),
   vanShowRepTargets: z.boolean().default(true).optional(),
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the ONE tenant-level
   // rep discount cap % (default 5, applies to all reps).

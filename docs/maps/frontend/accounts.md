@@ -16,5 +16,5 @@
 - **Outbound (3):** `customers` (2), `maritime-freight` (1), `sales` (1)
 - **Inbound (2):** `purchases` (1), `suppliers` (2)
 
-## Linked Feature Tests (5)
-- `components/ledger-panel-return-details.spec.tsx`, `components/ledger-panel-supplier-payment.spec.tsx`, `components/supplier-advances-card.spec.tsx`, `components/supplier-pay-deep-link.spec.tsx`, `contracts.spec.ts`
+## Linked Feature Tests (6)
+- `components/ledger-panel-customer-payment.spec.tsx`, `components/ledger-panel-return-details.spec.tsx`, `components/ledger-panel-supplier-payment.spec.tsx`, `components/supplier-advances-card.spec.tsx`, `components/supplier-pay-deep-link.spec.tsx`, `contracts.spec.ts`

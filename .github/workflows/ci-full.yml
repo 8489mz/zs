@@ -7,11 +7,13 @@ name: ci-full
 # workflows proving the same SHA were pure GitHub load. Every check
 # ci-fast owned moved in here unchanged: frontend typecheck+lint+
 # architecture/contract guards run in frontend-gates, backend
-# build/typecheck/release/lint/format run in backend-gates. Runs on
-# every push to main (per-side last-green path filter), on
-# workflow_dispatch, or on pull requests. Deploy to Oracle is triggered
-# by this workflow completing green, and its gate verifies ci-full AND
-# Documentation integrity succeeded on the exact same SHA.
+# build/typecheck/release/lint/format run in backend-gates. On a push
+# to main it runs ONLY as a reusable workflow called by
+# deploy-oracle.yml (per-side last-green path filter), so the deploy
+# job in that same run can `needs` this workflow and Documentation
+# integrity on the exact same SHA — deploy cannot start in parallel
+# with the checks. Direct triggers remain for workflow_dispatch and
+# pull requests (checks only, never deploy).
 # The `changes` job below is the per-side last-green filter
 # (scripts/ci-changes.mjs): each side diffs against the last
 # commit where that side's job here actually succeeded (skipped !=
@@ -69,9 +71,18 @@ name: ci-full
 # (ci-full + Documentation) are unchanged.
 
 on:
-  push:
-    branches:
-      - main
+  # Called by deploy-oracle.yml on every push to main (and on a gated
+  # manual deploy dispatch). No push trigger here: a second, standalone
+  # main run would duplicate the called run and re-open the parallel
+  # deploy race this structure closes.
+  workflow_call:
+    outputs:
+      backend_proven:
+        description: "'true' only when the backend summary job actually succeeded (not path-skipped)"
+        value: ${{ jobs.backend.outputs.proven }}
+      frontend_proven:
+        description: "'true' only when the frontend summary job actually succeeded (not path-skipped)"
+        value: ${{ jobs.frontend.outputs.proven }}
   workflow_dispatch:
   pull_request:
     branches:
@@ -87,7 +98,11 @@ concurrency:
   # change detection then re-tests that commit's changes in the next run
   # instead of dropping them. (Deploy is separate: deploy-oracle.yml
   # keeps cancel-in-progress: false.)
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Literal prefix, never ${{ github.workflow }}: inside a reusable
+  # workflow github.workflow is the CALLER's name (Deploy to Oracle
+  # SaaS Server), so the old expression would group this workflow with
+  # Documentation integrity and the deploy run itself.
+  group: ci-full-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -116,7 +131,12 @@ jobs:
       - id: filter
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/ci-changes.mjs --workflow ci-full.yml --backend-job backend --frontend-job frontend
+        # Last-green proof now lives in deploy-oracle.yml runs: a main push
+        # runs ci-full as a called workflow inside that run, so its
+        # summary jobs appear there as "ci-full / backend|frontend"
+        # (ci-changes.mjs matches the suffix). Direct PR/dispatch runs
+        # never reach the lookup (non-push event = both sides full).
+        run: node scripts/ci-changes.mjs --workflow deploy-oracle.yml --backend-job backend --frontend-job frontend
 
   frontend-gates:
     needs: changes
@@ -244,6 +264,8 @@ jobs:
     if: ${{ always() && needs.changes.result == 'success' && (needs.changes.outputs.frontend == 'true' || github.event_name != 'push') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      proven: ${{ steps.proven.outputs.value }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -286,6 +308,13 @@ jobs:
             --min-vitest-suites 365 --min-vitest-tests 2523 \
             shard-results/*.json | tee -a "$GITHUB_STEP_SUMMARY" || rc=1
           exit $rc
+
+      # Reached only when the summary gate above passed: this output is
+      # the substantive proof deploy-oracle.yml requires, so a docs-only
+      # empty success (both summaries skipped, outputs empty) never
+      # deploys. A failed gate fails the job before this step runs.
+      - id: proven
+        run: echo "value=true" >> "$GITHUB_OUTPUT"
 
   backend-gates:
     needs: changes
@@ -749,6 +778,8 @@ jobs:
     if: ${{ always() && needs.changes.result == 'success' && (needs.changes.outputs.backend == 'true' || github.event_name != 'push') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      proven: ${{ steps.proven.outputs.value }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -795,3 +826,5 @@ jobs:
             --expect-list backend/scripts/infra-specs.json \
             shard-results/*.json | tee -a "$GITHUB_STEP_SUMMARY" || rc=1
           exit $rc
+      - id: proven
+        run: echo "value=true" >> "$GITHUB_OUTPUT"

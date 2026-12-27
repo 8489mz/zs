@@ -21,9 +21,13 @@ export function SalesTable({ rows, selectedId, onSelect, onEdit, onCancel, onPri
       key: 'actions',
       header: t('sales.901efe'),
       cell: (sale: Sale) => (
-        <div className="actions compact-actions" style={{ flexWrap: 'nowrap' }}>
-          {onSelect ? <Button variant={selectedId === sale.id ? 'primary' : 'secondary'} onClick={() => onSelect(sale)}>{t('sales.cc0478')}</Button> : null}
-          {onPrint ? <Button variant="secondary" onClick={() => onPrint(sale)}>{t('sales.88c5d1')}</Button> : null}
+        <div
+          className="actions compact-actions"
+          data-testid="sale-actions-grid"
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(64px, auto))', gap: 6, justifyContent: 'start' }}
+        >
+          {onSelect ? <Button variant={selectedId === sale.id ? 'primary' : 'secondary'} onClick={() => onSelect(sale)}>{t('sales.cc0478')}</Button> : <span aria-hidden="true" />}
+          {onPrint ? <Button variant="secondary" onClick={() => onPrint(sale)}>{t('sales.88c5d1')}</Button> : <span aria-hidden="true" />}
           {onEdit && sale.vanTripId == null ? (
             <Button
               variant="secondary"
@@ -32,8 +36,8 @@ export function SalesTable({ rows, selectedId, onSelect, onEdit, onCancel, onPri
               title={sale.status === 'cancelled' ? t('sales.f1ffb1') : undefined}
             >
               {t('sales.759fdc')}</Button>
-          ) : null}
-          {onCancel && sale.status !== 'cancelled' ? <Button variant="danger" onClick={() => onCancel(sale)}>{t('sales.b9568e')}</Button> : null}
+          ) : <span aria-hidden="true" />}
+          {onCancel && sale.status !== 'cancelled' ? <Button variant="danger" onClick={() => onCancel(sale)}>{t('sales.b9568e')}</Button> : <span aria-hidden="true" />}
         </div>
       )
     });

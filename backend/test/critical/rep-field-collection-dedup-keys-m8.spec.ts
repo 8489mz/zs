@@ -78,6 +78,8 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       CREATE TABLE accounting_accounts (id bigint PRIMARY KEY, tenant_id text, code text, name_ar text, name_en text, account_type text, is_active boolean, is_tax boolean, account_group text);
       CREATE TABLE accounting_fiscal_periods (id bigserial PRIMARY KEY, tenant_id text, status text, name text, period_number int, start_date date, end_date date);
       CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, entry_no text, dedup_key text, entry_date date, description text, source_type text, source_id bigint, status text, branch_id bigint, location_id bigint, created_by bigint, posted_by bigint, posted_at timestamptz, reversal_of_entry_id bigint, reversed_by_entry_id bigint, cash_flow_category text, updated_at timestamptz);
+      CREATE TABLE IF NOT EXISTS treasury_transactions (id bigserial PRIMARY KEY, tenant_id text, account_id text, txn_type text, amount numeric, note text, reference_type text, reference_id bigint, request_key text, return_document_id bigint, branch_id bigint, location_id bigint, created_by bigint, payment_channel text, chart_account_id bigint, cashier_shift_id bigint, created_at timestamptz DEFAULT NOW());
+      
       CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, journal_entry_id bigint, account_id bigint, cost_center_id bigint, description text, debit numeric, credit numeric, partner_type text, partner_id bigint, branch_id bigint, location_id bigint);
       CREATE TABLE accounting_posting_failures (id bigserial PRIMARY KEY, tenant_id text, source_type text, source_id bigint, resolved_at timestamptz, last_attempt_at timestamptz);
       CREATE TABLE stock_locations (id bigserial PRIMARY KEY, tenant_id text, account_id text, branch_id bigint, name text, code text, is_active boolean DEFAULT true, location_type text);
@@ -655,7 +657,9 @@ async function main(): Promise<void> {
     // S7 (distinct keys, sequential <5s). Two EQUAL cash collections
     // under distinct clientTxIds seconds apart are two collections:
     // the fingerprint cache and the database twin check are
-    // keyless-only, so the second posts its own payment/journal.
+    // keyless-only, so the second posts its own payment/journal
+    // once the rep confirms the duplicate warning
+    // (INV-VAN-DUPLICATE-COLLECTION-WARNING).
     // A same-key retry still replays the first.
     {
       clearCollectionCaches();
@@ -673,6 +677,7 @@ async function main(): Promise<void> {
         amount: 100,
         paymentMethod: 'cash',
         clientTxId: 'm8-distinct-seq-b',
+        confirmDuplicateCollection: true,
       });
       assert.notEqual(second.receiptNo, first.receiptNo, 'distinct keys have distinct receipts');
       assert.equal(first.previousBalance, 400);

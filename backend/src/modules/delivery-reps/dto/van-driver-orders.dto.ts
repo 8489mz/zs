@@ -137,6 +137,10 @@ export class SettleTripDriverDto {
   nightStockApproved?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  deferStockCount?: boolean;
+
+  @IsOptional()
   @IsInt()
   @Min(1)
   activeVisitCustomerId?: number;
@@ -156,6 +160,32 @@ export class SettleTripDriverDto {
   @IsOptional()
   @IsString()
   supervisorOverridePin?: string;
+}
+
+export class DeferredReturnStockDto {
+  @IsInt()
+  @Min(1)
+  productId!: number;
+
+  @IsNumber()
+  @Min(0)
+  qty!: number;
+}
+
+export class ResolveDeferredStockCountDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CountedStockDto)
+  countedStock!: CountedStockDto[];
+
+  @IsIn(['keep', 'return_all', 'return_part'])
+  returnMode!: 'keep' | 'return_all' | 'return_part';
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DeferredReturnStockDto)
+  returnStock?: DeferredReturnStockDto[];
 }
 
 export class SubmitTripSettlementDto {
@@ -418,6 +448,12 @@ export class RecordCollectionDto {
   @IsOptional()
   @IsString()
   offlineCreatedAt?: string;
+
+  // INV-VAN-DUPLICATE-COLLECTION-WARNING: set only after the rep
+  // confirmed the same-customer/same-amount/same-day warning.
+  @IsOptional()
+  @IsBoolean()
+  confirmDuplicateCollection?: boolean;
 }
 
 export class ExecuteDamagedSwapDto {
@@ -501,8 +537,11 @@ export class SubmitFieldReturnDto {
   @Min(1)
   saleId!: number;
 
+  // INV-VAN-PAYMENT-REVERSAL-AUDIT: return reason is OPTIONAL
+  // (owner 2026-12-26) — mandatory only for money reversals.
+  @IsOptional()
   @IsIn(['damaged', 'expired', 'manufacturing_defect', 'stagnant', 'order_mismatch', 'customer_request'])
-  returnReason!: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
+  returnReason?: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
 
   @IsOptional()
   @IsIn(['credit', 'cash'])

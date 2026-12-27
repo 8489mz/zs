@@ -13,6 +13,7 @@ import { buildZPayFormValues, buildAntiTheftFormValues } from '@/features/settin
 import { resolveBridgePrinter, resolveElectronPrinter } from '@/lib/printer-preferences';
 import { isPrintToggleOn } from '@/lib/pos-printing/shared';
 import { useAuthStore } from '@/stores/auth-store';
+import { isSettingsVerticalVisible } from '@/shared/verticals/activity-subtype';
 
 import { SETTINGS_FIELD_METADATA, parseBoundedNumber, parseRawNumber } from './settings-field-metadata';
 import { SettingsMainFormSetupBanner } from './settings-main-form/settings-main-form-setup-banner';
@@ -100,8 +101,8 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
       defaultDeliveryFee: 0,
       vanSettlementRequireSupervisorPin: false,
       vanSettlementBlindMode: false,
-      vanBlindCountMode: true,
-      vanBlindCashMode: true,
+      vanBlindCountMode: false,
+      vanBlindCashMode: false,
       vanShowRepTargets: true,
       vanRepDiscountCapPercent: 5,
       cashDiscountPercent: 0,
@@ -229,12 +230,13 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
   const canNavigateAway = useUnsavedChangesGuard(form.formState.isDirty && !mutation.isPending);
 
   const rawActivity = String(form.watch('businessIndustry') || tenant?.activityType || settings?.activityType || (settings as any)?.businessIndustry || 'retail_general').trim().toLowerCase();
-  const isContractingVertical = rawActivity === 'contracting' || rawActivity === 'construction' || rawActivity === 'مقاولات' || Boolean(form.watch('contractingModuleEnabled'));
-  const isMaritimeVertical = rawActivity === 'maritime_freight' || rawActivity === 'maritime' || rawActivity === 'freight' || rawActivity === 'shipping' || rawActivity === 'شحن' || Boolean(form.watch('maritimeFreightModuleEnabled'));
-  const isManufacturingVertical = rawActivity === 'manufacturing' || rawActivity === 'production' || rawActivity === 'تصنيع' || rawActivity === 'مصنع' || Boolean(form.watch('manufacturingModuleEnabled'));
+  const settingsLike = { activityType: tenant?.activityType || settings?.activityType, businessIndustry: rawActivity, contractingModuleEnabled: form.watch('contractingModuleEnabled'), maritimeFreightModuleEnabled: form.watch('maritimeFreightModuleEnabled'), manufacturingModuleEnabled: form.watch('manufacturingModuleEnabled'), restaurantModuleEnabled: form.watch('restaurantModuleEnabled') };
+  const isContractingVertical = isSettingsVerticalVisible('contracting', settingsLike);
+  const isMaritimeVertical = isSettingsVerticalVisible('maritime', settingsLike);
+  const isManufacturingVertical = isSettingsVerticalVisible('manufacturing', settingsLike);
   const isServicesVertical = rawActivity === 'services' || rawActivity === 'consulting' || rawActivity === 'استشارات';
   const isImportVertical = rawActivity === 'import_export' || rawActivity === 'import';
-  const isRestaurantVertical = ['restaurant', 'cafe', 'مطعم', 'كافيه'].includes(rawActivity) || Boolean(form.watch('restaurantModuleEnabled'));
+  const isRestaurantVertical = isSettingsVerticalVisible('restaurant', settingsLike);
 
   const isEn = locale.language === 'en';
   const salesInventoryTabLabel = isContractingVertical
@@ -372,8 +374,8 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
       defaultDeliveryFee: Number(settings.defaultDeliveryFee ?? 0),
       vanSettlementRequireSupervisorPin: settings.vanSettlementRequireSupervisorPin === true,
       vanSettlementBlindMode: settings.vanSettlementBlindMode === true,
-      vanBlindCountMode: settings.vanBlindCountMode ?? settings.vanSettlementBlindMode ?? true,
-      vanBlindCashMode: settings.vanBlindCashMode ?? settings.vanSettlementBlindMode ?? true,
+      vanBlindCountMode: settings.vanBlindCountMode ?? settings.vanSettlementBlindMode ?? false,
+      vanBlindCashMode: settings.vanBlindCashMode ?? settings.vanSettlementBlindMode ?? false,
       vanShowRepTargets: settings.vanShowRepTargets ?? true,
       // INV-VAN-REP-DISCOUNT-CAP-RANGE: no clamp here — a stored
       // out-of-range value must reach the form so the schema range

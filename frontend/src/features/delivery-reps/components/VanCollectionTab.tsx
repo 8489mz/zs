@@ -140,7 +140,11 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
 
   const handleSelectCustomerForCollection = (c: CustomerOption) => {
     onColCustomerChange(c.id);
-    onColAmountChange(String(c.balance > 0 ? c.balance : ''));
+    // INV-VAN-PAYMENT-REVERSAL-AUDIT: the amount starts at zero —
+    // never prefilled with the full debt (client live 2026-12-26:
+    // a full-debt default records money the customer never paid).
+    // The full/half quick chips stay an explicit tap.
+    onColAmountChange('');
     if (collectionFormRef.current) {
       collectionFormRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -222,16 +226,11 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
       toast.warning('يرجى إضافة صنف واحد على الأقل للمرتجع');
       return;
     }
-    // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: the submit button
-    // is already disabled until both are chosen; these guards cover
-    // the offline path, which shares this handler. Neither choice may
-    // ride in on a default or an invoice pick.
+    // INV-VAN-RETURN-EXPLICIT-SETTLEMENT-REASON: settlement method
+    // stays an explicit choice; the return REASON is optional
+    // (owner 2026-12-26, INV-VAN-PAYMENT-REVERSAL-AUDIT).
     if (!refundMethod) {
       toast.warning('يرجى اختيار طريقة تسوية المرتجع');
-      return;
-    }
-    if (!returnReason) {
-      toast.warning('يرجى اختيار سبب المرتجع');
       return;
     }
 
@@ -239,7 +238,7 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
       tripId,
       customerId: Number(returnCustomerId),
       saleId: Number(selectedSaleId),
-      returnReason: returnReason as any,
+      returnReason: (returnReason || undefined) as any,
       refundMethod,
       items: returnCart.map((c) => ({
         productId: c.productId,

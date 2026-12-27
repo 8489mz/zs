@@ -21,6 +21,7 @@ import { PostVanTripSettlementSlice } from './van-and-delivery-posting/post-van-
 import { PostVanStockTransferSlice } from './van-and-delivery-posting/post-van-stock-transfer.slice';
 import { PostVanFieldCollectionSlice } from './van-and-delivery-posting/post-van-field-collection.slice';
 import { PostVanFieldReturnSlice } from './van-and-delivery-posting/post-van-field-return.slice';
+import { PostVanLateDiscountSlice } from './van-and-delivery-posting/post-van-late-discount.slice';
 
 export class VanAndDeliveryPostingService {
   private readonly accountingTenantFoundation: AccountingTenantFoundationService;
@@ -181,6 +182,20 @@ export class VanAndDeliveryPostingService {
     }));
   }
 
+  private postVanLateDiscountSliceInstance?: PostVanLateDiscountSlice;
+  private get postVanLateDiscountSlice(): PostVanLateDiscountSlice {
+    return (this.postVanLateDiscountSliceInstance ??= new PostVanLateDiscountSlice({
+      ensureTenantFoundation: (queryable, auth) => this.ensureTenantFoundation(queryable, auth),
+      toMoney: (value, digits) => this.toMoney(value, digits),
+      getTenantAccountingSettings: (queryable, tenantId) => this.getTenantAccountingSettings(queryable, tenantId),
+      resolveSystemAccountByCode: (queryable, tenantId, code) =>
+        this.resolveSystemAccountByCode(queryable, tenantId, code),
+      resolveAccountWithFallback: (queryable, tenantId, configuredId, fallbackCode) =>
+        this.resolveAccountWithFallback(queryable, tenantId, configuredId, fallbackCode),
+      insertPostedJournal: (queryable, params) => this.insertPostedJournal(queryable, params),
+    }));
+  }
+
   private postVanFieldReturnSliceInstance?: PostVanFieldReturnSlice;
   private get postVanFieldReturnSlice(): PostVanFieldReturnSlice {
     return (this.postVanFieldReturnSliceInstance ??= new PostVanFieldReturnSlice({
@@ -226,7 +241,13 @@ export class VanAndDeliveryPostingService {
     branchId: number | null,
     locationId: number | null,
     auth: AuthContext,
-    opts?: { countedCash?: number; repId?: number | null; repName?: string | null; costCenterId?: number | null },
+    opts?: {
+      countedCash?: number;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
+      reversalReason?: string;
+    },
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.postDeliveryRepSettlementSlice.postDeliveryRepSettlement(
       queryable,
@@ -246,7 +267,7 @@ export class VanAndDeliveryPostingService {
     branchId: number | null,
     locationId: number | null,
     auth: AuthContext,
-    opts?: { repId?: number | null; repName?: string | null; costCenterId?: number | null },
+    opts?: { repId?: number | null; repName?: string | null; costCenterId?: number | null; reversalReason?: string },
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.postDeliveryRepPrepaidVarianceSlice.postDeliveryRepPrepaidVariance(
       queryable,
@@ -334,6 +355,7 @@ export class VanAndDeliveryPostingService {
       repId?: number | null;
       repName?: string | null;
       costCenterId?: number | null;
+      journalSourceType?: string;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
@@ -378,10 +400,31 @@ export class VanAndDeliveryPostingService {
       repId?: number | null;
       repName?: string | null;
       costCenterId?: number | null;
+      reversalReason?: string;
     },
     auth: AuthContext,
   ): Promise<{ posted: boolean; journalEntryId: number | null }> {
     return this.postVanFieldCollectionSlice.postVanFieldCollection(queryable, collectionId, params, auth);
+  }
+
+  async postVanLateDiscount(
+    queryable: DbOrTx,
+    lateDiscountId: number,
+    params: {
+      saleDocNo: string;
+      cashAmount: number;
+      creditAmount: number;
+      electronicAmount: number;
+      customerId: number | null;
+      branchId: number | null;
+      locationId: number | null;
+      reason: string;
+      repId?: number | null;
+      repName?: string | null;
+    },
+    auth: AuthContext,
+  ): Promise<{ posted: boolean; journalEntryId: number | null }> {
+    return this.postVanLateDiscountSlice.postVanLateDiscount(queryable, lateDiscountId, params, auth);
   }
 
   async postVanFieldReturn(
