@@ -139,7 +139,9 @@ export class AllocateTendersAndDeliveryService {
     // is either cash change (default) or — only by the cashier's
     // explicit choice, only for a selected customer, only at the
     // counter — retained on the customer account. Electronic excess
-    // can never be handed back, so it is account-only; without a
+    // can never be handed back, so it is account-only, but it is
+    // never auto-retained: an omitted/change disposition refuses
+    // until the cashier explicitly chooses the account. Without a
     // customer (or on delivery/COD/van/exchange/offline paths) it is
     // refused with the reason named, never silently capped.
     const declaredNonCashTotal = roundMoney(
@@ -181,15 +183,15 @@ export class AllocateTendersAndDeliveryService {
         );
       retainExcessToAccount = true;
     } else if (electronicExcess > 0) {
-      if (normalized.excessDisposition === 'change' || !customer || !accountExcessEligible)
-        throw new AppError(
-          !customer
-            ? 'الدفع الإلكتروني أكبر من إجمالي الفاتورة ولا يوجد عميل مختار لترحيل الزيادة لحسابه — صحّح المبلغ أو اختر عميلًا.'
-            : 'الزيادة الإلكترونية لا تُرد نقدًا؛ تُرحَّل لحساب العميل في بيع الكاشير المباشر فقط — صحّح المبلغ.',
-          'ELECTRONIC_EXCESS_REQUIRES_ACCOUNT',
-          400,
-        );
-      retainExcessToAccount = true;
+      throw new AppError(
+        !customer
+          ? 'الدفع الإلكتروني أكبر من إجمالي الفاتورة ولا يوجد عميل مختار لترحيل الزيادة لحسابه — صحّح المبلغ أو اختر عميلًا.'
+          : !accountExcessEligible
+            ? 'الزيادة الإلكترونية لا تُرد نقدًا؛ تُرحَّل لحساب العميل في بيع الكاشير المباشر فقط — صحّح المبلغ.'
+            : 'الزيادة الإلكترونية لا تُرد نقدًا — اختر «ترحيل الزيادة لحساب العميل» صراحةً أو صحّح المبلغ.',
+        'ELECTRONIC_EXCESS_REQUIRES_ACCOUNT',
+        400,
+      );
     }
     const tenderAllocation = allocateSaleTenders({
       paymentType: normalized.paymentType,
@@ -273,29 +275,24 @@ export class AllocateTendersAndDeliveryService {
         throw new AppError('Store credit exceeds available balance', 'STORE_CREDIT_EXCEEDED', 400);
       }
     }
-    // Frozen snapshot whenever an account story exists (prior debt,
-    // store credit, excess, or a remaining balance) so the receipt
-    // and every reprint show the same numbers the customer saw.
-    const customerBalanceSnapshot =
-      customer && accountExcessEligible
-        ? buildCustomerBalanceSnapshot({
-            disposition: tenderAllocation.accountExcessAmount > 0 ? 'account' : 'change',
-            priorBalance: Number(customer.balance || 0),
-            priorStoreCredit: Number(customer.store_credit_balance || 0),
-            invoiceTotal: total,
-            storeCreditUsed: normalized.storeCreditUsed,
-            appliedToInvoice: paidAmount,
-            retainedAmount: tenderAllocation.retainedAmount,
-            cashChange: tenderAllocation.changeAmount,
-            digits: moneyDigits,
-          })
-        : null;
-    const hasAccountStory = Boolean(
-      customerBalanceSnapshot &&
-      (customerBalanceSnapshot.accountExcess > 0 ||
-        customerBalanceSnapshot.storeCreditUsed > 0 ||
-        (customerBalanceSnapshot.priorBalance > 0 && paidAmount > 0)),
-    );
+    // Frozen snapshot for EVERY customer sale — exact, partial,
+    // unpaid credit, cash change, store-credit, delivery, dashboard
+    // and account-excess alike — so the receipt and every reprint
+    // show the same prior/paid/ending story the customer saw. Only
+    // retaining excess on the account stays counter-only above.
+    const customerBalanceSnapshot = customer
+      ? buildCustomerBalanceSnapshot({
+          disposition: tenderAllocation.accountExcessAmount > 0 ? 'account' : 'change',
+          priorBalance: Number(customer.balance || 0),
+          priorStoreCredit: Number(customer.store_credit_balance || 0),
+          invoiceTotal: total,
+          storeCreditUsed: normalized.storeCreditUsed,
+          appliedToInvoice: paidAmount,
+          retainedAmount: tenderAllocation.retainedAmount,
+          cashChange: tenderAllocation.changeAmount,
+          digits: moneyDigits,
+        })
+      : null;
     let deliveryRepId: number | null = null;
     let deliveryStatus: string | null = null;
     let collectionStatus: string | null = null;
@@ -577,7 +574,7 @@ export class AllocateTendersAndDeliveryService {
     ctx.effectivePaymentType = effectivePaymentType;
     ctx.finalTenderedAmount = finalTenderedAmount;
     ctx.changeAmount = changeAmount;
-    ctx.customerBalanceSnapshot = hasAccountStory ? customerBalanceSnapshot : null;
+    ctx.customerBalanceSnapshot = customerBalanceSnapshot;
     ctx.accountExcessAmount = tenderAllocation.accountExcessAmount;
     ctx.offlineDocNo = offlineDocNo;
     ctx.offlineCreatedAt = offlineCreatedAt;

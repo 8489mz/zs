@@ -602,21 +602,57 @@ export class CancelSaleService {
         }
         // Snapshot/status visibility: the frozen sale snapshot gains
         // the cancellation reallocation; the original figures stay.
+        // customerRow was read AFTER the store-credit restore above,
+        // so its wallet already includes the restored spend.
+        const endingBalance = roundMoney(
+          currentPriorDebt - cancelledReallocation.appliedToPriorBalance,
+          moneyDigits,
+        );
+        const endingStoreCredit = roundMoney(
+          Number(customerRow?.store_credit_balance || 0) + cancelledReallocation.newStoreCredit,
+          moneyDigits,
+        );
         const updatedSnapshot = {
           ...balanceSnapshot,
           cancelledReallocation: {
             appliedToPriorBalance: cancelledReallocation.appliedToPriorBalance,
             newStoreCredit: cancelledReallocation.newStoreCredit,
-            endingBalance: roundMoney(currentPriorDebt - cancelledReallocation.appliedToPriorBalance, moneyDigits),
-            endingStoreCredit: roundMoney(
-              Number(customerRow?.store_credit_balance || 0) +
-                Number(sale.store_credit_used || 0) +
-                cancelledReallocation.newStoreCredit,
+            endingBalance,
+            endingStoreCredit,
+          },
+          cancelled: {
+            // The WHOLE retained tender stays on the account:
+            // invoice-applied portion plus the original excess.
+            keptOnAccountAmount: roundMoney(
+              balanceSnapshot.appliedToInvoice + balanceSnapshot.accountExcess,
               moneyDigits,
             ),
+            endingBalance,
+            endingStoreCredit,
           },
         };
         cancelledSnapshotJson = JSON.stringify(updatedSnapshot);
+      } else if (balanceSnapshot && sale.customer_id) {
+        // Ordinary customer sale: payment refunded / debt reversed
+        // above, so nothing stays on the account from this invoice.
+        const customerRow = await trx
+          .selectFrom('customers')
+          .select(['balance', 'store_credit_balance'])
+          .where('id', '=', Number(sale.customer_id))
+          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+          .forUpdate()
+          .executeTakeFirst();
+        cancelledSnapshotJson = JSON.stringify({
+          ...balanceSnapshot,
+          cancelled: {
+            keptOnAccountAmount: 0,
+            endingBalance: roundMoney(Math.max(0, Number(customerRow?.balance || 0)), moneyDigits),
+            endingStoreCredit: roundMoney(
+              Math.max(0, Number(customerRow?.store_credit_balance || 0)),
+              moneyDigits,
+            ),
+          },
+        });
       }
 
       // Reconcile Customer Loyalty Points on Cancellation (ZS-078)

@@ -230,21 +230,55 @@ export class ReverseSaleJournalService {
     // store credit) instead of being refunded.
     if (options?.keepCustomerPayment) {
       const keep = options.keepCustomerPayment;
-      const cashAccountId = await this.resolveAccountWithFallback(queryable, scope.tenantId, null, '1110');
-      const bankAccountId = await this.resolveAccountWithFallback(queryable, scope.tenantId, null, '1120');
-      const storeCreditAccountId = await this.resolveAccountWithFallback(queryable, scope.tenantId, null, '2150');
+      // Identify retained-money / prior-applied / store-granted legs
+      // from the SOURCE journal itself, never default 1110/1120/1130
+      // ids: custom accounting_settings accounts posted those legs,
+      // and resolving defaults left their reversal credits in place.
+      const sourceDescription = (line: (typeof sourceLines)[number]) => String(line.description || '');
+      const priorAppliedSource = sourceLines.find(
+        (line) =>
+          toBookMoney(line.credit) > 0 &&
+          Math.abs(toBookMoney(line.credit) - toBookMoney(keep.priorBalanceApplied)) < 0.0001 &&
+          sourceDescription(line).includes('خصم من الحساب القديم'),
+      );
+      const storeGrantedSource = sourceLines.find(
+        (line) =>
+          toBookMoney(line.credit) > 0 &&
+          Math.abs(toBookMoney(line.credit) - toBookMoney(keep.storeCreditGranted)) < 0.0001 &&
+          sourceDescription(line).includes('دفعة مقدمة جديدة'),
+      );
+      const storeUsedSource = sourceLines.find((line) =>
+        sourceDescription(line).includes('استخدام رصيد دائن للعميل'),
+      );
+      const settings = await queryable
+        .selectFrom('accounting_settings')
+        .select(['customer_receivable_account_id'])
+        .where('tenant_id', '=', scope.tenantId)
+        .executeTakeFirst()
+        .catch(() => undefined);
+      const reallocationCustomerAccountId = priorAppliedSource
+        ? Number(priorAppliedSource.account_id)
+        : await this.resolveAccountWithFallback(
+            queryable,
+            scope.tenantId,
+            settings?.customer_receivable_account_id ?? null,
+            '1130',
+          );
+      const storeCreditAccountId = storeGrantedSource
+        ? Number(storeGrantedSource.account_id)
+        : storeUsedSource
+          ? Number(storeUsedSource.account_id)
+          : await this.resolveAccountWithFallback(queryable, scope.tenantId, null, '2150');
       const isRetainedMoneyLine = (line: JournalLineDraft) =>
         line.credit > 0 &&
-        (line.accountId === cashAccountId || line.accountId === bankAccountId) &&
-        String(line.description || '').includes('تحصيل');
+        (String(line.description || '').includes('تحصيل نقدي من فاتورة بيع') ||
+          String(line.description || '').includes('تحصيل غير نقدي من فاتورة بيع'));
       const isPriorAppliedLine = (line: JournalLineDraft) =>
         line.debit > 0 &&
-        line.accountId === customerAccountId &&
         Math.abs(line.debit - toBookMoney(keep.priorBalanceApplied)) < 0.0001 &&
         String(line.description || '').includes('خصم من الحساب القديم');
       const isStoreGrantedLine = (line: JournalLineDraft) =>
         line.debit > 0 &&
-        line.accountId === storeCreditAccountId &&
         Math.abs(line.debit - toBookMoney(keep.storeCreditGranted)) < 0.0001 &&
         String(line.description || '').includes('دفعة مقدمة جديدة');
       for (let i = reversalLines.length - 1; i >= 0; i--) {
@@ -257,7 +291,7 @@ export class ReverseSaleJournalService {
       const locationId = sourceJournal.location_id ? Number(sourceJournal.location_id) : null;
       if (keep.reallocatedToPriorBalance > 0) {
         reversalLines.push({
-          accountId: customerAccountId,
+          accountId: reallocationCustomerAccountId,
           description: 'إلغاء فاتورة مع بقاء المدفوع: خصم من الحساب القديم',
           debit: 0,
           credit: toBookMoney(keep.reallocatedToPriorBalance),

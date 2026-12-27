@@ -1,7 +1,7 @@
 /*
  * INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: the explicit excess choice.
  * Cash change is the default, account retention needs a selected
- * customer, and electronic excess forces the account option.
+ * customer, and electronic excess disables cash change without auto-selecting account.
  */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -48,12 +48,18 @@ describe("PosExcessDispositionSection", () => {
     expect(screen.getByText(/يتطلب اختيار عميل/)).toBeTruthy();
   });
 
-  it("electronic excess forces account and disables cash change", () => {
+  it("electronic excess disables cash change but never auto-selects account", () => {
     const pos = makePos({ cashAmount: 0, cardAmount: 3000, tenderedAmount: 0 });
     render(<PosExcessDispositionSection pos={pos} />);
     expect(
       (screen.getByTestId("pos-excess-change") as HTMLButtonElement).disabled,
     ).toBe(true);
+    expect(
+      (pos as { setExcessDisposition: ReturnType<typeof vi.fn> })
+        .setExcessDisposition,
+    ).not.toHaveBeenCalled();
+    expect(screen.getByText(/اختر «ترحيل الزيادة لحساب العميل» صراحةً/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("pos-excess-account"));
     expect(
       (pos as { setExcessDisposition: ReturnType<typeof vi.fn> })
         .setExcessDisposition,

@@ -734,7 +734,7 @@ describe('weighed lines keep fractional quantities in the sale payload (SPICE-PK
     expect(buildPosSalePayload(input)).toMatchObject({ storeCreditUsed: 2000 });
   });
 
-  it("refuses electronic excess without a customer, allows it to account with one", () => {
+  it("refuses electronic excess without a customer or explicit account choice", () => {
     const base = {
       cart,
       paymentType: "cash" as const,
@@ -752,12 +752,19 @@ describe('weighed lines keep fractional quantities in the sale payload (SPICE-PK
     expect(() => validatePosSaleInput({ ...base, customerId: "" })).toThrow(
       /عميل/,
     );
+    expect(() => validatePosSaleInput({ ...base, customerId: "77" })).toThrow(/صراحةً/);
     expect(() =>
-      validatePosSaleInput({ ...base, customerId: "77" }),
+      validatePosSaleInput({ ...base, customerId: "77", excessDisposition: "change" }),
+    ).toThrow(/صراحةً/);
+    expect(hasPosAccountExcess({ ...base, customerId: "77" })).toBe(false);
+    expect(() =>
+      validatePosSaleInput({ ...base, customerId: "77", excessDisposition: "account" }),
     ).not.toThrow();
-    expect(buildPosSalePayload({ ...base, customerId: "77" })).toMatchObject({
-      payments: [{ paymentChannel: "card", amount: 7000 }],
-      excessDisposition: "account",
-    });
+    for (const build of [buildPosSalePayload, buildLegacyPosSalePayload]) {
+      expect(build({ ...base, customerId: "77", excessDisposition: "account" })).toMatchObject({
+        payments: [{ paymentChannel: "card", amount: 7000 }],
+        excessDisposition: "account",
+      });
+    }
   });
 });

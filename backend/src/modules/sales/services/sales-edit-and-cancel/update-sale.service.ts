@@ -1,5 +1,11 @@
 import { AppError } from '../../../../common/errors/app-error';
-import { ACCOUNT_EXCESS_EDIT_LOCK_MESSAGE, isAccountExcessSaleRow } from '../../engines/pos-overpayment.engine';
+import {
+  ACCOUNT_EXCESS_EDIT_LOCK_MESSAGE,
+  buildCustomerBalanceSnapshot,
+  customerBalanceSnapshotColumnsPresent,
+  customerBalanceSnapshotWriteFields,
+  isAccountExcessSaleRow,
+} from '../../engines/pos-overpayment.engine';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { UpsertSaleDto } from '../../dto/upsert-sale.dto';
 import { normalizeSalePayload } from '../../helpers/sales-payload.helper';
@@ -839,7 +845,25 @@ export class UpdateSaleService {
         roundRefundedBalance: (points) => Number(points.toFixed(2)),
       });
 
+      // Re-freeze the customer snapshot for the edited invoice:
+      // customer was loaded after old debt/store-credit reversal,
+      // so its balance/wallet are the prior story for this edit.
+      const editedSnapshot = customer
+        ? buildCustomerBalanceSnapshot({
+            disposition: 'change',
+            priorBalance: Number(customer.balance || 0),
+            priorStoreCredit: Number(customer.store_credit_balance || 0),
+            invoiceTotal: total,
+            storeCreditUsed: normalized.storeCreditUsed,
+            appliedToInvoice: Math.min(effectivePaidAmount, collectibleTotal),
+            retainedAmount: effectivePaidAmount,
+            cashChange: storedChangeAmount,
+            digits: moneyDigits,
+          })
+        : null;
+      const snapshotColumnsPresent = await customerBalanceSnapshotColumnsPresent(trx as never);
       await trx.updateTable('sales').set({
+        ...customerBalanceSnapshotWriteFields(editedSnapshot, snapshotColumnsPresent),
         customer_id: normalized.customerId,
         customer_name: customer?.name || 'عميل نقدي',
         customer_phone: carried.customerPhone,

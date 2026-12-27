@@ -65,6 +65,11 @@ export interface CustomerBalanceSnapshot {
     endingBalance: number;
     endingStoreCredit: number;
   };
+  cancelled?: {
+    keptOnAccountAmount: number;
+    endingBalance: number;
+    endingStoreCredit: number;
+  };
 }
 
 export interface SaleLinkedReturn {

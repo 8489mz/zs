@@ -98,10 +98,9 @@ export function computePosStoreCreditUsed(input: CreatePosSaleInput): number {
 export function hasPosAccountExcess(input: CreatePosSaleInput): boolean {
   const collectibleTotal = Math.max(0, Number(input.expectedTotal || 0) - computePosStoreCreditUsed(input));
   const paymentsTotal = (input.payments || []).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
-  const nonCashTotal = (input.payments || []).filter((entry) => entry.paymentChannel !== 'cash').reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
   const tenderedExcess = Math.max(0, Number(input.tenderedAmount || 0) - collectibleTotal);
   return Boolean(normalizeCustomerId(input.customerId)) && input.orderType !== 'delivery'
-    && (nonCashTotal > collectibleTotal || (input.excessDisposition === 'account' && (paymentsTotal > collectibleTotal || tenderedExcess > 0)));
+    && input.excessDisposition === 'account' && (paymentsTotal > collectibleTotal || tenderedExcess > 0);
 }
 
 function normalizeCustomerId(value: string) {
@@ -231,10 +230,13 @@ export function validatePosSaleInput(input: CreatePosSaleInput) {
     .filter(p => p.paymentChannel !== 'cash')
     .reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
   if (nonCashTotal > collectibleTotal) {
-    // Electronic excess is account-only: a selected counter customer
-    // receives it on account; without one it is refused, never capped.
-    if (!normalizeCustomerId(input.customerId) || input.orderType === 'delivery' || input.excessDisposition === 'change') {
+    // Electronic excess is account-only and never auto-retained:
+    // explicit account disposition required, never capped silently.
+    if (!normalizeCustomerId(input.customerId) || input.orderType === 'delivery') {
       throw new Error('الدفع الإلكتروني أكبر من إجمالي الفاتورة ولا يوجد عميل مختار لترحيل الزيادة لحسابه — صحّح المبلغ أو اختر عميلًا');
+    }
+    if (input.excessDisposition !== 'account') {
+      throw new Error('الزيادة الإلكترونية لا تُرد نقدًا — اختر «ترحيل الزيادة لحساب العميل» صراحةً أو صحّح المبلغ');
     }
   }
   if (input.excessDisposition === 'account' && paymentsTotal > collectibleTotal && !normalizeCustomerId(input.customerId)) {
@@ -281,9 +283,8 @@ export function buildPosSalePayload(input: CreatePosSaleInput) {
   const storeCreditUsed = computePosStoreCreditUsed(input);
   const collectibleTotal = Math.max(0, Number(input.expectedTotal || 0) - storeCreditUsed);
   const paymentsTotal = (input.payments || []).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
-  const nonCashTotal = (input.payments || []).filter((entry) => entry.paymentChannel !== 'cash').reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
   const retainExcess = Boolean(customerId) && input.orderType !== 'delivery' && paymentsTotal > collectibleTotal
-    && (input.excessDisposition === 'account' || nonCashTotal > collectibleTotal);
+    && input.excessDisposition === 'account';
   return {
     customerId: customerId || null,
     customerPhone: input.customerPhone || undefined,
@@ -341,9 +342,8 @@ export function buildLegacyPosSalePayload(input: CreatePosSaleInput) {
   const storeCreditUsed = computePosStoreCreditUsed(input);
   const collectibleTotal = Math.max(0, Number(input.expectedTotal || 0) - storeCreditUsed);
   const paymentsTotal = (input.payments || []).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
-  const nonCashTotal = (input.payments || []).filter((entry) => entry.paymentChannel !== 'cash').reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
   const retainExcess = Boolean(customerId) && input.orderType !== 'delivery' && paymentsTotal > collectibleTotal
-    && (input.excessDisposition === 'account' || nonCashTotal > collectibleTotal);
+    && input.excessDisposition === 'account';
   const positivePayments = normalizePaymentsCapped(input.payments || [], collectibleTotal, retainExcess);
   const uniqueChannels = Array.from(new Set(positivePayments.map((entry) => entry.paymentChannel)));
   const simplePaymentChannel: PaymentChannel =

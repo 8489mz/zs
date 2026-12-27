@@ -558,7 +558,6 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
               shortcutActionsRef={expressShortcutActionsRef}
             />
             <PosExcessDispositionSection pos={pos} />
-            <PosExcessDispositionSection pos={pos} />
               <PosCreditLimitNotice customerId={pos.customerId} total={pos.totals.total} paidAmount={pos.paidAmount} />
             <Button
               type="button"
@@ -670,6 +669,7 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
                     onTerminalStatusChange={setTerminalStatus}
                     isMobile={isMobile}
                   />
+                  <PosExcessDispositionSection pos={pos} />
                 </div>
               </div>
               <PosCreditLimitNotice customerId={pos.customerId} total={pos.totals.total} paidAmount={pos.paidAmount} />

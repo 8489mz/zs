@@ -36,6 +36,12 @@ export interface CustomerBalanceSnapshot {
     endingBalance: number;
     endingStoreCredit: number;
   };
+  /** Set by every cancellation of a snapshotted customer sale. */
+  cancelled?: {
+    keptOnAccountAmount: number;
+    endingBalance: number;
+    endingStoreCredit: number;
+  };
 }
 
 export function buildCustomerBalanceSnapshot(input: {
@@ -135,6 +141,69 @@ export function parseCustomerBalanceSnapshot(value: unknown): CustomerBalanceSna
           },
         }
       : {}),
+    ...(row.cancelled && typeof row.cancelled === 'object'
+      ? {
+          cancelled: {
+            keptOnAccountAmount: Number((row.cancelled as Record<string, unknown>).keptOnAccountAmount || 0),
+            endingBalance: Number((row.cancelled as Record<string, unknown>).endingBalance || 0),
+            endingStoreCredit: Number((row.cancelled as Record<string, unknown>).endingStoreCredit || 0),
+          },
+        }
+      : {}),
+  };
+}
+
+const SNAPSHOT_COLUMNS = [
+  'customer_balance_snapshot',
+  'account_excess_amount',
+  'prior_balance_applied_amount',
+  'store_credit_granted_amount',
+] as const;
+
+/** Lean pre-0392 schemas (some critical fixtures) lack the columns. */
+export async function customerBalanceSnapshotColumnsPresent(queryable: {
+  selectFrom: (table: string) => any;
+}): Promise<boolean> {
+  try {
+    const rows = await queryable
+      .selectFrom('information_schema.columns')
+      .select(['column_name'])
+      .where('table_name', '=', 'sales')
+      .where('column_name', 'in', [...SNAPSHOT_COLUMNS])
+      .execute();
+    return rows.length >= SNAPSHOT_COLUMNS.length;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Snapshot write fields for sales insert/update. Columns absent +
+ * no account excess: omit (lean fixture keeps inserting). Columns
+ * absent + account excess: still write and fail closed rather than
+ * silently losing the allocation. Null snapshot + columns present:
+ * clear, so removing the customer removes the frozen story.
+ */
+export function customerBalanceSnapshotWriteFields(
+  snapshot: CustomerBalanceSnapshot | null,
+  columnsPresent: boolean,
+): Record<string, unknown> {
+  if (!snapshot) {
+    return columnsPresent
+      ? {
+          customer_balance_snapshot: null,
+          account_excess_amount: 0,
+          prior_balance_applied_amount: 0,
+          store_credit_granted_amount: 0,
+        }
+      : {};
+  }
+  if (!columnsPresent && snapshot.accountExcess <= 0) return {};
+  return {
+    customer_balance_snapshot: JSON.stringify(snapshot),
+    account_excess_amount: snapshot.accountExcess,
+    prior_balance_applied_amount: snapshot.appliedToPriorBalance,
+    store_credit_granted_amount: snapshot.newStoreCredit,
   };
 }
 

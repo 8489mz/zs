@@ -8,6 +8,10 @@ import { formatOfflineReconciliationNoteTags } from '../../engines/pos-offline-s
 import { computeSaleAllocationLegs, resolvePostedSalePaymentChannel } from '../../helpers/sales-write.helper';
 import { tripSaleContribution } from '../../../../common/utils/van-trip-counters.engine';
 import { applyTripCounterDelta, lockOpenTripRow } from '../sales-edit-and-cancel/sales-edit-and-cancel-types';
+import {
+  customerBalanceSnapshotColumnsPresent,
+  customerBalanceSnapshotWriteFields,
+} from '../../engines/pos-overpayment.engine';
 import type { CreateSaleContext, CreateSaleDeps } from './create-sale-types';
 
 export class InsertSaleAndStockService {
@@ -128,6 +132,9 @@ export class InsertSaleAndStockService {
     // from double-counting the cash before trip settlement.
     const effectiveCollectionStatus = vanTripId != null && hasCashPaymentLeg ? 'prepaid_by_rep' : collectionStatus;
 
+    const snapshotColumnsPresent = ctx.customerBalanceSnapshot
+      ? await customerBalanceSnapshotColumnsPresent(trx as never)
+      : false;
     const saleInsert = await trx
       .insertInto('sales')
       .values({
@@ -154,17 +161,10 @@ export class InsertSaleAndStockService {
         tendered_amount: finalTenderedAmount,
         change_amount: changeAmount,
         store_credit_used: normalized.storeCreditUsed,
-        // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: frozen snapshot +
-        // excess split, written only when an account story exists so
-        // historical/minimal schemas keep inserting exactly as before.
-        ...(ctx.customerBalanceSnapshot
-          ? {
-              customer_balance_snapshot: JSON.stringify(ctx.customerBalanceSnapshot),
-              account_excess_amount: ctx.customerBalanceSnapshot.accountExcess,
-              prior_balance_applied_amount: ctx.customerBalanceSnapshot.appliedToPriorBalance,
-              store_credit_granted_amount: ctx.customerBalanceSnapshot.newStoreCredit,
-            }
-          : {}),
+        // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: frozen snapshot for
+        // every customer sale; lean pre-0392 schemas omit it only
+        // when no account excess would be lost.
+        ...customerBalanceSnapshotWriteFields(ctx.customerBalanceSnapshot, snapshotColumnsPresent),
         exchange_return_id: exchange?.returnId ?? null,
         status: 'posted',
         note: saleNote,

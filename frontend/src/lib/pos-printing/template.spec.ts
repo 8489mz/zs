@@ -386,7 +386,7 @@ describe("POS overpayment snapshot print (INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION
     for (const pageSize of ["a4", "receipt"] as const) {
       const doc = buildReceiptDocument({ ...base, pageSize });
       for (const label of [
-        "الحساب السابق",
+        "الحساب السابق عليه",
         "قيمة الفاتورة",
         "المدفوع الآن",
         "سدد من الفاتورة",
@@ -405,6 +405,58 @@ describe("POS overpayment snapshot print (INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION
     }
   });
 
+  it("labels a prior store credit as له, never a bare previous 0", () => {
+    const doc = buildReceiptDocument({
+      ...base,
+      pageSize: "receipt" as const,
+      customerBalanceSnapshot: {
+        ...snapshot,
+        disposition: "change" as const,
+        priorBalance: 0,
+        priorStoreCredit: 2000,
+        invoiceTotal: 3000,
+        paidNow: 1000,
+        storeCreditUsed: 2000,
+        appliedToInvoice: 1000,
+        appliedToPriorBalance: 0,
+        newStoreCredit: 0,
+        accountExcess: 0,
+        endingBalance: 0,
+        endingStoreCredit: 0,
+      },
+    });
+    const labels = doc.model.totalsRows.map((row) => row.label);
+    expect(labels).toContain("الحساب السابق له");
+    expect(labels).not.toContain("الحساب السابق عليه");
+    expect(doc.html).toContain("الحساب السابق له");
+  });
+
+  it("cancelled print shows the whole retained tender kept on account", () => {
+    const doc = buildReceiptDocument({
+      ...base,
+      pageSize: "receipt" as const,
+      customerBalanceSnapshot: {
+        ...snapshot,
+        cancelledReallocation: {
+          appliedToPriorBalance: 0,
+          newStoreCredit: 2000,
+          endingBalance: 0,
+          endingStoreCredit: 2500,
+        },
+        cancelled: {
+          keptOnAccountAmount: 3000,
+          endingBalance: 0,
+          endingStoreCredit: 2500,
+        },
+      },
+    });
+    const keptRow = doc.model.totalsRows.find((row) =>
+      row.label.includes("المدفوع باقٍ في حساب العميل"),
+    );
+    expect(keptRow?.value).toMatch(/3,000|٣٬٠٠٠/);
+    expect(doc.html).toContain("المدفوع باقٍ في حساب العميل");
+  });
+
   it("printShowCustomerBalance=false hides the snapshot block", () => {
     const doc = buildReceiptDocument({
       ...base,
@@ -413,7 +465,7 @@ describe("POS overpayment snapshot print (INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION
     });
     expect(doc.html).not.toContain("مرحل لحساب العميل");
     expect(doc.model.totalsRows.map((row) => row.label)).not.toContain(
-      "الحساب السابق",
+      "الحساب السابق عليه",
     );
   });
 });
