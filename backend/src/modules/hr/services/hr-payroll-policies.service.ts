@@ -137,6 +137,33 @@ export class HrPayrollPoliciesService {
     return merged;
   }
 
+  /**
+   * The blob is shared by several screens, so a save only replaces the fields it
+   * was given. `directAdvanceCashCap: null` is the explicit way to clear the cap.
+   */
+  private async mergeWithStoredPolicies(
+    trx: Kysely<any>,
+    tenantId: string,
+    incoming: Record<string, unknown>,
+  ): Promise<Record<string, any>> {
+    const result = await sql<{
+      value: string;
+    }>`SELECT value FROM hr_hr_settings WHERE tenant_id = ${tenantId} AND key = 'payroll_policies' LIMIT 1`.execute(
+      trx,
+    );
+    let stored: Record<string, any> = {};
+    try {
+      const parsed = JSON.parse(result.rows[0]?.value ?? '{}');
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) stored = parsed;
+    } catch {
+      // An unreadable stored blob is replaced by the incoming save.
+    }
+    const given = Object.fromEntries(Object.entries(incoming).filter(([, value]) => value !== undefined));
+    const merged: Record<string, any> = { ...stored, ...given };
+    if (merged.directAdvanceCashCap === null) delete merged.directAdvanceCashCap;
+    return merged;
+  }
+
   async updatePayrollPolicies(auth: any, policies: any) {
     if (!policies || typeof policies !== 'object' || Array.isArray(policies)) {
       throw new AppError('بيانات سياسات المرتبات غير صحيحة', 'HR_PAYROLL_POLICY_INVALID', 400);
@@ -155,35 +182,38 @@ export class HrPayrollPoliciesService {
     }
     const defaultCountry = inferStatutoryCountry(tenantCurrency, tenantCountry);
 
-    if (!policies.statutoryCountry || !(STATUTORY_COUNTRIES as readonly string[]).includes(policies.statutoryCountry)) {
-      policies.statutoryCountry = defaultCountry;
-    }
-    if (!policies.statutoryEffectiveFrom || !/^\d{4}-\d{2}-\d{2}$/.test(policies.statutoryEffectiveFrom)) {
-      policies.statutoryEffectiveFrom = '2020-01-01';
-    }
-    if (!policies.statutoryLegalReference || !String(policies.statutoryLegalReference).trim()) {
-      policies.statutoryLegalReference = 'اللائحة الداخلية للمنشأة';
-    }
-    if (!policies.hrSocialInsuranceEnabled && !policies.hrIncomeTaxEnabled) {
-      policies.statutoryReviewed = true;
-    } else if (policies.statutoryReviewed === undefined || policies.statutoryReviewed === null) {
-      policies.statutoryReviewed = true;
-    }
-
-    try {
-      validateHrStatutoryPolicy(policies as HrStatutoryPolicy);
-    } catch (error) {
-      throw new AppError(
-        error instanceof Error ? error.message : 'قواعد الاستقطاعات غير صحيحة',
-        'HR_STATUTORY_POLICY_INVALID',
-        400,
-      );
-    }
-    const jsonStr = JSON.stringify(policies);
+    let saved: Record<string, any> = {};
     await this.tx.runInTransaction(this.db, async (trx) => {
       // Approval obtains this same lock, so a new policy cannot arrive after
       // validation but before the associated immutable payroll is posted.
       await sql`SELECT pg_advisory_xact_lock(hashtext(${'hr-policy:' + tenantId}))`.execute(trx);
+      saved = await this.mergeWithStoredPolicies(trx, tenantId, policies);
+
+      if (!saved.statutoryCountry || !(STATUTORY_COUNTRIES as readonly string[]).includes(saved.statutoryCountry)) {
+        saved.statutoryCountry = defaultCountry;
+      }
+      if (!saved.statutoryEffectiveFrom || !/^\d{4}-\d{2}-\d{2}$/.test(saved.statutoryEffectiveFrom)) {
+        saved.statutoryEffectiveFrom = '2020-01-01';
+      }
+      if (!saved.statutoryLegalReference || !String(saved.statutoryLegalReference).trim()) {
+        saved.statutoryLegalReference = 'اللائحة الداخلية للمنشأة';
+      }
+      if (!saved.hrSocialInsuranceEnabled && !saved.hrIncomeTaxEnabled) {
+        saved.statutoryReviewed = true;
+      } else if (saved.statutoryReviewed === undefined || saved.statutoryReviewed === null) {
+        saved.statutoryReviewed = true;
+      }
+
+      try {
+        validateHrStatutoryPolicy(saved as HrStatutoryPolicy);
+      } catch (error) {
+        throw new AppError(
+          error instanceof Error ? error.message : 'قواعد الاستقطاعات غير صحيحة',
+          'HR_STATUTORY_POLICY_INVALID',
+          400,
+        );
+      }
+      const jsonStr = JSON.stringify(saved);
       await sql`
         INSERT INTO hr_hr_settings (tenant_id, account_id, key, value, updated_by, updated_at)
         VALUES (${tenantId}, ${accountId}, 'payroll_policies', ${jsonStr}, ${auth.userId}, NOW())
@@ -193,7 +223,7 @@ export class HrPayrollPoliciesService {
     });
     await this.audit.log(
       'Update HR payroll policies',
-      `Statutory payroll settings updated for country ${clean(policies.statutoryCountry) || 'unconfigured'} by ${auth.username}`,
+      `Statutory payroll settings updated for country ${clean(saved.statutoryCountry) || 'unconfigured'} by ${auth.username}`,
       auth,
     );
     return { success: true };

@@ -12,6 +12,7 @@ import { cogsResidualAmount, type CogsResidualGroup } from '../../engines/cogs-r
 import type { MoneyDigits } from '../../engines/money-minor-units.engine';
 import { loadServiceProductIds } from '../../../../common/utils/service-products.util';
 import { residualModifierList, residualSoldUnitRemaining } from './sales-returns-posting-types';
+import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 export class SaleCogsResidualService {
   /**
@@ -147,7 +148,7 @@ export class SaleCogsResidualService {
         const rawMultiplier = Number(item.unit_multiplier ?? 1);
         const multiplier = Number.isFinite(rawMultiplier) && rawMultiplier > 0 ? rawMultiplier : 1;
         const key = `${Number(item.product_id || 0)}|${Number(item.cost_price || 0)}`;
-        restockedBaseByGroup.set(key, (restockedBaseByGroup.get(key) || 0) + returned! * multiplier);
+        restockedBaseByGroup.set(key, (restockedBaseByGroup.get(key) || 0) + exactBaseQty(returned!, multiplier));
       }
     }
     const anchoredModifierProducts = new Set<number>();

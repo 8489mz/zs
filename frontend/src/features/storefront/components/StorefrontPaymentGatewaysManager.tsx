@@ -111,6 +111,11 @@ export function StorefrontPaymentGatewaysManager() {
 
   const handleSave = () => {
     setSaveError('');
+    // Without the stored values the form holds placeholders that would replace them.
+    if (!settingsQuery.data) {
+      setSaveError('تعذر تحميل إعدادات المتجر الحالية، لم يتم الحفظ.');
+      return;
+    }
     updateMutation.mutate(formState);
   };
 

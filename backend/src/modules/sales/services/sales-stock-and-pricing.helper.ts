@@ -18,6 +18,7 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { Database } from '../../../database/database.types';
 import { lockStockProducts } from '../../../common/utils/location-stock-ledger';
 import { SalesAuthorizationService } from './sales-authorization.service';
+import { resolvePriceListDiscountCap } from '../engines/price-list-discount-cap.engine';
 
 export type SalesStockAndPricingHelperDeps = {
   authz: SalesAuthorizationService;
@@ -73,19 +74,14 @@ export class SalesStockAndPricingHelper {
         flatAllowance = configuredAllowance;
       }
 
-      const isThresholdEnabled =
-        settingsMap.get('posMaxDiscountThresholdEnabled') === true ||
-        settingsMap.get('posMaxDiscountThresholdEnabled') === 'true';
-      const thresholdType = settingsMap.get('posMaxDiscountThresholdType') || 'percentage';
-      const thresholdValue = Number(settingsMap.get('posMaxDiscountThresholdValue') || 0);
+      const { capPercent, fixedCapAmount } = resolvePriceListDiscountCap(settingsMap);
 
       // The ceiling always binds: the owner's configured threshold
       // when enabled, otherwise the documented default 10% tier cap.
       // Above it a manager PIN is required even with canDiscount.
-      if (isThresholdEnabled && thresholdValue > 0 && thresholdType !== 'percentage') {
-        exceedsThreshold = discountVal > thresholdValue;
+      if (fixedCapAmount !== null) {
+        exceedsThreshold = discountVal > fixedCapAmount;
       } else {
-        const capPercent = isThresholdEnabled && thresholdValue > 0 ? Math.min(90, thresholdValue) : 10;
         const sub = Number(subtotal || 0);
         exceedsThreshold = sub > 0 ? (discountVal / sub) * 100 > capPercent : discountVal > flatAllowance;
       }
@@ -119,17 +115,12 @@ export class SalesStockAndPricingHelper {
     if (Math.abs(Number(providedPrice || 0) - Number(allowedPrice || 0)) <= 0.0001) return;
     const scope = requireTenantScope(auth);
     const settingsMap = await this.getTenantSettingsMap(trx, scope.tenantId);
-    const thresholdEnabled =
-      settingsMap.get('posMaxDiscountThresholdEnabled') === true ||
-      settingsMap.get('posMaxDiscountThresholdEnabled') === 'true';
-    const thresholdType = settingsMap.get('posMaxDiscountThresholdType') || 'percentage';
-    const threshold = Number(settingsMap.get('posMaxDiscountThresholdValue') || 0);
+    const { capPercent, fixedCapAmount } = resolvePriceListDiscountCap(settingsMap);
     const reduction = Math.max(0, allowedPrice - providedPrice);
     const exceedsThreshold =
-      thresholdEnabled && threshold > 0 && thresholdType !== 'percentage'
-        ? reduction > threshold
-        : allowedPrice > 0 &&
-          (reduction / allowedPrice) * 100 > (thresholdEnabled && threshold > 0 ? Math.min(90, threshold) : 10);
+      fixedCapAmount !== null
+        ? reduction > fixedCapAmount
+        : allowedPrice > 0 && (reduction / allowedPrice) * 100 > capPercent;
     let authorizedBy: string | null = null;
     // INV-POS-ADMIN-DISCOUNT-AUTHORITY: the tenant admin (store owner)
     // edits prices without a manager approval; the audit row is kept.

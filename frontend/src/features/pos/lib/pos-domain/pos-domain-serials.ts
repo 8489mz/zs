@@ -3,6 +3,7 @@ import type { Product } from '@/types/domain';
 import type { PosItem } from '@/features/pos/types/pos.types';
 import { normalizeSaleQuantity } from '@/features/pos/lib/pos-domain/pos-domain-helpers';
 import { repriceCartLine, UNBOUNDED_STOCK_LIMIT } from '@/features/pos/lib/pos-domain/pos-domain-pricing';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 /* Serial entry on a cart line (LF-P3): before this fix a serial-tracked line
  * added by tile/tap/search carried no serials and the cart offered no way to
@@ -17,7 +18,7 @@ export function normalizeSerialNumber(serial: string): string {
 
 /** How many serials a line needs: one per piece (qty x unit multiplier). */
 export function getRequiredSerialCount(item: PosItem): number {
-  const count = Number(item.qty || 0) * Number(item.unitMultiplier || 1);
+  const count = exactBaseQty(Number(item.qty || 0), Number(item.unitMultiplier || 1));
   return Number.isInteger(count) && count > 0 ? count : 0;
 }
 
@@ -37,7 +38,7 @@ export function getSerialEntryState(item: PosItem) {
  * non-integer required count leaves serials untouched — that line can never
  * pass validation anyway, and silently dropping its serials would hide data. */
 export function trimSerialsToRequiredCount(serials: string[] | undefined, item: PosItem, qty: number): string[] | undefined {
-  const count = Number(qty || 0) * Number(item.unitMultiplier || 1);
+  const count = exactBaseQty(Number(qty || 0), Number(item.unitMultiplier || 1));
   if (!Number.isInteger(count) || count <= 0) return serials;
   if (!serials || serials.length <= count) return serials;
   const kept = serials.slice(0, count);

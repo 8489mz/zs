@@ -23,5 +23,5 @@
 - **Outbound (0):** none
 - **Inbound (0):** none
 
-## Linked Critical Tests (3)
-- `api-versioning.spec.ts`, `dto-tail-core.spec.ts`, `phase1-final-s12-addons-baseline.spec.ts`
+## Linked Critical Tests (4)
+- `api-versioning.spec.ts`, `dto-tail-core.spec.ts`, `phase1-final-s12-addons-baseline.spec.ts`, `vertical-handler-census.spec.ts`

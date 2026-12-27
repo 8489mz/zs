@@ -6,7 +6,7 @@ import { allocateInvoiceDiscount } from '../../engines/invoice-discount.engine';
 import { decideOfflineCombinedDiscountGate } from '../../engines/pos-offline-sale.engine';
 import { resolvePriceListDiscountCap } from '../../engines/price-list-discount-cap.engine';
 import { resolveSaleServiceCharge } from '../../engines/sale-service-charge.engine';
-import { resolveSaleTaxRate } from '../../engines/sale-tax-rate.engine';
+import { resolvePricesIncludeTax, resolveSaleTaxRate } from '../../engines/sale-tax-rate.engine';
 import {
   calculateCollectibleTotal,
   findBelowFloorSaleItems,
@@ -54,17 +54,19 @@ export class ComputeTotalsAndGatesService {
     // the stored tax_rate and the computed totals agree exactly.
     // The legacy `tax_rate` spelling falls back behind `taxRate`,
     // mirroring the held-draft bill formatter's defensive read.
-    assertTaxExemptionAllowed(
+    await assertTaxExemptionAllowed(
       auth,
       normalized.taxRate,
       settingsMap.get('taxRate') ?? settingsMap.get('tax_rate'),
       Boolean(effectiveTerms),
       normalized.managerPin,
+      (pin) => this.authz.authorizeDiscountOverride(pin, auth, trx),
     );
     normalized.taxRate = resolveSaleTaxRate(
       normalized.taxRate,
       settingsMap.get('taxRate') ?? settingsMap.get('tax_rate'),
     );
+    normalized.pricesIncludeTax = resolvePricesIncludeTax(settingsMap.get('taxMode'));
 
     const loyaltyEnabledVal = settingsMap.get('loyaltyEnabled');
     const loyaltyEnabled = loyaltyEnabledVal === true || loyaltyEnabledVal === 'true';
@@ -137,7 +139,6 @@ export class ComputeTotalsAndGatesService {
         moneyDigits,
       ),
     );
-    const grossDiscountBase = roundSaleResidual(subtotal + lineDiscountTotal, moneyDigits);
     // F1a (INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING): the tenant rep
     // cap binds the COMBINED discount in POS too. The portal path
     // enforces it; POS never did, so a rep posted 8% (4% line + 4%
@@ -300,7 +301,9 @@ export class ComputeTotalsAndGatesService {
         }
       }
     }
-    await this.assertDiscountChangeAllowed(trx, auth, unapprovedDiscount, normalized.managerPin, grossDiscountBase);
+    // The cashier cap is measured on the net after line discounts (the
+    // stored subtotal), as on edit and hold. The rep cap above keeps gross.
+    await this.assertDiscountChangeAllowed(trx, auth, unapprovedDiscount, normalized.managerPin, subtotal);
     // INV-POS-OFFLINE-DRIFT-COMBINED-DISCOUNT-CAP: accepted offline
     // price drift stacks with the invoice/line discount under ONE
     // cap. The gate above judged the invoice discount against the
@@ -315,7 +318,7 @@ export class ComputeTotalsAndGatesService {
         isOfflineSyncSale: true,
         driftAmount: Number(ctx.offlinePriceDriftAmount || 0),
         unapprovedDiscount,
-        grossDiscountBase,
+        grossDiscountBase: subtotal,
         capPercent: combinedCap.capPercent,
         fixedCapAmount: combinedCap.fixedCapAmount,
       });
@@ -342,7 +345,7 @@ export class ComputeTotalsAndGatesService {
           appliesToOnlineSale: true,
           driftAmount: reductionAmount,
           unapprovedDiscount,
-          grossDiscountBase,
+          grossDiscountBase: subtotal,
           capPercent: combinedCap.capPercent,
           fixedCapAmount: combinedCap.fixedCapAmount,
         });
@@ -393,6 +396,7 @@ export class ComputeTotalsAndGatesService {
         normalized.deliveryFee,
         normalized.serviceCharge,
         Number(normalized.tipAmount || 0),
+        moneyDigits,
       ),
       moneyDigits,
     );

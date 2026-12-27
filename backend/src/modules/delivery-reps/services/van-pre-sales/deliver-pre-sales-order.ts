@@ -6,6 +6,7 @@ import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../../../ac
 import { resolveRepLinkedUserId, sortItemsByProductId } from '../van-common.util';
 import type { DeliverPreSalesOrderPayload, DeliverPreSalesOrderResult } from './van-pre-sales-types';
 import { PRE_SALES_ORDER_SOURCE } from './pre-sales-order-source';
+import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 const DOOR_PAYMENT_METHODS = ['cash', 'card', 'instapay', 'wallet', 'credit'] as const;
 
@@ -221,7 +222,7 @@ export class DeliverPreSalesOrderSlice {
       const requiredByProduct = new Map<number, number>();
       for (const o of deliveredOutcomes) {
         const pid = Number(o.item.product_id);
-        const baseQty = o.deliveredQty * Math.max(0.0001, Number(o.item.unit_multiplier || 1));
+        const baseQty = exactBaseQty(o.deliveredQty, Math.max(0.0001, Number(o.item.unit_multiplier || 1)));
         requiredByProduct.set(pid, Number(((requiredByProduct.get(pid) || 0) + baseQty).toFixed(4)));
       }
       for (const [pid, required] of requiredByProduct) {

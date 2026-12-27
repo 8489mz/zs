@@ -30,9 +30,13 @@ import {
   listBackupFilePaths,
   resolveAutomatedBackupFolder,
   restoreBackupFiles,
+  restoreLocalActivationSettings,
   rotateOldBackups,
+  snapshotLocalActivationSettings,
   validateBackupFilesBeforeRestore,
 } from './settings-backup-desktop';
+import { remapPolymorphicReferences } from './settings-backup-remap';
+import { copyBackupAtomic, INTERRUPTED_BACKUP_MESSAGE, removeBackupLeftovers } from './settings-backup-leftovers';
 import { backupTempPath, removeQuietly } from './settings-backup-stream';
 import {
   exportBackupToFile,
@@ -122,143 +126,12 @@ export function remapForeignKeys(
 
 const sortSelfReferencing =(rows: any[], parentCol: string) => { const sorted = []; const inserted = new Set(); const pending = [...rows]; let iterations = 0; while (pending.length > 0 && iterations < 1000) { for (let i = pending.length - 1; i >= 0; i--) { const row = pending[i]; if (row[parentCol] == null || inserted.has(String(row[parentCol]))) { sorted.push(row); if (row.id != null) inserted.add(String(row.id)); pending.splice(i, 1); } } iterations++; } sorted.push(...pending); return sorted; };
 
-function remapPolymorphicReferences(
-  tableName: string,
-  row: Record<string, unknown>,
-  idMap: Map<string, Map<string, string>>
-): void {
-  if (tableName === 'customer_ledger') {
-    const refType = String(row.reference_type || '').toLowerCase();
-    const refId = row.reference_id != null ? String(row.reference_id) : null;
-    if (refId) {
-      if ((refType === 'sale' || refType === 'invoice') && idMap.has('sales')) {
-        const newId = idMap.get('sales')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if ((refType === 'payment' || refType === 'customer_payment') && idMap.has('customer_payments')) {
-        const newId = idMap.get('customer_payments')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType === 'return' && idMap.has('return_documents')) {
-        const newId = idMap.get('return_documents')!.get(refId);
-        if (newId) row.reference_id = newId;
-      }
-    }
-  }
-
-  if (tableName === 'supplier_ledger') {
-    const refType = String(row.reference_type || '').toLowerCase();
-    const refId = row.reference_id != null ? String(row.reference_id) : null;
-    if (refId) {
-      if ((refType === 'purchase' || refType === 'bill') && idMap.has('purchases')) {
-        const newId = idMap.get('purchases')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if ((refType === 'payment' || refType === 'supplier_payment') && idMap.has('supplier_payments')) {
-        const newId = idMap.get('supplier_payments')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType === 'return' && idMap.has('return_documents')) {
-        const newId = idMap.get('return_documents')!.get(refId);
-        if (newId) row.reference_id = newId;
-      }
-    }
-  }
-
-  if (tableName === 'treasury_transactions') {
-    const refType = String(row.reference_type || '').toLowerCase();
-    const refId = row.reference_id != null ? String(row.reference_id) : null;
-    if (refId) {
-      if (refType === 'sale' && idMap.has('sales')) {
-        const newId = idMap.get('sales')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType === 'purchase' && idMap.has('purchases')) {
-        const newId = idMap.get('purchases')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType === 'expense' && idMap.has('expenses')) {
-        const newId = idMap.get('expenses')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType === 'customer_payment' && idMap.has('customer_payments')) {
-        const newId = idMap.get('customer_payments')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType === 'supplier_payment' && idMap.has('supplier_payments')) {
-        const newId = idMap.get('supplier_payments')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType === 'return' && idMap.has('return_documents')) {
-        const newId = idMap.get('return_documents')!.get(refId);
-        if (newId) row.reference_id = newId;
-      }
-    }
-  }
-
-  if (tableName === 'stock_movements') {
-    const refType = String(row.reference_type || row.movement_type || '').toLowerCase();
-    const refId = row.reference_id != null ? String(row.reference_id) : null;
-    if (refId) {
-      if (refType.includes('sale') && idMap.has('sales')) {
-        const newId = idMap.get('sales')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType.includes('purchase') && idMap.has('purchases')) {
-        const newId = idMap.get('purchases')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType.includes('transfer') && idMap.has('stock_transfers')) {
-        const newId = idMap.get('stock_transfers')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType.includes('count') && idMap.has('stock_count_sessions')) {
-        const newId = idMap.get('stock_count_sessions')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType.includes('damaged') && idMap.has('damaged_stock_records')) {
-        const newId = idMap.get('damaged_stock_records')!.get(refId);
-        if (newId) row.reference_id = newId;
-      } else if (refType.includes('return') && idMap.has('return_documents')) {
-        const newId = idMap.get('return_documents')!.get(refId);
-        if (newId) row.reference_id = newId;
-      }
-    }
-  }
-
-  if (tableName === 'journal_entries') {
-    const srcType = String(row.source_type || '').toLowerCase();
-    const srcId = row.source_id != null ? String(row.source_id) : null;
-    if (srcId) {
-      if (srcType === 'sale' && idMap.has('sales')) {
-        const newId = idMap.get('sales')!.get(srcId);
-        if (newId) row.source_id = newId;
-      } else if (srcType === 'purchase' && idMap.has('purchases')) {
-        const newId = idMap.get('purchases')!.get(srcId);
-        if (newId) row.source_id = newId;
-      } else if (srcType === 'expense' && idMap.has('expenses')) {
-        const newId = idMap.get('expenses')!.get(srcId);
-        if (newId) row.source_id = newId;
-      } else if (srcType === 'customer_payment' && idMap.has('customer_payments')) {
-        const newId = idMap.get('customer_payments')!.get(srcId);
-        if (newId) row.source_id = newId;
-      } else if (srcType === 'supplier_payment' && idMap.has('supplier_payments')) {
-        const newId = idMap.get('supplier_payments')!.get(srcId);
-        if (newId) row.source_id = newId;
-      } else if (srcType === 'return' && idMap.has('return_documents')) {
-        const newId = idMap.get('return_documents')!.get(srcId);
-        if (newId) row.source_id = newId;
-      }
-    }
-  }
-
-  if (tableName === 'journal_entry_lines') {
-    const partnerType = String(row.partner_type || '').toLowerCase();
-    const partnerId = row.partner_id != null ? String(row.partner_id) : null;
-    if (partnerId) {
-      if (partnerType === 'customer' && idMap.has('customers')) {
-        const newId = idMap.get('customers')!.get(partnerId);
-        if (newId) row.partner_id = newId;
-      } else if (partnerType === 'supplier' && idMap.has('suppliers')) {
-        const newId = idMap.get('suppliers')!.get(partnerId);
-        if (newId) row.partner_id = newId;
-      }
-    }
-  }
-}
-
 @Injectable()
 export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
   private backupScheduler?: NodeJS.Timeout;
   private schedulerBusy = false;
   private backupInFlight: Promise<Record<string, unknown>> | null = null;
+  private leftoversChecked = false;
 
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
@@ -433,7 +306,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
       const state = await this.getBackupConfigState(actor);
       if (state.secondaryFolderPath && path.resolve(state.secondaryFolderPath) !== path.resolve(resolvedFolder)) {
         await this.ensureWritableFolder(state.secondaryFolderPath);
-        await fs.copyFile(filePath, path.join(state.secondaryFolderPath, fileName));
+        await copyBackupAtomic(filePath, path.join(state.secondaryFolderPath, fileName));
         await this.rotateOldBackups(state.secondaryFolderPath, 30);
       }
     } catch (error) {
@@ -444,10 +317,29 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
 
   async runAutoBackupIfDue(actor?: AuthContext | null): Promise<Record<string, unknown>> {
     if (this.backupInFlight) return this.backupInFlight;
-    const attempt = this.performAutoBackupIfDue(actor);
+    const attempt = this.reportInterruptedBackup(actor).then(() => this.performAutoBackupIfDue(actor));
     this.backupInFlight = attempt;
     try { return await attempt; }
     finally { if (this.backupInFlight === attempt) this.backupInFlight = null; }
+  }
+
+  /** Once per start: clear unfinished files and show the interrupted run as failed. */
+  private async reportInterruptedBackup(actor?: AuthContext | null): Promise<void> {
+    if (this.leftoversChecked || !actor || !isDesktopRuntimeMode(process.env.APP_MODE)) return;
+    this.leftoversChecked = true;
+    try {
+      const state = await this.getBackupConfigState(actor);
+      const folders = [await this.resolveAutomatedBackupFolder(state.folderPath), state.secondaryFolderPath];
+      const startedAt = Date.now() - process.uptime() * 1000;
+      const interruptedAt = await removeBackupLeftovers(folders.filter((f): f is string => Boolean(f)), startedAt);
+      if (interruptedAt === null || Date.parse(state.automation.lastSuccessAt || '') > interruptedAt) return;
+      state.automation.lastAttemptAt = new Date(interruptedAt).toISOString();
+      state.automation.lastAttemptStatus = 'failed';
+      state.automation.lastError = INTERRUPTED_BACKUP_MESSAGE;
+      await this.saveBackupConfigState(state, actor);
+    } catch (error) {
+      console.error('[DesktopBackup] Leftover check failed:', error);
+    }
   }
 
   private async performAutoBackupIfDue(actor?: AuthContext | null): Promise<Record<string, unknown>> { if (!actor) return { ok: true, ran: false, reason: 'no-actor' }; this.assertAdmin(actor); try { this.assertDesktopMode(); } catch { return { ok: true, ran: false, reason: 'disabled' }; } const state = await this.getBackupConfigState(actor); if (!state.automation.enabled) return { ok: true, ran: false, reason: 'disabled', config: state }; const now = new Date(); const scheduledAt = this.getLastScheduledDate(now, state.automation); const scheduledIso = scheduledAt.toISOString(); if (String(state.automation.lastScheduledFor || '').trim() === scheduledIso) return { ok: true, ran: false, reason: 'already-attempted', config: state }; const lastSuccessAt = state.automation.lastSuccessAt ? new Date(state.automation.lastSuccessAt) : null; if (lastSuccessAt && lastSuccessAt.getTime() >= scheduledAt.getTime()) { state.automation.lastScheduledFor = scheduledIso; await this.saveBackupConfigState(state, actor); return { ok: true, ran: false, reason: 'already-succeeded', config: state }; } state.automation.lastAttemptAt = now.toISOString(); state.automation.lastScheduledFor = scheduledIso; try { const effectiveFolder = await this.resolveAutomatedBackupFolder(state.folderPath); state.folderPath = effectiveFolder; const result = await this.saveBackupToFolder(effectiveFolder, 'auto-scheduled', actor); state.automation.lastAttemptStatus = 'success'; state.automation.lastSuccessAt = now.toISOString(); state.automation.lastError = ''; state.automation.lastSavedPath = result.filePath; await this.saveBackupConfigState(state, actor); await this.audit.log('نسخ احتياطي تلقائي', `تم إنشاء نسخة احتياطية تلقائية في ${result.filePath}`, actor).catch(() => undefined); return { ok: true, ran: true, success: true, filePath: result.filePath, config: state }; } catch (error) { state.automation.lastAttemptStatus = 'failed'; state.automation.lastError = error instanceof Error ? error.message : 'تعذر تنفيذ النسخ التلقائي'; state.automation.lastScheduledFor = undefined; await this.saveBackupConfigState(state, actor); return { ok: false, ran: true, success: false, error: state.automation.lastError, config: state }; } }
@@ -702,6 +594,8 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
           )`.execute(trx);
         }
 
+        const preservedActivationSettings = await snapshotLocalActivationSettings(trx, scope.tenantId);
+
         for (const table of CLEAR_ORDER) {
           if (preservedCredentialTables.has(String(table))) continue;
           if (!(await this.tableExists(String(table))) || !(await this.tableHasColumn(String(table), 'tenant_id'))) continue;
@@ -943,6 +837,8 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
             existingUserIds,
           );
         }
+
+        await restoreLocalActivationSettings(trx, preservedActivationSettings, scope);
 
         // 4. replica mode above disables FK enforcement, so nothing would stop a bad remap from
         // committing. Check every FK of the restored tables ourselves before the commit.

@@ -1,7 +1,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFile, spawn } = require('child_process');
+const { createSpoolRunner } = require('./thermal-spool-runner.cjs');
 
 const POWERSHELL_SPOOL_FUNCTION = `
 $script:paperStockCache = @{}
@@ -181,184 +181,13 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
 }
 `;
 
-let spoolDaemonProc = null;
-let spoolDaemonReadyPromise = null;
-let spoolDaemonScriptPath = null;
-let spoolDaemonBuffer = '';
-let activeDaemonCallback = null;
-let daemonJobQueue = Promise.resolve();
+const spoolRunner = createSpoolRunner({
+  daemonScript: POWERSHELL_DAEMON_SCRIPT,
+  oneShotScript: POWERSHELL_ONESHOT_SCRIPT,
+});
 
 let sharedOffscreenWin = null;
 let offscreenRenderQueue = Promise.resolve();
-
-function teardownSpoolDaemon(reason) {
-  if (activeDaemonCallback) {
-    const cb = activeDaemonCallback;
-    activeDaemonCallback = null;
-    cb({ ok: false, brokenPipe: true, error: reason || 'Spool daemon exited' });
-  }
-  const proc = spoolDaemonProc;
-  spoolDaemonProc = null;
-  spoolDaemonReadyPromise = null;
-  spoolDaemonBuffer = '';
-  if (proc && !proc.killed) {
-    try { proc.kill(); } catch {}
-  }
-}
-
-function ensurePowerShellSpoolDaemon() {
-  if (process.platform !== 'win32') {
-    return Promise.resolve(null);
-  }
-  if (spoolDaemonProc && !spoolDaemonProc.killed && spoolDaemonReadyPromise) {
-    return spoolDaemonReadyPromise;
-  }
-
-  spoolDaemonReadyPromise = new Promise((resolve) => {
-    try {
-      if (!spoolDaemonScriptPath) {
-        spoolDaemonScriptPath = path.join(os.tmpdir(), `zs-spool-daemon-${process.pid}.ps1`);
-      }
-      fs.writeFileSync(spoolDaemonScriptPath, '\uFEFF' + POWERSHELL_DAEMON_SCRIPT, 'utf8');
-
-      const proc = spawn(
-        'powershell.exe',
-        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', spoolDaemonScriptPath],
-        { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true },
-      );
-      spoolDaemonProc = proc;
-      spoolDaemonBuffer = '';
-      let settledReady = false;
-
-      const readyTimer = setTimeout(() => {
-        if (!settledReady) {
-          settledReady = true;
-          teardownSpoolDaemon('Spool daemon startup timeout');
-          resolve(null);
-        }
-      }, 10000);
-
-      proc.stdout.setEncoding('utf8');
-      proc.stdout.on('data', (chunk) => {
-        spoolDaemonBuffer += chunk;
-        let newlineIdx = spoolDaemonBuffer.indexOf('\n');
-        while (newlineIdx !== -1) {
-          const line = spoolDaemonBuffer.slice(0, newlineIdx).trim();
-          spoolDaemonBuffer = spoolDaemonBuffer.slice(newlineIdx + 1);
-          newlineIdx = spoolDaemonBuffer.indexOf('\n');
-
-          if (!settledReady && line.includes('@@ZS_DAEMON_READY@@')) {
-            settledReady = true;
-            clearTimeout(readyTimer);
-            resolve(proc);
-            continue;
-          }
-          if (activeDaemonCallback && line.startsWith('@@ZS_PRINT_OK@@:')) {
-            const cb = activeDaemonCallback;
-            activeDaemonCallback = null;
-            cb({ ok: true, output: line.replace('@@ZS_PRINT_OK@@:', 'OK:') });
-          } else if (activeDaemonCallback && line.startsWith('@@ZS_PRINT_ERR@@:')) {
-            const cb = activeDaemonCallback;
-            activeDaemonCallback = null;
-            cb({ ok: false, error: line.slice('@@ZS_PRINT_ERR@@:'.length).trim() || 'Thermal print failed' });
-          }
-        }
-      });
-
-      proc.on('error', (err) => {
-        clearTimeout(readyTimer);
-        teardownSpoolDaemon(err && err.message ? err.message : 'Spool daemon spawn error');
-        if (!settledReady) {
-          settledReady = true;
-          resolve(null);
-        }
-      });
-
-      proc.on('exit', () => {
-        clearTimeout(readyTimer);
-        teardownSpoolDaemon('Spool daemon exited');
-        if (!settledReady) {
-          settledReady = true;
-          resolve(null);
-        }
-      });
-    } catch {
-      spoolDaemonProc = null;
-      spoolDaemonReadyPromise = null;
-      resolve(null);
-    }
-  });
-
-  return spoolDaemonReadyPromise;
-}
-
-function runOneShotPowerShellPrintJob(manifestPath, timeoutMs = 45000) {
-  return new Promise((resolve) => {
-    const tempScriptPath = path.join(path.dirname(manifestPath), 'spool-thermal.ps1');
-    try {
-      fs.writeFileSync(tempScriptPath, '\uFEFF' + POWERSHELL_ONESHOT_SCRIPT, 'utf8');
-    } catch (err) {
-      return resolve({ ok: false, error: String(err.message || err) });
-    }
-
-    const args = [
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-File',
-      tempScriptPath,
-      '-ManifestPath',
-      manifestPath,
-    ];
-
-    execFile('powershell.exe', args, { timeout: timeoutMs, windowsHide: true }, (error, stdout, stderr) => {
-      if (error) {
-        resolve({ ok: false, error: (stderr || error.message || 'Thermal print failed').trim() });
-      } else {
-        resolve({ ok: true, output: (stdout || '').trim() });
-      }
-    });
-  });
-}
-
-function runPowerShellPrintJob(manifestPath, timeoutMs = 45000) {
-  const job = daemonJobQueue.catch(() => {}).then(async () => {
-    const daemon = await ensurePowerShellSpoolDaemon();
-    if (!daemon || !daemon.stdin || daemon.killed) {
-      return runOneShotPowerShellPrintJob(manifestPath, timeoutMs);
-    }
-
-    const daemonRes = await new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        teardownSpoolDaemon('Thermal print timed out');
-        resolve({ ok: false, brokenPipe: true, error: 'Thermal print timed out' });
-      }, timeoutMs);
-
-      activeDaemonCallback = (res) => {
-        clearTimeout(timer);
-        resolve(res);
-      };
-
-      try {
-        daemon.stdin.write(`${manifestPath}\n`, 'utf8');
-      } catch (err) {
-        clearTimeout(timer);
-        activeDaemonCallback = null;
-        teardownSpoolDaemon(err && err.message ? err.message : 'Write failed');
-        resolve({ ok: false, brokenPipe: true, error: String(err.message || err) });
-      }
-    });
-
-    if (daemonRes && daemonRes.brokenPipe) {
-      return runOneShotPowerShellPrintJob(manifestPath, timeoutMs);
-    }
-    return daemonRes;
-  });
-
-  daemonJobQueue = job.catch(() => {});
-  return job;
-}
 
 function getOrCreateOffscreenWindow(BrowserWindow, widthPx, heightPx) {
   if (!sharedOffscreenWin || sharedOffscreenWin.isDestroyed()) {
@@ -432,26 +261,19 @@ async function loadHtmlIntoOffscreenWindow(BrowserWindow, html, widthPx, heightP
 function warmThermalSpooler(BrowserWindow) {
   if (process.platform !== 'win32') return;
   try {
-    void ensurePowerShellSpoolDaemon();
+    spoolRunner.warm();
     if (BrowserWindow) {
-      const win = getOrCreateOffscreenWindow(BrowserWindow, 816, 600);
-      win.loadURL('about:blank').catch(() => {});
+      // Queued like a print job, so it never loads over one.
+      offscreenRenderQueue = offscreenRenderQueue
+        .catch(() => {})
+        .then(() => getOrCreateOffscreenWindow(BrowserWindow, 816, 600).loadURL('about:blank'))
+        .catch(() => {});
     }
   } catch {}
 }
 
 function shutdownThermalSpooler() {
-  try {
-    if (spoolDaemonProc && spoolDaemonProc.stdin && !spoolDaemonProc.killed) {
-      try { spoolDaemonProc.stdin.write('__EXIT__\n'); } catch {}
-    }
-  } catch {}
-  teardownSpoolDaemon('App shutting down');
-  try {
-    if (spoolDaemonScriptPath && fs.existsSync(spoolDaemonScriptPath)) {
-      fs.unlinkSync(spoolDaemonScriptPath);
-    }
-  } catch {}
+  spoolRunner.shutdown();
   try {
     if (sharedOffscreenWin && !sharedOffscreenWin.isDestroyed()) {
       sharedOffscreenWin.destroy();
@@ -549,7 +371,7 @@ function printThermalLabelsOnWindows({ BrowserWindow, html, deviceName, widthMm,
         'utf8',
       );
 
-      return await runPowerShellPrintJob(manifestPath);
+      return await spoolRunner.run(manifestPath);
     } catch (error) {
       return { ok: false, error: String(error.message || error) };
     } finally {
@@ -666,7 +488,7 @@ function printThermalReceiptOnWindows({ BrowserWindow, html, deviceName, receipt
         'utf8',
       );
 
-      return await runPowerShellPrintJob(manifestPath);
+      return await spoolRunner.run(manifestPath);
     } catch (error) {
       return { ok: false, error: String(error.message || error) };
     } finally {

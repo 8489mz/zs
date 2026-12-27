@@ -1,5 +1,6 @@
 import { sql } from '../../database/kysely';
 import { AppError } from '../errors/app-error';
+import { exactBaseQty } from './unit-base-qty.util';
 
 /**
  * INV-VAN-PACKAGING-UNITS-ALL: a product can carry several packaging
@@ -130,7 +131,7 @@ export function convertToBase(qty: number, verifiedUnit: VerifiedUnit): number {
   if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(multiplier) || multiplier <= 0) {
     throw new AppError(`كمية أو معامل وحدة غير صالح: ${qty} × ${verifiedUnit?.multiplier}`, 'INVALID_UNIT_QTY', 400);
   }
-  const baseQty = amount * multiplier;
+  const baseQty = exactBaseQty(amount, multiplier);
   if (!verifiedUnit.isWeight) {
     const scaled = baseQty * 1000;
     if (Math.abs(scaled - Math.round(scaled)) > 1e-6) {
@@ -238,7 +239,7 @@ export function deriveCartonBreakdown(
     return { packingText: `${amount} ${baseUnitName}` };
   }
   const cartons = Math.floor(amount / packUnit.multiplier);
-  const pieces = round3(amount - cartons * packUnit.multiplier);
+  const pieces = round3(amount - exactBaseQty(cartons, packUnit.multiplier));
   let packingText: string;
   if (cartons > 0 && pieces > 0) packingText = `${cartons} ${packUnit.name} + ${pieces} ${baseUnitName}`;
   else if (cartons > 0) packingText = `${cartons} ${packUnit.name}`;

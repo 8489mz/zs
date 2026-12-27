@@ -1,3 +1,4 @@
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 /*
  * INV-VAN-LOAD-UNIT-ORDER-SHEET-DRIVEN: the load-requisition screen
  * orders an item's units from the item's own imported data, never
@@ -120,7 +121,7 @@ export function formatLoadQtyWithBreakdown(qty: number, units: LoadUnit[]): stri
     return `${amount} ${base.name}`;
   }
   const packs = Math.floor(amount / extra.multiplier);
-  const remainder = round3(amount - packs * extra.multiplier);
+  const remainder = round3(amount - exactBaseQty(packs, extra.multiplier));
   const breakdown = remainder > 0 ? `${packs} ${extra.name} + ${remainder} ${base.name}` : `${packs} ${extra.name}`;
   return `${amount} ${base.name} (${breakdown})`;
 }

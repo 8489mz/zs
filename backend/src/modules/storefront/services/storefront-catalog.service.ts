@@ -1,7 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { type Selectable, Kysely, sql } from 'kysely';
 import { Database } from '../../../database/database.types';
-import { resolveBestStorefrontOffer, RawStorefrontOffer } from '../engines/storefront-offers.engine';
+import {
+  resolveBestStorefrontOffer,
+  resolveBogoDiscountPercent,
+  RawStorefrontOffer,
+} from '../engines/storefront-offers.engine';
 import {
   offerTimezone,
   storefrontMoneyDigits,
@@ -397,8 +401,7 @@ export class StorefrontCatalogService {
           offerValue: bestOffer.hasDiscount ? bestOffer.offerValue : undefined,
           bogoBuyQty: bogoOffer?.bogo_buy_qty ? Number(bogoOffer.bogo_buy_qty) : undefined,
           bogoGetQty: bogoOffer?.bogo_get_qty ? Number(bogoOffer.bogo_get_qty) : undefined,
-          bogoDiscountPercent:
-            bogoOffer?.bogo_discount_percent !== undefined ? Number(bogoOffer.bogo_discount_percent) : undefined,
+          bogoDiscountPercent: bogoOffer ? resolveBogoDiscountPercent(bogoOffer) : undefined,
           minQty: bundleOffer?.min_qty ? Number(bundleOffer.min_qty) : undefined,
           categoryId: p.category_id ? Number(p.category_id) : null,
           categoryName: p.category_id ? categoryNames.get(Number(p.category_id)) || 'عام' : 'عام',
@@ -631,8 +634,7 @@ export class StorefrontCatalogService {
           offerValue: bestOffer.hasDiscount ? bestOffer.offerValue : undefined,
           bogoBuyQty: bogoOffer?.bogo_buy_qty ? Number(bogoOffer.bogo_buy_qty) : undefined,
           bogoGetQty: bogoOffer?.bogo_get_qty ? Number(bogoOffer.bogo_get_qty) : undefined,
-          bogoDiscountPercent:
-            bogoOffer?.bogo_discount_percent !== undefined ? Number(bogoOffer.bogo_discount_percent) : undefined,
+          bogoDiscountPercent: bogoOffer ? resolveBogoDiscountPercent(bogoOffer) : undefined,
           minQty: bundleOffer?.min_qty ? Number(bundleOffer.min_qty) : undefined,
           categoryId: p.category_id ? Number(p.category_id) : null,
           categoryName: (p.category_id && catMap.get(p.category_id)) || 'عام',

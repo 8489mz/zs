@@ -176,6 +176,7 @@
 - Prompt 9 (2026-12-22): 366-day report/recompute cap (partner statement exempt: bounded page + SQL totals, since-the-beginning stays); food-waste, menu-engineering, debt-aging and forecast aggregate in SQL with explicit ceilings. Pinned by prompt9-memory-pagination.spec.ts.
 
 - Van-critical P1 (2026-12-23): daily commercial rollup profit uses posted sales only (draft/pending/cancelled and their COGS excluded) and sales/returns net of tax in both prices-include-tax modes; cash/credit channel totals stay gross. Previously stored rollup rows need a range recompute to reflect this. Evidence: `backend/test/critical/van-critical-p1-price-list-floor-rollup.spec.ts` (written, not run locally).
+- 2026-12-26: the daily rollup is computed by the financial summary itself (`buildReportSummaryAggregates`), so it includes services, operating materials and ledger-only operating totals, skips import-capitalised expenses and excludes courier fee and tip pass-throughs. `sales_total` includes services and `expenses_total` carries the ledger-only operating net. Stored rows change only when recomputed with `recomputeRollupsForRange`. Pin: `profit-parity-across-reports`.
 
 ### Report/GL number parity (2026-12-25)
 

@@ -1,3 +1,4 @@
+import { baseUnitName } from '../utils/base-unit-name';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -144,7 +145,7 @@ export function CreatePurchaseOrderPage() {
       barcode: p.barcode || '',
       sku: p.sku || p.code || '',
       costPrice: Number(p.costPrice ?? p.cost_price ?? 0),
-      unit: p.unit || 'قطعة',
+      unit: baseUnitName(p.units),
       category: p.categoryName || p.category_name || '',
     }));
   }, [products]);
@@ -285,7 +286,7 @@ export function CreatePurchaseOrderPage() {
           productId: product.rawId,
           productName: product.name,
           unitCost: cost,
-          unitName: product.unit || 'قطعة',
+          unitName: product.unit,
           category: product.category || '',
           total: qty * cost,
         };
@@ -337,7 +338,7 @@ export function CreatePurchaseOrderPage() {
       items: validItems.map((it) => ({
         productId: it.productId,
         productName: it.productName.trim(),
-        unitName: it.unitName?.trim() || 'قطعة',
+        unitName: it.unitName?.trim() || undefined,
         quantity: Number(it.quantity),
         unitCost: Number(it.unitCost),
         taxRate: taxRate > 0 ? taxRate : undefined,

@@ -18,6 +18,12 @@
       "modules": []
     },
     {
+      "id": "offline",
+      "title": "النسخة المكتبية والعمل بدون إنترنت",
+      "file": "OFFLINE_CAPABILITIES.md",
+      "modules": []
+    },
+    {
       "id": "ui",
       "title": "الواجهة والتنقل والتوطين",
       "file": "UI_CAPABILITIES.md",
@@ -27,6 +33,12 @@
       "id": "qa",
       "title": "التحقق والتدقيق والسجلات المشتركة",
       "file": "QA_CAPABILITIES.md",
+      "modules": []
+    },
+    {
+      "id": "pos",
+      "title": "قلب الكاشير والتسعير",
+      "file": "POS_CAPABILITIES.md",
       "modules": []
     },
     {
@@ -200,6 +212,12 @@
         "bosta",
         "gcc-shipping"
       ]
+    },
+    {
+      "id": "verticals",
+      "title": "الأنشطة وأهلية الشاشات والمسارات",
+      "file": "VERTICALS_CAPABILITIES.md",
+      "modules": []
     },
     {
       "id": "restaurant",

@@ -145,6 +145,17 @@ class PostgresManager {
             if (fs.existsSync(this.legacyAuthPath)) {
               try { fs.unlinkSync(this.legacyAuthPath); } catch {}
             }
+            // Mark brand-new installs so they are never treated as pre-enforcement legacy databases.
+            try {
+              const enforcedMarkerPath = path.join(this.postgresDataDir, '.enforced-install');
+              if (!fs.existsSync(enforcedMarkerPath)) {
+                fs.writeFileSync(
+                  enforcedMarkerPath,
+                  JSON.stringify({ enforcedSince: new Date().toISOString(), source: 'electron-initdb' }),
+                  'utf8',
+                );
+              }
+            } catch {}
             resolve();
           } catch (err) {
             reject(err);

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearOfflineQueue, enqueueOfflineSale, enqueueOfflineSaleDurable, getOfflineSalesQueue, withOfflineQueueLock } from './pos-offline-sync';
+import { clearOfflineQueue, enqueueOfflineSale, enqueueOfflineSaleDurable, getOfflineSalesQueue, getPendingOfflineSoldQuantities, withOfflineQueueLock } from './pos-offline-sync';
 import type { CreatePosSaleInput } from '@/features/pos/contracts';
 import { useAuthStore } from '@/stores/auth-store';
 
@@ -67,5 +67,9 @@ describe('offline POS queue durability', () => {
 
     expect(() => enqueueOfflineSale(sale, 'offline-sale-3')).toThrow('تعذر قراءة الفواتير');
     expect(localStorage.getItem('zsystems_pos_offline_sales_queue')).toBe(stored);
+  });
+  it('counts a unit smaller than the base unit as the server does', () => {
+    enqueueOfflineSale({ cart: [{ productId: '7', qty: 2, unitMultiplier: 0.5 }] } as never, 'offline-half-unit');
+    expect(getPendingOfflineSoldQuantities().get('7')).toBe(1);
   });
 });

@@ -782,6 +782,8 @@ export function calculateOfferAdjustedPrice(
   offer: SaleProductOfferRow,
   qty: number = 1,
   digits: MoneyDigits,
+  // A special price is per piece: on a larger unit it is that price times the factor.
+  unitMultiplier: number = 1,
 ): number {
   const offerValue = Number(offer.value || 0);
   if (
@@ -795,7 +797,7 @@ export function calculateOfferAdjustedPrice(
   if (offer.offer_type === 'percent')
     return roundCurrency(Math.max(0, basePrice - (basePrice * offerValue) / 100), digits);
   if (offer.offer_type === 'fixed') return roundCurrency(Math.max(0, basePrice - offerValue), digits);
-  if (offer.offer_type === 'price') return roundCurrency(Math.max(0, offerValue), digits);
+  if (offer.offer_type === 'price') return roundCurrency(Math.max(0, offerValue * unitMultiplier), digits);
   if (offer.offer_type === 'bundle') {
     const minQty = Math.max(1, Number(offer.min_qty || 1));
     const normalizedQty = Math.max(1, Number(qty || 1));
@@ -832,6 +834,7 @@ export function pickBestApplicableOffer(
   now: Date = new Date(),
   digits: MoneyDigits,
   businessTimezone?: string,
+  unitMultiplier: number = 1,
 ): SaleProductOfferRow | null {
   const normalizedQty = Math.max(1, Number(qty || 1));
   const applicableOffers = offers.filter(
@@ -841,8 +844,8 @@ export function pickBestApplicableOffer(
 
   return (
     [...applicableOffers].sort((left, right) => {
-      const leftPrice = calculateOfferAdjustedPrice(basePrice, left, normalizedQty, digits);
-      const rightPrice = calculateOfferAdjustedPrice(basePrice, right, normalizedQty, digits);
+      const leftPrice = calculateOfferAdjustedPrice(basePrice, left, normalizedQty, digits, unitMultiplier);
+      const rightPrice = calculateOfferAdjustedPrice(basePrice, right, normalizedQty, digits, unitMultiplier);
       if (leftPrice !== rightPrice) return leftPrice - rightPrice;
 
       // Compare actual savings first; minimum quantity is only a tie-breaker.
@@ -913,13 +916,14 @@ export function calculateAllowedSaleUnitPrice(params: {
     now,
     params.moneyDigits,
     params.businessTimezone,
+    multiplier,
   );
 
   if (!activeOffer) {
     return roundCurrency(basePrice, params.moneyDigits);
   }
 
-  return calculateOfferAdjustedPrice(basePrice, activeOffer, qty, params.moneyDigits);
+  return calculateOfferAdjustedPrice(basePrice, activeOffer, qty, params.moneyDigits, multiplier);
 }
 
 export function resolveSalePayments(

@@ -44,14 +44,18 @@ export function calculateCartLinePricing(
   if (product.offerType === 'bogo' && product.bogoBuyQty && product.bogoGetQty) {
     const buyQ = Math.max(1, Number(product.bogoBuyQty));
     const getQ = Math.max(1, Number(product.bogoGetQty));
-    const discPct = Math.min(100, Math.max(0, Number(product.bogoDiscountPercent ?? 100)));
-    const freeUnits = Math.floor(qty / (buyQ + getQ)) * getQ;
+    const discPct = Math.min(100, Math.max(0, Number(product.bogoDiscountPercent ?? (Number(product.offerValue || 0) || 100))));
+    const cycle = buyQ + getQ;
 
-    if (freeUnits > 0) {
+    if (qty >= cycle) {
+      // The server's formula: discounted units include those beyond the buy
+      // quantity in the last partial cycle, and the line is priced from the
+      // rounded unit price exactly as the quote and the order are.
+      const discountedUnits = Math.floor(qty / cycle) * getQ + Math.max(0, (qty % cycle) - buyQ);
       const normalTotal = qty * basePrice;
-      const savings = freeUnits * basePrice * (discPct / 100);
-      const discountedTotal = roundMoneyValue(Math.max(0, normalTotal - savings), digits);
-      const unitPrice = roundMoneyValue(discountedTotal / qty, digits);
+      const unitPrice = roundMoneyValue((normalTotal - discountedUnits * basePrice * (discPct / 100)) / qty, digits);
+      const discountedTotal = roundMoneyValue(Math.max(0, unitPrice * qty), digits);
+      const savings = normalTotal - discountedTotal;
       return {
         lineTotal: discountedTotal,
         unitPrice,

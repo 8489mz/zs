@@ -4,6 +4,7 @@ import { AppError } from '../../../../common/errors/app-error';
 import { generateDailySequenceNumber, sortItemsByProductId } from '../van-common.util';
 import type { ConsolidatePreSalesOrdersPayload, ConsolidatePreSalesOrdersResult } from './van-pre-sales-types';
 import { PRE_SALES_ORDER_SOURCE } from './pre-sales-order-source';
+import { roundBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 export class ConsolidatePreSalesOrdersSlice {
   constructor(
@@ -201,7 +202,7 @@ export class ConsolidatePreSalesOrdersSlice {
         const sourceWarehouseId = sourceByOrderId.get(Number(item.sales_order_id))!;
         const reservedQty = Number(item.reserved_quantity || 0);
         const multiplier = Math.max(0.0001, Number(item.unit_multiplier || 1));
-        const baseQty = reservedQty > 0 ? reservedQty : Number((Number(item.quantity || 0) * multiplier).toFixed(4));
+        const baseQty = reservedQty > 0 ? reservedQty : roundBaseQty(Number(item.quantity || 0), multiplier);
         if (baseQty <= 0) continue;
         if (!byWarehouse.has(sourceWarehouseId)) byWarehouse.set(sourceWarehouseId, new Map());
         const perProduct = byWarehouse.get(sourceWarehouseId)!;

@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Z Systems — استوديو تفعيل النسخ المكتبية</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+      min-height: 100vh;
+      padding: 18px;
+    }
+    .container {
+      width: min(1220px, 100%);
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .topbar {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: #eef2ff;
+      color: #170e5e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .topbar h1 { font-size: 17px; font-weight: 800; color: #0f172a; }
+    .topbar p { font-size: 12px; color: #64748b; margin-top: 2px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      color: #334155;
+    }
+    .pill.ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+    .pill.warn { background: #fffbeb; border-color: #fcd34d; color: #92400e; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    }
+    .section-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 12px;
+    }
+    .section-bar {
+      width: 3px;
+      height: 16px;
+      background: #170e5e;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .auth-wrap {
+      width: min(560px, 100%);
+      margin: 26px auto;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .tab-btn.active {
+      background: #170e5e;
+      color: #ffffff;
+      border-color: #170e5e;
+    }
+    .grid-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 14px;
+      align-items: start;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 12.5px; font-weight: 700; color: #1e293b; }
+    .field small { font-size: 11px; color: #64748b; }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid #cbd5e1;
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 13px;
+      color: #0f172a;
+      background: #ffffff;
+      font-family: inherit;
+      outline: none;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: #170e5e;
+      box-shadow: 0 0 0 3px rgba(23, 14, 94, 0.1);
+    }
+    .mono { font-family: Consolas, 'Courier New', monospace; direction: ltr; text-align: left; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 9px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+      font-family: inherit;
+    }
+    .btn-primary { background: #170e5e; color: #ffffff; }
+    .btn-primary:hover { background: #1f147a; }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-secondary { background: #ffffff; color: #334155; border-color: #cbd5e1; }
+    .btn-secondary:hover { background: #f8fafc; }
+    .btn-sm { padding: 5px 10px; font-size: 11.5px; border-radius: 7px; }
+    .alert {
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 10px;
+      display: none;
+    }
+    .alert.show { display: block; }
+    .alert.error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
+    .alert.success { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+    .alert.warn { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
+    .output-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 10px;
+      display: none;
+    }
+    .output-box.show { display: block; }
+    .output-code {
+      font-family: Consolas, monospace;
+      font-size: 11.5px;
+      direction: ltr;
+      text-align: left;
+      word-break: break-all;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 8px;
+      margin: 8px 0;
+      max-height: 90px;
+      overflow-y: auto;
+      user-select: all;
+    }
+    .history-list {
+      max-height: 410px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .history-item {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .history-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .history-name { font-size: 13px; font-weight: 800; color: #0f172a; }
+    .history-meta { font-size: 11px; color: #64748b; }
+    .hidden { display: none !important; }
+    .inline-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <path d="m9 12 2 2 4-4"></path>
+          </svg>
+        </div>
+        <div>
+          <h1>Z Systems — استوديو تفعيل النسخ المكتبية (أوفلاين)</h1>
+          <p>يعمل محلياً على 127.0.0.1 فقط — المفتاح الخاص مشفر بـ AES-256-GCM ولا يُخزَّن مكشوفاً أبداً.</p>
+        </div>
+      </div>
+      <div class="inline-row">
+        <span class="pill" id="keyStatePill">مقفول</span>
+        <button type="button" class="btn btn-secondary btn-sm hidden" id="lockBtn">قفل الآن</button>
+      </div>
+    </div>
+
+    <!-- LOCKED / KEYGEN VIEW -->
+    <div id="lockedView" class="auth-wrap card">
+      <div class="tabs">
+        <button type="button" class="tab-btn active" id="tabUnlock">فتح المفتاح المشفر</button>
+        <button type="button" class="tab-btn" id="tabKeygen">إنشاء مفتاح رئيسي جديد</button>
+      </div>
+
+      <div id="authAlert" class="alert"></div>
+
+      <form id="unlockForm">
+        <div class="field">
+          <label for="unlockKeyPath">مسار ملف المفتاح الخاص (خارج مجلد المشروع)</label>
+          <input id="unlockKeyPath" class="mono" type="text" required />
+          <small>يدعم الملف المشفر (.enc.zskey) أو ملف PEM القديم.</small>
+        </div>
+        <div class="field">
+          <label for="unlockPassphrase">كلمة سر فك التشفير</label>
+          <input id="unlockPassphrase" type="password" autocomplete="current-password" placeholder="أدخل كلمة سر المفتاح..." required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;" id="unlockSubmit">فتح الاستوديو</button>
+      </form>
+
+      <form id="keygenForm" class="hidden">
+        <div class="alert warn show">
+          توليد مفتاح جديد سيحدّث المفتاح العام في كود المشروع (Backend وElectron). ستحتاج لإعادة بناء نسخة Electron للعملاء الجدد، واحتفظ بنسخة احتياطية من الملف المشفر وكلمة سره في مكان آمن.
+        </div>
+        <div class="field">
+          <label for="genKeyPath">مسار حفظ المفتاح الخاص المشفر الجديد (خارج d:\zn)</label>
+          <input id="genKeyPath" class="mono" type="text" required />
+        </div>
+        <div class="field">
+          <label for="genPass1">كلمة سر قوية لتشفير المفتاح (8 أحرف على الأقل)</label>
+          <input id="genPass1" type="password" autocomplete="new-password" minlength="8" required />
+        </div>
+        <div class="field">
+          <label for="genPass2">تأكيد كلمة السر</label>
+          <input id="genPass2" type="password" autocomplete="new-password" minlength="8" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;" id="keygenSubmit">إنشاء المفتاح المشفر وتحديث المفتاح العام</button>
+      </form>
+    </div>
+
+    <!-- UNLOCKED STUDIO VIEW -->
+    <div id="studioView" class="hidden">
+      <div id="mismatchBanner" class="alert warn">
+        تنبيه مهم: المفتاح المفتوح حالياً لا يطابق المفتاح العام المدمج في كود المشروع. تأكد أنك فتحت المفتاح الصحيح قبل إصدار أكواد للعملاء.
+      </div>
+
+      <div class="grid-main">
+        <div class="card">
+          <div class="section-title"><span class="section-bar"></span>إصدار كود تفعيل جديد (Ed25519)</div>
+          <div id="issueAlert" class="alert"></div>
+
+          <form id="issueForm">
+            <div class="field">
+              <label for="reqCodeInput">رمز طلب الجهاز من العميل (ZSR1-...)</label>
+              <input id="reqCodeInput" class="mono" type="text" placeholder="ZSR1-XXXXX-XXXXX-..." required />
+              <div id="decodeBadge" style="margin-top: 4px; font-size: 11.5px; font-weight: 700; color: #64748b;">
+                الصق الرمز الذي أرسله العميل على واتساب للتحقق التلقائي.
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="customerNameInput">اسم العميل / المحل</label>
+                <input id="customerNameInput" type="text" placeholder="مثال: مطعم البركة" required />
+              </div>
+              <div class="field">
+                <label for="planInput">الباقة (اختياري)</label>
+                <input id="planInput" type="text" placeholder="مثال: pro / retail" />
+              </div>
+              <div class="field">
+                <label for="expiryTypeSelect">نوع الترخيص</label>
+                <select id="expiryTypeSelect">
+                  <option value="perpetual">دائم (مدى الحياة بدون انتهاء)</option>
+                  <option value="1y">سنة واحدة (365 يوماً)</option>
+                  <option value="6m">6 شهور (180 يوماً)</option>
+                  <option value="custom">تاريخ انتهاء مخصص</option>
+                </select>
+              </div>
+              <div class="field" id="customDateWrap" style="opacity: 0.5;">
+                <label for="expiresAtInput">تاريخ الانتهاء</label>
+                <input id="expiresAtInput" type="date" disabled />
+              </div>
+              <div class="field">
+                <label for="maxBranchesInput">أقصى عدد فروع (اختياري)</label>
+                <input id="maxBranchesInput" type="number" min="1" placeholder="غير محدود" />
+              </div>
+              <div class="field">
+                <label for="maxDevicesInput">أقصى عدد أجهزة (اختياري)</label>
+                <input id="maxDevicesInput" type="number" min="1" placeholder="غير محدود" />
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 6px;" id="issueBtn">
+              توليد ونسخ كود التفعيل
+            </button>
+          </form>
+
+          <div id="outputBox" class="output-box">
+            <div class="inline-row" style="justify-content: space-between;">
+              <strong style="font-size: 12.5px; color: #065f46;">كود التفعيل الجاهز للإرسال للعميل:</strong>
+              <button type="button" class="btn btn-secondary btn-sm" id="copyOutputBtn">نسخ الكود</button>
+            </div>
+            <div id="outputCode" class="output-code"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title"><span class="section-bar"></span>سجل التراخيص الصادرة (محلي خارج المشروع)</div>
+          <input id="historySearch" type="text" placeholder="ابحث باسم العميل أو رمز الجهاز..." />
+          <div id="historyList" class="history-list">
+            <div style="font-size: 12px; color: #64748b; text-align: center; padding: 24px 0;">لا توجد تراخيص مسجلة بعد.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let studioToken = '';
+    let lastIssuedCode = '';
+
+    const el = (id) => document.getElementById(id);
+
+    function showAlert(id, type, msg) {
+      const box = el(id);
+      box.className = 'alert show ' + type;
+      box.textContent = msg;
+    }
+    function hideAlert(id) {
+      const box = el(id);
+      box.className = 'alert';
+      box.textContent = '';
+    }
+
+    async function api(path, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      if (studioToken) headers['X-Studio-Token'] = studioToken;
+      const res = await fetch(path, { ...options, headers });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        studioToken = '';
+        renderLocked();
+      }
+      return { ok: res.ok && data.ok !== false, status: res.status, data };
+    }
+
+    function renderLocked() {
+      el('lockedView').classList.remove('hidden');
+      el('studioView').classList.add('hidden');
+      el('lockBtn').classList.add('hidden');
+      el('keyStatePill').className = 'pill';
+      el('keyStatePill').textContent = 'مقفول';
+      el('unlockPassphrase').value = '';
+    }
+
+    function renderUnlocked(info) {
+      el('lockedView').classList.add('hidden');
+      el('studioView').classList.remove('hidden');
+      el('lockBtn').classList.remove('hidden');
+      el('keyStatePill').className = info.matchesRepoKey ? 'pill ok' : 'pill warn';
+      el('keyStatePill').textContent = 'مفتوح — بصمة المفتاح: ' + (info.publicKeyFingerprint || '');
+      if (info.matchesRepoKey) el('mismatchBanner').classList.remove('show');
+      else el('mismatchBanner').classList.add('show');
+      loadHistory();
+    }
+
+    async function init() {
+      const { data } = await api('/api/state', { method: 'GET' });
+      el('unlockKeyPath').value = data.defaultKeyPath || '';
+      el('genKeyPath').value = data.defaultKeyPath || '';
+      renderLocked();
+    }
+
+    el('tabUnlock').addEventListener('click', () => {
+      el('tabUnlock').classList.add('active');
+      el('tabKeygen').classList.remove('active');
+      el('unlockForm').classList.remove('hidden');
+      el('keygenForm').classList.add('hidden');
+      hideAlert('authAlert');
+    });
+
+    el('tabKeygen').addEventListener('click', () => {
+      el('tabKeygen').classList.add('active');
+      el('tabUnlock').classList.remove('active');
+      el('keygenForm').classList.remove('hidden');
+      el('unlockForm').classList.add('hidden');
+      hideAlert('authAlert');
+    });
+
+    el('unlockForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('authAlert');
+      const { ok, data } = await api('/api/unlock', {
+        method: 'POST',
+        body: JSON.stringify({
+          keyPath: el('unlockKeyPath').value.trim(),
+          passphrase: el('unlockPassphrase').value,
+        }),
+      });
+      if (!ok) return showAlert('authAlert', 'error', data.error || 'تعذر فتح المفتاح');
+      studioToken = data.token;
+      renderUnlocked(data);
+    });
+
+    el('keygenForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('authAlert');
+      const p1 = el('genPass1').value;
+      const p2 = el('genPass2').value;
+      if (p1 !== p2) return showAlert('authAlert', 'error', 'كلمتا السر غير متطابقتين.');
+      const { ok, data } = await api('/api/keygen', {
+        method: 'POST',
+        body: JSON.stringify({
+          keyPath: el('genKeyPath').value.trim(),
+          passphrase: p1,
+        }),
+      });
+      if (!ok) return showAlert('authAlert', 'error', data.error || 'تعذر إنشاء المفتاح');
+      studioToken = data.token;
+      el('genPass1').value = '';
+      el('genPass2').value = '';
+      renderUnlocked(data);
+      showAlert('issueAlert', 'success', 'تم إنشاء المفتاح المشفر وتحديث المفتاح العام في الكود بنجاح.');
+    });
+
+    el('lockBtn').addEventListener('click', async () => {
+      await api('/api/lock', { method: 'POST', body: '{}' });
+      studioToken = '';
+      renderLocked();
+    });
+
+    el('expiryTypeSelect').addEventListener('change', () => {
+      const val = el('expiryTypeSelect').value;
+      const custom = val === 'custom';
+      el('expiresAtInput').disabled = !custom;
+      el('customDateWrap').style.opacity = custom ? '1' : '0.5';
+      if (!custom) el('expiresAtInput').value = '';
+    });
+
+    let decodeTimer = null;
+    el('reqCodeInput').addEventListener('input', () => {
+      clearTimeout(decodeTimer);
+      const raw = el('reqCodeInput').value.trim();
+      if (!raw) {
+        el('decodeBadge').style.color = '#64748b';
+        el('decodeBadge').textContent = 'الصق الرمز الذي أرسله العميل على واتساب للتحقق التلقائي.';
+        return;
+      }
+      decodeTimer = setTimeout(async () => {
+        if (!raw.toUpperCase().startsWith('ZSR1')) {
+          el('decodeBadge').style.color = '#92400e';
+          el('decodeBadge').textContent = 'معرف جهاز قديم (Legacy Machine ID) — يُفضل استخدام رمز ZSR1 لدعم مرونة 2-من-3.';
+          return;
+        }
+        const { ok, data } = await api('/api/decode', {
+          method: 'POST',
+          body: JSON.stringify({ requestCode: raw }),
+        });
+        if (ok && data.decoded) {
+          el('decodeBadge').style.color = '#065f46';
+          el('decodeBadge').textContent = 'رمز سليم (CRC مطابق) — تم فك ' + data.decoded.presentCount + ' مكونات عتاد لقاعدة 2-من-3.';
+        } else {
+          el('decodeBadge').style.color = '#b91c1c';
+          el('decodeBadge').textContent = data.error || 'رمز ZSR1 غير صحيح — تحقق من النسخ.';
+        }
+      }, 150);
+    });
+
+    function computeExpiryDate() {
+      const mode = el('expiryTypeSelect').value;
+      if (mode === 'perpetual') return null;
+      if (mode === 'custom') return el('expiresAtInput').value || null;
+      const days = mode === '1y' ? 365 : 180;
+      const target = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+      return target.toISOString().slice(0, 10);
+    }
+
+    el('issueForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('issueAlert');
+      const { ok, data } = await api('/api/issue', {
+        method: 'POST',
+        body: JSON.stringify({
+          requestCode: el('reqCodeInput').value.trim(),
+          customerName: el('customerNameInput').value.trim(),
+          plan: el('planInput').value.trim(),
+          expiresAt: computeExpiryDate(),
+          maxBranches: el('maxBranchesInput').value.trim(),
+          maxDevices: el('maxDevicesInput').value.trim(),
+        }),
+      });
+      if (!ok) return showAlert('issueAlert', 'error', data.error || 'تعذر توليد الكود');
+      lastIssuedCode = data.activationCode;
+      el('outputCode').textContent = lastIssuedCode;
+      el('outputBox').classList.add('show');
+      try {
+        await navigator.clipboard.writeText(lastIssuedCode);
+        showAlert('issueAlert', 'success', 'تم توليد الكود ونسخه تلقائياً إلى الحافظة + حفظه في السجل المحلي.');
+      } catch {
+        showAlert('issueAlert', 'success', 'تم توليد الكود وحفظه في السجل المحلي — اضغط زر النسخ.');
+      }
+      loadHistory();
+    });
+
+    el('copyOutputBtn').addEventListener('click', async () => {
+      if (!lastIssuedCode) return;
+      try {
+        await navigator.clipboard.writeText(lastIssuedCode);
+        el('copyOutputBtn').textContent = 'تم النسخ';
+        setTimeout(() => { el('copyOutputBtn').textContent = 'نسخ الكود'; }, 1800);
+      } catch {}
+    });
+
+    async function loadHistory() {
+      const q = el('historySearch').value.trim();
+      const { ok, data } = await api('/api/history?q=' + encodeURIComponent(q), { method: 'GET' });
+      const list = el('historyList');
+      if (!ok || !Array.isArray(data.items) || data.items.length === 0) {
+        list.innerHTML = '<div style="font-size: 12px; color: #64748b; text-align: center; padding: 24px 0;">لا توجد تراخيص مطابقة.</div>';
+        return;
+      }
+      list.innerHTML = '';
+      for (const item of data.items) {
+        const card = document.createElement('div');
+        card.className = 'history-item';
+        const expLabel = item.expiresAt ? ('ينتهي: ' + String(item.expiresAt).slice(0, 10)) : 'دائم';
+        const issuedDate = String(item.issuedAt || '').slice(0, 10);
+        const top = document.createElement('div');
+        top.className = 'history-top';
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'history-name';
+        nameSpan.textContent = item.customerName || 'عميل';
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'btn btn-secondary btn-sm';
+        copyBtn.textContent = 'نسخ الكود';
+        copyBtn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(item.activationCode || '');
+            copyBtn.textContent = 'تم النسخ';
+            setTimeout(() => { copyBtn.textContent = 'نسخ الكود'; }, 1500);
+          } catch {}
+        });
+        top.appendChild(nameSpan);
+        top.appendChild(copyBtn);
+
+        const meta = document.createElement('div');
+        meta.className = 'history-meta';
+        meta.textContent = issuedDate + ' • ' + expLabel + (item.plan ? (' • ' + item.plan) : '');
+
+        const codePreview = document.createElement('div');
+        codePreview.className = 'history-meta mono';
+        codePreview.textContent = item.requestCode || item.machineId || '';
+
+        card.appendChild(top);
+        card.appendChild(meta);
+        card.appendChild(codePreview);
+        list.appendChild(card);
+      }
+    }
+
+    el('historySearch').addEventListener('input', () => { loadHistory(); });
+    init();
+  </script>
+</body>
+</html>

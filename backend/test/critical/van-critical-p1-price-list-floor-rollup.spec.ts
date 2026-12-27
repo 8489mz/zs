@@ -29,6 +29,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { freshPGlite } from '../helpers/pglite-clone';
+import { ensureReportSummaryTables } from '../helpers/report-summary-tables';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -107,7 +108,12 @@ function item2(): void {
   // extracted to its own helper for the file-size cap; the selling-
   // floor refusal lives there and the sale path must still call it.
   const vanGate = read('../../src/modules/delivery-reps/services/van-field-sales/van-smart-discount-gate.helper.ts');
-  assert.ok(prepare.includes('evaluateAppliedPriceListLine'), 'POS judges applied list lines');
+  // The POS judgement lives in the line-price function sale, edit and hold share.
+  const linePrice = read('../../src/modules/sales/services/sale-line-allowed-price.ts');
+  assert.ok(
+    prepare.includes('judgeSaleLineList') && linePrice.includes('evaluateAppliedPriceListLine'),
+    'POS judges applied list lines',
+  );
   assert.ok(prepare.includes('priceListNeedsManagerPin'), 'POS carries the PIN flag');
   assert.ok(gates.includes('priceListNeedsManagerPin'), 'POS gates the sale on manager PIN');
   assert.ok(van.includes('evaluateAppliedPriceListLine'), 'van judges applied list lines');
@@ -156,6 +162,7 @@ async function item6(): Promise<void> {
       INSERT INTO expenses VALUES (1,'${TENANT}',NULL,50,'2026-11-09 14:00:00+02',NULL);
       INSERT INTO expenses VALUES (2,'${TENANT}',NULL,400,'2026-11-09 14:00:00+02','2026-11-09 15:00:00+02');
     `);
+    await ensureReportSummaryTables(pg);
 
     const rollup = new DailyCommercialRollupService(db);
     const day = await rollup.computeAndStoreDailyRollup(TENANT, '2026-11-09');

@@ -3,6 +3,7 @@ import { Database } from '../../database/database.types';
 import { discountedSaleSql } from './sales-discount-filter.helper';
 import { todayTenantDate } from './tenant-timezone.util';
 import { isBranchRestricted, reportBranchPredicate } from './report-branch-scope.util';
+import { exactBaseQty } from './unit-base-qty.util';
 export interface VanReturnsScopeQuery {
   branchId?: number;
   locationId?: number;
@@ -237,7 +238,7 @@ export async function fetchApprovedVanFieldReturnsSummary(args: {
         item.costPrice != null && Number.isFinite(Number(item.costPrice))
           ? Number(item.costPrice)
           : productCostById.get(pid) || 0;
-      returnedCogs += qty * multiplier * fallbackPieceCost;
+      returnedCogs += exactBaseQty(qty, multiplier) * fallbackPieceCost;
     }
   }
 

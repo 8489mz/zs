@@ -41,12 +41,13 @@ export function isOfferHappyHourActive(offer: ProductOffer, now = new Date()): b
   return true;
 }
 
-export function getOfferAppliedPrice(basePrice: number, offer: ProductOffer, qty = 1, digits: MoneyDigits) {
+export function getOfferAppliedPrice(basePrice: number, offer: ProductOffer, qty = 1, digits: MoneyDigits, unitMultiplier = 1) {
   const type = getOfferType(offer);
   const offerVal = Number(offer.value || 0);
   if (type === 'percent') return roundMoneyValue(Math.max(0, basePrice - ((basePrice * offerVal) / 100)), digits);
   if (type === 'fixed') return roundMoneyValue(Math.max(0, basePrice - offerVal), digits);
-  if (type === 'price') return roundMoneyValue(Math.max(0, offerVal), digits);
+  // A special price is per piece: on a larger unit it is that price times the factor.
+  if (type === 'price') return roundMoneyValue(Math.max(0, offerVal * unitMultiplier), digits);
   if (type === 'bundle') {
     const minQty = getOfferMinQty(offer);
     const normalizedQty = Math.max(1, qty);
@@ -91,7 +92,7 @@ export function getApplicableOffer(product: Product, priceType: PosPriceType, qt
   // server enforces the same rule in calculateAllowedSaleUnitPrice.
   if (priceType !== 'retail') return null;
   const today = todayLocalIsoDate();
-  const basePrice = Number(product.retailPrice || 0) * unitMultiplier;
+  const basePrice = roundMoneyValue(Number(product.retailPrice || 0) * unitMultiplier, digits);
   const normalizedQty = Math.max(1, qty);
   const applicableOffers = (product.offers || []).filter((offer) => {
     const from = normalizeDateOnly(offer.from || offer.start_date || '');
@@ -112,8 +113,8 @@ export function getApplicableOffer(product: Product, priceType: PosPriceType, qt
   if (!applicableOffers.length) return null;
 
   return [...applicableOffers].sort((left, right) => {
-    const leftPrice = getOfferAppliedPrice(basePrice, left, normalizedQty, digits);
-    const rightPrice = getOfferAppliedPrice(basePrice, right, normalizedQty, digits);
+    const leftPrice = getOfferAppliedPrice(basePrice, left, normalizedQty, digits, unitMultiplier);
+    const rightPrice = getOfferAppliedPrice(basePrice, right, normalizedQty, digits, unitMultiplier);
     if (leftPrice !== rightPrice) return leftPrice - rightPrice;
 
     const leftMinQty = getOfferMinQty(left);

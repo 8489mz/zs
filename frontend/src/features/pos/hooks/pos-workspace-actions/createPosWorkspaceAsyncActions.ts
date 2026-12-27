@@ -1,3 +1,4 @@
+import { LIST_PRICING_FAILED_MESSAGE, LIST_PRICING_UPDATED_MESSAGE } from '@/features/pos/hooks/usePosPriceListPricing';
 import type { FormEvent } from 'react';
 import type { Customer, Sale } from '@/types/domain';
 import { getPostSalePrintHint, getPostSalePrintMode } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
@@ -28,6 +29,7 @@ import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import { computePaidAmount } from '@/features/pos/lib/pos-paid-amount';
 import { printPostedSaleReceipt } from '@/lib/pos-printing';
 import { prestagePostedSaleReceipt } from '@/lib/pos-printing/prestage';
+import { legacyKitchenAutoPrint } from '@/lib/pos-printing/kitchen-auto-print-owner';
 import { printKitchenTicket, printKitchenTicketAuto, shouldAutoPrintKitchenTicket } from '@/lib/pos-printing/kitchen';
 import { isRestaurantActivity } from '@/shared/verticals/activity-subtype';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
@@ -142,6 +144,16 @@ export function createPosWorkspaceAsyncActions(
     }
   }
 
+  /** False stops the action: the cart was repriced, or the list price could not be read. */
+  async function waitForListPricing(): Promise<boolean> {
+    const pricing = params.ensureListPricing ? await params.ensureListPricing() : 'ready';
+    if (pricing === 'ready') return true;
+    if (pricing === 'busy') return false;
+    params.setSubmitMessage(pricing === 'failed' ? LIST_PRICING_FAILED_MESSAGE : LIST_PRICING_UPDATED_MESSAGE);
+    params.requestBarcodeFocus();
+    return false;
+  }
+
   async function handleSubmit(options: SubmitOptions = {}): Promise<boolean> {
     if (params.createSale.isPending) return false;
     if (!params.hasOperationalSetup) {
@@ -174,6 +186,7 @@ export function createPosWorkspaceAsyncActions(
       params.requestBarcodeFocus();
       return false;
     }
+    if (!(await waitForListPricing())) return false;
 
     const total = Number(params.totals.total || 0);
     // INV-FE1-FRONTEND-BOOK-DIGITS: paid/change amounts round at the
@@ -555,11 +568,7 @@ export function createPosWorkspaceAsyncActions(
           posted: true,
           held: false,
           restaurantEnabled: isRestaurantActivity(params.settings),
-          autoPrint: Boolean(
-            params.settings?.posKitchenPrinterEnabled &&
-            params.settings?.posKitchenPrinterAuto &&
-            !params.settings?.posAutoPrintKitchenReceipt,
-          ),
+          autoPrint: legacyKitchenAutoPrint(params.settings),
         })) {
           try {
             printKitchenTicket(hydratedSale, params.settings);
@@ -601,19 +610,21 @@ export function createPosWorkspaceAsyncActions(
         restaurantEnabled: isRestaurantActivity(params.settings),
         autoPrint: Boolean(params.settings?.posAutoPrintKitchenReceipt),
       })) {
+        // An offline sale has no server id yet: its ticket prints locally, and
+        // syncing it later prints nothing.
         const saleId = Number((createdSale as any)?.id || (createdSale as any)?.sale?.id || 0);
-        if (saleId > 0) {
-          try {
-            const autoPrint = await printKitchenTicketAuto(
-              { ...hydratedSale, id: saleId, items: params.cart } as any,
-              params.settings,
-            );
-            if (autoPrint.failed.length > 0) {
-              kitchenPrintWarning = ` تنبيه: تعذّرت طباعة المطبخ على ${autoPrint.failed.map((f) => f.printerName).join('، ')} — أعد طباعة شيت المطبخ يدويًا.`;
-            }
-          } catch {
-            kitchenPrintWarning = ' تنبيه: تعذّرت طباعة المطبخ تلقائيًا — أعد طباعة شيت المطبخ يدويًا.';
+        try {
+          const autoPrint = await printKitchenTicketAuto(
+            { ...hydratedSale, id: saleId > 0 ? saleId : hydratedSale.id, items: params.cart } as any,
+            params.settings,
+          );
+          if (autoPrint.mode === 'unknown') {
+            kitchenPrintWarning = ' تنبيه: لم يتأكد وصول تذكرة المطبخ للطابعة — راجع المطبخ قبل إعادة طباعتها.';
+          } else if (autoPrint.failed.length > 0) {
+            kitchenPrintWarning = ` تنبيه: تعذّرت طباعة المطبخ على ${autoPrint.failed.map((f) => f.printerName).join('، ')} — أعد طباعة شيت المطبخ يدويًا.`;
           }
+        } catch {
+          kitchenPrintWarning = ' تنبيه: تعذّرت طباعة المطبخ تلقائيًا — أعد طباعة شيت المطبخ يدويًا.';
         }
       }
       const docNo = (createdSale as Sale)?.docNo || (createdSale as any)?.id || '';
@@ -650,6 +661,7 @@ export function createPosWorkspaceAsyncActions(
       params.requestBarcodeFocus();
       return;
     }
+    if (!(await waitForListPricing())) return;
     try {
       /* INV-REST-HOLD-RECALL-TRUTH (R5-B): the hold sends the single
        * versioned snapshot — every header field and every line field.

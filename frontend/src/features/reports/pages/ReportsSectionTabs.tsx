@@ -5,6 +5,7 @@ import { canAccessPath } from '@/app/router/access';
 import { useAuthStore } from '@/stores/auth-store';
 import { prefetchRouteData } from '@/app/router/route-prefetch';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useHasFeature } from '@/shared/hooks/use-permission';
 import { resolveCurrentVertical } from '@/shared/verticals/vertical-scope';
 
 export function ReportsSectionTabs({ currentSection }: { currentSection: ReportsSectionKey }) {
@@ -12,7 +13,9 @@ export function ReportsSectionTabs({ currentSection }: { currentSection: Reports
   const user = useAuthStore((state) => state.user);
   const tenant = useAuthStore((state) => state.tenant);
   const { data: settings } = useSettingsQuery();
-  const isRestaurantActive = settings?.restaurantModuleEnabled === true || ['restaurant', 'cafe', 'food_beverage'].includes(settings?.businessIndustry || '');
+  const hasRestaurantFeature = useHasFeature('restaurant');
+  const isRestaurantActive = hasRestaurantFeature
+    && (settings?.restaurantModuleEnabled === true || ['restaurant', 'cafe', 'food_beverage'].includes(settings?.businessIndustry || ''));
 
   const visibleSections = reportsSections.filter((section) => {
     if (section.restaurantOnly && !isRestaurantActive) {

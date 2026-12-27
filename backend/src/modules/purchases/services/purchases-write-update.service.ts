@@ -49,6 +49,7 @@ import {
   HistoricalPurchaseRecord,
 } from '../engines/duplicate-bill-detector.engine';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
+import { applyDocumentUnits } from '../../../common/utils/document-unit-multiplier.engine';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import type {
   PurchaseRepricingCandidate,
@@ -196,6 +197,13 @@ export class PurchasesWriteUpdateService {
       if (!(payload.items || []).length)
         throw new AppError('Purchase must include at least one item', 'PURCHASE_ITEMS_REQUIRED', 400);
       if (!(Number(payload.supplierId || 0) > 0)) throw new AppError('Supplier is required', 'SUPPLIER_REQUIRED', 400);
+      await applyDocumentUnits(trx, scope.tenantId, payload.items || [], {
+        kept: oldItems.map((item) => ({
+          productId: Number(item.product_id),
+          unitName: item.unit_name,
+          unitMultiplier: item.unit_multiplier,
+        })),
+      });
       // Purchase batch parity: this edit reverses/reapplies pooled stock
       // and rewrites purchase_items without touching either batch
       // ledger, so a batch-tracked line may only be carried through

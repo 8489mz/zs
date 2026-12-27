@@ -5,6 +5,7 @@ import { getSaleUnit } from '@/features/pos/lib/pos-domain/pos-domain-pricing';
 import { addPosItem } from '@/features/pos/lib/pos-domain/pos-domain-cart-add';
 import { isServiceProduct, posLineNotesMatch, rekeyPosLine, uniquePosLineKey } from '@/features/pos/lib/pos-domain/pos-domain-line-keys';
 import { roundQuantity } from '@/features/pos/lib/pos-domain/pos-domain-helpers';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 /* Combo meals (R-B9 / INV-REST-COMBO-LINE): the old onAddComboToCart in
  * PosWorkspaceHeader ignored handleAddProduct's boolean return and stamped the
@@ -85,7 +86,7 @@ export function applyComboToCart(
       : 1;
     const reservedBaseQty = cart
       .filter((item) => String(item.productId) === String(product.id))
-      .reduce((sum, item) => sum + Number(item.qty || 0) * (Number(item.unitMultiplier) || 1), 0);
+      .reduce((sum, item) => sum + exactBaseQty(Number(item.qty || 0), Number(item.unitMultiplier) || 1), 0);
     // Only the already-reserved units need this check: with nothing reserved,
     // addPosItem's own stock error surfaces (same message as a plain add).
     if (reservedBaseQty > 0 && reservedBaseQty + comboBaseQty > Number(product.stock || 0)) {

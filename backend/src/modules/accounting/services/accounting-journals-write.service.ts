@@ -1,5 +1,5 @@
 import { tenantBaseCurrency } from '../accounting-currency';
-import { currencyMoneyDigits, type MoneyDigits } from '../engines/money-minor-units.engine';
+import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../engines/money-minor-units.engine';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Kysely, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
@@ -503,6 +503,13 @@ export class AccountingJournalsWriteService {
       if (!lockedLines.length) throw new BadRequestException('لا توجد سطور في هذا القيد لعكسها');
       if (lockedLines.some((line: any) => Boolean(line.is_reconciled))) {
         throw new BadRequestException('لا يمكن عكس قيد يومي تمت تسوية أحد سطوره في التسوية البنكية.');
+      }
+
+      // A reversal mirrors the stored lines, so it is only as balanced as they are.
+      const digits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+      const imbalance = lockedLines.reduce((sum, line) => sum + Number(line.debit || 0) - Number(line.credit || 0), 0);
+      if (roundMoney(imbalance, digits) !== 0) {
+        throw new BadRequestException('لا يمكن عكس قيد غير متزن.');
       }
 
       // A reversal is a new posting and must respect the period lock like any other. Without this,

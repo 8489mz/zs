@@ -146,6 +146,7 @@ export const PUBLIC_OPERATIONAL_SETTING_KEYS: ReadonlySet<string> = new Set([
   'loyaltyPointRedeemValue',
   'loyaltyPointsPer100Egp',
   'maintenanceProfile',
+  'manufacturing.default_production_location',
   'manufacturingModuleEnabled',
   'maritimeDefaultCurrency',
   'maritimeDemurrageFreeDays',

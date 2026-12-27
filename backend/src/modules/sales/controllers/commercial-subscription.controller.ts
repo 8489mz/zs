@@ -5,7 +5,11 @@ import { PermissionsGuard } from '../../../core/auth/guards/permissions.guard';
 import { RequirePermissions } from '../../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { CommercialSubscriptionService } from '../services/commercial-subscription.service';
-import { CreateCommercialSubscriptionDto, UpdateSubscriptionStatusDto } from '../dto/commercial-subscription.dto';
+import {
+  CreateCommercialSubscriptionDto,
+  GenerateDueSubscriptionsDto,
+  UpdateSubscriptionStatusDto,
+} from '../dto/commercial-subscription.dto';
 import { RequireFeature } from '../../../core/auth/decorators/feature.decorator';
 import { FeatureGuard } from '../../../core/auth/guards/feature.guard';
 
@@ -38,7 +42,7 @@ export class CommercialSubscriptionController {
   }
 
   @Post('generate-due')
-  generateDueInvoices(@Req() req: RequestWithAuth) {
-    return this.subscriptionService.generateDueInvoices(req.authContext!);
+  generateDueInvoices(@Body() dto: GenerateDueSubscriptionsDto, @Req() req: RequestWithAuth) {
+    return this.subscriptionService.generateDueInvoices(req.authContext!, dto?.managerPin);
   }
 }

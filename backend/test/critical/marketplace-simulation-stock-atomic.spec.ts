@@ -175,6 +175,17 @@ async function main(): Promise<void> {
         account_id: ACCOUNT,
       })
       .execute();
+    // The tenant's negative-stock setting is off: refused, nothing written.
+    await assert.rejects(
+      () => service.simulateIncomingOrder('noon', auth()),
+      (error: any) => error.code === 'INSUFFICIENT_STOCK' && /[\u0600-\u06FF]/.test(error.message),
+    );
+    assert.equal(await orderCount(), 1, 'a refused order is not stored');
+    // With it on, the ledger's own failure (CHECK qty >= 0) still rolls the order back.
+    await anyDb
+      .insertInto('settings')
+      .values({ key: 'allowNegativeStockSales', value: 'true', tenant_id: TENANT, account_id: ACCOUNT })
+      .execute();
     await assert.rejects(() => service.simulateIncomingOrder('noon', auth()));
     assert.equal(await orderCount(), 1, 'no second (paid, undeducted) order may survive a failed deduction');
 

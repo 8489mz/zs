@@ -73,6 +73,7 @@ import { AuditService } from '../../src/core/audit/audit.service';
 import { IdempotencyService } from '../../src/core/idempotency/idempotency.service';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
 import { AccountingTenantFoundationService } from '../../src/modules/accounting/accounting-tenant-foundation.service';
+import { applyCustomerSubledgerEntry, applySupplierSubledgerEntry } from '../../src/common/utils/partner-ledger-writer';
 import { SalesAuthorizationService } from '../../src/modules/sales/services/sales-authorization.service';
 import { SalesFinanceService } from '../../src/modules/sales/services/sales-finance.service';
 import { SalesQueryService } from '../../src/modules/sales/services/sales-query.service';
@@ -417,6 +418,63 @@ async function customerBalance(db: Kysely<Database>, customerId: number): Promis
   return Number(row.rows[0]?.balance || 0);
 }
 
+async function assertBalanceEqualsStatement(db: Kysely<Database>): Promise<void> {
+  const reports = buildReportsService(db);
+  const anyDb = db as any;
+  const opening = new Date('2026-08-01T10:00:00.000Z');
+  const invoice = new Date('2026-09-05T10:00:00.000Z');
+  const settlement = new Date('2026-10-10T10:00:00.000Z');
+  const moves = [
+    { entryType: 'opening_balance', amount: 1000.25, createdAt: opening },
+    { entryType: 'invoice', amount: 2500.5, createdAt: invoice },
+    { entryType: 'payment', amount: -500.75, createdAt: settlement },
+  ];
+  await anyDb.insertInto('customers').values({ id: 77, tenant_id: TENANT, account_id: ACCOUNT, name: 'c77' }).execute();
+  await anyDb.insertInto('suppliers').values({ id: 78, tenant_id: TENANT, name: 's78' }).execute();
+  await db.transaction().execute(async (trx) => {
+    for (const move of moves) {
+      const base = { ...move, note: move.entryType, tenantId: TENANT, accountId: ACCOUNT, referenceType: 'test' };
+      await applyCustomerSubledgerEntry(trx, { ...base, customerId: 77 });
+      await applySupplierSubledgerEntry(trx, { ...base, supplierId: 78 });
+    }
+  });
+
+  for (const party of ['customer', 'supplier'] as const) {
+    const partnerId = party === 'customer' ? 77 : 78;
+    const statement = async (query: Record<string, unknown>): Promise<any> => {
+      const payload: any =
+        party === 'customer'
+          ? await reports.customerLedger(partnerId, query as never, ADMIN)
+          : await reports.supplierLedger(partnerId, query as never, ADMIN);
+      return payload.summary;
+    };
+    const stored = await anyDb
+      .selectFrom(`${party}s`)
+      .select('balance')
+      .where('id', '=', partnerId)
+      .executeTakeFirstOrThrow();
+    const ledger = await anyDb
+      .selectFrom(`${party}_ledger`)
+      .select(sql<number>`sum(amount)`.as('total'))
+      .where(`${party}_id`, '=', partnerId)
+      .executeTakeFirstOrThrow();
+    assert.equal(Number(stored.balance), 3000, `${party} stored balance`);
+    assert.equal(Number(ledger.total), 3000, `${party} ledger sum`);
+
+    const full = await statement({ from: '2000-01-01T00:00:00.000Z' });
+    assert.equal(Number(full.openingBalance), 0);
+    assert.equal(Number(full.closingBalance), 3000, `${party} full-history closing`);
+
+    const sinceSeptember = await statement({ from: '2026-09-01T00:00:00.000Z' });
+    assert.equal(Number(sinceSeptember.openingBalance), 1000.25, `${party} carried opening`);
+    assert.equal(Number(sinceSeptember.closingBalance), 3000, `${party} ranged closing`);
+
+    const september = await statement({ from: '2026-09-01T00:00:00.000Z', to: '2026-09-30T23:59:59.000Z' });
+    assert.equal(Number(september.openingBalance), 1000.25);
+    assert.equal(Number(september.closingBalance), 3500.75, `${party} closing at the end of a past range`);
+  }
+}
+
 async function main(): Promise<void> {
   // Case 1: fully-paid Visa sale + full card return -- both documents
   // stay visible in the statement, balance stays exactly 0.
@@ -713,6 +771,20 @@ async function main(): Promise<void> {
       await db.destroy();
     }
     console.log('  supplier full-history vs 30d carryover reconciliation passed');
+  }
+
+  // Case 6: the stored balance, the ledger sum and the statement closing
+  // balance are one figure, for both partner types, with an opening
+  // balance, over the full history and over date ranges.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await assertBalanceEqualsStatement(db);
+    } finally {
+      await db.destroy();
+    }
+    console.log('  balance equals ledger sum and statement closing balance passed');
   }
 
   console.log('customer-supplier statements checks passed');

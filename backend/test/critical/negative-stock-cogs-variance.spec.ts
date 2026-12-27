@@ -145,6 +145,8 @@ async function createTestDb(currency = 'EGP'): Promise<{
       cost_price numeric(19,6) DEFAULT 0, retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0,
       default_location_id bigint DEFAULT 10, is_active boolean DEFAULT true, updated_at timestamptz DEFAULT NOW()
     );
+    CREATE TABLE product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text,
+      multiplier numeric, is_base_unit boolean DEFAULT false);
     CREATE TABLE product_location_stock (
       id bigserial PRIMARY KEY, product_id bigint, branch_id bigint, location_id bigint,
       qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, tenant_id text, account_id text, updated_at timestamptz DEFAULT NOW()

@@ -88,6 +88,8 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       track_serials boolean DEFAULT false, updated_at timestamptz, item_type text, item_kind text,
       style_code text, retail_price numeric DEFAULT 0, wholesale_price numeric DEFAULT 0, default_location_id bigint,
       is_active boolean DEFAULT true);
+    CREATE TABLE product_units (id bigserial PRIMARY KEY, tenant_id text, product_id bigint, name text,
+      multiplier numeric, is_base_unit boolean DEFAULT false);
     CREATE TABLE product_location_stock (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint,
       branch_id bigint, location_id bigint, qty numeric DEFAULT 0, reserved_qty numeric DEFAULT 0, updated_at timestamptz);
     CREATE TABLE customers (id bigint, tenant_id text, balance numeric DEFAULT 0, store_credit_balance numeric DEFAULT 0, updated_at timestamptz, credit_limit numeric DEFAULT 0, address text, metadata text, customer_type text);

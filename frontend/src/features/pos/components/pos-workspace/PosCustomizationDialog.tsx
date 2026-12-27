@@ -42,8 +42,9 @@ export function PosCustomizationDialog({ isOpen, onClose }: PosCustomizationDial
   };
 
   const handleApply = async () => {
-    await saveCustomization(draft);
-    toast.success('تم تطبيق إعدادات واجهة الكاشير بنجاح');
+    const savedForStore = await saveCustomization(draft);
+    if (savedForStore) toast.success('تم تطبيق إعدادات واجهة الكاشير بنجاح');
+    else toast.warning('تم التطبيق على هذا الجهاز فقط، وتعذر حفظ الإعدادات للمنشأة');
     onClose();
   };
 

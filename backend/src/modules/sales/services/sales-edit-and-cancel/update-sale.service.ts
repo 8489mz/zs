@@ -2,7 +2,7 @@ import { AppError } from '../../../../common/errors/app-error';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { UpsertSaleDto } from '../../dto/upsert-sale.dto';
 import { normalizeSalePayload } from '../../helpers/sales-payload.helper';
-import { buildPreparedSaleItem, calculateAllowedSaleUnitPrice, calculateCollectibleTotal, computeSaleAllocationLegs, findBelowFloorSaleItems, paidAmountExceedsRecordedPayments, resolvePostedSalePaymentChannel, restoreFrozenSaleLineCosts, roundSaleInvoiceTotals, roundSaleResidual } from '../../helpers/sales-write.helper';
+import { buildPreparedSaleItem, calculateCollectibleTotal, computeSaleAllocationLegs, findBelowFloorSaleItems, paidAmountExceedsRecordedPayments, resolvePostedSalePaymentChannel, restoreFrozenSaleLineCosts, roundSaleInvoiceTotals, roundSaleResidual } from '../../helpers/sales-write.helper';
 import { applyCustomerStoreCreditEntry } from '../../../../common/utils/partner-ledger-writer';
 import { assertPosSubmitGates } from '../../engines/pos-submit-gates.engine';
 import { allocateInvoiceDiscount } from '../../engines/invoice-discount.engine';
@@ -33,6 +33,11 @@ import type { ManualPriceReductionLine } from '../../../../common/utils/owner-al
 import type { PreparedWasteAndShiftRefreshService } from './prepared-waste-and-shift-refresh.service';
 import { applyEditedSaleWacReblend, parseSaleLineFrozenCosts, recordWacMovementAccumulation, type WacProductAccumulator } from '../../helpers/sale-edit-wac.helper';
 import { assertSaleHasNoActiveInstallmentPlan } from '../sale-installment-plan.helper';
+import { assertSellableSaleLocation } from '../../helpers/assert-sale-location.helper';
+import { assertTaxExemptionAllowed } from '../../helpers/prompt4-sale-gates.helper';
+import { judgeSaleLineList, loadSaleListLookup, resolveSaleLineAllowedPrice } from '../sale-line-allowed-price';
+import { resolvePriceListDiscountCap } from '../../engines/price-list-discount-cap.engine';
+import { loadPosDiscountCapSettings } from '../../helpers/pos-discount-cap-settings.helper';
 
 export class UpdateSaleService {
   constructor(
@@ -102,6 +107,8 @@ export class UpdateSaleService {
         throw new AppError('لا يمكن تعديل فاتورة توصيل تم تسويتها مع المندوب', 'SALE_DELIVERY_SETTLED', 400);
       }
       assertSaleNotZatcaSigned((sale).zatca_status);
+      // The invoice keeps the tax mode it was issued under.
+      normalized.pricesIncludeTax = Boolean(sale.prices_include_tax);
 
       const currentItems = await trx
         .selectFrom('sale_items')
@@ -267,21 +274,7 @@ export class UpdateSaleService {
       // Validate an explicitly selected sale warehouse too: the default branch
       // guard alone does not protect manually entered or edited invoices.
       if (normalized.locationId) {
-        const selectedLocation = await trx.selectFrom('stock_locations')
-          .select(['id', 'is_active', 'location_type', 'branch_id'])
-          .where('id', '=', normalized.locationId)
-          .where('tenant_id', '=', scope.tenantId)
-          .where('account_id', '=', scope.accountId)
-          .executeTakeFirst();
-        if (!selectedLocation || !selectedLocation.is_active) {
-          throw new AppError('مخزن البيع غير موجود أو غير نشط', 'SALE_LOCATION_UNAVAILABLE', 409);
-        }
-        if (['damaged', 'in_transit', 'quarantine'].includes(selectedLocation.location_type || '')) {
-          throw new AppError('لا يمكن بيع المخزون التالف أو البضاعة بالطريق أو المحجوز صحياً', 'SALE_LOCATION_NOT_SELLABLE', 409);
-        }
-        if (normalized.branchId && selectedLocation.branch_id != null && Number(selectedLocation.branch_id) !== Number(normalized.branchId)) {
-          throw new AppError('مخزن البيع يتبع فرعاً آخر', 'SALE_LOCATION_BRANCH_MISMATCH', 409);
-        }
+        await assertSellableSaleLocation(trx, scope, normalized.locationId, normalized.branchId);
       }
 
       let eligibleLocations = [{ id: normalized.locationId, branchId: normalized.branchId }];
@@ -579,6 +572,15 @@ export class UpdateSaleService {
       const allowNegativeStockSales = await this.getAllowNegativeStockSales(trx, scope.tenantId);
 
       const saleUnitsByProduct = await fetchSaleUnitsByProduct(trx, scope.tenantId, normalized.items.map((it) => it.productId));
+      // Same list resolution as createSale, read once for the whole edit.
+      const listProducts = await trx.selectFrom('products as p')
+        .select(['p.id', sql<string | null>`to_jsonb(p)->>'category_id'`.as('category_id')])
+        .where('p.id', 'in', normalized.items.map((it) => it.productId))
+        .where(sql<boolean>`p.tenant_id = ${scope.tenantId}`)
+        .execute();
+      const categoryByProduct = new Map(listProducts.map((row) => [Number(row.id), row.category_id]));
+      const listLookup = await loadSaleListLookup(trx, scope.tenantId, normalized.customerId, listProducts);
+      const priceListCap = resolvePriceListDiscountCap(listLookup.context ? await loadPosDiscountCapSettings(trx, scope.tenantId) : new Map());
       let subtotal = 0;
       const preparedItems = [];
       const autoProduceItems = [];
@@ -596,24 +598,29 @@ export class UpdateSaleService {
           .executeTakeFirst();
         if (!product) throw new AppError(`Product #${item.productId} not found`, 'PRODUCT_NOT_FOUND', 404);
         // Prompt 4 S10: price tier + unit factor are DB truth, never raw client values.
-        item.priceType = customer?.customer_type === 'wholesale' ? 'wholesale'
-          : customer?.customer_type === 'half_wholesale' ? 'half_wholesale'
-          : customer?.customer_type === 'credit' ? 'credit' : 'retail';
         if (product.item_type === 'service') item.unitMultiplier = 1;
         else { const vu = resolveVerifiedSaleUnit(item.productId, saleUnitsByProduct.get(item.productId) || [], item); item.unitMultiplier = vu.multiplier; item.unitName = vu.unitName; }
 
         const activeOffers = await this.getCurrentProductOffers(trx, item.productId, scope.tenantId);
-        const allowedUnitPrice = calculateAllowedSaleUnitPrice({
-          retailPrice: product.retail_price,
-          wholesalePrice: product.wholesale_price,
-          halfWholesalePrice: product.half_wholesale_price,
-          creditPrice: product.credit_price,
-          priceType: item.priceType,
-          offers: activeOffers,
-          qty: item.qty,
-          unitMultiplier: item.unitMultiplier,
-          businessTimezone,
-          moneyDigits,
+        const linePrice = await resolveSaleLineAllowedPrice({
+          trx, tenantId: scope.tenantId,
+          customerType: customer?.customer_type, paymentType: normalized.paymentType,
+          lookup: listLookup,
+          product: { ...product, category_id: categoryByProduct.get(item.productId) },
+          unitMultiplier: Number(item.unitMultiplier || 1), offers: activeOffers, qty: item.qty,
+          businessTimezone, moneyDigits,
+        });
+        item.priceType = linePrice.priceType;
+        const allowedUnitPrice = linePrice.allowedUnitPrice;
+        // A list line above the cap or below the floor needs the manager
+        // approval this edit already verified; it never lowers the floor.
+        const listVerdict = judgeSaleLineList(linePrice, {
+          chargedUnitPrice: Number(item.price || 0),
+          costPrice: Number(product.cost_price || 0),
+          minSellingPrice: Number(product.min_selling_price || 0),
+          capPercent: priceListCap.capPercent,
+          fixedCapAmount: priceListCap.fixedCapAmount,
+          sellerUserId: auth.userId,
         });
         await this.assertUnitPriceChangeAllowed(trx, auth, Number(item.price || 0), allowedUnitPrice, item.productId, normalized.managerPin, saleId);
         const priceReduction = buildManualPriceReductionLine({ productId: item.productId, productName: product.name, qty: Number(item.qty || 0), allowedUnitPrice, providedUnitPrice: Number(item.price || 0), moneyDigits });
@@ -665,10 +672,10 @@ export class UpdateSaleService {
           isService: (product).item_type === 'service',
           // INV-SALE-EDIT-COST-FLOOR: carry the floor inputs on the
           // rebuilt line so the edit floor check below can use them.
-          // The pre-approved override is the edit's own allowed
-          // (retail/offer) price, as at creation for non-system-approved
-          // sales; updateSale has no approved-terms channel.
-          effectiveAllowedUnitPrice: allowedUnitPrice,
+          // The floor reference is the edit's own allowed price, as at
+          // creation for non-system-approved sales; updateSale has no
+          // approved-terms channel.
+          effectiveAllowedUnitPrice: listVerdict.floorUnitPrice,
           minSellingPrice: Number((product).min_selling_price || 0),
         });
         
@@ -694,6 +701,17 @@ export class UpdateSaleService {
       // gate before the replacement totals are computed — otherwise an
       // edit could rewrite a posted invoice's tax rate and history.
       const taxSettingsMap = await this.getTenantSettingsMap(trx, scope.tenantId);
+      // An invoice already stored exempt that stays exempt is not a new exemption.
+      if (Number(sale.tax_rate || 0) !== 0) {
+        await assertTaxExemptionAllowed(
+          auth,
+          normalized.taxRate,
+          taxSettingsMap.get('taxRate') ?? taxSettingsMap.get('tax_rate'),
+          false,
+          managerPin,
+          (pin) => this.authz.authorizeDiscountOverride(pin, auth, trx),
+        );
+      }
       normalized.taxRate = resolveSaleTaxRate(
         normalized.taxRate,
         taxSettingsMap.get('taxRate') ?? taxSettingsMap.get('tax_rate'),
@@ -717,11 +735,11 @@ export class UpdateSaleService {
         normalized.serviceCharge = recomputedEditServiceCharge;
       }
       const { taxAmount, total } = roundSaleInvoiceTotals(
-        computeInvoiceTotals(subtotal, normalized.discount, normalized.taxRate, normalized.pricesIncludeTax, normalized.deliveryFee, normalized.serviceCharge, Number((normalized).tipAmount || 0)),
+        computeInvoiceTotals(subtotal, normalized.discount, normalized.taxRate, normalized.pricesIncludeTax, normalized.deliveryFee, normalized.serviceCharge, Number((normalized).tipAmount || 0), moneyDigits),
         moneyDigits,
       );
       const { taxAmount: itemOnlyTaxAmount } = roundSaleInvoiceTotals(
-        computeInvoiceTotals(subtotal, normalized.discount, normalized.taxRate, normalized.pricesIncludeTax, 0, 0, 0),
+        computeInvoiceTotals(subtotal, normalized.discount, normalized.taxRate, normalized.pricesIncludeTax, 0, 0, 0, moneyDigits),
         moneyDigits,
       );
       const allocatedLines = allocateInvoiceDiscount({

@@ -34,6 +34,8 @@ import {
   listWorkCenters,
   upsertWorkCenter,
 } from './manufacturing-work-centers.helper';
+import { roundBaseQty } from '../../../common/utils/unit-base-qty.util';
+import { verifiedBomLines } from './manufacturing-bom-units.helper';
 
 @Injectable()
 export class ManufacturingService {
@@ -151,7 +153,7 @@ export class ManufacturingService {
 
       bomId = Number(bom.id);
 
-      const lines = payload.lines.map((line) => ({
+      const lines = (await verifiedBomLines(trx, scope.tenantId, payload.lines)).map((line) => ({
         tenant_id: scope.tenantId,
         bom_id: bomId,
         component_product_id: line.componentProductId,
@@ -262,6 +264,23 @@ export class ManufacturingService {
         .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
         .execute();
 
+      const storedLines = await trx
+        .selectFrom('manufacturing_bom_lines')
+        .select(['component_product_id', 'unit_name', 'unit_multiplier'])
+        .where('tenant_id', '=', scope.tenantId)
+        .where('bom_id', '=', id)
+        .execute();
+      const verified = await verifiedBomLines(
+        trx,
+        scope.tenantId,
+        payload.lines,
+        storedLines.map((line) => ({
+          productId: Number(line.component_product_id),
+          unitName: line.unit_name,
+          unitMultiplier: line.unit_multiplier,
+        })),
+      );
+
       await trx
         .deleteFrom('manufacturing_bom_lines')
         .where('bom_id', 'in', (eb) =>
@@ -269,7 +288,7 @@ export class ManufacturingService {
         )
         .execute();
 
-      const lines = payload.lines.map((line) => ({
+      const lines = verified.map((line) => ({
         tenant_id: scope.tenantId,
         bom_id: id,
         component_product_id: line.componentProductId,
@@ -509,7 +528,7 @@ export class ManufacturingService {
         const wasteFactor = 1 / (1 - wastePct / 100);
         const lineMultiplier = Number(line.unit_multiplier || 1);
         const quantityConsumedInSelectedUnit = Number(line.quantity) * wasteFactor * (qtyToProduce / bomQuantity);
-        const requiredQty = Number((quantityConsumedInSelectedUnit * lineMultiplier).toFixed(3));
+        const requiredQty = roundBaseQty(quantityConsumedInSelectedUnit, lineMultiplier);
         const actualUnitCost = Number(costByProduct.get(Number(line.component_product_id)));
         if (!Number.isFinite(actualUnitCost) || actualUnitCost < 0)
           throw new AppError('Invalid material cost', 'MANUFACTURING_COST_INVALID', 409);
@@ -949,7 +968,7 @@ export class ManufacturingService {
           (a, b) => Number(a.component_product_id) - Number(b.component_product_id),
         )) {
           const lineMultiplier = Number(line.unit_multiplier || 1);
-          const returnQty = Number((Number(line.quantity) * (qtyToUnbuild / bomQty) * lineMultiplier).toFixed(3));
+          const returnQty = roundBaseQty(Number(line.quantity) * (qtyToUnbuild / bomQty), lineMultiplier);
           // Live WAC, not the stale BOM expected_cost; rounded once at
           // book digits like every other manufacturing money line.
           const compUnitCost = liveUnitCost(Number(line.component_product_id));

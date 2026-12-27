@@ -2,6 +2,7 @@ import { sql, type Kysely, type Transaction } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import { previewAssignedLocationStockQty } from '../../../common/utils/location-stock-ledger';
 import { AppError } from '../../../common/errors/app-error';
+import { roundBaseQty } from '../../../common/utils/unit-base-qty.util';
 
 /**
  * Finished stock not yet claimed, per product, shared by every line and
@@ -143,7 +144,7 @@ export function requiredBomMaterialQty(
   const wasteFactor = 1 / (1 - Number(line.waste_percentage || 0) / 100);
   const lineMultiplier = Number(line.unit_multiplier || 1);
   const quantityConsumedInSelectedUnit = Number(line.quantity) * wasteFactor * (baseShortfall / bomQuantity);
-  const requiredMaterialQty = Number((quantityConsumedInSelectedUnit * lineMultiplier).toFixed(3));
+  const requiredMaterialQty = roundBaseQty(quantityConsumedInSelectedUnit, lineMultiplier);
   if (
     !Number.isFinite(requiredMaterialQty) ||
     requiredMaterialQty <= 0 ||

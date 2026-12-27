@@ -1,0 +1,15 @@
+{
+  "note": "Shared by unit-math-single-source.spec.ts (backend) and unit-base-qty.spec.ts (frontend). strict is null where the strict variant rejects.",
+  "cases": [
+    { "name": "base piece", "qty": 7, "multiplier": 1, "exact": 7, "round3": 7, "strict": 7 },
+    { "name": "cartons of 24", "qty": 3, "multiplier": 24, "exact": 72, "round3": 72, "strict": 72 },
+    { "name": "half carton of 12", "qty": 0.5, "multiplier": 12, "exact": 6, "round3": 6, "strict": 6 },
+    { "name": "binary float drift within tolerance", "qty": 0.1, "multiplier": 3, "exact": 0.30000000000000004, "round3": 0.3, "strict": 0.3 },
+    { "name": "weighed sack", "qty": 1.25, "multiplier": 2.5, "exact": 3.125, "round3": 3.125, "strict": 3.125 },
+    { "name": "finer than 3dp", "qty": 0.3333, "multiplier": 12, "exact": 3.9996, "round3": 4, "strict": null },
+    { "name": "four decimal result", "qty": 0.0005, "multiplier": 1, "exact": 0.0005, "round3": 0.001, "strict": null },
+    { "name": "zero quantity", "qty": 0, "multiplier": 6, "exact": 0, "round3": 0, "strict": null },
+    { "name": "negative quantity", "qty": -2, "multiplier": 6, "exact": -12, "round3": -12, "strict": null },
+    { "name": "zero multiplier", "qty": 4, "multiplier": 0, "exact": 0, "round3": 0, "strict": null }
+  ]
+}

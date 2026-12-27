@@ -2,15 +2,12 @@ import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import { getTenantTimezone } from '../../../../common/utils/tenant-timezone.util';
 import {
-  prefetchPriceListItemsByProduct,
-  resolveListEffectivePrice,
-  resolvePriceListContext,
-} from '../../engines/price-list-resolution.engine';
-import {
-  buildPreparedSaleItem,
-  calculateAllowedSaleUnitPrice,
-  roundSaleResidual,
-} from '../../helpers/sales-write.helper';
+  adoptListUnitPrice,
+  judgeSaleLineList,
+  loadSaleListLookup,
+  resolveSaleLineAllowedPrice,
+} from '../sale-line-allowed-price';
+import { buildPreparedSaleItem, roundSaleResidual } from '../../helpers/sales-write.helper';
 import {
   decideOfflineSalePriceDrift,
   decideOfflineSaleStockGate,
@@ -21,11 +18,8 @@ import { fetchSaleUnitsByProduct, resolveVerifiedSaleUnit } from '../../../../co
 import type { ManualPriceReductionLine } from '../../../../common/utils/owner-alert.port';
 import { buildManualPriceReductionLine } from '../../helpers/sales-owner-alert.helper';
 import { approvedUnitPriceKey, type CreateSaleContext, type CreateSaleDeps } from './create-sale-types';
-import {
-  evaluateAppliedPriceListLine,
-  priceListIsOwn,
-  resolvePriceListDiscountCap,
-} from '../../engines/price-list-discount-cap.engine';
+import { resolvePriceListDiscountCap } from '../../engines/price-list-discount-cap.engine';
+import { loadPosDiscountCapSettings } from '../../helpers/pos-discount-cap-settings.helper';
 
 export class PrepareSaleItemsService {
   constructor(
@@ -69,6 +63,7 @@ export class PrepareSaleItemsService {
               'p.min_selling_price',
               'p.item_type',
               'b.id as bom_id',
+              sql<string | null>`to_jsonb(p)->>'category_id'`.as('category_id'),
             ])
             .where('p.id', 'in', productIds)
             .where(sql<boolean>`p.tenant_id = ${scope.tenantId}`)
@@ -145,23 +140,9 @@ export class PrepareSaleItemsService {
       stockRowsByProductId.get(pId)!.push(sr);
     }
 
-    // INV-VAN-PRICE-LIST-WIRING: the customer's list (assigned, or
-    // the tenant default) is resolved ONCE per sale, on the sale
-    // transaction — the customer row was already locked by
-    // loadSaleContext, and a pool-handle read inside the open
-    // transaction would deadlock on PGlite's single connection.
-    // Walk-in sales (no customer) have no list and price at retail.
-    const priceListContext = normalized.customerId
-      ? await resolvePriceListContext(trx, scope.tenantId, normalized.customerId)
-      : null;
-    const prefetchedListItemsByProduct =
-      priceListContext && productIds.length > 0
-        ? await prefetchPriceListItemsByProduct(trx, scope.tenantId, priceListContext.priceListId, productIds)
-        : null;
-    // The engine's credit branch runs only for non-wholesale
-    // customers on credit terms (wholesale beats credit).
-    const enginePaymentTerms: 'cash' | 'credit' =
-      ctx.customer?.customer_type === 'wholesale' ? 'cash' : normalized.paymentType === 'credit' ? 'credit' : 'cash';
+    // The list (assigned, or the tenant default, walk-in included) is
+    // resolved ONCE per sale on the sale transaction, with its rules.
+    const listLookup = await loadSaleListLookup(trx, scope.tenantId, normalized.customerId, productRows);
 
     let subtotal = 0;
     const preparedItems = [];
@@ -178,31 +159,8 @@ export class PrepareSaleItemsService {
     // settings read runs whenever a list resolved for this sale too.
     let offlineDriftCapPercent = 10;
     let priceListCap = resolvePriceListDiscountCap(new Map());
-    if (isOfflineSyncSale || priceListContext) {
-      const capRows = await trx
-        .selectFrom('settings')
-        .select(['key', 'value'])
-        .where('tenant_id', '=', scope.tenantId)
-        .where('key', 'in', [
-          'posMaxDiscountThresholdEnabled',
-          'posMaxDiscountThresholdType',
-          'posMaxDiscountThresholdValue',
-        ])
-        .execute()
-        .catch(() => []);
-      const capSettings = new Map<string, unknown>();
-      for (const row of capRows) {
-        let value: unknown = row.value;
-        if (typeof value === 'string') {
-          try {
-            value = JSON.parse(value);
-          } catch {
-            value = row.value;
-          }
-        }
-        capSettings.set(String(row.key), value);
-      }
-      priceListCap = resolvePriceListDiscountCap(capSettings);
+    if (isOfflineSyncSale || listLookup.context) {
+      priceListCap = resolvePriceListDiscountCap(await loadPosDiscountCapSettings(trx, scope.tenantId));
       offlineDriftCapPercent = priceListCap.capPercent;
     }
     for (const item of normalized.items) {
@@ -227,83 +185,29 @@ export class PrepareSaleItemsService {
         item.unitName = verifiedUnit.unitName;
       }
 
-      const activeOffers = offersByProductId.get(item.productId) || [];
-      // INV-VAN-PRICE-LIST-WIRING: the tier is derived server-side
-      // from the customer type — the client-supplied priceType is
-      // accepted by the DTO for compatibility but is never the
-      // authority (a caller cannot claim wholesale by sending it).
-      // Walk-in (no customer) prices at retail; VIP without a list
-      // prices at retail (a list, when assigned, wins via the
-      // engine below). The customer's assigned list (or the tenant
-      // default), resolved once per sale above, discounts from the
-      // tier base; when a list rule applies, the list price is the
-      // allowed price and offers do not stack on it.
-      const customerType = ctx.customer?.customer_type as string | undefined;
-      const derivedPriceType: 'retail' | 'wholesale' | 'half_wholesale' | 'credit' =
-        customerType === 'wholesale'
-          ? 'wholesale'
-          : customerType === 'half_wholesale'
-            ? 'half_wholesale'
-            : customerType === 'credit'
-              ? 'credit'
-              : 'retail';
-      const tierBasePrice =
-        Number(
-          derivedPriceType === 'wholesale'
-            ? product.wholesale_price || product.retail_price
-            : derivedPriceType === 'half_wholesale'
-              ? product.half_wholesale_price || product.wholesale_price || product.retail_price
-              : derivedPriceType === 'credit'
-                ? product.credit_price || product.retail_price
-                : product.retail_price,
-        ) || 0;
-      const effectiveUnitMultiplier = Math.max(0.0001, Number(item.unitMultiplier || 1));
-      const baseUnitsQty = item.qty * effectiveUnitMultiplier;
-      const listPrice = await resolveListEffectivePrice(
+      // The tier is derived server-side from the customer type — the
+      // client-supplied priceType is accepted but is never the
+      // authority. Offers are judged at the server sync instant
+      // (INV-OFFLINE-SYNC-SERVER-TIMESTAMP).
+      const linePrice = await resolveSaleLineAllowedPrice({
         trx,
-        scope.tenantId,
-        priceListContext,
-        item.productId,
-        baseUnitsQty,
-        tierBasePrice,
-        {
-          paymentTerms: enginePaymentTerms,
-          prefetchedCreditPrice: product.credit_price != null ? Number(product.credit_price) : null,
-          prefetchedListItems: prefetchedListItemsByProduct
-            ? prefetchedListItemsByProduct.get(item.productId) || []
-            : undefined,
-          categoryId:
-            (product as Record<string, unknown>).category_id != null
-              ? Number((product as Record<string, unknown>).category_id)
-              : null,
-          costPrice: Number(product.cost_price || 0),
-        },
-        moneyDigits,
-      );
-      const listApplies = listPrice.appliedRule !== 'none';
-      const allowedUnitPrice = calculateAllowedSaleUnitPrice({
-        retailPrice: product.retail_price,
-        wholesalePrice: product.wholesale_price,
-        halfWholesalePrice: product.half_wholesale_price,
-        creditPrice: product.credit_price,
-        priceType: derivedPriceType,
-        listEffectivePrice: listApplies ? listPrice.effectivePrice : null,
-        offers: activeOffers,
+        tenantId: scope.tenantId,
+        customerType: ctx.customer?.customer_type,
+        paymentType: normalized.paymentType,
+        lookup: listLookup,
+        product,
+        unitMultiplier: Number(item.unitMultiplier || 1),
+        offers: offersByProductId.get(item.productId) || [],
         qty: item.qty,
-        unitMultiplier: item.unitMultiplier,
-        // INV-OFFLINE-SYNC-SERVER-TIMESTAMP: offers are judged at
-        // the server sync instant, never at the client-claimed sale
-        // time — an offer that expired during the outage no longer
-        // applies. The price-drift absorber below posts the
-        // collected price with an audit tag, so the sale does not
-        // trip SALE_TOTAL_MISMATCH over the expired offer.
         now: ctx.serverSyncAt,
         businessTimezone,
         moneyDigits,
       });
+      const allowedUnitPrice = linePrice.allowedUnitPrice;
+      const effectiveUnitMultiplier = linePrice.unitMultiplier;
       // The derived tier is what the prepared item (and the stored
       // sale_items row) carries — the client's priceType never does.
-      item.priceType = derivedPriceType;
+      item.priceType = linePrice.priceType;
       const approvedLineUnitPrice =
         effectiveTerms?.approvedLineUnitPrices?.[
           `${item.productId}:${Math.max(0.0001, Number(item.unitMultiplier || 1))}:${Number(item.price || 0)}`
@@ -316,20 +220,10 @@ export class PrepareSaleItemsService {
           : effectiveTerms?.approvedUnitPrices?.[approvedUnitPriceKey(item.productId, item.unitMultiplier)];
       const isApprovedPrice =
         approvedUnitPrice !== undefined && Math.abs(Number(item.price || 0) - Number(approvedUnitPrice)) <= 0.0001;
-      // Wave 2 #8: when a customer's price list applies and the caller sent
-      // the unmodified catalog tier price (no manual edit), automatically adopt
-      // the list's allowedUnitPrice instead of ignoring the price list for
-      // admins/canEditPrice cashiers or rejecting other cashiers with 403.
-      const unmodifiedCatalogPrice = roundSaleResidual(tierBasePrice * effectiveUnitMultiplier, moneyDigits);
-      if (
-        listApplies &&
-        !isApprovedPrice &&
-        !isOfflineSyncSale &&
-        normalized.expectedTotal == null &&
-        Math.abs(Number(item.price || 0) - unmodifiedCatalogPrice) <= 0.01 &&
-        Math.abs(allowedUnitPrice - unmodifiedCatalogPrice) > 0.0001
-      ) {
-        item.price = allowedUnitPrice;
+      // Wave 2 #8: an unmodified catalog tier price under a price list
+      // adopts the list's allowed price instead of being refused.
+      if (!isApprovedPrice && !isOfflineSyncSale && normalized.expectedTotal == null) {
+        item.price = adoptListUnitPrice(linePrice, Number(item.price || 0));
       }
       if (!isApprovedPrice) {
         try {
@@ -377,56 +271,22 @@ export class PrepareSaleItemsService {
         });
         if (priceReduction) manualPriceReductions.push(priceReduction);
       }
-      // S2 closure: a list this seller created or last edited never
-      // lowers their own POS floor — the floor's approved-terms price
-      // falls back to the system terms (tier + offers, no list), so
-      // the floor stays max(cost, min_selling) unless a manager PIN
-      // approves below it.
-      // Van critical P1 item 2: that exemption-by-creator is closed.
-      // EVERY applied list line is judged at sale time against the
-      // discount cap and the selling floor, whoever created the list
-      // (own / legacy with no recorded creator / another user): a
-      // line above the cap or below the floor never lowers the floor
-      // and carries priceListNeedsManagerPin into compute-totals,
-      // where a manager PIN is required before the sale posts. The
-      // judged price is the price actually charged per base unit,
-      // capped at the list price — a cashier who manually raises the
-      // price back inside the cap/floor grants no deep discount and
-      // needs no PIN for the list. Approved-terms lines keep their
-      // own authority channel and are not re-judged as list lines.
-      const chargedPerBaseUnit = Number(item.price || 0) / effectiveUnitMultiplier;
-      const listVerdict =
-        listApplies && listPrice.appliedRule !== 'list_no_discount' && !isApprovedPrice
-          ? evaluateAppliedPriceListLine({
-              basePrice: listPrice.basePrice,
-              effectivePrice: Math.min(listPrice.effectivePrice, chargedPerBaseUnit),
-              costPrice: Number(product.cost_price || 0),
-              minSellingPrice: Number(product.min_selling_price || 0),
-              capPercent: priceListCap.capPercent,
-              fixedCapAmount: priceListCap.fixedCapAmount,
-            })
-          : null;
-      const priceListNeedsManagerPin = Boolean(listVerdict?.needsManagerPin);
-      const ownListApplies = listApplies && priceListIsOwn(priceListContext, auth.userId);
-      const systemAllowedUnitPrice =
-        ownListApplies || priceListNeedsManagerPin
-          ? calculateAllowedSaleUnitPrice({
-              retailPrice: product.retail_price,
-              wholesalePrice: product.wholesale_price,
-              halfWholesalePrice: product.half_wholesale_price,
-              creditPrice: product.credit_price,
-              priceType: derivedPriceType,
-              listEffectivePrice: null,
-              offers: activeOffers,
-              qty: item.qty,
-              unitMultiplier: item.unitMultiplier,
-              now: ctx.serverSyncAt,
-              businessTimezone,
-              moneyDigits,
-            })
-          : allowedUnitPrice;
+      // Every applied list line is judged at sale time against the
+      // discount cap and the selling floor, whoever created the list;
+      // above either it needs a manager PIN in compute-totals.
+      // Approved-terms lines keep their own authority channel.
+      const listVerdict = judgeSaleLineList(isApprovedPrice ? { ...linePrice, appliedList: null } : linePrice, {
+        chargedUnitPrice: Number(item.price || 0),
+        costPrice: Number(product.cost_price || 0),
+        minSellingPrice: Number(product.min_selling_price || 0),
+        capPercent: priceListCap.capPercent,
+        fixedCapAmount: priceListCap.fixedCapAmount,
+        sellerUserId: auth.userId,
+        isOfflineSyncSale,
+      });
+      const priceListNeedsManagerPin = listVerdict.needsManagerPin;
       const effectiveAllowedUnitPrice =
-        isApprovedPrice && approvedUnitPrice !== undefined ? Number(approvedUnitPrice) : systemAllowedUnitPrice;
+        isApprovedPrice && approvedUnitPrice !== undefined ? Number(approvedUnitPrice) : listVerdict.floorUnitPrice;
 
       let availableStockQty = 0;
       const productStockRows = stockRowsByProductId.get(item.productId) || [];

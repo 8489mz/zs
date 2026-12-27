@@ -147,6 +147,11 @@ export function isOfferActiveNow(
   return true;
 }
 
+/** The cashier's fallback: an unset percent reads the offer value, and no value means free. */
+export function resolveBogoDiscountPercent(offer: RawStorefrontOffer): number {
+  return Math.min(100, Math.max(0, Number(offer.bogo_discount_percent ?? (Number(offer.value || 0) || 100))));
+}
+
 export function calculateOfferAdjustedPrice(
   basePrice: number,
   offer: RawStorefrontOffer,
@@ -185,11 +190,14 @@ export function calculateOfferAdjustedPrice(
   if (type === 'bogo') {
     const buyQ = Math.max(1, Number(offer.bogo_buy_qty || 1));
     const getQ = Math.max(1, Number(offer.bogo_get_qty || 1));
-    const discPct = Math.min(100, Math.max(0, Number(offer.bogo_discount_percent ?? 100)));
+    const discPct = resolveBogoDiscountPercent(offer);
     const normalizedQty = Math.max(1, Math.trunc(Number(qty || 1)));
-    const freeUnits = Math.floor(normalizedQty / (buyQ + getQ)) * getQ;
-    if (!freeUnits) return roundBookMoney(basePrice, digits);
-    const total = normalizedQty * basePrice - (freeUnits * basePrice * discPct) / 100;
+    // Same formula as the cashier: after the first full cycle, units beyond
+    // the buy quantity in the last partial cycle are discounted too.
+    const cycle = buyQ + getQ;
+    if (normalizedQty < cycle) return roundBookMoney(basePrice, digits);
+    const discountedUnits = Math.floor(normalizedQty / cycle) * getQ + Math.max(0, (normalizedQty % cycle) - buyQ);
+    const total = normalizedQty * basePrice - (discountedUnits * basePrice * discPct) / 100;
     return roundBookMoney(Math.max(0, total) / normalizedQty, digits);
   }
 
@@ -265,7 +273,7 @@ export function resolveBestStorefrontOffer(
         } else if (offer.offer_type === 'bogo') {
           const buyQ = Number(offer.bogo_buy_qty || 1);
           const getQ = Number(offer.bogo_get_qty || 1);
-          const discPct = Number(offer.bogo_discount_percent ?? 100);
+          const discPct = resolveBogoDiscountPercent(offer);
           badge = discPct === 100 ? `اشتري ${buyQ} واكسب ${getQ}` : `اشتري ${buyQ} و${getQ} بخصم ${discPct}%`;
         } else if (offer.offer_type === 'fixed') {
           badge = `وفر ${roundBookMoney(Number(offer.value), digits)} ج`;

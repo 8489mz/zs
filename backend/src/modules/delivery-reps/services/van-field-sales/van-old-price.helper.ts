@@ -10,6 +10,7 @@ import {
   type VanOfferPicker,
   type VanPricingTier,
 } from './van-line-unit-price.helper';
+import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 type ListPriceResolver = (
   ...args: any[]
@@ -95,7 +96,7 @@ export class VanOldPriceBook {
         ? { priceListId: list.id, defaultDiscountPercent: list.defaultDiscountPercent, name: '', type: list.type }
         : null,
       productId,
-      inputQty * multiplier,
+      exactBaseQty(inputQty, multiplier),
       tierBase,
       {
         paymentTerms: ctx.paymentTerms,

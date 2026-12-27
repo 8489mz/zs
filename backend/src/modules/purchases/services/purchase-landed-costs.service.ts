@@ -19,6 +19,7 @@ import {
   fromMinorUnits,
   roundMoney,
 } from '../../accounting/engines/money-minor-units.engine';
+import { exactBaseQty } from '../../../common/utils/unit-base-qty.util';
 
 @Injectable()
 export class PurchaseLandedCostsService {
@@ -251,7 +252,7 @@ export class PurchaseLandedCostsService {
         continue;
       }
       if (!product) throw new BadRequestException('صنف الفاتورة غير موجود في هذه المنشأة.');
-      const receivedQty = Number(item.qty) * Number(item.unit_multiplier || 1);
+      const receivedQty = exactBaseQty(Number(item.qty), Number(item.unit_multiplier || 1));
       if (!Number.isFinite(receivedQty) || receivedQty <= 0)
         throw new BadRequestException('كمية فاتورة الشراء غير صالحة لتحميل التكلفة.');
       let sourceType = 'purchase';
@@ -439,7 +440,7 @@ export class PurchaseLandedCostsService {
       const weights = items.map((item: any) => {
         if (dto.allocationMethod === 'value') return Math.max(0, Number(item.line_total || 0));
         if (dto.allocationMethod === 'qty')
-          return Math.max(0, Number(item.qty || 0) * Number(item.unit_multiplier || 1));
+          return Math.max(0, exactBaseQty(Number(item.qty || 0), Number(item.unit_multiplier || 1)));
         return 1;
       });
       const allocatedCosts = allocateLandedCosts(totalLandedCost, weights, minorUnits);

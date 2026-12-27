@@ -1,3 +1,4 @@
+import { baseUnitName } from '@/features/purchases/utils/base-unit-name';
 import {type Dispatch, type SetStateAction, useEffect, useMemo, useState} from 'react';
 import type { usePurchaseComposerCatalog } from '@/features/purchases/hooks/usePurchaseComposerCatalog';
 import { useCreatePurchaseMutation } from '@/features/purchases/hooks/useCreatePurchaseMutation';
@@ -97,7 +98,8 @@ export function usePurchaseOrderCatalog({
           defaultLocationId: p.defaultLocationId ? String(p.defaultLocationId) : undefined,
           defaultLocationName: p.defaultLocationName || loc?.name,
           activeLocationIds: Array.isArray(p.activeLocationIds) ? p.activeLocationIds.map(String) : [],
-          costPrice: p.costPrice
+          costPrice: p.costPrice,
+          baseUnitName: baseUnitName(p.units)
         };
       }));
     }

@@ -9,6 +9,7 @@ import { useFormDraft } from '@/shared/hooks/use-form-draft';
 import { DraftRestoredBanner } from '@/shared/components/DraftRestoredBanner';
 import { SearchableCombobox } from '@/shared/ui/searchable-combobox';
 import { matchesArabic } from '@/lib/arabic-normalization';
+import { baseUnitName } from '../utils/base-unit-name';
 import { CreatePurchaseOrderPayload, PurchaseOrderItem } from '../api/purchase-orders.api';
 
 interface CreatePurchaseOrderModalProps {
@@ -49,7 +50,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
       barcode: p.barcode || '',
       sku: p.sku || p.code || '',
       costPrice: Number(p.costPrice ?? p.cost_price ?? 0),
-      unit: p.unit || 'قطعة',
+      unit: baseUnitName(p.units),
     }));
   }, [products]);
 
@@ -185,7 +186,7 @@ export const CreatePurchaseOrderModal: React.FC<CreatePurchaseOrderModalProps> =
       items: validItems.map((it) => ({
         productId: it.productId,
         productName: it.productName.trim(),
-        unitName: it.unitName?.trim(),
+        unitName: it.unitName?.trim() || undefined,
         quantity: Number(it.quantity),
         unitCost: Number(it.unitCost),
         taxRate: 0,

@@ -60,3 +60,14 @@ export function roundMoneyValue(amount: number, digits: MoneyDigits): number {
   if (!Number.isSafeInteger(minor)) throw new Error('Monetary amount exceeds safe range');
   return minor / factor;
 }
+
+/**
+ * Tax inside a tax-inclusive amount. Mirrors backend `stripInclusiveTax`:
+ * the base is rounded once and the tax is the exact remainder.
+ */
+export function extractInclusiveTax(gross: number, taxRatePercent: number, digits: MoneyDigits): number {
+  const rate = Math.max(0, Number(taxRatePercent || 0));
+  if (rate === 0) return 0;
+  const roundedGross = roundMoneyValue(Number(gross || 0), digits);
+  return roundMoneyValue(roundedGross - roundMoneyValue(roundedGross / (1 + rate / 100), digits), digits);
+}

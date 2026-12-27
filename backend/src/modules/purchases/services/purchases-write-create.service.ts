@@ -6,7 +6,12 @@ import { AuthContext } from '../../../core/auth/interfaces/auth-context.interfac
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { AppError } from '../../../common/errors/app-error';
 import { upsertInventoryBatchFromReceipt } from '../helpers/inventory-batch-receipt.helper';
-import { validatePurchaseCreateDiscipline } from '../helpers/purchase-create-validation.helper';
+import {
+  isSettingOn,
+  requirePurchaseLines,
+  validatePurchaseCreateDiscipline,
+  type KeptUnits,
+} from '../helpers/purchase-create-validation.helper';
 import { insertValidatedPurchaseSerials } from '../helpers/receive-goods-serials.helper';
 import { insertClaimedPurchaseAttachments } from '../helpers/purchase-attachments-insert.helper';
 import { assertPurchaseLocations } from '../helpers/purchase-location-guard.helper';
@@ -61,6 +66,7 @@ import type {
   PurchaseRepricingProduct,
   PurchaseRepricingInsights,
 } from './purchases-write.types';
+import { exactBaseQty } from '../../../common/utils/unit-base-qty.util';
 
 export interface PurchasesWriteCreateDeps {
   db: Kysely<Database>;
@@ -211,7 +217,7 @@ export class PurchasesWriteCreateService {
     }
     const weights = stocked.map(({ item }) => {
       if (landed.allocationMethod === 'qty')
-        return Math.max(0, Number(item.qty || 0) * Number(item.unitMultiplier || 1));
+        return Math.max(0, exactBaseQty(Number(item.qty || 0), Number(item.unitMultiplier || 1)));
       if (landed.allocationMethod === 'equal') return 1;
       return Math.max(0, Number(item.effectiveLineTotal || 0));
     });
@@ -225,6 +231,7 @@ export class PurchasesWriteCreateService {
     payload: UpsertPurchaseDto,
     auth: AuthContext,
     idempotencyKey?: string,
+    keptUnits?: KeptUnits,
   ): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
     await validatePurchaseCreateDiscipline(
@@ -304,9 +311,7 @@ export class PurchasesWriteCreateService {
           .executeTakeFirst();
         if (!supplier) throw new AppError('Supplier not found', 'SUPPLIER_NOT_FOUND', 404);
 
-        const items = payload.items || [];
-        if (!items.length)
-          throw new AppError('Purchase must include at least one item', 'PURCHASE_ITEMS_REQUIRED', 400);
+        const items = await requirePurchaseLines(trx, scope.tenantId, payload.items, keptUnits);
         ensureUniqueFlowItems(
           items,
           'PURCHASE_DUPLICATE_PRODUCT',
@@ -331,14 +336,7 @@ export class PurchasesWriteCreateService {
           .execute();
 
         const allowZeroRow = settingsResult.find((r) => r.key === 'allowZeroPurchaseCost');
-        let allowZeroPurchaseCost = false;
-        if (allowZeroRow && allowZeroRow.value) {
-          try {
-            allowZeroPurchaseCost = JSON.parse(allowZeroRow.value) === true;
-          } catch {
-            allowZeroPurchaseCost = String(allowZeroRow.value).toLowerCase() === 'true';
-          }
-        }
+        const allowZeroPurchaseCost = isSettingOn(allowZeroRow?.value);
 
         const defaultReceivingLocationRow = settingsResult.find((r) => r.key === 'currentLocationId');
         const defaultReceivingLocationId = defaultReceivingLocationRow?.value

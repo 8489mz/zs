@@ -5,6 +5,7 @@ import type {
   DriverWarehouse,
 } from '../../hooks/useDriverLoadRequisition';
 import type { RequisitionLineItem } from './LoadRequisitionTypes';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export interface UseRequisitionCartArgs {
   selectedWarehouseFilter: string;
@@ -156,7 +157,7 @@ export function useRequisitionCart({
     const isCartonItem = Boolean(effectiveUnit && mult > 1);
     let safeCartons = isCartonItem ? Math.max(0, targetCartons) : 0;
     let safePieces = Math.max(0, targetPieces);
-    let totalQty = (safeCartons * mult) + safePieces;
+    let totalQty = exactBaseQty(safeCartons, mult) + safePieces;
 
     // Determine source warehouse
     let sourceWhId: number;
@@ -202,7 +203,7 @@ export function useRequisitionCart({
       totalQty = availStock;
       if (isCartonItem) {
         safeCartons = Math.floor(availStock / mult);
-        safePieces = availStock - safeCartons * mult;
+        safePieces = availStock - exactBaseQty(safeCartons, mult);
       } else {
         safePieces = availStock;
       }

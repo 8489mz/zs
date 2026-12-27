@@ -21,6 +21,7 @@ flowchart TD
 | --- | --- | --- |
 | الهوية والأمان وعزل الشركات | [PLATFORM_CAPABILITIES.md](PLATFORM_CAPABILITIES.md) | `activation`, `sessions`, `users` |
 | التشغيل والنشر والأداء والنسخ الاحتياطي | [RUNTIME_CAPABILITIES.md](RUNTIME_CAPABILITIES.md) | مجال مشترك/قطاعي |
+| النسخة المكتبية والعمل بدون إنترنت | [OFFLINE_CAPABILITIES.md](OFFLINE_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | الواجهة والتنقل والتوطين | [UI_CAPABILITIES.md](UI_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | التحقق والتدقيق والسجلات المشتركة | [QA_CAPABILITIES.md](QA_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | الإعدادات والأنشطة والباقات | [SETTINGS_CAPABILITIES.md](SETTINGS_CAPABILITIES.md) | `settings` |
@@ -29,6 +30,7 @@ flowchart TD
 | المخزون والمستودعات | [INVENTORY_CAPABILITIES.md](INVENTORY_CAPABILITIES.md) | `inventory` |
 | الأصناف والوحدات والمتغيرات | [CATALOG_CAPABILITIES.md](CATALOG_CAPABILITIES.md) | `catalog` |
 | المبيعات ونقاط البيع | [SALES_CAPABILITIES.md](SALES_CAPABILITIES.md) | `sales` |
+| قلب الكاشير والتسعير | [POS_CAPABILITIES.md](POS_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | المشتريات والموردون | [PURCHASES_CAPABILITIES.md](PURCHASES_CAPABILITIES.md) | `purchases` |
 | العملاء والتحصيل والولاء | [PARTNERS_CAPABILITIES.md](PARTNERS_CAPABILITIES.md) | `partners` |
 | التوصيل وأجور المناديب | [DELIVERY_CAPABILITIES.md](DELIVERY_CAPABILITIES.md) | `delivery-reps` |
@@ -44,6 +46,7 @@ flowchart TD
 | التسعير والعروض | [PRICING_CAPABILITIES.md](PRICING_CAPABILITIES.md) | `addons`, `pricing` |
 | التقارير والتحليلات | [REPORTS_CAPABILITIES.md](REPORTS_CAPABILITIES.md) | `reports` |
 | تكاملات شركات الشحن | [SHIPPING_CAPABILITIES.md](SHIPPING_CAPABILITIES.md) | `bosta`, `gcc-shipping` |
+| الأنشطة وأهلية الشاشات والمسارات | [VERTICALS_CAPABILITIES.md](VERTICALS_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | المطاعم والأغذية | [RESTAURANT_CAPABILITIES.md](RESTAURANT_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | الاستيراد والتجارة الدولية | [IMPORT_CAPABILITIES.md](IMPORT_CAPABILITIES.md) | `import-sales` |
 | التجزئة والأنشطة التجارية | [RETAIL_COMMERCE_CAPABILITIES.md](RETAIL_COMMERCE_CAPABILITIES.md) | مجال مشترك/قطاعي |

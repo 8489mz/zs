@@ -7,6 +7,7 @@ import { useIsMobile } from '@/shared/hooks/use-is-mobile';
 import { useAuthStore } from '@/stores/auth-store';
 import type { Product } from '@/types/domain';
 import type { PosCartPanelProps } from './posCartPanel.types';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export function PosCartItemsList({ cart, products, onNavigateToProducts, lastAddedLineKey, selectedLineKey, canApplyDiscount, allowNegativeStockSales, onQtyChange, onLineDiscountChange, onLineUnitChange, onItemNoteChange, onItemModifiersClick, onItemSeatChange, onEditProduct, onRemoveItem, onSelectLine, onChangeLineQtyByDelta, onAddLineSerial, onRemoveLineSerial, onFocusBarcodeEntry }: Pick<PosCartPanelProps, 'cart' | 'products' | 'onNavigateToProducts' | 'lastAddedLineKey' | 'selectedLineKey' | 'canApplyDiscount' | 'allowNegativeStockSales' | 'onQtyChange' | 'onLineDiscountChange' | 'onLineUnitChange' | 'onItemNoteChange' | 'onItemModifiersClick' | 'onItemSeatChange' | 'onEditProduct' | 'onRemoveItem' | 'onSelectLine' | 'onChangeLineQtyByDelta' | 'onAddLineSerial' | 'onRemoveLineSerial' | 'onFocusBarcodeEntry'>) {
   const __t = useCachedT();
@@ -30,7 +31,7 @@ export function PosCartItemsList({ cart, products, onNavigateToProducts, lastAdd
       const mult = Number.isFinite(Number(entry.unitMultiplier)) && Number(entry.unitMultiplier) > 0
         ? Number(entry.unitMultiplier)
         : 1;
-      map.set(pid, (map.get(pid) || 0) + Number(entry.qty || 0) * mult);
+      map.set(pid, (map.get(pid) || 0) + exactBaseQty(Number(entry.qty || 0), mult));
     }
     return map;
   }, [cart]);

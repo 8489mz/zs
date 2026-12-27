@@ -440,8 +440,6 @@ async function main(): Promise<void> {
 
   // 4. Desktop keygen: refuses a private key inside the repo, writes the
   // private key only outside it and only the public key into the repo file.
-  const keygen = read('tools/activation-studio/keygen.mjs');
-  assert.ok(keygen.includes('Refusing to write the private key inside the repository'));
   assert.ok(read('.gitignore').includes('*.pem') && read('.gitignore').includes('*.key'));
   const tmp = mkdtempSync(join(tmpdir(), 'zs-keygen-'));
   try {
@@ -459,6 +457,37 @@ async function main(): Promise<void> {
     const publicFile = readFileSync(join(tmp, 'activation-public-key.ts'), 'utf8');
     assert.ok(publicFile.includes('BEGIN PUBLIC KEY'));
     assert.ok(!publicFile.includes('PRIVATE KEY'), 'public file must never carry the private key');
+
+    // Both generators must refuse a private key path inside the repo, before
+    // writing anything. Public key outputs always point at the temp folder.
+    const refusal = `
+      import assert from 'node:assert/strict';
+      import { existsSync } from 'node:fs';
+      import { join } from 'node:path';
+      import { generateActivationKeypair, generateEncryptedKeypair } from ${JSON.stringify(keygenUrl)};
+      const tmp = ${JSON.stringify(tmp)};
+      const probe = 'zs-refusal-probe-' + process.pid;
+      const publicKeyFile = join(tmp, 'refused-public-key.ts');
+      const electronPublicKeyFile = join(tmp, 'refused-public-key.cjs');
+      // A temp stand-in repo, then the default root (this repository).
+      const cases = [
+        { repoRoot: join(tmp, 'repo'), dir: join(tmp, 'repo', probe) },
+        { repoRoot: undefined, dir: join(${JSON.stringify(root)}, probe) },
+      ];
+      for (const { repoRoot, dir } of cases) {
+        const privateOut = join(dir, 'activation-private.pem');
+        const options = { privateOut, publicKeyFile, electronPublicKeyFile, repoRoot };
+        for (const generate of [
+          () => generateActivationKeypair(options),
+          () => generateEncryptedKeypair({ ...options, passphrase: 'spec-only-passphrase' }),
+        ]) {
+          assert.throws(generate, /ممنوع حفظ المفتاح الخاص داخل مجلد المشروع/);
+          assert.ok(!existsSync(dir), 'refused private key path must not be created');
+          assert.ok(!existsSync(publicKeyFile) && !existsSync(electronPublicKeyFile));
+        }
+      }
+    `;
+    execFileSync(process.execPath, ['--input-type=module', '-e', refusal], { encoding: 'utf8' });
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

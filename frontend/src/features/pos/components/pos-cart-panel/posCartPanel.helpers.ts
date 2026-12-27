@@ -1,8 +1,9 @@
 import type { PosItem } from '@/features/pos/types/pos.types';
 import type { PosCartPanelProps } from './posCartPanel.types';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export function getLowStockLines(cart: PosItem[]) {
-  return cart.filter((item) => (Number(item.currentStock || 0) - (Number(item.qty || 0) * Number(item.unitMultiplier || 1))) <= Number(item.minStock || 0));
+  return cart.filter((item) => (Number(item.currentStock || 0) - exactBaseQty(Number(item.qty || 0), Number(item.unitMultiplier || 1))) <= Number(item.minStock || 0));
 }
 
 export function getAlertMessages(props: PosCartPanelProps) {

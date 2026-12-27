@@ -22,17 +22,24 @@ export function assertDashboardSourceAllowed(auth: any, source: string, internal
   );
 }
 
-export function assertTaxExemptionAllowed(
+/** Exempting a taxed tenant's invoice needs sale authority or a manager PIN
+ * that the passed authorizer accepts; shared by create and edit. */
+export async function assertTaxExemptionAllowed(
   auth: any,
   payloadTaxRate: number,
   configuredTaxRate: unknown,
   internalTerms: boolean,
-  managerPin?: string,
-): void {
+  managerPin: string | undefined,
+  verifyManagerPin: (pin: string) => Promise<unknown>,
+): Promise<void> {
   const configured = Number(configuredTaxRate || 0);
   if (!(configured > 0) || Number(payloadTaxRate || 0) !== 0 || internalTerms) return;
-  if (managerPin) return; // verified by the discount/manager gate when present
   if (hasSaleAuthority(auth, ['canManageSettings', 'accounting', 'canEditInvoices'])) return;
+  const pin = String(managerPin || '').trim();
+  if (pin) {
+    await verifyManagerPin(pin);
+    return;
+  }
   throw new AppError(
     'إعفاء الفاتورة من الضريبة يحتاج صلاحية محاسبة أو تعديل فواتير أو رقم مدير',
     'TAX_EXEMPTION_PERMISSION_REQUIRED',

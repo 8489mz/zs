@@ -13,6 +13,7 @@ import {
   orderedLoadUnits,
   type LoadUnit,
 } from './loadUnitDisplay';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export interface LoadRequisitionProductListProps {
   items: DriverAvailableProduct[];
@@ -388,8 +389,8 @@ export function LoadRequisitionProductList({
                       onDecrement={() => handlePieceDecrement(prod, currentCartons, currentPieces)}
                       onChange={(val) => handleUpdateProductUnits(prod, currentCartons, val)}
                       disabledDecrement={currentPieces <= 0}
-                      max={availQty > 0 ? availQty - currentCartons * mult : undefined}
-                      disabledIncrement={availQty > 0 && currentPieces >= availQty - currentCartons * mult}
+                      max={availQty > 0 ? availQty - exactBaseQty(currentCartons, mult) : undefined}
+                      disabledIncrement={availQty > 0 && currentPieces >= availQty - exactBaseQty(currentCartons, mult)}
                       height="28px"
                       inputWidth="32px"
                     />

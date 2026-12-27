@@ -1,0 +1,9 @@
+[
+  {"name":"buy 1 get 2: the extra unit of a partial cycle","price":10,"qty":5,"buyQty":1,"getQty":2,"discountPercent":100,"value":0,"digits":2,"expectedUnitPrice":4},
+  {"name":"buy 2 get 3: two extra units of a partial cycle","price":10,"qty":9,"buyQty":2,"getQty":3,"discountPercent":100,"value":0,"digits":2,"expectedUnitPrice":4.44},
+  {"name":"half off: the partial cycle too","price":10,"qty":5,"buyQty":1,"getQty":2,"discountPercent":50,"value":0,"digits":2,"expectedUnitPrice":7},
+  {"name":"unset percent reads the offer value","price":10,"qty":3,"buyQty":1,"getQty":2,"discountPercent":null,"value":25,"digits":2,"expectedUnitPrice":8.33},
+  {"name":"unset percent and no value means free","price":10,"qty":4,"buyQty":1,"getQty":2,"discountPercent":null,"value":0,"digits":2,"expectedUnitPrice":5},
+  {"name":"below a full cycle there is no discount","price":10,"qty":2,"buyQty":1,"getQty":2,"discountPercent":100,"value":0,"digits":2,"expectedUnitPrice":10},
+  {"name":"3 digits","price":10,"qty":3,"buyQty":1,"getQty":1,"discountPercent":50,"value":0,"digits":3,"expectedUnitPrice":8.333}
+]

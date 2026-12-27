@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { legacyKitchenAutoPrint } from '@/lib/pos-printing/kitchen-auto-print-owner';
+import { PosFailedPrints } from '@/features/pos/components/PosFailedPrints';
 import { useNavigate } from 'react-router-dom';
 import { PosWorkspaceHeader } from '@/features/pos/components/pos-workspace/PosWorkspaceHeader';
 import { PosWorkspaceMainContent } from '@/features/pos/components/pos-workspace/PosWorkspaceMainContent';
@@ -733,11 +735,7 @@ export function PosWorkspace() {
         posted: true,
         held: false,
         restaurantEnabled: isRestaurantActivity(pos.settingsQuery.data),
-        autoPrint: Boolean(
-          pos.settingsQuery.data?.posKitchenPrinterEnabled &&
-          pos.settingsQuery.data?.posKitchenPrinterAuto &&
-          !pos.settingsQuery.data?.posAutoPrintKitchenReceipt,
-        ),
+        autoPrint: legacyKitchenAutoPrint(pos.settingsQuery.data),
       })) {
         try {
           pos.printKitchenNow();
@@ -824,6 +822,8 @@ export function PosWorkspace() {
         onOpenReprintModal={handleOpenReprintModal}
         onPrintCupLabels={handlePrintCupLabels}
       />
+
+      <PosFailedPrints />
 
       <PosWorkspaceMainContent
         pos={pos}

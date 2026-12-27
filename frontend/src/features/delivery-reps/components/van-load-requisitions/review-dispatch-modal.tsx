@@ -13,6 +13,7 @@ import {
 import type { VanLoadRequisitionRecord, DriverAvailableProduct, DriverWarehouse } from '../../api/van-sales.api';
 import type { AdminReviewLine } from './van-load-requisitions-admin-types';
 import { formatVanDateTime } from '../../utils/van-clock';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export interface ReviewDispatchModalProps {
   selectedReq: VanLoadRequisitionRecord | null;
@@ -209,9 +210,9 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                         // Supervisor-added lines (requestedQty 0) are exempt.
                         const maxApprovedQty = avail > 0 ? avail : Number.POSITIVE_INFINITY;
                         const cartonPlusDisabled =
-                          ((it.approvedCartons || 0) + 1) * mult + (it.approvedPieces || 0) > maxApprovedQty;
+                          exactBaseQty((it.approvedCartons || 0) + 1, mult) + (it.approvedPieces || 0) > maxApprovedQty;
                         const piecesPlusDisabled =
-                          (it.approvedCartons || 0) * mult + (it.approvedPieces || 0) + 1 > maxApprovedQty;
+                          exactBaseQty(it.approvedCartons || 0, mult) + (it.approvedPieces || 0) + 1 > maxApprovedQty;
                         const qtyPlusDisabled = (it.approvedQty || 0) >= maxApprovedQty;
 
                         return (
@@ -444,11 +445,11 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                           <input inputMode="decimal"
                                             type="number"
                                             min="0"
-                                            max={Number.isFinite(maxApprovedQty) ? Math.max(0, maxApprovedQty - (it.approvedCartons || 0) * mult) : undefined}
+                                            max={Number.isFinite(maxApprovedQty) ? Math.max(0, maxApprovedQty - exactBaseQty(it.approvedCartons || 0, mult)) : undefined}
                                             className="no-spin-arrows"
                                             value={it.approvedPieces ?? 0}
                                             onChange={(e) => {
-                                              const maxP = Number.isFinite(maxApprovedQty) ? Math.max(0, maxApprovedQty - (it.approvedCartons || 0) * mult) : Number.POSITIVE_INFINITY;
+                                              const maxP = Number.isFinite(maxApprovedQty) ? Math.max(0, maxApprovedQty - exactBaseQty(it.approvedCartons || 0, mult)) : Number.POSITIVE_INFINITY;
                                               const val = Math.min(maxP, Math.max(0, parseInt(e.target.value, 10) || 0));
                                               onUpdateLineCartonsPieces(it.productId, it.approvedCartons || 0, val);
                                             }}

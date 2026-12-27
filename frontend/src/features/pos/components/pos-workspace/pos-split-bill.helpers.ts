@@ -1,4 +1,4 @@
-import { roundMoneyValue, type MoneyDigits } from '@/shared/utils/money';
+import { extractInclusiveTax, roundMoneyValue, type MoneyDigits } from '@/shared/utils/money';
 import { calcCartLineDiscount, calcCartLineTotal } from '@/features/pos/lib/pos-modifier-totals';
 import type { PosItem } from '@/features/pos/types/pos.types';
 
@@ -357,7 +357,7 @@ export function allocateSplitBillAmounts(
     const taxAmount =
       rate > 0
         ? order.pricesIncludeTax
-          ? roundMoneyValue(taxable - taxable / (1 + rate / 100), bookDigits)
+          ? extractInclusiveTax(taxable, rate, bookDigits)
           : roundMoneyValue((taxable * rate) / 100, bookDigits)
         : 0;
     const total = order.pricesIncludeTax

@@ -100,15 +100,25 @@ async function sendRawToPrinter(ip: string, port: number, text: string): Promise
     const done = (err?: Error) => {
       if (settled) return;
       settled = true;
-      socket.destroy();
-      if (err) reject(err);
-      else resolve();
+      if (err) {
+        socket.destroy();
+        reject(err);
+      } else resolve();
     };
     socket.setTimeout(PRINTER_TIMEOUT_MS);
-    socket.once('timeout', () => done(new Error(`printer ${ip}:${port} timed out after ${PRINTER_TIMEOUT_MS}ms`)));
-    socket.once('error', (err) => done(err));
+    // Also ends a socket the printer never closes after a successful send.
+    socket.on('timeout', () => {
+      socket.destroy();
+      done(new Error(`printer ${ip}:${port} timed out after ${PRINTER_TIMEOUT_MS}ms`));
+    });
+    socket.on('error', (err) => done(err));
+    // Flush the whole ticket and close with FIN. Destroying straight after the
+    // write can reset the connection and cut the tail of the ticket.
+    socket.once('finish', () => done());
     socket.connect(port, ip, () => {
-      socket.write(text, 'utf8', (err) => done(err ?? undefined));
+      // Status bytes some printers send back must be drained.
+      socket.resume();
+      socket.end(text, 'utf8');
     });
   });
 }
