@@ -115,10 +115,19 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
     startTripMutation, totalInventoryValue, vehicle,
   } = useVanTrip({ session, setSession, isOnline, queryClient, showAlert, setIsSyncing, setPendingSyncCount, setActiveTab });
 
+  // INV-VAN-REFRESH-LANDS-ROUTE: خط السير is the rep home. A fresh
+  // mount/refresh starts on cockpit, which used to remap to فاتورة
+  // بيع whenever a trip was open — the rep landed on the invoice
+  // instead of his route list. It remaps to itinerary now.
   const currentTab = useMemo(() => {
-    if (data?.hasActiveTrip && activeTab === 'cockpit') return 'sale';
+    if (data?.hasActiveTrip && activeTab === 'cockpit') return 'itinerary';
     return activeTab;
   }, [data?.hasActiveTrip, activeTab]);
+  // Tapping خط السير (top or bottom nav) remounts the route list:
+  // inside a customer hub it returns to the full list with search
+  // and filters reset, instead of being a no-op on the same tab.
+  const [routeResetKey, setRouteResetKey] = useState(0);
+  const handleRouteTabTap = () => setRouteResetKey((k) => k + 1);
   // INV-VAN-MID-VISIT-SWITCH-GUARD: the switch guard in useVanVisit
   // names and clears the cart — the sale hook that owns it is
   // created below, so the ref is kept fresh after every render and
@@ -597,6 +606,7 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
             <TopNav
               currentTab={currentTab}
               setActiveTab={setActiveTab}
+              onRouteTabTap={handleRouteTabTap}
               data={data}
               itinerary={itinerary}
               maintenanceAlerts={maintenanceAlerts}
@@ -624,6 +634,7 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
             )}
             {currentTab === 'itinerary' && (
               <ItineraryTab
+                routeResetKey={routeResetKey}
                 visit={visit}
                 data={data}
                 itinerary={itinerary}
@@ -763,6 +774,7 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
       <BottomNav
         currentTab={currentTab}
         setActiveTab={setActiveTab}
+        onRouteTabTap={handleRouteTabTap}
         data={data}
         itinerary={itinerary}
         maintenanceAlerts={maintenanceAlerts}

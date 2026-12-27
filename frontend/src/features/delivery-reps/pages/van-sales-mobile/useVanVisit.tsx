@@ -543,6 +543,7 @@ export const ActiveVisitBanner: React.FC<ActiveVisitBannerProps> = ({
 };
 
 export interface ItineraryTabProps {
+  routeResetKey?: number;
   visit: ReturnType<typeof useVanVisit>;
   data: VanActiveTripResponse | undefined;
   itinerary: VanCustomerItineraryItem[];
@@ -559,6 +560,7 @@ export interface ItineraryTabProps {
 }
 
 export const ItineraryTab: React.FC<ItineraryTabProps> = ({
+  routeResetKey,
   visit,
   data,
   itinerary,
@@ -579,6 +581,7 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
     <>
             {/* TAB CONTENT: ITINERARY (Works before & during active trip) */}
               <VanItineraryTab
+                key={routeResetKey ?? 0}
                 itinerary={itinerary}
                 tripId={data?.trip?.id}
                 isLoading={isItineraryLoading}
