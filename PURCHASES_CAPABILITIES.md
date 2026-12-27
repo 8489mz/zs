@@ -12,6 +12,12 @@
 
 ## التحديثات الحالية
 
+<a id="cap-purchase-unit-authority"></a>
+### سلطة معامل الوحدة في مستندات الشراء — 2026-12-27
+- **السلوك:** فواتير الشراء وأوامر الشراء وتعديلها وتحويل طلب عرض السعر إلى أمر تأخذ معامل الوحدة من بطاقة الصنف؛ معامل مخالف يُرفض بـ`DOCUMENT_UNIT_CHANGED` ووحدة غير معروفة بـ`UNKNOWN_DOCUMENT_UNIT`. السطر المخزن غير المعدل يحتفظ بمعامله، والمستندات المرحّلة لا تتغير.
+- **المصادر والأدلة:** `backend/src/common/utils/document-unit-multiplier.engine.ts` · `purchase-unit-authority.spec.ts`.
+- **مجالات مرتبطة:** [المخزون والمستودعات](INVENTORY_CAPABILITIES.md#cap-inventory-unit-and-quantity-authority).
+
 <a id="cap-smart-reorder-unified"></a>
 ### ترقية `/purchases/reorder` (التزويد الداخلي وكشوف التحميل + توحيد مسودات `purchase_orders` مع رادار تليجرام — 13 December 2026)
 * **المرجع المالك للتفاصيل والاختبارات والأدلة:** [توحيد الإمداد الذكي ورادار المخزون وعزل أدوار تليجرام](SETTINGS_CAPABILITIES.md#settings-owner-alerts-smart-stock-unified) (استخدام المحرك النقي الموحّد `smart-replenishment.engine.ts`، إصلاح الثغرات الثماني في `PurchasesReorderService`، تحويل توليد المسودات إلى `purchase_orders` مع `Draft Quench`، وترقية `SmartReorderPage.tsx` لتبويبي التزويد الداخلي والمشتريات).

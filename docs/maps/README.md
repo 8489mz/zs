@@ -77,7 +77,7 @@
 | [`pricing-center`](frontend/pricing-center.md) | DAG | 15 | 1 | 1 | 0 | pricing |
 | [`products`](frontend/products.md) | DAG | 98 | 6 | 4 | 15 | addons, catalog, inventory |
 | [`public-trial`](frontend/public-trial.md) | DAG | 5 | 1 | 1 | 0 | public |
-| [`purchases`](frontend/purchases.md) | DAG | 83 | 6 | 7 | 5 | purchases |
+| [`purchases`](frontend/purchases.md) | DAG | 84 | 6 | 7 | 5 | purchases |
 | [`reports`](frontend/reports.md) | DAG | 43 | 3 | 3 | 9 | reports |
 | [`returns`](frontend/returns.md) | DAG | 19 | 1 | 1 | 10 | returns |
 | [`saas-admin`](frontend/saas-admin.md) | DAG | 31 | 4 | 1 | 4 | saas-admin, tenant-subscription |

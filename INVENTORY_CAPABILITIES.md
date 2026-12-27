@@ -12,6 +12,15 @@
 
 ## التحديثات الحالية
 
+<a id="cap-inventory-unit-and-quantity-authority"></a>
+### سلطة الوحدات ودقة الكميات الأساسية — 2026-12-27
+- **معامل الوحدة:** الخادم يقرر معامل الوحدة من `product_units` في مستندات الشراء وسطور التركيبات (`INV-DOCUMENT-UNIT-MULTIPLIER-VERIFIED`)؛ معامل مخالف للمخزن أو وحدة غير معروفة يُرفض، والسطر المخزن غير المعدل يبقى صالحاً.
+- **دقة الكمية:** الكمية بالوحدة الأساسية تُقرّب إلى 3 خانات عشرية في كل المسارات.
+- **رد تسوية المخزون:** قائمة الحركات تُقرأ بعد اعتماد المعاملة ولا تُحفظ ضمن رد إعادة المحاولة.
+- **طلب السوق التجريبي:** يتبع إعداد `allowNegativeStockSales`، وعند عدم كفاية الرصيد لا يُنشأ شيء.
+- **المصادر:** `backend/src/common/utils/document-unit-multiplier.engine.ts` · `backend/src/common/utils/unit-base-qty.util.ts` · `backend/src/modules/inventory/services/inventory-adjustment.service.ts`.
+- **الأدلة:** `purchase-unit-authority.spec.ts`، `manufacturing-unit-authority.spec.ts`، `inventory-adjustment-response.spec.ts`، `wac-inventory-drift.spec.ts`، `wac-inventory-drift-documents.spec.ts`.
+
 <a id="cap-297-unified-replenishment-link"></a>
 ### 297. توحيد فلاتر الإمداد الداخلي والمواقع التشغيلية وإصلاح `RTL Stepper` و`ReorderingSchedulerService` — 2026-12-13
 - **المرجع المالك للتفاصيل والاختبارات والأدلة:** [توحيد الإمداد الذكي ورادار المخزون وعزل أدوار تليجرام](SETTINGS_CAPABILITIES.md#settings-owner-alerts-smart-stock-unified) (استبعاد المواقع غير التشغيلية والخدمات وطرح `reserved_qty` والمرتجعات في `InventoryReplenishmentService`، إصلاح ترتيب `[+] (الكمية) [-]` في `SmartReplenishmentModal.tsx`، وتحصين `ReorderingSchedulerService` بـ `.unref()`).
