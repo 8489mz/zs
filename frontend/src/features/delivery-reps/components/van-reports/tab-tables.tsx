@@ -50,7 +50,6 @@ export function SimpleTable({
 }: {
   columns: string[];
   colWidths?: string[];
-  minWidth?: string | number;
   children: ReactNode;
   empty: boolean;
 }) {
@@ -102,7 +101,6 @@ export function SalesTable({ rows, timezone }: { rows: VanReportSaleRow[]; timez
   return (
     <SimpleTable
       empty={rows.length === 0}
-      minWidth="740px"
       colWidths={['15%', '17%', '13%', '9%', '10%', '24%', '12%']}
       columns={[
         t('delivery_reps.van_reports.col_invoice', 'الفاتورة'),
@@ -148,7 +146,6 @@ export function CollectionsTable({ rows, timezone }: { rows: VanReportCollection
   return (
     <SimpleTable
       empty={rows.length === 0}
-      minWidth="620px"
       colWidths={['18%', '27%', '20%', '17%', '18%']}
       columns={[
         t('delivery_reps.van_reports.col_date', 'التاريخ'),
@@ -200,7 +197,6 @@ export function ReturnsTable({ rows, timezone, canManageReturns, busyReturnId, o
   return (
     <SimpleTable
       empty={rows.length === 0}
-      minWidth="780px"
       colWidths={['14%', '15%', '12%', '11%', '12%', '14%', '10%', '12%']}
       columns={[
         t('delivery_reps.van_reports.col_date', 'التاريخ'),
