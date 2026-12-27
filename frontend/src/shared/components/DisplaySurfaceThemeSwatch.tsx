@@ -170,7 +170,7 @@ export function DisplaySurfaceThemeGrid({
               </div>
               <span
                 style={{
-                  fontSize: '10.5px',
+                  fontSize: '12px',
                   fontWeight: 500,
                   color: '#475569',
                   lineHeight: 1.35,

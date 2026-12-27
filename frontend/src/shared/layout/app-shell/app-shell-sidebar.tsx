@@ -228,8 +228,8 @@ export function AppShellSidebar({
       </nav>
       <div className="sidebar-footer">
         <div className="sidebar-footer-info" style={{ marginBottom: 5 }}>
-          <div className="muted small" style={{ lineHeight: 1.2 }}>{t("sidebar.welcome_msg")} {displayName}</div>
-          <div className="muted small" style={{ opacity: 0.85, marginTop: 2, fontSize: '0.72rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          <div className="muted small" style={{ lineHeight: 1.3, color: '#334155', fontWeight: 600 }}>{t("sidebar.welcome_msg")} {displayName}</div>
+          <div className="muted small" style={{ marginTop: 2, fontSize: '0.75rem', color: '#475569', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', flexWrap: 'wrap' }}>
             <span>{__t('shared.layout.app_shell.s7', "الإصدار:")} {typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0'}</span>
             {updateInfo?.updateAvailable && (
               <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: '50%', background: 'var(--color-warning)', flexShrink: 0 }} title={__t('shared.layout.app_shell.s8', "تحديث جديد متاح")} />

@@ -9,7 +9,7 @@ import {
   setDeviceDisplaySurfaceTheme,
   type DisplaySurfaceTheme,
 } from '@/lib/theme';
-import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useSettingsQuery } from '@/shared/hooks/use-settings-query';
 import { useAuthStore } from '@/stores/auth-store';
 
 export function useDisplaySurfaceTheme(tenantDefaultOverride?: unknown) {

@@ -1,7 +1,7 @@
 .purchase-prototype-workspace-toolbar {
   align-self: stretch;
-  background: rgba(255, 255, 255, 0.96);
-  border-bottom: 1px solid rgba(203, 213, 225, 0.75);
+  background: #ffffff;
+  border-bottom: 1px solid #cbd5e1;
   box-sizing: border-box;
   height: 45px;
   padding: 0;
@@ -13,8 +13,8 @@
   top: 0;
   z-index: 30;
   align-self: stretch;
-  background: rgba(246, 248, 251, 0.96);
-  backdrop-filter: blur(8px);
+  background: var(--bg, #eef2f7);
+  backdrop-filter: none;
 }
 
 .purchase-prototype-sticky-stack.is-scrolled {
@@ -57,9 +57,9 @@
 .app-account-menu-trigger {
   align-items: center;
   background: #fff;
-  border: 1px solid rgba(203, 213, 225, 0.78);
+  border: 1px solid #cbd5e1;
   border-radius: 8px;
-  color: #475569;
+  color: #334155;
   display: inline-flex;
   height: 30px;
   justify-content: center;
@@ -98,16 +98,16 @@
   position: absolute;
   top: 38px;
   inset-inline-end: 0;
-  width: min(280px, calc(100vw - 24px));
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.02);
+  width: min(304px, calc(100vw - 24px));
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06);
   padding: 12px;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   z-index: 1200;
-  animation: appAccountMenuFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: appAccountMenuFadeIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   transform-origin: top right;
 }
 

@@ -54,8 +54,10 @@
 @import './partials/system-updates.css';
 @import './partials/saas-admin.css';
 @import './partials/pos-customer-display.css';
+@import './partials/global-sharpness-and-contrast.css';
 @import './partials/display-surface-themes.css';
 @import './partials/seasonal-themes.css';
+@import './partials/van-hub-sharpness.css';
 
 /* ========================================================
    GLOBAL AUTHORITY: PRIMARY BRAND COLOR (CUSTOMIZABLE)
