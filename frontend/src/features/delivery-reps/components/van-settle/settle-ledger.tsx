@@ -98,7 +98,7 @@ export function SettleLedger({
                 {t('delivery_reps.van_settle_tab.s7', "• كاش:")}
               </span>
               <span style={{ fontWeight: 800, color: isBlindSettlement ? '#64748b' : '#15803d', fontSize: '12px', whiteSpace: 'nowrap' }}>
-                {isBlindSettlement ? t('delivery_reps.van_settle_tab.s8', "محجوب (عمياني)") : `+${cashSales.toFixed(2)}`} {!isBlindSettlement && <CurrencySymbol />}
+                {isBlindSettlement ? t('delivery_reps.van_settle_tab.s8', "محجوب") : `+${cashSales.toFixed(2)}`} {!isBlindSettlement && <CurrencySymbol />}
               </span>
             </div>
 
@@ -140,7 +140,7 @@ export function SettleLedger({
                 {t('delivery_reps.van_settle_tab.s10', "• تحصيلات:")}
               </span>
               <span style={{ fontWeight: 800, color: isBlindSettlement ? '#64748b' : '#0284c7', fontSize: '12px', whiteSpace: 'nowrap' }}>
-                {isBlindSettlement ? t('delivery_reps.van_settle_tab.s11', "محجوب (عمياني)") : `+${collectionsTotal.toFixed(2)}`} {!isBlindSettlement && <CurrencySymbol />}
+                {isBlindSettlement ? t('delivery_reps.van_settle_tab.s11', "محجوب") : `+${collectionsTotal.toFixed(2)}`} {!isBlindSettlement && <CurrencySymbol />}
               </span>
             </div>
 
@@ -285,7 +285,7 @@ export function SettleLedger({
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#170e5e', display: 'block' }}>
-                  {t('delivery_reps.van_settle_tab.s23', "نظام التوريد والجرد العمياني (Blind Cash Settlement)")}
+                  {t('delivery_reps.van_settle_tab.s23', "حجب الكاش والجرد عن المندوب")}
                 </span>
                 <span style={{ fontSize: '10px', color: '#64748b', display: 'block', marginTop: '2px', lineHeight: 1.4 }}>
                   {t('delivery_reps.van_settle_tab.s24', "تم حجب صافي النقدية المتوقعة رقابياً. يرجى عدّ كامل النقدية الفعلية الموجودة بالدرج وتوريدها بدقة.")}

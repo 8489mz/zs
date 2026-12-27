@@ -50,7 +50,7 @@ vi.mock('@/features/pos', () => ({
   },
 }));
 
-const BLIND_LABEL = 'جرد أعمى';
+const BLIND_LABEL = 'حجب كمية الجرد';
 const CAP_LABEL = 'سقف خصم المناديب %';
 const CASH_LABEL = 'خصم الدفع النقدي %';
 
