@@ -46,8 +46,11 @@
  * scans the whole tree.
  *
  * Usage:
- *   node scripts/ci-changes.mjs --workflow ci-full.yml \
+ *   node scripts/ci-changes.mjs --workflow deploy-oracle.yml \
  *     --backend-job backend --frontend-job frontend
+ * (On a main push ci-full runs as a reusable workflow inside the
+ * deploy-oracle run, so the last-green proof is searched there and
+ * its summary jobs are named "ci-full / backend|frontend".)
  * Env: GITHUB_EVENT_NAME, GITHUB_SHA, GITHUB_REF_NAME, GITHUB_REPOSITORY,
  *      GITHUB_TOKEN, GITHUB_RUN_ID, GITHUB_RUN_NUMBER, GITHUB_OUTPUT,
  *      GITHUB_STEP_SUMMARY, GITHUB_API_URL (optional).
@@ -98,7 +101,7 @@ export function classify(files) {
  * full=true means run the whole-tree `npm run lint` + `format:check`.
  */
 const LINT_CONFIG_RE =
-  /^(backend\/(eslint\.config\..+|\.prettierrc.*|\.prettierignore|\.eslintignore|package\.json|package-lock\.json|tsconfig.*\.json)|\.github\/workflows\/ci-full\.yml|scripts\/ci-changes\.mjs)$/;
+  /^(backend\/(eslint\.config\..+|\.prettierrc.*|\.prettierignore|\.eslintignore|package\.json|package-lock\.json|tsconfig.*\.json)|\.github\/workflows\/(ci-full|deploy-oracle|documentation-integrity)\.yml|scripts\/ci-changes\.mjs)$/;
 const LINT_CHECKABLE_RE = /^backend\/(?:(?:src|test)\/.*\.ts|scripts\/.*\.(?:cjs|mjs|js|ts))$/;
 // Past this many changed files the whole-tree check is the cheaper and
 // safer invocation (argument-list limits, eslint startup amortised).
@@ -261,7 +264,9 @@ async function main() {
       for (const side of ['backend', 'frontend']) {
         if (bases[side]) continue;
         const jobName = side === 'backend' ? args.backendJob : args.frontendJob;
-        const job = jobs.find((j) => j.name === jobName);
+        // Exact name for a standalone run; "ci-full / backend" when
+        // ci-full ran as a reusable workflow inside the deploy run.
+        const job = jobs.find((j) => j.name === jobName || j.name.endsWith(` / ${jobName}`));
         // "skipped" (path-filtered) is NOT proof: only an actual success
         // advances that side's base.
         if (job && job.conclusion === 'success') bases[side] = run.head_sha;

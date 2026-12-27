@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { VanStockItem, vanSalesApi } from '../api/van-sales.api';
 import { toast } from '@/shared/components/system-alert';
 import { VanCustomerStatementModal } from './VanCustomerStatementModal';
@@ -102,6 +102,19 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
   }, [cartSubtotal, cartTotal]);
 
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  // INV-VAN-CUSTOMER-SALE-OPENS-VEHICLE-GOODS: choosing a customer
+  // for a new (empty-cart) sale opens the vehicle-goods list
+  // directly instead of landing on an empty cart with a button to
+  // open it. Only the customer change triggers it — returning to
+  // the tab with items in the cart, or emptying the cart, never
+  // forces the list open, and closing it stays closed.
+  const cartLengthRef = useRef(cart.length);
+  cartLengthRef.current = cart.length;
+  useEffect(() => {
+    if (selectedCustomerId && cartLengthRef.current === 0) {
+      setIsPickerOpen(true);
+    }
+  }, [selectedCustomerId]);
   const [pickerSearch, setPickerSearch] = useState('');
   const [lastPricesMap, setLastPricesMap] = useState<Record<number, { lastPrice: number; lastSaleDate: string; lastDocNo: string }>>({});
   const [isLoadingSuggested, setIsLoadingSuggested] = useState(false);
@@ -290,6 +303,7 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
     >
       <SaleHeader
         cart={cart}
+        customerName={selectedCustomer?.name}
         onGoToSalesHistory={onGoToSalesHistory}
       />
 
@@ -356,6 +370,7 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
         setIsPickerOpen={setIsPickerOpen}
         setPickerSearch={setPickerSearch}
         totalPieces={totalPieces}
+        customerName={selectedCustomer?.name}
         onAddToCart={onAddToCart}
       />
 
