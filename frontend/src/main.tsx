@@ -1,16 +1,16 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
-import { AppProviders } from '@/app/providers';
-import { AppRouter } from '@/app/router';
-import '@/styles/app.css';
-import '@/lib/i18n';
-import { initErrorTracking } from '@/lib/error-tracking';
+import React from "react";
+import ReactDOM from "react-dom/client";
+import { AppProviders } from "@/app/providers";
+import { AppRouter } from "@/app/router";
+import "@/styles/app.css";
+import "@/lib/i18n";
+import { initErrorTracking } from "@/lib/error-tracking";
 
 // Sentry is loaded on demand (and only when enabled) — see src/lib/error-tracking.ts (PERF-7).
 initErrorTracking();
 
-import { reportFrontendError } from '@/lib/frontend-error-report';
-import { isElectronOrSelfContainedDesktop } from '@/lib/runtime-environment';
+import { reportFrontendError } from "@/lib/frontend-error-report";
+import { isElectronOrSelfContainedDesktop } from "@/lib/runtime-environment";
 
 const reportGlobalError = (error: any, type: string) => {
   reportFrontendError({
@@ -20,42 +20,55 @@ const reportGlobalError = (error: any, type: string) => {
   });
 };
 
-window.addEventListener('error', (event) => {
-  reportGlobalError(event.error || { message: event.message }, 'window.error');
+window.addEventListener("error", (event) => {
+  reportGlobalError(event.error || { message: event.message }, "window.error");
 });
 
-window.addEventListener('unhandledrejection', (event) => {
-  reportGlobalError(event.reason || { message: 'Unhandled Rejection' }, 'unhandledrejection');
+window.addEventListener("unhandledrejection", (event) => {
+  reportGlobalError(
+    event.reason || { message: "Unhandled Rejection" },
+    "unhandledrejection",
+  );
 });
 
-import { ActivationGuard } from '@/shared/components/ActivationGuard';
-import { SilentErrorBoundary } from '@/core/components/SilentErrorBoundary';
-import { PwaUpdateBanner } from '@/app/pwa-update-banner';
-import { initProductIconTheme } from '@/shared/components/icons/product-icon-theme';
-import { initDisplaySurfaceThemeEarly } from '@/lib/theme';
-import { initSeasonalThemeEarly } from '@/lib/seasonal-theme';
-import { initUniversalHorizontalScroll } from '@/shared/utils/horizontal-scroll';
+import { ActivationGuard } from "@/shared/components/ActivationGuard";
+import { SilentErrorBoundary } from "@/core/components/SilentErrorBoundary";
+import { PwaUpdateBanner } from "@/app/pwa-update-banner";
+import { initProductIconTheme } from "@/shared/components/icons/product-icon-theme";
+import { initDisplaySurfaceThemeEarly } from "@/lib/theme";
+import { initSeasonalThemeEarly } from "@/lib/seasonal-theme";
+import { initUniversalHorizontalScroll } from "@/shared/utils/horizontal-scroll";
+import { initArabicDigitInputs } from "@/shared/utils/arabic-digits";
 
 initProductIconTheme();
 initDisplaySurfaceThemeEarly();
 initSeasonalThemeEarly();
 initUniversalHorizontalScroll();
+initArabicDigitInputs();
 
 // Native Mobile Bridge Initialization (Status bar, hardware back button, splash screen)
-if (typeof window !== 'undefined') {
-  import('@/shared/native/mobile-bridge').then(({ mobileBridge }) => {
-    mobileBridge.initNativeApp();
-  }).catch(() => {});
+if (typeof window !== "undefined") {
+  import("@/shared/native/mobile-bridge")
+    .then(({ mobileBridge }) => {
+      mobileBridge.initNativeApp();
+    })
+    .catch(() => {});
 
   // Request permanent storage persistence to protect IndexedDB & offline queues against eviction
-  import('@/lib/storage-persistence').then(({ requestStoragePersistence }) => {
-    void requestStoragePersistence();
-  }).catch(() => {});
+  import("@/lib/storage-persistence")
+    .then(({ requestStoragePersistence }) => {
+      void requestStoragePersistence();
+    })
+    .catch(() => {});
 }
 
 // Progressive Web App (PWA) Service Worker Registration for Cloud SaaS Offline Operation ONLY
 // Never register a Service Worker inside Electron / Portable Desktop runtimes.
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isElectronOrSelfContainedDesktop()) {
+if (
+  typeof window !== "undefined" &&
+  "serviceWorker" in navigator &&
+  !isElectronOrSelfContainedDesktop()
+) {
   if (import.meta.env.DEV) {
     // In local development, unregister any lingering service workers to avoid stale caches and ensure live updates
     navigator.serviceWorker.getRegistrations().then((registrations) => {
@@ -63,7 +76,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isElectron
         reg.unregister();
       }
     });
-    if ('caches' in window) {
+    if ("caches" in window) {
       caches.keys().then((names) => {
         for (const name of names) {
           caches.delete(name);
@@ -71,10 +84,10 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isElectron
       });
     }
   } else {
-    import('workbox-window')
+    import("workbox-window")
       .then(({ Workbox }) => {
-        const swUrl = `/sw.js?v=${typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : Date.now()}`;
-        const wb = new Workbox(swUrl, { scope: '/' });
+        const swUrl = `/sw.js?v=${typeof __APP_BUILD_ID__ !== "undefined" ? __APP_BUILD_ID__ : Date.now()}`;
+        const wb = new Workbox(swUrl, { scope: "/" });
 
         // INV-NO-FORCED-UPDATE-RELOAD: a deployed build must never interrupt
         // a live session. The generated worker self-activates (skipWaiting +
@@ -88,18 +101,22 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isElectron
         // OFFERED. The 'waiting' event dispatches 'pwa-update-available'
         // (carrying this Workbox instance) for PwaUpdateBanner to show; only
         // the user's click in that banner reloads — never here.
-        wb.addEventListener('waiting', () => {
-          window.dispatchEvent(new CustomEvent('pwa-update-available', { detail: { workbox: wb } }));
+        wb.addEventListener("waiting", () => {
+          window.dispatchEvent(
+            new CustomEvent("pwa-update-available", {
+              detail: { workbox: wb },
+            }),
+          );
         });
 
-        wb.addEventListener('controlling', () => {
+        wb.addEventListener("controlling", () => {
           // Broadcast update event silently without refreshing the window
-          window.dispatchEvent(new CustomEvent('pwa-updated'));
+          window.dispatchEvent(new CustomEvent("pwa-updated"));
         });
 
-        wb.addEventListener('installed', (event) => {
+        wb.addEventListener("installed", (event) => {
           if (!event.isUpdate) {
-            window.dispatchEvent(new CustomEvent('pwa-offline-ready'));
+            window.dispatchEvent(new CustomEvent("pwa-offline-ready"));
           }
         });
 
@@ -107,36 +124,57 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator && !isElectron
         // (2026-12-23: a broken precache made the worker throw during
         // evaluation and the swallowed rejection hid it for days).
         // Report it to the server log; never show the user an error.
-        import('@/lib/pwa-offline-shell').then(({ ensureOfflineShellReady }) => ensureOfflineShellReady(() => wb.register({ immediate: true }))).then((ready) => { if (ready) window.dispatchEvent(new CustomEvent('pwa-offline-ready')); }).catch((error: unknown) => { reportGlobalError(error, 'service-worker-register'); });
+        import("@/lib/pwa-offline-shell")
+          .then(({ ensureOfflineShellReady }) =>
+            ensureOfflineShellReady(() => wb.register({ immediate: true })),
+          )
+          .then((ready) => {
+            if (ready)
+              window.dispatchEvent(new CustomEvent("pwa-offline-ready"));
+          })
+          .catch((error: unknown) => {
+            reportGlobalError(error, "service-worker-register");
+          });
       })
       .catch((error: unknown) => {
-        reportGlobalError(error, 'service-worker-register');
+        reportGlobalError(error, "service-worker-register");
       });
   }
 }
 
 // Globally suppress intrusive browser autofill overlays on business ERP forms
-if (typeof document !== 'undefined') {
+if (typeof document !== "undefined") {
   const suppressAutofill = (el: Element | null) => {
     if (!el) return;
     if (el instanceof HTMLFormElement) {
-      if (!el.hasAttribute('autocomplete')) el.setAttribute('autocomplete', 'off');
-    } else if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      if (!el.hasAttribute("autocomplete"))
+        el.setAttribute("autocomplete", "off");
+    } else if (
+      el instanceof HTMLInputElement ||
+      el instanceof HTMLTextAreaElement
+    ) {
       if (!el.dataset.allowAutofill) {
-        if (!el.getAttribute('autocomplete') || el.getAttribute('autocomplete') === 'on') {
-          el.setAttribute('autocomplete', 'off');
+        if (
+          !el.getAttribute("autocomplete") ||
+          el.getAttribute("autocomplete") === "on"
+        ) {
+          el.setAttribute("autocomplete", "off");
         }
-        el.setAttribute('data-lpignore', 'true');
-        el.setAttribute('data-1p-ignore', 'true');
-        el.setAttribute('data-form-type', 'other');
+        el.setAttribute("data-lpignore", "true");
+        el.setAttribute("data-1p-ignore", "true");
+        el.setAttribute("data-form-type", "other");
       }
     }
   };
 
-  document.addEventListener('focusin', (e) => suppressAutofill(e.target as Element), true);
-  document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('form').forEach(suppressAutofill);
-    document.querySelectorAll('input, textarea').forEach(suppressAutofill);
+  document.addEventListener(
+    "focusin",
+    (e) => suppressAutofill(e.target as Element),
+    true,
+  );
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("form").forEach(suppressAutofill);
+    document.querySelectorAll("input, textarea").forEach(suppressAutofill);
   });
 
   // Mobile & Touch-Emulation Stuck-Pointer & Drag-Lock Shield
@@ -145,9 +183,13 @@ if (typeof document !== 'undefined') {
   const clearStraySelection = () => {
     if (window.innerWidth <= 900) {
       const sel = window.getSelection();
-      if (sel && sel.type === 'Range') {
+      if (sel && sel.type === "Range") {
         const active = document.activeElement;
-        if (!active || (!active.matches('input, textarea') && !active.closest('[contenteditable="true"]'))) {
+        if (
+          !active ||
+          (!active.matches("input, textarea") &&
+            !active.closest('[contenteditable="true"]'))
+        ) {
           sel.removeAllRanges();
         }
       }
@@ -159,7 +201,12 @@ if (typeof document !== 'undefined') {
       isPointerDown = false;
       clearStraySelection();
       // If an element holds pointer capture, release it to prevent stuck drag
-      if (e && 'pointerId' in e && e.target && 'releasePointerCapture' in (e.target as any)) {
+      if (
+        e &&
+        "pointerId" in e &&
+        e.target &&
+        "releasePointerCapture" in (e.target as any)
+      ) {
         try {
           (e.target as any).releasePointerCapture((e as any).pointerId);
         } catch (_) {}
@@ -167,17 +214,41 @@ if (typeof document !== 'undefined') {
     }
   };
 
-  window.addEventListener('pointerdown', () => { isPointerDown = true; }, true);
-  window.addEventListener('mousedown', () => { isPointerDown = true; }, true);
-  window.addEventListener('touchstart', () => { isPointerDown = true; }, { passive: true, capture: true });
+  window.addEventListener(
+    "pointerdown",
+    () => {
+      isPointerDown = true;
+    },
+    true,
+  );
+  window.addEventListener(
+    "mousedown",
+    () => {
+      isPointerDown = true;
+    },
+    true,
+  );
+  window.addEventListener(
+    "touchstart",
+    () => {
+      isPointerDown = true;
+    },
+    { passive: true, capture: true },
+  );
 
-  window.addEventListener('pointerup', handlePointerRelease, true);
-  window.addEventListener('mouseup', handlePointerRelease, true);
-  window.addEventListener('touchend', handlePointerRelease, { passive: true, capture: true });
-  window.addEventListener('touchcancel', handlePointerRelease, { passive: true, capture: true });
-  window.addEventListener('pointercancel', handlePointerRelease, true);
-  window.addEventListener('mouseleave', handlePointerRelease, true);
-  window.addEventListener('blur', handlePointerRelease);
+  window.addEventListener("pointerup", handlePointerRelease, true);
+  window.addEventListener("mouseup", handlePointerRelease, true);
+  window.addEventListener("touchend", handlePointerRelease, {
+    passive: true,
+    capture: true,
+  });
+  window.addEventListener("touchcancel", handlePointerRelease, {
+    passive: true,
+    capture: true,
+  });
+  window.addEventListener("pointercancel", handlePointerRelease, true);
+  window.addEventListener("mouseleave", handlePointerRelease, true);
+  window.addEventListener("blur", handlePointerRelease);
 
   // Active Drag-Lock Breaker: When cursor moves with buttons === 0, force-break any stuck drag state
   const checkButtonsState = (e: MouseEvent | PointerEvent) => {
@@ -186,35 +257,65 @@ if (typeof document !== 'undefined') {
         handlePointerRelease(e);
         // Dispatch synthetic release to force any browser emulation layer to end the touch
         try {
-          e.target?.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, view: window }));
+          e.target?.dispatchEvent(
+            new MouseEvent("mouseup", {
+              bubbles: true,
+              cancelable: true,
+              view: window,
+            }),
+          );
         } catch (_) {}
       }
       clearStraySelection();
     }
   };
 
-  window.addEventListener('mousemove', checkButtonsState, { passive: true, capture: true });
-  window.addEventListener('pointermove', checkButtonsState, { passive: true, capture: true });
+  window.addEventListener("mousemove", checkButtonsState, {
+    passive: true,
+    capture: true,
+  });
+  window.addEventListener("pointermove", checkButtonsState, {
+    passive: true,
+    capture: true,
+  });
 
   // Suppress accidental text selection & HTML5 drag-and-drop on mobile
-  document.addEventListener('selectstart', (e) => {
-    const target = (e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement) as HTMLElement | null;
-    if (target && typeof target.closest === 'function' && !target.closest('input, textarea, [contenteditable="true"], .selectable-text')) {
+  document.addEventListener("selectstart", (e) => {
+    const target = (
+      e.target instanceof Element
+        ? e.target
+        : (e.target as Node | null)?.parentElement
+    ) as HTMLElement | null;
+    if (
+      target &&
+      typeof target.closest === "function" &&
+      !target.closest(
+        'input, textarea, [contenteditable="true"], .selectable-text',
+      )
+    ) {
       if (window.innerWidth <= 900) {
         e.preventDefault();
       }
     }
   });
 
-  document.addEventListener('dragstart', (e) => {
-    const target = (e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement) as HTMLElement | null;
-    if (target && target.getAttribute('draggable') !== 'true' && !target.closest?.('[draggable="true"]')) {
+  document.addEventListener("dragstart", (e) => {
+    const target = (
+      e.target instanceof Element
+        ? e.target
+        : (e.target as Node | null)?.parentElement
+    ) as HTMLElement | null;
+    if (
+      target &&
+      target.getAttribute("draggable") !== "true" &&
+      !target.closest?.('[draggable="true"]')
+    ) {
       e.preventDefault();
     }
   });
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
+ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <SilentErrorBoundary>
       <AppProviders>
@@ -224,5 +325,5 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <PwaUpdateBanner />
       </AppProviders>
     </SilentErrorBoundary>
-  </React.StrictMode>
+  </React.StrictMode>,
 );
