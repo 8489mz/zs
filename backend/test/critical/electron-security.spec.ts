@@ -22,7 +22,14 @@ assert.ok(
 );
 assert.ok(main.includes("'F12'"), 'F12 must be blocked in production');
 assert.ok(main.includes('will-navigate') && main.includes('setWindowOpenHandler'), 'navigation handlers must exist');
-assert.ok(main.includes('javascript: false'), 'print window must disable javascript');
+// The hidden print window lives in the silent printer; the shell must use it.
+assert.ok(shell.includes('createSilentPrinter('), 'main must use the silent printer');
+assert.ok(!shell.includes('webContents.print('), 'main must not print outside the silent printer');
+assert.match(
+  read('frontend/electron/silent-print.cjs'),
+  /sandbox: true, javascript: false/,
+  'print window must be sandboxed with javascript disabled',
+);
 assert.ok(
   main.includes('safeStorage') && main.includes('icacls'),
   'secrets via safeStorage/DPAPI with icacls fallback',
