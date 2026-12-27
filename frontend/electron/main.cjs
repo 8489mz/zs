@@ -6,10 +6,11 @@ try {
   }
 } catch {}
 
-const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, shell, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, session, Menu, screen, shell, safeStorage, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { execFile, execFileSync } = require('child_process');
+const activationGate = require('./activation-gate.cjs');
 
 // Enforce single application instance lock
 const gotTheLock = app.requestSingleInstanceLock();
@@ -207,6 +208,7 @@ function getLoadingHtmlPath() {
 
 let loadingWindow = null;
 let mainWindow = null;
+let activationWindow = null;
 
 const getDisplayDimensions = () => {
   try {
@@ -496,6 +498,9 @@ app.on('second-instance', () => {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
+  } else if (activationWindow && !activationWindow.isDestroyed()) {
+    if (activationWindow.isMinimized()) activationWindow.restore();
+    activationWindow.focus();
   } else if (loadingWindow && !loadingWindow.isDestroyed()) {
     if (loadingWindow.isMinimized()) loadingWindow.restore();
     loadingWindow.focus();
@@ -560,45 +565,19 @@ app.whenReady().then(async () => {
   }
 
   // ─── Live hardware id (Desktop Pack) ────────────────────────────────────
-  // Activation is verified ONLY by the backend ActivationService. Electron
-  // never stores a hardwareId or license key (no registry/file copies to
-  // clone); it only reports the live machine id for the activation screen.
-  const LICENSE_CODE_REGEX = /^[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}$/;
-  const computeHardwareId = () => {
-    const crypto = require('crypto');
-    const os = require('os');
-    const parts = [os.platform(), os.arch()];
-    if (process.platform === 'win32') {
-      try {
-        const out = execFileSync(
-          'reg',
-          ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid'],
-          { encoding: 'utf8', timeout: 1500, windowsHide: true },
-        );
-        const line = out.split(/\r?\n/).map((x) => x.trim()).find((x) => /^MachineGuid\s+/i.test(x));
-        if (line) parts.push(line.split(/\s+/).pop() || '');
-      } catch {}
-      try {
-        const uuid = execFileSync(
-          'powershell.exe',
-          ['-NoProfile', '-NonInteractive', '-Command', '(Get-CimInstance Win32_ComputerSystemProduct).UUID'],
-          { encoding: 'utf8', timeout: 2500, windowsHide: true },
-        ).trim();
-        if (uuid) parts.push(uuid);
-      } catch {}
-    }
-    if (parts.length <= 2) parts.push(os.hostname());
-    const digest = crypto.createHash('sha256').update(parts.join('|')).digest('hex').toUpperCase();
-    return digest.slice(0, 24).match(/.{1,4}/g).join('-');
-  };
+  // Activation is verified by BOTH this ASAR-packed Electron gate and the
+  // backend ActivationService using live 2-of-3 hardware hashes + Ed25519
+  // signatures. No raw hardwareId or unsigned license flag is ever stored.
+  const LICENSE_CODE_REGEX = activationGate.SIGNED_CODE_REGEX;
+  const computeHardwareId = () => activationGate.getMachineFingerprint().machineId;
 
   ipcMain.handle('get-hardware-id', () => computeHardwareId());
-  // Legacy IPC kept for compatibility; nothing is stored on disk/registry.
+  // Legacy IPC kept for compatibility; nothing unsigned is stored on disk/registry.
   ipcMain.handle('get-saved-license', () => null);
   ipcMain.handle('save-license-key', (_event, key) => {
     const trimmed = typeof key === 'string' ? key.trim() : '';
     if (!LICENSE_CODE_REGEX.test(trimmed)) return { ok: false, error: 'Invalid license code format' };
-    return { ok: false, error: 'Activation is handled by the backend activation screen' };
+    return { ok: false, error: 'Activation is handled by the signed activation screen' };
   });
 
   // Optional secondary backup folder picker (dialog IPC).
@@ -718,6 +697,97 @@ app.whenReady().then(async () => {
     }
   });
 
+  // Prepare PostgresManager early to inspect whether this is a fresh install
+  // or a pre-enforcement legacy customer database BEFORE starting any services.
+  const PostgresManager = require('./postgres-manager.cjs');
+  const pgManager = new PostgresManager(app.getAppPath(), app.isPackaged);
+
+  const preBootGate = activationGate.evaluatePreBootGate({
+    postgresDataDir: pgManager.postgresDataDir,
+    isPackaged: app.isPackaged,
+    runtimeMode: currentConfig.runtimeMode,
+  });
+
+  if (!preBootGate.allowed) {
+    const activatedInGate = await new Promise((resolve) => {
+      let settled = false;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        try { ipcMain.removeHandler('electron-activation:get-info'); } catch {}
+        try { ipcMain.removeHandler('electron-activation:copy-request-code'); } catch {}
+        try { ipcMain.removeHandler('electron-activation:submit-code'); } catch {}
+        ipcMain.removeAllListeners('electron-activation:close-app');
+        if (activationWindow && !activationWindow.isDestroyed()) {
+          activationWindow.destroy();
+        }
+        activationWindow = null;
+        resolve(ok);
+      };
+
+      ipcMain.handle('electron-activation:get-info', () => ({
+        requestCode: preBootGate.requestCode,
+        machineId: preBootGate.machineId,
+        componentCount: preBootGate.componentCount || 0,
+        version: getAppDisplayVersion(),
+      }));
+      ipcMain.handle('electron-activation:copy-request-code', () => {
+        if (preBootGate.requestCode) {
+          clipboard.writeText(preBootGate.requestCode);
+          return { ok: true };
+        }
+        return { ok: false };
+      });
+      ipcMain.handle('electron-activation:submit-code', (_event, code) => {
+        const res = activationGate.activateInElectronGate(code, { isPackaged: app.isPackaged });
+        if (res.ok) {
+          setTimeout(() => finish(true), 350);
+        }
+        return res;
+      });
+      ipcMain.on('electron-activation:close-app', () => finish(false));
+
+      Menu.setApplicationMenu(null);
+      activationWindow = new BrowserWindow({
+        width: 740,
+        height: 540,
+        resizable: false,
+        center: true,
+        backgroundColor: '#f8fafc',
+        icon: path.join(__dirname, '../public/logo_cropped.png'),
+        autoHideMenuBar: true,
+        webPreferences: {
+          preload: path.join(__dirname, 'activation-preload.cjs'),
+          nodeIntegration: false,
+          contextIsolation: true,
+          sandbox: true,
+          devTools: process.env.NODE_ENV === 'development',
+        },
+        show: false,
+      });
+      activationWindow.setMenuBarVisibility(false);
+      activationWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      activationWindow.webContents.on('before-input-event', (event, input) => {
+        const isDevToolsShortcut =
+          input.key === 'F12' ||
+          ((input.control || input.meta) && input.shift && ['I', 'J', 'C'].includes(String(input.key).toUpperCase()));
+        if (isDevToolsShortcut && process.env.NODE_ENV !== 'development') {
+          event.preventDefault();
+        }
+      });
+      activationWindow.once('ready-to-show', () => {
+        if (activationWindow && !activationWindow.isDestroyed()) activationWindow.show();
+      });
+      activationWindow.on('closed', () => finish(false));
+      activationWindow.loadFile(path.join(__dirname, 'activation.html'));
+    });
+
+    if (!activatedInGate) {
+      app.quit();
+      return;
+    }
+  }
+
   // Show loading window with progress immediately
   createLoadingWindow();
 
@@ -745,9 +815,6 @@ app.whenReady().then(async () => {
   createMainWindow(null, false);
 
   // Start the bundled Postgres Server
-  const PostgresManager = require('./postgres-manager.cjs');
-  const pgManager = new PostgresManager(app.getAppPath(), app.isPackaged);
-  
   if (currentConfig.runtimeMode !== 'lan_client' && currentConfig.runtimeMode !== 'invalid') {
     updateLoadingProgress(25, 'جاري تشغيل محرك قواعد البيانات المحلية...');
     try {
@@ -887,8 +954,10 @@ app.whenReady().then(async () => {
     ELECTRON_RUNTIME_MODE: currentConfig.runtimeMode,
     NODE_OPTIONS: '--max-old-space-size=512',
     FRONTEND_DIST_DIR: path.join(__dirname.includes('app.asar') ? __dirname.replace('app.asar', 'app.asar.unpacked') : __dirname, '../dist'),
-    ...(process.env.ACTIVATION_ENFORCED ? { ACTIVATION_ENFORCED: process.env.ACTIVATION_ENFORCED } : {}),
-    ...(process.env.ACTIVATION_PUBLIC_KEY ? { ACTIVATION_PUBLIC_KEY: process.env.ACTIVATION_PUBLIC_KEY } : {}),
+    // Packaged Electron builds ALWAYS enforce desktop activation and refuse env public-key overrides.
+    ACTIVATION_ENFORCED: app.isPackaged ? 'true' : (process.env.ACTIVATION_ENFORCED || 'false'),
+    ACTIVATION_PUBLIC_KEY: app.isPackaged ? '' : (process.env.ACTIVATION_PUBLIC_KEY || ''),
+    ZS_LEGACY_PRE_ENFORCEMENT_DB: preBootGate.legacyPreEnforcementDb ? 'true' : 'false',
     DEVELOPER_MASTER_PASSWORD: developerMasterPassword,
   };
 

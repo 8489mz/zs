@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+/**
+ * Executable tests for the ASAR-packed Electron activation gate and AES-256-GCM
+ * encrypted Activation Studio keystore (runs via `node --test`).
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const ROOT = path.resolve(__dirname, '..');
+const activationGate = require(path.join(ROOT, 'frontend/electron/activation-gate.cjs'));
+
+async function loadKeystore() {
+  return import(pathToFileURL(path.join(ROOT, 'tools/activation-studio/crypto-keystore.mjs')).href);
+}
+
+test('AES-256-GCM encrypted keystore rejects paths inside repo, hides plaintext PEM, and decrypts only with right password', async () => {
+  const ks = await loadKeystore();
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zs-keystore-test-'));
+  const keyFile = path.join(tempDir, 'activation-private.enc.zskey');
+  const pubTs = path.join(tempDir, 'activation-public-key.ts');
+  const pubCjs = path.join(tempDir, 'activation-public-key.cjs');
+
+  try {
+    assert.throws(
+      () => ks.assertPathOutsideRepo(path.join(ROOT, 'secret.zskey'), ROOT),
+      /ممنوع حفظ المفتاح الخاص داخل مجلد المشروع/,
+    );
+
+    const created = ks.generateEncryptedKeypair({
+      privateOut: keyFile,
+      passphrase: 'StrongOwnerPassword!2026',
+      publicKeyFile: pubTs,
+      electronPublicKeyFile: pubCjs,
+      repoRoot: ROOT,
+    });
+
+    assert.equal(fs.existsSync(created.privatePath), true);
+    const rawOnDisk = fs.readFileSync(keyFile, 'utf8');
+    assert.ok(!rawOnDisk.includes('BEGIN PRIVATE KEY'), 'plaintext private key must NEVER be written to disk');
+    assert.ok(rawOnDisk.includes('aes-256-gcm'), 'keystore must record AES-256-GCM cipher');
+
+    assert.throws(
+      () => ks.decryptKeystoreFile(keyFile, 'WrongPassword123'),
+      /كلمة السر غير صحيحة/,
+    );
+
+    const unlocked = ks.decryptKeystoreFile(keyFile, 'StrongOwnerPassword!2026');
+    assert.equal(unlocked.encrypted, true);
+    assert.equal(unlocked.privateKey.asymmetricKeyType, 'ed25519');
+    assert.equal(unlocked.publicKeyFingerprint, created.publicKeyFingerprint);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('Electron pre-boot gate blocks fresh/enforced installs, hands off legacy DBs, bypasses LAN client, and unlocks on valid Ed25519 code', async () => {
+  const ks = await loadKeystore();
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zs-el-gate-test-'));
+  const keyFile = path.join(tempDir, 'key.enc.zskey');
+  const pubTs = path.join(tempDir, 'pub.ts');
+  const pubCjs = path.join(tempDir, 'pub.cjs');
+  const freshDataDir = path.join(tempDir, 'fresh-data');
+  const legacyDataDir = path.join(tempDir, 'legacy-data');
+  const enforcedDataDir = path.join(tempDir, 'enforced-data');
+  const licFile = path.join(tempDir, 'license.zslic');
+
+  fs.mkdirSync(freshDataDir, { recursive: true });
+  fs.mkdirSync(legacyDataDir, { recursive: true });
+  fs.mkdirSync(enforcedDataDir, { recursive: true });
+  fs.writeFileSync(path.join(legacyDataDir, 'PG_VERSION'), '16\n');
+  fs.writeFileSync(path.join(enforcedDataDir, 'PG_VERSION'), '16\n');
+  fs.writeFileSync(path.join(enforcedDataDir, '.enforced-install'), '{"enforcedSince":"2026-12-26"}');
+
+  const prevLic = process.env.ZS_LICENSE_FILE;
+  const prevPub = process.env.ACTIVATION_PUBLIC_KEY;
+  const prevEnf = process.env.ACTIVATION_ENFORCED;
+
+  try {
+    const created = ks.generateEncryptedKeypair({
+      privateOut: keyFile,
+      passphrase: 'StrongOwnerPassword!2026',
+      publicKeyFile: pubTs,
+      electronPublicKeyFile: pubCjs,
+      repoRoot: ROOT,
+    });
+    const { privateKey } = ks.decryptKeystoreFile(keyFile, 'StrongOwnerPassword!2026');
+
+    process.env.ZS_LICENSE_FILE = licFile;
+    process.env.ACTIVATION_PUBLIC_KEY = created.publicPem;
+    process.env.ACTIVATION_ENFORCED = 'true';
+
+    // 1) LAN client bypasses local file gate
+    const lanRes = activationGate.evaluatePreBootGate({
+      postgresDataDir: freshDataDir,
+      isPackaged: false,
+      runtimeMode: 'lan_client',
+    });
+    assert.equal(lanRes.allowed, true);
+    assert.equal(lanRes.mode, 'bypass');
+
+    // 2) Brand-new fresh install -> blocked immediately!
+    const freshRes = activationGate.evaluatePreBootGate({
+      postgresDataDir: freshDataDir,
+      isPackaged: false,
+      runtimeMode: 'standalone',
+    });
+    assert.equal(freshRes.allowed, false);
+    assert.equal(freshRes.mode, 'activation_required');
+    assert.ok(freshRes.requestCode.startsWith('ZSR1-'));
+
+    // 3) Enforced install with .enforced-install marker -> blocked immediately!
+    const enfRes = activationGate.evaluatePreBootGate({
+      postgresDataDir: enforcedDataDir,
+      isPackaged: false,
+      runtimeMode: 'standalone',
+    });
+    assert.equal(enfRes.allowed, false);
+    assert.equal(enfRes.mode, 'activation_required');
+
+    // 4) Pre-enforcement legacy DB (PG_VERSION without .enforced-install) -> handed off to backend safely!
+    const legRes = activationGate.evaluatePreBootGate({
+      postgresDataDir: legacyDataDir,
+      isPackaged: false,
+      runtimeMode: 'standalone',
+    });
+    assert.equal(legRes.allowed, true);
+    assert.equal(legRes.legacyPreEnforcementDb, true);
+    assert.equal(legRes.mode, 'legacy_handoff');
+
+    // 5) Bad code rejected
+    const badRes = activationGate.activateInElectronGate('bad-code', { isPackaged: false });
+    assert.equal(badRes.ok, false);
+
+    // 6) Valid ZSR1 -> signed Ed25519 activation code -> persists license.zslic -> gate unlocks!
+    const fp = activationGate.getMachineFingerprint();
+    const decoded = ks.decodeDeviceRequestCode(fp.requestCode);
+    const { activationCode } = ks.signDesktopLicense({
+      privateKey,
+      requestCode: decoded && decoded.presentCount >= 2 ? fp.requestCode : undefined,
+      machineId: fp.machineId,
+      customerName: 'عميل تجربة',
+      expiresAt: null,
+    });
+
+    const actRes = activationGate.activateInElectronGate(activationCode, { isPackaged: false });
+    assert.equal(actRes.ok, true);
+    assert.equal(fs.existsSync(licFile), true);
+
+    const postActRes = activationGate.evaluatePreBootGate({
+      postgresDataDir: freshDataDir,
+      isPackaged: false,
+      runtimeMode: 'standalone',
+    });
+    assert.equal(postActRes.allowed, true);
+    assert.equal(postActRes.mode, 'licensed');
+  } finally {
+    if (prevLic === undefined) delete process.env.ZS_LICENSE_FILE;
+    else process.env.ZS_LICENSE_FILE = prevLic;
+    if (prevPub === undefined) delete process.env.ACTIVATION_PUBLIC_KEY;
+    else process.env.ACTIVATION_PUBLIC_KEY = prevPub;
+    if (prevEnf === undefined) delete process.env.ACTIVATION_ENFORCED;
+    else process.env.ACTIVATION_ENFORCED = prevEnf;
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});

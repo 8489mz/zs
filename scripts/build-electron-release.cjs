@@ -24,6 +24,27 @@ async function main() {
       } catch {}
     }
 
+    // 2.5 Verify embedded activation public keys stay synchronized across Backend & Electron ASAR gate.
+    const backendPubKeySrc = fs.readFileSync(
+      path.join(__dirname, '../backend/src/modules/activation/activation-public-key.ts'),
+      'utf8',
+    );
+    const electronPubKeySrc = fs.readFileSync(
+      path.join(__dirname, '../frontend/electron/activation-public-key.cjs'),
+      'utf8',
+    );
+    const extractPem = (src) => {
+      const m = src.match(/-----BEGIN PUBLIC KEY-----[\s\S]+?-----END PUBLIC KEY-----/);
+      return m ? m[0].replace(/\\n/g, '\n').trim() : '';
+    };
+    const bePem = extractPem(backendPubKeySrc);
+    const elPem = extractPem(electronPubKeySrc);
+    if (!bePem || !elPem || bePem !== elPem) {
+      throw new Error(
+        'Cannot produce customer build: activation public key is missing or out of sync between backend and electron/activation-public-key.cjs. Run `npm run activation:keygen` first.',
+      );
+    }
+
     // 3. Run electron-builder
     console.log('[build-electron-release] Running electron-builder...');
     const runtimeDir = path.join(__dirname, '../portable/runtime');

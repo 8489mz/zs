@@ -7,6 +7,12 @@ export interface ActivationStatus {
   activated: boolean;
   setupRequired: boolean;
   machineId: string | null;
+  requestCode?: string | null;
+  componentCount?: number;
+  activationMode?: 'licensed' | 'legacy_exempt' | 'legacy_grace' | 'unenforced' | 'required';
+  graceDaysRemaining?: number | null;
+  graceEndsAt?: string | null;
+  clockRolledBack?: boolean;
   customerName: string | null;
   expiresAt: string | null;
   plan: string | null;

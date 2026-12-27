@@ -1,9 +1,10 @@
 import { promises as fs } from 'fs';
 import * as path from 'path';
-import { Kysely } from '../../../database/kysely';
+import { Kysely, Transaction, sql } from '../../../database/kysely';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
+import { ACTIVATION_SETTING_KEYS } from '../../../core/tenant-transfer/protected-setting-keys';
 import { assertSafeBackupEntryName } from './settings-backup-parse';
 import {
   resolveTenantPurchaseFile,
@@ -204,6 +205,41 @@ export async function ensureWritableFolder(folderPath: string, defaultFolder: st
     );
   }
 }
+/** Preserve machine-local activation settings across a destructive backup restore. */
+export async function snapshotLocalActivationSettings(
+  trx: Kysely<Database> | Transaction<Database>,
+  tenantId: string,
+): Promise<Array<{ key: string; value: string | null }>> {
+  const exists = await sql<{ ok: boolean }>`
+    select exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'settings' and column_name = 'tenant_id'
+    ) as ok
+  `.execute(trx);
+  if (!exists.rows[0]?.ok) return [];
+  const saved = await sql<{ key: string; value: string | null }>`
+    select key, value from settings
+    where tenant_id = ${tenantId}
+      and key in (${sql.join([...ACTIVATION_SETTING_KEYS].map((k) => sql`${k}`))})
+  `.execute(trx);
+  return saved.rows;
+}
+
+export async function restoreLocalActivationSettings(
+  trx: Kysely<Database> | Transaction<Database>,
+  rows: Array<{ key: string; value: string | null }>,
+  scope: { tenantId: string; accountId: string },
+): Promise<void> {
+  if (!rows.length) return;
+  for (const setting of rows) {
+    await sql`
+      insert into settings (key, value, tenant_id, account_id)
+      values (${setting.key}, ${setting.value}, ${scope.tenantId}, ${scope.accountId})
+      on conflict (tenant_id, key) do update set value = excluded.value, account_id = excluded.account_id
+    `.execute(trx);
+  }
+}
+
 export async function rotateOldBackups(folderPath: string, maxRetention: number = 30): Promise<void> {
   try {
     const files = await fs.readdir(folderPath);

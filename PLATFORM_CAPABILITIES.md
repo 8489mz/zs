@@ -24,11 +24,31 @@
 **روجع بالقراءة دون عيب P0/P1 مؤكد:** الجلسات وMFA والاستعادة، رتب المستخدمين، عزل `treasury` و`cash-drawer`، ويبهوكات الدفع (الاشتراكات والمتجر)، النسخ والاسترجاع، إدارة المنصة والتصفح كمالك، سجل التلاعب ورادار المالك، IPC في Electron، ويبهوكات واتساب والبصمة والمنصات. لا مفاتيح خاصة في الملفات المتتبعة.
 
 **ناقص أو يحتاج قراراً:**
-- قرار المالك: تفعيل الترخيص على سطح المكتب معطل افتراضياً (`ACTIVATION_ENFORCED=false`)، ويُقرأ هو و`ACTIVATION_PUBLIC_KEY` من بيئة الجهاز. تشغيله افتراضياً يقفل الأجهزة المثبتة بلا ترخيص، لذلك لم يُغيَّر.
+- ~~قرار المالك: تفعيل الترخيص على سطح المكتب معطل افتراضياً~~ — **أُغلق (2026-12-26):** راجع القسم `#platform-desktop-offline-activation-20261226` أدناه (فرض مزدوج في Electron المعبأ + Backend + `Electron Fuses` + انتقال آمن للعملاء القدامى).
 - P2: `PUT /api/users/:id` يسمح للمستخدم بتغيير كلمة مروره دون الحالية، خلافاً لـ`updateProfile`.
 - P2: ويبهوك اشتراك XPay وStripe لا يقارن المبلغ المدفوع بسعر الخطة.
 - P2: عدّاد قفل PIN في الذاكرة فقط، فيُصفَّر عند إعادة التشغيل. القفل الدائم يحتاج migration.
 - لم يُقرأ: سكربتات `portable/tools/launcher` بالكامل، و`backend/scripts`، وواجهات `saas-admin` عدا حقول الأسرار.
+
+<a id="platform-desktop-offline-activation-20261226"></a>
+### منظومة تفعيل نسخة Electron الأوفلاين المزدوجة (Ed25519 + 2-of-3 + Electron Fuses + استوديو التشفير — 26 December 2026)
+- **السلوك الحالي والحدود:**
+  - **بوابة مزدوجة الطبقة:** في البناء المعبأ (`app.isPackaged`) يفرض `frontend/electron/main.cjs` متغير `ACTIVATION_ENFORCED=true` بشكل صلب ويمنع تمرير `ACTIVATION_PUBLIC_KEY` من بيئة ويندوز، وتتحقق بوابة `frontend/electron/activation-gate.cjs` (داخل `resources/app.asar` المحمي بـ `Electron Fuses`: `enableEmbeddedAsarIntegrityValidation` و`onlyLoadAppFromAsar` وتعطيل `enableNodeCliInspectArguments`) من التوقيع قبل تشغيل PostgreSQL والـ Backend.
+  - **حماية طبقة الـ Backend:** يسجّل `ActivationModule` الحارس العام `DesktopActivationGuard` (`APP_GUARD`) لحجب كل مسارات الـ API (باستثناء `/api/activation/*` و`/api/runtime/*` و`/health*`) حتى يتوفر ترخيص Ed25519 صالح، مع كاش 60 ثانية.
+  - **رمز طلب واحد وقاعدة 2-من-3 فعلية:** يعرض الجهاز رمز طلب مضغوطاً واحداً (`ZSR1-...` بـ Base32 وCRC-16) يحمل الهاشات المختصرة (64-bit) لثلاثة مكونات (`MachineGuid`، و`Board/BIOS` بعد تنقية قيم OEM الوهمية، وأول قرص ثابت مع استبعاد أقراص `USB`/`Removable`). التفعيل يتحمل استبدال مكوّن واحد (هارد أو فورمات ويندوز أو ماذربورد) ويغلق عند نقل النسخة لجهاز آخر.
+  - **الاستمرارية والنسخ الاحتياطي وساعة الجهاز:** يُحفظ الكود الموقّع خارج قاعدة البيانات في `%ProgramData%\ZSystems\license.zslic` (مع fallback لـ `%APPDATA%`) بالإضافة لمرآته في `settings['activation.license']`؛ ويحفظ `SettingsBackupService` مفاتيح التفعيل المحلية قبل مسح `settings` عند استرجاع النسخة الاحتياطية `.zip`. التراخيص الدائمة (`expiresAt === null`) معفاة تماماً من قفل رجوع ساعة الجهاز (بطارية CMOS)، بينما التراخيص المحددة بمدة تعتمد ساعة رتيبة بسماحية 24 ساعة.
+  - **انتقال آمن للعملاء القدامى:** تحديثات OTA تواصل العمل بلا قفل وتختم بصمت `activation.legacyOrigin`؛ التثبيتات الجديدة تكتب علامة `.enforced-install` وتُقفل فورياً (0 أيام سماح)؛ القواعد القديمة المنقولة لمجلد جديد تُعفى على نفس الجهاز إن طابقت `legacyOrigin` (2-من-3) أو تحصل على سماح انتقالي غير معطّل لمدة 14 يوماً (`DesktopActivationGraceBanner`) مع إمكانية إدخال كود دائم من «حول النظام».
+  - **أداة المالك الأوفلاين:** `npm run activation:keygen` يولّد مفتاح Ed25519 مشفراً بـ `AES-256-GCM + scrypt` خارج المستودع ويحدّث ملفّي المفتاح العام معاً؛ و`npm run activation:studio` يفتح واجهة محلية مقفولة بكلمة السر على `127.0.0.1` فقط مع سجل عملاء محلي (`issued-licenses.jsonl`).
+  - **الحدود الصريحة:** لا يمنع استنساخ آلة افتراضية كاملة بنفس معرفات العتاد، ولا يمنع تعديل البايناري من متخصص هندسة عكسية؛ ويظل `runAsNode=true` مفعّلاً لتشغيل عملية الـ Backend عبر `fork`.
+- **حالة التنفيذ:** موجود ومُنفَّذ بالكامل (يتطلب من المالك توليد مفتاح مشفر محلياً وإعادة بناء Electron عند جاهزيته).
+- **مصدر التنفيذ:**
+  - `backend/src/modules/activation/utils/machine-fingerprint.ts`، `backend/src/modules/activation/utils/license-file-store.ts`، `backend/src/modules/activation/activation.service.ts`، `backend/src/modules/activation/desktop-activation.guard.ts`، `backend/src/modules/activation/activation.module.ts`
+  - `backend/src/modules/settings/services/settings-backup-desktop.ts`، `backend/src/modules/settings/services/settings-backup.service.ts`، `backend/src/core/tenant-transfer/protected-setting-keys.ts`، `backend/src/core/tenant-transfer/transfer-schema.ts`
+  - `frontend/electron/activation-gate.cjs`، `frontend/electron/activation-public-key.cjs`، `frontend/electron/activation-preload.cjs`، `frontend/electron/activation.html`، `frontend/electron/main.cjs`، `frontend/electron/postgres-manager.cjs`، `frontend/package.json`، `scripts/build-electron-release.cjs`
+  - `frontend/src/features/activation/pages/ActivationPage.tsx`، `frontend/src/features/activation/hooks/useActivationPageController.ts`، `frontend/src/shared/system/desktop-activation-grace-banner.tsx`، `frontend/src/shared/layout/app-shell/app-shell-main.tsx`
+  - `tools/activation-studio/crypto-keystore.mjs`، `tools/activation-studio/keygen.mjs`، `tools/activation-studio/index.mjs`، `tools/activation-studio/server.mjs`، `tools/activation-studio/ui.html`
+- **المجالات المتأثرة:** [التشغيل والنشر والأداء والنسخ الاحتياطي](RUNTIME_CAPABILITIES.md) · [الإعدادات والأنشطة والباقات](SETTINGS_CAPABILITIES.md)
+- **التحقق (2026-12-26):** شُغِّلت الاختبارات المستهدفة التالية ونجحت بالكامل: `backend/test/critical/desktop-licensing-hardening.spec.ts`، `backend/test/critical/phase1-final-s14-activation-baseline.spec.ts`، `backend/test/critical/backup-restore-integrity.spec.ts`، `backend/test/critical/electron-security.spec.ts`، `scripts/test-electron-activation-gate.cjs`، `scripts/test-electron-release-contracts.cjs` (7/7 نجاح)، و`node scripts/validate-capabilities-docs.mjs`؛ أُجِّل البيلد والحراس الموسعة لأمر المالك.
 
 <a id="platform-password-role-minimums-20261202"></a>
 ### تحديث الحدود الدنيا لكلمات المرور حسب الدور (12 super_admin / 6 admin / 4 cashier — 2 December 2026)
