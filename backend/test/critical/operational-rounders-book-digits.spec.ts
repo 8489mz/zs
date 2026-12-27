@@ -49,6 +49,7 @@ import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
 import { freshPGlite } from '../helpers/pglite-clone';
+import { ensureReportSummaryTables } from '../helpers/report-summary-tables';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -102,6 +103,7 @@ async function main(): Promise<void> {
       CREATE TABLE return_documents (id bigint PRIMARY KEY, tenant_id text, return_type text, created_at timestamptz, total numeric);
       CREATE TABLE return_items (id bigint PRIMARY KEY, tenant_id text, return_document_id bigint, allocated_tax numeric);
     `);
+    await ensureReportSummaryTables(pg);
 
     // Identical 3dp rollup + margin fixtures on the KWD and EGP tenants.
     const tenantIds: Array<[string, number]> = [
@@ -113,8 +115,8 @@ async function main(): Promise<void> {
         INSERT INTO sales VALUES (${n},'${tenant}','posted','2026-10-15 10:00:00+00',NULL,100.125,'cash','cash',100.125,0,0,0,0,false);
         INSERT INTO sale_items VALUES (${n},'${tenant}',${n},1,10.125);
         INSERT INTO expenses VALUES (${n},'${tenant}',NULL,5.125,'2026-10-15 10:00:00+00');
-        INSERT INTO suppliers VALUES (${n},'Supplier');
-        INSERT INTO products VALUES (${n},'Widget','BAR-1',9.125,20.125,15.125);
+        INSERT INTO suppliers VALUES ('${tenant}',${n},'Supplier');
+        INSERT INTO products VALUES ('${tenant}',${n},'Widget','BAR-1',9.125,20.125,15.125);
         INSERT INTO purchases VALUES (${n},'PO-${n}',${n},'${tenant}',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
         INSERT INTO purchase_items VALUES (${n},${n},${n},'${tenant}',10.125,10.125,1);
       `);

@@ -13,6 +13,7 @@ import { filterScope, parseRange, resolveTenantDayRange } from './helpers/report
 import { getTenantTimezone } from '../../common/utils/tenant-timezone.util';
 import { buildCustomerRfmPayload, buildNetProfitLines, buildReportSummaryAggregates, buildReportSummaryPayload, resolveSummaryProductsLimit, selectOperatingMaterialsRows } from './helpers/reports-summary.helper';
 import { excludeImportCapitalizedExpenses, fetchLedgerOperatingTotals } from './helpers/reports-gl-operating.helper';
+import { resolveReportDeliverySettings } from './helpers/reports-delivery-settings.helper';
 import {
   buildSalesPurchasesSeries,
   buildSalesPurchasesSeriesComponents,
@@ -98,41 +99,10 @@ export class ReportsService {
     const fromDate = new Date(range.from);
     const toDate = new Date(range.to);
 
-    const [deliverySettingRow, commissionSettingRow] = await Promise.all([
-      db
-        .selectFrom('settings')
-        .select(['value'])
-        .where('key', '=', 'deliveryFeeMode')
-        .where(this.tenantPredicate(auth))
-        .executeTakeFirst(),
-      db
-        .selectFrom('settings')
-        .select(['value'])
-        .where('key', '=', 'storeFleetCommissionRate')
-        .where(this.tenantPredicate(auth))
-        .executeTakeFirst(),
-    ]);
-
-    let deliveryFeeMode = 'freelance_courier';
-    if (deliverySettingRow?.value) {
-      try {
-        const parsed = typeof deliverySettingRow.value === 'string' ? JSON.parse(deliverySettingRow.value) : deliverySettingRow.value;
-        deliveryFeeMode = parsed === 'store_fleet' ? 'store_fleet' : 'freelance_courier';
-      } catch {
-        deliveryFeeMode = String(deliverySettingRow.value).includes('store_fleet') ? 'store_fleet' : 'freelance_courier';
-      }
-    }
-
-    let storeFleetCommissionRate = 0;
-    if (commissionSettingRow?.value) {
-      try {
-        const parsed = typeof commissionSettingRow.value === 'string' ? JSON.parse(commissionSettingRow.value) : commissionSettingRow.value;
-        storeFleetCommissionRate = Number(parsed || 0);
-      } catch {
-        storeFleetCommissionRate = Number(commissionSettingRow.value || 0);
-      }
-    }
-
+    const { deliveryFeeMode, storeFleetCommissionRate } = await resolveReportDeliverySettings(
+      db,
+      this.scope(auth).tenantId,
+    );
 
     // PERF-FIX: In production PostgreSQL, all 8 queries are pure SQL aggregates (0 raw rows pulled into Node).
     // For unit-test query builder mocks (e.g. FakeDb in reports-financial-summary.spec.ts), fallback to row evaluation.

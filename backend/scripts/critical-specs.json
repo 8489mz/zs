@@ -733,6 +733,11 @@
     "test/critical/subscription-approval-and-conversion-tax-mode.spec.ts",
     "test/critical/sale-line-price-rules.spec.ts",
     "test/critical/bogo-cashier-storefront-parity.spec.ts",
+    "test/critical/supplier-treasury-journal-single-owner.spec.ts",
+    "test/critical/treasury-journal-pairing.spec.ts",
+    "test/critical/journal-double-entry-guard.spec.ts",
+    "test/critical/posted-document-mutation-guard.spec.ts",
+    "test/critical/profit-parity-across-reports.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }

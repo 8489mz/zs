@@ -45,6 +45,7 @@ import { strict as assert } from 'node:assert';
 import { types as pgTypes } from 'pg';
 import { PGlite } from '@electric-sql/pglite';
 import { freshPGlite } from '../helpers/pglite-clone';
+import { ensureReportSummaryTables } from '../helpers/report-summary-tables';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
@@ -117,6 +118,7 @@ async function main(): Promise<void> {
       INSERT INTO settings VALUES ('t1','currency','EGP'),('t1-rollup','currency','EGP');
       INSERT INTO currency_exchange_rates VALUES ('t1-rollup','EGP',true,1);
     `);
+    await ensureReportSummaryTables(pg);
 
     // ---- F1. FMCG promotion window: the reference day is Cairo ----
     {

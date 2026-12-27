@@ -731,6 +731,8 @@ export class AccountingReportsService {
       .where('l.tenant_id', '=', scope.tenantId)
       .where('e.tenant_id', '=', scope.tenantId)
       .where('e.status', '=', 'posted')
+      // Same exclusion as the income statement: year closing is not activity.
+      .where('e.source_type', 'not in', ['fiscal_year_closing', 'fiscal_year_reopen'])
       .where('l.cost_center_id', '=', costCenterId);
 
     const timeZone = await getTenantTimezone(this.db, scope.tenantId);
@@ -745,6 +747,7 @@ export class AccountingReportsService {
 
     const lines = await query.orderBy('e.entry_date', 'desc').execute();
 
+    const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, scope.tenantId));
     let totalDebit = 0;
     let totalCredit = 0;
     let totalExpenses = 0;
@@ -762,8 +765,13 @@ export class AccountingReportsService {
       }
     }
 
+    totalDebit = this.toMoney(totalDebit, digits);
+    totalCredit = this.toMoney(totalCredit, digits);
+    totalExpenses = this.toMoney(totalExpenses, digits);
+    totalRevenues = this.toMoney(totalRevenues, digits);
+
     const budgetAmount = Number(costCenter.budget_amount || 0);
-    const variance = budgetAmount > 0 ? budgetAmount - totalExpenses : 0;
+    const variance = budgetAmount > 0 ? this.toMoney(budgetAmount - totalExpenses, digits) : 0;
     const utilizationRate = budgetAmount > 0 ? Math.round((totalExpenses / budgetAmount) * 100) : 0;
 
     return {
@@ -779,7 +787,7 @@ export class AccountingReportsService {
         totalCredit,
         totalExpenses,
         totalRevenues,
-        netProfit: totalRevenues - totalExpenses,
+        netProfit: this.toMoney(totalRevenues - totalExpenses, digits),
         budgetAmount,
         variance,
         utilizationRate,

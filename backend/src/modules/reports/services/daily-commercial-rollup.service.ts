@@ -9,7 +9,8 @@ import { scopeReportQuery } from '../../../common/utils/report-branch-scope.util
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { AppError } from '../../../common/errors/app-error';
 import { assertReportRangeWithinCap, getBusinessDayBounds } from '../helpers/reports-range.helper';
-import { fetchApprovedVanFieldReturnsSummary } from '../../../common/utils/van-field-returns-summary.util';
+import { resolveReportDeliverySettings } from '../helpers/reports-delivery-settings.helper';
+import { buildReportSummaryAggregates, buildReportSummaryPayload } from '../helpers/reports-summary.helper';
 import { currencyMoneyDigits, roundMoney, type MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
 
 export interface DailyRollupSummary {
@@ -87,27 +88,20 @@ export class DailyCommercialRollupService {
     const startOfDay = bounds.start;
     const endOfDay = bounds.end;
 
-    // 1. Sales & Cash/Credit Aggregates.
-    // Van critical P1 item 6: POSTED documents only — the old
-    // status != 'cancelled' counted draft sales (storefront / online
-    // kitchen drafts sit in `sales` with status 'draft') and any
-    // pending row as revenue and COGS. 'posted' is the one posted
-    // status every sales writer stamps (POS, van, subscription,
-    // import) and the status every other report filters on; draft /
-    // pending / cancelled never enter the rollup. The tax component
-    // is summed beside the gross total: sales.total carries the tax
-    // inside it in BOTH prices_include_tax modes (exclusive adds it
-    // on top, inclusive strips it from the shelf price — either way
-    // tax_amount is the tax slice of total), so revenue net of tax
-    // is total - tax_amount, the reports-summary definition.
-    // Cash/credit totals stay GROSS (money collected / owed, tax
-    // included) — they are payment-channel aggregates, not revenue.
-    let salesQuery = this.db
+    // 1. Profit figures: the financial summary's own computation over this
+    // business day, so a stored row means exactly what reportSummary,
+    // netProfitReport and the dashboard show for it (posted documents,
+    // services, returns, net of tax and of courier / tip pass-throughs,
+    // operating materials and ledger-only operating totals).
+    const query = branchId ? { branchId } : {};
+    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
+    const { deliveryFeeMode, storeFleetCommissionRate } = await resolveReportDeliverySettings(this.db, tenantId);
+
+    // 2. Cash / credit totals stay GROSS (money collected / owed, tax
+    // included): payment-channel aggregates, not revenue. Posted only.
+    let channelQuery = this.db
       .selectFrom('sales')
       .select([
-        sql<number>`COALESCE(COUNT(*), 0)`.as('sales_count'),
-        sql<number>`COALESCE(SUM(total), 0)`.as('sales_total'),
-        sql<number>`COALESCE(SUM(COALESCE(tax_amount, 0)), 0)`.as('sales_tax_total'),
         sql<number>`COALESCE(SUM(CASE WHEN payment_channel = 'cash' OR (payment_type = 'cash' AND payment_channel IS NULL) THEN total ELSE 0 END), 0)`.as(
           'cash_total',
         ),
@@ -121,159 +115,48 @@ export class DailyCommercialRollupService {
       .where('created_at', '<=', endOfDay);
 
     if (branchId) {
-      salesQuery = salesQuery.where('branch_id', '=', branchId);
+      channelQuery = channelQuery.where('branch_id', '=', branchId);
     }
 
-    // 2. COGS Aggregate directly in SQL
-    let cogsQuery = this.db
-      .selectFrom('sale_items as si')
-      .innerJoin('sales as s', (join: any) =>
-        join.onRef('s.id', '=', 'si.sale_id').onRef('s.tenant_id', '=', 'si.tenant_id'),
-      )
-      .select(sql<number>`COALESCE(SUM(si.qty * COALESCE(si.cost_price, 0)), 0)`.as('cogs_total'))
-      .where('s.tenant_id', '=', tenantId)
-      .where('si.tenant_id', '=', tenantId)
-      .where('s.status', '=', 'posted')
-      .where('s.created_at', '>=', startOfDay)
-      .where('s.created_at', '<=', endOfDay);
-
-    if (branchId) {
-      cogsQuery = cogsQuery.where('s.branch_id', '=', branchId);
-    }
-
-    // 3. Real returns aggregate (INV-VAN-PROFIT-REP-REPORTING).
-    // BEFORE: returns were counted as CANCELLED sales only
-    // (status = 'cancelled') — a cancelled sale is not a return, and
-    // real return_documents were never subtracted, so the rollup's
-    // net profit disagreed with the summary's netOperatingProfit on
-    // any day with returns. NOW: real returns (return_documents
-    // joined to sales, return_type = 'sale', same tenant-day window
-    // on the RETURN's date — the day the return happened, matching
-    // the summary, which counts returns in the period regardless of
-    // the sale date). Cancelled sales stay excluded from salesTotal
-    // (section 1) and are counted nowhere: they never happened
-    // commercially. The branch filter uses the return's own branch
-    // (rd.branch_id), the same column the summary's scope filter
-    // applies to return_documents.
-    let returnsQuery = this.db
-      .selectFrom('return_documents as rd')
-      .innerJoin('sales as s', (j: any) =>
-        j.onRef('s.id', '=', 'rd.invoice_id').onRef('s.tenant_id', '=', 'rd.tenant_id'),
-      )
-      .select([
-        sql<number>`COALESCE(COUNT(*), 0)`.as('returns_count'),
-        sql<number>`COALESCE(SUM(rd.total), 0)`.as('returns_total'),
-      ])
-      .where('rd.tenant_id', '=', tenantId)
-      .where('rd.return_type', '=', 'sale')
-      .where('rd.created_at', '>=', startOfDay)
-      .where('rd.created_at', '<=', endOfDay);
-
-    if (branchId) {
-      returnsQuery = returnsQuery.where('rd.branch_id', '=', branchId);
-    }
-
-    // 3b. Returned-items COGS (same fallback as the pivot's
-    // item-level net_profit: the return line's cost, else the sale
-    // line's cost). The stored cogs_total below is NET of this, so
-    // a stored row reconciles from its own columns:
-    // gross_profit = (sales_total − returns_total) − cogs_total.
-    // Van critical P1 item 6: the returns' tax slice rides the same
-    // query (return_items.allocated_tax, the reports-summary source)
-    // so returns_total below is net of tax exactly like sales_total.
-    // Read via to_jsonb: a schema without allocated_tax yields null
-    // (tax 0) instead of aborting the rollup.
-    let returnedCogsQuery = this.db
-      .selectFrom('return_items as ri')
-      .innerJoin('return_documents as rd', (j: any) =>
-        j.onRef('rd.id', '=', 'ri.return_document_id').onRef('rd.tenant_id', '=', 'ri.tenant_id'),
-      )
-      .leftJoin('sale_items as si', (j: any) =>
-        j.onRef('si.id', '=', 'ri.sale_item_id').onRef('si.tenant_id', '=', 'ri.tenant_id'),
-      )
-      .select([
-        sql<number>`COALESCE(SUM(ri.qty * COALESCE(ri.cost_price, si.cost_price, 0)), 0)`.as('returned_cogs_total'),
-        sql<number>`COALESCE(SUM(COALESCE(NULLIF(to_jsonb(ri)->>'allocated_tax', '')::numeric, 0)), 0)`.as(
-          'returned_tax_total',
-        ),
-      ])
-      .where('rd.tenant_id', '=', tenantId)
-      .where('rd.return_type', '=', 'sale')
-      .where('rd.created_at', '>=', startOfDay)
-      .where('rd.created_at', '<=', endOfDay);
-
-    if (branchId) {
-      returnedCogsQuery = returnedCogsQuery.where('rd.branch_id', '=', branchId);
-    }
-
-    // 4. Expenses Aggregate (exclude cancelled expenses so operational rollup matches GL)
-    let expensesQuery = this.db
-      .selectFrom('expenses')
-      .select(sql<number>`COALESCE(SUM(amount), 0)`.as('expenses_total'))
-      .where('tenant_id', '=', tenantId)
-      .where(sql<boolean>`NULLIF(to_jsonb(expenses)->>'cancelled_at', '') IS NULL`)
-      .where('expense_date', '>=', startOfDay)
-      .where('expense_date', '<=', endOfDay);
-
-    if (branchId) {
-      expensesQuery = expensesQuery.where('branch_id', '=', branchId);
-    }
-
-    const [salesRow, cogsRow, returnsRow, returnedCogsRow, expensesRow, vanFieldReturnsSummary] = await Promise.all([
-      salesQuery.executeTakeFirst(),
-      cogsQuery.executeTakeFirst(),
-      returnsQuery.executeTakeFirst(),
-      returnedCogsQuery.executeTakeFirst(),
-      expensesQuery.executeTakeFirst(),
-      fetchApprovedVanFieldReturnsSummary({
+    const [aggregates, channelRow] = await Promise.all([
+      buildReportSummaryAggregates({
         db: this.db,
-        tenantId,
+        query,
         fromDate: startOfDay,
         toDate: endOfDay,
-        branchId,
+        tenantId,
+        deliveryFeeMode,
+        digits: bookDigits,
       }),
+      channelQuery.executeTakeFirst(),
     ]);
+    const summary = buildReportSummaryPayload({
+      countsOverride: aggregates.countsOverride,
+      totalsOverride: aggregates.totalsOverride,
+      cogsOverride: aggregates.cogsOverride,
+      topProductsOverride: aggregates.topProductsOverride,
+      deliveryFeeMode,
+      storeFleetCommissionRate,
+      digits: bookDigits,
+    });
 
-    const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
-    const salesCount = Number(salesRow?.sales_count || 0);
-    // Van critical P1 item 6: sales_total is REVENUE NET OF TAX
-    // (gross total − tax_amount, both prices_include_tax modes — see
-    // section 1), so gross/net profit below never count output VAT
-    // as profit. Cash/credit totals stay gross collections.
-    const salesTotal = this.toBookMoney(
-      Number(salesRow?.sales_total || 0) - Number(salesRow?.sales_tax_total || 0),
-      bookDigits,
-    );
-    const cashSalesTotal = this.toBookMoney(salesRow?.cash_total, bookDigits);
-    const creditSalesTotal = this.toBookMoney(salesRow?.credit_total, bookDigits);
-    // INV-VAN-PROFIT-REP-REPORTING + INV-VAN-FIELD-RETURNS-IN-REPORTS:
-    // cogs_total is stored NET of returned-items COGS (both standard
-    // return_documents and approved van_field_returns), so gross profit
-    // reconciles from the stored row: (sales_total − returns_total) − cogs_total.
-    const cogsTotal = this.toBookMoney(
-      Number(cogsRow?.cogs_total || 0) -
-        Number(returnedCogsRow?.returned_cogs_total || 0) -
-        vanFieldReturnsSummary.returnedCogs,
-      bookDigits,
-    );
-    const returnsCount = Number(returnsRow?.returns_count || 0) + vanFieldReturnsSummary.count;
-    // Van critical P1 item 6: returns_total is likewise NET OF TAX
-    // (return_documents total − allocated_tax, plus approved van
-    // field returns − their proportional tax share), so the stored
-    // row still reconciles from its own columns:
-    // gross_profit = (sales_total − returns_total) − cogs_total,
-    // with every term tax-free.
-    const returnsTotal = this.toBookMoney(
-      Number(returnsRow?.returns_total || 0) -
-        Number(returnedCogsRow?.returned_tax_total || 0) +
-        (vanFieldReturnsSummary.total - vanFieldReturnsSummary.taxTotal),
-      bookDigits,
-    );
-    const grossProfit = this.toBookMoney(salesTotal - returnsTotal - cogsTotal, bookDigits);
-    const expensesTotal = this.toBookMoney(expensesRow?.expenses_total, bookDigits);
-    const netProfit = this.toBookMoney(grossProfit - expensesTotal, bookDigits);
+    // 3. The stored columns reconcile by themselves:
+    // gross_profit = sales_total - returns_total - cogs_total and
+    // net_profit = gross_profit - expenses_total. sales_total therefore
+    // includes services, returns_total is net of tax, and expenses_total
+    // carries the ledger-only operating net.
+    const salesCount = summary.sales.count;
+    const salesTotal = this.toBookMoney(summary.sales.netSales + summary.tax.returnsNetOfTax, bookDigits);
+    const cashSalesTotal = this.toBookMoney(channelRow?.cash_total, bookDigits);
+    const creditSalesTotal = this.toBookMoney(channelRow?.credit_total, bookDigits);
+    const cogsTotal = this.toBookMoney(summary.commercial.cogs, bookDigits);
+    const returnsCount = summary.returns.salesCount;
+    const returnsTotal = this.toBookMoney(summary.tax.returnsNetOfTax, bookDigits);
+    const grossProfit = this.toBookMoney(summary.commercial.grossProfit, bookDigits);
+    const expensesTotal = this.toBookMoney(summary.expenses.total + summary.commercial.ledgerOperatingNet, bookDigits);
+    const netProfit = this.toBookMoney(summary.commercial.netOperatingProfit, bookDigits);
 
-    // 5. Atomic Upsert into daily_commercial_rollups
+    // 4. Atomic Upsert into daily_commercial_rollups
     await this.db
       .insertInto('daily_commercial_rollups')
       .values({
