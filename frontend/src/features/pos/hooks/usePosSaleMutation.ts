@@ -185,7 +185,7 @@ export function usePosSaleMutation() {
         const soldByProduct = new Map<string, number>();
         for (const item of input.cart) {
           const pid = String(item.productId || '').trim();
-          const baseQty = exactBaseQty(Number(item.qty || 0), Math.max(1, Number(item.unitMultiplier || 1)));
+          const baseQty = exactBaseQty(Number(item.qty || 0), Math.max(0.0001, Number(item.unitMultiplier) || 1));
           if (pid && baseQty > 0) {
             soldByProduct.set(pid, (soldByProduct.get(pid) || 0) + baseQty);
           }
