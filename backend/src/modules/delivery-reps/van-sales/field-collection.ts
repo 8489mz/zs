@@ -5,6 +5,13 @@ import { AppError } from '../../../common/errors/app-error';
 import { tenantBaseCurrency, currencyMoneyDigits } from '../../accounting/accounting-door';
 import { fieldCollectionPaymentScope, resolveFieldCollectionChannel } from '../services/van-common.util';
 import { VanCollectionsAndSwapsService } from '../services/van-collections-and-swaps.service';
+import {
+  getTenantTimezone,
+  todayTenantDate,
+  tenantDayStartInstant,
+  tenantDayEndInstant,
+  formatTenantTime24,
+} from '../../../common/utils/tenant-timezone.util';
 import type {
   RecordFieldCollectionPayload,
   RecordFieldCollectionInternalPayload,
@@ -224,6 +231,57 @@ export class FieldCollectionService {
           previousBalance: currentBalance + paidAmount,
           newBalance: currentBalance,
         };
+      }
+
+      // 4b. INV-VAN-DUPLICATE-COLLECTION-WARNING: a second field
+      // collection for the SAME customer and SAME amount on the
+      // SAME tenant day (the live duplicate: 500 + 500 nine minutes
+      // apart, each a separate manual entry the dedup layers above
+      // correctly treat as two collections) must be confirmed by
+      // the rep before it posts — warn, never hard-block: a real
+      // second payment of the same amount stays one tap away.
+      // Reversed originals do not warn (the money was undone).
+      // Offline sync is exempt: nobody is present to confirm at
+      // replay time, and refusing would poison the outbox queue.
+      if (!payload.confirmDuplicateCollection && !payload.offlineCreatedAt) {
+        const timezone = await getTenantTimezone(this.anyDb, tenantId);
+        const dayKey = todayTenantDate(timezone);
+        const candidates = await this.anyDb
+          .selectFrom('customer_payments')
+          .select(['id', 'amount', 'note', 'created_at'])
+          .where('tenant_id', '=', tenantId)
+          .where('customer_id', '=', payload.customerId)
+          .where('amount', '=', amount)
+          .where('van_trip_id', 'is not', null)
+          .where('created_at', '>=', tenantDayStartInstant(dayKey, timezone))
+          .where('created_at', '<=', tenantDayEndInstant(dayKey, timezone))
+          .orderBy('id', 'desc')
+          .execute();
+        let duplicate: any = null;
+        for (const candidate of candidates || []) {
+          const reversal = await this.anyDb
+            .selectFrom('journal_entries')
+            .select(['id'])
+            .where('tenant_id', '=', tenantId)
+            .where('source_type', '=', 'van_field_collection_reversal')
+            .where('source_id', '=', candidate.id)
+            .executeTakeFirst();
+          if (!reversal) {
+            duplicate = candidate;
+            break;
+          }
+        }
+        if (duplicate) {
+          const receiptNo = String(duplicate.note || '').match(/#([A-Z0-9-]+)/)?.[1];
+          const at = duplicate.created_at
+            ? formatTenantTime24(timezone, new Date(duplicate.created_at)).slice(0, 5)
+            : null;
+          throw new AppError(
+            `اتسجل تحصيل بنفس المبلغ (${amount}) من نفس العميل النهاردة${at ? ` الساعة ${at}` : ''}${receiptNo ? ` بإيصال ${receiptNo}` : ''}. لو دي دفعة تانية حقيقية، أكد التسجيل.`,
+            'VAN_DUPLICATE_COLLECTION_TODAY',
+            409,
+          );
+        }
       }
 
       // 5. Execute internal collection — through the facade method (see
