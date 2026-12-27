@@ -9,7 +9,7 @@
 | Module | Tier | SCC | Files | Routes | Tables W/R | FE Counterparts |
 | --- | --- | --- | ---: | ---: | --- | --- |
 | [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 135 | 95 | 30/81 | accounting |
-| [`activation`](backend/activation.md) | Core (Tier 1) | DAG | 10 | 5 | 6/2 | activation |
+| [`activation`](backend/activation.md) | Core (Tier 1) | DAG | 12 | 5 | 6/2 | activation |
 | [`addons`](backend/addons.md) | Secondary | DAG | 5 | 10 | 4/5 | pos, products |
 | [`ai-copilot`](backend/ai-copilot.md) | Secondary | DAG | 15 | 13 | 5/17 | ai-copilot |
 | [`approvals`](backend/approvals.md) | Primary (Tier 1) | DAG | 4 | 9 | 4/4 | approvals |
@@ -25,20 +25,20 @@
 | [`inventory`](backend/inventory.md) | Core (Tier 1) | DAG | 49 | 57 | 19/39 | inventory, products |
 | [`maintenance`](backend/maintenance.md) | Primary (Tier 1) | DAG | 13 | 9 | 2/10 | maintenance |
 | [`manager-actions`](backend/manager-actions.md) | Primary (Tier 1) | DAG | 6 | 2 | 0/18 | approvals |
-| [`manufacturing`](backend/manufacturing.md) | Primary (Tier 1) | DAG | 7 | 16 | 8/15 | manufacturing |
+| [`manufacturing`](backend/manufacturing.md) | Primary (Tier 1) | DAG | 8 | 16 | 8/15 | manufacturing |
 | [`maritime-freight`](backend/maritime-freight.md) | Tier-2 Quarantine | DAG | 61 | 112 | 29/31 | maritime-freight |
 | [`partners`](backend/partners.md) | Core (Tier 1) | DAG | 18 | 25 | 6/15 | accounts, customers, suppliers |
 | [`pharmacy`](backend/pharmacy.md) | Primary (Tier 1) | DAG | 22 | 19 | 4/11 | pharmacy |
 | [`pricing`](backend/pricing.md) | Primary (Tier 1) | DAG | 4 | 8 | 5/8 | pricing-center |
 | [`public`](backend/public.md) | Secondary | DAG | 5 | 3 | 10/2 | public-trial |
 | [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 66 | 48 | 26/49 | purchases |
-| [`reports`](backend/reports.md) | Secondary | DAG | 28 | 26 | 2/34 | dashboard, reports |
+| [`reports`](backend/reports.md) | Secondary | DAG | 29 | 26 | 2/34 | dashboard, reports |
 | [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 22 | 6 | 7/29 | returns |
 | [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 25 | 40 | 16/15 | saas-admin |
-| [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 127 | 113 | 48/76 | pos, sales |
+| [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 131 | 113 | 48/76 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 17 | 4/4 | auth |
-| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 88 | 80 | 13/33 | apps-store, settings, updates |
+| [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 89 | 80 | 13/33 | apps-store, settings, updates |
 | [`storefront`](backend/storefront.md) | Primary (Tier 1) | DAG | 64 | 89 | 14/29 | storefront |
 | [`tax-integration`](backend/tax-integration.md) | Primary (Tier 1) | DAG | 20 | 22 | 4/13 | tax-integration |
 | [`tenant-subscription`](backend/tenant-subscription.md) | Core (Tier 1) | DAG | 16 | 7 | 5/11 | saas-admin, settings |
@@ -56,7 +56,7 @@
 | [`ai-copilot`](frontend/ai-copilot.md) | DAG | 9 | 0 | 0 | 0 | ai-copilot |
 | [`approvals`](frontend/approvals.md) | DAG | 8 | 1 | 1 | 1 | approvals, manager-actions |
 | [`apps-store`](frontend/apps-store.md) | DAG | 9 | 1 | 0 | 5 | settings |
-| [`audit`](frontend/audit.md) | DAG | 19 | 1 | 3 | 1 | — |
+| [`audit`](frontend/audit.md) | DAG | 20 | 1 | 3 | 2 | — |
 | [`auth`](frontend/auth.md) | DAG | 15 | 4 | 2 | 6 | sessions, users |
 | [`cash-drawer`](frontend/cash-drawer.md) | DAG | 25 | 1 | 1 | 5 | cash-drawer |
 | [`contracting`](frontend/contracting.md) | DAG | 148 | 35 | 1 | 2 | contracting |
@@ -68,23 +68,23 @@
 | [`import-sales`](frontend/import-sales.md) | DAG | 68 | 2 | 12 | 14 | import-sales |
 | [`inventory`](frontend/inventory.md) | DAG | 98 | 12 | 7 | 14 | inventory |
 | [`maintenance`](frontend/maintenance.md) | DAG | 17 | 1 | 1 | 6 | maintenance |
-| [`manufacturing`](frontend/manufacturing.md) | DAG | 26 | 8 | 4 | 0 | manufacturing |
+| [`manufacturing`](frontend/manufacturing.md) | DAG | 27 | 8 | 4 | 0 | manufacturing |
 | [`maritime-freight`](frontend/maritime-freight.md) | DAG | 117 | 24 | 5 | 0 | maritime-freight |
 | [`not-found`](frontend/not-found.md) | DAG | 2 | 1 | 0 | 0 | — |
 | [`pharmacy`](frontend/pharmacy.md) | DAG | 28 | 6 | 1 | 0 | pharmacy |
 | [`portals-hub`](frontend/portals-hub.md) | DAG | 6 | 1 | 0 | 1 | — |
-| [`pos`](frontend/pos.md) | DAG | 260 | 8 | 8 | 89 | addons, sales |
+| [`pos`](frontend/pos.md) | DAG | 261 | 8 | 8 | 94 | addons, sales |
 | [`pricing-center`](frontend/pricing-center.md) | DAG | 15 | 1 | 1 | 0 | pricing |
 | [`products`](frontend/products.md) | DAG | 98 | 6 | 4 | 15 | addons, catalog, inventory |
 | [`public-trial`](frontend/public-trial.md) | DAG | 5 | 1 | 1 | 0 | public |
-| [`purchases`](frontend/purchases.md) | DAG | 83 | 6 | 7 | 5 | purchases |
+| [`purchases`](frontend/purchases.md) | DAG | 84 | 6 | 7 | 5 | purchases |
 | [`reports`](frontend/reports.md) | DAG | 43 | 3 | 3 | 9 | reports |
 | [`returns`](frontend/returns.md) | DAG | 19 | 1 | 1 | 10 | returns |
 | [`saas-admin`](frontend/saas-admin.md) | DAG | 31 | 4 | 1 | 4 | saas-admin, tenant-subscription |
-| [`sales`](frontend/sales.md) | DAG | 73 | 20 | 9 | 14 | sales |
+| [`sales`](frontend/sales.md) | DAG | 74 | 20 | 9 | 15 | sales |
 | [`services`](frontend/services.md) | DAG | 12 | 1 | 1 | 0 | services |
-| [`settings`](frontend/settings.md) | DAG | 193 | 7 | 6 | 27 | settings, tenant-subscription |
-| [`storefront`](frontend/storefront.md) | DAG | 135 | 15 | 4 | 7 | bosta, gcc-shipping, storefront |
+| [`settings`](frontend/settings.md) | DAG | 196 | 7 | 6 | 29 | settings, tenant-subscription |
+| [`storefront`](frontend/storefront.md) | DAG | 135 | 15 | 4 | 8 | bosta, gcc-shipping, storefront |
 | [`suppliers`](frontend/suppliers.md) | DAG | 22 | 3 | 4 | 4 | partners |
 | [`tax-integration`](frontend/tax-integration.md) | DAG | 3 | 0 | 0 | 0 | tax-integration |
 | [`tradein`](frontend/tradein.md) | DAG | 10 | 1 | 1 | 0 | tradein |
