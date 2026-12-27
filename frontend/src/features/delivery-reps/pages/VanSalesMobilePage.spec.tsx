@@ -852,7 +852,8 @@ describe('VanSalesMobilePage refresh lands on route (INV-VAN-REFRESH-LANDS-ROUTE
       expect(screen.queryByPlaceholderText(ROUTE_SEARCH_PLACEHOLDER)).toBeNull(),
     );
     // Last match is the bottom-nav خط السير tab (the hub has its own back button with the same label).
-    fireEvent.click(screen.getAllByText('خط السير').at(-1)!);
+    const routeTabs = screen.getAllByText('خط السير');
+    fireEvent.click(routeTabs[routeTabs.length - 1]);
     const searchAfter = await screen.findByPlaceholderText(ROUTE_SEARCH_PLACEHOLDER);
     expect((searchAfter as HTMLInputElement).value).toBe('');
     expect(await screen.findByText(CUSTOMER_NAME)).toBeTruthy();
