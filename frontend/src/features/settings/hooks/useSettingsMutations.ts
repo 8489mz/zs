@@ -50,9 +50,10 @@ export function useSettingsUpdateMutation(currentSettings?: AppSettings, onSucce
         }
       }).catch(() => undefined);
 
+      const previousSettings = queryClient.getQueryData<Partial<AppSettings>>(queryKeys.settings);
       queryClient.setQueryData(queryKeys.settings, updatedSettings);
       queryClient.setQueryData(queryKeys.posSettings, updatedSettings);
-      syncWorkstationPrintersFromSettings(updatedSettings);
+      syncWorkstationPrintersFromSettings(updatedSettings, previousSettings);
       if (updatedSettings?.currency) {
         setGlobalSystemCurrency(updatedSettings.currency);
       }
