@@ -70,6 +70,8 @@ DEPLOY_ROLLBACK_DONE=0
 MIGRATIONS_STARTED=0
 DB_HANDLED=0
 FRONTEND_ONLY_SWAPPED=0
+ZS_BACKEND_SWAP_STATE=0
+ZS_FRONTEND_SWAP_STATE=0
 ZS_LOCKFILE_CHANGED=0
 PREFLIGHT_PID=""
 PREFLIGHT_PORT=3100
@@ -346,22 +348,29 @@ deploy_exit_trap() {
   elif type write_block_is_on > /dev/null 2>&1 && write_block_is_on; then
     block_on=1
   fi
-  if [ "$rc" -ne 0 ] && [ "${FRONTEND_ONLY_SWAPPED:-0}" = "1" ] && [ "$DEPLOY_HEALTH_OK" != "1" ]; then
+  if [ "$rc" -ne 0 ] && [ "$MAINTENANCE_ACTIVE" != "1" ] && { [ "${FRONTEND_ONLY_SWAPPED:-0}" = "1" ] || [ "${ZS_FRONTEND_SWAP_STATE:-0}" != "0" ]; } && [ "$DEPLOY_HEALTH_OK" != "1" ]; then
     # Frontend-only failure (incl. TERM/SSH drop between swap
     # and verification): swap the frontend back only. The
     # backend, its dist.prev and the database are untouched.
     echo "::error::frontend-only deploy failed (stage=$DEPLOY_STAGE rc=$rc) - swapping the previous frontend back" >&2
-    if [ -d "$TARGET_DIR/frontend/dist.prev" ]; then rm -rf "$TARGET_DIR/frontend/dist"; mv "$TARGET_DIR/frontend/dist.prev" "$TARGET_DIR/frontend/dist"; fi
+    if type zs_restore_swap_state > /dev/null 2>&1; then zs_restore_swap_state "$TARGET_DIR/frontend/dist" "${ZS_FRONTEND_SWAP_STATE:-2}"; elif [ -d "$TARGET_DIR/frontend/dist.prev" ]; then rm -rf "$TARGET_DIR/frontend/dist"; mv "$TARGET_DIR/frontend/dist.prev" "$TARGET_DIR/frontend/dist"; fi
     FRONTEND_ONLY_SWAPPED=0
+    ZS_FRONTEND_SWAP_STATE=0
     if type zs_state_write > /dev/null 2>&1; then zs_state_write "frontend_prev_valid=false" "rolled_back=true" || true; fi
   elif [ "$rc" -ne 0 ] && [ "$MAINTENANCE_ACTIVE" = "1" ] && [ "$DEPLOY_HEALTH_OK" != "1" ] && [ "$DEPLOY_ROLLBACK_DONE" != "1" ]; then
     echo "::error::deploy failed during maintenance (stage=$DEPLOY_STAGE rc=$rc) - restoring previous build and restarting it" >&2
     # F8: no folder swap and no DB revert while a writer is active.
     stop_backend_verified || echo "::error::could not verify the backend stopped during trap rollback - DB revert will refuse if a writer is still active" >&2
-    if [ "$DEPLOY_SWAPPED" = "1" ]; then
-      if [ -d "$TARGET_DIR/backend/dist.prev" ]; then rm -rf "$TARGET_DIR/backend/dist"; mv "$TARGET_DIR/backend/dist.prev" "$TARGET_DIR/backend/dist"; fi
-      if [ -d "$TARGET_DIR/frontend/dist.prev" ]; then rm -rf "$TARGET_DIR/frontend/dist"; mv "$TARGET_DIR/frontend/dist.prev" "$TARGET_DIR/frontend/dist"; fi
-      # Both .prev generations are consumed by this rollback.
+    if [ "${ZS_BACKEND_SWAP_STATE:-0}" != "0" ] || [ "${ZS_FRONTEND_SWAP_STATE:-0}" != "0" ]; then
+      # Restore only the directories THIS deploy swapped (state
+      # recorded per mv); a stale .prev from a previous deploy
+      # (state 0) is never restored over the live build.
+      if type zs_restore_swap_state > /dev/null 2>&1; then
+        zs_restore_swap_state "$TARGET_DIR/backend/dist" "${ZS_BACKEND_SWAP_STATE:-0}"
+        zs_restore_swap_state "$TARGET_DIR/frontend/dist" "${ZS_FRONTEND_SWAP_STATE:-0}"
+      fi
+      ZS_BACKEND_SWAP_STATE=0
+      ZS_FRONTEND_SWAP_STATE=0
       if type zs_state_write > /dev/null 2>&1; then zs_state_write "frontend_prev_valid=false" "backend_prev_valid=false" "rolled_back=true" || true; fi
     fi
     if [ "$MIGRATIONS_STARTED" = "1" ] && [ "$DB_HANDLED" != "1" ] && type restore_db_to_pre_deploy > /dev/null 2>&1; then
@@ -490,6 +499,11 @@ fi
 if [ "$ZS_DISPATCH_RC" != "2" ]; then
   exit 1
 fi
+# Retain previous-build assets + restore the APK into the
+# staged dist BEFORE the write-block: both only read the live
+# frontend, so they must not eat seconds inside the downtime.
+zs_retain_assets "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist" || { echo "::error::asset retention failed before maintenance - previous build left serving"; exit 1; }
+zs_restore_apk "$STAGE_DIR/frontend/dist"
 stage "3b-maintenance-window"
 echo "=== 3b. Maintenance window: write-block drain, then stop the app before backup/migrations/swap ==="
 # F8: writes are blocked at nginx (503 + Retry-After, only
@@ -765,14 +779,21 @@ if ! npm run migration:run; then
   exit 1
 fi
 swap_in() {
-  local live="$1" fresh="$2"
+  local live="$1" fresh="$2" var
+  var="$(zs_swap_state_var "$live")"
+  printf -v "$var" '1'
   rm -rf "$live.prev"
   if [ -d "$live" ]; then mv "$live" "$live.prev"; fi
   mv "$fresh" "$live"
+  printf -v "$var" '2'
 }
 swap_back() {
-  local live="$1"
-  if [ -d "$live.prev" ]; then rm -rf "$live"; mv "$live.prev" "$live"; fi
+  # Per-directory: restores only what THIS deploy swapped
+  # (state recorded per mv); a stale .prev (state 0) is left.
+  local live="$1" var
+  var="$(zs_swap_state_var "$live")"
+  zs_restore_swap_state "$live" "${!var:-0}"
+  printf -v "$var" '0'
 }
 # One rollback for both health gates (preflight and final): stop
 # every writer and verify it, swap the folders back (only if this
@@ -784,7 +805,7 @@ swap_back() {
 rollback_to_previous() {
   stop_preflight
   stop_backend_verified || echo "::error::could not verify the backend stopped during rollback - DB revert will refuse if a writer is still active" >&2
-  if [ "$DEPLOY_SWAPPED" = "1" ]; then
+  if [ "${ZS_BACKEND_SWAP_STATE:-0}" != "0" ] || [ "${ZS_FRONTEND_SWAP_STATE:-0}" != "0" ]; then
     swap_back "$TARGET_DIR/backend/dist"
     swap_back "$TARGET_DIR/frontend/dist"
   fi
@@ -889,7 +910,6 @@ if [ -f /var/www/zsystems/downloads/zsystems-van-rep.apk ]; then
   fi
   echo "Van rep APK restored into fresh dist downloads"
 fi
-zs_retain_assets "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist" || { echo "::error::asset retention failed - rolling back"; rollback_to_previous; exit 1; }
 swap_in "$TARGET_DIR/backend/dist" "$STAGE_DIR/backend/dist"
 swap_in "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist"
 DEPLOY_SWAPPED=1
@@ -926,7 +946,7 @@ fi
 MAINTENANCE_ACTIVE=0
 ZS_HAD_MIGRATION=0
 if [ "${ZS_PENDING_MIGRATIONS:-0}" -gt 0 ]; then ZS_HAD_MIGRATION=1; fi
-zs_record_backend_boot "maintenance" "$ZS_HAD_MIGRATION" "$ZS_LOCKFILE_CHANGED" || echo "::warning::release-state could not be written; manual rollback will refuse until the next successful deploy" >&2
+zs_record_backend_boot "maintenance" "$ZS_HAD_MIGRATION" "$(zs_lockfile_changed_since_backend_sha)" || echo "::warning::release-state could not be written; manual rollback will refuse until the next successful deploy" >&2
 stage "8-cleanup-nginx"
 # The repo site config includes the write-block snippet; make
 # sure the (inert) snippet file exists before any nginx -t.

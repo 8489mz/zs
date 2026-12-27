@@ -49,6 +49,7 @@ zs_retain_assets() {
   # a retired file that is back in the build leaves the manifest.
   if [ -d "$dst/assets" ]; then
     while IFS= read -r file; do
+      [ -n "$file" ] || continue
       in_build["${file#"$dst"/}"]=1
     done <<EOF
 $(find "$dst/assets" -type f 2>/dev/null | sort)

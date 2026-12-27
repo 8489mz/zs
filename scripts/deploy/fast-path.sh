@@ -189,6 +189,7 @@ zs_run_frontend_only() {
     echo "::error::frontend-only verification failed - swapping the previous frontend back" >&2
     if zs_swap_back "$TARGET_DIR/frontend/dist"; then
       FRONTEND_ONLY_SWAPPED=0
+      ZS_FRONTEND_SWAP_STATE=0
       zs_state_write "frontend_prev_valid=false" "rolled_back=true" || true
     fi
     return 1
@@ -245,6 +246,8 @@ zs_run_restart() {
   # exit trap (MAINTENANCE_ACTIVE=1, MIGRATIONS_STARTED=0, so
   # the trap swaps both folders back and never touches the DB).
   zs_preflight_new_build || return 1
+    zs_retain_assets "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist" || return 1
+  zs_restore_apk "$STAGE_DIR/frontend/dist"
   write_block_on || { echo "::error::could not prove the write-block active - previous build left serving" >&2; return 1; }
   WRITE_BLOCK_ACTIVE=1
   write_block_start_renewer "$$"
@@ -256,8 +259,6 @@ zs_run_restart() {
     return 1
   fi
   MAINTENANCE_ACTIVE=1
-  zs_retain_assets "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist" || return 1
-  zs_restore_apk "$STAGE_DIR/frontend/dist"
   zs_swap_in "$TARGET_DIR/backend/dist" "$STAGE_DIR/backend/dist" || return 1
   zs_swap_in "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist" || return 1
   DEPLOY_SWAPPED=1
@@ -274,7 +275,7 @@ zs_run_restart() {
   write_block_off_and_stop_renewer || return 1
   WRITE_BLOCK_ACTIVE=0
   MAINTENANCE_ACTIVE=0
-  zs_record_backend_boot "restart" 0 "${ZS_LOCKFILE_CHANGED:-0}" || return 1
+  zs_record_backend_boot "restart" 0 "$(zs_lockfile_changed_since_backend_sha)" || return 1
   zs_pm2 save || true
   rm -rf "$STAGE_DIR" "$RELEASE_TGZ"
   echo "Deployed $DEPLOY_SHA successfully (restart)"

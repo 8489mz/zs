@@ -158,13 +158,68 @@ zs_drain_writers() {
 }
 
 # --- Swap / pm2 / APK helpers ------------------------------------
+# Per-directory swap state, recorded as each mv completes so
+# an interruption BETWEEN the two mv commands is recoverable:
+# 0 = this deploy swapped nothing (a .prev on disk is stale,
+# from a previous deploy - never restore it), 1 = swap in
+# progress (this deploy owns the .prev slot; live may be
+# missing with the outgoing build in .prev), 2 = swapped.
+ZS_BACKEND_SWAP_STATE="${ZS_BACKEND_SWAP_STATE:-0}"
+ZS_FRONTEND_SWAP_STATE="${ZS_FRONTEND_SWAP_STATE:-0}"
+
+zs_swap_state_var() {
+  case "$1" in
+    */backend/dist) printf 'ZS_BACKEND_SWAP_STATE' ;;
+    *) printf 'ZS_FRONTEND_SWAP_STATE' ;;
+  esac
+}
+
 zs_swap_in() {
   # $1 = live dir, $2 = fresh dir. Same semantics as the
   # maintenance swap: one .prev generation, mv only.
-  local live="$1" fresh="$2"
+  local live="$1" fresh="$2" var
+  var="$(zs_swap_state_var "$live")"
+  printf -v "$var" '1'
   rm -rf "$live.prev"
   if [ -d "$live" ]; then mv "$live" "$live.prev"; fi
   mv "$fresh" "$live"
+  printf -v "$var" '2'
+}
+
+zs_restore_swap_state() {
+  # $1 = live dir, $2 = state. Restores only what THIS deploy
+  # swapped; state 0 (stale .prev) restores nothing.
+  local live="$1"
+  case "$2" in
+    1) # live missing = between the mv; live+prev = after the
+       # last mv but before state 2 was recorded. Both restore.
+       if [ ! -d "$live" ] && [ -d "$live.prev" ]; then mv "$live.prev" "$live";
+       elif [ -d "$live" ] && [ -d "$live.prev" ]; then rm -rf "$live"; mv "$live.prev" "$live"; fi ;;
+    2) if [ -d "$live.prev" ]; then rm -rf "$live"; mv "$live.prev" "$live"; fi ;;
+  esac
+}
+
+zs_lockfile_changed_since_backend_sha() {
+  # Prints 1 when the previous build must not roll back over
+  # the installed dependencies: npm ci ran in THIS attempt, or
+  # backend/package-lock.json differs between the recorded
+  # backend_sha and DEPLOY_SHA (covers npm ci succeeding in a
+  # failed attempt, then being skipped on the retry). Missing
+  # or git-unknown backend_sha prints 1 - never guess safe.
+  if [ "${ZS_LOCKFILE_CHANGED:-0}" = "1" ]; then printf '1'; return 0; fi
+  local backend_sha
+  backend_sha="$(zs_state_get backend_sha)"
+  if [ -z "$backend_sha" ] || [ -z "${DEPLOY_SHA:-}" ] \
+    || ! git -C "$TARGET_DIR" cat-file -e "$backend_sha^{commit}" 2>/dev/null \
+    || ! git -C "$TARGET_DIR" cat-file -e "$DEPLOY_SHA^{commit}" 2>/dev/null; then
+    printf '1'
+    return 0
+  fi
+  if git -C "$TARGET_DIR" diff --quiet "$backend_sha" "$DEPLOY_SHA" -- backend/package-lock.json 2>/dev/null; then
+    printf '0'
+  else
+    printf '1'
+  fi
 }
 
 zs_swap_back() {
