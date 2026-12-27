@@ -3,6 +3,7 @@ import { resolveBridgePrinter, resolveEffectiveReceiptWidthMm, resolveElectronPr
 import type { Sale, AppSettings } from '@/types/domain';
 import { formatDateTime } from '@/lib/pos-printing/shared';
 import { resolveItemEnglishName, formatKitchenNote } from '@/features/pos/utils/kitchen-notes.util';
+import { isElectronOrSelfContainedDesktop } from '@/lib/runtime-environment';
 import { kitchenPrintersApi } from '@/features/pos/api/kitchen-printers.api';
 
 /**
@@ -22,16 +23,17 @@ export function shouldAutoPrintKitchenTicket(input: {
 }
 
 export interface KitchenAutoPrintResult {
-  mode: 'network' | 'electron-fallback';
+  mode: 'network' | 'electron-fallback' | 'unknown';
   failed: Array<{ printerName: string; error?: string }>;
 }
 
 /**
  * R4-E I12+I13: the post-success auto-print. Tries the network printers
- * first (backend raw-TCP send). Zero matching printers — or an unreachable
- * backend (offline sale) — falls back to the existing Electron/browser
- * print. A configured printer that fails is reported in `failed`, never
- * swallowed: the caller toasts it loudly.
+ * first (backend raw-TCP send). Zero matching printers, an offline sale, or a
+ * request that certainly printed nothing falls back to the existing
+ * Electron/browser print. When the server may have sent the ticket the result
+ * is `unknown` and nothing is printed again. A configured printer that fails
+ * is reported in `failed`, never swallowed: the caller toasts it loudly.
  */
 export async function printKitchenTicketAuto(
   sale: Partial<Sale> & {
@@ -56,12 +58,20 @@ export async function printKitchenTicketAuto(
             .map((r) => ({ printerName: r.printerName, error: r.error })),
         };
       }
-    } catch {
-      // Offline or unreachable backend: fall through to the local print.
+    } catch (error) {
+      if (!certainlyNotPrinted(error)) return { mode: 'unknown', failed: [] };
     }
   }
   printKitchenTicket(sale, settings);
   return { mode: 'electron-fallback', failed: [] };
+}
+
+/** True only when the server cannot have sent the ticket to a printer. */
+function certainlyNotPrinted(error: unknown): boolean {
+  const { status, code } = (error || {}) as { status?: number; code?: string };
+  if (typeof status === 'number' && status >= 400 && status < 500 && status !== 408) return true;
+  if (code === 'maintenance') return true;
+  return status === 0 && navigator.onLine === false && !isElectronOrSelfContainedDesktop();
 }
 
 export function getKitchenTicketStyles() {
