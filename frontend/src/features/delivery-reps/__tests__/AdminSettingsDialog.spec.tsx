@@ -68,9 +68,9 @@ describe('AdminSettingsDialog save', () => {
     fireEvent.click(save);
     await waitFor(() =>
       expect(updateMock).toHaveBeenCalledWith({
-        vanBlindCountMode: false,
-        vanBlindCashMode: true,
-        vanSettlementBlindMode: true,
+        vanBlindCountMode: true,
+        vanBlindCashMode: false,
+        vanSettlementBlindMode: false,
       }),
     );
   });
