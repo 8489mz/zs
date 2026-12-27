@@ -127,7 +127,9 @@ async function main(): Promise<void> {
     'nginx gate comes from the repo variable via step env, default off until the deliberate nginx batch',
   );
   assert.ok(
-    deploy.includes('"DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=$ZS_APPLY_NGINX bash -s"'),
+    deploy.includes(
+      '"DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=$ZS_APPLY_NGINX ZS_DEPLOY_FAST_PATH=$ZS_DEPLOY_FAST_PATH ZS_MIGRATE_FROM_JS=$ZS_MIGRATE_FROM_JS bash -s"',
+    ),
     'nginx gate reaches the remote script as a plain shell variable',
   );
   // Deploy #616: GitHub compiles any string containing a ${{ }} expression

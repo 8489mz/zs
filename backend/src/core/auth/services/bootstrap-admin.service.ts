@@ -10,6 +10,7 @@ import { getPlatformTenantIds } from '../utils/tenant-boundary';
 import { runWithoutTenantScope } from '../../tenant/tenant-scope.storage';
 
 import { SUPER_ADMIN_PERMISSIONS } from '../constants/super-admin-permissions';
+import { isPreflightBoot } from '../../../common/utils/schedulers-disabled.util';
 
 @Injectable()
 export class BootstrapAdminService implements OnApplicationBootstrap {
@@ -244,6 +245,7 @@ export class BootstrapAdminService implements OnApplicationBootstrap {
   }
 
   async onApplicationBootstrap(): Promise<void> {
+    if (isPreflightBoot()) return;
     // Always guarantee platform tenant and super_admin user integrity on startup
     await this.ensurePlatformSuperAdminIntegrity();
 

@@ -27,7 +27,7 @@ GitHub branch: main
    - **السبب:** السيرفر نواة واحدة و6 جيجا رام بلا Swap؛ البناء عليه كان يجمّد الكاشيرات لدقائق، وكان `rm -rf dist` قبل البناء يُسقط الباك إند طوال مدة البناء (سجّل PM2 أكثر من 1700 إعادة تشغيل فاشلة بخطأ `Cannot find module dist/main.js`).
    - متغيرات بناء الفرونت إند تأتي من GitHub Variables (`VITE_API_BASE_URL`, `VITE_CSRF_COOKIE_NAME`, `VITE_PLATFORM_TENANT_ID`) مع قيم افتراضية مطابقة لملف `frontend/.env.production` الموجود على السيرفر.
 3. **على السيرفر:**
-   - `git reset --hard <sha>` (المصدر مطلوب لأن الهجرات تعمل بـ `ts-node`).
+   - `git reset --hard <sha>` (المصدر مطلوب لسكربتات النشر والرجوع الاحتياطي للهجرات بـ `ts-node`).
    - `npm ci` للباك إند **فقط** إذا تغيّر `package-lock.json` (بصمة محفوظة في `node_modules/.zs-lock-hash`).
    - فك الحزمة في `/var/www/zsystems/.deploy-stage`، ثم إنشاء نسخة PostgreSQL ساعية مشفرة **قبل** تشغيل أي هجرة. إذا فشل النسخ يتوقف النشر ولا تتغير القاعدة.
    - تشغيل الهجرات **قبل** تبديل الكود. إذا فشل فحص الصحة بعد التبديل يعود الكود السابق، وتبقى نسخة ما قبل الهجرة متاحة للاسترجاع المتحكم به.
@@ -37,6 +37,17 @@ GitHub branch: main
 6. **إعادة تحميل Nginx** ثم إشعار تليجرام.
 
 > ملاحظة: `/var/www/zsystems/update.sh` القديم على السيرفر ما زال يبني على السيرفر نفسه — لا تستخدمه إلا للطوارئ.
+
+### 2-e. تقليل توقف النشر — المرحلة الأولى (DEPLOY-14)
+
+كل نشر كان يوقف الباك إند 95–100 ثانية حتى بلا هجرات، منها ~78 ثانية في `migration:list` و`migration:run` بسبب `ts-node` على ~490 ملفاً. المرحلة الأولى:
+
+- **الهجرات من JS المبني:** `backend/scripts/migrate-entry.cjs` يشغّل `database/migrate.js` من الحزمة المفكوكة (`ZS_MIGRATE_DIST`) مع `NODE_PATH` على `backend/node_modules` وcwd على `backend/`. `ZS_MIGRATE_FROM_JS=0` (GitHub var) يرجع لـ `ts-node` بلا تغيير كود، والرجوع تلقائي أيضاً عند غياب dist المبني (ضروري لأن dist الجديد يختفي بعد `swap_back` و`migration:revert` يحتاج `down`). مهلات سحابة فقط في `createDb`: `lock_timeout` 10 ثوانٍ و`statement_timeout` 5 دقائق (قابلة للضبط من env)؛ الهجرة الأطول تضع `SET LOCAL statement_timeout` داخل `up` نفسه. `CREATE INDEX CONCURRENTLY` غير ممكن حالياً لأن Kysely يشغّل كل الهجرات المعلقة في معاملة واحدة (بلا `disableTransactions`)، والفهرس الكبير له مسار منفصل خارج هذه المرحلة — تناقض موثق مع حارس يفرض CONCURRENTLY بعد 0373، لم يُلمس الحارس.
+- **التصنيف (stage 3a، والقديمة شغالة):** `ZS_DEPLOY_FAST_PATH=0` افتراضياً ⇒ كل نشر maintenance. عند `1`: بوابة قراءة فقط (علامة verified، `DATABASE_USER=zs_app`، migrator باسم `zs_migrator` وكلمة سر من `/etc/zsystems/migrator.env` ثم `backend/.env`، قائمة هجرات مبنية، وعدد صفوف `kysely_migration` يساوي عدد applied)؛ أي شك ⇒ maintenance مع طباعة السبب، ولا إصلاح ولا كتابة في هذه المرحلة. هجرات معلقة أو `ZS_APPLY_NGINX=1` ⇒ maintenance. لا معلقة + `backend/dist` متطابق + لا تغيير في `releases/` وملفي package + بصمة `backend/.env` مطابقة ⇒ **frontend-only** (تبديل واجهة فقط، بلا منع كتابة ولا PM2، رجوع تلقائي عند الفشل). غير ذلك ⇒ **restart**: preflight على 3100 بمفتاحي `ZS_PREFLIGHT=1` و`DISABLE_SCHEDULERS=true` inline فقط (لا يُصدَّران ولا يُكتبان في `.env`، ويُحذفان من بيئة أي pm2)، ثم منع كتابة وتصريف كتّاب (مهلة 20 ثانية، والفشل يرفع المنع ويلغي النشر والقديمة شغالة) وتبديل المجلدين وreload وفحص صحة ورفع منع؛ فشل الصحة أو الانقطاع بعد التبديل يرجع للقديمة والقاعدة لا تُمس نهائياً. مسار maintenance هو الترتيب الحالي نفسه مع تصريف قبل إيقاف الباك إند. الترحيل المبني والاحتفاظ بالـ assets والتصريف والفحص الأسرع وrelease-state تعمل في كل المسارات حتى مع `ZS_DEPLOY_FAST_PATH=0`.
+- **التصريف:** بعد إثبات منع الكتابة انتظار ثانية، ثم T0 من `clock_timestamp()`؛ المعاملة مانعة فقط إذا `application_name='backend-new'` وبدأت عند/قبل T0 أو كتبت (`backend_xid`) أو idle-in-transaction؛ النجاح 3 قراءات صفر متتالية بفاصل 0.25 ثانية. القراءات تستمر أثناء المنع فلا timeout كاذب.
+- **الاحتفاظ بالـ assets:** قبل كل تبديل واجهة تُربط (hard link) ملفات `assets/` الموجودة في الحي وغير الموجودة في الجديد، 3 أيام من تاريخ خروجها المسجل في `.retained-assets` داخل `frontend/dist` (لا تجديد، ولا mtime). Nginx يخدم `/assets/` بـ `Cache-Control: public, immutable` عند 200 و`no-store` عند 404 (map على `$status`، مع هيدرز الأمان في الحالتين)؛ تطبيق Nginx دفعة مستقلة عبر `ZS_APPLY_NGINX`.
+- **release-state وrollback:** `/var/www/zsystems/.release-state` (600، ذري) يسجل SHA الحالي/السابق والمسار وحالة آخر نشر لمس الباك إند (هجرة؟ lockfile؟) وصلاحية كل `dist.prev` وبصمة `.env`. `scripts/deploy/rollback.sh` يرجع بالواجهة فقط بعد frontend-only، وبالمجلدين تحت منع كتابة وتصريف 3 ثوانٍ غير ذلك، ويرفض مع هجرة أو lockfile أو dist.prev مستهلك أو تكرار بلا `--roll-forward`. **بعد فتح الكتابة ممنوع استرجاع نسخة قاعدة البيانات؛ الإصلاح بترحيل جديد للأمام.** قفل flock واحد بين النشر والرجوع، لا يرثه أي عملية فرعية.
+- **القياس:** `scripts/deploy/measure-downtime.mjs` (بلا مكتبات، 240 طلب API/دقيقة كحد أقصى من حد 600؛ لا يُشغَّل من شبكة محل فيها كاشير) يقيس أطول توقف قراءة/كتابة و404 الـ assets السابقة. الإطلاق تدريجي وبموافقات مستقلة: merge مع `ZS_DEPLOY_FAST_PATH=0` وقياس حي، ثم `1` ونشر واجهة فقط، ثم باك إند بلا هجرة، ثم تجربة rollback، ثم دفعة Nginx. عند الفشل: `ZS_DEPLOY_FAST_PATH=0`، ولو المشكلة في الترحيل المبني: `ZS_MIGRATE_FROM_JS=0`.
 
 ### 2-b. النسخ الاحتياطي
 

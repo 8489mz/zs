@@ -34,6 +34,7 @@ import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage
 import { AuditService } from '../../../core/audit/audit.service';
 import { currencyMoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
+import { schedulersDisabled } from '../../../common/utils/schedulers-disabled.util';
 import type {
   MarketplaceSkuMapping,
   RepricingBotLog,
@@ -73,6 +74,7 @@ export class MarketplaceSyncRepricingService {
   }
 
   onModuleInit() {
+    if (schedulersDisabled()) return;
     if (!isCloudOnlySchedulerEligible('marketplace-sync-repricing')) return; // desktop: cloud-only scheduler stays off
     // Run background scheduled repricer every 20 minutes safely
     this.repricingTimer = setInterval(
