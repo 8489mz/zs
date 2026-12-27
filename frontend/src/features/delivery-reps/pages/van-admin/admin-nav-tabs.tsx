@@ -174,11 +174,11 @@ export function AdminNavTabs({
           minHeight: '36px',
           padding: '6px 12px',
           borderRadius: '8px',
-          fontSize: '12px',
+          fontSize: '12.5px',
           fontWeight: 600,
-          border: isActive ? '1px solid #170e5e' : '1px solid #e2e8f0',
+          border: isActive ? '1px solid #170e5e' : '1px solid #cbd5e1',
           background: isActive ? '#170e5e' : '#f8fafc',
-          color: isActive ? '#ffffff' : '#334155',
+          color: isActive ? '#ffffff' : '#1e293b',
           cursor: 'pointer',
           transition: 'none',
           boxSizing: 'border-box',
@@ -188,35 +188,36 @@ export function AdminNavTabs({
         onMouseEnter={(e) => {
           if (!isActive) {
             e.currentTarget.style.background = '#f1f5f9';
-            e.currentTarget.style.borderColor = '#cbd5e1';
+            e.currentTarget.style.borderColor = '#94a3b8';
           }
         }}
         onMouseLeave={(e) => {
           if (!isActive) {
             e.currentTarget.style.background = '#f8fafc';
-            e.currentTarget.style.borderColor = '#e2e8f0';
+            e.currentTarget.style.borderColor = '#cbd5e1';
           }
         }}
       >
-        <span style={{ display: 'inline-flex', flexShrink: 0, opacity: isActive ? 1 : 0.85 }}>
+        <span style={{ display: 'inline-flex', flexShrink: 0, color: isActive ? '#ffffff' : '#334155' }}>
           {tab.icon}
         </span>
         <span>{tab.label}</span>
         {tab.count !== undefined && (
           <span
+            className="van-hub-num"
             style={{
               flexShrink: 0,
               background: isActive
                 ? 'rgba(255,255,255,0.22)'
                 : tab.badgeBg || '#e2e8f0',
-              color: isActive ? '#ffffff' : tab.badgeColor || '#475569',
-              fontSize: '10.5px',
+              color: isActive ? '#ffffff' : tab.badgeColor || '#334155',
+              fontSize: '12px',
               fontWeight: 700,
-              padding: '1px 6px',
+              padding: '1px 7px',
               borderRadius: '10px',
-              minWidth: '16px',
+              minWidth: '18px',
               textAlign: 'center',
-              lineHeight: '15px',
+              lineHeight: '16px',
             }}
           >
             {tab.count}
@@ -269,11 +270,11 @@ export function AdminNavTabs({
           minHeight: '38px',
           padding: '6px 12px',
           borderRadius: '9px',
-          fontSize: '12.5px',
+          fontSize: '13px',
           fontWeight: 600,
-          border: isActive ? '1px solid #170e5e' : '1px solid #e2e8f0',
+          border: isActive ? '1px solid #170e5e' : '1px solid #cbd5e1',
           background: isActive ? '#170e5e' : '#f8fafc',
-          color: isActive ? '#ffffff' : '#334155',
+          color: isActive ? '#ffffff' : '#1e293b',
           cursor: 'pointer',
           transition: 'none',
           boxSizing: 'border-box',
@@ -284,17 +285,18 @@ export function AdminNavTabs({
         <span>{group.label}</span>
         {count > 0 && (
           <span
+            className="van-hub-num"
             style={{
               flexShrink: 0,
               background: isActive ? 'rgba(255,255,255,0.22)' : '#fee2e2',
-              color: isActive ? '#ffffff' : '#dc2626',
-              fontSize: '10.5px',
+              color: isActive ? '#ffffff' : '#b91c1c',
+              fontSize: '12px',
               fontWeight: 700,
-              padding: '1px 6px',
+              padding: '1px 7px',
               borderRadius: '10px',
-              minWidth: '16px',
+              minWidth: '18px',
               textAlign: 'center',
-              lineHeight: '15px',
+              lineHeight: '16px',
             }}
           >
             {count}

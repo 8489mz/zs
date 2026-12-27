@@ -235,6 +235,7 @@ export default function VanSalesAdminManagementPage() {
   return (
     <div
       dir="rtl"
+      className="van-admin-hub-page"
       style={{
         maxWidth: '1280px',
         width: 'min(100%, 1280px)',
