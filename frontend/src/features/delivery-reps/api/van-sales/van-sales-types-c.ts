@@ -70,6 +70,9 @@ export interface TripAdminDetails {
     isWithinGeofence?: boolean | null;
     geofenceStatus?: 'within_range' | 'out_of_range' | 'missing_rep_gps' | 'missing_customer_gps';
     items?: Array<{ name: string; qty: number; unitPrice: number; lineTotal: number }>;
+    status?: string;
+    cancelledAt?: string | null;
+    cancelReason?: string;
     isCreditOverridden?: boolean;
     creditOverrideReason?: string;
   }>;

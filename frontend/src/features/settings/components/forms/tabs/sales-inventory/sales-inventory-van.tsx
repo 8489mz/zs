@@ -51,8 +51,8 @@ export function SalesInventoryVanSettings({ form, disabled, showVanSettings }: S
         {showVanSettings && (
           <>
             {([
-              { key: 'vanBlindCountMode', label: 'جرد أعمى', hint: 'مفعل افتراضياً: أسماء الأصناف بس من غير الكمية المتوقعة، والعدّاد يبدأ من صفر والمندوب يزوّد. الفرق للمدير بس.' },
-              { key: 'vanBlindCashMode', label: 'كاش اليومية أعمى', hint: 'مفعل افتراضياً: خانة فاضية المندوب يكتب المعدود، والإجمالي المتوقع والفرق للمدير بس. سجل اليوم يفضل باين.' },
+              { key: 'vanBlindCountMode', label: 'حجب كمية الجرد', hint: 'اختياري، مقفول افتراضياً: أسماء الأصناف بس من غير الكمية المتوقعة، والعدّاد يبدأ من صفر والمندوب يزوّد. الفرق للمدير بس.' },
+              { key: 'vanBlindCashMode', label: 'حجب كاش اليومية', hint: 'اختياري، مقفول افتراضياً: خانة فاضية المندوب يكتب المعدود، والإجمالي المتوقع والفرق للمدير بس. سجل اليوم يفضل باين.' },
               { key: 'vanShowRepTargets', label: 'إظهار هدف المندوب الشهري', hint: 'مفعل افتراضياً: المندوب يشوف شريط تقدم هدف البيع وهدف التحصيل اللي المشرف حطه.' },
             ] as const).map((card) => (
               <div key={card.key} style={{ ...premiumCardStyle, cursor: 'default' }}>
@@ -89,7 +89,7 @@ export function SalesInventoryVanSettings({ form, disabled, showVanSettings }: S
                   <small className="muted" style={{ fontSize: '0.76rem', color: '#64748b' }}>
                     {t(
                       'settings.forms.tabs.sales_inventory_settings_tab.van_rep_discount_cap_desc',
-                      'الحد الأقصى للخصم الإجمالي (خصم السطور + خصم الفاتورة) الذي يمنحه أي مندوب. الافتراضي 5%. فوق الحد الفاتورة بتتقفل والمندوب يقلل الخصم. صفر يعني منع الخصم تماماً.',
+                      'الحد الأقصى لخصم المندوب على كل صنف لوحده وعلى إجمالي الفاتورة (خصم السطور + خصم الفاتورة). الافتراضي 5%. فوق الحد الفاتورة بتتقفل والمندوب يقلل الخصم. صفر يعني منع الخصم تماماً.',
                     )}
                   </small>
                 </div>

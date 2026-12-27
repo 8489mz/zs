@@ -12,8 +12,8 @@ export interface VanSettingsDrafts {
 export function vanSettingsDrafts(stored: Record<string, any>): VanSettingsDrafts {
   const cap = Number(stored.vanRepDiscountCapPercent);
   return {
-    blindCount: stored.vanBlindCountMode ?? stored.vanSettlementBlindMode ?? true,
-    blindCash: stored.vanBlindCashMode ?? stored.vanSettlementBlindMode ?? true,
+    blindCount: stored.vanBlindCountMode ?? stored.vanSettlementBlindMode ?? false,
+    blindCash: stored.vanBlindCashMode ?? stored.vanSettlementBlindMode ?? false,
     showTargets: stored.vanShowRepTargets ?? true,
     discountCap: Number.isFinite(cap) ? cap : 5,
     preSales: stored.vanPreSalesEnabled === true,

@@ -109,7 +109,8 @@ export class SubmitFieldReturnSlice {
       tripId: number;
       customerId: number;
       saleId?: number | null;
-      returnReason: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
+      returnReason?:
+        'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
       refundMethod?: 'credit' | 'cash';
       items: {
         productId: number;
@@ -519,7 +520,7 @@ export class SubmitFieldReturnSlice {
           customer_id: payload.customerId,
           sale_id: Number(payload.saleId),
           status: 'pending_approval',
-          return_reason: payload.returnReason,
+          return_reason: payload.returnReason || null,
           refund_method: payload.refundMethod || 'credit',
           total_amount: totalAmount,
           items_json: JSON.stringify(payload.items),

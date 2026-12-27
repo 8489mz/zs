@@ -137,6 +137,11 @@ export function AdminNavTabs({
       icon: <CreditCardIcon size={14} />,
     },
     {
+      key: 'reversals',
+      label: 'العمليات العكسية',
+      icon: <FileTextIcon size={14} />,
+    },
+    {
       key: 'customer_locations',
       label: 'مواقع العملاء GPS',
       icon: <MapPinIcon size={14} />,

@@ -18,6 +18,7 @@ import { VanPromotionsAdminTab } from '../components/VanPromotionsAdminTab';
 import { VanVisitsTrackingAdminTab } from '../components/VanVisitsTrackingAdminTab';
 import { VanTransferReviewAdminTab } from '../components/VanTransferReviewAdminTab';
 import { VanCustomerLocationAdminTab } from '../components/VanCustomerLocationAdminTab';
+import { VanReversalsAdminTab } from '../components/VanReversalsAdminTab';
 import { UpsertDeliveryRepModal } from '@/shared/components/delivery-reps/UpsertDeliveryRepModal';
 import { useVanSalesAdmin, type DeliveryRep } from '../hooks/useVanSalesAdmin';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
@@ -303,6 +304,7 @@ export default function VanSalesAdminManagementPage() {
 
       {activeTab === 'transfer_reviews' && <VanTransferReviewAdminTab />}
       {activeTab === 'customer_locations' && <VanCustomerLocationAdminTab />}
+      {activeTab === 'reversals' && <VanReversalsAdminTab />}
 
       {/* Tab 5: Fleet */}
       {activeTab === 'fleet' && <FleetVehiclesTab />}

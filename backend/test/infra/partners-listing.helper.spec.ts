@@ -17,6 +17,15 @@ assert.equal(parsed.isUnpagedDefault, false);
 const unpaged = parsePartnersListQuery({});
 assert.equal(unpaged.isUnpagedDefault, true);
 
+// INV-POS-CUSTOMER-SEARCH-PARAM: POS sends ?search=<term>&limit=10 —
+// the parser must honor those aliases, or the search is silently
+// ignored and POS shows the first customers by id (a wholesale
+// customer added later never appears in POS search).
+const posSearch = parsePartnersListQuery({ search: 'ابو يو', limit: '10' });
+assert.equal(posSearch.q, 'ابو يو');
+assert.equal(posSearch.pageSize, 10);
+assert.equal(posSearch.isUnpagedDefault, false);
+
 assert.deepEqual(
   mapCustomerRow({
     id: 7 as never,

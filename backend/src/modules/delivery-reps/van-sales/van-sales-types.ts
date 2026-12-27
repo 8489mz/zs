@@ -338,6 +338,7 @@ export type SettleTripPayload = {
   unloadRemainingToWarehouse: boolean;
   countedStock?: { productId: number; countedQty: number }[];
   nightStockApproved?: boolean;
+  deferStockCount?: boolean;
   nightStockNotes?: string;
   endOdometer?: number;
   chargeStockVarianceToRep?: boolean;
@@ -500,7 +501,7 @@ export type SubmitFieldReturnPayload = {
   tripId: number;
   customerId: number;
   saleId?: number | null;
-  returnReason: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
+  returnReason?: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
   refundMethod?: 'credit' | 'cash';
   items: {
     productId: number;

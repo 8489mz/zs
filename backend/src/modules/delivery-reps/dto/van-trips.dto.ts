@@ -93,6 +93,10 @@ export class SettleTripAdminDto {
   nightStockApproved?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  deferStockCount?: boolean;
+
+  @IsOptional()
   @IsString()
   nightStockNotes?: string;
 
@@ -348,4 +352,35 @@ export class ReturnLoadItemDto {
   @IsString()
   @IsNotEmpty()
   supervisorPassword!: string;
+}
+
+export class GrantLateDiscountDto {
+  @IsNumber()
+  @Min(0.001)
+  amount!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  supervisorPassword!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  clientTxId?: string;
+}
+
+export class ReverseFieldCollectionDto {
+  @IsString()
+  @IsNotEmpty()
+  supervisorPassword!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason!: string;
 }
