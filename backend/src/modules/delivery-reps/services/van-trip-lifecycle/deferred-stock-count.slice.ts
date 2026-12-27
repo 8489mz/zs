@@ -100,12 +100,15 @@ export async function clearSupersededDeferredCounts(
   exceptTripId: number,
   actorUserId?: number | null,
 ): Promise<void> {
-  const col = await sql<{
-    ok: number;
-  }>`select 1 as ok from information_schema.columns where table_name = 'van_sales_trips' and column_name = 'stock_count_deferred_at'`.execute(
-    trx,
-  );
-  if (!col.rows?.length) return;
+  // Query-builder form (not raw sql``.execute): recording-mock DBs in
+  // settle specs implement selectFrom but have no executorProvider.
+  const col = await trx
+    .selectFrom('information_schema.columns')
+    .select(['column_name'])
+    .where('table_name', '=', 'van_sales_trips')
+    .where('column_name', '=', 'stock_count_deferred_at')
+    .execute();
+  if (!col?.length) return;
   await trx
     .updateTable('van_sales_trips')
     .set({
