@@ -292,11 +292,9 @@ export class AllocateTendersAndDeliveryService {
         : null;
     const hasAccountStory = Boolean(
       customerBalanceSnapshot &&
-      (customerBalanceSnapshot.priorBalance > 0 ||
-        customerBalanceSnapshot.priorStoreCredit > 0 ||
-        customerBalanceSnapshot.accountExcess > 0 ||
+      (customerBalanceSnapshot.accountExcess > 0 ||
         customerBalanceSnapshot.storeCreditUsed > 0 ||
-        remainingDebt > 0),
+        (customerBalanceSnapshot.priorBalance > 0 && paidAmount > 0)),
     );
     let deliveryRepId: number | null = null;
     let deliveryStatus: string | null = null;

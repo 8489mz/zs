@@ -545,6 +545,7 @@ export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
  * Exhaustive classification of EVERY JSON / JSONB / `*_json` column across all 333 tenant tables.
  */
 export const JSONB_COLUMN_CATALOG: Record<string, JsonbColumnClassification> = {
+  'sales.customer_balance_snapshot': { mode: 'exempt', reason: 'Frozen customer-balance amounts snapshot; embeds no DB row ID' },
   // Remapped JSONB columns holding internal entity IDs
   'pos_kitchen_printers.category_ids': { mode: 'remap', handler: 'int_array:product_categories' },
   'product_pos_modifiers.default_options_ids': { mode: 'remap', handler: 'int_array:pos_modifier_options' },

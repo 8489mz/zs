@@ -177,15 +177,13 @@ export class ReturnsSaleReturnService {
     // is ignored (never trust a caller-supplied method). Only the
     // store_credit settlement mode is not cash.
     const refundMethod = 'cash';
-    const originalPayments = await trx.selectFrom('sale_payments').select(['payment_channel', 'amount', 'applied_amount'])
+    const originalPayments = await trx.selectFrom('sale_payments').select(['payment_channel', 'amount', sql<string | null>`to_jsonb(sale_payments)->>'applied_amount'`.as('applied_amount')])
       .where('sale_id', '=', Number(sale.id)).where('tenant_id', '=', scope.tenantId).execute();
     const previousRefundRows = await trx.selectFrom('return_documents')
       .select(['refund_method', 'settlement_mode', 'refund_allocations', 'total'])
       .where('return_type', '=', 'sale').where('invoice_id', '=', Number(sale.id))
       .where('tenant_id', '=', scope.tenantId).execute();
-    // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: a return refunds the
-    // invoice-applied share only — retained excess already sits on
-    // the customer account and must never be refunded a second time.
+    // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: refund invoice-applied only; retained excess stays on account.
     let originalPaid = originalPayments.length
       ? originalPayments.reduce((sum, row) => sum + Number(row.applied_amount ?? row.amount ?? 0), 0) : Number(sale.paid_amount || 0);
     // INV-SALE-RETURN-CASH-ONLY: the original payment split is NOT

@@ -558,6 +558,7 @@ export class CancelSaleService {
       // shifts to the customer's CURRENT prior debt first, then to
       // store credit; original prior/store portions stay untouched.
       let cancelledReallocation: { appliedToPriorBalance: number; newStoreCredit: number } | null = null;
+      let cancelledSnapshotJson: string | null = null;
       if (isAccountExcessSale && balanceSnapshot && sale.customer_id) {
         const customerRow = await trx
           .selectFrom('customers')
@@ -615,12 +616,7 @@ export class CancelSaleService {
             ),
           },
         };
-        await trx
-          .updateTable('sales')
-          .set({ customer_balance_snapshot: JSON.stringify(updatedSnapshot) } as never)
-          .where('id', '=', saleId)
-          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
-          .execute();
+        cancelledSnapshotJson = JSON.stringify(updatedSnapshot);
       }
 
       // Reconcile Customer Loyalty Points on Cancellation (ZS-078)
@@ -743,6 +739,7 @@ export class CancelSaleService {
       await trx
         .updateTable('sales')
         .set({
+          ...(cancelledSnapshotJson ? { customer_balance_snapshot: cancelledSnapshotJson } : {}),
           status: 'cancelled',
           cancel_reason: String(reason || '').trim(),
           cancelled_by: auth.userId,

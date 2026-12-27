@@ -11,7 +11,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 44 (24) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 26 (23) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
-| `sales` | 7 | 33 (22) | 6 | 20 | 233 (120) |
+| `sales` | 7 | 32 (22) | 6 | 20 | 233 (120) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 71 (38) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 212 (83) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 73 (38) |
@@ -156,7 +156,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/sales` | `backend/src/modules/sales/services/create-sale/insert-sale-and-stock.ts` | 2 | insert, update |
 | `modules/sales` | `backend/src/modules/sales/services/kds.service.ts` | 1 | update |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/adjust-sale-payments.service.ts` | 1 | update |
-| `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/cancel-sale.service.ts` | 2 | update |
+| `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/cancel-sale.service.ts` | 1 | update |
 | `modules/sales` | `backend/src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts` | 2 | update |
 | `modules/sales` | `backend/src/modules/sales/services/sales-pos-audit.helper.ts` | 1 | update |
 | `modules/storefront` | `backend/src/modules/storefront/services/storefront-merchant-orders.service.ts` | 2 | update, delete |
