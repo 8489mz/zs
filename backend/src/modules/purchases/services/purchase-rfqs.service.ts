@@ -12,6 +12,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Kysely, sql } from 'kysely';
+import { resolveDocumentUnits } from '../../../common/utils/document-unit-multiplier.engine';
 import { Database } from '../../../database/database.types';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
@@ -535,8 +536,13 @@ export class PurchaseRfqsService {
         .returningAll()
         .executeTakeFirstOrThrow();
 
-      // 5. Insert PO Items
-      for (const poItem of poItemsToInsert) {
+      // 5. Insert PO Items, each with the multiplier of the unit the RFQ names.
+      const units = await resolveDocumentUnits(
+        trx,
+        tenantId,
+        poItemsToInsert.map((line) => ({ productId: line.product_id, unitName: line.unit_name })),
+      );
+      for (const [index, poItem] of poItemsToInsert.entries()) {
         await trx
           .insertInto('purchase_order_items')
           .values({
@@ -546,6 +552,7 @@ export class PurchaseRfqsService {
             product_id: poItem.product_id,
             product_name: poItem.product_name,
             unit_name: poItem.unit_name,
+            unit_multiplier: units[index]?.multiplier ?? 1,
             quantity: poItem.quantity,
             received_quantity: 0,
             unit_cost: poItem.unit_cost,

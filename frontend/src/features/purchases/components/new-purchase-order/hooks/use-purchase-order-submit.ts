@@ -283,7 +283,8 @@ export function usePurchaseOrderSubmit({
         qty: lineQty,
         cost: lineCost,
         total: lineQty * lineCost,
-        unitName: 'Piece',
+        // The quantity is counted in the base unit.
+        unitName: products.find((product) => product.id === line.productId)?.baseUnitName ?? '',
         unitMultiplier: 1,
         locationId: line.warehouseId,
         categoryId: line.categoryId,

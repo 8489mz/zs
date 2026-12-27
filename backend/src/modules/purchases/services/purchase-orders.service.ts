@@ -16,6 +16,7 @@ import { currencyMoneyDigits } from '../../accounting/engines/money-minor-units.
 import { calculatePurchaseOrderTotals } from '../engines/purchase-order-totals.engine';
 import { loadAntiTheftSettings } from '../../../common/utils/anti-theft-settings.util';
 import { AppError } from '../../../common/errors/app-error';
+import { applyDocumentUnits } from '../../../common/utils/document-unit-multiplier.engine';
 
 @Injectable()
 export class PurchaseOrdersService {
@@ -297,6 +298,7 @@ export class PurchaseOrdersService {
         .where('tenant_id', '=', scope.tenantId)
         .execute();
 
+      await applyDocumentUnits(trx, scope.tenantId, payload.items);
       for (const [index, item] of payload.items.entries()) {
         await trx
           .insertInto('purchase_order_items')
@@ -310,10 +312,7 @@ export class PurchaseOrdersService {
             quantity: item.quantity,
             received_quantity: 0,
             unit_cost: item.unitCost,
-            unit_multiplier:
-              Number.isFinite(Number(item.unitMultiplier)) && Number(item.unitMultiplier) > 0
-                ? Number(item.unitMultiplier)
-                : 1,
+            unit_multiplier: item.unitMultiplier ?? 1,
             tax_rate: item.taxRate || 0,
             discount: item.discount || 0,
             total: totals.lineTotals[index],
@@ -448,6 +447,19 @@ export class PurchaseOrdersService {
       if (Number(updated.numUpdatedRows) !== 1) throw new BadRequestException('أمر الشراء لم يعد مسودة');
 
       if (payload.items && payload.items.length > 0) {
+        const storedLines = await trx
+          .selectFrom('purchase_order_items')
+          .select(['product_id', 'unit_name', 'unit_multiplier'])
+          .where('purchase_order_id', '=', id)
+          .where('tenant_id', '=', scope.tenantId)
+          .execute();
+        await applyDocumentUnits(trx, scope.tenantId, payload.items, {
+          kept: storedLines.map((line) => ({
+            productId: Number(line.product_id),
+            unitName: line.unit_name,
+            unitMultiplier: line.unit_multiplier,
+          })),
+        });
         await trx
           .deleteFrom('purchase_order_items')
           .where('purchase_order_id', '=', id)
@@ -466,10 +478,7 @@ export class PurchaseOrdersService {
               quantity: item.quantity,
               received_quantity: 0,
               unit_cost: item.unitCost,
-              unit_multiplier:
-                Number.isFinite(Number(item.unitMultiplier)) && Number(item.unitMultiplier) > 0
-                  ? Number(item.unitMultiplier)
-                  : 1,
+              unit_multiplier: item.unitMultiplier ?? 1,
               tax_rate: item.taxRate || 0,
               discount: item.discount || 0,
               total: totals.lineTotals[index],
@@ -622,7 +631,13 @@ export class PurchaseOrdersService {
       note: `فاتورة محولة تلقائياً من أمر الشراء #${order.order_number}`,
     };
 
-    const res = await this.purchasesWrite.createPurchase(purchasePayload, auth, `purchase-order-conversion-${id}`);
+    // The bill keeps each order line's unit, even if the product's units changed since.
+    const res = await this.purchasesWrite.createPurchase(
+      purchasePayload,
+      auth,
+      `purchase-order-conversion-${id}`,
+      purchasePayload.items,
+    );
     const createdPurchaseId = Number(res?.purchaseId || (res as { purchase?: { id?: unknown } })?.purchase?.id || 0);
     if (!createdPurchaseId) throw new BadRequestException('لم يتم إنشاء فاتورة مشتريات صالحة');
 

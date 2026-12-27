@@ -40,6 +40,7 @@ import {
 } from '../engines/duplicate-bill-detector.engine';
 import { assertImportProjectInTenant } from '../helpers/purchase-import-project.helper';
 import { assertSupplierInvoiceUnique } from '../helpers/supplier-invoice-uniqueness.helper';
+import { applyDocumentUnits, type DocumentUnitClaim } from '../../../common/utils/document-unit-multiplier.engine';
 import { tenantBaseCurrency } from '../../accounting/accounting-currency';
 import {
   currencyMoneyDigits,
@@ -226,6 +227,8 @@ export class PurchasesWriteCreateService {
     payload: UpsertPurchaseDto,
     auth: AuthContext,
     idempotencyKey?: string,
+    // Server-only: lines of the order being converted. Never read from the body.
+    keptUnits?: ReadonlyArray<DocumentUnitClaim>,
   ): Promise<Record<string, unknown>> {
     const scope = requireTenantScope(auth);
     await validatePurchaseCreateDiscipline(
@@ -308,6 +311,7 @@ export class PurchasesWriteCreateService {
         const items = payload.items || [];
         if (!items.length)
           throw new AppError('Purchase must include at least one item', 'PURCHASE_ITEMS_REQUIRED', 400);
+        await applyDocumentUnits(trx, scope.tenantId, items, { kept: keptUnits });
         ensureUniqueFlowItems(
           items,
           'PURCHASE_DUPLICATE_PRODUCT',

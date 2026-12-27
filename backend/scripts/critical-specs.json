@@ -379,6 +379,7 @@
     "test/critical/negative-stock-allowance.spec.ts",
     "test/critical/negative-stock-paths.spec.ts",
     "test/critical/wac-inventory-drift.spec.ts",
+    "test/critical/purchase-unit-authority.spec.ts",
     "test/critical/phase1-b1-reports-sales.spec.ts",
     "test/critical/phase1-b2-sales-settings.spec.ts",
     "test/critical/phase1-b3-sales-storefront.spec.ts",
