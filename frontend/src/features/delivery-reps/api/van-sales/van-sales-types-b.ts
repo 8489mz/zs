@@ -457,7 +457,7 @@ export interface VanVehicleStockRecord {
   vehiclePlate: string;
   vanLocationId: number | null;
   vanLocationName: string | null;
-  openTrip: { id: number; openedAt: string | null } | null;
+  openTrip: { tripId: number; openedAt: string | null } | null;
   pendingDeferredCount: {
     tripId: number;
     deferredAt: string | null;

@@ -290,7 +290,7 @@ export const vanAdminTripsApi = {
   // INV-VAN-SUPERVISOR-VEHICLE-STOCK: vehicle stock, morning
   // count resolution and direct return inside إدارة الفان.
   listVehicleStock: async (): Promise<VanVehicleStockRecord[]> => {
-    const res = await http('/api/van-sales/admin/vehicle-stock');
+    const res = (await http('/api/van-sales/admin/vehicle-stock')) as { vehicles?: VanVehicleStockRecord[] };
     return res?.vehicles || [];
   },
 

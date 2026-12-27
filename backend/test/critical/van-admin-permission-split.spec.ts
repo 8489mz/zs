@@ -26,7 +26,7 @@
  *    holder — that openness is exactly the trial leak (a rep reading
  *    another rep's trips and figures).
  * 3. A rep holding only 'deliveryReps' (even with 'sales' +
- *    'inventory') is 403 on ALL 75 admin routes; a sales-only user
+ *    'inventory') is 403 on ALL 78 admin routes; a sales-only user
  *    is 403 on all 72.
  * 4. A supervisor holding 'deliveryRepsAdmin' passes the 68 routes
  *    (payroll push still needs its HR gate); the platform
@@ -149,7 +149,7 @@ async function main(): Promise<void> {
   // 2. The full 75-route admin table: 72 supervisor-only, transfer-review
   // pair supervisor-or-accounting, payroll push keeps its HR gate.
   {
-    assert.equal(handlerMethods.length, 75, `expected 75 admin routes, found ${handlerMethods.length}`);
+    assert.equal(handlerMethods.length, 78, `expected 78 admin routes, found ${handlerMethods.length}`);
     assert.equal(
       Reflect.getMetadata(REQUIRED_FEATURE_KEY, VanSalesAdminController),
       'deliveryReps',
@@ -194,7 +194,7 @@ async function main(): Promise<void> {
     console.log('2. admin-controller table (72 supervisor-only + 2 transfer-review + payroll HR gate), passed');
   }
 
-  // 3. A rep is 403 on ALL 75 admin routes — even with sales + inventory.
+  // 3. A rep is 403 on ALL 78 admin routes — even with sales + inventory.
   {
     const rep = authContext({ permissions: ['deliveryReps'] });
     const repWide = authContext({ permissions: ['deliveryReps', 'sales', 'inventory'] });
@@ -215,7 +215,7 @@ async function main(): Promise<void> {
         `sales-only user must be 403 on ${method}`,
       );
     }
-    console.log('3. rep (deliveryReps / +sales+inventory) and sales-only: 403 on all 75 admin routes, passed');
+    console.log('3. rep (deliveryReps / +sales+inventory) and sales-only: 403 on all 78 admin routes, passed');
   }
 
   // 4. A supervisor holding deliveryRepsAdmin passes; payroll push still needs its HR gate.
