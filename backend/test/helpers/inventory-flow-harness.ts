@@ -141,13 +141,11 @@ export async function bootInventoryFlow(currency: string, tenantId = `flow-${cur
   const scopeService = new InventoryScopeService(db);
   const transfers = new InventoryTransferService(db, tx, audit, scopeService, idempotency, posting);
   const counts = new InventoryCountService(db, tx, audit, scopeService, idempotency, posting);
-  // The adjustment response embeds a movement list read on the pool handle; PGlite has one connection, so it is stubbed.
-  const responseOnlyCounts = { listStockMovements: async () => ({ stockMovements: [] }) } as never;
   const adjustments = new InventoryAdjustmentService(
     db,
     tx,
     audit,
-    responseOnlyCounts,
+    counts,
     scopeService,
     idempotency,
     posting,
