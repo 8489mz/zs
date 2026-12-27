@@ -178,9 +178,9 @@ zs_classify_fast() {
   ZS_DEPLOY_REASON="backend dist identical, no pending migrations, env unchanged"
 }
 zs_run_frontend_only() {
-  # Swap frontend/dist only. No write-block, no pm2, backend
-  # and its dist.prev untouched. Failure swaps the frontend
-  # back (here, or via the exit trap on TERM/SSH drop).
+  # Swap frontend/dist only (no write-block/pm2); same-build
+  # redeploy skips the swap (dist.prev preserved).
+  zs_same_build_frontend_skip && return 0
   zs_retain_assets "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist" || return 1
   zs_restore_apk "$STAGE_DIR/frontend/dist"
   zs_swap_in "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist" || return 1

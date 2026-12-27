@@ -60,10 +60,8 @@ zs_rollback_health() {
 # completed. The exit trap uses exactly this - never guesses.
 RB_BACKEND_STATE=0
 RB_FRONTEND_STATE=0
-RB_BLOCK_ON=0
-RB_BLOCK_PREEXISTING=0
-RB_RENEWER_ON=0
 RB_DONE=0
+RB_KEEP_BLOCK=0
 
 zs_exchange() {
   # $1 = live dir, $2 = state var. Exchange live and live.prev
@@ -100,6 +98,25 @@ reload_backend() {
   fi
 }
 
+rb_block_is_ours() {
+  # Ownership is the TOKEN, not a marker existing before start:
+  # an expired (or dead deploy's) marker is replaced by
+  # write_block_on under this run's token, so it is ours to
+  # lift once the running version is healthy. A different
+  # on-disk token (write_block_on never reached, frontend-only
+  # path) is never touched.
+  [ -n "${WRITE_BLOCK_TOKEN:-}" ] && [ "$(write_block_current_token 2>/dev/null)" = "$WRITE_BLOCK_TOKEN" ]
+}
+
+rb_lift_own_block() {
+  # Stop the renewer, then lift only our own block. Caller has
+  # proven the running version healthy.
+  write_block_stop_renewer || true
+  if rb_block_is_ours; then
+    write_block_off || echo "::warning::write-block could not be lifted; its TTL expiry auto-lifts it" >&2
+  fi
+}
+
 rollback_exit_trap() {
   # SSH loss / TERM / HUP / failure after a swap must not leave
   # a half-swapped build with writes blocked until the TTL:
@@ -109,19 +126,14 @@ rollback_exit_trap() {
   local rc=$?
   trap - EXIT
   trap '' INT TERM HUP
-  # The flag on disk is the truth, not the variable: a kill
-  # during write_block_on (flag installed, probe unfinished,
-  # RB_BLOCK_ON still 0) must still lift it, as in the deploy
-  # trap - otherwise writes stay blocked until the TTL.
-  # Lift only what THIS run set: a block a previous deploy
-  # left on purpose (recorded before start) stays up.
-  local block_on=0
-  if [ "$RB_BLOCK_ON" = "1" ] && [ "$RB_BLOCK_PREEXISTING" != "1" ]; then
-    block_on=1
-  elif [ "$RB_BLOCK_PREEXISTING" != "1" ] && type write_block_is_on > /dev/null 2>&1 && write_block_is_on; then
-    block_on=1
-  fi
-  if [ "$RB_DONE" != "1" ] && { [ "$RB_BACKEND_STATE" != "0" ] || [ "$RB_FRONTEND_STATE" != "0" ] || [ "$block_on" = "1" ]; }; then
+  # The token on disk is the truth, not the variable: a kill
+  # during write_block_on (flag installed under our token,
+  # probe unfinished) must still lift
+  # it - otherwise writes stay blocked until the TTL. A
+  # marker carrying another token is not ours: never touch.
+  local block_ours=0
+  if rb_block_is_ours; then block_ours=1; fi
+  if [ "$RB_DONE" != "1" ] && { [ "$RB_BACKEND_STATE" != "0" ] || [ "$RB_FRONTEND_STATE" != "0" ] || [ "$block_ours" = "1" ]; }; then
     echo "::error::rollback interrupted (rc=$rc) - putting the outgoing build back" >&2
     zs_exchange_undo "$TARGET_DIR/frontend/dist" "$RB_FRONTEND_STATE" || true
     zs_exchange_undo "$TARGET_DIR/backend/dist" "$RB_BACKEND_STATE" || true
@@ -130,14 +142,11 @@ rollback_exit_trap() {
       reload_backend
       zs_rollback_health || healthy=0
     fi
-    if [ "$RB_RENEWER_ON" = "1" ] || [ "$block_on" = "1" ]; then write_block_stop_renewer || true; RB_RENEWER_ON=0; fi
-    if [ "$block_on" = "1" ]; then
-      if [ "$healthy" = "1" ]; then
-        write_block_off || echo "::warning::write-block could not be lifted; its TTL expiry auto-lifts it" >&2
-      else
-        echo "::error::outgoing build unhealthy after interruption undo - write-block stays until its TTL expiry" >&2
-      fi
-      RB_BLOCK_ON=0
+    if [ "$healthy" = "1" ] && [ "$RB_KEEP_BLOCK" != "1" ]; then
+      rb_lift_own_block
+    else
+      write_block_stop_renewer || true
+      echo "::error::outgoing build unhealthy after interruption undo - write-block stays until its TTL expiry" >&2
     fi
     if [ "$rc" -eq 0 ]; then rc=1; fi
   fi
@@ -162,12 +171,10 @@ LOCK_FILE="${ZS_DEPLOY_LOCK_FILE:-/var/www/zsystems/.deploy.lock}"
 if [ "${ZS_DEPLOY_LOCK_HELD:-}" != "1" ]; then
   zs_acquire_lock "$LOCK_FILE" "$$" || refuse "another deploy or rollback is running"
 fi
-# Record block ownership before starting: the trap (and the
-# success path) lift only a block this run set, never one a
-# previous deploy left in place on purpose.
-if type write_block_is_on > /dev/null 2>&1 && write_block_is_on; then
-  RB_BLOCK_PREEXISTING=1
-fi
+# Write-block ownership is by token (rb_block_is_ours): a
+# marker left by an expired/dead deploy is replaced under
+# this run's token and lifted once the running build is
+# healthy; a marker we never replaced is never touched.
 trap rollback_exit_trap EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -208,9 +215,7 @@ fi
 [ -d "$TARGET_DIR/frontend/dist.prev" ] || refuse "frontend dist.prev missing"
 
 write_block_on || refuse "could not prove the write-block active"
-RB_BLOCK_ON=1
 write_block_start_renewer "$$"
-RB_RENEWER_ON=1
 drain_rc=0
 zs_drain_writers 3 || drain_rc=$?
 if [ "$drain_rc" -ne 0 ]; then
@@ -228,22 +233,15 @@ if ! zs_rollback_health; then
   RB_FRONTEND_STATE=0
   reload_backend
   if zs_rollback_health; then
-    write_block_stop_renewer
-    RB_RENEWER_ON=0
-    [ "$RB_BLOCK_PREEXISTING" = "1" ] || write_block_off || true
-    RB_BLOCK_ON=0
+    rb_lift_own_block
   else
     echo "::error::outgoing build also unhealthy - write-block stays until its TTL expiry" >&2
+    RB_KEEP_BLOCK=1
     write_block_stop_renewer
-    RB_RENEWER_ON=0
-    RB_BLOCK_ON=0
   fi
   exit 1
 fi
+rb_lift_own_block
 RB_DONE=1
-write_block_stop_renewer
-RB_RENEWER_ON=0
-[ "$RB_BLOCK_PREEXISTING" = "1" ] || write_block_off || echo "::warning::write-block could not be lifted; its TTL expiry auto-lifts it" >&2
-RB_BLOCK_ON=0
 zs_state_write "backend_sha=$PREVIOUS_SHA" "backend_had_migration=0" "backend_lockfile_changed=0" || true
 if [ "$ROLL_FORWARD" = "1" ]; then finish false; else finish true; fi

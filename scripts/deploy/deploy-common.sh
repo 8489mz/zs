@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Shared deploy helpers (DEPLOY-14): release-state, the shared
-# deploy/rollback lock, writer drain, and small swap/pm2 helpers.
-# Sourced by oracle-remote.sh (after the source reset, so this
-# deploy's version runs), by fast-path.sh and by rollback.sh.
-# Never prints secrets. Every command that might read stdin gets
-# </dev/null: oracle-remote.sh itself arrives via bash -s.
+# Shared deploy helpers (DEPLOY-14): release-state, shared
+# lock, writer drain, swap/pm2 helpers. Sourced by
+# oracle-remote.sh (after reset), fast-path.sh, rollback.sh.
+# Never prints secrets; stdin-reading commands get </dev/null.
 
 ZS_STATE_KEYS="current_sha previous_sha last_path backend_sha backend_had_migration backend_lockfile_changed frontend_prev_valid backend_prev_valid rolled_back env_sha256"
 
@@ -275,13 +273,27 @@ zs_record_backend_boot() {
 }
 
 zs_drain_before_stop() {
-  # Maintenance path: clear a stale preflight writer first
-  # (it shares application_name=backend-new and would look
-  # like a blocking writer), then drain in-flight writers
-  # for up to 20s. Non-zero = abort with the old build
-  # still serving; the caller lifts the write-block.
+  # Maintenance: clear stale preflight writer (shares
+  # application_name), drain 20s; non-zero = abort, old
+  # build serving, caller lifts the write-block.
   if type clear_stale_preflight_port > /dev/null 2>&1; then
     clear_stale_preflight_port || return 1
   fi
   zs_drain_writers 20
+}
+
+zs_same_build_frontend_skip() {
+  # Same-build redeploy (SHA live, not rolled back, index+sw
+  # identical - VITE_* would differ): skip swap, preserve
+  # dist.prev/release-state, health-check, clean stage.
+  [ -n "${DEPLOY_SHA:-}" ] && [ "$DEPLOY_SHA" = "$(zs_state_get current_sha)" ] || return 1
+  [ "$(zs_state_get rolled_back)" = "false" ] || return 1
+  cmp -s "$STAGE_DIR/frontend/dist/index.html" "$TARGET_DIR/frontend/dist/index.html" || return 1
+  cmp -s "$STAGE_DIR/frontend/dist/sw.js" "$TARGET_DIR/frontend/dist/sw.js" || return 1
+  check_health || return 1
+  # shellcheck disable=SC2034
+  DEPLOY_HEALTH_OK=1
+  rm -rf "$STAGE_DIR" "$RELEASE_TGZ"
+  echo "Deployed $DEPLOY_SHA successfully (frontend-only, same build already live - swap skipped, dist.prev preserved)"
+  return 0
 }

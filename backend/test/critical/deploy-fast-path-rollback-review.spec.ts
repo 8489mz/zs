@@ -196,9 +196,11 @@ function trapWorld(lastPath: string, preexisting: boolean) {
     write(join(d, f), read(`scripts/deploy/${f}`), true);
   write(
     join(d, 'write-block.sh'),
-    `write_block_is_on() { [ -f ${flag} ]; }\nwrite_block_on() { echo block-on >> ${log}; touch ${flag}; }\nwrite_block_off() { echo block-off >> ${log}; rm -f ${flag}; }\nwrite_block_start_renewer() { echo renewer-on >> ${log}; }\nwrite_block_stop_renewer() { echo renewer-off >> ${log}; }\n`,
+    // Token-ownership stub (review 3): on-disk flag holds the
+    // token; write_block_on replaces it under this run's token.
+    `WRITE_BLOCK_TOKEN=""\nwrite_block_current_token() { cat ${flag} 2>/dev/null; }\nwrite_block_is_on() { [ -f ${flag} ]; }\nwrite_block_on() { echo block-on >> ${log}; WRITE_BLOCK_TOKEN="ours-$$"; printf '%s' "$WRITE_BLOCK_TOKEN" > ${flag}; }\nwrite_block_off() { echo block-off >> ${log}; rm -f ${flag}; WRITE_BLOCK_TOKEN=""; }\nwrite_block_start_renewer() { echo renewer-on >> ${log}; }\nwrite_block_stop_renewer() { echo renewer-off >> ${log}; }\n`,
   );
-  if (preexisting) write(flag, 'left-by-previous-deploy');
+  if (preexisting) write(flag, 'previous-deploy-token');
   const runRb = (env: NodeJS.ProcessEnv) =>
     sh(`bash ${d}/rollback.sh`, dir, {
       ZS_TARGET_DIR: target,
@@ -214,14 +216,17 @@ function trapWorld(lastPath: string, preexisting: boolean) {
 
 function trapSection(): void {
   // mv #1 = retain manifest; backend exchange mv 2-4.
-  // Pre-existing block + interruption: block must remain.
+  // Prior marker + interruption after swap, outgoing restored
+  // healthy: block lifted - write_block_on replaced the marker
+  // under this run's token, so ownership is ours (review 3;
+  // this expectation replaces the review-2 one).
   let t = trapWorld('restart', true);
   let r = t.runRb({ KILL_AFTER_MV: '4' });
   assert.notEqual(r.status, 0, 'pre-existing: interrupted rollback exits non-zero');
-  assert.ok(existsSync(t.flag), 'pre-existing write-block remains after interruption');
+  assert.ok(!existsSync(t.flag), 'prior marker replaced under our token: lifted after healthy restore');
   assert.ok(
-    !(existsSync(t.log) ? readFileSync(t.log, 'utf8') : '').includes('block-off'),
-    'trap never lifts a block it did not set',
+    (existsSync(t.log) ? readFileSync(t.log, 'utf8') : '').includes('block-off'),
+    'trap lifts the block this run owns by token',
   );
   // Block set by this run + interruption: lifted.
   t = trapWorld('restart', false);
