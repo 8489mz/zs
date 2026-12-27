@@ -27,6 +27,7 @@ import { VanTransferReviewService } from './services/van-transfer-review.service
 import { VanLoadReversalService } from './services/van-load-reversal.service';
 import { VanPaymentReversalService } from './services/van-payment-reversal.service';
 import { VanLateDiscountService } from './services/van-late-discount.service';
+import { VanVehicleStockAdminService } from './services/van-vehicle-stock-admin.service';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { IdempotencyInterceptor } from '../../core/idempotency/idempotency.interceptor';
@@ -65,6 +66,8 @@ import {
   GrantLateDiscountDto,
   ReturnLoadItemDto,
   ReverseFieldCollectionDto,
+  ResolveVehicleStockCountDto,
+  ReturnVehicleStockDto,
   ReviewRequisitionDto,
   SettleTripAdminDto,
   UpdateVehicleDto,
@@ -90,6 +93,7 @@ export class VanSalesAdminController {
     @Optional() private readonly vanLoadReversalService?: VanLoadReversalService,
     @Optional() private readonly vanPaymentReversalService?: VanPaymentReversalService,
     @Optional() private readonly vanLateDiscountService?: VanLateDiscountService,
+    @Optional() private readonly vanVehicleStockAdminService?: VanVehicleStockAdminService,
   ) {
     this.adminPreSalesTrips = new VanSalesAdminPreSalesTripsSlice(this.vanSalesService, this.vanPreSalesService);
     this.adminFleet = new VanSalesAdminFleetSlice(this.vanSalesService, this.vanLoadReversalService);
@@ -343,6 +347,45 @@ export class VanSalesAdminController {
     @Body() body: ReturnLoadItemDto,
   ) {
     return this.adminFleet.returnLoadItem(req, id, body);
+  }
+
+  // INV-VAN-SUPERVISOR-VEHICLE-STOCK: vehicle stock, supervisor
+  // morning count and direct return live inside إدارة الفان
+  // (أذونات التحميل ← مخزن السيارة), never the sidebar locations.
+  @Get('vehicle-stock')
+  @RequirePermissions('deliveryRepsAdmin')
+  async listVehicleStock(@Req() req: RequestWithAuth) {
+    const { tenantId } = requireTenantScope(req.authContext!);
+    if (!this.vanVehicleStockAdminService) throw new Error('VanVehicleStockAdminService is not wired');
+    return this.vanVehicleStockAdminService.listVehicleStock(tenantId);
+  }
+
+  @Post('vehicle-stock/:repId/count')
+  @RequirePermissions('deliveryRepsAdmin')
+  async resolveVehicleStockCount(
+    @Req() req: RequestWithAuth,
+    @Param('repId', ParseIntPipe) repId: number,
+    @Body() body: ResolveVehicleStockCountDto,
+  ) {
+    const { tenantId, accountId } = requireTenantScope(req.authContext!);
+    return this.vanSalesService.resolveDeferredStockCount(repId, tenantId, accountId, {
+      countedStock: body.countedStock,
+      returnMode: body.returnMode,
+      returnStock: body.returnStock,
+      actorUserId: req.authContext!.userId ?? null,
+    });
+  }
+
+  @Post('vehicle-stock/:repId/return')
+  @RequirePermissions('deliveryRepsAdmin')
+  async returnVehicleStock(
+    @Req() req: RequestWithAuth,
+    @Param('repId', ParseIntPipe) repId: number,
+    @Body() body: ReturnVehicleStockDto,
+  ) {
+    const { tenantId, accountId } = requireTenantScope(req.authContext!);
+    if (!this.vanVehicleStockAdminService) throw new Error('VanVehicleStockAdminService is not wired');
+    return this.vanVehicleStockAdminService.returnVehicleStock(tenantId, accountId, repId, body, req.authContext!);
   }
 
   @Delete('requisitions/:id')
