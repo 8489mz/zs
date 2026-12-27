@@ -252,6 +252,7 @@ export class FieldCollectionService {
           .where('tenant_id', '=', tenantId)
           .where('customer_id', '=', payload.customerId)
           .where('amount', '=', amount)
+          .where('payment_channel', '=', resolveFieldCollectionChannel(payload.paymentMethod))
           .where('van_trip_id', 'is not', null)
           .where('created_at', '>=', tenantDayStartInstant(dayKey, timezone))
           .where('created_at', '<=', tenantDayEndInstant(dayKey, timezone))

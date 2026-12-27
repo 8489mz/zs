@@ -66,7 +66,10 @@ function buildService(fixture: Fixture, internalCalls: any[]) {
           executeTakeFirst: async () => null,
           execute: async () => {
             const amount = wheres.find((w) => w[0] === 'amount')?.[2];
-            return fixture.candidates.filter((c) => Number(c.amount) === Number(amount));
+            const channel = wheres.find((w) => w[0] === 'payment_channel')?.[2];
+            return fixture.candidates.filter(
+              (c) => Number(c.amount) === Number(amount) && c.payment_channel === channel,
+            );
           },
         });
         const originalWhere = builder.where;
@@ -83,7 +86,14 @@ function buildService(fixture: Fixture, internalCalls: any[]) {
   service.db = db;
   service.recordFieldCollectionInternal = async (...args: any[]) => {
     internalCalls.push(args);
-    return { ok: true, receiptNo: 'COL-NEW', amount: 500, customerName: 'محمصه دهب', previousBalance: 2200, newBalance: 1700 };
+    return {
+      ok: true,
+      receiptNo: 'COL-NEW',
+      amount: 500,
+      customerName: 'محمصه دهب',
+      previousBalance: 2200,
+      newBalance: 1700,
+    };
   };
   return service;
 }
@@ -96,6 +106,7 @@ function clearCaches() {
 const FIRST = {
   id: 41,
   amount: 500,
+  payment_channel: 'cash',
   note: 'سند تحصيل ميداني (#COL-261226-0034)',
   created_at: new Date(),
 };
