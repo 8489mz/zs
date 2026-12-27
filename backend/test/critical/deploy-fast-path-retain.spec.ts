@@ -121,9 +121,10 @@ function blockInterruptSection(): void {
   // during the probe - before it can return and set RB_BLOCK_ON.
   write(
     join(d, 'write-block.sh'),
-    `write_block_on() { echo block-on >> ${log}; touch ${dir}/block-flag; kill -TERM $$; echo probe-never-finishes >> ${log}; }\n` +
+    `WRITE_BLOCK_TOKEN=""\nwrite_block_current_token() { cat ${dir}/block-flag 2>/dev/null; }\n` +
+      `write_block_on() { echo block-on >> ${log}; WRITE_BLOCK_TOKEN="ours-$$"; printf '%s' "$WRITE_BLOCK_TOKEN" > ${dir}/block-flag; kill -TERM $$; echo probe-never-finishes >> ${log}; }\n` +
       `write_block_is_on() { [ -f ${dir}/block-flag ]; }\n` +
-      `write_block_off() { echo block-off >> ${log}; rm -f ${dir}/block-flag; }\n` +
+      `write_block_off() { echo block-off >> ${log}; rm -f ${dir}/block-flag; WRITE_BLOCK_TOKEN=""; }\n` +
       `write_block_start_renewer() { echo renewer-on >> ${log}; }\n` +
       `write_block_stop_renewer() { echo renewer-off >> ${log}; }\n`,
   );

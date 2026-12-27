@@ -50,13 +50,13 @@ print_status() {
       echo "$d: absent"
     fi
   done
-  local retained=0 manifest
-  for manifest in "$TARGET_DIR/frontend/dist/.retained-assets" "$TARGET_DIR/frontend/dist.prev/.retained-assets"; do
-    if [ -f "$manifest" ]; then
-      retained=$((retained + $(wc -l < "$manifest")))
-    fi
+  local d manifest retained
+  for d in frontend/dist frontend/dist.prev; do
+    manifest="$TARGET_DIR/$d/.retained-assets"
+    retained=0
+    if [ -f "$manifest" ]; then retained=$(wc -l < "$manifest"); fi
+    echo "$d retained asset files: $retained"
   done
-  echo "retained asset files (both manifests): $retained"
 }
 
 if [ "$ACTION" = "status" ]; then

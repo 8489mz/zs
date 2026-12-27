@@ -130,7 +130,7 @@ function rollbackWorld(lastPath: string): { w: World; runRb: (env: NodeJS.Proces
     write(join(d, f), read(`scripts/deploy/${f}`), true);
   write(
     join(d, 'write-block.sh'),
-    `write_block_on() { echo block-on >> ${w.log}; }\nwrite_block_off() { echo block-off >> ${w.log}; }\nwrite_block_start_renewer() { echo renewer-on >> ${w.log}; }\nwrite_block_stop_renewer() { echo renewer-off >> ${w.log}; }\n`,
+    `WRITE_BLOCK_TOKEN=""\nwrite_block_current_token() { cat ${w.dir}/block-flag 2>/dev/null; }\nwrite_block_on() { echo block-on >> ${w.log}; WRITE_BLOCK_TOKEN="ours-$$"; printf '%s' "$WRITE_BLOCK_TOKEN" > ${w.dir}/block-flag; }\nwrite_block_off() { echo block-off >> ${w.log}; rm -f ${w.dir}/block-flag; WRITE_BLOCK_TOKEN=""; }\nwrite_block_start_renewer() { echo renewer-on >> ${w.log}; }\nwrite_block_stop_renewer() { echo renewer-off >> ${w.log}; }\n`,
   );
   const runRb = (env: NodeJS.ProcessEnv) =>
     sh(`bash ${d}/rollback.sh`, w.dir, {
