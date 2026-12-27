@@ -173,8 +173,9 @@ export class PurchasesWriteService {
     payload: UpsertPurchaseDto,
     auth: AuthContext,
     idempotencyKey?: string,
+    keptUnits?: Parameters<PurchasesWriteCreateService['createPurchase']>[3],
   ): Promise<Record<string, unknown>> {
-    return this.createService.createPurchase(payload, auth, idempotencyKey);
+    return this.createService.createPurchase(payload, auth, idempotencyKey, keptUnits);
   }
 
   async updatePurchase(

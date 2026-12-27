@@ -1,3 +1,4 @@
+import { exactBaseQty } from '../../../common/utils/unit-base-qty.util';
 /**
  * Pure Evaluation Engine: Smart Shelf Replenishment (محرك تقييم إمداد الأرفف الذكي)
  *
@@ -148,7 +149,7 @@ export function evaluateSmartShelfSuggestion(input: SmartShelfEvaluationInput): 
     cartonMultiplier = packUnit.multiplier;
     cartonName = packUnit.name;
     cartonsCount = Math.ceil(rawNeeded / cartonMultiplier);
-    rawNeeded = cartonsCount * cartonMultiplier;
+    rawNeeded = exactBaseQty(cartonsCount, cartonMultiplier);
   }
 
   // Rule 2 — re-route to the fullest alternative when the chosen

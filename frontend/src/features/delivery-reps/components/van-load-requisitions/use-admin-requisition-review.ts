@@ -2,6 +2,7 @@ import {useEffect, useState, type Dispatch, type SetStateAction} from 'react';
 import { toast } from '@/shared/components/system-alert';
 import type { DriverAvailableProduct, VanLoadRequisitionRecord } from '../../api/van-sales.api';
 import type { AdminReviewLine } from './van-load-requisitions-admin-types';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export interface UseAdminRequisitionReviewSetters {
   setSelectedReq: Dispatch<SetStateAction<VanLoadRequisitionRecord | null>>;
@@ -37,7 +38,7 @@ export function useAdminRequisitionReview(
           let appPieces = line.approvedPieces;
           if (pkg && mult > 1 && (appCartons === undefined || appPieces === undefined)) {
             appCartons = Math.floor(line.approvedQty / mult);
-            appPieces = line.approvedQty - appCartons * mult;
+            appPieces = line.approvedQty - exactBaseQty(appCartons, mult);
           }
           return {
             ...line,
@@ -91,7 +92,7 @@ export function useAdminRequisitionReview(
       let appPieces = it.pieces;
       if (packagingUnit && mult > 1) {
         if (appCartons === undefined) appCartons = Math.floor(appQty / mult);
-        if (appPieces === undefined) appPieces = appQty - appCartons * mult;
+        if (appPieces === undefined) appPieces = appQty - exactBaseQty(appCartons, mult);
       }
 
       const reqQty = orig ? Number(orig.qty) : 0;
@@ -99,7 +100,7 @@ export function useAdminRequisitionReview(
       let reqPieces = orig?.pieces;
       if (packagingUnit && mult > 1 && orig) {
         if (reqCartons === undefined) reqCartons = Math.floor(reqQty / mult);
-        if (reqPieces === undefined) reqPieces = reqQty - reqCartons * mult;
+        if (reqPieces === undefined) reqPieces = reqQty - exactBaseQty(reqCartons, mult);
       }
 
       return {
@@ -143,7 +144,7 @@ export function useAdminRequisitionReview(
         let p = l.approvedPieces;
         if (l.packagingUnit && mult > 1) {
           c = Math.floor(safe / mult);
-          p = safe - c * mult;
+          p = safe - exactBaseQty(c, mult);
         }
         return { ...l, approvedQty: safe, approvedCartons: c, approvedPieces: p };
       }),
@@ -158,9 +159,9 @@ export function useAdminRequisitionReview(
         // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: clamp the approved total
         // to the available qty, keeping the carton/piece split.
         const avail = l.warehouseAvailQty > 0 ? l.warehouseAvailQty : Number.POSITIVE_INFINITY;
-        const total = Math.min(avail, Math.max(0, cartons) * mult + Math.max(0, pieces));
+        const total = Math.min(avail, exactBaseQty(Math.max(0, cartons), mult) + Math.max(0, pieces));
         const safeC = mult > 1 ? Math.floor(total / mult) : Math.max(0, cartons);
-        const safeP = mult > 1 ? total - safeC * mult : Math.max(0, pieces);
+        const safeP = mult > 1 ? total - exactBaseQty(safeC, mult) : Math.max(0, pieces);
         return {
           ...l,
           approvedCartons: safeC,
@@ -189,7 +190,7 @@ export function useAdminRequisitionReview(
         const newCartons = mult > 1 ? Math.floor(newQty / mult) : (existing.approvedCartons || 0);
         return prev.map((l) =>
           l.productId === prod.id
-            ? { ...l, approvedQty: newQty, approvedCartons: newCartons, approvedPieces: mult > 1 ? newQty - newCartons * mult : l.approvedPieces }
+            ? { ...l, approvedQty: newQty, approvedCartons: newCartons, approvedPieces: mult > 1 ? newQty - exactBaseQty(newCartons, mult) : l.approvedPieces }
             : l,
         );
       }

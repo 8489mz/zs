@@ -13,6 +13,7 @@ import { calculateConvertedCost, findUnit } from '@/features/manufacturing/utils
 import { bomsApi } from '@/features/manufacturing/api/boms.api';
 import type { Product } from '@/types/domain';
 import { systemAlert } from '@/shared/components/system-alert';
+import { getErrorMessage } from '@/lib/errors';
 import type { BomLine } from '@/features/manufacturing/components/boms/bom-types';
 import { BomLinesTable } from '@/features/manufacturing/components/boms/BomLinesTable';
 import { BomCostSummaryCard } from '@/features/manufacturing/components/boms/BomCostSummaryCard';
@@ -79,13 +80,12 @@ export default function EditBomPage() {
         productId: Number(selectedProduct.id),
         quantity: quantity,
         overheadCost: overheadCost,
+        // The server derives the unit multiplier from the component's units.
         lines: lines.map(l => {
-          const unitDef = findUnit(l.unitName);
           return {
             componentProductId: Number(l.componentId),
             quantity: l.quantity,
             unitName: l.unitName,
-            unitMultiplier: unitDef ? unitDef.multiplier : 1,
             expectedCost: l.expectedCost,
             wastePercentage: l.wastePercentage || 0,
           };
@@ -95,7 +95,7 @@ export default function EditBomPage() {
       navigate('/manufacturing/boms');
     } catch (e: any) {
       console.error(e);
-      systemAlert('حدث خطأ أثناء تحديث التركيبة. تأكد من أن الـ Backend يدعم عملية التحديث.');
+      systemAlert(getErrorMessage(e, 'حدث خطأ أثناء تحديث التركيبة'));
     } finally {
       setIsSaving(false);
     }

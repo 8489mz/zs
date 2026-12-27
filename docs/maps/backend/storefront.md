@@ -26,4 +26,4 @@
 - **Inbound (3):** `catalog` (9), `saas-admin` (3), `tenant-subscription` (2)
 
 ## Linked Critical Tests (56)
-- `api-versioning.spec.ts`, `bogo-cashier-storefront-parity.spec.ts`, `bounded-upload-webhook-retention.spec.ts`, `business-date-display.spec.ts`, `clock-b5-offer-date-bounds.spec.ts`, `clock-b6-pricing-coupons.spec.ts`, `clock-b6-today-buckets.spec.ts`, `comprehensive-offers-audit.spec.ts`, `core-hardening-package4.spec.ts`, `dto-storefront.spec.ts`, `kiosk-modifier-order.spec.ts`, `marketplace-outbox-relay.spec.ts` *(+44 more)*
+- `api-versioning.spec.ts`, `bounded-upload-webhook-retention.spec.ts`, `business-date-display.spec.ts`, `clock-b5-offer-date-bounds.spec.ts`, `clock-b6-pricing-coupons.spec.ts`, `clock-b6-today-buckets.spec.ts`, `comprehensive-offers-audit.spec.ts`, `core-hardening-package4.spec.ts`, `dto-storefront.spec.ts`, `kiosk-modifier-order.spec.ts`, `marketplace-outbox-relay.spec.ts`, `marketplace-settlement-book-digits.spec.ts` *(+44 more)*

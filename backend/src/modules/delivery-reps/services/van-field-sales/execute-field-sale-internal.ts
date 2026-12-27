@@ -33,6 +33,7 @@ import { linkOpenVisitToSale, resolveEffectiveSaleGps, resolveOpenVisitForSale, 
 import { assertCustomerPhoneIsNotRepPhone } from '../../../../common/utils/rep-linked-user.util';
 import { findTenantCustomerByPhoneOrName } from '../../../../common/utils/customer-credit-permissions.util';
 import { loadCustomerOverdueFromLedger } from '../../../../common/utils/customer-overdue-ledger.util';
+import { exactBaseQty, roundBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 export class ExecuteFieldSaleInternalSlice {
   private readonly db: Kysely<Database>;
@@ -435,7 +436,7 @@ export class ExecuteFieldSaleInternalSlice {
         const { multiplier, unitName } = resolveVerifiedSaleUnit(pid, saleUnitsByProduct.get(pid) || [], item);
         const isBonus = Boolean((item).isBonus) || (item.unitPrice !== undefined && item.unitPrice !== null && Number(item.unitPrice) === 0);
         const bonusReason = (item).bonusReason || (isBonus ? 'بونص ترويجي / عينة مجانية' : null);
-        const baseQty = Number((inputQty * multiplier).toFixed(4));
+        const baseQty = roundBaseQty(inputQty, multiplier);
 
         // CANONICAL LOCK ORDER: Lock products first!
         const prod = await trxAny
@@ -490,7 +491,7 @@ export class ExecuteFieldSaleInternalSlice {
           tenantId,
           priceListContext,
           pid,
-          inputQty * multiplier,
+          exactBaseQty(inputQty, multiplier),
           defaultBasePrice,
           {
             paymentTerms: enginePaymentTerms,

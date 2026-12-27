@@ -57,6 +57,7 @@ export type ProductOption = {
   activeLocationIds?: string[];
   costPrice?: number;
   trackSerials?: boolean;
+  baseUnitName?: string;
 };
 
 export type CategoryOption = {

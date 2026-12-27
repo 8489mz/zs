@@ -1,5 +1,6 @@
 import { AppError } from '../../../common/errors/app-error';
 import { type MoneyDigits, roundMoney as roundBookMoney } from '../../accounting/engines/money-minor-units.engine';
+import { strictBaseQty } from '../../../common/utils/unit-base-qty.util';
 
 /**
  * Book digits are REQUIRED everywhere in this helper
@@ -71,15 +72,11 @@ export function buildSaleReturnLine(
     throw new AppError('سجل المرتجع السابق يحتاج مراجعة مالية', 'RETURN_RECONCILIATION_REQUIRED', 409);
   }
   const unitTotal = money(lineTotal / requestItem.qty);
-  const rawStockDelta = Number(requestItem.qty || 0) * Number(source.unit_multiplier || 1);
-  const stockDelta = Number(rawStockDelta.toFixed(3));
-  if (!Number.isFinite(rawStockDelta) || rawStockDelta <= 0 || Math.abs(rawStockDelta - stockDelta) > 0.00000001) {
-    throw new AppError(
-      'كمية المرتجع يجب أن تكون بدقة ثلاث خانات عشرية كحد أقصى',
-      'RETURN_QUANTITY_PRECISION_INVALID',
-      400,
-    );
-  }
+  const stockDelta = strictBaseQty(
+    Number(requestItem.qty || 0),
+    Number(source.unit_multiplier || 1),
+    returnQtyPrecisionError,
+  );
   const beforeQty = Number(product.stock_qty || 0);
   const afterQty = Number((beforeQty + stockDelta).toFixed(3));
 
@@ -94,6 +91,14 @@ export function buildSaleReturnLine(
     beforeQty,
     afterQty,
   };
+}
+
+function returnQtyPrecisionError(): AppError {
+  return new AppError(
+    'كمية المرتجع يجب أن تكون بدقة ثلاث خانات عشرية كحد أقصى',
+    'RETURN_QUANTITY_PRECISION_INVALID',
+    400,
+  );
 }
 
 export function buildPurchaseReturnLine(
@@ -118,15 +123,11 @@ export function buildPurchaseReturnLine(
     throw new AppError('سجل مرتجع الشراء السابق يحتاج مراجعة مالية', 'PURCHASE_RETURN_RECONCILIATION_REQUIRED', 409);
   }
   const unitTotal = money(lineTotal / requestItem.qty);
-  const rawStockDelta = Number(requestItem.qty || 0) * Number(source.unit_multiplier || 1);
-  const stockDelta = Number(rawStockDelta.toFixed(3));
-  if (!Number.isFinite(rawStockDelta) || rawStockDelta <= 0 || Math.abs(rawStockDelta - stockDelta) > 0.00000001) {
-    throw new AppError(
-      'كمية المرتجع يجب أن تكون بدقة ثلاث خانات عشرية كحد أقصى',
-      'RETURN_QUANTITY_PRECISION_INVALID',
-      400,
-    );
-  }
+  const stockDelta = strictBaseQty(
+    Number(requestItem.qty || 0),
+    Number(source.unit_multiplier || 1),
+    returnQtyPrecisionError,
+  );
   const beforeQty = Number(product.stock_qty || 0);
   if (beforeQty + 0.0001 < stockDelta) {
     throw new AppError('المخزون الحالي لا يسمح بتنفيذ مرتجع الشراء لهذا الصنف', 'PURCHASE_RETURN_STOCK_INVALID', 400);

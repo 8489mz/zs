@@ -24,6 +24,7 @@ import {
   type WarehouseTripItem,
   type WarehouseTripPlan,
 } from './smart-replenishment.types';
+import { exactBaseQty } from './unit-base-qty.util';
 
 export * from './smart-replenishment.types';
 
@@ -139,7 +140,7 @@ export function applyPackagingRounding(
   if (packUnit && packUnit.multiplier > 1) {
     const mult = Math.trunc(packUnit.multiplier);
     const neededCartons = Math.ceil(needed / mult);
-    const roundedUp = neededCartons * mult;
+    const roundedUp = exactBaseQty(neededCartons, mult);
     if (roundedUp <= avail) {
       return {
         qty: roundedUp,
@@ -149,9 +150,9 @@ export function applyPackagingRounding(
       };
     }
     const maxFullCartons = Math.floor(avail / mult);
-    if (maxFullCartons >= 1 && maxFullCartons * mult >= needed) {
+    if (maxFullCartons >= 1 && exactBaseQty(maxFullCartons, mult) >= needed) {
       return {
-        qty: maxFullCartons * mult,
+        qty: exactBaseQty(maxFullCartons, mult),
         cartonsCount: maxFullCartons,
         cartonName: packUnit.name,
         cartonMultiplier: mult,

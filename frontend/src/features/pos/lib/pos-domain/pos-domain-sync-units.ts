@@ -6,6 +6,7 @@ import { getProductItemCode, getProductPrice, getSaleUnit, UNBOUNDED_STOCK_LIMIT
 import { isServiceProduct } from '@/features/pos/lib/pos-domain/pos-domain-line-keys';
 import { trimSerialsToRequiredCount } from '@/features/pos/lib/pos-domain/pos-domain-serials';
 import { normalizeUnitName } from '@/shared/utils/unit-name';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 // normalizeUnitName moved to shared (F5k): the pos.domain barrel keeps
 // re-exporting it from here, so no importer changes.
@@ -44,7 +45,7 @@ export function syncPosCartStock(cart: PosItem[], products: Product[], options: 
     if (item.priceHeldAt != null) {
       if (!unbounded) {
         const avail = remainingBaseByProduct.get(productKey) ?? 0;
-        remainingBaseByProduct.set(productKey, Math.max(0, Number((avail - Number(item.qty || 0) * nextMultiplier).toFixed(3))));
+        remainingBaseByProduct.set(productKey, Math.max(0, Number((avail - exactBaseQty(Number(item.qty || 0), nextMultiplier)).toFixed(3))));
       }
       const heldUnavailable = stockLimit < minQty;
       if (heldUnavailable) heldUnavailableCount += 1;
@@ -75,7 +76,7 @@ export function syncPosCartStock(cart: PosItem[], products: Product[], options: 
     const nextQty = Math.min(normalizedQty, remainingLimitForLine);
     if (!unbounded) {
       const avail = remainingBaseByProduct.get(productKey) ?? 0;
-      remainingBaseByProduct.set(productKey, Math.max(0, Number((avail - nextQty * nextMultiplier).toFixed(3))));
+      remainingBaseByProduct.set(productKey, Math.max(0, Number((avail - exactBaseQty(nextQty, nextMultiplier)).toFixed(3))));
     }
     const catalogPrice = getProductPrice(product, item.priceType, nextQty, nextMultiplier, options.digits);
     const nextItem = {

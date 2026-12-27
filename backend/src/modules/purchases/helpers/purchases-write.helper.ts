@@ -1,6 +1,7 @@
 import { AppError } from '../../../common/errors/app-error';
 import { UpsertPurchaseDto } from '../dto/upsert-purchase.dto';
 import { type MoneyDigits, roundMoney } from '../../accounting/engines/money-minor-units.engine';
+import { strictBaseQty } from '../../../common/utils/unit-base-qty.util';
 
 function roundCurrency(value: number, digits: MoneyDigits = 2): number {
   // Canonical rounding at the tenant's book digits (INV-CANONICAL-ROUNDING-EVERYWHERE):
@@ -198,20 +199,20 @@ export function allocatePurchaseInvoiceDiscount(
   });
 }
 
+function purchaseQtyPrecisionError(): AppError {
+  return new AppError(
+    'Purchase stock quantity must have at most three decimal places',
+    'PURCHASE_QUANTITY_PRECISION_INVALID',
+    400,
+  );
+}
+
 export function calculatePurchaseStockIncrease(
   itemQty: number | string | null | undefined,
   unitMultiplier: number | string | null | undefined,
   currentStockQty: number | string | null | undefined,
 ) {
-  const exactQty = Number(itemQty || 0) * Number(unitMultiplier ?? 1);
-  const increasedQty = Number(exactQty.toFixed(3));
-  if (!Number.isFinite(exactQty) || exactQty <= 0 || Math.abs(exactQty - increasedQty) > 0.00000001) {
-    throw new AppError(
-      'Purchase stock quantity must have at most three decimal places',
-      'PURCHASE_QUANTITY_PRECISION_INVALID',
-      400,
-    );
-  }
+  const increasedQty = strictBaseQty(Number(itemQty || 0), Number(unitMultiplier ?? 1), purchaseQtyPrecisionError);
   const beforeQty = Number(currentStockQty || 0);
   const afterQty = Number((beforeQty + increasedQty).toFixed(3));
   return { increasedQty, beforeQty, afterQty };
@@ -222,15 +223,7 @@ export function calculatePurchaseStockDecrease(
   unitMultiplier: number | string | null | undefined,
   currentStockQty: number | string | null | undefined,
 ) {
-  const exactQty = Number(itemQty || 0) * Number(unitMultiplier ?? 1);
-  const removedQty = Number(exactQty.toFixed(3));
-  if (!Number.isFinite(exactQty) || exactQty <= 0 || Math.abs(exactQty - removedQty) > 0.00000001) {
-    throw new AppError(
-      'Purchase stock quantity must have at most three decimal places',
-      'PURCHASE_QUANTITY_PRECISION_INVALID',
-      400,
-    );
-  }
+  const removedQty = strictBaseQty(Number(itemQty || 0), Number(unitMultiplier ?? 1), purchaseQtyPrecisionError);
   const beforeQty = Number(currentStockQty || 0);
   const afterQty = Number((beforeQty - removedQty).toFixed(3));
   return { removedQty, beforeQty, afterQty };

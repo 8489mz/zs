@@ -23,9 +23,11 @@ export class CreateBomLineDto {
   @IsString()
   unitName!: string;
 
+  // The server derives it from the component's units; a value sent must agree.
+  @IsOptional()
   @IsNumber()
   @Min(0.000001)
-  unitMultiplier!: number;
+  unitMultiplier?: number;
 
   @IsNumber()
   @Min(0)

@@ -741,6 +741,16 @@
     "test/critical/settings-partial-save.spec.ts",
     "test/critical/vertical-activity-matrix.spec.ts",
     "test/critical/vertical-handler-census.spec.ts",
+    "test/critical/unit-math-single-source.spec.ts",
+    "test/critical/cost-writers-inventory.spec.ts",
+    "test/critical/stock-change-has-movement.spec.ts",
+    "test/critical/negative-stock-allowance.spec.ts",
+    "test/critical/negative-stock-paths.spec.ts",
+    "test/critical/wac-inventory-drift.spec.ts",
+    "test/critical/wac-inventory-drift-documents.spec.ts",
+    "test/critical/purchase-unit-authority.spec.ts",
+    "test/critical/manufacturing-unit-authority.spec.ts",
+    "test/critical/inventory-adjustment-response.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }

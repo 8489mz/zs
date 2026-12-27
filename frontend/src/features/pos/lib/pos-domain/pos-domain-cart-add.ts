@@ -7,6 +7,7 @@ import { getProductItemCode, getSaleUnit, repriceCartLine, UNBOUNDED_STOCK_LIMIT
 import { buildPosLineKey, isServiceProduct, posLineNotesMatch, uniquePosLineKey, type AddPosItemOptions } from '@/features/pos/lib/pos-domain/pos-domain-line-keys';
 import { isWeightedSaleUnit } from '@/features/pos/lib/pos-domain/pos-domain-sync-units';
 import { invertedBaseUnitMessage } from '@/shared/utils/unit-name';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export function addPosItem(cart: PosItem[], product: Product, options: AddPosItemOptions) {
   // INV-REST-FNB-TRUTH-2 (R-I11): 86 is enforced at the add, not at
@@ -87,10 +88,10 @@ export function addPosItem(cart: PosItem[], product: Product, options: AddPosIte
       .filter((item) => String(item.productId) === String(product.id) && (!existing || item.lineKey !== existing.lineKey))
       .reduce((sum, item) => {
         const mult = Number.isFinite(Number(item.unitMultiplier)) && Number(item.unitMultiplier) > 0 ? Number(item.unitMultiplier) : 1;
-        return sum + Number(item.qty || 0) * mult;
+        return sum + exactBaseQty(Number(item.qty || 0), mult);
       }, 0);
     const nextLineQty = existing ? roundQuantity(Number(existing.qty || 0) + requestedQty) : requestedQty;
-    const totalBaseRequired = roundQuantity(otherLinesBaseQty + nextLineQty * unitMultiplier);
+    const totalBaseRequired = roundQuantity(otherLinesBaseQty + exactBaseQty(nextLineQty, unitMultiplier));
     if (totalBaseRequired > roundQuantity(Number(product.stock || 0)) + 1e-6) {
       throw new Error('الكمية المطلوبة أكبر من المخزون المتاح');
     }

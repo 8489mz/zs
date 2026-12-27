@@ -5,7 +5,7 @@ export interface BomLine {
   quantity: number;
   unitName: string;
   expectedCost: number;
-  unitMultiplier: number;
+  unitMultiplier?: number;
   wastePercentage: number;
 }
 

@@ -24,6 +24,7 @@ import { type ConditionalDiscountForfeitResult } from './engines/conditional-hea
 import { allocateInvoiceDiscount } from '../sales/engines/invoice-discount.engine';
 import { restoreImportLotsFromSalesReturn } from '../import-sales/helpers/import-lot-allocation.helper';
 import { type ReturnInputItem, type ExchangeReturnContext, type ReturnDocumentInput } from './returns.types';
+import { exactBaseQty, roundBaseQty } from '../../common/utils/unit-base-qty.util';
 
 /**
  * ReturnsSaleReturnService — slice S5 of the returns split.
@@ -410,10 +411,7 @@ export class ReturnsSaleReturnService {
       // A service never left stock: same financial-only path as a prepared composite.
       const isFinancialOnly = isPreparedComposite || serviceIds.has(requestItem.productId);
       if (!isFinancialOnly) {
-      const previouslyReturnedBaseQty = Number((
-        (returnedQtyByLine.get(saleLineId) || 0) +
-        (pendingQtyByLine.get(saleLineId) || 0) - requestItem.qty
-      ) * Number(saleItem.unit_multiplier || 1));
+      const previouslyReturnedBaseQty = exactBaseQty((returnedQtyByLine.get(saleLineId) || 0) + (pendingQtyByLine.get(saleLineId) || 0) - requestItem.qty, Number(saleItem.unit_multiplier || 1));
       await this.restoreReturnedPharmacyBatches(trx, Number(sale.id), saleLineId, requestItem.productId,
         previouslyReturnedBaseQty, preparedLine.stockDelta, auth);
       // INV-VAN-GENERIC-FEFO: same restore for the generic ledger.
@@ -452,7 +450,7 @@ export class ReturnsSaleReturnService {
          .execute();
 
       if (allocations.length > 0) {
-         let remainingToSkip = Number((((returnedQtyByLine.get(saleLineId) || 0) + (pendingQtyByLine.get(saleLineId) || 0) - requestItem.qty) * Number(saleItem.unit_multiplier || 1)).toFixed(3));
+         let remainingToSkip = roundBaseQty((returnedQtyByLine.get(saleLineId) || 0) + (pendingQtyByLine.get(saleLineId) || 0) - requestItem.qty, Number(saleItem.unit_multiplier || 1));
          let remainingToReturn = preparedLine.stockDelta;
 
          for (const alloc of allocations) {

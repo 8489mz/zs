@@ -20,6 +20,7 @@ import {
   requireDamagedLocationId,
   tripAvailableCash,
 } from './refund-legs-cluster.slice';
+import { exactBaseQty, roundBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 export type ApproveFieldReturnBoundDeps = {
   resolveSaleRefundLegs(
@@ -523,7 +524,7 @@ export class ApproveFieldReturnSlice {
             : linkedSaleLines.find((sl: any) => Number(sl.product_id) === Number(pid));
         const rawMultiplier = linkedLine ? Number(linkedLine.unit_multiplier ?? 1) : 1;
         const unitMultiplier = Number.isFinite(rawMultiplier) && rawMultiplier > 0 ? rawMultiplier : 1;
-        const pieceQty = qty * unitMultiplier;
+        const pieceQty = exactBaseQty(qty, unitMultiplier);
 
         // CANONICAL LOCK ORDER: Lock products first!
         const prod = await trxAny
@@ -596,7 +597,7 @@ export class ApproveFieldReturnSlice {
             Number(ret.sale_id),
             Number(linkedLine.id),
             pid,
-            Number((priorApproved * unitMultiplier).toFixed(3)),
+            roundBaseQty(priorApproved, unitMultiplier),
             pieceQty,
             { tenantId, accountId },
           );

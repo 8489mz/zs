@@ -23,6 +23,7 @@ import type { PreSalesCatalogItem } from '../../api/van-sales.api';
 import { calculateItemPrice } from './calculate-item-price';
 import { roundMoney } from '../../utils/van-money.utils';
 import { toast } from '@/shared/components/system-alert';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export interface PreSalesCartLogicOptions {
   cart: PreSalesCartLine[];
@@ -59,7 +60,7 @@ export function usePreSalesCartLogic({
     const isCartonItem = Boolean(product.packagingUnit && mult > 1);
     const safeCartons = isCartonItem ? Math.max(0, targetCartons) : 0;
     const safePieces = Math.max(0, targetPieces);
-    const totalBaseQty = safeCartons * mult + safePieces;
+    const totalBaseQty = exactBaseQty(safeCartons, mult) + safePieces;
 
     if (totalBaseQty > product.warehouseAvailable) {
       toast.warning(`أقصى رصيد متاح للحجز من "${product.name}" بالمخزن هو ${product.warehouseAvailable} قطعة`);

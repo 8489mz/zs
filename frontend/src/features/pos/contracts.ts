@@ -2,6 +2,7 @@ import type { PosItem } from '@/features/pos/types/pos.types';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import { calcCartLineDiscount, calcCartLineTotal } from '@/features/pos/lib/pos-modifier-totals';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export type PaymentType = 'cash' | 'credit';
 export type PaymentChannel = 'cash' | 'card' | 'wallet' | 'instapay' | 'credit' | 'mixed';
@@ -141,7 +142,7 @@ export function validatePosSaleInput(input: CreatePosSaleInput) {
   if (input.cart.some((item) => Number(item.qty || 0) <= 0)) throw new Error('كمية الصنف يجب أن تكون أكبر من صفر');
   for (const item of input.cart) {
     if (!item.trackSerials) continue;
-    const count = Number(item.qty) * Number(item.unitMultiplier || 1);
+    const count = exactBaseQty(Number(item.qty), Number(item.unitMultiplier || 1));
     const serials = (item.serials || []).map((serial) => serial.trim().toLowerCase());
     if (!Number.isInteger(count) || serials.length !== count || new Set(serials).size !== serials.length || serials.some((serial) => !serial)) {
       throw new Error(`امسح سيريالاً فريداً لكل قطعة من ${item.name}`);

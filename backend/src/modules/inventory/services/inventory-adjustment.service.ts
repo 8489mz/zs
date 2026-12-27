@@ -58,7 +58,7 @@ export class InventoryAdjustmentService {
     const idemCtx = idempotencyStorage.getStore();
     if (idemCtx?.idempotencyKey) {
       const cached = await this.idempotency.check(idemCtx.idempotencyKey, scope);
-      if (cached) return cached.response;
+      if (cached) return this.withStockMovements(cached.response as Record<string, unknown>, auth);
     }
 
     let result: any = {
@@ -424,7 +424,6 @@ export class InventoryAdjustmentService {
             .where('is_active', '=', true)
             .execute()
         ).map((p) => ({ id: String(p.id), name: p.name })),
-        stockMovements: (await this.countService.listStockMovements({}, auth)).stockMovements,
         auditLogs: [],
         _writeOffAlert: writeOffAlertMeta,
         _negativeStockMeta: negativeStockMeta,
@@ -483,7 +482,13 @@ export class InventoryAdjustmentService {
       );
     }
 
-    return finalResponse;
+    return this.withStockMovements(finalResponse, auth);
+  }
+
+  /** Read after commit, so the list holds the rows just written. */
+  private async withStockMovements<T extends object>(response: T, auth: AuthContext) {
+    const { stockMovements } = await this.countService.listStockMovements({}, auth);
+    return { ...response, stockMovements };
   }
 
   private async notifyWriteOffWhatsApp(

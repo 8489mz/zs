@@ -3,6 +3,7 @@ import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { listBatchLots, productBatchPresence } from '../../inventory/helpers/inventory-tracked-stock.helper';
 import { UpsertPurchaseDto } from '../dto/upsert-purchase.dto';
+import { roundBaseQty } from '../../../common/utils/unit-base-qty.util';
 
 type PurchaseItemRow = {
   product_id: number | null;
@@ -14,7 +15,7 @@ type PurchaseItemRow = {
 };
 
 function baseQty(qty: number | string, unitMultiplier: number | string | null | undefined): number {
-  return Number((Number(qty || 0) * Number(unitMultiplier ?? 1)).toFixed(3));
+  return roundBaseQty(Number(qty || 0), Number(unitMultiplier ?? 1));
 }
 
 function batchEditBlocked(detail: string): AppError {
