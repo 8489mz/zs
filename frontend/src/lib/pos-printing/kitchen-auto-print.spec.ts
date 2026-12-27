@@ -54,7 +54,7 @@ async function sellOnce(settings: Record<string, unknown>, createdSale: Record<s
   const actions = createPosWorkspaceAsyncActions(params as never, { resetPosDraft: vi.fn() } as never);
   await expect(actions.handleSubmit({})).resolves.toBe(true);
   // PosWorkspace prints after posting only while the success dialog is held open.
-  const dialogKept = Boolean(setPostSaleSaleKey.mock.calls.at(-1)?.[0]);
+  const dialogKept = Boolean(setPostSaleSaleKey.mock.calls[setPostSaleSaleKey.mock.calls.length - 1]?.[0]);
   return dialogKept && legacyKitchenAutoPrint(settings) ? 1 : 0;
 }
 
@@ -95,7 +95,7 @@ describe('one posted sale, one kitchen ticket', () => {
 });
 
 describe('kitchen ticket fallback', () => {
-  const sale = { id: 7, docNo: 'S-7', items: [] };
+  const sale = { id: '7', docNo: 'S-7', items: [] };
   beforeEach(() => {
     vi.mocked(printHtmlDocument).mockClear();
     printTicket.mockReset();
