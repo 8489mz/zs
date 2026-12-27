@@ -302,3 +302,64 @@ describe('getFriendlyApiErrorMessage — by-design return refusals name the reas
     expect(getFriendlyApiErrorMessage(error, GENERIC)).toContain(message);
   });
 });
+
+/*
+ * INV-LOGIN-FAILURE-REASON-VISIBLE (2026-12-26, client second
+ * computer): login on a second computer showed only the generic
+ * "غير مصرح لك بالوصول. يرجى تسجيل الدخول مجدداً." — the backend
+ * error mapper stamps every codeless 401 with code UNAUTHORIZED
+ * (and every codeless 403 with FORBIDDEN), and the static code map
+ * replaced the specific Arabic reason the server sent (wrong
+ * password, account locked for N minutes, tenant suspended, phone
+ * linked to several accounts) with that generic sentence, so
+ * neither the client nor the owner could tell why login failed.
+ * There is no device/session limit in the login path; the reason
+ * itself must reach the screen. A specific Arabic server message
+ * wins over the generic UNAUTHORIZED/FORBIDDEN mapping; the
+ * generic sentence stays only when the server sent nothing more
+ * specific.
+ */
+describe('getFriendlyApiErrorMessage — generic 401/403 codes keep the specific reason', () => {
+  it('shows wrong-credentials instead of the generic unauthorized sentence', () => {
+    const message = getFriendlyApiErrorMessage({
+      response: { data: { code: 'UNAUTHORIZED', message: 'اسم المستخدم أو كلمة المرور غير صحيحين.' } },
+    });
+    expect(message).toBe('اسم المستخدم أو كلمة المرور غير صحيحين.');
+  });
+
+  it('shows the lockout minutes instead of the generic unauthorized sentence', () => {
+    const locked = 'تم قفل هذا الحساب مؤقتاً بسبب تكرار المحاولات الخاطئة. يرجى المحاولة بعد 12 دقيقة.';
+    const message = getFriendlyApiErrorMessage({
+      response: { data: { code: 'UNAUTHORIZED', message: locked } },
+    });
+    expect(message).toBe(locked);
+  });
+
+  it('shows the suspended-tenant reason instead of the generic unauthorized sentence', () => {
+    const message = getFriendlyApiErrorMessage({
+      response: { data: { code: 'UNAUTHORIZED', message: 'تم إيقاف هذه النسخة. تواصل مع الدعم لتفعيلها.' } },
+    });
+    expect(message).toBe('تم إيقاف هذه النسخة. تواصل مع الدعم لتفعيلها.');
+  });
+
+  it('shows the specific 403 reason instead of the generic forbidden sentence', () => {
+    const reason = 'غير مصرح لك بالاطلاع على بيانات رحلة مندوب آخر';
+    const message = getFriendlyApiErrorMessage({
+      response: { data: { code: 'FORBIDDEN', message: reason } },
+    });
+    expect(message).toBe(reason);
+  });
+
+  it('keeps the generic sentence when the server sent only the generic reason', () => {
+    expect(
+      getFriendlyApiErrorMessage({
+        response: { data: { code: 'UNAUTHORIZED', message: 'غير مصرح لك بالوصول.' } },
+      }),
+    ).toBe('غير مصرح لك بالوصول. يرجى تسجيل الدخول مجدداً.');
+    expect(
+      getFriendlyApiErrorMessage({
+        response: { data: { code: 'FORBIDDEN', message: 'غير مسموح بتنفيذ هذه العملية.' } },
+      }),
+    ).toBe('ليس لديك صلاحية لتنفيذ هذا الإجراء.');
+  });
+});

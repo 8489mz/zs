@@ -450,6 +450,35 @@ export function getFriendlyApiErrorMessage(error: unknown, fallback?: string): s
     }
   }
 
+  // INV-LOGIN-FAILURE-REASON-VISIBLE: UNAUTHORIZED/FORBIDDEN are
+  // not specific codes — the backend error mapper stamps them on
+  // every codeless 401/403 by status alone. The static map below
+  // therefore replaced the specific Arabic reason the server sent
+  // (wrong password, account locked for N minutes, tenant
+  // suspended, another rep's trip) with the generic sentence, and
+  // a client who could not log in on a second computer saw only
+  // "غير مصرح لك بالوصول" with no diagnosable cause. Prefer the
+  // specific server message whenever it is Arabic, non-technical
+  // and differs from the generic sentences; the generic mapping
+  // stays as the fallback when the server sent nothing more.
+  if (code && ['UNAUTHORIZED', 'FORBIDDEN'].includes(code.trim().toUpperCase())) {
+    const trimmed = (message || '').trim();
+    const genericSentences = [
+      ARABIC_CODE_MESSAGES.UNAUTHORIZED,
+      ARABIC_CODE_MESSAGES.FORBIDDEN,
+      'غير مصرح لك بالوصول.',
+      'غير مسموح بتنفيذ هذه العملية.',
+    ];
+    if (
+      trimmed &&
+      /[\u0600-\u06FF]/.test(trimmed) &&
+      !isTechnicalMessage(trimmed) &&
+      !genericSentences.includes(trimmed)
+    ) {
+      return message;
+    }
+  }
+
   const fromCode = mapByCode(code, error, message);
   if (fromCode) return fromCode;
 
