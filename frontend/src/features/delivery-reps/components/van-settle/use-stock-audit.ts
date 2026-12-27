@@ -5,10 +5,10 @@ export function useStockAudit({ inventory }: { inventory: VanStockItem[] }) {
   const [showStockAudit, setShowStockAudit] = useState<boolean>(() => inventory.length > 0);
   const [countedStockMap, setCountedStockMap] = useState<Record<number, string>>({});
   const [stockAuditSearch, setStockAuditSearch] = useState<string>('');
-  // INV-VAN-SELF-SETTLE-PIN-REQUIRED: explicit supervisor approval to
-  // keep remaining stock in the van overnight. Defaults off; the
-  // supervisor authorizes it with the PIN at settle time. Merely not
-  // unloading never approves it.
+  // INV-VAN-REP-SELF-SETTLE-NO-PIN: the rep's own declaration to
+  // keep remaining stock in the van overnight. Defaults off; no
+  // supervisor PIN — control is post-close review. Merely not
+  // unloading never declares it.
   const [nightStockApproved, setNightStockApproved] = useState<boolean>(false);
 
   useEffect(() => {

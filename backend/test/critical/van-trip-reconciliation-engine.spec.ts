@@ -359,7 +359,8 @@ const nightStockUnapproved = evaluateNightStockRetention({
 });
 assert.equal(nightStockUnapproved.allowed, false);
 assert.equal(nightStockUnapproved.status, 'rejected_missing_approval');
-assert.equal(nightStockUnapproved.errorMessageAr?.includes('Night Stock'), true);
+assert.equal(nightStockUnapproved.errorMessageAr?.includes('إبقاء البضاعة المتبقية في السيارة لليوم التالي'), true);
+assert.equal(nightStockUnapproved.errorMessageAr?.includes('PIN'), false);
 
 // Night stock with supervisor approval permitted
 const nightStockApproved = evaluateNightStockRetention({

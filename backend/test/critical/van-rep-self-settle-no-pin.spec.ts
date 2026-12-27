@@ -716,6 +716,28 @@ async function main(): Promise<void> {
       'utf8',
     );
     assert.ok(pageSource.includes('INV-VAN-REP-SELF-SETTLE-NO-PIN'), 'mobile page names the invariant');
+    // Keep-goods wording must not resurrect a supervisor PIN: the rep
+    // ticks his own declaration, the admin modal says the same, and
+    // the server refusal names the tick — never a supervisor code.
+    // The supervisor PIN stays only on the smart-discount gate.
+    const arLocale = readFileSync(resolve(here, '../../../frontend/src/locales/ar.json'), 'utf8');
+    const enLocale = readFileSync(resolve(here, '../../../frontend/src/locales/en.json'), 'utf8');
+    assert.ok(!arLocale.includes('يُعتمد برمز PIN المشرف'), 'rep keep-goods label carries no supervisor PIN');
+    assert.ok(!enLocale.includes('authorized via PIN'), 'English keep-goods label carries no PIN');
+    const governanceSource = readFileSync(
+      resolve(here, '../../src/modules/delivery-reps/van-trip-reconciliation/evaluate-settlement-governance.slice.ts'),
+      'utf8',
+    );
+    assert.ok(
+      !governanceSource.includes('اعتماداً رسمياً صريحاً من المشرف'),
+      'night-stock refusal asks for the tick, not supervisor approval',
+    );
+    const adminModalSource = readFileSync(
+      resolve(here, '../../../frontend/src/features/delivery-reps/components/AdminSettleTripModal.tsx'),
+      'utf8',
+    );
+    assert.ok(!adminModalSource.includes('اعتماد إبقاء البضاعة'), 'admin keep-goods label is not an approval');
+    assert.ok(!tabSource.includes('supervisor authorizes it with the PIN'), 'no stale PIN comment in settle tab');
     console.log('  source pins passed');
   }
 

@@ -206,7 +206,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
         nightStockApproved: !unloadRemaining && vanStock.length > 0 ? nightStockApproved : undefined,
         nightStockNotes:
           !unloadRemaining && vanStock.length > 0 && nightStockApproved
-            ? 'اعتماد إداري لإبقاء البضاعة المتبقية في سيارة التوزيع لليوم التالي'
+            ? 'تم الإبقاء على البضاعة المتبقية في سيارة التوزيع لليوم التالي'
             : undefined,
         endOdometer: parsedOdometer != null && Number.isFinite(parsedOdometer) ? parsedOdometer : undefined,
         chargeStockVarianceToRep: stockSummary.shortageCount > 0 ? chargeStockVarianceToRep : false,
@@ -272,7 +272,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
         return;
       }
       if (!unloadRemaining && !nightStockApproved) {
-        setValidationError('عند عدم تفريغ البضاعة للمستودع يجب تفعيل «اعتماد إبقاء البضاعة بالسيارة لليوم التالي»');
+        setValidationError('عند عدم تفريغ البضاعة للمستودع يجب تفعيل «إبقاء البضاعة المتبقية في السيارة لليوم التالي»');
         return;
       }
     }
@@ -711,7 +711,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                         onChange={(e) => setNightStockApproved(e.target.checked)}
                         style={{ accentColor: '#170e5e' }}
                       />
-                      <span>اعتماد إبقاء البضاعة المتبقية في السيارة لليوم التالي</span>
+                      <span>إبقاء البضاعة المتبقية في السيارة لليوم التالي</span>
                     </label>
                   )}
 
