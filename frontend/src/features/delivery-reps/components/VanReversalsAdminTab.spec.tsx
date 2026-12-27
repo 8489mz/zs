@@ -10,13 +10,19 @@ import { describe, expect, it, vi } from "vitest";
 import { VanReversalsAdminTab } from "./VanReversalsAdminTab";
 import { createTestQueryClient } from "@/test/test-query-client";
 
-const { mockGetReversals, mockReverse, mockGrantLateDiscount } = vi.hoisted(
-  () => ({
-    mockGetReversals: vi.fn(),
-    mockReverse: vi.fn(),
-    mockGrantLateDiscount: vi.fn(),
-  }),
-);
+const {
+  mockGetReversals,
+  mockReverse,
+  mockGrantLateDiscount,
+  mockListReps,
+  mockCustomerRoutes,
+} = vi.hoisted(() => ({
+  mockGetReversals: vi.fn(),
+  mockReverse: vi.fn(),
+  mockGrantLateDiscount: vi.fn(),
+  mockListReps: vi.fn(),
+  mockCustomerRoutes: vi.fn(),
+}));
 
 vi.mock("../api/van-sales.api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/van-sales.api")>();
@@ -27,7 +33,17 @@ vi.mock("../api/van-sales.api", async (importOriginal) => {
       getReversals: mockGetReversals,
       reverseFieldCollection: mockReverse,
       grantLateDiscount: mockGrantLateDiscount,
+      getSupervisorCustomerRoutes: mockCustomerRoutes,
     },
+  };
+});
+
+vi.mock("@/shared/api/delivery-reps.api", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/shared/api/delivery-reps.api")>();
+  return {
+    ...actual,
+    deliveryRepsApi: { ...actual.deliveryRepsApi, list: mockListReps },
   };
 });
 
@@ -83,6 +99,26 @@ describe("VanReversalsAdminTab", () => {
       creditAmount: 0,
       remaining: 950,
     });
+    mockListReps.mockResolvedValue([
+      {
+        id: 1,
+        name: "بيتر مجدي",
+        vehicle_plate: "9471",
+        is_active: true,
+        is_van_rep: true,
+      },
+      {
+        id: 2,
+        name: "محمود",
+        vehicle_plate: "1961",
+        is_active: true,
+        is_van_rep: true,
+      },
+    ]);
+    mockCustomerRoutes.mockResolvedValue([
+      { customerId: 10, customerName: "ماركت النور", customerCode: "C-10" },
+      { customerId: 11, customerName: "ماركت السلام", customerCode: "C-11" },
+    ]);
     mockReverse.mockResolvedValue({
       ok: true,
       receiptNo: "COL-261226-0003",
@@ -114,6 +150,36 @@ describe("VanReversalsAdminTab", () => {
     expect(discount.textContent).toContain("خصم لاحق على فاتورة");
     expect(collections.textContent).toContain("عكس دفعة تحصيل");
     expect(screen.getByText("مسح الفلاتر")).toBeTruthy();
+
+    // INV-REVERSALS-REP-DROPDOWN-CUSTOMER-AUTOCOMPLETE: rep is a
+    // dropdown of registered reps (never free text); customer typing
+    // suggests matching customers to pick from.
+    const repSelect = screen.getByLabelText("المندوب") as HTMLSelectElement;
+    expect(repSelect.tagName).toBe("SELECT");
+    expect(
+      await screen.findByRole("option", { name: /بيتر مجدي/ }),
+    ).toBeTruthy();
+    fireEvent.change(repSelect, { target: { value: "بيتر مجدي" } });
+    await waitFor(() =>
+      expect(mockGetReversals).toHaveBeenCalledWith(
+        expect.objectContaining({ rep: "بيتر مجدي" }),
+      ),
+    );
+    const customerInput = screen.getByLabelText("العميل") as HTMLInputElement;
+    fireEvent.change(customerInput, { target: { value: "ماركت" } });
+    await waitFor(() =>
+      expect(mockCustomerRoutes).toHaveBeenCalledWith({ search: "ماركت" }),
+    );
+    const datalist = document.getElementById(
+      customerInput.getAttribute("list") || "",
+    );
+    await waitFor(() =>
+      expect(
+        Array.from(datalist?.querySelectorAll("option") || []).map(
+          (o) => o.value,
+        ),
+      ).toContain("ماركت النور"),
+    );
 
     expect(await screen.findByText("دفعة معكوسة")).toBeTruthy();
     expect(screen.getByText("اتسجلت مرتين بالغلط")).toBeTruthy();

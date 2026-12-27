@@ -5,6 +5,7 @@ import { StandardDialog } from "@/shared/components/StandardDialog";
 import { toast } from "@/shared/components/system-alert";
 import { getGlobalCurrencySymbol } from "@/lib/currencies";
 import { vanSalesApi } from "../api/van-sales.api";
+import { deliveryRepsApi } from "@/shared/api/delivery-reps.api";
 import type {
   VanDiscountableInvoice,
   VanReversalItem,
@@ -85,6 +86,30 @@ export function VanReversalsAdminTab() {
         customer: customer || undefined,
         actor: actor || undefined,
       }),
+  });
+  // INV-REVERSALS-REP-DROPDOWN-CUSTOMER-AUTOCOMPLETE: the rep filter
+  // is a dropdown of the registered van reps (never free text — a
+  // typo silently filtered everything out); the customer filter
+  // suggests matching customers from the supervisor customer list
+  // as the supervisor types, and picking one filters by its name.
+  const { data: repsData } = useQuery({
+    queryKey: ["delivery-reps"],
+    queryFn: () => deliveryRepsApi.list(),
+  });
+  const repOptions = (Array.isArray(repsData) ? repsData : []).filter(
+    (r) =>
+      r &&
+      r.name &&
+      (r.is_van_rep ||
+        r.rep_type === "van" ||
+        r.rep_type === "both" ||
+        (!r.rep_type && r.is_van_rep === undefined)),
+  );
+  const { data: customerSuggestions } = useQuery({
+    queryKey: ["reversals-customer-suggestions", customer.trim()],
+    queryFn: () =>
+      vanSalesApi.getSupervisorCustomerRoutes({ search: customer.trim() }),
+    enabled: customer.trim().length >= 1,
   });
   const items = data?.items || [];
   const collections = data?.collections || [];
@@ -395,23 +420,47 @@ export function VanReversalsAdminTab() {
             )}
             {filterField(
               "المندوب",
-              <input
+              <select
                 aria-label="المندوب"
-                placeholder="اسم المندوب"
                 value={rep}
                 onChange={(e) => setRep(e.target.value)}
                 style={inputStyle}
-              />,
+              >
+                <option value="">كل المناديب</option>
+                {repOptions.map((r) => (
+                  <option key={r.id} value={r.name}>
+                    {r.name}
+                    {r.vehicle_plate ? ` (${r.vehicle_plate})` : ""}
+                  </option>
+                ))}
+              </select>,
             )}
             {filterField(
               "العميل",
-              <input
-                aria-label="العميل"
-                placeholder="اسم العميل"
-                value={customer}
-                onChange={(e) => setCustomer(e.target.value)}
-                style={inputStyle}
-              />,
+              <>
+                <input
+                  aria-label="العميل"
+                  placeholder="اكتب واختار العميل"
+                  value={customer}
+                  onChange={(e) => setCustomer(e.target.value)}
+                  list="reversals-customer-options"
+                  autoComplete="off"
+                  style={inputStyle}
+                />
+                <datalist id="reversals-customer-options">
+                  {(customerSuggestions || []).map((c) => (
+                    <option
+                      key={c.customerId}
+                      value={c.customerName}
+                      label={
+                        c.customerCode
+                          ? `${c.customerName} [${c.customerCode}]`
+                          : c.customerName
+                      }
+                    />
+                  ))}
+                </datalist>
+              </>,
             )}
             {filterField(
               "مين عملها",
