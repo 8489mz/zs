@@ -277,6 +277,55 @@ describe('VanSaleTab promo evaluation', () => {
   });
 });
 
+// INV-VAN-CUSTOMER-SALE-OPENS-VEHICLE-GOODS: starting a sale for a
+// customer (from the route hub or the customer picker) opens the
+// vehicle-goods list directly — no empty-cart stop with a button to
+// open it — titled «فاتورة بيع لـ <customer>». Returning to the sale
+// tab with items already in the cart must NOT force the list open.
+describe('customer sale opens vehicle goods (INV-VAN-CUSTOMER-SALE-OPENS-VEHICLE-GOODS)', () => {
+  const INVENTORY = [
+    {
+      productId: 2,
+      productName: 'صنف العربية',
+      barcode: '',
+      qty: 10,
+      costPrice: 20,
+      retailPrice: 24,
+    },
+  ];
+  const saleProps = (cart: any[]) => ({
+    customers: CUSTOMERS,
+    selectedCustomerId: 7 as const,
+    onSelectCustomer: () => {},
+    newCustomerName: '',
+    onNewCustomerNameChange: () => {},
+    cart,
+    onUpdateCartQty: () => {},
+    onAddToCart: () => {},
+    cartTotal: cart.length ? 48 : 0,
+    onGoToInventory: () => {},
+    onSubmitSale: () => {},
+    isSubmitting: false,
+    inventory: INVENTORY,
+  });
+
+  it('empty cart + customer: goods list is open, titled فاتورة بيع لـ the customer', () => {
+    render(<VanSaleTab {...saleProps([])} />);
+    // Picker dialog open without any tap: its save-and-return footer
+    // and the vehicle item are on screen.
+    expect(screen.getByText(/حفظ والعودة للفاتورة/)).toBeTruthy();
+    expect(screen.getAllByText(/صنف العربية/).length).toBeGreaterThan(0);
+    // Title names the customer (picker title + sale header).
+    expect(screen.getAllByText('فاتورة بيع لـ محل اختبار').length).toBeGreaterThan(0);
+  });
+
+  it('cart already has items: goods list does not force itself open', () => {
+    render(<VanSaleTab {...saleProps(CART)} />);
+    expect(screen.queryByText(/حفظ والعودة للفاتورة/)).toBeNull();
+    expect(screen.getAllByText('فاتورة بيع لـ محل اختبار').length).toBeGreaterThan(0);
+  });
+});
+
 describe('i18n key collisions (INV-I18N-KEY-COLLISION-VAN-SALE)', () => {
   it('the per-line discount input is labelled خصم, not عدد البنود:', () => {
     const { container } = render(

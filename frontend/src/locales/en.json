@@ -7238,7 +7238,8 @@
       "s64": "No matching items in the current vehicle stock",
       "s72": "Last price for the customer:",
       "s74": "Maximum quantity in the vehicle has been reached",
-      "s79": "Discount"
+      "s79": "Discount",
+      "s80": "Sales invoice for {{name}}"
     },
     "van_settlement_receipt_modal": {
       "s2": "Close & Continue",
