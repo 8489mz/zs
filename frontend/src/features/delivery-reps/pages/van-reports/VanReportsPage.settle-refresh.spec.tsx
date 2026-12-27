@@ -168,4 +168,20 @@ describe('van reports refresh after admin settlement', () => {
       expect(source).toContain('refetchOnWindowFocus: true');
     }
   });
+
+  // INV-VAN-REPORTS-TABLE-FIT: owner photo showed the reps summary
+  // clipped with overlapping text and a horizontal scrollbar; every
+  // reports table must fit its container and wrap, never force a
+  // fixed minimum width wider than the card.
+  it('reports tables fit without horizontal scroll or fixed min width', () => {
+    for (const file of ['reps-table.tsx', 'tab-tables.tsx']) {
+      const source = readFileSync(
+        path.join(__dirname, '../../components/van-reports', file),
+        'utf8',
+      );
+      expect(source).not.toContain("overflowX: 'auto'");
+      expect(source).not.toMatch(/minWidth: '\d+px'/);
+      expect(source).toContain("overflowWrap: 'anywhere'");
+    }
+  });
 });

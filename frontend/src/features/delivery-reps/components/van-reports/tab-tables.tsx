@@ -22,7 +22,7 @@ const th: React.CSSProperties = {
   fontWeight: 700,
   color: '#475569',
   textAlign: 'start',
-  padding: '8px 8px',
+  padding: '7px 6px',
   borderBottom: '1px solid #e2e8f0',
   background: '#f8fafc',
   whiteSpace: 'normal',
@@ -32,10 +32,12 @@ const th: React.CSSProperties = {
 export const td: React.CSSProperties = {
   fontSize: '12px',
   color: '#0f172a',
-  padding: '8px 8px',
+  padding: '7px 6px',
   borderBottom: '1px solid #f1f5f9',
   verticalAlign: 'top',
   wordBreak: 'break-word',
+  overflowWrap: 'anywhere',
+  lineHeight: 1.45,
 };
 
 export const sub: React.CSSProperties = { display: 'block', fontSize: '11px', color: '#64748b', marginTop: '2px' };
@@ -43,7 +45,6 @@ export const sub: React.CSSProperties = { display: 'block', fontSize: '11px', co
 export function SimpleTable({
   columns,
   colWidths,
-  minWidth = '700px',
   children,
   empty,
 }: {
@@ -55,12 +56,11 @@ export function SimpleTable({
 }) {
   const { t } = useTranslation();
   return (
-    <div style={{ overflowX: 'auto', minWidth: 0, width: '100%' }}>
+    <div style={{ overflowX: 'hidden', minWidth: 0, width: '100%' }}>
       <table
         style={{
           width: '100%',
           borderCollapse: 'collapse',
-          minWidth,
           tableLayout: colWidths && colWidths.length === columns.length ? 'fixed' : 'auto',
         }}
       >
