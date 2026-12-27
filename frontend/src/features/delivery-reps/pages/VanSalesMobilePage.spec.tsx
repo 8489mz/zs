@@ -24,7 +24,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VanSalesMobilePage from './VanSalesMobilePage';
-import { vanSalesApi } from '../api/van-sales.api';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { createTestQueryClient } from '@/test/test-query-client';
 import { useAuthStore } from '@/stores/auth-store';
@@ -38,11 +37,12 @@ const GPS_DIALOG_TITLE = 'تفعيل خدمة تحديد المواقع (GPS) إ
 const CUSTOMER_NAME = 'محل اختبار تجريبي';
 const CUSTOMER_PICKER_PLACEHOLDER = 'اختر المحل / العميل من القائمة';
 
-const { currentRep, mockCheckInVisit, mockCheckOutVisit, mockGetActiveTrip, mockRecordCollection, mockExecuteSale } = vi.hoisted(() => ({
+const { currentRep, mockCheckInVisit, mockCheckOutVisit, mockGetActiveTrip, mockGetMyItinerary, mockRecordCollection, mockExecuteSale } = vi.hoisted(() => ({
   currentRep: { value: null as any },
   mockCheckInVisit: vi.fn(),
   mockCheckOutVisit: vi.fn(),
   mockGetActiveTrip: vi.fn(),
+  mockGetMyItinerary: vi.fn().mockResolvedValue([]),
   mockRecordCollection: vi.fn(),
   mockExecuteSale: vi.fn(),
 }));
@@ -88,7 +88,7 @@ vi.mock('../api/van-sales.api', async (importOriginal) => {
       ...actual.vanSalesApi,
       getActiveTrip: mockGetActiveTrip,
       listMyRequisitions: vi.fn().mockResolvedValue([]),
-      getMyItinerary: vi.fn().mockResolvedValue([]),
+      getMyItinerary: mockGetMyItinerary,
       getDriverFuelLogs: vi.fn().mockResolvedValue([]),
       getDriverMaintenanceAlerts: vi.fn().mockResolvedValue([]),
       getWarehouses: vi.fn().mockResolvedValue([]),
@@ -815,7 +815,7 @@ describe('VanSalesMobilePage refresh lands on route (INV-VAN-REFRESH-LANDS-ROUTE
     vi.clearAllMocks();
     mockGetActiveTrip.mockResolvedValue(activeTripResponse());
     currentRep.value = repWithFlag(false);
-    vi.mocked(vanSalesApi.getMyItinerary).mockResolvedValue([
+    mockGetMyItinerary.mockResolvedValue([
       {
         customerId: 1,
         customerName: CUSTOMER_NAME,
