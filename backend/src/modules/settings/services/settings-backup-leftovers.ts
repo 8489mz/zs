@@ -10,7 +10,7 @@ const INTERRUPTED_ARCHIVE = /^ZERP-.*\.zip\.writing$/;
 const TEMPORARY_PART = /^\.zs-backup-.*\.tmp$/;
 
 export const INTERRUPTED_BACKUP_MESSAGE =
-  'آخر نسخة احتياطية لم تكتمل لأن البرنامج أُغلق أثناء الحفظ. سيعاد المحاولة تلقائياً، أو احفظ نسخة يدوياً الآن.';
+  'آخر نسخة احتياطية لم تكتمل لأن البرنامج أُغلق أثناء الحفظ. ستُعاد المحاولة تلقائياً، أو احفظ نسخة يدوياً الآن.';
 
 export async function copyBackupAtomic(source: string, target: string): Promise<void> {
   const temporary = `${target}.writing`;

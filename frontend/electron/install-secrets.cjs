@@ -2,21 +2,30 @@
  * Per-install secrets (secrets.json). The session secret also protects
  * stored MFA enrolments, so a file that cannot be read or decrypted is
  * kept aside under a dated name, never overwritten; writes are atomic.
- * The shop still opens: fresh secrets are generated for this run.
+ * An encrypted file met while the encryption service is unavailable may
+ * be readable next time, so it is left in place. Either way the shop
+ * still opens with fresh secrets for this run.
  */
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const { execFileSync } = require('child_process');
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { execFileSync } = require("child_process");
 
 const KEYS = { sessionSecret: 32, csrfSecret: 32, developerMasterPassword: 24 };
 
 function readStored(secretsPath, safeStorage) {
-  const parsed = JSON.parse(fs.readFileSync(secretsPath, 'utf8'));
-  if (!parsed || typeof parsed !== 'object') throw new Error('unexpected content');
+  const parsed = JSON.parse(fs.readFileSync(secretsPath, "utf8"));
+  if (!parsed || typeof parsed !== "object")
+    throw new Error("unexpected content");
   if (!parsed.encrypted) return parsed; // legacy plain form, re-saved encrypted below
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('encryption service is not available');
-  return JSON.parse(safeStorage.decryptString(Buffer.from(parsed.encrypted, 'base64')));
+  if (!safeStorage.isEncryptionAvailable()) {
+    throw Object.assign(new Error("encryption service is not available"), {
+      keepInPlace: true,
+    });
+  }
+  return JSON.parse(
+    safeStorage.decryptString(Buffer.from(parsed.encrypted, "base64")),
+  );
 }
 
 function readWithRetry(secretsPath, safeStorage, attempts = 3) {
@@ -38,43 +47,74 @@ function writeAtomic(secretsPath, content) {
 
 /** Fallback when DPAPI is unavailable: ACL the file to the current user. */
 function restrictToCurrentUser(secretsPath) {
-  if (process.platform !== 'win32') return;
+  if (process.platform !== "win32") return;
   try {
-    execFileSync('icacls', [secretsPath, '/inheritance:r', '/grant:r', `${process.env.USERNAME || ''}:F`], {
-      windowsHide: true,
-      stdio: 'ignore',
-    });
+    execFileSync(
+      "icacls",
+      [
+        secretsPath,
+        "/inheritance:r",
+        "/grant:r",
+        `${process.env.USERNAME || ""}:F`,
+      ],
+      {
+        windowsHide: true,
+        stdio: "ignore",
+        timeout: 5000,
+      },
+    );
   } catch {}
 }
 
-function loadOrCreateSecrets({ dataDir, safeStorage, log = console, now = new Date() }) {
-  const secretsPath = path.join(dataDir, 'secrets.json');
+/** Copy an unreadable file aside; false means it could not be saved and must not be replaced. */
+function keepAside(secretsPath, dataDir, reason, log, now) {
+  const aside = path.join(
+    dataDir,
+    `secrets.unreadable-${now.toISOString().replace(/[:.]/g, "-")}.json`,
+  );
+  try {
+    fs.copyFileSync(secretsPath, aside, fs.constants.COPYFILE_EXCL);
+    log.error(
+      `[SECRETS] secrets.json could not be read (${reason}). The old file is kept at ${aside}; ` +
+        "new secrets are used. Two-step login enrolments need the old file to work again.",
+    );
+    return true;
+  } catch (copyError) {
+    log.error(
+      `[SECRETS] secrets.json could not be read (${reason}) or copied aside (${copyError.message}); ` +
+        "it is left untouched and temporary secrets are used for this run.",
+    );
+    return false;
+  }
+}
+
+function loadOrCreateSecrets({
+  dataDir,
+  safeStorage,
+  log = console,
+  now = new Date(),
+}) {
+  const secretsPath = path.join(dataDir, "secrets.json");
   let stored = {};
   let mayWrite = true;
   if (fs.existsSync(secretsPath)) {
     try {
       stored = readWithRetry(secretsPath, safeStorage);
     } catch (error) {
-      const aside = path.join(dataDir, `secrets.unreadable-${now.toISOString().replace(/[:.]/g, '-')}.json`);
-      try {
-        fs.copyFileSync(secretsPath, aside, fs.constants.COPYFILE_EXCL);
-        log.error(
-          `[SECRETS] secrets.json could not be read (${error.message}). The old file is kept at ${aside}; ` +
-            'new secrets are used. Two-step login enrolments need the old file to work again.',
-        );
-      } catch (copyError) {
+      if (error.keepInPlace) {
         mayWrite = false;
         log.error(
-          `[SECRETS] secrets.json could not be read (${error.message}) or copied aside (${copyError.message}); ` +
-            'it is left untouched and temporary secrets are used for this run.',
+          `[SECRETS] secrets.json left untouched (${error.message}); temporary secrets are used for this run.`,
         );
+      } else {
+        mayWrite = keepAside(secretsPath, dataDir, error.message, log, now);
       }
     }
   }
 
   const secrets = {};
   for (const [key, bytes] of Object.entries(KEYS)) {
-    secrets[key] = stored[key] || crypto.randomBytes(bytes).toString('hex');
+    secrets[key] = stored[key] || crypto.randomBytes(bytes).toString("hex");
   }
   if (!mayWrite) return secrets;
 
@@ -82,7 +122,12 @@ function loadOrCreateSecrets({ dataDir, safeStorage, log = console, now = new Da
     fs.mkdirSync(dataDir, { recursive: true });
     const payload = JSON.stringify(secrets);
     if (safeStorage.isEncryptionAvailable()) {
-      writeAtomic(secretsPath, JSON.stringify({ encrypted: safeStorage.encryptString(payload).toString('base64') }));
+      writeAtomic(
+        secretsPath,
+        JSON.stringify({
+          encrypted: safeStorage.encryptString(payload).toString("base64"),
+        }),
+      );
     } else {
       writeAtomic(secretsPath, payload);
       restrictToCurrentUser(secretsPath);

@@ -49,7 +49,6 @@ function testSecrets(): void {
     for (const [content, safeStorage] of [
       ['{ broken', vault()],
       [JSON.stringify({ encrypted: Buffer.from('other-user').toString('base64') }), vault()],
-      [JSON.stringify({ encrypted: Buffer.from('enc:{}').toString('base64') }), vault(false)],
     ] as const) {
       for (const name of asideFiles(dataDir)) fs.rmSync(path.join(dataDir, name));
       fs.writeFileSync(file, content);
@@ -60,6 +59,17 @@ function testSecrets(): void {
       assert.equal(fs.readFileSync(path.join(dataDir, kept[0]), 'utf8'), content, 'original preserved');
     }
     assert.ok(logs.some((line) => line.includes('secrets.unreadable-')));
+
+    // Encryption service unavailable at one start: nothing is touched, the next start reads it again.
+    for (const name of asideFiles(dataDir)) fs.rmSync(path.join(dataDir, name));
+    fs.rmSync(file);
+    const original = load();
+    const onDisk = fs.readFileSync(file, 'utf8');
+    const temporary = load(vault(false));
+    assert.notEqual(temporary.sessionSecret, original.sessionSecret);
+    assert.equal(fs.readFileSync(file, 'utf8'), onDisk, 'file left untouched');
+    assert.equal(asideFiles(dataDir).length, 0);
+    assert.deepEqual(load(), original, 'the original secrets come back');
   } finally {
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
