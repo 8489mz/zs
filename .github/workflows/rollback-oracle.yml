@@ -1,6 +1,10 @@
 # Manual rollback / roll-forward / status (DEPLOY-14).
-# Dispatch only, main only, same concurrency group as the
-# deploy so the two can never overlap on the server. The
+# Dispatch only, main only. Only the execute job holds the
+# deploy concurrency group: status and the active-deploy
+# precheck run without it, so merely starting this workflow
+# can never cancel a pending deploy. The execute job
+# re-checks for an active deploy before touching the server.
+# The
 # server execution runs detached (log + exit-code files):
 # a dropped GitHub connection cannot interrupt it. Inputs
 # pass via env with format validation in the runner script,
@@ -45,9 +49,69 @@ permissions:
   contents: read
   actions: read
 
+
 jobs:
-  rollback:
+  precheck:
+    name: Rollback precheck (no deploy group)
+    if: ${{ inputs.action != 'status' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Validate inputs and check for an active deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZS_RB_ACTION: ${{ inputs.action }}
+          ZS_RB_EXPECTED_LAST_PATH: ${{ inputs.expected_last_path }}
+          ZS_RB_EXPECTED_CURRENT_SHA: ${{ inputs.expected_current_sha }}
+          ZS_RB_REASON: ${{ inputs.reason }}
+          ZS_RB_PRECHECK_ONLY: "1"
+          ZS_RB_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST || '92.5.178.54' }}
+          ORACLE_USER: ${{ secrets.ORACLE_USER || 'ubuntu' }}
+          ORACLE_PORT: ${{ secrets.ORACLE_PORT || '22' }}
+        run: bash scripts/deploy/rollback-workflow-run.sh
+
+  status:
+    name: Rollback status (read-only, no deploy group)
+    if: ${{ inputs.action == 'status' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Set up SSH (same secrets as deploy)
+        env:
+          ORACLE_SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+          ORACLE_SSH_KNOWN_HOSTS: ${{ secrets.ORACLE_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          test -n "$ORACLE_SSH_KNOWN_HOSTS"
+          echo "$ORACLE_SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          printf '%s\n' "$ORACLE_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Run rollback status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZS_RB_ACTION: ${{ inputs.action }}
+          ZS_RB_EXPECTED_LAST_PATH: ${{ inputs.expected_last_path }}
+          ZS_RB_EXPECTED_CURRENT_SHA: ${{ inputs.expected_current_sha }}
+          ZS_RB_REASON: ${{ inputs.reason }}
+          ZS_RB_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST || '92.5.178.54' }}
+          ORACLE_USER: ${{ secrets.ORACLE_USER || 'ubuntu' }}
+          ORACLE_PORT: ${{ secrets.ORACLE_PORT || '22' }}
+        run: bash scripts/deploy/rollback-workflow-run.sh
+
+  execute:
     name: Manual rollback on Oracle Cloud VPS
+    if: ${{ inputs.action != 'status' }}
+    needs: precheck
     concurrency:
       group: deploy-oracle-saas
       cancel-in-progress: false
@@ -69,7 +133,7 @@ jobs:
           printf '%s\n' "$ORACLE_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-      - name: Run rollback workflow
+      - name: Run rollback workflow (re-checks active deploy)
         env:
           GH_TOKEN: ${{ github.token }}
           ZS_RB_ACTION: ${{ inputs.action }}

@@ -24,6 +24,37 @@ esac
 RUN_ID="${ZS_RB_RUN_ID:-$$}"
 case "$RUN_ID" in ''|*[!0-9-]*) refuse "run id must be numeric" ;; esac
 
+check_no_active_deploy() {
+  # GitHub keeps one pending run per concurrency group and may
+  # cancel the older: never queue a rollback behind a deploy.
+  # Read the latest deploy runs and inspect each status: the
+  # status-filtered count returned a stale value live (run
+  # 52159085544 refused with no deploy running), so any run
+  # whose status is not completed counts as active. Retry 3
+  # times over ~15s before refusing; API failure refuses.
+  local attempt runs id status url active
+  for attempt in 1 2 3; do
+    active=""
+    if runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy-oracle.yml/runs?per_page=10" \
+        --jq '.workflow_runs[] | "\(.id) \(.status) \(.html_url)"' 2>/dev/null)"; then
+      while IFS=' ' read -r id status url; do
+        [ -n "$id" ] || continue
+        if [ "$status" != "completed" ]; then
+          active="deploy run $id is $status ($url)"
+          break
+        fi
+      done <<EOF
+$runs
+EOF
+      [ -z "$active" ] && return 0
+    else
+      active="could not check for a running deploy (GitHub API failed)"
+    fi
+    [ "$attempt" = "3" ] || sleep "${ZS_RB_ACTIVE_RETRY_SECONDS:-7}"
+  done
+  refuse "$active - retry when it finishes"
+}
+
 if [ "$ACTION" != "status" ]; then
   case "${ZS_RB_EXPECTED_LAST_PATH:-}" in
     frontend-only|restart|maintenance) ;;
@@ -35,14 +66,16 @@ if [ "$ACTION" != "status" ]; then
   [ "${#ZS_RB_EXPECTED_CURRENT_SHA}" -ge 7 ] || refuse "expected_current_sha too short"
   [ -n "$(printf '%s' "${ZS_RB_REASON:-}" | tr -d '[:space:]')" ] ||
     refuse "a written reason is required"
-  # GitHub keeps one pending run per concurrency group and may
-  # cancel the older: never queue a rollback behind a deploy.
-  for status in in_progress queued; do
-    active="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/deploy-oracle.yml/runs?status=$status&per_page=1" --jq .total_count 2>/dev/null)" ||
-      refuse "could not check for a running deploy"
-    case "$active" in ''|*[!0-9]*) refuse "could not check for a running deploy" ;; esac
-    [ "$active" = "0" ] || refuse "a deploy run is $status - retry when it finishes"
-  done
+  check_no_active_deploy
+fi
+
+# Precheck job (no deploy concurrency group): validation plus
+# the active-deploy check only, never touches the server. The
+# execute job (with the group) re-runs the same check, so a
+# deploy that started between the two jobs still refuses.
+if [ "${ZS_RB_PRECHECK_ONLY:-}" = "1" ]; then
+  echo "rollback precheck passed: no active deploy run"
+  exit 0
 fi
 
 REMOTE_TMP="${ZS_RB_REMOTE_TMP:-/tmp}"
