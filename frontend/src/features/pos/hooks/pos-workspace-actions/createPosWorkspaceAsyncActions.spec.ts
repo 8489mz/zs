@@ -11,9 +11,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createPosWorkspaceAsyncActions } from './createPosWorkspaceAsyncActions';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
+import { systemConfirm } from '@/shared/components/system-alert';
 import type { PosWorkspaceActionParams } from '@/features/pos/hooks/usePosWorkspaceActionGroups';
 import type { PosItem } from '@/features/pos/types/pos.types';
 
+vi.mock('@/shared/components/system-alert', () => ({ systemConfirm: vi.fn(async () => true) }));
 vi.mock('@/lib/http', () => ({
   http: vi.fn(),
   ApiError: class ApiError extends Error {},
@@ -378,7 +380,34 @@ describe('createPosWorkspaceAsyncActions — COD unpaid post truth (T12-H1)', ()
 
     expect(result).toBe(false);
     expect(mutateAsync).not.toHaveBeenCalled();
-    expect(params.setSubmitMessage).toHaveBeenCalledWith(expect.stringContaining('حوّل العملية إلى آجل'));
+    expect(params.setSubmitMessage).toHaveBeenCalledWith(expect.stringContaining('اختر بيعًا آجلًا'));
+  });
+
+  it('posts part-payment 600 of 765 with a customer as credit without the آجل preset', async () => {
+    const { actions, mutateAsync } = makeActions({
+      orderType: 'takeaway', customerId: '7', cashAmount: 600, paidAmount: 600,
+      totals: { total: 765, subTotal: 765, deliveryFee: 0, serviceCharge: 0, taxRate: 0, pricesIncludeTax: false },
+    } as Partial<PosWorkspaceActionParams>);
+    const result = await actions.handleSubmit({});
+    expect(result).toBe(true);
+    expect(mutateAsync.mock.calls[0][0]).toMatchObject({
+      paymentType: 'credit', paidAmount: 600,
+      payments: [{ paymentChannel: 'cash', amount: 600 }],
+    });
+  });
+
+  it('cancelling the partial-payment dialog posts nothing', async () => {
+    vi.mocked(systemConfirm).mockResolvedValueOnce(false);
+    const { actions, mutateAsync } = makeActions({
+      orderType: 'takeaway', customerId: '7', cashAmount: 600, paidAmount: 600,
+      selectedCustomerBalance: 3180,
+      totals: { total: 765, subTotal: 765, deliveryFee: 0, serviceCharge: 0, taxRate: 0, pricesIncludeTax: false },
+    } as Partial<PosWorkspaceActionParams>);
+    expect(await actions.handleSubmit({})).toBe(false);
+    expect(mutateAsync).not.toHaveBeenCalled();
+    expect(vi.mocked(systemConfirm)).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining('المتبقي على حساب العميل: 165'),
+    }));
   });
 
   it('passes a non-COD underpaid sale with a customer once it is explicitly credit', async () => {

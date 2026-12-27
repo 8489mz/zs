@@ -33,6 +33,7 @@ import { legacyKitchenAutoPrint } from '@/lib/pos-printing/kitchen-auto-print-ow
 import { printKitchenTicket, printKitchenTicketAuto, shouldAutoPrintKitchenTicket } from '@/lib/pos-printing/kitchen';
 import { isRestaurantActivity } from '@/shared/verticals/activity-subtype';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
+import { systemConfirm } from '@/shared/components/system-alert';
 import { resolveBridgePrinter, resolveEffectiveReceiptWidthMm } from '@/lib/printer-preferences';
 
 function kickCashDrawerForPostedSale(
@@ -274,7 +275,16 @@ export function createPosWorkspaceAsyncActions(
       return false;
     }
 
-    const effectivePaymentType = settleAsCash || settleAsCard || settleAsTransfer ? 'cash' : params.paymentType;
+    // INV-POS-PARTIAL-PAYMENT-CUSTOMER: part-paid with a selected
+    // customer (600 of 765, remainder shown آجل) posts as credit —
+    // no need to press the آجل preset first. Zero paid still needs
+    // the explicit credit preset; delivery stays COD.
+    const isPartialWithCustomer = Boolean(String(params.customerId || '').trim())
+      && initialPaidAmount > 0 && initialPaidAmount < collectibleTotal
+      && params.orderType !== 'delivery' && !isCodDelivery;
+    const effectivePaymentType = settleAsCash || settleAsCard || settleAsTransfer
+      ? 'cash'
+      : (isPartialWithCustomer ? 'credit' : params.paymentType);
     const effectiveCustomerId = String(params.customerId || '').trim();
     const effectiveCashAmount = effectivePaymentType === 'credit'
       ? initialCashAmount
@@ -315,13 +325,23 @@ export function createPosWorkspaceAsyncActions(
     // underpaid COD sale with a customer posts unpaid instead of
     // being blocked. Mirrors contracts.ts:165 and the isUnderpaid
     // check below, which both already carry the exemption.
-    const isPartialCreditWithCustomer = Boolean(effectiveCustomerId) && effectivePaidAmount < collectibleTotal;
-    if (isPartialCreditWithCustomer && effectivePaymentType !== 'credit' && !isCodDelivery) {
-      params.setSubmitMessage('المبلغ المدفوع أقل من الإجمالي. أكمل المدفوع أو حوّل العملية إلى آجل صراحةً.');
-      params.requestBarcodeFocus();
-      return false;
-    }
     const isUnderpaid = effectivePaymentType !== 'credit' && !isCodDelivery && effectivePaidAmount < collectibleTotal;
+
+    // Partial payment confirmation: name every amount before the
+    // remainder becomes customer debt; cancel posts nothing.
+    if (effectiveCustomerId && effectivePaidAmount > 0 && effectivePaidAmount < collectibleTotal
+      && params.orderType !== 'delivery' && !isCodDelivery) {
+      const remainingToDebt = roundMoneyValue(collectibleTotal - effectivePaidAmount, bookDigits);
+      const priorBalance = Number(params.selectedCustomerBalance || 0);
+      const endingBalance = roundMoneyValue(priorBalance + remainingToDebt, bookDigits);
+      const confirmed = await systemConfirm({
+        title: 'تأكيد الدفع الجزئي',
+        message: `قيمة الفاتورة: ${total} — المدفوع الآن: ${effectivePaidAmount} — المتبقي على حساب العميل: ${remainingToDebt} — الحساب السابق عليه: ${priorBalance} — المتبقي عليه بعد الفاتورة: ${endingBalance}. هل تؤكد ترحيل المتبقي على حساب العميل؟`,
+        confirmText: 'تأكيد وترحيل المتبقي',
+        cancelText: 'إلغاء',
+      });
+      if (!confirmed) return false;
+    }
 
     if (effectivePaymentType === 'credit' && !effectiveCustomerId) {
       params.setSubmitMessage('اختر عميلًا أولًا لأن البيع الآجل يجب أن يسجل على حساب العميل.');
@@ -473,6 +493,7 @@ export function createPosWorkspaceAsyncActions(
         customerAddress: params.quickCustomerAddress,
         paymentType: effectivePaymentType,
         paymentChannel: effectivePaymentChannel,
+        excessDisposition: params.excessDisposition || 'change',
         discount: Number(params.discount || 0),
         loyaltyPointsRedeemed: Number(params.loyaltyPointsRedeemed || 0),
         deliveryFee: params.totals.deliveryFee,
