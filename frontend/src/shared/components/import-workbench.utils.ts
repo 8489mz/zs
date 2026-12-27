@@ -141,7 +141,50 @@ export async function importRowsInChunks(
   return aggregateImportResults(results);
 }
 
-export function summarizeImportResult(result: unknown, rowCount: number, fileName: string): { kind: 'success' | 'warning'; text: string } {  const payload = (result && typeof result === 'object' ? result : {}) as Record<string, unknown>;
+export interface ImportWarningGroup { label: string; count: number }
+
+export interface ImportResultSummary {
+  kind: 'success';
+  text: string;
+  warnings: string[];
+  warningGroups: ImportWarningGroup[];
+}
+
+/*
+ * A re-upload of an existing sheet returns one warning per row (e.g. 60x
+ * "opening balance ignored, customer already exists"). Dumping them all
+ * into the status line reads as a failure even though the import
+ * succeeded. Group warnings by template (row number, name and amounts
+ * stripped) and report counts; the full list stays available collapsed
+ * under the success banner. Kind stays 'success' — warnings never turn
+ * a completed import into a warning/failure banner.
+ */
+export function groupImportWarnings(warnings: string[]): ImportWarningGroup[] {
+  const groups = new Map<string, ImportWarningGroup>();
+  for (const warning of warnings) {
+    let label: string;
+    if (warning.includes('الرصيد الافتتاحي') && warning.includes('موجود مسبق')) {
+      label = 'رصيد افتتاحي اتجاهل لعملاء/موردين موجودين أصلاً (رصيدهم الحالي ما اتغيرش)';
+    } else if (warning.includes('خط سير مشترك')) {
+      label = 'خط سير مشترك اتسجل في الخطين';
+    } else if (warning.includes('خط السير في الشيت')) {
+      label = 'خط سير الشيت اتعتمد بدل المسجل (ربط المناديب محفوظ)';
+    } else {
+      label = warning
+        .replace(/^الصف \d+ \([^)]*\):\s*/, '')
+        .replace(/\d[\d,.]*/g, '…')
+        .trim();
+      if (label.length > 110) label = `${label.slice(0, 110)}…`;
+    }
+    const group = groups.get(label);
+    if (group) group.count += 1;
+    else groups.set(label, { label, count: 1 });
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count);
+}
+
+export function summarizeImportResult(result: unknown, rowCount: number, fileName: string): ImportResultSummary {
+  const payload = (result && typeof result === 'object' ? result : {}) as Record<string, unknown>;
   const inserted = Number(payload.inserted || 0);
   const updated = Number(payload.updated || 0);
   const skipped = Number(payload.skipped || 0);
@@ -156,13 +199,17 @@ export function summarizeImportResult(result: unknown, rowCount: number, fileNam
   if (!summaryParts.length) summaryParts.push(`معالجة ${rowCount}`);
 
   const baseText = `تمت العملية بنجاح (${summaryParts.join('، ')}) من ${fileName || 'الملف المحدد'}.`;
+  const warningGroups = groupImportWarnings(warnings);
   if (!warnings.length) {
-    return { kind: 'success', text: baseText };
+    return { kind: 'success', text: baseText, warnings, warningGroups };
   }
 
+  const groupText = warningGroups.map((group) => `${group.label}: ${group.count}`).join(' · ');
   return {
-    kind: 'warning',
-    text: `${baseText} تحذيرات: ${warnings.join(' ')}`,
+    kind: 'success',
+    text: `${baseText} وفيه ${warnings.length} ملحوظة (الاستيراد نجح، دي مش أخطاء): ${groupText}.`,
+    warnings,
+    warningGroups,
   };
 }
 

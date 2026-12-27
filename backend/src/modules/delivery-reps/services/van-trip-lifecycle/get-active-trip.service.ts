@@ -34,6 +34,7 @@ import {
 } from './active-trip-reads.helper';
 import { isCreditUnlimited } from '../../../../common/utils/customer-credit-limit';
 import { loadVanBlindSettings } from '../van-blind-settings.helper';
+import { loadPendingDeferredCount } from './deferred-stock-count.slice';
 @Injectable()
 export class GetActiveTripService {
   constructor(
@@ -58,6 +59,7 @@ export class GetActiveTripService {
   async getActiveTrip(repId: number, tenantId: string, accountId: string): Promise<GetActiveTripResult> {
     const requireSupervisorPinForSettlement = await this.isSupervisorPinRequiredForSettlement(tenantId);
     const blindSettings = await loadVanBlindSettings(this.anyDb, tenantId);
+    const pendingDeferredCount = await loadPendingDeferredCount(this.anyDb, tenantId, repId, blindSettings.blindCount);
     const isBlindSettlement = blindSettings.blindCash;
     const serverTimezone = await getTenantTimezone(this.anyDb, tenantId);
     const serverTime = new Date().toISOString();
@@ -883,6 +885,7 @@ export class GetActiveTripService {
       requireSupervisorPinForSettlement,
       isBlindSettlement,
       isBlindCount: blindSettings.blindCount,
+      pendingDeferredCount,
       isBlindCash: blindSettings.blindCash,
       showRepTargets: blindSettings.showRepTargets,
       serverTime,

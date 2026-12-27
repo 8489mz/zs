@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import type { TFunction } from 'i18next';
 import type { VanSettleTabProps } from './van-settle-types';
@@ -44,6 +44,7 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
   // only refuses afterwards. The click handler below keeps the same
   // check as a backstop. A cash shortage alone never disables
   // Confirm — the shortage settles as a pending custody charge.
+  const [deferStockCount, setDeferStockCount] = useState(false);
   const implausible = inventory.filter((inv) => {
     const raw = countedStockMap[inv.productId];
     return (
@@ -110,6 +111,23 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
             </label>
           </div>
         )}
+        {/* INV-VAN-DEFERRED-STOCK-COUNT: close tonight on cash alone,
+        goods stay in the vehicle, count tomorrow morning before any
+        new load. Only while keeping stock (not unloading). */}
+        {!unloadRemaining && inventory.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', backgroundColor: '#eff6ff', borderRadius: '8px', border: '1px solid #bfdbfe' }}>
+            <input
+              type="checkbox"
+              id="deferCountCheck"
+              checked={deferStockCount}
+              onChange={(e) => { setDeferStockCount(e.target.checked); if (e.target.checked) setNightStockApproved(true); }}
+              style={{ width: '16px', height: '16px', cursor: 'pointer', accentColor: '#170e5e' }}
+            />
+            <label htmlFor="deferCountCheck" style={{ fontSize: '11.5px', fontWeight: 700, color: '#1e40af', cursor: 'pointer' }}>
+              إغلاق اليوم على الكاش بس وتأجيل جرد البضاعة (تجرد في أي وقت، والتحميل فوقها شغال)
+            </label>
+          </div>
+        )}
         {pinError && (
           <div
             style={{
@@ -130,7 +148,7 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
         <Button
           variant="primary"
           onClick={() => {
-            if (inventory.length > 0) {
+            if (inventory.length > 0 && !deferStockCount) {
               const uncounted = inventory.filter((inv) => {
                 const raw = countedStockMap[inv.productId];
                 return raw === undefined || raw === '' || Number.isNaN(Number(raw)) || Number(raw) < 0;
@@ -161,14 +179,20 @@ export const SettleSubmit: React.FC<SettleSubmitProps> = ({
             }
             setPinError('');
 
-            const countedStockArray = inventory.map((inv) => ({
-              productId: inv.productId,
-              countedQty: Number(countedStockMap[inv.productId]),
-            }));
+            const countedStockArray = deferStockCount
+              ? undefined
+              : inventory.map((inv) => ({
+                  productId: inv.productId,
+                  countedQty: Number(countedStockMap[inv.productId]),
+                }));
 
-            onSubmitSettle(countedStockArray, !unloadRemaining && nightStockApproved);
+            onSubmitSettle(
+              countedStockArray,
+              !unloadRemaining && (nightStockApproved || deferStockCount),
+              deferStockCount && !unloadRemaining,
+            );
           }}
-          disabled={isSubmitting || implausible.length > 0}
+          disabled={isSubmitting || (!deferStockCount && implausible.length > 0)}
           style={{
             backgroundColor: '#170e5e',
             color: '#ffffff',

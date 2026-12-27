@@ -255,6 +255,7 @@ export type RecordFieldCollectionPayload = {
   // INV-VAN-OFFLINE-TIMESTAMPS: the instant the collection was
   // made offline (outbox createdAt, ISO with offset).
   offlineCreatedAt?: string;
+  confirmDuplicateCollection?: boolean;
 };
 
 export type RecordFieldCollectionInternalPayload = {
@@ -338,6 +339,7 @@ export type SettleTripPayload = {
   unloadRemainingToWarehouse: boolean;
   countedStock?: { productId: number; countedQty: number }[];
   nightStockApproved?: boolean;
+  deferStockCount?: boolean;
   nightStockNotes?: string;
   endOdometer?: number;
   chargeStockVarianceToRep?: boolean;

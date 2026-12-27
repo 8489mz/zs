@@ -536,11 +536,6 @@
     "test/critical/route-permission-guard.spec.ts",
     "test/critical/bounded-upload-webhook-retention.spec.ts",
     "test/critical/customer-subledger-single-owner.spec.ts",
-    "test/critical/supplier-treasury-journal-single-owner.spec.ts",
-    "test/critical/treasury-journal-pairing.spec.ts",
-    "test/critical/journal-double-entry-guard.spec.ts",
-    "test/critical/posted-document-mutation-guard.spec.ts",
-    "test/critical/profit-parity-across-reports.spec.ts",
     "test/critical/customer-subledger-canonical-writer.spec.ts",
     "test/critical/purchase-batch-parity.spec.ts",
     "test/critical/idempotency-required-key.spec.ts",
@@ -725,6 +720,16 @@
     "test/critical/van-import-visits-map-defects.spec.ts",
     "test/critical/van-sale-real-schema.spec.ts",
     "test/critical/van-payment-reversal-audit.spec.ts",
+    "test/critical/van-deferred-stock-count.spec.ts",
+    "test/critical/van-late-discount-adjustment.spec.ts",
+    "test/critical/van-electronic-collection-treasury.spec.ts",
+    "test/critical/van-vehicle-stock-admin.spec.ts",
+    "test/critical/van-duplicate-collection-warning.spec.ts",
+    "test/critical/supplier-treasury-journal-single-owner.spec.ts",
+    "test/critical/treasury-journal-pairing.spec.ts",
+    "test/critical/journal-double-entry-guard.spec.ts",
+    "test/critical/posted-document-mutation-guard.spec.ts",
+    "test/critical/profit-parity-across-reports.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }

@@ -410,8 +410,22 @@ const CONTROLLERS = [
 // RE-PIN (statement customer-payment details, 2026-12-26): added 1
 // dual-served route — GET /api/customer-payments/:id (+ automatic
 // /api/v1/... twin); additions only, zero routes removed/renamed
-// — 1780 legacy routes.
-const LEGACY_SHA256 = 'd2101262e946cb36a1869987c883ef40156973c54de130745912eebbd15e2ce9';
+// — 1781 legacy routes.
+// RE-PIN (van late discount adjustment, 2026-12-26): added 1
+// dual-served route — POST /api/van-sales/admin/invoices/:id/late-discount
+// (+ automatic /api/v1/... twin); additions only, zero routes
+// removed/renamed — 1782 legacy routes (comment previously miscounted).
+// RE-PIN (supervisor vehicle stock, 2026-12-27): added 3 dual-served
+// routes — GET /api/van-sales/admin/vehicle-stock,
+// POST /api/van-sales/admin/vehicle-stock/:repId/count,
+// POST /api/van-sales/admin/vehicle-stock/:repId/return
+// (+ automatic /api/v1/... twins); additions only, zero routes
+// removed/renamed — 1785 legacy routes.
+// RE-PIN (deferred count optional, 2026-12-27): added 1 dual-served
+// route — POST /api/van-sales/admin/reps/:repId/deferred-stock-count
+// (supervisor counts the pending cumulative vehicle count anytime);
+// additions only, zero routes removed/renamed — 1786 legacy routes.
+const LEGACY_SHA256 = 'e4e12337b285712a1a76207d149b402784d2436d469ff43ed82ceb985a5b38f9';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

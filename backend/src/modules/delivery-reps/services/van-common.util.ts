@@ -164,6 +164,62 @@ export async function getOrCreateVanLocation(
     }
   }
 
+  // INV-VAN-ONE-WAREHOUSE-PER-VEHICLE: a fleet vehicle registered for
+  // this rep (or carrying his plate) already owns the van warehouse —
+  // adopt it instead of minting a second VAN_<repId> location beside
+  // the fleet VAN-CAR one (Emad 1961/9471 showed both). An existing
+  // VAN_<repId> row whose pointer was cleared (vehicle unassign) is
+  // likewise re-adopted, never re-inserted against the unique code.
+  const plate = String(rep.vehicle_plate || '').trim();
+  const fleetTable = await sql<{ reg: string | null }>`
+    SELECT to_regclass('fleet_vehicles')::text AS reg
+  `
+    .execute(db)
+    .then((r: any) => r.rows?.[0]?.reg ?? null)
+    .catch(() => null);
+  const fleetVehicle = !fleetTable
+    ? null
+    : await anyDb
+        .selectFrom('fleet_vehicles')
+        .select(['van_location_id'])
+        .where('tenant_id', '=', tenantId)
+        .where('van_location_id', 'is not', null)
+        .where((eb: any) =>
+          plate
+            ? eb.or([eb('assigned_rep_id', '=', repId), eb('plate_number', '=', plate)])
+            : eb('assigned_rep_id', '=', repId),
+        )
+        .orderBy('id', 'asc')
+        .executeTakeFirst()
+        .catch(() => null);
+  const adoptLocationId = fleetVehicle?.van_location_id ? Number(fleetVehicle.van_location_id) : null;
+  const existingOwn = adoptLocationId
+    ? null
+    : await anyDb
+        .selectFrom('stock_locations')
+        .select(['id', 'name'])
+        .where('tenant_id', '=', tenantId)
+        .where('code', '=', `VAN_${rep.id}`)
+        .executeTakeFirst();
+  const adoptId = adoptLocationId ?? (existingOwn ? Number(existingOwn.id) : null);
+  if (adoptId) {
+    const loc = await anyDb
+      .selectFrom('stock_locations')
+      .select(['id', 'name'])
+      .where('id', '=', adoptId)
+      .where('tenant_id', '=', tenantId)
+      .executeTakeFirst();
+    if (loc) {
+      await anyDb
+        .updateTable('delivery_representatives')
+        .set({ van_location_id: Number(loc.id), is_van_rep: true, updated_at: sql`NOW()` })
+        .where('id', '=', repId)
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      return { id: Number(loc.id), name: loc.name || `سيارة ${rep.name}` };
+    }
+  }
+
   // Get default branch
   const branch = await anyDb
     .selectFrom('branches')
