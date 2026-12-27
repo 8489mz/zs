@@ -35,7 +35,7 @@
 | [`reports`](backend/reports.md) | Secondary | DAG | 29 | 26 | 2/34 | dashboard, reports |
 | [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 22 | 6 | 7/29 | returns |
 | [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 25 | 40 | 16/15 | saas-admin |
-| [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 131 | 113 | 48/76 | pos, sales |
+| [`sales`](backend/sales.md) | Primary (Tier 1) | DAG | 132 | 113 | 48/76 | pos, sales |
 | [`services`](backend/services.md) | Primary (Tier 1) | DAG | 4 | 4 | 1/6 | services |
 | [`sessions`](backend/sessions.md) | Core (Tier 1) | DAG | 9 | 17 | 4/4 | auth |
 | [`settings`](backend/settings.md) | Core (Tier 1) | DAG | 90 | 80 | 13/33 | apps-store, settings, updates |
@@ -73,7 +73,7 @@
 | [`not-found`](frontend/not-found.md) | DAG | 2 | 1 | 0 | 0 | — |
 | [`pharmacy`](frontend/pharmacy.md) | DAG | 28 | 6 | 1 | 0 | pharmacy |
 | [`portals-hub`](frontend/portals-hub.md) | DAG | 6 | 1 | 0 | 1 | — |
-| [`pos`](frontend/pos.md) | DAG | 261 | 8 | 8 | 95 | addons, sales |
+| [`pos`](frontend/pos.md) | DAG | 262 | 8 | 8 | 96 | addons, sales |
 | [`pricing-center`](frontend/pricing-center.md) | DAG | 15 | 1 | 1 | 0 | pricing |
 | [`products`](frontend/products.md) | DAG | 98 | 6 | 4 | 15 | addons, catalog, inventory |
 | [`public-trial`](frontend/public-trial.md) | DAG | 5 | 1 | 1 | 0 | public |

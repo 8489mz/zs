@@ -66,6 +66,36 @@ export class FinalizeSaleService {
       });
     }
 
+    // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: the retained excess
+    // lands on the customer account in this same transaction —
+    // prior debt reduced through the ledger (balance-forward, never
+    // FIFO against old invoices), remainder granted to the store
+    // wallet through its canonical writer. postSale below credits
+    // 1130/2150 for the same amounts, so subledger, wallet and GL
+    // move together or not at all.
+    const snapshot = ctx.customerBalanceSnapshot;
+    if (snapshot && customer && snapshot.appliedToPriorBalance > 0) {
+      await this.finance.addCustomerPaymentLedgerEntry(
+        trx,
+        customer.id,
+        -snapshot.appliedToPriorBalance,
+        `خصم من الحساب القديم — زيادة مدفوعة مع فاتورة بيع S-${id}`,
+        'sale',
+        id,
+        auth,
+        normalized.branchId,
+        normalized.locationId,
+      );
+    }
+    if (snapshot && customer && snapshot.newStoreCredit > 0) {
+      await applyCustomerStoreCreditEntry(trx, {
+        tenantId: scope.tenantId,
+        customerId: customer.id,
+        amount: snapshot.newStoreCredit,
+        moneyDigits,
+      });
+    }
+
     if (normalized.loyaltyPointsRedeemed > 0 && customer) {
       await trx
         .updateTable('customers')

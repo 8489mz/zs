@@ -21,7 +21,7 @@ export interface ServiceRecord {
   amount: number;
   notes: string;
   serviceDate: string;
-  paymentChannel?: 'cash' | 'card' | string;
+  paymentChannel?: "cash" | "card" | string;
   branchId?: string;
   branchName?: string;
   locationId?: string;
@@ -42,7 +42,13 @@ export interface AuditLog {
 
 export interface ShiftMovementItem {
   id: string;
-  kind: 'cash_in' | 'cash_out' | 'delivery' | 'expense' | 'supplier_payment' | 'return';
+  kind:
+    | "cash_in"
+    | "cash_out"
+    | "delivery"
+    | "expense"
+    | "supplier_payment"
+    | "return";
   kindLabel: string;
   amount: number;
   note: string;
@@ -142,7 +148,7 @@ export interface CashierShift {
   closeNote?: string;
   closeNoteRaw?: string;
   blindCloseMode?: boolean;
-  blindCloseMetadataStatus?: 'valid' | 'missing' | 'invalid' | string;
+  blindCloseMetadataStatus?: "valid" | "missing" | "invalid" | string;
   declaredCash?: number | null;
   declaredCardTotal?: number | null;
   declaredCardCount?: number | null;
@@ -178,7 +184,7 @@ export interface Branch {
   name: string;
   code: string;
   defaultStockLocationId?: string | null;
-  salesStockMode?: 'single_location' | 'all_operational_locations';
+  salesStockMode?: "single_location" | "all_operational_locations";
   allowExternalSalesStock?: boolean;
 }
 
@@ -209,14 +215,15 @@ export interface AppSettings {
   taxNumber?: string;
   taxRate?: number;
   taxMode?: string;
-  paperSize?: 'a4' | 'receipt' | string;
+  paperSize?: "a4" | "receipt" | string;
   receiptWidthMm?: 58 | 80;
-  invoiceNumberingScheme?: 'daily' | 'sequential' | string;
+  invoiceNumberingScheme?: "daily" | "sequential" | string;
   managerPin?: string;
   hasManagerPin?: boolean;
-  autoBackup?: 'on' | 'off' | string;
+  autoBackup?: "on" | "off" | string;
   accentColor?: string;
-  displaySurfaceTheme?: 'standard' | 'high-contrast' | 'soft-slate' | 'warm-paper' | string;
+  displaySurfaceTheme?:
+    "standard" | "high-contrast" | "soft-slate" | "warm-paper" | string;
   logoData?: string;
   businessIndustry?: string;
   activityType?: string;
@@ -258,6 +265,7 @@ export interface AppSettings {
   printShowItemCount?: boolean;
   printShowPiecesCount?: boolean;
   printShowPaymentBreakdown?: boolean;
+  printShowCustomerBalance?: boolean;
   printShowDate?: boolean;
   printShowHijriDate?: boolean;
   printShowItemOffers?: boolean;
@@ -276,8 +284,8 @@ export interface AppSettings {
   vanPrintShowRepVehicle?: boolean;
   vanPrintShowWarehouse?: boolean;
   printCompactReceipt?: boolean;
-  posReceiptTheme?: 'boxed' | 'classic' | 'ultra-compact' | string;
-  printNumberFormat?: 'arabic' | 'english' | string;
+  posReceiptTheme?: "boxed" | "classic" | "ultra-compact" | string;
+  printNumberFormat?: "arabic" | "english" | string;
   printDualReceiptForOnlineDelivery?: boolean;
   posModuleEnabled?: boolean;
   /**
@@ -304,21 +312,21 @@ export interface AppSettings {
   enableGuestPagers?: boolean;
   phoneOrdersModuleEnabled?: boolean;
   posShowCartMeta?: boolean;
-  posProductCardLayout?: 'comfortable' | 'compact' | 'gallery';
+  posProductCardLayout?: "comfortable" | "compact" | "gallery";
   posShowSearchBar?: boolean;
   posShowPriceTierToggle?: boolean;
-  posDefaultPriceType?: 'retail' | 'wholesale';
+  posDefaultPriceType?: "retail" | "wholesale";
   posShowCategories?: boolean;
   posShowQuickFilters?: boolean;
   posShowDaypartRow?: boolean;
-  posDuplicateScanMode?: 'merge' | 'separate_line';
+  posDuplicateScanMode?: "merge" | "separate_line";
   printMergeIdenticalReceiptItems?: boolean;
-  posMobileGridColumns?: '2' | '3' | 'auto';
+  posMobileGridColumns?: "2" | "3" | "auto";
   posAutoHideBottomNav?: boolean;
   clothingModuleEnabled?: boolean;
   enableMobileStoreFeatures?: boolean;
   posMaxDiscountThresholdEnabled?: boolean;
-  posMaxDiscountThresholdType?: 'percentage' | 'fixed' | string;
+  posMaxDiscountThresholdType?: "percentage" | "fixed" | string;
   posMaxDiscountThresholdValue?: number;
   enablePharmacyModule?: boolean;
   /** Legacy pharmacy switch spelling, still honoured read-only by the
@@ -335,9 +343,9 @@ export interface AppSettings {
   maintenanceProfile?: string;
   enableEnterpriseFeatures?: boolean;
   technicianCommissionRate?: number;
-  defaultProductKind?: 'standard' | 'fashion' | string;
-  defaultPosMode?: 'scanner' | 'touch' | string;
-  deliveryFeeMode?: 'freelance_courier' | 'store_fleet' | string;
+  defaultProductKind?: "standard" | "fashion" | string;
+  defaultPosMode?: "scanner" | "touch" | string;
+  deliveryFeeMode?: "freelance_courier" | "store_fleet" | string;
   storeFleetCommissionRate?: number;
   defaultDeliveryFee?: number;
   allowNegativeStockSales?: boolean;
@@ -351,8 +359,8 @@ export interface AppSettings {
   posCashDrawerPrinterEnabled?: boolean;
   posKitchenPrinterAuto?: boolean;
   posAutoPrintKitchenReceipt?: boolean;
-  posKitchenPrinterMode?: 'detailed' | 'mini';
-  posKitchenLanguage?: 'dual' | 'en' | 'ar' | string;
+  posKitchenPrinterMode?: "detailed" | "mini";
+  posKitchenLanguage?: "dual" | "en" | "ar" | string;
   printBilingualItemNames?: boolean;
   posElectronCashierPrinter?: string;
   posElectronKitchenPrinter?: string;
@@ -368,18 +376,18 @@ export interface AppSettings {
   weightedBarcodeProductCodeLength?: number;
   weightedBarcodeWeightDigits?: number;
   weightedBarcodeWeightDecimals?: number;
-  weightedBarcodeValueMode?: 'weight' | 'price';
+  weightedBarcodeValueMode?: "weight" | "price";
   theme?: string;
-  uiLanguage?: 'ar' | 'en' | string;
+  uiLanguage?: "ar" | "en" | string;
   country?: string;
   currency?: string;
   timezone?: string;
-  weekStartDay?: 'saturday' | 'sunday' | 'monday' | string;
+  weekStartDay?: "saturday" | "sunday" | "monday" | string;
   dateFormat?: string;
-  timeFormat?: '12h' | '24h' | string;
-  whatsappLinkMode?: 'web' | 'app' | 'wa_me' | string;
-  defaultBranchIssueMode?: 'final_issue' | 'transfer_to_branch_stock';
-  hrSalesCommissionType?: 'none' | 'percentage' | 'target_bonus' | string;
+  timeFormat?: "12h" | "24h" | string;
+  whatsappLinkMode?: "web" | "app" | "wa_me" | string;
+  defaultBranchIssueMode?: "final_issue" | "transfer_to_branch_stock";
+  hrSalesCommissionType?: "none" | "percentage" | "target_bonus" | string;
   hrSalesCommissionValue?: number;
   hrSalesCommissionTarget?: number;
   hrDelayPolicyEnabled?: boolean;
@@ -394,13 +402,20 @@ export interface AppSettings {
   loyaltyMaxDiscountPercentage?: number;
   printShowLoyaltyPoints?: boolean;
   posTerminalEnabled?: boolean;
-  posTerminalProvider?: 'geidea' | 'paymob' | 'fawry' | 'network_international' | 'knet_pos' | 'mock_sandbox' | string;
-  posTerminalProtocol?: 'tcp_ip' | 'http_rest';
+  posTerminalProvider?:
+    | "geidea"
+    | "paymob"
+    | "fawry"
+    | "network_international"
+    | "knet_pos"
+    | "mock_sandbox"
+    | string;
+  posTerminalProtocol?: "tcp_ip" | "http_rest";
   posTerminalAutoFinalize?: boolean;
   posTerminalName?: string;
   posTerminalIp?: string;
   posTerminalPort?: number;
-  posTerminals?: import('./settings').PosTerminalDeviceConfig[];
+  posTerminals?: import("./settings").PosTerminalDeviceConfig[];
   // Enterprise Loss Prevention & Anti-Theft Shield Settings
   antiTheftRequirePinForNoSale?: boolean;
   antiTheftEnforceMandatoryReceiptPrint?: boolean;

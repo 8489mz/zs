@@ -13,6 +13,7 @@ import { requireTenantScope } from '../../../../core/auth/utils/tenant-boundary'
 import { calculateRestoredStockQuantity, roundSaleResidual } from '../../helpers/sales-write.helper';
 import { applyCustomerStoreCreditEntry } from '../../../../common/utils/partner-ledger-writer';
 import { releaseInstallmentPlanOnSaleCancel } from '../sale-installment-plan.helper';
+import { parseCustomerBalanceSnapshot } from '../../engines/pos-overpayment.engine';
 import { assertSaleNotZatcaSigned } from '../../../tax-integration/services/zatca/zatca-invoice-status';
 import { negateContribution, tripSaleContribution } from '../../../../common/utils/van-trip-counters.engine';
 import { loadServiceProductIds } from '../../../../common/utils/service-products.util';
@@ -87,6 +88,14 @@ export class CancelSaleService {
       if (sale.status === 'cancelled') throw new AppError('Sale already cancelled', 'SALE_ALREADY_CANCELLED', 400);
       if (sale.status !== 'posted')
         throw new AppError('Only posted sales can be cancelled', 'SALE_CANCEL_STATUS_FORBIDDEN', 400);
+      // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: an account-excess
+      // sale cancels keep-payment style (below) — invoice/stock/
+      // revenue reverse, retained money stays on the customer
+      // account, no cash refund and no whole-journal mirror.
+      const balanceSnapshot = parseCustomerBalanceSnapshot(
+        (sale as { customer_balance_snapshot?: unknown }).customer_balance_snapshot,
+      );
+      const isAccountExcessSale = Boolean(balanceSnapshot && balanceSnapshot.accountExcess > 0 && sale.customer_id);
       // INV-SPIRIT-POST-CLOSE-EDIT: cancelling after the original shift
       // closed was never blocked; the post-close fact is recorded in the
       // audit event below, and the closed shift's stored figures are
@@ -440,8 +449,9 @@ export class CancelSaleService {
           409,
         );
       }
-      const cashRefundTotal =
-        originalPayments.length > 0
+      const cashRefundTotal = isAccountExcessSale
+        ? 0
+        : originalPayments.length > 0
           ? originalPayments
               .filter((payment) => payment.payment_channel === 'cash')
               .reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
@@ -542,6 +552,75 @@ export class CancelSaleService {
           amount: Number(sale.store_credit_used || 0),
           moneyDigits,
         });
+      }
+
+      // Keep-payment reallocation: the invoice-applied portion
+      // shifts to the customer's CURRENT prior debt first, then to
+      // store credit; original prior/store portions stay untouched.
+      let cancelledReallocation: { appliedToPriorBalance: number; newStoreCredit: number } | null = null;
+      if (isAccountExcessSale && balanceSnapshot && sale.customer_id) {
+        const customerRow = await trx
+          .selectFrom('customers')
+          .select(['balance', 'store_credit_balance'])
+          .where('id', '=', Number(sale.customer_id))
+          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+          .forUpdate()
+          .executeTakeFirst();
+        const currentPriorDebt = Math.max(0, Number(customerRow?.balance || 0));
+        const appliedToPriorBalance = roundMoney(
+          Math.min(balanceSnapshot.appliedToInvoice, currentPriorDebt),
+          moneyDigits,
+        );
+        cancelledReallocation = {
+          appliedToPriorBalance,
+          newStoreCredit: roundMoney(
+            Math.max(0, balanceSnapshot.appliedToInvoice - appliedToPriorBalance),
+            moneyDigits,
+          ),
+        };
+        if (cancelledReallocation.appliedToPriorBalance > 0) {
+          await this.finance.addCustomerPaymentLedgerEntry(
+            trx,
+            Number(sale.customer_id),
+            -cancelledReallocation.appliedToPriorBalance,
+            `إلغاء فاتورة بيع S-${saleId} مع بقاء المدفوع — خصم من الحساب القديم`,
+            'sale',
+            saleId,
+            auth,
+            sale.branch_id,
+            sale.location_id,
+          );
+        }
+        if (cancelledReallocation.newStoreCredit > 0) {
+          await applyCustomerStoreCreditEntry(trx, {
+            tenantId: scope.tenantId,
+            customerId: Number(sale.customer_id),
+            amount: cancelledReallocation.newStoreCredit,
+            moneyDigits,
+          });
+        }
+        // Snapshot/status visibility: the frozen sale snapshot gains
+        // the cancellation reallocation; the original figures stay.
+        const updatedSnapshot = {
+          ...balanceSnapshot,
+          cancelledReallocation: {
+            appliedToPriorBalance: cancelledReallocation.appliedToPriorBalance,
+            newStoreCredit: cancelledReallocation.newStoreCredit,
+            endingBalance: roundMoney(currentPriorDebt - cancelledReallocation.appliedToPriorBalance, moneyDigits),
+            endingStoreCredit: roundMoney(
+              Number(customerRow?.store_credit_balance || 0) +
+                Number(sale.store_credit_used || 0) +
+                cancelledReallocation.newStoreCredit,
+              moneyDigits,
+            ),
+          },
+        };
+        await trx
+          .updateTable('sales')
+          .set({ customer_balance_snapshot: JSON.stringify(updatedSnapshot) } as never)
+          .where('id', '=', saleId)
+          .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+          .execute();
       }
 
       // Reconcile Customer Loyalty Points on Cancellation (ZS-078)
@@ -694,6 +773,17 @@ export class CancelSaleService {
       try {
         await this.accountingPosting.reverseSaleJournal(trx, saleId, String(reason || '').trim(), auth, {
           isPreparedWaste,
+          ...(isAccountExcessSale && balanceSnapshot && cancelledReallocation && sale.customer_id
+            ? {
+                keepCustomerPayment: {
+                  customerId: Number(sale.customer_id),
+                  priorBalanceApplied: balanceSnapshot.appliedToPriorBalance,
+                  storeCreditGranted: balanceSnapshot.newStoreCredit,
+                  reallocatedToPriorBalance: cancelledReallocation.appliedToPriorBalance,
+                  reallocatedToStoreCredit: cancelledReallocation.newStoreCredit,
+                },
+              }
+            : {}),
         });
       } catch (error) {
         this.logger.error(

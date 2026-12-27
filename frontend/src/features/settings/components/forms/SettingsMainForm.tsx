@@ -160,6 +160,7 @@ export function SettingsMainForm({ settings, branches, locations, canManageSetti
       printShowItemCount: true,
       printShowPiecesCount: true,
       printShowPaymentBreakdown: true,
+      printShowCustomerBalance: true,
       printShowDate: true,
       printShowHijriDate: false,
       printShowItemOffers: true,

@@ -422,6 +422,17 @@ export class UpsertSaleDto {
   @Min(0)
   tenderedAmount?: number;
 
+  /**
+   * INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: the cashier's explicit
+   * choice for tender above the collectible total — 'change' hands
+   * cash back (default), 'account' retains the excess on the
+   * selected customer's account (prior debt first, then store
+   * credit). Electronic excess can only go to the account.
+   */
+  @IsOptional()
+  @IsIn(['change', 'account'])
+  excessDisposition?: 'change' | 'account';
+
   @IsOptional()
   @IsString()
   terminalId?: string;
@@ -503,6 +514,7 @@ export type NormalizedSalePayload = {
   }>;
   payments: Array<{ paymentChannel: 'cash' | 'card' | 'wallet' | 'instapay'; amount: number }>;
   tenderedAmount: number;
+  excessDisposition?: 'change' | 'account';
   tableNumber: string | null;
   orderType: string | null;
   diningCourse?: string | null;

@@ -11,14 +11,15 @@ export interface AppSettings {
   taxNumber?: string;
   taxRate?: number;
   taxMode?: string;
-  paperSize?: 'a4' | 'receipt' | string;
+  paperSize?: "a4" | "receipt" | string;
   receiptWidthMm?: 58 | 80;
-  invoiceNumberingScheme?: 'daily' | 'sequential' | string;
+  invoiceNumberingScheme?: "daily" | "sequential" | string;
   managerPin?: string;
   hasManagerPin?: boolean;
-  autoBackup?: 'on' | 'off' | string;
+  autoBackup?: "on" | "off" | string;
   accentColor?: string;
-  displaySurfaceTheme?: 'standard' | 'high-contrast' | 'soft-slate' | 'warm-paper' | string;
+  displaySurfaceTheme?:
+    "standard" | "high-contrast" | "soft-slate" | "warm-paper" | string;
   logoData?: string;
   businessIndustry?: string;
   activityType?: string;
@@ -51,6 +52,7 @@ export interface AppSettings {
   printShowItemCount?: boolean;
   printShowPiecesCount?: boolean;
   printShowPaymentBreakdown?: boolean;
+  printShowCustomerBalance?: boolean;
   printShowDate?: boolean;
   printShowHijriDate?: boolean;
   printShowItemOffers?: boolean;
@@ -69,8 +71,8 @@ export interface AppSettings {
   vanPrintShowRepVehicle?: boolean;
   vanPrintShowWarehouse?: boolean;
   printCompactReceipt?: boolean;
-  posReceiptTheme?: 'boxed' | 'classic' | 'ultra-compact' | string;
-  printNumberFormat?: 'arabic' | 'english' | string;
+  posReceiptTheme?: "boxed" | "classic" | "ultra-compact" | string;
+  printNumberFormat?: "arabic" | "english" | string;
   printDualReceiptForOnlineDelivery?: boolean;
   posModuleEnabled?: boolean;
   /**
@@ -97,16 +99,16 @@ export interface AppSettings {
   enableGuestPagers?: boolean;
   phoneOrdersModuleEnabled?: boolean;
   posShowCartMeta?: boolean;
-  posProductCardLayout?: 'comfortable' | 'compact' | 'gallery';
+  posProductCardLayout?: "comfortable" | "compact" | "gallery";
   posShowSearchBar?: boolean;
   posShowPriceTierToggle?: boolean;
-  posDefaultPriceType?: 'retail' | 'wholesale';
+  posDefaultPriceType?: "retail" | "wholesale";
   posShowCategories?: boolean;
   posShowQuickFilters?: boolean;
   posShowDaypartRow?: boolean;
-  posDuplicateScanMode?: 'merge' | 'separate_line';
+  posDuplicateScanMode?: "merge" | "separate_line";
   printMergeIdenticalReceiptItems?: boolean;
-  posMobileGridColumns?: '2' | '3' | 'auto';
+  posMobileGridColumns?: "2" | "3" | "auto";
   posAutoHideBottomNav?: boolean;
   printDeliveryRepOnReceipt?: boolean;
   clothingModuleEnabled?: boolean;
@@ -123,9 +125,9 @@ export interface AppSettings {
   maintenanceProfile?: string;
   enableEnterpriseFeatures?: boolean;
   technicianCommissionRate?: number;
-  defaultProductKind?: 'standard' | 'fashion' | string;
-  defaultPosMode?: 'scanner' | 'touch' | string;
-  deliveryFeeMode?: 'freelance_courier' | 'store_fleet' | string;
+  defaultProductKind?: "standard" | "fashion" | string;
+  defaultPosMode?: "scanner" | "touch" | string;
+  deliveryFeeMode?: "freelance_courier" | "store_fleet" | string;
   storeFleetCommissionRate?: number;
   defaultDeliveryFee?: number;
   vanSettlementRequireSupervisorPin?: boolean;
@@ -144,15 +146,15 @@ export interface AppSettings {
   requireCashierShiftForSales?: boolean;
   requirePasswordOnShiftOpen?: boolean;
   posMaxDiscountThresholdEnabled?: boolean;
-  posMaxDiscountThresholdType?: 'percentage' | 'fixed';
+  posMaxDiscountThresholdType?: "percentage" | "fixed";
   posMaxDiscountThresholdValue?: number;
   posKitchenPrinterEnabled?: boolean;
   posAutoPrintReceipt?: boolean;
   posCashDrawerPrinterEnabled?: boolean;
   posKitchenPrinterAuto?: boolean;
   posAutoPrintKitchenReceipt?: boolean;
-  posKitchenPrinterMode?: 'detailed' | 'mini';
-  posKitchenLanguage?: 'dual' | 'en' | 'ar' | string;
+  posKitchenPrinterMode?: "detailed" | "mini";
+  posKitchenLanguage?: "dual" | "en" | "ar" | string;
   printBilingualItemNames?: boolean;
   posElectronCashierPrinter?: string;
   posElectronKitchenPrinter?: string;
@@ -165,17 +167,17 @@ export interface AppSettings {
   weightedBarcodeProductCodeLength?: number;
   weightedBarcodeWeightDigits?: number;
   weightedBarcodeWeightDecimals?: number;
-  weightedBarcodeValueMode?: 'weight' | 'price';
+  weightedBarcodeValueMode?: "weight" | "price";
   theme?: string;
-  uiLanguage?: 'ar' | 'en' | string;
+  uiLanguage?: "ar" | "en" | string;
   country?: string;
   currency?: string;
   timezone?: string;
   dateFormat?: string;
-  weekStartDay?: 'saturday' | 'sunday' | 'monday' | string;
-  timeFormat?: '12h' | '24h' | string;
-  defaultBranchIssueMode?: 'final_issue' | 'transfer_to_branch_stock';
-  hrSalesCommissionType?: 'none' | 'percentage' | 'target_bonus' | string;
+  weekStartDay?: "saturday" | "sunday" | "monday" | string;
+  timeFormat?: "12h" | "24h" | string;
+  defaultBranchIssueMode?: "final_issue" | "transfer_to_branch_stock";
+  hrSalesCommissionType?: "none" | "percentage" | "target_bonus" | string;
   hrSalesCommissionValue?: number;
   hrSalesCommissionTarget?: number;
   hrDelayPolicyEnabled?: boolean;
@@ -184,8 +186,15 @@ export interface AppSettings {
   hrDelayPenalty3rd?: number;
   hrDelayPenalty4th?: number;
   posTerminalEnabled?: boolean;
-  posTerminalProvider?: 'geidea' | 'paymob' | 'fawry' | 'network_international' | 'knet_pos' | 'mock_sandbox' | string;
-  posTerminalProtocol?: 'tcp_ip' | 'http_rest';
+  posTerminalProvider?:
+    | "geidea"
+    | "paymob"
+    | "fawry"
+    | "network_international"
+    | "knet_pos"
+    | "mock_sandbox"
+    | string;
+  posTerminalProtocol?: "tcp_ip" | "http_rest";
   posTerminalAutoFinalize?: boolean;
   posTerminalName?: string;
   posTerminalIp?: string;
@@ -197,7 +206,7 @@ export interface AppSettings {
   paymentLinkBaseUrl?: string;
   enableDynamicPaymentQr?: boolean;
   printPaymentQrOnReceipt?: boolean;
-  taxComplianceMode?: 'disabled' | 'optional_eta' | string;
+  taxComplianceMode?: "disabled" | "optional_eta" | string;
   // Enterprise Loss Prevention & Anti-Theft Shield Settings
   antiTheftRequirePinForNoSale?: boolean;
   antiTheftEnforceMandatoryReceiptPrint?: boolean;
@@ -218,7 +227,13 @@ export interface AppSettings {
 export interface PosTerminalDeviceConfig {
   id: string;
   name: string;
-  provider: 'geidea' | 'paymob' | 'fawry' | 'network_international' | 'mock_sandbox' | string;
+  provider:
+    | "geidea"
+    | "paymob"
+    | "fawry"
+    | "network_international"
+    | "mock_sandbox"
+    | string;
   ip: string;
   port: number;
   enabled: boolean;

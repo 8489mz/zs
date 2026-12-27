@@ -349,3 +349,71 @@ describe('Receipt Printing A4 invoice parity (Quick Sell)', () => {
     expect(doc.html).not.toContain('invoice-barcode-card');
   });
 });
+
+describe("POS overpayment snapshot print (INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION)", () => {
+  const snapshot = {
+    version: 1 as const,
+    disposition: "account" as const,
+    priorBalance: 500,
+    priorStoreCredit: 0,
+    invoiceTotal: 2000,
+    paidNow: 3000,
+    storeCreditUsed: 0,
+    appliedToInvoice: 2000,
+    appliedToPriorBalance: 500,
+    newStoreCredit: 500,
+    accountExcess: 1000,
+    cashChange: 0,
+    endingBalance: 0,
+    endingStoreCredit: 500,
+  };
+  const base = {
+    documentLabel: "فاتورة بيع",
+    documentNumber: "S-1",
+    items: [{ name: "صنف", qty: 1, price: 2000, total: 2000 }],
+    subtotal: 2000,
+    discount: 0,
+    taxAmount: 0,
+    total: 2000,
+    paidAmount: 2000,
+    tenderedAmount: 3000,
+    changeAmount: 0,
+    paymentType: "cash",
+    customerBalanceSnapshot: snapshot,
+  };
+
+  it("prints the frozen snapshot block on A4 and thermal alike", () => {
+    for (const pageSize of ["a4", "receipt"] as const) {
+      const doc = buildReceiptDocument({ ...base, pageSize });
+      for (const label of [
+        "الحساب السابق",
+        "قيمة الفاتورة",
+        "المدفوع الآن",
+        "سدد من الفاتورة",
+        "خصم من الحساب القديم",
+        "دفعة مقدمة جديدة",
+        "مرحل لحساب العميل",
+        "المتبقي له",
+      ]) {
+        expect(doc.html).toContain(label);
+      }
+      expect(doc.html).not.toContain("الباقي نقدًا للعميل");
+      // Structured model rows carry the block to thermal canvas/PDF.
+      const labels = doc.model.totalsRows.map((row) => row.label);
+      expect(labels).toContain("مرحل لحساب العميل");
+      expect(labels).toContain("المتبقي له");
+    }
+  });
+
+  it("printShowCustomerBalance=false hides the snapshot block", () => {
+    const doc = buildReceiptDocument({
+      ...base,
+      pageSize: "receipt" as const,
+      settings: { printShowCustomerBalance: false } as never,
+    });
+    expect(doc.html).not.toContain("مرحل لحساب العميل");
+    expect(doc.model.totalsRows.map((row) => row.label)).not.toContain(
+      "الحساب السابق",
+    );
+  });
+});

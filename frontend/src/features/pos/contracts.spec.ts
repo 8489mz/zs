@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLegacyPosSalePayload, buildPosSalePayload, stripSaleItemNameFields, validatePosSaleInput } from './contracts';
+import { buildLegacyPosSalePayload, buildPosSalePayload, computePosStoreCreditUsed, hasPosAccountExcess, stripSaleItemNameFields, validatePosSaleInput } from './contracts';
 import { addPosItem } from '@/features/pos/lib/pos.domain';
 import type { PosItem } from '@/features/pos/types/pos.types';
 import type { Product } from '@/types/domain';
@@ -657,5 +657,107 @@ describe('weighed lines keep fractional quantities in the sale payload (SPICE-PK
       const items = (build(input) as any).items;
       expect(items.map((item: any) => item.qty)).toEqual([0.125]);
     }
+  });
+
+  // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION
+  it("retains account excess legs uncapped and sends the disposition", () => {
+    const input = {
+      cart,
+      customerId: "77",
+      paymentType: "cash" as const,
+      paymentChannel: "cash" as const,
+      discount: 0,
+      deliveryFee: 0,
+      note: "",
+      paidAmount: 3000,
+      tenderedAmount: 3000,
+      payments: [{ paymentChannel: "cash" as const, amount: 3000 }],
+      taxRate: 0,
+      pricesIncludeTax: false,
+      expectedTotal: 2000,
+      customerBalance: 500,
+      excessDisposition: "account" as const,
+    };
+    for (const build of [buildPosSalePayload, buildLegacyPosSalePayload]) {
+      expect(build(input)).toMatchObject({
+        payments: [{ paymentChannel: "cash", amount: 3000 }],
+        excessDisposition: "account",
+        storeCreditUsed: 0,
+      });
+    }
+    expect(hasPosAccountExcess(input)).toBe(true);
+  });
+
+  it("caps cash at the invoice for the default change disposition", () => {
+    const input = {
+      cart,
+      customerId: "77",
+      paymentType: "cash" as const,
+      paymentChannel: "cash" as const,
+      discount: 0,
+      deliveryFee: 0,
+      note: "",
+      paidAmount: 3000,
+      tenderedAmount: 3000,
+      payments: [{ paymentChannel: "cash" as const, amount: 3000 }],
+      taxRate: 0,
+      pricesIncludeTax: false,
+      expectedTotal: 2000,
+      excessDisposition: "change" as const,
+    };
+    expect(buildPosSalePayload(input)).toMatchObject({
+      payments: [{ paymentChannel: "cash", amount: 2000 }],
+      excessDisposition: "change",
+    });
+    expect(hasPosAccountExcess(input)).toBe(false);
+  });
+
+  it("auto-offsets store credit first and collects only the remainder", () => {
+    const input = {
+      cart,
+      customerId: "77",
+      paymentType: "cash" as const,
+      paymentChannel: "cash" as const,
+      discount: 0,
+      deliveryFee: 0,
+      note: "",
+      paidAmount: 1000,
+      tenderedAmount: 1000,
+      payments: [{ paymentChannel: "cash" as const, amount: 1000 }],
+      taxRate: 0,
+      pricesIncludeTax: false,
+      expectedTotal: 3000,
+      storeCreditBalance: 2000,
+    };
+    expect(computePosStoreCreditUsed(input)).toBe(2000);
+    expect(() => validatePosSaleInput(input)).not.toThrow();
+    expect(buildPosSalePayload(input)).toMatchObject({ storeCreditUsed: 2000 });
+  });
+
+  it("refuses electronic excess without a customer, allows it to account with one", () => {
+    const base = {
+      cart,
+      paymentType: "cash" as const,
+      paymentChannel: "card" as const,
+      discount: 0,
+      deliveryFee: 0,
+      note: "",
+      paidAmount: 7000,
+      tenderedAmount: 0,
+      payments: [{ paymentChannel: "card" as const, amount: 7000 }],
+      taxRate: 0,
+      pricesIncludeTax: false,
+      expectedTotal: 5000,
+    };
+    expect(() => validatePosSaleInput({ ...base, customerId: "" })).toThrow(
+      /عميل/,
+    );
+    expect(() =>
+      validatePosSaleInput({ ...base, customerId: "77" }),
+    ).not.toThrow();
+    expect(buildPosSalePayload({ ...base, customerId: "77" })).toMatchObject({
+      payments: [{ paymentChannel: "card", amount: 7000 }],
+      excessDisposition: "account",
+    });
   });
 });

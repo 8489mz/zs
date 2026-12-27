@@ -498,6 +498,10 @@ export const PrintingSettingsTab = memo(function PrintingSettingsTab({
                   <input type="checkbox" style={checkboxInputStyle} {...form.register('printShowPaymentBreakdown')} disabled={disabled} />
                   {t('settings.forms.tabs.printing_settings_tab.s53', "إظهار تفصيل المدفوعات")}
                 </label>
+                <label className="settings-print-option" style={checkboxStyle}>
+                  <input type="checkbox" style={checkboxInputStyle} {...form.register('printShowCustomerBalance')} disabled={disabled} />
+                  {t('settings.forms.tabs.printing_settings_tab.s100', "إظهار حساب العميل (السابق والمدفوع والمتبقي)")}
+                </label>
               </div>
             </div>
 

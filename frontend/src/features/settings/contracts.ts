@@ -474,6 +474,7 @@ export function buildSettingsUpdatePayload(
     printShowItemCount: isPrintToggleOn(values.printShowItemCount !== undefined ? values.printShowItemCount : current?.printShowItemCount, true),
     printShowPiecesCount: isPrintToggleOn(values.printShowPiecesCount !== undefined ? values.printShowPiecesCount : current?.printShowPiecesCount, true),
     printShowPaymentBreakdown: isPrintToggleOn(values.printShowPaymentBreakdown !== undefined ? values.printShowPaymentBreakdown : current?.printShowPaymentBreakdown, true),
+    printShowCustomerBalance: isPrintToggleOn(values.printShowCustomerBalance !== undefined ? values.printShowCustomerBalance : current?.printShowCustomerBalance, true),
     printShowDate: isPrintToggleOn(values.printShowDate !== undefined ? values.printShowDate : current?.printShowDate, true),
     printShowHijriDate: isPrintToggleOn(values.printShowHijriDate !== undefined ? values.printShowHijriDate : current?.printShowHijriDate, false),
     printShowItemOffers: isPrintToggleOn(values.printShowItemOffers !== undefined ? values.printShowItemOffers : current?.printShowItemOffers, true),

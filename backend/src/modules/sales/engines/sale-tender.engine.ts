@@ -3,7 +3,14 @@ import { type MoneyDigits } from '../../accounting/engines/money-minor-units.eng
 
 export type SaleTenderChannel = 'cash' | 'card' | 'wallet' | 'instapay';
 export type SaleTenderInput = { paymentChannel: SaleTenderChannel; amount: number };
-export type AppliedSaleTender = SaleTenderInput & { tenderedAmount: number; changeAmount: number };
+export type AppliedSaleTender = SaleTenderInput & {
+  tenderedAmount: number;
+  changeAmount: number;
+  /** Portion of `amount` (retained money) applied to this invoice. */
+  appliedAmount: number;
+  /** Portion retained on the customer account (prior debt / store credit). */
+  accountExcessAmount: number;
+};
 
 /*
  * INV-REST-COD-TENDER-TRUTH (R7-D): whether the tender fallback must
@@ -68,7 +75,23 @@ export function allocateSaleTenders(input: {
   tenderedCash?: number;
   digits?: MoneyDigits;
   suppressFallback?: boolean;
-}): { payments: AppliedSaleTender[]; appliedAmount: number; tenderedAmount: number; changeAmount: number } {
+  /**
+   * INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: the cashier explicitly
+   * sent the excess to the selected customer's account, so tender
+   * above the collectible total is RETAINED (amount) instead of
+   * refused (electronic) or handed back as change (cash). The
+   * invoice-applied share stays in appliedAmount; the rest is
+   * accountExcessAmount. Caller gates customer/counter eligibility.
+   */
+  retainExcessToAccount?: boolean;
+}): {
+  payments: AppliedSaleTender[];
+  appliedAmount: number;
+  retainedAmount: number;
+  accountExcessAmount: number;
+  tenderedAmount: number;
+  changeAmount: number;
+} {
   const digits = input.digits ?? 2;
   const scale = 10 ** digits;
   const totalCents = cents(input.collectibleTotal, 'Invoice total', digits);
@@ -84,15 +107,18 @@ export function allocateSaleTenders(input: {
   let remaining = totalCents;
   for (const row of nonCash) {
     const amount = cents(row.amount, 'Non-cash payment', digits);
-    if (amount <= 0 || amount > remaining)
+    if (amount <= 0 || (amount > remaining && !input.retainExcessToAccount))
       throw new AppError('Non-cash payment exceeds invoice balance', 'NON_CASH_OVERPAYMENT', 400);
+    const used = Math.min(amount, remaining);
     applied.push({
       paymentChannel: row.paymentChannel,
       amount: amount / scale,
       tenderedAmount: amount / scale,
       changeAmount: 0,
+      appliedAmount: used / scale,
+      accountExcessAmount: (amount - used) / scale,
     });
-    remaining -= amount;
+    remaining -= used;
   }
   const cashDeclared = cash.map((row) => cents(row.amount, 'Cash payment', digits));
   if (cashDeclared.some((amount) => amount <= 0))
@@ -103,24 +129,31 @@ export function allocateSaleTenders(input: {
   if (cash.length > 1 && cashOverride > declaredCashTotal)
     throw new AppError('Use a single cash payment line for excess tender', 'AMBIGUOUS_CASH_TENDER', 400);
   const tenderedCash = Math.max(declaredCashTotal, cashOverride);
-  if (tenderedCash > 0 && remaining === 0)
+  if (tenderedCash > 0 && remaining === 0 && !input.retainExcessToAccount)
     throw new AppError('Cash tender exceeds invoice balance', 'INVALID_PAID_AMOUNT', 400);
   for (let index = 0; index < cash.length; index += 1) {
     const tender = index === 0 && cash.length === 1 ? tenderedCash : cashDeclared[index];
     const used = Math.min(tender, remaining);
-    if (used <= 0) throw new AppError('Cash tender exceeds invoice balance', 'INVALID_PAID_AMOUNT', 400);
+    if (used <= 0 && !input.retainExcessToAccount)
+      throw new AppError('Cash tender exceeds invoice balance', 'INVALID_PAID_AMOUNT', 400);
+    const retained = input.retainExcessToAccount ? tender : used;
     applied.push({
       paymentChannel: 'cash',
-      amount: used / scale,
+      amount: retained / scale,
       tenderedAmount: tender / scale,
-      changeAmount: (tender - used) / scale,
+      changeAmount: (tender - retained) / scale,
+      appliedAmount: used / scale,
+      accountExcessAmount: (retained - used) / scale,
     });
     remaining -= used;
   }
   const appliedCents = totalCents - remaining;
+  const retainedCents = applied.reduce((sum, row) => sum + cents(row.amount, 'Retained tender', digits), 0);
   return {
     payments: applied,
     appliedAmount: appliedCents / scale,
+    retainedAmount: retainedCents / scale,
+    accountExcessAmount: (retainedCents - appliedCents) / scale,
     tenderedAmount: tenderedCash / scale,
     changeAmount:
       (tenderedCash -

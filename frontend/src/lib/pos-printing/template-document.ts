@@ -150,6 +150,8 @@ export function buildReceiptDocument(options: {
   changeAmount?: number;
   customerPreviousBalance?: number | null;
   customerCurrentBalance?: number | null;
+  customerBalanceSnapshot?: import('@/types/domain').CustomerBalanceSnapshot | null;
+  storeCreditUsed?: number;
   payments?: Sale['payments'];
   loyaltyPointsEarned?: number;
   loyaltyPointsRedeemed?: number;
@@ -333,6 +335,8 @@ export function buildReceiptDocument(options: {
           changeAmount: options.changeAmount,
           customerPreviousBalance: options.customerPreviousBalance,
           customerCurrentBalance: options.customerCurrentBalance,
+          customerBalanceSnapshot: options.customerBalanceSnapshot,
+          storeCreditUsed: options.storeCreditUsed,
           items: renderedItems,
           settings: options.settings,
           compact,
@@ -397,6 +401,8 @@ export function buildReceiptDocument(options: {
     changeAmount: options.changeAmount,
     customerPreviousBalance: options.customerPreviousBalance,
     customerCurrentBalance: options.customerCurrentBalance,
+    customerBalanceSnapshot: options.customerBalanceSnapshot,
+    storeCreditUsed: options.storeCreditUsed,
     items: renderedItems,
     settings: options.settings,
     compact,

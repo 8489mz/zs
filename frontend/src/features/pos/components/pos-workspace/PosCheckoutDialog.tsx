@@ -25,6 +25,7 @@ import {
 } from './pos-checkout-shortcuts';
 import { canChangePaymentAfterTerminalApproval } from './pos-terminal-charge-safety';
 import { PosCreditLimitNotice } from './PosCreditLimitNotice';
+import { PosExcessDispositionSection } from './PosExcessDispositionSection';
 import { PosTotalsBreakdown } from '@/features/pos/components/pos-cart-panel/PosTotalsBreakdown';
 import { summarizeCartQuantities } from '@/features/pos/lib/pos.domain';
 import { toast } from '@/shared/components/system-alert';
@@ -556,7 +557,9 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
               expressCashInputRef={expressCashInputRef}
               shortcutActionsRef={expressShortcutActionsRef}
             />
-            <PosCreditLimitNotice customerId={pos.customerId} total={pos.totals.total} paidAmount={pos.paidAmount} />
+            <PosExcessDispositionSection pos={pos} />
+            <PosExcessDispositionSection pos={pos} />
+              <PosCreditLimitNotice customerId={pos.customerId} total={pos.totals.total} paidAmount={pos.paidAmount} />
             <Button
               type="button"
               variant="secondary"

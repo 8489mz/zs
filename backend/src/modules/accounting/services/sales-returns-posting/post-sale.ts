@@ -202,6 +202,8 @@ export class PostSaleService {
         sql<string | null>`to_jsonb(sales)->>'cancelled_at'`.as('cancelled_at'),
         sql<string | null>`to_jsonb(sales)->>'received_at'`.as('received_at'),
         sql<string | null>`to_jsonb(sales)->>'van_trip_id'`.as('van_trip_id'),
+        sql<string | null>`to_jsonb(sales)->>'prior_balance_applied_amount'`.as('prior_balance_applied_amount'),
+        sql<string | null>`to_jsonb(sales)->>'store_credit_granted_amount'`.as('store_credit_granted_amount'),
       ])
       .where('id', '=', saleId)
       .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
@@ -243,6 +245,17 @@ export class PostSaleService {
     const tipAmount = toBookMoney(sale.tip_amount ?? 0);
     const paidAmount = toBookMoney(sale.paid_amount);
     const storeCreditUsed = toBookMoney(sale.store_credit_used);
+    // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: retained excess split
+    // frozen on the sale row. sale_payments.amount already debits
+    // the full retained money above; these credits are where the
+    // excess went — prior debt (1130) first, store credit (2150)
+    // for the remainder — keeping the single journal balanced.
+    const priorBalanceApplied = toBookMoney(
+      (sale as { prior_balance_applied_amount?: unknown }).prior_balance_applied_amount ?? 0,
+    );
+    const storeCreditGranted = toBookMoney(
+      (sale as { store_credit_granted_amount?: unknown }).store_credit_granted_amount ?? 0,
+    );
     const saleTotal = toBookMoney(sale.total);
     const receivableAmount = toBookMoney(Math.max(0, saleTotal - paidAmount - storeCreditUsed));
     const revenueCredit = sale.prices_include_tax
@@ -275,7 +288,7 @@ export class PostSaleService {
       '1110',
       '1120',
       '1130',
-      ...(storeCreditUsed > 0 ? ['2150'] : []),
+      ...(storeCreditUsed > 0 || priorBalanceApplied > 0 || storeCreditGranted > 0 ? ['2150'] : []),
       '4300',
       '4100',
       '2120',
@@ -316,7 +329,8 @@ export class PostSaleService {
     const cashAccountId = resolvePrefetchedAccount(settings.cash_account_id, '1110');
     const bankAccountId = resolvePrefetchedAccount(settings.bank_account_id, '1120');
     const customerAccountId = resolvePrefetchedAccount(settings.customer_receivable_account_id, '1130');
-    const storeCreditAccountId = storeCreditUsed > 0 ? resolvePrefetchedAccount(null, '2150') : 0;
+    const storeCreditAccountId =
+      storeCreditUsed > 0 || storeCreditGranted > 0 ? resolvePrefetchedAccount(null, '2150') : 0;
     const salesDiscountAccountId = resolvePrefetchedAccount(settings.sales_discount_account_id, '4300');
     const salesRevenueAccountId = resolvePrefetchedAccount(settings.sales_revenue_account_id, '4100');
     const salesTaxAccountId = resolvePrefetchedAccount(settings.sales_tax_account_id, '2120');
@@ -453,6 +467,32 @@ export class PostSaleService {
         description: 'استخدام رصيد دائن للعميل (Store Credit)',
         debit: storeCreditUsed,
         credit: 0,
+        partnerType: customerPartnerId ? 'customer' : 'none',
+        partnerId: customerPartnerId,
+        branchId: sale.branch_id ? Number(sale.branch_id) : null,
+        locationId: sale.location_id ? Number(sale.location_id) : null,
+      });
+    }
+
+    if (priorBalanceApplied > 0) {
+      addBookLine({
+        accountId: customerAccountId,
+        description: 'خصم من الحساب القديم — زيادة مدفوعة مع الفاتورة',
+        debit: 0,
+        credit: priorBalanceApplied,
+        partnerType: customerPartnerId ? 'customer' : 'none',
+        partnerId: customerPartnerId,
+        branchId: sale.branch_id ? Number(sale.branch_id) : null,
+        locationId: sale.location_id ? Number(sale.location_id) : null,
+      });
+    }
+
+    if (storeCreditGranted > 0) {
+      addBookLine({
+        accountId: storeCreditAccountId,
+        description: 'دفعة مقدمة جديدة — رصيد دائن للعميل (Store Credit)',
+        debit: 0,
+        credit: storeCreditGranted,
         partnerType: customerPartnerId ? 'customer' : 'none',
         partnerId: customerPartnerId,
         branchId: sale.branch_id ? Number(sale.branch_id) : null,

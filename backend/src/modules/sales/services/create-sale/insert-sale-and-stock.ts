@@ -154,6 +154,17 @@ export class InsertSaleAndStockService {
         tendered_amount: finalTenderedAmount,
         change_amount: changeAmount,
         store_credit_used: normalized.storeCreditUsed,
+        // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: frozen snapshot +
+        // excess split, written only when an account story exists so
+        // historical/minimal schemas keep inserting exactly as before.
+        ...(ctx.customerBalanceSnapshot
+          ? {
+              customer_balance_snapshot: JSON.stringify(ctx.customerBalanceSnapshot),
+              account_excess_amount: ctx.customerBalanceSnapshot.accountExcess,
+              prior_balance_applied_amount: ctx.customerBalanceSnapshot.appliedToPriorBalance,
+              store_credit_granted_amount: ctx.customerBalanceSnapshot.newStoreCredit,
+            }
+          : {}),
         exchange_return_id: exchange?.returnId ?? null,
         status: 'posted',
         note: saleNote,
@@ -223,7 +234,10 @@ export class InsertSaleAndStockService {
         total,
         paidAmount,
         paymentChannel: resolvePostedSalePaymentChannel(effectivePaymentType, payments),
-        payments: payments.map((payment) => ({ amount: payment.amount, payment_channel: payment.paymentChannel })),
+        payments: payments.map((payment) => ({
+          amount: payment.appliedAmount,
+          payment_channel: payment.paymentChannel,
+        })),
       });
       await applyTripCounterDelta(trx, scope.tenantId, vanTripId, contribution);
     }
@@ -236,7 +250,8 @@ export class InsertSaleAndStockService {
             sale_id: id,
             payment_channel: payment.paymentChannel,
             amount: payment.amount,
-            applied_amount: payment.amount,
+            applied_amount: payment.appliedAmount,
+            ...(ctx.accountExcessAmount > 0 ? { account_excess_amount: payment.accountExcessAmount } : {}),
             tendered_amount: payment.tenderedAmount,
             change_amount: payment.changeAmount,
             terminal_id: payment.paymentChannel === 'card' ? normalized.terminalId || null : null,

@@ -149,6 +149,7 @@ export const VAN_RECEIPT_SETTINGS_KEYS = [
   'printShowSavingsBanner',
   'printShowPaymentMethod',
   'printShowPaymentBreakdown',
+  'printShowCustomerBalance',
   'printShowInvoiceBarcode',
   'printShowFooter',
   'printShowConsumerPriceOnReceipt',

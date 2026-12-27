@@ -189,6 +189,14 @@ export function createPosWorkspaceAsyncActions(
     if (!(await waitForListPricing())) return false;
 
     const total = Number(params.totals.total || 0);
+    // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: existing store credit
+    // is consumed first at the counter, so the cashier collects only
+    // the remainder; excess over that remainder is the explicit
+    // change-vs-account choice.
+    const storeCreditUsed = params.customerId && params.orderType !== 'delivery'
+      ? Math.min(Math.max(0, Number(params.selectedCustomerStoreCreditBalance || 0)), total)
+      : 0;
+    const collectibleTotal = Math.max(0, total - storeCreditUsed);
     // INV-FE1-FRONTEND-BOOK-DIGITS: paid/change amounts round at the
     // tenant's book digits (settings currency, global fallback).
     const bookDigits = currencyMoneyDigits(params.settings?.currency || getGlobalSystemCurrency());
@@ -238,7 +246,7 @@ export function createPosWorkspaceAsyncActions(
       && params.paymentType !== 'credit'
       && params.paymentChannel === 'cash'
       && initialPaidAmount <= 0.0001
-      && total > 0;
+      && collectibleTotal > 0;
 
     const shouldAssumeFullCardPayment = !forceFastCash
       && !isCodDelivery
@@ -246,7 +254,7 @@ export function createPosWorkspaceAsyncActions(
       && params.paymentType !== 'credit'
       && params.paymentChannel === 'card'
       && initialPaidAmount <= 0.0001
-      && total > 0;
+      && collectibleTotal > 0;
 
     const shouldAssumeFullTransferPayment = !forceFastCash
       && !isCodDelivery
@@ -254,7 +262,7 @@ export function createPosWorkspaceAsyncActions(
       && params.paymentType !== 'credit'
       && (params.paymentChannel === 'wallet' || params.paymentChannel === 'instapay')
       && initialPaidAmount <= 0.0001
-      && total > 0;
+      && collectibleTotal > 0;
 
     const settleAsCash = forceFastCash || shouldAssumeFullCashPayment;
     const settleAsCard = shouldAssumeFullCardPayment;
@@ -270,13 +278,13 @@ export function createPosWorkspaceAsyncActions(
     const effectiveCustomerId = String(params.customerId || '').trim();
     const effectiveCashAmount = effectivePaymentType === 'credit'
       ? initialCashAmount
-      : (settleAsCash ? total : initialCashAmount);
+      : (settleAsCash ? collectibleTotal : initialCashAmount);
     const effectiveCardAmount = effectivePaymentType === 'credit'
       ? initialCardAmount
-      : (settleAsCard ? total : initialCardAmount);
+      : (settleAsCard ? collectibleTotal : initialCardAmount);
     const effectiveTransferAmount = effectivePaymentType === 'credit'
       ? initialTransferAmount
-      : (settleAsTransfer ? total : initialTransferAmount);
+      : (settleAsTransfer ? collectibleTotal : initialTransferAmount);
 
     // INV-REST-PAID-DEFINITION: posted paid is the same all-legs sum as
     // the display and the gate.
@@ -307,13 +315,13 @@ export function createPosWorkspaceAsyncActions(
     // underpaid COD sale with a customer posts unpaid instead of
     // being blocked. Mirrors contracts.ts:165 and the isUnderpaid
     // check below, which both already carry the exemption.
-    const isPartialCreditWithCustomer = Boolean(effectiveCustomerId) && effectivePaidAmount < total;
+    const isPartialCreditWithCustomer = Boolean(effectiveCustomerId) && effectivePaidAmount < collectibleTotal;
     if (isPartialCreditWithCustomer && effectivePaymentType !== 'credit' && !isCodDelivery) {
       params.setSubmitMessage('المبلغ المدفوع أقل من الإجمالي. أكمل المدفوع أو حوّل العملية إلى آجل صراحةً.');
       params.requestBarcodeFocus();
       return false;
     }
-    const isUnderpaid = effectivePaymentType !== 'credit' && !isCodDelivery && effectivePaidAmount < total;
+    const isUnderpaid = effectivePaymentType !== 'credit' && !isCodDelivery && effectivePaidAmount < collectibleTotal;
 
     if (effectivePaymentType === 'credit' && !effectiveCustomerId) {
       params.setSubmitMessage('اختر عميلًا أولًا لأن البيع الآجل يجب أن يسجل على حساب العميل.');
@@ -330,20 +338,20 @@ export function createPosWorkspaceAsyncActions(
     if (settleAsCash) {
       params.setPaymentType('cash');
       params.setPaymentChannel('cash');
-      params.setCashAmount(total);
+      params.setCashAmount(collectibleTotal);
       params.setCardAmount(0);
       params.setTransferAmount(0);
     } else if (settleAsCard) {
       params.setPaymentType('cash');
       params.setPaymentChannel('card');
       params.setCashAmount(0);
-      params.setCardAmount(total);
+      params.setCardAmount(collectibleTotal);
       params.setTransferAmount(0);
     } else if (settleAsTransfer) {
       params.setPaymentType('cash');
       params.setCashAmount(0);
       params.setCardAmount(0);
-      params.setTransferAmount(total);
+      params.setTransferAmount(collectibleTotal);
     }
 
     // INV-REST-PAID-GATES-2 (R4-D, I40): when the terminal approved an
@@ -425,9 +433,13 @@ export function createPosWorkspaceAsyncActions(
             deliveryFee: params.totals.deliveryFee,
             serviceCharge: params.totals.serviceCharge,
             tipAmount: Number(params.tipAmount || 0),
+        storeCreditBalance: Number(params.selectedCustomerStoreCreditBalance || 0),
+        customerBalance: Number(params.selectedCustomerBalance || 0),
+        excessDisposition: params.excessDisposition || 'change',
             taxAmount: preStageTaxAmount,
             total,
             paidAmount: effectivePaidAmount,
+            storeCreditUsed,
             tenderedAmount: preStageTendered,
             changeAmount: preStageTendered > total ? roundMoneyValue(preStageTendered - total, bookDigits) : 0,
             orderType: params.orderType,

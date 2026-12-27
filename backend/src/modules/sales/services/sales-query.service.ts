@@ -130,6 +130,8 @@ export class SalesQueryService {
         's.tendered_amount',
         's.change_amount',
         's.store_credit_used',
+        sql<unknown>`to_jsonb(s)->'customer_balance_snapshot'`.as('customer_balance_snapshot'),
+        sql<string | null>`to_jsonb(s)->>'account_excess_amount'`.as('account_excess_amount'),
         's.delivery_fee',
         's.status',
         's.note',
@@ -285,6 +287,8 @@ export class SalesQueryService {
       tenderedAmount: Number(sale.tendered_amount || 0),
       changeAmount: Number(sale.change_amount || 0),
       storeCreditUsed: Number(sale.store_credit_used || 0),
+      customerBalanceSnapshot: sale.customer_balance_snapshot ?? null,
+      accountExcessAmount: Number(sale.account_excess_amount || 0),
       status: sale.status || 'posted',
       note: sale.note || '',
       tableNumber: sale.table_number || '',
@@ -350,7 +354,14 @@ export class SalesQueryService {
         ? Promise.resolve(options.prefetchedPayments)
         : this.db
             .selectFrom('sale_payments')
-            .select(['id', 'sale_id', 'payment_channel', 'amount'])
+            .select([
+              'id',
+              'sale_id',
+              'payment_channel',
+              'amount',
+              'applied_amount',
+              sql<string | null>`to_jsonb(sale_payments)->>'account_excess_amount'`.as('account_excess_amount'),
+            ])
             .where('sale_id', 'in', saleIds)
             .where(this.tenantPredicate(auth))
             .orderBy('sale_id', 'asc')
@@ -588,6 +599,8 @@ export class SalesQueryService {
           's.tendered_amount',
           's.change_amount',
           's.store_credit_used',
+          sql<unknown>`to_jsonb(s)->'customer_balance_snapshot'`.as('customer_balance_snapshot'),
+          sql<string | null>`to_jsonb(s)->>'account_excess_amount'`.as('account_excess_amount'),
           's.delivery_fee',
           's.status',
           's.note',
@@ -617,7 +630,14 @@ export class SalesQueryService {
       this.fetchSaleDetailItems(id, auth),
       this.db
         .selectFrom('sale_payments')
-        .select(['id', 'sale_id', 'payment_channel', 'amount'])
+        .select([
+          'id',
+          'sale_id',
+          'payment_channel',
+          'amount',
+          'applied_amount',
+          sql<string | null>`to_jsonb(sale_payments)->>'account_excess_amount'`.as('account_excess_amount'),
+        ])
         .where('sale_id', '=', id)
         .where(this.tenantPredicate(auth))
         .orderBy('id', 'asc')
@@ -699,6 +719,16 @@ export class SalesQueryService {
         // Minimal test schemas may omit customer_ledger / customers.balance;
         // degrade cleanly so sale reads never fail.
       }
+    }
+
+    // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: a frozen snapshot is
+    // the only source for the printed previous/ending balances —
+    // later payments must never rewrite a reprint.
+    const frozenSnapshot = (mappedSale as { customerBalanceSnapshot?: unknown })?.customerBalanceSnapshot;
+    if (mappedSale && frozenSnapshot && typeof frozenSnapshot === 'object') {
+      const snap = frozenSnapshot as { priorBalance?: unknown; endingBalance?: unknown };
+      if (snap.priorBalance != null) mappedSale.customerPreviousBalance = Number(snap.priorBalance);
+      if (snap.endingBalance != null) mappedSale.customerCurrentBalance = Number(snap.endingBalance);
     }
 
     return { sale: mappedSale, scope };

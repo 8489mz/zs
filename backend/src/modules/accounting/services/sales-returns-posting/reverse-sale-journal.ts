@@ -13,6 +13,14 @@ import { tenantBaseCurrency } from '../../accounting-currency';
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
 import type { SalesAndReturnsPostingDeps } from './sales-returns-posting-types';
 
+export interface KeepCustomerPaymentReversal {
+  customerId: number;
+  priorBalanceApplied: number;
+  storeCreditGranted: number;
+  reallocatedToPriorBalance: number;
+  reallocatedToStoreCredit: number;
+}
+
 export class ReverseSaleJournalService {
   constructor(
     private readonly toMoney: SalesAndReturnsPostingDeps['toMoney'],
@@ -47,7 +55,11 @@ export class ReverseSaleJournalService {
     saleId: number,
     reason: string,
     auth: AuthContext,
-    options?: { isPreparedWaste?: boolean; preparedWasteCogsExclusion?: number },
+    options?: {
+      isPreparedWaste?: boolean;
+      preparedWasteCogsExclusion?: number;
+      keepCustomerPayment?: KeepCustomerPaymentReversal;
+    },
   ): Promise<{ reversed: boolean; journalEntryId: number | null }> {
     const scope = requireTenantScope(auth);
     const bookDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
@@ -206,6 +218,66 @@ export class ReverseSaleJournalService {
       }
       for (let i = reversalLines.length - 1; i >= 0; i--) {
         if (!(Number(reversalLines[i].debit) > 0 || Number(reversalLines[i].credit) > 0)) reversalLines.splice(i, 1);
+      }
+    }
+
+    // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION (keep-payment cancel):
+    // cancelling an account-excess sale reverses the invoice only.
+    // The retained money stays: no cash/bank credit leaves the
+    // drawer, the original prior-debt credit (1130) and store-credit
+    // grant (2150) stay posted, and the invoice-applied portion is
+    // re-credited to the customer account (prior debt first, then
+    // store credit) instead of being refunded.
+    if (options?.keepCustomerPayment) {
+      const keep = options.keepCustomerPayment;
+      const cashAccountId = await this.resolveAccountWithFallback(queryable, scope.tenantId, null, '1110');
+      const bankAccountId = await this.resolveAccountWithFallback(queryable, scope.tenantId, null, '1120');
+      const storeCreditAccountId = await this.resolveAccountWithFallback(queryable, scope.tenantId, null, '2150');
+      const isRetainedMoneyLine = (line: JournalLineDraft) =>
+        line.credit > 0 &&
+        (line.accountId === cashAccountId || line.accountId === bankAccountId) &&
+        String(line.description || '').includes('تحصيل');
+      const isPriorAppliedLine = (line: JournalLineDraft) =>
+        line.debit > 0 &&
+        line.accountId === customerAccountId &&
+        Math.abs(line.debit - toBookMoney(keep.priorBalanceApplied)) < 0.0001 &&
+        String(line.description || '').includes('خصم من الحساب القديم');
+      const isStoreGrantedLine = (line: JournalLineDraft) =>
+        line.debit > 0 &&
+        line.accountId === storeCreditAccountId &&
+        Math.abs(line.debit - toBookMoney(keep.storeCreditGranted)) < 0.0001 &&
+        String(line.description || '').includes('دفعة مقدمة جديدة');
+      for (let i = reversalLines.length - 1; i >= 0; i--) {
+        const line = reversalLines[i];
+        if (isRetainedMoneyLine(line) || isPriorAppliedLine(line) || isStoreGrantedLine(line)) {
+          reversalLines.splice(i, 1);
+        }
+      }
+      const branchId = sourceJournal.branch_id ? Number(sourceJournal.branch_id) : null;
+      const locationId = sourceJournal.location_id ? Number(sourceJournal.location_id) : null;
+      if (keep.reallocatedToPriorBalance > 0) {
+        reversalLines.push({
+          accountId: customerAccountId,
+          description: 'إلغاء فاتورة مع بقاء المدفوع: خصم من الحساب القديم',
+          debit: 0,
+          credit: toBookMoney(keep.reallocatedToPriorBalance),
+          partnerType: 'customer',
+          partnerId: keep.customerId,
+          branchId,
+          locationId,
+        });
+      }
+      if (keep.reallocatedToStoreCredit > 0) {
+        reversalLines.push({
+          accountId: storeCreditAccountId,
+          description: 'إلغاء فاتورة مع بقاء المدفوع: دفعة مقدمة للعميل',
+          debit: 0,
+          credit: toBookMoney(keep.reallocatedToStoreCredit),
+          partnerType: 'customer',
+          partnerId: keep.customerId,
+          branchId,
+          locationId,
+        });
       }
     }
 

@@ -26,7 +26,12 @@ export interface SaleItem {
   cost: number;
   priceType: string;
   notes?: string;
-  modifiers?: Array<{ productId?: string | number; name: string; qty: number; price?: number }>;
+  modifiers?: Array<{
+    productId?: string | number;
+    name: string;
+    qty: number;
+    price?: number;
+  }>;
   serials?: string[];
 }
 
@@ -34,6 +39,32 @@ export interface SalePayment {
   id?: string;
   paymentChannel: string;
   amount: number;
+  appliedAmount?: number;
+  accountExcessAmount?: number;
+}
+
+/** INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION frozen snapshot (migration 0392). */
+export interface CustomerBalanceSnapshot {
+  version: 1;
+  disposition: "change" | "account";
+  priorBalance: number;
+  priorStoreCredit: number;
+  invoiceTotal: number;
+  paidNow: number;
+  storeCreditUsed: number;
+  appliedToInvoice: number;
+  appliedToPriorBalance: number;
+  newStoreCredit: number;
+  accountExcess: number;
+  cashChange: number;
+  endingBalance: number;
+  endingStoreCredit: number;
+  cancelledReallocation?: {
+    appliedToPriorBalance: number;
+    newStoreCredit: number;
+    endingBalance: number;
+    endingStoreCredit: number;
+  };
 }
 
 export interface SaleLinkedReturn {
@@ -54,6 +85,8 @@ export interface Sale {
   customerAddress?: string;
   customerPreviousBalance?: number | null;
   customerCurrentBalance?: number | null;
+  customerBalanceSnapshot?: CustomerBalanceSnapshot | null;
+  accountExcessAmount?: number;
   paymentType: string;
   paymentChannel: string;
   subTotal: number;
@@ -169,5 +202,10 @@ export interface ReturnRecord {
   refundAllocations?: Array<{ tender: string; amount: number }>;
   createdBy?: string;
   createdByName?: string;
-  items?: { productId: string; productName: string; qty: number; total: number; }[];
+  items?: {
+    productId: string;
+    productName: string;
+    qty: number;
+    total: number;
+  }[];
 }

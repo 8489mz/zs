@@ -1,6 +1,6 @@
 import { getGlobalCurrencySymbol, getGlobalSystemCurrency, getCurrencySymbol } from '../currencies';
 import { escapeHtml } from '@/lib/browser';
-import type { AppSettings, Sale } from '@/types/domain';
+import type { AppSettings, CustomerBalanceSnapshot, Sale } from '@/types/domain';
 import { getPrintOption } from '@/lib/pos-printing/shared';
 import { formatReceiptNumber, formatReceiptMoney, formatReceiptQuantity, formatReceiptText } from './template-helpers';
 import { formatAmountInWordsEGP } from './amount-in-words';
@@ -51,6 +51,8 @@ export interface RenderTotalsOptions {
   changeAmount?: number;
   customerPreviousBalance?: number | null;
   customerCurrentBalance?: number | null;
+  customerBalanceSnapshot?: CustomerBalanceSnapshot | null;
+  storeCreditUsed?: number;
   items: Array<{ qty?: number; price?: number; originalPrice?: number; offerDiscount?: number; lineDiscount?: number }>;
   settings?: Partial<AppSettings> | null;
   compact?: boolean;
@@ -82,7 +84,7 @@ export function buildTotalsModel(options: RenderTotalsOptions): {
   const paidAmount = Number(options.paidAmount || 0);
   const tenderedAmount = Number(options.tenderedAmount || 0);
   const changeAmount = Number(options.changeAmount || 0);
-  const remaining = Math.max(0, Number(options.total || 0) - paidAmount);
+  const remaining = Math.max(0, Number(options.total || 0) - paidAmount - Number(options.storeCreditUsed || options.customerBalanceSnapshot?.storeCreditUsed || 0));
   const showTax = getPrintOption(options.settings, 'printShowTax', true);
   const showPaymentMethod = getPrintOption(options.settings, 'printShowPaymentMethod', true);
   const showItemSummary = getPrintOption(options.settings, 'printShowItemSummary', true);
@@ -114,6 +116,54 @@ export function buildTotalsModel(options: RenderTotalsOptions): {
   }
 
   const grossSubtotal = Number(options.subtotal || 0) + totalLineDiscount + totalOffersSavings;
+
+  // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: the frozen snapshot
+  // block renders as structured rows (not A4-only HTML), so the
+  // thermal model/canvas, the HTML receipt and the PDF all agree.
+  // printShowCustomerBalance (default on) gates the whole block.
+  const snapshot = !options.isReturn && getPrintOption(options.settings, 'printShowCustomerBalance', true)
+    ? options.customerBalanceSnapshot || null
+    : null;
+  const money = (value: number) => `${formatReceiptMoney(Number(value || 0), options.settings)} ${currencySymbol}`;
+  const snapshotRows: PosReceiptTotalRow[] = snapshot
+    ? [
+        { label: 'الحساب السابق', value: money(snapshot.priorBalance) },
+        { label: 'قيمة الفاتورة', value: money(snapshot.invoiceTotal) },
+        { label: 'المدفوع الآن', value: money(snapshot.paidNow) },
+        ...(snapshot.storeCreditUsed > 0.0001
+          ? [{ label: 'من رصيد سابق له', value: money(snapshot.storeCreditUsed) }]
+          : []),
+        { label: 'سدد من الفاتورة', value: money(snapshot.appliedToInvoice) },
+        ...(snapshot.appliedToPriorBalance > 0.0001
+          ? [{ label: 'خصم من الحساب القديم', value: money(snapshot.appliedToPriorBalance) }]
+          : []),
+        ...(snapshot.newStoreCredit > 0.0001
+          ? [{ label: 'دفعة مقدمة جديدة', value: money(snapshot.newStoreCredit) }]
+          : []),
+        ...(snapshot.accountExcess > 0.0001
+          ? [{ label: 'مرحل لحساب العميل', value: money(snapshot.accountExcess), strong: true }]
+          : []),
+        ...(snapshot.cashChange > 0.0001
+          ? [{ label: 'الباقي نقدًا للعميل', value: money(snapshot.cashChange) }]
+          : []),
+        ...(snapshot.cancelledReallocation
+          ? [
+              {
+                label: 'الفاتورة ملغاة والمدفوع باقٍ في حساب العميل',
+                value: money(snapshot.appliedToInvoice),
+                strong: true,
+              },
+            ]
+          : []),
+        (() => {
+          const endingBalance = snapshot.cancelledReallocation?.endingBalance ?? snapshot.endingBalance;
+          const endingStore = snapshot.cancelledReallocation?.endingStoreCredit ?? snapshot.endingStoreCredit;
+          if (endingBalance > 0.0001) return { label: 'المتبقي عليه', value: money(endingBalance), strong: true };
+          if (endingStore > 0.0001) return { label: 'المتبقي له', value: money(endingStore), strong: true };
+          return { label: 'المتبقي', value: 'خالص', strong: true };
+        })(),
+      ]
+    : [];
 
   const rows: PosReceiptTotalRow[] = options.isReturn ? [
     ...(showTax && hasTax ? [
@@ -198,7 +248,7 @@ export function buildTotalsModel(options: RenderTotalsOptions): {
       value: `${formatReceiptMoney(Number(options.total || 0), options.settings)} ${currencySymbol}`,
       strong: true,
     }]),
-    ...(remaining > 0.009 && paidAmount > 0.009 ? [{
+    ...(snapshot ? snapshotRows : remaining > 0.009 && paidAmount > 0.009 ? [{
       label: `المتبقي تحصيله: ${formatReceiptMoney(remaining, options.settings)} ${currencySymbol}`,
       value: `<span style="font-size:0.88em; font-weight:700;">المدفوع: ${formatReceiptMoney(paidAmount, options.settings)} ${currencySymbol}</span>`,
       plainValue: `المدفوع: ${formatReceiptMoney(paidAmount, options.settings)} ${currencySymbol}`,
@@ -281,6 +331,8 @@ export function renderTotals(options: RenderTotalsOptions) {
   const hasCustomerBalance =
     !options.compact &&
     !options.isReturn &&
+    !options.customerBalanceSnapshot &&
+    getPrintOption(options.settings, 'printShowCustomerBalance', true) &&
     (options.customerPreviousBalance != null || options.customerCurrentBalance != null);
   const customerBalanceHtml = hasCustomerBalance
     ? `

@@ -428,7 +428,7 @@ export class AccountingPostingService {
     return this.salesReturnsPosting.postSaleEdit(queryable, saleId, auth, reason, options);
   }
 
-  async reverseSaleJournal(queryable: DbOrTx, saleId: number, reason: string, auth: AuthContext, options?: { isPreparedWaste?: boolean; preparedWasteCogsExclusion?: number }): Promise<{ reversed: boolean; journalEntryId: number | null }> {
+  async reverseSaleJournal(queryable: DbOrTx, saleId: number, reason: string, auth: AuthContext, options?: { isPreparedWaste?: boolean; preparedWasteCogsExclusion?: number; keepCustomerPayment?: import('./services/sales-returns-posting/reverse-sale-journal').KeepCustomerPaymentReversal }): Promise<{ reversed: boolean; journalEntryId: number | null }> {
     return this.salesReturnsPosting.reverseSaleJournal(queryable, saleId, reason, auth, options);
   }
 

@@ -9,6 +9,7 @@ import {
   type SaleTenderChannel,
 } from '../../engines/sale-tender.engine';
 import { assertPosSubmitGates } from '../../engines/pos-submit-gates.engine';
+import { buildCustomerBalanceSnapshot } from '../../engines/pos-overpayment.engine';
 import { validateOfflineCreatedAt } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import { parseAntiTheftSettingsFromMap } from '../../../../common/utils/anti-theft-settings.util';
 import { authorizeManagerSecret } from '../../../../common/utils/manager-approval';
@@ -133,6 +134,63 @@ export class AllocateTendersAndDeliveryService {
     const tenderPayments = inferCodFromCourier
       ? normalized.payments.filter((entry) => entry.paymentChannel !== 'cash')
       : normalized.payments;
+    // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: tender above the
+    // collectible total (invoice minus store credit consumed first)
+    // is either cash change (default) or — only by the cashier's
+    // explicit choice, only for a selected customer, only at the
+    // counter — retained on the customer account. Electronic excess
+    // can never be handed back, so it is account-only; without a
+    // customer (or on delivery/COD/van/exchange/offline paths) it is
+    // refused with the reason named, never silently capped.
+    const declaredNonCashTotal = roundMoney(
+      tenderPayments
+        .filter((entry) => entry.paymentChannel !== 'cash')
+        .reduce((sum, entry) => sum + Number(entry.amount || 0), 0),
+      moneyDigits,
+    );
+    const declaredCashTotal = roundMoney(
+      tenderPayments
+        .filter((entry) => entry.paymentChannel === 'cash')
+        .reduce((sum, entry) => sum + Number(entry.amount || 0), 0),
+      moneyDigits,
+    );
+    const cashTenderedTotal =
+      declaredCashTotal > 0 ? Math.max(declaredCashTotal, Number(normalized.tenderedAmount || 0)) : 0;
+    const tenderedTotal = roundMoney(declaredNonCashTotal + cashTenderedTotal, moneyDigits);
+    const excessTotal = roundMoney(Math.max(0, tenderedTotal - collectibleTotal), moneyDigits);
+    const electronicExcess = roundMoney(Math.max(0, declaredNonCashTotal - collectibleTotal), moneyDigits);
+    const accountExcessEligible =
+      normalized.source === 'pos' &&
+      String(normalized.orderType || '').trim() !== 'delivery' &&
+      !ctx.isExchange &&
+      !isOfflineSyncSale &&
+      !ctx.vanTripAttribution;
+    let retainExcessToAccount = false;
+    if (normalized.excessDisposition === 'account' && excessTotal > 0) {
+      if (!customer)
+        throw new AppError(
+          'ترحيل الزيادة لحساب العميل يتطلب اختيار عميل أولًا — أو اختر «باقي نقدًا للعميل».',
+          'ACCOUNT_EXCESS_REQUIRES_CUSTOMER',
+          400,
+        );
+      if (!accountExcessEligible)
+        throw new AppError(
+          'ترحيل الزيادة لحساب العميل متاح في بيع الكاشير المباشر فقط — لا يصلح للدليفري أو الفان أو الاستبدال أو البيع غير المتصل.',
+          'ACCOUNT_EXCESS_COUNTER_ONLY',
+          400,
+        );
+      retainExcessToAccount = true;
+    } else if (electronicExcess > 0) {
+      if (normalized.excessDisposition === 'change' || !customer || !accountExcessEligible)
+        throw new AppError(
+          !customer
+            ? 'الدفع الإلكتروني أكبر من إجمالي الفاتورة ولا يوجد عميل مختار لترحيل الزيادة لحسابه — صحّح المبلغ أو اختر عميلًا.'
+            : 'الزيادة الإلكترونية لا تُرد نقدًا؛ تُرحَّل لحساب العميل في بيع الكاشير المباشر فقط — صحّح المبلغ.',
+          'ELECTRONIC_EXCESS_REQUIRES_ACCOUNT',
+          400,
+        );
+      retainExcessToAccount = true;
+    }
     const tenderAllocation = allocateSaleTenders({
       paymentType: normalized.paymentType,
       payments: tenderPayments,
@@ -143,6 +201,7 @@ export class AllocateTendersAndDeliveryService {
       tenderedCash: strippedCashLegs ? 0 : normalized.tenderedAmount,
       digits: moneyDigits,
       suppressFallback: suppressTenderFallback,
+      retainExcessToAccount,
     });
     const payments = tenderAllocation.payments;
     const paidAmount = tenderAllocation.appliedAmount;
@@ -214,6 +273,31 @@ export class AllocateTendersAndDeliveryService {
         throw new AppError('Store credit exceeds available balance', 'STORE_CREDIT_EXCEEDED', 400);
       }
     }
+    // Frozen snapshot whenever an account story exists (prior debt,
+    // store credit, excess, or a remaining balance) so the receipt
+    // and every reprint show the same numbers the customer saw.
+    const customerBalanceSnapshot =
+      customer && accountExcessEligible
+        ? buildCustomerBalanceSnapshot({
+            disposition: tenderAllocation.accountExcessAmount > 0 ? 'account' : 'change',
+            priorBalance: Number(customer.balance || 0),
+            priorStoreCredit: Number(customer.store_credit_balance || 0),
+            invoiceTotal: total,
+            storeCreditUsed: normalized.storeCreditUsed,
+            appliedToInvoice: paidAmount,
+            retainedAmount: tenderAllocation.retainedAmount,
+            cashChange: tenderAllocation.changeAmount,
+            digits: moneyDigits,
+          })
+        : null;
+    const hasAccountStory = Boolean(
+      customerBalanceSnapshot &&
+      (customerBalanceSnapshot.priorBalance > 0 ||
+        customerBalanceSnapshot.priorStoreCredit > 0 ||
+        customerBalanceSnapshot.accountExcess > 0 ||
+        customerBalanceSnapshot.storeCreditUsed > 0 ||
+        remainingDebt > 0),
+    );
     let deliveryRepId: number | null = null;
     let deliveryStatus: string | null = null;
     let collectionStatus: string | null = null;
@@ -495,6 +579,8 @@ export class AllocateTendersAndDeliveryService {
     ctx.effectivePaymentType = effectivePaymentType;
     ctx.finalTenderedAmount = finalTenderedAmount;
     ctx.changeAmount = changeAmount;
+    ctx.customerBalanceSnapshot = hasAccountStory ? customerBalanceSnapshot : null;
+    ctx.accountExcessAmount = tenderAllocation.accountExcessAmount;
     ctx.offlineDocNo = offlineDocNo;
     ctx.offlineCreatedAt = offlineCreatedAt;
     ctx.posTerminalCode = posTerminalCode;
