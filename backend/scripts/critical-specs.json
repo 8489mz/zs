@@ -728,6 +728,7 @@
     "test/critical/desktop-migration-upgrade-guard.spec.ts",
     "test/critical/desktop-migration-upgrade-data.spec.ts",
     "test/critical/desktop-migration-backup-safety.spec.ts",
+    "test/critical/electron-secrets-window.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }

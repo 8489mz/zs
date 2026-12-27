@@ -5,10 +5,21 @@ import { join } from 'node:path';
 
 const ROOT = join(__dirname, '..', '..', '..');
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
-const main = read('frontend/electron/main.cjs');
+const shell = read('frontend/electron/main.cjs');
+// Window settings and secrets live in their own modules; the shell must use them.
+assert.ok(shell.includes("require('./window-security.cjs')"), 'main must use the shared window settings');
+assert.equal(shell.match(/webPreferences: appWebPreferences\(currentConfig\)/g)?.length, 2, 'both app windows');
+assert.equal(shell.match(/guardAppWindow\((mainWindow|subWin), \{ shell \}\)/g)?.length, 2, 'both app windows');
+assert.ok(shell.includes('loadOrCreateSecrets({ dataDir, safeStorage })'), 'main must use the secrets module');
+const main = [shell, read('frontend/electron/window-security.cjs'), read('frontend/electron/install-secrets.cjs')].join(
+  '\n',
+);
 
 assert.ok(main.includes('sandbox: true'), 'windows must be sandboxed');
-assert.ok(main.includes("devTools: process.env.NODE_ENV === 'development'"), 'devTools dev only');
+assert.ok(
+  main.includes('devTools: isDevelopment()') && main.includes("NODE_ENV === 'development'"),
+  'devTools dev only',
+);
 assert.ok(main.includes("'F12'"), 'F12 must be blocked in production');
 assert.ok(main.includes('will-navigate') && main.includes('setWindowOpenHandler'), 'navigation handlers must exist');
 assert.ok(main.includes('javascript: false'), 'print window must disable javascript');
@@ -23,10 +34,7 @@ assert.ok(
 );
 assert.ok(main.includes('isPrivateLan'), 'drawer kick must validate LAN host');
 // No fixed fallback secrets shipped in electron.
-assert.ok(
-  !/developerMasterPassword = developerMasterPassword \|\| '/.test(main),
-  'no fixed developer password fallback',
-);
+assert.ok(!/developerMasterPassword[^\n]*\|\| '/.test(main), 'no fixed developer password fallback');
 // ETA signer + bridge pairing/CORS, Android env signing.
 const eta = read('tools/zs-eta-signer/server.js');
 assert.ok(!eta.includes("Allow-Origin', '*'"), 'eta signer must not use wildcard CORS');
