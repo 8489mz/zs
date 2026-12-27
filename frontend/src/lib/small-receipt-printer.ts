@@ -1,4 +1,5 @@
 import { escapeHtml } from '@/lib/browser/escape';
+import { printViaElectronSilent } from '@/lib/pos-printing/silent-electron-print';
 
 export interface SmallReceiptPrintOptions {
   title?: string;
@@ -108,14 +109,10 @@ export function printSmallReceiptDocument(htmlContent: string, options: SmallRec
 
   const trimmedDeviceName = String(deviceName || '').trim();
   if (trimmedDeviceName && typeof window !== 'undefined' && (window as any).electronPrinter?.printHtmlSilent) {
-    (window as any).electronPrinter
-      .printHtmlSilent({
-        html: fullHtml,
-        deviceName: trimmedDeviceName,
-        pageSize: 'receipt',
-        receiptWidthMm: widthMm === 58 ? 58 : 80,
-      })
-      .catch((err: any) => console.error('Silent receipt test print failed:', err));
+    void printViaElectronSilent(
+      { html: fullHtml, deviceName: trimmedDeviceName, pageSize: 'receipt', receiptWidthMm: widthMm === 58 ? 58 : 80 },
+      title,
+    );
     return;
   }
 

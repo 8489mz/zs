@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PosFailedPrints } from '@/features/pos/components/PosFailedPrints';
 import { useNavigate } from 'react-router-dom';
 import { PosWorkspaceHeader } from '@/features/pos/components/pos-workspace/PosWorkspaceHeader';
 import { PosWorkspaceMainContent } from '@/features/pos/components/pos-workspace/PosWorkspaceMainContent';
@@ -824,6 +825,8 @@ export function PosWorkspace() {
         onOpenReprintModal={handleOpenReprintModal}
         onPrintCupLabels={handlePrintCupLabels}
       />
+
+      <PosFailedPrints />
 
       <PosWorkspaceMainContent
         pos={pos}
