@@ -24,6 +24,12 @@ export function SaleHeader({ cart, customerName, onGoToSalesHistory }: SaleHeade
         padding: '10px 14px',
         borderRadius: '12px 12px 0 0',
         borderBottom: '1px solid #e2e8f0',
+        // INV-VAN-HUB-SALE-SINGLE-VISIT-START: the customer name
+        // stays pinned while the invoice scrolls, so the rep never
+        // invoices the wrong shop after the title scrolls away.
+        position: 'sticky',
+        top: 0,
+        zIndex: 5,
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>

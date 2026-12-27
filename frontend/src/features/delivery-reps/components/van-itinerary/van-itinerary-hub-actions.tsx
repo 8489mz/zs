@@ -75,17 +75,13 @@ export const VanItineraryHubActions: React.FC<VanItineraryHubActionsProps> = ({
           {/* Tile 1: New Sale Invoice */}
           <div
             onClick={() => {
-              const cId = selectedCustomerForHub.customerId;
-              const cName = selectedCustomerForHub.customerName;
-              const proceedToSale = () => {
-                setSelectedCustomerForHub(null);
-                onSelectCustomerForSale(cId);
-              };
-              if (!activeVisit || activeVisit.customerId !== cId) {
-                onStartVisit?.(cId, cName, proceedToSale);
-              } else {
-                proceedToSale();
-              }
+              // INV-VAN-HUB-SALE-SINGLE-VISIT-START: hand off once —
+              // the page handler owns starting the visit, then opens
+              // the sale. Starting it here too made the handler's
+              // second start hit the GPS lock and silently drop the
+              // navigation, leaving the rep on the route list.
+              setSelectedCustomerForHub(null);
+              onSelectCustomerForSale(selectedCustomerForHub.customerId);
             }}
             style={{
               flex: '1 1 0',
@@ -131,20 +127,14 @@ export const VanItineraryHubActions: React.FC<VanItineraryHubActionsProps> = ({
           {/* Tile 2: Customer Return */}
           <div
             onClick={() => {
-              const cId = selectedCustomerForHub.customerId;
-              const cName = selectedCustomerForHub.customerName;
-              const proceedToReturn = () => {
-                setSelectedCustomerForHub(null);
-                if (onSelectCustomerForReturn) {
-                  onSelectCustomerForReturn(cId);
-                } else {
-                  onSelectCustomerForSale(cId);
-                }
-              };
-              if (!activeVisit || activeVisit.customerId !== cId) {
-                onStartVisit?.(cId, cName, proceedToReturn);
+              // INV-VAN-HUB-SALE-SINGLE-VISIT-START: single hand-off,
+              // same as the sale tile — the page handler starts the
+              // visit once and then opens the return.
+              setSelectedCustomerForHub(null);
+              if (onSelectCustomerForReturn) {
+                onSelectCustomerForReturn(selectedCustomerForHub.customerId);
               } else {
-                proceedToReturn();
+                onSelectCustomerForSale(selectedCustomerForHub.customerId);
               }
             }}
             style={{
@@ -194,19 +184,11 @@ export const VanItineraryHubActions: React.FC<VanItineraryHubActionsProps> = ({
           {/* Tile 3: Debt Collection */}
           <div
             onClick={() => {
-              const cId = selectedCustomerForHub.customerId;
-              const cName = selectedCustomerForHub.customerName;
-              const proceedToCollection = () => {
-                setSelectedCustomerForHub(null);
-                if (onSelectCustomerForCollection) {
-                  onSelectCustomerForCollection(cId);
-                }
-              };
-              if (!activeVisit || activeVisit.customerId !== cId) {
-                onStartVisit?.(cId, cName, proceedToCollection);
-              } else {
-                proceedToCollection();
-              }
+              // INV-VAN-HUB-SALE-SINGLE-VISIT-START: single hand-off,
+              // same as the sale tile — the page handler starts the
+              // visit once and then opens the collection.
+              setSelectedCustomerForHub(null);
+              onSelectCustomerForCollection?.(selectedCustomerForHub.customerId);
             }}
             style={{
               flex: '1 1 0',
