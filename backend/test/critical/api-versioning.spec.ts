@@ -415,7 +415,13 @@ const CONTROLLERS = [
 // dual-served route — POST /api/van-sales/admin/invoices/:id/late-discount
 // (+ automatic /api/v1/... twin); additions only, zero routes
 // removed/renamed — 1783 legacy routes.
-const LEGACY_SHA256 = 'c449cf79873caffb407b470ca71e8723967ad194e3fe35ab0cb5bc07a1b11746';
+// RE-PIN (supervisor vehicle stock, 2026-12-27): added 3 dual-served
+// routes — GET /api/van-sales/admin/vehicle-stock,
+// POST /api/van-sales/admin/vehicle-stock/:repId/count,
+// POST /api/van-sales/admin/vehicle-stock/:repId/return
+// (+ automatic /api/v1/... twins); additions only, zero routes
+// removed/renamed — 1786 legacy routes.
+const LEGACY_SHA256 = '97db6b4594bcf768929d88ee0b94594e903b443d8d85533e64812754ae6e7664';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

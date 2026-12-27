@@ -10,6 +10,7 @@ import type {
   VanReversalItem,
   VanDiscountableInvoice,
   VanReversibleCollection,
+  VanVehicleStockRecord,
 } from './van-sales-types-b';
 import type { TripAdminDetails } from './van-sales-types-c';
 
@@ -283,6 +284,42 @@ export const vanAdminTripsApi = {
     return http(`/api/van-sales/admin/requisitions/${id}/reject`, {
       method: 'POST',
       body: JSON.stringify({ reason }),
+    });
+  },
+
+  // INV-VAN-SUPERVISOR-VEHICLE-STOCK: vehicle stock, morning
+  // count resolution and direct return inside إدارة الفان.
+  listVehicleStock: async (): Promise<VanVehicleStockRecord[]> => {
+    const res = await http('/api/van-sales/admin/vehicle-stock');
+    return res?.vehicles || [];
+  },
+
+  resolveVehicleStockCount: async (
+    repId: number,
+    payload: {
+      countedStock: { productId: number; countedQty: number }[];
+      returnMode: 'keep' | 'return_all' | 'return_part';
+      returnStock?: { productId: number; qty: number }[];
+    },
+  ): Promise<{ ok: boolean; shortageCost: number; overageCost: number; returnedItems: number }> => {
+    return http(`/api/van-sales/admin/vehicle-stock/${repId}/count`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  returnVehicleStock: async (
+    repId: number,
+    payload: {
+      warehouseId: number;
+      items: { productId: number; qty: number }[];
+      supervisorPassword: string;
+      clientTxId?: string;
+    },
+  ): Promise<{ ok: boolean; docNo: string; returnedItems: number; duplicate?: boolean }> => {
+    return http(`/api/van-sales/admin/vehicle-stock/${repId}/return`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 
