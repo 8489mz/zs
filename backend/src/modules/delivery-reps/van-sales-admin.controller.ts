@@ -40,6 +40,7 @@ import { VanSalesAdminTargetsSlice } from './van-sales-admin/van-sales-admin-tar
 import { VanSalesAdminOpsSlice } from './van-sales-admin/van-sales-admin-ops';
 import { VanSalesAdminPromotionsLedgerSlice } from './van-sales-admin/van-sales-admin-promotions-ledger';
 import { ConsolidatePreSalesOrdersDto, ConvertPreSalesOrderDto } from './dto/van-pre-sales.dto';
+import { ResolveDeferredStockCountDto } from './dto/van-driver-orders.dto';
 import {
   AddRepBonusOrCommissionDto,
   LinkRepToEmployeeDto,
@@ -190,6 +191,22 @@ export class VanSalesAdminController {
     @Body() body: SettleTripAdminDto,
   ) {
     return this.adminPreSalesTrips.settleTripAdmin(req, id, body);
+  }
+
+  // Supervisor counts the pending cumulative vehicle count anytime,
+  // same single logic the rep uses from his phone.
+  @Post('reps/:repId/deferred-stock-count')
+  @RequirePermissions('deliveryRepsAdmin')
+  async resolveDeferredStockCountAdmin(
+    @Req() req: RequestWithAuth,
+    @Param('repId', ParseIntPipe) repId: number,
+    @Body() body: ResolveDeferredStockCountDto,
+  ) {
+    const { tenantId, accountId } = requireTenantScope(req.authContext!);
+    return this.vanSalesService.resolveDeferredStockCount(repId, tenantId, accountId, {
+      ...body,
+      actorUserId: req.authContext!.userId,
+    });
   }
 
   @Get('vehicles')

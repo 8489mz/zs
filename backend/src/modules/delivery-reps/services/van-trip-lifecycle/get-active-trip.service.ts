@@ -63,7 +63,7 @@ export class GetActiveTripService {
     // count is not blind.
     const pendingDeferredRow = await this.anyDb
       .selectFrom('van_sales_trips')
-      .select(['id', 'stock_count_deferred_at', 'stock_count_snapshot'])
+      .select(['id', 'van_location_id', 'stock_count_deferred_at', 'stock_count_snapshot'])
       .where('tenant_id', '=', tenantId)
       .where('rep_id', '=', repId)
       .where('stock_count_deferred_at', 'is not', null)
@@ -71,21 +71,53 @@ export class GetActiveTripService {
       .orderBy('id', 'desc')
       .executeTakeFirst()
       .catch(() => null);
-    const pendingDeferredCount = pendingDeferredRow
-      ? {
-          tripId: Number(pendingDeferredRow.id),
-          deferredAt: String(pendingDeferredRow.stock_count_deferred_at),
-          items: (
-            (typeof pendingDeferredRow.stock_count_snapshot === 'string'
-              ? JSON.parse(pendingDeferredRow.stock_count_snapshot)
-              : pendingDeferredRow.stock_count_snapshot) || []
-          ).map((i: any) => ({
-            productId: Number(i.productId),
-            productName: String(i.productName || ''),
-            ...(blindSettings.blindCount ? {} : { expectedQty: Number(i.expectedQty || 0) }),
-          })),
-        }
-      : null;
+    // Cumulative pending count: items are the vehicle's CURRENT
+    // book stock merged with the deferral snapshot (sold-out items
+    // stay at expected 0), so loads on top are counted too.
+    let pendingDeferredCount: any = null;
+    if (pendingDeferredRow) {
+      const snapRows =
+        (typeof pendingDeferredRow.stock_count_snapshot === 'string'
+          ? JSON.parse(pendingDeferredRow.stock_count_snapshot)
+          : pendingDeferredRow.stock_count_snapshot) || [];
+      const currentRows = await this.anyDb
+        .selectFrom('product_location_stock as pls')
+        .innerJoin('products as p', (join: any) =>
+          join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
+        )
+        .select([
+          'pls.product_id as productId',
+          sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
+          sql<string>`coalesce(p.name, '')`.as('name'),
+        ])
+        .where('pls.location_id', '=', Number(pendingDeferredRow.van_location_id))
+        .where('pls.tenant_id', '=', tenantId)
+        .where(sql<boolean>`cast(pls.qty as numeric) <> 0`)
+        .execute()
+        .catch(() => []);
+      const byId = new Map<number, any>();
+      for (const i of snapRows)
+        byId.set(Number(i.productId), {
+          productId: Number(i.productId),
+          productName: String(i.productName || ''),
+          expectedQty: 0,
+        });
+      for (const r of currentRows)
+        byId.set(Number(r.productId), {
+          productId: Number(r.productId),
+          productName: String(r.name || ''),
+          expectedQty: Number(r.qty || 0),
+        });
+      pendingDeferredCount = {
+        tripId: Number(pendingDeferredRow.id),
+        deferredAt: String(pendingDeferredRow.stock_count_deferred_at),
+        items: [...byId.values()].map((i: any) => ({
+          productId: i.productId,
+          productName: i.productName,
+          ...(blindSettings.blindCount ? {} : { expectedQty: i.expectedQty }),
+        })),
+      };
+    }
     const isBlindSettlement = blindSettings.blindCash;
     const serverTimezone = await getTenantTimezone(this.anyDb, tenantId);
     const serverTime = new Date().toISOString();

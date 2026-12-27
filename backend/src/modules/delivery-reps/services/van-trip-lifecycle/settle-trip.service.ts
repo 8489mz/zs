@@ -30,7 +30,11 @@ import type { VanTripLifecycleDeps, SettleTripServiceResult } from './van-trip-t
 import { resolveSettlementBranchId, type SettlementHelpersService } from './settlement-helpers.service';
 import { finishActiveVisitOnSettlement, updateSettledVehicleOdometer } from './settle-trip-side-effects.helper';
 import { assertNoPendingTripApprovals } from './assert-no-pending-trip-approvals.slice';
-import { auditUnlessDeferred, evaluateDeferredCount } from './deferred-stock-count.slice';
+import {
+  auditUnlessDeferred,
+  clearSupersededDeferredCounts,
+  evaluateDeferredCount,
+} from './deferred-stock-count.slice';
 import {
   loadTripTransferReviewTotals,
   buildTransferReviewSettlementEcho,
@@ -660,6 +664,14 @@ export class SettleTripService {
         }
       }
 
+      // INV-VAN-DEFERRED-STOCK-COUNT: tonight's count / unload /
+      // fresh cumulative deferral supersedes any older pending count.
+      await clearSupersededDeferredCounts(trxAny, {
+        tenantId,
+        repId: Number(repId),
+        exceptTripId: Number(payload.tripId),
+        actorUserId: actorUserId || null,
+      });
       await updateSettledVehicleOdometer(trxAny, tenantId, lockedTrip.vehicle_id, effectiveEndOdometer);
       // 6. Update trip status to settled
       // INV-VAN-DAILY-SPLIT-SETTLEMENT: stamp a legacy trip's day

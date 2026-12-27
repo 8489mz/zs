@@ -1,7 +1,7 @@
 /*
 INV-VAN-DEFERRED-STOCK-COUNT (client 2026-12-26): close tonight on
 cash alone while goods stay in the vehicle (101 items uncounted),
-count tomorrow morning before any new load, then keep all / return
+count whenever (loading on top meanwhile is allowed, cumulative), then keep all / return
 all / return part to the warehouse. Driven on the real settleTrip +
 resolveDeferredStockCount + load gate over PGlite.
 */
@@ -15,7 +15,6 @@ import { Database } from '../../src/database/database.types';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
 import { AccountingTenantFoundationService } from '../../src/modules/accounting/accounting-tenant-foundation.service';
 import { VanSalesService } from '../../src/modules/delivery-reps/van-sales.service';
-import { assertNoPendingDeferredCount } from '../../src/modules/delivery-reps/services/van-trip-lifecycle/trip-open-load.service';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 
 const TENANT = 't1';
@@ -450,22 +449,27 @@ async function main(): Promise<void> {
     assert.equal(snapshot[0].expectedQty, 7);
     assert.equal(await vanQty(db, 1), 7, 'goods stay in vehicle');
 
-    // 2. No new load before the morning count.
-    await assert.rejects(
-      () => assertNoPendingDeferredCount(anyDb, TENANT, 4),
-      (e: any) => e.code === 'VAN_DEFERRED_COUNT_PENDING',
-    );
+    // 2. Optional timing: load on top before counting (3 more of
+    // item 1 + 4 of new item 2) — pending count carries cumulative.
+    await setVanStock(db, [
+      { productId: 1, qty: 10 },
+      { productId: 2, qty: 4 },
+    ]);
 
-    // 3. Morning count: counted 5 of 7 (shortage 2 x cost 10 = 20),
-    // return part: 2 back to warehouse, 3 stay in the vehicle.
+    // 3. Count anytime vs CURRENT book (10 + 4): counted 8 of 10
+    // (shortage 2 x cost 10 = 20), item 2 exact; return part 2 of
+    // item 1 to warehouse, 6 stay in the vehicle.
     const resolved: any = await van.resolveDeferredStockCount(4, TENANT, ACCOUNT, {
-      countedStock: [{ productId: 1, countedQty: 5 }],
+      countedStock: [
+        { productId: 1, countedQty: 8 },
+        { productId: 2, countedQty: 4 },
+      ],
       returnMode: 'return_part',
       returnStock: [{ productId: 1, qty: 2 }],
     });
     assert.equal(resolved.shortageCost, 20);
     assert.equal(resolved.returnedItems, 1);
-    assert.equal(await vanQty(db, 1), 3);
+    assert.equal(await vanQty(db, 1), 6);
     const wh = await anyDb
       .selectFrom('product_location_stock')
       .select(['qty'])
@@ -489,8 +493,7 @@ async function main(): Promise<void> {
       ledger.some((r: any) => r.entry_type === 'stock_shortage' && Number(r.amount) === 20 && r.status === 'pending'),
     );
 
-    // 4. Gate opens after resolution; deferring while unloading refuses.
-    await assertNoPendingDeferredCount(anyDb, TENANT, 4);
+    // 4. Deferring while unloading refuses.
     await seedTrip(db, 102);
     await setVanStock(db, [{ productId: 1, qty: 3 }]);
     await assert.rejects(
