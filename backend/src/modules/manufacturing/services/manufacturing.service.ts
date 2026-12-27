@@ -34,6 +34,7 @@ import {
   listWorkCenters,
   upsertWorkCenter,
 } from './manufacturing-work-centers.helper';
+import { roundBaseQty } from '../../../common/utils/unit-base-qty.util';
 
 @Injectable()
 export class ManufacturingService {
@@ -509,7 +510,7 @@ export class ManufacturingService {
         const wasteFactor = 1 / (1 - wastePct / 100);
         const lineMultiplier = Number(line.unit_multiplier || 1);
         const quantityConsumedInSelectedUnit = Number(line.quantity) * wasteFactor * (qtyToProduce / bomQuantity);
-        const requiredQty = Number((quantityConsumedInSelectedUnit * lineMultiplier).toFixed(3));
+        const requiredQty = roundBaseQty(quantityConsumedInSelectedUnit, lineMultiplier);
         const actualUnitCost = Number(costByProduct.get(Number(line.component_product_id)));
         if (!Number.isFinite(actualUnitCost) || actualUnitCost < 0)
           throw new AppError('Invalid material cost', 'MANUFACTURING_COST_INVALID', 409);
@@ -949,7 +950,7 @@ export class ManufacturingService {
           (a, b) => Number(a.component_product_id) - Number(b.component_product_id),
         )) {
           const lineMultiplier = Number(line.unit_multiplier || 1);
-          const returnQty = Number((Number(line.quantity) * (qtyToUnbuild / bomQty) * lineMultiplier).toFixed(3));
+          const returnQty = roundBaseQty(Number(line.quantity) * (qtyToUnbuild / bomQty), lineMultiplier);
           // Live WAC, not the stale BOM expected_cost; rounded once at
           // book digits like every other manufacturing money line.
           const compUnitCost = liveUnitCost(Number(line.component_product_id));

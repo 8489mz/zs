@@ -61,6 +61,7 @@ import type {
   PurchaseRepricingProduct,
   PurchaseRepricingInsights,
 } from './purchases-write.types';
+import { exactBaseQty } from '../../../common/utils/unit-base-qty.util';
 
 export interface PurchasesWriteCreateDeps {
   db: Kysely<Database>;
@@ -211,7 +212,7 @@ export class PurchasesWriteCreateService {
     }
     const weights = stocked.map(({ item }) => {
       if (landed.allocationMethod === 'qty')
-        return Math.max(0, Number(item.qty || 0) * Number(item.unitMultiplier || 1));
+        return Math.max(0, exactBaseQty(Number(item.qty || 0), Number(item.unitMultiplier || 1)));
       if (landed.allocationMethod === 'equal') return 1;
       return Math.max(0, Number(item.effectiveLineTotal || 0));
     });

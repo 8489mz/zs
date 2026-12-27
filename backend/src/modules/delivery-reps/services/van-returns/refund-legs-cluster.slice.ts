@@ -2,6 +2,7 @@ import { sql } from '../../../../database/kysely';
 import { AppError } from '../../../../common/errors/app-error';
 import { roundMoney, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 import { ComputeAlreadyReturnedQtyBySaleItemSlice } from './compute-already-returned-qty.slice';
+import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 /**
  * Computes the effective net unit price (including pro-rated invoice discount,
@@ -283,7 +284,7 @@ export async function validateDamagedSwapLinkage(
   for (const line of lines) {
     const rawMultiplier = Number(line.unit_multiplier ?? 1);
     const multiplier = Number.isFinite(rawMultiplier) && rawMultiplier > 0 ? rawMultiplier : 1;
-    const pieces = Number(line.qty || 0) * multiplier;
+    const pieces = exactBaseQty(Number(line.qty || 0), multiplier);
     if (line.cost_price == null || !Number.isFinite(Number(line.cost_price)) || Number(line.cost_price) < 0) {
       throw new AppError(
         'تكلفة الصنف التالف المجمّدة في الفاتورة الأصلية غير صالحة — لا يمكن تسجيل الاستبدال بدون تكلفة موثقة',
@@ -323,7 +324,7 @@ export async function validateDamagedSwapLinkage(
   for (const line of lines) {
     const rawMultiplier = Number(line.unit_multiplier ?? 1);
     const multiplier = Number.isFinite(rawMultiplier) && rawMultiplier > 0 ? rawMultiplier : 1;
-    returnedPieces += (returnedBySaleItem.get(Number(line.id)) || 0) * multiplier;
+    returnedPieces += exactBaseQty(returnedBySaleItem.get(Number(line.id)) || 0, multiplier);
   }
   returnedPieces = Number(returnedPieces.toFixed(3));
 

@@ -5,6 +5,7 @@
 
 import { type MoneyDigits, roundMoney } from '../accounting/engines/money-minor-units.engine';
 import { todayTenantDate } from '../../common/utils/tenant-timezone.util';
+import { exactBaseQty } from '../../common/utils/unit-base-qty.util';
 
 export type FmcgPromoType = 'mix_and_match' | 'tiered_qty' | 'invoice_threshold';
 export type FmcgApplyType = 'free_bonus' | 'discount_percent' | 'discount_amount';
@@ -140,7 +141,7 @@ export function evaluateFmcgCartPromotions(params: {
       name: item.productName || `صنف #${pid}`,
       unitPrice: item.unitPrice,
     };
-    const effectiveQty = item.qty * (item.multiplier && item.multiplier > 0 ? item.multiplier : 1);
+    const effectiveQty = exactBaseQty(item.qty, item.multiplier && item.multiplier > 0 ? item.multiplier : 1);
     existing.totalQty += effectiveQty;
     qtyByProduct.set(pid, existing);
   }

@@ -8,6 +8,7 @@ import { currencyMoneyDigits, MoneyDigits } from '../../engines/money-minor-unit
 import type { DbOrTx, JournalLineDraft } from '../../accounting-posting.service';
 import type { VanAndDeliveryPostingDeps } from './van-and-delivery-posting.types';
 import { repAttributionSuffix, resolveRepAttributionName, stampRepAttribution } from './rep-attribution';
+import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 export type PostVanFieldReturnBoundDeps = {
   ensureTenantFoundation(queryable: DbOrTx, auth: AuthContext): Promise<void>;
@@ -145,7 +146,7 @@ export class PostVanFieldReturnSlice {
     bookDigits: MoneyDigits,
   ): Promise<number> {
     const legacy = params.items.reduce(
-      (sum, it) => sum + Number(it.qty || 0) * Number(it.unitMultiplier || 1) * Number(it.costPrice || 0),
+      (sum, it) => sum + exactBaseQty(Number(it.qty || 0), Number(it.unitMultiplier || 1)) * Number(it.costPrice || 0),
       0,
     );
     const saleId = params.saleId ? Number(params.saleId) : 0;

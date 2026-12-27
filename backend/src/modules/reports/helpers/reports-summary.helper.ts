@@ -13,6 +13,7 @@ import { sumMoney, toMoney } from './reports-math.helper';
 import { fetchApprovedVanFieldReturnsSummary } from '../../../common/utils/van-field-returns-summary.util';
 import { excludeImportCapitalizedExpenses, fetchLedgerOperatingTotals } from './reports-gl-operating.helper';
 import type { MoneyDigits } from '../../accounting/engines/money-minor-units.engine';
+import { exactBaseQty } from '../../../common/utils/unit-base-qty.util';
 
 // INV-REPORTS-OPERATING-MATERIALS-6900: stock issued permanently for
 // operations posts Dr 6900 / Cr 1140 with no row in the expenses table.
@@ -141,7 +142,7 @@ export function buildTopProducts(
     const item = topProductsMap.get(key) || { name: String(row.product_name || ''), qty: 0, revenue: 0, total: 0 };
     // F13 (trial problem 39): quantity in BASE pieces (sold units x pack size, multiplier defaults to 1),
     // because stock and revenue move in base pieces.
-    item.qty += Number(row.qty || 0) * Number(row.unit_multiplier ?? 1);
+    item.qty += exactBaseQty(Number(row.qty || 0), Number(row.unit_multiplier ?? 1));
     item.revenue += Number(row.line_total || 0);
     item.total += Number(row.line_total || 0);
     topProductsMap.set(key, item);

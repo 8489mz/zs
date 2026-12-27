@@ -1,6 +1,7 @@
 import { AppError } from '../../../../common/errors/app-error';
 import { isOfferActive } from '../../../sales/helpers/sales-write.helper';
 import type { RecordVanSuspicionParams } from '../van-fraud-radar.service';
+import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 /*
  * BOGO bonus-entitlement gate (Package 2, P0-08), extracted verbatim
@@ -85,7 +86,7 @@ export class VanBonusEntitlementGate {
     // the conservative side: a separate fully-free bonus
     // line then refuses).
     const agg = this.bonusGateAgg(pid, productName);
-    agg.freeInsideBaseQty = Number((agg.freeInsideBaseQty + freeUnits * multiplier).toFixed(4));
+    agg.freeInsideBaseQty = Number((agg.freeInsideBaseQty + exactBaseQty(freeUnits, multiplier)).toFixed(4));
   }
 
   async assertEntitlement(params: {
