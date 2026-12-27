@@ -372,6 +372,9 @@ export function SettingsBackupImportSection({
                 <span>{t('settings.workspace_sections.settings_backup_import_section.s112', "آخر نسخة ناجحة:")} <strong style={{ color: '#0f172a' }}>{autoState?.lastSuccessAt ? new Date(autoState.lastSuccessAt).toLocaleString('ar-EG') : t('settings.workspace_sections.settings_backup_import_section.s113', "لا يوجد")}</strong></span>
                 <span>{t('settings.workspace_sections.settings_backup_import_section.s114', "الحالة:")} <strong style={{ color: autoState?.lastAttemptStatus === 'success' ? '#16a34a' : autoState?.lastAttemptStatus === 'failed' ? '#dc2626' : '#64748b' }}>{autoState?.lastAttemptStatus === 'success' ? t('settings.workspace_sections.settings_backup_import_section.s115', "ناجحة") : autoState?.lastAttemptStatus === 'failed' ? t('settings.workspace_sections.settings_backup_import_section.s116', "فشلت") : '—'}</strong></span>
               </div>
+              {autoState?.lastAttemptStatus === 'failed' && autoState.lastError ? (
+                <div role="alert" style={{ fontSize: '0.76rem', color: '#b91c1c', marginTop: '6px' }}>{autoState.lastError}</div>
+              ) : null}
             </div>
 
             {/* Column 2: Restore, Verification & Optimization */}

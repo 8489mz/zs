@@ -33,6 +33,7 @@ import {
   rotateOldBackups,
   validateBackupFilesBeforeRestore,
 } from './settings-backup-desktop';
+import { copyBackupAtomic, INTERRUPTED_BACKUP_MESSAGE, removeBackupLeftovers } from './settings-backup-leftovers';
 import { backupTempPath, removeQuietly } from './settings-backup-stream';
 import {
   exportBackupToFile,
@@ -259,6 +260,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
   private backupScheduler?: NodeJS.Timeout;
   private schedulerBusy = false;
   private backupInFlight: Promise<Record<string, unknown>> | null = null;
+  private leftoversChecked = false;
 
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
@@ -433,7 +435,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
       const state = await this.getBackupConfigState(actor);
       if (state.secondaryFolderPath && path.resolve(state.secondaryFolderPath) !== path.resolve(resolvedFolder)) {
         await this.ensureWritableFolder(state.secondaryFolderPath);
-        await fs.copyFile(filePath, path.join(state.secondaryFolderPath, fileName));
+        await copyBackupAtomic(filePath, path.join(state.secondaryFolderPath, fileName));
         await this.rotateOldBackups(state.secondaryFolderPath, 30);
       }
     } catch (error) {
@@ -444,10 +446,29 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
 
   async runAutoBackupIfDue(actor?: AuthContext | null): Promise<Record<string, unknown>> {
     if (this.backupInFlight) return this.backupInFlight;
-    const attempt = this.performAutoBackupIfDue(actor);
+    const attempt = this.reportInterruptedBackup(actor).then(() => this.performAutoBackupIfDue(actor));
     this.backupInFlight = attempt;
     try { return await attempt; }
     finally { if (this.backupInFlight === attempt) this.backupInFlight = null; }
+  }
+
+  /** Once per start: clear unfinished files and show the interrupted run as failed. */
+  private async reportInterruptedBackup(actor?: AuthContext | null): Promise<void> {
+    if (this.leftoversChecked || !actor || !isDesktopRuntimeMode(process.env.APP_MODE)) return;
+    this.leftoversChecked = true;
+    try {
+      const state = await this.getBackupConfigState(actor);
+      const folders = [await this.resolveAutomatedBackupFolder(state.folderPath), state.secondaryFolderPath];
+      const startedAt = Date.now() - process.uptime() * 1000;
+      const interruptedAt = await removeBackupLeftovers(folders.filter((f): f is string => Boolean(f)), startedAt);
+      if (interruptedAt === null || Date.parse(state.automation.lastSuccessAt || '') > interruptedAt) return;
+      state.automation.lastAttemptAt = new Date(interruptedAt).toISOString();
+      state.automation.lastAttemptStatus = 'failed';
+      state.automation.lastError = INTERRUPTED_BACKUP_MESSAGE;
+      await this.saveBackupConfigState(state, actor);
+    } catch (error) {
+      console.error('[DesktopBackup] Leftover check failed:', error);
+    }
   }
 
   private async performAutoBackupIfDue(actor?: AuthContext | null): Promise<Record<string, unknown>> { if (!actor) return { ok: true, ran: false, reason: 'no-actor' }; this.assertAdmin(actor); try { this.assertDesktopMode(); } catch { return { ok: true, ran: false, reason: 'disabled' }; } const state = await this.getBackupConfigState(actor); if (!state.automation.enabled) return { ok: true, ran: false, reason: 'disabled', config: state }; const now = new Date(); const scheduledAt = this.getLastScheduledDate(now, state.automation); const scheduledIso = scheduledAt.toISOString(); if (String(state.automation.lastScheduledFor || '').trim() === scheduledIso) return { ok: true, ran: false, reason: 'already-attempted', config: state }; const lastSuccessAt = state.automation.lastSuccessAt ? new Date(state.automation.lastSuccessAt) : null; if (lastSuccessAt && lastSuccessAt.getTime() >= scheduledAt.getTime()) { state.automation.lastScheduledFor = scheduledIso; await this.saveBackupConfigState(state, actor); return { ok: true, ran: false, reason: 'already-succeeded', config: state }; } state.automation.lastAttemptAt = now.toISOString(); state.automation.lastScheduledFor = scheduledIso; try { const effectiveFolder = await this.resolveAutomatedBackupFolder(state.folderPath); state.folderPath = effectiveFolder; const result = await this.saveBackupToFolder(effectiveFolder, 'auto-scheduled', actor); state.automation.lastAttemptStatus = 'success'; state.automation.lastSuccessAt = now.toISOString(); state.automation.lastError = ''; state.automation.lastSavedPath = result.filePath; await this.saveBackupConfigState(state, actor); await this.audit.log('نسخ احتياطي تلقائي', `تم إنشاء نسخة احتياطية تلقائية في ${result.filePath}`, actor).catch(() => undefined); return { ok: true, ran: true, success: true, filePath: result.filePath, config: state }; } catch (error) { state.automation.lastAttemptStatus = 'failed'; state.automation.lastError = error instanceof Error ? error.message : 'تعذر تنفيذ النسخ التلقائي'; state.automation.lastScheduledFor = undefined; await this.saveBackupConfigState(state, actor); return { ok: false, ran: true, success: false, error: state.automation.lastError, config: state }; } }
