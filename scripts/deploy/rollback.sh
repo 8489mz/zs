@@ -108,7 +108,17 @@ rollback_exit_trap() {
   local rc=$?
   trap - EXIT
   trap '' INT TERM HUP
-  if [ "$RB_DONE" != "1" ] && { [ "$RB_BACKEND_STATE" != "0" ] || [ "$RB_FRONTEND_STATE" != "0" ] || [ "$RB_BLOCK_ON" = "1" ]; }; then
+  # The flag on disk is the truth, not the variable: a kill
+  # during write_block_on (flag installed, probe unfinished,
+  # RB_BLOCK_ON still 0) must still lift it, as in the deploy
+  # trap - otherwise writes stay blocked until the TTL.
+  local block_on=0
+  if [ "$RB_BLOCK_ON" = "1" ]; then
+    block_on=1
+  elif type write_block_is_on > /dev/null 2>&1 && write_block_is_on; then
+    block_on=1
+  fi
+  if [ "$RB_DONE" != "1" ] && { [ "$RB_BACKEND_STATE" != "0" ] || [ "$RB_FRONTEND_STATE" != "0" ] || [ "$block_on" = "1" ]; }; then
     echo "::error::rollback interrupted (rc=$rc) - putting the outgoing build back" >&2
     zs_exchange_undo "$TARGET_DIR/frontend/dist" "$RB_FRONTEND_STATE" || true
     zs_exchange_undo "$TARGET_DIR/backend/dist" "$RB_BACKEND_STATE" || true
@@ -117,8 +127,8 @@ rollback_exit_trap() {
       reload_backend
       zs_rollback_health || healthy=0
     fi
-    if [ "$RB_RENEWER_ON" = "1" ]; then write_block_stop_renewer || true; RB_RENEWER_ON=0; fi
-    if [ "$RB_BLOCK_ON" = "1" ]; then
+    if [ "$RB_RENEWER_ON" = "1" ] || [ "$block_on" = "1" ]; then write_block_stop_renewer || true; RB_RENEWER_ON=0; fi
+    if [ "$block_on" = "1" ]; then
       if [ "$healthy" = "1" ]; then
         write_block_off || echo "::warning::write-block could not be lifted; its TTL expiry auto-lifts it" >&2
       else
@@ -143,7 +153,12 @@ if [ "$ROLLED_BACK" = "true" ] && [ "$ROLL_FORWARD" != "1" ]; then
 fi
 
 LOCK_FILE="${ZS_DEPLOY_LOCK_FILE:-/var/www/zsystems/.deploy.lock}"
-zs_acquire_lock "$LOCK_FILE" "$$" || refuse "another deploy or rollback is running"
+# The rollback workflow holds the shared flock while it checks
+# expectations, then sets ZS_DEPLOY_LOCK_HELD so this script
+# does not refuse on its own caller's lock.
+if [ "${ZS_DEPLOY_LOCK_HELD:-}" != "1" ]; then
+  zs_acquire_lock "$LOCK_FILE" "$$" || refuse "another deploy or rollback is running"
+fi
 trap rollback_exit_trap EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
