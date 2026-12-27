@@ -15,7 +15,12 @@ vi.mock('react-i18next', () => ({
 
 function setup() {
   const props = {
-    selectedCustomerForHub: { customerId: 7, customerName: 'بن شلبي' } as any,
+    selectedCustomerForHub: {
+      customerId: 7, customerName: 'بن شلبي', customerPhone: '', customerAddress: '',
+      customerCode: 'C-3306', route: '', visitDays: [], locationUrl: '', balance: 0,
+      creditLimit: 0, visitStatus: 'pending' as const, repeatedNegativesCount: 0,
+      hasRepeatedNegativeAlert: false,
+    },
     setSelectedCustomerForHub: vi.fn(),
     setInventoryCustomer: vi.fn(),
     setSurveyCustomer: vi.fn(),
