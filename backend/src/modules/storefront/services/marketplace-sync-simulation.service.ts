@@ -216,12 +216,15 @@ export class MarketplaceSyncSimulationService {
       // transaction so a currency-config failure aborts the order before
       // any write. unit_cost is the frozen cost_price, never retail price.
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
+      const allowNegative = await this.negativeStockAllowed(scope.tenantId, trx);
       const stockChange = await recordStockMovement(trx, {
         productId: Number(product.id),
         delta: -orderQty,
         tenantId: scope.tenantId,
         accountId: scope.accountId,
-        allowNegative: true,
+        allowNegative,
+        errorCode: 'INSUFFICIENT_STOCK',
+        errorMessage: `الرصيد غير كافٍ للصنف "${product.name}"، لم يتم إنشاء الطلب.`,
         movementType: 'sale',
         referenceType: 'online_order',
         referenceId: orderId,
@@ -278,6 +281,15 @@ export class MarketplaceSyncSimulationService {
       totalAmount,
       reservedProductName: product.name,
     };
+  }
+
+  /** The two keys sales read for "sell below stock". */
+  private async negativeStockAllowed(tenantId: string, trx: Kysely<Database>): Promise<boolean> {
+    for (const key of ['allowNegativeStockSales', 'allowSellingBelowStock']) {
+      const value = await this.getSettingJson<unknown>(key, tenantId, false, trx);
+      if (value === true || value === 'true') return true;
+    }
+    return false;
   }
 
   async updateCompetitorPrice(

@@ -70,8 +70,8 @@ const SITES: Record<string, Entry> = {
     reason: 'carries the server-built checkout terms through; not read from a request body',
   },
   'modules/storefront/services/marketplace-sync-simulation.service.ts': {
-    values: ['true'],
-    reason: 'simulated marketplace order; no setting is read (pinned current behaviour)',
+    values: ['allowNegative'],
+    reason: 'simulated marketplace order follows the tenant negative-stock setting, read as sales read it',
   },
   'modules/storefront/services/storefront-order-convert.service.ts': {
     values: ['storefrontAllowOutOfStock'],

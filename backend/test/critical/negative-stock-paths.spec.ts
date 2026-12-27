@@ -13,9 +13,7 @@ import { MarketplaceSyncSimulationService } from '../../src/modules/storefront/s
 import { bootInventoryFlow, purchasePayload, salePayload, type InventoryFlow } from '../helpers/inventory-flow-harness';
 
 /** path -> the global stock it leaves behind (current behaviour). */
-const PINNED_BELOW_ZERO: Record<string, number> = {
-  'simulated marketplace order': -1,
-};
+const PINNED_BELOW_ZERO: Record<string, number> = {};
 
 async function main(): Promise<void> {
   const flow: InventoryFlow = await bootInventoryFlow('EGP', 'floor');
