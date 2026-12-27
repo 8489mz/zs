@@ -29,6 +29,7 @@ import {
   OpenTripDto,
   RecordCollectionDto,
   SettleTripDriverDto,
+  ResolveDeferredStockCountDto,
   SubmitFieldReturnDto,
   SubmitTripSettlementDto,
 } from './dto/van-driver-orders.dto';
@@ -185,6 +186,14 @@ export class VanSalesController {
     @Headers('x-idempotency-key') idempotencyKey?: string,
   ) {
     return this.tripsSettleSlice.settleTrip(authHeader, body, idempotencyKey);
+  }
+
+  @Post('trips/deferred-stock-count')
+  async resolveDeferredStockCount(
+    @Headers('authorization') authHeader: string,
+    @Body() body: ResolveDeferredStockCountDto,
+  ) {
+    return this.tripsSettleSlice.resolveDeferredStockCount(authHeader, body);
   }
 
   @Post('trips/submit-settlement')

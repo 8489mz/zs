@@ -72,6 +72,10 @@ export class TripDelegatesService {
 
   // INV-VAN-DAILY-SPLIT-SETTLEMENT: per-day cash due for one trip
   // (same buckets the settle step settles from).
+  async resolveDeferredStockCount(repId: number, tenantId: string, accountId: string, payload: any) {
+    return this.getTripLifecycle().resolveDeferredStockCount(repId, tenantId, accountId, payload);
+  }
+
   async getTripDueByDay(repId: number, tenantId: string, tripId: number) {
     return this.getTripLifecycle().getTripDueByDay(repId, tenantId, tripId);
   }

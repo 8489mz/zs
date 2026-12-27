@@ -7,6 +7,10 @@ import type {
   VanDamagedSwapRecord,
   VanFieldReturnRecord,
   VanLoadRequisitionRecord,
+  VanReversalItem,
+  VanDiscountableInvoice,
+  VanReversibleCollection,
+  VanVehicleStockRecord,
 } from './van-sales-types-b';
 import type { TripAdminDetails } from './van-sales-types-c';
 
@@ -283,11 +287,87 @@ export const vanAdminTripsApi = {
     });
   },
 
+  // INV-VAN-SUPERVISOR-VEHICLE-STOCK: vehicle stock, morning
+  // count resolution and direct return inside إدارة الفان.
+  listVehicleStock: async (): Promise<VanVehicleStockRecord[]> => {
+    const res = (await http('/api/van-sales/admin/vehicle-stock')) as { vehicles?: VanVehicleStockRecord[] };
+    return res?.vehicles || [];
+  },
+
+  resolveVehicleStockCount: async (
+    repId: number,
+    payload: {
+      countedStock: { productId: number; countedQty: number }[];
+      returnMode: 'keep' | 'return_all' | 'return_part';
+      returnStock?: { productId: number; qty: number }[];
+    },
+  ): Promise<{ ok: boolean; shortageCost: number; overageCost: number; returnedItems: number }> => {
+    return http(`/api/van-sales/admin/vehicle-stock/${repId}/count`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  returnVehicleStock: async (
+    repId: number,
+    payload: {
+      warehouseId: number;
+      items: { productId: number; qty: number }[];
+      supervisorPassword: string;
+      clientTxId?: string;
+    },
+  ): Promise<{ ok: boolean; docNo: string; returnedItems: number; duplicate?: boolean }> => {
+    return http(`/api/van-sales/admin/vehicle-stock/${repId}/return`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   returnLoadItem: async (
     id: number,
     payload: { productId: number; qty: number; supervisorPassword: string },
   ): Promise<{ ok: boolean; returnedQty: number; documents: { docNo: string }[] }> => {
     return http(`/api/van-sales/admin/requisitions/${id}/return-item`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // INV-VAN-PAYMENT-REVERSAL-AUDIT: reversals page + supervisor
+  // payment reversal (password + mandatory reason server-side).
+  getReversals: async (filters: {
+    type?: string;
+    from?: string;
+    to?: string;
+    rep?: string;
+    customer?: string;
+    actor?: string;
+  }): Promise<{ items: VanReversalItem[]; collections: VanReversibleCollection[]; invoices?: VanDiscountableInvoice[]; monthlyCounts?: { repName: string; count: number }[] }> => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) params.set(key, value);
+    }
+    const qs = params.toString();
+    return http(`/api/van-sales/admin/reversals${qs ? `?${qs}` : ''}`);
+  },
+
+  reverseFieldCollection: async (
+    id: number,
+    payload: { supervisorPassword: string; reason: string },
+  ): Promise<{ ok: boolean; receiptNo: string; amount: number; newBalance: number }> => {
+    return http(`/api/van-sales/admin/collections/${id}/reverse`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // INV-VAN-LATE-DISCOUNT-ADJUSTMENT: supervisor grants the missed
+  // discount on a posted open-trip invoice; invoice never edited.
+  grantLateDiscount: async (
+    id: number,
+    payload: { amount: number; supervisorPassword: string; reason: string; clientTxId?: string },
+  ): Promise<{ ok: boolean; id: number; docNo: string; amount: number; cashAmount: number; creditAmount: number; remaining: number }> => {
+    return http(`/api/van-sales/admin/invoices/${id}/late-discount`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });

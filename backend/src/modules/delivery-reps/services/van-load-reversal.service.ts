@@ -10,10 +10,12 @@ import {
   AccountingPostingService,
   AccountingTenantFoundationService,
   currencyMoneyDigits,
+  generateDailySequenceNumber,
+  getOrCreateVanLocation,
+  moveVanStock,
   roundMoney,
   tenantBaseCurrency,
-} from '../../accounting/accounting-door';
-import { generateDailySequenceNumber, getOrCreateVanLocation, moveVanStock } from './van-common.util';
+} from './van-common.util';
 import { moveVanInventoryBatches, moveVanPharmacyBatchesHelper } from './van-inventory-batches.helper';
 
 /**
@@ -270,14 +272,7 @@ export class VanLoadReversalService {
           skipGlobalUpdate: false,
           unitCost,
         });
-        await moveVanPharmacyBatchesHelper(
-          trx,
-          { tenantId, accountId },
-          productId,
-          returnQty,
-          vanLoc.id,
-          sourceId,
-        );
+        await moveVanPharmacyBatchesHelper(trx, { tenantId, accountId }, productId, returnQty, vanLoc.id, sourceId);
         await moveVanInventoryBatches(trx, { tenantId, accountId }, productId, returnQty, vanLoc.id, sourceId);
         await moveVanStock(trx, {
           productId,

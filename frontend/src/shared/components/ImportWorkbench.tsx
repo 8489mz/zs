@@ -72,7 +72,7 @@ export function ImportWorkbench({
   const [fileName, setFileName] = useState('');
   const [rows, setRows] = useState<CsvRow[]>([]);
   const [headers, setHeaders] = useState<string[]>([]);
-  const [status, setStatus] = useState<{ kind: 'success' | 'warning' | 'error' | ''; text: string }>({ kind: '', text: '' });
+  const [status, setStatus] = useState<{ kind: 'success' | 'warning' | 'error' | ''; text: string; warnings?: string[] }>({ kind: '', text: '' });
   const [importProgress, setImportProgress] = useState<ImportChunkProgress | null>(null);
 
   const normalizedHeaderMap = useMemo(() => {
@@ -491,7 +491,19 @@ export function ImportWorkbench({
               fontSize: '0.84rem',
               fontWeight: 700,
             }}>
-              {status.text}
+              <div>{status.text}</div>
+              {!!status.warnings?.length && (
+                <details style={{ marginTop: '6px', fontWeight: 600 }}>
+                  <summary style={{ cursor: 'pointer' }}>
+                    عرض تفاصيل الملحوظات ({status.warnings.length})
+                  </summary>
+                  <ul style={{ margin: '6px 0 0', paddingInlineStart: '18px', maxHeight: '220px', overflowY: 'auto', fontSize: '0.8rem', lineHeight: 1.7 }}>
+                    {status.warnings.map((warning, index) => (
+                      <li key={index}>{warning}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </div>
           )}
 

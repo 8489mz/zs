@@ -206,7 +206,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
         nightStockApproved: !unloadRemaining && vanStock.length > 0 ? nightStockApproved : undefined,
         nightStockNotes:
           !unloadRemaining && vanStock.length > 0 && nightStockApproved
-            ? 'اعتماد إداري لإبقاء البضاعة المتبقية في سيارة التوزيع لليوم التالي'
+            ? 'تم الإبقاء على البضاعة المتبقية في سيارة التوزيع لليوم التالي'
             : undefined,
         endOdometer: parsedOdometer != null && Number.isFinite(parsedOdometer) ? parsedOdometer : undefined,
         chargeStockVarianceToRep: stockSummary.shortageCount > 0 ? chargeStockVarianceToRep : false,
@@ -272,7 +272,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
         return;
       }
       if (!unloadRemaining && !nightStockApproved) {
-        setValidationError('عند عدم تفريغ البضاعة للمستودع يجب تفعيل «اعتماد إبقاء البضاعة بالسيارة لليوم التالي»');
+        setValidationError('عند عدم تفريغ البضاعة للمستودع يجب تفعيل «إبقاء البضاعة المتبقية في السيارة لليوم التالي»');
         return;
       }
     }
@@ -377,6 +377,42 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
               </div>
             </div>
           </div>
+
+          {/* Neon hardening: cancelled invoices on this trip stay
+              visible at settlement with their items, so the goods
+              are counted back on the van before closing. */}
+          {(details.sales || []).filter((sale: any) => sale.status === 'cancelled').length > 0 && (
+            <div
+              style={{
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                color: '#92400e',
+                borderRadius: '8px',
+                padding: '8px 10px',
+                fontSize: '12px',
+                fontWeight: 700,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '4px',
+              }}
+            >
+              <span>
+                تنبيه: {(details.sales || []).filter((sale: any) => sale.status === 'cancelled').length} فاتورة ملغية
+                على الرحلة دي — اتأكد إن بضاعتها رجعت العربية قبل الإغلاق:
+              </span>
+              {(details.sales || [])
+                .filter((sale: any) => sale.status === 'cancelled')
+                .map((sale: any) => (
+                  <span key={sale.id} style={{ fontWeight: 600 }}>
+                    {sale.docNo} — {sale.customerName} — {Number(sale.total || 0).toFixed(2)}
+                    {sale.items?.length
+                      ? ` — الأصناف: ${sale.items.map((item: any) => `${item.name} ×${item.qty}`).join('، ')}`
+                      : ''}
+                    {sale.cancelReason ? ` — السبب: ${sale.cancelReason}` : ''}
+                  </span>
+                ))}
+            </div>
+          )}
 
           {validationError && (
             <div
@@ -675,7 +711,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                         onChange={(e) => setNightStockApproved(e.target.checked)}
                         style={{ accentColor: '#170e5e' }}
                       />
-                      <span>اعتماد إبقاء البضاعة المتبقية في السيارة لليوم التالي</span>
+                      <span>إبقاء البضاعة المتبقية في السيارة لليوم التالي</span>
                     </label>
                   )}
 

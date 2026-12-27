@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   defaultVariantTemplate,
   isModuleCardVisibleForActivity,
+  isSettingsVerticalVisible,
   resolveActivitySubtype,
   showClothingPricingFilter,
   showDeliveryRepsTab,
@@ -256,5 +257,26 @@ describe("activity subtype signal", () => {
         { features: [] },
       ),
     ).toBe(true);
+  });
+  it("settings sections follow the recorded activity, not module switches", () => {
+    const allOn = {
+      contractingModuleEnabled: true,
+      maritimeFreightModuleEnabled: true,
+      manufacturingModuleEnabled: true,
+      restaurantModuleEnabled: true,
+      enableMobileStoreFeatures: true,
+      clothingModuleEnabled: true,
+    };
+    for (const v of ["contracting", "maritime", "manufacturing", "restaurant", "maintenance", "clothing"] as const) {
+      expect(isSettingsVerticalVisible(v, s("wholesale_van", allOn))).toBe(false);
+    }
+    expect(isSettingsVerticalVisible("contracting", s("contracting"))).toBe(true);
+    expect(isSettingsVerticalVisible("maritime", s("maritime_freight"))).toBe(true);
+    expect(isSettingsVerticalVisible("manufacturing", s("manufacturing"))).toBe(true);
+    expect(isSettingsVerticalVisible("maintenance", s("maintenance"))).toBe(true);
+    expect(isSettingsVerticalVisible("contracting", s("maritime_freight", allOn))).toBe(false);
+    expect(isSettingsVerticalVisible("contracting", s("retail_general", allOn))).toBe(true);
+    expect(isSettingsVerticalVisible("contracting", s("retail_general"))).toBe(false);
+    expect(isSettingsVerticalVisible("maintenance", {})).toBe(false);
   });
 });

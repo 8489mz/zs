@@ -50,7 +50,7 @@ vi.mock('@/features/pos', () => ({
   },
 }));
 
-const BLIND_LABEL = 'جرد أعمى';
+const BLIND_LABEL = 'حجب كمية الجرد';
 const CAP_LABEL = 'سقف خصم المناديب %';
 const CASH_LABEL = 'خصم الدفع النقدي %';
 
@@ -59,12 +59,14 @@ function renderTab(options: {
   posModuleEnabled: boolean;
   vanSalesModuleEnabled?: boolean;
   deliveryRepsModuleEnabled?: boolean;
+  allVerticalModulesOn?: boolean;
 }) {
   const {
     businessIndustry,
     posModuleEnabled,
     vanSalesModuleEnabled = false,
     deliveryRepsModuleEnabled = false,
+    allVerticalModulesOn = false,
   } = options;
   const TestHost = () => {
     const form = useForm<SettingsFormInput, undefined, SettingsFormOutput>({
@@ -74,9 +76,9 @@ function renderTab(options: {
         vanSalesModuleEnabled,
         deliveryRepsModuleEnabled,
         restaurantModuleEnabled: businessIndustry === 'restaurant',
-        contractingModuleEnabled: false,
-        maritimeFreightModuleEnabled: false,
-        manufacturingModuleEnabled: false,
+        contractingModuleEnabled: allVerticalModulesOn,
+        maritimeFreightModuleEnabled: allVerticalModulesOn,
+        manufacturingModuleEnabled: allVerticalModulesOn,
         weightedBarcodeEnabled: false,
         vanSettlementBlindMode: false,
         vanRepDiscountCapPercent: 5,
@@ -160,5 +162,19 @@ describe('SalesInventorySettingsTab van settings cards', () => {
   it('shows none of the three cards with POS off and no van signals', () => {
     renderTab({ businessIndustry: 'retail_general', posModuleEnabled: false });
     expectCards(false, false, false);
+  });
+  it('hides contracting/maritime/manufacturing sections from a van tenant with every module on', () => {
+    renderTab({ businessIndustry: 'wholesale_van', posModuleEnabled: false, allVerticalModulesOn: true });
+    expect(screen.queryByText(/BOQ & IPC Controls/)).toBeNull();
+    expect(screen.queryByText(/Maritime Operations/)).toBeNull();
+    expect(screen.queryByText(/ضوابط التصنيع والإنتاج/)).toBeNull();
+    expectCards(true, true, true);
+  });
+
+  it('shows contracting its own section and hides maritime/manufacturing', () => {
+    renderTab({ businessIndustry: 'contracting', posModuleEnabled: false, allVerticalModulesOn: true });
+    expect(screen.queryByText(/BOQ & IPC Controls/)).not.toBeNull();
+    expect(screen.queryByText(/Maritime Operations/)).toBeNull();
+    expect(screen.queryByText(/ضوابط التصنيع والإنتاج/)).toBeNull();
   });
 });

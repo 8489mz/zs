@@ -53,6 +53,7 @@ const SUPERVISOR_METHODS = [
   'listTrips',
   'getTripDetails',
   'settleTripAdmin',
+  'resolveDeferredStockCountAdmin',
   'listVehicles',
   'createVehicle',
   'updateVehicle',
@@ -113,6 +114,12 @@ const SUPERVISOR_METHODS = [
   'listDamagedSwaps',
   'approveDamagedSwap',
   'rejectDamagedSwap',
+  'listReversals',
+  'reverseFieldCollection',
+  'grantLateDiscount',
+  'listVehicleStock',
+  'resolveVehicleStockCount',
+  'returnVehicleStock',
 ];
 
 function makeGuard(): PermissionsGuard {
@@ -170,13 +177,13 @@ async function run(): Promise<void> {
     );
   }
 
-  /* Phase 2: the full 72-route permission table (F12). A route added later
+  /* Phase 2: the full 79-route permission table (F12). A route added later
    * without a table entry fails here, forcing its classification. */
   {
     const handlerMethods = Object.getOwnPropertyNames(proto).filter((name) => name !== 'constructor');
     const tabled = [...SUPERVISOR_METHODS, ...ACCOUNTANT_METHODS, 'pushRepShortagesToPayroll'];
-    assert.equal(handlerMethods.length, 72, `expected 72 admin routes, found ${handlerMethods.length}`);
-    assert.equal(tabled.length, 72, `expected 72 classified routes, found ${tabled.length}`);
+    assert.equal(handlerMethods.length, 79, `expected 79 admin routes, found ${handlerMethods.length}`);
+    assert.equal(tabled.length, 79, `expected 79 classified routes, found ${tabled.length}`);
     assert.deepEqual(
       [...handlerMethods].sort(),
       [...tabled].sort(),
@@ -212,7 +219,7 @@ async function run(): Promise<void> {
       ['hrPayrollManage', 'accounting'],
       'financial-ledger/push-to-payroll keeps its already-narrow gate',
     );
-    console.log('van-sales-admin-feature-gate.spec: phase 1-2 (metadata, 72 routes) OK');
+    console.log('van-sales-admin-feature-gate.spec: phase 1-2 (metadata, 79 routes) OK');
   }
 
   /* Phase 3: the real guard — a rep (deliveryReps, even with sales +

@@ -715,7 +715,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                 onViewReceipt={(receiptData) => setLastSaleReceipt(receiptData)}
                 onGoToNewSale={() => setActiveTab('sale')}
                 warehouseName={data?.trip?.sourceWarehouseName}
-        isBlindCash={data?.isBlindCash ?? data?.isBlindSettlement ?? true}
+        isBlindCash={data?.isBlindCash ?? data?.isBlindSettlement ?? false}
               />
     </>
   );

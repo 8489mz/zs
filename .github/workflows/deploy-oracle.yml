@@ -9,161 +9,112 @@ name: Deploy to Oracle SaaS Server
 # إن فشل فحص الصحة بعد التبديل يرجع تلقائياً للنسخة السابقة.
 
 on:
-  workflow_run:
-    workflows: ["ci-full"]
+  # ONE run per push to main, in order: ci-full and Documentation
+  # integrity run first as reusable workflows (workflow_call), and the
+  # deploy job below `needs` both — it cannot start, let alone reach
+  # the server, until both succeeded in this same run on this exact
+  # commit (github.sha). This replaces the old workflow_run trigger,
+  # where the deploy workflow was a separate run whose job started
+  # while checks for a newer SHA were still running and only its
+  # first step waited on the API gate.
+  push:
     branches:
       - main
-    types:
-      - completed
   workflow_dispatch:
+    inputs:
+      deploy_directly:
+        description: 'Emergency only: skip ci-full + Documentation and deploy main immediately'
+        type: boolean
+        required: false
+        default: false
+      deploy_reason:
+        description: 'Reason for a direct deploy (required when deploy_directly is true)'
+        type: string
+        required: false
+        default: ''
 
-concurrency:
-  group: deploy-oracle-saas
-  cancel-in-progress: false
-
+# No workflow-level concurrency: the checks for a newer SHA must not
+# queue behind an older deploy. Only the deploy job serialises
+# (job-level concurrency below, cancel-in-progress: false), so two
+# deploys can never overlap on the server.
 permissions:
   contents: read
   actions: read
 
 jobs:
+  ci-full:
+    name: ci-full
+    # Skipped only for an explicit emergency direct dispatch; the
+    # deploy job then runs through its always() direct branch and
+    # validates main + a recorded reason before touching anything.
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.deploy_directly) }}
+    uses: ./.github/workflows/ci-full.yml
+    permissions:
+      contents: read
+      actions: read
+
+  documentation:
+    name: Documentation integrity
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.deploy_directly) }}
+    uses: ./.github/workflows/documentation-integrity.yml
+    permissions:
+      contents: read
+
   deploy:
     name: Build on GitHub and deploy to Oracle Cloud VPS
+    needs: [ci-full, documentation]
+    # Normal path (push to main, or gated manual dispatch): deploy
+    # only when BOTH checks succeeded in this run AND ci-full was
+    # substantive — at least one summary job (backend/frontend)
+    # actually ran and passed, so a docs-only empty success never
+    # deploys unchanged code. Emergency path: a manual dispatch with
+    # deploy_directly skips the checks (they are skipped above, so
+    # needs completes at once) and the first step fails closed unless
+    # the dispatch is on main with a recorded reason.
+    if: ${{ always() && ((github.event_name == 'workflow_dispatch' && inputs.deploy_directly) || (github.ref == 'refs/heads/main' && needs.ci-full.result == 'success' && needs.documentation.result == 'success' && (needs.ci-full.outputs.backend_proven == 'true' || needs.ci-full.outputs.frontend_proven == 'true'))) }}
+    concurrency:
+      group: deploy-oracle-saas
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # Auto-deploy gate (INV-AUTO-DEPLOY): a green ci-full run deploys its exact
-    # SHA automatically, whether ci-full was triggered by a push to main or by
-    # a manual dispatch. A red ci-full never deploys: conclusion must be
-    # 'success', the run must be on main, in this repo, on this exact SHA.
-    # ci-full alone is not enough either: the first step below verifies
-    # via the API that ci-full AND Documentation integrity both
-    # succeeded on the exact DEPLOY_SHA. (ci-fast was cancelled
-    # 2026-12-23; its checks live inside ci-full now.)
-    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.event == 'workflow_dispatch' || github.event.workflow_run.event == 'push') && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository) }}
     env:
-      DEPLOY_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+      # The exact commit this run checked (push/dispatch head). The
+      # checkout below and the server-side `git reset --hard
+      # "$DEPLOY_SHA"` both pin it — never a newer main that landed
+      # while the checks were running.
+      DEPLOY_SHA: ${{ github.sha }}
 
     steps:
-      # Deploy gate (fail-closed): ci-full AND Documentation integrity
-      # must each have a successful run (push or dispatch, on main) for
-      # the exact DEPLOY_SHA. Runs on BOTH trigger paths — a green
-      # ci-full completion alone does not prove Documentation passed on
-      # this SHA.
-      # The ci-full success must also be SUBSTANTIVE (Core Pack 1 Axis 4):
-      # at least one of its `backend`/`frontend` summary jobs must have
-      # conclusion "success" in a successful exact-SHA run. A docs-only
-      # push path-skips both sides, so its ci-full "success" is empty
-      # (only the changes job ran) and must NOT deploy unchanged code;
-      # the refusal lives here, not in ci-full, so docs CI stays green
-      # and cheap. A manual ci-full dispatch runs both sides, so an
-      # operator can always produce a substantive success on demand.
-      # A required workflow still queued/running is waited on
-      # (Documentation normally finishes long before ci-full); a concluded
-      # failure/cancellation, an empty ci-full success, a missing run, or
-      # an API error that persists to the deadline refuses the
-      # deployment. Nothing deploys on unproven CI.
-      # Fail-closed over ALL sibling runs (2026-12-22): one green run is
-      # NOT proof while another exact-SHA/main/push-or-dispatch run of
-      # the same workflow is still pending (wait) or concluded
-      # non-success — failure, cancelled, timed out (refuse). Success
-      # requires at least one success AND no pending AND no non-success
-      # sibling. A failed run is cleared only by re-running that same
-      # run to success (its conclusion flips) or by a new commit; a
-      # separate green dispatch beside a failed run never deploys.
-      - name: Verify ci-full and Documentation integrity succeeded on the exact SHA
+      - name: Validate deploy gate or record direct-deploy reason
         env:
-          GH_TOKEN: ${{ github.token }}
+          DEPLOY_DIRECTLY: ${{ inputs.deploy_directly }}
+          DEPLOY_REASON: ${{ inputs.deploy_reason }}
+          CI_FULL_RESULT: ${{ needs.ci-full.result }}
+          DOCUMENTATION_RESULT: ${{ needs.documentation.result }}
+          BACKEND_PROVEN: ${{ needs.ci-full.outputs.backend_proven }}
+          FRONTEND_PROVEN: ${{ needs.ci-full.outputs.frontend_proven }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            test "$GITHUB_REF" = "refs/heads/main"
-            CURRENT_MAIN=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
-            test "$CURRENT_MAIN" = "$DEPLOY_SHA" || { echo "::error::Main advanced after dispatch; start a new approved deployment"; exit 1; }
+          if [ "$DEPLOY_DIRECTLY" = "true" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::Direct deploy is allowed from main only (got $GITHUB_REF); refusing deployment"
+              exit 1
+            fi
+            if [ -z "$(printf '%s' "$DEPLOY_REASON" | tr -d '[:space:]')" ]; then
+              echo "::error::Direct deploy requires a recorded reason (deploy_reason input); refusing deployment"
+              exit 1
+            fi
+            echo "::warning::DIRECT DEPLOY bypassing ci-full + Documentation for $DEPLOY_SHA by $GITHUB_ACTOR"
+            {
+              echo "## Direct deploy (checks bypassed)"
+              echo
+              echo "- Commit: $DEPLOY_SHA"
+              echo "- Actor: $GITHUB_ACTOR"
+              echo "- Reason: $DEPLOY_REASON"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Deploy gate green in this run: ci-full=$CI_FULL_RESULT (backend_proven=$BACKEND_PROVEN frontend_proven=$FRONTEND_PROVEN) documentation=$DOCUMENTATION_RESULT sha=$DEPLOY_SHA"
           fi
-          # Prints success|pending|failed|missing|error for one workflow's
-          # runs JSON on stdin (exact SHA, main, push/dispatch only).
-          # Fail-closed over every sibling run: any pending sibling waits
-          # (pending wins over failed, because re-running the failed run
-          # flips it back to pending and can still clear it); otherwise
-          # any completed non-success sibling refuses; success only when
-          # at least one run exists and every sibling succeeded.
-          state_from_json() {
-            local input
-            input=$(cat)
-            if [ -z "$input" ]; then echo error; return; fi
-            printf '%s' "$input" | jq -r --arg sha "$DEPLOY_SHA" '
-              [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and (.event == "workflow_dispatch" or .event == "push"))] as $runs
-              | if ($runs | length) == 0 then "missing"
-                elif any($runs[]; .status != "completed") then "pending"
-                elif any($runs[]; .conclusion != "success") then "failed"
-                else "success" end' 2>/dev/null || echo error
-          }
-          workflow_state() {
-            local json
-            json=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$DEPLOY_SHA&per_page=100" 2>/dev/null) || { echo error; return; }
-            printf '%s' "$json" | state_from_json
-          }
-          # Prints success|empty|error for one run's jobs JSON on stdin:
-          # success only when a substantive summary job (backend/frontend)
-          # actually succeeded — skipped summaries are an empty success.
-          substantive_from_jobs_json() {
-            local input
-            input=$(cat)
-            if [ -z "$input" ]; then echo error; return; fi
-            printf '%s' "$input" | jq -r '
-              if any(.jobs[]?; (.name == "backend" or .name == "frontend") and .conclusion == "success")
-              then "success" else "empty" end' 2>/dev/null || echo error
-          }
-          # ci-full state with the substantive rule folded in, on top of
-          # the same fail-closed sibling classification: a pending
-          # sibling waits and a completed non-success sibling refuses
-          # BEFORE any substantive success is even looked at, so a green
-          # run beside a pending/failed sibling never deploys. Only when
-          # every sibling succeeded does the substantive rule decide:
-          # success if one run's backend/frontend summary job succeeded,
-          # "empty" (terminal refusal below) if every success was a
-          # docs-only empty success. Any API failure is "error", which
-          # the loop waits out to the deadline, then refuses.
-          ci_full_state() {
-            local json base ids id jobs state
-            json=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci-full.yml/runs?head_sha=$DEPLOY_SHA&per_page=100" 2>/dev/null) || { echo error; return; }
-            if [ -z "$json" ]; then echo error; return; fi
-            base=$(printf '%s' "$json" | state_from_json)
-            if [ "$base" != "success" ]; then echo "$base"; return; fi
-            ids=$(printf '%s' "$json" | jq -r --arg sha "$DEPLOY_SHA" '
-              [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and (.event == "workflow_dispatch" or .event == "push") and .conclusion == "success")] | .[].id' 2>/dev/null) || { echo error; return; }
-            for id in $ids; do
-              jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" 2>/dev/null) || { echo error; return; }
-              state=$(printf '%s' "$jobs" | substantive_from_jobs_json)
-              if [ "$state" = "success" ]; then echo success; return; fi
-              if [ "$state" = "error" ]; then echo error; return; fi
-            done
-            echo empty
-          }
-          deadline=$(( $(date +%s) + 720 ))
-          while :; do
-            CI_FULL_STATE=$(ci_full_state)
-            DOCS_STATE=$(workflow_state documentation-integrity.yml)
-            echo "deploy gate sha=$DEPLOY_SHA ci-full=$CI_FULL_STATE documentation=$DOCS_STATE"
-            if [ "$CI_FULL_STATE" = "success" ] && [ "$DOCS_STATE" = "success" ]; then
-              echo "Deploy gate green: substantive ci-full and Documentation integrity both succeeded on $DEPLOY_SHA"
-              break
-            fi
-            if [ "$CI_FULL_STATE" = "empty" ]; then
-              echo "::error::ci-full succeeded on $DEPLOY_SHA without any substantive backend/frontend job (docs-only empty success); refusing deployment"
-              exit 1
-            fi
-            for pair in "ci-full:$CI_FULL_STATE" "documentation:$DOCS_STATE"; do
-              if [ "${pair##*:}" = "failed" ]; then
-                echo "::error::${pair%%:*} concluded without success on $DEPLOY_SHA; refusing deployment"
-                exit 1
-              fi
-            done
-            if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "::error::Timed out waiting for ci-full/Documentation success on $DEPLOY_SHA (ci-full=$CI_FULL_STATE documentation=$DOCS_STATE); refusing deployment"
-              exit 1
-            fi
-            sleep 20
-          done
 
       - name: Checkout the exact commit that passed CI
         uses: actions/checkout@v4

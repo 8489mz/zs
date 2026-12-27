@@ -467,8 +467,13 @@ export class RecordFieldCollectionSlice {
         entryType: 'customer_collection',
         amount: -amount,
         note: finalNote,
-        referenceType: 'van_collection',
-        referenceId: payload.tripId,
+        /* INV-STATEMENT-CUSTOMER-PAYMENT-DETAILS: the ledger row
+         * references the PAYMENT itself (like the office path), so
+         * statement details resolve the receipt; the trip stays on
+         * vanTripId. Legacy rows referenced the trip and resolve
+         * by their COL number in the note. */
+        referenceType: 'customer_payment',
+        referenceId: Number(insertedPayment.id),
         vanTripId: payload.tripId,
         gpsLat: payload.gpsLat != null ? Number(payload.gpsLat) : null,
         gpsLng: payload.gpsLng != null ? Number(payload.gpsLng) : null,

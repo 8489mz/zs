@@ -11,7 +11,7 @@ export interface TenantIntegrityFinding {
   tenantId: string;
   tenantLabel: string;
   kind: 'drift' | 'error';
-  failingChecks: Array<{ code: string; count: number }>;
+  failingChecks: Array<{ code: string; count: number; details?: string[] }>;
   errorMessage?: string;
 }
 
@@ -212,7 +212,18 @@ export class AccountingIntegritySchedulerService implements OnModuleInit, OnModu
                 failedTenants += 1;
                 const failingChecks = report.checks
                   .filter((check) => Number(check.count) > 0)
-                  .map((check) => ({ code: String(check.code), count: Number(check.count) }));
+                  .map((check) => ({
+                    code: String(check.code),
+                    count: Number(check.count),
+                    // Name the account + amount behind the count —
+                    // a bare TREASURY_GL_RECONCILIATION=1 (Emad,
+                    // 2026-12-27) forced a manual hunt for which
+                    // account drifted and by how much.
+                    details: (check.samples || [])
+                      .map((sample) => this.summarizeCheckSample(sample))
+                      .filter((detail): detail is string => Boolean(detail))
+                      .slice(0, 5),
+                  }));
                 findings.push({
                   tenantId,
                   tenantLabel,
@@ -283,6 +294,19 @@ export class AccountingIntegritySchedulerService implements OnModuleInit, OnModu
     }
   }
 
+  /** `treasury_subledger_vs_gl:1120` + drift -500 -> `حساب 1120، انحراف -500`. */
+  private summarizeCheckSample(sample: Record<string, unknown>): string | null {
+    const scope = String(sample.scope || '').trim();
+    const driftRaw = sample.drift ?? sample.amount ?? sample.difference;
+    const drift = driftRaw == null ? null : Number(driftRaw);
+    const account = scope.includes(':') ? scope.split(':').pop()?.trim() : '';
+    const parts: string[] = [];
+    if (account) parts.push(`حساب ${account}`);
+    else if (scope) parts.push(scope);
+    if (drift != null && Number.isFinite(drift)) parts.push(`انحراف ${drift}`);
+    return parts.length ? parts.join('، ') : null;
+  }
+
   private sanitizeMessage(raw: string): string {
     return String(raw || 'Unknown error')
       .replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]')
@@ -315,7 +339,10 @@ export class AccountingIntegritySchedulerService implements OnModuleInit, OnModu
         const label = `<b>${escapeHtml(item.tenantLabel)}</b> (<code>${escapeHtml(item.tenantId)}</code>)`;
         if (item.kind === 'drift') {
           const checkSummary = item.failingChecks
-            .map((check) => `<code>${escapeHtml(check.code)}</code>=${check.count}`)
+            .map((check) => {
+              const detail = check.details?.length ? ` (${check.details.map(escapeHtml).join('؛ ')})` : '';
+              return `<code>${escapeHtml(check.code)}</code>=${check.count}${detail}`;
+            })
             .join('، ');
           lines.push(`• ${label}: ${checkSummary || '<code>FAILED</code>'}`);
         } else {
@@ -336,7 +363,10 @@ export class AccountingIntegritySchedulerService implements OnModuleInit, OnModu
         findings: visible.slice(0, 10).map((item) => ({
           tenantId: escapeHtml(item.tenantId),
           kind: item.kind,
-          checks: item.failingChecks.map((check) => `${escapeHtml(check.code)}:${check.count}`),
+          checks: item.failingChecks.map(
+            (check) =>
+              `${escapeHtml(check.code)}:${check.count}${check.details?.length ? ` (${check.details.map(escapeHtml).join('; ')})` : ''}`,
+          ),
           ...(item.errorMessage ? { error: escapeHtml(item.errorMessage) } : {}),
         })),
       };

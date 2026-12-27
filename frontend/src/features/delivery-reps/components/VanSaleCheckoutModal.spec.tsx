@@ -197,7 +197,38 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
     expect(screen.getByText(/تاخده منه بالتليفون/)).toBeTruthy();
-    expect(screen.getByText(/تقلّل الخصم لحد الحد المسموح/)).toBeTruthy();
+    expect(screen.getAllByText(/تقلّل الخصم لحد الحد ده/).length).toBeGreaterThan(0);
+  });
+
+  it('INV-VAN-DISCOUNT-CAP-MESSAGE-NAMES-LINE: combined 4.57% under the cap but one line at 10% names that line, never claims 4.57% exceeded 5%', () => {
+    // Emad live 2026-12-26: invoice total discount 4.57% against a
+    // 5% cap still demanded the supervisor PIN and the message read
+    // «الخصم (4.57%) عدى الحد المسموح (5%)» — impossible on its
+    // face. The trigger was one line above the cap (the cap binds
+    // per line AND combined, server and preview alike); the
+    // message must name that line and its own percent.
+    const { onConfirmCheckout } = renderModal({
+      cartTotal: 2087,
+      cartItemsCount: 3,
+      cart: [
+        { productId: 1, name: 'صنف الخصم الكبير', qty: 1, unitPrice: 1000, lineDiscount: 100 },
+        { productId: 2, name: 'صنف تاني', qty: 1, unitPrice: 1000 },
+        { productId: 3, name: 'صنف تالت', qty: 1, unitPrice: 187 },
+      ],
+      discountCapPercent: 5,
+    });
+
+    expect(screen.getByPlaceholderText(/PIN/)).toBeTruthy();
+    expect(screen.getByText(/صنف الخصم الكبير.*10\.00%/)).toBeTruthy();
+    // Max allowed discount on that line in EGP (5% of 1000) and
+    // the three ways out: reduce, supervisor PIN, or supervisor
+    // raises the cap in settings.
+    expect(screen.getByText(/أقصى خصم مسموح على الصنف ده 50\.00 ج\.م/)).toBeTruthy();
+    expect(screen.getByText(/يرفع سقف الخصم/)).toBeTruthy();
+    expect(screen.queryByText(/\(4\.57%\) عدى الحد/)).toBeNull();
+    fireEvent.click(screen.getByText(CONFIRM_LABEL));
+    expect(onConfirmCheckout).not.toHaveBeenCalled();
+    expect(screen.queryByText(/\(4\.57%\) عدى الحد/)).toBeNull();
   });
 
   it('smart discount: entering the supervisor code confirms and passes supervisorOverridePin', () => {

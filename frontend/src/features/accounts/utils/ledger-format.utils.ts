@@ -41,6 +41,7 @@ export function formatLedgerEntryType(
   if (type === 'credit_note') return 'إشعار دائن';
   if (type === 'debit_note') return 'إشعار مدين';
   if (type === 'discount') return 'خصم تسوية';
+  if (type === 'van_late_discount') return 'خصم لاحق معتمد على فاتورة';
   if (type === 'refund') return 'استرداد نقدي';
   if (type === 'invoice') return lowerNote.includes('شراء') ? 'فاتورة شراء آجل' : 'فاتورة بيع آجل';
   if (type.includes('loan_repayment')) return 'سداد سلفة';

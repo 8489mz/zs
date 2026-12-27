@@ -250,9 +250,25 @@ describe('import workbench chunking', () => {
 
   it('summarizes the aggregated result including skipped rows', () => {
     expect(summarizeImportResult({ inserted: 9000, updated: 800, skipped: 200 }, 10000, 'products.xlsx'))
-      .toEqual({ kind: 'success', text: 'تمت العملية بنجاح (إضافة 9000، تحديث 800، تخطي 200) من products.xlsx.' });
-    expect(summarizeImportResult({ inserted: 5, updated: 0, warnings: ['w1'] }, 5, 'f.csv').kind).toBe('warning');
+      .toEqual({ kind: 'success', text: 'تمت العملية بنجاح (إضافة 9000، تحديث 800، تخطي 200) من products.xlsx.', warnings: [], warningGroups: [] });
     expect(summarizeImportResult({}, 10, 'f.csv').text).toContain('معالجة 10');
+  });
+
+  it('keeps a warned import a clear success and groups repeated row warnings by count', () => {
+    const warnings = [
+      'الصف 6 (محمصه فرح): العميل موجود مسبقًا، فتم تجاهل الرصيد الافتتاحي 63833 ولم يتغير رصيده الحالي.',
+      'الصف 7 (كشك ذا ليون): العميل موجود مسبقًا، فتم تجاهل الرصيد الافتتاحي 14200 ولم يتغير رصيده الحالي.',
+      'الصف 54 (امان السلام): خط سير مشترك "عربية 1961 و 9471" — اتسجل في الخطين عربية 1961 و عربية 9471.',
+    ];
+    const summary = summarizeImportResult({ inserted: 2, updated: 214, warnings }, 216, 'عملاء.xlsx');
+    expect(summary.kind).toBe('success');
+    expect(summary.text).toContain('تمت العملية بنجاح (إضافة 2، تحديث 214)');
+    expect(summary.text).toContain('3 ملحوظة (الاستيراد نجح، دي مش أخطاء)');
+    expect(summary.text).toContain('رصيد افتتاحي اتجاهل');
+    expect(summary.text).toContain(': 2');
+    expect(summary.text).not.toContain('محمصه فرح');
+    expect(summary.warnings).toEqual(warnings);
+    expect(summary.warningGroups).toHaveLength(2);
   });
 });
 

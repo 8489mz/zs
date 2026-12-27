@@ -221,13 +221,13 @@ describe('Blind settlement and cash discount save round-trip', () => {
     expect(settings.cashDiscountPercent).toBe(7);
   });
 
-  it('defaults blind ON and cash discount 0 when nothing is saved yet', () => {
+  it('defaults hide OFF (visible) and cash discount 0 when nothing is saved yet', () => {
     const { settings } = buildSettingsUpdatePayload(savedZPay, {
       storeName: 'My Store',
     });
-    expect(settings.vanSettlementBlindMode).toBe(true);
-    expect(settings.vanBlindCountMode).toBe(true);
-    expect(settings.vanBlindCashMode).toBe(true);
+    expect(settings.vanSettlementBlindMode).toBe(false);
+    expect(settings.vanBlindCountMode).toBe(false);
+    expect(settings.vanBlindCashMode).toBe(false);
     expect(settings.vanShowRepTargets).toBe(true);
     expect(settings.cashDiscountPercent).toBe(0);
   });

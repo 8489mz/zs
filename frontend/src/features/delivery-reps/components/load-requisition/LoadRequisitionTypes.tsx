@@ -188,4 +188,7 @@ export interface DriverNewLoadRequisitionViewProps {
   mode?: 'driver' | 'admin';
   onBack: () => void;
   onRequisitionSubmitted?: (docNo: string) => void;
+  // INV-VAN-SUPERVISOR-VEHICLE-STOCK: load-more from the vehicle
+  // stock panel opens the permit already on that rep.
+  initialRepId?: number;
 }

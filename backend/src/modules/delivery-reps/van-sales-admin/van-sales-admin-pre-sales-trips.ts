@@ -123,6 +123,7 @@ export class VanSalesAdminPreSalesTripsSlice {
       unloadRemainingToWarehouse: boolean;
       countedStock?: { productId: number; countedQty: number }[];
       nightStockApproved?: boolean;
+      deferStockCount?: boolean;
       nightStockNotes?: string;
       endOdometer?: number;
       chargeStockVarianceToRep?: boolean;
@@ -141,6 +142,7 @@ export class VanSalesAdminPreSalesTripsSlice {
         unloadRemainingToWarehouse: body.unloadRemainingToWarehouse,
         countedStock: body.countedStock,
         nightStockApproved: body.nightStockApproved,
+        deferStockCount: body.deferStockCount,
         nightStockNotes: body.nightStockNotes,
         endOdometer: body.endOdometer,
         // INV-VAN-SELF-SETTLE-PIN-REQUIRED: this endpoint runs under a
