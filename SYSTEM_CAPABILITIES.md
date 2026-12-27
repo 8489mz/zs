@@ -29,6 +29,7 @@ flowchart TD
 | المخزون والمستودعات | [INVENTORY_CAPABILITIES.md](INVENTORY_CAPABILITIES.md) | `inventory` |
 | الأصناف والوحدات والمتغيرات | [CATALOG_CAPABILITIES.md](CATALOG_CAPABILITIES.md) | `catalog` |
 | المبيعات ونقاط البيع | [SALES_CAPABILITIES.md](SALES_CAPABILITIES.md) | `sales` |
+| قلب الكاشير والتسعير | [POS_CAPABILITIES.md](POS_CAPABILITIES.md) | مجال مشترك/قطاعي |
 | المشتريات والموردون | [PURCHASES_CAPABILITIES.md](PURCHASES_CAPABILITIES.md) | `purchases` |
 | العملاء والتحصيل والولاء | [PARTNERS_CAPABILITIES.md](PARTNERS_CAPABILITIES.md) | `partners` |
 | التوصيل وأجور المناديب | [DELIVERY_CAPABILITIES.md](DELIVERY_CAPABILITIES.md) | `delivery-reps` |

@@ -44,8 +44,11 @@ function main(): void {
 
   // Discount/price ceiling binds by default (10%) without the optional toggle.
   const pricing = read('../../src/modules/sales/services/sales-stock-and-pricing.helper.ts');
-  assert.ok(pricing.includes(': 10;') || pricing.includes(': 10)'), 'default 10% ceiling present');
-  assert.ok(pricing.includes('Math.min(90, threshold'), 'configured ceiling bounded');
+  // The ceiling itself lives in the cap engine; both gates of the helper read it there.
+  const cap = read('../../src/modules/sales/engines/price-list-discount-cap.engine.ts');
+  assert.equal(pricing.split('resolvePriceListDiscountCap(settingsMap)').length - 1, 2, 'both gates use the cap');
+  assert.ok(cap.includes(': 10,'), 'default 10% ceiling present');
+  assert.ok(cap.includes('Math.min(90, value'), 'configured ceiling bounded');
 
   // S10: update-sale derives tier + unit from DB, never raw client values.
   const update = read('../../src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts');

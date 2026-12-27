@@ -30,6 +30,12 @@
       "modules": []
     },
     {
+      "id": "pos",
+      "title": "قلب الكاشير والتسعير",
+      "file": "POS_CAPABILITIES.md",
+      "modules": []
+    },
+    {
       "id": "settings",
       "title": "الإعدادات والأنشطة والباقات",
       "file": "SETTINGS_CAPABILITIES.md",

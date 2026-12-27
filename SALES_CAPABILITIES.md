@@ -8,7 +8,7 @@
 
 **حالة الدليل:** أُعيد تنظيم الوثائق في 25 أكتوبر 2026؛ لم تُعد اختبارات التشغيل في عملية النقل. نسب الجاهزية والتواريخ داخل السجلات المنقولة ادعاءات تاريخية بنطاقها، وليست اعتماداً جديداً. تحقق من الكود والاختبار والـcommit قبل اعتماد أي حالة.
 
-**مجالات مرتبطة:** [المخزون والمستودعات](INVENTORY_CAPABILITIES.md) · [المحاسبة والخزينة والقيود](ACCOUNTING_CAPABILITIES.md) · [المرتجعات](RETURNS_CAPABILITIES.md) · [التسعير والعروض](PRICING_CAPABILITIES.md) · [التجزئة والأنشطة التجارية](RETAIL_COMMERCE_CAPABILITIES.md)
+**مجالات مرتبطة:** [المخزون والمستودعات](INVENTORY_CAPABILITIES.md) · [المحاسبة والخزينة والقيود](ACCOUNTING_CAPABILITIES.md) · [المرتجعات](RETURNS_CAPABILITIES.md) · [التسعير والعروض](PRICING_CAPABILITIES.md) · [التجزئة والأنشطة التجارية](RETAIL_COMMERCE_CAPABILITIES.md) · [قلب الكاشير والتسعير — دليل الصيانة](POS_CAPABILITIES.md)
 
 ## التحديثات الحالية
 
