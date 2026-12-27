@@ -306,6 +306,11 @@ export function StorefrontSettingsTab() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    // Without the stored values the form holds placeholders that would replace them.
+    if (!settingsQuery.data) {
+      toast.error('تعذر تحميل إعدادات المتجر الحالية، لم يتم الحفظ.');
+      return;
+    }
     updateMutation.mutate(formState);
   };
 

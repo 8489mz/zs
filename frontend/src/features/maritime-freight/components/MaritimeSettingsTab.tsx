@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useState, useEffect } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { MaritimeMailConfig, maritimeApi } from '../api/maritime-freight.api';
 import { useAuthStore } from '@/stores/auth-store';
 import { settingsApi } from '@/features/settings/api/settings.api';
@@ -113,6 +113,8 @@ export function MaritimeSettingsTab() {
       .replace(/{{company_phone}}/g, activeCompanyPhone);
   };
 
+  const loadedRef = useRef(false);
+
   useEffect(() => {
     loadSettings();
   }, []);
@@ -121,7 +123,13 @@ export function MaritimeSettingsTab() {
     try {
       setLoading(true);
       const [res, appSettings] = await Promise.all([
-        maritimeApi.getMailSettings().catch(() => null),
+        maritimeApi.getMailSettings().then(
+          (value) => {
+            loadedRef.current = true;
+            return value;
+          },
+          () => null,
+        ),
         settingsApi.settings().catch(() => null),
       ]);
 
@@ -216,7 +224,15 @@ export function MaritimeSettingsTab() {
     }
   };
 
+  // Without the stored values the form holds placeholders that would replace them.
+  const blockedByFailedLoad = () => {
+    if (loadedRef.current) return false;
+    setFeedbackMsg({ type: 'error', text: 'تعذر تحميل إعدادات البريد الحالية، لم يتم الحفظ.' });
+    return true;
+  };
+
   const handleSave = async () => {
+    if (blockedByFailedLoad()) return;
     try {
       setSaving(true);
       setFeedbackMsg(null);
@@ -281,6 +297,7 @@ export function MaritimeSettingsTab() {
       toast.warning('يرجى كتابة البريد الإلكتروني المستلم للتجربة.');
       return;
     }
+    if (blockedByFailedLoad()) return;
     try {
       setSendingTest(true);
       setFeedbackMsg(null);

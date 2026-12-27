@@ -738,6 +738,9 @@
     "test/critical/journal-double-entry-guard.spec.ts",
     "test/critical/posted-document-mutation-guard.spec.ts",
     "test/critical/profit-parity-across-reports.spec.ts",
+    "test/critical/settings-partial-save.spec.ts",
+    "test/critical/vertical-activity-matrix.spec.ts",
+    "test/critical/vertical-handler-census.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }

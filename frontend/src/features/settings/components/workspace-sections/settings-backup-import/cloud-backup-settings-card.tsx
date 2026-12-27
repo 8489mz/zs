@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useState, useEffect } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { settingsApi } from '@/features/settings/api/settings.api';
 import { QueryCard } from '@/shared/components/query-card';
 import { Button } from '@/shared/ui/button';
@@ -32,13 +32,23 @@ export function CloudBackupSettingsCard({ canManage }: { canManage: boolean }) {
   const [syncing, setSyncing] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
+  const loadedRef = useRef(false);
+
   useEffect(() => {
     settingsApi.cloudBackupConfig().then((data: any) => {
+      loadedRef.current = true;
       if (data) setConfig((prev) => ({ ...prev, ...data }));
-    }).catch(() => {});
+    }).catch(() => {
+      setFeedback({ text: 'تعذر تحميل إعدادات النسخ السحابي الحالية', type: 'error' });
+    });
   }, []);
 
   const handleSave = async () => {
+    // Without the stored values the form holds placeholders that would replace them.
+    if (!loadedRef.current) {
+      setFeedback({ text: 'تعذر تحميل إعدادات النسخ السحابي الحالية، لم يتم الحفظ.', type: 'error' });
+      return;
+    }
     setLoading(true);
     setFeedback(null);
     try {

@@ -208,6 +208,12 @@
       ]
     },
     {
+      "id": "verticals",
+      "title": "الأنشطة وأهلية الشاشات والمسارات",
+      "file": "VERTICALS_CAPABILITIES.md",
+      "modules": []
+    },
+    {
       "id": "restaurant",
       "title": "المطاعم والأغذية",
       "file": "RESTAURANT_CAPABILITIES.md",

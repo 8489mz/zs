@@ -3,7 +3,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
-import { dropUnchangedVanSettings, settingsApi } from '@/features/settings';
+import { dropUnchangedSettings, settingsApi } from '@/features/settings';
 import { queryKeys } from '@/app/query-keys';
 import { vanSettingsDrafts, vanSettingsPayload } from '@/features/delivery-reps/utils/van-settings-draft';
 import { toast } from '@/shared/components/system-alert';
@@ -226,7 +226,7 @@ export function AdminSettingsDialog({
             variant="primary"
             onClick={async () => {
               if (!featureSettings) return;
-              const changes = dropUnchangedVanSettings(
+              const changes = dropUnchangedSettings(
                 vanSettingsPayload({
                   blindCount: blindCountDraft,
                   blindCash: blindCashDraft,

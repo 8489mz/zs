@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
+import { getErrorMessage } from '@/lib/errors';
+import { toast } from '@/shared/components/system-alert';
 import { DialogShell } from '@/shared/components/dialog-shell';
 import {
   INDUSTRY_PRESETS,
@@ -180,7 +182,9 @@ export function FirstLoginOnboardingModal({
     try {
       const patch = buildSettingsFromIndustry(selectedIndustry);
       await updateSettingsMutation.mutateAsync(patch as any);
-      await settingsApi.setActivityProfile(industryPresetToActivityProfile(selectedIndustry)).catch(() => undefined);
+      await settingsApi.setActivityProfile(industryPresetToActivityProfile(selectedIndustry)).catch((error: unknown) => {
+        toast.error(getErrorMessage(error, 'تم حفظ الإعدادات، لكن تعذر تفعيل نمط النشاط'));
+      });
     } catch {
       // Handled by mutation error toast
     } finally {

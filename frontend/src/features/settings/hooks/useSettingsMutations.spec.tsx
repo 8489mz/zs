@@ -135,16 +135,12 @@ describe('useSettingsUpdateMutation', () => {
     expect(updateMock).toHaveBeenCalled();
     const passedPayload = updateMock.mock.calls[0][0].settings;
 
-    // Must preserve existing store name and never revert to "Z Systems"
-    expect(passedPayload.storeName).toBe('مطعم ومشويات الحرمين');
-    expect(passedPayload.brandName).toBe('الحرمين');
-    expect(passedPayload.phone).toBe('01012345678');
-    expect(passedPayload.address).toBe('شارع الجمهورية - المنصورة');
-    expect(passedPayload.logoData).toBe('data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==');
-    expect(passedPayload.currentBranchId).toBe('10');
-    expect(passedPayload.currentLocationId).toBe('20');
-    expect(passedPayload.taxNumber).toBe('987-654-321');
-    expect(passedPayload.taxRate).toBe(14);
+    // Stored data is preserved by not being written at all: the server keeps
+    // every key it does not receive, so no older copy (and no "Z Systems"
+    // fallback) can replace it.
+    for (const key of ['storeName', 'brandName', 'phone', 'address', 'logoData', 'currentBranchId', 'currentLocationId', 'taxNumber', 'taxRate']) {
+      expect(passedPayload).not.toHaveProperty(key);
+    }
     // Must update the new flags
     expect(passedPayload.restaurantModuleEnabled).toBe(true);
     expect(passedPayload.businessIndustry).toBe('restaurant');

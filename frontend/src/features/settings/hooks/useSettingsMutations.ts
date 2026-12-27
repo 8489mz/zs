@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { invalidateAuditLogs, invalidateSettingsReferenceDomain } from '@/app/query-invalidation';
 import { queryKeys } from '@/app/query-keys';
 import { settingsApi } from '@/features/settings/api/settings.api';
 import { useAuthStore } from '@/stores/auth-store';
 import { buildBranchPayload, buildLocationPayload, buildSettingsUpdatePayload } from '@/features/settings/contracts';
 import { FORCED_SETTINGS_KEY_LABELS_AR, findOverriddenSettingsValues } from '@/features/settings/lib/settings-save-feedback';
-import { dropUnchangedVanSettings } from '@/features/settings/lib/van-settings-changes';
+import { selectFormChanges, selectPatch, type SettingsFormSnapshot, type SettingsRecord } from '@/features/settings/lib/settings-changes';
+import { SETTINGS_FIELD_METADATA } from '@/features/settings/components/forms/settings-field-metadata';
 import { setGlobalSystemCurrency } from '@/lib/currencies';
 import { authApi } from '@/shared/api/auth';
 import { toast } from '@/shared/components/system-alert';
@@ -17,16 +19,43 @@ export type SettingsFormValues = SettingsFormOutput;
 export type BranchFormValues = BranchFormOutput;
 export type LocationFormValues = LocationFormOutput;
 
-export function useSettingsUpdateMutation(currentSettings?: AppSettings, onSuccessCallback?: () => void) {
+/** A form that shows every setting, and the snapshot it opened with. */
+export interface SettingsFormBinding {
+  getOpened: () => SettingsFormSnapshot | null;
+  setupMode?: boolean;
+  onSaved?: (values: SettingsFormValues) => void;
+}
+
+/**
+ * Sends only what changed. Without a form binding, `values` is a patch: the
+ * keys it names are the ones written.
+ */
+export function useSettingsUpdateMutation(
+  currentSettings?: AppSettings,
+  onSuccessCallback?: () => void,
+  form?: SettingsFormBinding,
+) {
   const queryClient = useQueryClient();
   const updateSessionMeta = useAuthStore((state) => state.updateSessionMeta);
+  const sentRef = useRef<SettingsRecord>({});
   return useMutation({
-    mutationFn: (values: SettingsFormValues) => {
-      const next = buildSettingsUpdatePayload(currentSettings, values).settings;
-      const baseline = buildSettingsUpdatePayload(currentSettings, {}).settings;
-      return settingsApi.update({ settings: dropUnchangedVanSettings(next, baseline) });
+    mutationFn: async (values: SettingsFormValues) => {
+      const opened = form?.getOpened();
+      const sent = opened
+        ? selectFormChanges({ opened, submitted: values, setupMode: form?.setupMode, build: buildSettingsUpdatePayload })
+        : selectPatch(currentSettings, values, buildSettingsUpdatePayload);
+      sentRef.current = sent;
+      if (Object.keys(sent).length === 0) return null;
+      return settingsApi.update({ settings: sent });
     },
     onSuccess: async (updatedSettings, variables) => {
+      const sent = sentRef.current;
+      form?.onSaved?.(variables);
+      if (!updatedSettings) {
+        toast.info('لا توجد تغييرات جديدة للحفظ.');
+        onSuccessCallback?.();
+        return;
+      }
       const currentTenant = useAuthStore.getState().tenant;
       const newActivity = (updatedSettings as any)?.activityType;
       const newPillar = (updatedSettings as any)?.pillar;
@@ -52,7 +81,10 @@ export function useSettingsUpdateMutation(currentSettings?: AppSettings, onSucce
 
       queryClient.setQueryData(queryKeys.settings, updatedSettings);
       queryClient.setQueryData(queryKeys.posSettings, updatedSettings);
-      syncWorkstationPrintersFromSettings(updatedSettings);
+      // Only the printers this save wrote replace this machine's own choice.
+      syncWorkstationPrintersFromSettings(
+        Object.fromEntries(Object.entries(updatedSettings).filter(([key]) => key in sent)),
+      );
       if (updatedSettings?.currency) {
         setGlobalSystemCurrency(updatedSettings.currency);
       }
@@ -71,12 +103,17 @@ export function useSettingsUpdateMutation(currentSettings?: AppSettings, onSucce
       // defaults, submit handler, backend read/update paths); only the
       // confirmed persisted values may be claimed as saved.
       const overridden = findOverriddenSettingsValues(
-        variables as unknown as Record<string, unknown>,
+        sent,
         updatedSettings as unknown as Record<string, unknown>,
       );
+      const reported = (updatedSettings as { overriddenKeys?: unknown }).overriddenKeys;
+      const stripped = form && Array.isArray(reported) ? reported.filter((key) => String(key) in sent) : [];
       if (overridden.length > 0) {
         const names = overridden.map((key) => FORCED_SETTINGS_KEY_LABELS_AR[key]).join('، ');
         toast.warning(`تم حفظ الإعدادات، لكن لم تُطبَّق: ${names} — لأن قطاع المنشأة يفرض هذه القيم ولا يمكن تغييرها من هنا.`);
+      } else if (stripped.length > 0) {
+        const names = stripped.map((key) => SETTINGS_FIELD_METADATA[String(key)]?.label ?? String(key)).join('، ');
+        toast.warning(`تم حفظ الإعدادات، لكن لم تُطبَّق: ${names} — لا تملك هذه المنشأة أو هذا الحساب صلاحية تغييرها.`);
       } else {
         toast.success('تم حفظ وتطبيق كافة إعدادات النظام بنجاح!');
       }

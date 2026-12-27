@@ -333,10 +333,18 @@ async function main(): Promise<void> {
       'buildSettingsUpdatePayload must carry the edited cap value',
     );
     const mainFormSrc = readFileSync(MAIN_FORM, 'utf8');
-    assert.ok(
-      !mainFormSrc.includes('vanRepDiscountCapPercent: parseBoundedNumber('),
-      'the settings form must not clamp the cap on load',
+    // The load mapping lives beside the form; neither file may clamp it.
+    const formValuesSrc = readFileSync(
+      path.join(FRONTEND, 'src', 'features', 'settings', 'lib', 'settings-form-values.ts'),
+      'utf8',
     );
+    assert.ok(formValuesSrc.includes('vanRepDiscountCapPercent'), 'the form values mapping carries the cap');
+    for (const src of [mainFormSrc, formValuesSrc]) {
+      assert.ok(
+        !src.includes('vanRepDiscountCapPercent: parseBoundedNumber('),
+        'the settings form must not clamp the cap on load',
+      );
+    }
     const rulesSrc = readFileSync(RULES_TAB, 'utf8');
     assert.ok(
       rulesSrc.includes('errors.vanRepDiscountCapPercent'),

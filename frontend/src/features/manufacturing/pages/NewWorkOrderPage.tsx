@@ -8,17 +8,17 @@ import { FormSection } from '@/shared/components/form-section';
 
 import { bomsApi } from '@/features/manufacturing/api/boms.api';
 import { workOrdersApi } from '@/features/manufacturing/api/work-orders.api';
+import {
+  loadDefaultProductionLocation,
+  loadProductionLocations,
+  type LocationOption,
+} from '@/features/manufacturing/lib/production-location';
 
 type BomOption = {
   id: string;
   name: string;
   productName: string;
   expectedCost: number;
-};
-
-type LocationOption = {
-  id: string;
-  name: string;
 };
 
 import { ManufacturingLayout } from '@/features/manufacturing/components/ManufacturingLayout';
@@ -57,12 +57,18 @@ export default function NewWorkOrderPage() {
       })));
     }).catch(e => console.error('Failed to load BOMs', e));
 
-    // Load Mock Locations
-    setLocations([
-      { id: '1', name: 'المخزن الرئيسي' },
-      { id: '2', name: 'مخزن الخامات' },
-      { id: '3', name: 'مخزن الإنتاج التام' }
-    ]);
+    loadProductionLocations()
+      .then(async (options) => {
+        setLocations(options);
+        const preferred = await loadDefaultProductionLocation(options).catch(() => null);
+        if (!preferred) return;
+        // Prefill only the fields the user has not touched.
+        setSelectedSource((current) => current ?? preferred);
+        setSourceQuery((current) => current || preferred.name);
+        setSelectedDest((current) => current ?? preferred);
+        setDestQuery((current) => current || preferred.name);
+      })
+      .catch(() => systemAlert('تعذر تحميل المخازن'));
   }, []);
 
   const handleSave = async () => {

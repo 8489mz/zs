@@ -12,6 +12,18 @@
 
 ## التحديثات الحالية
 
+<a id="settings-changed-keys-only"></a>
+### شاشات الإعدادات لا تغيّر ما لم يعدّله المستخدم — (26 ديسمبر 2026)
+- **السلوك المضمون:**
+  - النموذج العام يرسل المفاتيح المعدلة فقط، مقارنة بالقيم التي فُتح بها؛ المفاتيح المترابطة تنتقل معاً (`SETTING_KEY_GROUPS`)، والقيمة المعروضة غير المخزنة تُرسل فقط إذا اختلفت عما يفترضه النظام أو أثناء الإعداد الأول. رمز المدير يُرسل عند كتابته فقط.
+  - النموذج النظيف يأخذ القيم المحدثة، والمعدل يحتفظ بتعديله ولا يعيد إرسال القيم القديمة.
+  - الشاشات المخصصة (منع الخسائر، الملخص اليومي، بوابة الواتساب، واجهة الكاشير) ترسل ما تغير، وشاشات المتجر والنسخ السحابي وبريد الشحن ترفض الحفظ إذا تعذر تحميل القيم المخزنة.
+  - حفظ سياسات المرتبات الجزئي يُدمج مع المخزن، و`directAdvanceCashCap: null` هو المسح الصريح للسقف.
+  - `manufacturing.default_production_location` إعداد فعلي: يُتحقق من تبعية الموقع للمنشأة ويملأ أمر الإنتاج الجديد (السحب والإضافة) ما لم يختر المستخدم غيره.
+  - عند الحفظ الجزئي تبقى بقية المفاتيح كما هي؛ الاستثناء: الأنشطة التي لا تستخدم نقطة البيع تملك `requireCashierShiftForSales` وتكتبه `false`، وحفظ مشغل المنصة يطبق مفاتيح الموديولات المملوكة للنشاط.
+- **الحراس:** `frontend/src/features/settings/lib/settings-changes.spec.ts` (كل مفتاح في مخطط النموذج)، `frontend/src/features/settings/lib/settings-writers.guard.spec.ts` (قائمة حصرية بكل من يكتب `/api/settings`)، `frontend/src/features/settings/components/forms/SettingsMainForm.stale-state.spec.tsx`، `backend/test/critical/settings-partial-save.spec.ts`.
+- **مصادر التنفيذ:** `frontend/src/features/settings/lib/` (`settings-changes.ts`، `settings-form-values.ts`، `settings-vertical-rules.ts`)، `frontend/src/features/settings/hooks/useSettingsMutations.ts`، `backend/src/modules/settings/settings/` (`settings-save.ts`، `production-location-setting.ts`)، `backend/src/modules/hr/services/hr-payroll-policies.service.ts`.
+
 <a id="settings-owner-alerts-smart-stock-unified"></a>
 ### توحيد الإمداد الذكي، رادار المخزون متعدد المخازن، وعزل أدوار بوت تليجرام (`@ZSystemsRadarBot`) — (Owner Radar Phase 3 / Smart Replenishment — 13 December 2026)
 - **السلوك الحالي والحدود:**
