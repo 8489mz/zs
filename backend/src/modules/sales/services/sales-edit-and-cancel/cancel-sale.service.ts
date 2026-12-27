@@ -604,10 +604,7 @@ export class CancelSaleService {
         // the cancellation reallocation; the original figures stay.
         // customerRow was read AFTER the store-credit restore above,
         // so its wallet already includes the restored spend.
-        const endingBalance = roundMoney(
-          currentPriorDebt - cancelledReallocation.appliedToPriorBalance,
-          moneyDigits,
-        );
+        const endingBalance = roundMoney(currentPriorDebt - cancelledReallocation.appliedToPriorBalance, moneyDigits);
         const endingStoreCredit = roundMoney(
           Number(customerRow?.store_credit_balance || 0) + cancelledReallocation.newStoreCredit,
           moneyDigits,
@@ -647,10 +644,7 @@ export class CancelSaleService {
           cancelled: {
             keptOnAccountAmount: 0,
             endingBalance: roundMoney(Math.max(0, Number(customerRow?.balance || 0)), moneyDigits),
-            endingStoreCredit: roundMoney(
-              Math.max(0, Number(customerRow?.store_credit_balance || 0)),
-              moneyDigits,
-            ),
+            endingStoreCredit: roundMoney(Math.max(0, Number(customerRow?.store_credit_balance || 0)), moneyDigits),
           },
         });
       }

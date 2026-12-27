@@ -247,9 +247,7 @@ export class ReverseSaleJournalService {
           Math.abs(toBookMoney(line.credit) - toBookMoney(keep.storeCreditGranted)) < 0.0001 &&
           sourceDescription(line).includes('دفعة مقدمة جديدة'),
       );
-      const storeUsedSource = sourceLines.find((line) =>
-        sourceDescription(line).includes('استخدام رصيد دائن للعميل'),
-      );
+      const storeUsedSource = sourceLines.find((line) => sourceDescription(line).includes('استخدام رصيد دائن للعميل'));
       const settings = await queryable
         .selectFrom('accounting_settings')
         .select(['customer_receivable_account_id'])
