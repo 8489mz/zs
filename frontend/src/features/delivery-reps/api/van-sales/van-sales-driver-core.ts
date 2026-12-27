@@ -187,6 +187,7 @@ export const vanDriverCoreApi = {
     // INV-VAN-OFFLINE-TIMESTAMPS: the instant the collection was made
     // offline (outbox createdAt, ISO with offset).
     offlineCreatedAt?: string;
+    confirmDuplicateCollection?: boolean;
   }): Promise<{
     ok: boolean;
     receiptNo: string;

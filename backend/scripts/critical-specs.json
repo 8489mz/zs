@@ -533,9 +533,6 @@
     "test/critical/pglite-clone-isolation.spec.ts",
     "test/critical/migrations-from-scratch.spec.ts",
     "test/critical/settings-allowlist-secrets.spec.ts",
-    "test/critical/settings-partial-save.spec.ts",
-    "test/critical/vertical-activity-matrix.spec.ts",
-    "test/critical/vertical-handler-census.spec.ts",
     "test/critical/route-permission-guard.spec.ts",
     "test/critical/bounded-upload-webhook-retention.spec.ts",
     "test/critical/customer-subledger-single-owner.spec.ts",
@@ -724,6 +721,13 @@
     "test/critical/van-sale-real-schema.spec.ts",
     "test/critical/van-payment-reversal-audit.spec.ts",
     "test/critical/van-deferred-stock-count.spec.ts",
+    "test/critical/van-late-discount-adjustment.spec.ts",
+    "test/critical/van-electronic-collection-treasury.spec.ts",
+    "test/critical/van-vehicle-stock-admin.spec.ts",
+    "test/critical/van-duplicate-collection-warning.spec.ts",
+    "test/critical/settings-partial-save.spec.ts",
+    "test/critical/vertical-activity-matrix.spec.ts",
+    "test/critical/vertical-handler-census.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }

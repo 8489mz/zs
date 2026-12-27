@@ -12,7 +12,7 @@ export interface StockAuditProps {
   isBlindCount?: boolean;
 }
 
-export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t, isBlindCount = true }) => {
+export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t, isBlindCount = false }) => {
   const {
     showStockAudit,
     setShowStockAudit,

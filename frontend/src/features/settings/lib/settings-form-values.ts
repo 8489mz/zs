@@ -54,8 +54,8 @@ export function buildSettingsFormValues(settings: AppSettings, tenant?: AuthTena
     defaultDeliveryFee: Number(settings.defaultDeliveryFee ?? 0),
     vanSettlementRequireSupervisorPin: settings.vanSettlementRequireSupervisorPin === true,
     vanSettlementBlindMode: settings.vanSettlementBlindMode === true,
-    vanBlindCountMode: settings.vanBlindCountMode ?? settings.vanSettlementBlindMode ?? true,
-    vanBlindCashMode: settings.vanBlindCashMode ?? settings.vanSettlementBlindMode ?? true,
+    vanBlindCountMode: settings.vanBlindCountMode ?? settings.vanSettlementBlindMode ?? false,
+    vanBlindCashMode: settings.vanBlindCashMode ?? settings.vanSettlementBlindMode ?? false,
     vanShowRepTargets: settings.vanShowRepTargets ?? true,
     // INV-VAN-REP-DISCOUNT-CAP-RANGE: no clamp here — a stored
     // out-of-range value must reach the form so the schema range

@@ -897,6 +897,25 @@ export interface VanSalesTripTable {
   updated_at: ColumnType<Date, string | Date | undefined, string | Date | undefined>;
 }
 
+export interface VanLateDiscountTable {
+  id: Generated<number>;
+  tenant_id: string;
+  account_id?: string | null;
+  sale_id: number;
+  van_trip_id: number;
+  rep_id?: number | null;
+  customer_id?: number | null;
+  amount: number;
+  cash_amount: number;
+  credit_amount: number;
+  electronic_amount: number;
+  reason: string;
+  approved_by?: number | null;
+  journal_entry_id?: number | null;
+  client_tx_id?: string | null;
+  created_at: ColumnType<Date, string | undefined, never>;
+}
+
 export interface VanFieldReturnTable {
   id: Generated<number>;
   tenant_id: ColumnType<string, string | undefined, string | undefined>;
@@ -2849,6 +2868,7 @@ export interface Database {
   fleet_vehicles: FleetVehicleTable;
   van_sales_trips: VanSalesTripTable;
   van_field_returns: VanFieldReturnTable;
+  van_late_discounts: VanLateDiscountTable;
   van_trip_expenses: VanTripExpenseTable;
   van_trip_packaging_movements: VanTripPackagingMovementTable;
   delivery_rep_targets: DeliveryRepTargetTable;

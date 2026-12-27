@@ -4,10 +4,13 @@ import { ReceiptIcon } from '@/shared/components/icons/AppIcons';
 
 export interface SaleHeaderProps {
   cart: CartItem[];
+  // INV-VAN-CUSTOMER-SALE-OPENS-VEHICLE-GOODS: with a customer
+  // chosen the invoice is titled for that customer.
+  customerName?: string;
   onGoToSalesHistory?: () => void;
 }
 
-export function SaleHeader({ cart, onGoToSalesHistory }: SaleHeaderProps) {
+export function SaleHeader({ cart, customerName, onGoToSalesHistory }: SaleHeaderProps) {
   const { t } = useTranslation();
   return (
     <div
@@ -26,7 +29,11 @@ export function SaleHeader({ cart, onGoToSalesHistory }: SaleHeaderProps) {
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
         <span style={{ width: '3px', height: '14px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
         <h3 style={{ margin: 0, fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-          {t('delivery_reps.van_sale_tab.s0', "فاتورة بيع ميداني")}
+          {customerName
+            ? t('delivery_reps.van_sale_tab.s80', 'فاتورة بيع لـ {{name}}', {
+                name: customerName,
+              })
+            : t('delivery_reps.van_sale_tab.s0', "فاتورة بيع ميداني")}
         </h3>
         {cart.length > 0 && (
           <span style={{ fontSize: '10.5px', backgroundColor: '#eef2ff', color: '#170e5e', border: '1px solid #c7d2fe', padding: '1px 6px', borderRadius: '4px', fontWeight: 800 }}>

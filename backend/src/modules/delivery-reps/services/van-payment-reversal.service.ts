@@ -415,6 +415,54 @@ export class VanPaymentReversalService {
       }
     }
 
+    if (type === 'all' || type === 'late_discount') {
+      const rows = await this.anyDb
+        .selectFrom('van_late_discounts as ld')
+        .leftJoin('sales as s', (join: any) =>
+          join.onRef('s.id', '=', 'ld.sale_id').onRef('s.tenant_id', '=', 'ld.tenant_id'),
+        )
+        .leftJoin('customers as c', (join: any) =>
+          join.onRef('c.id', '=', 'ld.customer_id').onRef('c.tenant_id', '=', 'ld.tenant_id'),
+        )
+        .leftJoin('delivery_representatives as r', (join: any) =>
+          join.onRef('r.id', '=', 'ld.rep_id').onRef('r.tenant_id', '=', 'ld.tenant_id'),
+        )
+        .leftJoin('users as u', (join: any) =>
+          join.onRef('u.id', '=', 'ld.approved_by').onRef('u.tenant_id', '=', 'ld.tenant_id'),
+        )
+        .select([
+          'ld.id as id',
+          'ld.amount as amount',
+          'ld.created_at as at',
+          'ld.reason as reason',
+          's.doc_no as docNo',
+          's.created_at as originalAt',
+          's.customer_name as saleCustomerName',
+          'r.name as repName',
+          'c.name as customerName',
+          'u.display_name as actorName',
+          'u.username as actorUsername',
+        ])
+        .where('ld.tenant_id', '=', tenantId)
+        .orderBy('ld.created_at', 'desc')
+        .limit(200)
+        .execute();
+      for (const row of rows || []) {
+        items.push({
+          kind: 'late_discount',
+          id: Number(row.id),
+          docNo: row.docNo || `#${row.id}`,
+          amount: Number(row.amount || 0),
+          at: row.at,
+          originalAt: row.originalAt || null,
+          reason: row.reason || '',
+          repName: row.repName || '',
+          customerName: row.customerName || row.saleCustomerName || '',
+          actorName: row.actorName || row.actorUsername || '',
+        });
+      }
+    }
+
     const from = filters.from ? new Date(filters.from).getTime() : null;
     const to = filters.to ? new Date(filters.to).getTime() + 24 * 60 * 60 * 1000 - 1 : null;
     const includes = (value: string, needle?: string) =>

@@ -204,11 +204,11 @@ export function buildSettingsUpdatePayload(
     vanBlindCountMode:
       values.vanBlindCountMode !== undefined
         ? values.vanBlindCountMode === true
-        : (current?.vanBlindCountMode ?? current?.vanSettlementBlindMode ?? current?.van_settlement_blind_mode ?? true) === true,
+        : (current?.vanBlindCountMode ?? current?.vanSettlementBlindMode ?? current?.van_settlement_blind_mode ?? false) === true,
     vanBlindCashMode:
       values.vanBlindCashMode !== undefined
         ? values.vanBlindCashMode === true
-        : (current?.vanBlindCashMode ?? current?.vanSettlementBlindMode ?? current?.van_settlement_blind_mode ?? true) === true,
+        : (current?.vanBlindCashMode ?? current?.vanSettlementBlindMode ?? current?.van_settlement_blind_mode ?? false) === true,
     vanShowRepTargets:
       values.vanShowRepTargets !== undefined ? values.vanShowRepTargets === true : (current?.vanShowRepTargets ?? true) === true,
     vanSettlementBlindMode:
@@ -216,7 +216,7 @@ export function buildSettingsUpdatePayload(
         ? values.vanBlindCashMode === true
         : values.vanSettlementBlindMode !== undefined
           ? values.vanSettlementBlindMode === true
-          : (current?.vanBlindCashMode ?? current?.vanSettlementBlindMode ?? current?.van_settlement_blind_mode ?? true) === true,
+          : (current?.vanBlindCashMode ?? current?.vanSettlementBlindMode ?? current?.van_settlement_blind_mode ?? false) === true,
     cashDiscountPercent: values.cashDiscountPercent !== undefined
       ? Number(values.cashDiscountPercent ?? 0)
       : Number(current?.cashDiscountPercent ?? current?.cash_discount_percent ?? 0),

@@ -17,6 +17,7 @@ import { GeneralSettingsBrand } from './general-settings-tab/general-settings-br
 import { GeneralSettingsBranchStock } from './general-settings-tab/general-settings-branch-stock';
 import { GeneralSettingsVerticals } from './general-settings-tab/general-settings-verticals';
 import { GeneralSettingsPreferences } from './general-settings-tab/general-settings-preferences';
+import { isSettingsVerticalVisible } from '@/shared/verticals/activity-subtype';
 
 
 interface GeneralTabProps {
@@ -122,9 +123,10 @@ export const GeneralSettingsTab = memo(function GeneralSettingsTab({
   }, [displaySurfaceTheme, isDisplaySurfaceDirty, persistedSettings?.displaySurfaceTheme]);
 
   const rawAct = String(businessIndustry || tenant?.activityType || 'retail_general').trim().toLowerCase();
-  const isContractingVertical = rawAct === 'contracting' || rawAct === 'construction' || rawAct === 'مقاولات' || Boolean(form.watch('contractingModuleEnabled'));
-  const isMaritimeVertical = rawAct === 'maritime_freight' || rawAct === 'maritime' || rawAct === 'freight' || rawAct === 'shipping' || rawAct === 'شحن' || Boolean(form.watch('maritimeFreightModuleEnabled'));
-  const isManufacturingVertical = rawAct === 'manufacturing' || rawAct === 'production' || rawAct === 'تصنيع' || rawAct === 'مصنع' || Boolean(form.watch('manufacturingModuleEnabled'));
+  const settingsLike = { activityType: tenant?.activityType, businessIndustry: rawAct, contractingModuleEnabled: form.watch('contractingModuleEnabled'), maritimeFreightModuleEnabled: form.watch('maritimeFreightModuleEnabled'), manufacturingModuleEnabled: form.watch('manufacturingModuleEnabled'), restaurantModuleEnabled: form.watch('restaurantModuleEnabled'), enablePharmacyModule: form.watch('enablePharmacyModule'), clothingModuleEnabled: form.watch('clothingModuleEnabled'), autoPartsModuleEnabled: form.watch('autoPartsModuleEnabled'), enableMobileStoreFeatures: form.watch('enableMobileStoreFeatures') };
+  const isContractingVertical = isSettingsVerticalVisible('contracting', settingsLike);
+  const isMaritimeVertical = isSettingsVerticalVisible('maritime', settingsLike);
+  const isManufacturingVertical = isSettingsVerticalVisible('manufacturing', settingsLike);
   // INV-REST-SUCCESS-FEEDBACK-TRUTH: wholesale and warehousing force
   // enableEnterpriseFeatures: true at every layer (form defaults, submit
   // handler, backend read/update paths), so the operation-mode choice is
@@ -134,11 +136,11 @@ export const GeneralSettingsTab = memo(function GeneralSettingsTab({
   const isWarehousingVertical = rawAct === 'warehousing' || rawAct === 'warehouse' || rawAct === 'wms' || rawAct.includes('مخازن') || rawAct.includes('مستودع');
   const isServicesVertical = rawAct === 'services' || rawAct === 'consulting' || rawAct === 'استشارات';
   const isImportVertical = rawAct === 'import_export' || rawAct === 'import';
-  const isRestaurantVertical = ['restaurant', 'cafe', 'مطعم', 'كافيه'].includes(rawAct) || Boolean(form.watch('restaurantModuleEnabled'));
-  const isPharmacyVertical = ['pharmacy', 'صيدلية', 'صيدليات'].includes(rawAct) || Boolean(form.watch('enablePharmacyModule'));
-  const isClothingVertical = ['clothing', 'fashion', 'ملابس', 'أزياء'].includes(rawAct) || Boolean(form.watch('clothingModuleEnabled'));
-  const isAutoPartsVertical = ['auto_parts', 'autoparts', 'قطع_غيار', 'قطع غيار'].includes(rawAct) || Boolean(form.watch('autoPartsModuleEnabled'));
-  const isMaintenanceVertical = ['maintenance', 'electronics', 'صيانة'].includes(rawAct) || Boolean(form.watch('enableMobileStoreFeatures'));
+  const isRestaurantVertical = isSettingsVerticalVisible('restaurant', settingsLike);
+  const isPharmacyVertical = isSettingsVerticalVisible('pharmacy', settingsLike);
+  const isClothingVertical = isSettingsVerticalVisible('clothing', settingsLike);
+  const isAutoPartsVertical = isSettingsVerticalVisible('auto_parts', settingsLike);
+  const isMaintenanceVertical = isSettingsVerticalVisible('maintenance', settingsLike);
   const isNonPosVertical = isContractingVertical || isMaritimeVertical || isServicesVertical || isManufacturingVertical;
 
   const storeNameLabel = isContractingVertical

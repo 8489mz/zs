@@ -52,7 +52,7 @@ export function evaluateNightStockRetention(params: NightStockEvaluationParams):
         allowed: false,
         status: 'rejected_missing_approval',
         errorMessageAr:
-          'إبقاء بضاعة متبقية في سيارة التوزيع لليوم التالي (Night Stock) يتطلب اعتماداً رسمياً صريحاً من المشرف مع تدوين المبررات',
+          'عشان البضاعة المتبقية تفضل في السيارة لليوم التالي، علّم على «إبقاء البضاعة المتبقية في السيارة لليوم التالي» أو فرّغها للمستودع',
       };
     }
 

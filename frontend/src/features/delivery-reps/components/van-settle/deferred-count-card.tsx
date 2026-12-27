@@ -6,8 +6,8 @@ import { vanSalesApi } from "@/features/delivery-reps/api/van-sales.api";
  * INV-VAN-DEFERRED-STOCK-COUNT: morning count owed from last
  * night's cash-only close. Count every item, then choose: keep all
  * in the vehicle and load more on top, return all to the warehouse,
- * or return part per item. No new load dispenses until this is done
- * (server gate VAN_DEFERRED_COUNT_PENDING).
+ * or return part per item. Optional timing: loading on top and
+ * selling carry on; the count is cumulative on current book stock.
  */
 export const DeferredCountCard: React.FC<{
   pending: {
@@ -60,12 +60,12 @@ export const DeferredCountCard: React.FC<{
       showAlert(
         "success",
         res.shortageCost > 0
-          ? `تم الجرد الصباحي — عجز بضاعة ${res.shortageCost} مسجل على المندوب للمراجعة`
-          : "تم الجرد الصباحي بنجاح، تقدر تحمّل دلوقتي",
+          ? `تم الجرد — عجز بضاعة ${res.shortageCost} مسجل على المندوب للمراجعة`
+          : "تم الجرد بنجاح",
       );
       onDone();
     } catch (err: any) {
-      showAlert("error", err?.message || "فشل إرسال الجرد الصباحي");
+      showAlert("error", err?.message || "فشل إرسال الجرد");
     } finally {
       setSubmitting(false);
     }
@@ -88,7 +88,7 @@ export const DeferredCountCard: React.FC<{
           margin: "0 0 4px",
         }}
       >
-        جرد الصبح — بضاعة السيارة من إغلاق امبارح ({pending.items.length} صنف)
+        جرد معلّق — بضاعة السيارة ({pending.items.length} صنف)
       </h3>
       <p
         style={{
@@ -98,9 +98,9 @@ export const DeferredCountCard: React.FC<{
           lineHeight: 1.5,
         }}
       >
-        عدّ البضاعة اللي في العربية دلوقتي، وبعدين اختار: تفضل في العربية وتحمّل
-        فوقها، ولا ترجع كلها للمخزن، ولا ترجع جزء منها. مفيش تحميل جديد قبل
-        الجرد ده.
+        الجرد ده اختياري التوقيت ومش بيوقف الشغل: تقدر تحمّل فوق البضاعة
+        وتبيع عادي، ولما تجرد في أي وقت هيتقارن بكل اللي في العربية دلوقتي.
+        بعد العدّ اختار: تفضل في العربية، ولا ترجع كلها للمخزن، ولا جزء منها.
       </p>
       <div
         style={{
@@ -217,7 +217,7 @@ export const DeferredCountCard: React.FC<{
         disabled={submitting}
         style={{ width: "100%", height: "40px", fontWeight: 800 }}
       >
-        {submitting ? "جاري إرسال الجرد..." : "تأكيد الجرد الصباحي"}
+        {submitting ? "جاري إرسال الجرد..." : "تأكيد الجرد"}
       </Button>
     </div>
   );

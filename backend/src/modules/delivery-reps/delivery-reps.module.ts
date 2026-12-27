@@ -11,6 +11,8 @@ import { VanFleetService } from './services/van-fleet.service';
 import { VanRequisitionsService } from './services/van-requisitions.service';
 import { VanLoadReversalService } from './services/van-load-reversal.service';
 import { VanPaymentReversalService } from './services/van-payment-reversal.service';
+import { VanLateDiscountService } from './services/van-late-discount.service';
+import { VanVehicleStockAdminService } from './services/van-vehicle-stock-admin.service';
 import { VanReturnsService } from './services/van-returns.service';
 import { VanTargetsService } from './services/van-targets.service';
 import { VanTransfersService } from './services/van-transfers.service';
@@ -46,6 +48,8 @@ import { SettingsModule } from '../settings/settings.module';
     VanRequisitionsService,
     VanLoadReversalService,
     VanPaymentReversalService,
+    VanLateDiscountService,
+    VanVehicleStockAdminService,
     VanReturnsService,
     VanTargetsService,
     VanTransfersService,

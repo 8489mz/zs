@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { resolveVanBlindSettings } from '../../src/modules/delivery-reps/services/van-blind-settings.helper';
 
-// Defaults: blind count ON, blind cash ON, targets shown.
-assert.deepEqual(resolveVanBlindSettings({}), { blindCount: true, blindCash: true, showRepTargets: true });
+// Defaults: count visible, cash visible (hide is opt-in), targets shown.
+assert.deepEqual(resolveVanBlindSettings({}), { blindCount: false, blindCash: false, showRepTargets: true });
 // Legacy explicit off honoured for both sides until split keys set.
 assert.deepEqual(resolveVanBlindSettings({ vanSettlementBlindMode: 'false' }), {
   blindCount: false,
