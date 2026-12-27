@@ -29,6 +29,7 @@ import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import { computePaidAmount } from '@/features/pos/lib/pos-paid-amount';
 import { printPostedSaleReceipt } from '@/lib/pos-printing';
 import { prestagePostedSaleReceipt } from '@/lib/pos-printing/prestage';
+import { legacyKitchenAutoPrint } from '@/lib/pos-printing/kitchen-auto-print-owner';
 import { printKitchenTicket, printKitchenTicketAuto, shouldAutoPrintKitchenTicket } from '@/lib/pos-printing/kitchen';
 import { isRestaurantActivity } from '@/shared/verticals/activity-subtype';
 import { HardwareBridgeClient } from '@/features/pos/lib/hardware-bridge-client';
@@ -567,11 +568,7 @@ export function createPosWorkspaceAsyncActions(
           posted: true,
           held: false,
           restaurantEnabled: isRestaurantActivity(params.settings),
-          autoPrint: Boolean(
-            params.settings?.posKitchenPrinterEnabled &&
-            params.settings?.posKitchenPrinterAuto &&
-            !params.settings?.posAutoPrintKitchenReceipt,
-          ),
+          autoPrint: legacyKitchenAutoPrint(params.settings),
         })) {
           try {
             printKitchenTicket(hydratedSale, params.settings);
@@ -613,19 +610,21 @@ export function createPosWorkspaceAsyncActions(
         restaurantEnabled: isRestaurantActivity(params.settings),
         autoPrint: Boolean(params.settings?.posAutoPrintKitchenReceipt),
       })) {
+        // An offline sale has no server id yet: its ticket prints locally, and
+        // syncing it later prints nothing.
         const saleId = Number((createdSale as any)?.id || (createdSale as any)?.sale?.id || 0);
-        if (saleId > 0) {
-          try {
-            const autoPrint = await printKitchenTicketAuto(
-              { ...hydratedSale, id: saleId, items: params.cart } as any,
-              params.settings,
-            );
-            if (autoPrint.failed.length > 0) {
-              kitchenPrintWarning = ` تنبيه: تعذّرت طباعة المطبخ على ${autoPrint.failed.map((f) => f.printerName).join('، ')} — أعد طباعة شيت المطبخ يدويًا.`;
-            }
-          } catch {
-            kitchenPrintWarning = ' تنبيه: تعذّرت طباعة المطبخ تلقائيًا — أعد طباعة شيت المطبخ يدويًا.';
+        try {
+          const autoPrint = await printKitchenTicketAuto(
+            { ...hydratedSale, id: saleId > 0 ? saleId : hydratedSale.id, items: params.cart } as any,
+            params.settings,
+          );
+          if (autoPrint.mode === 'unknown') {
+            kitchenPrintWarning = ' تنبيه: لم يتأكد وصول تذكرة المطبخ للطابعة — راجع المطبخ قبل إعادة طباعتها.';
+          } else if (autoPrint.failed.length > 0) {
+            kitchenPrintWarning = ` تنبيه: تعذّرت طباعة المطبخ على ${autoPrint.failed.map((f) => f.printerName).join('، ')} — أعد طباعة شيت المطبخ يدويًا.`;
           }
+        } catch {
+          kitchenPrintWarning = ' تنبيه: تعذّرت طباعة المطبخ تلقائيًا — أعد طباعة شيت المطبخ يدويًا.';
         }
       }
       const docNo = (createdSale as Sale)?.docNo || (createdSale as any)?.id || '';

@@ -22,14 +22,20 @@ if (!gotTheLock) {
 
 const RuntimeConfig = require('./runtime-config.cjs');
 const { SeasonalThemeStore } = require('./seasonal-theme-store.cjs');
+const { loadOrCreateSecrets } = require('./install-secrets.cjs');
+const { appWebPreferences, guardAppWindow } = require('./window-security.cjs');
 const {
   printThermalLabelsOnWindows,
   printThermalReceiptOnWindows,
   warmThermalSpooler,
   shutdownThermalSpooler,
 } = require('./thermal-label-printer.cjs');
-let sharedChromiumPrintWin = null;
-let chromiumPrintQueue = Promise.resolve();
+const { createSilentPrinter } = require('./silent-print.cjs');
+const silentPrinter = createSilentPrinter({
+  BrowserWindow,
+  printThermalLabels: printThermalLabelsOnWindows,
+  printThermalReceipt: printThermalReceiptOnWindows,
+});
 let runtimeConfigInstance = null;
 let seasonalThemeStore = null;
 let currentConfig = null;
@@ -350,41 +356,13 @@ const createMainWindow = (customLoadHandler, autoLoad = true) => {
     icon: path.join(__dirname, '../public/logo_cropped.png'),
     autoHideMenuBar: true,
     fullscreenable: true,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-      devTools: process.env.NODE_ENV === 'development',
-      additionalArguments: [`--electron-runtime-config=${JSON.stringify(currentConfig)}`]
-    },
+    webPreferences: appWebPreferences(currentConfig),
     show: false
   });
 
   mainWindow.setMenuBarVisibility(false);
 
-  // Never give untrusted windows our privileged preload bridge.
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url === 'about:blank') {
-      return { action: 'allow', overrideBrowserWindowOptions: {
-        webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
-      } };
-    }
-    if (/^https?:\/\//i.test(url)) {
-      shell.openExternal(url).catch((error) => console.error('Cannot open external URL:', error));
-    }
-    return { action: 'deny' };
-  });
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    const isDevNavigation = process.env.NODE_ENV === 'development' && /^http:\/\/localhost:5173(?:\/|$)/.test(url);
-    const isAppNavigation = url.startsWith('file://') && url.split('#')[0] === mainWindow.webContents.getURL().split('#')[0];
-    if (!isDevNavigation && !isAppNavigation) {
-      event.preventDefault();
-      if (/^https?:\/\//i.test(url)) {
-        shell.openExternal(url).catch((error) => console.error('Cannot open external URL:', error));
-      }
-    }
-  });
+  guardAppWindow(mainWindow, { shell });
 
   mainWindow.webContents.on('will-prevent-unload', (event) => {
     event.preventDefault();
@@ -430,13 +408,6 @@ const createMainWindow = (customLoadHandler, autoLoad = true) => {
   });
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
-    const isDevToolsShortcut =
-      input.key === 'F12' ||
-      ((input.control || input.meta) && input.shift && ['I', 'J', 'C'].includes(String(input.key).toUpperCase()));
-    if (isDevToolsShortcut && process.env.NODE_ENV !== 'development') {
-      event.preventDefault();
-      return;
-    }
     if (input.key === 'F11' && input.type === 'keyDown') {
       toggleFullScreen(mainWindow);
       event.preventDefault();
@@ -676,14 +647,10 @@ app.whenReady().then(async () => {
         backgroundColor: '#ffffff',
         icon: path.join(__dirname, '../public/logo_cropped.png'),
         autoHideMenuBar: true,
-        webPreferences: {
-          preload: path.join(__dirname, 'preload.cjs'),
-          nodeIntegration: false,
-          contextIsolation: true,
-          additionalArguments: [`--electron-runtime-config=${JSON.stringify(currentConfig)}`]
-        }
+        webPreferences: appWebPreferences(currentConfig)
       });
       subWin.setMenuBarVisibility(false);
+      guardAppWindow(subWin, { shell });
       const cleanHash = routePath ? (routePath.startsWith('#') ? routePath : `#${routePath.replace(/^\//, '')}`) : '#/';
       if (app.isPackaged) {
         subWin.loadFile(path.join(__dirname, '../dist/index.html'), { hash: cleanHash.replace(/^#/, '') });
@@ -824,7 +791,7 @@ app.whenReady().then(async () => {
       console.error('Failed to start Postgres runtime:', err);
       updateLoadingProgress(100, 'تعذر تشغيل قاعدة البيانات المحلية', 'error');
       dialog.showErrorBox('قاعدة البيانات المحلية لم تبدأ',
-        'تعذر تشغيل قاعدة البيانات. لن يتم فتح البرنامج حتى لا يتم تسجيل بيانات بشكل خاطئ.\\n' + String(err.message || err));
+        'تعذر تشغيل قاعدة البيانات. لن يتم فتح البرنامج حتى لا يتم تسجيل بيانات بشكل خاطئ.\n' + String(err.message || err));
       app.quit();
       return;
     }
@@ -844,7 +811,6 @@ app.whenReady().then(async () => {
   // is installed under Program Files (not writable), fall back to
   // ProgramData/ZSystems/data so first run never fails on permissions.
   const fsLib = require('fs');
-  const cryptoLib = require('crypto');
   const resolveWritableDataDir = () => {
     const candidates = [
       process.env.Z_DATA_DIR,
@@ -864,55 +830,10 @@ app.whenReady().then(async () => {
     return candidates[candidates.length - 1];
   };
   const dataDir = resolveWritableDataDir();
-  const secretsPath = path.join(dataDir, 'secrets.json');
-  let sessionSecret, csrfSecret, developerMasterPassword;
-  try {
-    if (fsLib.existsSync(secretsPath)) {
-      const raw = fsLib.readFileSync(secretsPath, 'utf8');
-      const parsed = JSON.parse(raw);
-      // safeStorage (DPAPI on Windows) encrypted form; legacy plain form is
-      // read once and re-saved encrypted below.
-      const secretsData = parsed && parsed.encrypted && safeStorage.isEncryptionAvailable()
-        ? JSON.parse(safeStorage.decryptString(Buffer.from(parsed.encrypted, 'base64')))
-        : parsed;
-      sessionSecret = secretsData.sessionSecret;
-      csrfSecret = secretsData.csrfSecret;
-      developerMasterPassword = secretsData.developerMasterPassword;
-    }
-  } catch (err) {
-    console.error('Error reading secrets.json', err);
-  }
   // The developer panel unlocks every paid module, and in lan_server mode the
   // backend listens on 0.0.0.0 — per-installation random secret only, never a
   // fixed fallback shipped in the build.
-  if (!sessionSecret || !csrfSecret || !developerMasterPassword) {
-    sessionSecret = sessionSecret || cryptoLib.randomBytes(32).toString('hex');
-    csrfSecret = csrfSecret || cryptoLib.randomBytes(32).toString('hex');
-    developerMasterPassword = developerMasterPassword || cryptoLib.randomBytes(24).toString('hex');
-  }
-  try {
-    fsLib.mkdirSync(dataDir, { recursive: true });
-    const payload = JSON.stringify({ sessionSecret, csrfSecret, developerMasterPassword });
-    if (safeStorage.isEncryptionAvailable()) {
-      fsLib.writeFileSync(
-        secretsPath,
-        JSON.stringify({ encrypted: safeStorage.encryptString(payload).toString('base64') }),
-        { mode: 0o600 },
-      );
-    } else {
-      fsLib.writeFileSync(secretsPath, payload, { mode: 0o600 });
-      if (process.platform === 'win32') {
-        // Fallback when DPAPI is unavailable: ACL the file to the current user.
-        try {
-          execFileSync('icacls', [secretsPath, '/inheritance:r', '/grant:r', `${process.env.USERNAME || ''}:F`], {
-            timeout: 5000, windowsHide: true, stdio: 'ignore',
-          });
-        } catch {}
-      }
-    }
-  } catch (err) {
-    console.error('Error writing secrets.json', err);
-  }
+  const { sessionSecret, csrfSecret, developerMasterPassword } = loadOrCreateSecrets({ dataDir, safeStorage });
 
   // Always run migrations on startup to handle manual data folder replacements
   // Ensure compile cache directory exists for fast V8 bytecode caching
@@ -989,6 +910,8 @@ app.whenReady().then(async () => {
   }
 
   let lastBackendError = '';
+  // Readable Arabic reason sent by the backend before it exits (failed or newer database).
+  let startupFailureMessage = '';
 
   // Backend watchdog: a runtime crash restarts the backend up to 3 times in
   // 5 minutes with backoff and a banner; startup failures still show the dialog.
@@ -1036,6 +959,9 @@ app.whenReady().then(async () => {
     });
 
     backendProcess.on('message', (msg) => {
+      if (msg && msg.type === 'zs-startup-failure') {
+        startupFailureMessage = String(msg.message || '').slice(0, 1500);
+      }
       if (msg === 'ready') {
         console.log('[ELECTRON] Backend signaled ready via IPC.');
         backendSignaledReady = true;
@@ -1072,6 +998,8 @@ app.whenReady().then(async () => {
           return;
         }
         backendStartupFailed = true;
+        // The boot path below shows that reason once; no second dialog here.
+        if (startupFailureMessage && !isBackendReady) return;
         updateLoadingProgress(100, 'توقف السيرفر الداخلي بشكل غير متوقع', 'error');
         dialog.showErrorBox(
           'فشل تشغيل السيرفر الداخلي',
@@ -1094,12 +1022,7 @@ app.whenReady().then(async () => {
     isQuitting = true;
     cleanShutdownPromise = (async () => {
       try { shutdownThermalSpooler(); } catch {}
-      try {
-        if (sharedChromiumPrintWin && !sharedChromiumPrintWin.isDestroyed()) {
-          sharedChromiumPrintWin.destroy();
-        }
-        sharedChromiumPrintWin = null;
-      } catch {}
+      try { silentPrinter.dispose(); } catch {}
       // Destroy all renderer windows so Chromium child processes release file handles before update swap.
       try {
         for (const win of BrowserWindow.getAllWindows()) {
@@ -1197,108 +1120,7 @@ app.whenReady().then(async () => {
     }
   });
 
-  ipcMain.handle('print-html-silent', async (_event, options = {}) => {
-    const { html, deviceName, pageSize, receiptWidthMm, pageSizeMm, orientation } = options || {};
-    if (typeof html !== 'string' || !html.trim() || html.length > 4 * 1024 * 1024) {
-      return { ok: false, error: 'Invalid print document' };
-    }
-    const customWidthMm = Number(pageSizeMm && pageSizeMm.widthMm);
-    const customHeightMm = Number(pageSizeMm && pageSizeMm.heightMm);
-    const hasCustomLabelSize =
-      Number.isFinite(customWidthMm) && customWidthMm > 0 && Number.isFinite(customHeightMm) && customHeightMm > 0;
-    if (process.platform === 'win32' && hasCustomLabelSize) {
-      const thermalRes = await printThermalLabelsOnWindows({
-        BrowserWindow,
-        html,
-        deviceName,
-        widthMm: customWidthMm,
-        heightMm: customHeightMm,
-      });
-      if (thermalRes && thermalRes.ok) {
-        return thermalRes;
-      }
-      console.warn('[ELECTRON] Windows thermal label spooler failed, falling back to Chromium print:', thermalRes && thermalRes.error);
-    }
-    if (process.platform === 'win32' && pageSize === 'receipt' && !hasCustomLabelSize) {
-      const receiptRes = await printThermalReceiptOnWindows({
-        BrowserWindow,
-        html,
-        deviceName,
-        receiptWidthMm: receiptWidthMm === 58 ? 58 : 80,
-      });
-      if (receiptRes && receiptRes.ok) {
-        return receiptRes;
-      }
-      console.warn('[ELECTRON] Windows thermal receipt spooler failed, falling back to Chromium print:', receiptRes && receiptRes.error);
-    }
-    const resolvedPageSize =
-      hasCustomLabelSize
-        ? { width: Math.round(customWidthMm * 1000), height: Math.round(customHeightMm * 1000) }
-        : pageSize === 'receipt'
-          ? { width: receiptWidthMm === 58 ? 58000 : 80000, height: 297000 }
-          : (pageSize === 'A4' ? 'A4' : undefined);
-    const runChromiumSilentPrint = () => new Promise((resolve) => {
-      let completed = false;
-      const cleanupListeners = (win) => {
-        if (!win || win.isDestroyed()) return;
-        win.webContents.removeListener('did-fail-load', onFail);
-        win.webContents.removeListener('did-finish-load', onFinish);
-      };
-      const finish = (result) => {
-        if (completed) return;
-        completed = true;
-        clearTimeout(watchdog);
-        cleanupListeners(sharedChromiumPrintWin);
-        resolve(result);
-      };
-      const watchdog = setTimeout(() => {
-        try {
-          if (sharedChromiumPrintWin && !sharedChromiumPrintWin.isDestroyed()) {
-            sharedChromiumPrintWin.destroy();
-          }
-          sharedChromiumPrintWin = null;
-        } catch {}
-        finish({ ok: false, error: 'Printing timed out' });
-      }, 30000);
-      const onFail = (_e, code, reason) =>
-        finish({ ok: false, error: `Print document failed to load (${code}): ${reason}` });
-      const onFinish = () => {
-        setTimeout(() => {
-          if (completed || !sharedChromiumPrintWin || sharedChromiumPrintWin.isDestroyed()) return;
-          try {
-            sharedChromiumPrintWin.webContents.print({
-              silent: true,
-              printBackground: true,
-              deviceName: typeof deviceName === 'string' ? deviceName : undefined,
-              margins: { marginType: 'none' },
-              ...(orientation === 'landscape' ? { landscape: true } : {}),
-              pageSize: resolvedPageSize
-            }, (success, reason) => finish(success ? { ok: true } : { ok: false, error: reason || 'Print failed' }));
-          } catch (error) {
-            finish({ ok: false, error: String(error.message || error) });
-          }
-        }, 20);
-      };
-      try {
-        if (!sharedChromiumPrintWin || sharedChromiumPrintWin.isDestroyed()) {
-          sharedChromiumPrintWin = new BrowserWindow({
-            show: false,
-            webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true, javascript: false }
-          });
-        }
-        sharedChromiumPrintWin.webContents.once('did-fail-load', onFail);
-        sharedChromiumPrintWin.webContents.once('did-finish-load', onFinish);
-        sharedChromiumPrintWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-          .catch((error) => finish({ ok: false, error: String(error.message || error) }));
-      } catch (error) {
-        finish({ ok: false, error: String(error.message || error) });
-      }
-    });
-
-    const queuedPrint = chromiumPrintQueue.catch(() => {}).then(runChromiumSilentPrint);
-    chromiumPrintQueue = queuedPrint.catch(() => {});
-    return queuedPrint;
-  });
+  ipcMain.handle('print-html-silent', (_event, options = {}) => silentPrinter.print(options));
 
   // Handle IPC for Cash Drawer Kick
   ipcMain.handle('kick-cash-drawer', async (e, { deviceName } = {}) => {
@@ -1517,7 +1339,7 @@ app.whenReady().then(async () => {
         'ملاحظة تشخيصية: لم تصدر أي استجابة من عملية السيرفر المحلي خلال مهلة الانتظار. يحدث ذلك غالباً عندما يمنع أو يفحص برنامج الحماية (Windows Security / Smart App Control / Antivirus) مجلد البرنامج. يُرجى استثناء مجلد التثبيت من الحماية ثم إعادة التشغيل.'
       );
     }
-    dialog.showErrorBox('فشل تشغيل السيرفر الداخلي', detailLines.join('\n'));
+    dialog.showErrorBox('فشل تشغيل السيرفر الداخلي', startupFailureMessage || detailLines.join('\n'));
     app.quit();
     return;
   }

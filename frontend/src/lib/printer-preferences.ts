@@ -166,14 +166,23 @@ export function saveWorkstationPrinterPreference(
   writeAllPrefs(all);
 }
 
-export function syncWorkstationPrintersFromSettings(settings?: Partial<AppSettings> | null): void {
+/**
+ * Runs after settings are saved on this PC. `previous` is what was stored before
+ * the save: an unchanged shared value never replaces this PC's own choice.
+ */
+export function syncWorkstationPrintersFromSettings(
+  settings?: Partial<AppSettings> | null,
+  previous?: Partial<AppSettings> | null,
+): void {
   if (!settings) return;
   const electronRoles: PrinterRole[] = ['cashier', 'barcode', 'document', 'kitchen'];
   for (const role of electronRoles) {
     const key = ELECTRON_SETTING_KEY[role];
-    if (key in settings) {
-      saveWorkstationPrinterPreference('electron', role, String(settings[key] || '').trim());
-    }
+    if (!(key in settings)) continue;
+    const next = String(settings[key] || '').trim();
+    const unchanged = previous != null && next === String(previous[key] || '').trim();
+    if (unchanged && readWorkstationPrinterEntry('electron', role).hasValue) continue;
+    saveWorkstationPrinterPreference('electron', role, next);
   }
   // When the local Hardware Bridge v1.3+ owns this machine's USB printers,
   // tenant-wide cloud settings must NEVER overwrite this PC's printer preferences.
