@@ -1,0 +1,242 @@
+/* ============================================================================
+   Z-Systems Global Text Sharpness & TN-Safe Standard Elevation
+   Calibrated to look deeper & more premium on calibrated IPS/Retina displays
+   (UltraSharp / MacBook) while eliminating white-crush washout on older retail
+   TN monitors — zero changes to dark mode, POS layout, storefront, or print.
+   ============================================================================ */
+
+@media screen {
+  /* 1. Crisp tabular numerals on ERP tables and stat figures */
+  .app-layout table td,
+  .app-layout .stat-card strong {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 2. TN-Safe Standard Mode (light mode without a custom surface theme):
+        Ensure crisp 1px #cbd5e1 edges, #f1f5f9 table headers, and readable
+        secondary buttons across all 40 ERP modules — including inline-styled
+        cards/containers inside .content-wrap. */
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .app-layout .btn-secondary,
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .app-layout .button-secondary {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .app-layout .btn-secondary:hover:not(:disabled),
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .app-layout .button-secondary:hover:not(:disabled) {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    color: #0f172a;
+  }
+
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .app-layout .card,
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .app-layout .panel,
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .app-layout .table-wrap,
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .app-layout .toolbar-stack,
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .app-layout .form-section,
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .app-layout .document-prototype-section {
+    border-color: #cbd5e1;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03);
+  }
+
+  /* Lift faint inline #e2e8f0 card/panel borders inside ERP workspaces (non-POS) */
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .content-wrap :is(div, section, article, aside, form, table)[style*="border: 1px solid rgb(226, 232, 240)"]:not([data-surface-swatch="true"]):not(.pos-workspace):not(.pos-workspace *),
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .content-wrap :is(div, section, article, aside, form, table)[style*="border: 1px solid #e2e8f0"]:not([data-surface-swatch="true"]):not(.pos-workspace):not(.pos-workspace *) {
+    border-color: #cbd5e1 !important;
+  }
+
+  /* Lift faint inline #f8fafc table header rows so headers never vanish on TN panels */
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .content-wrap thead tr[style*="background: rgb(248, 250, 252)"]:not(.pos-workspace *),
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .content-wrap thead tr[style*="background: #f8fafc"]:not(.pos-workspace *),
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .content-wrap thead th[style*="background: rgb(248, 250, 252)"]:not(.pos-workspace *),
+  html:not(.dark):not([data-theme="dark"]):not([data-surface-theme]) .content-wrap thead th[style*="background: #f8fafc"]:not(.pos-workspace *) {
+    background: #f1f5f9 !important;
+    color: #334155 !important;
+    border-bottom-color: #cbd5e1 !important;
+  }
+
+  /* Crisp dialog & modal borders in light mode */
+  html:not(.dark):not([data-theme="dark"]) .dialog-shell {
+    border-color: #cbd5e1;
+  }
+
+  html:not(.dark):not([data-theme="dark"]) .standard-dialog-header {
+    border-bottom-color: #cbd5e1;
+  }
+
+  html:not(.dark):not([data-theme="dark"]) .standard-dialog-footer {
+    border-top-color: #cbd5e1;
+  }
+
+  html:not(.dark):not([data-theme="dark"]) .standard-dialog-subtitle {
+    color: #475569;
+  }
+
+  html:not(.dark):not([data-theme="dark"]) .modal-table-container,
+  html:not(.dark):not([data-theme="dark"]) .standard-dialog-body .table-wrapper,
+  html:not(.dark):not([data-theme="dark"]) .standard-dialog-body [data-table-container] {
+    border-color: #cbd5e1;
+  }
+
+  /* Crisp topbar search button */
+  html:not(.dark):not([data-theme="dark"]) .purchase-prototype-search {
+    border-color: #cbd5e1 !important;
+  }
+
+  html:not(.dark):not([data-theme="dark"]) .purchase-prototype-search-placeholder {
+    color: #475569 !important;
+  }
+
+  /* Account Menu — Display Clarity (Per-Device) Quick Switcher */
+  .app-account-menu-surface-section {
+    padding: 8px 9px;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .app-account-menu-surface-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .app-account-menu-surface-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .app-account-menu-surface-reset {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .app-account-menu-surface-reset:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+    color: #0f172a;
+  }
+
+  .app-account-menu-surface-hint {
+    font-size: 11.5px;
+    color: #475569;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+
+  .app-account-menu-surface-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .app-account-menu-surface-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+    padding: 6px 8px;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #1e293b;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    box-sizing: border-box;
+    text-align: start;
+  }
+
+  .app-account-menu-surface-btn:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+  }
+
+  .app-account-menu-surface-btn.is-active {
+    border: 1.5px solid var(--primary, #170e5e);
+    background: var(--color-primary-light, rgba(23, 12, 92, 0.08));
+    color: var(--primary, #170e5e);
+  }
+
+  .app-account-menu-surface-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1.5px solid #94a3b8;
+    flex-shrink: 0;
+    box-sizing: border-box;
+  }
+
+  .app-account-menu-surface-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-account-menu.is-dark .app-account-menu-surface-section {
+    background: rgba(30, 41, 59, 0.7);
+    border-color: #334155;
+  }
+
+  .app-account-menu.is-dark .app-account-menu-surface-title {
+    color: #f1f5f9;
+  }
+
+  .app-account-menu.is-dark .app-account-menu-surface-hint {
+    color: #cbd5e1;
+  }
+
+  .app-account-menu.is-dark .app-account-menu-surface-btn {
+    background: #0f172a;
+    border-color: #334155;
+    color: #e2e8f0;
+  }
+
+  .app-account-menu.is-dark .app-account-menu-surface-btn.is-active {
+    border-color: #818cf8;
+    background: rgba(99, 102, 241, 0.18);
+    color: #e0e7ff;
+  }
+
+  .app-account-menu.is-dark .app-account-menu-surface-reset {
+    background: #1e293b;
+    border-color: #475569;
+    color: #e2e8f0;
+  }
+}
+
+/* Strict Print Immunity: thermal & A4 printouts stay pure white */
+@media print {
+  html,
+  body,
+  #root,
+  .app-root,
+  .app-layout,
+  .main-col,
+  .content-wrap {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+  }
+}

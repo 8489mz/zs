@@ -7,7 +7,14 @@ import { resetAuthenticatedClient } from '@/lib/query-client-session';
 import { clearLocalSessionFallback } from '@/lib/http';
 import { useAuthStore } from '@/stores/auth-store';
 import { useSeasonalTheme } from '@/shared/hooks/use-seasonal-theme';
-import { RotateCcwIcon } from '@/shared/components/icons/AppIcons';
+import { useDisplaySurfaceTheme } from '@/shared/hooks/use-display-surface-theme';
+import {
+  DISPLAY_SURFACE_THEMES,
+  getDisplaySurfaceThemePreset,
+  type DisplaySurfaceTheme,
+} from '@/lib/theme';
+import { toast } from '@/shared/components/system-alert';
+import { CheckIcon, MonitorIcon, RotateCcwIcon } from '@/shared/components/icons/AppIcons';
 
 function UserIcon() {
   return (
@@ -77,7 +84,8 @@ function resolveThemeClass(theme: string, isPrototypeDark: boolean) {
 }
 
 export function AppAccountMenu() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEn = Boolean(i18n.language && i18n.language.startsWith('en'));
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -85,6 +93,12 @@ export function AppAccountMenu() {
   const appTheme = useAuthStore((state) => state.theme);
   const clearSession = useAuthStore((state) => state.clearSession);
   const { state: seasonalState, setUseOriginal: setSeasonalUseOriginal } = useSeasonalTheme();
+  const {
+    tenantDefaultTheme,
+    effectiveTheme,
+    isDeviceOverridden,
+    setDeviceTheme,
+  } = useDisplaySurfaceTheme();
   const [isOpen, setIsOpen] = useState(false);
   const [isPrototypeDark, setIsPrototypeDark] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -162,6 +176,26 @@ export function AppAccountMenu() {
     };
   }, [isOpen]);
 
+  function handleSurfaceThemeSelect(theme: DisplaySurfaceTheme) {
+    setDeviceTheme(theme);
+    const chosen = getDisplaySurfaceThemePreset(theme);
+    toast.success(
+      isEn
+        ? `Display clarity set to "${chosen.shortLabelEn}" on this device`
+        : `تم تطبيق نمط «${chosen.shortLabelAr}» على هذا الجهاز فقط`,
+    );
+  }
+
+  function handleSurfaceThemeReset() {
+    setDeviceTheme(null);
+    const fallback = getDisplaySurfaceThemePreset(tenantDefaultTheme);
+    toast.info(
+      isEn
+        ? `Following workspace default (${fallback.shortLabelEn})`
+        : `تمت استعادة افتراضي المنشأة (${fallback.shortLabelAr})`,
+    );
+  }
+
   async function handleLogout() {
     try {
       await authApi.logout();
@@ -202,6 +236,71 @@ export function AppAccountMenu() {
               <strong>{displayName}</strong>
               <span>{email}</span>
               <small>{roleLabel}</small>
+            </div>
+          </div>
+
+          <div className="app-account-menu-divider" aria-hidden="true" />
+
+          <div
+            className="app-account-menu-surface-section"
+            data-surface-swatch="true"
+            role="group"
+            aria-label={isEn ? 'Display clarity (this device)' : 'وضوح وتباين الشاشة (لهذا الجهاز)'}
+          >
+            <div className="app-account-menu-surface-header">
+              <span className="app-account-menu-surface-title">
+                <MonitorIcon size={14} />
+                <span>{isEn ? 'Display Clarity (This Device)' : 'وضوح الشاشة (لهذا الجهاز)'}</span>
+              </span>
+              {isDeviceOverridden ? (
+                <button
+                  type="button"
+                  className="app-account-menu-surface-reset"
+                  data-surface-swatch="true"
+                  onClick={handleSurfaceThemeReset}
+                  title={isEn ? 'Follow store default' : 'اتّباع افتراضي المنشأة'}
+                >
+                  <RotateCcwIcon size={11} />
+                  <span>{isEn ? 'Default' : 'الافتراضي'}</span>
+                </button>
+              ) : null}
+            </div>
+            <div className="app-account-menu-surface-hint">
+              {isEn
+                ? 'Washed-out monitor? Try High Contrast'
+                : 'شاشتك باهتة؟ جرّب «تباين عالٍ»'}
+            </div>
+            <div className="app-account-menu-surface-grid" role="radiogroup">
+              {DISPLAY_SURFACE_THEMES.map((preset) => {
+                const isSelected = effectiveTheme === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    data-surface-swatch="true"
+                    className={`app-account-menu-surface-btn ${isSelected ? 'is-active' : ''}`.trim()}
+                    onClick={() => handleSurfaceThemeSelect(preset.id)}
+                  >
+                    <span
+                      aria-hidden="true"
+                      data-surface-swatch="true"
+                      className="app-account-menu-surface-dot"
+                      style={{
+                        background: preset.preview.canvas,
+                        borderColor: preset.preview.border,
+                      }}
+                    />
+                    <span className="app-account-menu-surface-label">
+                      {isEn ? preset.shortLabelEn : preset.shortLabelAr}
+                    </span>
+                    {isSelected ? (
+                      <CheckIcon size={12} color="currentColor" strokeWidth={3} />
+                    ) : null}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

@@ -79,11 +79,11 @@ html[dir="rtl"] .van-admin-hub-page * {
 }
 
 .van-admin-hub-page .van-hub-kpi-card {
-  background: #ffffff;
+  background: var(--surface-panel, #ffffff);
   border-radius: 12px;
   padding: 15px 16px;
-  border: 1px solid #cbd5e1;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  border: 1px solid var(--surface-border-strong, #cbd5e1);
+  box-shadow: var(--surface-shadow, 0 1px 3px rgba(15, 23, 42, 0.06));
   min-width: 0;
 }
 
@@ -120,12 +120,12 @@ html[dir="rtl"] .van-admin-hub-page * {
 
 /* 6. Day Closing Summary Card & Table ("ملخص إغلاق اليوم") */
 .van-admin-hub-page .van-hub-closing-card {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
+  background: var(--surface-panel, #ffffff);
+  border: 1px solid var(--surface-border-strong, #cbd5e1);
   border-radius: 12px;
   padding: 14px 16px;
   overflow-x: auto;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--surface-shadow, 0 1px 3px rgba(15, 23, 42, 0.06));
 }
 
 .van-admin-hub-page .van-hub-closing-title {
@@ -145,12 +145,12 @@ html[dir="rtl"] .van-admin-hub-page * {
 }
 
 .van-admin-hub-page .van-hub-closing-table thead th {
-  background: #f8fafc;
+  background: var(--surface-elevated, #f1f5f9);
   color: #334155;
   font-size: 12.5px;
   font-weight: 700;
   padding: 9px 12px;
-  border-bottom: 1px solid #cbd5e1;
+  border-bottom: 1px solid var(--surface-border-strong, #cbd5e1);
   position: static;
 }
 
@@ -159,7 +159,7 @@ html[dir="rtl"] .van-admin-hub-page * {
   font-size: 13px;
   font-weight: 600;
   color: #0f172a;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--surface-border, #e2e8f0);
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
@@ -167,17 +167,17 @@ html[dir="rtl"] .van-admin-hub-page * {
 .van-admin-hub-page .van-hub-closing-table tbody tr.van-hub-closing-total td {
   font-weight: 800;
   color: #0f172a;
-  background: #f8fafc;
+  background: var(--surface-elevated, #f1f5f9);
   border-bottom: none;
 }
 
 /* 7. Trips Table: crisp contrast, min 12px details/dates, non-sticky headers */
 .van-admin-hub-page .van-hub-table-card {
-  background: #ffffff;
+  background: var(--surface-panel, #ffffff);
   border-radius: 12px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--surface-border-strong, #cbd5e1);
   overflow-x: auto;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--surface-shadow, 0 1px 3px rgba(15, 23, 42, 0.06));
   width: 100%;
   box-sizing: border-box;
 }
@@ -197,20 +197,20 @@ html[dir="rtl"] .van-admin-hub-page * {
   font-weight: 700;
   font-size: 12px;
   color: #334155;
-  background: #f8fafc;
-  border-bottom: 1px solid #cbd5e1;
+  background: var(--surface-elevated, #f1f5f9);
+  border-bottom: 1px solid var(--surface-border-strong, #cbd5e1);
   position: static;
   white-space: nowrap;
 }
 
 .van-admin-hub-page .van-hub-trips-table tbody td {
   padding: 9px 6px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--surface-border, #e2e8f0);
   vertical-align: middle;
   font-size: 12.5px;
   color: #0f172a;
 }
 
 .van-admin-hub-page .van-hub-trips-table tbody tr:hover {
-  background: #f8fafc;
+  background: var(--surface-row-hover, #f8fafc);
 }

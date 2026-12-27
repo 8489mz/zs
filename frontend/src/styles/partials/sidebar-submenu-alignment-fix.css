@@ -25,7 +25,7 @@ html[dir="ltr"] .sidebar-link.sidebar-link-sub {
   flex: 0 0 7px;
   border: 0;
   border-radius: 8px;
-  background: rgba(100, 116, 139, 0.55);
+  background: #64748b;
   color: transparent;
   box-shadow: none;
   transform: none;
@@ -55,8 +55,8 @@ html[dir="ltr"] .sidebar-link.sidebar-link-sub .sidebar-icon {
   white-space: nowrap;
   overflow: visible;
   text-overflow: clip;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13.5px;
+  font-weight: 600;
   line-height: 1.45;
   padding: 1px 0 2px;
 }
@@ -90,7 +90,7 @@ html[dir="ltr"] .sidebar-link.sidebar-link-sub .sidebar-link-chevron-spacer {
 }
 
 .sidebar-link.sidebar-link-sub.active .sidebar-label {
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .sidebar-link.sidebar-link-sub:hover .sidebar-icon,
