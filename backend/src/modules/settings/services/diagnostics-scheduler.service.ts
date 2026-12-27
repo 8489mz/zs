@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
 import { safeFetch } from '../../../common/utils/safe-fetch.util';
+import { schedulersDisabled } from '../../../common/utils/schedulers-disabled.util';
 
 interface DiagnosticsQueueMeta {
   lastGeneratedPeriod?: string;
@@ -22,6 +23,7 @@ export class DiagnosticsSchedulerService implements OnApplicationBootstrap, OnMo
   constructor(private readonly supportService: SettingsSupportService) {}
 
   onApplicationBootstrap() {
+    if (schedulersDisabled()) return;
     // Only activate in desktop / local / portable modes, not on the central SaaS production server
     const appMode = process.env.APP_MODE;
     const isSaaS = appMode === 'CLOUD_SAAS';

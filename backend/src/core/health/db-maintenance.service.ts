@@ -9,6 +9,7 @@ import {
 } from '../idempotency/idempotency.service';
 import { MARKETPLACE_WEBHOOK_PURGE_BATCH, MARKETPLACE_WEBHOOK_RETENTION_DAYS } from '../../config/http-limits';
 import { runWithoutTenantScope } from '../tenant/tenant-scope.storage';
+import { schedulersDisabled } from '../../common/utils/schedulers-disabled.util';
 
 /**
  * Automatic database maintenance service.
@@ -54,6 +55,7 @@ export class DatabaseMaintenanceService implements OnApplicationBootstrap, OnMod
   }
 
   async onApplicationBootstrap(): Promise<void> {
+    if (schedulersDisabled()) return;
     if (!this.enabled) {
       this.logger.log('Database maintenance skipped (lan_client mode).');
       return;

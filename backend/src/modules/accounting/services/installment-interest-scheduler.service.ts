@@ -5,6 +5,7 @@ import { Database } from '../../../database/database.types';
 import { AccountingPostingService } from '../accounting-posting.service';
 import { resolveBusinessDateKey } from '../engines/accounting-date.engine';
 import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
+import { schedulersDisabled } from '../../../common/utils/schedulers-disabled.util';
 
 @Injectable()
 export class InstallmentInterestSchedulerService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -17,6 +18,7 @@ export class InstallmentInterestSchedulerService implements OnApplicationBootstr
     private readonly posting: AccountingPostingService,
   ) {}
   onApplicationBootstrap(): void {
+    if (schedulersDisabled()) return;
     this.startup = setTimeout(() => {
       void this.accrueDue();
     }, 30_000);

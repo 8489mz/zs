@@ -8,6 +8,7 @@ import { MaritimeMailService } from './maritime-mail.service';
 import { WhatsAppGatewayService } from '../settings/services/whatsapp-gateway.service';
 import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
 import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
+import { schedulersDisabled } from '../../common/utils/schedulers-disabled.util';
 
 @Injectable()
 export class MaritimeAutomationSchedulerService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -25,6 +26,7 @@ export class MaritimeAutomationSchedulerService implements OnApplicationBootstra
   ) {}
 
   onApplicationBootstrap() {
+    if (schedulersDisabled()) return;
     if (!isCloudOnlySchedulerEligible('maritime-automation-scheduler')) return; // desktop: cloud-only scheduler stays off
     this.logger.log('Starting Maritime Automation Background Services (IMAP Sync & Demurrage Radar)...');
 

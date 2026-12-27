@@ -184,9 +184,40 @@ export function getSanitizedDatabaseTarget(): string {
   return getSanitizedDatabaseTargetFromResolved(config);
 }
 
+function migrationTimeoutMs(envKey: string, fallback: number): number {
+  const parsed = Number(process.env[envKey]);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
 export function createDb(): Kysely<Database> {
   const config = resolveDatabaseConfigFromEnv();
+  // DEPLOY-14: cloud migrations get bounded waits so a deploy can
+  // never hang forever on a lock or a runaway statement:
+  // lock_timeout 10s, statement_timeout 5min, both tunable via
+  // ZS_MIGRATION_LOCK_TIMEOUT_MS / ZS_MIGRATION_STATEMENT_TIMEOUT_MS.
+  // Desktop (LOCAL_PILOT / SELF_CONTAINED) is unchanged: no
+  // timeouts are set there at all.
+  // A migration that legitimately needs longer raises its own
+  // budget inside up(), e.g.
+  //   await sql`SET LOCAL statement_timeout = '30min'`.execute(db)
+  // SET LOCAL scopes to the migration transaction and resets
+  // itself afterwards.
+  // CREATE INDEX CONCURRENTLY is NOT possible today: Kysely runs
+  // every pending migration in ONE transaction (no
+  // disableTransactions here, deliberately), and CONCURRENTLY
+  // cannot run inside a transaction block. A large index needs
+  // its own separate path outside this runner; do not add
+  // disableTransactions to work around it. (Known contradiction:
+  // a guard requires CONCURRENTLY for indexes after 0373 while
+  // this runner cannot execute it; documented, not hidden.)
+  const cloudTimeouts = isDesktopRuntimeMode(process.env.APP_MODE)
+    ? {}
+    : {
+        lock_timeout: migrationTimeoutMs('ZS_MIGRATION_LOCK_TIMEOUT_MS', 10_000),
+        statement_timeout: migrationTimeoutMs('ZS_MIGRATION_STATEMENT_TIMEOUT_MS', 300_000),
+      };
   const pool = new Pool({
+    ...cloudTimeouts,
     host: config.host,
     port: config.port,
     user: config.user,

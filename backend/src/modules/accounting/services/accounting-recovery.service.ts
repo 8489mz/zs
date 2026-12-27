@@ -9,6 +9,7 @@ import { AccountingPostingService } from '../accounting-posting.service';
 import { AccountingTenantFoundationService } from '../accounting-tenant-foundation.service';
 import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
 import { checkRecoveryGate } from './accounting-recovery-gate';
+import { schedulersDisabled } from '../../../common/utils/schedulers-disabled.util';
 
 /**
  * حارسان دوريّان على الدفاتر: أن تكون **أسس كل منشأة مكتملة**، وأن لا يبقى **قيدٌ فاشل** بلا
@@ -54,6 +55,7 @@ export class AccountingRecoveryService implements OnApplicationBootstrap, OnModu
   ) {}
 
   onApplicationBootstrap(): void {
+    if (schedulersDisabled()) return;
     setTimeout(() => {
       this.repairAllTenantFoundations().catch((error) => {
         this.logger.error(`Foundation sweep failed: ${error instanceof Error ? error.message : String(error)}`);

@@ -10,6 +10,7 @@ import { roundMoneyToTwoDecimals } from '../../../common/utils/financial-integri
 import { WhatsAppAlertPort } from '../../../common/utils/whatsapp-alert.port';
 import { evaluateTransferAging } from '../engines/shrinkage-reconciliation.engine';
 import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
+import { schedulersDisabled } from '../../../common/utils/schedulers-disabled.util';
 
 export interface InTransitCustodyItem {
   transferId: string;
@@ -43,6 +44,7 @@ export class InTransitAgingMonitorService implements OnApplicationBootstrap, OnM
   ) {}
 
   onApplicationBootstrap() {
+    if (schedulersDisabled()) return;
     if (process.env.NODE_ENV === 'test') return;
     this.startupHandle = setTimeout(() => {
       this.scanAllTenantsForOverdueTransfers().catch((err) => {

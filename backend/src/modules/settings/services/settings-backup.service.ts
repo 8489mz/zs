@@ -38,6 +38,7 @@ import {
 import { remapPolymorphicReferences } from './settings-backup-remap';
 import { copyBackupAtomic, INTERRUPTED_BACKUP_MESSAGE, removeBackupLeftovers } from './settings-backup-leftovers';
 import { backupTempPath, removeQuietly } from './settings-backup-stream';
+import { schedulersDisabled } from '../../../common/utils/schedulers-disabled.util';
 import {
   exportBackupToFile,
   referencedPurchaseFilesFromRows,
@@ -141,6 +142,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
+    if (schedulersDisabled()) return;
     // Background backups must not require the shop owner to open Settings every day.
     // Never run a local-file scheduler in cloud SaaS or for another tenant.
     if (!isDesktopRuntimeMode(process.env.APP_MODE)) return;

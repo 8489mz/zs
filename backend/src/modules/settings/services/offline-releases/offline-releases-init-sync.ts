@@ -10,11 +10,13 @@ import {
   isValidPasscodeHash,
   isValidPasscodeSalt,
 } from './offline-releases-passcode';
+import { isPreflightBoot } from '../../../../common/utils/schedulers-disabled.util';
 
 export class OfflineReleasesInitSync {
   constructor(private readonly db: Kysely<Database>) {}
 
   async onModuleInit() {
+    if (isPreflightBoot()) return;
     await this.syncManifestsFromDisk().catch((err) => {
       console.warn('[OfflineReleasesService] Auto-sync manifests warning:', err?.message);
     });

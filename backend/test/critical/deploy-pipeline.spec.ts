@@ -39,7 +39,7 @@ function remoteScript(): string {
   );
   assert.ok(
     workflow.includes(
-      '"DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=$ZS_APPLY_NGINX bash -s" < scripts/deploy/oracle-remote.sh',
+      '"DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=$ZS_APPLY_NGINX ZS_DEPLOY_FAST_PATH=$ZS_DEPLOY_FAST_PATH ZS_MIGRATE_FROM_JS=$ZS_MIGRATE_FROM_JS bash -s" < scripts/deploy/oracle-remote.sh',
     ),
     'workflow must stream scripts/deploy/oracle-remote.sh over SSH',
   );

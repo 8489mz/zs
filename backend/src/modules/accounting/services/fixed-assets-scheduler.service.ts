@@ -5,6 +5,7 @@ import { Database } from '../../../database/database.types';
 import { AccountingService } from '../accounting.service';
 import { AuthContext } from '../../../core/auth/interfaces/auth-context.interface';
 import { runWithoutTenantScope } from '../../../core/tenant/tenant-scope.storage';
+import { schedulersDisabled } from '../../../common/utils/schedulers-disabled.util';
 
 @Injectable()
 export class FixedAssetsSchedulerService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -18,6 +19,7 @@ export class FixedAssetsSchedulerService implements OnApplicationBootstrap, OnMo
   ) {}
 
   onApplicationBootstrap() {
+    if (schedulersDisabled()) return;
     this.logger.log('Starting Automated Fixed Assets Depreciation Scheduler...');
 
     // Initial check 30 seconds after launch

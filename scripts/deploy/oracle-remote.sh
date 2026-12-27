@@ -4,7 +4,9 @@
 # from the exact CI-verified checkout. Extracted from the workflow YAML
 # 2026-12-21 so the YAML stays far under GitHub's 21,000-char
 # compiled-expression cap and this script is bash -n checkable.
-# Requires env: DEPLOY_SHA, ZS_APPLY_NGINX. Never prints secrets.
+# Requires env: DEPLOY_SHA, ZS_APPLY_NGINX, ZS_DEPLOY_FAST_PATH,
+# ZS_MIGRATE_FROM_JS (each 0 or 1, validated in the workflow).
+# Never prints secrets.
 set -euo pipefail
 # Stage diagnostics (Deploy #617): every pre-swap step names
 # itself, and an ERR trap names the stage, line and command of
@@ -23,6 +25,29 @@ TARGET_DIR="/var/www/zsystems/app"
 RELEASE_TGZ="/tmp/zsystems-release-$DEPLOY_SHA.tgz"
 STAGE_DIR="/var/www/zsystems/.deploy-stage"
 cd "$TARGET_DIR"
+# DEPLOY-14: one shared lock for deploy + manual rollback,
+# taken before the source reset. Held by a holder process
+# watching this pid, never by an fd in this shell, so no
+# child (renewer, preflight, pm2 daemon) can inherit it and
+# keep it after this deploy ends. The holder exits when this
+# process dies, so a killed deploy never wedges the next one.
+ZS_LOCK_FILE="${ZS_DEPLOY_LOCK_FILE:-/var/www/zsystems/.deploy.lock}"
+ZS_LOCK_READY="$(mktemp "${TMPDIR:-/tmp}/zs-deploy-lock-ready.XXXXXX")" && rm -f "$ZS_LOCK_READY"
+flock -n "$ZS_LOCK_FILE" bash -c '
+  touch "$1"
+  while kill -0 "$2" 2>/dev/null; do sleep 0.2; done
+' _ "$ZS_LOCK_READY" "$$" < /dev/null > /dev/null 2>&1 &
+ZS_LOCK_HOLDER_PID=$!
+ZS_LOCK_WAITED=0
+while [ ! -f "$ZS_LOCK_READY" ]; do
+  if ! kill -0 "$ZS_LOCK_HOLDER_PID" 2>/dev/null || [ "$ZS_LOCK_WAITED" -gt 50 ]; then
+    echo "::error::another deploy or rollback is already running (lock $ZS_LOCK_FILE) - refusing to overlap" >&2
+    exit 1
+  fi
+  ZS_LOCK_WAITED=$((ZS_LOCK_WAITED + 1))
+  sleep 0.1
+done
+rm -f "$ZS_LOCK_READY"
 # --- Prompt 3 [F8]: maintenance window + data-loss prevention ---
 # The app is stopped BEFORE the pre-migration backup, migrations and
 # swap, so no client write can land between the backup and a
@@ -44,6 +69,8 @@ DEPLOY_HEALTH_OK=0
 DEPLOY_ROLLBACK_DONE=0
 MIGRATIONS_STARTED=0
 DB_HANDLED=0
+FRONTEND_ONLY_SWAPPED=0
+ZS_LOCKFILE_CHANGED=0
 PREFLIGHT_PID=""
 PREFLIGHT_PORT=3100
 # Public-port health probes, explicit: the final gate and the
@@ -278,22 +305,24 @@ check_health() {
     live_url="http://127.0.0.1:$port/api/health/live"
     ready_url="http://127.0.0.1:$port/api/health/ready"
   fi
-  for i in $(seq 1 20); do
-    sleep 3
-    LIVE=$(curl -s -o /dev/null -w "%{http_code}" "$live_url" || true)
-    READY=$(curl -s -o /dev/null -w "%{http_code}" "$ready_url" || true)
-    echo "Probe #$i (port $port) -> live: $LIVE, ready: $READY"
+  for i in $(seq 1 120); do
+    sleep 0.5
+    LIVE=$(curl -s -o /dev/null -w "%{http_code}" "$live_url" --max-time 2 || true)
+    READY=$(curl -s -o /dev/null -w "%{http_code}" "$ready_url" --max-time 2 || true)
+    if [ $((i % 10)) -eq 0 ] || { [ "$LIVE" = "200" ] && [ "$READY" = "200" ]; }; then
+      echo "Probe #$i (port $port) -> live: $LIVE, ready: $READY"
+    fi
     if [ "$LIVE" = "200" ] && [ "$READY" = "200" ]; then return 0; fi
   done
   return 1
 }
 maintenance_restart_previous() {
   if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
-    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload "$BACKEND_PM2_NAME" --update-env || pm2 restart "$BACKEND_PM2_NAME" --update-env || true)
+    (unset ZS_PREFLIGHT DISABLE_SCHEDULERS MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload "$BACKEND_PM2_NAME" --update-env --kill-timeout 15000 || pm2 restart "$BACKEND_PM2_NAME" --update-env --kill-timeout 15000 || true)
   elif [ -f "$TARGET_DIR/backend/.env" ]; then
-    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" --node-args="--env-file=$TARGET_DIR/backend/.env" || true)
+    (unset ZS_PREFLIGHT DISABLE_SCHEDULERS MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --kill-timeout 15000 --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" --node-args="--env-file=$TARGET_DIR/backend/.env" || true)
   else
-    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" || true)
+    (unset ZS_PREFLIGHT DISABLE_SCHEDULERS MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --kill-timeout 15000 --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" || true)
   fi
 }
 # INV-P5-WRITE-BLOCK-TTL-OFFLINE-QUEUE: every lift goes through
@@ -317,13 +346,23 @@ deploy_exit_trap() {
   elif type write_block_is_on > /dev/null 2>&1 && write_block_is_on; then
     block_on=1
   fi
-  if [ "$rc" -ne 0 ] && [ "$MAINTENANCE_ACTIVE" = "1" ] && [ "$DEPLOY_HEALTH_OK" != "1" ] && [ "$DEPLOY_ROLLBACK_DONE" != "1" ]; then
+  if [ "$rc" -ne 0 ] && [ "${FRONTEND_ONLY_SWAPPED:-0}" = "1" ] && [ "$DEPLOY_HEALTH_OK" != "1" ]; then
+    # Frontend-only failure (incl. TERM/SSH drop between swap
+    # and verification): swap the frontend back only. The
+    # backend, its dist.prev and the database are untouched.
+    echo "::error::frontend-only deploy failed (stage=$DEPLOY_STAGE rc=$rc) - swapping the previous frontend back" >&2
+    if [ -d "$TARGET_DIR/frontend/dist.prev" ]; then rm -rf "$TARGET_DIR/frontend/dist"; mv "$TARGET_DIR/frontend/dist.prev" "$TARGET_DIR/frontend/dist"; fi
+    FRONTEND_ONLY_SWAPPED=0
+    if type zs_state_write > /dev/null 2>&1; then zs_state_write "frontend_prev_valid=false" "rolled_back=true" || true; fi
+  elif [ "$rc" -ne 0 ] && [ "$MAINTENANCE_ACTIVE" = "1" ] && [ "$DEPLOY_HEALTH_OK" != "1" ] && [ "$DEPLOY_ROLLBACK_DONE" != "1" ]; then
     echo "::error::deploy failed during maintenance (stage=$DEPLOY_STAGE rc=$rc) - restoring previous build and restarting it" >&2
     # F8: no folder swap and no DB revert while a writer is active.
     stop_backend_verified || echo "::error::could not verify the backend stopped during trap rollback - DB revert will refuse if a writer is still active" >&2
     if [ "$DEPLOY_SWAPPED" = "1" ]; then
       if [ -d "$TARGET_DIR/backend/dist.prev" ]; then rm -rf "$TARGET_DIR/backend/dist"; mv "$TARGET_DIR/backend/dist.prev" "$TARGET_DIR/backend/dist"; fi
       if [ -d "$TARGET_DIR/frontend/dist.prev" ]; then rm -rf "$TARGET_DIR/frontend/dist"; mv "$TARGET_DIR/frontend/dist.prev" "$TARGET_DIR/frontend/dist"; fi
+      # Both .prev generations are consumed by this rollback.
+      if type zs_state_write > /dev/null 2>&1; then zs_state_write "frontend_prev_valid=false" "backend_prev_valid=false" "rolled_back=true" || true; fi
     fi
     if [ "$MIGRATIONS_STARTED" = "1" ] && [ "$DB_HANDLED" != "1" ] && type restore_db_to_pre_deploy > /dev/null 2>&1; then
       restore_db_to_pre_deploy || echo "::error::database could not be brought back to the pre-deploy schema - manual recovery needed (docs/DISASTER_RECOVERY.md); any preserved snapshot was NOT deleted" >&2
@@ -372,6 +411,7 @@ deploy_exit_trap() {
   # nginx ignores it from that second on (SIGKILL/reboot safe -
   # the renewer also dies with this pid on its own).
   if type write_block_stop_renewer > /dev/null 2>&1; then write_block_stop_renewer; fi
+  if [ -n "${ZS_LOCK_HOLDER_PID:-}" ]; then kill "$ZS_LOCK_HOLDER_PID" 2>/dev/null || true; fi
   exit "$rc"
 }
 # EXIT runs the rollback/lift above; INT/TERM/HUP are funnelled
@@ -386,14 +426,27 @@ trap 'exit 129' HUP
 stage "1-source-update"
 echo "=== 1. Source update (needed for migrations) ==="
 git config --global --add safe.directory "$TARGET_DIR" 2>/dev/null || true
-git fetch origin main
+git fetch origin main < /dev/null
 git reset --hard "$DEPLOY_SHA"
 # INV-CLOSURE-BATCH2-F8-WRITE-BLOCK: nginx write-block drain
 # toggle (503 + Retry-After for writes, health/readiness exempt).
 # Sourced after the source update so this deploy's version runs.
 ZS_WRITE_BLOCK_SOURCE="$TARGET_DIR/deploy/nginx/write-block.conf"
+# Probe every 1s x32: same ~32s budget as the old 2s x16.
+export ZS_WRITE_BLOCK_PROBE_ATTEMPTS=32
+export ZS_WRITE_BLOCK_PROBE_INTERVAL_SECONDS=1
 # shellcheck disable=SC1091
 . "$TARGET_DIR/scripts/deploy/write-block.sh"
+# DEPLOY-14 helpers, sourced after the reset so this deploy's
+# versions run (they cannot be sourced before stage 1: on the
+# first deploy carrying them they do not exist on the server
+# until the reset lands).
+# shellcheck disable=SC1091
+. "$TARGET_DIR/scripts/deploy/deploy-common.sh"
+# shellcheck disable=SC1091
+. "$TARGET_DIR/scripts/deploy/retain-assets.sh"
+# shellcheck disable=SC1091
+. "$TARGET_DIR/scripts/deploy/fast-path.sh"
 stage "2-backend-dependencies"
 echo "=== 2. Backend dependencies (only when the lockfile changed) ==="
 cd "$TARGET_DIR/backend"
@@ -404,8 +457,9 @@ if [ ! -f package-lock.json ]; then
 fi
 LOCK_HASH=$(sha256sum package-lock.json | cut -d' ' -f1)
 if [ ! -d node_modules ] || [ "$(cat node_modules/.zs-lock-hash 2>/dev/null || true)" != "$LOCK_HASH" ]; then
+  ZS_LOCKFILE_CHANGED=1
   echo "package-lock.json changed - running npm ci on the server (lock hash $LOCK_HASH)"
-  if ! npm ci --no-audit --no-fund; then
+  if ! npm ci --no-audit --no-fund < /dev/null; then
     echo "::error::npm ci failed at stage 2 (server node/npm versions above; the previous build keeps serving, but node_modules may be incomplete - do not restart the backend until a deploy succeeds)"
     exit 1
   fi
@@ -420,6 +474,20 @@ mkdir -p "$STAGE_DIR"
 tar -xzf "$RELEASE_TGZ" -C "$STAGE_DIR"
 if [ ! -f "$STAGE_DIR/backend/dist/main.js" ] || [ ! -f "$STAGE_DIR/frontend/dist/index.html" ]; then
   echo "::error::release tarball $RELEASE_TGZ is missing backend/dist/main.js or frontend/dist/index.html; refusing to deploy"
+  exit 1
+fi
+# DEPLOY-14: built-JS migrations read the staged dist, and
+# classification + fast paths run now, while the previous
+# build still serves. Dispatch returns 0 = fast path done,
+# 2 = continue into maintenance below, 1 = abort.
+export ZS_MIGRATE_DIST="$STAGE_DIR/backend/dist"
+stage "3a-classify"
+ZS_DISPATCH_RC=0
+zs_deploy_dispatch || ZS_DISPATCH_RC=$?
+if [ "$ZS_DISPATCH_RC" = "0" ]; then
+  exit 0
+fi
+if [ "$ZS_DISPATCH_RC" != "2" ]; then
   exit 1
 fi
 stage "3b-maintenance-window"
@@ -437,6 +505,14 @@ WRITE_BLOCK_ACTIVE=1
 # lives; if the process dies the flag expires within 10min and
 # nginx ignores it (writes + login resume, nobody lifts by hand).
 write_block_start_renewer "$$"
+# DEPLOY-14: drain in-flight writers before stopping the
+# backend. Timeout/error aborts with the previous build
+# still serving and the block lifted.
+if ! zs_drain_before_stop; then
+  echo "::error::writer drain did not complete - aborting before backup/migrations; previous build left serving"
+  write_block_off_and_stop_renewer && WRITE_BLOCK_ACTIVE=0 || echo "::error::write-block could not be lifted after abort - its TTL expiry still auto-lifts it within 10min" >&2
+  exit 1
+fi
 # F8: the stop is verified (exit code + no live pid) BEFORE the
 # backup and migrations. If it cannot be verified the deploy aborts
 # here with the previous build still serving — maintenance never
@@ -496,7 +572,8 @@ if [ "${PRE_MIGRATION_COUNT:-0}" -le 0 ]; then
   print_redacted_tail40 "$PRE_MIGRATIONS_FILE"
   exit 1
 fi
-echo "Pre-deploy applied migrations: $PRE_MIGRATION_COUNT"
+ZS_PENDING_MIGRATIONS=$(grep -c ': pending$' "$PRE_MIGRATIONS_FILE" 2>/dev/null || true)
+echo "Pre-deploy applied migrations: $PRE_MIGRATION_COUNT (pending: ${ZS_PENDING_MIGRATIONS:-0})"
 # The step-4 backup is the restore source of last resort. It must be
 # the file this deploy just took, not an older one.
 # sort must not write into a pipe read by `head -1`: head exits
@@ -540,11 +617,11 @@ restart_backend() {
   # `pm2 restart`, which starts a stopped process.
   local env_file="$APP_ENV_FILE"
   if pm2 describe "$BACKEND_PM2_NAME" > /dev/null 2>&1; then
-    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload "$BACKEND_PM2_NAME" --update-env || pm2 restart "$BACKEND_PM2_NAME" --update-env || true)
+    (unset ZS_PREFLIGHT DISABLE_SCHEDULERS MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload "$BACKEND_PM2_NAME" --update-env --kill-timeout 15000 || pm2 restart "$BACKEND_PM2_NAME" --update-env --kill-timeout 15000 || true)
   elif [ -n "$env_file" ]; then
-    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" --node-args="--env-file=$env_file" || true)
+    (unset ZS_PREFLIGHT DISABLE_SCHEDULERS MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --kill-timeout 15000 --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" --node-args="--env-file=$env_file" || true)
   else
-    (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" || true)
+    (unset ZS_PREFLIGHT DISABLE_SCHEDULERS MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --kill-timeout 15000 --max-memory-restart 3G --name "$BACKEND_PM2_NAME" --cwd "$TARGET_DIR/backend" || true)
   fi
 }
 revert_migrations_to_pre_deploy() {
@@ -781,7 +858,7 @@ PREFLIGHT_LOG="/tmp/zsystems-preflight-$DEPLOY_SHA.log"
 # Deploy 696: exec replaces the subshell, so PREFLIGHT_PID is the
 # node process itself - killing a wrapper subshell can orphan the
 # node listener, which is how a preflight outlived its deploy.
-(unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; exec env HOST=127.0.0.1 PORT="$PREFLIGHT_PORT" APP_PORT="$PREFLIGHT_PORT" node --env-file="$APP_ENV_FILE" "$STAGE_DIR/backend/dist/main.js" > "$PREFLIGHT_LOG" 2>&1) &
+(unset ZS_PREFLIGHT DISABLE_SCHEDULERS MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; exec env HOST=127.0.0.1 PORT="$PREFLIGHT_PORT" APP_PORT="$PREFLIGHT_PORT" ZS_PREFLIGHT=1 DISABLE_SCHEDULERS=true node --env-file="$APP_ENV_FILE" "$STAGE_DIR/backend/dist/main.js" > "$PREFLIGHT_LOG" 2>&1) &
 PREFLIGHT_PID=$!
 if ! check_health "$PREFLIGHT_PORT"; then
   echo "New build failed its local preflight health check - external traffic was never opened; rolling back"
@@ -812,6 +889,7 @@ if [ -f /var/www/zsystems/downloads/zsystems-van-rep.apk ]; then
   fi
   echo "Van rep APK restored into fresh dist downloads"
 fi
+zs_retain_assets "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist" || { echo "::error::asset retention failed - rolling back"; rollback_to_previous; exit 1; }
 swap_in "$TARGET_DIR/backend/dist" "$STAGE_DIR/backend/dist"
 swap_in "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist"
 DEPLOY_SWAPPED=1
@@ -819,11 +897,11 @@ stage "6-reload-backend"
 echo "=== 6. Reload backend ==="
 ENV_FILE="$APP_ENV_FILE"
 if pm2 describe zsystems-backend > /dev/null 2>&1; then
-  (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload zsystems-backend --update-env)
+  (unset ZS_PREFLIGHT DISABLE_SCHEDULERS MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 reload zsystems-backend --update-env --kill-timeout 15000)
 elif [ -n "$ENV_FILE" ]; then
-  (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend" --node-args="--env-file=$ENV_FILE")
+  (unset ZS_PREFLIGHT DISABLE_SCHEDULERS MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --kill-timeout 15000 --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend" --node-args="--env-file=$ENV_FILE")
 else
-  (unset MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend")
+  (unset ZS_PREFLIGHT DISABLE_SCHEDULERS MIGRATION_DATABASE_USER MIGRATION_DATABASE_PASSWORD; pm2 start dist/main.js --kill-timeout 15000 --max-memory-restart 3G --name zsystems-backend --cwd "$TARGET_DIR/backend")
 fi
 stage "7-health-check"
 echo "=== 7. Health check (public port, after local preflight passed) ==="
@@ -846,6 +924,9 @@ if [ "$WRITE_BLOCK_ACTIVE" = "1" ]; then
   WRITE_BLOCK_ACTIVE=0
 fi
 MAINTENANCE_ACTIVE=0
+ZS_HAD_MIGRATION=0
+if [ "${ZS_PENDING_MIGRATIONS:-0}" -gt 0 ]; then ZS_HAD_MIGRATION=1; fi
+zs_record_backend_boot "maintenance" "$ZS_HAD_MIGRATION" "$ZS_LOCKFILE_CHANGED" || echo "::warning::release-state could not be written; manual rollback will refuse until the next successful deploy" >&2
 stage "8-cleanup-nginx"
 # The repo site config includes the write-block snippet; make
 # sure the (inert) snippet file exists before any nginx -t.

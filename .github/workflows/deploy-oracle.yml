@@ -190,9 +190,20 @@ jobs:
           # an inline expression makes GitHub refuse the whole workflow
           # file (Deploy #616: run named after the file, zero jobs).
           ZS_APPLY_NGINX: ${{ vars.ZS_APPLY_NGINX || '0' }}
+          # Deploy fast-path gates (DEPLOY-14): fast-path stays
+          # OFF until deliberately enabled; built-JS migrations
+          # default ON with '0' as the ts-node rollback.
+          ZS_DEPLOY_FAST_PATH: ${{ vars.ZS_DEPLOY_FAST_PATH || '0' }}
+          ZS_MIGRATE_FROM_JS: ${{ vars.ZS_MIGRATE_FROM_JS || '1' }}
         run: |
+          # Each gate must be literally 0 or 1 before it reaches
+          # the server shell (DEPLOY-14): anything else fails
+          # here, never interpolated into the SSH command.
+          case "$ZS_DEPLOY_FAST_PATH" in 0|1) ;; *) echo "::error::ZS_DEPLOY_FAST_PATH must be 0 or 1"; exit 1 ;; esac
+          case "$ZS_MIGRATE_FROM_JS" in 0|1) ;; *) echo "::error::ZS_MIGRATE_FROM_JS must be 0 or 1"; exit 1 ;; esac
+          case "$ZS_APPLY_NGINX" in 0|1) ;; *) echo "::error::ZS_APPLY_NGINX must be 0 or 1"; exit 1 ;; esac
           ssh -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -p "$ORACLE_PORT" "$ORACLE_USER@$ORACLE_HOST" \
-            "DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=$ZS_APPLY_NGINX bash -s" < scripts/deploy/oracle-remote.sh
+            "DEPLOY_SHA=$DEPLOY_SHA ZS_APPLY_NGINX=$ZS_APPLY_NGINX ZS_DEPLOY_FAST_PATH=$ZS_DEPLOY_FAST_PATH ZS_MIGRATE_FROM_JS=$ZS_MIGRATE_FROM_JS bash -s" < scripts/deploy/oracle-remote.sh
 
       # Public proof from outside the server, on EVERY deploy: the SPA
       # shell must actually carry CSP + HSTS. The on-server nginx step
