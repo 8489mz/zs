@@ -573,13 +573,21 @@ async function main(): Promise<void> {
       await seedFoundation(db);
       await seedShift(db, 1, 2);
       const { sales } = buildServices(db);
-      const saleId = await createAndGetId(sales, posPayload(100, {
-        customerId: 7, payments: [{ paymentChannel: 'cash', amount: 50 }], tenderedAmount: 50,
-      }), cashierAuth);
-      const sale = await (db as any).selectFrom('sales').selectAll().where('id','=',saleId).executeTakeFirstOrThrow();
+      const saleId = await createAndGetId(
+        sales,
+        posPayload(100, {
+          customerId: 7,
+          payments: [{ paymentChannel: 'cash', amount: 50 }],
+          tenderedAmount: 50,
+        }),
+        cashierAuth,
+      );
+      const sale = await (db as any).selectFrom('sales').selectAll().where('id', '=', saleId).executeTakeFirstOrThrow();
       assert.equal(sale.payment_type, 'credit');
       assert.equal(Number(sale.paid_amount), 50);
-    } finally { await db.destroy(); }
+    } finally {
+      await db.destroy();
+    }
   });
 
   // 2. I28, explicit credit still works: an underpaid sale the cashier

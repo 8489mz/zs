@@ -500,9 +500,8 @@ export class AllocateTendersAndDeliveryService {
     // still refuse below; delivery remainder stays COD.
     const isPartialCredit =
       Boolean(normalized.customerId) &&
-      paidAmount > 0.0001 &&
       paidAmount + 0.0001 < collectibleTotal &&
-      !isDelivery;
+      (normalized.source !== 'pos' || (paidAmount > 0.0001 && !isDelivery));
     const effectivePaymentType = isPartialCredit || normalized.paymentType === 'credit' ? 'credit' : 'cash';
     if (effectivePaymentType !== 'credit' && !underpaidCashIsCod && paidAmount + 0.0001 < collectibleTotal) {
       throw new AppError('Paid amount cannot be less than invoice total', 'INVALID_PAID_AMOUNT', 400);

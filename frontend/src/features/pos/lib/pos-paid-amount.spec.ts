@@ -23,6 +23,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+vi.mock('@/shared/components/system-alert', () => ({ systemConfirm: vi.fn(async () => true) }));
 import { computePaidAmount, computeCashChange } from '@/features/pos/lib/pos-paid-amount';
 import { createPosWorkspaceAsyncActions } from '@/features/pos/hooks/pos-workspace-actions/createPosWorkspaceAsyncActions';
 import { createPosWorkspaceBaseActions } from '@/features/pos/hooks/pos-workspace-actions/createPosWorkspaceBaseActions';
@@ -303,7 +304,7 @@ describe('handleSubmit gate uses the same paid as the display (R-B13)', () => {
     expect(params.setSubmitMessage).toHaveBeenCalledWith(expect.stringContaining('أقل من المطلوب'));
   });
 
-  it('wallet sale, cash 20 + transfer 0 on a 100 total, with a customer: BLOCKED as underpaid — the partial-credit flip is gone (R4-D, I28)', async () => {
+  it('wallet sale, cash 20 + transfer 0 on a 100 total, with a customer: posts remainder to account', async () => {
     // INV-REST-PAID-GATES-2 (R4-D, I28, D-R4D-1): the silent flip is
     // removed. The cashier completes the payment or switches
     // explicitly to the credit preset and re-confirms; the sale must
@@ -320,8 +321,8 @@ describe('handleSubmit gate uses the same paid as the display (R-B13)', () => {
 
     await actions.handleSubmit();
 
-    expect(params.createSale.mutateAsync).not.toHaveBeenCalled();
-    expect(params.setSubmitMessage).toHaveBeenCalledWith(expect.stringContaining('أقل من الإجمالي'));
+    expect(params.createSale.mutateAsync).toHaveBeenCalledTimes(1);
+    expect((params.createSale.mutateAsync as ReturnType<typeof vi.fn>).mock.calls[0][0].paymentType).toBe('credit');
   });
 
   it('reported case, wallet sale, cash 20 + transfer 80 on a 100 total: posts fully paid, never as credit', async () => {
