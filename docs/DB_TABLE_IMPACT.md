@@ -8,7 +8,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 43 (23) |
+| `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 44 (24) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 26 (23) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
 | `sales` | 7 | 32 (22) | 6 | 20 | 235 (120) |
@@ -41,6 +41,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity-extended.ts` | 8 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/purchases-treasury-posting/post-trade-in-purchase.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/sales-returns-posting/post-sales-return.ts` | 1 | raw-sql |
+| `modules/accounting` | `backend/src/modules/accounting/services/van-and-delivery-posting/post-van-field-collection.slice.ts` | 1 | raw-sql |
 | `modules/ai-copilot` | `backend/src/modules/ai-copilot/ai-copilot/ai-copilot-ask.ts` | 1 | raw-sql |
 | `modules/ai-copilot` | `backend/src/modules/ai-copilot/services/ai-agent.service.ts` | 1 | raw-sql |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/cash-drawer-compute.service.ts` | 5 | raw-sql |

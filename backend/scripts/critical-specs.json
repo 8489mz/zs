@@ -722,6 +722,7 @@
     "test/critical/van-payment-reversal-audit.spec.ts",
     "test/critical/van-deferred-stock-count.spec.ts",
     "test/critical/van-late-discount-adjustment.spec.ts",
+    "test/critical/van-electronic-collection-treasury.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }
