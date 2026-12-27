@@ -98,6 +98,7 @@ async function main(): Promise<void> {
       CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, permissions text, vehicle_plate text, van_location_id bigint, is_van_rep boolean DEFAULT false, is_active boolean DEFAULT true, updated_at timestamptz DEFAULT NOW(), branch_id bigint, rep_type text, metadata jsonb);
       CREATE TABLE fleet_vehicles (id bigserial PRIMARY KEY, tenant_id text, account_id text, plate_number text, model_name text, vehicle_type text DEFAULT 'van', vin_chassis text, van_location_id bigint, branch_id bigint, current_odometer numeric DEFAULT 0, fuel_type text DEFAULT 'gasoline', license_expires_at date, status text DEFAULT 'available', assigned_rep_id bigint, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
       CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, van_location_id bigint, status text);
+      CREATE TABLE customers (id bigint PRIMARY KEY, tenant_id text, metadata jsonb);
       CREATE TABLE fleet_vehicle_drivers (id bigserial PRIMARY KEY, tenant_id text, account_id text, vehicle_id bigint, rep_id bigint, shift_name text, shift_start_time text, shift_end_time text, is_active boolean DEFAULT true, notes text, created_at timestamptz DEFAULT NOW());
     `);
 
@@ -377,7 +378,125 @@ async function main(): Promise<void> {
       .executeTakeFirst();
     assert.equal(orphanRow.is_active, false, 'empty fleet orphan deactivated');
 
-    console.log('van fleet status derived checks passed (20 cases)');
+    // 21. INV-VAN-VEHICLE-PLATE-SYNC (2026-12-27 live: fleet plate
+    // 9851 renamed to 1961, rep still showed 9851 and saw no route
+    // customers): renaming a fleet plate follows every copy of the
+    // old plate — the rep carrying it as text (no assigned_rep_id
+    // link), both warehouse names, and customer route text.
+    const rep28Loc = await anyDb
+      .insertInto('stock_locations')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        branch_id: 1,
+        name: 'سيارة مندوب: الزيكو (9851)',
+        code: 'VAN_28',
+        location_type: 'van_stock',
+        is_active: true,
+      })
+      .returning(['id'])
+      .executeTakeFirstOrThrow();
+    await anyDb
+      .insertInto('delivery_representatives')
+      .values({
+        id: 28,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        name: 'الزيكو',
+        phone: '01000000028',
+        vehicle_plate: '9851',
+        van_location_id: Number(rep28Loc.id),
+        is_van_rep: true,
+        is_active: true,
+      })
+      .execute();
+    await vehicles.createFleetVehicle(TENANT, ACCOUNT, { plateNumber: '9851' });
+    const v9851 = await vehicleRow(await vehicleId('9851'));
+    await anyDb
+      .insertInto('customers')
+      .values([
+        { id: 1, tenant_id: TENANT, metadata: { route: 'عربية 9851' } },
+        { id: 2, tenant_id: TENANT, metadata: { routes: ['عربية 9851 و 3242'] } },
+        { id: 3, tenant_id: TENANT, metadata: { route: 'عربية 1963' } },
+      ])
+      .execute();
+    await vehicles.updateFleetVehicle(TENANT, ACCOUNT, Number(v9851.id), { plateNumber: '1963' });
+    const rep28 = await anyDb
+      .selectFrom('delivery_representatives')
+      .selectAll()
+      .where('id', '=', 28)
+      .executeTakeFirstOrThrow();
+    assert.equal(rep28.vehicle_plate, '1963', 'plate rename syncs the rep carrying the old plate');
+    const locNames = (
+      await anyDb.selectFrom('stock_locations').select(['name']).where('tenant_id', '=', TENANT).execute()
+    ).map((r: any) => r.name);
+    assert.ok(
+      locNames.some((n: string) => n.includes('(1963)')),
+      'plate rename syncs warehouse names',
+    );
+    assert.ok(!locNames.some((n: string) => n.includes('(9851)')), 'no warehouse keeps the old plate');
+    const cust = await anyDb
+      .selectFrom('customers')
+      .selectAll()
+      .where('tenant_id', '=', TENANT)
+      .orderBy('id')
+      .execute();
+    assert.equal(cust[0].metadata.route, 'عربية 1963', 'customer route follows the vehicle');
+    assert.equal(cust[1].metadata.routes[0], 'عربية 1963 و 3242', 'shared route plate token replaced only');
+    assert.equal(cust[2].metadata.route, 'عربية 1963', 'already-matching route untouched');
+
+    // 22. Renaming onto an existing plate is refused, nothing moves.
+    await assert.rejects(
+      () => vehicles.updateFleetVehicle(TENANT, ACCOUNT, Number(v9851.id), { plateNumber: '9471' }),
+      /مسجلة بالفعل/,
+      'rename onto a registered plate is refused',
+    );
+    const rep28b = await anyDb
+      .selectFrom('delivery_representatives')
+      .selectAll()
+      .where('id', '=', 28)
+      .executeTakeFirstOrThrow();
+    assert.equal(rep28b.vehicle_plate, '1963', 'refused rename leaves the rep plate alone');
+
+    // 23. Already-renamed heal: the live rename happened BEFORE this
+    // fix (fleet 7778, rep/warehouse/customer still 7777). Saving the
+    // vehicle again with the same plate heals the stale copies,
+    // inferred from the warehouse name still carrying the old plate.
+    await vehicles.createFleetVehicle(TENANT, ACCOUNT, { plateNumber: '7777' });
+    const v7777 = await vehicleRow(await vehicleId('7777'));
+    await anyDb
+      .updateTable('fleet_vehicles')
+      .set({ plate_number: '7778' })
+      .where('id', '=', Number(v7777.id))
+      .execute();
+    await anyDb
+      .insertInto('delivery_representatives')
+      .values({
+        id: 29,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        name: 'Rep 29',
+        phone: '01000000029',
+        vehicle_plate: '7777',
+        is_van_rep: true,
+        is_active: true,
+      })
+      .execute();
+    await anyDb
+      .insertInto('customers')
+      .values({ id: 4, tenant_id: TENANT, metadata: { route: 'عربية 7777' } })
+      .execute();
+    await vehicles.updateFleetVehicle(TENANT, ACCOUNT, Number(v7777.id), { plateNumber: '7778' });
+    const rep29 = await anyDb
+      .selectFrom('delivery_representatives')
+      .selectAll()
+      .where('id', '=', 29)
+      .executeTakeFirstOrThrow();
+    assert.equal(rep29.vehicle_plate, '7778', 're-saving heals the already-renamed rep plate');
+    const cust4 = await anyDb.selectFrom('customers').selectAll().where('id', '=', 4).executeTakeFirstOrThrow();
+    assert.equal(cust4.metadata.route, 'عربية 7778', 're-saving heals customer route text');
+
+    console.log('van fleet status derived checks passed (23 cases)');
   } finally {
     await db.destroy();
   }
