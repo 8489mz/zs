@@ -762,6 +762,7 @@
     "test/critical/kitchen-printer-send.spec.ts",
     "test/critical/deploy-fast-path.spec.ts",
     "test/critical/deploy-fast-path-rollback.spec.ts",
+    "test/critical/deploy-fast-path-review.spec.ts",
     "test/critical/van-clock-skew.spec.ts",
     "test/critical/pos-overpayment-account-allocation.spec.ts"
   ]
