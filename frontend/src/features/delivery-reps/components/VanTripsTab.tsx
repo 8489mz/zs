@@ -199,32 +199,32 @@ export function VanTripsTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }} dir="rtl">
       {/* KPI Metrics */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '14px' }}>
-        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s0', __t('delivery_reps.van_trips_tab.s0', "إجمالي مبيعات سيارات الفان (الرحلات المفتوحة فقط)"))}</span>
-          <span style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', display: 'block', marginTop: '4px' }}>
-            {isTripsLoading || !kpi ? '—' : kpi.salesAmount.toFixed(2)} <span style={{ fontSize: '13px', color: '#94a3b8' }}><CurrencySymbol /></span>
+      <div className="van-hub-kpi-grid-4">
+        <div className="van-hub-kpi-card">
+          <span className="van-hub-kpi-label" style={{ color: '#334155' }}>{__t('delivery_reps.van_trips_tab.s0', __t('delivery_reps.van_trips_tab.s0', "إجمالي مبيعات سيارات الفان (الرحلات المفتوحة فقط)"))}</span>
+          <span className="van-hub-kpi-value" style={{ color: '#0f172a' }}>
+            {isTripsLoading || !kpi ? '—' : kpi.salesAmount.toFixed(2)} <span className="van-hub-kpi-unit" style={{ color: '#475569' }}><CurrencySymbol /></span>
           </span>
         </div>
 
-        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#16a34a', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s1', __t('delivery_reps.van_trips_tab.s1', "إجمالي النقدية المحصلة (كاش) (الرحلات المفتوحة فقط)"))}</span>
-          <span style={{ fontSize: '22px', fontWeight: 800, color: '#15803d', display: 'block', marginTop: '4px' }}>
-            {isTripsLoading || !kpi ? '—' : kpi.cashCollected.toFixed(2)} <span style={{ fontSize: '13px', color: '#86efac' }}><CurrencySymbol /></span>
+        <div className="van-hub-kpi-card">
+          <span className="van-hub-kpi-label" style={{ color: '#15803d' }}>{__t('delivery_reps.van_trips_tab.s1', __t('delivery_reps.van_trips_tab.s1', "إجمالي النقدية المحصلة (كاش) (الرحلات المفتوحة فقط)"))}</span>
+          <span className="van-hub-kpi-value" style={{ color: '#166534' }}>
+            {isTripsLoading || !kpi ? '—' : kpi.cashCollected.toFixed(2)} <span className="van-hub-kpi-unit" style={{ color: '#15803d' }}><CurrencySymbol /></span>
           </span>
         </div>
 
-        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#4338ca', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s2', __t('delivery_reps.van_trips_tab.s2', "إجمالي البضاعة المشحونة بالفان (الرحلات المفتوحة فقط)"))}</span>
-          <span style={{ fontSize: '22px', fontWeight: 800, color: '#312e81', display: 'block', marginTop: '4px' }}>
-            {isTripsLoading || !kpi ? '—' : kpi.loadedAmount.toFixed(2)} <span style={{ fontSize: '13px', color: '#a5b4fc' }}><CurrencySymbol /></span>
+        <div className="van-hub-kpi-card">
+          <span className="van-hub-kpi-label" style={{ color: '#3730a3' }}>{__t('delivery_reps.van_trips_tab.s2', __t('delivery_reps.van_trips_tab.s2', "إجمالي البضاعة المشحونة بالفان (الرحلات المفتوحة فقط)"))}</span>
+          <span className="van-hub-kpi-value" style={{ color: '#1e1b4b' }}>
+            {isTripsLoading || !kpi ? '—' : kpi.loadedAmount.toFixed(2)} <span className="van-hub-kpi-unit" style={{ color: '#4338ca' }}><CurrencySymbol /></span>
           </span>
         </div>
 
-        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#d97706', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s3', __t('delivery_reps.van_trips_tab.s3', "السيارات في خط السير الآن"))}</span>
-          <span style={{ fontSize: '22px', fontWeight: 800, color: '#b45309', display: 'block', marginTop: '4px' }}>
-            {activeTripsCount ?? '—'} <span style={{ fontSize: '12px', color: '#f59e0b', fontWeight: 600 }}>{__t('delivery_reps.van_trips_tab.s4', __t('delivery_reps.van_trips_tab.s4', "رحلات مفتوحة"))}</span>
+        <div className="van-hub-kpi-card">
+          <span className="van-hub-kpi-label" style={{ color: '#b45309' }}>{__t('delivery_reps.van_trips_tab.s3', __t('delivery_reps.van_trips_tab.s3', "السيارات في خط السير الآن"))}</span>
+          <span className="van-hub-kpi-value" style={{ color: '#92400e' }}>
+            {activeTripsCount ?? '—'} <span className="van-hub-kpi-unit" style={{ fontSize: '12.5px', color: '#b45309' }}>{__t('delivery_reps.van_trips_tab.s4', __t('delivery_reps.van_trips_tab.s4', "رحلات مفتوحة"))}</span>
           </span>
         </div>
       </div>
@@ -233,21 +233,21 @@ export function VanTripsTab() {
       all-trips sales + cash beside the open-only cards above. The
       open-only cards keep their meaning; this row is the one that
       still shows money once every trip is settled. */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '14px' }}>
-        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#64748b', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s115', __t('delivery_reps.van_trips_tab.s115', "إجمالي مبيعات سيارات الفان (كل الرحلات)"))}</span>
-          <span style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a', display: 'block', marginTop: '4px' }}>
-            {isTripsLoading || !allTripsKpi ? '—' : allTripsKpi.salesAmount.toFixed(2)} <span style={{ fontSize: '13px', color: '#94a3b8' }}><CurrencySymbol /></span>
+      <div className="van-hub-kpi-grid-2">
+        <div className="van-hub-kpi-card">
+          <span className="van-hub-kpi-label" style={{ color: '#334155' }}>{__t('delivery_reps.van_trips_tab.s115', __t('delivery_reps.van_trips_tab.s115', "إجمالي مبيعات سيارات الفان (كل الرحلات)"))}</span>
+          <span className="van-hub-kpi-value" style={{ color: '#0f172a' }}>
+            {isTripsLoading || !allTripsKpi ? '—' : allTripsKpi.salesAmount.toFixed(2)} <span className="van-hub-kpi-unit" style={{ color: '#475569' }}><CurrencySymbol /></span>
           </span>
-          <span style={{ fontSize: '11px', fontWeight: 600, color: '#94a3b8', display: 'block', marginTop: '2px' }}>
+          <span className="van-hub-kpi-sub">
             {isTripsLoading || !allTripsKpi ? '—' : `${allTripsKpi.settledTripsCount} رحلة مغلقة من أصل ${allTripsKpi.tripsCount}`}
           </span>
         </div>
 
-        <div style={{ background: '#ffffff', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#16a34a', display: 'block' }}>{__t('delivery_reps.van_trips_tab.s116', __t('delivery_reps.van_trips_tab.s116', "إجمالي النقدية المحصلة (كاش) (كل الرحلات)"))}</span>
-          <span style={{ fontSize: '22px', fontWeight: 800, color: '#15803d', display: 'block', marginTop: '4px' }}>
-            {isTripsLoading || !allTripsKpi ? '—' : allTripsKpi.cashCollected.toFixed(2)} <span style={{ fontSize: '13px', color: '#86efac' }}><CurrencySymbol /></span>
+        <div className="van-hub-kpi-card">
+          <span className="van-hub-kpi-label" style={{ color: '#15803d' }}>{__t('delivery_reps.van_trips_tab.s116', __t('delivery_reps.van_trips_tab.s116', "إجمالي النقدية المحصلة (كاش) (كل الرحلات)"))}</span>
+          <span className="van-hub-kpi-value" style={{ color: '#166534' }}>
+            {isTripsLoading || !allTripsKpi ? '—' : allTripsKpi.cashCollected.toFixed(2)} <span className="van-hub-kpi-unit" style={{ color: '#15803d' }}><CurrencySymbol /></span>
           </span>
         </div>
       </div>
@@ -259,7 +259,7 @@ export function VanTripsTab() {
           background: '#ffffff',
           padding: '12px 16px',
           borderRadius: '12px',
-          border: '1px solid #e2e8f0',
+          border: '1px solid #cbd5e1',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
@@ -268,7 +268,7 @@ export function VanTripsTab() {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: '#475569' }}>{__t('delivery_reps.van_trips_tab.s5', __t('delivery_reps.van_trips_tab.s5', "تصفية حسب الحالة:"))}</span>
+          <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#334155' }}>{__t('delivery_reps.van_trips_tab.s5', __t('delivery_reps.van_trips_tab.s5', "تصفية حسب الحالة:"))}</span>
           <div style={{ display: 'flex', gap: '6px' }}>
             {[
               { label: __t('delivery_reps.van_trips_tab.s6', __t('delivery_reps.van_trips_tab.s6', "كافة الرحلات")), value: '' },
@@ -282,12 +282,12 @@ export function VanTripsTab() {
                 style={{
                   padding: '6px 12px',
                   borderRadius: '7px',
-                  fontSize: '12px',
+                  fontSize: '12.5px',
                   fontWeight: 600,
-                  border: 'none',
+                  border: tripStatusFilter === f.value ? '1px solid #170e5e' : '1px solid #cbd5e1',
                   cursor: 'pointer',
-                  background: tripStatusFilter === f.value ? '#170e5e' : '#f1f5f9',
-                  color: tripStatusFilter === f.value ? '#ffffff' : '#475569',
+                  background: tripStatusFilter === f.value ? '#170e5e' : '#f8fafc',
+                  color: tripStatusFilter === f.value ? '#ffffff' : '#1e293b',
                   transition: 'none',
                 }}
               >
@@ -298,14 +298,15 @@ export function VanTripsTab() {
         </div>
 
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 600 }}>
+          <span className="van-hub-num" style={{ fontSize: '12.5px', color: '#475569', fontWeight: 700 }}>
             {__t('delivery_reps.van_trips_tab.s9', __t('delivery_reps.van_trips_tab.s9', "إجمالي السجلات:"))} {resolveCountBadge({ isUnknown: isTripsLoading || isTripsError, count: trips.length })}
           </span>
           <Button
             variant="secondary"
             disabled={isRefreshing}
             style={{
-              fontSize: '12px',
+              fontSize: '12.5px',
+              color: '#1e293b',
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
@@ -325,148 +326,130 @@ export function VanTripsTab() {
         </div>
       </div>
 
-      {/* Trips Table (Zero Horizontal Scroll Standard) */}
-      <div
-        style={{
-          background: '#ffffff',
-          borderRadius: '12px',
-          border: '1px solid #e2e8f0',
-          overflowX: 'auto',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-          width: '100%',
-          boxSizing: 'border-box',
-        }}
-      >
+      {/* Trips Table */}
+      <div className="van-hub-table-card">
         {isTripsLoading ? (
-          <div style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontWeight: 700 }}>
+          <div style={{ padding: '60px', textAlign: 'center', color: '#475569', fontWeight: 700 }}>
             {__t('delivery_reps.van_trips_tab.s13', __t('delivery_reps.van_trips_tab.s13', "جاري تحميل رحلات التوزيع..."))}
           </div>
         ) : trips.length === 0 ? (
-          <div style={{ padding: '60px', textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
+          <div style={{ padding: '60px', textAlign: 'center', color: '#475569', fontWeight: 600 }}>
             {__t('delivery_reps.van_trips_tab.s14', __t('delivery_reps.van_trips_tab.s14', "لا توجد رحلات توزيع مسجلة مطابقة للفلاتر."))}
           </div>
         ) : (
-          <table
-            style={{
-              width: '100%', minWidth: 920,
-              borderCollapse: 'collapse',
-              textAlign: 'right',
-              fontSize: '12px',
-              tableLayout: 'fixed',
-            }}
-          >
+          <table className="van-hub-trips-table">
             <colgroup>
-              <col style={{ width: '4%' }} />
-              <col style={{ width: '13%' }} />
-              <col style={{ width: '9%' }} />
+              <col style={{ width: '3.5%' }} />
+              <col style={{ width: '12.5%' }} />
               <col style={{ width: '8%' }} />
-              <col style={{ width: '7%' }} />
+              <col style={{ width: '8%' }} />
+              <col style={{ width: '8.5%' }} />
               <col style={{ width: '7.5%' }} />
               <col style={{ width: '7.5%' }} />
               <col style={{ width: '7.5%' }} />
-              <col style={{ width: '5.5%' }} />
-              <col style={{ width: '9%' }} />
-              <col style={{ width: '22%' }} />
+              <col style={{ width: '6.5%' }} />
+              <col style={{ width: '14%' }} />
+              <col style={{ width: '16.5%' }} />
             </colgroup>
             <thead>
-              <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
-                <th style={{ padding: '9px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px' }}>#</th>
-                <th style={{ padding: '9px 6px', fontWeight: 700, fontSize: '11.5px' }}>{__t('delivery_reps.van_trips_tab.s15', __t('delivery_reps.van_trips_tab.s15', "المندوب والمركبة"))}</th>
-                <th style={{ padding: '9px 6px', fontWeight: 700, fontSize: '11.5px' }}>{__t('delivery_reps.van_trips_tab.s16', __t('delivery_reps.van_trips_tab.s16', "الوردية والعداد"))}</th>
-                <th style={{ padding: '9px 6px', fontWeight: 700, fontSize: '11.5px' }}>{__t('delivery_reps.van_trips_tab.s17', __t('delivery_reps.van_trips_tab.s17', "المستودع"))}</th>
-                <th style={{ padding: '9px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px' }}>{__t('delivery_reps.van_trips_tab.s18', __t('delivery_reps.van_trips_tab.s18', "الحالة"))}</th>
-                <th style={{ padding: '9px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px' }}>{__t('delivery_reps.van_trips_tab.s19', __t('delivery_reps.van_trips_tab.s19', "المحمّل"))}</th>
-                <th style={{ padding: '9px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px' }}>{__t('delivery_reps.van_trips_tab.s20', __t('delivery_reps.van_trips_tab.s20', "المبيعات"))}</th>
-                <th style={{ padding: '9px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px' }}>{__t('delivery_reps.van_trips_tab.s21', __t('delivery_reps.van_trips_tab.s21', "المحصّل"))}</th>
-                <th style={{ padding: '9px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px' }}>{__t('delivery_reps.van_trips_tab.s22', __t('delivery_reps.van_trips_tab.s22', "عجز / زيادة"))}</th>
-                <th style={{ padding: '9px 6px', fontWeight: 700, fontSize: '11.5px' }}>{__t('delivery_reps.van_trips_tab.s23', __t('delivery_reps.van_trips_tab.s23', "التاريخ والتوقيت"))}</th>
-                <th style={{ padding: '9px 6px', fontWeight: 700, textAlign: 'center', fontSize: '11.5px' }}>{__t('delivery_reps.van_trips_tab.s24', __t('delivery_reps.van_trips_tab.s24', "الإجراءات"))}</th>
+              <tr>
+                <th style={{ textAlign: 'center' }}>#</th>
+                <th>{__t('delivery_reps.van_trips_tab.s15', __t('delivery_reps.van_trips_tab.s15', "المندوب والمركبة"))}</th>
+                <th>{__t('delivery_reps.van_trips_tab.s16', __t('delivery_reps.van_trips_tab.s16', "الوردية والعداد"))}</th>
+                <th>{__t('delivery_reps.van_trips_tab.s17', __t('delivery_reps.van_trips_tab.s17', "المستودع"))}</th>
+                <th style={{ textAlign: 'center' }}>{__t('delivery_reps.van_trips_tab.s18', __t('delivery_reps.van_trips_tab.s18', "الحالة"))}</th>
+                <th style={{ textAlign: 'center' }}>{__t('delivery_reps.van_trips_tab.s19', __t('delivery_reps.van_trips_tab.s19', "المحمّل"))}</th>
+                <th style={{ textAlign: 'center' }}>{__t('delivery_reps.van_trips_tab.s20', __t('delivery_reps.van_trips_tab.s20', "المبيعات"))}</th>
+                <th style={{ textAlign: 'center' }}>{__t('delivery_reps.van_trips_tab.s21', __t('delivery_reps.van_trips_tab.s21', "المحصّل"))}</th>
+                <th style={{ textAlign: 'center' }}>{__t('delivery_reps.van_trips_tab.s22', __t('delivery_reps.van_trips_tab.s22', "عجز / زيادة"))}</th>
+                <th>{__t('delivery_reps.van_trips_tab.s23', __t('delivery_reps.van_trips_tab.s23', "التاريخ والتوقيت"))}</th>
+                <th style={{ textAlign: 'center' }}>{__t('delivery_reps.van_trips_tab.s24', __t('delivery_reps.van_trips_tab.s24', "الإجراءات"))}</th>
               </tr>
             </thead>
             <tbody>
               {trips.map((t) => (
-                <tr key={t.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                  <td style={{ padding: '8px 6px', fontFamily: 'monospace', fontWeight: 800, color: '#0f172a', textAlign: 'center', fontSize: '11.5px' }}>
+                <tr key={t.id}>
+                  <td className="van-hub-num" style={{ fontWeight: 800, color: '#0f172a', textAlign: 'center' }}>
                     #{t.id}
                   </td>
-                  <td style={{ padding: '8px 6px' }}>
-                    <div style={{ fontWeight: 800, color: vanRepColor(t.repId).fg, background: vanRepColor(t.repId).bg, borderRadius: '6px', padding: '1px 7px', display: 'inline-block', fontSize: '12px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <td>
+                    <div style={{ fontWeight: 800, color: vanRepColor(t.repId).fg, background: vanRepColor(t.repId).bg, borderRadius: '6px', padding: '2px 8px', display: 'inline-block', fontSize: '12.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
                       {t.repName}
                     </div>
-                    <div style={{ display: 'flex', gap: '4px', alignItems: 'center', marginTop: '2px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: '4px', alignItems: 'center', marginTop: '3px', flexWrap: 'wrap' }}>
                       {t.vehiclePlate ? (
-                        <span style={{ fontSize: '10px', background: '#f0f9ff', color: '#0284c7', border: '1px solid #bae6fd', padding: '0 4px', borderRadius: '4px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                        <span style={{ fontSize: '12px', background: '#f0f9ff', color: '#0369a1', border: '1px solid #bae6fd', padding: '0 5px', borderRadius: '4px', fontWeight: 700, whiteSpace: 'nowrap' }}>
                           {t.vehiclePlate}
                         </span>
                       ) : null}
-                      <span style={{ fontSize: '10.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <span title={t.vanLocationName} style={{ fontSize: '12px', color: '#475569', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
                         {t.vanLocationName}
                       </span>
                     </div>
                   </td>
-                  <td style={{ padding: '8px 6px' }}>
-                    <div style={{ fontWeight: 600, color: '#334155', fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+                  <td>
+                    <div style={{ fontWeight: 700, color: '#1e293b', fontSize: '12.5px', whiteSpace: 'nowrap' }}>
                       {t.shiftName || __t('delivery_reps.van_trips_tab.s25', __t('delivery_reps.van_trips_tab.s25', "وردية أساسية"))}
                     </div>
                     {t.startOdometer !== undefined && (
-                      <div style={{ fontSize: '10px', color: '#64748b', fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                      <div className="van-hub-num" style={{ fontSize: '12px', color: '#475569', fontWeight: 600, whiteSpace: 'nowrap', marginTop: '2px' }}>
                         {__t('delivery_reps.van_trips_tab.s26', __t('delivery_reps.van_trips_tab.s26', "عداد:"))} {t.startOdometer} {t.endOdometer ? `← ${t.endOdometer}` : ''}
                       </div>
                     )}
                   </td>
-                  <td style={{ padding: '8px 6px', color: '#475569', fontWeight: 600, fontSize: '11.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  <td title={t.sourceWarehouseName} style={{ color: '#334155', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {t.sourceWarehouseName}
                   </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'center' }}>
+                  <td style={{ textAlign: 'center' }}>
                     <span
                       style={{
                         display: 'inline-block',
-                        padding: '2px 6px',
+                        padding: '3px 8px',
                         borderRadius: '10px',
-                        fontSize: '10.5px',
+                        fontSize: '12px',
                         fontWeight: 700,
                         background: t.status === 'open' ? '#dcfce7' : '#f1f5f9',
-                        color: t.status === 'open' ? '#15803d' : '#475569',
-                        border: `1px solid ${t.status === 'open' ? '#bbf7d0' : '#e2e8f0'}`,
+                        color: t.status === 'open' ? '#166534' : '#334155',
+                        border: `1px solid ${t.status === 'open' ? '#86efac' : '#cbd5e1'}`,
                         whiteSpace: 'nowrap',
                       }}
                     >
                       {t.status === 'open' ? __t('delivery_reps.van_trips_tab.s27', __t('delivery_reps.van_trips_tab.s27', "نشطة بالشارع")) : __t('delivery_reps.van_trips_tab.s28', __t('delivery_reps.van_trips_tab.s28', "تمت التصفية"))}
                     </span>
                   </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'center', fontWeight: 700, color: '#1e293b', fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+                  <td className="van-hub-num" style={{ textAlign: 'center', fontWeight: 700, color: '#1e293b', whiteSpace: 'nowrap' }}>
                     {t.loadedAmount.toFixed(2)} <CurrencySymbol />
                   </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'center', fontWeight: 800, color: '#0f172a', fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+                  <td className="van-hub-num" style={{ textAlign: 'center', fontWeight: 800, color: '#0f172a', whiteSpace: 'nowrap' }}>
                     {t.salesAmount.toFixed(2)} <CurrencySymbol />
                   </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'center', fontWeight: 800, color: '#15803d', fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+                  <td className="van-hub-num" style={{ textAlign: 'center', fontWeight: 800, color: '#15803d', whiteSpace: 'nowrap' }}>
                     {t.cashCollected.toFixed(2)} <CurrencySymbol />
                   </td>
-                  <td style={{ padding: '8px 6px', textAlign: 'center', fontFamily: 'monospace', fontWeight: 800, fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+                  <td className="van-hub-num" style={{ textAlign: 'center', fontWeight: 800, whiteSpace: 'nowrap' }}>
                     {t.variance === 0 ? (
-                      <span style={{ color: '#94a3b8' }}>0.00</span>
+                      <span style={{ color: '#475569' }}>0.00</span>
                     ) : t.variance < 0 ? (
                       <span style={{ color: '#dc2626' }}>{t.variance.toFixed(2)}</span>
                     ) : (
-                      <span style={{ color: '#2563eb' }}>+{t.variance.toFixed(2)}</span>
+                      <span style={{ color: '#1d4ed8' }}>+{t.variance.toFixed(2)}</span>
                     )}
                   </td>
-                  <td style={{ padding: '8px 6px', fontSize: '10.5px', color: '#64748b', lineHeight: 1.3 }}>
+                  <td className="van-hub-num" style={{ fontSize: '12px', color: '#334155', fontWeight: 600, lineHeight: 1.45 }}>
                     <div style={{ whiteSpace: 'nowrap' }}>{__t('delivery_reps.van_trips_tab.s29', __t('delivery_reps.van_trips_tab.s29', "بدء:"))} {formatVanDateTime(t.openedAt, vanTimezone)}</div>
                     {t.closedAt && (
-                      <div style={{ color: '#94a3b8', whiteSpace: 'nowrap' }}>
+                      <div style={{ color: '#475569', fontWeight: 500, whiteSpace: 'nowrap' }}>
                         {__t('delivery_reps.van_trips_tab.s30', __t('delivery_reps.van_trips_tab.s30', "إغلاق:"))} {formatVanDateTime(t.closedAt, vanTimezone)}
                       </div>
                     )}
                   </td>
-                                    <td data-testid="van-trip-actions" style={{ padding: '8px 6px', textAlign: 'center', overflow: 'visible' }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', width: '100%', minWidth: '150px' }}>
-                      <Button variant="secondary" style={{ fontSize: '11px', padding: '3px 4px', whiteSpace: 'nowrap', width: '100%' }} onClick={() => setSelectedTripId(t.id)}>
+                  <td data-testid="van-trip-actions" style={{ textAlign: 'center', overflow: 'visible' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px', width: '100%', minWidth: '164px' }}>
+                      <Button variant="secondary" style={{ fontSize: '12px', padding: '4px 6px', minHeight: '32px', whiteSpace: 'nowrap', width: '100%', color: '#1e293b' }} onClick={() => setSelectedTripId(t.id)}>
                         {__t('delivery_reps.van_trips_tab.s31', 'تفاصيل ↗')}
                       </Button>
                       {t.status !== 'settled' ? (
-                        <Button variant="primary" style={{ fontSize: '11px', padding: '3px 4px', whiteSpace: 'nowrap', width: '100%', backgroundColor: '#170e5e', color: '#ffffff' }} onClick={() => setSettlingTripId(t.id)}>
+                        <Button variant="primary" style={{ fontSize: '12px', padding: '4px 6px', minHeight: '32px', whiteSpace: 'nowrap', width: '100%', backgroundColor: '#170e5e', color: '#ffffff' }} onClick={() => setSettlingTripId(t.id)}>
                           تسوية وإغلاق
                         </Button>
                       ) : (

@@ -1,0 +1,216 @@
+/* ============================================================================
+   Van Sales & Fleet Hub (مركز إدارة سيارات التوزيع وأسطول الفان)
+   Text Sharpness, ClearType Restoration & High-Contrast Readability
+   Scoped strictly to .van-admin-hub-page — zero impact on other routes.
+   ============================================================================ */
+
+/* 1. Remove permanent GPU compositing layer (`will-change: opacity, transform`
+      from base.css) on <main class="page-stack"> while rendering Van Sales Hub.
+      On Windows Chrome/Edge, promoting a transparent <main> disables ClearType
+      LCD subpixel antialiasing and causes subpixel texture resampling blur
+      compared to the non-composited sidebar and topbar. */
+.content-wrap > .page-stack:has(.van-admin-hub-page),
+.content-wrap > .page-shell:has(.van-admin-hub-page),
+.content-wrap > main:has(.van-admin-hub-page) {
+  animation: none !important;
+  will-change: auto !important;
+  transform: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 2. Restore native OS subpixel font rendering for Arabic UI inside Van Hub
+      (counteracting html { -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility; } in global-visual-refresh.css). */
+html[dir="rtl"] .van-admin-hub-page,
+html[dir="rtl"] .van-admin-hub-page * {
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+  text-rendering: auto;
+}
+
+/* 3. Keep cards and tables off unnecessary compositing layers */
+.van-admin-hub-page .van-hub-kpi-card,
+.van-admin-hub-page .van-hub-closing-card,
+.van-admin-hub-page .van-hub-table-card,
+.van-admin-hub-page table {
+  will-change: auto;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 4. Tabular numerals for aligned, crisp financial figures and dates */
+.van-admin-hub-page .van-hub-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* 5. KPI Card Grids & High-Contrast Typography */
+.van-admin-hub-page .van-hub-kpi-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.van-admin-hub-page .van-hub-kpi-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.van-admin-hub-page .van-hub-kpi-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1180px) {
+  .van-admin-hub-page .van-hub-kpi-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
+  .van-admin-hub-page .van-hub-kpi-grid-3,
+  .van-admin-hub-page .van-hub-kpi-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.van-admin-hub-page .van-hub-kpi-card {
+  background: #ffffff;
+  border-radius: 12px;
+  padding: 15px 16px;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  min-width: 0;
+}
+
+.van-admin-hub-page .van-hub-kpi-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  display: block;
+}
+
+.van-admin-hub-page .van-hub-kpi-value {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.3;
+  display: block;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.van-admin-hub-page .van-hub-kpi-unit {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.van-admin-hub-page .van-hub-kpi-sub {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  display: block;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 6. Day Closing Summary Card & Table ("ملخص إغلاق اليوم") */
+.van-admin-hub-page .van-hub-closing-card {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.van-admin-hub-page .van-hub-closing-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: #0f172a;
+  margin-bottom: 10px;
+}
+
+.van-admin-hub-page .van-hub-closing-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: right;
+  color: #0f172a;
+}
+
+.van-admin-hub-page .van-hub-closing-table thead th {
+  background: #f8fafc;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 9px 12px;
+  border-bottom: 1px solid #cbd5e1;
+  position: static;
+}
+
+.van-admin-hub-page .van-hub-closing-table tbody td {
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  border-bottom: 1px solid #e2e8f0;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.van-admin-hub-page .van-hub-closing-table tbody tr.van-hub-closing-total td {
+  font-weight: 800;
+  color: #0f172a;
+  background: #f8fafc;
+  border-bottom: none;
+}
+
+/* 7. Trips Table: crisp contrast, min 12px details/dates, non-sticky headers */
+.van-admin-hub-page .van-hub-table-card {
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid #cbd5e1;
+  overflow-x: auto;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.van-admin-hub-page .van-hub-trips-table {
+  width: 100%;
+  min-width: 1120px;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: 12.5px;
+  table-layout: fixed;
+  color: #0f172a;
+}
+
+.van-admin-hub-page .van-hub-trips-table thead th {
+  padding: 10px 6px;
+  font-weight: 700;
+  font-size: 12px;
+  color: #334155;
+  background: #f8fafc;
+  border-bottom: 1px solid #cbd5e1;
+  position: static;
+  white-space: nowrap;
+}
+
+.van-admin-hub-page .van-hub-trips-table tbody td {
+  padding: 9px 6px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: middle;
+  font-size: 12.5px;
+  color: #0f172a;
+}
+
+.van-admin-hub-page .van-hub-trips-table tbody tr:hover {
+  background: #f8fafc;
+}
