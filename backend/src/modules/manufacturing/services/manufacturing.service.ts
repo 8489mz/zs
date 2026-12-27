@@ -74,7 +74,7 @@ export class ManufacturingService {
     tenantId: string,
     lines: CreateBomDto['lines'],
     kept: DocumentUnitClaim[] = [],
-  ): Promise<CreateBomDto['lines']> {
+  ): Promise<Array<CreateBomDto['lines'][number] & { unitMultiplier: number }>> {
     const units = await resolveDocumentUnits(
       trx,
       tenantId,

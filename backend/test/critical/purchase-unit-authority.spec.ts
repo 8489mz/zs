@@ -170,7 +170,7 @@ async function main(): Promise<void> {
   );
 
   // A request body cannot declare lines as carried.
-  const spoofed = { productId: ordered, unitName: 'كرتونة', unitMultiplier: 12 };
+  const spoofed = { unitName: 'كرتونة', unitMultiplier: 12 };
   await assert.rejects(
     flow.purchases.createPurchase(
       payload(flow, [{ productId: ordered, qty: 1, cost: 120, ...spoofed }], {
