@@ -14,7 +14,7 @@ const th: React.CSSProperties = {
   fontWeight: 700,
   color: '#475569',
   textAlign: 'start',
-  padding: '8px 8px',
+  padding: '7px 6px',
   borderBottom: '1px solid #e2e8f0',
   background: '#f8fafc',
   whiteSpace: 'normal',
@@ -24,10 +24,12 @@ const th: React.CSSProperties = {
 const td: React.CSSProperties = {
   fontSize: '12px',
   color: '#0f172a',
-  padding: '8px 8px',
+  padding: '7px 6px',
   borderBottom: '1px solid #f1f5f9',
   verticalAlign: 'top',
   wordBreak: 'break-word',
+  overflowWrap: 'anywhere',
+  lineHeight: 1.45,
 };
 
 const sub: React.CSSProperties = { display: 'block', fontSize: '11px', color: '#64748b', marginTop: '2px', lineHeight: 1.55 };
@@ -126,14 +128,14 @@ export function RepsTable({ reps, totals, selectedRepId, onSelectRep }: RepsTabl
   ];
 
   return (
-    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', overflowX: 'auto', minWidth: 0 }}>
+    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', overflowX: 'hidden', minWidth: 0 }}>
       <div style={{ padding: '12px 14px 4px', fontSize: '13.5px', fontWeight: 800, color: '#0f172a' }}>
         {t('delivery_reps.van_reports.reps_table_title', 'ملخص المناديب')}
         <span style={{ display: 'block', fontSize: '11.5px', fontWeight: 600, color: '#64748b', marginTop: '2px' }}>
           {t('delivery_reps.van_reports.reps_table_hint', 'اضغط على مندوب لفلترة التبويبات التفصيلية به، واضغط مرة أخرى للإلغاء')}
         </span>
       </div>
-      <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', minWidth: '820px' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
         <colgroup>
           <col style={{ width: '13%' }} />
           <col style={{ width: '15%' }} />
@@ -198,7 +200,7 @@ export function RepsTable({ reps, totals, selectedRepId, onSelectRep }: RepsTabl
           )}
         </tbody>
         <tfoot>
-          <tr style={{ background: '#f8fafc', fontWeight: 700 }}>
+          <tr style={{ background: '#eef2ff', fontWeight: 700, borderTop: '2px solid #c7d2fe' }}>
             <td style={td}>
               <strong>{t('delivery_reps.van_reports.total_row', 'الإجمالي')}</strong>
               <span style={sub}>

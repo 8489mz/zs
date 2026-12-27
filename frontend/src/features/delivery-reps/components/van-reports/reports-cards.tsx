@@ -18,7 +18,10 @@ const cardStyle: React.CSSProperties = {
   background: '#ffffff',
   border: '1px solid #e2e8f0',
   borderRadius: '12px',
-  padding: '14px',
+  padding: '12px',
+  height: '100%',
+  display: 'flex',
+  flexDirection: 'column',
   boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
   minWidth: 0,
   boxSizing: 'border-box',
@@ -34,7 +37,7 @@ const cardTitle: React.CSSProperties = {
 };
 
 const cardValue: React.CSSProperties = {
-  fontSize: '21px',
+  fontSize: '19px',
   fontWeight: 800,
   color: '#0f172a',
   display: 'block',
@@ -47,7 +50,8 @@ const detailLine: React.CSSProperties = {
   color: '#64748b',
   display: 'block',
   marginTop: '4px',
-  lineHeight: 1.6,
+  lineHeight: 1.55,
+  overflowWrap: 'anywhere',
 };
 
 function Detail({ children, color }: { children: ReactNode; color?: string }) {
@@ -98,7 +102,7 @@ export function ExceptionsStrip({ exceptions }: { exceptions: VanReportException
   }
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '10px' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
       {chips.map((chip) => (
         <div key={chip.key} style={{ ...cardStyle, background: chip.bg, padding: '10px 12px' }}>
           <span style={{ ...cardTitle, color: chip.tone }}>
@@ -122,7 +126,7 @@ export function ReportsCards({ cards }: { cards: VanReportCards }) {
   const visits = cards.visits;
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(215px, 1fr))', gap: '12px' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', alignItems: 'stretch' }}>
       <div style={cardStyle}>
         <span style={cardTitle}>
           <BarChartIcon size={15} color="#170e5e" />
@@ -130,11 +134,15 @@ export function ReportsCards({ cards }: { cards: VanReportCards }) {
         </span>
         <span style={cardValue}>{money(cards.netSales.netSalesInclTax)}</span>
         <Detail>
-          {t('delivery_reps.van_reports.before_tax', 'قبل الضريبة')}: {money(cards.netSales.netBeforeTax)} •{' '}
+          {t('delivery_reps.van_reports.before_tax', 'قبل الضريبة')}: {money(cards.netSales.netBeforeTax)}
+        </Detail>
+        <Detail>
           {t('delivery_reps.van_reports.tax', 'الضريبة')}: {money(cards.netSales.taxAmount)}
         </Detail>
         <Detail>
-          {t('delivery_reps.van_reports.gross', 'إجمالي البيع')}: {money(cards.netSales.grossSales)} •{' '}
+          {t('delivery_reps.van_reports.gross', 'إجمالي البيع')}: {money(cards.netSales.grossSales)}
+        </Detail>
+        <Detail>
           {t('delivery_reps.van_reports.approved_returns', 'مرتجع معتمد')}: {money(cards.netSales.approvedReturns)} •{' '}
           {cards.netSales.invoiceCount} {t('delivery_reps.van_reports.invoice_unit', 'فاتورة')}
         </Detail>

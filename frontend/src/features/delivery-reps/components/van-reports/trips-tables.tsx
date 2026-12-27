@@ -20,7 +20,6 @@ export function VisitsTable({ rows }: { rows: VanReportVisitRow[] }) {
   return (
     <SimpleTable
       empty={rows.length === 0}
-      minWidth="680px"
       colWidths={['12%', '22%', '16%', '12%', '22%', '16%']}
       columns={[
         t('delivery_reps.van_reports.col_day', 'اليوم'),
@@ -51,7 +50,6 @@ export function TripsTable({ rows }: { rows: VanReportTripRow[] }) {
   return (
     <SimpleTable
       empty={rows.length === 0}
-      minWidth="820px"
       colWidths={['10%', '13%', '11%', '10%', '9%', '13%', '11%', '12%', '11%']}
       columns={[
         t('delivery_reps.van_reports.col_trip', 'الرحلة'),
@@ -109,7 +107,6 @@ export function CustodyTable({ rows }: { rows: VanReportCustodyRow[] }) {
       </div>
       <SimpleTable
         empty={rows.length === 0}
-        minWidth="860px"
         colWidths={['15%', '7.5%', '7.5%', '7.5%', '7.5%', '8%', '7.5%', '7.5%', '8%', '8%', '8%', '8%']}
         columns={[
           t('delivery_reps.van_reports.vehicle', 'العربية'),

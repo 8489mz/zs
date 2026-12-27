@@ -22,7 +22,7 @@ const th: React.CSSProperties = {
   fontWeight: 700,
   color: '#475569',
   textAlign: 'start',
-  padding: '8px 8px',
+  padding: '7px 6px',
   borderBottom: '1px solid #e2e8f0',
   background: '#f8fafc',
   whiteSpace: 'normal',
@@ -32,10 +32,12 @@ const th: React.CSSProperties = {
 export const td: React.CSSProperties = {
   fontSize: '12px',
   color: '#0f172a',
-  padding: '8px 8px',
+  padding: '7px 6px',
   borderBottom: '1px solid #f1f5f9',
   verticalAlign: 'top',
   wordBreak: 'break-word',
+  overflowWrap: 'anywhere',
+  lineHeight: 1.45,
 };
 
 export const sub: React.CSSProperties = { display: 'block', fontSize: '11px', color: '#64748b', marginTop: '2px' };
@@ -43,24 +45,21 @@ export const sub: React.CSSProperties = { display: 'block', fontSize: '11px', co
 export function SimpleTable({
   columns,
   colWidths,
-  minWidth = '700px',
   children,
   empty,
 }: {
   columns: string[];
   colWidths?: string[];
-  minWidth?: string | number;
   children: ReactNode;
   empty: boolean;
 }) {
   const { t } = useTranslation();
   return (
-    <div style={{ overflowX: 'auto', minWidth: 0, width: '100%' }}>
+    <div style={{ overflowX: 'hidden', minWidth: 0, width: '100%' }}>
       <table
         style={{
           width: '100%',
           borderCollapse: 'collapse',
-          minWidth,
           tableLayout: colWidths && colWidths.length === columns.length ? 'fixed' : 'auto',
         }}
       >
@@ -102,7 +101,6 @@ export function SalesTable({ rows, timezone }: { rows: VanReportSaleRow[]; timez
   return (
     <SimpleTable
       empty={rows.length === 0}
-      minWidth="740px"
       colWidths={['15%', '17%', '13%', '9%', '10%', '24%', '12%']}
       columns={[
         t('delivery_reps.van_reports.col_invoice', 'الفاتورة'),
@@ -148,7 +146,6 @@ export function CollectionsTable({ rows, timezone }: { rows: VanReportCollection
   return (
     <SimpleTable
       empty={rows.length === 0}
-      minWidth="620px"
       colWidths={['18%', '27%', '20%', '17%', '18%']}
       columns={[
         t('delivery_reps.van_reports.col_date', 'التاريخ'),
@@ -200,7 +197,6 @@ export function ReturnsTable({ rows, timezone, canManageReturns, busyReturnId, o
   return (
     <SimpleTable
       empty={rows.length === 0}
-      minWidth="780px"
       colWidths={['14%', '15%', '12%', '11%', '12%', '14%', '10%', '12%']}
       columns={[
         t('delivery_reps.van_reports.col_date', 'التاريخ'),
