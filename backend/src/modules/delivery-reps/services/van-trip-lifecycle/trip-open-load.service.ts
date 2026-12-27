@@ -56,37 +56,6 @@ async function findPendingLoadHolds(
   return holds;
 }
 
-/**
- * INV-VAN-DEFERRED-STOCK-COUNT: no load (opening or supplementary)
- * dispenses on top of a vehicle whose morning count is still owed.
- */
-export async function assertNoPendingDeferredCount(q: any, tenantId: string, repId: number): Promise<void> {
-  // Pre-migration schemas (hand-built test harnesses) have no deferred
-  // columns; probing information_schema first keeps a missing column
-  // from aborting the caller's transaction.
-  const col = await sql<{
-    ok: number;
-  }>`select 1 as ok from information_schema.columns where table_name = 'van_sales_trips' and column_name = 'stock_count_deferred_at'`.execute(
-    q,
-  );
-  if (!col.rows?.length) return;
-  const pending = await q
-    .selectFrom('van_sales_trips')
-    .select(['id'])
-    .where('rep_id', '=', repId)
-    .where('tenant_id', '=', tenantId)
-    .where('stock_count_deferred_at', 'is not', null)
-    .where('stock_count_resolved_at', 'is', null)
-    .executeTakeFirst();
-  if (pending) {
-    throw new AppError(
-      'يوجد جرد صباحي معلّق لبضاعة السيارة من إغلاق امبارح — اعمل الجرد الأول (إبقاء أو إرجاع للمستودع) قبل أي تحميل جديد',
-      'VAN_DEFERRED_COUNT_PENDING',
-      422,
-    );
-  }
-}
-
 @Injectable()
 export class TripOpenLoadService {
   constructor(
@@ -152,10 +121,6 @@ export class TripOpenLoadService {
         'TRIP_ALREADY_OPEN',
         400,
       );
-    }
-
-    if (payload.items && payload.items.length > 0) {
-      await assertNoPendingDeferredCount(q, tenantId, repId);
     }
 
     const vanLoc = payload.externalTrx
@@ -597,7 +562,6 @@ export class TripOpenLoadService {
     if (!hasItemsToLoad) {
       return { ok: true, tripId, totalLoadedValue: 0, itemsCount: 0 };
     }
-    await assertNoPendingDeferredCount(q, tenantId, repId);
 
     const resolveSuppSystemAuth = async () => {
       if (!payload.externalTrx) {
