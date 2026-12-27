@@ -448,6 +448,12 @@ export class RecordCollectionDto {
   @IsOptional()
   @IsString()
   offlineCreatedAt?: string;
+
+  // INV-VAN-DUPLICATE-COLLECTION-WARNING: set only after the rep
+  // confirmed the same-customer/same-amount/same-day warning.
+  @IsOptional()
+  @IsBoolean()
+  confirmDuplicateCollection?: boolean;
 }
 
 export class ExecuteDamagedSwapDto {

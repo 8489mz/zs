@@ -13,7 +13,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
 | `sales` | 7 | 32 (22) | 6 | 20 | 235 (120) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 71 (38) |
-| `journal_entries` | 1 | 16 (6) | 1 | 16 | 211 (82) |
+| `journal_entries` | 1 | 16 (6) | 1 | 16 | 212 (83) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 73 (38) |
 
 ## `treasury_transactions`
@@ -463,6 +463,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/contracting` | `backend/src/modules/contracting/services/contracting-posting.service.ts` | 3 | select, join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-payment-reversal.service.ts` | 3 | select, raw-sql |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-rep-financial-ledger/rep-shortage-custody.slice.ts` | 4 | join |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/van-sales/field-collection.ts` | 1 | select |
 | `modules/hr` | `backend/src/modules/hr/services/end-of-service.service.ts` | 2 | join |
 | `modules/hr` | `backend/src/modules/hr/services/hr-payroll-runs.service.ts` | 1 | raw-sql |
 | `modules/import-sales` | `backend/src/modules/import-sales/services/import-closure-audit.service.ts` | 1 | join |

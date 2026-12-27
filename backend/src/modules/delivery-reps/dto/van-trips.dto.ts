@@ -384,3 +384,51 @@ export class ReverseFieldCollectionDto {
   @MaxLength(500)
   reason!: string;
 }
+
+export class VehicleStockReturnItemDto {
+  @IsInt()
+  @Min(1)
+  productId!: number;
+
+  @IsNumber()
+  @Min(0.001)
+  qty!: number;
+}
+
+export class ReturnVehicleStockDto {
+  @IsInt()
+  @Min(1)
+  warehouseId!: number;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => VehicleStockReturnItemDto)
+  items!: VehicleStockReturnItemDto[];
+
+  @IsString()
+  @IsNotEmpty()
+  supervisorPassword!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  clientTxId?: string;
+}
+
+export class ResolveVehicleStockCountDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => CountedStockDto)
+  countedStock!: CountedStockDto[];
+
+  @IsIn(['keep', 'return_all', 'return_part'])
+  returnMode!: 'keep' | 'return_all' | 'return_part';
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => VehicleStockReturnItemDto)
+  returnStock?: VehicleStockReturnItemDto[];
+}

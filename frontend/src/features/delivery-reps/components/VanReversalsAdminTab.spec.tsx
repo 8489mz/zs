@@ -103,6 +103,18 @@ describe("VanReversalsAdminTab", () => {
     expect(filters.style.gridTemplateColumns).toContain("auto-fit");
     expect(filters.children).toHaveLength(6);
 
+    // INV-REVERSALS-PAGE-SECTIONS: three clearly separated cards —
+    // audit log (filters inside it), late discount, collection
+    // reversal — never tables bleeding into each other.
+    const audit = screen.getByTestId("reversals-section-audit");
+    const discount = screen.getByTestId("reversals-section-discount");
+    const collections = screen.getByTestId("reversals-section-collections");
+    expect(audit.contains(filters)).toBe(true);
+    expect(audit.textContent).toContain("سجل العمليات العكسية");
+    expect(discount.textContent).toContain("خصم لاحق على فاتورة");
+    expect(collections.textContent).toContain("عكس دفعة تحصيل");
+    expect(screen.getByText("مسح الفلاتر")).toBeTruthy();
+
     expect(await screen.findByText("دفعة معكوسة")).toBeTruthy();
     expect(screen.getByText("اتسجلت مرتين بالغلط")).toBeTruthy();
     expect(screen.getAllByText("المشرف").length).toBeGreaterThan(0);

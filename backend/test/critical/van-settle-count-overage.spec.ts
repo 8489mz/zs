@@ -1175,10 +1175,14 @@ async function main(): Promise<void> {
       assert.ok(vanSource.includes('VAN_STOCK_AUDIT_INCOMPLETE'), 'settleTrip refuses an incomplete audit');
       assert.ok(vanSource.includes('van_stock_overage'), 'settleTrip adds overage units through a named movement');
       assert.ok(vanSource.includes("entry_type: 'stock_overage'"), 'settleTrip records the overage in the rep ledger');
-      assert.ok(vanSource.includes('VAN_STOCK_COUNT_IMPLAUSIBLE'), 'settleTrip refuses an over-ceiling count');
+      assert.ok(vanSource.includes('settleDeferredAudit('), 'settleTrip audits through the single deferred-audit door');
       const ceilingSource = readFileSync(
         resolve(here, '../../src/modules/delivery-reps/services/van-trip-lifecycle/van-stock-count-ceiling.slice.ts'),
         'utf8',
+      );
+      assert.ok(
+        ceilingSource.includes('VAN_STOCK_COUNT_IMPLAUSIBLE'),
+        'the shared ceiling audit refuses an over-ceiling count',
       );
       assert.ok(ceilingSource.includes('van_load_in'), 'the ceiling reads the load movements');
       assert.ok(ceilingSource.includes('physicalCountCeiling'), 'the ceiling math is a pure function');
