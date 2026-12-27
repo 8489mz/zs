@@ -565,36 +565,21 @@ async function main(): Promise<void> {
     }
   }
 
-  // 1. I28 — underpaid cash + customer: at base this silently flips to
-  // payment_type 'credit' and posts. After the fix it is rejected
-  // INVALID_PAID_AMOUNT; the cashier must complete the payment or
-  // switch explicitly to credit (D-R4D-1).
-  await check('I28 underpaid cash + customer no longer flips to credit', async () => {
+  // 1. Owner 2026-12-27 supersedes D-R4D-1: part-payment with a
+  // selected customer posts remainder to account as credit.
+  await check('partial cash + customer posts remainder as credit', async () => {
     const { pg, db } = await makeDb();
     try {
       await seedFoundation(db);
       await seedShift(db, 1, 2);
       const { sales } = buildServices(db);
-      await assert.rejects(
-        createAndGetId(
-          sales,
-          posPayload(100, {
-            customerId: 7,
-            payments: [{ paymentChannel: 'cash', amount: 50 }],
-            tenderedAmount: 50,
-          }),
-          cashierAuth,
-        ),
-        (err: any) => err && err.code === 'INVALID_PAID_AMOUNT',
-      );
-      const count = await (db as any)
-        .selectFrom('sales')
-        .select(sql`count(*)`.as('n'))
-        .executeTakeFirst();
-      assert.equal(Number((count as any).n), 0, 'no sale is written');
-    } finally {
-      await db.destroy();
-    }
+      const saleId = await createAndGetId(sales, posPayload(100, {
+        customerId: 7, payments: [{ paymentChannel: 'cash', amount: 50 }], tenderedAmount: 50,
+      }), cashierAuth);
+      const sale = await (db as any).selectFrom('sales').selectAll().where('id','=',saleId).executeTakeFirstOrThrow();
+      assert.equal(sale.payment_type, 'credit');
+      assert.equal(Number(sale.paid_amount), 50);
+    } finally { await db.destroy(); }
   });
 
   // 2. I28, explicit credit still works: an underpaid sale the cashier
