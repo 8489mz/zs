@@ -35,6 +35,7 @@ import {
   upsertWorkCenter,
 } from './manufacturing-work-centers.helper';
 import { roundBaseQty } from '../../../common/utils/unit-base-qty.util';
+import { resolveDocumentUnits, type DocumentUnitClaim } from '../../../common/utils/document-unit-multiplier.engine';
 
 @Injectable()
 export class ManufacturingService {
@@ -65,6 +66,22 @@ export class ManufacturingService {
     if (owned.length !== requested.length) {
       throw new AppError('BOM product not found in tenant', 'BOM_PRODUCT_NOT_FOUND', 404);
     }
+  }
+
+  /** Each recipe line with the multiplier the component's own units give. */
+  private async verifiedBomLines(
+    trx: Kysely<Database> | Transaction<Database>,
+    tenantId: string,
+    lines: CreateBomDto['lines'],
+    kept: DocumentUnitClaim[] = [],
+  ): Promise<CreateBomDto['lines']> {
+    const units = await resolveDocumentUnits(
+      trx,
+      tenantId,
+      lines.map((line) => ({ ...line, productId: line.componentProductId })),
+      { kept, measures: true },
+    );
+    return lines.map((line, index) => ({ ...line, unitMultiplier: units[index]?.multiplier ?? 1 }));
   }
 
   private async assertNoCircularDependency(
@@ -152,7 +169,7 @@ export class ManufacturingService {
 
       bomId = Number(bom.id);
 
-      const lines = payload.lines.map((line) => ({
+      const lines = (await this.verifiedBomLines(trx, scope.tenantId, payload.lines)).map((line) => ({
         tenant_id: scope.tenantId,
         bom_id: bomId,
         component_product_id: line.componentProductId,
@@ -263,6 +280,23 @@ export class ManufacturingService {
         .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
         .execute();
 
+      const storedLines = await trx
+        .selectFrom('manufacturing_bom_lines')
+        .select(['component_product_id', 'unit_name', 'unit_multiplier'])
+        .where('tenant_id', '=', scope.tenantId)
+        .where('bom_id', '=', id)
+        .execute();
+      const verified = await this.verifiedBomLines(
+        trx,
+        scope.tenantId,
+        payload.lines,
+        storedLines.map((line) => ({
+          productId: Number(line.component_product_id),
+          unitName: line.unit_name,
+          unitMultiplier: line.unit_multiplier,
+        })),
+      );
+
       await trx
         .deleteFrom('manufacturing_bom_lines')
         .where('bom_id', 'in', (eb) =>
@@ -270,7 +304,7 @@ export class ManufacturingService {
         )
         .execute();
 
-      const lines = payload.lines.map((line) => ({
+      const lines = verified.map((line) => ({
         tenant_id: scope.tenantId,
         bom_id: id,
         component_product_id: line.componentProductId,

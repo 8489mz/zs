@@ -53,13 +53,12 @@ export default function NewBomPage() {
         productId: Number(selectedProduct.id),
         quantity: quantity,
         overheadCost: overheadCost,
+        // The server derives the unit multiplier from the component's units.
         lines: lines.map(l => {
-          const unitDef = findUnit(l.unitName);
           return {
             componentProductId: Number(l.componentId),
             quantity: l.quantity,
             unitName: l.unitName,
-            unitMultiplier: unitDef ? unitDef.multiplier : 1,
             expectedCost: l.expectedCost,
             wastePercentage: l.wastePercentage || 0,
           };
