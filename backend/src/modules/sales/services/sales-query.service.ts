@@ -359,7 +359,7 @@ export class SalesQueryService {
               'sale_id',
               'payment_channel',
               'amount',
-              'applied_amount',
+              sql<string | null>`to_jsonb(sale_payments)->>'applied_amount'`.as('applied_amount'),
               sql<string | null>`to_jsonb(sale_payments)->>'account_excess_amount'`.as('account_excess_amount'),
             ])
             .where('sale_id', 'in', saleIds)
@@ -635,7 +635,7 @@ export class SalesQueryService {
           'sale_id',
           'payment_channel',
           'amount',
-          'applied_amount',
+          sql<string | null>`to_jsonb(sale_payments)->>'applied_amount'`.as('applied_amount'),
           sql<string | null>`to_jsonb(sale_payments)->>'account_excess_amount'`.as('account_excess_amount'),
         ])
         .where('sale_id', '=', id)
