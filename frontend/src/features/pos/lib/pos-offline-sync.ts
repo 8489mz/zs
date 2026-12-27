@@ -9,6 +9,7 @@ import {
   persistOfflineSaleToVaultIdb,
   removeOfflineSaleFromVaultIdb,
 } from '@/features/pos/lib/pos-offline-vault';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export { APP_NETWORK_STATE_EVENT };
 
@@ -201,7 +202,7 @@ export function getPendingOfflineSoldQuantities(): Map<string, number> {
     for (const sale of pending) {
       for (const item of sale.payload?.cart || []) {
         const pid = String(item.productId || '').trim();
-        const baseQty = Number(item.qty || 0) * Math.max(1, Number(item.unitMultiplier || 1));
+        const baseQty = exactBaseQty(Number(item.qty || 0), Math.max(1, Number(item.unitMultiplier || 1)));
         if (pid && baseQty > 0) {
           soldByProduct.set(pid, (soldByProduct.get(pid) || 0) + baseQty);
         }

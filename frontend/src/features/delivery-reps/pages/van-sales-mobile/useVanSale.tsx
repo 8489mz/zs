@@ -35,6 +35,7 @@ import { applyLinePrice, cartTotals, useVanCartPricing } from '@/features/delive
 import { recordOfflineSaleFallback } from '@/features/delivery-reps/pages/van-sales-mobile/van-sale-offline-fallback';
 import { vanSaleTerms } from '@/features/delivery-reps/utils/van-line-price.utils';
 import { isVanOfflineQueueableError } from '@/features/delivery-reps/utils/van-queueable-error';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export type VanMobileTabKey = 'cockpit' | 'itinerary' | 'inventory' | 'sale' | 'pre-sales' | 'sales-history' | 'collection' | 'fleet' | 'settle' | 'requisitions';
 
@@ -405,7 +406,7 @@ export function useVanSale({
         customerTotalBalance: matchedCustomer?.balance != null ? Number(matchedCustomer.balance) : undefined,
         packagingBreakdown: {
           cartonsCount: Number(cartonsCount) || 0,
-          piecesCount: cart.reduce((s, it) => s + it.qty * (it.unitMultiplier || 1), 0),
+          piecesCount: cart.reduce((s, it) => s + exactBaseQty(it.qty, it.unitMultiplier || 1), 0),
           itemsCount: cart.length,
         },
         deliveryProofPhoto: deliveryProofPhoto || undefined,
@@ -833,7 +834,7 @@ export const SaleCheckoutModal: React.FC<SaleCheckoutModalProps> = ({ sale, data
                 packagingBreakdown: checkoutData.cartonsCount
                   ? {
                       cartonsCount: Number(checkoutData.cartonsCount) || 0,
-                      piecesCount: cart.reduce((s, it) => s + it.qty * (it.unitMultiplier || 1), 0),
+                      piecesCount: cart.reduce((s, it) => s + exactBaseQty(it.qty, it.unitMultiplier || 1), 0),
                       itemsCount: cart.length,
                     }
                   : undefined,

@@ -11,6 +11,7 @@ import {
   formatLoadQtyWithBreakdown,
   orderedLoadUnits,
 } from './loadUnitDisplay';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export interface LoadRequisitionSelectedTabProps {
   activeViewTab: 'catalog' | 'selected';
@@ -251,8 +252,8 @@ export function LoadRequisitionSelectedTab({
                               onDecrement={() => handlePieceDecrement(prod, line.cartons || 0, line.pieces || 0)}
                               onChange={(val) => handleUpdateProductUnits(prod, line.cartons || 0, val)}
                               disabledDecrement={(line.pieces || 0) <= 0}
-                              max={line.availableInWarehouse > 0 ? line.availableInWarehouse - (line.cartons || 0) * mult : undefined}
-                              disabledIncrement={line.availableInWarehouse > 0 && (line.pieces || 0) >= line.availableInWarehouse - (line.cartons || 0) * mult}
+                              max={line.availableInWarehouse > 0 ? line.availableInWarehouse - exactBaseQty(line.cartons || 0, mult) : undefined}
+                              disabledIncrement={line.availableInWarehouse > 0 && (line.pieces || 0) >= line.availableInWarehouse - exactBaseQty(line.cartons || 0, mult)}
                               height="26px"
                               inputWidth="30px"
                             />

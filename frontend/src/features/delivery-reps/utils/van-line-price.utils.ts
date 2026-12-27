@@ -7,6 +7,7 @@ import type { VanStockItem, VanStockOffer } from '@/features/delivery-reps/api/v
 import type { VanActiveTripResponse } from '@/features/delivery-reps/api/van-sales.api';
 import { currencyMoneyDigits, roundMoneyValue, type MoneyDigits } from '@/shared/utils/money';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export type VanPriceList = NonNullable<VanActiveTripResponse['priceLists']>[number];
 
@@ -255,7 +256,7 @@ export function resolveVanLinePrice(input: VanLinePriceInput): VanLinePrice {
     // A list replaces the offers entirely, and on credit terms it
     // discounts from the credit price (never for a wholesale customer).
     const listBase = type !== 'wholesale' && credit ? credit : base;
-    const piece = listPiecePrice(list, item, listBase, Math.max(1, qty * multiplier), digits);
+    const piece = listPiecePrice(list, item, listBase, Math.max(1, exactBaseQty(qty, multiplier)), digits);
     return { unitPrice: roundMoneyValue(piece * multiplier, digits) };
   }
 

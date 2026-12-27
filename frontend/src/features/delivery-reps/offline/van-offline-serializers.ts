@@ -16,6 +16,7 @@
  *   (submit-load-requisition.dto.ts)
  */
 import { correctedNow, resolveVanTimezone } from '../utils/van-clock';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 export function generateVanClientTxId(): string {
   // One real UUID per offline operation: the server deduplicates
@@ -219,7 +220,7 @@ export function aggregateVanSaleBaseQty(
     const qty = Number(item.qty || 0);
     if (!(qty > 0)) continue;
     const mult = Number(item.unitMultiplier || 1);
-    const baseQty = qty * (Number.isFinite(mult) && mult > 0 ? mult : 1);
+    const baseQty = exactBaseQty(qty, Number.isFinite(mult) && mult > 0 ? mult : 1);
     const productId = Number(item.productId);
     totals.set(productId, (totals.get(productId) || 0) + baseQty);
   }

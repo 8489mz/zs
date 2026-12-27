@@ -6,6 +6,7 @@ import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import type { PosItem } from '@/features/pos/types/pos.types';
 import type { Product } from '@/types/domain';
 import type { PosWorkspaceActionParams } from '@/features/pos/hooks/usePosWorkspaceActionGroups';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 // INV-FE1-FRONTEND-BOOK-DIGITS: rounds at the tenant's book digits
 // (global system currency, set from tenant settings at boot) with
@@ -47,7 +48,7 @@ export function findCommittedProductQtyInUnit(cart: PosItem[], productId: string
       const mult = Number.isFinite(Number(item.unitMultiplier)) && Number(item.unitMultiplier) > 0
         ? Number(item.unitMultiplier)
         : 1;
-      return sum + Number(item.qty || 0) * mult;
+      return sum + exactBaseQty(Number(item.qty || 0), mult);
     }, 0);
   return Number((totalBase / validMult).toFixed(3));
 }

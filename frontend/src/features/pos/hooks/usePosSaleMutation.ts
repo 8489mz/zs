@@ -17,6 +17,7 @@ import {
   mayReleaseIdempotencyKeyOnError,
   type StableIdempotencyKeyStore,
 } from '@/lib/idempotency';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 
 /**
  * Axis3 POS action fingerprint: the sale-defining payload only.
@@ -184,7 +185,7 @@ export function usePosSaleMutation() {
         const soldByProduct = new Map<string, number>();
         for (const item of input.cart) {
           const pid = String(item.productId || '').trim();
-          const baseQty = Number(item.qty || 0) * Math.max(1, Number(item.unitMultiplier || 1));
+          const baseQty = exactBaseQty(Number(item.qty || 0), Math.max(1, Number(item.unitMultiplier || 1)));
           if (pid && baseQty > 0) {
             soldByProduct.set(pid, (soldByProduct.get(pid) || 0) + baseQty);
           }
