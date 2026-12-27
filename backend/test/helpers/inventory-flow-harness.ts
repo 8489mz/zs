@@ -141,15 +141,7 @@ export async function bootInventoryFlow(currency: string, tenantId = `flow-${cur
   const scopeService = new InventoryScopeService(db);
   const transfers = new InventoryTransferService(db, tx, audit, scopeService, idempotency, posting);
   const counts = new InventoryCountService(db, tx, audit, scopeService, idempotency, posting);
-  const adjustments = new InventoryAdjustmentService(
-    db,
-    tx,
-    audit,
-    counts,
-    scopeService,
-    idempotency,
-    posting,
-  );
+  const adjustments = new InventoryAdjustmentService(db, tx, audit, counts, scopeService, idempotency, posting);
   const foodWaste = new RestaurantFoodWasteService(db, posting, audit);
   const manufacturing = new ManufacturingService(db, tx, audit, posting);
 
