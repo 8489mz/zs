@@ -141,7 +141,8 @@ export class PostVanFieldCollectionSlice {
           : params.paymentMethod === 'vodafone_cash'
             ? 'wallet'
             : params.paymentMethod === 'bank_transfer'
-              ? 'bank_transfer'
+              ? // DB channel check allows bank, not bank_transfer.
+                'bank'
               : params.paymentMethod === 'card'
                 ? 'card'
                 : 'bank';
@@ -157,7 +158,10 @@ export class PostVanFieldCollectionSlice {
         referenceId: collectionId,
         branchId,
         locationId,
-        createdBy: auth.userId,
+        // No created_by: the rep system auth may carry no users
+        // row (FK would refuse); attribution lives on the journal
+        // and audit row.
+        createdBy: null,
         paymentChannel: channel,
         chartAccountId: bankAccountId,
         requestKey,
