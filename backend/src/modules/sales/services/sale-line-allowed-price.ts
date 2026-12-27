@@ -12,6 +12,7 @@
  *   judged as a list line;
  * - wholesale, half-wholesale and credit tiers ignore public offers.
  */
+import { exactBaseQty } from '../../../common/utils/unit-base-qty.util';
 import type { Kysely, Transaction } from '../../../database/kysely';
 import type { Database } from '../../../database/database.types';
 import type { MoneyDigits } from '../../../common/utils/money-minor-units.engine';
@@ -129,7 +130,7 @@ export async function resolveSaleLineAllowedPrice(params: {
     params.tenantId,
     lookup.context,
     productId,
-    qty * unitMultiplier,
+    exactBaseQty(qty, unitMultiplier),
     tierBase,
     {
       paymentTerms,

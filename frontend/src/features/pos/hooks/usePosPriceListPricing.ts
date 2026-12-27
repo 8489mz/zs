@@ -12,6 +12,7 @@ import { getTierUnitPrice } from '@/features/pos/lib/pos-domain/pos-domain-prici
 import type { PosItem } from '@/features/pos/types/pos.types';
 import { isCloudSaasOfflineEligible } from '@/lib/runtime-environment';
 import type { MoneyDigits } from '@/shared/utils/money';
+import { exactBaseQty } from '@/shared/utils/unit-base-qty';
 import type { Product } from '@/types/domain';
 
 /**
@@ -130,7 +131,7 @@ export function usePosPriceListPricing(params: Params) {
               await posApi.calculatePriceListPrice({
                 customerId: Number(customerId) > 0 ? Number(customerId) : null,
                 productId: Number(item.productId),
-                quantity: Number(item.qty || 1) * (Number(item.unitMultiplier) > 0 ? Number(item.unitMultiplier) : 1),
+                quantity: exactBaseQty(Number(item.qty || 1), Number(item.unitMultiplier) > 0 ? Number(item.unitMultiplier) : 1),
                 basePrice: getTierUnitPrice(product, item.priceType, 1, digits),
                 paymentTerms,
               }),

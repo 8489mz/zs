@@ -170,6 +170,18 @@ for (const method of ['settleOrder', 'settleAllOrders']) {
   ]);
 }
 paired(DELIVERY, 'settlePartialOrder', RECORD, 1, 'postDeliveryRepSettlement');
+// An electronic field collection: the bank row matches the bank debit of its own journal.
+site(
+  'accounting/services/van-and-delivery-posting/post-van-field-collection.slice.ts',
+  'ensureBankTreasuryRow',
+  RECORD,
+  1,
+  here(
+    'accounting/services/van-and-delivery-posting/post-van-field-collection.slice.ts',
+    'postVanFieldCollection',
+    'insertPostedJournal',
+  ),
+);
 paired(`${VAN}/van-targets.service.ts`, 'settleRepCommission', RECORD, 1, 'postExpense');
 site(
   `${VAN}/van-trip-lifecycle/settle-trip.service.ts`,

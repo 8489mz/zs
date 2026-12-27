@@ -5,8 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPosWorkspaceAsyncActions } from '@/features/pos/hooks/pos-workspace-actions/createPosWorkspaceAsyncActions';
 import { kitchenPrintersApi } from '@/features/pos/api/kitchen-printers.api';
 import { printHtmlDocument } from '@/lib/browser';
-import { legacyKitchenAutoPrint } from './kitchen-auto-print-owner';
-import { printKitchenTicketAuto } from './kitchen';
+import { legacyKitchenAutoPrint } from '@/lib/pos-printing/kitchen-auto-print-owner';
+import { printKitchenTicketAuto } from '@/lib/pos-printing/kitchen';
 
 vi.mock('@/lib/browser', () => ({
   escapeHtml: (value: string) => value,

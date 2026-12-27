@@ -104,7 +104,7 @@ describe('the general settings form sends only what changed', () => {
     const { opened, untouched } = open(fullyStored());
     const sent = (patch: SettingsRecord) =>
       Object.keys(selectFormChanges({ opened, submitted: { ...untouched, ...patch } })).sort();
-    expect(sent({ vanBlindCountMode: false })).toEqual(['vanBlindCashMode', 'vanBlindCountMode', 'vanSettlementBlindMode']);
+    expect(sent({ vanBlindCountMode: true })).toEqual(['vanBlindCashMode', 'vanBlindCountMode', 'vanSettlementBlindMode']);
     expect(sent({ currentLocationId: '9' })).toEqual(['currentBranchId', 'currentLocationId']);
     expect(sent({ walletProviderName: 'محفظة' })).toEqual(['walletNumber', 'walletProviderName']);
   });

@@ -17,4 +17,4 @@
 - **Inbound (4):** `accounts` (1), `customers` (2), `delivery-reps` (2), `reports` (2)
 
 ## Linked Feature Tests (15)
-- `components/InstallmentsScheduleTable.spec.tsx`, `components/OrderItemProductPicker.spec.tsx`, `components/sale-detail-card.spec.tsx`, `components/sales-table-actions.spec.tsx`, `components/sales-workspace-header.spec.tsx`, `components/subscription-approval.spec.tsx`, `contracts.spec.ts`, `lib/sales-order-barcode-scan.spec.ts`, `lib/sales-workspace.helpers.spec.ts`, `pages/CreateQuotationPage.spec.tsx`, `pages/CreateQuotationPageReservedStock.spec.tsx`, `pages/CreateSalesOrderPage.spec.tsx` *(+3 more)*
+- `__tests__/subscription-approval.spec.tsx`, `components/InstallmentsScheduleTable.spec.tsx`, `components/OrderItemProductPicker.spec.tsx`, `components/sale-detail-card.spec.tsx`, `components/sales-table-actions.spec.tsx`, `components/sales-workspace-header.spec.tsx`, `contracts.spec.ts`, `lib/sales-order-barcode-scan.spec.ts`, `lib/sales-workspace.helpers.spec.ts`, `pages/CreateQuotationPage.spec.tsx`, `pages/CreateQuotationPageReservedStock.spec.tsx`, `pages/CreateSalesOrderPage.spec.tsx` *(+3 more)*

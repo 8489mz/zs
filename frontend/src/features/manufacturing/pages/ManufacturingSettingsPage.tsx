@@ -5,11 +5,10 @@ import { SearchableCombobox } from '@/shared/ui/searchable-combobox';
 import { FormSection } from '@/shared/components/form-section';
 
 import { getErrorMessage } from '@/lib/errors';
-import { settingsApi } from '@/shared/api/settings.api';
 import {
-  DEFAULT_PRODUCTION_LOCATION_KEY,
   loadDefaultProductionLocation,
   loadProductionLocations,
+  saveDefaultProductionLocation,
   type LocationOption,
 } from '@/features/manufacturing/lib/production-location';
 import { ManufacturingLayout } from '@/features/manufacturing/components/ManufacturingLayout';
@@ -45,7 +44,7 @@ export default function ManufacturingSettingsPage() {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await settingsApi.update({ [DEFAULT_PRODUCTION_LOCATION_KEY]: selectedLocation?.id || '' });
+      await saveDefaultProductionLocation(selectedLocation?.id || '');
       systemAlert('تم حفظ الإعدادات بنجاح');
     } catch (error) {
       systemAlert(getErrorMessage(error, 'تعذر حفظ الإعدادات'));

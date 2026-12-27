@@ -28,9 +28,8 @@ const REMAINING: Record<string, [number, string]> = {
   'backend/src/modules/reports/services/reports-summary.service.ts': [1, SQL],
   'backend/src/modules/sales/helpers/prompt4-sale-gates.helper.ts': [1, OPEN_BRANCH],
   'backend/src/modules/sales/helpers/sales-write.helper.ts': [2, OPEN_BRANCH],
-  'backend/src/modules/sales/services/create-sale/prepare-sale-items.ts': [2, OPEN_BRANCH],
+  'backend/src/modules/sales/services/create-sale/prepare-sale-items.ts': [1, OPEN_BRANCH],
   'backend/src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts': [3, OPEN_BRANCH],
-  'frontend/src/features/pos/hooks/usePosWorkspace.ts': [1, OPEN_BRANCH],
 };
 
 function main(): void {

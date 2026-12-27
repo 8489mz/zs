@@ -15,3 +15,7 @@ export async function loadDefaultProductionLocation(locations: LocationOption[])
   const savedId = String(settings?.[DEFAULT_PRODUCTION_LOCATION_KEY] ?? '');
   return locations.find((location) => location.id === savedId) ?? null;
 }
+
+export async function saveDefaultProductionLocation(locationId: string): Promise<void> {
+  await settingsApi.update({ [DEFAULT_PRODUCTION_LOCATION_KEY]: locationId });
+}

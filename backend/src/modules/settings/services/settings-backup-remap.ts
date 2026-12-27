@@ -2,7 +2,7 @@
 export function remapPolymorphicReferences(
   tableName: string,
   row: Record<string, unknown>,
-  idMap: Map<string, Map<string, string>>
+  idMap: Map<string, Map<string, string>>,
 ): void {
   if (tableName === 'customer_ledger') {
     const refType = String(row.reference_type || '').toLowerCase();

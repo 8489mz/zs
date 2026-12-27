@@ -18,7 +18,7 @@ const WRITERS: Record<string, [number, Mode]> = {
   'features/activation/pages/SaaSOnboardingPage.tsx': [1, 'single-purpose'],
   'features/audit/components/loss-prevention/AntiTheftControlsTab.tsx': [1, 'changed-only'],
   'features/delivery-reps/pages/van-admin/admin-settings-dialog.tsx': [1, 'changed-only'],
-  'features/manufacturing/pages/ManufacturingSettingsPage.tsx': [1, 'single-purpose'],
+  'features/manufacturing/lib/production-location.ts': [1, 'single-purpose'],
   'features/pos/components/pos-workspace/PosTablesFloorPlanDialog.tsx': [1, 'single-purpose'],
   'features/pos/hooks/usePosUiCustomization.ts': [1, 'changed-only'],
   'features/products/components/BarcodePrinterPicker.tsx': [1, 'single-purpose'],
