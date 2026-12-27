@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Kysely, Migrator, PostgresDialect, sql } from 'kysely';
 import { Pool } from 'pg';
@@ -9,6 +9,13 @@ import { promisify } from 'util';
 import { validateEnv } from '../config/env.schema';
 import { resolvePgSslConfig } from './ssl.util';
 import { isDesktopRuntimeMode } from '../config/app-mode';
+import { markUpgradeSucceeded, writePreMigrationDump } from './pre-migration-backup';
+import {
+  DesktopUpgradeError,
+  findNewerMigrations,
+  newerDatabaseError,
+  upgradeFailedError,
+} from './desktop-upgrade-errors';
 
 export type MigrationCommand = 'up' | 'down' | 'list';
 
@@ -471,72 +478,126 @@ function resolvePgDumpBinary(): string | null {
   return null;
 }
 
+async function knownMigrationNames(): Promise<string[]> {
+  return Object.keys(await new FileMigrationProvider(getMigrationsPath()).getMigrations());
+}
+
+/** Read-only view of the applied history; empty on a fresh database. */
+async function appliedMigrationNames(db: Kysely<any>): Promise<string[]> {
+  const schema = process.env.DATABASE_SCHEMA ?? 'public';
+  const table = await sql<{ found: number }>`
+    SELECT 1 AS found FROM information_schema.tables
+    WHERE table_schema = ${schema} AND table_name = 'kysely_migration'
+  `.execute(db);
+  if (!table.rows.length) return [];
+  const rows = await sql<{ name: string }>`SELECT name FROM ${sql.id(schema, 'kysely_migration')}`.execute(db);
+  return rows.rows.map((row) => row.name);
+}
+
+/** An app older than its database must stop before it changes anything. */
+export async function assertSchemaNotNewer(db: Kysely<any>, known?: string[]): Promise<void> {
+  const newer = findNewerMigrations(await appliedMigrationNames(db), known ?? (await knownMigrationNames()));
+  if (newer.length) {
+    process.stdout.write(`[migrations] Database is newer than this build: ${newer.join(', ')}\n`);
+    throw newerDatabaseError();
+  }
+}
+
+/** Desktop check run before the application modules start. Other failures surface later, as before. */
+export async function refuseNewerDesktopDatabase(): Promise<void> {
+  if (!isDesktopRuntimeMode(process.env.APP_MODE) || process.env.SKIP_MIGRATIONS === 'true') return;
+  const db = createDb();
+  try {
+    await assertSchemaNotNewer(db);
+  } catch (error) {
+    if (error instanceof DesktopUpgradeError) throw error;
+  } finally {
+    await db.destroy().catch(() => undefined);
+  }
+}
+
+/** True when this run will write: a pending file, or a history row the reconcile step may rewrite. */
+export async function needsPreMigrationBackup(db: Kysely<any>, known?: string[]): Promise<boolean> {
+  const files = known ?? (await knownMigrationNames());
+  const applied = await appliedMigrationNames(db);
+  return files.some((name) => !applied.includes(name)) || applied.some((name) => !files.includes(name));
+}
+
+function preMigrationBackupDir(): string {
+  return process.env.Z_DATA_DIR ? join(process.env.Z_DATA_DIR, '..', 'backups') : join(process.cwd(), 'backups');
+}
+
 /**
  * SELF_CONTAINED pre-migration safety dump (pg_dump -Fc). Runs only when
- * migrations are actually pending; a present-but-failing pg_dump aborts the
+ * the upgrade will write; a present-but-failing pg_dump aborts the
  * migration (fail closed), a missing binary only warns so old portable
  * layouts without pg_dump can still update.
  */
-export async function runPreMigrationBackupIfNeeded(db: Kysely<Database>): Promise<void> {
-  if (!isDesktopRuntimeMode(process.env.APP_MODE)) return;
-  if (!(await hasPendingMigrations(db))) return;
+export async function runPreMigrationBackupIfNeeded(db: Kysely<Database>): Promise<string | null> {
+  if (!isDesktopRuntimeMode(process.env.APP_MODE)) return null;
+  if (!(await needsPreMigrationBackup(db))) return null;
   const pgDump = resolvePgDumpBinary();
   if (!pgDump) {
     process.stdout.write('[migrations] pg_dump not found; skipping pre-migration backup.\n');
-    return;
+    return null;
   }
   const config = resolveDatabaseConfigFromEnv();
-  const backupDir = process.env.Z_DATA_DIR
-    ? join(process.env.Z_DATA_DIR, '..', 'backups')
-    : join(process.cwd(), 'backups');
-  mkdirSync(backupDir, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const outFile = join(backupDir, `pre-migration-${stamp}.dump`);
-  await execFileAsync(
-    pgDump,
-    ['-Fc', '-h', config.host, '-p', String(config.port), '-U', config.user, '-d', config.name, '-f', outFile],
-    { env: { ...process.env, PGPASSWORD: config.password }, timeout: 10 * 60 * 1000 },
+  const outFile = await writePreMigrationDump(preMigrationBackupDir(), (target) =>
+    execFileAsync(
+      pgDump,
+      ['-Fc', '-h', config.host, '-p', String(config.port), '-U', config.user, '-d', config.name, '-f', target],
+      { env: { ...process.env, PGPASSWORD: config.password }, timeout: 10 * 60 * 1000 },
+    ),
   );
   process.stdout.write(`[migrations] Pre-migration backup written: ${outFile}\n`);
+  return outFile;
 }
 
 export async function runMigrationCommand(command: MigrationCommand): Promise<void> {
   const db = createDb();
-  // Prompt 3 [F10]: migration:list is 100% read-only. The reconcile
-  // step DELETEs/UPDATEs rows in kysely_migration, so it must never
-  // run during inspection — the deploy script lists migrations to
-  // learn the pre-deploy schema, and that read must not mutate it.
-  // Reconciliation still runs before up/down, where it belongs.
-  if (command !== 'list') {
-    await reconcileRenamedMigrations(db);
-  }
-  const migrator = new Migrator({
-    db,
-    provider: new FileMigrationProvider(getMigrationsPath()),
-    migrationTableSchema: process.env.DATABASE_SCHEMA ?? 'public',
-    allowUnorderedMigrations: true,
-  });
-
-  if (command === 'list') {
-    const migrations = await migrator.getMigrations();
-    migrations.forEach((migration) => {
-      process.stdout.write(`${migration.name}: ${migration.executedAt ? 'applied' : 'pending'}\n`);
+  const desktopUpgrade = command === 'up' && isDesktopRuntimeMode(process.env.APP_MODE);
+  let backupFile: string | null = null;
+  try {
+    // Desktop upgrade order: refuse a newer database, take the dump, only then change anything.
+    if (desktopUpgrade) await assertSchemaNotNewer(db);
+    if (command === 'up') backupFile = await runPreMigrationBackupIfNeeded(db);
+    // Prompt 3 [F10]: migration:list is 100% read-only. The reconcile
+    // step DELETEs/UPDATEs rows in kysely_migration, so it must never
+    // run during inspection — the deploy script lists migrations to
+    // learn the pre-deploy schema, and that read must not mutate it.
+    // Reconciliation still runs before up/down, where it belongs.
+    if (command !== 'list') {
+      await reconcileRenamedMigrations(db);
+    }
+    const migrator = new Migrator({
+      db,
+      provider: new FileMigrationProvider(getMigrationsPath()),
+      migrationTableSchema: process.env.DATABASE_SCHEMA ?? 'public',
+      allowUnorderedMigrations: true,
     });
+
+    if (command === 'list') {
+      const migrations = await migrator.getMigrations();
+      migrations.forEach((migration) => {
+        process.stdout.write(`${migration.name}: ${migration.executedAt ? 'applied' : 'pending'}\n`);
+      });
+      await db.destroy();
+      return;
+    }
+
+    const result = command === 'down' ? await migrator.migrateDown() : await migrator.migrateToLatest();
+
+    for (const migration of result.results ?? []) {
+      process.stdout.write(`${migration.status}: ${migration.migrationName}\n`);
+    }
+
+    if (result.error) throw result.error;
+    if (desktopUpgrade) markUpgradeSucceeded(preMigrationBackupDir());
     await db.destroy();
-    return;
+  } catch (error) {
+    await db.destroy().catch(() => undefined);
+    if (!desktopUpgrade || error instanceof DesktopUpgradeError) throw error;
+    process.stdout.write(`[migrations] Upgrade failed: ${formatErrorDetails(error)}\n`);
+    throw upgradeFailedError(error, backupFile);
   }
-
-  if (command === 'up') await runPreMigrationBackupIfNeeded(db);
-  const result = command === 'down' ? await migrator.migrateDown() : await migrator.migrateToLatest();
-
-  for (const migration of result.results ?? []) {
-    process.stdout.write(`${migration.status}: ${migration.migrationName}\n`);
-  }
-
-  if (result.error) {
-    await db.destroy();
-    throw result.error;
-  }
-
-  await db.destroy();
 }

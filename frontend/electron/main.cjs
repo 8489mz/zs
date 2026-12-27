@@ -757,7 +757,7 @@ app.whenReady().then(async () => {
       console.error('Failed to start Postgres runtime:', err);
       updateLoadingProgress(100, 'تعذر تشغيل قاعدة البيانات المحلية', 'error');
       dialog.showErrorBox('قاعدة البيانات المحلية لم تبدأ',
-        'تعذر تشغيل قاعدة البيانات. لن يتم فتح البرنامج حتى لا يتم تسجيل بيانات بشكل خاطئ.\\n' + String(err.message || err));
+        'تعذر تشغيل قاعدة البيانات. لن يتم فتح البرنامج حتى لا يتم تسجيل بيانات بشكل خاطئ.\n' + String(err.message || err));
       app.quit();
       return;
     }
@@ -920,6 +920,8 @@ app.whenReady().then(async () => {
   }
 
   let lastBackendError = '';
+  // Readable Arabic reason sent by the backend before it exits (failed or newer database).
+  let startupFailureMessage = '';
 
   // Backend watchdog: a runtime crash restarts the backend up to 3 times in
   // 5 minutes with backoff and a banner; startup failures still show the dialog.
@@ -967,6 +969,9 @@ app.whenReady().then(async () => {
     });
 
     backendProcess.on('message', (msg) => {
+      if (msg && msg.type === 'zs-startup-failure') {
+        startupFailureMessage = String(msg.message || '').slice(0, 1500);
+      }
       if (msg === 'ready') {
         console.log('[ELECTRON] Backend signaled ready via IPC.');
         backendSignaledReady = true;
@@ -1003,6 +1008,8 @@ app.whenReady().then(async () => {
           return;
         }
         backendStartupFailed = true;
+        // The boot path below shows that reason once; no second dialog here.
+        if (startupFailureMessage && !isBackendReady) return;
         updateLoadingProgress(100, 'توقف السيرفر الداخلي بشكل غير متوقع', 'error');
         dialog.showErrorBox(
           'فشل تشغيل السيرفر الداخلي',
@@ -1448,7 +1455,7 @@ app.whenReady().then(async () => {
         'ملاحظة تشخيصية: لم تصدر أي استجابة من عملية السيرفر المحلي خلال مهلة الانتظار. يحدث ذلك غالباً عندما يمنع أو يفحص برنامج الحماية (Windows Security / Smart App Control / Antivirus) مجلد البرنامج. يُرجى استثناء مجلد التثبيت من الحماية ثم إعادة التشغيل.'
       );
     }
-    dialog.showErrorBox('فشل تشغيل السيرفر الداخلي', detailLines.join('\n'));
+    dialog.showErrorBox('فشل تشغيل السيرفر الداخلي', startupFailureMessage || detailLines.join('\n'));
     app.quit();
     return;
   }

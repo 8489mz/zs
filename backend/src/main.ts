@@ -23,6 +23,7 @@ import { buildCorsOriginCallback } from './common/utils/cors-options.util';
 import { TelegramAlertsService } from './core/alerts/telegram-alerts.service';
 import { LoggerService } from './core/logging/logger.service';
 import { isDesktopRuntimeMode } from './config/app-mode';
+import { reportDesktopStartupFailure } from './database/desktop-upgrade-errors';
 import { assertClusterGuard } from './config/cluster-guard';
 import { JSON_BODY_LIMIT, MARKETPLACE_WEBHOOK_BODY_LIMIT } from './config/http-limits';
 import { setupSwagger } from './config/swagger';
@@ -103,6 +104,14 @@ async function bootstrap(): Promise<void> {
 
   if (process.env.IS_ELECTRON === 'true') {
     process.stdout.write(`[Backend] Modules loaded; initializing NestJS container at ${new Date().toISOString()}\n`);
+  }
+  // Desktop only: an app older than its database stops before any module starts.
+  try {
+    const { refuseNewerDesktopDatabase } = await import('./database/migration-runner');
+    await refuseNewerDesktopDatabase();
+  } catch (error) {
+    await reportDesktopStartupFailure(error);
+    throw error;
   }
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
@@ -225,6 +234,7 @@ async function bootstrap(): Promise<void> {
         }
       } catch (error) {
         logger.error('Failed to run database migrations during bootstrap', error);
+        await reportDesktopStartupFailure(error);
         process.exit(1);
       }
     }

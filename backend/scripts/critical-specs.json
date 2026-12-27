@@ -727,6 +727,7 @@
     "test/critical/desktop-cloud-leak-guard.spec.ts",
     "test/critical/desktop-migration-upgrade-guard.spec.ts",
     "test/critical/desktop-migration-upgrade-data.spec.ts",
+    "test/critical/desktop-migration-backup-safety.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }
