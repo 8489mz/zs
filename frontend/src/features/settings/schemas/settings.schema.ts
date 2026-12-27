@@ -175,6 +175,7 @@ export const settingsFormSchema = z.object({
   printShowItemCount: z.boolean().default(true),
   printShowPiecesCount: z.boolean().default(true),
   printShowPaymentBreakdown: z.boolean().default(true),
+  printShowCustomerBalance: z.boolean().default(true),
   printShowDate: z.boolean().default(true),
   printShowHijriDate: z.boolean().default(false),
   printShowItemOffers: z.boolean().default(true),

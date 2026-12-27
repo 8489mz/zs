@@ -1,12 +1,16 @@
-import type { ListPricingResult } from '@/features/pos/hooks/usePosPriceListPricing';
-import type { Dispatch, SetStateAction } from 'react';
-import type { PaymentType, PaymentChannel, HeldPosDraft } from '@/features/pos/hooks/usePosWorkspace';
-import type { PosItem, PosPriceType } from '@/features/pos/types/pos.types';
-import type { Customer, Product, Sale, AppSettings } from '@/types/domain';
-import type { CreatePosSaleInput } from '@/features/pos/contracts';
-import { createPosWorkspaceAsyncActions } from '@/features/pos/hooks/pos-workspace-actions/createPosWorkspaceAsyncActions';
-import { createPosWorkspaceBaseActions } from '@/features/pos/hooks/pos-workspace-actions/createPosWorkspaceBaseActions';
-import { createPosWorkspaceReceiptActions } from '@/features/pos/hooks/pos-workspace-actions/createPosWorkspaceReceiptActions';
+import type { ListPricingResult } from "@/features/pos/hooks/usePosPriceListPricing";
+import type { Dispatch, SetStateAction } from "react";
+import type {
+  PaymentType,
+  PaymentChannel,
+  HeldPosDraft,
+} from "@/features/pos/hooks/usePosWorkspace";
+import type { PosItem, PosPriceType } from "@/features/pos/types/pos.types";
+import type { Customer, Product, Sale, AppSettings } from "@/types/domain";
+import type { CreatePosSaleInput } from "@/features/pos/contracts";
+import { createPosWorkspaceAsyncActions } from "@/features/pos/hooks/pos-workspace-actions/createPosWorkspaceAsyncActions";
+import { createPosWorkspaceBaseActions } from "@/features/pos/hooks/pos-workspace-actions/createPosWorkspaceBaseActions";
+import { createPosWorkspaceReceiptActions } from "@/features/pos/hooks/pos-workspace-actions/createPosWorkspaceReceiptActions";
 
 export interface PosWorkspaceActionParams {
   cart: PosItem[];
@@ -36,6 +40,10 @@ export interface PosWorkspaceActionParams {
   setCashAmount: Dispatch<SetStateAction<number>>;
   tenderedAmount?: number;
   setTenderedAmount?: Dispatch<SetStateAction<number>>;
+  excessDisposition?: "change" | "account";
+  setExcessDisposition?: Dispatch<SetStateAction<"change" | "account">>;
+  selectedCustomerBalance?: number;
+  selectedCustomerStoreCreditBalance?: number;
   cardAmount: number;
   setCardAmount: Dispatch<SetStateAction<number>>;
   transferAmount: number;
@@ -70,8 +78,10 @@ export interface PosWorkspaceActionParams {
   setGuestCheckPrintedAt?: Dispatch<SetStateAction<string | null>>;
   orderType: string;
   setOrderType: Dispatch<SetStateAction<string>>;
-  deliveryFeeMode: 'freelance_courier' | 'store_fleet';
-  setDeliveryFeeMode: Dispatch<SetStateAction<'freelance_courier' | 'store_fleet'>>;
+  deliveryFeeMode: "freelance_courier" | "store_fleet";
+  setDeliveryFeeMode: Dispatch<
+    SetStateAction<"freelance_courier" | "store_fleet">
+  >;
   deliveryRepId: string;
   setDeliveryRepId: Dispatch<SetStateAction<string>>;
   collectionStatus: string;
@@ -138,12 +148,39 @@ export interface PosWorkspaceActionParams {
   /** Waits for price-list pricing; anything but 'ready' stops the submit. */
   ensureListPricing?: () => Promise<ListPricingResult>;
   heldDrafts: HeldPosDraft[];
-  quickCustomerMutation: { mutateAsync: (payload: { name: string; phone: string; address: string; balance: number; type: Customer['type']; creditLimit: number }) => Promise<unknown> };
-  createSale: { mutateAsync: (payload: CreatePosSaleInput) => Promise<unknown>; isError?: boolean; isPending?: boolean; reset?: () => void };
-  saveHeldDraftMutation: { mutateAsync: (payload: unknown) => Promise<unknown> };
-  deleteHeldDraftMutation: { mutateAsync: (input: string | { draftId: string; recalled?: boolean }) => Promise<unknown> };
+  quickCustomerMutation: {
+    mutateAsync: (payload: {
+      name: string;
+      phone: string;
+      address: string;
+      balance: number;
+      type: Customer["type"];
+      creditLimit: number;
+    }) => Promise<unknown>;
+  };
+  createSale: {
+    mutateAsync: (payload: CreatePosSaleInput) => Promise<unknown>;
+    isError?: boolean;
+    isPending?: boolean;
+    reset?: () => void;
+  };
+  saveHeldDraftMutation: {
+    mutateAsync: (payload: unknown) => Promise<unknown>;
+  };
+  deleteHeldDraftMutation: {
+    mutateAsync: (
+      input: string | { draftId: string; recalled?: boolean },
+    ) => Promise<unknown>;
+  };
   clearHeldDraftsMutation: { mutateAsync: () => Promise<unknown> };
-  discountAuthorizationMutation: { mutateAsync: (secret: string) => Promise<unknown>; isPending?: boolean };
+  discountAuthorizationMutation: {
+    mutateAsync: (secret: string) => Promise<unknown>;
+    isPending?: boolean;
+  };
 }
 
-export { createPosWorkspaceBaseActions, createPosWorkspaceAsyncActions, createPosWorkspaceReceiptActions };
+export {
+  createPosWorkspaceBaseActions,
+  createPosWorkspaceAsyncActions,
+  createPosWorkspaceReceiptActions,
+};

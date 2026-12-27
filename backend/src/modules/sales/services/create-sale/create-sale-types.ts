@@ -13,6 +13,7 @@ import { ExchangeReturnPort, type ExchangeReturnContext } from '../../../../comm
 import { SalesAuthorizationService } from '../sales-authorization.service';
 import { type AllocatedInvoiceLine } from '../../engines/invoice-discount.engine';
 import { type AppliedSaleTender } from '../../engines/sale-tender.engine';
+import { type CustomerBalanceSnapshot } from '../../engines/pos-overpayment.engine';
 import {
   type NormalizedSalePayload,
   type SalesOrderConversionRelease,
@@ -271,6 +272,10 @@ export interface CreateSaleContext {
   effectivePaymentType: 'cash' | 'credit';
   finalTenderedAmount: number;
   changeAmount: number;
+  // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: frozen customer-account
+  // snapshot (null when no account story) + retained excess split.
+  customerBalanceSnapshot: CustomerBalanceSnapshot | null;
+  accountExcessAmount: number;
   offlineDocNo: string;
   offlineCreatedAt: Date | null;
   posTerminalCode: string | null;

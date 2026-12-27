@@ -124,6 +124,7 @@ export const SETTINGS_FIELD_METADATA: Record<
   printShowTax: { tab: 'printing', label: 'طباعة تفاصيل الضريبة' },
   printShowPaymentMethod: { tab: 'printing', label: 'طباعة طريقة الدفع' },
   printShowPaymentBreakdown: { tab: 'printing', label: 'طباعة تفاصيل الدفعات' },
+  printShowCustomerBalance: { tab: 'printing', label: 'طباعة حساب العميل (السابق والمتبقي)' },
   printShowItemSummary: { tab: 'printing', label: 'طباعة ملخص الأصناف' },
   printShowItemCount: { tab: 'printing', label: 'طباعة عدد الأصناف' },
   printShowPiecesCount: { tab: 'printing', label: 'طباعة إجمالي القطع' },

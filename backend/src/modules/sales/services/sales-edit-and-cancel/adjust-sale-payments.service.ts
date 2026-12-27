@@ -1,4 +1,5 @@
 import { Kysely, sql } from '../../../../database/kysely';
+import { ACCOUNT_EXCESS_EDIT_LOCK_MESSAGE, isAccountExcessSaleRow } from '../../engines/pos-overpayment.engine';
 import { Database } from '../../../../database/database.types';
 import { TransactionHelper } from '../../../../database/helpers/transaction.helper';
 import { AppError } from '../../../../common/errors/app-error';
@@ -116,6 +117,8 @@ export class AdjustSalePaymentsService {
         throw new AppError('فاتورة استبدال مترابطة؛ استخدم مرتجعاً بدلاً من تعديلها', 'EXCHANGE_IMMUTABLE', 422);
       if (sale.status !== 'posted')
         throw new AppError('لا يمكن تعديل دفعات فاتورة غير مرحّلة أو ملغاة.', 'SALE_EDIT_STATUS_FORBIDDEN', 400);
+      if (isAccountExcessSaleRow(sale as { customer_balance_snapshot?: unknown; account_excess_amount?: unknown }))
+        throw new AppError(ACCOUNT_EXCESS_EDIT_LOCK_MESSAGE, 'ACCOUNT_EXCESS_SALE_EDIT_LOCKED', 422);
       assertSaleNotZatcaSigned(sale.zatca_status);
       // P0-09/P1-12: lock the van trip row now (sale -> trip, the
       // order updateSale/cancelSale use) and refuse a settled trip's

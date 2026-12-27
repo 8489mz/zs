@@ -89,6 +89,8 @@ export function mapSaleRows(
       id: String(payment.id),
       paymentChannel: payment.payment_channel || 'cash',
       amount: Number(payment.amount || 0),
+      appliedAmount: Number(payment.applied_amount ?? payment.amount ?? 0),
+      accountExcessAmount: Number(payment.account_excess_amount || 0),
     });
   }
 
@@ -130,6 +132,8 @@ export function mapSaleRows(
     tenderedAmount: Number(sale.tendered_amount || sale.tenderedAmount || 0),
     changeAmount: Number(sale.change_amount || sale.changeAmount || 0),
     storeCreditUsed: Number(sale.store_credit_used || sale.storeCreditUsed || 0),
+    customerBalanceSnapshot: sale.customer_balance_snapshot ?? sale.customerBalanceSnapshot ?? null,
+    accountExcessAmount: Number(sale.account_excess_amount || sale.accountExcessAmount || 0),
     status: sale.status || 'posted',
     note: sale.note || '',
     tableNumber: sale.table_number || sale.tableNumber || '',

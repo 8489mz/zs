@@ -157,6 +157,7 @@ const baseSettingsMutationValues = {
   printShowItemCount: true,
   printShowPiecesCount: true,
   printShowPaymentBreakdown: true,
+  printShowCustomerBalance: true,
   printShowDate: true,
   printShowHijriDate: false,
   printShowItemOffers: true,

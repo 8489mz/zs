@@ -143,6 +143,8 @@ export function buildPostedSaleDocument(sale: Sale, options: PrintReceiptOptions
     changeAmount: Number(s.changeAmount || 0),
     customerPreviousBalance: s.customerPreviousBalance ?? null,
     customerCurrentBalance: s.customerCurrentBalance ?? null,
+    customerBalanceSnapshot: s.customerBalanceSnapshot ?? null,
+    storeCreditUsed: Number(s.storeCreditUsed || 0),
     payments: s.payments,
     loyaltyPointsEarned,
     loyaltyPointsRedeemed: Number(s.loyaltyPointsRedeemed || s.loyalty_points_redeemed || 0),
@@ -198,6 +200,15 @@ function computePrestageSignature(sale: Sale, options: PrintReceiptOptions): str
     Number(s.paidAmount || 0),
     Number(s.tenderedAmount || 0),
     Number(s.changeAmount || 0),
+    // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: balances/snapshot are
+    // part of the printed document, so they are part of the cache
+    // signature — a prestaged draft without the server snapshot can
+    // never be served for the posted sale that carries one.
+    String(s.customerPreviousBalance ?? ''),
+    String(s.customerCurrentBalance ?? ''),
+    s.customerBalanceSnapshot ? JSON.stringify(s.customerBalanceSnapshot) : '',
+    Number(s.storeCreditUsed || 0),
+    Boolean(options.settings?.printShowCustomerBalance !== false),
     String(s.customerLoyaltyPoints ?? s.customer?.loyaltyPoints ?? s.loyaltyPointsBalance ?? ''),
     String(s.onlineOrderNumber || ''),
     paymentsKey,

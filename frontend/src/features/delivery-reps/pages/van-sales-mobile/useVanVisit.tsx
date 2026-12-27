@@ -188,7 +188,40 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
       });
   };
 
+  // INV-VAN-HUB-SALE-SINGLE-VISIT-START: a second start for the
+  // SAME customer while the first is still capturing GPS (double
+  // tap, or a caller chaining off the first onSuccess) must queue
+  // its continuation, never vanish into the GPS lock — that silent
+  // drop left the rep on the route list after the GPS toast.
+  const pendingVisitStartRef = useRef<{ customerId: number; callbacks: Array<() => void> } | null>(null);
   const handleStartVisit = async (
+    customerId: number,
+    customerName: string,
+    onSuccess?: () => void,
+  ) => {
+    const pending = pendingVisitStartRef.current;
+    if (pending && pending.customerId === customerId) {
+      if (onSuccess) pending.callbacks.push(onSuccess);
+      return;
+    }
+    const entry = { customerId, callbacks: [] as Array<() => void> };
+    pendingVisitStartRef.current = entry;
+    let started = false;
+    try {
+      await startVisitOnce(customerId, customerName, () => {
+        started = true;
+        onSuccess?.();
+      });
+      // Queued continuations run only when the visit really
+      // started — a GPS-blocked start keeps them for the retry,
+      // whose own onSuccess is the modal's stored one.
+      if (started) for (const cb of entry.callbacks.splice(0)) cb();
+    } finally {
+      if (pendingVisitStartRef.current === entry) pendingVisitStartRef.current = null;
+    }
+  };
+
+  const startVisitOnce = async (
     customerId: number,
     customerName: string,
     onSuccess?: () => void,

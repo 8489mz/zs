@@ -144,6 +144,7 @@ function renderTab(options: {
         printShowItemCount: true,
         printShowPiecesCount: true,
         printShowPaymentBreakdown: true,
+        printShowCustomerBalance: true,
         printShowInvoiceBarcode: true,
         printShowFooter: true,
         printCompactReceipt: true,

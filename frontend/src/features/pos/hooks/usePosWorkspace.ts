@@ -322,6 +322,7 @@ export function usePosWorkspace() {
     return [...localQuick.filter((c) => !seen.has(String(c.id))), ...serverCustomers];
   }, [customersQuery.data, localVaultTick]);
 
+  const selectedCustomer = mergedCustomers.find((c) => String(c.id) === String(state.customerId)) || null;
   const derived = usePosWorkspaceDerived({
     saleProducts,
     products: catalogProducts,
@@ -358,6 +359,7 @@ export function usePosWorkspace() {
     orderType: state.orderType,
     deliveryRepId: state.deliveryRepId,
     collectionStatus: state.collectionStatus,
+    excessDisposition: state.excessDisposition,
   });
 
   usePosWorkspaceEffects({
@@ -577,6 +579,10 @@ export function usePosWorkspace() {
     setCashAmount: state.setCashAmount,
     tenderedAmount: state.tenderedAmount,
     setTenderedAmount: state.setTenderedAmount,
+    excessDisposition: state.excessDisposition,
+    setExcessDisposition: state.setExcessDisposition,
+    selectedCustomerBalance: Number(selectedCustomer?.balance || 0),
+    selectedCustomerStoreCreditBalance: Number(selectedCustomer?.storeCreditBalance || 0),
     cardAmount: state.cardAmount,
     setCardAmount: state.setCardAmount,
     transferAmount: state.transferAmount,
@@ -722,6 +728,11 @@ export function usePosWorkspace() {
     setCashAmount: state.setCashAmount,
     tenderedAmount: state.tenderedAmount,
     setTenderedAmount: state.setTenderedAmount,
+    excessDisposition: state.excessDisposition,
+    setExcessDisposition: state.setExcessDisposition,
+    selectedCustomer,
+    selectedCustomerBalance: Number(selectedCustomer?.balance || 0),
+    selectedCustomerStoreCreditBalance: Number(selectedCustomer?.storeCreditBalance || 0),
     cardAmount: state.cardAmount,
     setCardAmount: state.setCardAmount,
     transferAmount: state.transferAmount,

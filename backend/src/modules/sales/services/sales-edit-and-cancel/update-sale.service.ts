@@ -1,4 +1,5 @@
 import { AppError } from '../../../../common/errors/app-error';
+import { ACCOUNT_EXCESS_EDIT_LOCK_MESSAGE, isAccountExcessSaleRow } from '../../engines/pos-overpayment.engine';
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import { UpsertSaleDto } from '../../dto/upsert-sale.dto';
 import { normalizeSalePayload } from '../../helpers/sales-payload.helper';
@@ -103,6 +104,8 @@ export class UpdateSaleService {
       if (!sale) throw new AppError('الفاتورة غير موجودة.', 'SALE_NOT_FOUND', 404);
       if (sale.exchange_return_id) throw new AppError('فاتورة استبدال مترابطة؛ استخدم مرتجعاً بدلاً من تعديلها', 'EXCHANGE_IMMUTABLE', 422);
       if (sale.status !== 'posted') throw new AppError('لا يمكن تعديل فاتورة غير مرحّلة أو ملغاة.', 'SALE_EDIT_STATUS_FORBIDDEN', 400);
+      if (isAccountExcessSaleRow(sale as { customer_balance_snapshot?: unknown; account_excess_amount?: unknown }))
+        throw new AppError(ACCOUNT_EXCESS_EDIT_LOCK_MESSAGE, 'ACCOUNT_EXCESS_SALE_EDIT_LOCKED', 422);
       if (sale.delivery_status === 'settled') {
         throw new AppError('لا يمكن تعديل فاتورة توصيل تم تسويتها مع المندوب', 'SALE_DELIVERY_SETTLED', 400);
       }

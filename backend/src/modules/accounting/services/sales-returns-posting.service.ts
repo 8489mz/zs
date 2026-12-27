@@ -284,7 +284,11 @@ export class SalesAndReturnsPostingService {
     saleId: number,
     reason: string,
     auth: AuthContext,
-    options?: { isPreparedWaste?: boolean; preparedWasteCogsExclusion?: number },
+    options?: {
+      isPreparedWaste?: boolean;
+      preparedWasteCogsExclusion?: number;
+      keepCustomerPayment?: import('./sales-returns-posting/reverse-sale-journal').KeepCustomerPaymentReversal;
+    },
   ): Promise<{ reversed: boolean; journalEntryId: number | null }> {
     return this.reverseSaleJournalService.reverseSaleJournal(queryable, saleId, reason, auth, options);
   }

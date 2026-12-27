@@ -15,7 +15,7 @@ interface PosWorkspaceDerivedParams {
   saleProducts: Product[];
   products: Product[];
   search: string;
-  customers: Array<{ id: string | number; name: string }>;
+  customers: Array<{ id: string | number; name: string; balance?: number; storeCreditBalance?: number }>;
   branches: Array<{ id: string | number; name: string }>;
   locations: Array<{ id: string | number; name: string }>;
   openShiftRows: Array<{ id: string | number; docNo?: string; openedById?: string | number; openedByName?: string }>;
@@ -47,6 +47,7 @@ interface PosWorkspaceDerivedParams {
   orderType: string;
   deliveryRepId?: string | number | null;
   collectionStatus?: string;
+  excessDisposition?: 'change' | 'account';
 }
 
 function getCanSubmitHint(params: {
@@ -179,12 +180,20 @@ export function usePosWorkspaceDerived(params: PosWorkspaceDerivedParams) {
     bookDigits,
   }), [params.cart, params.discount, params.loyaltyPointsRedeemed, params.deliveryFee, params.tipAmount, params.settings, params.orderType, params.paymentType, params.paymentChannel, params.cardAmount, params.transferAmount, bookDigits]);
 
-  const changeAmount = useMemo(() => computeCashChange(
+  // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: store credit consumed
+  // first at the counter; due/change/underpaid read the collectible
+  // remainder, never the gross invoice total.
+  const selectedCustomerForCredit = params.customers.find((c) => String(c.id) === String(params.customerId)) || null;
+  const storeCreditUsed = params.customerId && params.orderType !== 'delivery'
+    ? roundMoneyValue(Math.min(Math.max(0, Number(selectedCustomerForCredit?.storeCreditBalance || 0)), Math.max(0, Number(totals.total || 0))), bookDigits)
+    : 0;
+  const collectibleTotal = roundMoneyValue(Math.max(0, Number(totals.total || 0) - storeCreditUsed), bookDigits);
+  const changeAmount = useMemo(() => params.excessDisposition === 'account' ? 0 : computeCashChange(
     { cashAmount: params.cashAmount, cardAmount: params.cardAmount, transferAmount: params.transferAmount },
-    totals.total,
+    collectibleTotal,
     bookDigits,
-  ), [params.cashAmount, params.cardAmount, params.transferAmount, totals.total, bookDigits]);
-  const amountDue = useMemo(() => roundMoneyValue(Math.max(0, Number(totals.total || 0) - Number(params.paidAmount || 0)), bookDigits), [params.paidAmount, totals.total, bookDigits]);
+  ), [params.cashAmount, params.cardAmount, params.transferAmount, collectibleTotal, bookDigits, params.excessDisposition]);
+  const amountDue = useMemo(() => roundMoneyValue(Math.max(0, collectibleTotal - Number(params.paidAmount || 0)), bookDigits), [params.paidAmount, collectibleTotal, bookDigits]);
   const currentBranch = useMemo(
     () => branchById.get(String(params.branchId)) || branchList[0] || null,
     [branchById, branchList, params.branchId],
@@ -269,9 +278,9 @@ export function usePosWorkspaceDerived(params: PosWorkspaceDerivedParams) {
   const allowNegativeStockSales = isNegativeStockSalesAllowed(params.settings);
   const shouldAssumeFullCashPayment = allowNegativeStockSales && params.paymentType !== 'credit' && Number(params.paidAmount || 0) <= 0.0001;
   const isDeliveryCOD = params.orderType === 'delivery' && params.collectionStatus === 'cod';
-  const isPartialCreditWithCustomer = Boolean(params.customerId) && Number(params.paidAmount || 0) < Number(totals.total || 0);
+  const isPartialCreditWithCustomer = Boolean(params.customerId) && Number(params.paidAmount || 0) < collectibleTotal;
   const hasUnderpaidSale = params.paymentType !== 'credit'
-    && Number(params.paidAmount || 0) < Number(totals.total || 0)
+    && Number(params.paidAmount || 0) < collectibleTotal
     && !shouldAssumeFullCashPayment
     && !isDeliveryCOD
     && !isPartialCreditWithCustomer;
@@ -402,6 +411,8 @@ export function usePosWorkspaceDerived(params: PosWorkspaceDerivedParams) {
     totals,
     changeAmount,
     amountDue,
+    storeCreditUsed,
+    collectibleTotal,
     currentBranch,
     currentLocation,
     ownOpenShift,

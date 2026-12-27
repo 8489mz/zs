@@ -44,6 +44,7 @@ export const VAN_RECEIPT_MANAGED_KEYS = [
   'printShowSavingsBanner',
   'printShowPaymentMethod',
   'printShowPaymentBreakdown',
+  'printShowCustomerBalance',
   'printShowInvoiceBarcode',
   'printShowFooter',
   'printShowConsumerPriceOnReceipt',

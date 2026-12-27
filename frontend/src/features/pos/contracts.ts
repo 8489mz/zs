@@ -69,6 +69,12 @@ export interface CreatePosSaleInput {
   pagerNumber?: string | null;
   serviceCharge?: number;
   guestCount?: number;
+  /** INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: selected customer's
+   * store-credit wallet + prior debt, and the cashier's explicit
+   * excess choice ('change' default cash back, 'account' retain). */
+  storeCreditBalance?: number;
+  customerBalance?: number;
+  excessDisposition?: 'change' | 'account';
   guestCheckPrintedAt?: string | null;
   tipAmount?: number;
 }
@@ -82,6 +88,20 @@ export interface CreatePosSaleInput {
 // roundMoney on float-edge values (e.g. 2.675).
 function normalizeMoney(value: number) {
   return roundMoneyValue(Number(value || 0), currencyMoneyDigits(getGlobalSystemCurrency()));
+}
+
+export function computePosStoreCreditUsed(input: CreatePosSaleInput): number {
+  if (!normalizeCustomerId(input.customerId) || input.orderType === 'delivery') return 0;
+  return normalizeMoney(Math.min(Math.max(0, Number(input.storeCreditBalance || 0)), Math.max(0, Number(input.expectedTotal || 0))));
+}
+
+export function hasPosAccountExcess(input: CreatePosSaleInput): boolean {
+  const collectibleTotal = Math.max(0, Number(input.expectedTotal || 0) - computePosStoreCreditUsed(input));
+  const paymentsTotal = (input.payments || []).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+  const nonCashTotal = (input.payments || []).filter((entry) => entry.paymentChannel !== 'cash').reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+  const tenderedExcess = Math.max(0, Number(input.tenderedAmount || 0) - collectibleTotal);
+  return Boolean(normalizeCustomerId(input.customerId)) && input.orderType !== 'delivery'
+    && (nonCashTotal > collectibleTotal || (input.excessDisposition === 'account' && (paymentsTotal > collectibleTotal || tenderedExcess > 0)));
 }
 
 function normalizeCustomerId(value: string) {
@@ -180,17 +200,19 @@ export function validatePosSaleInput(input: CreatePosSaleInput) {
   // I42: a dine-in sale must name its table.
   if (input.orderType === 'dine_in' && !String(input.tableNumber || '').trim()) throw new Error('اختر طاولة أولًا لطلبات الصالة');
   const isCodDelivery = input.orderType === 'delivery' && input.collectionStatus === 'cod';
+  const storeCreditUsed = computePosStoreCreditUsed(input);
+  const collectibleTotal = Math.max(0, Number(input.expectedTotal || 0) - storeCreditUsed);
   const paymentsTotal = (input.payments || []).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
   // I28: no silent partial credit — an underpaid cash sale with a
   // customer is rejected unless the cashier explicitly chose credit.
   // (The old isPartialCreditWithCustomer exemption let it through.)
-  if (input.paymentType !== 'credit' && !isCodDelivery && paymentsTotal < Number(input.expectedTotal || 0)) {
+  if (input.paymentType !== 'credit' && !isCodDelivery && paymentsTotal < collectibleTotal) {
     throw new Error('المبلغ المدفوع أقل من إجمالي الفاتورة');
   }
   // I43: an unpaid COD delivery must have a customer to carry the
   // debt. A COD delivery WITH a customer, or one already paid in
   // full, passes.
-  if (isCodDelivery && paymentsTotal < Number(input.expectedTotal || 0) && !normalizeCustomerId(input.customerId)) {
+  if (isCodDelivery && paymentsTotal < collectibleTotal && !normalizeCustomerId(input.customerId)) {
     throw new Error('الدليفري غير المسدد يحتاج عميلًا مسجلًا');
   }
   // I40: when the terminal approved an amount, the card leg must equal
@@ -208,18 +230,25 @@ export function validatePosSaleInput(input: CreatePosSaleInput) {
   const nonCashTotal = (input.payments || [])
     .filter(p => p.paymentChannel !== 'cash')
     .reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
-  if (nonCashTotal > Number(input.expectedTotal || 0)) {
-    throw new Error('لا يمكن دفع مبلغ أكبر من إجمالي الفاتورة باستخدام طرق الدفع الإلكترونية');
+  if (nonCashTotal > collectibleTotal) {
+    // Electronic excess is account-only: a selected counter customer
+    // receives it on account; without one it is refused, never capped.
+    if (!normalizeCustomerId(input.customerId) || input.orderType === 'delivery' || input.excessDisposition === 'change') {
+      throw new Error('الدفع الإلكتروني أكبر من إجمالي الفاتورة ولا يوجد عميل مختار لترحيل الزيادة لحسابه — صحّح المبلغ أو اختر عميلًا');
+    }
+  }
+  if (input.excessDisposition === 'account' && paymentsTotal > collectibleTotal && !normalizeCustomerId(input.customerId)) {
+    throw new Error('ترحيل الزيادة لحساب العميل يتطلب اختيار عميل أولًا');
   }
 }
 
-function normalizePaymentsCapped(payments: PosPaymentInput[], expectedTotal: number) {
+function normalizePaymentsCapped(payments: PosPaymentInput[], expectedTotal: number, retainExcess = false) {
   const result: Array<{ paymentChannel: 'cash' | 'card' | 'wallet' | 'instapay'; amount: number }> = [];
   let remainingTotal = Number(expectedTotal || 0);
 
   // Process non-cash first
   for (const p of payments.filter(p => p.paymentChannel !== 'cash')) {
-    const amountToApply = Math.min(Number(p.amount || 0), remainingTotal);
+    const amountToApply = retainExcess ? Number(p.amount || 0) : Math.min(Number(p.amount || 0), remainingTotal);
     if (amountToApply > 0) {
       result.push({ 
         paymentChannel: p.paymentChannel as 'card' | 'wallet' | 'instapay', 
@@ -231,8 +260,8 @@ function normalizePaymentsCapped(payments: PosPaymentInput[], expectedTotal: num
 
   // Process cash
   for (const p of payments.filter(p => p.paymentChannel === 'cash')) {
-    if (remainingTotal <= 0) break;
-    const amountToApply = Math.min(Number(p.amount || 0), remainingTotal);
+    if (remainingTotal <= 0 && !retainExcess) break;
+    const amountToApply = retainExcess ? Number(p.amount || 0) : Math.min(Number(p.amount || 0), remainingTotal);
     if (amountToApply > 0) {
       result.push({ 
         paymentChannel: 'cash', 
@@ -249,6 +278,12 @@ export function buildPosSalePayload(input: CreatePosSaleInput) {
   validatePosSaleInput(input);
 
   const customerId = normalizeCustomerId(input.customerId);
+  const storeCreditUsed = computePosStoreCreditUsed(input);
+  const collectibleTotal = Math.max(0, Number(input.expectedTotal || 0) - storeCreditUsed);
+  const paymentsTotal = (input.payments || []).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+  const nonCashTotal = (input.payments || []).filter((entry) => entry.paymentChannel !== 'cash').reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+  const retainExcess = Boolean(customerId) && input.orderType !== 'delivery' && paymentsTotal > collectibleTotal
+    && (input.excessDisposition === 'account' || nonCashTotal > collectibleTotal);
   return {
     customerId: customerId || null,
     customerPhone: input.customerPhone || undefined,
@@ -258,13 +293,14 @@ export function buildPosSalePayload(input: CreatePosSaleInput) {
     discount: normalizeMoney(Number(input.discount || 0)),
     deliveryFee: normalizeMoney(Number(input.deliveryFee || 0)),
     note: String(input.note || '').trim(),
-    payments: normalizePaymentsCapped(input.payments || [], input.expectedTotal),
+    payments: normalizePaymentsCapped(input.payments || [], collectibleTotal, retainExcess),
+    ...(retainExcess ? { excessDisposition: 'account' as const } : input.excessDisposition ? { excessDisposition: input.excessDisposition } : {}),
     tenderedAmount: Number(input.tenderedAmount || 0),
     /* R5-A (INV-REST-TOTALS-TRUTH-2, R-I53): the total the cashier
      * displayed. The server cross-checks it against its own recomputed
      * total (422 SALE_TOTAL_MISMATCH) — it never trusts it. */
     expectedTotal: normalizeMoney(Number(input.expectedTotal || 0)),
-    storeCreditUsed: 0,
+    storeCreditUsed,
     loyaltyPointsRedeemed: Number(input.loyaltyPointsRedeemed || 0),
     taxRate: normalizeMoney(Number(input.taxRate || 0)),
     ...(String(input.managerPin || '').trim() ? { managerPin: String(input.managerPin || '').trim() } : {}),
@@ -302,7 +338,13 @@ export function buildLegacyPosSalePayload(input: CreatePosSaleInput) {
 
   const customerId = normalizeCustomerId(input.customerId);
   const normalizedItems = normalizeCart(input.cart);
-  const positivePayments = normalizePaymentsCapped(input.payments || [], input.expectedTotal);
+  const storeCreditUsed = computePosStoreCreditUsed(input);
+  const collectibleTotal = Math.max(0, Number(input.expectedTotal || 0) - storeCreditUsed);
+  const paymentsTotal = (input.payments || []).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+  const nonCashTotal = (input.payments || []).filter((entry) => entry.paymentChannel !== 'cash').reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
+  const retainExcess = Boolean(customerId) && input.orderType !== 'delivery' && paymentsTotal > collectibleTotal
+    && (input.excessDisposition === 'account' || nonCashTotal > collectibleTotal);
+  const positivePayments = normalizePaymentsCapped(input.payments || [], collectibleTotal, retainExcess);
   const uniqueChannels = Array.from(new Set(positivePayments.map((entry) => entry.paymentChannel)));
   const simplePaymentChannel: PaymentChannel =
     input.paymentType === 'credit'
@@ -326,6 +368,9 @@ export function buildLegacyPosSalePayload(input: CreatePosSaleInput) {
     deliveryFee: normalizeMoney(Number(input.deliveryFee || 0)),
     deliveryFeeMode: input.deliveryFeeMode || 'freelance_courier',
     note: String(input.note || '').trim(),
+    payments: positivePayments,
+    storeCreditUsed,
+    ...(retainExcess ? { excessDisposition: 'account' as const } : input.excessDisposition ? { excessDisposition: input.excessDisposition } : {}),
     tenderedAmount: Number(input.tenderedAmount || 0),
     /* R5-A (INV-REST-TOTALS-TRUTH-2, R-I53): the displayed total, same
      * cross-check as the online builder — the legacy retry path must

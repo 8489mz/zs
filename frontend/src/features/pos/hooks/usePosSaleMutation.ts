@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { invalidateSalesDomain } from '@/app/query-invalidation';
 import { posApi } from '@/features/pos/api/pos.api';
-import { buildPosSalePayload, buildLegacyPosSalePayload, type CreatePosSaleInput } from '@/features/pos/contracts';
+import { buildPosSalePayload, buildLegacyPosSalePayload, hasPosAccountExcess, type CreatePosSaleInput } from '@/features/pos/contracts';
 import { deductCatalogStockInStorage } from '@/features/pos/lib/pos-catalog-storage';
 import { enqueueOfflineSaleDurable, APP_NETWORK_STATE_EVENT } from '@/features/pos/lib/pos-offline-sync';
 import { isFastOfflineMode } from '@/lib/network-circuit-breaker';
@@ -134,6 +134,9 @@ export function usePosSaleMutation() {
         // or the ISP WAN circuit breaker is open, save locally immediately without making the cashier wait.
         // In Electron / Portable Desktop, ALWAYS execute directly against the local PostgreSQL backend.
         if (isCloudSaasOfflineEligible() && isFastOfflineMode()) {
+          if (hasPosAccountExcess(input)) {
+            throw new Error('ترحيل الزيادة لحساب العميل يحتاج اتصالًا بالسيرفر — لا يُحفظ في قائمة البيع غير المتصل. ردّ الباقي نقدًا أو انتظر عودة الاتصال.');
+          }
           const offlineSale = await enqueueOfflineSaleDurable(input, idempotencyKey, attemptTimestamp);
           // The offline queue now owns this key as the sale id; the
           // next checkout is a new action and gets a fresh key.
@@ -151,6 +154,9 @@ export function usePosSaleMutation() {
           idempotencyStore.clear('pos:create-sale');
           return created;
         } catch (error: unknown) {
+          if (isCloudSaasOfflineEligible() && isNetworkOrOfflineError(error) && hasPosAccountExcess(input)) {
+            throw new Error('ترحيل الزيادة لحساب العميل يحتاج اتصالًا بالسيرفر — لا يُحفظ في قائمة البيع غير المتصل. ردّ الباقي نقدًا أو انتظر عودة الاتصال.');
+          }
           if (isCloudSaasOfflineEligible() && isNetworkOrOfflineError(error)) {
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent(APP_NETWORK_STATE_EVENT, { detail: { online: false } }));

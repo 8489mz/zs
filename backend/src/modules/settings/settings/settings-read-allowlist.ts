@@ -235,6 +235,7 @@ export const PUBLIC_OPERATIONAL_SETTING_KEYS: ReadonlySet<string> = new Set([
   'printShowLoyaltyPoints',
   'printShowOrderType',
   'printShowPaymentBreakdown',
+  'printShowCustomerBalance',
   'printShowPaymentMethod',
   'printShowPhone',
   'printShowPiecesCount',

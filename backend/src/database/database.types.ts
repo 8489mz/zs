@@ -1070,6 +1070,13 @@ export interface SalesTable {
   tendered_amount: number;
   change_amount: number;
   store_credit_used: number;
+  // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION (migration 0392): frozen
+  // customer-balance snapshot + retained-excess split. NULL/0 on
+  // historical rows and on sales with no account story.
+  customer_balance_snapshot?: ColumnType<unknown, string | undefined, string | undefined> | null;
+  account_excess_amount?: number;
+  prior_balance_applied_amount?: number;
+  store_credit_granted_amount?: number;
   status: string;
   note: string;
   branch_id: number | null;
@@ -1190,6 +1197,7 @@ export interface SalePaymentTable {
   payment_channel: 'cash' | 'card' | 'wallet' | 'instapay';
   amount: number;
   applied_amount?: number;
+  account_excess_amount?: number;
   tendered_amount?: number;
   change_amount?: number;
   terminal_id?: string | null;
