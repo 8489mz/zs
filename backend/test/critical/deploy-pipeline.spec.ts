@@ -20,6 +20,7 @@ const read = (relative: string) => readFileSync(join(ROOT, relative), 'utf8').re
 
 const workflow = read('.github/workflows/deploy-oracle.yml');
 const ciFull = read('.github/workflows/ci-full.yml');
+const documentation = read('.github/workflows/documentation-integrity.yml');
 const deployDoc = read('docs/DEPLOYMENT_PIPELINE.md');
 const invariants = read('ARCHITECTURE_INVARIANTS.md');
 const backupScript = read('deploy/scripts/zsystems-backup.sh');
@@ -317,29 +318,32 @@ function testMigrationAutoRevert(): void {
 
 // DEPLOY-4: the commit that passed CI is the one deployed.
 function testDeploysTestedCommit(): void {
-  // A production deploy requires a verified green main SHA (workflow_run on successful CI or workflow_dispatch).
+  // One run per push to main: checks first (workflow_call), deploy
+  // job needs both — no separate workflow_run deploy run that can
+  // start while a newer SHA is still being checked.
   assert.ok(
-    /workflow_run:[\s\S]*?workflows:\s*\["ci-full"\][\s\S]*?branches:[\s\S]*?-\s*main/.test(workflow),
-    'production deployment must automatically trigger on ci-full completion for main',
+    /\non:[\s\S]*?\n {2}push:\n {4}branches:\n {6}- main/.test(workflow),
+    'deploy workflow must trigger on push to main (checks + deploy in one run)',
   );
+  assert.ok(!/workflow_run:/.test(workflow), 'the parallel workflow_run deploy trigger must stay removed');
   assert.ok(/workflow_dispatch:/.test(workflow), 'production deployment must support workflow_dispatch');
   assert.ok(
-    /github\.ref == 'refs\/heads\/main'/.test(workflow) ||
-      /github\.event\.workflow_run\.head_branch == 'main'/.test(workflow),
-    'deployment must be authorized from main',
+    /needs: \[ci-full, documentation\]/.test(workflow),
+    'deploy job must need both ci-full and Documentation integrity',
   );
-  assert.ok(/DEPLOY_SHA:/.test(workflow), 'deployment must lock an exact main SHA');
   assert.ok(
-    /actions: read/.test(workflow) &&
-      /actions\/workflows\/ci-full\.yml\/runs\?head_sha=\$DEPLOY_SHA&per_page=100/.test(workflow) &&
-      !/actions\/workflows\/ci-full\.yml\/runs\?head_sha=\$DEPLOY_SHA&event=/.test(workflow) &&
-      /\(\.event == \\?"workflow_dispatch\\?" or \.event == \\?"push\\?"\)/.test(workflow) &&
-      /CI_FULL_STATE=\$\(ci_full_state\)/.test(workflow) &&
-      /CURRENT_MAIN/.test(workflow),
-    'current main SHA must already have a successful full-CI (push or workflow_dispatch) run verified before deploy',
+    /DEPLOY_SHA: \$\{\{ github\.sha \}\}/.test(workflow),
+    'deployment must pin the exact checked commit (github.sha)',
+  );
+  assert.ok(
+    /ref: \$\{\{ env\.DEPLOY_SHA \}\}/.test(workflow),
+    'checkout must use the pinned DEPLOY_SHA, not a newer main',
   );
   assert.ok(/git reset --hard "\$DEPLOY_SHA"/.test(remoteScript()), 'server must reset to the exact CI-verified SHA');
-  assert.ok(/cancel-in-progress: false/.test(workflow), 'an active deployment must not be cancelled mid-swap');
+  assert.ok(
+    /group: deploy-oracle-saas\n\s+cancel-in-progress: false/.test(workflow),
+    'deploy job must serialise with cancel-in-progress: false (no overlapping deploys, never cancelled mid-swap)',
+  );
   assert.ok(
     /secrets\.ORACLE_SSH_KNOWN_HOSTS/.test(workflow) &&
       !/StrictHostKeyChecking=no/.test(workflow) &&
@@ -589,18 +593,24 @@ function testTelegramAlertsCheck(): void {
 }
 
 // DEPLOY-12: a push to main runs the full suite and deploys itself when green.
-// ci-full runs on every push to main (path-filtered) and is the only code
-// CI workflow since ci-fast was cancelled 2026-12-23 (its checks moved
-// into ci-full gates jobs); the deploy job accepts a green ci-full run
-// triggered by a push or by a manual dispatch, on the exact SHA, on main,
-// in this repo. A red ci-full never deploys. DEPLOY-9 (migration auto-revert, Item 5), DEPLOY-10 (Sentry
-// frontend build env, Item 7) and DEPLOY-11 (Telegram bot check) are all
-// live on main; this number follows them.
+// Since the deploy-gate restructure (2026-12-27) that is ONE run:
+// deploy-oracle.yml triggers on push to main, calls ci-full and
+// Documentation integrity as reusable workflows (workflow_call), and
+// its deploy job needs both. ci-full keeps direct dispatch + PR
+// triggers (checks only); Documentation keeps its PR trigger. Neither
+// keeps a push trigger — a standalone main run would duplicate the
+// called run and re-open the parallel-deploy race.
 function testAutoDeploy(): void {
-  // ci-full triggers on push to main — and still on dispatch and PRs.
-  assert.ok(/on:\n\s+push:\n\s+branches:\n\s+-\s*main/.test(ciFull), 'ci-full must run on every push to main');
+  assert.ok(/workflow_call:/.test(ciFull), 'ci-full must be callable via workflow_call');
+  assert.ok(!/^ {2}push:/m.test(ciFull), 'ci-full must not duplicate the called main run with its own push trigger');
   assert.ok(/workflow_dispatch:/.test(ciFull), 'ci-full must keep its manual dispatch trigger');
   assert.ok(/pull_request:/.test(ciFull), 'ci-full must keep its pull-request trigger');
+  assert.ok(/workflow_call:/.test(documentation), 'Documentation integrity must be callable via workflow_call');
+  assert.ok(
+    !/^ {2}push:/m.test(documentation),
+    'Documentation integrity must not duplicate the called main run with its own push trigger',
+  );
+  assert.ok(/pull_request:/.test(documentation), 'Documentation integrity must keep its pull-request trigger');
   // ci-fast is cancelled: its workflow file must stay deleted and the
   // checks it owned must live inside ci-full.
   assert.ok(
@@ -611,36 +621,22 @@ function testAutoDeploy(): void {
   assert.ok(/- name: Frontend typecheck/.test(ciFull), 'ci-full must carry the Frontend typecheck step');
   assert.ok(/ {2}backend-gates:/.test(ciFull), 'ci-full must carry the backend-gates job');
 
-  // The deploy gate accepts a push-triggered green ci-full run — and still
-  // requires success, main, this repo, and the exact SHA.
-  assert.ok(/workflows:\s*\["ci-full"\]/.test(workflow), 'deploy must watch ci-full only');
+  // The deploy run calls both checks and needs both results.
   assert.ok(
-    /github\.event\.workflow_run\.event == 'push'/.test(workflow),
-    'the deploy gate must accept push-triggered ci-full runs',
+    /uses: \.\/\.github\/workflows\/ci-full\.yml/.test(workflow),
+    'deploy workflow must call ci-full.yml via workflow_call',
   );
   assert.ok(
-    /github\.event\.workflow_run\.event == 'workflow_dispatch'/.test(workflow),
-    'the deploy gate must keep accepting dispatch-triggered ci-full runs',
+    /uses: \.\/\.github\/workflows\/documentation-integrity\.yml/.test(workflow),
+    'deploy workflow must call documentation-integrity.yml via workflow_call',
   );
   assert.ok(
-    /github\.event\.workflow_run\.conclusion == 'success'/.test(workflow),
-    'a red ci-full must still block deploy',
-  );
-  assert.ok(
-    /github\.event\.workflow_run\.head_branch == 'main'/.test(workflow),
-    'deploy must still require the run to be on main',
-  );
-  assert.ok(
-    /github\.event\.workflow_run\.head_repository\.full_name == github\.repository/.test(workflow),
-    'deploy must still require the run to be in this repo',
-  );
-  assert.ok(
-    /DEPLOY_SHA:/.test(workflow) && /github\.event\.workflow_run\.head_sha/.test(workflow),
-    'deploy must still lock the exact SHA of the green run',
+    /needs\.ci-full\.result == 'success'/.test(workflow) && /needs\.documentation\.result == 'success'/.test(workflow),
+    'deploy must require ci-full AND Documentation success in the same run',
   );
 
-  // The pipeline doc describes the real pipeline: push -> ci-full
-  // -> auto-deploy on green ci-full + Documentation.
+  // The pipeline doc describes the real pipeline: push -> checks in
+  // the deploy run -> deploy only after both succeed.
   assert.ok(
     /تُطلق `ci-full\.yml` \(المجموعة الكاملة\)/.test(deployDoc),
     'the pipeline doc must say a push triggers ci-full',
@@ -730,84 +726,42 @@ function testBackupAndWatchAlertHardening(): void {
 // empty (docs-only) ci-full success never deploys. Before this, both CI
 // workflows cancelled superseded main runs outright, and a docs-only push
 // produced a green ci-full (both sides path-skipped) that triggered a
-// production deploy of unchanged, unproven-by-that-run code.
+// production deploy of unchanged, unproven-by-that-run code. Since the
+// deploy-gate restructure the substantive proof travels as workflow_call
+// outputs (backend_proven/frontend_proven, set only by a summary job that
+// actually succeeded) and the deploy job requires one of them.
 function testMainNeverCancelledAndNoEmptyDeploy(): void {
-  for (const [name, text] of [['ci-full.yml', ciFull]] as const) {
-    assert.ok(
-      /group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}/.test(text),
-      `${name} must keep the per-ref concurrency group (main runs serialise FIFO)`,
-    );
-    assert.ok(
-      /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/.test(text),
-      `${name} must never cancel an in-progress main run; only branch/PR runs may cancel`,
-    );
-    assert.ok(!/cancel-in-progress: true/.test(text), `${name} must not cancel in-progress runs unconditionally`);
-  }
+  assert.ok(
+    /group: ci-full-\$\{\{ github\.ref \}\}/.test(ciFull),
+    'ci-full must keep a literal per-ref concurrency group (github.workflow is the caller name when called)',
+  );
+  assert.ok(
+    /cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/main' \}\}/.test(ciFull),
+    'ci-full must never cancel an in-progress main run; only branch/PR runs may cancel',
+  );
+  assert.ok(!/cancel-in-progress: true/.test(ciFull), 'ci-full must not cancel in-progress runs unconditionally');
+  assert.ok(
+    /group: documentation-integrity-\$\{\{ github\.ref \}\}/.test(documentation),
+    'Documentation integrity must use its own literal concurrency group, never the caller name',
+  );
   assert.ok(/cancel-in-progress: false/.test(workflow), 'deploy itself must still never cancel mid-swap');
 
-  // The deploy gate must inspect the successful ci-full run's jobs and
-  // refuse when neither substantive summary job succeeded.
-  assert.ok(
-    /actions\/runs\/\$id\/jobs\?per_page=100/.test(workflow),
-    'the deploy gate must fetch the successful ci-full run jobs via the API',
-  );
-  assert.ok(
-    /CI_FULL_STATE" = "empty"[\s\S]*?refusing deployment/.test(workflow),
-    'an empty ci-full success must refuse deployment, not deploy unchanged code',
-  );
-
-  // Drive the gate's own substantive_from_jobs_json, extracted verbatim
-  // from deploy-oracle.yml, against job-list fixtures.
-  const fn = workflow.match(/substantive_from_jobs_json\(\) \{[\s\S]*?\n {10}\}/);
-  assert.ok(fn, 'deploy-oracle.yml must define substantive_from_jobs_json');
-  const classifyJobs = (jobs: Array<{ name: string; conclusion: string }>): string => {
-    const runFn = spawnSync('bash', ['-c', `${fn[0]}\nsubstantive_from_jobs_json`], {
-      input: JSON.stringify({ jobs }),
-      encoding: 'utf8',
-      timeout: 30000,
-    });
-    assert.equal(runFn.status, 0, `substantive_from_jobs_json must exit 0: ${runFn.stderr}`);
-    return runFn.stdout.trim();
-  };
-  // Docs-only: only the changes job ran; both summaries skipped -> empty.
+  // Substantive proof: summary jobs expose proven outputs, the
+  // workflow_call surface forwards them, and deploy requires one.
+  for (const side of ['backend', 'frontend']) {
+    assert.ok(
+      new RegExp(`${side}_proven:[\\s\\S]*?value: \\$\\{\\{ jobs\\.${side}\\.outputs\\.proven \\}\\}`).test(ciFull),
+      `ci-full workflow_call must forward jobs.${side}.outputs.proven as ${side}_proven`,
+    );
+    assert.ok(
+      workflow.includes(`needs.ci-full.outputs.${side}_proven == 'true'`),
+      `deploy must require ${side}_proven (or the other side) before deploying`,
+    );
+  }
   assert.equal(
-    classifyJobs([
-      { name: 'changes', conclusion: 'success' },
-      { name: 'backend', conclusion: 'skipped' },
-      { name: 'frontend', conclusion: 'skipped' },
-    ]),
-    'empty',
-    'a docs-only ci-full success (both summaries skipped) must be empty and never deploy',
-  );
-  // One substantive side is enough: the other side was path-skipped
-  // because it is unchanged since its own last green.
-  assert.equal(
-    classifyJobs([
-      { name: 'changes', conclusion: 'success' },
-      { name: 'backend', conclusion: 'success' },
-      { name: 'frontend', conclusion: 'skipped' },
-    ]),
-    'success',
-    'a backend-proven ci-full run must count as substantive',
-  );
-  assert.equal(
-    classifyJobs([
-      { name: 'changes', conclusion: 'success' },
-      { name: 'backend', conclusion: 'skipped' },
-      { name: 'frontend', conclusion: 'success' },
-    ]),
-    'success',
-    'a frontend-proven ci-full run must count as substantive',
-  );
-  // Shard/gates success without the summary job is not proof.
-  assert.equal(
-    classifyJobs([
-      { name: 'changes', conclusion: 'success' },
-      { name: 'backend-specs shard 1/4', conclusion: 'success' },
-      { name: 'backend', conclusion: 'failure' },
-    ]),
-    'empty',
-    'only the backend/frontend summary jobs count as substantive proof',
+    (ciFull.match(/- id: proven\n\s+run: echo "value=true" >> "\$GITHUB_OUTPUT"/g) || []).length,
+    2,
+    'exactly the two summary jobs may set the proven output, after their summary gate passed',
   );
 
   // Path classification (scripts/ci-changes.mjs, the real classify()):
@@ -838,159 +792,96 @@ function testMainNeverCancelledAndNoEmptyDeploy(): void {
   assert.deepEqual(cases.docsOnly, { backend: false, frontend: false }, 'docs-only must force neither side');
 }
 
-// Deploy-gate fail-closed siblings (2026-12-22, owner order): one green
-// run must never deploy while another exact-SHA/main/push-or-dispatch run
-// of the same required workflow is still pending or concluded
-// non-success. Before this, state_from_json returned "success" if ANY
-// sibling succeeded, and ci_full_state returned a substantive success
-// beside a pending/failed sibling, so a re-run/dispatch race could
-// deploy a SHA whose other proof was red or unfinished. Drives the
-// gate's own functions extracted verbatim from deploy-oracle.yml, with
-// the gh CLI stubbed for ci_full_state.
-function testDeployGateFailClosedSiblings(): void {
-  const stateFn = workflow.match(/state_from_json\(\) \{[\s\S]*?\n {10}\}/);
-  const substantiveFn = workflow.match(/substantive_from_jobs_json\(\) \{[\s\S]*?\n {10}\}/);
-  const ciFullFn = workflow.match(/ci_full_state\(\) \{[\s\S]*?\n {10}\}/);
-  assert.ok(stateFn, 'deploy-oracle.yml must define state_from_json');
-  assert.ok(substantiveFn, 'deploy-oracle.yml must define substantive_from_jobs_json');
-  assert.ok(ciFullFn, 'deploy-oracle.yml must define ci_full_state');
-  assert.ok(
-    !/any\(\$runs\[\]; \.conclusion == "success"\) then "success"/.test(workflow),
-    'the deploy gate must not classify a workflow successful because any single sibling succeeded',
-  );
-  assert.ok(
-    /concluded without success on \$DEPLOY_SHA; refusing deployment/.test(workflow),
-    'a failed sibling state must refuse deployment in the gate loop',
-  );
-  assert.ok(
-    /Timed out waiting for ci-full\/Documentation success/.test(workflow),
-    'pending/missing/error states must refuse at the deadline, never deploy',
-  );
-
-  const sha = 'a'.repeat(40);
-  const run = (status: string, conclusion: string | null, extra?: Record<string, string>) => ({
-    id: 1,
-    status,
-    conclusion,
-    event: 'push',
-    head_branch: 'main',
-    head_sha: sha,
-    ...extra,
+// Deploy gate ordering (2026-12-27, owner order): the deploy job must
+// stay structurally bound to ci-full + Documentation integrity success
+// in the SAME run. Before this, deploy was a separate workflow_run run:
+// its job started while checks for a newer SHA were still running and
+// only its first step waited on an API gate — on screen, deploy ran in
+// parallel with the checks. Now deploy-oracle.yml triggers on push to
+// main, calls both checks via workflow_call, and the deploy job needs
+// both. This test parses the workflow structure (not just substrings):
+// if anyone removes a needs entry, a workflow_call, or the success
+// conditions, or re-adds a parallel trigger, it fails.
+function testDeployNeedsChecksGate(): void {
+  // Job blocks at two-space indent under `jobs:`.
+  const jobsAt = workflow.indexOf('\njobs:\n');
+  assert.ok(jobsAt > -1, 'deploy workflow must define jobs');
+  const jobBlocks = new Map<string, string>();
+  const jobRe = /^ {2}([a-zA-Z0-9_-]+):\n/gm;
+  const starts: Array<{ id: string; at: number }> = [];
+  for (const match of workflow.slice(jobsAt).matchAll(jobRe)) {
+    starts.push({ id: match[1], at: jobsAt + (match.index ?? 0) });
+  }
+  starts.forEach((job, i) => {
+    jobBlocks.set(job.id, workflow.slice(job.at, starts[i + 1]?.at ?? workflow.length));
   });
-  const ok = () => run('completed', 'success');
-  const classifyRaw = (input: string): string => {
-    const result = spawnSync('bash', ['-c', stateFn[0] + '\nstate_from_json'], {
-      input,
-      encoding: 'utf8',
-      timeout: 30000,
-      env: { ...process.env, DEPLOY_SHA: sha },
-    });
-    assert.equal(result.status, 0, `state_from_json must exit 0: ${result.stderr}`);
-    return result.stdout.trim();
-  };
-  const classify = (runs: Array<ReturnType<typeof run>>): string =>
-    classifyRaw(JSON.stringify({ workflow_runs: runs }));
-
-  assert.equal(classify([ok()]), 'success', 'a single successful run is success');
-  assert.equal(
-    classify([ok(), run('completed', 'success', { event: 'workflow_dispatch' })]),
-    'success',
-    'push and dispatch successes together are success',
-  );
-  assert.equal(classify([ok(), run('in_progress', null)]), 'pending', 'success beside a running sibling must wait');
-  assert.equal(classify([ok(), run('queued', null)]), 'pending', 'success beside a queued sibling must wait');
-  assert.equal(classify([ok(), run('completed', 'failure')]), 'failed', 'success beside a failed sibling must refuse');
-  assert.equal(
-    classify([ok(), run('completed', 'cancelled')]),
-    'failed',
-    'success beside a cancelled sibling must refuse',
-  );
-  assert.equal(
-    classify([ok(), run('completed', 'timed_out')]),
-    'failed',
-    'success beside any completed non-success sibling must refuse',
-  );
-  assert.equal(
-    classify([run('completed', 'failure'), run('in_progress', null)]),
-    'pending',
-    'pending wins over failed: re-running the failed run flips it to pending and can still clear it',
-  );
-  assert.equal(classify([run('completed', 'failure')]), 'failed', 'a lone failed run is failed');
-  assert.equal(classify([]), 'missing', 'no runs is missing, never success');
-  assert.equal(classifyRaw(''), 'error', 'empty API output is error, never success');
-  assert.equal(classifyRaw('not json'), 'error', 'unparseable API output is error, never success');
-  // Scope stays exact-SHA/main/push-or-dispatch: foreign siblings do not block.
-  assert.equal(
-    classify([ok(), run('completed', 'failure', { head_sha: 'b'.repeat(40) })]),
-    'success',
-    'a failed run for another SHA must not block this SHA',
-  );
-  assert.equal(
-    classify([ok(), run('completed', 'failure', { head_branch: 'feature' })]),
-    'success',
-    'a failed run on another branch must not block main',
-  );
-  assert.equal(
-    classify([ok(), run('completed', 'failure', { event: 'pull_request' })]),
-    'success',
-    'a failed pull-request run must not block the main push proof',
+  assert.deepEqual(
+    [...jobBlocks.keys()],
+    ['ci-full', 'documentation', 'deploy'],
+    'deploy workflow jobs must be exactly the two checks and the deploy job',
   );
 
-  const substantiveJobs = {
-    jobs: [
-      { name: 'backend', conclusion: 'success' },
-      { name: 'frontend', conclusion: 'skipped' },
-    ],
-  };
-  const emptyJobs = {
-    jobs: [
-      { name: 'backend', conclusion: 'skipped' },
-      { name: 'frontend', conclusion: 'skipped' },
-    ],
-  };
-  const classifyCiFull = (runs: Array<ReturnType<typeof run>>, jobs: typeof substantiveJobs): string => {
-    const ghStub =
-      'gh() { case "$2" in *"/jobs"*) printf \'%s\' "$JOBS_JSON" ;; *) printf \'%s\' "$RUNS_JSON" ;; esac; }';
-    const script = [stateFn[0], substantiveFn[0], ciFullFn[0], ghStub, 'ci_full_state'].join('\n');
-    const result = spawnSync('bash', ['-c', script], {
-      encoding: 'utf8',
-      timeout: 30000,
-      env: {
-        ...process.env,
-        DEPLOY_SHA: sha,
-        GITHUB_REPOSITORY: 'owner/repo',
-        RUNS_JSON: JSON.stringify({ workflow_runs: runs }),
-        JOBS_JSON: JSON.stringify(jobs),
-      },
-    });
-    assert.equal(result.status, 0, `ci_full_state must exit 0: ${result.stderr}`);
-    return result.stdout.trim();
-  };
+  // Both checks are reusable-workflow calls, skipped only by the
+  // explicit emergency direct dispatch.
+  assert.ok(
+    /uses: \.\/\.github\/workflows\/ci-full\.yml/.test(jobBlocks.get('ci-full') ?? ''),
+    'ci-full job must call ci-full.yml via workflow_call',
+  );
+  assert.ok(
+    /uses: \.\/\.github\/workflows\/documentation-integrity\.yml/.test(jobBlocks.get('documentation') ?? ''),
+    'documentation job must call documentation-integrity.yml via workflow_call',
+  );
+  for (const check of ['ci-full', 'documentation']) {
+    assert.ok(
+      (jobBlocks.get(check) ?? '').includes(
+        "if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.deploy_directly) }}",
+      ),
+      `${check} may be skipped only by an explicit deploy_directly dispatch`,
+    );
+  }
 
-  assert.equal(classifyCiFull([ok()], substantiveJobs), 'success', 'a substantive ci-full success deploys');
-  assert.equal(classifyCiFull([ok()], emptyJobs), 'empty', 'an empty ci-full success still refuses');
-  assert.equal(
-    classifyCiFull([ok(), run('completed', 'failure')], substantiveJobs),
-    'failed',
-    'a substantive success beside a failed sibling must refuse',
+  // The deploy job needs BOTH checks and, on the normal path, requires
+  // both successes plus a substantive ci-full proof on main.
+  const deploy = jobBlocks.get('deploy') ?? '';
+  assert.ok(/needs: \[ci-full, documentation\]/.test(deploy), 'deploy job must need ci-full and documentation');
+  for (const required of [
+    "needs.ci-full.result == 'success'",
+    "needs.documentation.result == 'success'",
+    "needs.ci-full.outputs.backend_proven == 'true'",
+    "needs.ci-full.outputs.frontend_proven == 'true'",
+    "github.ref == 'refs/heads/main'",
+  ]) {
+    assert.ok(deploy.includes(required), `deploy job condition must include ${required}`);
+  }
+  // The only bypass is the explicit boolean dispatch input, and it is
+  // fenced by the recorded-reason + main validation step.
+  assert.ok(
+    /deploy_directly:\n\s+description:[^\n]*\n\s+type: boolean/.test(workflow),
+    'workflow_dispatch must expose the boolean deploy_directly input',
   );
-  assert.equal(
-    classifyCiFull([ok(), run('completed', 'cancelled')], substantiveJobs),
-    'failed',
-    'a substantive success beside a cancelled sibling must refuse',
+  assert.ok(
+    /deploy_reason:\n\s+description:[^\n]*\n\s+type: string/.test(workflow),
+    'workflow_dispatch must expose the string deploy_reason input',
   );
-  assert.equal(
-    classifyCiFull([ok(), run('in_progress', null)], substantiveJobs),
-    'pending',
-    'a substantive success beside a running sibling must wait',
+  assert.ok(
+    deploy.includes('Direct deploy requires a recorded reason') &&
+      deploy.includes('Direct deploy is allowed from main only'),
+    'a direct deploy must fail closed without a reason or off main',
   );
-  assert.equal(
-    classifyCiFull([ok(), run('in_progress', null)], emptyJobs),
-    'pending',
-    'an empty success beside a running sibling still waits for that run to prove a side',
+  // No parallel entry points remain: no workflow_run trigger, and the
+  // checks keep no push trigger that would duplicate the called run.
+  assert.ok(!/workflow_run:/.test(workflow), 'deploy must not return to a parallel workflow_run trigger');
+  assert.ok(/workflow_call:/.test(ciFull) && !/^ {2}push:/m.test(ciFull), 'ci-full: workflow_call, no push');
+  assert.ok(
+    /workflow_call:/.test(documentation) && !/^ {2}push:/m.test(documentation),
+    'Documentation integrity: workflow_call, no push',
   );
-  assert.equal(classifyCiFull([run('completed', 'failure')], substantiveJobs), 'failed', 'a failed ci-full refuses');
-  assert.equal(classifyCiFull([], substantiveJobs), 'missing', 'no ci-full run is missing, never success');
+  // Deploy serialisation + exact-SHA pinning stay in the deploy job.
+  assert.ok(
+    /concurrency:\n\s+group: deploy-oracle-saas\n\s+cancel-in-progress: false/.test(deploy),
+    'deploy job must serialise deploys with cancel-in-progress: false',
+  );
+  assert.ok(/DEPLOY_SHA: \$\{\{ github\.sha \}\}/.test(deploy), 'deploy must pin github.sha');
 }
 
 // Deploy #617: pre-swap failures must name their stage, and env files must
@@ -1200,7 +1091,7 @@ function run(): void {
   testAutoDeploy();
   testBackupAndWatchAlertHardening();
   testMainNeverCancelledAndNoEmptyDeploy();
-  testDeployGateFailClosedSiblings();
+  testDeployNeedsChecksGate();
   testDeployStageDiagnosticsAndEnvParsing();
   testPartialDbRolesAutoProvisionMigrator();
   console.log('deploy-pipeline.spec: all deploy and backup invariants hold (DEPLOY-1..DEPLOY-13 + Core Pack 1 Axis 4)');

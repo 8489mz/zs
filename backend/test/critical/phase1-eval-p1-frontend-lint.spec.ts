@@ -183,19 +183,21 @@ function main(): void {
     'ci-full.yml must carry the frontend guards step',
   );
   const deploy = fs.readFileSync(path.join(REPO_ROOT, '.github', 'workflows', 'deploy-oracle.yml'), 'utf8');
-  assert.ok(!deploy.includes('workflow_state ci.yml'), 'deploy gate must not wait on the cancelled ci-fast workflow');
+  // Deploy-gate restructure (2026-12-27): checks run inside the deploy
+  // run via workflow_call and the deploy job needs both — no API gate,
+  // no parallel workflow_run deploy run.
   assert.ok(
-    deploy.includes('actions/workflows/ci-full.yml/runs?head_sha=$DEPLOY_SHA'),
-    'deploy gate must verify ci-full succeeded on the exact SHA',
+    deploy.includes('uses: ./.github/workflows/ci-full.yml') &&
+      deploy.includes('uses: ./.github/workflows/documentation-integrity.yml'),
+    'deploy workflow must call ci-full and Documentation integrity via workflow_call',
   );
   assert.ok(
-    deploy.includes('"$CI_FULL_STATE" = "success"') && deploy.includes('"$DOCS_STATE" = "success"'),
-    'deploy gate must require ci-full and Documentation green before deploying',
+    deploy.includes('needs: [ci-full, documentation]') &&
+      deploy.includes("needs.ci-full.result == 'success'") &&
+      deploy.includes("needs.documentation.result == 'success'"),
+    'deploy gate must require ci-full and Documentation green in the same run before deploying',
   );
-  assert.ok(
-    deploy.includes('workflow_state documentation-integrity.yml'),
-    'deploy gate must verify Documentation integrity succeeded on the exact SHA',
-  );
+  assert.ok(!deploy.includes('workflow_run:'), 'deploy must not return to a parallel workflow_run trigger');
   const eslintConfig = fs.readFileSync(ESLINT_CONFIG, 'utf8');
   assert.ok(eslintConfig.includes("'android/**'"), 'eslint.config.js must ignore the generated android folder');
   assert.ok(
