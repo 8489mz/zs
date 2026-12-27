@@ -61,6 +61,7 @@ zs_rollback_health() {
 RB_BACKEND_STATE=0
 RB_FRONTEND_STATE=0
 RB_BLOCK_ON=0
+RB_BLOCK_PREEXISTING=0
 RB_RENEWER_ON=0
 RB_DONE=0
 
@@ -112,10 +113,12 @@ rollback_exit_trap() {
   # during write_block_on (flag installed, probe unfinished,
   # RB_BLOCK_ON still 0) must still lift it, as in the deploy
   # trap - otherwise writes stay blocked until the TTL.
+  # Lift only what THIS run set: a block a previous deploy
+  # left on purpose (recorded before start) stays up.
   local block_on=0
-  if [ "$RB_BLOCK_ON" = "1" ]; then
+  if [ "$RB_BLOCK_ON" = "1" ] && [ "$RB_BLOCK_PREEXISTING" != "1" ]; then
     block_on=1
-  elif type write_block_is_on > /dev/null 2>&1 && write_block_is_on; then
+  elif [ "$RB_BLOCK_PREEXISTING" != "1" ] && type write_block_is_on > /dev/null 2>&1 && write_block_is_on; then
     block_on=1
   fi
   if [ "$RB_DONE" != "1" ] && { [ "$RB_BACKEND_STATE" != "0" ] || [ "$RB_FRONTEND_STATE" != "0" ] || [ "$block_on" = "1" ]; }; then
@@ -158,6 +161,12 @@ LOCK_FILE="${ZS_DEPLOY_LOCK_FILE:-/var/www/zsystems/.deploy.lock}"
 # does not refuse on its own caller's lock.
 if [ "${ZS_DEPLOY_LOCK_HELD:-}" != "1" ]; then
   zs_acquire_lock "$LOCK_FILE" "$$" || refuse "another deploy or rollback is running"
+fi
+# Record block ownership before starting: the trap (and the
+# success path) lift only a block this run set, never one a
+# previous deploy left in place on purpose.
+if type write_block_is_on > /dev/null 2>&1 && write_block_is_on; then
+  RB_BLOCK_PREEXISTING=1
 fi
 trap rollback_exit_trap EXIT
 trap 'exit 130' INT
@@ -221,7 +230,7 @@ if ! zs_rollback_health; then
   if zs_rollback_health; then
     write_block_stop_renewer
     RB_RENEWER_ON=0
-    write_block_off || true
+    [ "$RB_BLOCK_PREEXISTING" = "1" ] || write_block_off || true
     RB_BLOCK_ON=0
   else
     echo "::error::outgoing build also unhealthy - write-block stays until its TTL expiry" >&2
@@ -234,7 +243,7 @@ fi
 RB_DONE=1
 write_block_stop_renewer
 RB_RENEWER_ON=0
-write_block_off || echo "::warning::write-block could not be lifted; its TTL expiry auto-lifts it" >&2
+[ "$RB_BLOCK_PREEXISTING" = "1" ] || write_block_off || echo "::warning::write-block could not be lifted; its TTL expiry auto-lifts it" >&2
 RB_BLOCK_ON=0
 zs_state_write "backend_sha=$PREVIOUS_SHA" "backend_had_migration=0" "backend_lockfile_changed=0" || true
 if [ "$ROLL_FORWARD" = "1" ]; then finish false; else finish true; fi

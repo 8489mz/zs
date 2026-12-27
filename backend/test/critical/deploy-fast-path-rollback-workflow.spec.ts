@@ -123,7 +123,11 @@ async function runnerSection(): Promise<void> {
   const bin = join(w.dir, 'bin');
   // Fake ssh: execute the remote command locally (stdin passes).
   write(join(bin, 'ssh'), '#!/usr/bin/env bash\nfor a in "$@"; do cmd="$a"; done\nexec bash -c "$cmd"\n', true);
-  write(join(bin, 'gh'), '#!/usr/bin/env bash\necho "${FAKE_DEPLOY_ACTIVE:-0}"\n', true);
+  write(
+    join(bin, 'gh'),
+    '#!/usr/bin/env bash\n[ "${FAKE_DEPLOY_ACTIVE:-0}" = "1" ] && echo "777 in_progress https://github.com/8489mz/zs/actions/runs/777" || echo "776 completed https://github.com/8489mz/zs/actions/runs/776"\n',
+    true,
+  );
   const env: NodeJS.ProcessEnv = {
     PATH: `${bin}:${process.env.PATH}`,
     GITHUB_REF: 'refs/heads/main',
