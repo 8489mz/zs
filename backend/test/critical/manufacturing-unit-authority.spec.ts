@@ -48,8 +48,11 @@ async function main(): Promise<void> {
   const kilos = await component('kilos', [['كجم', 1]]);
   const grams = await component('grams', [['جرام', 1]]);
   const bare = await component('bare', []);
+  const tons = await component('tons', [['طن', 1]]);
+  const packs = await component('packs', [['علبة', 1]]);
+  const cartons = await component('cartons', [['كرتونة', 12]]);
 
-  const bom = (lines: Array<[number, string, number?]>) =>
+  const bom = (lines: ReadonlyArray<readonly [number, string, number?]>) =>
     ({
       productId: finished,
       quantity: 1,
@@ -84,6 +87,24 @@ async function main(): Promise<void> {
   ] as Array<[Array<[number, string, number]>, string]>) {
     await assert.rejects(flow.manufacturing.createBom(bom(lines), flow.auth), refusal(code), JSON.stringify(lines));
   }
+  // A sized measure with no conversion to the component's base unit is refused,
+  // whether or not the request carries a multiplier.
+  for (const line of [
+    [boxed, 'g'],
+    [boxed, 'g', 1],
+    [tons, 'mg'],
+    [tons, 'mg', 1],
+    [packs, 'g'],
+    [cartons, 'g'],
+    [kilos, 'cm'],
+    [kilos, 'dozen', 12],
+  ] as Array<[number, string, number?]>) {
+    await assert.rejects(
+      flow.manufacturing.createBom(bom([line]), flow.auth),
+      refusal('UNKNOWN_DOCUMENT_UNIT'),
+      JSON.stringify(line),
+    );
+  }
   assert.equal(await boms(), 0);
 
   const { bomId } = await flow.manufacturing.createBom(
@@ -116,6 +137,27 @@ async function main(): Promise<void> {
     flow.db,
   );
   await flow.manufacturing.updateBom(bomId, bom([[grams, 'g']]), flow.auth);
+  assert.deepEqual(await stored(), [0.001]);
+
+  // A base label that is not a measure counts as one item.
+  await flow.manufacturing.updateBom(
+    bomId,
+    bom([
+      [packs, 'dozen'],
+      [cartons, 'dozen'],
+    ]),
+    flow.auth,
+  );
+  assert.deepEqual(await stored(), [12, 12]);
+
+  // A single measure of another kind stays one base unit.
+  await flow.manufacturing.updateBom(bomId, bom([[boxed, 'kg']]), flow.auth);
+  assert.deepEqual(await stored(), [1]);
+
+  // A stored line stays valid on edit even when its measure has no conversion.
+  await sql`UPDATE manufacturing_bom_lines SET unit_name = 'g', unit_multiplier = 0.001
+    WHERE tenant_id = ${flow.tenantId}`.execute(flow.db);
+  await flow.manufacturing.updateBom(bomId, bom([[boxed, 'g']]), flow.auth);
   assert.deepEqual(await stored(), [0.001]);
 
   await flow.db.destroy();

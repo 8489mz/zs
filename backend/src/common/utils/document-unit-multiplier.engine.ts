@@ -11,6 +11,8 @@ import { fetchSaleUnitsByProduct, normalizeSaleUnitName, type StoredSaleUnit } f
  * - A named stored unit gives its multiplier; a different one in the
  *   request is refused, never replaced silently.
  * - A label with no stored unit is the base piece, at multiplier 1 only.
+ * - On recipes, a sized measure (g, ml, dozen) that does not convert to the
+ *   component's base unit is refused.
  * - Service lines post no stock: multiplier 1.
  *
  * Sales keep their own stricter rules in sale-unit-multiplier.engine.ts.
@@ -35,6 +37,9 @@ export interface VerifiedDocumentUnit {
 }
 
 type Measure = { kind: string; factor: number };
+
+/** A base unit whose label is not a measure is counted: one item. */
+const COUNTED: Measure = { kind: 'quantity', factor: 1 };
 
 /** Mirrors frontend/src/features/manufacturing/utils/units.ts. */
 const MEASURES: Array<[string, number, string[]]> = [
@@ -127,14 +132,19 @@ export function resolveDocumentUnit(
     const base =
       stored.find((unit) => unit.multiplier === 1 && unit.isBaseUnit) || stored.find((u) => u.multiplier === 1);
     // A product with no units counts in the measure's own base (kg, liter, meter, piece).
-    const baseMeasure = base ? measureOf(base.name) : stored.length ? undefined : { kind: line.kind, factor: 1 };
-    if (baseMeasure?.kind === line.kind) {
+    const baseMeasure = base
+      ? (measureOf(base.name) ?? COUNTED)
+      : stored.length
+        ? COUNTED
+        : { kind: line.kind, factor: 1 };
+    if (baseMeasure.kind === line.kind) {
       const multiplier = Number((line.factor / baseMeasure.factor).toFixed(6));
       if (multiplier > 0) {
         if (agrees(multiplier)) return { multiplier };
         throw changed(productName, label);
       }
     }
+    if (line.factor !== 1) throw unknown(productName, label);
   }
 
   if (client == null || client === 1) return { multiplier: 1 };
