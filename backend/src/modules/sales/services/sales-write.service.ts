@@ -388,6 +388,7 @@ export class SalesWriteService {
     'posSmallDiscountFlatAllowance',
     'taxRate',
     'tax_rate',
+    'taxMode',
     'allowNegativeStockSales',
     'allowSellingBelowStock',
     'loyaltyEnabled',

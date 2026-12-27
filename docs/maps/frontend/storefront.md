@@ -16,5 +16,5 @@
 - **Outbound (0):** none
 - **Inbound (3):** `pos` (8), `sales` (1), `settings` (13)
 
-## Linked Feature Tests (7)
-- `api/storefront-catalog-no-demo.spec.ts`, `api/storefront-order-create.spec.ts`, `components/MerchantOrdersTable.spec.tsx`, `components/StorefrontCheckoutModal.spec.ts`, `hooks/usePublicStorefront.spec.tsx`, `lib/order-shipping-destination.spec.ts`, `lib/storefront-variant-pricing.spec.ts`
+## Linked Feature Tests (8)
+- `api/storefront-catalog-no-demo.spec.ts`, `api/storefront-order-create.spec.ts`, `components/MerchantOrdersTable.spec.tsx`, `components/StorefrontCheckoutModal.spec.ts`, `hooks/usePublicStorefront.spec.tsx`, `lib/order-shipping-destination.spec.ts`, `lib/storefront-cart-pricing.spec.ts`, `lib/storefront-variant-pricing.spec.ts`

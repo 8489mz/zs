@@ -1,3 +1,4 @@
+import { LIST_PRICING_FAILED_MESSAGE, LIST_PRICING_UPDATED_MESSAGE } from '@/features/pos/hooks/usePosPriceListPricing';
 import type { FormEvent } from 'react';
 import type { Customer, Sale } from '@/types/domain';
 import { getPostSalePrintHint, getPostSalePrintMode } from '@/features/pos/components/pos-workspace/posWorkspace.helpers';
@@ -142,6 +143,16 @@ export function createPosWorkspaceAsyncActions(
     }
   }
 
+  /** False stops the action: the cart was repriced, or the list price could not be read. */
+  async function waitForListPricing(): Promise<boolean> {
+    const pricing = params.ensureListPricing ? await params.ensureListPricing() : 'ready';
+    if (pricing === 'ready') return true;
+    if (pricing === 'busy') return false;
+    params.setSubmitMessage(pricing === 'failed' ? LIST_PRICING_FAILED_MESSAGE : LIST_PRICING_UPDATED_MESSAGE);
+    params.requestBarcodeFocus();
+    return false;
+  }
+
   async function handleSubmit(options: SubmitOptions = {}): Promise<boolean> {
     if (params.createSale.isPending) return false;
     if (!params.hasOperationalSetup) {
@@ -174,6 +185,7 @@ export function createPosWorkspaceAsyncActions(
       params.requestBarcodeFocus();
       return false;
     }
+    if (!(await waitForListPricing())) return false;
 
     const total = Number(params.totals.total || 0);
     // INV-FE1-FRONTEND-BOOK-DIGITS: paid/change amounts round at the
@@ -650,6 +662,7 @@ export function createPosWorkspaceAsyncActions(
       params.requestBarcodeFocus();
       return;
     }
+    if (!(await waitForListPricing())) return;
     try {
       /* INV-REST-HOLD-RECALL-TRUTH (R5-B): the hold sends the single
        * versioned snapshot — every header field and every line field.

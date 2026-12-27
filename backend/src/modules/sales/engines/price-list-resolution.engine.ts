@@ -73,6 +73,36 @@ export async function prefetchPriceListItemsByProduct(
   return byProduct;
 }
 
+/** Category rules for a whole sale in one read, highest minimum quantity first. */
+export async function prefetchPriceListItemsByCategory(
+  queryable: Queryable,
+  tenantId: string,
+  priceListId: number,
+  categoryIds: number[],
+): Promise<Map<number, PriceListItemSnapshot[]>> {
+  const uniqueIds = Array.from(new Set(categoryIds.map(Number).filter((id) => Number.isFinite(id) && id > 0)));
+  const byCategory = new Map<number, PriceListItemSnapshot[]>();
+  if (!uniqueIds.length || !(priceListId > 0)) return byCategory;
+
+  const rows = await queryable
+    .selectFrom('price_list_items')
+    .select(['category_id', 'min_quantity', 'fixed_price', 'discount_percent'])
+    .where('tenant_id', '=', tenantId)
+    .where('price_list_id', '=', priceListId)
+    .where('product_id', 'is', null)
+    .where('category_id', 'in', uniqueIds)
+    .orderBy('min_quantity', 'desc')
+    .execute();
+
+  for (const row of rows) {
+    const cid = Number(row.category_id);
+    const bucket = byCategory.get(cid);
+    if (bucket) bucket.push(row);
+    else byCategory.set(cid, [row]);
+  }
+  return byCategory;
+}
+
 export async function resolvePriceListContext(
   queryable: Queryable,
   tenantId: string,
@@ -168,6 +198,7 @@ export async function resolveListEffectivePrice(
     paymentTerms?: 'cash' | 'credit';
     prefetchedCreditPrice?: number | null;
     prefetchedListItems?: PriceListItemSnapshot[];
+    prefetchedCategoryItems?: PriceListItemSnapshot[];
     categoryId?: number | null;
     costPrice?: number | null;
   },
@@ -256,16 +287,19 @@ export async function resolveListEffectivePrice(
       }
     }
     if (resolvedCategoryId != null && resolvedCategoryId > 0) {
-      const catItem = await queryable
-        .selectFrom('price_list_items')
-        .selectAll()
-        .where('tenant_id', '=', tenantId)
-        .where('price_list_id', '=', context.priceListId)
-        .where('product_id', 'is', null)
-        .where('category_id', '=', resolvedCategoryId)
-        .where('min_quantity', '<=', quantity)
-        .orderBy('min_quantity', 'desc')
-        .executeTakeFirst();
+      const catItem =
+        options?.prefetchedCategoryItems !== undefined
+          ? options.prefetchedCategoryItems.find((entry) => Number(entry.min_quantity ?? 0) <= quantity)
+          : await queryable
+              .selectFrom('price_list_items')
+              .selectAll()
+              .where('tenant_id', '=', tenantId)
+              .where('price_list_id', '=', context.priceListId)
+              .where('product_id', 'is', null)
+              .where('category_id', '=', resolvedCategoryId)
+              .where('min_quantity', '<=', quantity)
+              .orderBy('min_quantity', 'desc')
+              .executeTakeFirst();
       if (catItem) {
         matchedItem = catItem;
         matchedByCategory = true;

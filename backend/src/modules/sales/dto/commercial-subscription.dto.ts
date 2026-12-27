@@ -9,7 +9,7 @@ import {
   ValidateNested,
   Min,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 
 export class SubscriptionLineItemDto {
   @IsOptional()
@@ -67,6 +67,10 @@ export class CreateCommercialSubscriptionDto {
   @IsString()
   notes?: string;
 
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => SubscriptionLineItemDto)
@@ -74,7 +78,19 @@ export class CreateCommercialSubscriptionDto {
 }
 
 export class UpdateSubscriptionStatusDto {
+  // 'canceled' is the stored spelling; the British one is accepted and normalized.
+  @Transform(({ value }) => (value === 'cancelled' ? 'canceled' : value))
   @IsString()
   @IsIn(['draft', 'active', 'paused', 'canceled'])
   status!: 'draft' | 'active' | 'paused' | 'canceled';
+
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
+}
+
+export class GenerateDueSubscriptionsDto {
+  @IsOptional()
+  @IsString()
+  managerPin?: string;
 }

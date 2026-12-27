@@ -16,6 +16,12 @@ import { AppError } from '../../../common/errors/app-error';
  */
 const TAX_RATE_TOLERANCE = 0.001;
 
+/** Whether prices include tax is the tenant's `taxMode` setting, never a
+ * request field; anything but 'inclusive' means tax is added on top. */
+export function resolvePricesIncludeTax(taxMode: unknown): boolean {
+  return taxMode === 'inclusive';
+}
+
 export function resolveSaleTaxRate(payloadRate: unknown, configuredRate: unknown): number {
   const payload = Number(payloadRate ?? 0);
   const configuredRaw = Number(configuredRate);

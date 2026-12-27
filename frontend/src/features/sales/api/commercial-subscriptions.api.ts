@@ -23,7 +23,7 @@ export interface CommercialSubscription {
   next_billing_date: string;
   auto_renew: boolean;
   recurring_amount: number;
-  status: 'active' | 'paused' | 'cancelled' | 'expired';
+  status: 'active' | 'paused' | 'canceled' | 'expired';
   payment_method: string;
   start_date: string;
   end_date?: string | null;
@@ -44,6 +44,7 @@ export interface CreateSubscriptionPayload {
   autoRenew?: boolean;
   paymentMethod?: string;
   notes?: string;
+  managerPin?: string;
   lines: Array<{
     productId?: number;
     description: string;
@@ -75,18 +76,19 @@ export const commercialSubscriptionsApi = {
     );
   },
 
-  updateStatus: async (id: string, status: 'active' | 'paused' | 'cancelled') => {
+  updateStatus: async (id: string, status: 'active' | 'paused' | 'canceled', managerPin?: string) => {
     return http<{ success: boolean }>(`/api/sales/subscriptions/${id}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, managerPin }),
     });
   },
 
-  generateDueInvoices: async () => {
+  generateDueInvoices: async (managerPin?: string) => {
     return http<{ processedCount: number; generatedInvoices: string[] }>(
       '/api/sales/subscriptions/generate-due',
       {
         method: 'POST',
+        body: JSON.stringify({ managerPin }),
       },
     );
   },

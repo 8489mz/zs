@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useMemo, type FC } from 'react';
 import { commercialSubscriptionsApi, type CommercialSubscription } from '../api/commercial-subscriptions.api';
 import { CreateSubscriptionModal } from '../components/CreateSubscriptionModal';
+import { SubscriptionApprovalDialog, useNeedsSubscriptionPin } from '../components/subscription-approval';
 import { formatCurrency, todayLocalDateKey } from '@/lib/format';
 import { toast, systemConfirm } from '@/shared/components/system-alert';
 import {
@@ -19,6 +20,10 @@ export const SubscriptionsListPage: FC = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'paused' | 'expired'>('all');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+
+  const needsPin = useNeedsSubscriptionPin();
+  // The action waiting for a manager PIN: billing run, or the contract to resume.
+  const [pinRequest, setPinRequest] = useState<{ resumeId?: string } | null>(null);
 
   const fetchSubscriptions = async () => {
     try {
@@ -45,17 +50,23 @@ export const SubscriptionsListPage: FC = () => {
   };
 
   const handleRunBillingEngine = async () => {
+    if (needsPin) {
+      setPinRequest({});
+      return;
+    }
     const confirmed = await systemConfirm({
       title: 'تشغيل محرك الفوترة الدورية (Recurring Billing Engine)',
       message: 'هل تريد فحص كافة عقود الاشتراكات المستحقة اليوم وتوليد فواتير مبيعات آجلة لها تلقائياً مع ترحيل تاريخ الفوترة التالي؟',
       confirmText: 'بدء التوليد الفوري',
       cancelText: 'إلغاء',
     });
-    if (!confirmed) return;
+    if (confirmed) await runBillingEngine();
+  };
 
+  const runBillingEngine = async (managerPin?: string) => {
     setIsGenerating(true);
     try {
-      const res = await commercialSubscriptionsApi.generateDueInvoices();
+      const res = await commercialSubscriptionsApi.generateDueInvoices(managerPin);
       if (res.generatedInvoices.length > 0) {
         toast.success(`تم بنجاح توليد ${res.generatedInvoices.length} فاتورة مبيعات دورية: ${res.generatedInvoices.join(', ')}`);
       } else {
@@ -69,9 +80,13 @@ export const SubscriptionsListPage: FC = () => {
     }
   };
 
-  const handleStatusChange = async (id: string, newStatus: 'active' | 'paused' | 'cancelled') => {
+  const handleStatusChange = async (id: string, newStatus: 'active' | 'paused' | 'canceled', managerPin?: string) => {
+    if (newStatus === 'active' && needsPin && !managerPin) {
+      setPinRequest({ resumeId: id });
+      return;
+    }
     try {
-      await commercialSubscriptionsApi.updateStatus(id, newStatus);
+      await commercialSubscriptionsApi.updateStatus(id, newStatus, managerPin);
       toast.success('تم تحديث حالة العقد بنجاح');
       fetchSubscriptions();
     } catch (err: any) {
@@ -109,7 +124,7 @@ export const SubscriptionsListPage: FC = () => {
         return <span style={{ padding: '3px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, background: '#dcfce7', color: '#15803d' }}>{t('sales.subscriptions_list_page.s0', "نشط ومفعل")}</span>;
       case 'paused':
         return <span style={{ padding: '3px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, background: '#fef3c7', color: '#b45309' }}>{t('sales.subscriptions_list_page.s1', "موقوف مؤقتاً")}</span>;
-      case 'cancelled':
+      case 'canceled':
         return <span style={{ padding: '3px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, background: '#fee2e2', color: '#b91c1c' }}>{t('sales.subscriptions_list_page.s2', "ملغي")}</span>;
       case 'expired':
         return <span style={{ padding: '3px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, background: '#f1f5f9', color: '#64748b' }}>{t('sales.subscriptions_list_page.s3', "منتهي")}</span>;
@@ -323,9 +338,9 @@ export const SubscriptionsListPage: FC = () => {
                             {t('sales.subscriptions_list_page.s30', "استئناف")}
                           </button>
                         )}
-                        {sub.status !== 'cancelled' && (
+                        {sub.status !== 'canceled' && (
                           <button
-                            onClick={() => handleStatusChange(sub.id, 'cancelled')}
+                            onClick={() => handleStatusChange(sub.id, 'canceled')}
                             style={{ padding: '4px 8px', fontSize: '11.5px', borderRadius: '6px', border: '1px solid #fecaca', background: '#fee2e2', color: '#991b1b', cursor: 'pointer' }}
                           >
                             {t('sales.subscriptions_list_page.s31', "إلغاء")}
@@ -340,6 +355,23 @@ export const SubscriptionsListPage: FC = () => {
           </div>
         )}
       </div>
+
+      {pinRequest && (
+        <SubscriptionApprovalDialog
+          title={pinRequest.resumeId ? 'استئناف عقد الاشتراك' : 'تشغيل محرك الفوترة الدورية'}
+          message={
+            pinRequest.resumeId
+              ? 'استئناف العقد يحتاج اعتماد المدير.'
+              : 'توليد فواتير الاشتراكات المستحقة اليوم يحتاج اعتماد المدير.'
+          }
+          onClose={() => setPinRequest(null)}
+          onConfirm={(pin) => {
+            setPinRequest(null);
+            if (pinRequest.resumeId) void handleStatusChange(pinRequest.resumeId, 'active', pin);
+            else void runBillingEngine(pin);
+          }}
+        />
+      )}
 
       <CreateSubscriptionModal
         open={isCreateModalOpen}
