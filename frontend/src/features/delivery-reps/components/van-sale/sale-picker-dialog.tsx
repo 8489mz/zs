@@ -18,6 +18,9 @@ export interface SalePickerDialogProps {
   setIsPickerOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setPickerSearch: React.Dispatch<React.SetStateAction<string>>;
   totalPieces: number;
+  // INV-VAN-CUSTOMER-SALE-OPENS-VEHICLE-GOODS: the goods list is
+  // the customer's invoice, titled for that customer.
+  customerName?: string;
   onAddToCart?: (item: VanStockItem) => void;
 }
 
@@ -33,6 +36,7 @@ export function SalePickerDialog({
   setIsPickerOpen,
   setPickerSearch,
   totalPieces,
+  customerName,
   onAddToCart,
 }: SalePickerDialogProps) {
   const { t } = useTranslation();
@@ -40,7 +44,13 @@ export function SalePickerDialog({
     <StandardDialog
       open={isPickerOpen}
       onClose={() => setIsPickerOpen(false)}
-      title={t('delivery_reps.van_sale_tab.s50', "بضاعة السيارة المتاحة")}
+      title={
+        customerName
+          ? t('delivery_reps.van_sale_tab.s80', 'فاتورة بيع لـ {{name}}', {
+              name: customerName,
+            })
+          : t('delivery_reps.van_sale_tab.s50', "بضاعة السيارة المتاحة")
+      }
       subtitle={t('delivery_reps.van_sale_tab.s51', "تحديد كميات الأصناف لإضافتها للفاتورة")}
       badge={`متاح ${availableInventory.length} صنف`}
       width="min(540px, 95vw)"

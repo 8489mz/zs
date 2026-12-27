@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import VanSalesMobilePage from './VanSalesMobilePage';
+import { vanSalesApi } from '../api/van-sales.api';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
 import { createTestQueryClient } from '@/test/test-query-client';
 import { useAuthStore } from '@/stores/auth-store';
@@ -192,8 +193,15 @@ function renderPage() {
   );
 }
 
+async function goToSaleTab() {
+  if (!screen.queryByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER)) {
+    fireEvent.click((await screen.findAllByText('فاتورة بيع'))[0]);
+  }
+  return screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+}
+
 async function pickCustomer() {
-  const picker = await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+  const picker = await goToSaleTab();
   fireEvent.click(picker);
   const option = await screen.findByText(CUSTOMER_NAME);
   fireEvent.click(option);
@@ -379,7 +387,7 @@ describe('VanSalesMobilePage collection/invoice submit guards', () => {
   it('(2) flag OFF + no visit at all: the first collection attempt succeeds, no GPS warning', async () => {
     currentRep.value = repWithFlag(false);
     renderPage();
-    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    await goToSaleTab();
 
     await goToCollectionTab();
     await submitCollectionFirstAttempt();
@@ -392,7 +400,7 @@ describe('VanSalesMobilePage collection/invoice submit guards', () => {
   it('(3) flag ON + geolocation absent: still refused, the GPS dialog opens, nothing recorded', async () => {
     currentRep.value = repWithFlag(true);
     renderPage();
-    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    await goToSaleTab();
 
     await goToCollectionTab();
     await submitCollectionFirstAttempt();
@@ -412,7 +420,7 @@ describe('VanSalesMobilePage collection/invoice submit guards', () => {
       configurable: true,
     });
     renderPage();
-    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    await goToSaleTab();
 
     await goToCollectionTab();
     await submitCollectionFirstAttempt();
@@ -596,21 +604,21 @@ describe('VanSalesMobilePage ERP link is gated on the supervisor permission (INV
   it('(1) driver-portal session with no ERP user: no ERP link is rendered', async () => {
     setErpUser(null);
     renderPage();
-    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    await goToSaleTab();
     expect(screen.queryByText(ERP_LINK_TEXT)).toBeNull();
   });
 
   it('(2) ERP user with deliveryRepsAdmin: the link is rendered', async () => {
     setErpUser(['deliveryRepsAdmin']);
     renderPage();
-    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    await goToSaleTab();
     expect(screen.getByText(ERP_LINK_TEXT)).toBeTruthy();
   });
 
   it('(3) ERP user without the key: no ERP link is rendered', async () => {
     setErpUser(['sales']);
     renderPage();
-    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    await goToSaleTab();
     expect(screen.queryByText(ERP_LINK_TEXT)).toBeNull();
   });
 });
@@ -666,7 +674,7 @@ describe('VanSalesMobilePage mid-visit customer switch (INV-VAN-MID-VISIT-SWITCH
 
   async function switchToCustomerB() {
     fireEvent.click(screen.getByText('تغيير العميل'));
-    const picker = await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    const picker = await goToSaleTab();
     fireEvent.click(picker);
     fireEvent.click(await screen.findByText(CUSTOMER_B_NAME));
   }
@@ -709,7 +717,7 @@ describe('VanSalesMobilePage mid-visit customer switch (INV-VAN-MID-VISIT-SWITCH
   it('(3) re-picking the same customer asks nothing', async () => {
     await startVisitWithItem();
     fireEvent.click(screen.getByText('تغيير العميل'));
-    const picker = await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    const picker = await goToSaleTab();
     fireEvent.click(picker);
     // The selected-customer card still shows this customer's name, so
     // a plain findByText is ambiguous (card + dropdown option) — click
@@ -766,7 +774,7 @@ describe('VanSalesMobilePage active visit session scope', () => {
       startedTimeStr: '02:36 م', tenantId: 'emad', repId: 7, visitId: 5,
     }));
     renderPage();
-    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    await goToSaleTab();
     expect(screen.queryByText('الأمراء الفيروز')).toBeNull();
     expect(localStorage.getItem('zs_van_active_visit')).toBeNull();
   });
@@ -776,7 +784,7 @@ describe('VanSalesMobilePage active visit session scope', () => {
       customerId: 99, customerName: 'الأمراء الفيروز', startedAt: Date.now() - 60000,
     }));
     renderPage();
-    await screen.findByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER);
+    await goToSaleTab();
     expect(screen.queryByText('الأمراء الفيروز')).toBeNull();
     expect(localStorage.getItem('zs_van_active_visit')).toBeNull();
   });
@@ -789,5 +797,64 @@ describe('VanSalesMobilePage active visit session scope', () => {
     renderPage();
     expect(await screen.findByText(CUSTOMER_NAME)).toBeTruthy();
     expect(localStorage.getItem('zs_van_active_visit')).not.toBeNull();
+  });
+});
+
+/* INV-VAN-REFRESH-LANDS-ROUTE — owner device 2026-12-27: refreshing
+ * the rep portal (Bluefy/iPhone) landed on فاتورة بيع because the
+ * initial cockpit tab was remapped to sale whenever a trip was open.
+ * The route list (خط السير) is the rep home: a fresh mount/refresh
+ * with an open trip lands there, and tapping خط السير while inside a
+ * customer hub returns to the full route list (hub closed, search and
+ * filters reset). */
+describe('VanSalesMobilePage refresh lands on route (INV-VAN-REFRESH-LANDS-ROUTE)', () => {
+  const ROUTE_SEARCH_PLACEHOLDER = 'بحث باسم المحل، الكود، الحي، أو الهاتف...';
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    mockGetActiveTrip.mockResolvedValue(activeTripResponse());
+    currentRep.value = repWithFlag(false);
+    vi.mocked(vanSalesApi.getMyItinerary).mockResolvedValue([
+      {
+        customerId: 1,
+        customerName: CUSTOMER_NAME,
+        customerPhone: '01099990002',
+        customerAddress: '',
+        customerCode: 'C-1',
+        route: 'عربية 1961',
+        visitDays: [],
+        locationUrl: '',
+        balance: 0,
+        creditLimit: 20000,
+        visitStatus: 'pending',
+        todayVisit: null,
+        repeatedNegativesCount: 0,
+        hasRepeatedNegativeAlert: false,
+      } as any,
+    ]);
+  });
+
+  it('fresh mount with an open trip lands on خط السير, not فاتورة بيع', async () => {
+    renderPage();
+    await screen.findByPlaceholderText(ROUTE_SEARCH_PLACEHOLDER);
+    expect(screen.queryByPlaceholderText(CUSTOMER_PICKER_PLACEHOLDER)).toBeNull();
+    expect(await screen.findByText(CUSTOMER_NAME)).toBeTruthy();
+  });
+
+  it('tapping خط السير inside a customer hub returns to the full route list', async () => {
+    renderPage();
+    const search = await screen.findByPlaceholderText(ROUTE_SEARCH_PLACEHOLDER);
+    fireEvent.change(search, { target: { value: 'تجريبي' } });
+    fireEvent.click(await screen.findByText(CUSTOMER_NAME));
+    // Inside the hub: route search is gone.
+    await waitFor(() =>
+      expect(screen.queryByPlaceholderText(ROUTE_SEARCH_PLACEHOLDER)).toBeNull(),
+    );
+    // Last match is the bottom-nav خط السير tab (the hub has its own back button with the same label).
+    fireEvent.click(screen.getAllByText('خط السير').at(-1)!);
+    const searchAfter = await screen.findByPlaceholderText(ROUTE_SEARCH_PLACEHOLDER);
+    expect((searchAfter as HTMLInputElement).value).toBe('');
+    expect(await screen.findByText(CUSTOMER_NAME)).toBeTruthy();
   });
 });
