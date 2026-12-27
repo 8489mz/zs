@@ -493,8 +493,15 @@ export class AllocateTendersAndDeliveryService {
     // suppression in finalize-sale still keys off it.
     const underpaidCashIsCod =
       isCodDelivery && collectionStatus !== 'prepaid_online' && collectionStatus !== 'prepaid_by_rep';
+    // INV-POS-PARTIAL-PAYMENT-CUSTOMER (owner 2026-12-27): POS
+    // part-payment with a selected customer posts the remainder to
+    // the account (600 of 765 -> 165 debt), same as non-POS. Zero
+    // paid without explicit credit and no-customer underpayment
+    // still refuse below; delivery remainder stays COD.
     const isPartialCredit =
-      normalized.source !== 'pos' && Boolean(normalized.customerId) && paidAmount + 0.0001 < collectibleTotal;
+      Boolean(normalized.customerId) &&
+      paidAmount + 0.0001 < collectibleTotal &&
+      (normalized.source !== 'pos' || (paidAmount > 0.0001 && !isDelivery));
     const effectivePaymentType = isPartialCredit || normalized.paymentType === 'credit' ? 'credit' : 'cash';
     if (effectivePaymentType !== 'credit' && !underpaidCashIsCod && paidAmount + 0.0001 < collectibleTotal) {
       throw new AppError('Paid amount cannot be less than invoice total', 'INVALID_PAID_AMOUNT', 400);

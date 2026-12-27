@@ -278,7 +278,7 @@ export function usePosWorkspaceDerived(params: PosWorkspaceDerivedParams) {
   const allowNegativeStockSales = isNegativeStockSalesAllowed(params.settings);
   const shouldAssumeFullCashPayment = allowNegativeStockSales && params.paymentType !== 'credit' && Number(params.paidAmount || 0) <= 0.0001;
   const isDeliveryCOD = params.orderType === 'delivery' && params.collectionStatus === 'cod';
-  const isPartialCreditWithCustomer = Boolean(params.customerId) && Number(params.paidAmount || 0) < collectibleTotal;
+  const isPartialCreditWithCustomer = Boolean(params.customerId) && Number(params.paidAmount || 0) > 0 && Number(params.paidAmount || 0) < collectibleTotal && params.orderType !== 'delivery';
   const hasUnderpaidSale = params.paymentType !== 'credit'
     && Number(params.paidAmount || 0) < collectibleTotal
     && !shouldAssumeFullCashPayment

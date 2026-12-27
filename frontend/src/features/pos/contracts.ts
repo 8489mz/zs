@@ -202,10 +202,14 @@ export function validatePosSaleInput(input: CreatePosSaleInput) {
   const storeCreditUsed = computePosStoreCreditUsed(input);
   const collectibleTotal = Math.max(0, Number(input.expectedTotal || 0) - storeCreditUsed);
   const paymentsTotal = (input.payments || []).reduce((sum, entry) => sum + Number(entry.amount || 0), 0);
-  // I28: no silent partial credit — an underpaid cash sale with a
-  // customer is rejected unless the cashier explicitly chose credit.
-  // (The old isPartialCreditWithCustomer exemption let it through.)
-  if (input.paymentType !== 'credit' && !isCodDelivery && paymentsTotal < collectibleTotal) {
+  // INV-POS-PARTIAL-PAYMENT-CUSTOMER (owner 2026-12-27): a selected
+  // customer paying part now (600 of 765) posts the remainder to
+  // their account — the checkout shows المتبقي (آجل) and the ending
+  // balance before confirm, so confirming IS the explicit choice.
+  // No customer, zero paid, or delivery still refuses here.
+  const isPartialWithCustomer = Boolean(normalizeCustomerId(input.customerId))
+    && paymentsTotal > 0 && input.orderType !== 'delivery';
+  if (input.paymentType !== 'credit' && !isCodDelivery && !isPartialWithCustomer && paymentsTotal < collectibleTotal) {
     throw new Error('المبلغ المدفوع أقل من إجمالي الفاتورة');
   }
   // I43: an unpaid COD delivery must have a customer to carry the
@@ -289,7 +293,7 @@ export function buildPosSalePayload(input: CreatePosSaleInput) {
     customerId: customerId || null,
     customerPhone: input.customerPhone || undefined,
     customerAddress: input.customerAddress || undefined,
-    paymentType: input.paymentType,
+    paymentType: (paymentsTotal > 0 && paymentsTotal < collectibleTotal && customerId && input.orderType !== 'delivery' ? 'credit' : input.paymentType),
     paymentChannel: input.paymentChannel,
     discount: normalizeMoney(Number(input.discount || 0)),
     deliveryFee: normalizeMoney(Number(input.deliveryFee || 0)),
@@ -361,7 +365,7 @@ export function buildLegacyPosSalePayload(input: CreatePosSaleInput) {
 
   return {
     customerId: customerId || null,
-    paymentType: input.paymentType,
+    paymentType: (paymentsTotal > 0 && paymentsTotal < collectibleTotal && customerId && input.orderType !== 'delivery' ? 'credit' : input.paymentType),
     paymentChannel: simplePaymentChannel,
     discount: normalizeMoney(Number(input.discount || 0)),
     loyaltyPointsRedeemed: Number(input.loyaltyPointsRedeemed || 0),

@@ -622,6 +622,20 @@ async function main(): Promise<void> {
     appliedToPrior: 0,
     newStore: 0,
   });
+  // Owner device case: cash preset, customer selected, 600 of 765 —
+  // remainder 165 posts to the account without pressing آجل first.
+  await runCase({
+    name: 'partial cash preset 600 of 765 prior3180',
+    priorBalance: 3180,
+    priorStore: 0,
+    invoice: 765,
+    payments: [{ paymentChannel: 'cash', amount: 600 }],
+    paymentType: 'cash',
+    endingBalance: 3345,
+    endingStore: 0,
+    appliedToPrior: 0,
+    newStore: 0,
+  });
   // Electronic excess goes to account only with explicit disposition.
   await runCase({
     name: 'electronic excess explicit account',

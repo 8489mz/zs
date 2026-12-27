@@ -374,12 +374,23 @@ describe('POS paid gates (R4-D)', () => {
     };
   }
 
-  it('I28: an underpaid cash sale with a customer no longer passes as a silent partial credit', () => {
+  it('partial payment with a customer posts remainder to account (600 of 765)', () => {
+    const input = baseInput({
+      customerId: '7', expectedTotal: 765, paidAmount: 600, tenderedAmount: 600,
+      payments: [{ paymentChannel: 'cash' as const, amount: 600 }],
+    });
+    expect(() => validatePosSaleInput(input)).not.toThrow();
+    expect(buildPosSalePayload(input)).toMatchObject({ paymentType: 'credit' });
+    expect(buildLegacyPosSalePayload(input)).toMatchObject({ paymentType: 'credit' });
+  });
+
+  it('partial payment without a customer or with zero paid still refuses', () => {
     expect(() => validatePosSaleInput(baseInput({
-      customerId: '7',
-      paidAmount: 10,
-      tenderedAmount: 10,
+      paidAmount: 10, tenderedAmount: 10,
       payments: [{ paymentChannel: 'cash' as const, amount: 10 }],
+    }))).toThrow('المبلغ المدفوع أقل من إجمالي الفاتورة');
+    expect(() => validatePosSaleInput(baseInput({
+      customerId: '7', paidAmount: 0, tenderedAmount: 0, payments: [],
     }))).toThrow('المبلغ المدفوع أقل من إجمالي الفاتورة');
   });
 
