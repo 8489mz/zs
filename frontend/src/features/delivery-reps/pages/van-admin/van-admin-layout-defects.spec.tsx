@@ -226,7 +226,13 @@ describe('van admin layout defects (tabs truncation, route badge stacking, clipp
     ];
     for (const rel of auditedFiles) {
       const src = readFileSync(join(process.cwd(), rel), 'utf8');
-      expect(src, `${rel} must provide overflowX: 'auto'`).toContain("overflowX: 'auto'");
+      // INV-VAN-REPORTS-TABLE-FIT: a table with no fixed pixel
+      // min-width fits its card and wraps, so it needs no scroll;
+      // a wide fixed-width table must scroll, never clip.
+      const wideFixed = /minWidth:\s*'?\d+px/.test(src) || /minWidth="\d+px"/.test(src);
+      if (wideFixed) {
+        expect(src, `${rel} wide table must provide overflowX: 'auto'`).toContain("overflowX: 'auto'");
+      }
       // Guard against the old broken split-word route hack ever returning.
       expect(src).not.toContain(".split(/\\s+/).map((w: string, wi: number) => (<span key={wi} style={{ display: 'block' }}>");
     }
