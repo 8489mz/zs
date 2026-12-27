@@ -43,11 +43,13 @@ const SETTINGS = 'settings/services';
 const PINNED: Record<string, Pin> = {
   // ── money changes with a reversal and a new posting ──
   [`${EDIT}/update-sale.service.ts`]: {
-    writes: ['update sales {discount,paid_amount,subtotal,tax_amount,total}'],
+    writes: ['update sales {...,discount,paid_amount,subtotal,tax_amount,total}'],
     needs: [`${EDIT}/update-sale.service.ts#updateSale:postSaleEdit`],
   },
   [`${EDIT}/adjust-sale-payments.service.ts`]: {
-    writes: ['update sales {paid_amount}'],
+    // '...' is the re-frozen customer_balance_snapshot split fields,
+    // written in the same reversal + reposting flow.
+    writes: ['update sales {...,paid_amount}'],
     needs: [`${EDIT}/adjust-sale-payments.service.ts#adjustSalePayments:postSaleEdit`],
   },
   'services/services.service.ts': {

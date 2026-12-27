@@ -444,3 +444,24 @@ describe('PosCheckoutDialog — single active payment button & no-spin inputs', 
     expect(screen.getByTestId('pos-collection-status-summary').style.height).toBe('46px');
   }, 30000);
 });
+
+describe('PosCheckoutDialog — excess disposition once per mode', () => {
+  it('renders exactly one excess section in detailed mode', () => {
+    renderDialog(makePos({
+      totals: { total: 2000, subTotal: 2000, discountValue: 0, deliveryFee: 0, taxRate: 0, pricesIncludeTax: false, serviceCharge: 0, taxAmount: 0, tipAmount: 0 },
+      paidAmount: 3000,
+      amountDue: 0,
+      cashAmount: 3000,
+      tenderedAmount: 3000,
+      customerId: '77',
+      customersQuery: { data: [{ id: '77', name: 'عميل', balance: 500 }] },
+      excessDisposition: 'change',
+      setExcessDisposition: vi.fn(),
+      selectedCustomerBalance: 500,
+      collectibleTotal: 2000,
+      storeCreditUsed: 0,
+    }));
+    expect(screen.getAllByTestId('pos-excess-disposition')).toHaveLength(1);
+    expect(screen.getAllByTestId('pos-excess-account')).toHaveLength(1);
+  }, 30000);
+});

@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { formatCurrency } from "@/lib/format";
 import type { PosWorkspaceState } from "@/features/pos/components/pos-workspace/posWorkspace.helpers";
 
@@ -7,7 +6,8 @@ import type { PosWorkspaceState } from "@/features/pos/components/pos-workspace/
  * collectible remainder (invoice minus store credit consumed first),
  * the cashier explicitly chooses cash change (default) or retaining
  * the excess on the selected customer's account. Electronic excess
- * can only go to the account, so the cash option disables itself.
+ * can only go to the account, so cash disables — but it is never
+ * auto-selected; the cashier must press the account option.
  */
 export function PosExcessDispositionSection({
   pos,
@@ -35,17 +35,6 @@ export function PosExcessDispositionSection({
   const isCounter = pos.orderType !== "delivery";
   const disposition = pos.excessDisposition || "change";
   const setDisposition = pos.setExcessDisposition;
-
-  useEffect(() => {
-    if (
-      electronicExcess > 0.0001 &&
-      hasCustomer &&
-      isCounter &&
-      disposition !== "account"
-    ) {
-      setDisposition?.("account");
-    }
-  }, [electronicExcess, hasCustomer, isCounter, disposition, setDisposition]);
 
   if (!isCounter || (excess <= 0.0001 && storeCreditUsed <= 0.0001))
     return null;
@@ -138,7 +127,7 @@ export function PosExcessDispositionSection({
             <div
               style={{ fontSize: "11.5px", fontWeight: 700, color: "#475569" }}
             >
-              الزيادة الإلكترونية لا تُرد نقدًا؛ تُرحَّل لحساب العميل.
+              الزيادة الإلكترونية لا تُرد نقدًا — اختر «ترحيل الزيادة لحساب العميل» صراحةً لإتمام البيع.
             </div>
           ) : null}
         </>

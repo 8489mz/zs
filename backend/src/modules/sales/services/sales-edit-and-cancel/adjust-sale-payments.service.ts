@@ -1,5 +1,12 @@
 import { Kysely, sql } from '../../../../database/kysely';
-import { ACCOUNT_EXCESS_EDIT_LOCK_MESSAGE, isAccountExcessSaleRow } from '../../engines/pos-overpayment.engine';
+import {
+  ACCOUNT_EXCESS_EDIT_LOCK_MESSAGE,
+  buildCustomerBalanceSnapshot,
+  customerBalanceSnapshotColumnsPresent,
+  customerBalanceSnapshotWriteFields,
+  isAccountExcessSaleRow,
+  parseCustomerBalanceSnapshot,
+} from '../../engines/pos-overpayment.engine';
 import { Database } from '../../../../database/database.types';
 import { TransactionHelper } from '../../../../database/helpers/transaction.helper';
 import { AppError } from '../../../../common/errors/app-error';
@@ -264,6 +271,7 @@ export class AdjustSalePaymentsService {
               'credit_limit',
               'is_credit_blocked',
               sql<string | null>`to_jsonb(customers)->>'credit_unlimited'`.as('credit_unlimited'),
+              sql<string | null>`to_jsonb(customers)->>'store_credit_balance'`.as('store_credit_balance'),
             ])
             .where('id', '=', Number(sale.customer_id))
             .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
@@ -386,9 +394,34 @@ export class AdjustSalePaymentsService {
               newLegs.map((leg) => ({ paymentChannel: leg.paymentChannel as 'cash' | 'card' | 'wallet' | 'instapay' })),
             )
           : String(sale.payment_channel || 'cash');
+      // Re-freeze snapshot: preserve original prior story when the
+      // frozen snapshot exists; otherwise derive it from current
+      // balance minus this sale's old debt / wallet plus spend.
+      const previousSnapshot = parseCustomerBalanceSnapshot(
+        (sale as { customer_balance_snapshot?: unknown }).customer_balance_snapshot,
+      );
+      const adjustedSnapshot = customer
+        ? buildCustomerBalanceSnapshot({
+            disposition: 'change',
+            priorBalance: previousSnapshot
+              ? previousSnapshot.priorBalance
+              : Math.max(0, Number(customer.balance || 0) - customerOldDebt),
+            priorStoreCredit: previousSnapshot
+              ? previousSnapshot.priorStoreCredit
+              : Number(customer.store_credit_balance || 0) + Number(sale.store_credit_used || 0),
+            invoiceTotal: Number(sale.total || 0),
+            storeCreditUsed: Number(sale.store_credit_used || 0),
+            appliedToInvoice: newPaid,
+            retainedAmount: newPaid,
+            cashChange: 0,
+            digits: moneyDigits,
+          })
+        : null;
+      const snapshotColumnsPresent = await customerBalanceSnapshotColumnsPresent(trx as never);
       await trx
         .updateTable('sales')
         .set({
+          ...customerBalanceSnapshotWriteFields(adjustedSnapshot, snapshotColumnsPresent),
           payment_type: newPaymentType,
           payment_channel: newPaymentChannel,
           paid_amount: newPaid,

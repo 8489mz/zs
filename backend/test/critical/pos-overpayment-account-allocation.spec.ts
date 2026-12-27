@@ -2,8 +2,10 @@
  * INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: counter POS overpayment
  * allocation driving the REAL SalesWriteService create/cancel/edit on
  * PGlite. The five Neon/Mahmoud cases (A-E), journal legs, retained
- * drawer cash, snapshot freeze, no-customer/electronic/mixed legs,
- * idempotent replay, cancel-keeps-payment and edit lock.
+ * drawer cash, snapshot freeze for every customer case, explicit
+ * electronic disposition, no-customer/mixed legs, idempotent replay,
+ * custom-account cancel-keeps-payment, snapshot refresh on edit /
+ * payment adjustment, and edit lock.
  */
 
 import 'reflect-metadata';
@@ -427,6 +429,13 @@ interface PosCase {
   storeCreditUsed?: number;
   excessDisposition?: 'change' | 'account';
   paymentType?: string;
+  paymentChannel?: string;
+  source?: string;
+  orderType?: string;
+  collectionStatus?: string;
+  tenderedAmount?: number;
+  retainedAmount?: number;
+  treasuryAmount?: number;
   endingBalance: number;
   endingStore: number;
   appliedToPrior: number;
@@ -458,15 +467,16 @@ async function runCase(c: PosCase): Promise<void> {
         taxRate: 0,
         customerId: 201,
         paymentType: c.paymentType || 'cash',
-        paymentChannel: c.payments[0].paymentChannel,
+        paymentChannel: c.paymentChannel || c.payments[0]?.paymentChannel || 'credit',
         payments: c.payments,
-        tenderedAmount: 0,
+        tenderedAmount: c.tenderedAmount || 0,
         storeCreditUsed: c.storeCreditUsed || 0,
         ...(c.excessDisposition ? { excessDisposition: c.excessDisposition } : {}),
         branchId: 1,
         locationId: 10,
-        source: 'pos',
-        orderType: 'takeaway',
+        source: c.source || 'pos',
+        orderType: c.orderType || 'takeaway',
+        ...(c.collectionStatus ? { collectionStatus: c.collectionStatus } : {}),
       },
       adminAuth,
     );
@@ -496,7 +506,7 @@ async function runCase(c: PosCase): Promise<void> {
     const legs = await anyDb.selectFrom('sale_payments').selectAll().where('sale_id', '=', saleId).execute();
     assert.equal(
       legs.reduce((sum, l) => sum + Number(l.amount), 0),
-      paidNow,
+      c.retainedAmount ?? paidNow,
       `${c.name}: legs retain money taken`,
     );
     assert.equal(
@@ -541,7 +551,7 @@ async function runCase(c: PosCase): Promise<void> {
       .execute();
     assert.equal(
       treasury.reduce((sum, t) => sum + Number(t.amount), 0),
-      cashRetained,
+      c.treasuryAmount ?? cashRetained,
       `${c.name}: treasury retained cash`,
     );
   } finally {
@@ -612,13 +622,14 @@ async function main(): Promise<void> {
     appliedToPrior: 0,
     newStore: 0,
   });
-  // Electronic excess goes to account without an explicit disposition.
+  // Electronic excess goes to account only with explicit disposition.
   await runCase({
-    name: 'electronic excess account',
+    name: 'electronic excess explicit account',
     priorBalance: 0,
     priorStore: 0,
     invoice: 5000,
     payments: [{ paymentChannel: 'card', amount: 7000 }],
+    excessDisposition: 'account',
     endingBalance: 0,
     endingStore: 2000,
     appliedToPrior: 0,
@@ -638,6 +649,98 @@ async function main(): Promise<void> {
     endingBalance: 0,
     endingStore: 0,
     appliedToPrior: 1000,
+    newStore: 0,
+  });
+
+  // Snapshot freezes for EVERY customer case, not only excess.
+  await runCase({
+    name: 'snapshot exact prior0',
+    priorBalance: 0,
+    priorStore: 0,
+    invoice: 2000,
+    payments: [{ paymentChannel: 'cash', amount: 2000 }],
+    endingBalance: 0,
+    endingStore: 0,
+    appliedToPrior: 0,
+    newStore: 0,
+  });
+  await runCase({
+    name: 'snapshot partial prior0',
+    priorBalance: 0,
+    priorStore: 0,
+    invoice: 2000,
+    payments: [{ paymentChannel: 'cash', amount: 1000 }],
+    paymentType: 'credit',
+    endingBalance: 1000,
+    endingStore: 0,
+    appliedToPrior: 0,
+    newStore: 0,
+  });
+  await runCase({
+    name: 'snapshot unpaid credit prior10000',
+    priorBalance: 10000,
+    priorStore: 0,
+    invoice: 2000,
+    payments: [],
+    paymentType: 'credit',
+    paymentChannel: 'credit',
+    endingBalance: 12000,
+    endingStore: 0,
+    appliedToPrior: 0,
+    newStore: 0,
+  });
+  await runCase({
+    name: 'snapshot cash change prior500',
+    priorBalance: 500,
+    priorStore: 0,
+    invoice: 2000,
+    payments: [{ paymentChannel: 'cash', amount: 3000 }],
+    tenderedAmount: 3000,
+    excessDisposition: 'change',
+    retainedAmount: 2000,
+    treasuryAmount: 2000,
+    endingBalance: 500,
+    endingStore: 0,
+    appliedToPrior: 0,
+    newStore: 0,
+  });
+  await runCase({
+    name: 'snapshot prior store partly used',
+    priorBalance: 0,
+    priorStore: 2000,
+    invoice: 1000,
+    payments: [],
+    paymentType: 'cash',
+    paymentChannel: 'cash',
+    storeCreditUsed: 1000,
+    endingBalance: 0,
+    endingStore: 1000,
+    appliedToPrior: 0,
+    newStore: 0,
+  });
+  await runCase({
+    name: 'snapshot delivery prepaid exact',
+    priorBalance: 700,
+    priorStore: 0,
+    invoice: 2000,
+    payments: [{ paymentChannel: 'instapay', amount: 2000 }],
+    orderType: 'delivery',
+    collectionStatus: 'prepaid_online',
+    endingBalance: 700,
+    endingStore: 0,
+    appliedToPrior: 0,
+    newStore: 0,
+  });
+  await runCase({
+    name: 'snapshot dashboard exact',
+    priorBalance: 700,
+    priorStore: 0,
+    invoice: 2000,
+    payments: [{ paymentChannel: 'cash', amount: 2000 }],
+    source: 'dashboard',
+    endingBalance: 700,
+    endingStore: 0,
+    appliedToPrior: 0,
     newStore: 0,
   });
 
@@ -693,6 +796,30 @@ async function main(): Promise<void> {
       const sale = await anyDb.selectFrom('sales').selectAll().where('id', '=', saleId).executeTakeFirstOrThrow();
       assert.equal(Number(sale.change_amount), 1000, 'cash change without customer');
       assert.equal(Number(sale.paid_amount), 2000, 'paid applied only');
+      for (const disposition of [undefined, 'change'] as const) {
+        await assert.rejects(
+          service.createSale(
+            {
+              items: [{ productId: 101, qty: 1, price: 2000, priceType: 'retail', unitMultiplier: 1 }],
+              discount: 0,
+              taxRate: 0,
+              customerId: 201,
+              paymentType: 'cash',
+              paymentChannel: 'card',
+              payments: [{ paymentChannel: 'card', amount: 3000 }],
+              tenderedAmount: 0,
+              ...(disposition ? { excessDisposition: disposition } : {}),
+              branchId: 1,
+              locationId: 10,
+              source: 'pos',
+              orderType: 'takeaway',
+            } as never,
+            adminAuth,
+          ),
+          /صراحةً/,
+          `electronic excess disposition ${disposition || 'omitted'} refused`,
+        );
+      }
       // Delivery account excess refused with a specific error.
       await assert.rejects(
         service.createSale(
@@ -720,7 +847,7 @@ async function main(): Promise<void> {
     } finally {
       await db.destroy();
     }
-    console.log('  no-customer + delivery gates passed');
+    console.log('  no-customer + explicit electronic + delivery gates passed');
   }
 
   // Idempotent replay: same key posts once, balance moves once.
@@ -887,6 +1014,212 @@ async function main(): Promise<void> {
       await db.destroy();
     }
     console.log('  cancel-keeps-payment + edit lock passed');
+  }
+
+  // Custom cash/bank/customer accounts: keep-payment cancel identifies
+  // retained legs from the source journal, not defaults.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      const anyDb = loose(db);
+      for (const [id, code] of [
+        [9110, '1111'],
+        [9120, '1121'],
+        [9130, '1131'],
+      ] as const) {
+        await anyDb
+          .insertInto('accounting_accounts')
+          .values({ id, tenant_id: TENANT, code, name_ar: code, is_active: true, is_tax: false })
+          .execute();
+      }
+      await anyDb
+        .updateTable('accounting_settings')
+        .set({ cash_account_id: 9110, bank_account_id: 9120, customer_receivable_account_id: 9130 })
+        .where('tenant_id', '=', TENANT)
+        .execute();
+      await anyDb
+        .updateTable('customers')
+        .set({ balance: 500, store_credit_balance: 1000 })
+        .where('id', '=', 201)
+        .execute();
+      await anyDb
+        .updateTable('products')
+        .set({ retail_price: 3000, wholesale_price: 3000 })
+        .where('id', '=', 101)
+        .execute();
+      const service = buildService(db);
+      const saleId = await createAndGetId(
+        service,
+        {
+          items: [{ productId: 101, qty: 1, price: 3000, priceType: 'retail', unitMultiplier: 1 }],
+          discount: 0,
+          taxRate: 0,
+          customerId: 201,
+          paymentType: 'cash',
+          paymentChannel: 'mixed',
+          payments: [
+            { paymentChannel: 'cash', amount: 1500 },
+            { paymentChannel: 'card', amount: 1500 },
+          ],
+          tenderedAmount: 0,
+          storeCreditUsed: 1000,
+          excessDisposition: 'account',
+          branchId: 1,
+          locationId: 10,
+          source: 'pos',
+          orderType: 'takeaway',
+        },
+        adminAuth,
+      );
+      await service.cancelSale(saleId, 'إلغاء بطلب العميل', MANAGER_PIN, adminAuth);
+      const customer = await anyDb
+        .selectFrom('customers')
+        .select(['balance', 'store_credit_balance'])
+        .where('id', '=', 201)
+        .executeTakeFirstOrThrow();
+      assert.equal(Number(customer.balance), 0, 'custom cancel: prior stays settled');
+      assert.equal(Number(customer.store_credit_balance), 3500, 'custom cancel: wallet restored once + kept tender');
+      const lines = await anyDb.selectFrom('journal_entry_lines').selectAll().execute();
+      assert.equal(
+        lines.reduce((sum, l) => sum + Number(l.debit || 0), 0),
+        lines.reduce((sum, l) => sum + Number(l.credit || 0), 0),
+        'custom cancel: journals balanced',
+      );
+      assert.ok(
+        !lines.some((l) => [9110, 9120].includes(Number(l.account_id)) && Number(l.credit) > 0),
+        'custom cancel: retained cash/bank never credited back',
+      );
+      assert.ok(
+        lines.some((l) => Number(l.account_id) === 9130 && Number(l.credit) === 500),
+        'custom cancel: prior applied on custom customer account stays',
+      );
+      const sale = await anyDb.selectFrom('sales').selectAll().where('id', '=', saleId).executeTakeFirstOrThrow();
+      const snapshot =
+        typeof sale.customer_balance_snapshot === 'string'
+          ? JSON.parse(sale.customer_balance_snapshot as string)
+          : (sale.customer_balance_snapshot as Record<string, unknown>);
+      const cancelled = snapshot.cancelled as Record<string, number>;
+      assert.equal(Number(cancelled.keptOnAccountAmount), 3000, 'custom cancel: whole retained tender kept');
+      assert.equal(Number(cancelled.endingStoreCredit), 3500, 'custom cancel: snapshot ending store');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  custom cash/bank/customer cancel passed');
+  }
+
+  // Snapshot re-freezes on sale edit.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      const anyDb = loose(db);
+      await anyDb.updateTable('customers').set({ balance: 500 }).where('id', '=', 201).execute();
+      await anyDb
+        .updateTable('products')
+        .set({ retail_price: 2000, wholesale_price: 2000 })
+        .where('id', '=', 101)
+        .execute();
+      const service = buildService(db);
+      const payload = {
+        items: [{ productId: 101, qty: 1, price: 2000, priceType: 'retail', unitMultiplier: 1 }],
+        discount: 0,
+        taxRate: 0,
+        customerId: 201,
+        paymentType: 'cash',
+        paymentChannel: 'cash',
+        payments: [{ paymentChannel: 'cash', amount: 2000 }],
+        tenderedAmount: 0,
+        branchId: 1,
+        locationId: 10,
+        source: 'dashboard',
+        orderType: 'takeaway',
+      };
+      const saleId = await createAndGetId(service, payload, adminAuth);
+      await service.updateSale(
+        saleId,
+        {
+          ...payload,
+          items: [{ productId: 101, qty: 1, price: 2500, priceType: 'retail', unitMultiplier: 1 }],
+          editReason: 'تصحيح السعر',
+        } as never,
+        adminAuth,
+      );
+      const sale = await anyDb.selectFrom('sales').selectAll().where('id', '=', saleId).executeTakeFirstOrThrow();
+      const snapshot =
+        typeof sale.customer_balance_snapshot === 'string'
+          ? JSON.parse(sale.customer_balance_snapshot as string)
+          : (sale.customer_balance_snapshot as Record<string, number>);
+      assert.equal(Number(snapshot.priorBalance), 500, 'edit snapshot prior preserved');
+      assert.equal(Number(snapshot.invoiceTotal), 2500, 'edit snapshot invoice refreshed');
+      assert.equal(Number(snapshot.paidNow), 2000, 'edit snapshot paid refreshed');
+      assert.equal(Number(snapshot.endingBalance), 1000, 'edit snapshot ending refreshed');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  edit snapshot refresh passed');
+  }
+
+  // Snapshot re-freezes on payment adjustment; ordinary cancel keeps 0.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      const anyDb = loose(db);
+      await anyDb.updateTable('customers').set({ balance: 500 }).where('id', '=', 201).execute();
+      await anyDb
+        .updateTable('products')
+        .set({ retail_price: 2000, wholesale_price: 2000 })
+        .where('id', '=', 101)
+        .execute();
+      const service = buildService(db);
+      const payload = {
+        items: [{ productId: 101, qty: 1, price: 2000, priceType: 'retail', unitMultiplier: 1 }],
+        discount: 0,
+        taxRate: 0,
+        customerId: 201,
+        paymentType: 'cash',
+        paymentChannel: 'cash',
+        payments: [{ paymentChannel: 'cash', amount: 2000 }],
+        tenderedAmount: 0,
+        branchId: 1,
+        locationId: 10,
+        source: 'pos',
+        orderType: 'takeaway',
+      };
+      const saleId = await createAndGetId(service, payload, adminAuth);
+      await service.adjustSalePayments(
+        saleId,
+        {
+          payments: [{ paymentChannel: 'cash', amount: 1000 }],
+          reason: 'تصحيح المدفوع',
+          managerPin: MANAGER_PIN,
+        } as never,
+        adminAuth,
+      );
+      let sale = await anyDb.selectFrom('sales').selectAll().where('id', '=', saleId).executeTakeFirstOrThrow();
+      let snapshot =
+        typeof sale.customer_balance_snapshot === 'string'
+          ? JSON.parse(sale.customer_balance_snapshot as string)
+          : (sale.customer_balance_snapshot as Record<string, number>);
+      assert.equal(Number(snapshot.priorBalance), 500, 'adjust snapshot prior preserved');
+      assert.equal(Number(snapshot.paidNow), 1000, 'adjust snapshot paid refreshed');
+      assert.equal(Number(snapshot.endingBalance), 1500, 'adjust snapshot ending refreshed');
+
+      const sale2 = await createAndGetId(service, payload, adminAuth);
+      await service.cancelSale(sale2, 'إلغاء بطلب العميل', MANAGER_PIN, adminAuth);
+      sale = await anyDb.selectFrom('sales').selectAll().where('id', '=', sale2).executeTakeFirstOrThrow();
+      snapshot =
+        typeof sale.customer_balance_snapshot === 'string'
+          ? JSON.parse(sale.customer_balance_snapshot as string)
+          : (sale.customer_balance_snapshot as Record<string, unknown>);
+      const cancelled = (snapshot as Record<string, unknown>).cancelled as Record<string, number>;
+      assert.equal(Number(cancelled.keptOnAccountAmount), 0, 'ordinary cancel keeps nothing');
+      assert.equal(Number(cancelled.endingBalance), 1500, 'ordinary cancel ending prior restored');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  payment-adjust + ordinary cancel snapshot passed');
   }
 }
 

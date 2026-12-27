@@ -127,7 +127,16 @@ export function buildTotalsModel(options: RenderTotalsOptions): {
   const money = (value: number) => `${formatReceiptMoney(Number(value || 0), options.settings)} ${currencySymbol}`;
   const snapshotRows: PosReceiptTotalRow[] = snapshot
     ? [
-        { label: 'الحساب السابق', value: money(snapshot.priorBalance) },
+        // Prior story named by direction: debt عليه, store credit له.
+        ...(snapshot.priorBalance > 0.0001
+          ? [{ label: 'الحساب السابق عليه', value: money(snapshot.priorBalance) }]
+          : []),
+        ...(snapshot.priorStoreCredit > 0.0001
+          ? [{ label: 'الحساب السابق له', value: money(snapshot.priorStoreCredit) }]
+          : []),
+        ...(snapshot.priorBalance <= 0.0001 && snapshot.priorStoreCredit <= 0.0001
+          ? [{ label: 'الحساب السابق', value: 'خالص' }]
+          : []),
         { label: 'قيمة الفاتورة', value: money(snapshot.invoiceTotal) },
         { label: 'المدفوع الآن', value: money(snapshot.paidNow) },
         ...(snapshot.storeCreditUsed > 0.0001
@@ -146,18 +155,28 @@ export function buildTotalsModel(options: RenderTotalsOptions): {
         ...(snapshot.cashChange > 0.0001
           ? [{ label: 'الباقي نقدًا للعميل', value: money(snapshot.cashChange) }]
           : []),
-        ...(snapshot.cancelledReallocation
+        ...(snapshot.cancelled || snapshot.cancelledReallocation
           ? [
-              {
-                label: 'الفاتورة ملغاة والمدفوع باقٍ في حساب العميل',
-                value: money(snapshot.appliedToInvoice),
-                strong: true,
-              },
+              (() => {
+                // Whole retained tender kept, not invoice-applied only.
+                const kept =
+                  snapshot.cancelled?.keptOnAccountAmount ??
+                  snapshot.appliedToInvoice + snapshot.accountExcess;
+                return kept > 0.0001
+                  ? { label: 'الفاتورة ملغاة والمدفوع باقٍ في حساب العميل', value: money(kept), strong: true }
+                  : { label: 'الفاتورة ملغاة', value: 'خالص', strong: true };
+              })(),
             ]
           : []),
         (() => {
-          const endingBalance = snapshot.cancelledReallocation?.endingBalance ?? snapshot.endingBalance;
-          const endingStore = snapshot.cancelledReallocation?.endingStoreCredit ?? snapshot.endingStoreCredit;
+          const endingBalance =
+            snapshot.cancelled?.endingBalance ??
+            snapshot.cancelledReallocation?.endingBalance ??
+            snapshot.endingBalance;
+          const endingStore =
+            snapshot.cancelled?.endingStoreCredit ??
+            snapshot.cancelledReallocation?.endingStoreCredit ??
+            snapshot.endingStoreCredit;
           if (endingBalance > 0.0001) return { label: 'المتبقي عليه', value: money(endingBalance), strong: true };
           if (endingStore > 0.0001) return { label: 'المتبقي له', value: money(endingStore), strong: true };
           return { label: 'المتبقي', value: 'خالص', strong: true };
