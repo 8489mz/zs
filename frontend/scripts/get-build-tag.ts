@@ -1,4 +1,4 @@
-/* Build tag for __APP_BUILD_ID__ (INV-SERVICE-WORKER-BUILD-MARKER): the tag
+/* Build tag for the app-build-id meta tag (INV-SERVICE-WORKER-BUILD-MARKER): the tag
  * baked into the service-worker URL (`/sw.js?v=<tag>`) and rendered on the
  * van-sales page MUST change on every deploy. The old tag read
  * frontend/build-version.json (last bumped 2026-10-10; the

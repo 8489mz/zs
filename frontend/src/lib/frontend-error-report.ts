@@ -12,6 +12,7 @@
  */
 
 import { resolveRequestUrl } from '@/lib/http';
+import { appBuildId } from '@/lib/build-id';
 
 /** Server cap is 10 * 1024 bytes; stay safely under it. */
 const MAX_PAYLOAD_BYTES = 9_500;
@@ -30,7 +31,7 @@ function trim(value: unknown, max: number): string | undefined {
 }
 
 export function buildFrontendErrorPayload(report: FrontendErrorReport): Record<string, string> {
-  const buildId = typeof __APP_BUILD_ID__ !== 'undefined' && __APP_BUILD_ID__ ? String(__APP_BUILD_ID__) : 'dev';
+  const buildId = appBuildId();
   const payload: Record<string, string> = {
     message: trim(report.message, 500) || 'Unknown frontend error',
     type: trim(report.type, 100) || 'frontend-error',

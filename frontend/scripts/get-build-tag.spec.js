@@ -1,4 +1,4 @@
-/* Build tag for __APP_BUILD_ID__ (INV-SERVICE-WORKER-BUILD-MARKER): the tag
+/* Build tag for the app-build-id meta tag (INV-SERVICE-WORKER-BUILD-MARKER): the tag
  * must change on every deploy, or the PWA update banner's dismiss key
  * (`/sw.js?v=<tag>`) never changes either and a once-dismissed banner never
  * shows again. Drives the real getBuildTag() against real temp git repos:
@@ -159,11 +159,15 @@ describe('getBuildTag', function () {
             }
         });
     }); });
-    it('vite.config.ts wires the real tag into __APP_BUILD_ID__', function () {
+    it('vite.config.ts wires the real tag into the app-build-id meta tag', function () {
         var configPath = path.join(__dirname, '..', 'vite.config.ts');
         var config = fs.readFileSync(configPath, 'utf8');
         expect(config).toContain("from './scripts/get-build-tag'");
-        expect(config).toContain('__APP_BUILD_ID__: JSON.stringify(getBuildTag(');
+        expect(config).toContain("name: 'app-build-id'");
+        expect(config).toContain('content: getBuildTag(');
+        // Never inlined into a JS bundle again: that renamed 361 asset
+        // files per deploy through the entry-hash cascade.
+        expect(config).not.toContain('__APP_BUILD_ID__');
         // The config no longer reads the static file itself: the tag comes from
         // git/CI, so a stale build-version.json cannot freeze the marker again.
         expect(config).not.toContain('build-version.json');
