@@ -18,8 +18,8 @@ export function exactBaseQty(qty: number, multiplier: number): number {
 }
 
 /** Rounding variant: weighed goods and read-only totals. */
-export function roundBaseQty(qty: number, multiplier: number, decimals: 3 | 4 = 3): number {
-  return Number(exactBaseQty(qty, multiplier).toFixed(decimals));
+export function roundBaseQty(qty: number, multiplier: number): number {
+  return Number(exactBaseQty(qty, multiplier).toFixed(3));
 }
 
 /**

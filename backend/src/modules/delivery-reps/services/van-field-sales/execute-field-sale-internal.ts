@@ -436,7 +436,7 @@ export class ExecuteFieldSaleInternalSlice {
         const { multiplier, unitName } = resolveVerifiedSaleUnit(pid, saleUnitsByProduct.get(pid) || [], item);
         const isBonus = Boolean((item).isBonus) || (item.unitPrice !== undefined && item.unitPrice !== null && Number(item.unitPrice) === 0);
         const bonusReason = (item).bonusReason || (isBonus ? 'بونص ترويجي / عينة مجانية' : null);
-        const baseQty = roundBaseQty(inputQty, multiplier, 4);
+        const baseQty = roundBaseQty(inputQty, multiplier);
 
         // CANONICAL LOCK ORDER: Lock products first!
         const prod = await trxAny

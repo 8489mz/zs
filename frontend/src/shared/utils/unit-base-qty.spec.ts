@@ -9,7 +9,6 @@ type Case = {
   multiplier: number;
   exact: number;
   round3: number;
-  round4: number;
   strict: number | null;
 };
 
@@ -19,10 +18,9 @@ const { cases } = JSON.parse(
 ) as { cases: Case[] };
 
 describe('unit base quantity parity with the server', () => {
-  it.each(cases)('$name', ({ qty, multiplier, exact, round3, round4, strict }) => {
+  it.each(cases)('$name', ({ qty, multiplier, exact, round3, strict }) => {
     expect(exactBaseQty(qty, multiplier)).toBe(exact);
     expect(roundBaseQty(qty, multiplier)).toBe(round3);
-    expect(roundBaseQty(qty, multiplier, 4)).toBe(round4);
     const rejection = new Error('rejected');
     const run = () => strictBaseQty(qty, multiplier, () => rejection);
     if (strict === null) expect(run).toThrow(rejection);

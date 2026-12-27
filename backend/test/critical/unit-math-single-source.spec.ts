@@ -40,7 +40,8 @@ function main(): void {
   for (const row of cases) {
     assert.equal(exactBaseQty(row.qty, row.multiplier), row.exact, `${row.name}: exact`);
     assert.equal(roundBaseQty(row.qty, row.multiplier), row.round3, `${row.name}: 3dp`);
-    assert.equal(roundBaseQty(row.qty, row.multiplier, 4), row.round4, `${row.name}: 4dp`);
+    // Stock columns hold 3dp: there is no finer rounding to ask for.
+    assert.equal((roundBaseQty as (...a: number[]) => number)(row.qty, row.multiplier, 4), row.round3, `${row.name}: 3dp only`);
     const rejection = new Error('rejected');
     const run = () => strictBaseQty(row.qty, row.multiplier, () => rejection);
     if (row.strict === null) assert.throws(run, (error) => error === rejection, `${row.name}: strict rejects`);
