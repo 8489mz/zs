@@ -723,6 +723,10 @@
     "test/critical/van-deferred-stock-count.spec.ts",
     "test/critical/van-late-discount-adjustment.spec.ts",
     "test/critical/van-electronic-collection-treasury.spec.ts",
+    "test/critical/desktop-mode-isolation-guard.spec.ts",
+    "test/critical/desktop-cloud-leak-guard.spec.ts",
+    "test/critical/desktop-migration-upgrade-guard.spec.ts",
+    "test/critical/desktop-migration-upgrade-data.spec.ts",
     "test/critical/van-clock-skew.spec.ts"
   ]
 }
