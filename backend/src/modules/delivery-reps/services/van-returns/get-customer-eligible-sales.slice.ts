@@ -1,4 +1,5 @@
 import { Kysely, sql } from '../../../../database/kysely';
+import { AppError } from '../../../../common/errors/app-error';
 import { Database } from '../../../../database/database.types';
 import {
   tenantBaseCurrency,
@@ -104,12 +105,32 @@ export class GetCustomerEligibleSalesSlice {
     if (lateReg.rows?.[0]?.tbl) {
       const lateRows = await this.anyDb
         .selectFrom('van_late_discounts')
-        .select(['sale_id', sql<number>`COALESCE(SUM(amount), 0)`.as('amount')])
+        .select([
+          'sale_id',
+          sql<number>`COALESCE(SUM(amount), 0)`.as('amount'),
+          sql<number>`COALESCE(SUM(cash_amount), 0)`.as('cashAmount'),
+          sql<number>`COALESCE(SUM(credit_amount), 0)`.as('creditAmount'),
+          sql<number>`COALESCE(SUM(electronic_amount), 0)`.as('electronicAmount'),
+        ])
         .where('tenant_id', '=', tenantId)
         .where('sale_id', 'in', saleIds)
         .groupBy('sale_id')
         .execute();
-      for (const row of lateRows || []) lateBySaleId.set(Number(row.sale_id), Number(row.amount || 0));
+      for (const row of lateRows || []) {
+        const amount = Number(row.amount || 0);
+        const legs = Number(row.cashAmount || 0) + Number(row.creditAmount || 0) + Number(row.electronicAmount || 0);
+        // Same consistency gate fetchLateDiscountTotals applies at
+        // submit: inconsistent legs refuse instead of pricing the
+        // screen from money that does not add up.
+        if (![amount, legs].every((value) => Number.isFinite(value) && value >= 0) || Math.abs(legs - amount) > 0.005) {
+          throw new AppError(
+            'بيانات الخصم اللاحق على الفاتورة غير متسقة؛ راجع الخصم قبل إتمام العملية',
+            'VAN_LATE_DISCOUNT_INCONSISTENT',
+            409,
+          );
+        }
+        lateBySaleId.set(Number(row.sale_id), amount);
+      }
     }
 
     // Prior returned goods per sale (field pending/approved + office
@@ -149,11 +170,11 @@ export class GetCustomerEligibleSalesSlice {
       }
     }
 
+    // No products join: nothing is selected from it, and the inner
+    // join hid sale lines whose product row is gone — submit prices
+    // those lines, so the screen must list them.
     const items = await this.anyDb
       .selectFrom('sale_items as si')
-      .innerJoin('products as p', (join: any) =>
-        join.onRef('p.id', '=', 'si.product_id').onRef('p.tenant_id', '=', 'si.tenant_id'),
-      )
       .select([
         'si.id as saleItemId',
         'si.sale_id as saleId',
@@ -262,7 +283,10 @@ export class GetCustomerEligibleSalesSlice {
         // payment_type — the form treats any non-'credit' as cash.
         paymentType: String(s.paymentType || ''),
         paidAmount: Number(s.paidAmount || 0),
-        remainingAmount: Math.max(0, Number(s.total || 0) - Number(s.paidAmount || 0)),
+        // Owed nets the late discount: a credit leg relieved by a
+        // supervisor discount is not still owed (classification in
+        // the return form reads this).
+        remainingAmount: Math.max(0, Number(s.total || 0) - Number(s.paidAmount || 0) - lateDiscountAmount),
         lateDiscountAmount,
         remainingReturnableAmount,
         items: itemsBySale.get(saleId) || [],

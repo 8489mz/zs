@@ -11,6 +11,7 @@ import { ReturnsService } from '../../src/modules/returns/returns.service';
 import { TransactionHelper } from '../../src/database/helpers/transaction.helper';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
 import { createPasswordRecord } from '../../src/core/auth/utils/password-hasher';
+import { adjustClosingReturnLinesIfClosing } from '../../src/common/utils/van-late-discount.helper';
 
 /*
 New file: backend/test/critical/sale-return-cash-only.spec.ts
@@ -1116,6 +1117,55 @@ async function main(): Promise<void> {
     } finally {
       await db.destroy();
     }
+  }
+
+  // 25 (reviewer): legacy tax-exclusive line with NO late discount:
+  // preview allocates legacy lines exactly like execution backfills,
+  // so preview = execution = 114 (goods 100 + tax 14), never 100.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await sql`INSERT INTO sales (id, tenant_id, account_id, doc_no, customer_id, status, total, paid_amount, store_credit_used, discount, tax_amount, subtotal, prices_include_tax, payment_type, payment_channel, branch_id, location_id, tip_amount, delivery_fee, service_charge) VALUES (1,'t1','a1','S-1',25,'posted',114,114,0,0,14,100,false,'cash','cash',1,1,0,0,0)`.execute(
+        db,
+      );
+      await sql`INSERT INTO sale_items (id, tenant_id, account_id, sale_id, product_id, product_name, qty, unit_price, line_total, net_unit_price, net_line_total, allocated_discount, allocated_tax, cost_price, unit_multiplier) VALUES (10,'t1','a1',1,10,'Widget',1,100,100,NULL,NULL,0,NULL,0,1)`.execute(
+        db,
+      );
+      await sql`INSERT INTO sale_payments (tenant_id, account_id, sale_id, payment_channel, amount) VALUES ('t1','a1',1,'cash',114)`.execute(
+        db,
+      );
+      const returns = makeServices(db);
+      const preview: any = await returns.previewReturnRelief(supervisorReturnPayload('refund') as never, ADMIN);
+      assert.equal(preview.goodsTotal, 114, 'legacy preview allocates regardless of late discount');
+      const result: any = await returns.createReturn(supervisorReturnPayload('refund') as never, ADMIN);
+      assert.equal(result.refundTotal, 114, 'legacy execution equals preview');
+    } finally {
+      await db.destroy();
+    }
+  }
+  // 26 (reviewer): the closing rounding band counts SALE lines +
+  // prior docs + 1 (drift accumulates per sale line), not requested
+  // lines: 7 sale lines, 1 prior doc, closing diff 4 minor units
+  // adjusts to the exact remainder.
+  {
+    const lines = [{ qty: 1, lineTotal: 8.57, allocatedTax: 0, unitTotal: 8.57 }];
+    const saleItems = [10, 11, 12, 13, 14, 15, 16].map((id) => ({ id, qty: 1 }));
+    const returnedQtyByLine = new Map(saleItems.slice(0, 6).map((line) => [line.id, 1]));
+    const total = adjustClosingReturnLinesIfClosing({
+      lines,
+      saleItems,
+      returnedQtyByLine,
+      requestedQtyByLine: new Map([[16, 1]]),
+      sale: { total: 70, delivery_fee: 0, service_charge: 0, tip_amount: 0 },
+      lateAmount: 10,
+      priorGoodsTotal: 51.47,
+      priorGoodsDocs: 1,
+      round: (value: number) => Math.round(value * 100) / 100,
+      moneyDigits: 2,
+    });
+    assert.equal(total, 8.53, 'closing band is saleLines + priorDocs + 1');
+    assert.equal(lines[0].lineTotal, 8.53);
   }
 
   console.log('Sale-return cash-only tests passed');

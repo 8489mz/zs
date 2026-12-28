@@ -284,11 +284,6 @@ export class ReturnsSaleReturnService {
       returnedQtyByProduct.set(pId, (returnedQtyByProduct.get(pId) || 0) + q);
     }
 
-    // Cross-workflow guard: prior field returns count qty + amount/tax per line (helper).
-    const fieldHistory = await applyPriorVanFieldReturns({ trx, tenantId: scope.tenantId, invoiceId: Number(payload.invoiceId), saleItems, returnedQtyByLine, returnedAmountByLine, returnedTaxByLine, returnedQtyByProduct, priorAllocations });
-    priorGoodsTotal += fieldHistory.priorGoodsTotal;
-    priorGoodsDocs += fieldHistory.priorGoodsDocs;
-
     // INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: the snapshot below
     // predates the backfill, so it is re-derived from the backfilled
     // rows right after it — otherwise every legacy-priced line stays
@@ -314,6 +309,12 @@ export class ReturnsSaleReturnService {
       }
       legacyPricedLineIds = new Set(saleItems.filter((line) => line.net_line_total == null).map((line) => Number(line.id)));
     }
+
+    // Cross-workflow guard AFTER the backfill: prior field returns count qty +
+    // amount/tax per line, and tax attribution needs allocated_tax present.
+    const fieldHistory = await applyPriorVanFieldReturns({ trx, tenantId: scope.tenantId, invoiceId: Number(payload.invoiceId), saleItems, returnedQtyByLine, returnedAmountByLine, returnedTaxByLine, returnedQtyByProduct, priorAllocations });
+    priorGoodsTotal += fieldHistory.priorGoodsTotal;
+    priorGoodsDocs += fieldHistory.priorGoodsDocs;
 
     // Net factor AFTER the legacy backfill: before it, a tax-exclusive legacy line
     // (100 + tax 14, net null, late 14) priced at 114 against the 100 cap; preview showed 100.

@@ -1871,6 +1871,168 @@ async function main(): Promise<void> {
     }
   }
 
+  // Case 28 (reviewer G<=0): late discount equals the whole invoice
+  // (2x50 cash, late 100) => goods owed 0. The screen must show net
+  // 0, never fall back to the gross 50, and any positive return
+  // price is above net.
+  {
+    const { db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'cash', total: 100, qty: 2, unitPrice: 50, paidAmount: 100 } });
+      await (db as any)
+        .insertInto('van_late_discounts')
+        .values({
+          tenant_id: 't1',
+          account_id: 'a1',
+          sale_id: 1,
+          van_trip_id: 1,
+          rep_id: 7,
+          customer_id: 5,
+          amount: 100,
+          cash_amount: 100,
+          credit_amount: 0,
+          electronic_amount: 0,
+          reason: 'خصم كامل',
+          approved_by: 1,
+        })
+        .execute();
+      const eligible: any[] = await returns.getCustomerEligibleSales('t1', 5, 7);
+      assert.equal(eligible[0].items[0].netUnitPrice, 0, 'fully discounted line nets to zero, not gross');
+      assert.equal(eligible[0].items[0].netLineTotal, 0);
+      assert.equal(eligible[0].remainingReturnableAmount, 0);
+      assert.equal(eligible[0].remainingAmount, 0, 'remaining owed nets the late discount');
+      await assert.rejects(
+        () =>
+          submitReturn(returns, {
+            refundMethod: 'cash',
+            items: [{ productId: 100, qty: 1, unitPrice: 0.01, saleItemId: 10 }],
+          }),
+        (e: any) => e.code === 'RETURN_PRICE_EXCEEDS_NET',
+        'positive price on a zero-net line is rejected',
+      );
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 29 (reviewer stronger parity): fees + allocated tax +
+  // multi-line + TWO late grants. Lines base 100 (net 90 + tax 10)
+  // and 50 (net 45 + tax 5); total 170 = 150 goods + delivery 10 +
+  // service 5 + tip 5; late grants 20 + 10 = 30 => goods owed 120,
+  // scale 0.8, both lines net unit 40. The second line's product row
+  // is gone: the line must still list (no products inner join).
+  {
+    const { db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'cash', total: 170, qty: 2, unitPrice: 50, paidAmount: 170 } });
+      await (db as any)
+        .updateTable('sales')
+        .set({ delivery_fee: 10, service_charge: 5, tip_amount: 5 })
+        .where('id', '=', 1)
+        .execute();
+      await (db as any)
+        .updateTable('sale_items')
+        .set({ net_line_total: 90, allocated_tax: 10 })
+        .where('id', '=', 10)
+        .execute();
+      await (db as any)
+        .insertInto('sale_items')
+        .values({
+          id: 11,
+          sale_id: 1,
+          tenant_id: 't1',
+          product_id: 999,
+          product_name: 'Gone',
+          qty: 1,
+          unit_price: 50,
+          line_total: 50,
+          net_line_total: 45,
+          allocated_tax: 5,
+          cost_price: 6,
+          unit_multiplier: 1,
+          modifiers: JSON.stringify([]),
+        })
+        .execute();
+      for (const amount of [20, 10]) {
+        await (db as any)
+          .insertInto('van_late_discounts')
+          .values({
+            tenant_id: 't1',
+            account_id: 'a1',
+            sale_id: 1,
+            van_trip_id: 1,
+            rep_id: 7,
+            customer_id: 5,
+            amount,
+            cash_amount: amount,
+            credit_amount: 0,
+            electronic_amount: 0,
+            reason: 'خصم متأخر',
+            approved_by: 1,
+          })
+          .execute();
+      }
+      const eligible: any[] = await returns.getCustomerEligibleSales('t1', 5, 7);
+      assert.equal(eligible[0].lateDiscountAmount, 30, 'two grants aggregate in one query');
+      assert.equal(eligible[0].items.length, 2, 'line with missing product row still lists');
+      const byId = new Map<number, any>(eligible[0].items.map((it: any) => [it.saleItemId, it]));
+      assert.equal(byId.get(10).netUnitPrice, 40, 'fees/tax/late basis: line A net unit');
+      assert.equal(byId.get(10).netLineTotal, 80);
+      assert.equal(byId.get(11).netUnitPrice, 40, 'fees/tax/late basis: line B net unit');
+      assert.equal(byId.get(11).netLineTotal, 40);
+      assert.equal(eligible[0].remainingReturnableAmount, 120, 'exact remaining returnable');
+      assert.equal(eligible[0].remainingAmount, 0, 'remaining owed nets late discount');
+      // Line B lists despite its missing product row; submit's own
+      // product gate is the specific error for that line, while the
+      // surviving line submits at the screen price exactly.
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'cash',
+        items: [{ productId: 100, qty: 2, unitPrice: 40, saleItemId: 10 }],
+      });
+      assert.equal(submitted.totalAmount, 80, 'screen price submits at the exact line value');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 30 (reviewer legs consistency): a late-discount row whose
+  // legs do not sum to its amount must refuse the eligible read with
+  // the same code fetchLateDiscountTotals throws, never show prices
+  // computed from inconsistent money.
+  {
+    const { db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'cash', total: 100, qty: 2, unitPrice: 50, paidAmount: 100 } });
+      await (db as any)
+        .insertInto('van_late_discounts')
+        .values({
+          tenant_id: 't1',
+          account_id: 'a1',
+          sale_id: 1,
+          van_trip_id: 1,
+          rep_id: 7,
+          customer_id: 5,
+          amount: 30,
+          cash_amount: 10,
+          credit_amount: 0,
+          electronic_amount: 0,
+          reason: 'خصم متأخر',
+          approved_by: 1,
+        })
+        .execute();
+      await assert.rejects(
+        () => returns.getCustomerEligibleSales('t1', 5, 7),
+        (e: any) => e.code === 'VAN_LATE_DISCOUNT_INCONSISTENT',
+        'inconsistent late-discount legs refuse the eligible read',
+      );
+    } finally {
+      await db.destroy();
+    }
+  }
+
   console.log('Van field-return refund-method match tests passed');
 }
 

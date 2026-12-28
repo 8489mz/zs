@@ -270,7 +270,8 @@ export function adjustClosingReturnLinesIfClosing(args: {
       0,
       args.round(lateDiscountGoodsCap(args.sale, args.lateAmount, args.round) - args.priorGoodsTotal),
     ),
-    maxRoundingMinorUnits: args.lines.length + args.priorGoodsDocs + 1,
+    // Drift accumulates per SALE line, not per requested line.
+    maxRoundingMinorUnits: args.saleItems.length + args.priorGoodsDocs + 1,
     round: args.round,
     minorUnit: 1 / 10 ** args.moneyDigits,
   });

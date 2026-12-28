@@ -168,13 +168,17 @@ export function CollectionReturnForm({
               options={[
                 ...eligibleSales.map((s) => {
                   const paid = Number(s.paidAmount ?? (s.paymentType === 'credit' ? 0 : s.total));
-                  const remaining = Number(s.remainingAmount ?? Math.max(0, s.total - paid));
+                  // Owed nets the supervisor late discount, matching
+                  // the server remainingAmount (classification below).
+                  const remaining = Number(
+                    s.remainingAmount ?? Math.max(0, s.total - paid - Number(s.lateDiscountAmount ?? 0)),
+                  );
                   const kind = remaining <= 0 ? 'كاش' : paid > 0 ? 'جزئي' : 'آجل';
                   const dateAr = new Date(s.createdAt).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
                   return {
                     value: String(s.id),
                     label: `فاتورة ${s.docNo} — ${dateAr}`,
-                    hint: `الإجمالي ${s.total.toFixed(2)} ${getGlobalCurrencySymbol()} • ${kind} • مدفوع ${paid.toFixed(2)} • باقي ${remaining.toFixed(2)}${s.discount > 0 ? ` • خصم ${s.discount.toFixed(2)}` : ''}`,
+                    hint: `الإجمالي ${s.total.toFixed(2)} ${getGlobalCurrencySymbol()} • ${kind} • مدفوع ${paid.toFixed(2)} • باقي ${remaining.toFixed(2)}${s.discount > 0 ? ` • خصم ${s.discount.toFixed(2)}` : ''}${Number(s.lateDiscountAmount ?? 0) > 0 ? ` • خصم لاحق ${Number(s.lateDiscountAmount).toFixed(2)}` : ''}`,
                   };
                 }),
               ]}

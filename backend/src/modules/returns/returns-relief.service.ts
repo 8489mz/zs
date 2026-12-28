@@ -244,7 +244,7 @@ export class ReturnsReliefService {
     // BEFORE the net factor — a tax-exclusive legacy line (goods
     // 100 + tax 14, net_line_total NULL, late 14) previews at the
     // exact 100 execution accepts, never 114.
-    if (lateDiscount.amount > 0 && saleItems.some((line) => line.net_line_total == null)) {
+    if (saleItems.some((line) => line.net_line_total == null)) {
       const allocations = allocateLegacySaleLines(sale, saleItems, moneyDigits);
       for (let index = 0; index < saleItems.length; index += 1) {
         const line = saleItems[index];
@@ -297,6 +297,7 @@ export class ReturnsReliefService {
       .select(['total'])
       .where('return_type', '=', 'sale')
       .where('invoice_id', '=', Number(payload.invoiceId))
+      .where('tenant_id', '=', scope.tenantId)
       .where(this.tenantPredicate(auth))
       .execute();
     for (const row of priorOfficeRows) {
@@ -322,10 +323,8 @@ export class ReturnsReliefService {
           returnedAmountByLine.set(sid, (returnedAmountByLine.get(sid) || 0) + entry.amount);
           returnedTaxByLine.set(sid, (returnedTaxByLine.get(sid) || 0) + entry.tax);
         }
-        if (vrAmt > 0) {
-          priorGoodsTotal += vrAmt;
-          priorGoodsDocs += 1;
-        }
+        priorGoodsDocs += 1;
+        if (vrAmt > 0) priorGoodsTotal += vrAmt;
       }
     }
     const requestedQtyByLine = new Map<number, number>();

@@ -51,9 +51,9 @@ export async function applyPriorVanFieldReturns(args: {
         args.returnedAmountByLine.set(sid, (args.returnedAmountByLine.get(sid) || 0) + entry.amount);
         args.returnedTaxByLine.set(sid, (args.returnedTaxByLine.get(sid) || 0) + entry.tax);
       }
+      priorGoodsDocs += 1;
       if (vrAmt > 0) {
         priorGoodsTotal += vrAmt;
-        priorGoodsDocs += 1;
         args.priorAllocations.push({ tender: vr.refund_method === 'cash' ? 'cash' : 'receivable', amount: vrAmt });
       }
     }

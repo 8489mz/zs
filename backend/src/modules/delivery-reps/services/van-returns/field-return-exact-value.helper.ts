@@ -50,10 +50,10 @@ export function effectiveSaleLineNetTotal(
     Number(sale.service_charge || 0) -
     Number(sale.tip_amount || 0) -
     Number(sale.lateDiscountAmount || 0);
-  const effective =
-    goodsSaleTotal > 0 && sumBase > 0 && Math.abs(goodsSaleTotal - sumBase) > 0.005
-      ? lineBase * (goodsSaleTotal / sumBase)
-      : lineBase;
+  // Goods owed at or below zero (late discount covering the whole
+  // invoice) scales the line to ZERO — never fall back to gross.
+  const goodsOwed = Math.max(0, goodsSaleTotal);
+  const effective = sumBase > 0 && Math.abs(goodsOwed - sumBase) > 0.005 ? lineBase * (goodsOwed / sumBase) : lineBase;
   return Math.max(0, effective);
 }
 
@@ -130,14 +130,19 @@ export async function fetchPriorReturnedGoods(
     .execute();
   for (const row of fieldRows || []) {
     if (excludeFieldReturnId != null && Number(row.id) === Number(excludeFieldReturnId)) continue;
-    if (Number(row.total_amount || 0) > 0) {
-      amount += Number(row.total_amount);
-      docs += 1;
-    }
+    // Every prior document counts toward the rounding band, zero
+    // totals included — the same count eligible sales, office
+    // execution and preview use, so screen and server agree.
+    docs += 1;
+    if (Number(row.total_amount || 0) > 0) amount += Number(row.total_amount);
   }
-  const officeReg = await sql<{
-    tbl: string | null;
-  }>`select to_regclass('public.return_documents')::text as tbl`.execute(q);
+  // Minimal mock harnesses pass a plain object without an executor
+  // (same guard fetchLateDiscountTotals applies); production always
+  // passes a real Kysely/transaction.
+  const officeReg =
+    typeof q?.getExecutor === 'function'
+      ? await sql<{ tbl: string | null }>`select to_regclass('public.return_documents')::text as tbl`.execute(q)
+      : { rows: [] as Array<{ tbl: string | null }> };
   if (officeReg.rows?.[0]?.tbl) {
     const officePrior = await q
       .selectFrom('return_documents')

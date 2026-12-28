@@ -24,9 +24,10 @@ export interface ReturnCartTotalSale {
   items: Array<{ saleItemId: number; remainingReturnableQty: number }>;
 }
 
-// 3dp covers 3-decimal book currencies; 2dp amounts stay exact.
+// Book 2dp, matching the server's recorded total and the form's
+// display: sequential singles on a 20 net read 6.67 + 6.66 + 6.67.
 const round2 = (value: number): number =>
-  Math.round((value + Number.EPSILON) * 1000) / 1000;
+  Math.round((value + Number.EPSILON) * 100) / 100;
 
 export function returnCartLineValue(line: ReturnCartTotalLine): number {
   const soldQty = Number(line.soldQty || 0);
