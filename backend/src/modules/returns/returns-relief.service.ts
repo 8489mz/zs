@@ -224,7 +224,7 @@ export class ReturnsReliefService {
     const lateDiscount = await fetchLateDiscountTotals(this.db, scope.tenantId, Number(sale.id));
     assertNoForfeitWithLateDiscount(
       lateDiscount.amount,
-      Boolean(payload.forfeitHeaderDiscount || payload.goodwillRefundAmount != null),
+      payload.forfeitHeaderDiscount === true || payload.goodwillRefundAmount != null,
     );
     const saleItems = await this.db
       .selectFrom('sale_items')

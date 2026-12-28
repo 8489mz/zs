@@ -163,7 +163,7 @@ export class ReturnsSaleReturnService {
     if (exchangePrepared && (!sale.customer_id || (!isSettledCodDelivery && hasUnpaidExchangeBalance(Number(sale.total) - lateDiscount.amount, Math.max(0, Number(sale.paid_amount) - lateDiscount.cashAmount - lateDiscount.electronicAmount), Number(sale.store_credit_used || 0), moneyDigits)))) {
       throw new AppError('الاستبدال يتطلب فاتورة مسددة وعميلها مسجلاً؛ سوِّ المديونية أولاً', 'EXCHANGE_UNPAID_SOURCE', 422);
     }
-    assertNoForfeitWithLateDiscount(lateDiscount.amount, Boolean(payload.forfeitHeaderDiscount || payload.goodwillRefundAmount != null));
+    assertNoForfeitWithLateDiscount(lateDiscount.amount, payload.forfeitHeaderDiscount === true || payload.goodwillRefundAmount != null);
     if (payload.settlementMode === 'store_credit' && !sale.customer_id) {
       throw new AppError('رصيد المتجر يتطلب عميلاً مرتبطاً بالفاتورة', 'RETURN_STORE_CREDIT_CUSTOMER_REQUIRED', 400);
     }
