@@ -16,7 +16,11 @@ const read = (p: string) => readFileSync(join(root, p), 'utf8');
 const cancel = read('backend/src/modules/sales/services/sales-edit-and-cancel/cancel-sale.service.ts');
 const update = read('backend/src/modules/sales/services/sales-edit-and-cancel/update-sale.service.ts');
 const adjust = read('backend/src/modules/sales/services/sales-edit-and-cancel/adjust-sale-payments.service.ts');
-for (const [name, src] of [['cancel', cancel], ['update', update], ['adjust', adjust]] as const) {
+for (const [name, src] of [
+  ['cancel', cancel],
+  ['update', update],
+  ['adjust', adjust],
+] as const) {
   assert.ok(!src.includes('if (!isAdmin || managerPin)'), `${name}: admin exemption returned`);
   assert.ok(!src.includes('!isAdmin && !managerPin'), `${name}: admin may skip password`);
   assert.ok(src.includes('authorizeDiscountOverride(managerPin'), `${name}: password verified server-side`);
@@ -24,7 +28,10 @@ for (const [name, src] of [['cancel', cancel], ['update', update], ['adjust', ad
 assert.ok(cancel.includes('approvedByName: cancelApproval.authorizedByName'), 'cancel audit names real approver');
 
 const workspace = read('frontend/src/features/sales/components/SalesWorkspace.tsx');
-assert.ok(workspace.includes('managerPinRequired\n') || workspace.includes('managerPinRequired '), 'cancel dialog always requires password');
+assert.ok(
+  workspace.includes('managerPinRequired\n') || workspace.includes('managerPinRequired '),
+  'cancel dialog always requires password',
+);
 assert.ok(!workspace.includes('managerPinRequired={!isAdminUser}'), 'cancel dialog admin exemption returned');
 const edit = read('frontend/src/features/sales/components/SaleEditDialog.tsx');
 assert.ok(!edit.includes("managerPin: isAdminUser ? ''"), 'edit dialog must send password for admin too');

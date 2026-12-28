@@ -64,8 +64,7 @@ export class CancelSaleService {
     const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
     // INV-SALE-CANCEL-PASSWORD: every actor, admin included, proves
     // supervisor password/PIN server-side before cancelling.
-    if (!managerPin)
-      throw new AppError('كلمة مرور المشرف مطلوبة لإلغاء الفاتورة.', 'MANAGER_AUTH_REQUIRED', 400);
+    if (!managerPin) throw new AppError('كلمة مرور المشرف مطلوبة لإلغاء الفاتورة.', 'MANAGER_AUTH_REQUIRED', 400);
     const cancelApproval = await this.authz.authorizeDiscountOverride(managerPin, auth, this.db);
     let cancelAlertMeta: { docNo: string; total: number; branchName: string | null; moneyDigits: number } | null = null;
     await this.tx.runInTransaction(this.db, async (trx) => {
