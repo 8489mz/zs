@@ -189,7 +189,7 @@ export function allocateLegacySaleLines(
     lines: saleItems.map((line) => ({ lineTotal: Number(line.line_total || 0), qty: Number(line.qty || 0) })),
     invoiceDiscount: deriveInvoiceLevelDiscount({ sale, lines: saleItems, digits }),
     invoiceTax: Number(sale.tax_amount || 0),
-    pricesIncludeTax: Boolean(sale.prices_include_tax),
+    pricesIncludeTax: sale.prices_include_tax === true,
     digits,
   });
 }
