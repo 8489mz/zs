@@ -87,4 +87,24 @@ describe("TargetMetricsCard placement", () => {
     );
     expect(page.match(/<TargetMetricsCard/g)).toHaveLength(1);
   });
+
+  it("no supervisor target or hidden targets -> no card at all", () => {
+    const zero = { targetMetrics: { ...data.targetMetrics, targetAmount: 0, collectionTarget: 0, visitsTarget: 0 } } as unknown as VanActiveTripResponse;
+    const { container, rerender } = render(
+      <TargetMetricsCard data={zero} isTargetMetricsExpanded={false} setIsTargetMetricsExpanded={vi.fn()} />,
+    );
+    expect(container.firstChild).toBeNull();
+    // Hidden by owner: backend sends targetMetrics undefined.
+    rerender(<TargetMetricsCard data={{} as VanActiveTripResponse} isTargetMetricsExpanded={false} setIsTargetMetricsExpanded={vi.fn()} />);
+    expect(container.firstChild).toBeNull();
+    expect(screen.queryByText("التفاصيل")).toBeNull();
+  });
+
+  it("daily order: settlement first, pending deferred count after it", () => {
+    const settle = readFileSync(
+      "src/features/delivery-reps/pages/van-sales-mobile/useVanSettle.tsx",
+      "utf8",
+    );
+    expect(settle.indexOf("<VanSettleTab")).toBeLessThan(settle.indexOf("<DeferredCountCard"));
+  });
 });

@@ -219,16 +219,6 @@ export const SettleTab: React.FC<SettleTabProps> = ({
   } = settle;
   return (
     <>
-            {/* Pending cumulative count: countable anytime, even mid-trip */}
-              {data?.pendingDeferredCount && data?.hasActiveTrip ? (
-                <div style={{ marginBottom: '12px' }}>
-                  <DeferredCountCard
-                    pending={data.pendingDeferredCount}
-                    showAlert={showAlert}
-                    onDone={() => queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] })}
-                  />
-                </div>
-              ) : null}
             {/* TAB CONTENT: SETTLE (Active Trip Only) */}
               {data?.hasActiveTrip ? (
                 <VanSettleTab
@@ -345,13 +335,23 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                   }}
                   isSubmitting={settleTripMutation.isPending}
                 />
+              ) : null}
+              {/* Pending cumulative count AFTER the daily settlement (owner order) */}
+              {data?.pendingDeferredCount && data?.hasActiveTrip ? (
+                <div style={{ marginTop: '12px' }}>
+                  <DeferredCountCard
+                    pending={data.pendingDeferredCount}
+                    showAlert={showAlert}
+                    onDone={() => queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] })}
+                  />
+                </div>
               ) : data?.pendingDeferredCount ? (
                 <DeferredCountCard
                   pending={data.pendingDeferredCount}
                   showAlert={showAlert}
                   onDone={() => queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] })}
                 />
-              ) : (
+              ) : data?.hasActiveTrip ? null : (
                 <div style={{ backgroundColor: '#ffffff', borderRadius: '16px', border: '1px solid #e2e8f0', padding: '36px 20px', textAlign: 'center' }}>
                   <div style={{ width: '56px', height: '56px', backgroundColor: '#fef3c7', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
                     <ClockIcon size={28} color="#d97706" />
