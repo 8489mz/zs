@@ -85,7 +85,9 @@ async function run(currency: 'EGP' | 'KWD'): Promise<void> {
   };
 
   // Sale edit and cancel.
-  await sql`INSERT INTO settings (tenant_id, account_id, key, value) VALUES (${flow.tenantId}, ${flow.accountId}, 'managerPin', '"1234"')`.execute(flow.db);
+  await sql`INSERT INTO settings (tenant_id, account_id, key, value) VALUES (${flow.tenantId}, ${flow.accountId}, 'managerPin', '"1234"')`.execute(
+    flow.db,
+  );
   const sold = await product('sold');
   await buy(sold, 50, 10.33);
   await step('purchase', sold, 50);
