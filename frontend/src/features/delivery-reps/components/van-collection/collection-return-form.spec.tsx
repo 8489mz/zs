@@ -222,7 +222,7 @@ describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
     const handlers = renderForm({ eligibleSales: [cashSale], refundMethod: '', returnReason: '' });
     const picker = await screen.findByPlaceholderText('اختر الفاتورة الأصلية');
     fireEvent.click(picker);
-    const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith('فاتورة #VAN-261113-0002'));
+    const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith('فاتورة VAN-261113-0002'));
     fireEvent.click(option);
     expect(handlers.setSelectedSaleId).toHaveBeenCalledWith(100);
     expect(handlers.setRefundMethod).toHaveBeenCalledWith('');
