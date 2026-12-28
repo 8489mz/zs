@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { Button } from '@/shared/ui/button';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { PlusIcon } from '@/shared/components/icons/AppIcons';
 import type { CartItem } from './van-sale-types';
+import { maxQtyInSaleUnit } from './van-cart-unit';
+import { VanTypedQtyStepper, shouldOpenTypedQty } from './van-typed-qty-stepper';
 import type { VanStockItem } from '../../api/van-sales.api';
 
 export interface SalePickerDialogProps {
@@ -40,6 +43,8 @@ export function SalePickerDialog({
   onAddToCart,
 }: SalePickerDialogProps) {
   const { t } = useTranslation();
+  // INV-VAN-PICKER-TYPED-QTY: row tap (except +/-) types the qty.
+  const [editingQtyId, setEditingQtyId] = useState<number | null>(null);
   return (
     <StandardDialog
       open={isPickerOpen}
@@ -99,11 +104,17 @@ export function SalePickerDialog({
             filteredPickerInventory.map((item) => {
               const inCartItem = cart.find((c) => c.productId === item.productId);
               const inCartQty = inCartItem ? inCartItem.qty : 0;
-              const isMax = inCartQty >= item.qty;
+              // INV-VAN-PICKER-TYPED-QTY: cap converts pieces into
+              // the sale unit (3 cartons max on 46 pieces, not 46).
+              const capInSaleUnit = maxQtyInSaleUnit(item.qty, Number(inCartItem?.unitMultiplier || 1));
+              const isMax = inCartQty >= capInSaleUnit;
 
               return (
                 <div
                   key={item.productId}
+                  onClick={(e) => {
+                    if (inCartQty > 0 && shouldOpenTypedQty(e)) setEditingQtyId(item.productId);
+                  }}
                   style={{
                     padding: '8px 10px',
                     borderRadius: '8px',
@@ -179,58 +190,18 @@ export function SalePickerDialog({
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                     {inCartQty > 0 ? (
-                      <div dir="rtl" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <button
-                          type="button"
-                          onClick={() => onAddToCart?.(item)}
-                          disabled={isMax}
-                          style={{
-                            width: '26px',
-                            height: '24px',
-                            minHeight: '24px',
-                            maxHeight: '24px',
-                            padding: 0,
-                            backgroundColor: isMax ? '#f1f5f9' : '#170e5e',
-                            border: 'none',
-                            borderRadius: '5px',
-                            fontWeight: 800,
-                            cursor: isMax ? 'not-allowed' : 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            boxSizing: 'border-box',
-                          }}
-                          title={isMax ? t('delivery_reps.van_sale_tab.s74', "تم بلوغ أقصى كمية بالسيارة") : t('delivery_reps.van_sale_tab.s75', "زيادة صنف")}
-                        >
-                          <span style={{ fontSize: '14px', fontWeight: 800, lineHeight: 1, color: isMax ? '#94a3b8' : '#ffffff' }}>+</span>
-                        </button>
-                        <span style={{ fontWeight: 800, fontSize: '12px', minWidth: '20px', textAlign: 'center', color: '#170e5e', lineHeight: 1 }}>
-                          {inCartQty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateCartQty(item.productId, -1)}
-                          style={{
-                            width: '26px',
-                            height: '24px',
-                            minHeight: '24px',
-                            maxHeight: '24px',
-                            padding: 0,
-                            backgroundColor: '#ffffff',
-                            border: '1px solid #cbd5e1',
-                            borderRadius: '5px',
-                            fontWeight: 800,
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            boxSizing: 'border-box',
-                          }}
-                          title={t('delivery_reps.van_sale_tab.s76', "إنقاص صنف")}
-                        >
-                          <span style={{ fontSize: '14px', fontWeight: 800, lineHeight: 1, color: '#0f172a' }}>−</span>
-                        </button>
-                      </div>
+                      <VanTypedQtyStepper
+                        qty={inCartQty}
+                        capInSaleUnit={capInSaleUnit}
+                        editing={editingQtyId === item.productId}
+                        onEditingChange={(editing) => setEditingQtyId(editing ? item.productId : null)}
+                        onCommitQty={(newQty) => onUpdateCartQty(item.productId, Math.round((newQty - inCartQty) * 1000) / 1000)}
+                        onPlus={() => onAddToCart?.(item)}
+                        onMinus={() => onUpdateCartQty(item.productId, -1)}
+                        plusDisabled={isMax}
+                        plusTitle={isMax ? t('delivery_reps.van_sale_tab.s74', "تم بلوغ أقصى كمية بالسيارة") : t('delivery_reps.van_sale_tab.s75', "زيادة صنف")}
+                        minusTitle={t('delivery_reps.van_sale_tab.s76', "إنقاص صنف")}
+                      />
                     ) : (
                       <button
                         type="button"

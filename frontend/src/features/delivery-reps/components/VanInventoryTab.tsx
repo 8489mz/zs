@@ -1,12 +1,17 @@
 import { useTranslation } from 'react-i18next';
-import React from 'react';
+import React, { useState } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { VanStockItem } from '../api/van-sales.api';
 import { ShoppingCartIcon, PlusIcon, PackageIcon, SearchIcon } from '@/shared/components/icons/AppIcons';
+import { maxQtyInSaleUnit } from './van-sale/van-cart-unit';
+import { VanTypedQtyStepper, shouldOpenTypedQty } from './van-sale/van-typed-qty-stepper';
 
 interface CartItemSummary {
   productId: number;
   qty: number;
+  // INV-VAN-PICKER-TYPED-QTY: sale-unit multiplier so the cap
+  // converts van pieces into the unit the qty is counted in.
+  unitMultiplier?: number;
 }
 
 interface VanInventoryTabProps {
@@ -38,6 +43,8 @@ export const VanInventoryTab: React.FC<VanInventoryTabProps> = ({
 }) => {
   const { t } = useTranslation();
   const totalPiecesInCart = cart.reduce((sum, it) => sum + it.qty, 0);
+  // INV-VAN-PICKER-TYPED-QTY: row tap (except +/-) types the qty.
+  const [editingQtyId, setEditingQtyId] = useState<number | null>(null);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', minWidth: 0, boxSizing: 'border-box' }}>
@@ -229,11 +236,15 @@ export const VanInventoryTab: React.FC<VanInventoryTabProps> = ({
         {filteredInventory.map((item) => {
           const inCartItem = cart.find((c) => c.productId === item.productId);
           const inCartQty = inCartItem ? inCartItem.qty : 0;
-          const isMaxReached = inCartQty >= item.qty;
+          const capInSaleUnit = maxQtyInSaleUnit(item.qty, Number(inCartItem?.unitMultiplier || 1));
+          const isMaxReached = inCartQty >= capInSaleUnit;
 
           return (
             <div
               key={item.productId}
+              onClick={(e) => {
+                if (inCartQty > 0 && shouldOpenTypedQty(e)) setEditingQtyId(item.productId);
+              }}
               style={{
                 backgroundColor: '#ffffff',
                 borderRadius: '12px',
@@ -340,58 +351,21 @@ export const VanInventoryTab: React.FC<VanInventoryTabProps> = ({
 
                 <div style={{ flexShrink: 0 }}>
                   {inCartQty > 0 ? (
-                    <div dir="rtl" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <button
-                        type="button"
-                        onClick={() => onAddToCart(item)}
-                        disabled={isMaxReached}
-                        style={{
-                          width: '28px',
-                          height: '26px',
-                          minHeight: '26px',
-                          maxHeight: '26px',
-                          padding: 0,
-                          backgroundColor: isMaxReached ? '#f1f5f9' : '#170e5e',
-                          border: 'none',
-                          borderRadius: '6px',
-                          fontWeight: 800,
-                          cursor: isMaxReached ? 'not-allowed' : 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          boxSizing: 'border-box',
-                        }}
-                        title={isMaxReached ? t('delivery_reps.van_inventory_tab.s14', "تم بلوغ أقصى كمية بالسيارة") : t('delivery_reps.van_inventory_tab.s15', "زيادة صنف في الفاتورة")}
-                      >
-                        <span style={{ fontSize: '15px', fontWeight: 800, lineHeight: 1, color: isMaxReached ? '#94a3b8' : '#ffffff' }}>+</span>
-                      </button>
-                      <span style={{ fontWeight: 800, fontSize: '12.5px', minWidth: '22px', textAlign: 'center', color: '#170e5e', lineHeight: 1 }}>
-                        {inCartQty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onUpdateCartQty?.(item.productId, -1)}
-                        style={{
-                          width: '28px',
-                          height: '26px',
-                          minHeight: '26px',
-                          maxHeight: '26px',
-                          padding: 0,
-                          backgroundColor: '#ffffff',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          boxSizing: 'border-box',
-                        }}
-                        title={t('delivery_reps.van_inventory_tab.s16', "إنقاص صنف من الفاتورة")}
-                      >
-                        <span style={{ fontSize: '15px', fontWeight: 800, lineHeight: 1, color: '#0f172a' }}>−</span>
-                      </button>
-                    </div>
+                    <VanTypedQtyStepper
+                      qty={inCartQty}
+                      capInSaleUnit={capInSaleUnit}
+                      editing={editingQtyId === item.productId}
+                      onEditingChange={(editing) => setEditingQtyId(editing ? item.productId : null)}
+                      onCommitQty={(newQty) => onUpdateCartQty?.(item.productId, Math.round((newQty - inCartQty) * 1000) / 1000)}
+                      onPlus={() => onAddToCart(item)}
+                      onMinus={() => onUpdateCartQty?.(item.productId, -1)}
+                      plusDisabled={isMaxReached}
+                      plusTitle={isMaxReached ? t('delivery_reps.van_inventory_tab.s14', "تم بلوغ أقصى كمية بالسيارة") : t('delivery_reps.van_inventory_tab.s15', "زيادة صنف في الفاتورة")}
+                      minusTitle={t('delivery_reps.van_inventory_tab.s16', "إنقاص صنف من الفاتورة")}
+                      buttonWidth={28}
+                      buttonHeight={26}
+                      fontSize={12.5}
+                    />
                   ) : (
                     <button
                       type="button"

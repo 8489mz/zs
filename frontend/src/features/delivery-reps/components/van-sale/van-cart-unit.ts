@@ -34,3 +34,24 @@ export function convertCartQtyOnUnitSwitch(args: {
   const converted = Math.min(floored, cap);
   return converted > 0 ? converted : null;
 }
+
+/**
+ * INV-VAN-PICKER-TYPED-QTY: resolve a typed quantity against the
+ * converted cap. Empty/invalid/negative input reverts (null — the
+ * line keeps its qty); an explicit 0 is a real commit (removes the
+ * line through the delta handler); anything above the cap clamps
+ * to the cap. Arabic-Indic digits and the Arabic decimal separator
+ * are accepted, since the rep's keyboard may produce them.
+ */
+export function resolveTypedQty(raw: string, capInSaleUnit: number): number | null {
+  const normalized = String(raw ?? '')
+    .trim()
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[٫,]/g, '.');
+  if (!normalized || !/^\d*(\.\d*)?$/.test(normalized) || normalized === '.') return null;
+  const typed = Number(normalized);
+  if (!Number.isFinite(typed) || typed < 0) return null;
+  const cap = Number(capInSaleUnit);
+  const clamped = Number.isFinite(cap) ? Math.min(typed, Math.max(0, cap)) : typed;
+  return Math.round(clamped * 1000) / 1000;
+}

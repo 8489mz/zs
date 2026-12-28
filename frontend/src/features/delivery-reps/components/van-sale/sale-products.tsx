@@ -1,11 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { Button } from '@/shared/ui/button';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { DecimalInput } from '@/shared/ui/decimal-input';
 import { CheckCircleIcon, PackageIcon, ShoppingCartIcon, SlidersIcon } from '@/shared/components/icons/AppIcons';
 import type { CartItem } from './van-sale-types';
+import { maxQtyInSaleUnit } from './van-cart-unit';
+import { VanTypedQtyStepper, shouldOpenTypedQty } from './van-typed-qty-stepper';
 import type { VanStockItem } from '../../api/van-sales.api';
 
 export interface SaleProductsProps {
@@ -51,6 +53,9 @@ export function SaleProducts({
   onToggleBonus,
 }: SaleProductsProps) {
   const { t } = useTranslation();
+  // INV-VAN-PICKER-TYPED-QTY: row tap (except +/- and the row's own
+  // unit/bonus/discount controls) types the qty.
+  const [editingQtyId, setEditingQtyId] = useState<number | null>(null);
   // Bonus needs BOTH gates: the per-item dashboard toggle
   // (bonusEnabled on the product, default off) AND an active
   // free-bonus (BOGO) promotion entitling the quantity. The toggle
@@ -220,6 +225,9 @@ export function SaleProducts({
             return (
               <div
                 key={c.productId}
+                onClick={(e) => {
+                  if (shouldOpenTypedQty(e)) setEditingQtyId(c.productId);
+                }}
                 style={{
                   padding: '9px 11px',
                   display: 'flex',
@@ -364,62 +372,19 @@ export function SaleProducts({
                     </div>
                   )}
 
-                  {/* Strict RTL Stepper: [+] (qty) [-] */}
-                  <div dir="rtl" style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateCartQty(c.productId, 1)}
-                      style={{
-                        width: '26px',
-                        height: '24px',
-                        minHeight: '24px',
-                        maxHeight: '24px',
-                        padding: 0,
-                        backgroundColor: '#170e5e',
-                        color: '#ffffff',
-                        border: 'none',
-                        borderRadius: '5px',
-                        fontWeight: 800,
-                        fontSize: '14px',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        boxSizing: 'border-box',
-                      }}
-                      title={t('delivery_reps.van_sale_tab.s41', "زيادة الكمية")}
-                    >
-                      +
-                    </button>
-                    <span style={{ fontWeight: 800, fontSize: '12px', width: '22px', textAlign: 'center', color: '#170e5e', lineHeight: 1 }}>
-                      {c.qty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateCartQty(c.productId, -1)}
-                      style={{
-                        width: '26px',
-                        height: '24px',
-                        minHeight: '24px',
-                        maxHeight: '24px',
-                        padding: 0,
-                        backgroundColor: '#ffffff',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '5px',
-                        fontWeight: 800,
-                        fontSize: '14px',
-                        color: '#0f172a',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        boxSizing: 'border-box',
-                      }}
-                      title={t('delivery_reps.van_sale_tab.s42', "إنقاص الكمية")}
-                    >
-                      -
-                    </button>
-                  </div>
+                  {/* Strict RTL Stepper: [+] (qty) [-] — INV-VAN-PICKER-TYPED-QTY */}
+                  <VanTypedQtyStepper
+                    qty={c.qty}
+                    capInSaleUnit={maxQtyInSaleUnit(c.maxQty, Number(c.unitMultiplier || 1))}
+                    editing={editingQtyId === c.productId}
+                    onEditingChange={(editing) => setEditingQtyId(editing ? c.productId : null)}
+                    onCommitQty={(newQty) => onUpdateCartQty(c.productId, Math.round((newQty - c.qty) * 1000) / 1000)}
+                    onPlus={() => onUpdateCartQty(c.productId, 1)}
+                    onMinus={() => onUpdateCartQty(c.productId, -1)}
+                    plusTitle={t('delivery_reps.van_sale_tab.s41', "زيادة الكمية")}
+                    minusTitle={t('delivery_reps.van_sale_tab.s42', "إنقاص الكمية")}
+                    minusGlyph="-"
+                  />
                 </div>
               </div>
             );
