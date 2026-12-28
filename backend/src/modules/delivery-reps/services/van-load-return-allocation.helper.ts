@@ -20,6 +20,15 @@ export interface PermitReturnAllocation {
 const DETAILED = /\[van-load-reversal:req:(\d+):product:(\d+):qty:([\d.]+)\]/g;
 const LEGACY = /\[van-load-reversal:req:(\d+)\]/;
 
+async function tableExists(db: any, table: string): Promise<boolean> {
+  try {
+    const row = await sql<{ reg: string | null }>`select to_regclass(${'public.' + table}) as reg`.execute(db);
+    return Boolean(row.rows?.[0]?.reg);
+  } catch {
+    return false;
+  }
+}
+
 function parseItems(raw: any): any[] {
   try {
     const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
@@ -37,6 +46,7 @@ export async function loadPriorPermitReturns(db: any, tenantId: string): Promise
     prior.set(key, Number(((prior.get(key) || 0) + qty).toFixed(3)));
   };
   try {
+    if (!(await tableExists(db, 'stock_movements'))) throw new Error('no stock_movements');
     const movements = await db
       .selectFrom('stock_movements')
       .select(['note'])
@@ -50,6 +60,7 @@ export async function loadPriorPermitReturns(db: any, tenantId: string): Promise
     /* table shape in narrow specs */
   }
   try {
+    if (!(await tableExists(db, 'stock_transfers'))) throw new Error('no stock_transfers');
     const legacy = await db
       .selectFrom('stock_transfer_items as sti')
       .innerJoin('stock_transfers as st', (join: any) =>
@@ -80,6 +91,7 @@ export async function allocateVehicleReturnToPermits(
 ): Promise<PermitReturnAllocation[]> {
   if (lines.length === 0) return [];
   let permits: any[] = [];
+  if (!(await tableExists(trx, 'van_load_requisitions'))) return [];
   try {
     permits = await trx
       .selectFrom('van_load_requisitions')

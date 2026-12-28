@@ -181,7 +181,7 @@ async function run(): Promise<void> {
   {
     const handlerMethods = Object.getOwnPropertyNames(proto).filter((name) => name !== 'constructor');
     const tabled = [...SUPERVISOR_METHODS, ...ACCOUNTANT_METHODS, 'pushRepShortagesToPayroll'];
-    assert.equal(handlerMethods.length, 79, `expected 79 admin routes, found ${handlerMethods.length}`);
+    assert.equal(handlerMethods.length, 78, `expected 78 admin routes, found ${handlerMethods.length}`);
     assert.equal(tabled.length, 79, `expected 79 classified routes, found ${tabled.length}`);
     assert.deepEqual(
       [...handlerMethods].sort(),

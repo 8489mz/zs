@@ -425,7 +425,7 @@ const CONTROLLERS = [
 // route — POST /api/van-sales/admin/reps/:repId/deferred-stock-count
 // (supervisor counts the pending cumulative vehicle count anytime);
 // additions only, zero routes removed/renamed — 1786 legacy routes.
-const LEGACY_SHA256 = 'e4e12337b285712a1a76207d149b402784d2436d469ff43ed82ceb985a5b38f9';
+const LEGACY_SHA256 = '112e527687ecd1e0b745e4ec154f1325a0c5fb31cf523cff81c92513eb91e051'; // per-permit return-item route removed 2026-12-28 (single vehicle return door)
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [
