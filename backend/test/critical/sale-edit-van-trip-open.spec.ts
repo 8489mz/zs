@@ -373,7 +373,7 @@ function dashboardEditPayload(qty: number): any {
     discount: 0,
     note: '',
     editReason: 'تصحيح الكمية',
-    managerPin: '',
+    managerPin: MANAGER_PIN,
     storeCreditUsed: 0,
     taxRate: 0,
     pricesIncludeTax: false,

@@ -18,7 +18,6 @@ import {
 } from '@/features/sales/lib/sales-workspace.helpers';
 import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
-import { useAuthStore } from '@/stores/auth-store';
 import { isPosAvailable } from '@/features/pos';
 import { userDirectoryApi } from '@/shared/api/user-directory';
 import type { Sale } from '@/types/domain';
@@ -26,7 +25,6 @@ import { useTranslation } from "react-i18next";
 
 export function SalesWorkspace() {
   const { t } = useTranslation();
-  const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [viewFilter, setViewFilter] = useState<SalesPaymentFilter>('all');
