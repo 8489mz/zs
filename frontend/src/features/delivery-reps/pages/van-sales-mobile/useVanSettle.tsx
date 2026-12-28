@@ -63,7 +63,7 @@ export function useVanSettle({
   const [packagingModalOpen, setPackagingModalOpen] = useState(false);
 
   const [countedCash, setCountedCash] = useState<string>('');
-  const [unloadRemaining, setUnloadRemaining] = useState<boolean>(true);
+  const [unloadRemaining, setUnloadRemaining] = useState<boolean>(false);
 
   // INV-VAN-DAILY-SPLIT-SETTLEMENT: per-day counted cash for a trip
   // spanning more than one tenant day. The due comes from the server

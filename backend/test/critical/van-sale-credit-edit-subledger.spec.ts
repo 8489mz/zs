@@ -425,7 +425,7 @@ function buildEditPayload(qty: number, customerId: number, paymentType: 'cash' |
     discount: 0,
     note: '',
     editReason: 'مضاعفة الكمية بعد المراجعة',
-    managerPin: '',
+    managerPin: '1234',
     storeCreditUsed: 0,
     taxRate: 0,
     pricesIncludeTax: false,
@@ -631,7 +631,7 @@ async function main(): Promise<void> {
         paidAmount: 770,
         items: [{ productId: PRODUCT_ID, qty: 7, unitPrice: 110 }],
       });
-      await sales.cancelSale(created.saleId, 'إلغاء فاتورة نقدية', '', adminAuth);
+      await sales.cancelSale(created.saleId, 'إلغاء فاتورة نقدية', '1234', adminAuth);
       assert.equal(
         await getCustomerBalance(db, CUSTOMER_ID),
         0,

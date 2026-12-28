@@ -770,6 +770,7 @@
     "test/critical/deploy-fast-path-classify.spec.ts",
     "test/critical/van-clock-skew.spec.ts",
     "test/critical/endpoint-authorization-hardening.spec.ts",
+    "test/critical/sale-cancel-password.spec.ts",
     "test/critical/pos-overpayment-account-allocation.spec.ts"
   ]
 }

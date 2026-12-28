@@ -85,6 +85,9 @@ async function run(currency: 'EGP' | 'KWD'): Promise<void> {
   };
 
   // Sale edit and cancel.
+  await sql`INSERT INTO settings (tenant_id, account_id, key, value) VALUES (${flow.tenantId}, ${flow.accountId}, 'managerPin', '"1234"')`.execute(
+    flow.db,
+  );
   const sold = await product('sold');
   await buy(sold, 50, 10.33);
   await step('purchase', sold, 50);
@@ -106,9 +109,9 @@ async function run(currency: 'EGP' | 'KWD'): Promise<void> {
   const saleId = await flow.latestId('sales');
   await buy(sold, 20, 12.5);
   await step('price change after a sale', sold, 60);
-  await flow.sales.updateSale(saleId, { ...onCredit(4), editReason: 'spec', managerPin: '' } as never, flow.auth);
+  await flow.sales.updateSale(saleId, { ...onCredit(4), editReason: 'spec', managerPin: '1234' } as never, flow.auth);
   await step('sale edit', sold, 66);
-  await flow.sales.cancelSale(saleId, 'spec', '', flow.auth);
+  await flow.sales.cancelSale(saleId, 'spec', '1234', flow.auth);
   await step('sale cancel', sold, 70);
 
   // Purchase edit: posted documents are immutable, the route serves other statuses.

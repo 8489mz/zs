@@ -405,7 +405,7 @@ async function main(): Promise<void> {
     assert.equal(retry.duplicate, true);
     assert.equal(await locationQty(anyDb, VAN), 6);
 
-    // Open trip: direct return refuses (rep in the street).
+    // Open trip: direct return allowed mid-trip (client request).
     await anyDb
       .insertInto('van_sales_trips')
       .values({
@@ -420,23 +420,20 @@ async function main(): Promise<void> {
         loaded_amount: 0,
       })
       .execute();
-    await expectCode(
-      service.returnVehicleStock(
-        TENANT,
-        ACCOUNT,
-        REP,
-        {
-          warehouseId: WH,
-          items: [{ productId: P1, qty: 1 }],
-          supervisorPassword: 'supervisor-pass-1',
-          clientTxId: 'tx-5',
-        },
-        adminAuth,
-      ),
-      'VAN_OPEN_TRIP_RETURN_REFUSED',
-      'open trip',
+    const midTrip = await service.returnVehicleStock(
+      TENANT,
+      ACCOUNT,
+      REP,
+      {
+        warehouseId: WH,
+        items: [{ productId: P1, qty: 1 }],
+        supervisorPassword: 'supervisor-pass-1',
+        clientTxId: 'tx-5',
+      },
+      adminAuth,
     );
-    assert.equal(await locationQty(anyDb, VAN), 6);
+    assert.equal(midTrip.ok, true);
+    assert.equal(await locationQty(anyDb, VAN), 5);
 
     console.log('van-vehicle-stock-admin: all cases passed');
   } finally {

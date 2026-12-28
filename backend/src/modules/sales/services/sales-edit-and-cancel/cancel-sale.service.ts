@@ -62,9 +62,10 @@ export class CancelSaleService {
     if (String(reason || '').trim().length < 3)
       throw new AppError('سبب إلغاء الفاتورة إجباري — اكتب سبباً واضحاً قبل التأكيد.', 'CANCEL_REASON_REQUIRED', 400);
     const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
-    if (!isAdmin && !managerPin)
-      throw new AppError('رمز اعتماد المدير مطلوب لإلغاء الفاتورة.', 'MANAGER_AUTH_REQUIRED', 400);
-    if (!isAdmin || managerPin) await this.authz.authorizeDiscountOverride(managerPin, auth, this.db);
+    // INV-SALE-CANCEL-PASSWORD: every actor, admin included, proves
+    // supervisor password/PIN server-side before cancelling.
+    if (!managerPin) throw new AppError('كلمة مرور المشرف مطلوبة لإلغاء الفاتورة.', 'MANAGER_AUTH_REQUIRED', 400);
+    const cancelApproval = await this.authz.authorizeDiscountOverride(managerPin, auth, this.db);
     let cancelAlertMeta: { docNo: string; total: number; branchName: string | null; moneyDigits: number } | null = null;
     await this.tx.runInTransaction(this.db, async (trx) => {
       // Cancel previously had no book-digits resolution: its reversal
@@ -792,6 +793,9 @@ export class CancelSaleService {
           reason: String(reason || '').trim(),
           metadata: {
             managerApproved: true,
+            approvedByName: cancelApproval.authorizedByName,
+            approvedById: cancelApproval.authorizedById ?? null,
+            approvalMode: cancelApproval.mode,
             ...(postCloseCancel ? { postClose: true, originalShiftId: postCloseCancelShiftId } : {}),
           },
         })

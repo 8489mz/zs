@@ -470,9 +470,9 @@ async function main(): Promise<void> {
         sales.cancelSale(saleId2, 'محاولة كاشير بلا رمز', '', cashierAAuth),
         (err: any) => err?.code === 'MANAGER_AUTH_REQUIRED',
       );
-      await sales.cancelSale(saleId2, 'إلغاء إداري بدون رمز', '', adminAuth);
+      await sales.cancelSale(saleId2, 'إلغاء إداري بالرمز', MANAGER_PIN, adminAuth);
       const row2 = await refundRow(db, saleId2);
-      assert.equal(row2.reference_type, 'sale', 'admin can cancel without re-typing manager PIN');
+      assert.equal(row2.reference_type, 'sale', 'admin cancels with manager PIN');
     } finally {
       await db.destroy();
     }

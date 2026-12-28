@@ -980,6 +980,7 @@ async function main(): Promise<void> {
             source: 'pos',
             orderType: 'takeaway',
             editReason: 'تصحيح',
+            managerPin: MANAGER_PIN,
           } as never,
           adminAuth,
         ),
@@ -1156,6 +1157,7 @@ async function main(): Promise<void> {
           ...payload,
           items: [{ productId: 101, qty: 1, price: 2500, priceType: 'retail', unitMultiplier: 1 }],
           editReason: 'تصحيح السعر',
+          managerPin: MANAGER_PIN,
         } as never,
         adminAuth,
       );

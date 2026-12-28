@@ -176,7 +176,7 @@ async function main(): Promise<void> {
   await service.updateSale(within, edit(100, { taxRate: 0, managerPin: PIN }), cashier);
   assert.equal((await stored(within)).rate, 0);
   // Already exempt and staying exempt is not a new exemption.
-  await service.updateSale(adminExempt, edit(100, { taxRate: 0 }), admin);
+  await service.updateSale(adminExempt, edit(100, { taxRate: 0, managerPin: PIN }), admin);
   assert.equal((await stored(adminExempt)).rate, 0);
 
   // One rounding: 1059.21 + 12% service 127.11, 14% on top, delivery 15.
@@ -187,7 +187,7 @@ async function main(): Promise<void> {
   const dineIn = { orderType: 'dine_in', tableNumber: '4', deliveryFee: 15, expectedTotal: 1367.4 };
   const bill = await createSale(admin, payload(1059.21, dineIn));
   assert.deepEqual(await stored(bill), { rate: 14, tax: 166.08, total: 1367.4, inclusive: false });
-  await service.updateSale(bill, edit(1059.21, dineIn), admin);
+  await service.updateSale(bill, edit(1059.21, { ...dineIn, managerPin: PIN }), admin);
   assert.deepEqual(await stored(bill), { rate: 14, tax: 166.08, total: 1367.4, inclusive: false });
 
   console.log('sale-tax-authority-and-mode.spec: ok');

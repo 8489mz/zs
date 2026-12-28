@@ -183,6 +183,7 @@ async function seedFoundation(db: Kysely<Database>): Promise<void> {
     .values([
       { tenant_id: TENANT, key: 'currency', value: 'EGP' },
       { tenant_id: TENANT, key: 'timezone', value: 'Africa/Cairo' },
+      { tenant_id: TENANT, key: 'managerPin', value: '"4321"' },
     ])
     .execute();
   await anyDb
@@ -820,7 +821,7 @@ function editPayload(items: any[], extra: Record<string, unknown> = {}): any {
     // availability, so the edit would fail "insufficient stock".
     locationId: 20,
     editReason: 'spec correction',
-    managerPin: '',
+    managerPin: '4321',
     ...extra,
   };
 }
@@ -1316,7 +1317,10 @@ async function main(): Promise<void> {
             amount: 500,
           })
           .execute();
-        await expectCode(service.cancelSale(220, 'test cancel', '', ADMIN as never), 'SALE_CANCEL_HAS_LATER_PAYMENTS');
+        await expectCode(
+          service.cancelSale(220, 'test cancel', '4321', ADMIN as never),
+          'SALE_CANCEL_HAS_LATER_PAYMENTS',
+        );
         assert.equal((await saleRow(db, 220)).status, 'posted');
         console.log('9a/9b. DTO invoiceId + cancel-with-later-payments refusals, passed');
       } finally {

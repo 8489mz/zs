@@ -374,6 +374,7 @@ function editPayload(items: SaleLineInput[]): Record<string, unknown> {
     ...cardPayload(items),
     customerId: 201,
     editReason: 'تصحيح الكمية بعد مراجعة العميل',
+    managerPin: MANAGER_PIN,
   };
 }
 
