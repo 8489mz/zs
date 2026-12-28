@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import React from 'react';
+import React, { useState } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { VanStockItem } from '../api/van-sales.api';
 import { ShoppingCartIcon, PlusIcon, PackageIcon, SearchIcon } from '@/shared/components/icons/AppIcons';
+import { VanQtyStepper } from './van-sale/van-qty-stepper';
 
 interface CartItemSummary {
   productId: number;
@@ -17,6 +18,7 @@ interface VanInventoryTabProps {
   cartTotal?: number;
   onAddToCart: (item: VanStockItem) => void;
   onUpdateCartQty?: (productId: number, delta: number) => void;
+  onSetCartQty?: (productId: number, qty: number) => void;
   onGoToSale?: () => void;
   onOpenTransferModal?: () => void;
   onRequestRequisition?: () => void;
@@ -31,12 +33,14 @@ export const VanInventoryTab: React.FC<VanInventoryTabProps> = ({
   cartTotal = 0,
   onAddToCart,
   onUpdateCartQty,
+  onSetCartQty,
   onGoToSale,
   onOpenTransferModal,
   onRequestRequisition,
   pendingTransfersCount = 0,
 }) => {
   const { t } = useTranslation();
+  const [editingQtyId, setEditingQtyId] = useState<number | null>(null);
   const totalPiecesInCart = cart.reduce((sum, it) => sum + it.qty, 0);
 
   return (
@@ -234,7 +238,9 @@ export const VanInventoryTab: React.FC<VanInventoryTabProps> = ({
           return (
             <div
               key={item.productId}
+              onClick={inCartQty > 0 ? () => setEditingQtyId(item.productId) : undefined}
               style={{
+                cursor: inCartQty > 0 ? 'pointer' : undefined,
                 backgroundColor: '#ffffff',
                 borderRadius: '12px',
                 padding: '9px 12px',
@@ -340,58 +346,23 @@ export const VanInventoryTab: React.FC<VanInventoryTabProps> = ({
 
                 <div style={{ flexShrink: 0 }}>
                   {inCartQty > 0 ? (
-                    <div dir="rtl" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <button
-                        type="button"
-                        onClick={() => onAddToCart(item)}
-                        disabled={isMaxReached}
-                        style={{
-                          width: '28px',
-                          height: '26px',
-                          minHeight: '26px',
-                          maxHeight: '26px',
-                          padding: 0,
-                          backgroundColor: isMaxReached ? '#f1f5f9' : '#170e5e',
-                          border: 'none',
-                          borderRadius: '6px',
-                          fontWeight: 800,
-                          cursor: isMaxReached ? 'not-allowed' : 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          boxSizing: 'border-box',
-                        }}
-                        title={isMaxReached ? t('delivery_reps.van_inventory_tab.s14', "تم بلوغ أقصى كمية بالسيارة") : t('delivery_reps.van_inventory_tab.s15', "زيادة صنف في الفاتورة")}
-                      >
-                        <span style={{ fontSize: '15px', fontWeight: 800, lineHeight: 1, color: isMaxReached ? '#94a3b8' : '#ffffff' }}>+</span>
-                      </button>
-                      <span style={{ fontWeight: 800, fontSize: '12.5px', minWidth: '22px', textAlign: 'center', color: '#170e5e', lineHeight: 1 }}>
-                        {inCartQty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onUpdateCartQty?.(item.productId, -1)}
-                        style={{
-                          width: '28px',
-                          height: '26px',
-                          minHeight: '26px',
-                          maxHeight: '26px',
-                          padding: 0,
-                          backgroundColor: '#ffffff',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          fontWeight: 800,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          boxSizing: 'border-box',
-                        }}
-                        title={t('delivery_reps.van_inventory_tab.s16', "إنقاص صنف من الفاتورة")}
-                      >
-                        <span style={{ fontSize: '15px', fontWeight: 800, lineHeight: 1, color: '#0f172a' }}>−</span>
-                      </button>
-                    </div>
+                    <VanQtyStepper
+                      qty={inCartQty}
+                      maxQty={item.qty}
+                      ariaLabel={`كمية ${item.productName}`}
+                      incrementTitle={isMaxReached ? t('delivery_reps.van_inventory_tab.s14', "تم بلوغ أقصى كمية بالسيارة") : t('delivery_reps.van_inventory_tab.s15', "زيادة صنف في الفاتورة")}
+                      decrementTitle={t('delivery_reps.van_inventory_tab.s16', "إنقاص صنف من الفاتورة")}
+                      incrementDisabled={isMaxReached}
+                      editing={editingQtyId === item.productId}
+                      onEditingChange={(ed) => setEditingQtyId(ed ? item.productId : null)}
+                      onIncrement={() => onAddToCart(item)}
+                      onDecrement={() => onUpdateCartQty?.(item.productId, -1)}
+                      onSetQty={(qty) =>
+                        onSetCartQty
+                          ? onSetCartQty(item.productId, qty)
+                          : onUpdateCartQty?.(item.productId, qty - inCartQty)
+                      }
+                    />
                   ) : (
                     <button
                       type="button"

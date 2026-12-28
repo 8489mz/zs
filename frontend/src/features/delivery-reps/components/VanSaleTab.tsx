@@ -25,6 +25,7 @@ interface VanSaleTabProps {
   onPaymentMethodChange?: (val: any) => void;
   cart: CartItem[];
   onUpdateCartQty: (productId: number, delta: number) => void;
+  onSetCartQty?: (productId: number, qty: number) => void;
   onToggleBonus?: (productId: number) => void;
   // INV-VAN-BONUS-PRICE-RESTORE: the checkout modal needs the cart
   // promotion evaluation to waive the bonus PIN when an active BOGO
@@ -69,6 +70,7 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
   onPaymentMethodChange: _onPaymentMethodChange,
   cart,
   onUpdateCartQty,
+  onSetCartQty,
   onToggleBonus,
   onPromoEvaluationChange,
   onChangeUnit,
@@ -334,6 +336,7 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
         inventorySelectOptions={inventorySelectOptions}
         onGoToInventory={onGoToInventory}
         onUpdateCartQty={onUpdateCartQty}
+        onSetCartQty={onSetCartQty}
         promoEvaluation={visiblePromoEvaluation}
         setIsPickerOpen={setIsPickerOpen}
         totalPieces={totalPieces}
@@ -366,6 +369,7 @@ export const VanSaleTab: React.FC<VanSaleTabProps> = ({
         isPickerOpen={isPickerOpen}
         lastPricesMap={lastPricesMap}
         onUpdateCartQty={onUpdateCartQty}
+        onSetCartQty={onSetCartQty}
         pickerSearch={pickerSearch}
         setIsPickerOpen={setIsPickerOpen}
         setPickerSearch={setPickerSearch}

@@ -256,16 +256,23 @@ export function useVanSale({
     );
   };
 
-  const updateCartQty = (productId: number, delta: number) => {
+  // INV-VAN-TYPED-QTY: +/- and the typed qty share this one
+  // setter — same vehicle-stock cap, same offer/price-tier
+  // repricing, qty <= 0 removes the line. A typed qty above the
+  // cap lands ON the cap with a clear alert (never silently,
+  // never rejected back to the old qty); the +/- path keeps its
+  // refuse-and-keep behaviour via clamp=false.
+  const setCartQtyInternal = (productId: number, resolve: (line: CartItem) => number, clamp: boolean) => {
     setCart((prev) =>
       prev
         .map((c) => {
           if (c.productId === productId) {
-            const next = c.qty + delta;
             const capInSaleUnit = maxQtyInSaleUnit(c.maxQty, Number(c.unitMultiplier || 1));
+            let next = resolve(c);
             if (next > capInSaleUnit) {
               showAlert('error', `أقصى كمية متوفرة هي ${capInSaleUnit}`);
-              return c;
+              if (!clamp) return c;
+              next = capInSaleUnit;
             }
             if (next <= 0) return { ...c, qty: next };
             // A qty change can move the offer or the price-list tier; on a
@@ -280,6 +287,15 @@ export function useVanSale({
         })
         .filter((c) => c.qty > 0),
     );
+  };
+
+  const updateCartQty = (productId: number, delta: number) => {
+    setCartQtyInternal(productId, (c) => c.qty + delta, false);
+  };
+
+  const setCartQty = (productId: number, qty: number) => {
+    if (!Number.isFinite(qty)) return;
+    setCartQtyInternal(productId, () => qty, true);
   };
 
   // INV-VAN-REP-DISCOUNT-CAP-TENANT-SETTING: the per-line discount
@@ -485,6 +501,7 @@ export function useVanSale({
     toggleCartItemBonus,
     changeCartItemUnit,
     updateCartQty,
+    setCartQty,
     updateCartLineDiscount,
     allAvailableCustomers,
     selectedCustomer,
@@ -530,6 +547,7 @@ export const SaleTab: React.FC<SaleTabProps> = ({
     setPaymentMethod,
     cart,
     updateCartQty,
+    setCartQty,
     updateCartLineDiscount,
     toggleCartItemBonus,
     changeCartItemUnit,
@@ -572,6 +590,7 @@ export const SaleTab: React.FC<SaleTabProps> = ({
                   onPaymentMethodChange={setPaymentMethod}
                   cart={cart}
                   onUpdateCartQty={updateCartQty}
+                  onSetCartQty={setCartQty}
                   onToggleBonus={toggleCartItemBonus}
                   // INV-VAN-BONUS-PRICE-RESTORE: the tab lifts each
                   // cart promotion evaluation up so the checkout modal

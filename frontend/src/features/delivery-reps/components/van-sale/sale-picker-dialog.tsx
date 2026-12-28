@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { Button } from '@/shared/ui/button';
@@ -5,6 +6,7 @@ import { StandardDialog } from '@/shared/components/StandardDialog';
 import { PlusIcon } from '@/shared/components/icons/AppIcons';
 import type { CartItem } from './van-sale-types';
 import type { VanStockItem } from '../../api/van-sales.api';
+import { VanQtyStepper } from './van-qty-stepper';
 
 export interface SalePickerDialogProps {
   availableInventory: VanStockItem[];
@@ -14,6 +16,8 @@ export interface SalePickerDialogProps {
   isPickerOpen: boolean;
   lastPricesMap: Record<number, { lastPrice: number; lastSaleDate: string; lastDocNo: string }>;
   onUpdateCartQty: (productId: number, delta: number) => void;
+  /** INV-VAN-TYPED-QTY: typed qty set (caps + reprices in cart logic). */
+  onSetCartQty?: (productId: number, qty: number) => void;
   pickerSearch: string;
   setIsPickerOpen: React.Dispatch<React.SetStateAction<boolean>>;
   setPickerSearch: React.Dispatch<React.SetStateAction<string>>;
@@ -32,6 +36,7 @@ export function SalePickerDialog({
   isPickerOpen,
   lastPricesMap,
   onUpdateCartQty,
+  onSetCartQty,
   pickerSearch,
   setIsPickerOpen,
   setPickerSearch,
@@ -40,6 +45,8 @@ export function SalePickerDialog({
   onAddToCart,
 }: SalePickerDialogProps) {
   const { t } = useTranslation();
+  // INV-VAN-TYPED-QTY: tapping a selected row opens qty typing.
+  const [editingQtyId, setEditingQtyId] = useState<number | null>(null);
   return (
     <StandardDialog
       open={isPickerOpen}
@@ -104,7 +111,9 @@ export function SalePickerDialog({
               return (
                 <div
                   key={item.productId}
+                  onClick={inCartQty > 0 ? () => setEditingQtyId(item.productId) : undefined}
                   style={{
+                    cursor: inCartQty > 0 ? 'pointer' : undefined,
                     padding: '8px 10px',
                     borderRadius: '8px',
                     backgroundColor: inCartQty > 0 ? '#f0fdf4' : '#ffffff',
@@ -179,58 +188,23 @@ export function SalePickerDialog({
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                     {inCartQty > 0 ? (
-                      <div dir="rtl" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <button
-                          type="button"
-                          onClick={() => onAddToCart?.(item)}
-                          disabled={isMax}
-                          style={{
-                            width: '26px',
-                            height: '24px',
-                            minHeight: '24px',
-                            maxHeight: '24px',
-                            padding: 0,
-                            backgroundColor: isMax ? '#f1f5f9' : '#170e5e',
-                            border: 'none',
-                            borderRadius: '5px',
-                            fontWeight: 800,
-                            cursor: isMax ? 'not-allowed' : 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            boxSizing: 'border-box',
-                          }}
-                          title={isMax ? t('delivery_reps.van_sale_tab.s74', "تم بلوغ أقصى كمية بالسيارة") : t('delivery_reps.van_sale_tab.s75', "زيادة صنف")}
-                        >
-                          <span style={{ fontSize: '14px', fontWeight: 800, lineHeight: 1, color: isMax ? '#94a3b8' : '#ffffff' }}>+</span>
-                        </button>
-                        <span style={{ fontWeight: 800, fontSize: '12px', minWidth: '20px', textAlign: 'center', color: '#170e5e', lineHeight: 1 }}>
-                          {inCartQty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateCartQty(item.productId, -1)}
-                          style={{
-                            width: '26px',
-                            height: '24px',
-                            minHeight: '24px',
-                            maxHeight: '24px',
-                            padding: 0,
-                            backgroundColor: '#ffffff',
-                            border: '1px solid #cbd5e1',
-                            borderRadius: '5px',
-                            fontWeight: 800,
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            boxSizing: 'border-box',
-                          }}
-                          title={t('delivery_reps.van_sale_tab.s76', "إنقاص صنف")}
-                        >
-                          <span style={{ fontSize: '14px', fontWeight: 800, lineHeight: 1, color: '#0f172a' }}>−</span>
-                        </button>
-                      </div>
+                      <VanQtyStepper
+                        qty={inCartQty}
+                        maxQty={item.qty}
+                        ariaLabel={`كمية ${item.productName}`}
+                        incrementTitle={isMax ? t('delivery_reps.van_sale_tab.s74', "تم بلوغ أقصى كمية بالسيارة") : t('delivery_reps.van_sale_tab.s75', "زيادة صنف")}
+                        decrementTitle={t('delivery_reps.van_sale_tab.s76', "إنقاص صنف")}
+                        incrementDisabled={isMax}
+                        editing={editingQtyId === item.productId}
+                        onEditingChange={(ed) => setEditingQtyId(ed ? item.productId : null)}
+                        onIncrement={() => onAddToCart?.(item)}
+                        onDecrement={() => onUpdateCartQty(item.productId, -1)}
+                        onSetQty={(qty) =>
+                          onSetCartQty
+                            ? onSetCartQty(item.productId, qty)
+                            : onUpdateCartQty(item.productId, qty - inCartQty)
+                        }
+                      />
                     ) : (
                       <button
                         type="button"
