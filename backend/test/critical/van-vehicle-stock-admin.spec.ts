@@ -30,6 +30,7 @@ import type { Database } from '../../src/database/database.types';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
 import { AccountingTenantFoundationService } from '../../src/modules/accounting/accounting-tenant-foundation.service';
 import { VanVehicleStockAdminService } from '../../src/modules/delivery-reps/services/van-vehicle-stock-admin.service';
+import { resolveDeferredStockCount } from '../../src/modules/delivery-reps/services/van-trip-lifecycle/deferred-stock-count.slice';
 import { createPasswordRecord } from '../../src/core/auth/utils/password-hasher';
 
 const TENANT = 't1';
@@ -85,7 +86,7 @@ async function makeDb(): Promise<Kysely<Database>> {
     CREATE TABLE stock_transfers (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, from_location_id bigint, to_location_id bigint, from_branch_id bigint, to_branch_id bigint, status text, note text, recipient_name text, carrier_employee_id bigint, carrier_name text, in_transit_alerted_at timestamptz, created_by bigint, received_by bigint, cancelled_by bigint, received_at timestamptz, cancelled_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE stock_transfer_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, transfer_id bigint, product_id bigint, product_name text, qty numeric, dispatched_qty numeric, received_qty numeric, variance_qty numeric, variance_reason text, serial_tracking jsonb, batch_tracking jsonb);
     CREATE TABLE delivery_representatives (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, full_name text, phone text, vehicle_plate text, van_location_id bigint, employee_id bigint, branch_id bigint, rep_type text, permissions jsonb, metadata jsonb, is_van_rep boolean DEFAULT false, is_active boolean DEFAULT true, updated_at timestamptz DEFAULT NOW());
-    CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, business_day date, loaded_amount numeric DEFAULT 0, notes text, opened_at timestamptz, updated_at timestamptz, stock_count_deferred_at timestamptz, stock_count_snapshot jsonb, stock_count_resolved_at timestamptz, stock_count_resolved_by bigint);
+    CREATE TABLE van_sales_trips (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, vehicle_id bigint, van_location_id bigint, source_warehouse_id bigint, status text, settlement_status text, business_day date, loaded_amount numeric DEFAULT 0, notes text, opened_at timestamptz, updated_at timestamptz, stock_count_deferred_at timestamptz, stock_count_snapshot jsonb, stock_count_resolved_at timestamptz, stock_count_resolved_by bigint, stock_variance_amount numeric, stock_variance_details jsonb);
     CREATE TABLE fleet_vehicles (id bigint PRIMARY KEY, tenant_id text, plate_number text, assigned_rep_id bigint, van_location_id bigint);
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, rep_id bigint, source_warehouse_id bigint, status text, requested_items text, approved_items text, notes text, customer_id bigint, rejection_reason text, trip_id bigint, reviewed_by bigint, reviewed_at timestamptz, client_tx_id text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, drug_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
@@ -818,6 +819,181 @@ async function main(): Promise<void> {
     assert.equal(listed2.vehicles.length, 2, 'one card per vehicle, inactive holder visible');
     assert.equal(listed2.vehicles[0].repId, REP);
     assert.equal(listed2.vehicles[1].repActive, false);
+
+    // Cumulative deferred morning count parity: when new stock is loaded
+    // (or live stock changes) after a trip deferred its count, listVehicleStock
+    // must return the exact cumulative union (all unresolved snapshots +
+    // current non-zero vehicle stock at live qty) that resolveDeferredStockCount
+    // validates, so the supervisor screen never deadlocks on VAN_DEFERRED_COUNT_INCOMPLETE.
+    const VAN_CUM = 10;
+    const REP_CUM = 104;
+    const P4 = 4;
+    const P5 = 5;
+    await anyDb
+      .insertInto('stock_locations')
+      .values({
+        id: VAN_CUM,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        branch_id: 1,
+        name: 'Van Cumulative',
+        code: 'VANCUM',
+        is_active: true,
+        location_type: 'van_stock',
+      })
+      .execute();
+    await anyDb
+      .insertInto('delivery_representatives')
+      .values({
+        id: REP_CUM,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        name: 'Cumulative Rep',
+        vehicle_plate: '7777',
+        van_location_id: VAN_CUM,
+        is_van_rep: true,
+        is_active: true,
+      })
+      .execute();
+    await anyDb
+      .insertInto('products')
+      .values([
+        {
+          id: P4,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          name: 'Loaded Later Item',
+          cost_price: 15,
+          retail_price: 25,
+          stock_qty: 50,
+          reserved_qty: 0,
+          is_active: true,
+        },
+        {
+          id: P5,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          name: 'Sold Out Snapshot Item',
+          cost_price: 8,
+          retail_price: 12,
+          stock_qty: 0,
+          reserved_qty: 0,
+          is_active: true,
+        },
+      ])
+      .execute();
+    await anyDb
+      .insertInto('product_location_stock')
+      .values([
+        {
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          product_id: P1,
+          branch_id: 1,
+          location_id: VAN_CUM,
+          qty: 8,
+          reserved_qty: 0,
+        },
+        {
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          product_id: P4,
+          branch_id: 1,
+          location_id: VAN_CUM,
+          qty: 5,
+          reserved_qty: 0,
+        },
+      ])
+      .execute();
+    await anyDb
+      .insertInto('van_sales_trips')
+      .values([
+        {
+          id: 53,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          rep_id: REP_CUM,
+          van_location_id: VAN_CUM,
+          source_warehouse_id: WH,
+          status: 'settled',
+          settlement_status: 'settled',
+          loaded_amount: 100,
+          stock_count_deferred_at: new Date('2026-12-26T20:00:00.000Z'),
+          stock_count_snapshot: JSON.stringify([
+            { productId: P5, productName: 'Sold Out Snapshot Item', expectedQty: 3, costPrice: 8 },
+          ]),
+        },
+        {
+          id: 54,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          rep_id: REP_CUM,
+          van_location_id: VAN_CUM,
+          source_warehouse_id: WH,
+          status: 'settled',
+          settlement_status: 'settled',
+          loaded_amount: 200,
+          stock_count_deferred_at: new Date('2026-12-27T20:00:00.000Z'),
+          stock_count_snapshot: JSON.stringify([
+            { productId: P1, productName: 'Item One', expectedQty: 10, costPrice: 10 },
+          ]),
+        },
+      ])
+      .execute();
+    const listedCum = await service.listVehicleStock(TENANT);
+    const cumVehicle = listedCum.vehicles.find((v) => v.repId === REP_CUM);
+    assert.ok(cumVehicle?.pendingDeferredCount, 'cumulative deferred vehicle must report pendingDeferredCount');
+    assert.equal(cumVehicle.pendingDeferredCount.tripId, 54);
+    const expectedByPid = new Map(
+      cumVehicle.pendingDeferredCount.items.map((i: { productId: number; expectedQty: number }) => [
+        i.productId,
+        i.expectedQty,
+      ]),
+    );
+    assert.equal(
+      expectedByPid.size,
+      3,
+      'cumulative list must union older snapshot + latest snapshot + newly loaded stock',
+    );
+    assert.equal(
+      expectedByPid.get(P1),
+      8,
+      'P1 expectedQty must reflect current live book qty (8), not stale snapshot (10)',
+    );
+    assert.equal(expectedByPid.get(P4), 5, 'newly loaded item P4 must appear in pendingDeferredCount.items');
+    assert.equal(expectedByPid.get(P5), 0, 'sold-out item P5 from older pending trip must stay with expectedQty 0');
+
+    // Feed listVehicleStock output straight into resolveDeferredStockCount:
+    // proves zero mismatch / no VAN_DEFERRED_COUNT_INCOMPLETE deadlock.
+    const resolveRes = await resolveDeferredStockCount(
+      {
+        db,
+        accountingPosting: accounting,
+        resolveSystemAuthContext: async () => adminAuth,
+        moveVanStock: async () => undefined,
+        deductVanSalePharmacyBatches: async () => undefined,
+        deductVanSaleInventoryBatches: async () => undefined,
+        moveVanPharmacyBatches: async () => 0,
+        moveVanInventoryBatches: async () => 0,
+      },
+      REP_CUM,
+      TENANT,
+      ACCOUNT,
+      {
+        countedStock: cumVehicle.pendingDeferredCount.items.map((i: { productId: number; expectedQty: number }) => ({
+          productId: i.productId,
+          countedQty: i.expectedQty,
+        })),
+        returnMode: 'keep',
+        actorUserId: 1,
+      },
+    );
+    assert.equal(resolveRes.ok, true);
+    assert.equal(resolveRes.shortageCost, 0);
+    assert.equal(resolveRes.overageCost, 0);
+    const afterResolve = await service.listVehicleStock(TENANT);
+    const cumAfter = afterResolve.vehicles.find((v) => v.repId === REP_CUM);
+    assert.equal(cumAfter.pendingDeferredCount, null, 'all pending deferred trips resolved cleanly');
 
     // Lock order (canonical, applyStockDelta): products locked
     // sorted first, vehicle stock re-read under lock after —

@@ -52,17 +52,19 @@ export function VehicleStockConfirmDialog({
     warehouses.find((w) => w.id === warehouseId)?.name || 'لم يتم تحديد مخزن بعد';
 
   const returnQtyForDisplay =
-    choice === 'return_all'
-      ? summary.totalReturnQty || summary.totalBookQty
-      : choice === 'return_part'
-        ? summary.totalReturnQty
-        : 0;
+    choice === 'keep'
+      ? 0
+      : choice === 'return_all'
+        ? isDeferred
+          ? summary.totalCountedQty
+          : summary.totalBookQty
+        : summary.totalReturnQty;
   const remainingQtyForDisplay =
     choice === 'return_all'
       ? 0
       : choice === 'keep'
         ? isDeferred
-          ? summary.totalRemainingQty + summary.totalReturnQty
+          ? summary.totalCountedQty
           : summary.totalBookQty
         : summary.totalRemainingQty;
 
@@ -86,7 +88,7 @@ export function VehicleStockConfirmDialog({
       }
     >
       <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        {choice === 'return_all' && !isDeferred && selected.openTrip && selected.items.length > 0 && (
+        {choice === 'return_all' && selected.openTrip && selected.items.length > 0 && (
           <p
             role="alert"
             style={{
