@@ -228,4 +228,16 @@ describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
     expect(handlers.setRefundMethod).toHaveBeenCalledWith('');
     expect(handlers.setRefundMethod).not.toHaveBeenCalledWith('cash');
   });
+
+  it('case 9 (INV-VAN-REAL-UNIT-LABELS): return price shows the real unit name, never the ق abbreviation', () => {
+    const sale = { ...cashSale, items: [{ ...cashSale.items[0], unitName: 'علبة', netUnitPrice: 770 }] };
+    renderForm({ sale });
+    expect(screen.getByText(/770\.00/)).toBeTruthy();
+    expect(document.body.textContent).toContain('/ علبة');
+    expect(document.body.textContent).not.toContain('/ ق');
+    const src = fs.readFileSync(path.resolve(__dirname, './collection-return-form.tsx'), 'utf8');
+    expect(src).toContain("whiteSpace: 'nowrap'");
+    const invariants = fs.readFileSync(path.resolve(__dirname, '../../../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
+    expect(invariants.split('INV-VAN-REAL-UNIT-LABELS').length - 1).toBe(1);
+  });
 });
