@@ -10,25 +10,24 @@ import { VanTripExtrasAccordion } from './VanTripExtrasAccordion';
 
 interface VanTripDetailsModalProps {
   tripId: number | null;
+  tripDetails?: TripAdminDetails;
+  isLoading: boolean;
   fallbackTimezone?: string;
+  formatPaymentMethod: (s: { paymentMethod: string }) => string;
   onClose: () => void;
   onStartSettle: (tripId: number) => void;
 }
 
 export function VanTripDetailsModal({
   tripId,
+  tripDetails,
+  isLoading,
   fallbackTimezone,
+  formatPaymentMethod,
   onClose,
   onStartSettle,
 }: VanTripDetailsModalProps) {
   const [activeTab, setActiveTab] = useState<'sales' | 'visits'>('sales');
-
-  const { data: tripDetails, isLoading } = useQuery<TripAdminDetails>({
-    queryKey: ['van-trip-admin-details', tripId],
-    queryFn: () => vanSalesApi.getTripDetails(tripId!),
-    enabled: Boolean(tripId),
-    refetchOnMount: 'always',
-  });
 
   const { data: adminExpensesData } = useQuery({
     queryKey: ['van-admin-trip-expenses', tripId],
@@ -187,6 +186,7 @@ export function VanTripDetailsModal({
             <VanTripSalesTabPane
               sales={tripDetails.sales || []}
               vanTimezone={vanTimezone}
+              formatPaymentMethod={formatPaymentMethod}
               onOpenMaps={openGoogleMaps}
             />
           ) : (

@@ -9,6 +9,8 @@ interface VanTripsKpiRibbonProps {
   allTripsKpi?: AllTripsCashKpi;
   dayKpi?: VanDayCashKpi;
   isLoading: boolean;
+  allTripsSalesLabel: string;
+  allTripsCashLabel: string;
 }
 
 export function VanTripsKpiRibbon({
@@ -16,6 +18,8 @@ export function VanTripsKpiRibbon({
   allTripsKpi,
   dayKpi,
   isLoading,
+  allTripsSalesLabel,
+  allTripsCashLabel,
 }: VanTripsKpiRibbonProps) {
   const { t: __t } = useTranslation();
   const [showClosingSummary, setShowClosingSummary] = useState(false);
@@ -112,7 +116,7 @@ export function VanTripsKpiRibbon({
             <div className="van-hub-kpi-grid-2">
               <div className="van-hub-kpi-card">
                 <span className="van-hub-kpi-label" style={{ color: '#334155' }}>
-                  {__t('delivery_reps.van_trips_tab.s115', 'إجمالي مبيعات سيارات الفان (كل الرحلات)')}
+                  {allTripsSalesLabel}
                 </span>
                 <span className="van-hub-kpi-value" style={{ color: '#0f172a' }}>
                   {isLoading || !allTripsKpi ? '—' : allTripsKpi.salesAmount.toFixed(2)}{' '}
@@ -127,7 +131,7 @@ export function VanTripsKpiRibbon({
 
               <div className="van-hub-kpi-card">
                 <span className="van-hub-kpi-label" style={{ color: '#15803d' }}>
-                  {__t('delivery_reps.van_trips_tab.s116', 'إجمالي النقدية المحصلة (كاش) (كل الرحلات)')}
+                  {allTripsCashLabel}
                 </span>
                 <span className="van-hub-kpi-value" style={{ color: '#166534' }}>
                   {isLoading || !allTripsKpi ? '—' : allTripsKpi.cashCollected.toFixed(2)}{' '}

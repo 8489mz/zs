@@ -7,21 +7,14 @@ import type { TripAdminDetails } from '../../api/van-sales.api';
 interface VanTripSalesTabPaneProps {
   sales: TripAdminDetails['sales'];
   vanTimezone?: string;
+  formatPaymentMethod: (s: { paymentMethod: string }) => string;
   onOpenMaps: (lat: number, lng: number) => void;
 }
-
-const PAYMENT_LABELS: Record<string, string> = {
-  cash: 'نقدي',
-  credit: 'آجل',
-  instapay: 'إنستاباي',
-  vodafone_cash: 'فودافون كاش',
-  card: 'بطاقة',
-  split: 'مجزأ',
-};
 
 export function VanTripSalesTabPane({
   sales,
   vanTimezone,
+  formatPaymentMethod,
   onOpenMaps,
 }: VanTripSalesTabPaneProps) {
   const [expandedSaleId, setExpandedSaleId] = useState<number | null>(null);
@@ -110,7 +103,7 @@ export function VanTripSalesTabPane({
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {PAYMENT_LABELS[s.paymentMethod] || 'آجل'}
+                        {formatPaymentMethod(s)}
                       </span>
                     </td>
                     <td className="van-hub-num" style={{ padding: '8px 12px', textAlign: 'center', fontWeight: 800, whiteSpace: 'nowrap' }}>

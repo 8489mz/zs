@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/shared/ui/button';
@@ -11,13 +11,29 @@ import {
   type OpenTripsCashKpi,
   type AllTripsCashKpi,
   type VanDayCashKpi,
+  type TripAdminDetails,
 } from '../api/van-sales.api';
 import { AdminSettleTripModal } from './AdminSettleTripModal';
 import { resolveCountBadge } from '@/shared/utils/count-badge';
 import { formatVanDateTime } from '../utils/van-clock';
+import { stripInternalTxTag } from '../utils/van-note-display.utils';
 import { vanRepColor } from '../utils/van-rep-color';
 import { VanTripDetailsModal } from './van-trips/VanTripDetailsModal';
 import { VanTripsKpiRibbon } from './van-trips/VanTripsKpiRibbon';
+
+function formatSalePaymentMethod(s: { paymentMethod: string }): string {
+  return s.paymentMethod === 'cash'
+    ? 'نقدي'
+    : s.paymentMethod === 'instapay'
+      ? 'إنستاباي'
+      : s.paymentMethod === 'vodafone_cash'
+        ? 'فودافون كاش'
+        : s.paymentMethod === 'card'
+          ? 'بطاقة'
+          : s.paymentMethod === 'split'
+            ? 'مجزأ'
+            : 'آجل';
+}
 
 export function VanTripsTab() {
   const { t: __t } = useTranslation();
@@ -48,6 +64,26 @@ export function VanTripsTab() {
   const trips: VanTripSummary[] = tripsData?.trips ?? [];
   const vanTimezone = tripsData?.timezone;
 
+  // INV-VAN-TRIP-DETAILS-DIALOG-FRESH: always refetch on dialog open so
+  // reopened dialogs never show cached pre-dispatch loaded amounts.
+  const { data: rawTripDetails, isLoading: isDetailsLoading } = useQuery<TripAdminDetails>({
+    queryKey: ['van-trip-admin-details', selectedTripId],
+    queryFn: () => vanSalesApi.getTripDetails(selectedTripId!),
+    enabled: Boolean(selectedTripId),
+    refetchOnMount: 'always',
+  });
+
+  const tripDetails = useMemo<TripAdminDetails | undefined>(() => {
+    if (!rawTripDetails) return undefined;
+    return {
+      ...rawTripDetails,
+      collections: (rawTripDetails.collections || []).map((c) => ({
+        ...c,
+        note: stripInternalTxTag(c.note),
+      })),
+    };
+  }, [rawTripDetails]);
+
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
     try {
@@ -71,6 +107,8 @@ export function VanTripsTab() {
         allTripsKpi={tripsData?.allTripsKpi}
         dayKpi={tripsData?.dayKpi}
         isLoading={isTripsLoading}
+        allTripsSalesLabel={__t('delivery_reps.van_trips_tab.s115', 'إجمالي مبيعات سيارات الفان (كل الرحلات)')}
+        allTripsCashLabel={__t('delivery_reps.van_trips_tab.s116', 'إجمالي النقدية المحصلة (كاش) (كل الرحلات)')}
       />
 
       {/* Filters Bar */}
@@ -339,7 +377,10 @@ export function VanTripsTab() {
 
       <VanTripDetailsModal
         tripId={selectedTripId}
+        tripDetails={tripDetails}
+        isLoading={isDetailsLoading}
         fallbackTimezone={vanTimezone}
+        formatPaymentMethod={formatSalePaymentMethod}
         onClose={() => setSelectedTripId(null)}
         onStartSettle={(id) => setSettlingTripId(id)}
       />
