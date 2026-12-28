@@ -624,7 +624,7 @@ export function VanSaleNewInvoiceModal({
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#334155' }}>
                   <span>{t('delivery_reps.van_sale_new_invoice_modal.s35', "إجمالي الكراتين:")}</span>
                   <input
-                    type="number" inputMode="decimal"
+                    type="text" inputMode="decimal"
                     min="0"
                     step="0.5"
                     value={customCartons}

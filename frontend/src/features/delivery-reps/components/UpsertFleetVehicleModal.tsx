@@ -268,7 +268,7 @@ export function UpsertFleetVehicleModal({
                 {t('delivery_reps.upsert_fleet_vehicle_modal.s18', "قراءة العداد الحالية (كم)")}
               </label>
               <input inputMode="decimal"
-                type="number"
+                type="text"
                 min={0}
                 value={currentOdometer}
                 onChange={(e) => setCurrentOdometer(Number(e.target.value))}

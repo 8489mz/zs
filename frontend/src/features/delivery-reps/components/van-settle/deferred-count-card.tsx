@@ -130,7 +130,7 @@ export const DeferredCountCard: React.FC<{
                 : ""}
             </span>
             <input
-              type="number"
+              type="text"
               inputMode="numeric"
               placeholder="المعدود"
               value={counted[item.productId] ?? ""}
@@ -151,7 +151,7 @@ export const DeferredCountCard: React.FC<{
             />
             {mode === "return_part" && (
               <input
-                type="number"
+                type="text"
                 inputMode="numeric"
                 placeholder="يرجع"
                 value={returnQty[item.productId] ?? ""}

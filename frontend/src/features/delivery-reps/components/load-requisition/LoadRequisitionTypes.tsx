@@ -111,7 +111,7 @@ export const CompactStepper = memo(function CompactStepper({
           <PlusIcon size={11} />
         </button>
         <input
-          type="number" inputMode="decimal"
+          type="text" inputMode="decimal"
           step={step}
           className="no-spin-arrows"
           min={min}

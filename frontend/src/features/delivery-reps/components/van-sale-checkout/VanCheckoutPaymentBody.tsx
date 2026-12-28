@@ -105,7 +105,7 @@ export function VanCheckoutPaymentBody({
                 {t('delivery_reps.van_sale_checkout_modal.s35', "المستلم كاش:")}
               </span>
               <input
-                type="number" inputMode="decimal"
+                type="text" inputMode="decimal"
                 step="0.5"
                 value={cashInput}
                 onChange={(e) => setCashInput(e.target.value)}
@@ -244,7 +244,7 @@ export function VanCheckoutPaymentBody({
                 >
                   <span style={{ fontSize: '11px', fontWeight: 700, color: '#334155' }}>{t('delivery_reps.van_sale_checkout_modal.s42', "خصم نقدي:")}</span>
                   <input
-                    type="number" inputMode="decimal"
+                    type="text" inputMode="decimal"
                     step="0.5"
                     min="0"
                     max={cartTotal}

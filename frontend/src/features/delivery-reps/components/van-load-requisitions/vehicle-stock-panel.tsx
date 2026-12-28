@@ -338,7 +338,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
                       {item.productName} (دفتري {item.expectedQty})
                     </span>
                     <input
-                      type="number"
+                      type="text"
                       inputMode="numeric"
                       placeholder="المعدود"
                       aria-label={`المعدود ${item.productName}`}
@@ -353,7 +353,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
                     />
                     {mode === 'return_part' && (
                       <input
-                        type="number"
+                        type="text"
                         inputMode="numeric"
                         placeholder="يرجع"
                         aria-label={`يرجع ${item.productName}`}
@@ -466,7 +466,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
                       </span>
                       {!selected.openTrip && (
                         <input
-                          type="number"
+                          type="text"
                           inputMode="numeric"
                           placeholder="يرجع"
                           aria-label={`يرجع ${item.productName}`}

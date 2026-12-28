@@ -701,7 +701,7 @@ export function VehicleMaintenanceModal({
                   {t('delivery_reps.vehicle_maintenance_modal.s50', "قراءة العداد عند التغيير (كم)")} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
                 <input inputMode="decimal"
-                  type="number"
+                  type="text"
                   required
                   value={odometerAtChange}
                   onChange={(e) => setOdometerAtChange(e.target.value)}
@@ -790,7 +790,7 @@ export function VehicleMaintenanceModal({
                   {t('delivery_reps.vehicle_maintenance_modal.s61', "تنبيه قبل الميعاد بـ (كم)")} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
                 <input inputMode="decimal"
-                  type="number"
+                  type="text"
                   min="50"
                   step="50"
                   value={alertKmBefore}
@@ -816,7 +816,7 @@ export function VehicleMaintenanceModal({
                   {t('delivery_reps.vehicle_maintenance_modal.s63', "التكلفة الإجمالية للغيّار")}
                 </label>
                 <input inputMode="decimal"
-                  type="number"
+                  type="text"
                   step="0.01"
                   value={cost}
                   onChange={(e) => setCost(e.target.value)}
@@ -907,7 +907,7 @@ export function VehicleMaintenanceModal({
                   {t('delivery_reps.vehicle_maintenance_modal.s72', "قراءة العداد عند التفويل (كم)")} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
                 <input inputMode="decimal"
-                  type="number"
+                  type="text"
                   required
                   value={fuelOdometer}
                   onChange={(e) => setFuelOdometer(e.target.value)}
@@ -928,7 +928,7 @@ export function VehicleMaintenanceModal({
                   {t('delivery_reps.vehicle_maintenance_modal.s74', "كمية الوقود (لتر)")} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
                 <input inputMode="decimal"
-                  type="number"
+                  type="text"
                   step="0.01"
                   required
                   value={fuelLiters}
@@ -952,7 +952,7 @@ export function VehicleMaintenanceModal({
                   {t('delivery_reps.vehicle_maintenance_modal.s76', "سعر اللتر الواحد")} <span style={{ color: '#dc2626' }}>*</span>
                 </label>
                 <input inputMode="decimal"
-                  type="number"
+                  type="text"
                   step="0.001"
                   required
                   value={fuelPricePerLiter}

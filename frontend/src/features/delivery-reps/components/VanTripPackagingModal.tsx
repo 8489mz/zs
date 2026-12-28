@@ -214,7 +214,7 @@ export const VanTripPackagingModal: React.FC<VanTripPackagingModalProps> = ({
                 +
               </button>
               <input
-                type="number" inputMode="numeric"
+                type="text" inputMode="numeric"
                 min="0"
                 value={qtyOut}
                 onChange={(e) => setQtyOut(e.target.value)}
@@ -276,7 +276,7 @@ export const VanTripPackagingModal: React.FC<VanTripPackagingModalProps> = ({
                 +
               </button>
               <input
-                type="number" inputMode="numeric"
+                type="text" inputMode="numeric"
                 min="0"
                 value={qtyIn}
                 onChange={(e) => setQtyIn(e.target.value)}

@@ -235,7 +235,7 @@ export const VanFleetTab: React.FC<VanFleetTabProps> = ({
                 {t('delivery_reps.van_fleet_tab.s5', "قراءة العداد (كم):")}
               </label>
               <input inputMode="decimal"
-                type="number"
+                type="text"
                 step="0.1"
                 value={odometer}
                 onChange={(e) => setOdometer(e.target.value)}
@@ -251,7 +251,7 @@ export const VanFleetTab: React.FC<VanFleetTabProps> = ({
                 {t('delivery_reps.van_fleet_tab.s7', "الكمية (لتر):")}
               </label>
               <input inputMode="decimal"
-                type="number"
+                type="text"
                 step="0.1"
                 value={liters}
                 onChange={(e) => setLiters(e.target.value)}
@@ -267,7 +267,7 @@ export const VanFleetTab: React.FC<VanFleetTabProps> = ({
                 {t('delivery_reps.van_fleet_tab.s9', "سعر اللتر:")}
               </label>
               <input inputMode="decimal"
-                type="number"
+                type="text"
                 step="0.01"
                 value={pricePerLiter}
                 onChange={(e) => setPricePerLiter(e.target.value)}
