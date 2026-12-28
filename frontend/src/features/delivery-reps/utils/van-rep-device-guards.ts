@@ -1,3 +1,5 @@
+import React from 'react';
+
 /**
  * Owner device rules (2026-12-24, Sunmi handheld photos):
  * - No automatic keyboard on rep screens: a search/write field only
@@ -109,8 +111,44 @@ export function installVanRepNoSelect(doc: Document = document): () => void {
 }
 
 /**
+ * INV-VAN-SWIPE-BACK-INTERNAL-VIEWS: internal views (customer hub,
+ * return sub-mode, pre-sales/load company drill-down, selected-items
+ * tab) register a back handler while open. One back step walks:
+ * top dialog -> newest internal view -> previous tab. Before this,
+ * swipe showed its arrow on those pages but only popped tab history,
+ * so inside a hub/company it navigated nowhere (or left the tab).
+ */
+const internalBackHandlers: Array<() => boolean> = [];
+
+export function registerVanRepInternalBack(handler: () => boolean): () => void {
+  internalBackHandlers.push(handler);
+  return () => {
+    const i = internalBackHandlers.lastIndexOf(handler);
+    if (i >= 0) internalBackHandlers.splice(i, 1);
+  };
+}
+
+export function hasVanRepInternalBack(): boolean {
+  return internalBackHandlers.length > 0;
+}
+
+/** React hook: while `active`, back closes this internal view. */
+export function useVanRepInternalBack(active: boolean, onBack: () => void): void {
+  const ref = React.useRef(onBack);
+  ref.current = onBack;
+  React.useEffect(() => {
+    if (!active) return;
+    return registerVanRepInternalBack(() => {
+      ref.current();
+      return true;
+    });
+  }, [active]);
+}
+
+/**
  * One hardware-back step. Closes the topmost open dialog if any,
- * otherwise pops the tab history. Returns true when handled in-app.
+ * then the newest internal view, otherwise pops the tab history.
+ * Returns true when handled in-app.
  */
 export function handleVanRepBackStep<T extends string>(
   doc: Document,
@@ -127,6 +165,9 @@ export function handleVanRepBackStep<T extends string>(
       closeBtn.click();
       return true;
     }
+  }
+  for (let i = internalBackHandlers.length - 1; i >= 0; i--) {
+    if (internalBackHandlers[i]()) return true;
   }
   const prev = tabHistory.pop();
   if (prev) {
@@ -149,7 +190,7 @@ export function handleVanRepBackStep<T extends string>(
  */
 export const VAN_SWIPE_BACK_INDICATOR_CLASS = 'van-swipe-back-indicator';
 
-export function installVanRepSwipeBack(onBack: () => void, doc: Document = document): () => void {
+export function installVanRepSwipeBack(onBack: () => void, doc: Document = document, canBack?: () => boolean): () => void {
   let startX = 0;
   let startY = 0;
   let tracking = false;
@@ -224,7 +265,7 @@ export function installVanRepSwipeBack(onBack: () => void, doc: Document = docum
     return false;
   };
   const onTouchStart = (e: TouchEvent) => {
-    if (e.touches.length !== 1 || isWriteField(e.target) || inHorizontalScroller(e.target)) {
+    if (e.touches.length !== 1 || isWriteField(e.target) || inHorizontalScroller(e.target) || (canBack && !canBack())) {
       tracking = false;
       hideIndicator();
       return;

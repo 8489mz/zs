@@ -23,7 +23,7 @@ import { useHasAnyPermission } from '@/shared/hooks/use-permission';
 import { isVanRepShell } from '@/lib/van-rep-shell';
 import { appBuildId } from '@/lib/build-id';
 import { systemConfirm } from '@/shared/components/system-alert';
-import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, installVanRepSwipeBack, installVanRepOpenScrollGuard } from '../utils/van-rep-device-guards';
+import { installVanRepKeyboardGuard, installVanRepNoSelect, handleVanRepBackStep, hasVanRepInternalBack, installVanRepSwipeBack, installVanRepOpenScrollGuard } from '../utils/van-rep-device-guards';
 
 declare global {
   interface Window {
@@ -91,7 +91,12 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
       setActiveTab(tab as typeof activeTab);
     });
     window.__zsVanBack = back;
-    const offSwipe = installVanRepSwipeBack(() => { back(); });
+    // Arrow only when a back step exists: dialog, internal view, or
+    // a previous tab — never a dead arrow at the root.
+    const offSwipe = installVanRepSwipeBack(() => { back(); }, document, () =>
+      hasVanRepInternalBack() ||
+      tabHistoryRef.current.length > 0 ||
+      !!document.querySelector('.standard-dialog-container, [role="dialog"]'));
     const offOpenScroll = installVanRepOpenScrollGuard();
     const onHardwareBack = () => { back(); };
     window.addEventListener('hardwareBackButton', onHardwareBack);

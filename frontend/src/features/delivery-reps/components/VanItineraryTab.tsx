@@ -22,6 +22,7 @@ import { useVanItineraryList } from '@/features/delivery-reps/components/van-iti
 import { useVanItineraryOptimize } from '@/features/delivery-reps/components/van-itinerary/use-van-itinerary-optimize';
 import { VanItineraryHubTop } from '@/features/delivery-reps/components/van-itinerary/van-itinerary-hub-top';
 import { VanItineraryHubActions } from '@/features/delivery-reps/components/van-itinerary/van-itinerary-hub-actions';
+import { useVanRepInternalBack } from '../utils/van-rep-device-guards';
 
 interface VanItineraryTabProps {
   itinerary: VanCustomerItineraryItem[];
@@ -58,6 +59,7 @@ export const VanItineraryTab: React.FC<VanItineraryTabProps> = ({
 }) => {
   const filters = useVanItineraryFilters({ itinerary });
   const visit = useVanItineraryVisit({ activeVisit });
+  useVanRepInternalBack(!!visit.selectedCustomerForHub, () => visit.setSelectedCustomerForHub(null));
   const [inventoryCustomer, setInventoryCustomer] = useState<VanCustomerItineraryItem | null>(null);
   const [surveyCustomer, setSurveyCustomer] = useState<VanCustomerItineraryItem | null>(null);
   const [swapCustomer, setSwapCustomer] = useState<VanCustomerItineraryItem | null>(null);

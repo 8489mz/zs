@@ -21,6 +21,7 @@ import { LoadRequisitionSelectedTab } from './load-requisition/LoadRequisitionSe
 import { LoadRequisitionCatalogTab } from './load-requisition/LoadRequisitionCatalogTab';
 import { LoadRequisitionHeader } from './load-requisition/LoadRequisitionHeader';
 import { VanCustomerSelect } from './van-customer-select';
+import { useVanRepInternalBack } from '../utils/van-rep-device-guards';
 import { AdminSubmitSuccessView, DriverSubmitSuccessView } from './load-requisition/RequisitionSuccessViews';
 import { useRequisitionSubmit } from './load-requisition/useRequisitionSubmit';
 import { useRequisitionCart } from './load-requisition/useRequisitionCart';
@@ -50,6 +51,8 @@ export function DriverNewLoadRequisitionView({
   const [catalogSearchQuery, setCatalogSearchQuery] = useState('');
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  useVanRepInternalBack(activeViewTab === 'selected', () => setActiveViewTab('catalog'));
+  useVanRepInternalBack(!!selectedCompany, () => { setSelectedCompany(null); setSelectedCategory('all'); });
   const [showOutOfStock, setShowOutOfStock] = useState<boolean>(false);
   const [hideOutOfStockCompanies, setHideOutOfStockCompanies] = useState<boolean>(false);
 

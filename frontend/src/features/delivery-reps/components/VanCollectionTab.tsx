@@ -3,6 +3,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { vanSalesApi, CustomerEligibleSale, CustomerEligibleSaleItem } from '../api/van-sales.api';
 import { toast } from '@/shared/components/system-alert';
+import { useVanRepInternalBack } from '../utils/van-rep-device-guards';
 import {
   isCloudBrowserWanOffline,
   isElectronOrSelfContainedDesktop,
@@ -57,6 +58,7 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
 }) => {
   const { t } = useTranslation();
   const [subMode, setSubMode] = useState<'collection' | 'return'>(initialSubMode || 'collection');
+  useVanRepInternalBack(subMode === 'return', () => setSubMode('collection'));
   // Stable return clientTxId: a retry of the same return after a
   // lost response reuses it, so the server cannot duplicate it.
   const returnTxRef = useRef<{ fingerprint: string; clientTxId: string } | null>(null);
