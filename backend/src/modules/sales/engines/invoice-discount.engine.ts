@@ -168,7 +168,7 @@ export function deriveInvoiceLevelDiscount(input: {
     Number(input.sale.delivery_fee || 0) -
     Number(input.sale.service_charge || 0) -
     Number(input.sale.tip_amount || 0) -
-    (Boolean(input.sale.prices_include_tax) ? 0 : Number(input.sale.tax_amount || 0));
+    (input.sale.prices_include_tax === true ? 0 : Number(input.sale.tax_amount || 0));
   return Math.max(0, round(lineSum - goodsOwed));
 }
 
