@@ -15,7 +15,7 @@
  * 1. The new supervisor-only key 'deliveryRepsAdmin' is registered
  *    in SUPER_ADMIN_PERMISSIONS (so the activation owner and the
  *    platform super_admin hold it) and has an Arabic label.
- * 2. The full 79-route admin-controller table: 76 routes require
+ * 2. The full 78-route admin-controller table: 76 routes require
  *    exactly ['deliveryRepsAdmin']; the transfer-review pair
  *    (migration 0383) requires supervisor-or-accounting;
  *    financial-ledger/push-to-payroll
@@ -146,7 +146,7 @@ async function main(): Promise<void> {
     console.log('1. deliveryRepsAdmin registered (SUPER_ADMIN_PERMISSIONS + Arabic label), passed');
   }
 
-  // 2. The full 79-route admin table: 76 supervisor-only (incl. the
+  // 2. The full 78-route admin table: 76 supervisor-only (incl. the
   // deferred-stock-count supervisor count and the 3 vehicle-stock
   // routes), transfer-review
   // pair supervisor-or-accounting, payroll push keeps its HR gate.
