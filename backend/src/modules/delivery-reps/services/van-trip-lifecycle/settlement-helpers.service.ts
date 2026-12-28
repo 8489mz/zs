@@ -194,6 +194,23 @@ export class SettlementHelpersService {
         }
       }
     }
+    // INV-VAN-DAILY-DUE-LATE-DISCOUNT: a late discount's cash part
+    // already left the rep's custody (cash_collected was reduced),
+    // so the per-day due must subtract it from its sale's day —
+    // otherwise dues (105+200) exceed expected cash (255) by the
+    // discount (50) and settlement invents a surplus.
+    const lateDiscountRows = await queryable
+      .selectFrom('van_late_discounts')
+      .select(['sale_id', sql<number>`cast(coalesce(sum(cash_amount), 0) as numeric)`.as('cashAmount')])
+      .where('tenant_id', '=', tenantId)
+      .where('van_trip_id', '=', tripId)
+      .groupBy('sale_id')
+      .execute()
+      .catch(() => []);
+    const lateDiscountCashBySale = new Map<number, number>();
+    for (const r of lateDiscountRows as Array<{ sale_id: unknown; cashAmount: unknown }>) {
+      lateDiscountCashBySale.set(Number(r.sale_id), Number(r.cashAmount || 0));
+    }
     const ordinaryCustodyRefunds = await loadOrdinaryCustodyRefundRows(queryable, tenantId, { tripId }, bookDigits);
     const [payments, refunds, expenses] = await Promise.all([
       queryable
@@ -240,7 +257,7 @@ export class SettlementHelpersService {
         kind: 'sale',
         id: sid,
         createdAt: s.created_at as Date | string,
-        cashAmount: cashPortionOfSale(
+        cashAmount: Math.max(0, cashPortionOfSale(
           {
             paymentType: String(s.payment_type || ''),
             paymentChannel: String(s.payment_channel || ''),
@@ -249,7 +266,7 @@ export class SettlementHelpersService {
             cashPaymentsTotal: cashPaymentsBySale.has(sid) ? cashPaymentsBySale.get(sid)! : null,
           },
           bookDigits,
-        ),
+        ) - (lateDiscountCashBySale.get(sid) || 0)),
       });
     }
     for (const p of payments as Array<Record<string, unknown>>) {

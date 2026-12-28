@@ -142,6 +142,11 @@ export const CashCounting: React.FC<CashCountingProps> = ({
               ))}
             </div>
           )}
+          {perDayMode && (
+            <div style={{ fontSize: '11px', fontWeight: 800, color: '#475569', margin: '8px 0 4px' }}>
+              إجمالي المعدود (مجموع الأيام — للعرض فقط، عدّل كل يوم لوحده)
+            </div>
+          )}
           <input
             id="counted_physical_cash_input"
             name="counted_physical_cash_amount"
@@ -154,6 +159,8 @@ export const CashCounting: React.FC<CashCountingProps> = ({
             value={countedCash}
             onChange={(e) => onCountedCashChange(e.target.value)}
             readOnly={perDayMode}
+            tabIndex={perDayMode ? -1 : undefined}
+            aria-label={perDayMode ? 'إجمالي المعدود من الأيام (للعرض فقط)' : undefined}
             placeholder={
               isBlindSettlement
                 ? t('delivery_reps.van_settle_tab.s30', "قم بعدّ الأوراق النقدية وأدخل المبلغ الفعلي للتوريد...")
@@ -162,7 +169,7 @@ export const CashCounting: React.FC<CashCountingProps> = ({
             style={{
               width: '100%',
               height: '36px',
-              backgroundColor: '#ffffff',
+              backgroundColor: perDayMode ? '#f1f5f9' : '#ffffff',
               border: '1.5px solid #cbd5e1',
               borderRadius: '8px',
               padding: '0 10px',
