@@ -252,6 +252,7 @@ export default function VanSalesAdminManagementPage() {
       }}
     >
       <AdminHeader
+        activeTab={activeTab}
         setIsSettingsModalOpen={setIsSettingsModalOpen}
       />
 

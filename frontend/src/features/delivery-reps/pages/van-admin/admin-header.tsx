@@ -4,19 +4,24 @@ import { PageHeader } from '@/shared/components/page-header';
 import { Button } from '@/shared/ui/button';
 import { Link } from 'react-router-dom';
 import { BarChartIcon, SlidersIcon } from '@/shared/components/icons/AppIcons';
+import type { VanAdminTabKey } from './van-admin-types';
 
 export interface AdminHeaderProps {
+  activeTab: VanAdminTabKey;
   setIsSettingsModalOpen: Dispatch<SetStateAction<boolean>>;
 }
 
-export function AdminHeader({ setIsSettingsModalOpen }: AdminHeaderProps) {
+export function AdminHeader({ activeTab, setIsSettingsModalOpen }: AdminHeaderProps) {
   const { t } = useTranslation();
   return (
     <PageHeader
       title={t('delivery_reps.van_sales_admin_management_page.s0', 'مركز إدارة سيارات التوزيع وأسطول الفان (Van Sales & Fleet)')}
       description={t('delivery_reps.van_sales_admin_management_page.s1', 'المنظومة المؤسسية لإدارة سيارات التوزيع، ورديات البيع الميداني، وجرد المستودعات المتنقلة')}
       actions={
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+        <div
+          data-active-tab={activeTab}
+          style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}
+        >
           <Link
             to="/inventory/van-sales/reports"
             style={{
