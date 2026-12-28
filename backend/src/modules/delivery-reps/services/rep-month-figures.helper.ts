@@ -142,6 +142,18 @@ export async function getRepMonthlyFigures(
   repId?: number,
 ): Promise<Map<number, RepMonthlyFigures>> {
   const anyDb = db as any;
+  // Minimal harnesses may carry a narrow journal_entries (no
+  // source_id); referencing it there errors inside Promise.all and
+  // wedges the single PGlite connection. Real schemas always have
+  // it, so the reversal exclusion applies wherever it can.
+  const reversalLink = (
+    await sql<{ ok: boolean }>`
+      SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'journal_entries' AND column_name = 'source_id'
+      ) AS ok
+    `.execute(db)
+  ).rows[0]?.ok;
   let salesQuery = anyDb
     .selectFrom('sales')
     .select(['delivery_rep_id as rep_id', sql<number>`coalesce(sum(cast(total as numeric)), 0)`.as('total')])
@@ -157,10 +169,12 @@ export async function getRepMonthlyFigures(
     .where('cp.created_at', '>=', bounds.start)
     .where('cp.created_at', '<=', bounds.end)
     .where(sql<boolean>`cp.van_trip_id is not null`)
-    .where(sql<boolean>`cp.rep_id is not null`)
-    .where(
+    .where(sql<boolean>`cp.rep_id is not null`);
+  if (reversalLink) {
+    collectionsQuery = collectionsQuery.where(
       sql<boolean>`NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.tenant_id = cp.tenant_id AND je.source_type = 'van_field_collection_reversal' AND je.source_id = cp.id)`,
     );
+  }
   if (repId != null) {
     salesQuery = salesQuery.where('delivery_rep_id', '=', repId);
     collectionsQuery = collectionsQuery.where('cp.rep_id', '=', repId);
