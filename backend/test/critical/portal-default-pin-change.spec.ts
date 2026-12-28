@@ -66,7 +66,14 @@ async function main(): Promise<void> {
     const future = new Date(now.getTime() + 30 * 24 * 3600 * 1000).toISOString();
     await anyDb
       .insertInto('tenants')
-      .values({ id: 't1', slug: 't1', business_name: 'Test Co', status: 'active', trial_ends_at: null, extra_features: JSON.stringify(['hr']) })
+      .values({
+        id: 't1',
+        slug: 't1',
+        business_name: 'Test Co',
+        status: 'active',
+        trial_ends_at: null,
+        extra_features: JSON.stringify(['hr']),
+      })
       .execute();
     await anyDb
       .insertInto('tenant_subscriptions')
