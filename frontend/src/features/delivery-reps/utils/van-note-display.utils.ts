@@ -11,8 +11,12 @@
  */
 export function stripInternalTxTag(note: string | null | undefined): string {
   if (!note) return "";
-  return note
+  const cleaned = note
     .replace(/\s*\[tx:[^\]]*\]/g, "")
+    // Internal collection codes are not rep-facing; the note text stays.
+    .replace(/\s*\(#COL-[A-Z0-9-]+\)/g, "")
+    .replace(/\bCOL-[A-Z0-9-]+\b/g, "")
     .replace(/\s{2,}/g, " ")
     .trim();
+  return cleaned;
 }

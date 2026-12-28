@@ -201,6 +201,8 @@ export interface CustomerEligibleSale {
   // payment type — the return form defaults the settlement from it
   // ('credit' for a credit sale, 'cash' for any other method).
   paymentType?: string;
+  paidAmount?: number;
+  remainingAmount?: number;
   items: CustomerEligibleSaleItem[];
 }
 

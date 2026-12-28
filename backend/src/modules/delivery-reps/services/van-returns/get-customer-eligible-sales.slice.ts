@@ -49,6 +49,7 @@ export class GetCustomerEligibleSalesSlice {
         // type — without this the form hardcoded 'credit' and a
         // return against a cash invoice was refused by the server.
         's.payment_type as paymentType',
+        sql<number>`cast(coalesce(s.paid_amount, 0) as numeric)`.as('paidAmount'),
       ])
       .where('s.customer_id', '=', customerId)
       .where('s.tenant_id', '=', tenantId)
@@ -136,6 +137,8 @@ export class GetCustomerEligibleSalesSlice {
       // INV-VAN-RETURN-REFUND-METHOD-DEFAULT: '' for a legacy NULL
       // payment_type — the form treats any non-'credit' as cash.
       paymentType: String(s.paymentType || ''),
+      paidAmount: Number(s.paidAmount || 0),
+      remainingAmount: Math.max(0, Number(s.total || 0) - Number(s.paidAmount || 0)),
       items: itemsBySale.get(Number(s.id)) || [],
     }));
   }
