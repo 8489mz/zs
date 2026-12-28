@@ -235,7 +235,7 @@ async function main(): Promise<void> {
   assert.equal(manualEdits.length, 0);
   // A list line below the selling floor does not lower the floor on edit.
   const floored = await createSale(admin, payload([line(deep, 50)], 50, { customerId: listCustomer }));
-  await service.updateSale(floored, edit([line(deep, 50)], 50), admin);
+  await service.updateSale(floored, edit([line(deep, 50)], 50, { managerPin: PIN }), admin);
   const note = await any.selectFrom('sales').select('note').where('id', '=', floored).executeTakeFirstOrThrow();
   assert.match(String(note.note), /تحت الحد/);
 

@@ -671,6 +671,8 @@ async function test5_WacReblendCancelSaleAndVanReturn(): Promise<void> {
       // Edit sale qty down from 6 -> 2 (restores 4 @ frozen cost 50)
       // New stock = 14; GL 1140 reverses 6@50 (+300) and re-posts 2@50 (-100) => GL 1140 = 1200.
       // New WAC = (10*100 + 4*50) / 14 = 1200 / 14 = 85.7143; 14 * 85.7143 ~= 1200!
+      const pinHash5b = await hashManagerPin('4321');
+      await sql`INSERT INTO settings VALUES (${TENANT}, 'managerPin', ${pinHash5b})`.execute(db);
       const service = buildSalesEditAndCancelService(db, posting);
       await service.updateSale(
         501,
@@ -684,6 +686,7 @@ async function test5_WacReblendCancelSaleAndVanReturn(): Promise<void> {
           discount: 0,
           items: [{ productId: 1, qty: 2, unitPrice: 150, unitMultiplier: 1 }],
           editReason: 'reduce qty',
+          managerPin: '4321',
         } as never,
         ADMIN_AUTH,
       );
