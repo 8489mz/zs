@@ -2097,6 +2097,7 @@ export interface HrEmployeeTable {
   // INV-EMPLOYEE-PIN-SESSION-INVALIDATION (migration 0393): bumped
   // on every PIN write; portal tokens carry it as pinVer.
   pin_version?: number | null;
+  mobile_punch_enabled?: boolean | null;
   national_id: string | null;
   user_id: number | null;
   first_name: string;
