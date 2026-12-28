@@ -20,6 +20,7 @@ import { LoadRequisitionSummaryBar } from './load-requisition/LoadRequisitionSum
 import { LoadRequisitionSelectedTab } from './load-requisition/LoadRequisitionSelectedTab';
 import { LoadRequisitionCatalogTab } from './load-requisition/LoadRequisitionCatalogTab';
 import { LoadRequisitionHeader } from './load-requisition/LoadRequisitionHeader';
+import { VanCustomerSelect } from './van-customer-select';
 import { AdminSubmitSuccessView, DriverSubmitSuccessView } from './load-requisition/RequisitionSuccessViews';
 import { useRequisitionSubmit } from './load-requisition/useRequisitionSubmit';
 import { useRequisitionCart } from './load-requisition/useRequisitionCart';
@@ -542,17 +543,15 @@ export function DriverNewLoadRequisitionView({
         {tripCustomers.length > 0 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 9, padding: '7px 10px' }}>
             <span style={{ fontSize: 12, fontWeight: 700, color: '#334155', whiteSpace: 'nowrap' }}>التحميل لعميل معين (اختياري):</span>
-            <select
-              aria-label="التحميل لعميل معين (اختياري)"
-              value={customerId}
-              onChange={(e) => setCustomerId(e.target.value)}
-              style={{ flex: 1, minWidth: 0, fontSize: 13, padding: '6px 8px', borderRadius: 7, border: '1px solid #cbd5e1' }}
-            >
-              <option value="">تحميل عام للعربية</option>
-              {tripCustomers.map((c: any) => (
-                <option key={c.id} value={String(c.id)}>{c.name}</option>
-              ))}
-            </select>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <VanCustomerSelect
+                customers={tripCustomers}
+                value={customerId}
+                onChange={(val) => setCustomerId(val)}
+                emptyLabel="تحميل عام للعربية"
+                placeholder="التحميل لعميل معين (اختياري)"
+              />
+            </div>
           </div>
         )}
 

@@ -67,11 +67,23 @@ describe('VanCustomerSelect (INV-VAN-CUSTOMER-PICKER-SEARCH-ALL)', () => {
       'VanTripPackagingModal.tsx',
       'VanSaleNewInvoiceModal.tsx',
       'VanSalesHistoryTab.tsx',
+      'DriverNewLoadRequisitionView.tsx',
     ];
     for (const rel of callers) {
       const src = fs.readFileSync(path.join(here, rel), 'utf8');
       expect(src, rel).toContain('<VanCustomerSelect');
       expect(src, rel).not.toMatch(/customers\.map\(\(c\) => \(\s*<option/);
+    }
+    // Company chips: one horizontal scroll row, natural-width cards,
+    // in both the load catalog and pre-sales (same duplicated grid).
+    for (const rel of [
+      'load-requisition/LoadRequisitionCatalogTab.tsx',
+      'van-pre-sales/search-results.tsx',
+    ]) {
+      const src = fs.readFileSync(path.join(here, rel), 'utf8');
+      expect(src, rel).toContain("overflowX: 'auto'");
+      expect(src, rel).toContain("width: 'max-content'");
+      expect(src, rel).not.toContain('minmax(140px, 1fr)');
     }
     const invariants = fs.readFileSync(
       path.resolve(here, '../../../../..', 'ARCHITECTURE_INVARIANTS.md'),
