@@ -425,7 +425,7 @@ function buildEditPayload(qty: number, customerId: number, paymentType: 'cash' |
     discount: 0,
     note: '',
     editReason: 'مضاعفة الكمية بعد المراجعة',
-    managerPin: '',
+    managerPin: '1234',
     storeCreditUsed: 0,
     taxRate: 0,
     pricesIncludeTax: false,

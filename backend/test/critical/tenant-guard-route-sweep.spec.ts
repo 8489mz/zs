@@ -546,7 +546,7 @@ async function main(): Promise<void> {
           { paymentChannel: 'card', amount: 20 },
         ],
         reason: 'sweep payment correction',
-        managerPin: 'SweepUser!2026#x',
+        managerPin: 'SweepPass!2026#x',
       },
       idem('payment-edit'),
     );
