@@ -159,6 +159,7 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
     setCart,
     addToCart,
     updateCartQty,
+    setCartQty,
     allAvailableCustomers,
     cartTotal,
   } = sale;
@@ -666,6 +667,7 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
                 cartTotal={cartTotal}
                 addToCart={addToCart}
                 updateCartQty={updateCartQty}
+                setCartQty={setCartQty}
                 setActiveTab={setActiveTab}
                 queryClient={queryClient}
                 setViewMode={setViewMode}

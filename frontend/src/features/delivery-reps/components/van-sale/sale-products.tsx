@@ -7,6 +7,7 @@ import { DecimalInput } from '@/shared/ui/decimal-input';
 import { CheckCircleIcon, PackageIcon, ShoppingCartIcon, SlidersIcon } from '@/shared/components/icons/AppIcons';
 import type { CartItem } from './van-sale-types';
 import type { VanStockItem } from '../../api/van-sales.api';
+import { VanQtyStepper } from './van-qty-stepper';
 
 export interface SaleProductsProps {
   availableInventory: VanStockItem[];
@@ -16,6 +17,7 @@ export interface SaleProductsProps {
   inventorySelectOptions: Array<{ value: string; label: string; hint?: string }>;
   onGoToInventory: () => void;
   onUpdateCartQty: (productId: number, delta: number) => void;
+  onSetCartQty?: (productId: number, qty: number) => void;
   promoEvaluation: {
     appliedPromotions: any[];
     bonusItemsToAdd: any[];
@@ -40,6 +42,7 @@ export function SaleProducts({
   inventorySelectOptions,
   onGoToInventory,
   onUpdateCartQty,
+  onSetCartQty,
   promoEvaluation,
   setIsPickerOpen,
   totalPieces,
@@ -364,62 +367,20 @@ export function SaleProducts({
                     </div>
                   )}
 
-                  {/* Strict RTL Stepper: [+] (qty) [-] */}
-                  <div dir="rtl" style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateCartQty(c.productId, 1)}
-                      style={{
-                        width: '26px',
-                        height: '24px',
-                        minHeight: '24px',
-                        maxHeight: '24px',
-                        padding: 0,
-                        backgroundColor: '#170e5e',
-                        color: '#ffffff',
-                        border: 'none',
-                        borderRadius: '5px',
-                        fontWeight: 800,
-                        fontSize: '14px',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        boxSizing: 'border-box',
-                      }}
-                      title={t('delivery_reps.van_sale_tab.s41', "زيادة الكمية")}
-                    >
-                      +
-                    </button>
-                    <span style={{ fontWeight: 800, fontSize: '12px', width: '22px', textAlign: 'center', color: '#170e5e', lineHeight: 1 }}>
-                      {c.qty}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateCartQty(c.productId, -1)}
-                      style={{
-                        width: '26px',
-                        height: '24px',
-                        minHeight: '24px',
-                        maxHeight: '24px',
-                        padding: 0,
-                        backgroundColor: '#ffffff',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '5px',
-                        fontWeight: 800,
-                        fontSize: '14px',
-                        color: '#0f172a',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        boxSizing: 'border-box',
-                      }}
-                      title={t('delivery_reps.van_sale_tab.s42', "إنقاص الكمية")}
-                    >
-                      -
-                    </button>
-                  </div>
+                  <VanQtyStepper
+                    qty={c.qty}
+                    maxQty={c.maxQty}
+                    ariaLabel={`كمية ${c.name}`}
+                    incrementTitle={t('delivery_reps.van_sale_tab.s41', "زيادة الكمية")}
+                    decrementTitle={t('delivery_reps.van_sale_tab.s42', "إنقاص الكمية")}
+                    onIncrement={() => onUpdateCartQty(c.productId, 1)}
+                    onDecrement={() => onUpdateCartQty(c.productId, -1)}
+                    onSetQty={(qty) =>
+                      onSetCartQty
+                        ? onSetCartQty(c.productId, qty)
+                        : onUpdateCartQty(c.productId, qty - c.qty)
+                    }
+                  />
                 </div>
               </div>
             );

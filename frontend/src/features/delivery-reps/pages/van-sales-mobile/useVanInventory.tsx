@@ -72,6 +72,7 @@ export interface InventoryTabProps {
   cartTotal: number;
   addToCart: (item: VanStockItem) => void;
   updateCartQty: (productId: number, delta: number) => void;
+  setCartQty?: (productId: number, qty: number) => void;
   setActiveTab: React.Dispatch<React.SetStateAction<VanMobileTabKey>>;
   queryClient: QueryClient;
   setViewMode: React.Dispatch<React.SetStateAction<'dashboard' | 'new-requisition'>>;
@@ -87,6 +88,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
   cartTotal,
   addToCart,
   updateCartQty,
+  setCartQty,
   setActiveTab,
   queryClient,
   setViewMode,
@@ -189,6 +191,7 @@ export const InventoryTab: React.FC<InventoryTabProps> = ({
                       }
                     }}
                     onUpdateCartQty={updateCartQty}
+                    onSetCartQty={setCartQty}
                     onGoToSale={() => setActiveTab('sale')}
                     onOpenTransferModal={() => setTransferModalOpen(true)}
                     onRequestRequisition={() => setViewMode('new-requisition')}
