@@ -233,13 +233,8 @@ export class VanVehicleStockAdminService {
         .orderBy('id', 'desc')
         .forUpdate()
         .executeTakeFirst();
-      if (openTrip) {
-        throw new AppError(
-          'المندوب عنده رحلة مفتوحة وهو في الشارع — إرجاع البضاعة من هنا ممنوع عشان ما تظهرش عنده بضاعة مش معاه أو تختفي بضاعة معاه. استخدم «إرجاع للمخزن» من معاينة إذن التحميل، أو اقفل اليومية الأول',
-          'VAN_OPEN_TRIP_RETURN_REFUSED',
-          409,
-        );
-      }
+      // INV-VAN-VEHICLE-RETURN-ANYTIME: return allowed mid-trip too;
+      // open trip loaded_amount reduced below by retail value.
       const pendingDeferred = await trxAny
         .selectFrom('van_sales_trips')
         .select(['id'])
@@ -271,11 +266,12 @@ export class VanVehicleStockAdminService {
 
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
       let totalCost = 0;
+      let totalRetail = 0;
       const prepared: { productId: number; productName: string; qty: number; unitCost: number }[] = [];
       for (const line of lines) {
         const prod = await trxAny
           .selectFrom('products')
-          .select(['id', 'name', 'cost_price'])
+          .select(['id', 'name', 'cost_price', 'retail_price'])
           .where('id', '=', line.productId)
           .where('tenant_id', '=', tenantId)
           .forUpdate()
@@ -299,6 +295,7 @@ export class VanVehicleStockAdminService {
         }
         const unitCost = Number(prod.cost_price || 0);
         totalCost = roundMoney(totalCost + unitCost * line.qty, moneyDigits);
+        totalRetail = roundMoney(totalRetail + Number(prod.retail_price || 0) * line.qty, moneyDigits);
         prepared.push({ productId: line.productId, productName: String(prod.name || ''), qty: line.qty, unitCost });
       }
 
@@ -392,6 +389,18 @@ export class VanVehicleStockAdminService {
           skipGlobalUpdate: false,
           unitCost: line.unitCost,
         });
+      }
+
+      if (openTrip && totalRetail > 0) {
+        await trxAny
+          .updateTable('van_sales_trips')
+          .set({
+            loaded_amount: sql`GREATEST(COALESCE(loaded_amount, 0) - ${totalRetail}, 0)`,
+            updated_at: sql`NOW()`,
+          })
+          .where('id', '=', Number(openTrip.id))
+          .where('tenant_id', '=', tenantId)
+          .execute();
       }
 
       if (totalCost > 0) {

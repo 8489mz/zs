@@ -22,8 +22,8 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
   const [countedCash, setCountedCash] = useState<string>('');
   const [perDayCash, setPerDayCash] = useState<Record<string, string>>({});
   const [countedStockMap, setCountedStockMap] = useState<Record<number, string>>({});
-  const [unloadRemaining, setUnloadRemaining] = useState<boolean>(true);
-  const [nightStockApproved, setNightStockApproved] = useState<boolean>(false);
+  const [unloadRemaining, setUnloadRemaining] = useState<boolean>(false);
+  const [nightStockApproved, setNightStockApproved] = useState<boolean>(true);
   const [chargeStockVarianceToRep, setChargeStockVarianceToRep] = useState<boolean>(false);
   const [endOdometer, setEndOdometer] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
@@ -56,8 +56,8 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
   useEffect(() => {
     if (!tripId || !details) return;
     setValidationError('');
-    setUnloadRemaining(true);
-    setNightStockApproved(false);
+    setUnloadRemaining(false);
+    setNightStockApproved(true);
     setChargeStockVarianceToRep(false);
     setCountedStockMap({});
     setNotes('');

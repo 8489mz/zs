@@ -84,10 +84,9 @@ export class AdjustSalePaymentsService {
     const reason = String(payload?.reason || '').trim();
     const managerPin = String(payload?.managerPin || '').trim();
     if (!reason) throw new AppError('سبب تعديل الدفعات مطلوب.', 'PAYMENT_ADJUSTMENT_REASON_REQUIRED', 400);
-    const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
-    if (!isAdmin && !managerPin)
-      throw new AppError('رمز اعتماد المدير مطلوب قبل تعديل دفعات الفاتورة.', 'MANAGER_AUTH_REQUIRED', 400);
-    if (!isAdmin || managerPin) await this.authz.authorizeDiscountOverride(managerPin, auth, this.db);
+    if (!managerPin)
+      throw new AppError('كلمة مرور المشرف مطلوبة قبل تعديل دفعات الفاتورة.', 'MANAGER_AUTH_REQUIRED', 400);
+    await this.authz.authorizeDiscountOverride(managerPin, auth, this.db);
 
     const validChannels = ['cash', 'card', 'wallet', 'instapay'] as const;
     const mergedLegs = new Map<string, number>();

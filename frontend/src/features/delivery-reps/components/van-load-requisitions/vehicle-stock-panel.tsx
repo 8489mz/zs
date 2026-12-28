@@ -464,7 +464,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
                       >
                         {item.productName} — في العربية {item.qty}
                       </span>
-                      {!selected.openTrip && (
+                      {(
                         <input
                           type="text"
                           inputMode="numeric"
@@ -488,20 +488,8 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
                   ))}
                 </div>
               )}
-              {selected.openTrip ? (
-                <p
-                  style={{
-                    fontSize: '12.5px',
-                    color: '#0369a1',
-                    lineHeight: 1.6,
-                    margin: '12px 0 0',
-                  }}
-                >
-                  المندوب في الشارع برحلة مفتوحة، فالإرجاع من هنا مقفول عشان البضاعة ما تختفيش من عنده وهو بره. لو عايز
-                  تسحب صنف من إذن تحميل معين استخدم «إرجاع للمخزن» من معاينة الإذن، وتقدر تحمّل فوقه من زرار التحميل
-                  الإضافي.
-                </p>
-              ) : (
+              {(
+
                 selected.items.length > 0 && (
                   <div
                     style={{

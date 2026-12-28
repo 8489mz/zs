@@ -9,7 +9,7 @@ export function useStockAudit({ inventory }: { inventory: VanStockItem[] }) {
   // keep remaining stock in the van overnight. Defaults off; no
   // supervisor PIN — control is post-close review. Merely not
   // unloading never declares it.
-  const [nightStockApproved, setNightStockApproved] = useState<boolean>(false);
+  const [nightStockApproved, setNightStockApproved] = useState<boolean>(true);
 
   useEffect(() => {
     if (inventory.length > 0) {

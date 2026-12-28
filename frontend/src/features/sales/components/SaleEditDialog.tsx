@@ -8,7 +8,6 @@ import { useUnsavedChangesGuard } from '@/shared/hooks/use-unsaved-changes-guard
 import { formatCurrency } from '@/lib/format';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 import { currencyMoneyDigits, extractInclusiveTax, roundMoneyValue } from '@/shared/utils/money';
-import { useAuthStore } from '@/stores/auth-store';
 import type { Sale } from '@/types/domain';
 import { useTranslation } from "react-i18next";
 import { saleEditLineTotal, toSaleEditDraftItem, toSaleEditItem, type SaleEditDraftItem, type SaleEditItem } from '@/features/sales/contracts';
@@ -45,8 +44,6 @@ interface SaleEditDialogProps {
 export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', onCancel, onSave, onAdjustPayments, isAdjusting = false, adjustErrorMessage = '' }: SaleEditDialogProps) {
   const { t: __t } = useTranslation();
   const { t } = useTranslation();
-  const user = useAuthStore((s) => s.user);
-  const isAdminUser = user?.role === 'admin' || user?.role === 'super_admin';
   const [discount, setDiscount] = useState(0);
   const [note, setNote] = useState('');
   const [items, setItems] = useState<SaleEditDraftItem[]>([]);
@@ -168,7 +165,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
       setLocalError(t('sales.bee06e'));
       return;
     }
-    if (!isAdminUser && !String(managerPin || '').trim()) {
+    if (!String(managerPin || '').trim()) {
       setLocalError(t('sales.d0c62a'));
       return;
     }
@@ -182,7 +179,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
       discount: Number(discount || 0),
       note,
       editReason: String(editReason || '').trim(),
-      managerPin: isAdminUser ? '' : String(managerPin || '').trim(),
+      managerPin: String(managerPin || '').trim(),
       items: normalizedItems,
     });
   };
@@ -193,7 +190,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
       setAdjustLocalError(__t('sales.sale_edit_dialog.s13', 'سبب تعديل الدفعات مطلوب.'));
       return;
     }
-    if (!isAdminUser && !String(adjustPin || '').trim()) {
+    if (!String(adjustPin || '').trim()) {
       setAdjustLocalError(__t('sales.sale_edit_dialog.s14', 'رمز اعتماد المدير مطلوب قبل تعديل الدفعات.'));
       return;
     }
@@ -203,7 +200,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
         .filter((leg) => Number(leg.amount) > 0)
         .map((leg) => ({ paymentChannel: leg.paymentChannel, amount: Number(leg.amount || 0) })),
       reason: String(adjustReason || '').trim(),
-      managerPin: isAdminUser ? '' : String(adjustPin || '').trim(),
+      managerPin: String(adjustPin || '').trim(),
     });
     setAdjustReason('');
     setAdjustPin('');
@@ -299,7 +296,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
               />
             </Field>
 
-            {!isAdminUser && (
+            {(
               <Field label={t('sales.2249f4')}>
                 <input
                   type="password"
@@ -480,7 +477,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
               />
             </Field>
 
-            {!isAdminUser && (
+            {(
               <Field label={t('sales.2249f4')}>
                 <input
                   type="password"
