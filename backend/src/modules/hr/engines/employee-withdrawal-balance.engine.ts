@@ -121,8 +121,10 @@ export interface EmployeeWithdrawalBalanceResult {
     displayName: string;
     compensationType: 'hourly' | 'monthly';
     payFrequency: 'daily' | 'weekly' | 'biweekly' | 'monthly';
-    hourlyRate: number;
-    baseSalary: number;
+    // Salary fields are omitted by the service layer for callers
+    // without salary-view entitlement (canViewSalary).
+    hourlyRate?: number;
+    baseSalary?: number;
   };
   cycle: {
     cycleStart: string;
@@ -142,8 +144,8 @@ export interface EmployeeWithdrawalBalanceResult {
   accrual: {
     workedHours: number;
     completedDays: number;
-    hourlyRate: number;
-    baseSalary: number;
+    hourlyRate?: number;
+    baseSalary?: number;
     accruedEarnings: number;
     calculationText: string;
     source: 'payroll_item' | 'attendance_records' | 'contract_prorated';

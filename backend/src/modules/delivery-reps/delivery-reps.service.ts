@@ -7,7 +7,11 @@ import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { KYSELY_DB } from '../../database/database.constants';
 import { Database } from '../../database/database.types';
 import { AppError } from '../../common/errors/app-error';
-import { resolveRepIdForUser, resolveRestrictedRepId } from '../../common/utils/rep-linked-user.util';
+import {
+  isAdminOrVanSupervisor,
+  resolveRepIdForUser,
+  resolveRestrictedRepId,
+} from '../../common/utils/rep-linked-user.util';
 import { UpsertDeliveryRepDto } from './dto/upsert-delivery-rep.dto';
 
 import { AccountingPostingService, type MoneyDigits } from '../accounting/accounting-door';
@@ -145,18 +149,37 @@ export class DeliveryRepsService {
     return { linkedRepId };
   }
 
+  // Rep administration writes (create/update/deactivate — including
+  // PIN, permissions, custody limit and active toggle inside the
+  // payload) are supervisor work: admin role or the explicit
+  // deliveryRepsAdmin key, the same authority the van admin console
+  // already requires. Daily operations (settle/dispatch/reads) keep
+  // the deliveryReps route permission plus the linked-rep guard.
+  private assertCanAdministerDeliveryReps(actor: AuthContext): void {
+    if (!isAdminOrVanSupervisor(actor)) {
+      throw new AppError(
+        'إدارة المناديب (إضافة/تعديل/تعطيل) تتطلب صلاحية إشراف الفان (deliveryRepsAdmin) أو الإدارة',
+        'REP_ADMIN_WRITE_FORBIDDEN',
+        403,
+      );
+    }
+  }
+
   async create(payload: UpsertDeliveryRepDto, actor: AuthContext): Promise<Record<string, unknown>> {
     await this.assertCanManageDeliveryReps(actor);
+    this.assertCanAdministerDeliveryReps(actor);
     return this.admin.create(payload, actor);
   }
 
   async update(id: number, payload: UpsertDeliveryRepDto, actor: AuthContext): Promise<Record<string, unknown>> {
     await this.assertCanManageDeliveryReps(actor);
+    this.assertCanAdministerDeliveryReps(actor);
     return this.admin.update(id, payload, actor);
   }
 
   async remove(id: number, actor: AuthContext): Promise<Record<string, unknown>> {
     await this.assertCanManageDeliveryReps(actor);
+    this.assertCanAdministerDeliveryReps(actor);
     return this.admin.remove(id, actor);
   }
 

@@ -2,7 +2,7 @@ import { Body, Controller, Get, Headers, Param, ParseIntPipe, Post, Put, Req, Us
 import { MobileAttendanceService } from './mobile-attendance.service';
 import { SessionAuthGuard } from '../../core/auth/guards/session-auth.guard';
 import { PermissionsGuard } from '../../core/auth/guards/permissions.guard';
-import { RequirePermissions } from '../../core/auth/decorators/permissions.decorator';
+import { RequireAnyPermission, RequirePermissions } from '../../core/auth/decorators/permissions.decorator';
 import { RequestWithAuth } from '../../core/auth/interfaces/request-with-auth.interface';
 import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import {
@@ -54,13 +54,13 @@ export class MobileAttendanceController {
 
   @Put('employees/:id/pin')
   @UseGuards(SessionAuthGuard, PermissionsGuard, FeatureGuard)
-  @RequirePermissions('hrAttendance')
+  @RequireAnyPermission('hrEmployees', 'hrAttendance')
   setEmployeePin(
     @Param('id', ParseIntPipe) employeeId: number,
     @Body() body: SetEmployeePinDto,
     @Req() req: RequestWithAuth,
   ) {
-    const { tenantId } = requireTenantScope(req.authContext);
-    return this.service.setEmployeePin(employeeId, tenantId, body.pinCode);
+    requireTenantScope(req.authContext);
+    return this.service.setEmployeePin(employeeId, req.authContext!, body.pinCode);
   }
 }

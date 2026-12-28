@@ -9,6 +9,9 @@ import { assertPortalTenantAllowed, assertTenantFeature } from '../../core/auth/
 import { buildPhoneLoginLimiterKey, LoginAttemptLimiter } from '../../common/utils/login-attempt-limiter';
 import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/password-hasher';
 import { assertSecurePasscode } from '../../core/auth/utils/password-policy';
+import { AuthContext } from '../../core/auth/interfaces/auth-context.interface';
+import { assertCanSetEmployeePin } from './hr-helpers';
+import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { getTenantTimezone, todayTenantDate, formatTimeInTimezone } from '../../common/utils/tenant-timezone.util';
 import {
   PORTAL_TOKEN_KINDS,
@@ -627,7 +630,9 @@ export class MobileAttendanceService {
   /**
    * Sets or updates employee mobile punch PIN code
    */
-  async setEmployeePin(employeeId: number, tenantId: string, pinCode: string) {
+  async setEmployeePin(employeeId: number, auth: AuthContext, pinCode: string) {
+    assertCanSetEmployeePin(auth);
+    const { tenantId } = requireTenantScope(auth);
     const cleanPin = String(pinCode || '').trim();
     assertSecurePasscode(cleanPin);
 

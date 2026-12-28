@@ -21,6 +21,10 @@
   - إرجاع `unsettled_cod_cash` و`unsettled_orders_count` لكل مندوب في `DeliveryRepsAdminService.list`، وعرضها في تبويب «عجز الورديات وعهد المناديب» داخل [غرفة عمليات منع الخسائر](SALES_CAPABILITIES.md#cap-loss-prevention-pos) والملخص اليومي [SETTINGS_CAPABILITIES.md](SETTINGS_CAPABILITIES.md#settings-anti-theft-shield).
 * **مصادر التنفيذ:** `backend/src/modules/delivery-reps/dto/upsert-delivery-rep.dto.ts`، `delivery-reps-admin.service.ts`، `backend/src/modules/sales/services/create-sale/allocate-tenders-and-delivery.ts`.
 
+### صلاحية كتابة إدارة المناديب (28 ديسمبر 2026)
+* **السلوك:** إضافة/تعديل/تعطيل المندوب (`POST/PUT/DELETE /api/delivery-reps`) تتطلب دور إدارة أو صلاحية `deliveryRepsAdmin`، بما يشمل الحقول داخل الحمولة (الرمز، الصلاحيات، سقف العهدة النقدية، التفعيل). عمليات التشغيل اليومية والقراءات تبقى بصلاحيتها الحالية وحارس المندوب المرتبط.
+* **مصادر التنفيذ:** `backend/src/modules/delivery-reps/delivery-reps.service.ts`. التحقق: `backend/test/critical/endpoint-authorization-hardening.spec.ts` (PGlite، خدمات حقيقية).
+
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
 
 ## فهرس الأقسام المنقولة
