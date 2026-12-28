@@ -90,6 +90,7 @@ export class UpdateSaleService {
     ensureUniqueFlowItems(normalized.items, 'SALE_DUPLICATE_PRODUCT', 'Sale must not contain duplicate product rows with the same unit and price');
     if (normalized.discount < 0) throw new AppError('Discount cannot be negative', 'INVALID_DISCOUNT', 400);
     if (!editReason) throw new AppError('سبب التعديل مطلوب.', 'SALE_EDIT_REASON_REQUIRED', 400);
+    const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
     if (!managerPin) throw new AppError('كلمة مرور المشرف مطلوبة قبل تعديل الفاتورة.', 'MANAGER_AUTH_REQUIRED', 400);
     await this.authz.authorizeDiscountOverride(managerPin, auth, this.db);
 
