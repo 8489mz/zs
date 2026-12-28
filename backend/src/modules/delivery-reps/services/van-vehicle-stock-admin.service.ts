@@ -17,7 +17,7 @@ import {
 } from './van-common.util';
 import { moveVanInventoryBatches, moveVanPharmacyBatchesHelper } from './van-inventory-batches.helper';
 import { allocateVehicleReturnToPermits, allocationMarkers } from './van-load-return-allocation.helper';
-import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
+import { assertNoPendingRepApprovals } from './van-trip-lifecycle/assert-no-pending-trip-approvals.slice';
 
 /**
  * INV-VAN-SUPERVISOR-VEHICLE-STOCK (owner 2026-12-27): everything
@@ -297,6 +297,12 @@ export class VanVehicleStockAdminService {
           409,
         );
       }
+      // A field return / damaged swap still pending_approval for
+      // this rep would, once approved, move stock and money
+      // against a vehicle already emptied and journalled here —
+      // the supervisor decides those first (same gate settlement
+      // uses, rep-scoped so it also holds with no open trip).
+      await assertNoPendingRepApprovals(trxAny, tenantId, repId, openTrip ? Number(openTrip.id) : null);
       const warehouse = await trxAny
         .selectFrom('stock_locations')
         .select(['id', 'name', 'branch_id', 'location_type'])
@@ -309,27 +315,29 @@ export class VanVehicleStockAdminService {
       }
 
       if (returnAll) {
+        // Unlocked peek ONLY to name the products: the canonical
+        // lock order (applyStockDelta) is products first, then
+        // product_location_stock. Locking vehicle stock here —
+        // before products — deadlocks against a concurrent sale
+        // or load touching the same items. Quantities are taken
+        // from the locked re-read below, never from this peek.
         const current = await trxAny
           .selectFrom('product_location_stock')
-          .select(['product_id', 'qty'])
+          .select(['product_id'])
           .where('location_id', '=', vanLocationId)
           .where('tenant_id', '=', tenantId)
           .where(sql<boolean>`cast(qty as numeric) > 0`)
           .orderBy('product_id', 'asc')
-          .forUpdate()
           .execute();
-        lines = current.map((r: any) => ({
-          productId: Number(r.product_id),
-          qty: Number(Number(r.qty || 0).toFixed(3)),
-        }));
+        lines = current.map((r: any) => ({ productId: Number(r.product_id), qty: 0 }));
         if (lines.length === 0) {
           throw new AppError('العربية فاضية دلوقتي — مفيش بضاعة ترجع للمخزن', 'VAN_VEHICLE_EMPTY', 409);
         }
       }
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
-      let totalCost = 0;
-      let totalRetail = 0;
-      const prepared: { productId: number; productName: string; qty: number; unitCost: number }[] = [];
+      // 1) Lock every product first, ascending productId (lines
+      // are already sorted; return-all peek is ordered too).
+      const productsById = new Map<number, any>();
       for (const line of lines) {
         const prod = await trxAny
           .selectFrom('products')
@@ -339,15 +347,42 @@ export class VanVehicleStockAdminService {
           .forUpdate()
           .executeTakeFirst();
         if (!prod) throw new AppError(`الصنف رقم #${line.productId} غير موجود في النظام`, 'PRODUCT_NOT_FOUND', 404);
-        const vanStock = await trxAny
-          .selectFrom('product_location_stock')
-          .select(['qty'])
-          .where('product_id', '=', line.productId)
-          .where('location_id', '=', vanLocationId)
-          .where('tenant_id', '=', tenantId)
-          .forUpdate()
-          .executeTakeFirst();
-        const onVanQty = Number(vanStock?.qty || 0);
+        productsById.set(line.productId, prod);
+      }
+      // 2) Then re-read vehicle stock under lock, same order.
+      // Return-all quantities come from THIS read: whatever is
+      // on the vehicle once the locks are held is what returns.
+      const stockByProductId = new Map<number, number>();
+      const stockRows = await trxAny
+        .selectFrom('product_location_stock')
+        .select(['product_id', 'qty'])
+        .where('location_id', '=', vanLocationId)
+        .where('tenant_id', '=', tenantId)
+        .where(
+          'product_id',
+          'in',
+          lines.map((l) => l.productId),
+        )
+        .orderBy('product_id', 'asc')
+        .forUpdate()
+        .execute();
+      for (const row of stockRows) {
+        stockByProductId.set(Number(row.product_id), Number(Number(row.qty || 0).toFixed(3)));
+      }
+      if (returnAll) {
+        lines = lines
+          .map((line) => ({ productId: line.productId, qty: stockByProductId.get(line.productId) || 0 }))
+          .filter((line) => line.qty > 0);
+        if (lines.length === 0) {
+          throw new AppError('العربية فاضية دلوقتي — مفيش بضاعة ترجع للمخزن', 'VAN_VEHICLE_EMPTY', 409);
+        }
+      }
+      let totalCost = 0;
+      let totalRetail = 0;
+      const prepared: { productId: number; productName: string; qty: number; unitCost: number }[] = [];
+      for (const line of lines) {
+        const prod = productsById.get(line.productId);
+        const onVanQty = stockByProductId.get(line.productId) || 0;
         if (line.qty > onVanQty) {
           throw new AppError(
             onVanQty > 0
@@ -357,46 +392,12 @@ export class VanVehicleStockAdminService {
             400,
           );
         }
-        // Cost from the batches physically on the vehicle when
-        // they cover the return (weighted), remainder at current
-        // cost_price — never the current price alone when frozen
-        // batch costs exist.
-        let unitCost = Number(prod.cost_price || 0);
-        try {
-          let covered = 0;
-          let coveredCost = 0;
-          for (const table of ['pharmacy_batches', 'inventory_batches']) {
-            const batches = await trxAny
-              .selectFrom(table)
-              .select(['quantity', 'unit_cost', 'expiry_date'])
-              .where('tenant_id', '=', tenantId)
-              .where('product_id', '=', line.productId)
-              .where('location_id', '=', vanLocationId)
-              .where('status', '=', 'active')
-              .where('quantity', '>', 0)
-              .orderBy('expiry_date', (ob: any) => ob.asc().nullsLast())
-              .orderBy('id', 'asc')
-              .execute();
-            const todayIso = await resolveBusinessDateKey(trx, tenantId, new Date());
-            for (const b of batches) {
-              if (covered >= line.qty) break;
-              // Expired batches do not travel back (helper skips
-              // them), so their cost must not price the return.
-              if (b.expiry_date && String(b.expiry_date).slice(0, 10) < todayIso) continue;
-              const take = Math.min(Number(b.quantity || 0), line.qty - covered);
-              covered = Number((covered + take).toFixed(3));
-              coveredCost += take * Number(b.unit_cost || 0);
-            }
-            // Pharmacy batches take precedence: never price the
-            // same goods from both batch tables.
-            if (batches.length > 0) break;
-          }
-          if (covered > 0) {
-            unitCost = (coveredCost + (line.qty - covered) * unitCost) / line.qty;
-          }
-        } catch {
-          /* batch tables absent in narrow shapes: cost_price stands */
-        }
+        // Cost is products.cost_price — the same single source
+        // loading, the deferred morning count and settlement
+        // price vehicle goods from. Batch unit_cost never
+        // reprices the return (batches still travel back below
+        // and a batch shortfall still warns).
+        const unitCost = Number(prod.cost_price || 0);
         totalCost = roundMoney(totalCost + unitCost * line.qty, moneyDigits);
         totalRetail = roundMoney(totalRetail + Number(prod.retail_price || 0) * line.qty, moneyDigits);
         prepared.push({ productId: line.productId, productName: String(prod.name || ''), qty: line.qty, unitCost });

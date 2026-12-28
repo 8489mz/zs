@@ -6,8 +6,10 @@
  * inside أذونات التحميل ← مخزن السيارة. Pins, real service +
  * accounting posting on PGlite:
  * 1. List names rep/plate/items/open-trip/pending morning count.
- * 2. Direct return refuses while a trip is open (rep in street)
- *    and while a morning count is pending (count first).
+ * 2. Direct return works mid-trip, but refuses while a morning
+ *    count is pending (count first), while settlement is
+ *    submitted, and while a field return / damaged swap for the
+ *    rep is pending_approval. Cost is products.cost_price.
  * 3. Return part: one VLR document, paired movements, balanced
  *    unload journal, audit; clientTxId retry returns it, no dup.
  * 4. Over-vehicle qty and wrong supervisor password refuse.
@@ -18,6 +20,8 @@
 
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
@@ -87,6 +91,8 @@ async function makeDb(): Promise<Kysely<Database>> {
     CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, drug_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
     CREATE TABLE inventory_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
     CREATE TABLE audit_logs (id bigserial PRIMARY KEY, tenant_id text, account_id text, action text, details text, event_code text, target_tenant_id text, created_by bigint, impersonated_by bigint, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, status text);
+    CREATE TABLE van_damaged_swaps (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, status text);
   `);
   return db;
 }
@@ -572,7 +578,59 @@ async function main(): Promise<void> {
     assert.equal(await locationQty(anyDb, VAN), 5);
     await anyDb.updateTable('van_sales_trips').set({ settlement_status: null }).where('id', '=', 56).execute();
 
-    // Batch cost + batch-shortfall warning; LIKE wildcards in
+    // Pending supervisor approvals block the vehicle return: a
+    // field return or damaged swap still pending_approval for
+    // THIS rep would move stock/money after the vehicle emptied.
+    // Another rep's pending row must not block this vehicle.
+    await anyDb
+      .insertInto('van_field_returns')
+      .values([
+        { id: 1, tenant_id: TENANT, account_id: ACCOUNT, trip_id: 56, rep_id: REP, status: 'pending_approval' },
+        { id: 2, tenant_id: TENANT, account_id: ACCOUNT, trip_id: 99, rep_id: 999, status: 'pending_approval' },
+      ])
+      .execute();
+    await expectCode(
+      service.returnVehicleStock(
+        TENANT,
+        ACCOUNT,
+        REP,
+        {
+          warehouseId: WH,
+          items: [{ productId: P1, qty: 1 }],
+          supervisorPassword: 'supervisor-pass-1',
+          clientTxId: 'tx-pending-return',
+        },
+        adminAuth,
+      ),
+      'VAN_PENDING_APPROVALS_RETURN_LOCKED',
+      'pending field return blocks vehicle return',
+    );
+    assert.equal(await locationQty(anyDb, VAN), 5);
+    await anyDb.updateTable('van_field_returns').set({ status: 'rejected' }).where('id', '=', 1).execute();
+    await anyDb
+      .insertInto('van_damaged_swaps')
+      .values({ id: 1, tenant_id: TENANT, account_id: ACCOUNT, trip_id: 56, rep_id: REP, status: 'pending_approval' })
+      .execute();
+    await expectCode(
+      service.returnVehicleStock(
+        TENANT,
+        ACCOUNT,
+        REP,
+        {
+          warehouseId: WH,
+          returnAll: true,
+          supervisorPassword: 'supervisor-pass-1',
+          clientTxId: 'tx-pending-swap',
+        },
+        adminAuth,
+      ),
+      'VAN_PENDING_APPROVALS_RETURN_LOCKED',
+      'pending damaged swap blocks return-all',
+    );
+    assert.equal(await locationQty(anyDb, VAN), 5);
+    await anyDb.updateTable('van_damaged_swaps').set({ status: 'rejected' }).where('id', '=', 1).execute();
+
+    // Batch-shortfall warning; LIKE wildcards in
     // clientTxId must not match another return's marker.
     await anyDb
       .insertInto('inventory_batches')
@@ -600,7 +658,11 @@ async function main(): Promise<void> {
       },
       adminAuth,
     );
-    assert.equal(batchRes.totalCost, 14, 'batch cost 4 + current cost 10');
+    // Cost is products.cost_price (10) — the same single source
+    // loading / deferred count / settlement price from. The
+    // vehicle batch unit_cost (4) must NOT reprice the return;
+    // batches still travel back and shortfall still warns.
+    assert.equal(batchRes.totalCost, 20, 'cost_price 10 x 2, batch unit_cost ignored for pricing');
     assert.equal(batchRes.batchWarnings.length, 1, 'batch shortfall warned');
     assert.equal(batchRes.batchWarnings[0].batchMovedQty, 1);
     assert.equal(await locationQty(anyDb, VAN), 3);
@@ -756,6 +818,23 @@ async function main(): Promise<void> {
     assert.equal(listed2.vehicles.length, 2, 'one card per vehicle, inactive holder visible');
     assert.equal(listed2.vehicles[0].repId, REP);
     assert.equal(listed2.vehicles[1].repActive, false);
+
+    // Lock order (canonical, applyStockDelta): products locked
+    // sorted first, vehicle stock re-read under lock after —
+    // return-all must not lock product_location_stock before
+    // products or it deadlocks against a concurrent sale/load.
+    // PGlite is single-connection, so this order is source-pinned.
+    const serviceSource = readFileSync(
+      join(__dirname, '../../src/modules/delivery-reps/services/van-vehicle-stock-admin.service.ts'),
+      'utf8',
+    );
+    assert.ok(
+      !serviceSource.includes('resolveBusinessDateKey'),
+      'no direct accounting-engine import (module boundary): cost_price needs no business date',
+    );
+    const productsLockAt = serviceSource.indexOf('productsById');
+    const stockRereadAt = serviceSource.indexOf('stockByProductId');
+    assert.ok(productsLockAt >= 0 && stockRereadAt > productsLockAt, 'products locked sorted before stock re-read');
 
     console.log('van-vehicle-stock-admin: all cases passed');
   } finally {
