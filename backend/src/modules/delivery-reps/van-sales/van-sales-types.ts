@@ -503,7 +503,7 @@ export type SubmitFieldReturnPayload = {
   customerId: number;
   saleId?: number | null;
   returnReason?: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
-  refundMethod?: 'credit' | 'cash';
+  refundMethod?: 'credit' | 'cash' | 'account';
   items: {
     productId: number;
     qty: number;

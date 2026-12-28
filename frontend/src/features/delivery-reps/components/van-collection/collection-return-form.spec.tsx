@@ -228,4 +228,12 @@ describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
     expect(handlers.setRefundMethod).toHaveBeenCalledWith('');
     expect(handlers.setRefundMethod).not.toHaveBeenCalledWith('cash');
   });
+
+  it('case 10 (INV-VAN-RETURN-ACCOUNT-CREDIT): account-credit option always offered, no dead end', () => {
+    const handlers = renderForm({ sale: cashSale, refundMethod: '', returnReason: '', returnCart: [cartItem], totalReturnAmount: 770 });
+    fireEvent.click(screen.getByText('رصيد في حساب العميل'));
+    expect(handlers.setRefundMethod).toHaveBeenCalledWith('account');
+    const invariants = fs.readFileSync(path.resolve(__dirname, '../../../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
+    expect(invariants.split('INV-VAN-RETURN-ACCOUNT-CREDIT').length - 1).toBe(1);
+  });
 });

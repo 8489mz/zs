@@ -281,7 +281,7 @@ export const vanDriverCoreApi = {
     // refused by the server (RETURN_REQUIRES_SALE_ID).
     saleId: number;
     returnReason?: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
-    refundMethod?: 'credit' | 'cash';
+    refundMethod?: 'credit' | 'cash' | 'account';
     items: { productId: number; qty: number; unitPrice: number; saleItemId?: number }[];
     notes?: string;
     clientTxId?: string;

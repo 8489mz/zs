@@ -603,7 +603,7 @@ export class RefundLegsClusterSlice {
    */
   assertRefundMethodCoveredByLegs(
     legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
-    refundMethod: 'credit' | 'cash',
+    refundMethod: 'credit' | 'cash' | 'account',
     totalAmount: number,
     moneyDigits: MoneyDigits,
   ): void {
@@ -620,9 +620,24 @@ export class RefundLegsClusterSlice {
       vodafone_cash: 'فودافون كاش',
     };
     const saleLabel = methodLabel[legs.paymentMethod] || legs.paymentMethod;
+    // INV-VAN-RETURN-ACCOUNT-CREDIT: 'account' always works — the
+    // amount reduces the customer's debt first and any remainder
+    // becomes store credit (2150) on supervisor approval, so no
+    // return is a dead end when neither cash custody nor the
+    // credit leg covers it. Only the invoice cap below applies.
+    if (refundMethod === 'account') {
+      if (legs.totalRemaining != null && amount > roundMoney(legs.totalRemaining, moneyDigits) + tolerance) {
+        throw new AppError(
+          `قيمة المرتجع (${amount} ج.م) أكبر من المتبقي القابل للرد من الفاتورة (${roundMoney(legs.totalRemaining, moneyDigits)} ج.م) بعد المرتجعات السابقة — قلّل الكمية أو راجع الفاتورة الأصلية`,
+          'REFUND_EXCEEDS_INVOICE_NET',
+          400,
+        );
+      }
+      return;
+    }
     if (legs.paymentMethod === 'card' || legs.paymentMethod === 'instapay' || legs.paymentMethod === 'vodafone_cash') {
       throw new AppError(
-        `لا يمكن رد مرتجع على فاتورة مسددة (${saleLabel}) نقداً أو كائتمان من عهدة المندوب — المبلغ مستقر في البنك ويتطلب عكساً بنكياً`,
+        `الفاتورة دي مسددة (${saleLabel})، فمش هينفع الرد كاش أو خصم من الحساب — اختار «رصيد في حساب العميل» وهيتسجل له رصيد بعد موافقة المشرف`,
         'REFUND_METHOD_MISMATCH',
         400,
       );
@@ -630,14 +645,14 @@ export class RefundLegsClusterSlice {
     if (refundMethod === 'cash') {
       if (amount > cashRemaining + tolerance) {
         throw new AppError(
-          `المرتجع النقدي بقيمة (${amount}) يتجاوز المسدد نقداً المتبقي من الفاتورة الأصلية (${saleLabel}): المتبقي النقدي (${cashRemaining}) والآجل (${creditRemaining}) — لا يمكن صرف نقد من جزء آجل`,
+          `مش هينفع الرد كاش: قيمة المرتجع ${amount} ج.م، والمسدد كاش المتبقي من الفاتورة ${cashRemaining} ج.م بس (الفاتورة ${saleLabel}، المتبقي آجل ${creditRemaining} ج.م) — اختار «رصيد في حساب العميل» أو قلّل المرتجع`,
           'REFUND_METHOD_MISMATCH',
           400,
         );
       }
     } else if (amount > creditRemaining + tolerance) {
       throw new AppError(
-        `المرتجع كائتمان بقيمة (${amount}) يتجاوز المديونية المتبقية من الفاتورة الأصلية (${saleLabel}): المتبقي الآجل (${creditRemaining}) والنقدي (${cashRemaining}) — لا يمكن خصم كائتمان من بيع نقدي`,
+        `مش هينفع خصم من الحساب: قيمة المرتجع ${amount} ج.م، والمتبقي آجل من الفاتورة ${creditRemaining} ج.م بس (الفاتورة ${saleLabel}، المسدد كاش ${cashRemaining} ج.م) — اختار «رصيد في حساب العميل» وهيبقى له رصيد بعد موافقة المشرف، أو اختار الدفع كاش`,
         'REFUND_METHOD_MISMATCH',
         400,
       );
