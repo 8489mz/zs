@@ -202,10 +202,18 @@ export class SettlementHelpersService {
     // Probe first: a missing table in a lean schema must not abort
     // the settlement transaction (a caught query error still leaves
     // Postgres in aborted-transaction state).
-    const lateDiscountTable = await sql<{ reg: string | null }>`
-      SELECT to_regclass('public.van_late_discounts')::text AS reg
-    `.execute(queryable);
-    const lateDiscountRows = lateDiscountTable.rows[0]?.reg
+    let lateDiscountTableExists = false;
+    try {
+      const lateDiscountTable = await sql<{ reg: string | null }>`
+        SELECT to_regclass('public.van_late_discounts')::text AS reg
+      `.execute(queryable);
+      lateDiscountTableExists = Boolean(lateDiscountTable.rows[0]?.reg);
+    } catch {
+      // Recording-mock queryables cannot execute raw sql; on real
+      // Postgres to_regclass never errors, it returns null.
+      lateDiscountTableExists = false;
+    }
+    const lateDiscountRows = lateDiscountTableExists
       ? await queryable
           .selectFrom('van_late_discounts')
           .select(['sale_id', sql<number>`cast(coalesce(sum(cash_amount), 0) as numeric)`.as('cashAmount')])
