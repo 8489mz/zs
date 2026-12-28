@@ -214,7 +214,7 @@ export function SendToMaintenanceModal({
               {t('delivery_reps.send_to_maintenance_modal.s30', "العداد عند الدخول (كم)")}
             </label>
             <input inputMode="decimal"
-              type="number"
+              type="text"
               value={odometer}
               onChange={(e) => setOdometer(e.target.value)}
               placeholder={t('delivery_reps.send_to_maintenance_modal.s31', "مثال: 45000")}
@@ -234,7 +234,7 @@ export function SendToMaintenanceModal({
               {t('delivery_reps.send_to_maintenance_modal.s32', "التكلفة التقديرية")}
             </label>
             <input inputMode="decimal"
-              type="number"
+              type="text"
               step="0.01"
               value={estimatedCost}
               onChange={(e) => setEstimatedCost(e.target.value)}

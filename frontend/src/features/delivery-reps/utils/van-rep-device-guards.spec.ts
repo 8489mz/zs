@@ -5,6 +5,7 @@ import {
   installVanRepSwipeBack,
   installVanRepOpenScrollGuard,
   handleVanRepBackStep,
+  registerVanRepInternalBack,
   VAN_REP_NO_SELECT_CLASS,
 } from './van-rep-device-guards';
 import { readFileSync } from 'node:fs';
@@ -80,6 +81,36 @@ describe('van rep device guards (INV-VAN-REP-DEVICE-GUARDS)', () => {
     expect(handleVanRepBackStep(document, ['itinerary'], go)).toBe(true);
     expect(go).toHaveBeenCalledWith('itinerary');
     expect(handleVanRepBackStep(document, [], go)).toBe(false);
+  });
+
+  it('back: internal view closes before previous tab (INV-VAN-SWIPE-BACK-INTERNAL-VIEWS)', () => {
+    const closeHub = vi.fn();
+    const off = registerVanRepInternalBack(() => { closeHub(); return true; });
+    cleanups.push(off);
+    const go = vi.fn();
+    expect(handleVanRepBackStep(document, ['itinerary'], go)).toBe(true);
+    expect(closeHub).toHaveBeenCalledTimes(1);
+    expect(go).not.toHaveBeenCalled();
+    off();
+    expect(handleVanRepBackStep(document, ['itinerary'], go)).toBe(true);
+    expect(go).toHaveBeenCalledWith('itinerary');
+  });
+
+  it('swipe arrow never shows when no back step exists', async () => {
+    const onBack = vi.fn();
+    cleanups.push(installVanRepSwipeBack(onBack, document, () => false));
+    const fire = (type: string, x: number, y: number) => {
+      const ev = new Event(type, { bubbles: true }) as Event & { touches: any[]; changedTouches: any[] };
+      ev.touches = [{ clientX: x, clientY: y }];
+      ev.changedTouches = [{ clientX: x, clientY: y }];
+      document.body.dispatchEvent(ev);
+    };
+    fire('touchstart', 20, 300);
+    fire('touchmove', 120, 305);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    expect(document.querySelector('.van-swipe-back-indicator')).toBeNull();
+    fire('touchend', 160, 305);
+    expect(onBack).not.toHaveBeenCalled();
   });
 
   it('swipe left-to-right = back; vertical/short swipes ignored', () => {

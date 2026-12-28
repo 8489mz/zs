@@ -161,7 +161,7 @@ describe('VanDamagedSwapModal — submit for approval (WC1)', () => {
     const selects = screen.getAllByRole('combobox');
     // selects: customer, original invoice, damaged product, replacement product.
     fireEvent.change(selects[3], { target: { value: '102' } });
-    const qtyInputs = screen.getAllByRole('spinbutton');
+    const qtyInputs = screen.getAllByRole('textbox').filter((el) => (el as HTMLInputElement).inputMode === 'numeric');
     // qty inputs: damaged qty, replacement qty.
     fireEvent.change(qtyInputs[1], { target: { value: '11' } });
     expect(

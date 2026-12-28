@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/shared/components/system-alert';
+import { useVanRepInternalBack } from '../utils/van-rep-device-guards';
 import {
   vanSalesApi,
 } from '../api/van-sales.api';
@@ -35,6 +36,8 @@ export const VanPreSalesTab: React.FC<VanPreSalesTabProps> = ({
   // Browsing by company and category
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  useVanRepInternalBack(activeSubTab === 'my-orders', () => setActiveSubTab('new-booking'));
+  useVanRepInternalBack(!!selectedCompany, () => { setSelectedCompany(null); setSelectedCategory('all'); });
   const [allCategoriesModalOpen, setAllCategoriesModalOpen] = useState(false);
   const [categoryModalSearch, setCategoryModalSearch] = useState('');
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);

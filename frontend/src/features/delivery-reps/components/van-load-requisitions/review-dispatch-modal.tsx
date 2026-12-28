@@ -358,7 +358,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                             <PlusIcon size={11} />
                                           </button>
                                           <input inputMode="decimal"
-                                            type="number"
+                                            type="text"
                                             min="0"
                                             max={Number.isFinite(maxApprovedQty) ? Math.max(0, Math.floor((maxApprovedQty - (it.approvedPieces || 0)) / mult)) : undefined}
                                             className="no-spin-arrows"
@@ -443,7 +443,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                             <PlusIcon size={11} />
                                           </button>
                                           <input inputMode="decimal"
-                                            type="number"
+                                            type="text"
                                             min="0"
                                             max={Number.isFinite(maxApprovedQty) ? Math.max(0, maxApprovedQty - exactBaseQty(it.approvedCartons || 0, mult)) : undefined}
                                             className="no-spin-arrows"
@@ -544,7 +544,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                         <PlusIcon size={12} />
                                       </button>
                                       <input inputMode="decimal"
-                                        type="number"
+                                        type="text"
                                         min="0"
                                         max={Number.isFinite(maxApprovedQty) ? maxApprovedQty : undefined}
                                         step={it.isWeight ? '0.1' : '1'}

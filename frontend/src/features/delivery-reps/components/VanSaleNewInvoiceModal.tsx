@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useState, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { StandardDialog, StandardDialogFooter } from '@/shared/components/StandardDialog';
-import { CustomSelect } from '@/shared/ui/custom-select';
+import { VanCustomerSelect } from './van-customer-select';
 import { toast } from '@/shared/components/system-alert';
 import { Button } from '@/shared/ui/button';
 import { Field } from '@/shared/ui/field';
@@ -468,15 +468,11 @@ export function VanSaleNewInvoiceModal({
                 </div>
               ) : (
                 <Field label={t('delivery_reps.van_sale_new_invoice_modal.s23', "اختر العميل")}>
-                  <CustomSelect
-                    value={selectedCustomerId}
+                  <VanCustomerSelect
+                    customers={customers}
+                    value={selectedCustomerId ? String(selectedCustomerId) : ''}
                     onChange={(val) => setSelectedCustomerId(val)}
                     placeholder={t('delivery_reps.van_sale_new_invoice_modal.s24', "-- اختر من قائمة العملاء --")}
-                    options={customers.map((c) => ({
-                      value: String(c.id),
-                      label: c.name,
-                      hint: c.phone || undefined,
-                    }))}
                   />
                 </Field>
               )}
@@ -628,7 +624,7 @@ export function VanSaleNewInvoiceModal({
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#334155' }}>
                   <span>{t('delivery_reps.van_sale_new_invoice_modal.s35', "إجمالي الكراتين:")}</span>
                   <input
-                    type="number" inputMode="decimal"
+                    type="text" inputMode="decimal"
                     min="0"
                     step="0.5"
                     value={customCartons}

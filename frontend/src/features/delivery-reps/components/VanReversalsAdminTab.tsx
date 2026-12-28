@@ -755,7 +755,7 @@ export function VanReversalsAdminTab() {
               قيمة الخصم اللاحق (إجباري)
               <input
                 aria-label="قيمة الخصم اللاحق"
-                type="number"
+                type="text"
                 inputMode="decimal"
                 min="0"
                 value={discountAmount}

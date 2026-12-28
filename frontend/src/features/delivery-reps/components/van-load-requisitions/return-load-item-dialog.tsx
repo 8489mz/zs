@@ -85,7 +85,7 @@ export function ReturnLoadItemDialog({
           <label style={labelStyle}>الكمية المرتجعة للمخزن</label>
           <input
             inputMode="decimal"
-            type="number"
+            type="text"
             min="0"
             max={remaining}
             step="any"

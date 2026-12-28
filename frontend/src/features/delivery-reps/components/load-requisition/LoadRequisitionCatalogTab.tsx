@@ -258,8 +258,11 @@ export function LoadRequisitionCatalogTab({
                 ) : (
                   <div
                     style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+                      display: 'flex',
+                      flexWrap: 'nowrap',
+                      overflowX: 'auto',
+                      WebkitOverflowScrolling: 'touch',
+                      paddingBottom: '6px',
                       gap: '8px',
                     }}
                   >
@@ -275,6 +278,9 @@ export function LoadRequisitionCatalogTab({
                         borderRadius: '12px',
                         padding: '9px 8px',
                         cursor: 'pointer',
+                        flex: '0 0 auto',
+                        width: 'max-content',
+                        minWidth: '120px',
                         textAlign: 'center',
                         display: 'flex',
                         flexDirection: 'column',
@@ -303,9 +309,6 @@ export function LoadRequisitionCatalogTab({
                           fontWeight: 800,
                           fontSize: '11.5px',
                           color: '#170e5e',
-                          maxWidth: '100%',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
                         }}
                         title={t('delivery_reps.driver_new_load_requisition_view.s71', "كافة أصناف المخزن")}
@@ -361,6 +364,9 @@ export function LoadRequisitionCatalogTab({
                             borderRadius: '12px',
                             padding: '9px 8px',
                             cursor: 'pointer',
+                            flex: '0 0 auto',
+                            width: 'max-content',
+                            minWidth: '120px',
                             textAlign: 'center',
                             display: 'flex',
                             flexDirection: 'column',
@@ -389,9 +395,6 @@ export function LoadRequisitionCatalogTab({
                               fontWeight: 800,
                               fontSize: '11.5px',
                               color: '#0f172a',
-                              maxWidth: '100%',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
                             }}
                             title={comp.name}

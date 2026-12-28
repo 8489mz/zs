@@ -183,7 +183,7 @@ export function RoutesKpiEditModal({
               {__t('delivery_reps.van_routes_kpi_admin_tab.s110', __t('delivery_reps.van_routes_kpi_admin_tab.s110', "الترتيب التسلسلي بالخط"))}
             </label>
             <input inputMode="decimal"
-              type="number"
+              type="text"
               min="1"
               value={sequenceInput}
               onChange={(e) => setSequenceInput(e.target.value)}

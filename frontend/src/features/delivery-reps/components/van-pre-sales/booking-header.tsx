@@ -5,7 +5,7 @@ import { PlusIcon, ClockIcon } from '@/shared/components/icons/AppIcons';
 import type { PreSalesOrderRecord } from '../../api/van-sales.api';
 import type { CustomerOption } from './van-pre-sales-types';
 import { VanCustomerCreditLines } from '../van-customer-credit-lines';
-import { vanCustomerCreditView } from '../../utils/van-customer-credit';
+import { VanCustomerSelect } from '../van-customer-select';
 import { vanDebtBadge, VAN_DEBT_BADGE_COLORS } from '../../utils/van-money.utils';
 
 export interface SubTabsSelectorProps {
@@ -145,27 +145,13 @@ export const BookingHeader: React.FC<BookingHeaderProps> = ({ customers, selecte
           </div>
         </div>
 
-        <select
-          value={selectedCustomerId}
-          onChange={(e) => onSelectCustomer(e.target.value ? Number(e.target.value) : '')}
-          style={{
-            width: '100%',
-            height: '36px',
-            padding: '0 10px',
-            borderRadius: '8px',
-            border: '1px solid #cbd5e1',
-            fontSize: '12.5px',
-            color: '#0f172a',
-            boxSizing: 'border-box',
-          }}
-        >
-          <option value="">{t('delivery_reps.van_pre_sales_tab.s8', "-- اختر العميل لتسجيل الطلبية --")}</option>
-          {customers.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name} {c.phone ? `(${c.phone})` : ''} {t('van.customerCredit.ownShare', 'مديونيته معك')}: {Number(c.balance || 0).toFixed(0)} | {t('van.customerCredit.available', 'المتاح من السقف')}: {vanCustomerCreditView(c).unlimited ? t('van.customerCredit.unlimited', 'ائتمان غير محدود') : vanCustomerCreditView(c).availableCredit === null ? t('van.customerCredit.unconfirmed', 'غير مؤكد') : Number(vanCustomerCreditView(c).availableCredit).toFixed(0)}
-            </option>
-          ))}
-        </select>
+        <VanCustomerSelect
+          customers={customers}
+          value={selectedCustomerId ? String(selectedCustomerId) : ''}
+          onChange={(val) => onSelectCustomer(val ? Number(val) : '')}
+          emptyLabel={t('delivery_reps.van_pre_sales_tab.s8', "-- اختر العميل لتسجيل الطلبية --")}
+          placeholder={t('delivery_reps.van_pre_sales_tab.s8', "-- اختر العميل لتسجيل الطلبية --")}
+        />
 
         {selectedCustomer && (
           <div

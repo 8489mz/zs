@@ -221,7 +221,7 @@ export function CollectionActiveBox({
           {t('delivery_reps.van_collection_tab.s24', "المبلغ المحصل الآن (")}{getGlobalCurrencySymbol()}):
         </label>
         <input
-          type="number" inputMode="decimal"
+          type="text" inputMode="decimal"
           step="0.01"
           value={colAmount}
           onChange={(e) => onColAmountChange(e.target.value)}

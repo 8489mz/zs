@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import React, { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
-import { CustomSelect } from '@/shared/ui/custom-select';
+import { VanCustomerSelect } from './van-customer-select';
 import {
   PrinterIcon,
   ReceiptIcon,
@@ -551,16 +551,11 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
 
           {customers.length > 0 && (
             <div style={{ width: '130px', flexShrink: 0 }}>
-              <CustomSelect
+              <VanCustomerSelect
+                customers={customers}
                 value={selectedCustomerId ? String(selectedCustomerId) : ''}
                 onChange={(val) => setSelectedCustomerId(val ? Number(val) : '')}
-                options={[
-                  { value: '', label: t('delivery_reps.van_sales_history_tab.s24', "كافة العملاء") },
-                  ...customers.map((c) => ({
-                    value: String(c.id),
-                    label: `${c.name} ${c.customerCode ? `[${c.customerCode.replace(/^#/, '')}]` : ''}`,
-                  })),
-                ]}
+                emptyLabel={t('delivery_reps.van_sales_history_tab.s24', "كافة العملاء")}
                 placeholder={t('delivery_reps.van_sales_history_tab.s25', "كافة العملاء")}
               />
             </div>

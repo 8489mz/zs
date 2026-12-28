@@ -473,7 +473,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                       <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', minWidth: '82px' }}>{day.businessDay}</span>
                       <span style={{ fontSize: '11px', color: '#64748b', minWidth: '78px' }}>مستحق: {Number(day.due || 0).toFixed(2)}</span>
                       <input inputMode="decimal"
-                        type="number"
+                        type="text"
                         step="0.01"
                         min="0"
                         value={perDayCash[day.businessDay] ?? ''}
@@ -490,7 +490,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                   إجمالي النقدية المعدودة المستلمة
                 </label>
                 <input inputMode="decimal"
-                  type="number"
+                  type="text"
                   step="0.01"
                   min="0"
                   value={countedCash}
@@ -519,7 +519,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                     عداد الكيلومترات النهائي
                   </label>
                   <input inputMode="decimal"
-                    type="number"
+                    type="text"
                     min={details.trip.startOdometer || 0}
                     value={endOdometer}
                     onChange={(e) => setEndOdometer(e.target.value)}
@@ -666,7 +666,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                             </button>
                             <input inputMode="decimal"
                               className="van-settle-count-qty"
-                              type="number"
+                              type="text"
                               min="0"
                               value={raw ?? ''}
                               placeholder={String(item.qty)}

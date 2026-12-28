@@ -242,7 +242,7 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t, isB
                           </button>
                           <input
                             className="van-settle-count-qty"
-                            type="number" inputMode="numeric"
+                            type="text" inputMode="numeric"
                             min="0"
                             step="1"
                             value={enteredStr !== undefined ? enteredStr : ''}

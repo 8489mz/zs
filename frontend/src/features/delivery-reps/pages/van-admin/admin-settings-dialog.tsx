@@ -132,7 +132,7 @@ export function AdminSettingsDialog({
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
               <input inputMode="decimal"
-                type="number"
+                type="text"
                 min={0}
                 max={100}
                 value={discountCapDraft}

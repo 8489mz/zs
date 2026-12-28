@@ -129,7 +129,7 @@ export const CashCounting: React.FC<CashCountingProps> = ({
                     </span>
                   )}
                   <input
-                    type="number"
+                    type="text"
                     step="0.01"
                     inputMode="decimal"
                     autoComplete="off"
@@ -145,7 +145,7 @@ export const CashCounting: React.FC<CashCountingProps> = ({
           <input
             id="counted_physical_cash_input"
             name="counted_physical_cash_amount"
-            type="number"
+            type="text"
             step="0.01"
             inputMode="decimal"
             autoComplete="off"
