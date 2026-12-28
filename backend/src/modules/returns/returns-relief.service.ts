@@ -20,7 +20,11 @@ import {
 } from './engines/conditional-header-discount-return.engine';
 import { allocateInvoiceDiscount, deriveInvoiceLevelDiscount } from '../sales/engines/invoice-discount.engine';
 import { type ReturnInputItem } from './returns.types';
-import { fetchLateDiscountTotals, lateDiscountNetFactor } from '../../common/utils/van-late-discount.helper';
+import {
+  assertNoForfeitWithLateDiscount,
+  fetchLateDiscountTotals,
+  lateDiscountNetFactor,
+} from '../../common/utils/van-late-discount.helper';
 
 /**
  * ReturnsReliefService — slice S2 of the returns split.
@@ -218,13 +222,10 @@ export class ReturnsReliefService {
       .executeTakeFirst();
     if (!sale) throw new AppError('Invoice not found', 'INVOICE_NOT_FOUND', 404);
     const lateDiscount = await fetchLateDiscountTotals(this.db, scope.tenantId, Number(sale.id));
-    if (lateDiscount.amount > 0 && (payload.forfeitHeaderDiscount || payload.goodwillRefundAmount != null)) {
-      throw new AppError(
-        'إلغاء خصم الفاتورة أو التسوية الودية غير متاح على فاتورة عليها خصم لاحق؛ المرتجع يُحسب صافي الخصم اللاحق',
-        'FORFEIT_LATE_DISCOUNT_NOT_SUPPORTED',
-        400,
-      );
-    }
+    assertNoForfeitWithLateDiscount(
+      lateDiscount.amount,
+      Boolean(payload.forfeitHeaderDiscount || payload.goodwillRefundAmount != null),
+    );
     const saleItems = await this.db
       .selectFrom('sale_items')
       .selectAll()

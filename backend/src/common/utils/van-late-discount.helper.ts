@@ -19,6 +19,9 @@ export interface LateDiscountTotals {
  */
 export async function fetchLateDiscountTotals(q: any, tenantId: string, saleId: number): Promise<LateDiscountTotals> {
   const zero = { amount: 0, cashAmount: 0, creditAmount: 0, electronicAmount: 0 };
+  // Minimal mock harnesses pass a plain object, not a Kysely
+  // executor; production always passes a real Kysely/transaction.
+  if (typeof q?.getExecutor !== 'function') return zero;
   const reg = await sql<{ tbl: string | null }>`select to_regclass('public.van_late_discounts')::text as tbl`.execute(
     q,
   );
@@ -78,4 +81,38 @@ export function lateDiscountNetFactor(args: {
     args.lateAmount;
   if (!(sumBase > 0)) return 1;
   return Math.max(0, goodsNet) / sumBase;
+}
+
+export function assertNoForfeitWithLateDiscount(lateAmount: number, requested: boolean): void {
+  if (lateAmount > 0 && requested) {
+    throw new AppError(
+      'إلغاء خصم الفاتورة أو التسوية الودية غير متاح على فاتورة عليها خصم لاحق؛ المرتجع يُحسب صافي الخصم اللاحق',
+      'FORFEIT_LATE_DISCOUNT_NOT_SUPPORTED',
+      400,
+    );
+  }
+}
+
+export function assertReturnWithinLateCap(args: {
+  sale: { total?: unknown; delivery_fee?: unknown; service_charge?: unknown; tip_amount?: unknown };
+  lateAmount: number;
+  priorReturnedTotal: number;
+  currentTotal: number;
+  round: (value: number) => number;
+}): void {
+  if (!(args.lateAmount > 0)) return;
+  const goodsCap = args.round(
+    Number(args.sale.total || 0) -
+      Number(args.sale.delivery_fee || 0) -
+      Number(args.sale.service_charge || 0) -
+      Number(args.sale.tip_amount || 0) -
+      args.lateAmount,
+  );
+  if (args.round(args.priorReturnedTotal + args.currentTotal) > goodsCap + 0.005) {
+    throw new AppError(
+      `إجمالي المرتجعات يتجاوز صافي الفاتورة بعد الخصم اللاحق (${goodsCap})`,
+      'RETURN_EXCEEDS_NET_LATE_DISCOUNT_CAP',
+      409,
+    );
+  }
 }

@@ -25,7 +25,7 @@ import { allocateLegacySaleLines } from '../sales/engines/invoice-discount.engin
 import { restoreImportLotsFromSalesReturn } from '../import-sales/helpers/import-lot-allocation.helper';
 import { type ReturnInputItem, type ExchangeReturnContext, type ReturnDocumentInput } from './returns.types';
 import { exactBaseQty, roundBaseQty } from '../../common/utils/unit-base-qty.util';
-import { fetchLateDiscountTotals, lateDiscountNetFactor } from '../../common/utils/van-late-discount.helper';
+import { assertNoForfeitWithLateDiscount, assertReturnWithinLateCap, fetchLateDiscountTotals, lateDiscountNetFactor } from '../../common/utils/van-late-discount.helper';
 
 /**
  * ReturnsSaleReturnService — slice S5 of the returns split.
@@ -97,12 +97,8 @@ export class ReturnsSaleReturnService {
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
     const sale = await trx.selectFrom('sales').selectAll().where('id', '=', Number(payload.invoiceId)).where('status', '=', 'posted').where(this.tenantPredicate(auth)).forUpdate().executeTakeFirst();
     if (!sale) throw new AppError('Invoice not found', 'INVOICE_NOT_FOUND', 404);
-    // INV-VAN-RETURN-CAP-NET-LATE-DISCOUNT: the generic return caps
-    // NET of supervisor late discounts, per leg, exactly like the
-    // field return — otherwise 70 invoice + 30 late discount
-    // refunds another 70 through /returns.
-    const lateDiscount = await fetchLateDiscountTotals(trx, scope.tenantId, Number(sale.id));
-    // INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: the generic
+    // Generic return caps NET of late discounts, per leg (see helper).
+    const lateDiscount = await fetchLateDiscountTotals(trx, scope.tenantId, Number(sale.id)); // INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: the generic
     // /returns path must refuse a cash refund on a settled van trip
     // exactly like the field-return approval does — the cash was
     // delivered to the safe at settlement. Lock the trip row FOR
@@ -167,9 +163,7 @@ export class ReturnsSaleReturnService {
     if (exchangePrepared && (!sale.customer_id || (!isSettledCodDelivery && hasUnpaidExchangeBalance(Number(sale.total) - lateDiscount.amount, Math.max(0, Number(sale.paid_amount) - lateDiscount.cashAmount - lateDiscount.electronicAmount), Number(sale.store_credit_used || 0), moneyDigits)))) {
       throw new AppError('الاستبدال يتطلب فاتورة مسددة وعميلها مسجلاً؛ سوِّ المديونية أولاً', 'EXCHANGE_UNPAID_SOURCE', 422);
     }
-    if (lateDiscount.amount > 0 && (payload.forfeitHeaderDiscount || payload.goodwillRefundAmount != null)) {
-      throw new AppError('إلغاء خصم الفاتورة أو التسوية الودية غير متاح على فاتورة عليها خصم لاحق؛ المرتجع يُحسب صافي الخصم اللاحق', 'FORFEIT_LATE_DISCOUNT_NOT_SUPPORTED', 400);
-    }
+    assertNoForfeitWithLateDiscount(lateDiscount.amount, Boolean(payload.forfeitHeaderDiscount || payload.goodwillRefundAmount != null));
     if (payload.settlementMode === 'store_credit' && !sale.customer_id) {
       throw new AppError('رصيد المتجر يتطلب عميلاً مرتبطاً بالفاتورة', 'RETURN_STORE_CREDIT_CUSTOMER_REQUIRED', 400);
     }
@@ -512,12 +506,7 @@ export class ReturnsSaleReturnService {
 
     const originalGoodsTotal = calculateReturnDocumentTotal(normalizedLines, moneyDigits);
     let total = originalGoodsTotal;
-    if (lateDiscount.amount > 0) {
-      const priorReturnedTotal = priorAllocations.reduce((sum, entry) => sum + entry.amount, 0);
-      const goodsCap = roundBookMoney(Number(sale.total || 0) - Number(sale.delivery_fee || 0) - Number(sale.service_charge || 0) - Number(sale.tip_amount || 0) - lateDiscount.amount, moneyDigits);
-      if (roundBookMoney(priorReturnedTotal + total, moneyDigits) > goodsCap + 0.005) {
-        throw new AppError(`إجمالي المرتجعات يتجاوز صافي الفاتورة بعد الخصم اللاحق (${goodsCap})`, 'RETURN_EXCEEDS_NET_LATE_DISCOUNT_CAP', 409);
-      }
+    assertReturnWithinLateCap({ sale, lateAmount: lateDiscount.amount, priorReturnedTotal: priorAllocations.reduce((sum, entry) => sum + entry.amount, 0), currentTotal: total, round: (v) => roundBookMoney(v, moneyDigits) });
     }
     // INV-RETURN-CONDITIONAL-DISCOUNT-FORFEIT: TWO merchant-chosen
     // modes — the system cannot know whether the header discount was
