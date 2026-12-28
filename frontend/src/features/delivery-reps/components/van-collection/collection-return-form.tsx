@@ -166,11 +166,17 @@ export function CollectionReturnForm({
                 setReturnReason('');
               }}
               options={[
-                ...eligibleSales.map((s) => ({
-                  value: String(s.id),
-                  label: `فاتورة #${s.docNo} - تاريخ: ${s.createdAt.slice(0, 10)} - إجمالي: ${s.total.toFixed(2)} ${getGlobalCurrencySymbol()}`,
-                  hint: s.discount > 0 ? `خصم: ${s.discount.toFixed(2)}` : undefined,
-                })),
+                ...eligibleSales.map((s) => {
+                  const paid = Number(s.paidAmount ?? (s.paymentType === 'credit' ? 0 : s.total));
+                  const remaining = Number(s.remainingAmount ?? Math.max(0, s.total - paid));
+                  const kind = remaining <= 0 ? 'كاش' : paid > 0 ? 'جزئي' : 'آجل';
+                  const dateAr = new Date(s.createdAt).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+                  return {
+                    value: String(s.id),
+                    label: `فاتورة ${s.docNo} — ${dateAr}`,
+                    hint: `الإجمالي ${s.total.toFixed(2)} ${getGlobalCurrencySymbol()} • ${kind} • مدفوع ${paid.toFixed(2)} • باقي ${remaining.toFixed(2)}${s.discount > 0 ? ` • خصم ${s.discount.toFixed(2)}` : ''}`,
+                  };
+                }),
               ]}
               placeholder={t('delivery_reps.van_collection_tab.s56', "اختر الفاتورة الأصلية")}
             />
@@ -202,12 +208,12 @@ export function CollectionReturnForm({
                 <div>
                   <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a', display: 'block' }}>{it.productName}</span>
                   <span style={{ fontSize: '11px', color: '#64748b' }}>
-                    {t('delivery_reps.van_collection_tab.s59', "المباع:")} {it.soldQty} {t('delivery_reps.van_collection_tab.s60', "| المرتجع سابقاً:")} {it.alreadyReturnedQty} {t('delivery_reps.van_collection_tab.s61', "| المتاح للإرجاع:")} {it.remainingReturnableQty}
+                    {t('delivery_reps.van_collection_tab.s59', "المباع:")} {it.soldQty} {t('delivery_reps.van_collection_tab.s60', "| المرتجع سابقاً:")} {it.alreadyReturnedQty} {t('delivery_reps.van_collection_tab.s61', "| المتاح للإرجاع:")} {it.remainingReturnableQty} {it.unitName || 'قطعة'}
                   </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 800, color: '#059669' }}>
-                    {it.netUnitPrice.toFixed(2)} <CurrencySymbol /> {t('delivery_reps.van_collection_tab.s62', "/ ق")}
+                  <span style={{ fontSize: '12px', fontWeight: 800, color: '#059669', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    {it.netUnitPrice.toFixed(2)} <CurrencySymbol /> / {it.unitName || 'قطعة'}
                   </span>
                   <button
                     type="button"

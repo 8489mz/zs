@@ -222,11 +222,24 @@ describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
     const handlers = renderForm({ eligibleSales: [cashSale], refundMethod: '', returnReason: '' });
     const picker = await screen.findByPlaceholderText('اختر الفاتورة الأصلية');
     fireEvent.click(picker);
-    const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith('فاتورة #VAN-261113-0002'));
+    const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith('فاتورة VAN-261113-0002'));
     fireEvent.click(option);
     expect(handlers.setSelectedSaleId).toHaveBeenCalledWith(100);
     expect(handlers.setRefundMethod).toHaveBeenCalledWith('');
     expect(handlers.setRefundMethod).not.toHaveBeenCalledWith('cash');
+  });
+
+  it('case 9 (INV-VAN-REAL-UNIT-LABELS): return price shows the real unit name, never the ق abbreviation', () => {
+    const sale = { ...cashSale, items: [{ ...cashSale.items[0], unitName: 'علبة', netUnitPrice: 770 }] };
+    renderForm({ sale });
+    expect(screen.getByText(/770\.00/)).toBeTruthy();
+    expect(document.body.textContent).toContain('/ علبة');
+    expect(document.body.textContent).not.toContain('/ ق');
+    const src = fs.readFileSync(path.resolve(__dirname, './collection-return-form.tsx'), 'utf8');
+    expect(src).toContain("whiteSpace: 'nowrap'");
+    const frontendDir = path.resolve(__dirname, '../../../../..');
+    const invariants = fs.readFileSync(path.join(frontendDir, '..', 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
+    expect(invariants.split('INV-VAN-REAL-UNIT-LABELS').length - 1).toBe(1);
   });
 
   it('case 10 (INV-VAN-RETURN-ACCOUNT-CREDIT): account-credit option always offered, no dead end', () => {

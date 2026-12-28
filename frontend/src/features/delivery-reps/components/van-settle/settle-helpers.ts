@@ -22,7 +22,7 @@ export const getPaymentMethodBadge = (method: string) => {
     case 'vodafone_cash':
       return { label: 'محفظة إلكترونية (فودافون كاش)', bg: '#fff1f2', color: '#e11d48' };
     default:
-      return { label: method, bg: '#f1f5f9', color: '#475569' };
+      return { label: 'طريقة دفع أخرى', bg: '#f1f5f9', color: '#475569' };
   }
 }
 
@@ -31,10 +31,22 @@ export const getReturnStatusBadge = (status: string) => {
     case 'approved':
       return { label: 'معتمد ومضاف للسيارة', bg: '#dcfce7', color: '#15803d' };
     case 'pending':
+    case 'pending_approval':
       return { label: 'قيد مراجعة الإدارة', bg: '#fef3c7', color: '#b45309' };
     case 'rejected':
       return { label: 'مرفوض', bg: '#fee2e2', color: '#b91c1c' };
     default:
-      return { label: status, bg: '#f1f5f9', color: '#475569' };
+      return { label: 'حالة أخرى', bg: '#f1f5f9', color: '#475569' };
   }
 }
+
+export const RETURN_REASON_LABELS: Record<string, string> = {
+  damaged: 'بضاعة تالفة / كسر',
+  expired: 'انتهاء الصلاحية',
+  manufacturing_defect: 'عيب صناعة / تعبئة',
+  stagnant: 'بضاعة راكدة',
+  order_mismatch: 'اختلاف الطلب',
+  customer_request: 'رغبة العميل / رفض استلام',
+};
+export const returnReasonLabel = (reason?: string | null) =>
+  (reason && RETURN_REASON_LABELS[reason]) || 'سبب آخر';

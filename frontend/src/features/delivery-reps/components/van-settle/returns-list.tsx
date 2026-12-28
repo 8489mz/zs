@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next';
 import type { VanSettleTabProps } from './van-settle-types';
 // formatTime is imported (not a prop): the span uses it once, prep §3 omits it
 // from the props and the S8 mount does not pass it — see build-s11-v51.cjs.
-import { formatTime } from './settle-helpers';
+import { formatTime, returnReasonLabel } from './settle-helpers';
 
 export interface ReturnsListProps {
   returns: NonNullable<VanSettleTabProps['returns']>;
@@ -62,11 +62,11 @@ export const ReturnsList: React.FC<ReturnsListProps> = ({ returns, getReturnStat
                             fontSize: '10.5px',
                           }}
                         >
-                          {isCashRefund ? t('delivery_reps.van_settle_tab.s80', "دفع نقدي كاش من السيارة") : t('delivery_reps.van_settle_tab.s81', "خصم من رصيد العميل (آجل)")}
+                          {isCashRefund ? 'دفع كاش من السيارة' : ret.refundMethod === 'account' ? 'رصيد في حساب العميل' : 'خصم من مديونية العميل'}
                         </span>
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#64748b' }}>
-                        <span>{t('delivery_reps.van_settle_tab.s82', "السبب:")} {ret.returnReason || t('delivery_reps.van_settle_tab.s83', "بضاعة راكدة / استبدال")}</span>
+                        <span>{t('delivery_reps.van_settle_tab.s82', "السبب:")} {returnReasonLabel(ret.returnReason)}</span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <span
                             style={{
