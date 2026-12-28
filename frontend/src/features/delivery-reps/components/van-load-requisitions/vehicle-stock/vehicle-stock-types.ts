@@ -33,6 +33,7 @@ export interface VehicleStockSummary {
   totalItems: number;
   countedItems: number;
   uncountedItems: number;
+  totalCountedQty: number;
   diffItems: number;
   deficitItems: number;
   surplusItems: number;
@@ -58,17 +59,44 @@ export function buildVehicleStockRows(
   );
 
   const sourceList = deferred
-    ? deferred.items.map((d) => {
-        const live = retailByProduct.get(d.productId);
-        return {
-          productId: d.productId,
-          productName: d.productName,
-          barcode: (live as { barcode?: string } | undefined)?.barcode,
-          unitName: (live as { unitName?: string } | undefined)?.unitName || 'قطعة',
-          bookQty: Number(d.expectedQty || 0),
-          retailPrice: Number(live?.retailPrice || 0),
-        };
-      })
+    ? (() => {
+        const merged = new Map<
+          number,
+          {
+            productId: number;
+            productName: string;
+            barcode?: string;
+            unitName: string;
+            bookQty: number;
+            retailPrice: number;
+          }
+        >();
+        for (const d of deferred.items) {
+          const live = retailByProduct.get(d.productId);
+          merged.set(d.productId, {
+            productId: d.productId,
+            productName: live?.productName || d.productName,
+            barcode: (live as { barcode?: string } | undefined)?.barcode,
+            unitName: (live as { unitName?: string } | undefined)?.unitName || 'قطعة',
+            bookQty: live ? Number(live.qty || 0) : Number(d.expectedQty || 0),
+            retailPrice: Number(live?.retailPrice || 0),
+          });
+        }
+        // Defense-in-depth parity with cumulative resolveDeferredStockCount:
+        // include every live item on the vehicle even if a snapshot predates new loads.
+        for (const item of selected.items) {
+          if (merged.has(item.productId)) continue;
+          merged.set(item.productId, {
+            productId: item.productId,
+            productName: item.productName,
+            barcode: (item as { barcode?: string }).barcode,
+            unitName: (item as { unitName?: string }).unitName || 'قطعة',
+            bookQty: Number(item.qty || 0),
+            retailPrice: Number(item.retailPrice || 0),
+          });
+        }
+        return [...merged.values()];
+      })()
     : selected.items.map((item) => ({
         productId: item.productId,
         productName: item.productName,
@@ -132,6 +160,7 @@ export function buildVehicleStockRows(
 
 export function summarizeVehicleStock(rows: VehicleStockRowView[]): VehicleStockSummary {
   let countedItems = 0;
+  let totalCountedQty = 0;
   let diffItems = 0;
   let deficitItems = 0;
   let surplusItems = 0;
@@ -148,7 +177,10 @@ export function summarizeVehicleStock(rows: VehicleStockRowView[]): VehicleStock
   for (const r of rows) {
     totalBookQty += r.bookQty;
     if (!r.countedValid) hasInvalidCount = true;
-    if (r.countedNum !== null) countedItems += 1;
+    if (r.countedNum !== null) {
+      countedItems += 1;
+      totalCountedQty += r.countedNum;
+    }
     if (r.hasDiff) {
       diffItems += 1;
       if ((r.diff ?? 0) < 0) deficitItems += 1;
@@ -169,6 +201,7 @@ export function summarizeVehicleStock(rows: VehicleStockRowView[]): VehicleStock
     totalItems: rows.length,
     countedItems,
     uncountedItems: rows.length - countedItems,
+    totalCountedQty,
     diffItems,
     deficitItems,
     surplusItems,

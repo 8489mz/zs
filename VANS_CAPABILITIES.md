@@ -53,6 +53,12 @@
 
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
 
+<a id="cap-van-deferred-count-cumulative-admin-2026-12-28"></a>
+### تطابق الجرد الصباحي التراكمي لشاشة المشرف مع محرك الاعتماد (2026-12-28)
+- **السلوك والحدود:** عند وجود جرد صباحي معلّق واحد أو أكثر على سيارة مندوب، يعيد `listVehicleStock` في حقل `pendingDeferredCount.items` الاتحاد التراكمي لكل لقطات الرحلات غير المحسومة مع كافة الأصناف غير الصفرية الحالية على السيارة بالرصيد الدفتري الحي (`expectedQty = 0` للأصناف المباعة بالكامل)، مطابقاً تماماً لقائمة التحقق في `resolveDeferredStockCount`؛ مما يمنع تعثر `VAN_DEFERRED_COUNT_INCOMPLETE` عند تحميل أو بيع بضاعة بعد تأجيل الجرد. وتطبّق الواجهة (`buildVehicleStockRows`) نفس الدمج التراكمي كحماية إضافية، وتُظهر تحذير مزامنة الأوفلاين قبل «إرجاع الكل» متى وُجدت رحلة مفتوحة (حتى مع جرد معلق)، وتعرض إجمالي المعدود الفعلي في نافذة التأكيد دون التراجع للرصيد الدفتري عند عدّ صفر، مع شريط إرشادي بزر `مطابقة الكل للدفتري` عند الانتقال لوضع الإرجاع قبل إكمال العدّ، وتوحيد اختيار طريقة صرف العمولة في `SettleCommissionModal` عبر `CustomSelect`.
+- **مصادر التنفيذ:** `backend/src/modules/delivery-reps/services/van-vehicle-stock-admin.service.ts`، `frontend/src/features/delivery-reps/components/van-load-requisitions/{vehicle-stock-panel.tsx,vehicle-stock/vehicle-stock-types.ts,vehicle-stock/VehicleStockConfirmDialog.tsx}`، `frontend/src/features/delivery-reps/components/van-targets/SettleCommissionModal.tsx`.
+- **الاختبارات والحالة (2026-12-28، فرع `fix/van-deferred-count-cumulative`):** اختبار PGlite تنفيذي حقيقي في `backend/test/critical/van-vehicle-stock-admin.spec.ts` (دمج لقطتي رحلتين معلقتين + صنف محمّل لاحقاً + تمرير الناتج مباشرة إلى `resolveDeferredStockCount`) واختبارات `frontend/src/features/delivery-reps/components/van-load-requisitions/vehicle-stock-panel.spec.tsx` و`VanRepTargetsAdminTab.spec.tsx`.
+
 <a id="cap-van-admin-ui-ux-overhaul-2026-12-28"></a>
 ### تحديث تجربة المستخدم وواجهات مركز إدارة الفان والمناديب (Frontend UI/UX — 2026-12-28)
 - **السلوك والحدود (واجهة فقط — بدون تعديل باك إند أو حسابات):**

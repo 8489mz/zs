@@ -58,6 +58,33 @@ export class VanVehicleStockAdminService {
     return this.db;
   }
 
+  private async queryLocationNonZeroStock(
+    tenantId: string,
+    locationId: number,
+  ): Promise<Array<{ productId: number; productName: string; qty: number; costPrice: number; retailPrice: number }>> {
+    return this.anyDb
+      .selectFrom('product_location_stock as pls')
+      .innerJoin('products as p', (join: { onRef: (a: string, op: string, b: string) => unknown }) =>
+        (join.onRef('p.id', '=', 'pls.product_id') as { onRef: (a: string, op: string, b: string) => unknown }).onRef(
+          'p.tenant_id',
+          '=',
+          'pls.tenant_id',
+        ),
+      )
+      .select([
+        'p.id as productId',
+        'p.name as productName',
+        sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
+        sql<number>`cast(coalesce(p.cost_price, 0) as numeric)`.as('costPrice'),
+        sql<number>`cast(coalesce(p.retail_price, 0) as numeric)`.as('retailPrice'),
+      ])
+      .where('pls.location_id', '=', locationId)
+      .where('pls.tenant_id', '=', tenantId)
+      .where(sql<boolean>`cast(pls.qty as numeric) <> 0`)
+      .orderBy('p.name', 'asc')
+      .execute();
+  }
+
   async listVehicleStock(tenantId: string) {
     const reps = await this.anyDb
       .selectFrom('delivery_representatives as dr')
@@ -95,7 +122,7 @@ export class VanVehicleStockAdminService {
       }
       const repId = Number(rep.repId);
       const vanLocationId = rep.vanLocationId ? Number(rep.vanLocationId) : null;
-      const [openTrip, pendingDeferred, items] = await Promise.all([
+      const [openTrip, pendingDeferredTrips, allNonZeroItems] = await Promise.all([
         this.anyDb
           .selectFrom('van_sales_trips')
           .select(['id', 'opened_at', 'source_warehouse_id'])
@@ -106,40 +133,49 @@ export class VanVehicleStockAdminService {
           .executeTakeFirst(),
         this.anyDb
           .selectFrom('van_sales_trips')
-          .select(['id', 'stock_count_deferred_at', 'stock_count_snapshot', 'source_warehouse_id'])
+          .select(['id', 'van_location_id', 'stock_count_deferred_at', 'stock_count_snapshot', 'source_warehouse_id'])
           .where('tenant_id', '=', tenantId)
           .where('rep_id', '=', repId)
           .where('stock_count_deferred_at', 'is not', null)
           .where('stock_count_resolved_at', 'is', null)
           .orderBy('id', 'desc')
-          .executeTakeFirst()
-          .catch(() => null),
-        vanLocationId
-          ? this.anyDb
-              .selectFrom('product_location_stock as pls')
-              .innerJoin('products as p', (join: any) =>
-                join.onRef('p.id', '=', 'pls.product_id').onRef('p.tenant_id', '=', 'pls.tenant_id'),
-              )
-              .select([
-                'p.id as productId',
-                'p.name as productName',
-                sql<number>`cast(coalesce(pls.qty, 0) as numeric)`.as('qty'),
-                sql<number>`cast(coalesce(p.cost_price, 0) as numeric)`.as('costPrice'),
-                sql<number>`cast(coalesce(p.retail_price, 0) as numeric)`.as('retailPrice'),
-              ])
-              .where('pls.location_id', '=', vanLocationId)
-              .where('pls.tenant_id', '=', tenantId)
-              .where(sql<boolean>`cast(pls.qty as numeric) > 0`)
-              .orderBy('p.name', 'asc')
-              .execute()
-          : Promise.resolve([]),
+          .execute()
+          .catch(() => []),
+        vanLocationId ? this.queryLocationNonZeroStock(tenantId, vanLocationId) : Promise.resolve([]),
       ]);
-      const snapshot =
-        pendingDeferred == null
-          ? []
-          : typeof pendingDeferred.stock_count_snapshot === 'string'
-            ? JSON.parse(pendingDeferred.stock_count_snapshot)
-            : pendingDeferred.stock_count_snapshot || [];
+      const items = allNonZeroItems.filter((i) => Number(i.qty || 0) > 0);
+      const pendingDeferred = pendingDeferredTrips[0] || null;
+      // Cumulative parity with resolveDeferredStockCount: expected is the
+      // union of every unresolved trip's snapshot + current non-zero stock
+      // on the vehicle, priced at current live qty (0 if sold out).
+      let deferredItems: { productId: number; productName: string; expectedQty: number }[] = [];
+      if (pendingDeferred) {
+        const snapshotById = new Map<number, { productId: number; productName?: string }>();
+        for (const t of [...pendingDeferredTrips].reverse()) {
+          const rows: Array<{ productId: number; productName?: string }> =
+            typeof t.stock_count_snapshot === 'string'
+              ? JSON.parse(t.stock_count_snapshot)
+              : t.stock_count_snapshot || [];
+          for (const r of rows) snapshotById.set(Number(r.productId), r);
+        }
+        const deferredLocId = pendingDeferred.van_location_id ? Number(pendingDeferred.van_location_id) : vanLocationId;
+        const deferredLocStock =
+          deferredLocId && deferredLocId !== vanLocationId
+            ? await this.queryLocationNonZeroStock(tenantId, deferredLocId)
+            : allNonZeroItems;
+        const currentById = new Map(deferredLocStock.map((r) => [Number(r.productId), r]));
+        deferredItems = [...new Set([...snapshotById.keys(), ...currentById.keys()])]
+          .map((productId) => {
+            const cur = currentById.get(productId);
+            const snap = snapshotById.get(productId);
+            return {
+              productId,
+              productName: String(cur?.productName || snap?.productName || ''),
+              expectedQty: Number(cur?.qty || 0),
+            };
+          })
+          .sort((a, b) => a.productName.localeCompare(b.productName, 'ar') || a.productId - b.productId);
+      }
       // Inactive rep with an empty vehicle and nothing pending
       // is history, not a vehicle to manage — keep the list clean.
       const repActive = rep.repActive !== false && rep.repActive !== 0;
@@ -161,11 +197,7 @@ export class VanVehicleStockAdminService {
               sourceWarehouseId: pendingDeferred.source_warehouse_id
                 ? Number(pendingDeferred.source_warehouse_id)
                 : null,
-              items: snapshot.map((i: any) => ({
-                productId: Number(i.productId),
-                productName: String(i.productName || ''),
-                expectedQty: Number(i.expectedQty || 0),
-              })),
+              items: deferredItems,
             }
           : null,
         items: items.map((i: any) => ({

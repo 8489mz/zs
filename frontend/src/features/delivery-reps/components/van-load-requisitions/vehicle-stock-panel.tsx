@@ -74,8 +74,49 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
             >
               <AlertTriangleIcon size={17} color="#d97706" style={{ flexShrink: 0 }} />
               <span>
-                يوجد جرد صباحي معلق على هذه السيارة (رحلة #{ctrl.deferred.tripId}) — عدّ البضاعة الفعلية ثم اختر مصيرها من الشريط السفلي؛ يتعطل التحميل الإضافي لحين إنهاء الجرد.
+                يوجد جرد صباحي معلق على هذه السيارة (رحلة #{ctrl.deferred.tripId}) — يشمل الجرد التراكمي كافة الأصناف الحالية على السيارة ({ctrl.summary.totalItems} صنف). عدّ البضاعة الفعلية أولاً ثم اختر مصيرها من الشريط السفلي؛ يتعطل التحميل الإضافي لحين إنهاء الجرد.
               </span>
+            </div>
+          )}
+
+          {ctrl.deferred && ctrl.mode === 'return' && ctrl.summary.uncountedItems > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '10px',
+                padding: '9px 14px',
+                borderRadius: '10px',
+                background: '#eef2ff',
+                border: '1px solid #c7d2fe',
+                color: '#1e1b4b',
+                fontSize: '12px',
+                fontWeight: 600,
+              }}
+            >
+              <span>
+                قبل اعتماد الإرجاع، يلزم استكمال عدّ {ctrl.summary.uncountedItems} صنف في وضع «جرد» أو مطابقة الكل للدفتري أولاً.
+              </span>
+              <button
+                type="button"
+                onClick={ctrl.handleMatchAllToBook}
+                style={{
+                  height: '30px',
+                  padding: '0 12px',
+                  borderRadius: '7px',
+                  border: '1px solid #86efac',
+                  background: '#f0fdf4',
+                  color: '#166534',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                مطابقة الكل للدفتري
+              </button>
             </div>
           )}
 
