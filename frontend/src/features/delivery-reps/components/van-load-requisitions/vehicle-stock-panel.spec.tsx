@@ -141,18 +141,49 @@ describe('VehicleStockPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'إرجاع الكل للمخزن' }));
     expect(await screen.findByText('تأكيد إرجاع كامل البضاعة للمخزن')).toBeTruthy();
     expect((screen.getByLabelText('يرجع صنف أ') as HTMLInputElement).value).toBe('10');
+    // No open trip: no offline-sync warning.
+    expect(screen.queryByText(/مزامنة كل معاملات الأوفلاين/)).toBeNull();
 
     fireEvent.change(screen.getByLabelText(/كلمة مرور المشرف/), { target: { value: 'secret123' } });
     fireEvent.click(screen.getByRole('button', { name: 'تأكيد التنفيذ' }));
 
     await waitFor(() => expect(mockReturn).toHaveBeenCalled());
+    const callArg = mockReturn.mock.calls.at(-1)?.[1] as Record<string, unknown>;
     expect(mockReturn).toHaveBeenCalledWith(
       101,
       expect.objectContaining({
         warehouseId: 4,
-        items: [{ productId: 1, qty: 10 }],
+        returnAll: true,
         supervisorPassword: 'secret123',
       }),
     );
+    expect(callArg.items).toBeUndefined();
+  });
+
+  it('warns about offline sync before return-all while a trip is open and flags inactive reps', async () => {
+    mockList.mockResolvedValue([
+      {
+        ...deferredVehicle,
+        repActive: false,
+        pendingDeferredCount: null,
+        openTrip: { tripId: 56, openedAt: '2026-12-28T08:00:00.000Z' },
+      },
+    ]);
+    mockReturn.mockResolvedValue({ ok: true, docNo: 'VLR-261228-0001', returnedItems: 1 });
+    renderPanel();
+
+    expect(await screen.findByText(/رحلة مفتوحة #56/)).toBeTruthy();
+    expect(screen.getByText(/مندوب موقوف/)).toBeTruthy();
+    // Warning appears when return-all confirmation opens, before confirming.
+    expect(screen.queryByText(/مزامنة كل معاملات الأوفلاين/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'إرجاع الكل للمخزن' }));
+    expect(await screen.findByText(/مزامنة كل معاملات الأوفلاين/)).toBeTruthy();
+    expect(screen.getByText(/لسه ما اتزامنش مش ظاهر/)).toBeTruthy();
+
+    // Cancel and choose partial return instead: warning goes away.
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إرجاع محدد للمخزن' }));
+    expect(await screen.findByText('تأكيد إرجاع أصناف محددة للمخزن')).toBeTruthy();
+    expect(screen.queryByText(/مزامنة كل معاملات الأوفلاين/)).toBeNull();
   });
 });

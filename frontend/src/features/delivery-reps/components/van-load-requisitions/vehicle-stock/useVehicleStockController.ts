@@ -218,10 +218,11 @@ export function useVehicleStockController() {
       toast.error('ادخل كلمة مرور المشرف لتأكيد الإرجاع');
       return;
     }
-    const items = allRows
-      .map((row) => ({ productId: row.productId, qty: confirmChoice === 'return_all' ? row.bookQty : row.returnNum }))
-      .filter((item) => item.qty > 0);
-    if (items.length === 0) {
+    const isReturnAll = confirmChoice === 'return_all';
+    const items = isReturnAll
+      ? []
+      : allRows.map((row) => ({ productId: row.productId, qty: row.returnNum })).filter((item) => item.qty > 0);
+    if (!isReturnAll && items.length === 0) {
       toast.error('لا توجد كميات صالحة للإرجاع');
       return;
     }
@@ -232,11 +233,18 @@ export function useVehicleStockController() {
     try {
       const res = await vanSalesApi.returnVehicleStock(selected.repId, {
         warehouseId,
-        items,
+        // إرجاع الكل: السيرفر يقرأ بضاعة العربية الحالية لحظة
+        // التنفيذ، مش الكميات اللي الشاشة شافتها.
+        ...(isReturnAll ? { returnAll: true } : { items }),
         supervisorPassword: password,
         clientTxId: clientTxIdRef.current,
       });
       toast.success(`تم إرجاع البضاعة للمخزن بمستند ${res.docNo}`);
+      for (const w of res.batchWarnings || []) {
+        toast.error(
+          `تنبيه تشغيلات: «${w.productName}» رجع ${w.qty} لكن التشغيلات اللي اتحركت ${w.batchMovedQty} بس — راجع التشغيلات المنتهية أو الناقصة`,
+        );
+      }
       setReturnQty({});
       setPassword('');
       setConfirmChoice(null);
@@ -252,43 +260,16 @@ export function useVehicleStockController() {
   };
 
   return {
-    vehicles,
-    warehouses,
-    warehousesError,
-    isLoading,
-    isError,
-    refetch,
-    selected,
-    deferred,
-    mode,
-    setMode: (next: VehicleStockMode) => {
-      setMode(next);
-      clientTxIdRef.current = '';
-    },
-    filter,
-    setFilter,
-    itemSearch,
-    setItemSearch,
-    allRows,
-    visibleRows,
-    summary,
-    warehouseId,
-    setWarehouseId: (id: number) => {
-      clientTxIdRef.current = '';
-      setWarehouseId(id);
-    },
-    password,
-    setPassword,
-    confirmChoice,
-    setConfirmChoice,
-    submitting,
-    pickVehicle,
-    handleMatchAllToBook,
-    handleFillRowReturnAll,
-    handleRequestAction,
-    handleConfirmExecution,
-    onCountedChange: (productId: number, val: string) =>
-      setCounted((prev) => ({ ...prev, [productId]: val })),
+    vehicles, warehouses, warehousesError, isLoading, isError, refetch,
+    selected, deferred, mode,
+    setMode: (next: VehicleStockMode) => { setMode(next); clientTxIdRef.current = ''; },
+    filter, setFilter, itemSearch, setItemSearch,
+    allRows, visibleRows, summary, warehouseId,
+    setWarehouseId: (id: number) => { clientTxIdRef.current = ''; setWarehouseId(id); },
+    password, setPassword, confirmChoice, setConfirmChoice, submitting,
+    pickVehicle, handleMatchAllToBook, handleFillRowReturnAll,
+    handleRequestAction, handleConfirmExecution,
+    onCountedChange: (productId: number, val: string) => setCounted((prev) => ({ ...prev, [productId]: val })),
     onReturnQtyChange: (productId: number, val: string) => {
       clientTxIdRef.current = '';
       setReturnQty((prev) => ({ ...prev, [productId]: val }));

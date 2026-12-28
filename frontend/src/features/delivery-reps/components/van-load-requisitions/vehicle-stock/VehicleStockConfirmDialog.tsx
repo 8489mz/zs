@@ -86,6 +86,27 @@ export function VehicleStockConfirmDialog({
       }
     >
       <div dir="rtl" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {choice === 'return_all' && !isDeferred && selected.openTrip && selected.items.length > 0 && (
+          <p
+            role="alert"
+            style={{
+              fontSize: '12.5px',
+              fontWeight: 700,
+              color: '#92400e',
+              background: '#fffbeb',
+              border: '1px solid #fcd34d',
+              borderRadius: '9px',
+              padding: '9px 11px',
+              lineHeight: 1.7,
+              margin: 0,
+            }}
+          >
+            تنبيه: الرحلة مفتوحة والمندوب في الشارع — قبل إرجاع الكل تأكد أن جهاز المندوب متصل بالإنترنت وتمت
+            مزامنة كل معاملات الأوفلاين، لأن أي بيع أو مرتجع لسه ما اتزامنش مش ظاهر في بضاعة العربية هنا،
+            والإرجاع هيفرّغ رصيد العربية الدفتري كله للمخزن.
+          </p>
+        )}
+
         {/* Totals Recap */}
         <div
           className="van-hub-num"

@@ -6,8 +6,10 @@
  * inside أذونات التحميل ← مخزن السيارة. Pins, real service +
  * accounting posting on PGlite:
  * 1. List names rep/plate/items/open-trip/pending morning count.
- * 2. Direct return refuses while a trip is open (rep in street)
- *    and while a morning count is pending (count first).
+ * 2. Direct return works mid-trip, but refuses while a morning
+ *    count is pending (count first), while settlement is
+ *    submitted, and while a field return / damaged swap for the
+ *    rep is pending_approval. Cost is products.cost_price.
  * 3. Return part: one VLR document, paired movements, balanced
  *    unload journal, audit; clientTxId retry returns it, no dup.
  * 4. Over-vehicle qty and wrong supervisor password refuse.
@@ -18,6 +20,8 @@
 
 import 'reflect-metadata';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
@@ -87,6 +91,8 @@ async function makeDb(): Promise<Kysely<Database>> {
     CREATE TABLE pharmacy_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, drug_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
     CREATE TABLE inventory_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint, batch_number text, expiry_date text, quantity numeric DEFAULT 0, location_id bigint, status text, unit_cost numeric DEFAULT 0, supplier_name text, updated_at timestamptz);
     CREATE TABLE audit_logs (id bigserial PRIMARY KEY, tenant_id text, account_id text, action text, details text, event_code text, target_tenant_id text, created_by bigint, impersonated_by bigint, created_at timestamptz DEFAULT NOW());
+    CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, status text);
+    CREATE TABLE van_damaged_swaps (id bigserial PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, rep_id bigint, status text);
   `);
   return db;
 }
@@ -546,6 +552,289 @@ async function main(): Promise<void> {
       'duplicate lines aggregate',
     );
     assert.equal(await locationQty(anyDb, VAN), 5);
+
+    // Submitted settlement: return locked until receipt confirmed.
+    await anyDb
+      .updateTable('van_sales_trips')
+      .set({ settlement_status: 'submitted_by_rep' })
+      .where('id', '=', 56)
+      .execute();
+    await expectCode(
+      service.returnVehicleStock(
+        TENANT,
+        ACCOUNT,
+        REP,
+        {
+          warehouseId: WH,
+          items: [{ productId: P1, qty: 1 }],
+          supervisorPassword: 'supervisor-pass-1',
+          clientTxId: 'tx-sub',
+        },
+        adminAuth,
+      ),
+      'VAN_SETTLEMENT_SUBMITTED_RETURN_LOCKED',
+      'submitted settlement locks return',
+    );
+    assert.equal(await locationQty(anyDb, VAN), 5);
+    await anyDb.updateTable('van_sales_trips').set({ settlement_status: null }).where('id', '=', 56).execute();
+
+    // Pending supervisor approvals block the vehicle return: a
+    // field return or damaged swap still pending_approval for
+    // THIS rep would move stock/money after the vehicle emptied.
+    // Another rep's pending row must not block this vehicle.
+    await anyDb
+      .insertInto('van_field_returns')
+      .values([
+        { id: 1, tenant_id: TENANT, account_id: ACCOUNT, trip_id: 56, rep_id: REP, status: 'pending_approval' },
+        { id: 2, tenant_id: TENANT, account_id: ACCOUNT, trip_id: 99, rep_id: 999, status: 'pending_approval' },
+      ])
+      .execute();
+    await expectCode(
+      service.returnVehicleStock(
+        TENANT,
+        ACCOUNT,
+        REP,
+        {
+          warehouseId: WH,
+          items: [{ productId: P1, qty: 1 }],
+          supervisorPassword: 'supervisor-pass-1',
+          clientTxId: 'tx-pending-return',
+        },
+        adminAuth,
+      ),
+      'VAN_PENDING_APPROVALS_RETURN_LOCKED',
+      'pending field return blocks vehicle return',
+    );
+    assert.equal(await locationQty(anyDb, VAN), 5);
+    await anyDb.updateTable('van_field_returns').set({ status: 'rejected' }).where('id', '=', 1).execute();
+    await anyDb
+      .insertInto('van_damaged_swaps')
+      .values({ id: 1, tenant_id: TENANT, account_id: ACCOUNT, trip_id: 56, rep_id: REP, status: 'pending_approval' })
+      .execute();
+    await expectCode(
+      service.returnVehicleStock(
+        TENANT,
+        ACCOUNT,
+        REP,
+        {
+          warehouseId: WH,
+          returnAll: true,
+          supervisorPassword: 'supervisor-pass-1',
+          clientTxId: 'tx-pending-swap',
+        },
+        adminAuth,
+      ),
+      'VAN_PENDING_APPROVALS_RETURN_LOCKED',
+      'pending damaged swap blocks return-all',
+    );
+    assert.equal(await locationQty(anyDb, VAN), 5);
+    await anyDb.updateTable('van_damaged_swaps').set({ status: 'rejected' }).where('id', '=', 1).execute();
+
+    // Batch-shortfall warning; LIKE wildcards in
+    // clientTxId must not match another return's marker.
+    await anyDb
+      .insertInto('inventory_batches')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        product_id: P1,
+        batch_number: 'B1',
+        expiry_date: '2099-01-01',
+        quantity: 1,
+        location_id: VAN,
+        status: 'active',
+        unit_cost: 4,
+      })
+      .execute();
+    const batchRes: any = await service.returnVehicleStock(
+      TENANT,
+      ACCOUNT,
+      REP,
+      {
+        warehouseId: WH,
+        items: [{ productId: P1, qty: 2 }],
+        supervisorPassword: 'supervisor-pass-1',
+        clientTxId: 'tx_%',
+      },
+      adminAuth,
+    );
+    // Cost is products.cost_price (10) — the same single source
+    // loading / deferred count / settlement price from. The
+    // vehicle batch unit_cost (4) must NOT reprice the return;
+    // batches still travel back and shortfall still warns.
+    assert.equal(batchRes.totalCost, 20, 'cost_price 10 x 2, batch unit_cost ignored for pricing');
+    assert.equal(batchRes.batchWarnings.length, 1, 'batch shortfall warned');
+    assert.equal(batchRes.batchWarnings[0].batchMovedQty, 1);
+    assert.equal(await locationQty(anyDb, VAN), 3);
+    const notDuplicate: any = await service.returnVehicleStock(
+      TENANT,
+      ACCOUNT,
+      REP,
+      {
+        warehouseId: WH,
+        items: [{ productId: P1, qty: 1 }],
+        supervisorPassword: 'supervisor-pass-1',
+        clientTxId: 'tx_X',
+      },
+      adminAuth,
+    );
+    assert.notEqual(notDuplicate.docNo, batchRes.docNo, 'underscore in clientTxId is literal, not a wildcard');
+    assert.equal(await locationQty(anyDb, VAN), 2);
+
+    // Concurrent identical retries: one document, stock moves once.
+    const [c1, c2]: any[] = await Promise.all([
+      service.returnVehicleStock(
+        TENANT,
+        ACCOUNT,
+        REP,
+        {
+          warehouseId: WH,
+          items: [{ productId: P1, qty: 1 }],
+          supervisorPassword: 'supervisor-pass-1',
+          clientTxId: 'tx-conc',
+        },
+        adminAuth,
+      ),
+      service.returnVehicleStock(
+        TENANT,
+        ACCOUNT,
+        REP,
+        {
+          warehouseId: WH,
+          items: [{ productId: P1, qty: 1 }],
+          supervisorPassword: 'supervisor-pass-1',
+          clientTxId: 'tx-conc',
+        },
+        adminAuth,
+      ),
+    ]);
+    assert.equal(c1.docNo, c2.docNo, 'concurrent retry same document');
+    assert.equal(await locationQty(anyDb, VAN), 1);
+
+    // Return-all is server-side: stale screen items ignored, a
+    // product loaded after the screen opened still returns.
+    await anyDb
+      .insertInto('products')
+      .values({
+        id: 3,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        name: 'Loaded Later',
+        cost_price: 2,
+        retail_price: 5,
+        stock_qty: 2,
+        reserved_qty: 0,
+        is_active: true,
+      })
+      .execute();
+    await anyDb
+      .insertInto('product_location_stock')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        product_id: 3,
+        branch_id: 1,
+        location_id: VAN,
+        qty: 2,
+        reserved_qty: 0,
+      })
+      .execute();
+    const allRes: any = await service.returnVehicleStock(
+      TENANT,
+      ACCOUNT,
+      REP,
+      {
+        warehouseId: WH,
+        returnAll: true,
+        items: [{ productId: P1, qty: 1 }],
+        supervisorPassword: 'supervisor-pass-1',
+        clientTxId: 'tx-all',
+      },
+      adminAuth,
+    );
+    assert.equal(allRes.returnedItems, 2, 'return-all read current vehicle stock');
+    assert.equal(await locationQty(anyDb, VAN), 0);
+    const p3Van = await anyDb
+      .selectFrom('product_location_stock')
+      .select('qty')
+      .where('product_id', '=', 3)
+      .where('location_id', '=', VAN)
+      .executeTakeFirst();
+    assert.equal(Number(p3Van.qty), 0);
+
+    // Vehicle list: inactive rep holding goods still shows; two
+    // reps on one van location show ONE card (active rep wins).
+    await anyDb
+      .insertInto('stock_locations')
+      .values({
+        id: 8,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        branch_id: 1,
+        name: 'Van2',
+        code: 'VAN2',
+        is_active: true,
+        location_type: 'van_stock',
+      })
+      .execute();
+    await anyDb
+      .insertInto('delivery_representatives')
+      .values([
+        {
+          id: 102,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          name: 'Same Vehicle',
+          vehicle_plate: '1961',
+          van_location_id: VAN,
+          is_van_rep: true,
+          is_active: true,
+        },
+        {
+          id: 103,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          name: 'Stopped Rep',
+          vehicle_plate: '9471',
+          van_location_id: 8,
+          is_van_rep: true,
+          is_active: false,
+        },
+      ])
+      .execute();
+    await anyDb
+      .insertInto('product_location_stock')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        product_id: P1,
+        branch_id: 1,
+        location_id: 8,
+        qty: 1,
+        reserved_qty: 0,
+      })
+      .execute();
+    const listed2: any = await service.listVehicleStock(TENANT);
+    assert.equal(listed2.vehicles.length, 2, 'one card per vehicle, inactive holder visible');
+    assert.equal(listed2.vehicles[0].repId, REP);
+    assert.equal(listed2.vehicles[1].repActive, false);
+
+    // Lock order (canonical, applyStockDelta): products locked
+    // sorted first, vehicle stock re-read under lock after —
+    // return-all must not lock product_location_stock before
+    // products or it deadlocks against a concurrent sale/load.
+    // PGlite is single-connection, so this order is source-pinned.
+    const serviceSource = readFileSync(
+      join(__dirname, '../../src/modules/delivery-reps/services/van-vehicle-stock-admin.service.ts'),
+      'utf8',
+    );
+    assert.ok(
+      !serviceSource.includes('resolveBusinessDateKey'),
+      'no direct accounting-engine import (module boundary): cost_price needs no business date',
+    );
+    const productsLockAt = serviceSource.indexOf('productsById');
+    const stockRereadAt = serviceSource.indexOf('stockByProductId');
+    assert.ok(productsLockAt >= 0 && stockRereadAt > productsLockAt, 'products locked sorted before stock re-read');
 
     console.log('van-vehicle-stock-admin: all cases passed');
   } finally {

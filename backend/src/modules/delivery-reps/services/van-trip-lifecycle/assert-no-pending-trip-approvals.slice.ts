@@ -14,49 +14,97 @@ import { AppError } from '../../../../common/errors/app-error';
  * units are inside the count/unload and the journal agrees with
  * the stock that physically remains.
  *
- * Called INSIDE the settlement transaction, after the trip row is
- * locked and its status checked, before any stock or money moves.
- * The counts read WITHOUT FOR UPDATE: locking return/swap rows here
- * while their approval path locks the trip first would invert the
- * lock order and deadlock against a concurrent approval. A return
- * submitted concurrently after this count is the approval path's
- * own locked re-check to govern, exactly as before this gate.
+ * The same gate guards the supervisor vehicle-stock return
+ * (assertNoPendingRepApprovals): emptying the vehicle while a
+ * field return / damaged swap for the rep still waits for a
+ * decision would let the later approval move stock and money
+ * against a vehicle the supervisor already emptied and journalled.
  *
- * Minimal test schemas may lack one or both tables (or the status
- * column on legacy fixtures): probe information_schema for the
- * columns the count needs and count only what exists — a missing
- * table means no pending approvals can exist in it. Never a blanket
- * try/catch: a real query failure still fails the settlement.
+ * Called INSIDE the caller's transaction, after the trip/rep row
+ * is locked and its status checked, before any stock or money
+ * moves. The counts read WITHOUT FOR UPDATE: locking return/swap
+ * rows here while their approval path locks them before the trip
+ * would invert the lock order and deadlock against a concurrent
+ * approval. A return submitted concurrently after this count is
+ * the approval path's own locked re-check to govern, exactly as
+ * before this gate.
+ *
+ * Minimal test schemas may lack one or both tables (or a column
+ * on legacy fixtures): probe information_schema for the columns
+ * the count needs and count only what exists — a missing table
+ * means no pending approvals can exist in it. Never a blanket
+ * try/catch: a real query failure still fails the caller.
  */
-export async function assertNoPendingTripApprovals(trxAny: any, tenantId: string, tripId: number): Promise<void> {
+async function countPendingApprovals(
+  trxAny: any,
+  tenantId: string,
+  scope: { tripId?: number | null; repId?: number | null },
+): Promise<{ pendingReturns: number; pendingSwaps: number }> {
   const probeRows = await trxAny
     .selectFrom('information_schema.columns')
     .select(['table_name', 'column_name'])
     .where('table_schema', '=', 'public')
     .where('table_name', 'in', ['van_field_returns', 'van_damaged_swaps'])
-    .where('column_name', 'in', ['tenant_id', 'trip_id', 'status'])
+    .where('column_name', 'in', ['tenant_id', 'trip_id', 'rep_id', 'status'])
     .execute();
-  const readyFor = (table: string) =>
-    new Set(probeRows.filter((r: any) => r.table_name === table).map((r: any) => r.column_name)).size === 3;
-  const ready = { returns_ready: readyFor('van_field_returns'), swaps_ready: readyFor('van_damaged_swaps') };
+  const columnsFor = (table: string) =>
+    new Set(probeRows.filter((r: any) => r.table_name === table).map((r: any) => r.column_name));
 
   const countPending = async (table: string): Promise<number> => {
-    const row = await trxAny
+    const columns = columnsFor(table);
+    if (!columns.has('tenant_id') || !columns.has('status')) return 0;
+    const byRep = scope.repId != null && columns.has('rep_id');
+    const byTrip = scope.tripId != null && columns.has('trip_id');
+    if (!byRep && !byTrip) return 0;
+    let query = trxAny
       .selectFrom(table)
       .select(sql<number>`cast(count(*) as numeric)`.as('cnt'))
       .where('tenant_id', '=', tenantId)
-      .where('trip_id', '=', tripId)
-      .where('status', '=', 'pending_approval')
-      .executeTakeFirst();
+      .where('status', '=', 'pending_approval');
+    if (byRep && byTrip) {
+      // Legacy swap rows can carry a null rep_id; the open trip
+      // still names them.
+      query = query.where((eb: any) => eb.or([eb('rep_id', '=', scope.repId), eb('trip_id', '=', scope.tripId)]));
+    } else if (byRep) {
+      query = query.where('rep_id', '=', scope.repId);
+    } else {
+      query = query.where('trip_id', '=', scope.tripId);
+    }
+    const row = await query.executeTakeFirst();
     return Number(row?.cnt || 0);
   };
 
-  const pendingReturns = ready?.returns_ready ? await countPending('van_field_returns') : 0;
-  const pendingSwaps = ready?.swaps_ready ? await countPending('van_damaged_swaps') : 0;
+  return {
+    pendingReturns: await countPending('van_field_returns'),
+    pendingSwaps: await countPending('van_damaged_swaps'),
+  };
+}
+
+export async function assertNoPendingTripApprovals(trxAny: any, tenantId: string, tripId: number): Promise<void> {
+  const { pendingReturns, pendingSwaps } = await countPendingApprovals(trxAny, tenantId, { tripId });
   if (pendingReturns > 0 || pendingSwaps > 0) {
     throw new AppError(
       `لا يمكن تصفية الرحلة الآن: يوجد ${pendingReturns} مرتجع ميداني و${pendingSwaps} استبدال تالف بانتظار اعتماد المشرف. يجب على المشرف اعتمادها أو رفضها أولاً ثم إعادة التصفية.`,
       'TRIP_HAS_PENDING_APPROVALS',
+      409,
+    );
+  }
+}
+
+export async function assertNoPendingRepApprovals(
+  trxAny: any,
+  tenantId: string,
+  repId: number,
+  openTripId?: number | null,
+): Promise<void> {
+  const { pendingReturns, pendingSwaps } = await countPendingApprovals(trxAny, tenantId, {
+    repId,
+    tripId: openTripId ?? null,
+  });
+  if (pendingReturns > 0 || pendingSwaps > 0) {
+    throw new AppError(
+      `لا يمكن إرجاع بضاعة العربية للمخزن الآن: يوجد ${pendingReturns} مرتجع ميداني و${pendingSwaps} استبدال تالف بانتظار اعتماد المشرف. يجب على المشرف اعتمادها أو رفضها أولاً ثم إعادة الإرجاع، عشان اعتمادها بعد تفريغ العربية ما يحرّكش بضاعة وفلوس على رصيد اتقفل خلاص.`,
+      'VAN_PENDING_APPROVALS_RETURN_LOCKED',
       409,
     );
   }

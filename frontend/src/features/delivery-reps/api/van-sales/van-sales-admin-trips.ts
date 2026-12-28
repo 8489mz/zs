@@ -312,11 +312,18 @@ export const vanAdminTripsApi = {
     repId: number,
     payload: {
       warehouseId: number;
-      items: { productId: number; qty: number }[];
+      items?: { productId: number; qty: number }[];
+      returnAll?: boolean;
       supervisorPassword: string;
       clientTxId?: string;
     },
-  ): Promise<{ ok: boolean; docNo: string; returnedItems: number; duplicate?: boolean }> => {
+  ): Promise<{
+    ok: boolean;
+    docNo: string;
+    returnedItems: number;
+    duplicate?: boolean;
+    batchWarnings?: { productId: number; productName: string; qty: number; batchMovedQty: number }[];
+  }> => {
     return http(`/api/van-sales/admin/vehicle-stock/${repId}/return`, {
       method: 'POST',
       body: JSON.stringify(payload),

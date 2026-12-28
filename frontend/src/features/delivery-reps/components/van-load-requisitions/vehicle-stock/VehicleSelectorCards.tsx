@@ -89,6 +89,7 @@ export function VehicleSelectorCards({
                 <TruckIcon size={15} color={isActive ? '#170e5e' : '#64748b'} />
                 <span>
                   {v.repName}
+                  {v.repActive === false ? ' (مندوب موقوف)' : ''}
                   {v.vehiclePlate ? ` — عربية ${v.vehiclePlate}` : ''}
                 </span>
               </span>
@@ -121,9 +122,27 @@ export function VehicleSelectorCards({
                 flexWrap: 'wrap',
               }}
             >
-              <span>
-                <strong style={{ color: '#0f172a' }}>{v.items.length}</strong> صنف ·{' '}
-                <strong style={{ color: '#0f172a' }}>{v.totalQty}</strong> قطعة
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span>
+                  <strong style={{ color: '#0f172a' }}>{v.items.length}</strong> صنف ·{' '}
+                  <strong style={{ color: '#0f172a' }}>{v.totalQty}</strong> قطعة
+                </span>
+                {v.openTrip && (
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: '#0369a1',
+                      background: '#e0f2fe',
+                      border: '1px solid #bae6fd',
+                      borderRadius: '999px',
+                      padding: '1px 7px',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    رحلة مفتوحة #{v.openTrip.tripId}
+                  </span>
+                )}
               </span>
               <span style={{ fontWeight: 800, color: '#170e5e' }}>
                 {v.totalRetailValue.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}{' '}
