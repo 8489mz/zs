@@ -106,7 +106,7 @@ export function VanFieldReturnsAdminTab() {
   const handleApprove = async (ret: VanFieldReturnRecord) => {
     const ok = await systemConfirm({
       title: 'اعتماد وقبول إذن المرتجع الميداني',
-      message: `هل تود بالتأكيد اعتماد المرتجع #${ret.docNo} للعميل "${ret.customerName}" بقيمة ${ret.totalAmount.toFixed(2)} ${getGlobalCurrencySymbol()}؟ سيتم خصم القيمة من حساب العميل وإعادة البضاعة للمخزن.`,
+      message: `اعتماد المرتجع ${ret.docNo} للعميل "${ret.customerName}": مديونيته دلوقتي ${Number(ret.customerBalance || 0).toFixed(2)} ${getGlobalCurrencySymbol()}، قيمة المرتجع ${ret.totalAmount.toFixed(2)}، وبعد الاعتماد ${ret.refundMethod === 'cash' ? 'المديونية زي ما هي والرد كاش من العربية' : `هتبقى المديونية ${Math.max(0, Number(ret.customerBalance || 0) - ret.totalAmount).toFixed(2)}${ret.totalAmount > Number(ret.customerBalance || 0) ? ` ويبقى له رصيد ${(ret.totalAmount - Number(ret.customerBalance || 0)).toFixed(2)}` : ''}`}.`,
       confirmText: 'اعتماد وقبول المرتجع',
       cancelText: 'إلغاء',
       variant: 'primary',

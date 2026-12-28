@@ -7,7 +7,7 @@ import {
   roundMoney,
   type MoneyDigits,
 } from '../../../accounting/accounting-door';
-import { generateDailySequenceNumber, resolveRepLinkedUserId } from '../van-common.util';
+import { generateDailySequenceNumber, moveVanStock, resolveRepLinkedUserId } from '../van-common.util';
 import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
@@ -543,6 +543,36 @@ export class SubmitFieldReturnSlice {
         .execute();
 
       const returnId = Number(inserted.id);
+      // INV-VAN-RETURN-PROVISIONAL-STOCK: the goods are physically
+      // in the vehicle, so a non-damaged return enters sellable van
+      // stock immediately (provisional movement, no GL/customer
+      // settlement until supervisor approval). Approval sees the
+      // provisional movement and does not move stock twice;
+      // rejection reverses it, or refuses if already resold.
+      if (!isDamagedReturnReason(payload.returnReason)) {
+        const saleItemIds = (payload.items || []).map((i: any) => Number(i.saleItemId)).filter((n: number) => n > 0);
+        const multBySaleItem = new Map<number, number>();
+        if (saleItemIds.length > 0) {
+          const lines = await trxAny.selectFrom('sale_items').select(['id', 'unit_multiplier'])
+            .where('id', 'in', saleItemIds).where('tenant_id', '=', tenantId).execute();
+          for (const l of lines) multBySaleItem.set(Number(l.id), Number(l.unit_multiplier || 1));
+        }
+        for (const item of payload.items || []) {
+          const mult = multBySaleItem.get(Number((item as any).saleItemId)) || Number((item as any).unitMultiplier || 1);
+          await moveVanStock(trx, {
+            productId: Number(item.productId),
+            delta: Number(item.qty || 0) * (mult > 0 ? mult : 1),
+            locationId: Number(trip.van_location_id),
+            tenantId, accountId,
+            movementType: 'van_sale_return_provisional',
+            note: 'مرتجع ميداني بانتظار اعتماد المشرف — بضاعة في العربية قابلة للبيع',
+            referenceType: 'van_field_return',
+            referenceId: returnId,
+            skipGlobalUpdate: false,
+            unitCost: 0,
+          });
+        }
+      }
       const docNo = await generateDailySequenceNumber(trxAny, this.db, 'van_field_returns', 'doc_no', 'VRET', tenantId);
       await trxAny
         .updateTable('van_field_returns')

@@ -557,7 +557,13 @@ export class ApproveFieldReturnSlice {
           ? Number((Number(eligibleFrozenLine.cost_price) / unitMultiplier).toFixed(6))
           : currentProductCost;
 
-        const moveResult = await moveVanStock(trx, {
+        const provisional = await trxAny.selectFrom('stock_movements').select(['id', 'after_qty'])
+          .where('tenant_id', '=', tenantId).where('reference_type', '=', 'van_field_return')
+          .where('reference_id', '=', returnId).where('movement_type', '=', 'van_sale_return_provisional')
+          .where('product_id', '=', pid).executeTakeFirst();
+        const moveResult = provisional
+          ? { scopeBefore: 0, scopeAfter: 0, globalBefore: 0, globalAfter: Number(provisional.after_qty || 0) }
+          : await moveVanStock(trx, {
           productId: pid,
           delta: pieceQty,
           locationId: targetLocationId,

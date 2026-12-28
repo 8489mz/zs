@@ -37,6 +37,8 @@ export class ListFieldReturnsSlice {
         sql<string>`coalesce(dr.name, '')`.as('repName'),
         'vfr.customer_id as customerId',
         sql<string>`coalesce(c.name, '')`.as('customerName'),
+        sql<number>`cast(coalesce(c.balance, 0) as numeric)`.as('customerBalance'),
+        sql<number>`cast(coalesce(c.store_credit_balance, 0) as numeric)`.as('customerStoreCredit'),
         'vfr.sale_id as saleId',
         sql<string>`coalesce(s.doc_no, '')`.as('saleDocNo'),
         'vfr.status',
@@ -62,6 +64,8 @@ export class ListFieldReturnsSlice {
     const parsed = rows.map((r: any) => ({
       ...r,
       totalAmount: Number(r.totalAmount || 0),
+      customerBalance: Number(r.customerBalance || 0),
+      customerStoreCredit: Number(r.customerStoreCredit || 0),
       items: typeof r.itemsJson === 'string' ? JSON.parse(r.itemsJson) : r.itemsJson || [],
     }));
     // items_json may carry only productId (older submits) — the admin
