@@ -208,152 +208,197 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Sub-Tabs Switcher */}
+      {/* Sub-Tabs Switcher & Toolbar Controls (2 Clean Non-Overflowing Rows) */}
       <div
         style={{
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
+          flexDirection: 'column',
+          gap: '10px',
           backgroundColor: '#ffffff',
           borderRadius: '12px',
           border: '1px solid #e2e8f0',
-          padding: '8px 12px',
+          padding: '10px 14px',
+          boxSizing: 'border-box',
         }}
       >
-        <div style={{ display: 'flex', gap: '6px' }}>
+        {/* Row 1: View Switcher Tabs */}
+        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             type="button"
             onClick={() => setSelectedSubTab('visits')}
             style={{
-              padding: '6px 14px',
+              padding: '7px 14px',
               borderRadius: '8px',
-              border: selectedSubTab === 'visits' ? '1px solid #170e5e' : '1px solid transparent',
-              backgroundColor: selectedSubTab === 'visits' ? '#170e5e' : 'transparent',
-              color: selectedSubTab === 'visits' ? '#ffffff' : '#475569',
+              border: selectedSubTab === 'visits' ? '1px solid #170e5e' : '1px solid #e2e8f0',
+              backgroundColor: selectedSubTab === 'visits' ? '#170e5e' : '#f8fafc',
+              color: selectedSubTab === 'visits' ? '#ffffff' : '#334155',
               fontWeight: 600,
               fontSize: '12.5px',
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              transition: 'none',
             }}
           >
-            {__t('delivery_reps.van_visits_tracking_admin_tab.s9', __t('delivery_reps.van_visits_tracking_admin_tab.s9', "سجل الزيارات والإنتاجية ("))}{visits.length})
+            {__t('delivery_reps.van_visits_tracking_admin_tab.s9', 'سجل الزيارات والإنتاجية (')}{visits.length})
           </button>
           <button
             type="button"
             onClick={() => setSelectedSubTab('surveys')}
             style={{
-              padding: '6px 14px',
+              padding: '7px 14px',
               borderRadius: '8px',
-              border: selectedSubTab === 'surveys' ? '1px solid #170e5e' : '1px solid transparent',
-              backgroundColor: selectedSubTab === 'surveys' ? '#170e5e' : 'transparent',
-              color: selectedSubTab === 'surveys' ? '#ffffff' : '#475569',
+              border: selectedSubTab === 'surveys' ? '1px solid #170e5e' : '1px solid #e2e8f0',
+              backgroundColor: selectedSubTab === 'surveys' ? '#170e5e' : '#f8fafc',
+              color: selectedSubTab === 'surveys' ? '#ffffff' : '#334155',
               fontWeight: 600,
               fontSize: '12.5px',
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              transition: 'none',
             }}
           >
-            {__t('delivery_reps.van_visits_tracking_admin_tab.s10', __t('delivery_reps.van_visits_tracking_admin_tab.s10', "تفتيش الثلاجات والمنافسين ("))}{surveys.length})
+            {__t('delivery_reps.van_visits_tracking_admin_tab.s10', 'تفتيش الثلاجات والمنافسين (')}{surveys.length})
           </button>
           <button
             type="button"
             onClick={() => setSelectedSubTab('breadcrumbs')}
             style={{
-              padding: '6px 14px',
+              padding: '7px 14px',
               borderRadius: '8px',
-              border: selectedSubTab === 'breadcrumbs' ? '1px solid #170e5e' : '1px solid transparent',
-              backgroundColor: selectedSubTab === 'breadcrumbs' ? '#170e5e' : 'transparent',
-              color: selectedSubTab === 'breadcrumbs' ? '#ffffff' : '#475569',
+              border: selectedSubTab === 'breadcrumbs' ? '1px solid #170e5e' : '1px solid #e2e8f0',
+              backgroundColor: selectedSubTab === 'breadcrumbs' ? '#170e5e' : '#f8fafc',
+              color: selectedSubTab === 'breadcrumbs' ? '#ffffff' : '#334155',
               fontWeight: 600,
               fontSize: '12.5px',
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              transition: 'none',
             }}
           >
-            {__t('delivery_reps.van_visits_tracking_admin_tab.s11', __t('delivery_reps.van_visits_tracking_admin_tab.s11', "خريطة التتبع الحي ومسار اليوم"))}
+            {__t('delivery_reps.van_visits_tracking_admin_tab.s11', 'خريطة التتبع الحي ومسار اليوم')}
           </button>
         </div>
 
-        {/* Toolbar Controls */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <input
-            type="date"
-            value={filterDate}
-            onChange={(e) => setFilterDate(e.target.value)}
-            style={{
-              height: '32px',
-              padding: '0 8px',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              fontSize: '12px',
-              color: '#0f172a',
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => setFilterDate(filterDate ? '' : tenantTodayKey(vanTimezone))}
-            style={{
-              height: '32px',
-              padding: '0 10px',
-              borderRadius: '6px',
-              border: !filterDate ? '1px solid #170e5e' : '1px solid #cbd5e1',
-              backgroundColor: !filterDate ? '#eef2ff' : '#ffffff',
-              color: '#0f172a',
-              fontSize: '11.5px',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            {filterDate ? 'كل الأيام' : 'اليوم'}
-          </button>
-          <span style={{ fontSize: '11.5px', color: '#475569', fontWeight: 700 }}>
-            عرض {visits.length}
-            {visitsData?.totalCount != null ? ` من ${visitsData.totalCount}` : ''} زيارة
-          </span>
-          {visitsData?.truncated && visitsLimit < 1000 && (
+        {/* Row 2: Date Filter, Negative Toggle, Visits Counter & Refresh */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
+            paddingTop: '8px',
+            borderTop: '1px solid #f1f5f9',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <input
+              type="date"
+              aria-label="تاريخ الزيارات"
+              value={filterDate}
+              onChange={(e) => setFilterDate(e.target.value)}
+              style={{
+                width: '150px',
+                height: '32px',
+                padding: '0 8px',
+                borderRadius: '7px',
+                border: '1px solid #cbd5e1',
+                fontSize: '12px',
+                color: '#0f172a',
+                background: '#ffffff',
+                boxSizing: 'border-box',
+                flexShrink: 0,
+              }}
+            />
             <button
               type="button"
-              onClick={() => setVisitsLimit(1000)}
+              onClick={() => setFilterDate(filterDate ? '' : tenantTodayKey(vanTimezone))}
               style={{
                 height: '32px',
                 padding: '0 10px',
-                borderRadius: '6px',
-                border: '1px solid #f59e0b',
-                backgroundColor: '#fffbeb',
-                color: '#92400e',
-                fontSize: '11.5px',
-                fontWeight: 700,
+                borderRadius: '7px',
+                border: !filterDate ? '1px solid #170e5e' : '1px solid #cbd5e1',
+                backgroundColor: !filterDate ? '#eef2ff' : '#ffffff',
+                color: '#0f172a',
+                fontSize: '12px',
+                fontWeight: 600,
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
-              عرض الكل
+              {filterDate ? 'كل الأيام' : 'اليوم'}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setFilterNoSaleOnly(!filterNoSaleOnly)}
-            style={{
-              height: '32px',
-              padding: '0 10px',
-              borderRadius: '6px',
-              border: filterNoSaleOnly ? '1px solid #ef4444' : '1px solid #cbd5e1',
-              backgroundColor: filterNoSaleOnly ? '#fef2f2' : '#ffffff',
-              color: filterNoSaleOnly ? '#b91c1c' : '#475569',
-              fontSize: '11.5px',
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
-            {filterNoSaleOnly ? __t('delivery_reps.van_visits_tracking_admin_tab.s12', __t('delivery_reps.van_visits_tracking_admin_tab.s12', "عرض كل الزيارات")) : __t('delivery_reps.van_visits_tracking_admin_tab.s13', __t('delivery_reps.van_visits_tracking_admin_tab.s13', "الزيارات السلبية فقط"))}
-          </button>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              refetchVisits();
-              refetchSurveys();
-            }}
-            style={{ height: '32px', padding: '0 10px', fontSize: '11.5px' }}
-          >
-            <RefreshCwIcon size={13} style={{ marginInlineEnd: '4px' }} />
-            {__t('delivery_reps.van_visits_tracking_admin_tab.s14', __t('delivery_reps.van_visits_tracking_admin_tab.s14', "تحديث"))}
-          </Button>
+            <button
+              type="button"
+              onClick={() => setFilterNoSaleOnly(!filterNoSaleOnly)}
+              style={{
+                height: '32px',
+                padding: '0 10px',
+                borderRadius: '7px',
+                border: filterNoSaleOnly ? '1px solid #ef4444' : '1px solid #cbd5e1',
+                backgroundColor: filterNoSaleOnly ? '#fef2f2' : '#ffffff',
+                color: filterNoSaleOnly ? '#b91c1c' : '#475569',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {filterNoSaleOnly
+                ? __t('delivery_reps.van_visits_tracking_admin_tab.s12', 'عرض كل الزيارات')
+                : __t('delivery_reps.van_visits_tracking_admin_tab.s13', 'الزيارات السلبية فقط')}
+            </button>
+            {visitsData?.truncated && visitsLimit < 1000 && (
+              <button
+                type="button"
+                onClick={() => setVisitsLimit(1000)}
+                style={{
+                  height: '32px',
+                  padding: '0 10px',
+                  borderRadius: '7px',
+                  border: '1px solid #f59e0b',
+                  backgroundColor: '#fffbeb',
+                  color: '#92400e',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                عرض الكل
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+            <span
+              className="van-hub-num"
+              style={{ fontSize: '12px', color: '#475569', fontWeight: 700, whiteSpace: 'nowrap' }}
+            >
+              عرض {visits.length}
+              {visitsData?.totalCount != null ? ` من ${visitsData.totalCount}` : ''} زيارة
+            </span>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                refetchVisits();
+                refetchSurveys();
+              }}
+              style={{
+                height: '32px',
+                padding: '0 12px',
+                fontSize: '12px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              <RefreshCwIcon size={13} />
+              {__t('delivery_reps.van_visits_tracking_admin_tab.s14', 'تحديث')}
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -636,16 +681,18 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                 value={selectedTripIdForTrail || ''}
                 onChange={(e) => setSelectedTripIdForTrail(e.target.value ? Number(e.target.value) : null)}
                 style={{
-                  minWidth: '220px',
-                  height: '32px',
-                  padding: '0 8px',
-                  borderRadius: '6px',
+                  width: '240px',
+                  maxWidth: '100%',
+                  height: '34px',
+                  padding: '0 10px',
+                  borderRadius: '7px',
                   border: '1px solid #cbd5e1',
                   fontSize: '12px',
                   backgroundColor: '#ffffff',
                   color: '#0f172a',
                   fontWeight: 600,
                   cursor: 'pointer',
+                  boxSizing: 'border-box',
                 }}
               >
                 <option value="">{__t('delivery_reps.van_visits_tracking_admin_tab.s60', __t('delivery_reps.van_visits_tracking_admin_tab.s60', "-- اختر الرحلة --"))}</option>

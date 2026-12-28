@@ -9,6 +9,7 @@ import { VanTripsTab } from '../components/VanTripsTab';
 import { VanFinancialLedgerAdminTab } from '../components/VanFinancialLedgerAdminTab';
 import { VanLoadRequisitionsAdminTab } from '../components/VanLoadRequisitionsAdminTab';
 import { VehicleStockPanel } from '../components/van-load-requisitions/vehicle-stock-panel';
+import { VanTransfersAdminTab } from '../components/VanTransfersAdminTab';
 import { VanFieldReturnsAdminTab } from '../components/VanFieldReturnsAdminTab';
 import { VanDamagedSwapsAdminTab } from '../components/VanDamagedSwapsAdminTab';
 import { VanRepTargetsAdminTab } from '../components/VanRepTargetsAdminTab';
@@ -252,9 +253,7 @@ export default function VanSalesAdminManagementPage() {
     >
       <AdminHeader
         activeTab={activeTab}
-        setEditingRep={setEditingRep}
         setIsSettingsModalOpen={setIsSettingsModalOpen}
-        setIsUpsertRepOpen={setIsUpsertRepOpen}
       />
 
       {/* Navigation Tabs - 2 Premium Balanced Rows (6 tabs each, Zero Font Shift, Zero Flickering) */}
@@ -279,7 +278,12 @@ export default function VanSalesAdminManagementPage() {
       {activeTab === 'financial_ledger' && <VanFinancialLedgerAdminTab />}
 
       {/* Tab 2: Requisitions */}
-      {activeTab === 'requisitions' && <VanLoadRequisitionsAdminTab initialLoadMoreRepId={loadMoreRepId} />}
+      {activeTab === 'requisitions' && (
+        <VanLoadRequisitionsAdminTab
+          initialLoadMoreRepId={loadMoreRepId}
+          onClearInitialLoadMore={() => setLoadMoreRepId(undefined)}
+        />
+      )}
       {activeTab === 'vehicle_stock' && (
         <VehicleStockPanel
           onLoadMore={(repId) => {
@@ -289,6 +293,7 @@ export default function VanSalesAdminManagementPage() {
           }}
         />
       )}
+      {activeTab === 'van_transfers' && <VanTransfersAdminTab />}
 
       {/* Tab: Pre-Sales Orders & Bookings */}
       {activeTab === 'presales' && <VanPreSalesAdminTab reps={vanDrivers.map((d) => ({ id: d.id, name: d.name }))} preSalesEnabled={preSalesEnabled} />}

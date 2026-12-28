@@ -459,6 +459,7 @@ export interface VanVehicleStockItem {
 export interface VanVehicleStockRecord {
   repId: number;
   repName: string;
+  repActive?: boolean;
   vehiclePlate: string;
   vanLocationId: number | null;
   vanLocationName: string | null;

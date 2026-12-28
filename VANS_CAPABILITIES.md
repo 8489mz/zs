@@ -53,6 +53,24 @@
 
 عند تعديل قدرة، حدّث وصفها في مكانها أو أضف سجلاً بمعرّف ثابت: السلوك والحدود، مصادر الكود، الاختبارات ونتائجها الفعلية، تاريخ التحقق والـcommit. اربط المجالات المتأثرة دون نسخ تفاصيلها.
 
+<a id="cap-van-admin-ui-ux-overhaul-2026-12-28"></a>
+### تحديث تجربة المستخدم وواجهات مركز إدارة الفان والمناديب (Frontend UI/UX — 2026-12-28)
+- **السلوك والحدود (واجهة فقط — بدون تعديل باك إند أو حسابات):**
+  1. **التشغيل اليومي (`tab=requisitions`, `tab=vehicle_stock`, `tab=trips`, `tab=van_transfers`):**
+     - إزالة شريط التبويبات الفرعي المكرر داخل `VanLoadRequisitionsAdminTab.tsx` (مستوى فرعي واحد فقط تحت «التشغيل اليومي») ونقل «مناقلات سيارات الفان» إلى تبويب منظم `van_transfers` مع الإبقاء على التوافق الخلفي لـ `?section=transfers`.
+     - إعادة تصميم `VehicleStockPanel` بالكامل بمكونات مجزأة (`vehicle-stock/*`): كروت سيارات مضغوطة بشارات حالة (`جرد معلق` / `عهدة مفتوحة` / `فارغة`)، شريط تحكم موحد (بحث بالصنف/الباركود + فلتر الكل/به فرق/محدد للإرجاع + أوضاع `تصفح | جرد | إرجاع للمخزن` + زر تحميل إضافي يُعطَّل تلقائياً مع وجود جرد معلق)، جدول منظم بجميع خانات الأرقام عبر `DecimalTextInput` و`parseDecimalInput`، فتح تلقائي لوضع الجرد عند وجود جرد صباحي معلق مع تنبيه واضح وزر `مطابقة الكل للدفتري`، وشريط قرارات سفلي ثابت (Sticky Footer) ونافذة تأكيد مختصرة بالمخزن المستلم والإجماليات.
+     - اختصار إحصائيات `VanTripsTab` إلى صف واحد من 4 كروت للرحلات المفتوحة مع زر قابل للطي/التوسيع (`عرض ملخص إغلاق اليوم وإجماليات كل الرحلات`) مخفي افتراضياً، وتنظيم نافذة تفاصيل الرحلة (`VanTripDetailsModal`) إلى تبويبين (`فواتير المبيعات` | `زيارات المحطات` مع فلتر سريع `الكل / بها بيع / بدون بيع` وشارة خريطة مضغوطة بدلاً من سطر الإحداثيات الطويل).
+  2. **الرقابة والميدان (`tab=routes_kpis`, `tab=visits_tracking`, `tab=customer_locations`):**
+     - تحويل فلاتر التاريخ والمناديب والحالات في `routes-kpi-date-filters.tsx` و`routes-kpi-visits.tsx` إلى شريط أفقي مضغوط، وتخفيف تبويبات المستوى الثالث (`routes-kpi-section-tabs.tsx`) إلى شريط سفلي خفيف (underline)، وتحويل `routes-kpi-debt-by-rep.tsx` إلى جدول منظم مع ترقيم صفحات (`VanPaginationBar`).
+     - إصلاح كسر شريط الفلاتر وزر التحديث في `VanVisitsTrackingAdminTab.tsx` عبر صفين منظمين ومنع تكسير عداد الزيارات (`whiteSpace: 'nowrap'`).
+     - إعادة تصميم `VanCustomerLocationAdminTab.tsx` كجدول منظم بشارات حالة ورابط خريطة مباشر وترقيم صفحات مع شريط بحث وفلاتر أفقي واحد.
+  3. **التوحيد وإلغاء التكرار (`tab=promotions`, `tab=targets`, `tab=drivers`, `/inventory/transfers`, `/delivery-reps`):**
+     - توحيد فلاتر `PromotionsFilterBar` في سطر أفقي واحد؛ وإزالة كروت المندوبين الطائرة فوق جدول `VanRepTargetsAdminTab` ودمج أشرطة إنجاز (المبيعات/التحصيل/الزيارات) داخل الجدول نفسه مع ترقية خانات مودالات التارجت والعمولة إلى `DecimalTextInput`.
+     - نقل زر `+ إضافة مندوب فان جديد` من `AdminHeader` إلى شريط أدوات جدول `AdminDrivers`؛ وتعريب شارات حالة التحويلات في `/inventory/transfers` عبر `transfer-status.ts`؛ وإزالة التبويبات المكررة في `DeliveryRepsPage` (وضع الفان) واستبدالها بروابط توجيه لمركز إدارة الفان مع الحفاظ على إعادة التوجيه للروابط القديمة.
+- **حدود معروفة تحتاج دعماً من الباك إند مستقبلاً (غير محايل عليها في الفرونت):** حفظ جرد مستقل لسيارة بدون جرد صباحي معلق؛ تضمين `barcode` و`unitName` وعلم المرتجعات الميدانية المعلقة ضمن حمولة `listVehicleStock`؛ اختيار مخزن استلام مخصص في `resolveVehicleStockCount`.
+- **مصادر التنفيذ:** `frontend/src/features/delivery-reps/{components/van-load-requisitions/vehicle-stock/*,components/van-trips/*,components/van-targets/*,components/van-customer-location/*,components/van-routes-kpi/*,components/van-promotions/promotions-filter-bar.tsx,components/VanTransfersAdminTab.tsx,components/VanPaginationBar.tsx,components/VanTripsTab.tsx,components/VanTripVisitsSection.tsx,components/VanVisitsTrackingAdminTab.tsx,components/VanCustomerLocationAdminTab.tsx,components/VanRepTargetsAdminTab.tsx,components/VanLoadRequisitionsAdminTab.tsx,pages/DeliveryRepsPage.tsx,pages/VanSalesAdminManagementPage.tsx,pages/van-admin/*}` و`frontend/src/features/inventory/{lib/transfer-status.ts,components/sections/TransferMonitorCard.tsx,lib/inventory-documents.ts,hooks/useInventoryWorkspaceSectionActions.ts}`.
+- **الاختبارات والحالة (2026-12-28، فرع `feat/van-daily-ops-ux-batch1`):** نجاح `typecheck`، وفحص ESLint بصفر أخطاء على الملفات المعدلة، وجميع بوابات `qa:functional`, `qa:api`, `qa:contracts`, `qa:routes`, `qa:composition`, `qa:architecture`, `qa:perf`، و12 ملف اختبار Vitest متأثر (50 حالة اختبار).
+
 <a id="cap-van-settings-no-overwrite"></a>
 ### شاشتا الإعدادات لا تكتبان قيماً قديمة فوق بعضهما (2026-12-26)
 - الشاشة العامة ونافذة إعدادات الفان ترسلان من مفاتيح الفان (`van*`) وخصم النقدي ما تغيّر فقط: `dropUnchangedVanSettings` في `frontend/src/features/settings/lib/van-settings-changes.ts`. مفاتيح الجرد والكاش الأعمى الثلاثة تُرسل معاً، و`vanSalesModuleEnabled` يُرسل دائماً من الشاشة العامة.

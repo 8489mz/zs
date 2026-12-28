@@ -1,4 +1,5 @@
 import { inventoryApi } from '@/features/inventory/api/inventory.api';
+import { getTransferStatusMeta } from '@/features/inventory/lib/transfer-status';
 import {
   copyLines,
   exportDamagedExcel as exportDamagedExcelDocument,
@@ -109,7 +110,7 @@ export function createInventoryWorkspaceSectionActions({
       `تحويل: ${selectedTransfer.docNo || selectedTransfer.id}`,
       `من: ${selectedTransfer.fromLocationName || '—'}`,
       `إلى: ${selectedTransfer.toLocationName || '—'}`,
-      `الحالة: ${selectedTransfer.status || '—'}`,
+      `الحالة: ${getTransferStatusMeta(selectedTransfer.status).label}`,
       `عدد البنود: ${selectedTransferTotals.itemsCount}`,
       `إجمالي الكميات: ${selectedTransferTotals.totalQty}`,
       `ملاحظات: ${selectedTransfer.note || '—'}`,

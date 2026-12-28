@@ -74,6 +74,11 @@ export function AdminNavTabs({
       label: 'مخزن السيارة والجرد',
       icon: <TruckIcon size={14} />,
     },
+    {
+      key: 'van_transfers',
+      label: 'مناقلات سيارات الفان',
+      icon: <TruckIcon size={14} />,
+    },
     // Week-1 lock: no Pre-Sales tab at all while disabled.
     ...(preSalesEnabled
       ? [
@@ -241,7 +246,7 @@ export function AdminNavTabs({
   const allTabs: NavTabItem[] = [...row1Tabs, ...row2Tabs];
   const tabByKey = new Map(allTabs.map((tab) => [tab.key, tab]));
   const groups: { label: string; keys: VanAdminTabKey[] }[] = [
-    { label: 'التشغيل اليومي', keys: ['trips', 'requisitions', 'vehicle_stock', ...(preSalesEnabled ? (['presales'] as VanAdminTabKey[]) : [])] },
+    { label: 'التشغيل اليومي', keys: ['trips', 'requisitions', 'vehicle_stock', 'van_transfers', ...(preSalesEnabled ? (['presales'] as VanAdminTabKey[]) : [])] },
     { label: 'الحسابات والمراجعة', keys: ['financial_ledger', 'transfer_reviews', 'reversals'] },
     { label: 'المرتجعات والتالف', keys: ['returns', 'damaged_swaps'] },
     { label: 'الرقابة والميدان', keys: ['routes_kpis', 'visits_tracking', 'customer_locations', 'radar'] },

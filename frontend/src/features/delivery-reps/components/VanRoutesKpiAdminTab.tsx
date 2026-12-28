@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/shared/components/system-alert';
 import { deliveryRepsApi, DeliveryRep } from '@/shared/api/delivery-reps.api';
@@ -12,7 +13,7 @@ import { normalizeDayKey } from './VanItineraryTab';
 import { RoutesKpiDateFilters } from './van-routes-kpi/routes-kpi-date-filters';
 import { RoutesKpiHighlights } from './van-routes-kpi/routes-kpi-highlights';
 import { RoutesKpiNegativeAlert } from './van-routes-kpi/routes-kpi-negative-alert';
-import { RoutesKpiSectionTabs } from './van-routes-kpi/routes-kpi-section-tabs';
+import { RoutesKpiSectionTabs, type RoutesKpiSectionKey } from './van-routes-kpi/routes-kpi-section-tabs';
 import { RoutesKpiTransfers } from './van-routes-kpi/routes-kpi-transfers';
 import { RoutesKpiVisits } from './van-routes-kpi/routes-kpi-visits';
 import { RoutesKpiScheduling } from './van-routes-kpi/routes-kpi-scheduling';
@@ -24,10 +25,16 @@ import { RoutesKpiDebtByRep } from './van-routes-kpi/routes-kpi-debt-by-rep';
 
 export function VanRoutesKpiAdminTab() {
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const initialSectionParam = searchParams.get('section') as RoutesKpiSectionKey | null;
 
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [activeSection, setActiveSection] = useState<'transfers' | 'visits' | 'scheduling' | 'debt'>('transfers');
+  const [activeSection, setActiveSection] = useState<RoutesKpiSectionKey>(() =>
+    initialSectionParam && ['visits', 'scheduling', 'debt', 'transfers'].includes(initialSectionParam)
+      ? initialSectionParam
+      : 'visits',
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // 1. Supervisor KPIs Query
@@ -37,10 +44,11 @@ export function VanRoutesKpiAdminTab() {
     refetchInterval: 30000,
   });
 
-  // 2. Inter-Van Transfers Live Ribbon Query
+  // 2. Inter-Van Transfers (loaded only if accessed via legacy ?section=transfers deep link)
   const { data: transfers = [], isLoading: isTransfersLoading, refetch: refetchTransfers } = useQuery<InterVanTransferRecord[]>({
     queryKey: ['van-admin-transfers'],
     queryFn: () => vanSalesApi.fetchAdminTransfers(),
+    enabled: activeSection === 'transfers',
     refetchInterval: 15000,
   });
 
@@ -314,11 +322,10 @@ export function VanRoutesKpiAdminTab() {
         />
       )}
 
-      {/* Sub-Navigation Tabs */}
+      {/* Sub-Navigation Tabs (lightweight underline strip) */}
       <RoutesKpiSectionTabs
         activeSection={activeSection}
         setActiveSection={setActiveSection}
-        transfers={transfers}
         fieldVisits={fieldVisits}
         customerRoutes={customerRoutes}
       />

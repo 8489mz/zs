@@ -126,10 +126,26 @@ export function AdminDrivers({
             <SearchIcon size={16} />
           </span>
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <span style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 600 }}>
-            {t('delivery_reps.van_sales_admin_management_page.s22', "مناديب الفان المسجلين:")} {vanDrivers.length}
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <span className="van-hub-num" style={{ fontSize: '12px', color: '#64748b', fontWeight: 600, whiteSpace: 'nowrap' }}>
+            {t('delivery_reps.van_sales_admin_management_page.s22', 'مناديب الفان المسجلين:')} {vanDrivers.length}
           </span>
+          <Button
+            variant="primary"
+            style={{
+              background: '#170e5e',
+              color: '#ffffff',
+              fontWeight: 700,
+              fontSize: '12.5px',
+              whiteSpace: 'nowrap',
+            }}
+            onClick={() => {
+              setEditingRep(null);
+              setIsUpsertRepOpen(true);
+            }}
+          >
+            {t('delivery_reps.van_sales_admin_management_page.s3', '+ إضافة مندوب فان جديد')}
+          </Button>
           <Button
             variant="secondary"
             disabled={isRefreshingDrivers}
@@ -140,16 +156,17 @@ export function AdminDrivers({
               gap: '6px',
               cursor: isRefreshingDrivers ? 'wait' : 'pointer',
               opacity: isRefreshingDrivers ? 0.75 : 1,
+              whiteSpace: 'nowrap',
             }}
             onClick={handleRefreshDrivers}
-            title={t('delivery_reps.van_sales_admin_management_page.s23', "تحديث قائمة المناديب من السيرفر")}
+            title={t('delivery_reps.van_sales_admin_management_page.s23', 'تحديث قائمة المناديب من السيرفر')}
           >
             <RefreshCwIcon
               size={13}
               className={isRefreshingDrivers ? 'spin-animation' : undefined}
               style={isRefreshingDrivers ? { animation: 'spin 0.75s linear infinite' } : undefined}
             />
-            {isRefreshingDrivers ? t('delivery_reps.van_sales_admin_management_page.s24', "جارٍ التحديث...") : t('delivery_reps.van_sales_admin_management_page.s25', "تحديث")}
+            {isRefreshingDrivers ? t('delivery_reps.van_sales_admin_management_page.s24', 'جارٍ التحديث...') : t('delivery_reps.van_sales_admin_management_page.s25', 'تحديث')}
           </Button>
         </div>
       </div>

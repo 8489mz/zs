@@ -12,11 +12,16 @@ import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
 import { printRequisition } from './van-load-requisitions/print-requisition';
 import { useAdminRequisitionReview } from './van-load-requisitions/use-admin-requisition-review';
 import { useRequisitionMutations } from './van-load-requisitions/use-requisition-mutations';
-import { VehicleStockPanel } from './van-load-requisitions/vehicle-stock-panel';
 
-export function VanLoadRequisitionsAdminTab({ initialLoadMoreRepId }: { initialLoadMoreRepId?: number } = {}) {
+export function VanLoadRequisitionsAdminTab({
+  initialLoadMoreRepId,
+  onClearInitialLoadMore,
+}: {
+  initialLoadMoreRepId?: number;
+  onClearInitialLoadMore?: () => void;
+} = {}) {
   const queryClient = useQueryClient();
-  const [viewMode, setViewMode] = useState<'list' | 'create' | 'vehicle_stock'>(initialLoadMoreRepId ? 'create' : 'list');
+  const [viewMode, setViewMode] = useState<'list' | 'create'>(initialLoadMoreRepId ? 'create' : 'list');
   const [loadMoreRepId, setLoadMoreRepId] = useState<number | undefined>(initialLoadMoreRepId);
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [selectedReq, setSelectedReq] = useState<VanLoadRequisitionRecord | null>(null);
@@ -145,64 +150,22 @@ export function VanLoadRequisitionsAdminTab({ initialLoadMoreRepId }: { initialL
         mode="admin"
         initialRepId={loadMoreRepId}
         onBack={() => {
+          setLoadMoreRepId(undefined);
+          onClearInitialLoadMore?.();
           setViewMode('list');
           refetch();
         }}
         onRequisitionSubmitted={() => {
+          setLoadMoreRepId(undefined);
+          onClearInitialLoadMore?.();
           refetch();
         }}
       />
     );
   }
 
-  const sectionToggle = (
-    <div style={{ display: 'flex', gap: '6px' }} dir="rtl">
-      {(
-        [
-          ['list', 'أذونات التحميل'],
-          ['vehicle_stock', 'مخزن السيارة والجرد'],
-        ] as const
-      ).map(([value, label]) => (
-        <button
-          key={value}
-          type="button"
-          onClick={() => setViewMode(value)}
-          style={{
-            flex: 1,
-            minHeight: '38px',
-            borderRadius: '9px',
-            border: viewMode === value ? '1px solid #170e5e' : '1px solid #e2e8f0',
-            background: viewMode === value ? '#170e5e' : '#f8fafc',
-            color: viewMode === value ? '#ffffff' : '#334155',
-            fontWeight: 800,
-            fontSize: '13px',
-            cursor: 'pointer',
-            boxSizing: 'border-box',
-          }}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-
-  if (viewMode === 'vehicle_stock') {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }} dir="rtl">
-        {sectionToggle}
-        <VehicleStockPanel
-          onLoadMore={(repId) => {
-            setLoadMoreRepId(repId);
-            setViewMode('create');
-          }}
-        />
-      </div>
-    );
-  }
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }} dir="rtl">
-      {sectionToggle}
       <RequisitionsKpiCards
         isUnknown={isAllStatsLoading || isAllStatsError}
         pendingCount={pendingReqs.length}

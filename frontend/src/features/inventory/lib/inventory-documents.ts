@@ -118,12 +118,14 @@ export function exportInventoryExcel(
   downloadExcelFile(fileName, ['الصنف', 'الرصيد بالمخزن', 'الحد الأدنى', 'الحالة', 'سعر التكلفة', 'سعر القطاعي', 'سعر الجملة'], rows.map((row) => [row.name, row.stock, row.minStock, row.status, row.costPrice, row.retailPrice, row.wholesalePrice]));
 }
 
+import { getTransferStatusMeta } from './transfer-status';
+
 export function exportTransfersExcel(transfers: StockTransfer[]) {
   downloadExcelFile('stock-transfers.xlsx', ['رقم المستند', 'من مخزن', 'إلى مخزن', 'الحالة', 'التاريخ', 'الأصناف'], transfers.map((transfer) => [
     transfer.docNo,
     transfer.fromLocationName || '',
     transfer.toLocationName || '',
-    transfer.status || '',
+    getTransferStatusMeta(transfer.status).label,
     transfer.date || '',
     (transfer.items || []).map((item) => `${item.productName} (${item.qty})`).join(' | ')
   ]));

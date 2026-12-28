@@ -1,34 +1,21 @@
 import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { systemConfirm, toast } from '@/shared/components/system-alert';
-import { vanAdminOpsApi } from '../api/van-sales/van-sales-admin-ops';
+import { useQuery } from '@tanstack/react-query';
+import { MapPinIcon, SearchIcon } from '@/shared/components/icons/AppIcons';
 import { vanSalesApi } from '../api/van-sales.api';
-import { formatVanDateTime } from '../utils/van-clock';
+import { CustomerLocationDetailView } from './van-customer-location/CustomerLocationDetailView';
+import { VanPaginationBar } from './VanPaginationBar';
 
-const SOURCE_LABELS: Record<string, string> = {
-  visit: 'بداية زيارة',
-  store_visit: 'تسجيل وصول محل',
-  field_visit: 'زيارة ميدانية',
-  sale: 'فاتورة بيع',
-  collection: 'تحصيل',
-  gps_learned: 'متعلم من GPS',
-  manual: 'مدخل يدويًا من الإدارة',
-};
+const PAGE_SIZE = 20;
 
 /**
- * Manager GPS view: search the customer by name (or code/phone),
- * see the confirmed learned location and EVERY observation point
- * grouped by day, filterable by date / trip / rep. Points are
- * visit/sale instants only — there is no continuous live tracking.
+ * Manager GPS view: organized paginated table of customer GPS learning states
+ * with search + filter bar in one horizontal row, plus drill-down observation log.
  */
 export function VanCustomerLocationAdminTab() {
   const [search, setSearch] = useState('');
   const [customerId, setCustomerId] = useState<number | null>(null);
-  const [dateFilter, setDateFilter] = useState('');
-  const [tripFilter, setTripFilter] = useState('');
-  const [repFilter, setRepFilter] = useState('');
-  const [gpsFilter, setGpsFilter] = useState('all');
-  const qc = useQueryClient();
+  const [gpsFilter, setGpsFilter] = useState<'all' | 'learned' | 'pending'>('all');
+  const [page, setPage] = useState(1);
 
   const searchQ = useQuery({
     queryKey: ['van-customer-location-search', search.trim()],
@@ -37,222 +24,340 @@ export function VanCustomerLocationAdminTab() {
     staleTime: 15_000,
   });
 
-  const q = useQuery({
-    queryKey: ['van-customer-location', customerId],
-    queryFn: () => vanAdminOpsApi.getCustomerLocation(customerId as number),
-    enabled: customerId != null,
-  });
-  const reset = useMutation({
-    mutationFn: () => vanAdminOpsApi.resetCustomerLocation(customerId as number),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['van-customer-location', customerId] });
-      toast.success('تم تصفير المكان المتعلم، التعلم هيبدأ من جديد');
-    },
-    onError: (e: Error) => toast.error(e.message || 'حدث خطأ'),
-  });
+  const allCustomers = useMemo(() => searchQ.data || [], [searchQ.data]);
 
-  const d = q.data;
-  const observations = useMemo(() => d?.observations || [], [d]);
-  const repOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    observations.forEach((o) => {
-      if (o.repId != null) map.set(String(o.repId), o.repName || `مندوب #${o.repId}`);
-    });
-    return Array.from(map.entries());
-  }, [observations]);
-  const tripOptions = useMemo(
-    () => Array.from(new Set(observations.map((o) => o.tripId).filter((x): x is number => x != null))),
-    [observations],
-  );
-  const filtered = observations.filter((o) => {
-    if (dateFilter && !o.observedAt.startsWith(dateFilter)) return false;
-    if (tripFilter && String(o.tripId ?? '') !== tripFilter) return false;
-    if (repFilter && String(o.repId ?? '') !== repFilter) return false;
-    return true;
-  });
-  const groupedByDay = useMemo(() => {
-    const groups = new Map<string, typeof filtered>();
-    filtered.forEach((o) => {
-      const day = o.observedAt.slice(0, 10);
-      const list = groups.get(day) || [];
-      list.push(o);
-      groups.set(day, list);
-    });
-    return Array.from(groups.entries());
-  }, [filtered]);
+  const counts = useMemo(() => {
+    const learned = allCustomers.filter((c) => c.gpsLat != null && c.gpsLng != null).length;
+    return {
+      all: allCustomers.length,
+      learned,
+      pending: allCustomers.length - learned,
+    };
+  }, [allCustomers]);
 
-  const inputStyle = { height: 34, border: '1px solid #cbd5e1', borderRadius: 8, padding: '0 10px' } as const;
+  const filteredCustomers = useMemo(() => {
+    return allCustomers.filter((c) => {
+      const hasCoords = c.gpsLat != null && c.gpsLng != null;
+      if (gpsFilter === 'learned') return hasCoords;
+      if (gpsFilter === 'pending') return !hasCoords;
+      return true;
+    });
+  }, [allCustomers, gpsFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * PAGE_SIZE;
+  const pagedCustomers = filteredCustomers.slice(startIdx, startIdx + PAGE_SIZE);
 
   return (
-    <div dir="rtl" style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16 }}>
-      <h3 style={{ margin: '0 0 4px' }}>مكان العميل المتعلم من GPS</h3>
-      <p style={{ color: '#64748b', fontSize: 12.5, marginTop: 0 }}>
-        ابحث باسم العميل لعرض مكانه المؤكد وكل نقاط الزيارات والبيع المسجلة، وتصفيره لو اتعلم غلط. النقاط لحظات
-        زيارة وبيع فقط — مفيش تتبع مباشر مستمر للمندوب.
-      </p>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <input
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setCustomerId(null);
-          }}
-          placeholder="ابحث باسم العميل أو الكود أو التليفون"
-          style={{ ...inputStyle, minWidth: 260 }}
-        />
-        {customerId != null && (
+    <div
+      dir="rtl"
+      style={{
+        background: '#ffffff',
+        border: '1px solid #e2e8f0',
+        borderRadius: '12px',
+        padding: '16px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '12px',
+      }}
+    >
+      <div>
+        <h3 style={{ margin: '0 0 4px', fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
+          مكان العميل المتعلم من GPS
+        </h3>
+        <p style={{ color: '#64748b', fontSize: '12.5px', margin: 0 }}>
+          ابحث باسم العميل لعرض مكانه المؤكد وكل نقاط الزيارات والبيع المسجلة، وتصفيره لو اتعلم غلط. النقاط لحظات
+          زيارة وبيع فقط — مفيش تتبع مباشر مستمر للمندوب.
+        </p>
+      </div>
+
+      {/* Unified Horizontal Search + Filter Bar */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '10px',
+        }}
+      >
+        <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: '420px', minWidth: '200px' }}>
+          <SearchIcon
+            size={15}
+            style={{
+              position: 'absolute',
+              right: '10px',
+              top: '50%',
+              transform: 'translateY(-50%)',
+              color: '#94a3b8',
+              pointerEvents: 'none',
+            }}
+          />
+          <input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setCustomerId(null);
+              setPage(1);
+            }}
+            placeholder="ابحث باسم العميل أو الكود أو التليفون"
+            style={{
+              width: '100%',
+              height: '36px',
+              border: '1px solid #cbd5e1',
+              borderRadius: '8px',
+              padding: '0 32px 0 10px',
+              fontSize: '12.5px',
+              color: '#0f172a',
+              boxSizing: 'border-box',
+            }}
+          />
+        </div>
+
+        {customerId == null ? (
+          <div style={{ display: 'inline-flex', gap: '4px', background: '#f1f5f9', padding: '3px', borderRadius: '9px' }}>
+            {(
+              [
+                ['all', 'الكل', counts.all],
+                ['learned', 'مكان متعلم', counts.learned],
+                ['pending', 'لسه بيتعلم', counts.pending],
+              ] as const
+            ).map(([v, label, count]) => {
+              const active = gpsFilter === v;
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => {
+                    setGpsFilter(v);
+                    setPage(1);
+                  }}
+                  style={{
+                    height: '30px',
+                    padding: '0 12px',
+                    borderRadius: '7px',
+                    border: active ? '1px solid #170e5e' : '1px solid transparent',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    background: active ? '#170e5e' : 'transparent',
+                    color: active ? '#ffffff' : '#334155',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    whiteSpace: 'nowrap',
+                    transition: 'none',
+                  }}
+                >
+                  <span>{label}</span>
+                  <span
+                    aria-hidden="true"
+                    className="van-hub-num"
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      padding: '0 6px',
+                      borderRadius: '999px',
+                      background: active ? 'rgba(255,255,255,0.22)' : '#e2e8f0',
+                      color: active ? '#ffffff' : '#475569',
+                    }}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
           <button
             type="button"
             onClick={() => {
               setCustomerId(null);
               setSearch('');
             }}
-            style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: 8, padding: '0 14px', fontWeight: 700, cursor: 'pointer' }}
+            style={{
+              height: '36px',
+              background: '#f1f5f9',
+              border: '1px solid #cbd5e1',
+              borderRadius: '8px',
+              padding: '0 14px',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
           >
             عميل تاني
           </button>
         )}
       </div>
 
-      {customerId == null && (
-        <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
-          {[['all', 'الكل'], ['learned', 'مكان متعلم'], ['pending', 'لسه بيتعلم']].map(([v, label]) => (
-            <button key={v} type="button" onClick={() => setGpsFilter(v)} style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid #cbd5e1', fontWeight: 700, cursor: 'pointer', background: gpsFilter === v ? '#170e5e' : '#f8fafc', color: gpsFilter === v ? '#fff' : '#334155' }}>{label}</button>
-          ))}
-        </div>
-      )}
-      {customerId == null && (
-        <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {searchQ.isLoading && <p style={{ fontSize: 12.5, color: '#64748b' }}>جاري البحث…</p>}
-          {(searchQ.data || []).filter((c: any) => gpsFilter === 'all' || (gpsFilter === 'learned' ? c.gpsLat != null : c.gpsLat == null)).slice(0, 100).map((c: any) => (
-            <button
-              key={c.customerId}
-              type="button"
-              onClick={() => setCustomerId(Number(c.customerId))}
-              style={{
-                textAlign: 'right',
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
-                borderRadius: 8,
-                padding: '7px 10px',
-                cursor: 'pointer',
-                fontSize: 12.5,
-              }}
-            >
-              <strong>{c.customerName}</strong>
-              <span style={{ color: '#64748b' }}>
-                {' '}
-                · كود {c.customerCode || c.customerId}
-                {c.customerPhone ? ` · ${c.customerPhone}` : ''}
-                {c.route ? ` · ${c.route}` : ''} ·{' '}
-                {c.gpsLat != null && c.gpsLng != null
-                  ? c.gpsLocationSource === 'manual'
-                    ? 'موقع محدد ✓'
-                    : 'مكان متعلم ✓'
-                  : Number(c.gpsObservationCount || 0) > 0
-                    ? `لسه بيتعلم (${c.gpsObservationCount} نقطة)`
-                    : 'لسه بيتعلم'}
-              </span>
-            </button>
-          ))}
-          {searchQ.data && searchQ.data.length === 0 && (
-            <p style={{ fontSize: 12.5, color: '#64748b' }}>مفيش عميل بالاسم ده</p>
-          )}
-        </div>
-      )}
+      {/* Organized Customers GPS Table */}
+      {customerId == null ? (
+        <>
+          <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px' }}>
+            {searchQ.isLoading ? (
+              <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+                جاري تحميل مواقع العملاء…
+              </div>
+            ) : filteredCustomers.length === 0 ? (
+              <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+                مفيش عميل مطابق للبحث أو الفلتر
+              </div>
+            ) : (
+              <table style={{ width: '100%', minWidth: 680, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12.5px' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', color: '#475569' }}>
+                    <th style={{ padding: '9px 14px', fontWeight: 700 }}>اسم العميل</th>
+                    <th style={{ padding: '9px 12px', fontWeight: 700, width: '110px' }}>الكود</th>
+                    <th style={{ padding: '9px 12px', fontWeight: 700, width: '210px' }}>العربية / المندوب</th>
+                    <th style={{ padding: '9px 12px', fontWeight: 700, textAlign: 'center', width: '165px' }}>حالة الموقع</th>
+                    <th style={{ padding: '9px 14px', fontWeight: 700, textAlign: 'center', width: '170px' }}>إجراء / الخريطة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedCustomers.map((c) => {
+                    const hasCoords = c.gpsLat != null && c.gpsLng != null;
+                    const obsCount = Number(c.gpsObservationCount || 0);
+                    const repDisplay =
+                      c.assignedRepNames && c.assignedRepNames.length > 0
+                        ? c.assignedRepNames.join('، ')
+                        : c.assignedRepName || '';
 
-      {q.isLoading && <p>جاري التحميل…</p>}
-      {q.isError && <p style={{ color: '#dc2626' }}>تعذر جلب مكان العميل</p>}
-      {d && (
-        <div style={{ fontSize: 13, marginTop: 12 }}>
-          <p style={{ fontWeight: 800, margin: '0 0 4px' }}>{d.customerName || `عميل #${d.customerId}`}</p>
-          {d.confirmedLat != null && d.confirmedLng != null ? (
-            <p style={{ margin: '0 0 4px' }}>
-              المكان المؤكد: {d.confirmedLat.toFixed(6)}, {d.confirmedLng.toFixed(6)} (
-              {SOURCE_LABELS[d.source || ''] || d.source || 'مصدر غير معروف'})
-              {' '}
-              <a href={`https://www.google.com/maps?q=${d.confirmedLat},${d.confirmedLng}`} target="_blank" rel="noreferrer">
-                فتح على الخريطة
-              </a>
-            </p>
-          ) : (
-            <p style={{ margin: '0 0 4px' }}>لسه مفيش مكان مؤكد لهذا العميل — التعلم بيحتاج نقاط متكررة من أيام مختلفة</p>
-          )}
-          <p style={{ margin: '0 0 8px' }}>
-            كل النقاط المرصودة: {d.observationCount}
-            {filtered.length !== observations.length ? ` · المعروض بعد الفلترة: ${filtered.length}` : ''}
-          </p>
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-            <label style={{ fontSize: 12 }}>
-              اليوم{' '}
-              <input type="date" value={dateFilter} onChange={(e) => setDateFilter(e.target.value)} style={inputStyle} />
-            </label>
-            <label style={{ fontSize: 12 }}>
-              الرحلة{' '}
-              <select value={tripFilter} onChange={(e) => setTripFilter(e.target.value)} style={inputStyle}>
-                <option value="">كل الرحلات</option>
-                {tripOptions.map((tripId) => (
-                  <option key={tripId} value={tripId}>
-                    رحلة #{tripId}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label style={{ fontSize: 12 }}>
-              المندوب{' '}
-              <select value={repFilter} onChange={(e) => setRepFilter(e.target.value)} style={inputStyle}>
-                <option value="">كل المناديب</option>
-                {repOptions.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+                    return (
+                      <tr key={c.customerId} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '9px 14px' }}>
+                          <button
+                            type="button"
+                            onClick={() => setCustomerId(Number(c.customerId))}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
+                              cursor: 'pointer',
+                              textAlign: 'right',
+                              fontWeight: 800,
+                              fontSize: '13px',
+                              color: '#0f172a',
+                            }}
+                          >
+                            {c.customerName}
+                          </button>
+                          {c.customerPhone ? (
+                            <div style={{ fontSize: '11px', color: '#64748b', direction: 'ltr', textAlign: 'right' }}>
+                              {c.customerPhone}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="van-hub-num" style={{ padding: '9px 12px', fontFamily: 'monospace', color: '#475569' }}>
+                          {c.customerCode || c.customerId}
+                        </td>
+                        <td style={{ padding: '9px 12px', color: '#334155' }}>
+                          <div style={{ fontWeight: 600 }}>{c.route || '—'}</div>
+                          {repDisplay ? <div style={{ fontSize: '11px', color: '#64748b' }}>{repDisplay}</div> : null}
+                        </td>
+                        <td style={{ padding: '9px 12px', textAlign: 'center' }}>
+                          {hasCoords ? (
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                padding: '2px 9px',
+                                borderRadius: '999px',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                background: '#dcfce7',
+                                color: '#15803d',
+                                border: '1px solid #bbf7d0',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {c.gpsLocationSource === 'manual' ? 'موقع محدد ✓' : 'مكان متعلم ✓'}
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                padding: '2px 9px',
+                                borderRadius: '999px',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                background: obsCount > 0 ? '#fef3c7' : '#f1f5f9',
+                                color: obsCount > 0 ? '#92400e' : '#475569',
+                                border: `1px solid ${obsCount > 0 ? '#fcd34d' : '#cbd5e1'}`,
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {obsCount > 0 ? `لسه بيتعلم (${obsCount} نقطة)` : 'لسه بيتعلم'}
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ padding: '9px 14px', textAlign: 'center' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', justifyContent: 'center' }}>
+                            <button
+                              type="button"
+                              onClick={() => setCustomerId(Number(c.customerId))}
+                              style={{
+                                padding: '4px 10px',
+                                borderRadius: '7px',
+                                border: '1px solid #cbd5e1',
+                                background: '#ffffff',
+                                color: '#1e293b',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              التفاصيل
+                            </button>
+                            {hasCoords && (
+                              <a
+                                href={`https://www.google.com/maps?q=${c.gpsLat},${c.gpsLng}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '3px',
+                                  padding: '4px 9px',
+                                  borderRadius: '7px',
+                                  background: '#eff6ff',
+                                  color: '#1d4ed8',
+                                  border: '1px solid #bfdbfe',
+                                  fontSize: '11.5px',
+                                  fontWeight: 700,
+                                  textDecoration: 'none',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                <MapPinIcon size={12} />
+                                الخريطة
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
 
-          {groupedByDay.map(([day, points]) => (
-            <div key={day} style={{ marginBottom: 10 }}>
-              <div style={{ fontWeight: 800, fontSize: 12.5, color: '#170e5e' }}>
-                {day} · {points.length} نقطة
-              </div>
-              {points.map((o) => (
-                <div key={o.id} style={{ color: '#475569', fontSize: 12 }}>
-                  {o.lat.toFixed(6)}, {o.lng.toFixed(6)} · {SOURCE_LABELS[o.source] || o.source}
-                  {o.repName ? ` · ${o.repName}` : ''}
-                  {o.tripId != null ? ` · رحلة #${o.tripId}` : ''}
-                  {o.saleId != null ? ` · فاتورة #${o.saleId}` : ''} ·{' '}
-                  {formatVanDateTime(o.observedAt)}{' '}
-                  <a href={`https://www.google.com/maps?q=${o.lat},${o.lng}`} target="_blank" rel="noreferrer">
-                    خريطة
-                  </a>
-                </div>
-              ))}
-            </div>
-          ))}
-          {filtered.length === 0 && <p style={{ fontSize: 12.5, color: '#64748b' }}>مفيش نقاط مطابقة للفلترة</p>}
-
-          <button
-            type="button"
-            disabled={reset.isPending}
-            onClick={async () => {
-              if (
-                await systemConfirm({
-                  title: 'تصفير مكان العميل',
-                  message: 'هيتمسح المكان المتعلم وكل النقاط، والتعلم يبدأ من جديد. متأكد؟',
-                  confirmText: 'تصفير',
-                  cancelText: 'إلغاء',
-                  variant: 'danger',
-                })
-              )
-                reset.mutate();
-            }}
-            style={{ marginTop: 12, background: '#fff', color: '#dc2626', border: '1px solid #fecaca', borderRadius: 8, padding: '7px 14px', fontWeight: 700, cursor: 'pointer' }}
-          >
-            تصفير المكان المتعلم
-          </button>
-        </div>
+          <VanPaginationBar
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filteredCustomers.length}
+            pageSize={PAGE_SIZE}
+            itemLabel="عميل"
+            onPageChange={setPage}
+          />
+        </>
+      ) : (
+        <CustomerLocationDetailView
+          customerId={customerId}
+          onBack={() => setCustomerId(null)}
+        />
       )}
     </div>
   );
