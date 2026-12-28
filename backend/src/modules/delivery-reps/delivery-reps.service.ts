@@ -166,20 +166,20 @@ export class DeliveryRepsService {
   }
 
   async create(payload: UpsertDeliveryRepDto, actor: AuthContext): Promise<Record<string, unknown>> {
-    this.assertCanAdministerDeliveryReps(actor);
     await this.assertCanManageDeliveryReps(actor);
+    this.assertCanAdministerDeliveryReps(actor);
     return this.admin.create(payload, actor);
   }
 
   async update(id: number, payload: UpsertDeliveryRepDto, actor: AuthContext): Promise<Record<string, unknown>> {
-    this.assertCanAdministerDeliveryReps(actor);
     await this.assertCanManageDeliveryReps(actor);
+    this.assertCanAdministerDeliveryReps(actor);
     return this.admin.update(id, payload, actor);
   }
 
   async remove(id: number, actor: AuthContext): Promise<Record<string, unknown>> {
-    this.assertCanAdministerDeliveryReps(actor);
     await this.assertCanManageDeliveryReps(actor);
+    this.assertCanAdministerDeliveryReps(actor);
     return this.admin.remove(id, actor);
   }
 
