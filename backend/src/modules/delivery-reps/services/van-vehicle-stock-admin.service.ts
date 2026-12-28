@@ -17,6 +17,7 @@ import {
 } from './van-common.util';
 import { moveVanInventoryBatches, moveVanPharmacyBatchesHelper } from './van-inventory-batches.helper';
 import { allocateVehicleReturnToPermits, allocationMarkers } from './van-load-return-allocation.helper';
+import { resolveBusinessDateKey } from '../../accounting/engines/accounting-date.engine';
 
 /**
  * INV-VAN-SUPERVISOR-VEHICLE-STOCK (owner 2026-12-27): everything
@@ -228,7 +229,9 @@ export class VanVehicleStockAdminService {
         // two concurrent requests with one clientTxId produce one
         // document. LIKE wildcards in the id are escaped so a
         // crafted id cannot match another return's marker.
-        await sql`SELECT pg_advisory_xact_lock(hashtext(${'van-vehicle-return:' + tenantId + ':' + clientTxId}))`.execute(trx);
+        await sql`SELECT pg_advisory_xact_lock(hashtext(${'van-vehicle-return:' + tenantId + ':' + clientTxId}))`.execute(
+          trx,
+        );
         const escaped = marker.replace(/[\\%_]/g, (c) => '\\' + c);
         const prior = await trxAny
           .selectFrom('stock_transfers')
@@ -374,7 +377,7 @@ export class VanVehicleStockAdminService {
               .orderBy('expiry_date', (ob: any) => ob.asc().nullsLast())
               .orderBy('id', 'asc')
               .execute();
-            const todayIso = new Date().toISOString().slice(0, 10);
+            const todayIso = await resolveBusinessDateKey(trx, tenantId, new Date());
             for (const b of batches) {
               if (covered >= line.qty) break;
               // Expired batches do not travel back (helper skips
@@ -500,7 +503,12 @@ export class VanVehicleStockAdminService {
             }
           }
           if (tracksBatches) {
-            batchWarnings.push({ productId: line.productId, productName: line.productName, qty: line.qty, batchMovedQty });
+            batchWarnings.push({
+              productId: line.productId,
+              productName: line.productName,
+              qty: line.qty,
+              batchMovedQty,
+            });
           }
         }
         await moveVanStock(trx, {
