@@ -6,7 +6,7 @@ import { StandardDialog } from '@/shared/components/StandardDialog';
 import { PlusIcon } from '@/shared/components/icons/AppIcons';
 import type { CartItem } from './van-sale-types';
 import type { VanStockItem } from '../../api/van-sales.api';
-import { VanQtyStepper } from './van-qty-stepper';
+import { VanQtyStepper, focusVanQtyInputInRow } from './van-qty-stepper';
 
 export interface SalePickerDialogProps {
   availableInventory: VanStockItem[];
@@ -111,7 +111,16 @@ export function SalePickerDialog({
               return (
                 <div
                   key={item.productId}
-                  onClick={inCartQty > 0 ? () => setEditingQtyId(item.productId) : undefined}
+                  onClick={
+                    inCartQty > 0
+                      ? (e) => {
+                          // Focus inside the tap itself: iOS only opens
+                          // the keyboard for a synchronous focus.
+                          focusVanQtyInputInRow(e.currentTarget);
+                          setEditingQtyId(item.productId);
+                        }
+                      : undefined
+                  }
                   style={{
                     cursor: inCartQty > 0 ? 'pointer' : undefined,
                     padding: '8px 10px',
