@@ -52,9 +52,11 @@ describe('van rep device guards (INV-VAN-REP-DEVICE-GUARDS)', () => {
     input.dispatchEvent(sel);
     expect(sel.defaultPrevented).toBe(true);
     const collection = readFileSync(join(process.cwd(), 'src/features/delivery-reps/components/van-collection/collection-active-box.tsx'), 'utf8');
-    expect(collection).toContain('inputMode="decimal"');
+    expect(collection).toContain('<DecimalTextInput');
     const checkout = readFileSync(join(process.cwd(), 'src/features/delivery-reps/components/van-sale-checkout/VanCheckoutPaymentBody.tsx'), 'utf8');
-    expect(checkout).toContain('inputMode="decimal"');
+    expect(checkout).toContain('<DecimalTextInput');
+    const decimalInput = readFileSync(join(process.cwd(), 'src/shared/ui/decimal-input.tsx'), 'utf8');
+    expect(decimalInput).toContain('inputMode={allowDecimal ? "decimal" : "numeric"}');
   });
 
   it('no-select class applied and removed, inputs exempt in CSS', () => {
