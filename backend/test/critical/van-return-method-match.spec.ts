@@ -10,6 +10,10 @@ import { Database } from '../../src/database/database.types';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
 import { VanReturnsService } from '../../src/modules/delivery-reps/services/van-returns.service';
 import { AuthContext } from '../../src/core/auth/interfaces/auth-context.interface';
+import { moveVanStock } from '../../src/modules/delivery-reps/services/van-common.util';
+import { assertNoPendingTripApprovals } from '../../src/modules/delivery-reps/services/van-trip-lifecycle/assert-no-pending-trip-approvals.slice';
+import { classifyCustodyMovements } from '../../src/modules/delivery-reps/van-reports/van-reports-custody.helper';
+import { stockMovementGlobalDelta } from '../../src/modules/purchases/engines/landed-cost-wac.engine';
 
 /*
  * Van field-return refund-method match (INV-VAN-RETURN-METHOD-MATCH).
@@ -171,7 +175,8 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
       (60, 't1', '4100', 'إيراد', 'Revenue', 'revenue', true, false, NULL, true, false, false, false, false),
       (70, 't1', '4300', 'خصم', 'Discount', 'revenue', true, false, NULL, true, false, false, false, false),
       (80, 't1', '5100', 'تكلفة', 'COGS', 'expense', true, false, NULL, true, false, false, false, false),
-      (90, 't1', '7290', 'فروق تقريب', 'Rounding', 'expense', true, false, NULL, true, false, false, false, false);
+      (90, 't1', '7290', 'فروق تقريب', 'Rounding', 'expense', true, false, NULL, true, false, false, false, false),
+      (95, 't1', '2150', 'رصيد عملاء', 'Customer store credit', 'liability', true, false, NULL, true, false, false, false, false);
   `);
   return { pg, db };
 }
@@ -402,7 +407,7 @@ async function submitReturn(
   returns: VanReturnsService,
   opts: {
     saleId?: number | null;
-    refundMethod?: 'credit' | 'cash';
+    refundMethod?: 'credit' | 'cash' | 'account';
     items: Array<{ productId: number; qty: number; unitPrice: number; saleItemId?: number }>;
   },
 ): Promise<{ ok: boolean; returnDocNo: string; returnId: number; status: string; totalAmount: number }> {
@@ -490,6 +495,39 @@ async function journalCount(db: Kysely<Database>, sourceType: string): Promise<n
     .where('source_type', '=', sourceType)
     .execute();
   return rows.length;
+}
+
+async function productRow(db: Kysely<Database>): Promise<{ stockQty: number; costPrice: number }> {
+  const row = await (db as any)
+    .selectFrom('products')
+    .select(['stock_qty', 'cost_price'])
+    .where('id', '=', 100)
+    .executeTakeFirstOrThrow();
+  return { stockQty: Number(row.stock_qty || 0), costPrice: Number(row.cost_price || 0) };
+}
+
+async function vanStockQty(db: Kysely<Database>): Promise<number> {
+  const row = await (db as any)
+    .selectFrom('product_location_stock')
+    .select(['qty'])
+    .where('product_id', '=', 100)
+    .where('location_id', '=', 900)
+    .executeTakeFirst();
+  return Number(row?.qty || 0);
+}
+
+async function storeCredit(db: Kysely<Database>): Promise<number> {
+  const row = await (db as any)
+    .selectFrom('customers')
+    .select(['store_credit_balance'])
+    .where('id', '=', 5)
+    .executeTakeFirst();
+  return Number(row?.store_credit_balance || 0);
+}
+
+async function movementTypes(db: Kysely<Database>): Promise<string[]> {
+  const rows = await (db as any).selectFrom('stock_movements').select(['movement_type']).orderBy('id').execute();
+  return rows.map((r: any) => String(r.movement_type));
 }
 
 async function main(): Promise<void> {
@@ -1011,6 +1049,197 @@ async function main(): Promise<void> {
       postingSource.includes('INV-VAN-RETURN-METHOD-MATCH'),
       'the posting guard must be marked with the invariant id',
     );
+  }
+
+  // Case 11 (account credit + provisional stock): a cash sale whose
+  // rep custody cannot cover a cash refund still returns as customer
+  // account credit. Goods enter sellable van stock at submit with no
+  // journal/balance move; approval reduces debt first (30), puts the
+  // remainder in store credit (10, GL 2150), balance never negative,
+  // journal balanced, stock not moved twice.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, {
+        sale: { paymentMethod: 'cash', total: 200, customerBalance: 30 },
+        tripCash: 10,
+      });
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'account',
+        items: [{ productId: 100, qty: 2, unitPrice: 20, saleItemId: 10 }],
+      });
+      assert.equal(submitted.status, 'pending_approval');
+      assert.equal(await vanStockQty(db), 96, 'provisional goods are sellable in the van at submit');
+      assert.equal((await productRow(db)).stockQty, 96, 'global stock includes the provisional goods');
+      assert.deepEqual(await movementTypes(db), ['van_sale_return_provisional']);
+      assert.equal(await customerBalance(db), 30, 'no debt move before approval');
+      assert.equal(await storeCredit(db), 0, 'no store credit before approval');
+      assert.equal(await journalCount(db, 'van_field_return'), 0, 'no journal before approval');
+
+      await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
+      assert.equal(await returnStatus(db, submitted.returnId), 'approved');
+      assert.equal(await customerBalance(db), 0, 'debt part (30) clears the balance, never below zero');
+      assert.equal(await storeCredit(db), 10, 'remainder (10) becomes store credit');
+      assert.equal(await vanStockQty(db), 96, 'approval must not move stock twice');
+      assert.deepEqual(
+        await movementTypes(db),
+        ['van_sale_return_provisional'],
+        'approval adds no second stock movement',
+      );
+      const byCode = await journalByCode(db, 'van_field_return', submitted.returnId);
+      assert.equal(byCode.get('1130')?.credit, 30, 'GL 1130 credited with the debt part only');
+      assert.equal(byCode.get('1130')?.partnerType, 'customer');
+      assert.equal(byCode.get('2150')?.credit, 10, 'GL 2150 credited with the store-credit part');
+      assert.equal(byCode.get('1140')?.debit, 12, 'inventory debited at frozen cost (2 x 6)');
+      assert.equal(byCode.get('5100')?.credit, 12, 'COGS reversed at frozen cost');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 12: rejection reverses the provisional stock exactly; no
+  // money or journal ever moved.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'credit', total: 200, customerBalance: 200 } });
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'credit',
+        items: [{ productId: 100, qty: 2, unitPrice: 20, saleItemId: 10 }],
+      });
+      assert.equal(await vanStockQty(db), 96);
+      await returns.rejectFieldReturn('t1', submitted.returnId, 'غير مقبول', 1);
+      assert.equal(await returnStatus(db, submitted.returnId), 'rejected');
+      assert.equal(await vanStockQty(db), 94, 'rejection takes the provisional goods back out');
+      assert.equal((await productRow(db)).stockQty, 94);
+      assert.deepEqual(await movementTypes(db), [
+        'van_sale_return_provisional',
+        'van_sale_return_provisional_reversal',
+      ]);
+      assert.equal(await customerBalance(db), 200, 'rejection moves no customer money');
+      assert.equal(await journalCount(db, 'van_field_return'), 0);
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 13: provisional goods resold before the decision — rejection
+  // refuses 409 plainly and the request stays pending for approval.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, {
+        sale: { paymentMethod: 'credit', total: 200, customerBalance: 200 },
+        postSaleStock: 0,
+      });
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'credit',
+        items: [{ productId: 100, qty: 2, unitPrice: 20, saleItemId: 10 }],
+      });
+      assert.equal(await vanStockQty(db), 2, 'only the provisional goods are in the van');
+      await moveVanStock(db as any, {
+        productId: 100,
+        delta: -2,
+        locationId: 900,
+        tenantId: 't1',
+        accountId: 'a1',
+        movementType: 'van_sale',
+        note: 'resale of provisional goods',
+        referenceType: 'van_sales_trip',
+        referenceId: 1,
+        skipGlobalUpdate: false,
+        unitCost: 6,
+      });
+      assert.equal(await vanStockQty(db), 0);
+      await assert.rejects(
+        () => returns.rejectFieldReturn('t1', submitted.returnId, 'رفض', 1),
+        (err: any) => err.code === 'RETURN_PROVISIONAL_ALREADY_SOLD' && err.statusCode === 409,
+        'rejecting resold provisional goods must refuse 409',
+      );
+      assert.equal(await returnStatus(db, submitted.returnId), 'pending_approval');
+      assert.equal(await vanStockQty(db), 0, 'a refused rejection moves no stock');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 14: settlement is blocked while the return waits for
+  // approval, and unblocked once approved.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'credit', total: 200, customerBalance: 200 } });
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'account',
+        items: [{ productId: 100, qty: 2, unitPrice: 20, saleItemId: 10 }],
+      });
+      await assert.rejects(
+        () => assertNoPendingTripApprovals(db as any, 't1', 1),
+        (err: any) => err.code === 'TRIP_HAS_PENDING_APPROVALS',
+        'settle before approval must be blocked',
+      );
+      await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
+      await assertNoPendingTripApprovals(db as any, 't1', 1);
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 15: custody report + landed-cost/WAC classify the provisional
+  // pair as returned/global movements (not adjustment/unclassified).
+  {
+    const buckets = classifyCustodyMovements([
+      { movementType: 'van_sale_return_provisional', qty: 2 },
+      { movementType: 'van_sale_return_provisional_reversal', qty: -2 },
+      { movementType: 'van_sale_return_provisional', qty: 3 },
+    ]);
+    assert.equal(buckets.returnedQty, 3, 'custody returned nets provisional minus reversal');
+    assert.equal(buckets.adjustmentQty, 0, 'provisional pair must not fall into adjustment');
+    assert.equal(stockMovementGlobalDelta('van_sale_return_provisional', 2), 2);
+    assert.equal(stockMovementGlobalDelta('van_sale_return_provisional_reversal', -2), -2);
+  }
+
+  // Case 16: approval re-blends average cost from the CURRENT global
+  // quantity, not the submit-time movement quantity. Frozen cost 6,
+  // current WAC 10; stock 94 -> provisional 96 at submit, then 90
+  // sold before approval (stock 6). Correct blend: beforeQty 4,
+  // (4x10 + 2x6)/6 = 8.666667. The stale submit-time qty (96) would
+  // give (94x10 + 12)/96 = 9.916667.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'credit', total: 200, customerBalance: 200 } });
+      await (db as any).updateTable('products').set({ cost_price: 10 }).where('id', '=', 100).execute();
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'credit',
+        items: [{ productId: 100, qty: 2, unitPrice: 20, saleItemId: 10 }],
+      });
+      assert.equal((await productRow(db)).stockQty, 96);
+      await moveVanStock(db as any, {
+        productId: 100,
+        delta: -90,
+        locationId: 900,
+        tenantId: 't1',
+        accountId: 'a1',
+        movementType: 'van_sale',
+        note: 'stock changed before approval',
+        referenceType: 'van_sales_trip',
+        referenceId: 1,
+        skipGlobalUpdate: false,
+        unitCost: 10,
+      });
+      assert.equal((await productRow(db)).stockQty, 6);
+      await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
+      const cost = (await productRow(db)).costPrice;
+      assert.ok(Math.abs(cost - 8.666667) < 0.00001, `WAC must blend on current qty (got ${cost})`);
+    } finally {
+      await db.destroy();
+    }
   }
 
   console.log('Van field-return refund-method match tests passed');

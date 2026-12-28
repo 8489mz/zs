@@ -553,17 +553,23 @@ export class SubmitFieldReturnSlice {
         const saleItemIds = (payload.items || []).map((i: any) => Number(i.saleItemId)).filter((n: number) => n > 0);
         const multBySaleItem = new Map<number, number>();
         if (saleItemIds.length > 0) {
-          const lines = await trxAny.selectFrom('sale_items').select(['id', 'unit_multiplier'])
-            .where('id', 'in', saleItemIds).where('tenant_id', '=', tenantId).execute();
+          const lines = await trxAny
+            .selectFrom('sale_items')
+            .select(['id', 'unit_multiplier'])
+            .where('id', 'in', saleItemIds)
+            .where('tenant_id', '=', tenantId)
+            .execute();
           for (const l of lines) multBySaleItem.set(Number(l.id), Number(l.unit_multiplier || 1));
         }
         for (const item of payload.items || []) {
-          const mult = multBySaleItem.get(Number((item as any).saleItemId)) || Number((item as any).unitMultiplier || 1);
+          const mult =
+            multBySaleItem.get(Number((item as any).saleItemId)) || Number((item as any).unitMultiplier || 1);
           await moveVanStock(trx, {
             productId: Number(item.productId),
             delta: Number(item.qty || 0) * (mult > 0 ? mult : 1),
             locationId: Number(trip.van_location_id),
-            tenantId, accountId,
+            tenantId,
+            accountId,
             movementType: 'van_sale_return_provisional',
             note: 'مرتجع ميداني بانتظار اعتماد المشرف — بضاعة في العربية قابلة للبيع',
             referenceType: 'van_field_return',

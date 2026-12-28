@@ -235,7 +235,7 @@ describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
     expect(document.body.textContent).toContain('هيتسجل للعميل رصيد بقيمة 770.00');
     fireEvent.click(screen.getByText('أيوه، العميل موافق'));
     expect(handlers.setRefundMethod).toHaveBeenCalledWith('account');
-    const invariants = fs.readFileSync(path.resolve(__dirname, '../../../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
+    const invariants = fs.readFileSync(path.resolve(__dirname, '../../../../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
     expect(invariants.split('INV-VAN-RETURN-ACCOUNT-CREDIT').length - 1).toBe(1);
   });
 });

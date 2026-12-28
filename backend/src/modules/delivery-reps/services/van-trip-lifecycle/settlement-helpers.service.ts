@@ -257,16 +257,19 @@ export class SettlementHelpersService {
         kind: 'sale',
         id: sid,
         createdAt: s.created_at as Date | string,
-        cashAmount: Math.max(0, cashPortionOfSale(
-          {
-            paymentType: String(s.payment_type || ''),
-            paymentChannel: String(s.payment_channel || ''),
-            total: Number(s.total || 0),
-            creditOwed: creditOwedBySale.get(sid) || 0,
-            cashPaymentsTotal: cashPaymentsBySale.has(sid) ? cashPaymentsBySale.get(sid)! : null,
-          },
-          bookDigits,
-        ) - (lateDiscountCashBySale.get(sid) || 0)),
+        cashAmount: Math.max(
+          0,
+          cashPortionOfSale(
+            {
+              paymentType: String(s.payment_type || ''),
+              paymentChannel: String(s.payment_channel || ''),
+              total: Number(s.total || 0),
+              creditOwed: creditOwedBySale.get(sid) || 0,
+              cashPaymentsTotal: cashPaymentsBySale.has(sid) ? cashPaymentsBySale.get(sid)! : null,
+            },
+            bookDigits,
+          ) - (lateDiscountCashBySale.get(sid) || 0),
+        ),
       });
     }
     for (const p of payments as Array<Record<string, unknown>>) {

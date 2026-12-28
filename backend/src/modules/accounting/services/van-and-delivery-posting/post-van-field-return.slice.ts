@@ -281,14 +281,20 @@ export class PostVanFieldReturnSlice {
           400,
         );
       }
-      if (params.refundMethod !== 'account' && ((salePayment === 'credit' && wantsCash) || (salePayment === 'cash' && !wantsCash))) {
+      if (
+        params.refundMethod !== 'account' &&
+        ((salePayment === 'credit' && wantsCash) || (salePayment === 'cash' && !wantsCash))
+      ) {
         throw new AppError(
           `طريقة رد المرتجع #${returnId} (${wantsCash ? 'نقدي' : 'كائتمان'}) لا تطابق طريقة دفع الفاتورة الأصلية (${salePayment})`,
           'REFUND_METHOD_MISMATCH',
           400,
         );
       }
-      if (params.refundMethod !== 'account' && (salePayment === 'card' || salePayment === 'instapay' || salePayment === 'vodafone_cash')) {
+      if (
+        params.refundMethod !== 'account' &&
+        (salePayment === 'card' || salePayment === 'instapay' || salePayment === 'vodafone_cash')
+      ) {
         throw new AppError(
           `الفاتورة مسددة (${salePayment})، فمش هينفع الرد كاش أو خصم من الحساب — اختار «رصيد في حساب العميل»`,
           'REFUND_METHOD_MISMATCH',
@@ -356,7 +362,12 @@ export class PostVanFieldReturnSlice {
         lines.push({
           accountId: receivableAccountId,
           description: `تخفيض مديونية عميل - مرتجع ميداني #${returnId}`,
-          debit: 0, credit: debtPart, partnerType: 'customer', partnerId: params.customerId, branchId, locationId,
+          debit: 0,
+          credit: debtPart,
+          partnerType: 'customer',
+          partnerId: params.customerId,
+          branchId,
+          locationId,
         });
       }
       if (storeCreditPart > 0) {
@@ -364,33 +375,39 @@ export class PostVanFieldReturnSlice {
         lines.push({
           accountId: storeCreditAccountId,
           description: `رصيد في حساب العميل - مرتجع ميداني #${returnId}`,
-          debit: 0, credit: storeCreditPart, partnerType: 'customer', partnerId: params.customerId, branchId, locationId,
+          debit: 0,
+          credit: storeCreditPart,
+          partnerType: 'customer',
+          partnerId: params.customerId,
+          branchId,
+          locationId,
         });
       }
-    } else lines.push(
-      isCashRefund
-        ? {
-            accountId: receivableAccountId,
-            description: `تخفيض عهدة نقدية مندوب - مرتجع ميداني مسدد نقداً #${returnId}`,
-            debit: 0,
-            credit: amount,
-            partnerType: 'none',
-            partnerId: null,
-            branchId,
-            locationId,
-            controlAccountCustody: true,
-          }
-        : {
-            accountId: receivableAccountId,
-            description: `تخفيض مديونية عميل - مرتجع ميداني #${returnId}`,
-            debit: 0,
-            credit: amount,
-            partnerType: 'customer',
-            partnerId: params.customerId,
-            branchId,
-            locationId,
-          },
-    );
+    } else
+      lines.push(
+        isCashRefund
+          ? {
+              accountId: receivableAccountId,
+              description: `تخفيض عهدة نقدية مندوب - مرتجع ميداني مسدد نقداً #${returnId}`,
+              debit: 0,
+              credit: amount,
+              partnerType: 'none',
+              partnerId: null,
+              branchId,
+              locationId,
+              controlAccountCustody: true,
+            }
+          : {
+              accountId: receivableAccountId,
+              description: `تخفيض مديونية عميل - مرتجع ميداني #${returnId}`,
+              debit: 0,
+              credit: amount,
+              partnerType: 'customer',
+              partnerId: params.customerId,
+              branchId,
+              locationId,
+            },
+      );
 
     // INV-VAN-FIELD-RETURN-COGS-RESIDUAL-MIRROR: linked returns reverse
     // COGS on the shared residual basis at frozen sale-line costs; every

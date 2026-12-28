@@ -164,7 +164,8 @@ export class ApproveFieldReturnSlice {
       // back into sellable van stock.
       const isDamaged = isDamagedReturnReason(ret.return_reason);
       const branchId = trip.vanBranchId ? Number(trip.vanBranchId) : null;
-      const refundMethod: 'credit' | 'cash' | 'account' = ret.refund_method === 'cash' ? 'cash' : ret.refund_method === 'account' ? 'account' : 'credit';
+      const refundMethod: 'credit' | 'cash' | 'account' =
+        ret.refund_method === 'cash' ? 'cash' : ret.refund_method === 'account' ? 'account' : 'credit';
       let accountDebtPart = 0;
       let accountStoreCreditPart = 0;
 
@@ -511,6 +512,25 @@ export class ApproveFieldReturnSlice {
           resolvedLineByItem.set(item, matched);
         }
       }
+      // Provisional movements already added this return's goods to
+      // stock at submit. Their per-product totals let the WAC
+      // re-blend below use the CURRENT global quantity at approval
+      // (stock may have been sold/replenished since submit) while
+      // still blending item-by-item like sequential stock moves.
+      const provisionalRows = await trxAny
+        .selectFrom('stock_movements')
+        .select(['product_id', 'qty'])
+        .where('tenant_id', '=', tenantId)
+        .where('reference_type', '=', 'van_field_return')
+        .where('reference_id', '=', returnId)
+        .where('movement_type', '=', 'van_sale_return_provisional')
+        .execute();
+      const provisionalTotalByProduct = new Map<number, number>();
+      for (const row of provisionalRows as any[]) {
+        const key = Number(row.product_id);
+        provisionalTotalByProduct.set(key, (provisionalTotalByProduct.get(key) || 0) + Number(row.qty || 0));
+      }
+      const provisionalProcessedByProduct = new Map<number, number>();
       const negativeStockVariances: Array<{
         productId: number;
         cogsVariance: number;
@@ -545,7 +565,7 @@ export class ApproveFieldReturnSlice {
         // CANONICAL LOCK ORDER: Lock products first!
         const prod = await trxAny
           .selectFrom('products')
-          .select(['cost_price'])
+          .select(['cost_price', 'stock_qty'])
           .where('id', '=', pid)
           .where('tenant_id', '=', tenantId)
           .forUpdate()
@@ -557,26 +577,39 @@ export class ApproveFieldReturnSlice {
           ? Number((Number(eligibleFrozenLine.cost_price) / unitMultiplier).toFixed(6))
           : currentProductCost;
 
-        const provisional = await trxAny.selectFrom('stock_movements').select(['id', 'after_qty'])
-          .where('tenant_id', '=', tenantId).where('reference_type', '=', 'van_field_return')
-          .where('reference_id', '=', returnId).where('movement_type', '=', 'van_sale_return_provisional')
-          .where('product_id', '=', pid).executeTakeFirst();
-        const moveResult = provisional
-          ? { scopeBefore: 0, scopeAfter: 0, globalBefore: 0, globalAfter: Number(provisional.after_qty || 0) }
+        const provisionalTotal = provisionalTotalByProduct.get(pid) || 0;
+        const hasProvisional = provisionalTotal > 0;
+        if (hasProvisional) {
+          provisionalProcessedByProduct.set(pid, (provisionalProcessedByProduct.get(pid) || 0) + pieceQty);
+        }
+        // Approval-time global qty: current products.stock_qty (read
+        // under the product lock above), minus this return's
+        // provisional qty not yet blended — never the submit-time
+        // movement after_qty, which is stale if stock moved since.
+        const provisionalGlobalAfter = hasProvisional
+          ? Number(
+              (
+                Number(prod?.stock_qty || 0) -
+                (provisionalTotal - (provisionalProcessedByProduct.get(pid) || 0))
+              ).toFixed(3),
+            )
+          : 0;
+        const moveResult = hasProvisional
+          ? { scopeBefore: 0, scopeAfter: 0, globalBefore: 0, globalAfter: provisionalGlobalAfter }
           : await moveVanStock(trx, {
-          productId: pid,
-          delta: pieceQty,
-          locationId: targetLocationId,
-          tenantId,
-          accountId,
-          userId: approvedByUserId,
-          movementType: 'van_sale_return',
-          note: `مرتجع عميل معتمد (${ret.doc_no}) - سبب: ${ret.return_reason}`,
-          referenceType: 'van_field_return',
-          referenceId: returnId,
-          skipGlobalUpdate: false,
-          unitCost: frozenBaseUnitCost,
-        });
+              productId: pid,
+              delta: pieceQty,
+              locationId: targetLocationId,
+              tenantId,
+              accountId,
+              userId: approvedByUserId,
+              movementType: 'van_sale_return',
+              note: `مرتجع عميل معتمد (${ret.doc_no}) - سبب: ${ret.return_reason}`,
+              referenceType: 'van_field_return',
+              referenceId: returnId,
+              skipGlobalUpdate: false,
+              unitCost: frozenBaseUnitCost,
+            });
 
         // Re-blend WAC ONLY when GL 1140 will be debited at the frozen sale
         // cost (allItemsEligibleForFrozenCost — damaged quarantine

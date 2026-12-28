@@ -33,7 +33,15 @@ export interface CustodyRow {
 
 const LOADED_TYPES = new Set(['van_load_in', 'van_transfer_in']);
 const SOLD_TYPES = new Set(['van_sale', 'sale', 'sale_cancel', 'sale_edit', 'sale_edit_reversal']);
-const RETURNED_TYPES = new Set(['van_sale_return', 'sale_return']);
+// Provisional return stock is physically in the vehicle from submit
+// (sellable before approval), so custody counts it as returned; the
+// rejection reversal nets it back out. Approval moves no stock again.
+const RETURNED_TYPES = new Set([
+  'van_sale_return',
+  'sale_return',
+  'van_sale_return_provisional',
+  'van_sale_return_provisional_reversal',
+]);
 const SWAP_OUT_TYPES = new Set(['van_swap_out']);
 const UNLOADED_TYPES = new Set(['van_unload_out', 'van_transfer_out']);
 
