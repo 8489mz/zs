@@ -451,6 +451,61 @@ async function main(): Promise<void> {
     assert.equal(items[0].actorName, 'المشرف');
     assert.match(items[0].reason, /سقف الخصم/);
 
+    // بند 4: a PENDING field return blocks the grant (100 invoice +
+    // pending return + late discount could pay out 140). After the
+    // return is rejected the same grant succeeds.
+    await anyDb
+      .insertInto('van_field_returns')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        doc_no: 'FR-PENDING-1',
+        trip_id: 55,
+        rep_id: REP,
+        customer_id: CUSTOMER,
+        sale_id: cashSaleId,
+        status: 'pending_approval',
+        return_reason: 'customer_request',
+        refund_method: 'cash',
+        total_amount: 100,
+        items_json: '[]',
+      })
+      .execute();
+    await expectCode(
+      service.grantLateDiscount(
+        TENANT,
+        ACCOUNT,
+        cashSaleId,
+        { amount: 10, supervisorPassword: 'supervisor-pass-1', reason: 'خصم متأخر' },
+        adminAuth,
+      ),
+      'SALE_HAS_PENDING_RETURN',
+      'pending return blocks late discount',
+    );
+    const discountableAfterPending = await service.listDiscountableInvoices(TENANT);
+    assert.ok(
+      !discountableAfterPending.some((row: any) => Number(row.id) === Number(cashSaleId)),
+      'pending-return invoice leaves the discountable list',
+    );
+    await anyDb
+      .updateTable('van_field_returns')
+      .set({ status: 'rejected' })
+      .where('doc_no', '=', 'FR-PENDING-1')
+      .execute();
+    const afterReject = await service.grantLateDiscount(
+      TENANT,
+      ACCOUNT,
+      cashSaleId,
+      {
+        amount: 10,
+        supervisorPassword: 'supervisor-pass-1',
+        reason: 'خصم متأخر بعد رفض المرتجع',
+        clientTxId: 'late-discount-tx-3',
+      },
+      adminAuth,
+    );
+    assert.equal(afterReject.amount, 10, 'grant succeeds once the return is decided');
+
     // Settled trip: refused, correction is an accounting settlement.
     await anyDb
       .updateTable('van_sales_trips')

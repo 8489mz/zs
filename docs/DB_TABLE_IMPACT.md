@@ -11,9 +11,9 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 44 (24) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 26 (23) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
-| `sales` | 7 | 32 (22) | 6 | 20 | 233 (120) |
+| `sales` | 7 | 32 (22) | 6 | 20 | 234 (120) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 71 (38) |
-| `journal_entries` | 1 | 16 (6) | 1 | 16 | 212 (83) |
+| `journal_entries` | 1 | 16 (6) | 1 | 16 | 213 (84) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 73 (38) |
 
 ## `treasury_transactions`
@@ -230,7 +230,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/approve-field-return.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/get-customer-eligible-sales.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/list-field-returns.slice.ts` | 1 | join |
-| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/refund-legs-cluster.slice.ts` | 1 | select |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/refund-legs-cluster.slice.ts` | 2 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-returns/submit-field-return.slice.ts` | 1 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-routes/van-routes-supervisor.slice.ts` | 2 | select |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-routes/van-routes-visits.slice.ts` | 6 | select, join |
@@ -461,6 +461,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-movement-reversal.helper.ts` | 1 | raw-sql |
 | `modules/cash-drawer` | `backend/src/modules/cash-drawer/helpers/cash-drawer-prompt5.helper.ts` | 1 | raw-sql |
 | `modules/contracting` | `backend/src/modules/contracting/services/contracting-posting.service.ts` | 3 | select, join |
+| `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/rep-month-figures.helper.ts` | 1 | raw-sql |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-payment-reversal.service.ts` | 3 | select, raw-sql |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-rep-financial-ledger/rep-shortage-custody.slice.ts` | 4 | join |
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/van-sales/field-collection.ts` | 1 | select |

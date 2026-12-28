@@ -15,11 +15,14 @@ import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { getTenantTimezone, todayTenantDate, formatTimeInTimezone } from '../../common/utils/tenant-timezone.util';
 import {
   PORTAL_TOKEN_KINDS,
+  PORTAL_TOKEN_PIN_VERSION_CLAIM,
   PORTAL_TOKEN_TTL_MS,
+  portalTokenPinVersion,
   signPortalToken,
   verifyPortalToken,
   type PortalTokenErrorSpec,
 } from '../../core/auth/utils/portal-token';
+import { AuditService, AUDIT_EVENT_CODES } from '../../core/audit/audit.service';
 
 const MOBILE_TOKEN_ERRORS: PortalTokenErrorSpec = {
   missing: { message: 'يرجى تسجيل الدخول أولاً', code: 'UNAUTHORIZED' },
@@ -40,6 +43,7 @@ export interface MobileAttendanceUser {
   branchLat: number | null;
   branchLng: number | null;
   geofenceRadiusMeters: number;
+  pinVersion?: number;
 }
 
 export function calculateDistanceMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -60,6 +64,7 @@ export class MobileAttendanceService {
   constructor(
     @Inject(KYSELY_DB) private readonly db: Kysely<Database>,
     @Optional() private readonly authCache: AuthCacheService = new AuthCacheService(),
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   private get anyDb(): any {
@@ -131,6 +136,7 @@ export class MobileAttendanceService {
         'e.last_name',
         'e.pin_hash',
         'e.pin_salt',
+        sql<string | null>`to_jsonb(e)->>'pin_version'`.as('pin_version'),
         'e.mobile_punch_enabled',
         'e.tenant_id',
         'e.account_id',
@@ -244,6 +250,7 @@ export class MobileAttendanceService {
       branchLat: matched.branch_lat ? Number(matched.branch_lat) : null,
       branchLng: matched.branch_lng ? Number(matched.branch_lng) : null,
       geofenceRadiusMeters: Number(matched.geofence_radius_meters || 100),
+      pinVersion: Number(matched.pin_version || 0),
     };
 
     // Check today's punch status
@@ -296,6 +303,7 @@ export class MobileAttendanceService {
         branchLat: user.branchLat,
         branchLng: user.branchLng,
         geofenceRadiusMeters: user.geofenceRadiusMeters,
+        [PORTAL_TOKEN_PIN_VERSION_CLAIM]: Number(user.pinVersion || 0),
       },
       PORTAL_TOKEN_TTL_MS,
       PORTAL_TOKEN_KINDS.mobileAttendance,
@@ -326,13 +334,30 @@ export class MobileAttendanceService {
 
     const employee = await this.anyDb
       .selectFrom('hr_employees')
-      .select(['id', 'status', 'tenant_id', 'account_id', 'branch_id'])
+      .select([
+        'id',
+        'status',
+        'tenant_id',
+        'account_id',
+        'branch_id',
+        sql<string | null>`to_jsonb(hr_employees)->>'pin_version'`.as('pin_version'),
+      ])
       .where('id', '=', employeeId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
 
     if (!employee || employee.status !== 'active') {
       throw new AppError('تم إيقاف حساب الموظف. يرجى مراجعة إدارة الموارد البشرية', 'EMPLOYEE_INACTIVE', 401);
+    }
+    // INV-EMPLOYEE-PIN-SESSION-INVALIDATION: a token issued under
+    // an older PIN version dies at the PIN change, not at its
+    // 30-day expiry.
+    if (portalTokenPinVersion(payload) < Number(employee.pin_version || 0)) {
+      throw new AppError(
+        'تم تغيير رمز الدخول — يرجى تسجيل الدخول بالرمز الجديد',
+        'PIN_CHANGED_SESSION_INVALIDATED',
+        401,
+      );
     }
 
     // INV-PORTAL-TENANT-STATUS-ENFORCED: the token is stateless, so
@@ -632,23 +657,54 @@ export class MobileAttendanceService {
    */
   async setEmployeePin(employeeId: number, auth: AuthContext, pinCode: string) {
     assertCanSetEmployeePin(auth);
-    const { tenantId } = requireTenantScope(auth);
+    const { tenantId, accountId } = requireTenantScope(auth);
     const cleanPin = String(pinCode || '').trim();
     assertSecurePasscode(cleanPin);
 
     const pinRecord = await createPasswordRecord(cleanPin);
 
-    await this.anyDb
-      .updateTable('hr_employees')
-      .set({
-        pin_hash: pinRecord.hash,
-        pin_salt: pinRecord.salt,
-        mobile_punch_enabled: true,
-        updated_at: new Date(),
-      })
-      .where('id', '=', employeeId)
-      .where('tenant_id', '=', tenantId)
-      .execute();
+    // INV-EMPLOYEE-PIN-SESSION-INVALIDATION: the PIN write, the
+    // pin_version bump (old portal/mobile tokens die) and the
+    // audit row naming the actor land in ONE transaction — a
+    // rolled-back change leaves no audit trace, a committed one
+    // always has it. A missing employee is a loud 404, never the
+    // old silent no-op update. The PIN itself is never logged.
+    await this.db.transaction().execute(async (trx) => {
+      const trxAny = trx as any;
+      const employee = await trxAny
+        .selectFrom('hr_employees')
+        .select(['id', 'display_name', 'first_name', 'last_name', 'employee_no'])
+        .where('id', '=', employeeId)
+        .where('tenant_id', '=', tenantId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!employee) throw new AppError('الموظف غير موجود', 'EMPLOYEE_NOT_FOUND', 404);
+      await trxAny
+        .updateTable('hr_employees')
+        .set({
+          pin_hash: pinRecord.hash,
+          pin_salt: pinRecord.salt,
+          pin_version: sql`COALESCE(pin_version, 0) + 1`,
+          mobile_punch_enabled: true,
+          updated_at: new Date(),
+        })
+        .where('id', '=', employeeId)
+        .where('tenant_id', '=', tenantId)
+        .execute();
+      if (this.audit && typeof this.audit.logWithExecutor === 'function') {
+        const employeeName =
+          employee.display_name ||
+          `${employee.first_name || ''} ${employee.last_name || ''}`.trim() ||
+          `#${employeeId}`;
+        await this.audit.logWithExecutor(
+          trx,
+          'تعيين رمز دخول موظف',
+          `عيّن ${auth.username || `#${auth.userId}`} رمز دخول جديد للموظف ${employeeName} (#${employeeId}${employee.employee_no ? `، رقم ${employee.employee_no}` : ''}) — الجلسات القديمة اتلغت ولازم يسجل دخول بالرمز الجديد`,
+          { userId: auth.userId ?? null, tenantId, accountId },
+          { eventCode: AUDIT_EVENT_CODES.EMPLOYEE_PIN_SET },
+        );
+      }
+    });
 
     return { ok: true, message: 'تم تعيين رمز الدخول السريع للموظف بنجاح' };
   }

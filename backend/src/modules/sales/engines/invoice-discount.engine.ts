@@ -127,3 +127,44 @@ export function allocateVanSaleLinePricing(input: {
     throw error;
   }
 }
+
+/**
+ * INV-LINE-DISCOUNT-NOT-ALLOCATED-TWICE: line_total is already NET
+ * of the per-line discount (and of offer/price cuts) in every
+ * writer, so allocated_discount may only carry the INVOICE-level
+ * discount. The van writer allocated sales.discount — which on a
+ * van invoice is gross-minus-net, i.e. line + offer + invoice +
+ * system discounts together — over the already-net line totals:
+ * a 400 invoice with a 20 line discount totalled 380 while its
+ * net lines summed to 360. New van invoices allocate only
+ * appliedInvoiceDiscount + system cash discount. For a stored
+ * invoice the invoice-level part is derived, never guessed:
+ * sum(line_total) minus the goods amount the customer actually
+ * owed (total - delivery/service/tip - tax, the same identity in
+ * both tax modes). Old invoices are NOT rewritten; readers that
+ * backfill NULL net pricing use this derivation so they stop
+ * double-counting, and stored wrong net lines stay as history
+ * (impact report: docs/reviews/VAN_LINE_DISCOUNT_DOUBLE_COUNT_20261228.md).
+ */
+export function deriveInvoiceLevelDiscount(input: {
+  sale: {
+    total?: unknown;
+    tax_amount?: unknown;
+    delivery_fee?: unknown;
+    service_charge?: unknown;
+    tip_amount?: unknown;
+  };
+  lines: Array<{ line_total?: unknown; lineTotal?: unknown }>;
+  digits: MoneyDigits;
+}): number {
+  const scale = 10 ** input.digits;
+  const round = (value: number) => Math.round(Number(value || 0) * scale) / scale;
+  const lineSum = input.lines.reduce((sum, line) => sum + Number(line.line_total ?? line.lineTotal ?? 0), 0);
+  const goodsOwed =
+    Number(input.sale.total || 0) -
+    Number(input.sale.delivery_fee || 0) -
+    Number(input.sale.service_charge || 0) -
+    Number(input.sale.tip_amount || 0) -
+    Number(input.sale.tax_amount || 0);
+  return Math.max(0, round(lineSum - goodsOwed));
+}

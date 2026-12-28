@@ -18,7 +18,7 @@ import {
   type ConditionalDiscountForfeitBreakdown,
   type ConditionalDiscountForfeitResult,
 } from './engines/conditional-header-discount-return.engine';
-import { allocateInvoiceDiscount } from '../sales/engines/invoice-discount.engine';
+import { allocateInvoiceDiscount, deriveInvoiceLevelDiscount } from '../sales/engines/invoice-discount.engine';
 import { type ReturnInputItem } from './returns.types';
 
 /**
@@ -83,6 +83,9 @@ export class ReturnsReliefService {
       total: number | string | null;
       tax_amount: number | string | null;
       prices_include_tax: boolean | null;
+      delivery_fee?: number | string | null;
+      service_charge?: number | string | null;
+      tip_amount?: number | string | null;
     };
     saleItems: Array<{
       id: number | string;
@@ -113,7 +116,12 @@ export class ReturnsReliefService {
     if (lines.some((line, index) => saleItems[index].net_line_total == null)) {
       const allocations = allocateInvoiceDiscount({
         lines: lines.map((line) => ({ lineTotal: line.lineTotal, qty: line.soldQty })),
-        invoiceDiscount: Number(sale.discount || 0),
+        // INV-LINE-DISCOUNT-NOT-ALLOCATED-TWICE: invoice-level only.
+        invoiceDiscount: deriveInvoiceLevelDiscount({
+          sale,
+          lines: lines.map((line) => ({ line_total: line.lineTotal })),
+          digits: moneyDigits,
+        }),
         invoiceTax: Number(sale.tax_amount || 0),
         pricesIncludeTax: Boolean(sale.prices_include_tax),
         digits: moneyDigits,

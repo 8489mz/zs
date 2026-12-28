@@ -15,6 +15,7 @@ import { AuditService, AUDIT_EVENT_CODES } from '../../../../core/audit/audit.se
 import {
   aggregateFieldReturnLines,
   computeEffectiveSaleLineNetUnit,
+  fetchLateDiscountTotals,
   isDamagedReturnReason,
   requireDamagedLocationId,
   tripAvailableCash,
@@ -196,13 +197,27 @@ export class SubmitFieldReturnSlice {
 
     const trip = await this.anyDb
       .selectFrom('van_sales_trips')
-      .select(['id', 'status', 'van_location_id', 'cash_collected'])
+      .select(['id', 'status', 'settlement_status', 'van_location_id', 'cash_collected'])
       .where('id', '=', payload.tripId)
       .where('tenant_id', '=', tenantId)
       .where('rep_id', '=', repId)
       .executeTakeFirst();
     if (!trip || trip.status !== 'open') {
       throw new AppError('رحلة التوزيع المحددة مغلقة أو غير صالحة', 'INVALID_TRIP', 400);
+    }
+    // INV-VAN-RETURN-SUBMITTED-TRIP: once the rep submitted his
+    // settlement declaration the trip figures are frozen for
+    // supervisor review — a NEW return would move provisional
+    // stock and reserve a refund under figures already declared.
+    // The clientTxId replay above runs first, so a retry of a
+    // return recorded before submission still confirms the
+    // original instead of refusing it.
+    if (String(trip.settlement_status || '') === 'submitted_by_rep') {
+      throw new AppError(
+        'الرحلة اتقدمت للتصفية ولسه بانتظار اعتماد المشرف — مش هينفع تسجيل مرتجع جديد عليها دلوقتي، استنى اعتماد التصفية أو كلّم المشرف',
+        'TRIP_SUBMITTED_FOR_SETTLEMENT',
+        409,
+      );
     }
 
     const cust = await this.anyDb
@@ -332,9 +347,11 @@ export class SubmitFieldReturnSlice {
       }
       throw err;
     }
+    const lateDiscount = await fetchLateDiscountTotals(this.anyDb, tenantId, Number(payload.saleId));
+    const saleForNetUnit = { ...sale, lateDiscountAmount: lateDiscount.amount };
     for (const item of payload.items) {
       const line = aggregated.lineByItem.get(item);
-      const netUnit = computeEffectiveSaleLineNetUnit(line, sale, saleLines, moneyDigits);
+      const netUnit = computeEffectiveSaleLineNetUnit(line, saleForNetUnit, saleLines, moneyDigits);
       if (Number(item.unitPrice) > netUnit + 0.05) {
         await this.fraudRadar?.recordSuspicionEvent({
           tenantId,
@@ -475,7 +492,7 @@ export class SubmitFieldReturnSlice {
       // even if the trip has since closed.
       const lockedTripRow = await trxAny
         .selectFrom('van_sales_trips')
-        .select(['id', 'status', 'cash_collected'])
+        .select(['id', 'status', 'settlement_status', 'cash_collected'])
         .where('id', '=', payload.tripId)
         .where('tenant_id', '=', tenantId)
         .forUpdate()
@@ -493,6 +510,13 @@ export class SubmitFieldReturnSlice {
       }
       if (!lockedTripRow || lockedTripRow.status !== 'open') {
         throw new AppError('رحلة التوزيع المحددة مغلقة أو غير صالحة', 'INVALID_TRIP', 400);
+      }
+      if (String(lockedTripRow.settlement_status || '') === 'submitted_by_rep') {
+        throw new AppError(
+          'الرحلة اتقدمت للتصفية ولسه بانتظار اعتماد المشرف — مش هينفع تسجيل مرتجع جديد عليها دلوقتي، استنى اعتماد التصفية أو كلّم المشرف',
+          'TRIP_SUBMITTED_FOR_SETTLEMENT',
+          409,
+        );
       }
       if ((payload.refundMethod || 'credit') === 'cash') {
         const custody = await tripAvailableCash(
@@ -552,19 +576,15 @@ export class SubmitFieldReturnSlice {
       // provisional movement and does not move stock twice;
       // rejection reverses it, or refuses if already resold.
       if (!isDamagedReturnReason(payload.returnReason)) {
-        const saleItemIds = (payload.items || []).map((i: any) => Number(i.saleItemId)).filter((n: number) => n > 0);
-        const multBySaleItem = new Map<number, number>();
-        if (saleItemIds.length > 0) {
-          const lines = await trxAny
-            .selectFrom('sale_items')
-            .select(['id', 'unit_multiplier'])
-            .where('id', 'in', saleItemIds)
-            .where('tenant_id', '=', tenantId)
-            .execute();
-          for (const l of lines) multBySaleItem.set(Number(l.id), Number(l.unit_multiplier || 1));
-        }
         for (const item of payload.items || []) {
-          const mult = multBySaleItem.get(Number(item.saleItemId)) || Number(item.unitMultiplier || 1);
+          // INV-VAN-RETURN-SERVER-MULTIPLIER: the provisional piece
+          // qty converts with the matched DB sale line's own
+          // multiplier — the client-sent unitMultiplier is display
+          // only and is never trusted, with or without saleItemId
+          // (aggregateFieldReturnLines already resolved the line).
+          const matchedLine = aggregated.lineByItem.get(item);
+          const rawMult = Number(matchedLine?.unit_multiplier ?? 1);
+          const mult = Number.isFinite(rawMult) && rawMult > 0 ? rawMult : 1;
           await moveVanStock(trx, {
             productId: Number(item.productId),
             delta: exactBaseQty(Number(item.qty || 0), mult > 0 ? mult : 1),

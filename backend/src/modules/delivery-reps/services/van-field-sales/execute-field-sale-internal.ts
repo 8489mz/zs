@@ -1233,14 +1233,20 @@ export class ExecuteFieldSaleInternalSlice {
 
       // INV-RETURN-LEGACY-RECONCILIATION-SETTLEMENT: price the lines
       // net at creation, with exactly the return backfill's inputs
-      // (sales.discount / sales.tax_amount), so a van line is never
+      // (derived invoice-level discount / sales.tax_amount), so a van line is never
       // "legacy priced" and a second return never hits the
       // reconciliation wall for want of net pricing. An empty sale
       // has no lines to price and keeps its previous behaviour.
       const vanLineAllocations = saleItemRecords.length > 0
         ? allocateVanSaleLinePricing({
           lines: saleItemRecords.map((it) => ({ lineTotal: Number(it.line_total || 0), qty: Number(it.qty || 0) })),
-          invoiceDiscount: discountSale,
+          // INV-LINE-DISCOUNT-NOT-ALLOCATED-TWICE: line_total is
+          // already net of line/offer discounts, so only the
+          // invoice-level parts allocate — discountSale is
+          // gross-minus-net (every discount together) and
+          // allocating it double-counted the line discount
+          // (400 invoice, 20 line discount, net lines summed 360).
+          invoiceDiscount: toBookMoney(appliedInvoiceDiscount + systemCashDiscountAmount),
           invoiceTax: vanTaxAmount,
           pricesIncludeTax: vanPricesIncludeTax,
           digits: bookDigits,

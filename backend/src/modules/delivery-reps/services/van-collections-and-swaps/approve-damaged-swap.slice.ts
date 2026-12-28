@@ -4,7 +4,11 @@ import { applyCustomerSubledgerEntry } from '../../../../common/utils/partner-le
 import { evaluateDamagedSwap } from '../../van-trip-reconciliation.engine';
 import { tenantBaseCurrency, currencyMoneyDigits, type MoneyDigits } from '../../../accounting/accounting-door';
 import type { VanCollectionsAndSwapsDeps } from './van-collections-and-swaps.types';
-import { requireDamagedLocationId, validateDamagedSwapLinkage } from '../van-returns/refund-legs-cluster.slice';
+import {
+  requireDamagedLocationId,
+  resolveDamagedSwapPrices,
+  validateDamagedSwapLinkage,
+} from '../van-returns/refund-legs-cluster.slice';
 
 // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: the execution half of the
 // damaged swap. The driver endpoint only submits a pending request
@@ -126,9 +130,11 @@ export class ApproveDamagedSwapSlice {
 
       // Canonical Lock Order: sort product IDs ascending to prevent deadlock
       const sortedProductIds = [damagedPid, replacementPid].sort((a, b) => a - b);
+      // selectAll: tier price columns (half_wholesale_price) are
+      // absent from minimal harnesses; naming them would abort.
       const lockedProds = await trxAny
         .selectFrom('products')
-        .select(['id', 'name', 'retail_price', 'wholesale_price', 'cost_price'])
+        .selectAll()
         .where('id', 'in', sortedProductIds)
         .where('tenant_id', '=', tenantId)
         .orderBy('id', 'asc')
@@ -182,8 +188,19 @@ export class ApproveDamagedSwapSlice {
 
       const availableVanStock = Number(vanStockRow?.qty || 0);
 
-      const damagedPrice = Number(damagedProd.retail_price || damagedProd.wholesale_price || 0);
-      const replacementPrice = Number(replacementProd.retail_price || replacementProd.wholesale_price || 0);
+      // INV-VAN-DAMAGED-SWAP-CUSTOMER-PRICE: damaged side at what
+      // the customer actually paid on the invoice (10 wholesale,
+      // not 50 retail), replacement at the customer's tier.
+      const swapPrices = await resolveDamagedSwapPrices(trxAny, tenantId, {
+        saleId: Number((swap as any).sale_id),
+        customerId: Number(swap.customer_id),
+        damagedProductId: damagedPid,
+        replacementProductId: replacementPid,
+        replacementProd,
+        moneyDigits: bookDigits,
+      });
+      const damagedPrice = swapPrices.damagedUnitPrice;
+      const replacementPrice = swapPrices.replacementUnitPrice;
 
       const evalResult = evaluateDamagedSwap({
         damagedProductId: damagedPid,

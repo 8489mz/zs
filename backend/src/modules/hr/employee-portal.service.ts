@@ -20,7 +20,9 @@ import { RequestAdvanceDto } from './dto/employee-portal-write.dto';
 import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/password-hasher';
 import {
   PORTAL_TOKEN_KINDS,
+  PORTAL_TOKEN_PIN_VERSION_CLAIM,
   PORTAL_TOKEN_TTL_MS,
+  portalTokenPinVersion,
   signPortalToken,
   verifyPortalToken,
   type PortalTokenErrorSpec,
@@ -44,6 +46,7 @@ export interface PortalEmployeeUser {
   status: string;
   tenantId: string;
   accountId: string;
+  pinVersion?: number;
 }
 @Injectable()
 export class EmployeePortalService {
@@ -66,6 +69,7 @@ export class EmployeePortalService {
         accountId: user.accountId,
         branchId: user.branchId,
         role: 'employee',
+        [PORTAL_TOKEN_PIN_VERSION_CLAIM]: Number(user.pinVersion || 0),
       },
       PORTAL_TOKEN_TTL_MS,
       PORTAL_TOKEN_KINDS.employee,
@@ -89,13 +93,30 @@ export class EmployeePortalService {
 
     const employee = await this.anyDb
       .selectFrom('hr_employees')
-      .select(['id', 'status', 'tenant_id', 'account_id', 'pin_hash', 'pin_salt'])
+      .select([
+        'id',
+        'status',
+        'tenant_id',
+        'account_id',
+        'pin_hash',
+        'pin_salt',
+        sql<string | null>`to_jsonb(hr_employees)->>'pin_version'`.as('pin_version'),
+      ])
       .where('id', '=', employeeId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
 
     if (!employee || employee.status !== 'active') {
       throw new AppError('تم إيقاف حساب الموظف. يرجى مراجعة إدارة الموارد البشرية', 'EMPLOYEE_INACTIVE', 401);
+    }
+    // INV-EMPLOYEE-PIN-SESSION-INVALIDATION: same PIN, same rule
+    // as mobile punch — an admin PIN reset kills portal sessions.
+    if (portalTokenPinVersion(payload as Record<string, unknown>) < Number(employee.pin_version || 0)) {
+      throw new AppError(
+        'تم تغيير رمز الدخول — يرجى تسجيل الدخول بالرمز الجديد',
+        'PIN_CHANGED_SESSION_INVALIDATED',
+        401,
+      );
     }
 
     // INV-PORTAL-TENANT-STATUS-ENFORCED: the token is stateless, so
@@ -223,6 +244,7 @@ export class EmployeePortalService {
         'e.last_name',
         'e.pin_hash',
         'e.pin_salt',
+        sql<string | null>`to_jsonb(e)->>'pin_version'`.as('pin_version'),
         'e.hire_date',
         'e.status',
         'e.tenant_id',
@@ -359,6 +381,7 @@ export class EmployeePortalService {
       status: matched.status,
       tenantId: matched.tenant_id,
       accountId: matched.account_id,
+      pinVersion: Number(matched.pin_version || 0),
     };
 
     // INV-PORTAL-TENANT-STATUS-ENFORCED: no fresh login for a
@@ -436,14 +459,20 @@ export class EmployeePortalService {
     }
 
     const record = await createPasswordRecord(newPin);
-    await this.anyDb
+    const updated = await this.anyDb
       .updateTable('hr_employees')
-      .set({ pin_hash: record.hash, pin_salt: record.salt })
+      .set({
+        pin_hash: record.hash,
+        pin_salt: record.salt,
+        pin_version: sql`COALESCE(pin_version, 0) + 1`,
+      })
       .where('id', '=', user.employeeId)
       .where('tenant_id', '=', user.tenantId)
-      .execute();
+      .returning(sql<number>`pin_version`.as('pin_version'))
+      .executeTakeFirst();
 
     const { mustChangePin: _ignored, ...employeeUser } = user;
+    employeeUser.pinVersion = Number(updated?.pin_version || Number(user.pinVersion || 0) + 1);
     return { token: this.generateToken(employeeUser), employee: employeeUser, mustChangePin: false };
   }
 

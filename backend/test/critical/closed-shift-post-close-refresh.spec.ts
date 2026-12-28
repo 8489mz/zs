@@ -684,6 +684,16 @@ async function runPartB(): Promise<void> {
         .executeTakeFirstOrThrow();
       assert.equal(Number(sale.total), 150, 'the sale itself carries the edited total');
       assert.equal(sale.status, 'posted');
+      // INV-SALE-EDIT-APPROVER-AUDIT: the audit row names the
+      // approving manager, not only the editor; the PIN never logs.
+      const auditRows = await (db as any)
+        .selectFrom('audit_logs')
+        .select(['details'])
+        .where('action', '=', 'تعديل فاتورة بيع')
+        .execute();
+      assert.equal(auditRows.length, 1, 'one invoice-edit audit row');
+      assert.match(String(auditRows[0].details), /باعتماد المشرف/, 'approver named in audit');
+      assert.ok(!String(auditRows[0].details).includes(MANAGER_PIN), 'manager PIN never in audit');
     } finally {
       await db.destroy();
     }

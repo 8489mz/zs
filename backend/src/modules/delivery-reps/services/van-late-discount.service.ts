@@ -26,9 +26,11 @@ import { AccountingPostingService, AccountingTenantFoundationService, roundMoney
  * credit_sales, electronic part becomes money owed back to the
  * customer. sales_amount drops by the whole amount so net sales
  * read true. Cumulative grants never exceed the invoice total,
- * an approved field return on the invoice refuses (the return
- * already moved money/stock — correction is an accounting
- * settlement), and only an open unsubmitted trip grants: after
+ * a pending OR approved field return on the invoice refuses (a
+ * pending return already reserves its refund and its goods sit
+ * provisional in the van — granting a discount under it paid out
+ * 140 on a 100 invoice; decide the return first), and only an
+ * open unsubmitted trip grants: after
  * settlement custody already cleared and any shortage sits in the
  * rep ledger, where the waiver path is the correction. A retry
  * with the same clientTxId returns the first document.
@@ -123,17 +125,21 @@ export class VanLateDiscountService {
         );
       }
 
-      const approvedReturn = await trxAny
+      const blockingReturn = await trxAny
         .selectFrom('van_field_returns')
-        .select(['id'])
+        .select(['id', 'status', 'doc_no'])
         .where('tenant_id', '=', tenantId)
         .where('sale_id', '=', saleId)
-        .where('status', '=', 'approved')
+        .where('status', 'in', ['pending_approval', 'approved'])
+        .orderBy('id', 'asc')
         .executeTakeFirst();
-      if (approvedReturn) {
+      if (blockingReturn) {
+        const pending = String(blockingReturn.status) === 'pending_approval';
         throw new AppError(
-          'الفاتورة دي عليها مرتجع معتمد حرّك فلوس وبضاعة؛ الخصم اللاحق عليها يتم بتسوية محاسبية من الإدارة، مش من هنا',
-          'SALE_HAS_APPROVED_RETURN',
+          pending
+            ? `الفاتورة دي عليها مرتجع لسه بانتظار الاعتماد (${blockingReturn.doc_no || `#${blockingReturn.id}`}) — اعتمد المرتجع أو ارفضه الأول، وبعدين ادّي الخصم اللاحق على المتبقي`
+            : 'الفاتورة دي عليها مرتجع معتمد حرّك فلوس وبضاعة؛ الخصم اللاحق عليها يتم بتسوية محاسبية من الإدارة، مش من هنا',
+          pending ? 'SALE_HAS_PENDING_RETURN' : 'SALE_HAS_APPROVED_RETURN',
           409,
         );
       }
@@ -388,6 +394,9 @@ export class VanLateDiscountService {
       .where('s.status', '<>', 'cancelled')
       .where('vt.status', '=', 'open')
       .where(sql<boolean>`COALESCE(vt.settlement_status, '') NOT IN ('settled', 'submitted_by_rep')`)
+      .where(
+        sql<boolean>`NOT EXISTS (SELECT 1 FROM van_field_returns fr WHERE fr.tenant_id = s.tenant_id AND fr.sale_id = s.id AND fr.status IN ('pending_approval', 'approved'))`,
+      )
       .orderBy('s.created_at', 'desc')
       .limit(50)
       .execute();

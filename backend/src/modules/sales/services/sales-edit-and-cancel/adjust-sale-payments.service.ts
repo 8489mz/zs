@@ -86,7 +86,9 @@ export class AdjustSalePaymentsService {
     if (!reason) throw new AppError('سبب تعديل الدفعات مطلوب.', 'PAYMENT_ADJUSTMENT_REASON_REQUIRED', 400);
     if (!managerPin)
       throw new AppError('كلمة مرور المشرف مطلوبة قبل تعديل دفعات الفاتورة.', 'MANAGER_AUTH_REQUIRED', 400);
-    await this.authz.authorizeDiscountOverride(managerPin, auth, this.db);
+    // INV-SALE-EDIT-APPROVER-AUDIT: approver name into the audit
+    // record (see updateSale).
+    const paymentApproval = await this.authz.authorizeDiscountOverride(managerPin, auth, this.db);
 
     const validChannels = ['cash', 'card', 'wallet', 'instapay'] as const;
     const mergedLegs = new Map<string, number>();
@@ -525,7 +527,14 @@ export class AdjustSalePaymentsService {
             product_id: null,
             amount: Number(sale.total || 0),
             reason,
-            metadata: { postClose: true, originalShiftId: postCloseShiftId, managerApproved: true },
+            metadata: {
+              postClose: true,
+              originalShiftId: postCloseShiftId,
+              managerApproved: true,
+              approvedByName: paymentApproval.authorizedByName,
+              approvedById: paymentApproval.authorizedById ?? null,
+              approvalMode: paymentApproval.mode,
+            },
           })
           .execute();
       }
@@ -541,7 +550,7 @@ export class AdjustSalePaymentsService {
       await this.audit.logWithExecutor(
         trx,
         'تعديل دفعات فاتورة بيع',
-        `تم تعديل دفعات الفاتورة S-${saleId} بواسطة ${auth.username} | السبب: ${reason}${postCloseEdit ? ` | تعديل بعد إغلاق الوردية الأصلية #${postCloseShiftId}` : ''}`,
+        `تم تعديل دفعات الفاتورة S-${saleId} بواسطة ${auth.username} باعتماد المشرف ${paymentApproval.authorizedByName}${paymentApproval.authorizedById ? ` (#${paymentApproval.authorizedById})` : ''} | السبب: ${reason}${postCloseEdit ? ` | تعديل بعد إغلاق الوردية الأصلية #${postCloseShiftId}` : ''}`,
         auth,
       );
     });

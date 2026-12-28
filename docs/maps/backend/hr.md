@@ -28,5 +28,5 @@
 - **Outbound (2):** `accounting` (27), `cash-drawer` (4)
 - **Inbound (0):** none
 
-## Linked Critical Tests (51)
-- `advance-cap-per-currency-setting.spec.ts`, `api-versioning.spec.ts`, `audit-log-general-attendance-idempotency.spec.ts`, `business-date-display.spec.ts`, `calendar-month-day-count-alignment.spec.ts`, `clock-p6-client-date-bounds.spec.ts`, `clock-p8-frontend-server-time.spec.ts`, `contract-overlap-entry-time-check.spec.ts`, `dto-hr.spec.ts`, `employee-financial-statement-engine.spec.ts`, `endpoint-authorization-hardening.spec.ts`, `eos-total-wage-from-compensation.spec.ts` *(+39 more)*
+## Linked Critical Tests (52)
+- `advance-cap-per-currency-setting.spec.ts`, `api-versioning.spec.ts`, `audit-log-general-attendance-idempotency.spec.ts`, `business-date-display.spec.ts`, `calendar-month-day-count-alignment.spec.ts`, `clock-p6-client-date-bounds.spec.ts`, `clock-p8-frontend-server-time.spec.ts`, `contract-overlap-entry-time-check.spec.ts`, `dto-hr.spec.ts`, `employee-financial-statement-engine.spec.ts`, `endpoint-authorization-hardening.spec.ts`, `eos-total-wage-from-compensation.spec.ts` *(+40 more)*

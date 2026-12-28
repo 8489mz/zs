@@ -3,6 +3,7 @@ import { AppError } from '../../../../common/errors/app-error';
 import { roundMoney, type MoneyDigits } from '../../../accounting/engines/money-minor-units.engine';
 import { ComputeAlreadyReturnedQtyBySaleItemSlice } from './compute-already-returned-qty.slice';
 import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
+import { vanTierBasePrice } from '../van-field-sales/van-line-unit-price.helper';
 
 /**
  * Computes the effective net unit price (including pro-rated invoice discount,
@@ -22,6 +23,13 @@ export function computeEffectiveSaleLineNetUnit(
     delivery_fee?: unknown;
     service_charge?: unknown;
     tip_amount?: unknown;
+    // INV-VAN-RETURN-CAP-NET-LATE-DISCOUNT: a supervisor late discount
+    // already gave part of this invoice back, so the returnable
+    // value of every line is the invoice total NET of it — pricing
+    // a partial return off the gross total would refund money the
+    // customer never paid (100 invoice, 40 late discount, one of
+    // two units back at 50 instead of the 30 actually paid).
+    lateDiscountAmount?: unknown;
   },
   allSaleLines: Array<{
     line_total?: unknown;
@@ -50,7 +58,8 @@ export function computeEffectiveSaleLineNetUnit(
     Number(sale.total || 0) -
     Number(sale.delivery_fee || 0) -
     Number(sale.service_charge || 0) -
-    Number(sale.tip_amount || 0);
+    Number(sale.tip_amount || 0) -
+    Number(sale.lateDiscountAmount || 0);
 
   const effectiveLineTotal =
     goodsSaleTotal > 0 && sumBase > 0 && Math.abs(goodsSaleTotal - sumBase) > 0.005
@@ -71,6 +80,53 @@ export const DAMAGED_RETURN_REASONS = ['damaged', 'expired', 'manufacturing_defe
 
 export function isDamagedReturnReason(reason: unknown): boolean {
   return (DAMAGED_RETURN_REASONS as readonly string[]).includes(String(reason || ''));
+}
+
+export interface LateDiscountTotals {
+  amount: number;
+  cashAmount: number;
+  creditAmount: number;
+  electronicAmount: number;
+}
+
+/**
+ * INV-VAN-RETURN-CAP-NET-LATE-DISCOUNT: every return-side cap reads the
+ * invoice NET of supervisor late discounts already granted on it.
+ * The 100/40 case Claude proved: invoice 100, late discount 40,
+ * then a full return refunded another 100 — 140 out on a 100 sale.
+ * The split amounts say WHICH leg the discount already relieved,
+ * so the cash leg shrinks by cash_amount, the credit leg by
+ * credit_amount, and the unified invoice cap by the whole amount.
+ * A minimal harness without the table reads zero (the table has
+ * existed in production since migration 0390).
+ */
+export async function fetchLateDiscountTotals(q: any, tenantId: string, saleId: number): Promise<LateDiscountTotals> {
+  const zero = { amount: 0, cashAmount: 0, creditAmount: 0, electronicAmount: 0 };
+  try {
+    const reg = await sql<{ tbl: string | null }>`select to_regclass('public.van_late_discounts')::text as tbl`.execute(
+      q,
+    );
+    if (!reg.rows?.[0]?.tbl) return zero;
+    const row = await q
+      .selectFrom('van_late_discounts')
+      .select([
+        sql<number>`COALESCE(SUM(amount), 0)`.as('amount'),
+        sql<number>`COALESCE(SUM(cash_amount), 0)`.as('cashAmount'),
+        sql<number>`COALESCE(SUM(credit_amount), 0)`.as('creditAmount'),
+        sql<number>`COALESCE(SUM(electronic_amount), 0)`.as('electronicAmount'),
+      ])
+      .where('tenant_id', '=', tenantId)
+      .where('sale_id', '=', Number(saleId))
+      .executeTakeFirst();
+    return {
+      amount: Number(row?.amount || 0),
+      cashAmount: Number(row?.cashAmount || 0),
+      creditAmount: Number(row?.creditAmount || 0),
+      electronicAmount: Number(row?.electronicAmount || 0),
+    };
+  } catch {
+    return zero;
+  }
 }
 
 /**
@@ -345,6 +401,89 @@ export async function validateDamagedSwapLinkage(
   };
 }
 
+/**
+ * INV-VAN-DAMAGED-SWAP-CUSTOMER-PRICE: the swap price difference is
+ * priced at what THIS customer actually paid, never at today's
+ * retail list. Claude's case: wholesale customer paid 10, retail is
+ * 50 — a same-product swap priced both sides at retail 50 and any
+ * quantity/product change invented a difference on money that never
+ * moved. The damaged side is the sale lines' effective net unit
+ * (line + invoice discounts and late discounts already netted,
+ * divided by the line multiplier to a per-piece price, value
+ * weighted across lines). The replacement side is the same price
+ * when it is the same product, else the customer's own tier price
+ * (wholesale / half-wholesale / credit / retail — the exact
+ * vanTierBasePrice the sale writer charges that customer type),
+ * falling back to the damaged price when the tier price is unset
+ * so an unpriced replacement never invents a charge.
+ */
+export async function resolveDamagedSwapPrices(
+  q: any,
+  tenantId: string,
+  params: {
+    saleId: number;
+    customerId: number;
+    damagedProductId: number;
+    replacementProductId: number;
+    replacementProd: {
+      retail_price?: unknown;
+      wholesale_price?: unknown;
+      half_wholesale_price?: unknown;
+      credit_price?: unknown;
+    };
+    moneyDigits: MoneyDigits;
+  },
+): Promise<{ damagedUnitPrice: number; replacementUnitPrice: number }> {
+  // selectAll: minimal harnesses carry a narrow sales table, and a
+  // named missing column would abort the caller's transaction.
+  const sale = await q
+    .selectFrom('sales')
+    .selectAll()
+    .where('id', '=', Number(params.saleId))
+    .where('tenant_id', '=', tenantId)
+    .executeTakeFirst();
+  const lines = await q
+    .selectFrom('sale_items')
+    .selectAll()
+    .where('sale_id', '=', Number(params.saleId))
+    .where('tenant_id', '=', tenantId)
+    .execute();
+  const late = await fetchLateDiscountTotals(q, tenantId, Number(params.saleId));
+  const saleForNet = { ...(sale || {}), lateDiscountAmount: late.amount };
+  let weightedValue = 0;
+  let weightedPieces = 0;
+  for (const line of lines || []) {
+    if (Number(line.product_id) !== Number(params.damagedProductId)) continue;
+    const qty = Number(line.qty || 0);
+    if (!(qty > 0)) continue;
+    const rawMult = Number(line.unit_multiplier ?? 1);
+    const mult = Number.isFinite(rawMult) && rawMult > 0 ? rawMult : 1;
+    const netUnit = computeEffectiveSaleLineNetUnit(line, saleForNet, lines, params.moneyDigits);
+    weightedValue += netUnit * qty;
+    weightedPieces += exactBaseQty(qty, mult);
+  }
+  const damagedUnitPrice = weightedPieces > 0 ? Number((weightedValue / weightedPieces).toFixed(6)) : 0;
+  if (Number(params.replacementProductId) === Number(params.damagedProductId)) {
+    return { damagedUnitPrice, replacementUnitPrice: damagedUnitPrice };
+  }
+  const customer = await q
+    .selectFrom('customers')
+    .selectAll()
+    .where('id', '=', Number(params.customerId))
+    .where('tenant_id', '=', tenantId)
+    .executeTakeFirst();
+  const paymentType = String(sale?.payment_type || '').toLowerCase();
+  const tierPrice = vanTierBasePrice(
+    params.replacementProd,
+    customer?.customer_type ? String(customer.customer_type) : null,
+    paymentType === 'credit' || paymentType === 'split',
+  );
+  return {
+    damagedUnitPrice,
+    replacementUnitPrice: tierPrice > 0 ? tierPrice : damagedUnitPrice,
+  };
+}
+
 export class RefundLegsClusterSlice {
   constructor() {}
 
@@ -422,7 +561,14 @@ export class RefundLegsClusterSlice {
       const method = String(row.refund_method || '').trim();
       if (method === 'cash') priorCash += amount;
       else if (method === 'credit') priorCredit += amount;
-      else {
+      else if (method === 'account') {
+        // INV-VAN-RETURN-ACCOUNT-CREDIT: an account return settles
+        // against customer debt / store credit, never against the
+        // cash or credit leg the sale paid — it consumes only the
+        // unified invoice cap (priorTotalAll above). Counting it
+        // against both legs (the old else branch) shrank a later
+        // legitimate cash/credit refund on the same invoice.
+      } else {
         // A prior return with no recorded method cannot be attributed
         // to a leg: fail closed and count it against BOTH legs, so no
         // leg can be refunded twice through an unattributed record.
@@ -583,14 +729,25 @@ export class RefundLegsClusterSlice {
     // card / instapay / vodafone_cash: settled straight to the bank —
     // no cash leg, no credit leg; a field return cannot reverse them.
 
+    // INV-VAN-RETURN-CAP-NET-LATE-DISCOUNT: a late discount already
+    // relieved its leg (cash custody / customer debt / electronic
+    // owed-back), so each leg refunds only what is left of it and
+    // the unified cap is the invoice total net of the whole grant.
+    // 100 invoice + 40 cash late discount => cash leg and cap 60,
+    // at BOTH register (submit) and approve, cash/credit/account.
+    const late = await fetchLateDiscountTotals(q, tenantId, Number(sale.id));
+    const lateCash = roundMoney(late.cashAmount, moneyDigits);
+    const lateCredit = roundMoney(late.creditAmount, moneyDigits);
+    const lateTotal = roundMoney(late.amount, moneyDigits);
+
     return {
       paymentMethod,
-      cashRemaining: Math.max(0, roundMoney(cashLeg - priorCash, moneyDigits)),
-      creditRemaining: Math.max(0, roundMoney(creditLeg - priorCredit, moneyDigits)),
+      cashRemaining: Math.max(0, roundMoney(cashLeg - lateCash - priorCash, moneyDigits)),
+      creditRemaining: Math.max(0, roundMoney(creditLeg - lateCredit - priorCredit, moneyDigits)),
       // P0-07 unified cap: no refund of any method may exceed the
       // invoice net total minus ALL prior refunds (field + ordinary,
-      // every tender).
-      totalRemaining: Math.max(0, roundMoney(saleTotal - priorTotalAll, moneyDigits)),
+      // every tender) and minus late discounts already granted.
+      totalRemaining: Math.max(0, roundMoney(saleTotal - lateTotal - priorTotalAll, moneyDigits)),
     };
   }
 

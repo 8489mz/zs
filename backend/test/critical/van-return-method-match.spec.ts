@@ -108,7 +108,8 @@ async function makeDb(): Promise<{ pg: InstanceType<typeof PGlite>; db: Kysely<D
     CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, tenant_id text, account_id text, created_by bigint, created_at timestamptz DEFAULT NOW(), supplier_id bigint, gps_lat numeric, gps_lng numeric);
     CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, branch_id bigint, location_type text, is_active boolean, code text);
     CREATE TABLE van_sales_trips (id bigint PRIMARY KEY, tenant_id text, account_id text, status text, van_location_id bigint, source_warehouse_id bigint, rep_id bigint, cash_collected numeric, cash_refunds numeric, returns_amount numeric, updated_at timestamptz DEFAULT NOW(), vehicle_id bigint, shift_name text, start_odometer numeric, end_odometer numeric, distance_km numeric, settlement_status text, loaded_amount numeric DEFAULT 0, sales_amount numeric DEFAULT 0, credit_sales numeric DEFAULT 0, total_instapay_sales numeric DEFAULT 0, total_instapay_collections numeric DEFAULT 0, variance numeric, stock_variance_amount numeric, stock_variance_details jsonb, night_stock_approved boolean, notes text, night_stock_approved_by bigint, night_stock_notes text, business_day date, submitted_per_day_cash jsonb, opened_at timestamptz, submitted_at timestamptz, settled_by bigint, supervisor_id bigint, closed_at timestamptz, created_at timestamptz DEFAULT NOW());
-    CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, trip_id bigint, rep_id bigint, customer_id bigint, sale_id bigint, status text, return_reason text, refund_method text, total_amount numeric, items_json text, notes text, rejection_reason text, approved_by bigint, approved_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(), received_at timestamptz);
+    CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, trip_id bigint, rep_id bigint, customer_id bigint, sale_id bigint, status text, return_reason text, refund_method text, total_amount numeric, items_json text, notes text, rejection_reason text, approved_by bigint, approved_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(), received_at timestamptz, client_tx_id text);
+    CREATE TABLE van_late_discounts (id bigserial PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, van_trip_id bigint, rep_id bigint, customer_id bigint, amount numeric, cash_amount numeric DEFAULT 0, credit_amount numeric DEFAULT 0, electronic_amount numeric DEFAULT 0, reason text, approved_by bigint, journal_entry_id bigint, client_tx_id text, created_at timestamptz DEFAULT NOW());
     CREATE TABLE inventory_batches (id bigserial PRIMARY KEY, tenant_id text, account_id text, product_id bigint,
       batch_number varchar(100) NOT NULL, expiry_date varchar(30), quantity numeric(14,3) DEFAULT 0 NOT NULL,
       unit_cost numeric(14,3) DEFAULT 0 NOT NULL, location_id integer, supplier_name varchar(150),
@@ -1298,6 +1299,340 @@ async function main(): Promise<void> {
         assert.equal(await vanStockQty(db), 2, 'rejection removes provisional stock');
         assert.equal(await batchQty(), 2, 'rejection deducts the provisional batch cover');
       }
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 18 (بند 4): invoice 100 + late discount 40 => returnable cap
+  // is 60 on EVERY leg, at register AND at approve. Cash, credit and
+  // account each: submit 100 refused, submit 60 approved, and a
+  // seeded pending 100 (submit bypassed) refused at approval.
+  for (const method of ['cash', 'credit', 'account'] as const) {
+    const { pg, db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, {
+        sale: {
+          paymentMethod: method === 'credit' ? 'credit' : 'cash',
+          total: 100,
+          qty: 2,
+          unitPrice: 50,
+          customerBalance: method === 'credit' ? 60 : 0,
+        },
+      });
+      await (db as any)
+        .insertInto('van_late_discounts')
+        .values({
+          tenant_id: 't1',
+          account_id: 'a1',
+          sale_id: 1,
+          van_trip_id: 1,
+          rep_id: 7,
+          customer_id: 5,
+          amount: 40,
+          cash_amount: method === 'credit' ? 0 : 40,
+          credit_amount: method === 'credit' ? 40 : 0,
+          electronic_amount: 0,
+          reason: 'خصم متأخر',
+          approved_by: 1,
+        })
+        .execute();
+      // Register: full-price return (2 x 50 = 100) exceeds the
+      // late-discount-net unit price (30) and the 60 leg cap.
+      await assert.rejects(
+        () =>
+          submitReturn(returns, {
+            refundMethod: method,
+            items: [{ productId: 100, qty: 2, unitPrice: 50, saleItemId: 10 }],
+          }),
+        (e: any) =>
+          ['RETURN_PRICE_EXCEEDS_NET', 'REFUND_METHOD_MISMATCH', 'REFUND_EXCEEDS_SALE_TOTAL'].includes(e.code),
+        `${method}: register 100 after late discount 40 must refuse`,
+      );
+      assert.equal(await returnCount(db), 0, `${method}: refused register writes nothing`);
+      // Register + approve the true remainder: 2 x 30 = 60.
+      const ok = await submitReturn(returns, {
+        refundMethod: method,
+        items: [{ productId: 100, qty: 2, unitPrice: 30, saleItemId: 10 }],
+      });
+      await returns.approveFieldReturn('t1', 'a1', ok.returnId, 1);
+      assert.equal(await returnStatus(db, ok.returnId), 'approved', `${method}: 60 approves`);
+    } finally {
+      await db.destroy();
+    }
+    // Approve-time cap with submit bypassed (seeded pending 100).
+    const seeded = await makeDb();
+    try {
+      const { returns } = makeServices(seeded.db);
+      await seedWorld(seeded.db, {
+        sale: {
+          paymentMethod: method === 'credit' ? 'credit' : 'cash',
+          total: 100,
+          qty: 2,
+          unitPrice: 50,
+          customerBalance: method === 'credit' ? 60 : 0,
+        },
+      });
+      await (seeded.db as any)
+        .insertInto('van_late_discounts')
+        .values({
+          tenant_id: 't1',
+          account_id: 'a1',
+          sale_id: 1,
+          van_trip_id: 1,
+          rep_id: 7,
+          customer_id: 5,
+          amount: 40,
+          cash_amount: method === 'credit' ? 0 : 40,
+          credit_amount: method === 'credit' ? 40 : 0,
+          electronic_amount: 0,
+          reason: 'خصم متأخر',
+          approved_by: 1,
+        })
+        .execute();
+      await seedReturn(seeded.db, 77, {
+        saleId: 1,
+        refundMethod: method === 'account' ? 'cash' : method,
+        totalAmount: 100,
+        items: [{ productId: 100, qty: 2, unitPrice: 50, saleItemId: 10 }],
+      });
+      if (method === 'account') {
+        await (seeded.db as any)
+          .updateTable('van_field_returns')
+          .set({ refund_method: 'account' })
+          .where('id', '=', 77)
+          .execute();
+      }
+      await assert.rejects(
+        () => returns.approveFieldReturn('t1', 'a1', 77, 1),
+        (e: any) =>
+          ['RETURN_PRICE_EXCEEDS_NET', 'REFUND_METHOD_MISMATCH', 'REFUND_EXCEEDS_SALE_TOTAL'].includes(e.code),
+        `${method}: approve 100 after late discount 40 must refuse`,
+      );
+      assert.equal(await returnStatus(seeded.db, 77), 'pending_approval', `${method}: refused approve stays pending`);
+    } finally {
+      await seeded.db.destroy();
+    }
+  }
+
+  // Case 19: a trip submitted for settlement refuses NEW returns,
+  // but a clientTxId retry of a return recorded before submission
+  // still returns the original document (no duplicate).
+  {
+    const { pg, db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'credit', total: 200, customerBalance: 200 } });
+      const payload = {
+        tripId: 1,
+        customerId: 5,
+        saleId: 1,
+        returnReason: 'customer_request' as const,
+        refundMethod: 'credit' as const,
+        clientTxId: 'tx-return-1',
+        items: [{ productId: 100, qty: 1, unitPrice: 20, saleItemId: 10 }],
+      };
+      const first = await returns.submitFieldReturn(7, 't1', 'a1', payload);
+      await (db as any)
+        .updateTable('van_sales_trips')
+        .set({ settlement_status: 'submitted_by_rep' })
+        .where('id', '=', 1)
+        .execute();
+      const retry = await returns.submitFieldReturn(7, 't1', 'a1', payload);
+      assert.equal(retry.returnId, first.returnId, 'clientTxId retry returns the original return');
+      assert.equal(await returnCount(db), 1, 'retry writes no duplicate');
+      await assert.rejects(
+        () => returns.submitFieldReturn(7, 't1', 'a1', { ...payload, clientTxId: 'tx-return-2' }),
+        (e: any) => e.code === 'TRIP_SUBMITTED_FOR_SETTLEMENT',
+        'new return on submitted trip refuses',
+      );
+      assert.equal(await returnCount(db), 1, 'refused new return writes nothing');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 20: rejection needs a REAL reason, and provisional goods
+  // already unloaded to the warehouse are deducted from the
+  // warehouse (not refused as "already sold").
+  {
+    const { pg, db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      // Van empty after the sale, so the provisional 2 are the only
+      // units and the unload truly empties the van.
+      await seedWorld(db, { sale: { paymentMethod: 'credit', total: 200, customerBalance: 200 }, postSaleStock: 0 });
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'credit',
+        items: [{ productId: 100, qty: 2, unitPrice: 20, saleItemId: 10 }],
+      });
+      await assert.rejects(
+        () => returns.rejectFieldReturn('t1', submitted.returnId, '  ', 1),
+        (e: any) => e.code === 'RETURN_REJECTION_REASON_REQUIRED',
+        'empty rejection reason refuses',
+      );
+      // Goods moved van -> warehouse before the decision.
+      await (db as any)
+        .insertInto('stock_locations')
+        .values({
+          id: 902,
+          tenant_id: 't1',
+          account_id: 'a1',
+          name: 'Warehouse',
+          branch_id: null,
+          location_type: 'warehouse',
+          is_active: true,
+        })
+        .execute();
+      await (db as any)
+        .insertInto('product_location_stock')
+        .values({
+          tenant_id: 't1',
+          account_id: 'a1',
+          product_id: 100,
+          branch_id: null,
+          location_id: 902,
+          qty: 0,
+          reserved_qty: 0,
+        })
+        .execute();
+      await moveVanStock(db, {
+        productId: 100,
+        delta: -2,
+        locationId: 900,
+        tenantId: 't1',
+        accountId: 'a1',
+        movementType: 'van_unload_out',
+        note: 'unload',
+        referenceType: 'van_sales_trip',
+        referenceId: 1,
+        skipGlobalUpdate: true,
+        unitCost: 6,
+      });
+      await moveVanStock(db, {
+        productId: 100,
+        delta: 2,
+        locationId: 902,
+        tenantId: 't1',
+        accountId: 'a1',
+        movementType: 'van_unload_in',
+        note: 'unload',
+        referenceType: 'van_sales_trip',
+        referenceId: 1,
+        skipGlobalUpdate: true,
+        unitCost: 6,
+      });
+      const whQty = async () => {
+        const row = await db
+          .selectFrom('product_location_stock')
+          .select(['qty'])
+          .where('product_id', '=', 100)
+          .where('location_id', '=', 902)
+          .executeTakeFirst();
+        return Number(row?.qty || 0);
+      };
+      assert.equal(await whQty(), 2);
+      await returns.rejectFieldReturn('t1', submitted.returnId, 'العميل رجع في كلامه والبضاعة سليمة عنده', 1);
+      assert.equal(await returnStatus(db, submitted.returnId), 'rejected');
+      assert.equal(await whQty(), 0, 'rejection deducts the warehouse copy');
+      const row = await (db as any)
+        .selectFrom('van_field_returns')
+        .select(['rejection_reason'])
+        .where('id', '=', submitted.returnId)
+        .executeTakeFirst();
+      assert.match(String(row.rejection_reason), /رجع في كلامه/, 'real reason stored');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 21: provisional quantity uses the SERVER sale-line
+  // multiplier (carton = 12), never the payload's; approval checks
+  // the provisional quantity and corrects a wrong one.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'credit', total: 200, customerBalance: 200 } });
+      await (db as any).updateTable('sale_items').set({ unit_multiplier: 12 }).where('id', '=', 10).execute();
+      const before = await vanStockQty(db);
+      await returns.submitFieldReturn(7, 't1', 'a1', {
+        tripId: 1,
+        customerId: 5,
+        saleId: 1,
+        returnReason: 'customer_request',
+        refundMethod: 'credit',
+        items: [{ productId: 100, qty: 1, unitPrice: 20, unitMultiplier: 1 }],
+      });
+      assert.equal(await vanStockQty(db), before + 12, 'payload multiplier 1 ignored; server 12 used');
+    } finally {
+      await db.destroy();
+    }
+    const seeded = await makeDb();
+    try {
+      const { returns } = makeServices(seeded.db);
+      await seedWorld(seeded.db, { sale: { paymentMethod: 'credit', total: 200, customerBalance: 200 } });
+      await (seeded.db as any).updateTable('sale_items').set({ unit_multiplier: 12 }).where('id', '=', 10).execute();
+      await seedReturn(seeded.db, 88, {
+        saleId: 1,
+        refundMethod: 'credit',
+        totalAmount: 20,
+        items: [{ productId: 100, qty: 1, unitPrice: 20, saleItemId: 10 }],
+      });
+      // Provisional recorded WRONG (1 piece instead of 12).
+      await moveVanStock(seeded.db, {
+        productId: 100,
+        delta: 1,
+        locationId: 900,
+        tenantId: 't1',
+        accountId: 'a1',
+        movementType: 'van_sale_return_provisional',
+        note: 'provisional',
+        referenceType: 'van_field_return',
+        referenceId: 88,
+        skipGlobalUpdate: false,
+        unitCost: 6,
+      });
+      const beforeApprove = await vanStockQty(seeded.db);
+      await returns.approveFieldReturn('t1', 'a1', 88, 1);
+      assert.equal(await vanStockQty(seeded.db), beforeApprove + 11, 'approval corrects provisional qty to 12');
+      assert.ok((await movementTypes(seeded.db)).includes('van_sale_return_provisional_correction'));
+    } finally {
+      await seeded.db.destroy();
+    }
+  }
+
+  // Case 22 (clarified decision): account return on an UNREVIEWED
+  // InstaPay sale may be REGISTERED (goods are physically back) but
+  // approval is blocked until the transfer is confirmed — no store
+  // credit / debt relief on money that has not arrived. After
+  // confirmation the same approval succeeds.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'instapay', total: 100, qty: 2, unitPrice: 50 } });
+      await (db as any)
+        .updateTable('sales')
+        .set({ transfer_review_status: 'pending_review' })
+        .where('id', '=', 1)
+        .execute();
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'account',
+        items: [{ productId: 100, qty: 1, unitPrice: 50, saleItemId: 10 }],
+      });
+      await assert.rejects(
+        () => returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1),
+        (e: any) => e.code === 'RETURN_TRANSFER_NOT_REVIEWED',
+        'unreviewed InstaPay blocks account-return approval',
+      );
+      assert.equal(await returnStatus(db, submitted.returnId), 'pending_approval');
+      assert.equal(await storeCredit(db), 0, 'no store credit before transfer confirmation');
+      await (db as any).updateTable('sales').set({ transfer_review_status: 'confirmed' }).where('id', '=', 1).execute();
+      await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
+      assert.equal(await returnStatus(db, submitted.returnId), 'approved');
+      assert.equal(await storeCredit(db), 50, 'store credit granted after confirmation');
     } finally {
       await db.destroy();
     }

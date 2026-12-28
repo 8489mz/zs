@@ -21,6 +21,7 @@ const SALE_MOVEMENT_TYPES = [
   // reversal nets a rejected return back to zero).
   'van_sale_return_provisional',
   'van_sale_return_provisional_reversal',
+  'van_sale_return_provisional_correction',
   'sale_edit',
   'sale_edit_reversal',
 ];

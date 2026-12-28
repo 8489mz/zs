@@ -92,7 +92,11 @@ export class UpdateSaleService {
     if (!editReason) throw new AppError('سبب التعديل مطلوب.', 'SALE_EDIT_REASON_REQUIRED', 400);
     const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
     if (!managerPin) throw new AppError('كلمة مرور المشرف مطلوبة قبل تعديل الفاتورة.', 'MANAGER_AUTH_REQUIRED', 400);
-    await this.authz.authorizeDiscountOverride(managerPin, auth, this.db);
+    // INV-SALE-EDIT-APPROVER-AUDIT: the approving manager's NAME is
+    // part of the audit record, not just the editor's username —
+    // a shared manager PIN otherwise leaves the edit attributable
+    // only to whoever typed it.
+    const editApproval = await this.authz.authorizeDiscountOverride(managerPin, auth, this.db);
 
     let postCloseEdit = false;
     let postCloseShiftId: number | null = null;
@@ -1297,7 +1301,15 @@ export class UpdateSaleService {
         await trx.insertInto('pos_audit_events').values({
           tenant_id: scope.tenantId, account_id: scope.accountId, event_type: 'sale_edit_post_close',
           user_id: auth.userId, sale_id: saleId, product_id: null, amount: Number(sale.total || 0),
-          reason: editReason, metadata: { postClose: true, originalShiftId: postCloseShiftId, managerApproved: true },
+          reason: editReason,
+          metadata: {
+            postClose: true,
+            originalShiftId: postCloseShiftId,
+            managerApproved: true,
+            approvedByName: editApproval.authorizedByName,
+            approvedById: editApproval.authorizedById ?? null,
+            approvalMode: editApproval.mode,
+          },
         }).execute();
       }
 
@@ -1314,7 +1326,12 @@ export class UpdateSaleService {
         auth, approvedByName: editFloorApproval?.authorizedByName || null, branchName: branch?.name ? String(branch.name) : null, moneyDigits,
       });
       // Audit inside the transaction: a failure rolls the edit back.
-      await this.audit.logWithExecutor(trx, 'تعديل فاتورة بيع', `تم تعديل الفاتورة S-${saleId} بواسطة ${auth.username} | السبب: ${editReason}${postCloseEdit ? ` | تعديل بعد إغلاق الوردية الأصلية #${postCloseShiftId}` : ''}`, auth);
+      await this.audit.logWithExecutor(
+        trx,
+        'تعديل فاتورة بيع',
+        `تم تعديل الفاتورة S-${saleId} بواسطة ${auth.username} باعتماد المشرف ${editApproval.authorizedByName}${editApproval.authorizedById ? ` (#${editApproval.authorizedById})` : ''} | السبب: ${editReason}${postCloseEdit ? ` | تعديل بعد إغلاق الوردية الأصلية #${postCloseShiftId}` : ''}`,
+        auth,
+      );
     });
 
     recordSalePostCommitVelocity(this.ownerAlerts, { tenantId: scope.tenantId, accountId: scope.accountId, auth, meta: editVelocityMeta });
