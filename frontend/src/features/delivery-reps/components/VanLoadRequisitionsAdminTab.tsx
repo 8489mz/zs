@@ -16,10 +16,10 @@ import { useAdminRequisitionReview } from './van-load-requisitions/use-admin-req
 import { useRequisitionMutations } from './van-load-requisitions/use-requisition-mutations';
 import { VehicleStockPanel } from './van-load-requisitions/vehicle-stock-panel';
 
-export function VanLoadRequisitionsAdminTab() {
+export function VanLoadRequisitionsAdminTab({ initialLoadMoreRepId }: { initialLoadMoreRepId?: number } = {}) {
   const queryClient = useQueryClient();
-  const [viewMode, setViewMode] = useState<'list' | 'create' | 'vehicle_stock'>('list');
-  const [loadMoreRepId, setLoadMoreRepId] = useState<number | undefined>(undefined);
+  const [viewMode, setViewMode] = useState<'list' | 'create' | 'vehicle_stock'>(initialLoadMoreRepId ? 'create' : 'list');
+  const [loadMoreRepId, setLoadMoreRepId] = useState<number | undefined>(initialLoadMoreRepId);
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [selectedReq, setSelectedReq] = useState<VanLoadRequisitionRecord | null>(null);
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);

@@ -435,6 +435,59 @@ async function main(): Promise<void> {
     assert.equal(midTrip.ok, true);
     assert.equal(await locationQty(anyDb, VAN), 5);
 
+    // Not in vehicle at all: clear named refusal, nothing moves.
+    await anyDb
+      .insertInto('products')
+      .values({
+        id: 2,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        name: 'Not Loaded',
+        cost_price: 5,
+        retail_price: 9,
+        stock_qty: 20,
+        reserved_qty: 0,
+        is_active: true,
+      })
+      .execute();
+    await expectCode(
+      service.returnVehicleStock(
+        TENANT,
+        ACCOUNT,
+        REP,
+        {
+          warehouseId: WH,
+          items: [{ productId: 2, qty: 1 }],
+          supervisorPassword: 'supervisor-pass-1',
+          clientTxId: 'tx-6',
+        },
+        adminAuth,
+      ),
+      'ITEM_NOT_IN_VEHICLE',
+      'item not in vehicle',
+    );
+    // Duplicate lines aggregate before the cap (3 + 3 > 5 on van).
+    await expectCode(
+      service.returnVehicleStock(
+        TENANT,
+        ACCOUNT,
+        REP,
+        {
+          warehouseId: WH,
+          items: [
+            { productId: P1, qty: 3 },
+            { productId: P1, qty: 3 },
+          ],
+          supervisorPassword: 'supervisor-pass-1',
+          clientTxId: 'tx-7',
+        },
+        adminAuth,
+      ),
+      'RETURN_QTY_EXCEEDS_VAN_STOCK',
+      'duplicate lines aggregate',
+    );
+    assert.equal(await locationQty(anyDb, VAN), 5);
+
     console.log('van-vehicle-stock-admin: all cases passed');
   } finally {
     await db.destroy();
