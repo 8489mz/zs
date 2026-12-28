@@ -148,7 +148,8 @@ describe('VehicleStockPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'تأكيد التنفيذ' }));
 
     await waitFor(() => expect(mockReturn).toHaveBeenCalled());
-    const callArg = mockReturn.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+    const lastCall = mockReturn.mock.calls[mockReturn.mock.calls.length - 1];
+    const callArg = lastCall?.[1] as Record<string, unknown>;
     expect(mockReturn).toHaveBeenCalledWith(
       101,
       expect.objectContaining({
