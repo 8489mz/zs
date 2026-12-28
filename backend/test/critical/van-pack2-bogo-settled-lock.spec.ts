@@ -699,7 +699,7 @@ async function main(): Promise<void> {
             discount: 0,
             note: '',
             editReason: 'تصحيح',
-            managerPin: '',
+            managerPin: '1234',
             storeCreditUsed: 0,
             taxRate: 0,
             pricesIncludeTax: false,
@@ -712,7 +712,7 @@ async function main(): Promise<void> {
         'VAN_TRIP_SETTLED_INVOICE_LOCKED',
         409,
       );
-      await expectCode(sales.cancelSale(saleId, 'إلغاء', '', adminAuth), 'VAN_TRIP_SETTLED_INVOICE_LOCKED', 409);
+      await expectCode(sales.cancelSale(saleId, 'إلغاء', '1234', adminAuth), 'VAN_TRIP_SETTLED_INVOICE_LOCKED', 409);
       await expectCode(
         sales.adjustSalePayments(
           saleId,
@@ -754,7 +754,7 @@ async function main(): Promise<void> {
       assert.equal(Number(tripBefore.sales_amount), 200, 'field sale raised sales_amount');
       assert.equal(Number(tripBefore.cash_collected), 200, 'field sale raised cash_collected');
       const sales = buildSalesService(db);
-      const cancelled: any = await sales.cancelSale(saleId, 'إلغاء', '', adminAuth);
+      const cancelled: any = await sales.cancelSale(saleId, 'إلغاء', '1234', adminAuth);
       assert.equal(cancelled.ok, true, 'open-trip cancel succeeds');
       const saleAfter: any = await (db as any)
         .selectFrom('sales')
