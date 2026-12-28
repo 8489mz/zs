@@ -133,7 +133,10 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
       toast.error(`كمية إرجاع «${invalid.productName}» مش صح — اكتب رقم صفر أو أكبر`);
       return;
     }
-    const over = selected.items.find((i) => Number(returnQty[i.productId] || 0) > i.qty);
+    const over =
+      action === 'return_all'
+        ? undefined
+        : selected.items.find((i) => Number(returnQty[i.productId] || 0) > i.qty);
     if (over) {
       toast.error(
         over.qty > 0
@@ -142,7 +145,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
       );
       return;
     }
-    if (items.length === 0) {
+    if (action !== 'return_all' && items.length === 0) {
       toast.error('اكتب كمية الإرجاع جنب صنف واحد على الأقل، أو دوس «إرجاع الكل»');
       return;
     }
@@ -161,11 +164,18 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
     try {
       const res = await vanSalesApi.returnVehicleStock(selected.repId, {
         warehouseId,
-        items,
+        // إرجاع الكل: السيرفر يقرأ بضاعة العربية الحالية لحظة
+        // التنفيذ، مش الكميات اللي الشاشة شافتها.
+        ...(action === 'return_all' ? { returnAll: true } : { items }),
         supervisorPassword: password,
         clientTxId: clientTxIdRef.current,
       });
       toast.success(`تم إرجاع البضاعة للمخزن بمستند ${res.docNo}`);
+      for (const w of res.batchWarnings || []) {
+        toast.error(
+          `تنبيه تشغيلات: «${w.productName}» رجع ${w.qty} لكن التشغيلات اللي اتحركت ${w.batchMovedQty} بس — راجع التشغيلات المنتهية أو الناقصة`,
+        );
+      }
       setReturnQty({});
       setPassword('');
       clientTxIdRef.current = '';
@@ -255,6 +265,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
                 }}
               >
                 {v.repName}
+                {v.repActive === false ? ' (مندوب موقوف)' : ''}
                 {v.vehiclePlate ? ` — عربية ${v.vehiclePlate}` : ''}
               </div>
               <div style={{ fontSize: '12px', color: '#475569', marginTop: '2px' }}>

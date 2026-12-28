@@ -547,6 +547,60 @@ async function main(): Promise<void> {
     );
     assert.equal(await locationQty(anyDb, VAN), 5);
 
+
+    // Submitted settlement: return locked until receipt confirmed.
+    await anyDb.updateTable('van_sales_trips').set({ settlement_status: 'submitted_by_rep' }).where('id', '=', 56).execute();
+    await expectCode(
+      service.returnVehicleStock(TENANT, ACCOUNT, REP, { warehouseId: WH, items: [{ productId: P1, qty: 1 }], supervisorPassword: 'supervisor-pass-1', clientTxId: 'tx-sub' }, adminAuth),
+      'VAN_SETTLEMENT_SUBMITTED_RETURN_LOCKED',
+      'submitted settlement locks return',
+    );
+    assert.equal(await locationQty(anyDb, VAN), 5);
+    await anyDb.updateTable('van_sales_trips').set({ settlement_status: null }).where('id', '=', 56).execute();
+
+    // Batch cost + batch-shortfall warning; LIKE wildcards in
+    // clientTxId must not match another return's marker.
+    await anyDb.insertInto('inventory_batches').values({ tenant_id: TENANT, account_id: ACCOUNT, product_id: P1, batch_number: 'B1', expiry_date: '2099-01-01', quantity: 1, location_id: VAN, status: 'active', unit_cost: 4 }).execute();
+    const batchRes: any = await service.returnVehicleStock(TENANT, ACCOUNT, REP, { warehouseId: WH, items: [{ productId: P1, qty: 2 }], supervisorPassword: 'supervisor-pass-1', clientTxId: 'tx_%' }, adminAuth);
+    assert.equal(batchRes.totalCost, 14, 'batch cost 4 + current cost 10');
+    assert.equal(batchRes.batchWarnings.length, 1, 'batch shortfall warned');
+    assert.equal(batchRes.batchWarnings[0].batchMovedQty, 1);
+    assert.equal(await locationQty(anyDb, VAN), 3);
+    const notDuplicate: any = await service.returnVehicleStock(TENANT, ACCOUNT, REP, { warehouseId: WH, items: [{ productId: P1, qty: 1 }], supervisorPassword: 'supervisor-pass-1', clientTxId: 'tx_X' }, adminAuth);
+    assert.notEqual(notDuplicate.docNo, batchRes.docNo, 'underscore in clientTxId is literal, not a wildcard');
+    assert.equal(await locationQty(anyDb, VAN), 2);
+
+    // Concurrent identical retries: one document, stock moves once.
+    const [c1, c2]: any[] = await Promise.all([
+      service.returnVehicleStock(TENANT, ACCOUNT, REP, { warehouseId: WH, items: [{ productId: P1, qty: 1 }], supervisorPassword: 'supervisor-pass-1', clientTxId: 'tx-conc' }, adminAuth),
+      service.returnVehicleStock(TENANT, ACCOUNT, REP, { warehouseId: WH, items: [{ productId: P1, qty: 1 }], supervisorPassword: 'supervisor-pass-1', clientTxId: 'tx-conc' }, adminAuth),
+    ]);
+    assert.equal(c1.docNo, c2.docNo, 'concurrent retry same document');
+    assert.equal(await locationQty(anyDb, VAN), 1);
+
+    // Return-all is server-side: stale screen items ignored, a
+    // product loaded after the screen opened still returns.
+    await anyDb.insertInto('products').values({ id: 3, tenant_id: TENANT, account_id: ACCOUNT, name: 'Loaded Later', cost_price: 2, retail_price: 5, stock_qty: 2, reserved_qty: 0, is_active: true }).execute();
+    await anyDb.insertInto('product_location_stock').values({ tenant_id: TENANT, account_id: ACCOUNT, product_id: 3, branch_id: 1, location_id: VAN, qty: 2, reserved_qty: 0 }).execute();
+    const allRes: any = await service.returnVehicleStock(TENANT, ACCOUNT, REP, { warehouseId: WH, returnAll: true, items: [{ productId: P1, qty: 1 }], supervisorPassword: 'supervisor-pass-1', clientTxId: 'tx-all' }, adminAuth);
+    assert.equal(allRes.returnedItems, 2, 'return-all read current vehicle stock');
+    assert.equal(await locationQty(anyDb, VAN), 0);
+    const p3Van = await anyDb.selectFrom('product_location_stock').select('qty').where('product_id', '=', 3).where('location_id', '=', VAN).executeTakeFirst();
+    assert.equal(Number(p3Van.qty), 0);
+
+    // Vehicle list: inactive rep holding goods still shows; two
+    // reps on one van location show ONE card (active rep wins).
+    await anyDb.insertInto('stock_locations').values({ id: 8, tenant_id: TENANT, account_id: ACCOUNT, branch_id: 1, name: 'Van2', code: 'VAN2', is_active: true, location_type: 'van_stock' }).execute();
+    await anyDb.insertInto('delivery_representatives').values([
+      { id: 102, tenant_id: TENANT, account_id: ACCOUNT, name: 'Same Vehicle', vehicle_plate: '1961', van_location_id: VAN, is_van_rep: true, is_active: true },
+      { id: 103, tenant_id: TENANT, account_id: ACCOUNT, name: 'Stopped Rep', vehicle_plate: '9471', van_location_id: 8, is_van_rep: true, is_active: false },
+    ]).execute();
+    await anyDb.insertInto('product_location_stock').values({ tenant_id: TENANT, account_id: ACCOUNT, product_id: P1, branch_id: 1, location_id: 8, qty: 1, reserved_qty: 0 }).execute();
+    const listed2: any = await service.listVehicleStock(TENANT);
+    assert.equal(listed2.vehicles.length, 2, 'one card per vehicle, inactive holder visible');
+    assert.equal(listed2.vehicles[0].repId, REP);
+    assert.equal(listed2.vehicles[1].repActive, false);
+
     console.log('van-vehicle-stock-admin: all cases passed');
   } finally {
     await db.destroy();

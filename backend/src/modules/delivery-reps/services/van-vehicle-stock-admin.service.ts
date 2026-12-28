@@ -71,17 +71,27 @@ export class VanVehicleStockAdminService {
         'dr.name as repName',
         'dr.vehicle_plate as vehiclePlate',
         'dr.van_location_id as vanLocationId',
+        'dr.is_active as repActive',
         sql<string>`coalesce(loc.name, '')`.as('vanLocationName'),
         sql<string>`coalesce(fv.plate_number, '')`.as('fleetPlate'),
       ])
       .where('dr.tenant_id', '=', tenantId)
-      .where('dr.is_active', '=', true)
       .where((eb: any) => eb.or([eb('dr.is_van_rep', '=', true), eb('dr.van_location_id', 'is not', null)]))
+      .orderBy('dr.is_active', 'desc')
       .orderBy('dr.name', 'asc')
       .execute();
 
     const vehicles: any[] = [];
+    const seenLocations = new Set<number>();
     for (const rep of reps) {
+      // One card per vehicle warehouse: two reps pointing at the
+      // same van location (or an inactive rep still holding goods)
+      // must not duplicate or hide the vehicle. Active rep wins.
+      const locKey = rep.vanLocationId ? Number(rep.vanLocationId) : null;
+      if (locKey) {
+        if (seenLocations.has(locKey)) continue;
+        seenLocations.add(locKey);
+      }
       const repId = Number(rep.repId);
       const vanLocationId = rep.vanLocationId ? Number(rep.vanLocationId) : null;
       const [openTrip, pendingDeferred, items] = await Promise.all([
@@ -129,9 +139,14 @@ export class VanVehicleStockAdminService {
           : typeof pendingDeferred.stock_count_snapshot === 'string'
             ? JSON.parse(pendingDeferred.stock_count_snapshot)
             : pendingDeferred.stock_count_snapshot || [];
+      // Inactive rep with an empty vehicle and nothing pending
+      // is history, not a vehicle to manage — keep the list clean.
+      const repActive = rep.repActive !== false && rep.repActive !== 0;
+      if (!repActive && items.length === 0 && !pendingDeferred && !openTrip) continue;
       vehicles.push({
         repId,
         repName: String(rep.repName || ''),
+        repActive,
         vehiclePlate: String(rep.fleetPlate || rep.vehiclePlate || ''),
         vanLocationId,
         vanLocationName: String(rep.vanLocationName || ''),
@@ -175,7 +190,8 @@ export class VanVehicleStockAdminService {
     repId: number,
     payload: {
       warehouseId: number;
-      items: { productId: number; qty: number }[];
+      items?: { productId: number; qty: number }[];
+      returnAll?: boolean;
       supervisorPassword: string;
       clientTxId?: string;
     },
@@ -189,10 +205,11 @@ export class VanVehicleStockAdminService {
       if (productId > 0 && qty > 0)
         byProduct.set(productId, Number(((byProduct.get(productId) || 0) + qty).toFixed(3)));
     }
-    const lines = [...byProduct.entries()]
+    const returnAll = payload.returnAll === true;
+    let lines = [...byProduct.entries()]
       .map(([productId, qty]) => ({ productId, qty }))
       .sort((a, b) => a.productId - b.productId);
-    if (!warehouseId || lines.length === 0) {
+    if (!warehouseId || (!returnAll && lines.length === 0)) {
       throw new AppError('يرجى اختيار المخزن وتحديد كمية إرجاع أكبر من صفر لصنف واحد على الأقل', 'INVALID_RETURN', 400);
     }
     if (!String(payload.supervisorPassword || '').trim()) {
@@ -200,21 +217,29 @@ export class VanVehicleStockAdminService {
     }
     const clientTxId = String(payload.clientTxId || '').trim();
     const marker = clientTxId ? `[van-vehicle-stock-return:${clientTxId}]` : '';
-    if (marker) {
-      const prior = await this.anyDb
-        .selectFrom('stock_transfers')
-        .select(['id', 'doc_no'])
-        .where('tenant_id', '=', tenantId)
-        .where(sql<boolean>`note LIKE ${'%' + marker + '%'}`)
-        .executeTakeFirst();
-      if (prior) {
-        return { ok: true, docNo: prior.doc_no, transferId: Number(prior.id), duplicate: true };
-      }
-    }
+    // Password FIRST: a duplicate probe must never answer before
+    // the supervisor proves who they are.
     const authorized = await authorizeManagerSecret(this.db, auth, payload.supervisorPassword);
 
     return await this.db.transaction().execute(async (trx) => {
       const trxAny: Kysely<any> = trx;
+      if (marker) {
+        // Serialize identical retries, then re-check INSIDE the tx:
+        // two concurrent requests with one clientTxId produce one
+        // document. LIKE wildcards in the id are escaped so a
+        // crafted id cannot match another return's marker.
+        await sql`SELECT pg_advisory_xact_lock(hashtext(${'van-vehicle-return:' + tenantId + ':' + clientTxId}))`.execute(trx);
+        const escaped = marker.replace(/[\\%_]/g, (c) => '\\' + c);
+        const prior = await trxAny
+          .selectFrom('stock_transfers')
+          .select(['id', 'doc_no'])
+          .where('tenant_id', '=', tenantId)
+          .where(sql<boolean>`note LIKE ${'%' + escaped + '%'} ESCAPE '\\'`)
+          .executeTakeFirst();
+        if (prior) {
+          return { ok: true, docNo: prior.doc_no, transferId: Number(prior.id), duplicate: true };
+        }
+      }
       const rep = await trxAny
         .selectFrom('delivery_representatives')
         .select(['id', 'name', 'van_location_id', 'vehicle_plate'])
@@ -232,7 +257,7 @@ export class VanVehicleStockAdminService {
       }
       const openTrip = await trxAny
         .selectFrom('van_sales_trips')
-        .select(['id'])
+        .select(['id', 'settlement_status'])
         .where('tenant_id', '=', tenantId)
         .where('rep_id', '=', repId)
         .where('status', '=', 'open')
@@ -240,7 +265,17 @@ export class VanVehicleStockAdminService {
         .forUpdate()
         .executeTakeFirst();
       // INV-VAN-VEHICLE-RETURN-ANYTIME: return allowed mid-trip too;
-      // open trip loaded_amount reduced below by retail value.
+      // open trip loaded_amount reduced below by retail value. But
+      // once the rep submitted settlement, the supervisor is
+      // reviewing frozen numbers — goods return waits for receipt
+      // confirmation (or returning the shift to the rep).
+      if (openTrip && openTrip.settlement_status === 'submitted_by_rep') {
+        throw new AppError(
+          'المندوب قدّم تصفية الرحلة ولسه المشرف ما استلمش — إرجاع البضاعة للمخزن يستنى تأكيد الاستلام أو رجوع الوردية للمندوب، عشان أرقام التصفية المعروضة ما تتغيرش',
+          'VAN_SETTLEMENT_SUBMITTED_RETURN_LOCKED',
+          409,
+        );
+      }
       const pendingDeferred = await trxAny
         .selectFrom('van_sales_trips')
         .select(['id'])
@@ -270,6 +305,24 @@ export class VanVehicleStockAdminService {
         throw new AppError('المخزن المختار غير موجود أو ليس مخزناً ثابتاً', 'WAREHOUSE_NOT_FOUND', 404);
       }
 
+      if (returnAll) {
+        const current = await trxAny
+          .selectFrom('product_location_stock')
+          .select(['product_id', 'qty'])
+          .where('location_id', '=', vanLocationId)
+          .where('tenant_id', '=', tenantId)
+          .where(sql<boolean>`cast(qty as numeric) > 0`)
+          .orderBy('product_id', 'asc')
+          .forUpdate()
+          .execute();
+        lines = current.map((r: any) => ({
+          productId: Number(r.product_id),
+          qty: Number(Number(r.qty || 0).toFixed(3)),
+        }));
+        if (lines.length === 0) {
+          throw new AppError('العربية فاضية دلوقتي — مفيش بضاعة ترجع للمخزن', 'VAN_VEHICLE_EMPTY', 409);
+        }
+      }
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
       let totalCost = 0;
       let totalRetail = 0;
@@ -301,7 +354,46 @@ export class VanVehicleStockAdminService {
             400,
           );
         }
-        const unitCost = Number(prod.cost_price || 0);
+        // Cost from the batches physically on the vehicle when
+        // they cover the return (weighted), remainder at current
+        // cost_price — never the current price alone when frozen
+        // batch costs exist.
+        let unitCost = Number(prod.cost_price || 0);
+        try {
+          let covered = 0;
+          let coveredCost = 0;
+          for (const table of ['pharmacy_batches', 'inventory_batches']) {
+            const batches = await trxAny
+              .selectFrom(table)
+              .select(['quantity', 'unit_cost', 'expiry_date'])
+              .where('tenant_id', '=', tenantId)
+              .where('product_id', '=', line.productId)
+              .where('location_id', '=', vanLocationId)
+              .where('status', '=', 'active')
+              .where('quantity', '>', 0)
+              .orderBy('expiry_date', (ob: any) => ob.asc().nullsLast())
+              .orderBy('id', 'asc')
+              .execute();
+            const todayIso = new Date().toISOString().slice(0, 10);
+            for (const b of batches) {
+              if (covered >= line.qty) break;
+              // Expired batches do not travel back (helper skips
+              // them), so their cost must not price the return.
+              if (b.expiry_date && String(b.expiry_date).slice(0, 10) < todayIso) continue;
+              const take = Math.min(Number(b.quantity || 0), line.qty - covered);
+              covered = Number((covered + take).toFixed(3));
+              coveredCost += take * Number(b.unit_cost || 0);
+            }
+            // Pharmacy batches take precedence: never price the
+            // same goods from both batch tables.
+            if (batches.length > 0) break;
+          }
+          if (covered > 0) {
+            unitCost = (coveredCost + (line.qty - covered) * unitCost) / line.qty;
+          }
+        } catch {
+          /* batch tables absent in narrow shapes: cost_price stands */
+        }
         totalCost = roundMoney(totalCost + unitCost * line.qty, moneyDigits);
         totalRetail = roundMoney(totalRetail + Number(prod.retail_price || 0) * line.qty, moneyDigits);
         prepared.push({ productId: line.productId, productName: String(prod.name || ''), qty: line.qty, unitCost });
@@ -339,6 +431,7 @@ export class VanVehicleStockAdminService {
         .where('tenant_id', '=', tenantId)
         .execute();
 
+      const batchWarnings: { productId: number; productName: string; qty: number; batchMovedQty: number }[] = [];
       for (const line of prepared) {
         await trxAny
           .insertInto('stock_transfer_items')
@@ -368,7 +461,7 @@ export class VanVehicleStockAdminService {
           skipGlobalUpdate: false,
           unitCost: line.unitCost,
         });
-        await moveVanPharmacyBatchesHelper(
+        const pharmacyMoved = await moveVanPharmacyBatchesHelper(
           trx,
           { tenantId, accountId },
           line.productId,
@@ -376,14 +469,40 @@ export class VanVehicleStockAdminService {
           vanLocationId,
           warehouseId,
         );
-        await moveVanInventoryBatches(
-          trx,
-          { tenantId, accountId },
-          line.productId,
-          line.qty,
-          vanLocationId,
-          warehouseId,
-        );
+        const genericMoved =
+          pharmacyMoved >= line.qty
+            ? 0
+            : await moveVanInventoryBatches(
+                trx,
+                { tenantId, accountId },
+                line.productId,
+                Number((line.qty - pharmacyMoved).toFixed(3)),
+                vanLocationId,
+                warehouseId,
+              );
+        const batchMovedQty = Number((pharmacyMoved + genericMoved).toFixed(3));
+        if (batchMovedQty < line.qty) {
+          // Only warn when the product actually tracks batches;
+          // expired/short batch cover must not pass silently.
+          let tracksBatches = false;
+          for (const table of ['inventory_batches', 'pharmacy_batches']) {
+            try {
+              const row = await trxAny
+                .selectFrom(table)
+                .select('id')
+                .where('tenant_id', '=', tenantId)
+                .where('product_id', '=', line.productId)
+                .limit(1)
+                .executeTakeFirst();
+              if (row) tracksBatches = true;
+            } catch {
+              /* table absent */
+            }
+          }
+          if (tracksBatches) {
+            batchWarnings.push({ productId: line.productId, productName: line.productName, qty: line.qty, batchMovedQty });
+          }
+        }
         await moveVanStock(trx, {
           productId: line.productId,
           delta: line.qty,
@@ -448,7 +567,7 @@ export class VanVehicleStockAdminService {
         );
       }
 
-      return { ok: true, docNo, transferId, returnedItems: prepared.length, totalCost, allocations };
+      return { ok: true, docNo, transferId, returnedItems: prepared.length, totalCost, allocations, batchWarnings };
     });
   }
 }
