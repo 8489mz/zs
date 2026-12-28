@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
+import { VanCustomerSelect } from './van-customer-select';
 import {
   CheckCircleIcon,
   AlertTriangleIcon,
@@ -147,27 +148,13 @@ export const VanTripPackagingModal: React.FC<VanTripPackagingModalProps> = ({
           <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
             {t('delivery_reps.van_trip_packaging_modal.s6', "العميل / المحل:")}
           </label>
-          <select
-            value={selectedCustomerId}
-            onChange={(e) => setSelectedCustomerId(e.target.value ? Number(e.target.value) : '')}
-            style={{
-              width: '100%',
-              height: '38px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              backgroundColor: '#ffffff',
-              fontSize: '12.5px',
-              padding: '0 10px',
-              boxSizing: 'border-box',
-            }}
-          >
-            <option value="">{t('delivery_reps.van_trip_packaging_modal.s7', "-- حركة عامة بدون تحديد عميل --")}</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <VanCustomerSelect
+            customers={customers}
+            value={selectedCustomerId ? String(selectedCustomerId) : ''}
+            onChange={(val) => setSelectedCustomerId(val ? Number(val) : '')}
+            emptyLabel={t('delivery_reps.van_trip_packaging_modal.s7', "-- حركة عامة بدون تحديد عميل --")}
+            placeholder={t('delivery_reps.van_trip_packaging_modal.s7', "-- حركة عامة بدون تحديد عميل --")}
+          />
         </div>
 
         {/* Packaging Type */}

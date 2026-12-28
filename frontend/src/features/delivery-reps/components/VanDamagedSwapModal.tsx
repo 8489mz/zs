@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { toast } from '@/shared/components/system-alert';
 import { Button } from '@/shared/ui/button';
+import { VanCustomerSelect } from './van-customer-select';
 import { vanSalesApi, VanStockItem, CustomerEligibleSale } from '../api/van-sales.api';
 import { roundMoney } from '../utils/van-money.utils';
 import {
@@ -249,27 +250,13 @@ export const VanDamagedSwapModal: React.FC<VanDamagedSwapModalProps> = ({
           <label style={{ fontSize: '11px', fontWeight: 700, color: '#334155', display: 'block', marginBottom: '4px' }}>
             {t('delivery_reps.van_damaged_swap_modal.s6', "العميل / المحل (إلزامي — الاستبدال يُربط بفاتورته الأصلية):")}
           </label>
-          <select
-            value={customerId || ''}
-            onChange={(e) => setCustomerId(e.target.value ? Number(e.target.value) : undefined)}
-            style={{
-              width: '100%',
-              height: '34px',
-              padding: '0 8px',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              fontSize: '12px',
-              backgroundColor: '#ffffff',
-              boxSizing: 'border-box',
-            }}
-          >
-            <option value="">{t('delivery_reps.van_damaged_swap_modal.s7', "اختر العميل...")}</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} {c.phone ? `(${c.phone})` : ''}
-              </option>
-            ))}
-          </select>
+          <VanCustomerSelect
+            customers={customers}
+            value={customerId ? String(customerId) : ''}
+            onChange={(val) => setCustomerId(val ? Number(val) : undefined)}
+            emptyLabel={t('delivery_reps.van_damaged_swap_modal.s7', "اختر العميل...")}
+            placeholder={t('delivery_reps.van_damaged_swap_modal.s7', "اختر العميل...")}
+          />
         </div>
 
         {/* Original invoice (P1-02 linkage) */}

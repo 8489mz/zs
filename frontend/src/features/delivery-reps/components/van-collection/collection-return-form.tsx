@@ -3,6 +3,7 @@ import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { Button } from '@/shared/ui/button';
 import { CustomSelect } from '@/shared/ui/custom-select';
+import { VanCustomerSelect } from '../van-customer-select';
 import type { CustomerEligibleSale, CustomerEligibleSaleItem } from '../../api/van-sales.api';
 import {RETURN_REASONS, type CustomerOption} from './van-collection-types';
 import type { Dispatch, SetStateAction } from 'react';
@@ -90,7 +91,8 @@ export function CollectionReturnForm({
         <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
           {t('delivery_reps.van_collection_tab.s49', "اختيار العميل المسترجع منه:")}
         </label>
-        <CustomSelect
+        <VanCustomerSelect
+          customers={customers}
           value={returnCustomerId ? String(returnCustomerId) : ''}
           onChange={(val) => {
             setReturnCustomerId(val ? Number(val) : '');
@@ -102,14 +104,7 @@ export function CollectionReturnForm({
             setRefundMethod('');
             setReturnReason('');
           }}
-          options={[
-            { value: '', label: t('delivery_reps.van_collection_tab.s50', "-- اختر العميل --") },
-            ...customers.map((c) => ({
-              value: String(c.id),
-              label: `${c.name} ${c.phone ? `(${c.phone})` : ''}`,
-              hint: `مديونية: ${c.balance.toFixed(2)} ${getGlobalCurrencySymbol()}`,
-            })),
-          ]}
+          emptyLabel={t('delivery_reps.van_collection_tab.s50', "-- اختر العميل --")}
           placeholder={t('delivery_reps.van_collection_tab.s51', "اختر العميل")}
         />
       </div>

@@ -9,7 +9,7 @@ import { roundMoney } from '../../utils/van-money.utils';
 import type { PreSalesCatalogItem } from '../../api/van-sales.api';
 import type { CustomerOption, PreSalesCartLine } from './van-pre-sales-types';
 import { VanCustomerCreditLines } from '../van-customer-credit-lines';
-import { vanCustomerCreditView } from '../../utils/van-customer-credit';
+import { VanCustomerSelect } from '../van-customer-select';
 
 export interface CartPanelProps {
   cart: PreSalesCartLine[];
@@ -304,31 +304,13 @@ export const CartPanel: React.FC<CartPanelProps> = ({
                   )}
                 </div>
 
-                <select
-                  id="cart-customer-select"
-                  value={selectedCustomerId}
-                  onChange={(e) => onSelectCustomer(e.target.value ? Number(e.target.value) : '')}
-                  style={{
-                    width: '100%',
-                    height: '34px',
-                    padding: '0 10px',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    color: '#0f172a',
-                    backgroundColor: '#ffffff',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                  }}
-                >
-                  <option value="">{t('delivery_reps.van_pre_sales_tab.s60', "-- اضغط هنا لاختيار العميل --")}</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.phone ? `(${c.phone})` : ''} {t('van.customerCredit.ownShare', 'مديونيته معك')}: {Number(c.balance || 0).toFixed(0)} | {t('van.customerCredit.available', 'المتاح من السقف')}: {vanCustomerCreditView(c).unlimited ? t('van.customerCredit.unlimited', 'ائتمان غير محدود') : vanCustomerCreditView(c).availableCredit === null ? t('van.customerCredit.unconfirmed', 'غير مؤكد') : Number(vanCustomerCreditView(c).availableCredit).toFixed(0)}
-                    </option>
-                  ))}
-                </select>
+                <VanCustomerSelect
+                  customers={customers}
+                  value={selectedCustomerId ? String(selectedCustomerId) : ''}
+                  onChange={(val) => onSelectCustomer(val ? Number(val) : '')}
+                  emptyLabel={t('delivery_reps.van_pre_sales_tab.s60', "-- اضغط هنا لاختيار العميل --")}
+                  placeholder={t('delivery_reps.van_pre_sales_tab.s60', "-- اضغط هنا لاختيار العميل --")}
+                />
 
                 {selectedCustomer && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10.5px', color: '#64748b', padding: '1px 2px' }}>

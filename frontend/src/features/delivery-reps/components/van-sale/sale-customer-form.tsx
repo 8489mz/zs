@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { CustomerOption } from './van-sale-types';
-import { CustomSelect } from '@/shared/ui/custom-select';
+import { VanCustomerSelect } from '../van-customer-select';
 
 export interface SaleCustomerFormProps {
   customers: CustomerOption[];
@@ -22,18 +22,11 @@ export function SaleCustomerForm({
         <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#334155', marginBottom: '3px' }}>
           {t('delivery_reps.van_sale_tab.s19', "اختيار المحل / العميل:")}
         </label>
-        <CustomSelect
-          mobileListOnly={false}
-          openOnFocus
+        <VanCustomerSelect
+          customers={customers}
           value=""
           onChange={(val) => onSelectCustomer(val ? Number(val) : '')}
-          options={[
-            { value: '', label: t('delivery_reps.van_sale_tab.s20', "-- عميل نقدي عام (أو اختر من خط السير) --") },
-            ...customers.map((c) => ({
-              value: String(c.id),
-              label: `${c.name}${c.customerCode ? ` [${c.customerCode.replace(/^#/, '')}]` : ''}`,
-            })),
-          ]}
+          emptyLabel={t('delivery_reps.van_sale_tab.s20', "-- عميل نقدي عام (أو اختر من خط السير) --")}
           placeholder={t('delivery_reps.van_sale_tab.s21', "اختر المحل / العميل من القائمة")}
         />
       </div>
