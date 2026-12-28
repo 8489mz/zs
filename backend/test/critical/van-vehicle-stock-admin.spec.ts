@@ -424,6 +424,23 @@ async function main(): Promise<void> {
       40,
     );
     assert.equal(auditCalls.length, 1);
+    // Settled permit (trip 55 settled): allocation is a linked
+    // movement dated today; closed settlement numbers never change.
+    const settledTrip = await anyDb
+      .selectFrom('van_sales_trips')
+      .select(['loaded_amount'])
+      .where('id', '=', 55)
+      .executeTakeFirst();
+    assert.equal(Number(settledTrip.loaded_amount), 200, 'settled loaded_amount untouched');
+    const allocMovement = movements.find((m: any) =>
+      String(m.note || '').includes('[van-load-reversal:req:11:product:1:qty:4]'),
+    );
+    assert.ok(allocMovement, 'allocation marker on linked movement');
+    assert.equal(
+      new Date(allocMovement.created_at).toDateString(),
+      new Date().toDateString(),
+      'linked movement dated today',
+    );
 
     // Retry with the same clientTxId returns the first document.
     const retry: any = await service.returnVehicleStock(
