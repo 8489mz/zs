@@ -507,7 +507,6 @@ export class ReturnsSaleReturnService {
     const originalGoodsTotal = calculateReturnDocumentTotal(normalizedLines, moneyDigits);
     let total = originalGoodsTotal;
     assertReturnWithinLateCap({ sale, lateAmount: lateDiscount.amount, priorReturnedTotal: priorAllocations.reduce((sum, entry) => sum + entry.amount, 0), currentTotal: total, round: (v) => roundBookMoney(v, moneyDigits) });
-    }
     // INV-RETURN-CONDITIONAL-DISCOUNT-FORFEIT: TWO merchant-chosen
     // modes — the system cannot know whether the header discount was
     // a bundle deal or a general discount, so the dialog shows both
