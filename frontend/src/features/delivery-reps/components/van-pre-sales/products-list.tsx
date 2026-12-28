@@ -60,6 +60,8 @@ export const ProductsList: React.FC<ProductsListProps> = ({
         const isOutOfStock = prod.warehouseAvailable <= 0;
         const pricing = calculateItemPrice(prod, paymentTerms, 1, 1);
         const mult = prod.packagingUnit?.multiplier || 1;
+        const baseUnitName = prod.units?.find((u) => u.isBase)?.name || 'قطعة';
+        const packUnitName = prod.packagingUnit?.name || 'كرتونة';
         const isCartonItem = Boolean(prod.packagingUnit && mult > 1);
 
         // Get current selected quantities from cart
@@ -111,7 +113,7 @@ export const ProductsList: React.FC<ProductsListProps> = ({
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      {prod.packagingUnit?.name || t('delivery_reps.van_pre_sales_tab.s97', "كرتونة")} ({mult}{t('delivery_reps.van_pre_sales_tab.s98', "ق)")}
+                      {packUnitName} ({mult} {baseUnitName})
                     </span>
                   )}
                 </div>
@@ -151,9 +153,9 @@ export const ProductsList: React.FC<ProductsListProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
               {/* Price block */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
-                <span style={{ color: '#170e5e', fontWeight: 900, fontSize: '12.5px' }}>
+                <span style={{ color: '#170e5e', fontWeight: 900, fontSize: '12.5px', whiteSpace: 'nowrap' }}>
                   {pricing.effectivePrice.toFixed(2)} <CurrencySymbol />
-                  <span style={{ fontSize: '10px', fontWeight: 500, color: '#64748b' }}> {t('delivery_reps.van_pre_sales_tab.s99', "/ ق")}</span>
+                  <span style={{ fontSize: '10px', fontWeight: 500, color: '#64748b', whiteSpace: 'nowrap' }}> / {baseUnitName}</span>
                 </span>
 
                 {paymentTerms === 'cash' && pricing.cashDiscountPerUnit > 0 && (
@@ -187,7 +189,7 @@ export const ProductsList: React.FC<ProductsListProps> = ({
 
                 {isCartonItem && (
                   <span style={{ fontSize: '10.5px', fontWeight: 700, color: '#4338ca', backgroundColor: '#eef2ff', padding: '1px 5px', borderRadius: '4px' }}>
-                    {(pricing.effectivePrice * mult).toFixed(2)} / {prod.packagingUnit?.name || t('delivery_reps.van_pre_sales_tab.s103', "ك")}
+                    {(pricing.effectivePrice * mult).toFixed(2)} / {packUnitName}
                   </span>
                 )}
 
@@ -214,9 +216,9 @@ export const ProductsList: React.FC<ProductsListProps> = ({
                   {isOutOfStock ? (
                     t('delivery_reps.van_pre_sales_tab.s105', "نفد من المخزن")
                   ) : isCartonItem ? (
-                    `متاح: ${availCartons} ك ${availPieces > 0 ? `+ ${availPieces} ق` : ''} (${prod.warehouseAvailable} ق)`
+                    `متاح: ${availCartons} ${packUnitName} ${availPieces > 0 ? `+ ${availPieces} ${baseUnitName}` : ''} (${prod.warehouseAvailable} ${baseUnitName})`
                   ) : (
-                    `متاح: ${prod.warehouseAvailable} قطعة`
+                    `متاح: ${prod.warehouseAvailable} ${baseUnitName}`
                   )}
                 </span>
               </div>
@@ -270,7 +272,7 @@ export const ProductsList: React.FC<ProductsListProps> = ({
                       }}
                     >
                       <PlusIcon size={12} color="#ffffff" />
-                      <span>{t('delivery_reps.van_pre_sales_tab.s107', "+ حجز")} {prod.packagingUnit?.name || t('delivery_reps.van_pre_sales_tab.s108', "كرتونة")} ({mult}{t('delivery_reps.van_pre_sales_tab.s109', "ق)")}</span>
+                      <span>{t('delivery_reps.van_pre_sales_tab.s107', "+ حجز")} {packUnitName} ({mult} {baseUnitName})</span>
                     </button>
                     <button
                       type="button"
@@ -293,7 +295,7 @@ export const ProductsList: React.FC<ProductsListProps> = ({
                       }}
                     >
                       <PlusIcon size={11} color="#64748b" />
-                      <span>{t('delivery_reps.van_pre_sales_tab.s110', "+ بالقطعة")}</span>
+                      <span>+ {baseUnitName}</span>
                     </button>
                   </div>
                 ) : (
@@ -301,7 +303,7 @@ export const ProductsList: React.FC<ProductsListProps> = ({
                     <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                       <CompactStepper
                         value={currentCartons}
-                        unitLabel={prod.packagingUnit?.name || t('delivery_reps.van_pre_sales_tab.s111', "كرتونة")}
+                        unitLabel={packUnitName}
                         onIncrement={() => handleUpdateProductUnits(prod, currentCartons + 1, currentPieces)}
                         onDecrement={() => handleUpdateProductUnits(prod, Math.max(0, currentCartons - 1), currentPieces)}
                         onChange={(val) => handleUpdateProductUnits(prod, val, currentPieces)}
@@ -312,7 +314,7 @@ export const ProductsList: React.FC<ProductsListProps> = ({
                       <span style={{ fontWeight: 800, color: '#94a3b8', fontSize: '11px' }}>+</span>
                       <CompactStepper
                         value={currentPieces}
-                        unitLabel={t('delivery_reps.van_pre_sales_tab.s112', "قطع")}
+                        unitLabel={baseUnitName}
                         onIncrement={() => handleUpdateProductUnits(prod, currentCartons, currentPieces + 1)}
                         onDecrement={() => handleUpdateProductUnits(prod, currentCartons, Math.max(0, currentPieces - 1))}
                         onChange={(val) => handleUpdateProductUnits(prod, currentCartons, val)}
@@ -324,7 +326,7 @@ export const ProductsList: React.FC<ProductsListProps> = ({
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px' }}>
                       <span style={{ fontWeight: 700, color: '#64748b' }}>
-                        ({totalChosen} {t('delivery_reps.van_pre_sales_tab.s113', "ق)")}
+                        ({totalChosen} {baseUnitName})
                       </span>
                       <span style={{ fontWeight: 800, color: '#170e5e' }}>
                         {lineTotal.toFixed(2)} <CurrencySymbol />
@@ -363,7 +365,7 @@ export const ProductsList: React.FC<ProductsListProps> = ({
                     </span>
                     <CompactStepper
                       value={currentPieces}
-                      unitLabel={t('delivery_reps.van_pre_sales_tab.s116', "قطع")}
+                      unitLabel={baseUnitName}
                       onIncrement={() => handleUpdateProductUnits(prod, 0, currentPieces + 1)}
                       onDecrement={() => handleUpdateProductUnits(prod, 0, Math.max(0, currentPieces - 1))}
                       onChange={(val) => handleUpdateProductUnits(prod, 0, val)}

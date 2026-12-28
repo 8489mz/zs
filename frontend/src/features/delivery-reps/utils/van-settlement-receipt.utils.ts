@@ -189,7 +189,7 @@ export function buildVanSettlementThermalReceiptHtml(
         </div>
         ${shortagesOnly.map((s) => `
           <div style="display: flex; justify-content: space-between; color: #7f1d1d; margin-bottom: 2px;">
-            <span>${escapeHtml(s.productName)} (عجز ${Math.abs(s.varianceQty)} ق):</span>
+            <span>${escapeHtml(s.productName)} (عجز ${Math.abs(s.varianceQty)} قطعة):</span>
             <span style="font-weight: 700;">${Number(s.varianceCost).toFixed(2)} ${escapeHtml(currency)}</span>
           </div>
         `).join('')}
