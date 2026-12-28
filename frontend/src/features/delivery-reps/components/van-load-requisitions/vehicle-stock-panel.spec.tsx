@@ -82,6 +82,8 @@ describe('VehicleStockPanel', () => {
     renderPanel();
 
     expect(await screen.findByText(/جرد صباحي معلّق/)).toBeTruthy();
+    expect(screen.getByText(/في العربية 10/)).toBeTruthy();
+    fireEvent.click(screen.getByText('عمل الجرد'));
     expect(screen.getByText(/صنف أ \(دفتري 10\)/)).toBeTruthy();
     // Load-more is locked until the count resolves.
     expect((screen.getByText('تحميل إضافي على العربية') as HTMLButtonElement).disabled).toBe(true);
@@ -116,7 +118,11 @@ describe('VehicleStockPanel', () => {
     fireEvent.click(screen.getByText('تحميل إضافي على العربية'));
     expect(onLoadMore).toHaveBeenCalledWith(101);
 
-    fireEvent.click(screen.getByText('إرجاع الكل'));
+    expect(screen.getByText('مخزون السيارات الحالي')).toBeTruthy();
+    expect(screen.queryByLabelText('يرجع صنف أ')).toBeNull();
+    fireEvent.click(screen.getByText('إرجاع الكل للمخزن'));
     expect((screen.getByLabelText('يرجع صنف أ') as HTMLInputElement).value).toBe('10');
+    fireEvent.click(screen.getByText('إبقاء الكل في العربية'));
+    expect(screen.queryByLabelText('يرجع صنف أ')).toBeNull();
   });
 });

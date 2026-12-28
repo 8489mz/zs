@@ -16,6 +16,7 @@ import {
   tenantBaseCurrency,
 } from './van-common.util';
 import { moveVanInventoryBatches, moveVanPharmacyBatchesHelper } from './van-inventory-batches.helper';
+import { allocateVehicleReturnToPermits, allocationMarkers } from './van-load-return-allocation.helper';
 
 /**
  * INV-VAN-SUPERVISOR-VEHICLE-STOCK (owner 2026-12-27): everything
@@ -30,14 +31,13 @@ import { moveVanInventoryBatches, moveVanPharmacyBatchesHelper } from './van-inv
  * journals, keep all / return all / return part) — the supervisor
  * door only adds the actor. No second count logic.
  *
- * Direct return (no count owed, no open trip — goods kept in the
- * vehicle after a counted close): supervisor password, quantities
+ * Direct return (no count owed — anytime, mid-trip included): supervisor password, quantities
  * capped by what is on the vehicle, ONE received stock_transfer
  * document (VLR) vehicle -> chosen warehouse with paired movements,
  * FEFO batches travelling back, a balanced unload journal and an
  * audit row. clientTxId retry returns the first document.
- * An open trip refuses: the rep is in the street, goods leave the
- * vehicle only through the load-permit item return or settlement.
+ * A pending morning count still resolves first (count disposition
+ * includes keep / return all / return part in the same screen).
  */
 @Injectable()
 export class VanVehicleStockAdminService {
@@ -182,9 +182,15 @@ export class VanVehicleStockAdminService {
     auth: AuthContext,
   ) {
     const warehouseId = Number(payload.warehouseId);
-    const lines = (payload.items || [])
-      .map((i) => ({ productId: Number(i.productId), qty: Number(Number(i.qty || 0).toFixed(3)) }))
-      .filter((i) => i.productId > 0 && i.qty > 0)
+    const byProduct = new Map<number, number>();
+    for (const i of payload.items || []) {
+      const productId = Number(i.productId);
+      const qty = Number(Number(i.qty || 0).toFixed(3));
+      if (productId > 0 && qty > 0)
+        byProduct.set(productId, Number(((byProduct.get(productId) || 0) + qty).toFixed(3)));
+    }
+    const lines = [...byProduct.entries()]
+      .map(([productId, qty]) => ({ productId, qty }))
       .sort((a, b) => a.productId - b.productId);
     if (!warehouseId || lines.length === 0) {
       throw new AppError('يرجى اختيار المخزن وتحديد كمية إرجاع أكبر من صفر لصنف واحد على الأقل', 'INVALID_RETURN', 400);
@@ -288,8 +294,10 @@ export class VanVehicleStockAdminService {
         const onVanQty = Number(vanStock?.qty || 0);
         if (line.qty > onVanQty) {
           throw new AppError(
-            `لا يمكن إرجاع ${line.qty} من "${prod.name || line.productId}" لأن الموجود على العربية ${onVanQty} بس`,
-            'RETURN_QTY_EXCEEDS_VAN_STOCK',
+            onVanQty > 0
+              ? `لا يمكن إرجاع ${line.qty} من "${prod.name || line.productId}" لأن الموجود على العربية ${onVanQty} بس`
+              : `الصنف "${prod.name || line.productId}" مش موجود في العربية أصلاً — ما ينفعش يرجع منها للمخزن`,
+            onVanQty > 0 ? 'RETURN_QTY_EXCEEDS_VAN_STOCK' : 'ITEM_NOT_IN_VEHICLE',
             400,
           );
         }
@@ -299,6 +307,7 @@ export class VanVehicleStockAdminService {
         prepared.push({ productId: line.productId, productName: String(prod.name || ''), qty: line.qty, unitCost });
       }
 
+      const allocations = await allocateVehicleReturnToPermits(trxAny, tenantId, repId, prepared);
       const note =
         `إرجاع بضاعة سيارة ${rep.name || repId}${rep.vehicle_plate ? ` (${rep.vehicle_plate})` : ''} إلى ${warehouse.name || warehouseId} بطلب المشرف من صفحة مخزن السيارة` +
         (marker ? ` ${marker}` : '');
@@ -353,7 +362,7 @@ export class VanVehicleStockAdminService {
           accountId,
           userId: auth.userId ?? null,
           movementType: 'van_unload_out',
-          note: `إرجاع بضاعة السيارة للمخزن بطلب المشرف (${docNo})`,
+          note: `إرجاع بضاعة السيارة للمخزن بطلب المشرف (${docNo}) ${allocationMarkers(allocations, line.productId)}`.trim(),
           referenceType: 'transfer',
           referenceId: transferId,
           skipGlobalUpdate: false,
@@ -439,7 +448,7 @@ export class VanVehicleStockAdminService {
         );
       }
 
-      return { ok: true, docNo, transferId, returnedItems: prepared.length, totalCost };
+      return { ok: true, docNo, transferId, returnedItems: prepared.length, totalCost, allocations };
     });
   }
 }

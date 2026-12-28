@@ -8,6 +8,7 @@ import { FleetVehiclesTab } from '../components/FleetVehiclesTab';
 import { VanTripsTab } from '../components/VanTripsTab';
 import { VanFinancialLedgerAdminTab } from '../components/VanFinancialLedgerAdminTab';
 import { VanLoadRequisitionsAdminTab } from '../components/VanLoadRequisitionsAdminTab';
+import { VehicleStockPanel } from '../components/van-load-requisitions/vehicle-stock-panel';
 import { VanFieldReturnsAdminTab } from '../components/VanFieldReturnsAdminTab';
 import { VanDamagedSwapsAdminTab } from '../components/VanDamagedSwapsAdminTab';
 import { VanRepTargetsAdminTab } from '../components/VanRepTargetsAdminTab';
@@ -48,6 +49,7 @@ export default function VanSalesAdminManagementPage() {
   const [driverSearch, setDriverSearch] = useState('');
   const [isUpsertRepOpen, setIsUpsertRepOpen] = useState(false);
   const [editingRep, setEditingRep] = useState<DeliveryRep | null>(null);
+  const [loadMoreRepId, setLoadMoreRepId] = useState<number | undefined>(undefined);
 
   // Settlement & Governance Settings State
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
@@ -277,7 +279,16 @@ export default function VanSalesAdminManagementPage() {
       {activeTab === 'financial_ledger' && <VanFinancialLedgerAdminTab />}
 
       {/* Tab 2: Requisitions */}
-      {activeTab === 'requisitions' && <VanLoadRequisitionsAdminTab />}
+      {activeTab === 'requisitions' && <VanLoadRequisitionsAdminTab initialLoadMoreRepId={loadMoreRepId} />}
+      {activeTab === 'vehicle_stock' && (
+        <VehicleStockPanel
+          onLoadMore={(repId) => {
+            setLoadMoreRepId(repId);
+            setActiveTab('requisitions');
+            setSearchParams({ tab: 'requisitions' });
+          }}
+        />
+      )}
 
       {/* Tab: Pre-Sales Orders & Bookings */}
       {activeTab === 'presales' && <VanPreSalesAdminTab reps={vanDrivers.map((d) => ({ id: d.id, name: d.name }))} preSalesEnabled={preSalesEnabled} />}

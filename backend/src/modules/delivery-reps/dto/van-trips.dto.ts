@@ -340,20 +340,6 @@ export class ReviewRequisitionDto {
   sourceWarehouseId?: number;
 }
 
-export class ReturnLoadItemDto {
-  @IsInt()
-  @Min(1)
-  productId!: number;
-
-  @IsNumber()
-  @Min(0.001)
-  qty!: number;
-
-  @IsString()
-  @IsNotEmpty()
-  supervisorPassword!: string;
-}
-
 export class GrantLateDiscountDto {
   @IsNumber()
   @Min(0.001)

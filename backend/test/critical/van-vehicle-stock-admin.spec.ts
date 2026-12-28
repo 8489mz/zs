@@ -311,6 +311,38 @@ async function main(): Promise<void> {
       .where('id', '=', 55)
       .execute();
 
+    // Two dispatched permits containing the item: LIFO allocation
+    // must hit the LATEST permit (11) before the older one (10).
+    await anyDb
+      .insertInto('van_load_requisitions')
+      .values([
+        {
+          id: 10,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          doc_no: 'REQ-OLD',
+          rep_id: REP,
+          source_warehouse_id: WH,
+          status: 'dispatched',
+          requested_items: JSON.stringify([{ productId: P1, qty: 6 }]),
+          approved_items: JSON.stringify([{ productId: P1, qty: 6 }]),
+          trip_id: 55,
+        },
+        {
+          id: 11,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          doc_no: 'REQ-NEW',
+          rep_id: REP,
+          source_warehouse_id: WH,
+          status: 'dispatched',
+          requested_items: JSON.stringify([{ productId: P1, qty: 4 }]),
+          approved_items: JSON.stringify([{ productId: P1, qty: 4 }]),
+          trip_id: 55,
+        },
+      ])
+      .execute();
+
     // Wrong supervisor password: refused, nothing moves.
     await expectCode(
       service.returnVehicleStock(
@@ -359,6 +391,11 @@ async function main(): Promise<void> {
       adminAuth,
     );
     assert.equal(res.ok, true);
+    assert.deepEqual(
+      res.allocations,
+      [{ requisitionId: 11, docNo: 'REQ-NEW', productId: P1, qty: 4 }],
+      'LIFO: latest permit first',
+    );
     assert.match(res.docNo, /^VLR-/);
     assert.equal(await locationQty(anyDb, VAN), 6);
     assert.equal(await locationQty(anyDb, WH), 94);
@@ -387,6 +424,23 @@ async function main(): Promise<void> {
       40,
     );
     assert.equal(auditCalls.length, 1);
+    // Settled permit (trip 55 settled): allocation is a linked
+    // movement dated today; closed settlement numbers never change.
+    const settledTrip = await anyDb
+      .selectFrom('van_sales_trips')
+      .select(['loaded_amount'])
+      .where('id', '=', 55)
+      .executeTakeFirst();
+    assert.equal(Number(settledTrip.loaded_amount), 200, 'settled loaded_amount untouched');
+    const allocMovement = movements.find((m: any) =>
+      String(m.note || '').includes('[van-load-reversal:req:11:product:1:qty:4]'),
+    );
+    assert.ok(allocMovement, 'allocation marker on linked movement');
+    assert.equal(
+      new Date(allocMovement.created_at).toDateString(),
+      new Date().toDateString(),
+      'linked movement dated today',
+    );
 
     // Retry with the same clientTxId returns the first document.
     const retry: any = await service.returnVehicleStock(
@@ -420,7 +474,7 @@ async function main(): Promise<void> {
         loaded_amount: 0,
       })
       .execute();
-    const midTrip = await service.returnVehicleStock(
+    const midTrip: any = await service.returnVehicleStock(
       TENANT,
       ACCOUNT,
       REP,
@@ -433,6 +487,64 @@ async function main(): Promise<void> {
       adminAuth,
     );
     assert.equal(midTrip.ok, true);
+    assert.deepEqual(
+      midTrip.allocations,
+      [{ requisitionId: 10, docNo: 'REQ-OLD', productId: P1, qty: 1 }],
+      'LIFO: spills to older permit',
+    );
+    assert.equal(await locationQty(anyDb, VAN), 5);
+
+    // Not in vehicle at all: clear named refusal, nothing moves.
+    await anyDb
+      .insertInto('products')
+      .values({
+        id: 2,
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        name: 'Not Loaded',
+        cost_price: 5,
+        retail_price: 9,
+        stock_qty: 20,
+        reserved_qty: 0,
+        is_active: true,
+      })
+      .execute();
+    await expectCode(
+      service.returnVehicleStock(
+        TENANT,
+        ACCOUNT,
+        REP,
+        {
+          warehouseId: WH,
+          items: [{ productId: 2, qty: 1 }],
+          supervisorPassword: 'supervisor-pass-1',
+          clientTxId: 'tx-6',
+        },
+        adminAuth,
+      ),
+      'ITEM_NOT_IN_VEHICLE',
+      'item not in vehicle',
+    );
+    // Duplicate lines aggregate before the cap (3 + 3 > 5 on van).
+    await expectCode(
+      service.returnVehicleStock(
+        TENANT,
+        ACCOUNT,
+        REP,
+        {
+          warehouseId: WH,
+          items: [
+            { productId: P1, qty: 3 },
+            { productId: P1, qty: 3 },
+          ],
+          supervisorPassword: 'supervisor-pass-1',
+          clientTxId: 'tx-7',
+        },
+        adminAuth,
+      ),
+      'RETURN_QTY_EXCEEDS_VAN_STOCK',
+      'duplicate lines aggregate',
+    );
     assert.equal(await locationQty(anyDb, VAN), 5);
 
     console.log('van-vehicle-stock-admin: all cases passed');

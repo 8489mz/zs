@@ -323,16 +323,6 @@ export const vanAdminTripsApi = {
     });
   },
 
-  returnLoadItem: async (
-    id: number,
-    payload: { productId: number; qty: number; supervisorPassword: string },
-  ): Promise<{ ok: boolean; returnedQty: number; documents: { docNo: string }[] }> => {
-    return http(`/api/van-sales/admin/requisitions/${id}/return-item`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
   // INV-VAN-PAYMENT-REVERSAL-AUDIT: reversals page + supervisor
   // payment reversal (password + mandatory reason server-side).
   getReversals: async (filters: {

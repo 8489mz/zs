@@ -1238,6 +1238,71 @@ async function main(): Promise<void> {
     }
   }
 
+  // Case 17: batch-tracked provisional goods restore their FEFO batch
+  // at submit (so resale cannot fail on batch cover), approval does
+  // not restore twice, and rejection deducts the batch again.
+  for (const decision of ['approve', 'reject'] as const) {
+    const { pg, db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, {
+        sale: { paymentMethod: 'credit', total: 200, customerBalance: 200 },
+        postSaleStock: 2,
+      });
+      await db
+        .insertInto('inventory_batches' as never)
+        .values({
+          id: 1,
+          tenant_id: 't1',
+          account_id: 'a1',
+          product_id: 100,
+          batch_number: 'B1',
+          expiry_date: '2099-01-01',
+          quantity: 2,
+          unit_cost: 6,
+          location_id: 900,
+          status: 'active',
+        } as never)
+        .execute();
+      await db
+        .insertInto('sale_inventory_batch_allocations' as never)
+        .values({
+          tenant_id: 't1',
+          account_id: 'a1',
+          sale_id: 1,
+          sale_item_id: 10,
+          product_id: 100,
+          inventory_batch_id: 1,
+          quantity: 10,
+        } as never)
+        .execute();
+      const batchQty = async () => {
+        const row = await (db as any)
+          .selectFrom('inventory_batches')
+          .select(['quantity'])
+          .where('id', '=', 1)
+          .executeTakeFirstOrThrow();
+        return Number(row.quantity);
+      };
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'credit',
+        items: [{ productId: 100, qty: 2, unitPrice: 20, saleItemId: 10 }],
+      });
+      assert.equal(await vanStockQty(db), 4, 'provisional stock enters the van at submit');
+      assert.equal(await batchQty(), 4, 'provisional batch cover is restored at submit');
+      if (decision === 'approve') {
+        await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
+        assert.equal(await batchQty(), 4, 'approval must not restore the batch twice');
+      } else {
+        await returns.rejectFieldReturn('t1', submitted.returnId, 'رفض', 1);
+        assert.equal(await vanStockQty(db), 2, 'rejection removes provisional stock');
+        assert.equal(await batchQty(), 2, 'rejection deducts the provisional batch cover');
+      }
+    } finally {
+      await db.destroy();
+    }
+  }
+
   console.log('Van field-return refund-method match tests passed');
 }
 

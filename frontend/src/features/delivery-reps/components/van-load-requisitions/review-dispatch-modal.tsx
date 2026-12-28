@@ -22,7 +22,6 @@ export interface ReviewDispatchModalProps {
   onUpdateLineQty: (productId: number, newQty: number) => void;
   onUpdateLineCartonsPieces: (productId: number, cartons: number, pieces: number) => void;
   onRemoveLine: (productId: number) => void;
-  onReturnItem?: (line: AdminReviewLine) => void;
   onAddProduct: (prod: DriverAvailableProduct) => void;
   onSaveReviewed: () => void;
   onDispatch: (req: VanLoadRequisitionRecord) => Promise<void>;
@@ -53,7 +52,6 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
     onUpdateLineQty,
     onUpdateLineCartonsPieces,
     onRemoveLine,
-    onReturnItem,
     onAddProduct,
     onSaveReviewed,
     onDispatch,
@@ -217,7 +215,7 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                         const qtyPlusDisabled = (it.approvedQty || 0) >= maxApprovedQty;
 
                         return (
-                          <tr key={it.productId} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <tr key={it.productId} style={{ borderBottom: '1px solid #f1f5f9', opacity: selectedReq.status === 'dispatched' && it.approvedQty - (it.returnedQty || 0) <= 0 ? 0.45 : 1 }}>
                             <td style={{ padding: '10px 12px', verticalAlign: 'middle' }}>
                               <div style={{ wordBreak: 'break-word', overflowWrap: 'break-word', whiteSpace: 'normal', lineHeight: 1.45 }}>
                                 <span style={{ fontWeight: 700, color: '#0f172a' }}>{it.productName}</span>
@@ -629,32 +627,11 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                               )}
                             </td>
                             {selectedReq.status === 'dispatched' && (
-                              <td style={{ padding: '10px 12px', textAlign: 'center', verticalAlign: 'middle' }}>
-                                {(it.returnedQty || 0) > 0 && (
-                                  <div style={{ fontSize: '10.5px', color: '#b45309', fontWeight: 700, marginBottom: '4px' }}>
-                                    أُرجع للمخزن: {it.returnedQty} {it.unit || 'قطعة'}
-                                  </div>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => onReturnItem?.(it)}
-                                  disabled={it.approvedQty - (it.returnedQty || 0) <= 0}
-                                  style={{
-                                    background: '#fff7ed',
-                                    border: '1px solid #fed7aa',
-                                    color: '#c2410c',
-                                    cursor: it.approvedQty - (it.returnedQty || 0) <= 0 ? 'not-allowed' : 'pointer',
-                                    opacity: it.approvedQty - (it.returnedQty || 0) <= 0 ? 0.45 : 1,
-                                    padding: '5px 10px',
-                                    borderRadius: '6px',
-                                    fontSize: '11.5px',
-                                    fontWeight: 800,
-                                    whiteSpace: 'normal',
-                                  }}
-                                  title="إرجاع كمية من هذا الصنف للمخزن بمستند إرجاع مرتبط بالإذن"
-                                >
-                                  إرجاع للمخزن
-                                </button>
+                              <td style={{ padding: '10px 12px', textAlign: 'center', verticalAlign: 'middle', fontSize: '11.5px', fontWeight: 700, color: '#475569', whiteSpace: 'nowrap' }}>
+                                <div>المصروف: {it.approvedQty} {it.unit || 'قطعة'}</div>
+                                <div style={{ color: '#b45309' }}>أُرجع: {it.returnedQty || 0}</div>
+                                <div style={{ color: '#15803d' }}>المتبقي: {Math.max(0, Number((it.approvedQty - (it.returnedQty || 0)).toFixed(3)))}</div>
+                                <div style={{ fontSize: '10px', color: '#94a3b8' }}>الإرجاع من مخزن السيارة والجرد</div>
                               </td>
                             )}
                             {selectedReq.status === 'pending' && (

@@ -5720,7 +5720,7 @@
       "s68": "Method of returning and settling the refund value for the customer (mandatory):",
       "s69": "Discount from account (Deferred)",
       "s72": "Deducted from cash supply",
-      "s77": "Regulatory alert: Once saved, the return is recorded as (Under Supervisor Review) and the account will not be settled or the goods added to the vehicle until management approval.",
+      "s77": "Note: The goods enter the vehicle immediately and can be resold, but the customer account is settled only after supervisor approval.",
       "s78": "Uploading return authorization to management...",
       "s31": "No results match your search",
       "s32": "There are currently no outstanding debts for route clients",

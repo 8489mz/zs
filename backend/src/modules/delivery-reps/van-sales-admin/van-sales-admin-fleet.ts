@@ -1,13 +1,9 @@
 import { RequestWithAuth } from '../../../core/auth/interfaces/request-with-auth.interface';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { VanSalesService } from '../van-sales.service';
-import type { VanLoadReversalService } from '../services/van-load-reversal.service';
 
 export class VanSalesAdminFleetSlice {
-  constructor(
-    private readonly vanSalesService: VanSalesService,
-    private readonly vanLoadReversalService?: VanLoadReversalService,
-  ) {}
+  constructor(private readonly vanSalesService: VanSalesService) {}
 
   async listVehicles(req: RequestWithAuth) {
     const { tenantId } = requireTenantScope(req.authContext!);
@@ -187,16 +183,6 @@ export class VanSalesAdminFleetSlice {
     const userId = req.authContext!.userId;
     const res = await this.vanSalesService.rejectLoadRequisition(tenantId, id, body.reason || '', userId);
     return res;
-  }
-
-  async returnLoadItem(
-    req: RequestWithAuth,
-    id: number,
-    body: { productId: number; qty: number; supervisorPassword: string },
-  ) {
-    const { tenantId, accountId } = requireTenantScope(req.authContext!);
-    if (!this.vanLoadReversalService) throw new Error('VanLoadReversalService is not wired');
-    return this.vanLoadReversalService.returnDispatchedLoadItem(tenantId, accountId, id, body, req.authContext!);
   }
 
   async deleteRequisition(req: RequestWithAuth, id: number) {

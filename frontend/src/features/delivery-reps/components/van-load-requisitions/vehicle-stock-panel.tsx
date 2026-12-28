@@ -18,17 +18,19 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
   const [counted, setCounted] = useState<Record<number, string>>({});
   const [returnQty, setReturnQty] = useState<Record<number, string>>({});
   const [mode, setMode] = useState<'keep' | 'return_all' | 'return_part'>('keep');
+  const [action, setAction] = useState<'browse' | 'count' | 'return_part' | 'return_all'>('browse');
+  const [itemSearch, setItemSearch] = useState('');
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const clientTxIdRef = useRef<string>('');
 
-  const { data: vehicles = [], isLoading } = useQuery<VanVehicleStockRecord[]>({
+  const { data: vehicles = [], isLoading, isError, refetch } = useQuery<VanVehicleStockRecord[]>({
     queryKey: ['van-admin-vehicle-stock'],
     queryFn: () => vanSalesApi.listVehicleStock(),
     refetchInterval: 15000,
   });
-  const { data: warehouses = [] } = useQuery({
+  const { data: warehouses = [], isError: warehousesError } = useQuery({
     queryKey: ['admin-warehouses'],
     queryFn: () => vanSalesApi.getAdminWarehouses(),
     staleTime: 60_000,
@@ -57,6 +59,8 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
     setCounted({});
     setReturnQty({});
     setMode('keep');
+    setAction('browse');
+    setItemSearch('');
     setPassword('');
     clientTxIdRef.current = '';
   };
@@ -67,6 +71,18 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
     if (uncounted.length > 0) {
       toast.error(`لسه فيه ${uncounted.length} صنف ما اتعدّش — عدّ كل الأصناف الأول`);
       return;
+    }
+    const invalidCount = deferred.items.find((i) => !Number.isFinite(Number(counted[i.productId])) || Number(counted[i.productId]) < 0);
+    if (invalidCount) {
+      toast.error(`كمية جرد «${invalidCount.productName}» مش صح — اكتب رقم صفر أو أكبر`);
+      return;
+    }
+    if (mode === 'return_part') {
+      const over = deferred.items.find((i) => Number(returnQty[i.productId] || 0) > Number(counted[i.productId]));
+      if (over) {
+        toast.error(`كمية إرجاع «${over.productName}» أكبر من المعدود فعلياً (${counted[over.productId]})`);
+        return;
+      }
     }
     setSubmitting(true);
     try {
@@ -109,6 +125,23 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
         qty: Number(returnQty[i.productId] || 0),
       }))
       .filter((r) => r.qty > 0);
+    const invalid = selected.items.find((i) => {
+      const raw = returnQty[i.productId];
+      return raw !== undefined && raw !== '' && (!Number.isFinite(Number(raw)) || Number(raw) < 0);
+    });
+    if (invalid) {
+      toast.error(`كمية إرجاع «${invalid.productName}» مش صح — اكتب رقم صفر أو أكبر`);
+      return;
+    }
+    const over = selected.items.find((i) => Number(returnQty[i.productId] || 0) > i.qty);
+    if (over) {
+      toast.error(
+        over.qty > 0
+          ? `لا يمكن إرجاع ${returnQty[over.productId]} من «${over.productName}» لأن الموجود على العربية ${over.qty} بس`
+          : `الصنف «${over.productName}» مش موجود في العربية أصلاً`,
+      );
+      return;
+    }
     if (items.length === 0) {
       toast.error('اكتب كمية الإرجاع جنب صنف واحد على الأقل، أو دوس «إرجاع الكل»');
       return;
@@ -139,6 +172,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
       await refresh();
     } catch (err: any) {
       toast.error(err?.message || 'فشل إرجاع البضاعة للمخزن');
+      await refresh();
     } finally {
       setSubmitting(false);
     }
@@ -149,6 +183,15 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
     const next: Record<number, string> = {};
     for (const item of selected.items) next[item.productId] = String(item.qty);
     setReturnQty(next);
+    clientTxIdRef.current = '';
+  };
+
+  const chooseAction = (next: typeof action) => {
+    setAction(next);
+    clientTxIdRef.current = '';
+    if (next === 'browse') setReturnQty({});
+    if (next === 'return_all') fillReturnAll();
+    if (next === 'return_part') setReturnQty({});
   };
 
   const inputStyle: React.CSSProperties = {
@@ -163,6 +206,16 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
 
   if (isLoading) {
     return <div style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>جاري تحميل مخازن السيارات...</div>;
+  }
+  if (isError) {
+    return (
+      <div style={{ padding: '24px', textAlign: 'center', color: '#b91c1c' }}>
+        <p>ما قدرناش نجيب مخزون السيارات الحالي — اتأكد من النت وحاول تاني.</p>
+        <button type="button" onClick={() => refetch()} style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', fontWeight: 800, cursor: 'pointer' }}>
+          إعادة المحاولة
+        </button>
+      </div>
+    );
   }
   if (vehicles.length === 0) {
     return (
@@ -246,6 +299,13 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
         })}
       </div>
 
+      <div>
+        <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 900, color: '#0f172a' }}>مخزون السيارات الحالي</h2>
+        <p style={{ margin: '3px 0 0', fontSize: '12.5px', color: '#64748b' }}>
+          اختر العربية، شوف بضاعتها الحالية، وبعدين اختر: جرد، إرجاع مختار، إرجاع الكل، أو إبقاء الكل.
+        </p>
+      </div>
+
       {selected && (
         <div
           style={{
@@ -296,7 +356,64 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
             </button>
           </div>
 
-          {deferred ? (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
+            {(
+              [
+                ['browse', 'إبقاء الكل في العربية'],
+                ['count', deferred ? 'عمل الجرد' : 'الجرد (مفيش جرد معلّق)'],
+                ['return_part', 'إرجاع أصناف مختارة'],
+                ['return_all', 'إرجاع الكل للمخزن'],
+              ] as const
+            ).map(([value, label]) => {
+              const disabled = (value === 'count' && !deferred) || (Boolean(deferred) && (value === 'return_part' || value === 'return_all'));
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={disabled}
+                  title={deferred && value !== 'count' && value !== 'browse' ? 'اعمل الجرد الأول واختار الإرجاع من جواه' : undefined}
+                  onClick={() => chooseAction(value)}
+                  style={{
+                    flex: '1 1 150px',
+                    minHeight: '38px',
+                    padding: '7px 10px',
+                    borderRadius: '9px',
+                    border: action === value ? '1px solid #170e5e' : '1px solid #cbd5e1',
+                    background: disabled ? '#f1f5f9' : action === value ? '#170e5e' : '#f8fafc',
+                    color: disabled ? '#94a3b8' : action === value ? '#ffffff' : '#334155',
+                    fontWeight: 800,
+                    fontSize: '12.5px',
+                    cursor: disabled ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <input
+            type="text"
+            value={itemSearch}
+            onChange={(e) => setItemSearch(e.target.value)}
+            placeholder="ابحث باسم الصنف في العربية..."
+            aria-label="ابحث باسم الصنف في العربية"
+            style={{ ...inputStyle, width: '100%', height: '36px', marginBottom: '10px' }}
+          />
+
+          {deferred && action !== 'count' ? (
+            <>
+              <p style={{ fontSize: '12.5px', color: '#92400e', lineHeight: 1.7, margin: '0 0 10px' }}>
+                فيه جرد معلّق على العربية دي. دي البضاعة الحالية، ولما تيجي ترجع أو تحمّل اعمل الجرد الأول واختار من جواه: إبقاء الكل، إرجاع الكل، أو إرجاع جزء.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '340px', overflowY: 'auto' }}>
+                {selected.items.filter((item) => item.productName.includes(itemSearch.trim())).map((item) => (
+                  <div key={item.productId} style={{ fontSize: '12.5px', fontWeight: 700, color: '#334155' }}>
+                    {item.productName} — في العربية {item.qty}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : deferred ? (
             <>
               <p
                 style={{
@@ -318,7 +435,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
                   overflowY: 'auto',
                 }}
               >
-                {deferred.items.map((item) => (
+                {deferred.items.filter((item) => item.productName.includes(itemSearch.trim())).map((item) => (
                   <div
                     key={item.productId}
                     style={{
@@ -445,7 +562,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
                     overflowY: 'auto',
                   }}
                 >
-                  {selected.items.map((item) => (
+                  {selected.items.filter((item) => item.productName.includes(itemSearch.trim())).map((item) => (
                     <div
                       key={item.productId}
                       style={{
@@ -464,19 +581,20 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
                       >
                         {item.productName} — في العربية {item.qty}
                       </span>
-                      {(
+                      {(action === 'return_part' || action === 'return_all') && (
                         <input
                           type="text"
                           inputMode="numeric"
                           placeholder="يرجع"
                           aria-label={`يرجع ${item.productName}`}
                           value={returnQty[item.productId] ?? ''}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            clientTxIdRef.current = '';
                             setReturnQty((prev) => ({
                               ...prev,
                               [item.productId]: e.target.value,
-                            }))
-                          }
+                            }));
+                          }}
                           style={{
                             ...inputStyle,
                             width: '72px',
@@ -490,7 +608,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
               )}
               {(
 
-                selected.items.length > 0 && (
+                selected.items.length > 0 && (action === 'return_part' || action === 'return_all') && (
                   <div
                     style={{
                       display: 'flex',
@@ -512,9 +630,10 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
                       >
                         البضاعة ترجع لمخزن
                       </span>
+                      {warehousesError && <span style={{ fontSize: '11.5px', color: '#b91c1c', display: 'block', marginBottom: '4px' }}>ما قدرناش نجيب قائمة المخازن — حدّث الصفحة وحاول تاني.</span>}
                       <CustomSelect
                         value={warehouseId ? String(warehouseId) : ''}
-                        onChange={(val) => setWarehouseId(Number(val))}
+                        onChange={(val) => { clientTxIdRef.current = ''; setWarehouseId(Number(val)); }}
                         options={warehouses.map((w) => ({
                           value: String(w.id),
                           label: w.name,

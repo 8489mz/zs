@@ -685,13 +685,12 @@ describe('rejected requisition preview shows zero approved qty (INV-VAN-LOAD-REQ
     expect(approved.textContent).toContain('2 كرتونة');
     const footer = screen.getByText(/إجمالي الأصناف:/).closest('tr') as HTMLElement;
     expect(approvedCell(footer).textContent).toContain('40 وحدة');
-    // Return-to-warehouse button beside the dispatched line opens
-    // quantity + supervisor password only (no reason field).
-    fireEvent.click(screen.getByRole('button', { name: 'إرجاع للمخزن' }));
-    expect(await screen.findByText('إرجاع صنف للمخزن')).toBeTruthy();
-    expect(screen.getByText('الكمية المرتجعة للمخزن')).toBeTruthy();
-    expect(screen.getByText('كلمة مرور المشرف للتأكيد')).toBeTruthy();
-    expect(screen.queryByText('سبب الإرجاع')).toBeNull();
+    // No per-permit return button: returns live in مخزن السيارة
+    // والجرد only; the line shows issued / returned / remaining.
+    expect(screen.queryByRole('button', { name: 'إرجاع للمخزن' })).toBeNull();
+    expect(row.textContent).toContain('المصروف: 40');
+    expect(row.textContent).toContain('أُرجع: 0');
+    expect(row.textContent).toContain('المتبقي: 40');
   });
 
   it('pending requisition: the approved qty stays the supervisor draft', async () => {

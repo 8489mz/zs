@@ -65,7 +65,6 @@ import {
   CreateVehicleDto,
   RejectWithReasonDto,
   GrantLateDiscountDto,
-  ReturnLoadItemDto,
   ReverseFieldCollectionDto,
   ResolveVehicleStockCountDto,
   ReturnVehicleStockDto,
@@ -97,7 +96,7 @@ export class VanSalesAdminController {
     @Optional() private readonly vanVehicleStockAdminService?: VanVehicleStockAdminService,
   ) {
     this.adminPreSalesTrips = new VanSalesAdminPreSalesTripsSlice(this.vanSalesService, this.vanPreSalesService);
-    this.adminFleet = new VanSalesAdminFleetSlice(this.vanSalesService, this.vanLoadReversalService);
+    this.adminFleet = new VanSalesAdminFleetSlice(this.vanSalesService);
     this.adminTargets = new VanSalesAdminTargetsSlice(this.vanSalesService, this.vanRoutesService);
     this.adminOps = new VanSalesAdminOpsSlice(this.vanSalesService, this.vanTransferReviewService);
     this.adminPromotionsLedger = new VanSalesAdminPromotionsLedgerSlice(
@@ -354,16 +353,6 @@ export class VanSalesAdminController {
     @Body() body: RejectWithReasonDto,
   ) {
     return this.adminFleet.rejectRequisition(req, id, body);
-  }
-
-  @Post('requisitions/:id/return-item')
-  @RequirePermissions('deliveryRepsAdmin')
-  async returnLoadItem(
-    @Req() req: RequestWithAuth,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() body: ReturnLoadItemDto,
-  ) {
-    return this.adminFleet.returnLoadItem(req, id, body);
   }
 
   // INV-VAN-SUPERVISOR-VEHICLE-STOCK: vehicle stock, supervisor

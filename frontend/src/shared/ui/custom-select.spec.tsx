@@ -70,3 +70,23 @@ describe('CustomSelect mobile list-only default (INV-MOBILE-DROPDOWN-LIST-ONLY-D
     expect((screen.getByRole('combobox') as HTMLInputElement).readOnly).toBe(false);
   });
 });
+
+
+describe('CustomSelect stackedOptions', () => {
+  it('renders long details under the label so the label is not squeezed vertically', () => {
+    mockViewport(true);
+    render(
+      <CustomSelect
+        value=""
+        onChange={() => {}}
+        stackedOptions
+        options={[{ value: '1', label: 'فاتورة VAN-1 — ٢٨ ديسمبر ٢٠٢٦', hint: 'الإجمالي 770.00 ج.م • كاش • مدفوع 770.00 • باقي 0.00' }]}
+      />,
+    );
+    fireEvent.click(screen.getByRole('combobox'));
+    const label = screen.getByText('فاتورة VAN-1 — ٢٨ ديسمبر ٢٠٢٦');
+    const hint = screen.getByText(/الإجمالي 770/);
+    expect(label.closest('.custom-combobox-option')?.getAttribute('style')).toContain('flex-direction: column');
+    expect(hint.getAttribute('style')).toContain('white-space: normal');
+  });
+});

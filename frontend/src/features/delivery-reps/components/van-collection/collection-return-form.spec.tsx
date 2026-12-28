@@ -251,4 +251,11 @@ describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
     const invariants = fs.readFileSync(path.resolve(__dirname, '../../../../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
     expect(invariants.split('INV-VAN-RETURN-ACCOUNT-CREDIT').length - 1).toBe(1);
   });
+  it('case 11: warning says goods enter the vehicle now, account after approval', () => {
+    renderForm({ sale: cashSale });
+    expect(document.body.textContent).toContain('البضاعة هتدخل العربية فوراً وتقدر تبيعها');
+    expect(document.body.textContent).toContain('حساب العميل مش هيتسوى إلا بعد اعتماد المشرف');
+    expect(document.body.textContent).not.toContain('لن يتم تسوية الحساب أو إضافة البضاعة');
+  });
+
 });

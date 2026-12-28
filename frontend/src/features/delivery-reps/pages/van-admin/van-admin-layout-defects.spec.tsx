@@ -44,7 +44,7 @@ describe('van admin layout defects (tabs truncation, route badge stacking, clipp
     expect(screen.getByText('أذونات التحميل')).toBeTruthy();
 
     const buttons = Array.from(container.querySelectorAll('button'));
-    expect(buttons.length).toBe(8); // 6 groups + 2 active-group tabs (presales locked)
+    expect(buttons.length).toBe(9); // 6 groups + 3 active-group tabs (presales locked)
     for (const btn of buttons) {
       expect(btn.style.fontWeight).toBe('600');
       expect(btn.style.textOverflow).not.toBe('ellipsis');
