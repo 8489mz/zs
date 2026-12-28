@@ -431,6 +431,12 @@ export async function resolveDamagedSwapPrices(
       half_wholesale_price?: unknown;
       credit_price?: unknown;
     };
+    damagedProd?: {
+      retail_price?: unknown;
+      wholesale_price?: unknown;
+      half_wholesale_price?: unknown;
+      credit_price?: unknown;
+    };
     moneyDigits: MoneyDigits;
   },
 ): Promise<{ damagedUnitPrice: number; replacementUnitPrice: number }> {
@@ -462,7 +468,7 @@ export async function resolveDamagedSwapPrices(
     weightedValue += netUnit * qty;
     weightedPieces += exactBaseQty(qty, mult);
   }
-  const damagedUnitPrice = weightedPieces > 0 ? Number((weightedValue / weightedPieces).toFixed(6)) : 0;
+  let damagedUnitPrice = weightedPieces > 0 ? Number((weightedValue / weightedPieces).toFixed(6)) : 0;
   if (Number(params.replacementProductId) === Number(params.damagedProductId)) {
     return { damagedUnitPrice, replacementUnitPrice: damagedUnitPrice };
   }
@@ -473,10 +479,24 @@ export async function resolveDamagedSwapPrices(
     .where('tenant_id', '=', tenantId)
     .executeTakeFirst();
   const paymentType = String(sale?.payment_type || '').toLowerCase();
+  const isCredit = paymentType === 'credit' || paymentType === 'split';
+  // Legacy/minimal sale lines without stored pricing derive 0; the
+  // customer's tier price for the damaged product is the honest
+  // fallback (never retail for a wholesale customer).
+  if (!(damagedUnitPrice > 0) && params.damagedProd) {
+    damagedUnitPrice = vanTierBasePrice(
+      params.damagedProd,
+      customer?.customer_type ? String(customer.customer_type) : null,
+      isCredit,
+    );
+  }
+  if (Number(params.replacementProductId) === Number(params.damagedProductId)) {
+    return { damagedUnitPrice, replacementUnitPrice: damagedUnitPrice };
+  }
   const tierPrice = vanTierBasePrice(
     params.replacementProd,
     customer?.customer_type ? String(customer.customer_type) : null,
-    paymentType === 'credit' || paymentType === 'split',
+    isCredit,
   );
   return {
     damagedUnitPrice,

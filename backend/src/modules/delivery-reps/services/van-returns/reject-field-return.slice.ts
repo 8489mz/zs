@@ -43,7 +43,6 @@ export class RejectFieldReturnSlice {
       );
     }
     return this.db.transaction().execute(async (trx) => {
-      const trxAny = trx as any;
       const ret = await trx
         .selectFrom('van_field_returns')
         .select(['id', 'status', 'account_id', 'doc_no', 'customer_id', 'trip_id', 'total_amount'])
@@ -57,7 +56,7 @@ export class RejectFieldReturnSlice {
         throw new AppError(`طلب المرتجع تمت معالجته بالفعل بحالة (${ret.status})`, 'RETURN_ALREADY_PROCESSED', 409);
       }
 
-      const provisional = await trxAny
+      const provisional = await trx
         .selectFrom('stock_movements')
         .select(['product_id', 'qty', 'location_id', 'created_at'])
         .where('tenant_id', '=', tenantId)
@@ -73,7 +72,7 @@ export class RejectFieldReturnSlice {
         const vanLocationId = Number(mv.location_id);
 
         const stockAt = async (locationId: number): Promise<number> => {
-          const row = await trxAny
+          const row = await trx
             .selectFrom('product_location_stock')
             .select([sql<number>`cast(coalesce(qty, 0) as numeric)`.as('qty')])
             .where('tenant_id', '=', tenantId)
@@ -93,7 +92,7 @@ export class RejectFieldReturnSlice {
         }
         let movedToWarehouse = 0;
         if (remaining > 0.0005) {
-          const unloadRows = await trxAny
+          const unloadRows = await trx
             .selectFrom('stock_movements')
             .select(['location_id', sql<number>`cast(coalesce(sum(qty), 0) as numeric)`.as('qty')])
             .where('tenant_id', '=', tenantId)

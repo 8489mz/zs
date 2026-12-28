@@ -381,7 +381,7 @@ export function VanFieldReturnsAdminTab() {
                             <button
                               type="button"
                               onClick={() => openRejectDialog(r)}
-                              disabled={rejectMutation.isPending || rejectReasonInput.trim().length < 3}
+                              disabled={rejectMutation.isPending}
                               style={{
                                 padding: '4px 8px',
                                 borderRadius: '6px',

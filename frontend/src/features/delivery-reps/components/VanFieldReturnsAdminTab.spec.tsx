@@ -105,8 +105,13 @@ describe('VanFieldReturnsAdminTab — trip-details invalidation (P10)', () => {
     const { invalidateSpy } = renderTab();
     await screen.findByText('#VRET-261113-0001');
     fireEvent.click(screen.getByRole('button', { name: 'رفض' }));
-    await screen.findByText('تأكيد رفض المرتجع');
-    fireEvent.click(screen.getByRole('button', { name: 'تأكيد رفض المرتجع' }));
+    const confirmButton = await screen.findByRole('button', { name: 'تأكيد رفض المرتجع' });
+    // Real rejection reason is required; confirm stays disabled without it.
+    expect((confirmButton as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText(/وضح سبب الرفض/), {
+      target: { value: 'البضاعة سليمة والعميل رجع في كلامه' },
+    });
+    fireEvent.click(confirmButton);
     await waitFor(() => expect(mockRejectReturn).toHaveBeenCalled());
     await waitFor(() =>
       expect(invalidateSpy).toHaveBeenCalledWith({

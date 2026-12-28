@@ -789,7 +789,7 @@ export class HrEmployeesService {
               national_id = CASE WHEN ${payload.nationalId === undefined} THEN national_id ELSE ${nationalId || null} END,
               pin_hash = COALESCE(${pinRecord?.hash ?? null}, pin_hash),
               pin_salt = COALESCE(${pinRecord?.salt ?? null}, pin_salt),
-              pin_version = CASE WHEN ${pinRecord?.hash ?? null} IS NULL THEN pin_version ELSE COALESCE(pin_version, 0) + 1 END,
+              pin_version = CASE WHEN ${pinRecord?.hash ?? null}::text IS NULL THEN pin_version ELSE COALESCE(pin_version, 0) + 1 END,
               status = CASE WHEN status = 'terminated' THEN 'terminated' ELSE COALESCE(NULLIF(${clean(payload.status)}, ''), status) END,
               annual_leave_balance = COALESCE(${payload.annualLeaveBalance ?? null}, annual_leave_balance), department_id = CASE WHEN ${payload.departmentId === undefined} THEN department_id ELSE ${toId(payload.departmentId)} END,
               job_title_id = CASE WHEN ${payload.jobTitleId === undefined} THEN job_title_id ELSE ${toId(payload.jobTitleId)} END,

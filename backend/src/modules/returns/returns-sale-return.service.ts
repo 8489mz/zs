@@ -21,7 +21,7 @@ import { CreateReturnDto } from './dto/create-return.dto';
 import { AccountingPostingService } from '../accounting/accounting-posting.service';
 import { allocateRefundTenders, type RefundTender } from './engines/refund-tender.engine';
 import { type ConditionalDiscountForfeitResult } from './engines/conditional-header-discount-return.engine';
-import { allocateInvoiceDiscount, deriveInvoiceLevelDiscount } from '../sales/engines/invoice-discount.engine';
+import { allocateLegacySaleLines } from '../sales/engines/invoice-discount.engine';
 import { restoreImportLotsFromSalesReturn } from '../import-sales/helpers/import-lot-allocation.helper';
 import { type ReturnInputItem, type ExchangeReturnContext, type ReturnDocumentInput } from './returns.types';
 import { exactBaseQty, roundBaseQty } from '../../common/utils/unit-base-qty.util';
@@ -319,15 +319,8 @@ export class ReturnsSaleReturnService {
     // succeed, because no in-product settlement existed at all.
     let legacyPricedLineIds = new Set(saleItems.filter((line) => line.net_line_total == null).map((line) => Number(line.id)));
     if (legacyPricedLineIds.size > 0) {
-      const allocations = allocateInvoiceDiscount({
-        lines: saleItems.map((line) => ({ lineTotal: Number(line.line_total || 0), qty: Number(line.qty || 0) })),
-        // INV-LINE-DISCOUNT-NOT-ALLOCATED-TWICE: derive the
-        // invoice-level part; sales.discount on a van invoice
-        // includes line discounts already inside line_total.
-        invoiceDiscount: deriveInvoiceLevelDiscount({ sale, lines: saleItems, digits: moneyDigits }),
-        invoiceTax: Number(sale.tax_amount || 0),
-        pricesIncludeTax: Boolean(sale.prices_include_tax), digits: moneyDigits,
-      });
+      // INV-LINE-DISCOUNT-NOT-ALLOCATED-TWICE: invoice-level only.
+      const allocations = allocateLegacySaleLines(sale, saleItems, moneyDigits);
       for (let index = 0; index < saleItems.length; index += 1) {
         const line = saleItems[index];
         if (line.net_line_total != null) continue;
@@ -922,15 +915,8 @@ export class ReturnsSaleReturnService {
       .orderBy('id', 'asc').forUpdate().execute();
     let saleLinesBackfilled = 0;
     if (saleItems.some((line) => line.net_line_total == null)) {
-      const allocations = allocateInvoiceDiscount({
-        lines: saleItems.map((line) => ({ lineTotal: Number(line.line_total || 0), qty: Number(line.qty || 0) })),
-        // INV-LINE-DISCOUNT-NOT-ALLOCATED-TWICE: derive the
-        // invoice-level part; sales.discount on a van invoice
-        // includes line discounts already inside line_total.
-        invoiceDiscount: deriveInvoiceLevelDiscount({ sale, lines: saleItems, digits: moneyDigits }),
-        invoiceTax: Number(sale.tax_amount || 0),
-        pricesIncludeTax: Boolean(sale.prices_include_tax), digits: moneyDigits,
-      });
+      // INV-LINE-DISCOUNT-NOT-ALLOCATED-TWICE: invoice-level only.
+      const allocations = allocateLegacySaleLines(sale, saleItems, moneyDigits);
       for (let index = 0; index < saleItems.length; index += 1) {
         const line = saleItems[index];
         if (line.net_line_total != null) continue;

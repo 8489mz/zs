@@ -118,7 +118,7 @@ async function main(): Promise<void> {
         id bigserial PRIMARY KEY, tenant_id text, account_id text, employee_no text,
         display_name text, compensation_type text DEFAULT 'monthly', pay_frequency text DEFAULT 'monthly',
         hourly_rate numeric, expected_daily_hours numeric DEFAULT 8, hire_date date,
-        status text DEFAULT 'active', pin_hash text, pin_salt text,
+        status text DEFAULT 'active', pin_hash text, pin_salt text, pin_version integer DEFAULT 0,
         mobile_punch_enabled boolean DEFAULT false, updated_by bigint, updated_at timestamptz DEFAULT NOW()
       );
       CREATE TABLE hr_employee_contacts (

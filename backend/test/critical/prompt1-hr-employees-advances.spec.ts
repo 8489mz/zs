@@ -140,7 +140,7 @@ async function main(): Promise<void> {
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text, default_stock_location_id bigint);
       CREATE TABLE stock_locations (id bigint PRIMARY KEY, tenant_id text, name text, branch_id bigint);
       CREATE TABLE hr_employees (id bigserial PRIMARY KEY, tenant_id text, account_id text, employee_no text,
-        national_id text, pin_hash text, pin_salt text, user_id bigint, first_name text, last_name text,
+        national_id text, pin_hash text, pin_salt text, pin_version integer DEFAULT 0, user_id bigint, first_name text, last_name text,
         display_name text, status text, department_id bigint, job_title_id bigint, position_id bigint,
         branch_id bigint, location_id bigint, hire_date date, notes text, compensation_type text,
         pay_frequency text, hourly_rate numeric, expected_daily_hours numeric, scheduled_check_in_time text,

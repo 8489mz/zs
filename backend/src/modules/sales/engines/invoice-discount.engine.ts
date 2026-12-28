@@ -168,3 +168,25 @@ export function deriveInvoiceLevelDiscount(input: {
     Number(input.sale.tax_amount || 0);
   return Math.max(0, round(lineSum - goodsOwed));
 }
+
+/** Legacy backfill allocation for stored sale lines (invoice-level discount only). */
+export function allocateLegacySaleLines(
+  sale: {
+    total?: unknown;
+    tax_amount?: unknown;
+    delivery_fee?: unknown;
+    service_charge?: unknown;
+    tip_amount?: unknown;
+    prices_include_tax?: unknown;
+  },
+  saleItems: Array<{ line_total?: unknown; qty?: unknown }>,
+  digits: MoneyDigits,
+): AllocatedInvoiceLine[] {
+  return allocateInvoiceDiscount({
+    lines: saleItems.map((line) => ({ lineTotal: Number(line.line_total || 0), qty: Number(line.qty || 0) })),
+    invoiceDiscount: deriveInvoiceLevelDiscount({ sale, lines: saleItems, digits }),
+    invoiceTax: Number(sale.tax_amount || 0),
+    pricesIncludeTax: Boolean(sale.prices_include_tax),
+    digits,
+  });
+}

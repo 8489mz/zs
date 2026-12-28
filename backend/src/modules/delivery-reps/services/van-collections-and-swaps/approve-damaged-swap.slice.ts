@@ -197,6 +197,7 @@ export class ApproveDamagedSwapSlice {
         damagedProductId: damagedPid,
         replacementProductId: replacementPid,
         replacementProd,
+        damagedProd,
         moneyDigits: bookDigits,
       });
       const damagedPrice = swapPrices.damagedUnitPrice;

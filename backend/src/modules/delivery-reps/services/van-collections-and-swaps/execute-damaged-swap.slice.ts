@@ -203,6 +203,7 @@ export class SubmitDamagedSwapSlice {
         damagedProductId: damagedPid,
         replacementProductId: replacementPid,
         replacementProd,
+        damagedProd,
         moneyDigits: bookDigits,
       });
       const damagedPrice = swapPrices.damagedUnitPrice;

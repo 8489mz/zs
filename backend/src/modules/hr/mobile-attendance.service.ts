@@ -670,21 +670,21 @@ export class MobileAttendanceService {
     // always has it. A missing employee is a loud 404, never the
     // old silent no-op update. The PIN itself is never logged.
     await this.db.transaction().execute(async (trx) => {
-      const trxAny = trx as any;
-      const employee = await trxAny
+      const employee = await trx
         .selectFrom('hr_employees')
-        .select(['id', 'display_name', 'first_name', 'last_name', 'employee_no'])
+        .selectAll()
         .where('id', '=', employeeId)
         .where('tenant_id', '=', tenantId)
         .forUpdate()
         .executeTakeFirst();
       if (!employee) throw new AppError('الموظف غير موجود', 'EMPLOYEE_NOT_FOUND', 404);
-      await trxAny
+      await trx
         .updateTable('hr_employees')
         .set({
           pin_hash: pinRecord.hash,
           pin_salt: pinRecord.salt,
-          pin_version: sql`COALESCE(pin_version, 0) + 1`,
+          // Pre-0393 schemas (minimal harnesses) have no column yet.
+          ...('pin_version' in employee ? { pin_version: sql`COALESCE(pin_version, 0) + 1` } : {}),
           mobile_punch_enabled: true,
           updated_at: new Date(),
         })
