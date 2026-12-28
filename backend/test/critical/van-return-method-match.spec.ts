@@ -498,7 +498,7 @@ async function journalCount(db: Kysely<Database>, sourceType: string): Promise<n
 }
 
 async function productRow(db: Kysely<Database>): Promise<{ stockQty: number; costPrice: number }> {
-  const row = await (db as any)
+  const row = await db
     .selectFrom('products')
     .select(['stock_qty', 'cost_price'])
     .where('id', '=', 100)
@@ -507,7 +507,7 @@ async function productRow(db: Kysely<Database>): Promise<{ stockQty: number; cos
 }
 
 async function vanStockQty(db: Kysely<Database>): Promise<number> {
-  const row = await (db as any)
+  const row = await db
     .selectFrom('product_location_stock')
     .select(['qty'])
     .where('product_id', '=', 100)
@@ -517,17 +517,13 @@ async function vanStockQty(db: Kysely<Database>): Promise<number> {
 }
 
 async function storeCredit(db: Kysely<Database>): Promise<number> {
-  const row = await (db as any)
-    .selectFrom('customers')
-    .select(['store_credit_balance'])
-    .where('id', '=', 5)
-    .executeTakeFirst();
+  const row = await db.selectFrom('customers').select(['store_credit_balance']).where('id', '=', 5).executeTakeFirst();
   return Number(row?.store_credit_balance || 0);
 }
 
 async function movementTypes(db: Kysely<Database>): Promise<string[]> {
-  const rows = await (db as any).selectFrom('stock_movements').select(['movement_type']).orderBy('id').execute();
-  return rows.map((r: any) => String(r.movement_type));
+  const rows = await db.selectFrom('stock_movements').select(['movement_type']).orderBy('id').execute();
+  return rows.map((r) => String(r.movement_type));
 }
 
 async function main(): Promise<void> {
@@ -1140,7 +1136,7 @@ async function main(): Promise<void> {
         items: [{ productId: 100, qty: 2, unitPrice: 20, saleItemId: 10 }],
       });
       assert.equal(await vanStockQty(db), 2, 'only the provisional goods are in the van');
-      await moveVanStock(db as any, {
+      await moveVanStock(db, {
         productId: 100,
         delta: -2,
         locationId: 900,
@@ -1178,12 +1174,12 @@ async function main(): Promise<void> {
         items: [{ productId: 100, qty: 2, unitPrice: 20, saleItemId: 10 }],
       });
       await assert.rejects(
-        () => assertNoPendingTripApprovals(db as any, 't1', 1),
+        () => assertNoPendingTripApprovals(db, 't1', 1),
         (err: any) => err.code === 'TRIP_HAS_PENDING_APPROVALS',
         'settle before approval must be blocked',
       );
       await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
-      await assertNoPendingTripApprovals(db as any, 't1', 1);
+      await assertNoPendingTripApprovals(db, 't1', 1);
     } finally {
       await db.destroy();
     }
@@ -1214,13 +1210,13 @@ async function main(): Promise<void> {
     try {
       const { returns } = makeServices(db);
       await seedWorld(db, { sale: { paymentMethod: 'credit', total: 200, customerBalance: 200 } });
-      await (db as any).updateTable('products').set({ cost_price: 10 }).where('id', '=', 100).execute();
+      await db.updateTable('products').set({ cost_price: 10 }).where('id', '=', 100).execute();
       const submitted = await submitReturn(returns, {
         refundMethod: 'credit',
         items: [{ productId: 100, qty: 2, unitPrice: 20, saleItemId: 10 }],
       });
       assert.equal((await productRow(db)).stockQty, 96);
-      await moveVanStock(db as any, {
+      await moveVanStock(db, {
         productId: 100,
         delta: -90,
         locationId: 900,

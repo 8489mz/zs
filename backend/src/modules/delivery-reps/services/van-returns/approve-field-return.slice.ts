@@ -517,19 +517,10 @@ export class ApproveFieldReturnSlice {
       // re-blend below use the CURRENT global quantity at approval
       // (stock may have been sold/replenished since submit) while
       // still blending item-by-item like sequential stock moves.
-      const provisionalRows = await trxAny
-        .selectFrom('stock_movements')
-        .select(['product_id', 'qty'])
-        .where('tenant_id', '=', tenantId)
-        .where('reference_type', '=', 'van_field_return')
-        .where('reference_id', '=', returnId)
-        .where('movement_type', '=', 'van_sale_return_provisional')
-        .execute();
-      const provisionalTotalByProduct = new Map<number, number>();
-      for (const row of provisionalRows as any[]) {
-        const key = Number(row.product_id);
-        provisionalTotalByProduct.set(key, (provisionalTotalByProduct.get(key) || 0) + Number(row.qty || 0));
-      }
+      // Loaded lazily inside the item loop, after the first product
+      // lock — provenance/custody re-validation above must stay the
+      // first thing approval touches.
+      let provisionalTotalByProduct: Map<number, number> | null = null;
       const provisionalProcessedByProduct = new Map<number, number>();
       const negativeStockVariances: Array<{
         productId: number;
@@ -577,6 +568,21 @@ export class ApproveFieldReturnSlice {
           ? Number((Number(eligibleFrozenLine.cost_price) / unitMultiplier).toFixed(6))
           : currentProductCost;
 
+        if (!provisionalTotalByProduct) {
+          const provisionalRows: Array<{ product_id: unknown; qty: unknown }> = await trxAny
+            .selectFrom('stock_movements')
+            .select(['product_id', 'qty'])
+            .where('tenant_id', '=', tenantId)
+            .where('reference_type', '=', 'van_field_return')
+            .where('reference_id', '=', returnId)
+            .where('movement_type', '=', 'van_sale_return_provisional')
+            .execute();
+          provisionalTotalByProduct = new Map<number, number>();
+          for (const row of provisionalRows) {
+            const key = Number(row.product_id);
+            provisionalTotalByProduct.set(key, (provisionalTotalByProduct.get(key) || 0) + Number(row.qty || 0));
+          }
+        }
         const provisionalTotal = provisionalTotalByProduct.get(pid) || 0;
         const hasProvisional = provisionalTotal > 0;
         if (hasProvisional) {

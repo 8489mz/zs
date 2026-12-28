@@ -791,8 +791,7 @@ export class AccountingPostingService {
       customerId: number;
       totalAmount: number;
       refundMethod?: 'credit' | 'cash' | 'account';
-      accountDebtPart?: number;
-      accountStoreCreditPart?: number;
+      accountDebtPart?: number; accountStoreCreditPart?: number;
       items: { productId: number; qty: number; costPrice: number; saleItemId?: number | null; unitMultiplier?: number }[];
       branchId: number | null;
       locationId: number | null;

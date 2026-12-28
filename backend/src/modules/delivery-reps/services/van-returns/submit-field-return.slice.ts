@@ -20,6 +20,7 @@ import {
   tripAvailableCash,
 } from './refund-legs-cluster.slice';
 import { findFieldReturnByClientTxId } from '../van-client-tx-idempotency.helper';
+import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 export type SubmitFieldReturnBoundDeps = {
   computeAlreadyReturnedQtyBySaleItem(tenantId: string, saleIds: number[]): Promise<Map<number, number>>;
@@ -562,11 +563,10 @@ export class SubmitFieldReturnSlice {
           for (const l of lines) multBySaleItem.set(Number(l.id), Number(l.unit_multiplier || 1));
         }
         for (const item of payload.items || []) {
-          const mult =
-            multBySaleItem.get(Number((item as any).saleItemId)) || Number((item as any).unitMultiplier || 1);
+          const mult = multBySaleItem.get(Number(item.saleItemId)) || Number(item.unitMultiplier || 1);
           await moveVanStock(trx, {
             productId: Number(item.productId),
-            delta: Number(item.qty || 0) * (mult > 0 ? mult : 1),
+            delta: exactBaseQty(Number(item.qty || 0), mult > 0 ? mult : 1),
             locationId: Number(trip.van_location_id),
             tenantId,
             accountId,

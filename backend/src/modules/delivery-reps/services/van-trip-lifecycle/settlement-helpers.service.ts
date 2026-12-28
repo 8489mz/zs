@@ -199,14 +199,21 @@ export class SettlementHelpersService {
     // so the per-day due must subtract it from its sale's day —
     // otherwise dues (105+200) exceed expected cash (255) by the
     // discount (50) and settlement invents a surplus.
-    const lateDiscountRows = await queryable
-      .selectFrom('van_late_discounts')
-      .select(['sale_id', sql<number>`cast(coalesce(sum(cash_amount), 0) as numeric)`.as('cashAmount')])
-      .where('tenant_id', '=', tenantId)
-      .where('van_trip_id', '=', tripId)
-      .groupBy('sale_id')
-      .execute()
-      .catch(() => []);
+    // Probe first: a missing table in a lean schema must not abort
+    // the settlement transaction (a caught query error still leaves
+    // Postgres in aborted-transaction state).
+    const lateDiscountTable = await sql<{ reg: string | null }>`
+      SELECT to_regclass('public.van_late_discounts')::text AS reg
+    `.execute(queryable);
+    const lateDiscountRows = lateDiscountTable.rows[0]?.reg
+      ? await queryable
+          .selectFrom('van_late_discounts')
+          .select(['sale_id', sql<number>`cast(coalesce(sum(cash_amount), 0) as numeric)`.as('cashAmount')])
+          .where('tenant_id', '=', tenantId)
+          .where('van_trip_id', '=', tripId)
+          .groupBy('sale_id')
+          .execute()
+      : [];
     const lateDiscountCashBySale = new Map<number, number>();
     for (const r of lateDiscountRows as Array<{ sale_id: unknown; cashAmount: unknown }>) {
       lateDiscountCashBySale.set(Number(r.sale_id), Number(r.cashAmount || 0));

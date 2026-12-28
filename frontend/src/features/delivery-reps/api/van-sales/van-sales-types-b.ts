@@ -216,6 +216,9 @@ export interface VanFieldReturnRecord {
   saleDocNo?: string;
   status: 'pending_approval' | 'approved' | 'rejected';
   returnReason?: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
+  refundMethod?: 'credit' | 'cash' | 'account';
+  customerBalance?: number;
+  customerStoreCredit?: number;
   totalAmount: number;
   items: Array<{ productId: number; productName?: string; qty: number; unitPrice: number; saleItemId?: number }>;
   notes?: string;

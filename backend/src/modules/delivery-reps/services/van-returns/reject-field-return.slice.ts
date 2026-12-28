@@ -42,7 +42,7 @@ export class RejectFieldReturnSlice {
         .where('reference_id', '=', returnId)
         .where('movement_type', '=', 'van_sale_return_provisional')
         .execute();
-      for (const mv of provisional as any[]) {
+      for (const mv of provisional) {
         try {
           await moveVanStock(trx, {
             productId: Number(mv.product_id),
