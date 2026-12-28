@@ -27,7 +27,7 @@
  * NOT DRIVEN: the backend KPI itself (proven by the
  * van-trips-open-cash-kpi backend spec); the trip table rows.
  */
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 import { VanTripsTab } from './VanTripsTab';
@@ -35,8 +35,11 @@ import { createTestQueryClient } from '@/test/test-query-client';
 import ar from '@/locales/ar.json';
 import en from '@/locales/en.json';
 
-const { mockListAdminTrips } = vi.hoisted(() => ({
+const { mockListAdminTrips, mockGetTripDetails, mockGetAdminTripExpenses, mockGetAdminTripPackaging } = vi.hoisted(() => ({
   mockListAdminTrips: vi.fn(),
+  mockGetTripDetails: vi.fn(),
+  mockGetAdminTripExpenses: vi.fn(),
+  mockGetAdminTripPackaging: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -54,6 +57,9 @@ vi.mock('../api/van-sales.api', async (importOriginal) => {
     vanSalesApi: {
       ...actual.vanSalesApi,
       listAdminTrips: mockListAdminTrips,
+      getTripDetails: mockGetTripDetails,
+      getAdminTripExpenses: mockGetAdminTripExpenses,
+      getAdminTripPackaging: mockGetAdminTripPackaging,
     },
   };
 });
@@ -152,13 +158,25 @@ describe('VanTripsTab — server-side open-trips KPI (INV-MONEY-4-INDICATORS 4b)
     renderTab();
 
     await screen.findByText('جاري تحميل رحلات التوزيع...');
+    // 4 primary open-trip KPI cards read '—' when collapsed
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(4);
+    expect(screen.queryByText('0.00')).toBeNull();
+    // Expanding the secondary closing summary also shows '—' while loading
+    fireEvent.click(screen.getByRole('button', { name: /عرض ملخص إغلاق اليوم/ }));
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(6);
     expect(screen.queryByText('0.00')).toBeNull();
   });
 
-  it('case 3: the second row shows the settled/all-trips KPI, labelled (كل الرحلات)', async () => {
+  it('case 3: secondary closing summary & all-trips KPI start collapsed and expand on click', async () => {
     mockListAdminTrips.mockResolvedValue(envelope);
     renderTab();
+
+    // Primary open-only cards are immediately visible; secondary closing table starts collapsed
+    await screen.findByText('2120.00');
+    expect(screen.queryByText('ملخص إغلاق اليوم')).toBeNull();
+    expect(screen.queryByText('إجمالي مبيعات سيارات الفان (كل الرحلات)')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /عرض ملخص إغلاق اليوم/ }));
 
     await screen.findByText('4800.00');
     await screen.findByText('4280.00');
@@ -171,8 +189,7 @@ describe('VanTripsTab — server-side open-trips KPI (INV-MONEY-4-INDICATORS 4b)
     await screen.findByText(/12820\.00/);
     expect(screen.getByText('ملخص إغلاق اليوم')).toBeTruthy();
     expect(screen.getByText('باقي العربية')).toBeTruthy();
-    // The open-only cards are untouched by the new row.
-    await screen.findByText('2120.00');
+    // The open-only cards are untouched by the expanded row.
     expect(screen.queryByText('3380.00')).toBeNull();
     expect(screen.queryByText('3900.00')).toBeNull();
   });
@@ -211,5 +228,84 @@ describe('VanTripsTab — server-side open-trips KPI (INV-MONEY-4-INDICATORS 4b)
     expect(actionsWidth).toBeGreaterThanOrEqual(16);
     const total = Array.from(cols).reduce((sum, c) => sum + parseFloat((c as HTMLElement).style.width), 0);
     expect(total).toBeCloseTo(100, 5);
+  });
+
+  it('case 6: trip details modal splits into Sales & Visits tabs with quick visit filter and compact map badge', async () => {
+    mockListAdminTrips.mockResolvedValue(envelope);
+    mockGetAdminTripExpenses.mockResolvedValue({ expenses: [], totalExpenses: 0 });
+    mockGetAdminTripPackaging.mockResolvedValue([]);
+    mockGetTripDetails.mockResolvedValue({
+      trip: trip({ id: 1 }),
+      sales: [
+        {
+          id: 10,
+          docNo: 'VAN-261228-0001',
+          total: 150,
+          paymentMethod: 'cash',
+          createdAt: '2026-12-28T09:00:00.000Z',
+          customerName: 'بورفؤاد',
+          customerPhone: '0100',
+          deliveryGpsLat: 31.261088,
+          deliveryGpsLng: 32.273551,
+        },
+      ],
+      visits: [
+        {
+          id: 1,
+          customerId: 100,
+          customerName: 'جورج ماركت',
+          checkInAt: '2026-12-28T09:00:00.000Z',
+          checkOutAt: '2026-12-28T09:10:00.000Z',
+          dwellTimeSeconds: 600,
+          isStillOpen: false,
+          checkInLat: 31.261088,
+          checkInLng: 32.273551,
+          isGeofenceValid: false,
+          geofenceDistanceMeters: null,
+          isUnmappedCustomer: true,
+          hasSale: true,
+          saleId: 10,
+          saleAmount: 150,
+          noSaleReason: null,
+          gpsReason: 'shop_unmapped',
+        },
+        {
+          id: 2,
+          customerId: 101,
+          customerName: 'كشك الونا',
+          checkInAt: '2026-12-28T09:20:00.000Z',
+          checkOutAt: '2026-12-28T09:25:00.000Z',
+          dwellTimeSeconds: 300,
+          isStillOpen: false,
+          checkInLat: 31.261088,
+          checkInLng: 32.273551,
+          isGeofenceValid: false,
+          geofenceDistanceMeters: null,
+          isUnmappedCustomer: true,
+          hasSale: false,
+          saleId: null,
+          saleAmount: 0,
+          noSaleReason: null,
+          gpsReason: 'shop_unmapped',
+        },
+      ],
+      collections: [],
+      returns: [],
+      vanStock: [],
+    });
+    renderTab();
+    const detailBtns = await screen.findAllByRole('button', { name: /تفاصيل/ });
+    fireEvent.click(detailBtns[0]);
+    expect(await screen.findByText(/VAN-261228-0001/)).toBeTruthy();
+    // Switch to Visits tab
+    fireEvent.click(screen.getByRole('button', { name: /زيارات المحطات/ }));
+    expect(screen.getByText('جورج ماركت')).toBeTruthy();
+    expect(screen.getByText('كشك الونا')).toBeTruthy();
+    // Compact GPS badge replaces raw coordinate text in visible row
+    expect(screen.queryByText(/31\.26108/)).toBeNull();
+    // Filter: only visits with sale
+    fireEvent.click(screen.getByRole('button', { name: /بها بيع/ }));
+    expect(screen.getByText('جورج ماركت')).toBeTruthy();
+    expect(screen.queryByText('كشك الونا')).toBeNull();
   });
 });
