@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { TFunction } from 'i18next';
 import { CreditCardIcon } from '@/shared/components/icons/AppIcons';
 import { applyVanTax, roundMoney } from '../../utils/van-money.utils';
+import { DecimalInput, DecimalTextInput } from '@/shared/ui/decimal-input';
 
 export interface VanCheckoutPaymentBodyProps {
   paymentMethod: 'cash' | 'credit' | 'card' | 'instapay' | 'vodafone_cash';
@@ -104,11 +105,11 @@ export function VanCheckoutPaymentBody({
               <span style={{ fontSize: '12px', fontWeight: 800, color: '#334155', whiteSpace: 'nowrap' }}>
                 {t('delivery_reps.van_sale_checkout_modal.s35', "المستلم كاش:")}
               </span>
-              <input
-                type="text" inputMode="decimal"
+              <DecimalTextInput
+                aria-label="المستلم كاش"
                 step="0.5"
                 value={cashInput}
-                onChange={(e) => setCashInput(e.target.value)}
+                onValueChange={setCashInput}
                 placeholder="0.00"
                 style={{
                   flex: 1,
@@ -243,14 +244,16 @@ export function VanCheckoutPaymentBody({
                   }}
                 >
                   <span style={{ fontSize: '11px', fontWeight: 700, color: '#334155' }}>{t('delivery_reps.van_sale_checkout_modal.s42', "خصم نقدي:")}</span>
-                  <input
-                    type="text" inputMode="decimal"
+                  <DecimalInput
+                    aria-label="خصم نقدي"
                     step="0.5"
                     min="0"
                     max={cartTotal}
-                    value={cashDiscountAmount || ''}
-                    onChange={(e) => {
-                      const val = Math.max(0, Math.min(cartTotal, Number(e.target.value) || 0));
+                    value={cashDiscountAmount}
+                    emptyWhenZero
+                    showErrorMessage={false}
+                    onValueChange={(rawVal) => {
+                      const val = Math.max(0, Math.min(cartTotal, rawVal));
                       setCashDiscountAmount(val);
                       if (keepTypedCash) return;
                       const afterRep = Math.max(0, roundMoney(cashTotal - val));

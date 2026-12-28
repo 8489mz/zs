@@ -5,6 +5,7 @@
 // collection tab takes the trip data, the customer list, the visit state,
 // and the trip-start mutation as props, and the receipt modal takes the
 // trip data as a prop.
+import { parseDecimalInput } from '@/shared/ui/decimal-input';
 import { useTranslation } from 'react-i18next';
 import React, { useState, useRef } from 'react';
 import {useMutation, type QueryClient} from '@tanstack/react-query';
@@ -256,7 +257,7 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
     const payload = {
       tripId: data.trip.id,
       customerId: Number(colCustomerId),
-      amount: Number(colAmount),
+      amount: (() => { const p = parseDecimalInput(colAmount); return p.ok && p.value != null ? p.value : NaN; })(),
       paymentMethod: colPaymentMethod,
       transferReference: colPaymentMethod !== 'cash' && colTransferRef.trim() ? colTransferRef.trim() : undefined,
       gpsLat: finalGpsLat,
@@ -384,7 +385,8 @@ export const CollectionTab: React.FC<CollectionTabProps> = ({
                     // cap (INV-VAN-COLLECTION-ADVANCE-CREDIT): an amount
                     // above the debt is an advance payment, recorded as
                     // customer credit with a clear notice.
-                    const colAmountNum = Number(colAmount);
+                    const parsedColAmount = parseDecimalInput(colAmount);
+                    const colAmountNum = parsedColAmount.ok && parsedColAmount.value != null ? parsedColAmount.value : NaN;
                     if (!colCustomerId || !Number.isFinite(colAmountNum) || colAmountNum <= 0) {
                       showAlert('error', __t('delivery_reps.van_sales_mobile_page.s174', __t('delivery_reps.van_sales_mobile_page.s174', "يرجى اختيار العميل وإدخال مبلغ تحصيل أكبر من صفر")));
                       return;

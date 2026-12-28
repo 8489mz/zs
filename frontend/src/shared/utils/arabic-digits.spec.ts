@@ -68,7 +68,7 @@ describe("initArabicDigitInputs", () => {
       expect(readFileSync(file, "utf8"), file).not.toContain('type="number"');
     }
     const collection = readFileSync(join(root, "components/van-collection/collection-active-box.tsx"), "utf8");
-    expect(collection).toContain('type="text" inputMode="decimal"');
+    expect(collection).toContain('<DecimalTextInput');
   });
 
   it("leaves plain text inputs untouched", () => {

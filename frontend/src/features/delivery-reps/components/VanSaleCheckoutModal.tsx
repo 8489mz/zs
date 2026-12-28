@@ -1,3 +1,4 @@
+import { parseDecimalInput } from '@/shared/ui/decimal-input';
 import { useTranslation } from 'react-i18next';
 import { storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -311,7 +312,8 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
   const customerDisplayName = customer?.name || newCustomerName || 'عميل نقدي عام';
 
   const cashPaid = useMemo(() => {
-    const val = parseFloat(cashInput);
+    const parsed = parseDecimalInput(cashInput);
+    const val = parsed.ok && parsed.value != null ? parsed.value : NaN;
     return isNaN(val) || val < 0 ? 0 : val;
   }, [cashInput]);
 

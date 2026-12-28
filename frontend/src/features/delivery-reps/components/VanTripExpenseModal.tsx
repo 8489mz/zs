@@ -1,3 +1,4 @@
+import { DecimalTextInput, parseDecimalInput } from '@/shared/ui/decimal-input';
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { StandardDialog } from '@/shared/components/StandardDialog';
@@ -55,7 +56,8 @@ export const VanTripExpenseModal: React.FC<VanTripExpenseModalProps> = ({
 
   const handleSubmit = async () => {
     setError('');
-    const amt = parseFloat(amount);
+    const parsedAmt = parseDecimalInput(amount);
+    const amt = parsedAmt.ok && parsedAmt.value != null ? parsedAmt.value : NaN;
     if (isNaN(amt) || amt <= 0) {
       setError('يرجى إدخال مبلغ صحيح أكبر من الصفر');
       return;
@@ -184,11 +186,11 @@ export const VanTripExpenseModal: React.FC<VanTripExpenseModalProps> = ({
           <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
             {t('delivery_reps.van_trip_expense_modal.s7', "المبلغ المصروف (")}<CurrencySymbol />):
           </label>
-          <input
-            type="text" inputMode="decimal"
+          <DecimalTextInput
+            aria-label="المبلغ المصروف"
             step="0.5"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onValueChange={setAmount}
             placeholder="0.00"
             style={{
               width: '100%',

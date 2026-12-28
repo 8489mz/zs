@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { Button } from '@/shared/ui/button';
 import { CustomSelect } from '@/shared/ui/custom-select';
+import { DecimalInput } from '@/shared/ui/decimal-input';
 import { CheckCircleIcon, PackageIcon, ShoppingCartIcon, SlidersIcon } from '@/shared/components/icons/AppIcons';
 import type { CartItem } from './van-sale-types';
 import type { VanStockItem } from '../../api/van-sales.api';
@@ -346,14 +347,16 @@ export function SaleProducts({
                       {!c.isBonus && (
                         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px', fontWeight: 700, color: '#475569' }}>
                           {t('delivery_reps.van_sale_tab.s79', "خصم")}
-                          <input
-                            type="text" inputMode="decimal"
+                          <DecimalInput
+                            aria-label="خصم السطر"
                             min={0}
                             max={c.qty * c.unitPrice}
                             step="0.5"
-                            value={c.lineDiscount || ''}
+                            value={c.lineDiscount || 0}
+                            emptyWhenZero
+                            showErrorMessage={false}
                             placeholder="0"
-                            onChange={(e) => onLineDiscountChange(c.productId, Number(e.target.value) || 0)}
+                            onValueChange={(val) => onLineDiscountChange(c.productId, val)}
                             style={{ width: '52px', height: '24px', padding: '1px 4px', fontSize: '11px', fontWeight: 700, textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '5px', backgroundColor: '#ffffff', boxSizing: 'border-box' }}
                           />
                           <CurrencySymbol />

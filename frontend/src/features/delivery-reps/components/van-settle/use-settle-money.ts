@@ -1,3 +1,4 @@
+import { parseDecimalInput } from '@/shared/ui/decimal-input';
 import { useMemo } from 'react';
 import type { VanSettleTabProps } from './van-settle-types';
 
@@ -68,7 +69,8 @@ export function useSettleMoney({
   const instapaySales = Number((tripData as any)?.totalInstapaySales ?? 0);
   const instapayCollections = Number((tripData as any)?.totalInstapayCollections ?? 0);
   const totalInstapay = instapaySales + instapayCollections;
-  const countedNum = Number(countedCash);
+  const parsedCounted = parseDecimalInput(countedCash);
+  const countedNum = parsedCounted.ok && parsedCounted.value != null ? parsedCounted.value : NaN;
   // INV-VAN-DAILY-SPLIT-SETTLEMENT: multi-day trips settle per day.
   const perDayMode = (perDayDue?.length ?? 0) > 1;
   const totalActivities = sales.length + collections.length + returns.length + safeExpenses.length + safePackaging.length;

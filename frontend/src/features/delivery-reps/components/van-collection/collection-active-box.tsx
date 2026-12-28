@@ -3,6 +3,7 @@ import type { RefObject } from 'react';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { Button } from '@/shared/ui/button';
+import { DecimalTextInput, parseDecimalInput } from '@/shared/ui/decimal-input';
 import type { CustomerOption } from './van-collection-types';
 
 export type VanCollectionPaymentMethod = 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
@@ -43,7 +44,8 @@ export function CollectionActiveBox({
   // NOT an error — the excess is an advance payment (customer credit,
   // له) with a clear notice; the proof button stays live. Only a
   // non-positive amount blocks (below).
-  const amountNum = Number(colAmount);
+  const parsedAmount = parseDecimalInput(colAmount);
+  const amountNum = parsedAmount.ok && parsedAmount.value != null ? parsedAmount.value : NaN;
   // Advance/overpayment allowed: excess becomes credit (له).
   const balanceNum = Number.isFinite(Number(selectedCustomer.balance)) ? Number(selectedCustomer.balance) : 0;
   const overDebt = Number.isFinite(amountNum) && amountNum > Math.max(0, balanceNum);
@@ -220,11 +222,11 @@ export function CollectionActiveBox({
         >
           {t('delivery_reps.van_collection_tab.s24', "المبلغ المحصل الآن (")}{getGlobalCurrencySymbol()}):
         </label>
-        <input
-          type="text" inputMode="decimal"
+        <DecimalTextInput
+          aria-label="المبلغ المحصل"
           step="0.01"
           value={colAmount}
-          onChange={(e) => onColAmountChange(e.target.value)}
+          onValueChange={onColAmountChange}
           placeholder="0.00"
           style={{
             width: '100%',
@@ -376,7 +378,7 @@ export function CollectionActiveBox({
         <Button
           variant="primary"
           onClick={onSubmitCollection}
-          disabled={isSubmitting || !Number(colAmount) || amountNum <= 0 || missingElectronicEvidence}
+          disabled={isSubmitting || !parsedAmount.ok || !(amountNum > 0) || missingElectronicEvidence}
           style={{
             flex: 1,
             minWidth: 0,

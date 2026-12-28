@@ -5,6 +5,7 @@
 // The facade calls the hook once and passes hook values as props; the
 // tab and modals take the trip data and the visit and router values
 // as props.
+import { parseDecimalInput } from '@/shared/ui/decimal-input';
 import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
@@ -90,7 +91,7 @@ export function useVanSettle({
   const handlePerDayCashChange = (day: string, val: string) => {
     const next = { ...perDayCash, [day]: val };
     setPerDayCash(next);
-    const total = Object.values(next).reduce((s, v) => s + (Number(v) || 0), 0);
+    const total = Object.values(next).reduce((s, v) => { const p = parseDecimalInput(v); return s + (p.ok && p.value != null ? p.value : 0); }, 0);
     setCountedCash(Object.values(next).every((v) => v === '') ? '' : String(total));
   };
   const fillPerDayWithDue = () => {
@@ -254,6 +255,14 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                       showAlert('error', __t('delivery_reps.van_sales_mobile_page.s179', __t('delivery_reps.van_sales_mobile_page.s179', "يرجى جرد وإدخال النقدية الفعلية الموجودة معك للتوريد")));
                       return;
                     }
+                    const parsedFinalCash = parseDecimalInput(finalCountedCash);
+                    const parsedPerDayCash = perDayMode
+                      ? perDayDue.map((d) => parseDecimalInput(perDayCash[d.businessDay] ?? String(d.due)))
+                      : [];
+                    if (!parsedFinalCash.ok || parsedFinalCash.value == null || parsedPerDayCash.some((p) => !p.ok || p.value == null)) {
+                      showAlert('error', 'اكتب الكاش المعدود بأرقام ونقطة عشرية فقط، من غير فاصلة. مثال: 1250.50');
+                      return;
+                    }
 
                     // Security Invariant: Outbox Zero-Debt Settlement Gate
                     // Block trip settlement if there are unsynced OR quarantined (failed) sales/collections in local storage
@@ -320,11 +329,11 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                     // remains (NIGHT_STOCK_UNAPPROVED).
                     settleTripMutation.mutate({
                       tripId: data.trip!.id,
-                      countedCash: Number(finalCountedCash),
+                      countedCash: parsedFinalCash.value,
                       // INV-VAN-DAILY-SPLIT-SETTLEMENT: multi-day trips
                       // settle per day; single-day trips keep the lump.
                       perDayCash: perDayMode
-                        ? perDayDue.map((d) => ({ businessDay: d.businessDay, countedCash: Number(perDayCash[d.businessDay] ?? d.due) }))
+                        ? perDayDue.map((d, i) => ({ businessDay: d.businessDay, countedCash: parsedPerDayCash[i].ok && parsedPerDayCash[i].value != null ? parsedPerDayCash[i].value : NaN }))
                         : undefined,
                       unloadRemainingToWarehouse: unloadRemaining,
                       countedStock,
