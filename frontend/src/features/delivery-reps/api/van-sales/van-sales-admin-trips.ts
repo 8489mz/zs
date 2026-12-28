@@ -321,6 +321,51 @@ export const vanAdminTripsApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-  }
+  },
 
+  // INV-VAN-PAYMENT-REVERSAL-AUDIT: reversals page + supervisor
+  // payment reversal (password + mandatory reason server-side).
+  getReversals: async (filters: {
+    type?: string;
+    from?: string;
+    to?: string;
+    rep?: string;
+    customer?: string;
+    actor?: string;
+  }): Promise<{ items: VanReversalItem[]; collections: VanReversibleCollection[]; invoices?: VanDiscountableInvoice[]; monthlyCounts?: { repName: string; count: number }[] }> => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) params.set(key, value);
+    }
+    const qs = params.toString();
+    return http(`/api/van-sales/admin/reversals${qs ? `?${qs}` : ''}`);
+  },
+
+  reverseFieldCollection: async (
+    id: number,
+    payload: { supervisorPassword: string; reason: string },
+  ): Promise<{ ok: boolean; receiptNo: string; amount: number; newBalance: number }> => {
+    return http(`/api/van-sales/admin/collections/${id}/reverse`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // INV-VAN-LATE-DISCOUNT-ADJUSTMENT: supervisor grants the missed
+  // discount on a posted open-trip invoice; invoice never edited.
+  grantLateDiscount: async (
+    id: number,
+    payload: { amount: number; supervisorPassword: string; reason: string; clientTxId?: string },
+  ): Promise<{ ok: boolean; id: number; docNo: string; amount: number; cashAmount: number; creditAmount: number; remaining: number }> => {
+    return http(`/api/van-sales/admin/invoices/${id}/late-discount`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteRequisition: async (id: number): Promise<{ ok: boolean; requisitionId: number; docNo: string }> => {
+    return http(`/api/van-sales/admin/requisitions/${id}`, {
+      method: 'DELETE',
+    });
+  },
 };
