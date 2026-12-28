@@ -37,7 +37,7 @@ export interface VanSettleTabProps {
     docNo: string;
     totalAmount: number;
     returnReason: string;
-    refundMethod?: 'credit' | 'cash';
+    refundMethod?: 'credit' | 'cash' | 'account';
     status: string;
     createdAt: string;
     customerName?: string;

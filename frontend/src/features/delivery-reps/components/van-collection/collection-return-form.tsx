@@ -20,7 +20,7 @@ export interface CollectionReturnFormProps {
   eligibleSalesError?: boolean;
   onRetryEligibleSales?: () => void;
   isSubmittingReturn: boolean;
-  refundMethod: 'credit' | 'cash' | '';
+  refundMethod: 'credit' | 'cash' | 'account' | '';
   returnCart: Array<{
     productId: number;
     productName: string;
@@ -36,7 +36,7 @@ export interface CollectionReturnFormProps {
   returnReason: string;
   selectedSale: CustomerEligibleSale | undefined;
   selectedSaleId: number | '';
-  setRefundMethod: Dispatch<SetStateAction<'credit' | 'cash' | ''>>;
+  setRefundMethod: Dispatch<SetStateAction<'credit' | 'cash' | 'account' | ''>>;
   setReturnCart: Dispatch<SetStateAction<Array<{
     productId: number;
     productName: string;
@@ -359,6 +359,19 @@ export function CollectionReturnForm({
             </div>
           </button>
         </div>
+        <button
+          type="button"
+          onClick={() => setRefundMethod('account')}
+          style={{
+            width: '100%', padding: '8px 8px', marginBottom: '10px', borderRadius: '8px',
+            border: refundMethod === 'account' ? '2px solid #059669' : '1px solid #cbd5e1',
+            backgroundColor: refundMethod === 'account' ? '#ecfdf5' : '#ffffff',
+            color: refundMethod === 'account' ? '#065f46' : '#475569', cursor: 'pointer', textAlign: 'center',
+          }}
+        >
+          <div style={{ fontWeight: 800, fontSize: '11.5px' }}>رصيد في حساب العميل</div>
+          <div style={{ fontSize: '9.5px', color: '#64748b', marginTop: '2px' }}>يخصم من مديونيته والباقي رصيد له — بموافقة المشرف</div>
+        </button>
       </div>
 
       {/* 6. Return Reason Selection */}

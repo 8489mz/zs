@@ -637,7 +637,7 @@ export const vanOfflineDb = {
     customerId: number;
     saleId: number;
     returnReason: string;
-    refundMethod?: 'credit' | 'cash';
+    refundMethod?: 'credit' | 'cash' | 'account';
     items: Array<{
       productId: number;
       qty: number;

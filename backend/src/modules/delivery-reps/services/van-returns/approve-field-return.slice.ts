@@ -42,7 +42,7 @@ export type ApproveFieldReturnBoundDeps = {
   ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining: number }>;
   assertRefundMethodCoveredByLegs(
     legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
-    refundMethod: 'credit' | 'cash',
+    refundMethod: 'credit' | 'cash' | 'account',
     totalAmount: number,
     moneyDigits: MoneyDigits,
   ): void;
@@ -82,7 +82,7 @@ export class ApproveFieldReturnSlice {
 
   private assertRefundMethodCoveredByLegs(
     legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
-    refundMethod: 'credit' | 'cash',
+    refundMethod: 'credit' | 'cash' | 'account',
     totalAmount: number,
     moneyDigits: MoneyDigits,
   ): void {
@@ -164,7 +164,9 @@ export class ApproveFieldReturnSlice {
       // back into sellable van stock.
       const isDamaged = isDamagedReturnReason(ret.return_reason);
       const branchId = trip.vanBranchId ? Number(trip.vanBranchId) : null;
-      const refundMethod: 'credit' | 'cash' = ret.refund_method === 'cash' ? 'cash' : 'credit';
+      const refundMethod: 'credit' | 'cash' | 'account' = ret.refund_method === 'cash' ? 'cash' : ret.refund_method === 'account' ? 'account' : 'credit';
+      let accountDebtPart = 0;
+      let accountStoreCreditPart = 0;
 
       if (refundMethod === 'cash') {
         // INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: a cash
@@ -398,6 +400,20 @@ export class ApproveFieldReturnSlice {
       // both pass the floor against the same balance. Fail closed,
       // never silently clamp: the request stays pending_approval for
       // a human to settle the remainder.
+      if (refundMethod === 'account') {
+        // INV-VAN-RETURN-ACCOUNT-CREDIT: debt first, remainder to
+        // store credit — balance never goes below zero.
+        const custRow = await trxAny
+          .selectFrom('customers')
+          .select(['balance', 'store_credit_balance'])
+          .where('id', '=', ret.customer_id)
+          .where('tenant_id', '=', tenantId)
+          .forUpdate()
+          .executeTakeFirst();
+        const balanceBefore = Math.max(0, Number(custRow?.balance || 0));
+        accountDebtPart = roundMoney(Math.min(totalAmount, balanceBefore), moneyDigits);
+        accountStoreCreditPart = roundMoney(totalAmount - accountDebtPart, moneyDigits);
+      }
       if (refundMethod === 'credit') {
         const tolerance = 1 / 10 ** moneyDigits;
         const custRow = await trxAny
@@ -616,7 +632,49 @@ export class ApproveFieldReturnSlice {
         });
       }
 
-      if (refundMethod === 'credit') {
+      if (refundMethod === 'account') {
+        if (accountDebtPart > 0) {
+          await applyCustomerSubledgerEntry(trx, {
+            customerId: Number(ret.customer_id),
+            entryType: 'return',
+            amount: -accountDebtPart,
+            note: `مرتجع بضاعة ميداني معتمد (#${ret.doc_no}) - خصم من مديونية العميل`,
+            referenceType: 'van_field_return',
+            referenceId: returnId,
+            vanTripId: ret.trip_id,
+            tenantId,
+            accountId,
+            createdBy: approvedByUserId,
+          });
+        }
+        if (accountStoreCreditPart > 0) {
+          await trxAny
+            .updateTable('customers')
+            .set({ store_credit_balance: sql`COALESCE(store_credit_balance, 0) + ${accountStoreCreditPart}` })
+            .where('id', '=', ret.customer_id)
+            .where('tenant_id', '=', tenantId)
+            .execute();
+          const custAfter = await trxAny
+            .selectFrom('customers')
+            .select(['balance'])
+            .where('id', '=', ret.customer_id)
+            .where('tenant_id', '=', tenantId)
+            .executeTakeFirst();
+          await recordCustomerLedgerEntry(trx, {
+            customerId: Number(ret.customer_id),
+            entryType: 'return',
+            amount: 0,
+            balanceAfter: Number(custAfter?.balance || 0),
+            note: `مرتجع بضاعة ميداني معتمد (#${ret.doc_no}) - رصيد في حساب العميل ${accountStoreCreditPart} ج.م`,
+            referenceType: 'van_field_return',
+            referenceId: returnId,
+            vanTripId: ret.trip_id,
+            tenantId,
+            accountId,
+            createdBy: approvedByUserId,
+          });
+        }
+      } else if (refundMethod === 'credit') {
         await applyCustomerSubledgerEntry(trx, {
           customerId: Number(ret.customer_id),
           entryType: 'return',
@@ -711,6 +769,8 @@ export class ApproveFieldReturnSlice {
           customerId: Number(ret.customer_id),
           totalAmount,
           refundMethod,
+          accountDebtPart,
+          accountStoreCreditPart,
           items: itemsWithCost,
           // INV-VAN-FIELD-RETURN-COGS-RESIDUAL-MIRROR: the sale link,
           // per-item sale-line link, and damaged flag decide whether
