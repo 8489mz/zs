@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
+import { CustomSelect } from '@/shared/ui/custom-select';
 import { DecimalTextInput } from '@/shared/ui/decimal-input';
 import type { RepTargetSummary } from '../../api/van-sales.api';
 
@@ -86,23 +87,14 @@ export function SettleCommissionModal({
           <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '4px' }}>
             {__t('delivery_reps.van_rep_targets_admin_tab.s71', 'طريقة الصرف من الخزينة / البنك')}
           </label>
-          <select
+          <CustomSelect
             value={settlePaymentMethod}
-            onChange={(e) => setSettlePaymentMethod(e.target.value as 'cash' | 'bank_transfer')}
-            style={{
-              width: '100%',
-              height: '36px',
-              padding: '0 10px',
-              borderRadius: '8px',
-              border: '1px solid #cbd5e1',
-              fontSize: '12.5px',
-              color: '#0f172a',
-              boxSizing: 'border-box',
-            }}
-          >
-            <option value="cash">{__t('delivery_reps.van_rep_targets_admin_tab.s72', 'صرف نقدي من الخزينة (Cash)')}</option>
-            <option value="bank_transfer">{__t('delivery_reps.van_rep_targets_admin_tab.s73', 'تحويل بنكي (Bank Transfer)')}</option>
-          </select>
+            onChange={(val) => setSettlePaymentMethod(val as 'cash' | 'bank_transfer')}
+            options={[
+              { value: 'cash', label: __t('delivery_reps.van_rep_targets_admin_tab.s72', 'صرف نقدي من الخزينة (Cash)') },
+              { value: 'bank_transfer', label: __t('delivery_reps.van_rep_targets_admin_tab.s73', 'تحويل بنكي (Bank Transfer)') },
+            ]}
+          />
         </div>
 
         <div>
