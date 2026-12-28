@@ -506,10 +506,11 @@ describe('VanSalesMobilePage collection amount must be positive (R10-P0-3)', () 
     return screen.getByRole('button', { name: 'إثبات تحصيل النقدية' });
   }
 
-  it('(6) amount -100 -> inline error, proof disabled, recordCollection never called', async () => {
+  it('(6) amount -100 -> retained visible invalid at the input, proof disabled, recordCollection never called', async () => {
     await openCollectionWithCustomer();
     fireEvent.change(amountInput(), { target: { value: '-100' } });
-    expect(screen.getByText('مبلغ التحصيل يجب أن يكون أكبر من صفر')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('من غير فاصلة');
+    expect((amountInput() as HTMLInputElement).value).toBe('-100');
     expect(proofButton()).toBeDisabled();
     fireEvent.click(proofButton());
     expect(mockRecordCollection).not.toHaveBeenCalled();
@@ -552,7 +553,7 @@ describe('VanSalesMobilePage collection amount must be positive (R10-P0-3)', () 
       path.resolve(__dirname, './van-sales-mobile/useVanCollection.tsx'),
       'utf8',
     );
-    expect(src).toContain('const colAmountNum = Number(colAmount);');
+    expect(src).toContain('const parsedColAmount = parseDecimalInput(colAmount);');
     expect(src).toContain('colAmountNum <= 0');
     // INV-VAN-COLLECTION-ADVANCE-CREDIT: no cap at the remaining
     // balance anywhere in the submit guard — the excess is credit.

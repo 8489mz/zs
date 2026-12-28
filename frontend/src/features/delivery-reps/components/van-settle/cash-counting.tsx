@@ -1,3 +1,4 @@
+import { DecimalTextInput } from '@/shared/ui/decimal-input';
 import React from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
@@ -128,13 +129,13 @@ export const CashCounting: React.FC<CashCountingProps> = ({
                       {t('delivery_reps.van_settle_tab.perDayDue', "مستحق")} {Number(day.due || 0).toFixed(2)} <CurrencySymbol />
                     </span>
                   )}
-                  <input
-                    type="text"
+                  <DecimalTextInput
+                    aria-label={`كاش يوم ${day.businessDay}`}
                     step="0.01"
-                    inputMode="decimal"
                     autoComplete="off"
+                    showErrorMessage={false}
                     value={perDayCash?.[day.businessDay] ?? ''}
-                    onChange={(e) => onPerDayCashChange?.(day.businessDay, e.target.value)}
+                    onValueChange={(val) => onPerDayCashChange?.(day.businessDay, val)}
                     placeholder={t('delivery_reps.van_settle_tab.perDayPlaceholder', "المعدود...")}
                     style={{ width: '104px', flex: '0 0 104px', height: '34px', border: '1.5px solid #cbd5e1', borderRadius: '8px', padding: '0 10px', fontSize: '13px', fontWeight: 800, color: '#0f172a', boxSizing: 'border-box', outline: 'none' }}
                   />
@@ -142,17 +143,15 @@ export const CashCounting: React.FC<CashCountingProps> = ({
               ))}
             </div>
           )}
-          <input
+          <DecimalTextInput
             id="counted_physical_cash_input"
             name="counted_physical_cash_amount"
-            type="text"
             step="0.01"
-            inputMode="decimal"
             autoComplete="off"
             data-lpignore="true"
             data-form-type="other"
             value={countedCash}
-            onChange={(e) => onCountedCashChange(e.target.value)}
+            onValueChange={onCountedCashChange}
             readOnly={perDayMode}
             placeholder={
               isBlindSettlement

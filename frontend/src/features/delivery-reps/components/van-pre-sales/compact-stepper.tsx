@@ -1,5 +1,6 @@
 import React from 'react';
 import type { CompactStepperProps } from './van-pre-sales-types';
+import { DecimalInput } from '@/shared/ui/decimal-input';
 
 /**
  * Strict RTL Stepper: [+] first in DOM (physically on the RIGHT), [-] last in DOM (physically on the LEFT).
@@ -58,18 +59,16 @@ export const CompactStepper: React.FC<CompactStepperProps> = ({
           +
         </button>
 
-        <input
-          type="text" inputMode="decimal"
+        <DecimalInput
+          aria-label={unitLabel}
+          allowDecimal={false}
+          showErrorMessage={false}
           step={step}
           className="no-spin-arrows"
           min={min}
           max={max}
-          value={isNaN(value) ? '' : value}
-          onChange={(e) => {
-            const parsed = parseInt(e.target.value, 10);
-            if (!isNaN(parsed)) onChange(Math.max(0, parsed));
-            else if (e.target.value === '') onChange(0);
-          }}
+          value={isNaN(value) ? 0 : value}
+          onValueChange={(parsed) => onChange(Math.max(0, parsed))}
           onFocus={(e) => e.target.select()}
           style={{
             width: inputWidth,

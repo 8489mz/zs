@@ -1,3 +1,4 @@
+import { DecimalInput } from '@/shared/ui/decimal-input';
 import { useTranslation } from 'react-i18next';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { StandardDialog, StandardDialogFooter } from '@/shared/components/StandardDialog';
@@ -792,12 +793,14 @@ export function DriverLoadRequisitionModal({
                                   >
                                     <PlusIcon size={13} />
                                   </button>
-                                  <input
-                                    type="text" inputMode="numeric"
+                                  <DecimalInput
+                                    aria-label="الكمية"
+                                    allowDecimal={false}
+                                    showErrorMessage={false}
                                     min="1"
                                     max={item.availableInWarehouse > 0 ? item.availableInWarehouse : undefined}
                                     value={item.qty}
-                                    onChange={(e) => handleUpdateQty(item.lineId, Number(e.target.value) || 0)}
+                                    onValueChange={(val) => handleUpdateQty(item.lineId, val)}
                                     style={{
                                       width: '44px',
                                       height: '26px',

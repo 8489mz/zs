@@ -10,6 +10,7 @@ describe("normalizeArabicDigits", () => {
     expect(normalizeArabicDigits("١٢٫٥")).toBe("12.5");
     expect(normalizeArabicDigits("١٬٢٥٠")).toBe("1250");
     expect(normalizeArabicDigits("12,5")).toBe("12,5");
+    expect(normalizeArabicDigits("١٬٢٥٠", { preserveThousandsSeparator: true })).toBe("1٬250");
   });
 });
 
@@ -68,7 +69,7 @@ describe("initArabicDigitInputs", () => {
       expect(readFileSync(file, "utf8"), file).not.toContain('type="number"');
     }
     const collection = readFileSync(join(root, "components/van-collection/collection-active-box.tsx"), "utf8");
-    expect(collection).toContain('type="text" inputMode="decimal"');
+    expect(collection).toContain('<DecimalTextInput');
   });
 
   it("leaves plain text inputs untouched", () => {

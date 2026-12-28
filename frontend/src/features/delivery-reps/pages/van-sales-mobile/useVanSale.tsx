@@ -291,8 +291,8 @@ export function useVanSale({
       prev.map((c) => {
         if (c.productId !== productId || c.isBonus) return c;
         const gross = c.qty * c.unitPrice;
-        const next = Math.max(0, Math.min(gross, Number(amount) || 0));
-        return { ...c, lineDiscount: next > 0 ? next : undefined };
+        const next = Math.max(0, Math.min(gross, amount));
+        return { ...c, lineDiscount: next > 0 || !Number.isFinite(next) ? next : undefined };
       }),
     );
   };

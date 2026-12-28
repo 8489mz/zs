@@ -14,6 +14,7 @@ import type { VanLoadRequisitionRecord, DriverAvailableProduct, DriverWarehouse 
 import type { AdminReviewLine } from './van-load-requisitions-admin-types';
 import { formatVanDateTime } from '../../utils/van-clock';
 import { exactBaseQty } from '@/shared/utils/unit-base-qty';
+import { DecimalInput } from '@/shared/ui/decimal-input';
 
 export interface ReviewDispatchModalProps {
   selectedReq: VanLoadRequisitionRecord | null;
@@ -357,15 +358,17 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                           >
                                             <PlusIcon size={11} />
                                           </button>
-                                          <input inputMode="decimal"
-                                            type="text"
+                                          <DecimalInput
+                                            aria-label="الكرتونة المعتمدة"
+                                            allowDecimal={false}
+                                            showErrorMessage={false}
                                             min="0"
                                             max={Number.isFinite(maxApprovedQty) ? Math.max(0, Math.floor((maxApprovedQty - (it.approvedPieces || 0)) / mult)) : undefined}
                                             className="no-spin-arrows"
                                             value={it.approvedCartons ?? 0}
-                                            onChange={(e) => {
+                                            onValueChange={(rawVal) => {
                                               const maxC = Number.isFinite(maxApprovedQty) ? Math.max(0, Math.floor((maxApprovedQty - (it.approvedPieces || 0)) / mult)) : Number.POSITIVE_INFINITY;
-                                              const val = Math.min(maxC, Math.max(0, parseInt(e.target.value, 10) || 0));
+                                              const val = Math.min(maxC, Math.max(0, rawVal));
                                               onUpdateLineCartonsPieces(it.productId, val, it.approvedPieces || 0);
                                             }}
                                             style={{
@@ -442,15 +445,17 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                           >
                                             <PlusIcon size={11} />
                                           </button>
-                                          <input inputMode="decimal"
-                                            type="text"
+                                          <DecimalInput
+                                            aria-label="القطع المعتمدة"
+                                            allowDecimal={false}
+                                            showErrorMessage={false}
                                             min="0"
                                             max={Number.isFinite(maxApprovedQty) ? Math.max(0, maxApprovedQty - exactBaseQty(it.approvedCartons || 0, mult)) : undefined}
                                             className="no-spin-arrows"
                                             value={it.approvedPieces ?? 0}
-                                            onChange={(e) => {
+                                            onValueChange={(rawVal) => {
                                               const maxP = Number.isFinite(maxApprovedQty) ? Math.max(0, maxApprovedQty - exactBaseQty(it.approvedCartons || 0, mult)) : Number.POSITIVE_INFINITY;
-                                              const val = Math.min(maxP, Math.max(0, parseInt(e.target.value, 10) || 0));
+                                              const val = Math.min(maxP, Math.max(0, rawVal));
                                               onUpdateLineCartonsPieces(it.productId, it.approvedCartons || 0, val);
                                             }}
                                             style={{
@@ -543,18 +548,17 @@ export function ReviewDispatchModal(props: ReviewDispatchModalProps) {
                                       >
                                         <PlusIcon size={12} />
                                       </button>
-                                      <input inputMode="decimal"
-                                        type="text"
+                                      <DecimalInput
+                                        aria-label="الكمية المعتمدة"
+                                        allowDecimal={!!it.isWeight}
+                                        showErrorMessage={false}
                                         min="0"
                                         max={Number.isFinite(maxApprovedQty) ? maxApprovedQty : undefined}
                                         step={it.isWeight ? '0.1' : '1'}
                                         className="no-spin-arrows"
                                         value={it.approvedQty}
-                                        onChange={(e) => {
-                                          const val = Math.min(
-                                            maxApprovedQty,
-                                            Math.max(0, (it.isWeight ? parseFloat(e.target.value) : parseInt(e.target.value, 10)) || 0),
-                                          );
+                                        onValueChange={(rawVal) => {
+                                          const val = Math.min(maxApprovedQty, Math.max(0, rawVal));
                                           onUpdateLineQty(it.productId, val);
                                         }}
                                         style={{

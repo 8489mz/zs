@@ -1,3 +1,4 @@
+import { DecimalInput, DecimalTextInput, parseDecimalInput } from '@/shared/ui/decimal-input';
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { systemConfirm, toast } from '@/shared/components/system-alert';
@@ -48,7 +49,8 @@ export const DeliverOrderForm: React.FC<{
   );
   // Credit tender defaults paid to 0 (all on account); cash-like
   // tenders default to the delivered total. Typing overrides either.
-  const effectivePaid = paidAmount === '' ? (paymentMethod === 'credit' ? 0 : deliveredTotal) : Number(paidAmount);
+  const parsedPaid = parseDecimalInput(paidAmount);
+  const effectivePaid = paidAmount === '' ? (paymentMethod === 'credit' ? 0 : deliveredTotal) : parsedPaid.ok && parsedPaid.value != null ? parsedPaid.value : NaN;
   const paidInvalid = !Number.isFinite(effectivePaid) || effectivePaid < 0 || effectivePaid > deliveredTotal + 0.0001;
   const allRejected = items.length > 0 && items.every((it) => Number(delivered[it.id] ?? it.quantity) <= 0);
 
@@ -136,13 +138,14 @@ export const DeliverOrderForm: React.FC<{
               >
                 +
               </button>
-              <input
-                inputMode="decimal"
+              <DecimalInput
+                aria-label="الكمية المسلمة"
+                showErrorMessage={false}
                 value={value}
-                onChange={(e) =>
+                onValueChange={(rawVal) =>
                   setDelivered((d) => ({
                     ...d,
-                    [it.id]: Math.min(qty, Math.max(0, Number(e.target.value) || 0)),
+                    [it.id]: Math.min(qty, Math.max(0, rawVal)),
                   }))
                 }
                 style={{ width: '54px', height: '28px', textAlign: 'center', borderRadius: '6px', border: '1px solid #cbd5e1', fontWeight: 800 }}
@@ -195,11 +198,11 @@ export const DeliverOrderForm: React.FC<{
         </span>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
           المدفوع
-          <input
-            inputMode="decimal"
+          <DecimalTextInput
+            aria-label="المدفوع"
             value={paidAmount}
             placeholder={paymentMethod === 'credit' ? '0.00' : deliveredTotal.toFixed(2)}
-            onChange={(e) => setPaidAmount(e.target.value)}
+            onValueChange={setPaidAmount}
             style={{ width: '90px', height: '30px', textAlign: 'center', borderRadius: '6px', border: '1px solid #cbd5e1', fontWeight: 800 }}
           />
         </label>

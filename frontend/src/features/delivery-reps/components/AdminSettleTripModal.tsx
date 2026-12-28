@@ -1,3 +1,4 @@
+import { DecimalTextInput, parseDecimalInput } from '@/shared/ui/decimal-input';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { StandardDialog } from '@/shared/components/StandardDialog';
@@ -102,7 +103,8 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
     setPerDayCash((prev) => {
       const next = { ...prev, [dayKey]: val };
       const sum = activeDays.reduce((acc, d) => {
-        const n = Number(next[d.businessDay] ?? 0);
+        const parsedDay = parseDecimalInput(next[d.businessDay] ?? '');
+        const n = parsedDay.ok && parsedDay.value != null ? parsedDay.value : NaN;
         return acc + (Number.isFinite(n) ? n : 0);
       }, 0);
       setCountedCash(sum.toFixed(2));
@@ -176,27 +178,30 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
     return { countedItems, shortageCount, shortageCost, overageItems, implausibleItems };
   }, [vanStock, countedStockMap]);
 
-  const countedNum = Number(countedCash);
+  const parsedCountedCash = parseDecimalInput(countedCash);
+  const countedNum = parsedCountedCash.ok && parsedCountedCash.value != null ? parsedCountedCash.value : NaN;
   const cashVariance = Number.isFinite(countedNum) ? countedNum - expectedCash : 0;
 
   const settleMutation = useMutation({
     mutationFn: async () => {
       if (!tripId || !details) throw new Error('بيانات الرحلة غير متاحة');
-      const parsedCash = Number(countedCash);
+      const parsedCashResult = parseDecimalInput(countedCash);
+      const parsedCash = parsedCashResult.ok && parsedCashResult.value != null ? parsedCashResult.value : NaN;
       if (!Number.isFinite(parsedCash) || parsedCash < 0) {
         throw new Error('يرجى إدخال قيمة صحيحة للنقدية المعدودة');
       }
       const perDayPayload = perDayMode
         ? activeDays.map((d) => ({
             businessDay: d.businessDay,
-            countedCash: Number(perDayCash[d.businessDay] || 0),
+            countedCash: (() => { const p = parseDecimalInput(perDayCash[d.businessDay] || '0'); return p.ok && p.value != null ? p.value : NaN; })(),
           }))
         : undefined;
       const countedStockPayload = vanStock.map((item) => ({
         productId: item.productId,
-        countedQty: Number(countedStockMap[item.productId]),
+        countedQty: (() => { const p = parseDecimalInput(countedStockMap[item.productId] ?? ''); return p.ok && p.value != null ? p.value : NaN; })(),
       }));
-      const parsedOdometer = endOdometer.trim() !== '' ? Number(endOdometer) : undefined;
+      const parsedOdometerResult = endOdometer.trim() !== '' ? parseDecimalInput(endOdometer) : null;
+      const parsedOdometer = parsedOdometerResult?.ok && parsedOdometerResult.value != null ? parsedOdometerResult.value : undefined;
       const body = {
         repId: details.trip.repId,
         countedCash: parsedCash,
@@ -244,7 +249,8 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
       );
       return;
     }
-    const parsedCash = Number(countedCash);
+    const parsedCashResult = parseDecimalInput(countedCash);
+    const parsedCash = parsedCashResult.ok && parsedCashResult.value != null ? parsedCashResult.value : NaN;
     if (countedCash.trim() === '' || !Number.isFinite(parsedCash) || parsedCash < 0) {
       setValidationError('يرجى إدخال قيمة صحيحة للنقدية المستلمة من المندوب');
       return;
@@ -472,12 +478,13 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                     <div key={day.businessDay} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#f8fafc', padding: '5px 8px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
                       <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#334155', minWidth: '82px' }}>{day.businessDay}</span>
                       <span style={{ fontSize: '11px', color: '#64748b', minWidth: '78px' }}>مستحق: {Number(day.due || 0).toFixed(2)}</span>
-                      <input inputMode="decimal"
-                        type="text"
+                      <DecimalTextInput
+                        aria-label={`كاش يوم ${day.businessDay}`}
+                        showErrorMessage={false}
                         step="0.01"
                         min="0"
                         value={perDayCash[day.businessDay] ?? ''}
-                        onChange={(e) => handlePerDayChange(day.businessDay, e.target.value)}
+                        onValueChange={(val) => handlePerDayChange(day.businessDay, val)}
                         style={{ flex: 1, minWidth: 0, height: '30px', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0 8px', fontSize: '12.5px', fontWeight: 700, boxSizing: 'border-box' }}
                       />
                     </div>
@@ -489,14 +496,14 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                 <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
                   إجمالي النقدية المعدودة المستلمة
                 </label>
-                <input inputMode="decimal"
-                  type="text"
+                <DecimalTextInput
+                  aria-label="إجمالي النقدية المعدودة"
                   step="0.01"
                   min="0"
                   value={countedCash}
                   readOnly={perDayMode}
-                  onChange={(e) => {
-                    setCountedCash(e.target.value);
+                  onValueChange={(val) => {
+                    setCountedCash(val);
                     if (validationError) setValidationError('');
                   }}
                   style={{
@@ -518,11 +525,11 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                   <label style={{ display: 'block', fontSize: '11.5px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
                     عداد الكيلومترات النهائي
                   </label>
-                  <input inputMode="decimal"
-                    type="text"
+                  <DecimalTextInput
+                    aria-label="عداد الكيلومترات النهائي"
                     min={details.trip.startOdometer || 0}
                     value={endOdometer}
-                    onChange={(e) => setEndOdometer(e.target.value)}
+                    onValueChange={setEndOdometer}
                     placeholder={`البداية: ${details.trip.startOdometer}`}
                     style={{ width: '100%', height: '32px', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '0 8px', fontSize: '12.5px', boxSizing: 'border-box' }}
                   />
@@ -664,14 +671,15 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
                             >
                               +
                             </button>
-                            <input inputMode="decimal"
+                            <DecimalTextInput
+                              aria-label={`المعدود ${item.productName}`}
+                              showErrorMessage={false}
                               className="van-settle-count-qty"
-                              type="text"
                               min="0"
                               value={raw ?? ''}
                               placeholder={String(item.qty)}
-                              onChange={(e) =>
-                                setCountedStockMap((prev) => ({ ...prev, [item.productId]: e.target.value }))
+                              onValueChange={(val) =>
+                                setCountedStockMap((prev) => ({ ...prev, [item.productId]: val }))
                               }
                               style={{ width: '64px', flex: '0 0 64px', height: '26px', textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '12px', fontWeight: 700, boxSizing: 'border-box' }}
                             />

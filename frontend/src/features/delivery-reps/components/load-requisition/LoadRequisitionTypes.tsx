@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { PlusIcon, MinusIcon } from '@/shared/components/icons/AppIcons';
+import { DecimalInput } from '@/shared/ui/decimal-input';
 import type { DriverProductStock } from '../../hooks/useDriverLoadRequisition';
 
 export interface RequisitionLineItem {
@@ -110,20 +111,20 @@ export const CompactStepper = memo(function CompactStepper({
         >
           <PlusIcon size={11} />
         </button>
-        <input
-          type="text" inputMode="decimal"
+        <DecimalInput
+          aria-label={unitLabel}
+          allowDecimal={isDecimal}
+          showErrorMessage={false}
           step={step}
           className="no-spin-arrows"
           min={min}
           max={max}
-          value={isNaN(value) ? '' : value}
-          onChange={(e) => {
-            const parsed = isDecimal ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
+          value={isNaN(value) ? 0 : value}
+          onValueChange={(parsed) => {
             // INV-VAN-LOAD-QTY-AVAILABILITY-GATE: a typed qty never
             // escapes the stepper's declared min/max — the input's max
             // attribute alone does not stop typing a bigger number.
-            if (!isNaN(parsed)) onChange(Math.min(max, Math.max(min, parsed)));
-            else if (e.target.value === '') onChange(0);
+            onChange(Math.min(max, Math.max(min, parsed)));
           }}
           onFocus={(e) => e.target.select()}
           style={{

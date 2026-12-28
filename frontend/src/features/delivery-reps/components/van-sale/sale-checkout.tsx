@@ -32,7 +32,8 @@ export function SaleCheckout({
   // still accepts a PIN-approved 0-total sale (open product
   // decision), so this is a frontend block only.
   const hasChargedLine = cart.some((c) => !c.isBonus && c.qty > 0 && c.unitPrice > 0);
-  const isZeroTotal = cartTotal <= 0 || (cart.length > 0 && !hasChargedLine);
+  const hasInvalidDecimal = !Number.isFinite(cartTotal) || cart.some((c) => c.lineDiscount != null && !Number.isFinite(c.lineDiscount));
+  const isZeroTotal = hasInvalidDecimal || cartTotal <= 0 || (cart.length > 0 && !hasChargedLine);
   return (
     <div
       id="van-sale-checkout-card"

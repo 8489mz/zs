@@ -12,10 +12,13 @@
 
 const ARABIC_DIGITS = /[٠-٩۰-۹٫٬]/g;
 
-export function normalizeArabicDigits(value: string): string {
+export function normalizeArabicDigits(
+  value: string,
+  options?: { preserveThousandsSeparator?: boolean },
+): string {
   return value.replace(ARABIC_DIGITS, (ch) => {
     if (ch === "٫") return ".";
-    if (ch === "٬") return "";
+    if (ch === "٬") return options?.preserveThousandsSeparator ? ch : "";
     const code = ch.charCodeAt(0);
     return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
   });
@@ -52,7 +55,9 @@ function setValue(input: HTMLInputElement, value: string, caret: number): void {
 }
 
 function insertConverted(input: HTMLInputElement, raw: string): void {
-  const text = normalizeArabicDigits(raw);
+  const text = normalizeArabicDigits(raw, {
+    preserveThousandsSeparator: input.dataset.decimalInput === "true",
+  });
   const start = input.selectionStart ?? input.value.length;
   const end = input.selectionEnd ?? input.value.length;
   const next = input.value.slice(0, start) + text + input.value.slice(end);
@@ -97,7 +102,13 @@ export function initArabicDigitInputs(): void {
       const input = event.target;
       if (!isNumericInput(input) || !hasArabicDigits(input.value)) return;
       const caret = input.selectionStart ?? input.value.length;
-      setValue(input, normalizeArabicDigits(input.value), caret);
+      setValue(
+        input,
+        normalizeArabicDigits(input.value, {
+          preserveThousandsSeparator: input.dataset.decimalInput === "true",
+        }),
+        caret,
+      );
     },
     true,
   );
