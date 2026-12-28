@@ -14,6 +14,16 @@ describe('expectedSettleCash (INV-VAN-SETTLE-EXPECTED-NET)', () => {
     expect(900 - expected).toBe(0);
   });
 
+  it('collected 1000.20, expenses 100, counted 900.20 is a match (rounding)', () => {
+    const expected = expectedSettleCash({
+      cashCollected: 1000.2,
+      totalTripExpenses: 100,
+      netExpectedCash: 1000.2,
+    });
+    expect(expected).toBe(900.2);
+    expect(Math.round((900.2 - expected) * 100) / 100).toBe(0);
+  });
+
   it('server expectedCashToRemit is already net and wins', () => {
     expect(
       expectedSettleCash({

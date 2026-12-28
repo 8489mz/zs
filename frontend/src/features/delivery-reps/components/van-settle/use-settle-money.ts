@@ -16,13 +16,16 @@ export function expectedSettleCash(input: {
   totalTripExpenses: number;
   netExpectedCash: number;
 }): number {
+  const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
   if (input.expectedCashToRemit != null) {
-    return Math.max(0, Number(input.expectedCashToRemit) || 0);
+    return round2(Math.max(0, Number(input.expectedCashToRemit) || 0));
   }
   if (input.cashCollected != null) {
-    return Math.max(0, (Number(input.cashCollected) || 0) - input.totalTripExpenses);
+    return round2(
+      Math.max(0, (Number(input.cashCollected) || 0) - input.totalTripExpenses),
+    );
   }
-  return input.netExpectedCash;
+  return round2(input.netExpectedCash);
 }
 
 export function useSettleMoney({

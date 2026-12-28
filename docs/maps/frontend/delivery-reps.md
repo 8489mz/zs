@@ -16,5 +16,5 @@
 - **Outbound (4):** `customers` (1), `products` (1), `sales` (2), `settings` (2)
 - **Inbound (0):** none
 
-## Linked Feature Tests (82)
-- `__tests__/AdminSettingsDialog.spec.tsx`, `__tests__/VanSalesReceiptModal.spec.tsx`, `__tests__/useVanSale.credit-pricing.spec.tsx`, `__tests__/van-price-proof.spec.ts`, `api/van-sales/van-receipt-keys-parity.spec.ts`, `api/van-sales/van-receipt-settings-cache.spec.ts`, `api/van-sales/van-sales-admin-ops.spec.ts`, `components/AdminSettleTripModal.count-qty-layout.spec.tsx`, `components/AdminSettleTripModal.offline-sync-confirm.spec.tsx`, `components/TargetMetricsCard.spec.tsx`, `components/VanAboutBrandLine.spec.tsx`, `components/VanAdminReviewTabs.spec.tsx` *(+70 more)*
+## Linked Feature Tests (83)
+- `__tests__/AdminSettingsDialog.spec.tsx`, `__tests__/VanSalesReceiptModal.spec.tsx`, `__tests__/useVanSale.credit-pricing.spec.tsx`, `__tests__/van-price-proof.spec.ts`, `api/van-sales/van-receipt-keys-parity.spec.ts`, `api/van-sales/van-receipt-settings-cache.spec.ts`, `api/van-sales/van-sales-admin-ops.spec.ts`, `components/AdminSettleTripModal.count-qty-layout.spec.tsx`, `components/AdminSettleTripModal.offline-sync-confirm.spec.tsx`, `components/TargetMetricsCard.spec.tsx`, `components/VanAboutBrandLine.spec.tsx`, `components/VanAdminReviewTabs.spec.tsx` *(+71 more)*
