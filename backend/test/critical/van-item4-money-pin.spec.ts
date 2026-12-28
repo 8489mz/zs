@@ -21,10 +21,14 @@ import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import type { Database } from '../../src/database/database.types';
-import { resolveDamagedSwapPrices } from '../../src/modules/delivery-reps/services/van-returns/refund-legs-cluster.slice';
+import {
+  fetchLateDiscountTotals,
+  resolveDamagedSwapPrices,
+} from '../../src/modules/delivery-reps/services/van-returns/refund-legs-cluster.slice';
 import { getRepMonthlyFigures } from '../../src/modules/delivery-reps/services/rep-month-figures.helper';
 import {
   allocateInvoiceDiscount,
+  allocateLegacySaleLines,
   deriveInvoiceLevelDiscount,
 } from '../../src/modules/sales/engines/invoice-discount.engine';
 import { MobileAttendanceService } from '../../src/modules/hr/mobile-attendance.service';
@@ -144,6 +148,76 @@ async function main(): Promise<void> {
     });
     assert.equal(allocTen[0].netLineTotal, 370);
     assert.equal(allocTen[0].allocatedDiscount, 10);
+
+    // ---- Tax-inclusive derivation (Claude PR94): tax is not a discount ----
+    const inclNone = {
+      total: 114,
+      tax_amount: 14,
+      delivery_fee: 0,
+      service_charge: 0,
+      tip_amount: 0,
+      prices_include_tax: true,
+    };
+    assert.equal(deriveInvoiceLevelDiscount({ sale: inclNone, lines: [{ line_total: 114 }], digits: 2 }), 0);
+    const inclAlloc = allocateLegacySaleLines(inclNone, [{ line_total: 114, qty: 1 }], 2);
+    assert.equal(inclAlloc[0].allocatedDiscount, 0);
+    assert.equal(inclAlloc[0].allocatedTax, 14);
+    assert.equal(inclAlloc[0].netLineTotal, 100);
+    const inclDisc = {
+      total: 102.6,
+      tax_amount: 12.6,
+      delivery_fee: 0,
+      service_charge: 0,
+      tip_amount: 0,
+      prices_include_tax: true,
+    };
+    assert.equal(deriveInvoiceLevelDiscount({ sale: inclDisc, lines: [{ line_total: 114 }], digits: 2 }), 11.4);
+    assert.equal(allocateLegacySaleLines(inclDisc, [{ line_total: 114, qty: 1 }], 2)[0].netLineTotal, 90);
+    const inclFees = {
+      total: 129,
+      tax_amount: 14,
+      delivery_fee: 10,
+      service_charge: 11.4,
+      tip_amount: 5,
+      prices_include_tax: true,
+    };
+    assert.equal(deriveInvoiceLevelDiscount({ sale: inclFees, lines: [{ line_total: 114 }], digits: 2 }), 11.4);
+    const exclFees = {
+      total: 129,
+      tax_amount: 14,
+      delivery_fee: 10,
+      service_charge: 10,
+      tip_amount: 5,
+      prices_include_tax: false,
+    };
+    assert.equal(deriveInvoiceLevelDiscount({ sale: exclFees, lines: [{ line_total: 100 }], digits: 2 }), 10);
+    assert.equal(allocateLegacySaleLines(exclFees, [{ line_total: 100, qty: 1 }], 2)[0].netLineTotal, 90);
+    const exclNone = {
+      total: 114,
+      tax_amount: 14,
+      delivery_fee: 0,
+      service_charge: 0,
+      tip_amount: 0,
+      prices_include_tax: false,
+    };
+    assert.equal(deriveInvoiceLevelDiscount({ sale: exclNone, lines: [{ line_total: 100 }], digits: 2 }), 0);
+
+    // ---- Late-discount read fails closed (Claude PR94 item 4) ----
+    assert.deepEqual(
+      await fetchLateDiscountTotals(anyDb, 't1', 1),
+      { amount: 0, cashAmount: 0, creditAmount: 0, electronicAmount: 0 },
+      'missing table reads zero',
+    );
+    await pg.exec(`CREATE TABLE van_late_discounts (tenant_id text, sale_id bigint, amount numeric)`);
+    await assert.rejects(() => fetchLateDiscountTotals(anyDb, 't1', 1), 'broken table must throw, not read zero');
+    await pg.exec(`DROP TABLE van_late_discounts`);
+    await pg.exec(
+      `CREATE TABLE van_late_discounts (tenant_id text, sale_id bigint, amount numeric, cash_amount numeric, credit_amount numeric, electronic_amount numeric)`,
+    );
+    await pg.exec(`INSERT INTO van_late_discounts VALUES ('t1', 1, 40, 10, 10, 10)`);
+    await assert.rejects(() => fetchLateDiscountTotals(anyDb, 't1', 1), 'legs not summing to amount must throw');
+    await pg.exec(`UPDATE van_late_discounts SET cash_amount = 40, credit_amount = 0, electronic_amount = 0`);
+    assert.equal((await fetchLateDiscountTotals(anyDb, 't1', 1)).cashAmount, 40);
 
     // ---- Monthly figures exclude reversed collections ----
     const now = new Date();

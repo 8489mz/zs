@@ -140,8 +140,10 @@ export function allocateVanSaleLinePricing(input: {
  * appliedInvoiceDiscount + system cash discount. For a stored
  * invoice the invoice-level part is derived, never guessed:
  * sum(line_total) minus the goods amount the customer actually
- * owed (total - delivery/service/tip - tax, the same identity in
- * both tax modes). Old invoices are NOT rewritten; readers that
+ * owed (total - delivery/service/tip, minus tax ONLY when prices
+ * exclude tax — inclusive tax already sits inside total and
+ * line_total, so subtracting it invents a discount equal to the
+ * tax, which allocation then subtracts again as allocatedTax). Old invoices are NOT rewritten; readers that
  * backfill NULL net pricing use this derivation so they stop
  * double-counting, and stored wrong net lines stay as history
  * (impact report: docs/reviews/VAN_LINE_DISCOUNT_DOUBLE_COUNT_20261228.md).
@@ -153,6 +155,7 @@ export function deriveInvoiceLevelDiscount(input: {
     delivery_fee?: unknown;
     service_charge?: unknown;
     tip_amount?: unknown;
+    prices_include_tax?: unknown;
   };
   lines: Array<{ line_total?: unknown; lineTotal?: unknown }>;
   digits: MoneyDigits;
@@ -165,7 +168,7 @@ export function deriveInvoiceLevelDiscount(input: {
     Number(input.sale.delivery_fee || 0) -
     Number(input.sale.service_charge || 0) -
     Number(input.sale.tip_amount || 0) -
-    Number(input.sale.tax_amount || 0);
+    (Boolean(input.sale.prices_include_tax) ? 0 : Number(input.sale.tax_amount || 0));
   return Math.max(0, round(lineSum - goodsOwed));
 }
 

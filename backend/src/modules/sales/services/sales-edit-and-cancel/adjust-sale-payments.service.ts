@@ -30,6 +30,7 @@ import {
 import { formatCreditLimitExceededMessage } from '../credit-limit-message';
 import { exceedsCreditLimit } from '../../../../common/utils/customer-credit-limit';
 import {
+  assertSaleHasNoVanLateDiscount,
   assertVanTripNotSettled,
   lockVanTripRow,
   applyTripCounterDelta,
@@ -191,6 +192,7 @@ export class AdjustSalePaymentsService {
           422,
         );
       }
+      await assertSaleHasNoVanLateDiscount(trx, scope.tenantId, saleId, 'adjust');
       const currentPayments = await trx
         .selectFrom('sale_payments')
         .select(['amount', 'payment_channel'])

@@ -21,7 +21,7 @@ discount totals **380**, but its stored net lines summed to **360**.
 - Legacy backfill readers (ordinary sale return, legacy reconciliation,
   return relief preview) derive the invoice-level part from stored
   data instead of trusting `sales.discount`:
-  `sum(line_total) - (total - delivery_fee - service_charge - tip_amount - tax_amount)`
+  `sum(line_total) - (total - delivery_fee - service_charge - tip_amount - (prices_include_tax ? 0 : tax_amount))`
   (`deriveInvoiceLevelDiscount`), so a NULL-net legacy line backfills
   correctly.
 - **No stored invoice is rewritten.** Old `net_line_total` /

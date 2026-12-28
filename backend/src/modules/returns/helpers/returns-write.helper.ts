@@ -56,14 +56,19 @@ export function buildSaleReturnLine(
   requestItem: ReturnRequestItem,
   history: { qty: number; amount: number; tax: number } = { qty: 0, amount: 0, tax: 0 },
   digits: MoneyDigits,
+  // INV-VAN-RETURN-CAP-NET-LATE-DISCOUNT: netFactor scales the
+  // stored line (net + tax together) to the invoice value NET of a
+  // supervisor late discount, so a partial return prices at what
+  // the customer actually paid per unit. Default 1 = unchanged.
+  netFactor = 1,
 ): PreparedReturnLine {
   const money = (value: number) => roundMoney(value, digits);
   const soldQty = Number(source.qty || 0);
   if (!(soldQty > 0) || history.qty + requestItem.qty > soldQty + 0.000001) {
     throw new AppError('كمية المرتجع تتجاوز الكمية المباعة', 'RETURN_QUANTITY_EXCEEDED', 400);
   }
-  const sourceNetLineTotal = Number(source.net_line_total ?? source.line_total ?? 0);
-  const sourceTax = Number(source.allocated_tax || 0);
+  const sourceNetLineTotal = Number(source.net_line_total ?? source.line_total ?? 0) * netFactor;
+  const sourceTax = Number(source.allocated_tax || 0) * netFactor;
   const sourceLineTotal = sourceNetLineTotal + sourceTax;
   const cumulativeQty = history.qty + requestItem.qty;
   const lineTotal = money((sourceLineTotal * cumulativeQty) / soldQty) - money(history.amount);

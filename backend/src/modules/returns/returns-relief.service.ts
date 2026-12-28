@@ -20,6 +20,7 @@ import {
 } from './engines/conditional-header-discount-return.engine';
 import { allocateInvoiceDiscount, deriveInvoiceLevelDiscount } from '../sales/engines/invoice-discount.engine';
 import { type ReturnInputItem } from './returns.types';
+import { fetchLateDiscountTotals, lateDiscountNetFactor } from '../../common/utils/van-late-discount.helper';
 
 /**
  * ReturnsReliefService — slice S2 of the returns split.
@@ -216,6 +217,14 @@ export class ReturnsReliefService {
       .where(this.tenantPredicate(auth))
       .executeTakeFirst();
     if (!sale) throw new AppError('Invoice not found', 'INVOICE_NOT_FOUND', 404);
+    const lateDiscount = await fetchLateDiscountTotals(this.db, scope.tenantId, Number(sale.id));
+    if (lateDiscount.amount > 0 && (payload.forfeitHeaderDiscount || payload.goodwillRefundAmount != null)) {
+      throw new AppError(
+        'إلغاء خصم الفاتورة أو التسوية الودية غير متاح على فاتورة عليها خصم لاحق؛ المرتجع يُحسب صافي الخصم اللاحق',
+        'FORFEIT_LATE_DISCOUNT_NOT_SUPPORTED',
+        400,
+      );
+    }
     const saleItems = await this.db
       .selectFrom('sale_items')
       .selectAll()
@@ -223,6 +232,7 @@ export class ReturnsReliefService {
       .where(this.tenantPredicate(auth))
       .orderBy('id', 'asc')
       .execute();
+    const returnNetFactor = lateDiscountNetFactor({ sale, lines: saleItems, lateAmount: lateDiscount.amount });
     const returnedRows = await this.db
       .selectFrom('return_items as ri')
       .innerJoin('return_documents as rd', (join) =>
@@ -287,6 +297,7 @@ export class ReturnsReliefService {
             tax: returnedTaxByLine.get(saleLineId) || 0,
           },
           moneyDigits,
+          returnNetFactor,
         ),
         saleItemId: saleLineId,
       });
@@ -301,7 +312,7 @@ export class ReturnsReliefService {
     // selects which mode prices this preview (and validates any
     // goodwill against it).
     let forfeit: ConditionalDiscountForfeitResult | null = null;
-    if (Number(sale.discount || 0) > 0) {
+    if (Number(sale.discount || 0) > 0 && lateDiscount.amount <= 0) {
       forfeit = this.computeForfeitForReturn({
         sale,
         saleItems,

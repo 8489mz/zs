@@ -4,6 +4,9 @@ import { roundMoney, type MoneyDigits } from '../../../accounting/engines/money-
 import { ComputeAlreadyReturnedQtyBySaleItemSlice } from './compute-already-returned-qty.slice';
 import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
 import { vanTierBasePrice } from '../van-field-sales/van-line-unit-price.helper';
+import { fetchLateDiscountTotals, type LateDiscountTotals } from '../../../../common/utils/van-late-discount.helper';
+
+export { fetchLateDiscountTotals, type LateDiscountTotals };
 
 /**
  * Computes the effective net unit price (including pro-rated invoice discount,
@@ -80,53 +83,6 @@ export const DAMAGED_RETURN_REASONS = ['damaged', 'expired', 'manufacturing_defe
 
 export function isDamagedReturnReason(reason: unknown): boolean {
   return (DAMAGED_RETURN_REASONS as readonly string[]).includes(String(reason || ''));
-}
-
-export interface LateDiscountTotals {
-  amount: number;
-  cashAmount: number;
-  creditAmount: number;
-  electronicAmount: number;
-}
-
-/**
- * INV-VAN-RETURN-CAP-NET-LATE-DISCOUNT: every return-side cap reads the
- * invoice NET of supervisor late discounts already granted on it.
- * The 100/40 case Claude proved: invoice 100, late discount 40,
- * then a full return refunded another 100 — 140 out on a 100 sale.
- * The split amounts say WHICH leg the discount already relieved,
- * so the cash leg shrinks by cash_amount, the credit leg by
- * credit_amount, and the unified invoice cap by the whole amount.
- * A minimal harness without the table reads zero (the table has
- * existed in production since migration 0390).
- */
-export async function fetchLateDiscountTotals(q: any, tenantId: string, saleId: number): Promise<LateDiscountTotals> {
-  const zero = { amount: 0, cashAmount: 0, creditAmount: 0, electronicAmount: 0 };
-  try {
-    const reg = await sql<{ tbl: string | null }>`select to_regclass('public.van_late_discounts')::text as tbl`.execute(
-      q,
-    );
-    if (!reg.rows?.[0]?.tbl) return zero;
-    const row = await q
-      .selectFrom('van_late_discounts')
-      .select([
-        sql<number>`COALESCE(SUM(amount), 0)`.as('amount'),
-        sql<number>`COALESCE(SUM(cash_amount), 0)`.as('cashAmount'),
-        sql<number>`COALESCE(SUM(credit_amount), 0)`.as('creditAmount'),
-        sql<number>`COALESCE(SUM(electronic_amount), 0)`.as('electronicAmount'),
-      ])
-      .where('tenant_id', '=', tenantId)
-      .where('sale_id', '=', Number(saleId))
-      .executeTakeFirst();
-    return {
-      amount: Number(row?.amount || 0),
-      cashAmount: Number(row?.cashAmount || 0),
-      creditAmount: Number(row?.creditAmount || 0),
-      electronicAmount: Number(row?.electronicAmount || 0),
-    };
-  } catch {
-    return zero;
-  }
 }
 
 /**

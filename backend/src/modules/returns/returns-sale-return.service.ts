@@ -25,6 +25,7 @@ import { allocateLegacySaleLines } from '../sales/engines/invoice-discount.engin
 import { restoreImportLotsFromSalesReturn } from '../import-sales/helpers/import-lot-allocation.helper';
 import { type ReturnInputItem, type ExchangeReturnContext, type ReturnDocumentInput } from './returns.types';
 import { exactBaseQty, roundBaseQty } from '../../common/utils/unit-base-qty.util';
+import { fetchLateDiscountTotals, lateDiscountNetFactor } from '../../common/utils/van-late-discount.helper';
 
 /**
  * ReturnsSaleReturnService — slice S5 of the returns split.
@@ -96,6 +97,11 @@ export class ReturnsSaleReturnService {
     const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, scope.tenantId));
     const sale = await trx.selectFrom('sales').selectAll().where('id', '=', Number(payload.invoiceId)).where('status', '=', 'posted').where(this.tenantPredicate(auth)).forUpdate().executeTakeFirst();
     if (!sale) throw new AppError('Invoice not found', 'INVOICE_NOT_FOUND', 404);
+    // INV-VAN-RETURN-CAP-NET-LATE-DISCOUNT: the generic return caps
+    // NET of supervisor late discounts, per leg, exactly like the
+    // field return — otherwise 70 invoice + 30 late discount
+    // refunds another 70 through /returns.
+    const lateDiscount = await fetchLateDiscountTotals(trx, scope.tenantId, Number(sale.id));
     // INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: the generic
     // /returns path must refuse a cash refund on a settled van trip
     // exactly like the field-return approval does — the cash was
@@ -158,8 +164,11 @@ export class ReturnsSaleReturnService {
     if (exchangePrepared && (payload.forfeitHeaderDiscount || payload.goodwillRefundAmount != null)) {
       throw new AppError('إلغاء خصم الفاتورة أو التسوية الودية غير متاح مع الاستبدال', 'FORFEIT_EXCHANGE_NOT_SUPPORTED', 400);
     }
-    if (exchangePrepared && (!sale.customer_id || (!isSettledCodDelivery && hasUnpaidExchangeBalance(Number(sale.total), Number(sale.paid_amount), Number(sale.store_credit_used || 0), moneyDigits)))) {
+    if (exchangePrepared && (!sale.customer_id || (!isSettledCodDelivery && hasUnpaidExchangeBalance(Number(sale.total) - lateDiscount.amount, Math.max(0, Number(sale.paid_amount) - lateDiscount.cashAmount - lateDiscount.electronicAmount), Number(sale.store_credit_used || 0), moneyDigits)))) {
       throw new AppError('الاستبدال يتطلب فاتورة مسددة وعميلها مسجلاً؛ سوِّ المديونية أولاً', 'EXCHANGE_UNPAID_SOURCE', 422);
+    }
+    if (lateDiscount.amount > 0 && (payload.forfeitHeaderDiscount || payload.goodwillRefundAmount != null)) {
+      throw new AppError('إلغاء خصم الفاتورة أو التسوية الودية غير متاح على فاتورة عليها خصم لاحق؛ المرتجع يُحسب صافي الخصم اللاحق', 'FORFEIT_LATE_DISCOUNT_NOT_SUPPORTED', 400);
     }
     if (payload.settlementMode === 'store_credit' && !sale.customer_id) {
       throw new AppError('رصيد المتجر يتطلب عميلاً مرتبطاً بالفاتورة', 'RETURN_STORE_CREDIT_CUSTOMER_REQUIRED', 400);
@@ -171,6 +180,7 @@ export class ReturnsSaleReturnService {
     }
     const saleItems = await trx.selectFrom('sale_items').selectAll().where('sale_id', '=', Number(payload.invoiceId)).where(this.tenantPredicate(auth)).orderBy('id', 'asc').forUpdate().execute();
     const settlementMode = payload.settlementMode === 'store_credit' ? 'store_credit' : 'refund';
+    const returnNetFactor = lateDiscountNetFactor({ sale, lines: saleItems, lateAmount: lateDiscount.amount });
     // INV-SALE-RETURN-CASH-ONLY: every sale return refunds the FULL
     // amount in CASH from the drawer, never back to the card — there
     // is no shop mechanism to refund to Visa, so a requested 'card'
@@ -184,8 +194,9 @@ export class ReturnsSaleReturnService {
       .where('return_type', '=', 'sale').where('invoice_id', '=', Number(sale.id))
       .where('tenant_id', '=', scope.tenantId).execute();
     // INV-POS-OVERPAYMENT-ACCOUNT-ALLOCATION: refund invoice-applied only; retained excess stays on account.
-    let originalPaid = originalPayments.length
-      ? originalPayments.reduce((sum, row) => sum + Number(row.applied_amount ?? row.amount ?? 0), 0) : Number(sale.paid_amount || 0);
+    let originalPaid = Math.max(0, (originalPayments.length
+      ? originalPayments.reduce((sum, row) => sum + Number(row.applied_amount ?? row.amount ?? 0), 0) : Number(sale.paid_amount || 0))
+      - lateDiscount.cashAmount - lateDiscount.electronicAmount);
     // INV-SALE-RETURN-CASH-ONLY: the original payment split is NOT
     // a cap on cash — the whole paid amount is cash-available, so
     // allocateRefundTenders can only emit a cash leg (after the
@@ -199,7 +210,7 @@ export class ReturnsSaleReturnService {
     // field-cash leg as paid cash once (helper), so the allocation
     // emits a real cash leg for the custody portion instead of
     // receivable-only while the rep still holds the money.
-    const fieldCashLeg = await resolveVanFieldCashLeg({ trx, tenantId: scope.tenantId, sale, originalPayments, linkedVanTripId, exchangePrepared, moneyDigits, roundBookMoney });
+    const fieldCashLeg = Math.max(0, roundBookMoney(await resolveVanFieldCashLeg({ trx, tenantId: scope.tenantId, sale, originalPayments, linkedVanTripId, exchangePrepared, moneyDigits, roundBookMoney }) - lateDiscount.cashAmount, moneyDigits));
     if (fieldCashLeg > 0) {
       originalPaid = Math.max(originalPaid, fieldCashLeg);
       originalCashPaid = Math.max(originalCashPaid, fieldCashLeg);
@@ -399,7 +410,7 @@ export class ReturnsSaleReturnService {
         qty: returnedQtyByLine.get(saleLineId) || 0,
         amount: returnedAmountByLine.get(saleLineId) || 0,
         tax: returnedTaxByLine.get(saleLineId) || 0,
-      }, moneyDigits);
+      }, moneyDigits, returnNetFactor);
       const returnedUnitCost = Number(saleItem.cost_price || 0) / Number(saleItem.unit_multiplier || 1);
       // Serialized goods must always use the traceable retail restock workflow.
       if (isPreparedComposite && (product.track_serials === true || requestItem.serials?.length)) {
@@ -501,6 +512,13 @@ export class ReturnsSaleReturnService {
 
     const originalGoodsTotal = calculateReturnDocumentTotal(normalizedLines, moneyDigits);
     let total = originalGoodsTotal;
+    if (lateDiscount.amount > 0) {
+      const priorReturnedTotal = priorAllocations.reduce((sum, entry) => sum + entry.amount, 0);
+      const goodsCap = roundBookMoney(Number(sale.total || 0) - Number(sale.delivery_fee || 0) - Number(sale.service_charge || 0) - Number(sale.tip_amount || 0) - lateDiscount.amount, moneyDigits);
+      if (roundBookMoney(priorReturnedTotal + total, moneyDigits) > goodsCap + 0.005) {
+        throw new AppError(`إجمالي المرتجعات يتجاوز صافي الفاتورة بعد الخصم اللاحق (${goodsCap})`, 'RETURN_EXCEEDS_NET_LATE_DISCOUNT_CAP', 409);
+      }
+    }
     // INV-RETURN-CONDITIONAL-DISCOUNT-FORFEIT: TWO merchant-chosen
     // modes — the system cannot know whether the header discount was
     // a bundle deal or a general discount, so the dialog shows both
@@ -592,7 +610,7 @@ export class ReturnsSaleReturnService {
       requested: settlementMode === 'store_credit' ? 'store_credit' : refundMethod,
       amount: refundTotal,
       originalCashPaid, originalNonCashPaid,
-      originalDebt: Math.max(0, Number(sale.total || 0) - Number(sale.store_credit_used || 0) - Math.max(originalPaid, Number(sale.paid_amount || 0))),
+      originalDebt: Math.max(0, Number(sale.total || 0) - lateDiscount.amount - Number(sale.store_credit_used || 0) - Math.max(originalPaid, Math.max(0, Number(sale.paid_amount || 0) - lateDiscount.cashAmount - lateDiscount.electronicAmount))),
       previousCashRefunded, previousNonCashRefunded, previousDebtReversed,
       hasCustomer: Boolean(sale.customer_id),
       override: overrideRequested, overrideReason: payload.refundOverrideReason,
@@ -729,7 +747,7 @@ export class ReturnsSaleReturnService {
 
     // Reconcile Customer Loyalty Points on Return (ZS-070)
     if (customerId) {
-      const originalSaleTotal = Number(sale.total) || 1;
+      const originalSaleTotal = Math.max(0.01, Number(sale.total) - lateDiscount.amount) || 1;
 
       // Cumulative returns calculation so repeated partial returns never over-reconcile
       const previousReturns = await trx
