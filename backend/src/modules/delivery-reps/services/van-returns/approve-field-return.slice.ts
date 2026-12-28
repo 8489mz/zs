@@ -12,7 +12,7 @@ import {
   type MoneyDigits,
 } from '../../../accounting/accounting-door';
 import { moveVanStock, sortItemsByProductId } from '../van-common.util';
-import { restoreReturnedInventoryBatches } from '../van-inventory-batches.helper';
+import { restoreReturnedInventoryBatches, restoreReturnedPharmacyBatchesVan } from '../van-inventory-batches.helper';
 import {
   aggregateFieldReturnLines,
   computeEffectiveSaleLineNetUnit,
@@ -651,8 +651,17 @@ export class ApproveFieldReturnSlice {
         // attribute the original batch to.
         // Damaged returns skip the restore — the goods leave the
         // saleable ledger instead of returning to it.
-        if (linkedLine && !isDamaged && ret.sale_id) {
+        if (linkedLine && !isDamaged && ret.sale_id && !hasProvisional) {
           const priorApproved = approvedReturnedBySaleItem.get(Number(linkedLine.id)) || 0;
+          await restoreReturnedPharmacyBatchesVan(
+            trx,
+            Number(ret.sale_id),
+            Number(linkedLine.id),
+            pid,
+            roundBaseQty(priorApproved, unitMultiplier),
+            pieceQty,
+            { tenantId, accountId },
+          );
           await restoreReturnedInventoryBatches(
             trx,
             Number(ret.sale_id),

@@ -179,6 +179,7 @@ export function CollectionReturnForm({
                 }),
               ]}
               placeholder={t('delivery_reps.van_collection_tab.s56', "اختر الفاتورة الأصلية")}
+              stackedOptions
             />
           )}
         </div>
@@ -424,7 +425,7 @@ export function CollectionReturnForm({
       </div>
 
       <div style={{ fontSize: '10.5px', color: '#64748b', lineHeight: 1.4, backgroundColor: '#f8fafc', padding: '6px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-        {t('delivery_reps.van_collection_tab.s77', "تنبيه رقابي: بمجرد الحفظ، يُقيد المرتجع بحالة (قيد مراجعة المشرف) ولن يتم تسوية الحساب أو إضافة البضاعة للسيارة إلا بعد اعتماد الإدارة.")}
+        {t('delivery_reps.van_collection_tab.s77', "تنبيه: البضاعة هتدخل العربية فوراً وتقدر تبيعها، لكن حساب العميل مش هيتسوى إلا بعد اعتماد المشرف.")}
       </div>
 
       <Button

@@ -3,6 +3,7 @@ import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import { AUDIT_EVENT_CODES, AuditService } from '../../../../core/audit/audit.service';
 import { moveVanStock } from '../van-common.util';
+import { deductVanPharmacyBatchesVan, deductVanSaleInventoryBatches } from '../van-inventory-batches.helper';
 
 export class RejectFieldReturnSlice {
   constructor(
@@ -64,6 +65,21 @@ export class RejectFieldReturnSlice {
             409,
           );
         }
+        const scope = { tenantId, accountId: String(ret.account_id || tenantId) };
+        await deductVanPharmacyBatchesVan(
+          trx,
+          Number(mv.product_id),
+          Math.abs(Number(mv.qty || 0)),
+          scope,
+          Number(mv.location_id),
+        );
+        await deductVanSaleInventoryBatches(
+          trx,
+          Number(mv.product_id),
+          Math.abs(Number(mv.qty || 0)),
+          scope,
+          Number(mv.location_id),
+        );
       }
       // P1-07 hardening: conditional flip inside the transaction —
       // only a still-pending row may be rejected; zero rows means

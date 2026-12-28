@@ -8570,7 +8570,7 @@
   "سداد كامل المديونية (": "Full debt settlement (",
   "1. قيمة العقد الأصلي (Original Contract Sum)": "1. Original Contract Sum",
   "حصر الكميات من المخططات وتفكيك الكود الهندسي (BOM) لضبط نسب الخامات والمصنعيات وحساب الأرباح قبل توقيع العقد.": "Quantities estimation from drawings and dismantling the engineering code (BOM) to adjust raw material and factory ratios and calculate profits before signing the contract.",
-  "تنبيه رقابي: بمجرد الحفظ، يُقيد المرتجع بحالة (قيد مراجعة المشرف) ولن يتم تسوية الحساب أو إضافة البضاعة للسيارة إلا بعد اعتماد الإدارة.": "Regulatory alert: Once saved, the return is recorded as (Under Supervisor Review) and the account will not be settled or the goods added to the vehicle until management approval.",
+  "تنبيه رقابي: بمجرد الحفظ، يُقيد المرتجع بحالة (قيد مراجعة المشرف) ولن يتم تسوية الحساب أو إضافة البضاعة للسيارة إلا بعد اعتماد الإدارة.": "Note: The goods enter the vehicle immediately and can be resold, but the customer account is settled only after supervisor approval.",
   "تعذر تحديث الخدمة": "Failed to update service",
   "ملخص قيمة المخزون": "Inventory value summary",
   "ترك الموظف": "The employee left",

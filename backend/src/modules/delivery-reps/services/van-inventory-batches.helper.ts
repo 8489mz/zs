@@ -588,3 +588,142 @@ async function physicalPooledQtyAtSource(
   const preLoadBatchQty = batchQty + Number(input.movedQty || 0);
   return Number((preLoadLocationQty - preLoadBatchQty).toFixed(3));
 }
+
+/** Pharmacy twin of restoreReturnedInventoryBatches for van returns. */
+export async function restoreReturnedPharmacyBatchesVan(
+  trx: Kysely<Database>,
+  saleId: number,
+  saleItemId: number,
+  productId: number,
+  previousReturnedBaseQty: number,
+  returnBaseQty: number,
+  scope: Scope,
+): Promise<void> {
+  const trxAny = trx;
+  if (!(await tableExists(trx, 'sale_pharmacy_batch_allocations'))) return;
+  const allocations = await trxAny
+    .selectFrom('sale_pharmacy_batch_allocations')
+    .selectAll()
+    .where('tenant_id', '=', scope.tenantId)
+    .where('sale_id', '=', saleId)
+    .where('sale_item_id', '=', saleItemId)
+    .where('product_id', '=', productId)
+    .orderBy('id', 'desc')
+    .forUpdate()
+    .execute();
+  if (!allocations.length) {
+    const drug =
+      (await tableExists(trx, 'pharmacy_drugs')) &&
+      (await trxAny
+        .selectFrom('pharmacy_drugs')
+        .select('id')
+        .where('tenant_id', '=', scope.tenantId)
+        .where('product_id', '=', productId)
+        .executeTakeFirst());
+    const anyBatch =
+      (await tableExists(trx, 'pharmacy_batches')) &&
+      (await trxAny
+        .selectFrom('pharmacy_batches')
+        .select('id')
+        .where('tenant_id', '=', scope.tenantId)
+        .where('product_id', '=', productId)
+        .limit(1)
+        .executeTakeFirst());
+    if (drug || anyBatch) {
+      throw new AppError(
+        'الفاتورة بلا تخصيص تشغيلة رغم وجود سجل تشغيلات للصنف؛ يلزم مصالحة قبل المرتجع',
+        'PHARMACY_BATCH_RECONCILIATION_REQUIRED',
+        422,
+      );
+    }
+    return;
+  }
+  let skip = Number(previousReturnedBaseQty.toFixed(3));
+  let remaining = Number(returnBaseQty.toFixed(3));
+  const today = await resolveBusinessDateKey(trx, scope.tenantId, new Date());
+  for (const allocation of allocations) {
+    const sold = Number(allocation.quantity);
+    const previouslyRestored = Math.min(sold, skip);
+    skip = Number((skip - previouslyRestored).toFixed(3));
+    const restore = Math.min(Number((sold - previouslyRestored).toFixed(3)), remaining);
+    if (restore <= 0) continue;
+    const batch = await trxAny
+      .selectFrom('pharmacy_batches')
+      .select(['id', 'quantity', 'expiry_date'])
+      .where('tenant_id', '=', scope.tenantId)
+      .where('id', '=', Number(allocation.pharmacy_batch_id))
+      .forUpdate()
+      .executeTakeFirstOrThrow();
+    const expiry = String(batch.expiry_date || '').slice(0, 10);
+    const expired = !expiry || (expiry.length === 7 ? expiry < today.slice(0, 7) : expiry < today);
+    await updateBatchRow(trxAny, 'pharmacy_batches', scope.tenantId, Number(batch.id), {
+      quantity: Number((Number(batch.quantity) + restore).toFixed(3)),
+      status: expired ? 'expired' : 'active',
+      updated_at: sql`NOW()`,
+    });
+    remaining = Number((remaining - restore).toFixed(3));
+    if (remaining <= 0) break;
+  }
+  if (remaining > 0) throw new AppError('كمية المرتجع تتجاوز التشغيلة المباعة', 'PHARMACY_BATCH_RETURN_EXCEEDED', 422);
+}
+
+/** Pharmacy FEFO deduction used when a provisional return is rejected. */
+export async function deductVanPharmacyBatchesVan(
+  trx: Kysely<Database>,
+  productId: number,
+  qty: number,
+  scope: Scope,
+  vanLocationId: number,
+): Promise<void> {
+  const trxAny = trx;
+  if (!(await tableExists(trx, 'pharmacy_batches'))) return;
+  const drug =
+    (await tableExists(trx, 'pharmacy_drugs')) &&
+    (await trxAny
+      .selectFrom('pharmacy_drugs')
+      .select('id')
+      .where('product_id', '=', productId)
+      .where('tenant_id', '=', scope.tenantId)
+      .executeTakeFirst());
+  const linkedBatch = await trxAny
+    .selectFrom('pharmacy_batches')
+    .select('id')
+    .where('product_id', '=', productId)
+    .where('tenant_id', '=', scope.tenantId)
+    .executeTakeFirst();
+  if (!drug && !linkedBatch) return;
+  const today = await resolveBusinessDateKey(trx, scope.tenantId, new Date());
+  let remaining = Number(Number(qty || 0).toFixed(3));
+  const batches = await trxAny
+    .selectFrom('pharmacy_batches')
+    .selectAll()
+    .where('product_id', '=', productId)
+    .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+    .where('status', '=', 'active')
+    .where('quantity', '>', 0)
+    .where((eb: any) => eb.or([eb('location_id', '=', vanLocationId), eb('location_id', 'is', null)]))
+    .orderBy('expiry_date', 'asc')
+    .orderBy('id', 'asc')
+    .forUpdate()
+    .execute();
+  for (const batch of batches) {
+    if (remaining <= 0) break;
+    const expiry = String(batch.expiry_date || '').slice(0, 10);
+    if (!expiry || (expiry.length === 7 ? expiry < today.slice(0, 7) : expiry < today.slice(0, 10))) continue;
+    const take = Math.min(Number(batch.quantity || 0), remaining);
+    const nextQty = Number((Number(batch.quantity || 0) - take).toFixed(3));
+    await updateBatchRow(trxAny, 'pharmacy_batches', scope.tenantId, Number(batch.id), {
+      quantity: nextQty,
+      status: nextQty <= 0 ? 'depleted' : 'active',
+      updated_at: sql`NOW()`,
+    });
+    remaining = Number((remaining - take).toFixed(3));
+  }
+  if (remaining > 0) {
+    throw new AppError(
+      'لا توجد كمية كافية من تشغيلة دوائية سارية الصلاحية في سيارة التوزيع',
+      'PHARMACY_FEFO_STOCK_UNAVAILABLE',
+      422,
+    );
+  }
+}

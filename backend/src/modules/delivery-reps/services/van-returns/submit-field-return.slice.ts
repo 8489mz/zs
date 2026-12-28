@@ -20,7 +20,8 @@ import {
   tripAvailableCash,
 } from './refund-legs-cluster.slice';
 import { findFieldReturnByClientTxId } from '../van-client-tx-idempotency.helper';
-import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
+import { exactBaseQty, roundBaseQty } from '../../../../common/utils/unit-base-qty.util';
+import { restoreReturnedInventoryBatches, restoreReturnedPharmacyBatchesVan } from '../van-inventory-batches.helper';
 
 export type SubmitFieldReturnBoundDeps = {
   computeAlreadyReturnedQtyBySaleItem(tenantId: string, saleIds: number[]): Promise<Map<number, number>>;
@@ -577,6 +578,34 @@ export class SubmitFieldReturnSlice {
             skipGlobalUpdate: false,
             unitCost: 0,
           });
+        }
+        // Batch-tracked goods are only truly resellable when their
+        // original FEFO batch is restored too; approval skips this
+        // restore for provisional returns so it never happens twice.
+        for (const [saleItemId, requestedQty] of aggregated.qtyBySaleItemId) {
+          const line = saleLines.find((sl: any) => Number(sl.id) === saleItemId);
+          if (!line) continue;
+          const mult = Number(line.unit_multiplier || 1);
+          const previousBaseQty = roundBaseQty(alreadyReturnedBySaleItem.get(saleItemId) || 0, mult);
+          const returnBaseQty = exactBaseQty(requestedQty, mult > 0 ? mult : 1);
+          await restoreReturnedPharmacyBatchesVan(
+            trx,
+            Number(payload.saleId),
+            saleItemId,
+            Number(line.product_id),
+            previousBaseQty,
+            returnBaseQty,
+            { tenantId, accountId },
+          );
+          await restoreReturnedInventoryBatches(
+            trx,
+            Number(payload.saleId),
+            saleItemId,
+            Number(line.product_id),
+            previousBaseQty,
+            returnBaseQty,
+            { tenantId, accountId },
+          );
         }
       }
       const docNo = await generateDailySequenceNumber(trxAny, this.db, 'van_field_returns', 'doc_no', 'VRET', tenantId);

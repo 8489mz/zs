@@ -26,6 +26,8 @@ export interface CustomSelectProps {
   mobileListOnly?: boolean;
   onCreateOption?: (query: string) => void | Promise<void>;
   createOptionLabel?: (query: string) => string;
+  /** Long option details render under the label instead of squeezing it. */
+  stackedOptions?: boolean;
 }
 
 export function CustomSelect({
@@ -41,6 +43,7 @@ export function CustomSelect({
   mobileListOnly = true,
   onCreateOption,
   createOptionLabel,
+  stackedOptions = false,
 }: CustomSelectProps) {
   const { t } = useTranslation();
   const { i18n } = useTranslation();
@@ -486,9 +489,10 @@ export function CustomSelect({
                     style={{
                       fontWeight: isSelected || isHighlighted ? 700 : 500,
                       display: 'flex',
-                      alignItems: 'center',
+                      flexDirection: stackedOptions ? 'column' : 'row',
+                      alignItems: stackedOptions ? 'stretch' : 'center',
                       justifyContent: 'space-between',
-                      gap: '8px',
+                      gap: stackedOptions ? '2px' : '8px',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
@@ -522,10 +526,12 @@ export function CustomSelect({
                           padding: opt.hint.startsWith('#') || /^\d+$/.test(opt.hint) ? '1px 6px' : '0',
                           fontFamily: opt.hint.startsWith('#') || /^\d+$/.test(opt.hint) ? 'monospace' : 'inherit',
                           fontWeight: opt.hint.startsWith('#') || /^\d+$/.test(opt.hint) ? 700 : 500,
-                          flexShrink: 0,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
+                          flexShrink: stackedOptions ? 1 : 0,
+                          overflow: stackedOptions ? 'visible' : 'hidden',
+                          textOverflow: stackedOptions ? 'clip' : 'ellipsis',
+                          whiteSpace: stackedOptions ? 'normal' : 'nowrap',
+                          overflowWrap: stackedOptions ? 'anywhere' : undefined,
+                          lineHeight: stackedOptions ? 1.5 : undefined,
                         }}
                       >
                         {isEn && opt.hint ? (translateUiText(opt.hint) || opt.hint) : opt.hint}
