@@ -319,6 +319,7 @@ async function testUpdateSaleTripLock(): Promise<void> {
   const editPayload: any = {
     items: [{ productId: 1, qty: 1, unitPrice: 50 }],
     editReason: 'تصحيح سعر',
+    managerPin: '1234',
     paymentType: 'cash',
   };
   // The trip row is locked before the guard, and the guard now

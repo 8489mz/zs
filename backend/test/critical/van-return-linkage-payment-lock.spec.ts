@@ -1317,7 +1317,10 @@ async function main(): Promise<void> {
             amount: 500,
           })
           .execute();
-        await expectCode(service.cancelSale(220, 'test cancel', '4321', ADMIN as never), 'SALE_CANCEL_HAS_LATER_PAYMENTS');
+        await expectCode(
+          service.cancelSale(220, 'test cancel', '4321', ADMIN as never),
+          'SALE_CANCEL_HAS_LATER_PAYMENTS',
+        );
         assert.equal((await saleRow(db, 220)).status, 'posted');
         console.log('9a/9b. DTO invoiceId + cancel-with-later-payments refusals, passed');
       } finally {
