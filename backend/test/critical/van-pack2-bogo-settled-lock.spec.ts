@@ -719,6 +719,7 @@ async function main(): Promise<void> {
           {
             payments: [{ paymentChannel: 'cash', amount: 200 }],
             reason: 'تصحيح دفعات',
+            managerPin: '1234',
           } as never,
           adminAuth,
         ),

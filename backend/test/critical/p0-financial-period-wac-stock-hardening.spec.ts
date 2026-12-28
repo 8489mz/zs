@@ -625,8 +625,10 @@ async function test5_WacReblendCancelSaleAndVanReturn(): Promise<void> {
       `);
       await db.transaction().execute((trx) => posting.postSale(trx, 500, ADMIN_AUTH));
 
+      const pinHash = await hashManagerPin('4321');
+      await sql`INSERT INTO settings VALUES (${TENANT}, 'managerPin', ${pinHash})`.execute(db);
       const service = buildSalesEditAndCancelService(db, posting);
-      await service.cancelSale(500, 'cancel neg sale', '', ADMIN_AUTH);
+      await service.cancelSale(500, 'cancel neg sale', '4321', ADMIN_AUTH);
       const prod = await db
         .selectFrom('products')
         .select(['stock_qty', 'cost_price'])

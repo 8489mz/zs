@@ -631,7 +631,7 @@ async function main(): Promise<void> {
         paidAmount: 770,
         items: [{ productId: PRODUCT_ID, qty: 7, unitPrice: 110 }],
       });
-      await sales.cancelSale(created.saleId, 'إلغاء فاتورة نقدية', '', adminAuth);
+      await sales.cancelSale(created.saleId, 'إلغاء فاتورة نقدية', '1234', adminAuth);
       assert.equal(
         await getCustomerBalance(db, CUSTOMER_ID),
         0,
