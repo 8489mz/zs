@@ -282,8 +282,12 @@ describe('VanSalesMobilePage repeat usual order keeps the previous order unit (I
     expect(screen.getByDisplayValue('كرتونة (12)')).toBeTruthy();
     expect(screen.getByText('900.00 ج.م / كرتونة')).toBeTruthy();
     // The stepper itself shows the quantity in the sale unit: 2.
+    // INV-VAN-TYPED-QTY: the qty is a typed input, so read its value.
     const stepper = screen.getByTitle('زيادة الكمية').parentElement;
-    expect(stepper?.textContent).toContain('2');
+    const qtyInput = stepper?.querySelector<HTMLInputElement>(
+      'input[data-van-qty-input="true"]',
+    );
+    expect(qtyInput?.value).toBe('2');
   });
 
   it('(2) previous order of 5 cartons against 24 pieces on the van: the cap is computed in cartons, so 2 cartons are added', async () => {
