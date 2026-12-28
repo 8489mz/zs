@@ -237,7 +237,8 @@ describe('CollectionReturnForm unlinked picker removed (P1 #7)', () => {
     expect(document.body.textContent).not.toContain('/ ق');
     const src = fs.readFileSync(path.resolve(__dirname, './collection-return-form.tsx'), 'utf8');
     expect(src).toContain("whiteSpace: 'nowrap'");
-    const invariants = fs.readFileSync(path.resolve(__dirname, '../../../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
+    const frontendDir = path.resolve(__dirname, '../../../../..');
+    const invariants = fs.readFileSync(path.join(frontendDir, '..', 'ARCHITECTURE_INVARIANTS.md'), 'utf8');
     expect(invariants.split('INV-VAN-REAL-UNIT-LABELS').length - 1).toBe(1);
   });
 });
