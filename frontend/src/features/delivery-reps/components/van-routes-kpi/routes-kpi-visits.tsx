@@ -18,6 +18,7 @@ export function RoutesKpiVisits({
 }: RoutesKpiVisitsProps) {
   const { t: __t } = useTranslation();
   const [repFilter, setRepFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'positive' | 'negative'>('all');
   const [tripFilter, setTripFilter] = useState('');
   const [customerFilter, setCustomerFilter] = useState('');
   const [focusedPointIdx, setFocusedPointIdx] = useState<number | null>(null);
@@ -34,6 +35,8 @@ export function RoutesKpiVisits({
   );
   const visibleVisits = fieldVisits.filter((v) => {
     if (repFilter && String(v.repId ?? '') !== repFilter) return false;
+    if (statusFilter === 'positive' && v.visitType !== 'positive') return false;
+    if (statusFilter === 'negative' && v.visitType === 'positive') return false;
     if (tripFilter && String(v.tripId ?? '') !== tripFilter) return false;
     if (customerFilter && !String(v.customerName || '').includes(customerFilter.trim())) return false;
     return true;
@@ -67,7 +70,18 @@ export function RoutesKpiVisits({
           .map((v) => `${v.gpsLat},${v.gpsLng}`)
           .join('/')}`
       : null;
-  const filterInputStyle = { height: 32, border: '1px solid #cbd5e1', borderRadius: 8, padding: '0 8px', fontSize: 12 } as const;
+  const filterSelectStyle: React.CSSProperties = {
+    width: '155px',
+    height: '34px',
+    border: '1px solid #cbd5e1',
+    borderRadius: '8px',
+    padding: '0 10px',
+    fontSize: '12.5px',
+    color: '#0f172a',
+    background: '#ffffff',
+    boxSizing: 'border-box',
+    flexShrink: 0,
+  };
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       {/* Negative Reasons Breakdown Cards */}
@@ -106,31 +120,68 @@ export function RoutesKpiVisits({
         </div>
       )}
 
-      {/* Filters: trip / rep / customer */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-        <select value={repFilter} onChange={(e) => setRepFilter(e.target.value)} style={filterInputStyle}>
-          <option value="">كل المناديب</option>
-          {repOptions.map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <select value={tripFilter} onChange={(e) => setTripFilter(e.target.value)} style={filterInputStyle}>
-          <option value="">كل الرحلات</option>
-          {tripOptions.map((tripId) => (
-            <option key={String(tripId)} value={String(tripId)}>
-              رحلة #{String(tripId)}
-            </option>
-          ))}
-        </select>
-        <input
-          value={customerFilter}
-          onChange={(e) => setCustomerFilter(e.target.value)}
-          placeholder="ابحث باسم العميل"
-          style={{ ...filterInputStyle, minWidth: 180 }}
-        />
-        <span style={{ fontSize: 12, color: '#64748b' }}>
+      {/* Filters: rep / status / trip / customer — Single Horizontal Row */}
+      <div
+        style={{
+          background: '#ffffff',
+          borderRadius: '12px',
+          padding: '10px 14px',
+          border: '1px solid #e2e8f0',
+          display: 'flex',
+          gap: '8px',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', flex: '1 1 520px', minWidth: 0 }}>
+          <select aria-label="تصفية حسب المندوب" value={repFilter} onChange={(e) => setRepFilter(e.target.value)} style={filterSelectStyle}>
+            <option value="">كل المناديب</option>
+            {repOptions.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="تصفية حسب حالة الزيارة"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'all' | 'positive' | 'negative')}
+            style={{ ...filterSelectStyle, width: '145px' }}
+          >
+            <option value="all">كل الحالات</option>
+            <option value="positive">إيجابية (تم البيع)</option>
+            <option value="negative">سلبية (لم يشترِ)</option>
+          </select>
+          <select aria-label="تصفية حسب الرحلة" value={tripFilter} onChange={(e) => setTripFilter(e.target.value)} style={{ ...filterSelectStyle, width: '135px' }}>
+            <option value="">كل الرحلات</option>
+            {tripOptions.map((tripId) => (
+              <option key={String(tripId)} value={String(tripId)}>
+                رحلة #{String(tripId)}
+              </option>
+            ))}
+          </select>
+          <input
+            value={customerFilter}
+            onChange={(e) => setCustomerFilter(e.target.value)}
+            placeholder="بحث باسم العميل..."
+            style={{
+              height: '34px',
+              border: '1px solid #cbd5e1',
+              borderRadius: '8px',
+              padding: '0 10px',
+              fontSize: '12.5px',
+              color: '#0f172a',
+              background: '#ffffff',
+              boxSizing: 'border-box',
+              flex: '1 1 180px',
+              minWidth: '160px',
+              maxWidth: '280px',
+              width: 'auto',
+            }}
+          />
+        </div>
+        <span className="van-hub-num" style={{ fontSize: '12px', color: '#475569', fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>
           المعروض {visibleVisits.length} من {fieldVisits.length} زيارة
         </span>
       </div>

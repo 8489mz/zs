@@ -103,7 +103,7 @@ describe("VanOsmMap (zero-iframe real tile map with numbered route pins)", () =>
     }
   });
 
-  it("debt grid cannot overflow a narrow container", () => {
+  it("debt table wrapper cannot overflow a narrow container", () => {
     const src = readFileSync(
       join(
         process.cwd(),
@@ -111,8 +111,7 @@ describe("VanOsmMap (zero-iframe real tile map with numbered route pins)", () =>
       ),
       "utf8",
     );
-    expect(src).toContain("minmax(min(260px, 100%), 1fr)");
-    expect(src).toContain("minmax(min(220px, 100%), 1fr)");
+    expect(src).toContain("overflowX: 'auto'");
     expect(src).not.toContain('minWidth: "200px"');
   });
 });

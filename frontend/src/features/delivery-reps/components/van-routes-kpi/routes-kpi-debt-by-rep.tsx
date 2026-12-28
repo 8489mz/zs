@@ -1,14 +1,18 @@
-import { useMemo, useState } from "react";
-import type { SupervisorCustomerRouteItem } from "../../api/van-sales.api";
-import { CurrencySymbol } from "@/shared/ui/currency-symbol";
-import { formatVanDateTime } from "../../utils/van-clock";
+import { useMemo, useState } from 'react';
+import type { SupervisorCustomerRouteItem } from '../../api/van-sales.api';
+import { SearchIcon } from '@/shared/components/icons/AppIcons';
+import { VanPaginationBar } from '../VanPaginationBar';
+import {
+  DebtCustomersTable,
+  DebtRepsTable,
+  type DebtRepRow,
+} from './routes-kpi-debt-tables';
+
+const PAGE_SIZE = 15;
 
 /**
- * Supervisor-only debt split, both ways (owner order 2026-12-25):
- * customers list expands to each rep + amount (+ last sale /
- * collection), reps list expands to a grid of customer cards +
- * amounts. Data comes from the deliveryRepsAdmin supervisor
- * customer-routes endpoint — a rep never receives this payload.
+ * Supervisor-only debt split, both ways (customer <-> rep), rendered as an
+ * organized paginated table sorted by highest debt first.
  */
 export function RoutesKpiDebtByRep({
   customerRoutes,
@@ -17,50 +21,33 @@ export function RoutesKpiDebtByRep({
   customerRoutes: SupervisorCustomerRouteItem[];
   isLoading: boolean;
 }) {
-  const [mode, setMode] = useState<"customers" | "reps">("customers");
-  const [expandedCustomerId, setExpandedCustomerId] = useState<number | null>(
-    null,
-  );
+  const [mode, setMode] = useState<'customers' | 'reps'>('customers');
+  const [expandedCustomerId, setExpandedCustomerId] = useState<number | null>(null);
   const [expandedRepId, setExpandedRepId] = useState<number | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
 
   const indebtedCustomers = useMemo(
     () =>
       customerRoutes
         .map((c) => ({
           ...c,
-          repBalances: (c.repBalances || []).filter(
-            (rb) => Number(rb.balance || 0) !== 0,
-          ),
+          repBalances: (c.repBalances || []).filter((rb) => Number(rb.balance || 0) !== 0),
         }))
         .filter((c) => c.repBalances.length > 0 || Number(c.balance || 0) !== 0)
         .filter(
           (c) =>
             !search.trim() ||
             c.customerName.includes(search.trim()) ||
+            (c.customerCode || '').includes(search.trim()) ||
             c.repBalances.some((rb) => rb.repName.includes(search.trim())),
         )
         .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0)),
     [customerRoutes, search],
   );
 
-  const reps = useMemo(() => {
-    const byRep = new Map<
-      number,
-      {
-        repId: number;
-        repName: string;
-        totalDebt: number;
-        customers: Array<{
-          customerId: number;
-          customerName: string;
-          customerCode: string;
-          balance: number;
-          lastSaleAt?: string | null;
-          lastCollectionAt?: string | null;
-        }>;
-      }
-    >();
+  const reps = useMemo<DebtRepRow[]>(() => {
+    const byRep = new Map<number, DebtRepRow>();
     for (const c of customerRoutes) {
       for (const rb of c.repBalances || []) {
         if (Number(rb.balance || 0) === 0) continue;
@@ -83,10 +70,7 @@ export function RoutesKpiDebtByRep({
       }
     }
     return Array.from(byRep.values())
-      .map((r) => ({
-        ...r,
-        customers: r.customers.sort((a, b) => b.balance - a.balance),
-      }))
+      .map((r) => ({ ...r, customers: r.customers.sort((a, b) => b.balance - a.balance) }))
       .filter(
         (r) =>
           !search.trim() ||
@@ -96,343 +80,142 @@ export function RoutesKpiDebtByRep({
       .sort((a, b) => b.totalDebt - a.totalDebt);
   }, [customerRoutes, search]);
 
-  const money = (v: number) =>
-    Number(v || 0).toLocaleString("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
+  const totalRows = mode === 'customers' ? indebtedCustomers.length : reps.length;
+  const totalPages = Math.max(1, Math.ceil(totalRows / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * PAGE_SIZE;
 
   return (
     <div
       dir="rtl"
       style={{
-        background: "#ffffff",
-        border: "1px solid #e2e8f0",
-        borderRadius: "12px",
-        padding: "14px 16px",
-        display: "flex",
-        flexDirection: "column",
-        gap: "12px",
+        background: '#ffffff',
+        border: '1px solid #e2e8f0',
+        borderRadius: '12px',
+        padding: '14px 16px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '12px',
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "8px",
-          flexWrap: "wrap",
-        }}
-      >
-        <strong style={{ fontSize: "14px", color: "#0f172a" }}>
-          مديونية العملاء مقسمة على المناديب
-        </strong>
-        <span style={{ fontSize: "11px", color: "#64748b" }}>للمشرف فقط</span>
-        <div style={{ display: "flex", gap: "6px", marginInlineStart: "auto" }}>
-          {(
-            [
-              ["customers", "حسب العميل"],
-              ["reps", "حسب المندوب"],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setMode(key)}
-              style={{
-                padding: "6px 14px",
-                borderRadius: "8px",
-                border:
-                  mode === key ? "1px solid #170e5e" : "1px solid #cbd5e1",
-                background: mode === key ? "#170e5e" : "#ffffff",
-                color: mode === key ? "#ffffff" : "#475569",
-                fontSize: "12px",
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              {label}
-            </button>
-          ))}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <strong style={{ fontSize: '14px', color: '#0f172a' }}>مديونية العملاء مقسمة على المناديب</strong>
+          <span
+            style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              color: '#475569',
+              background: '#f1f5f9',
+              padding: '2px 8px',
+              borderRadius: '999px',
+            }}
+          >
+            الأعلى مديونية أولاً ({totalRows})
+          </span>
         </div>
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="ابحث باسم العميل أو المندوب"
-          style={{
-            height: "32px",
-            padding: "0 10px",
-            borderRadius: "8px",
-            border: "1px solid #cbd5e1",
-            fontSize: "12px",
-            flex: "1 1 180px", maxWidth: "100%", minWidth: 0, boxSizing: "border-box",
-          }}
-        />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'inline-flex', gap: '4px', background: '#f1f5f9', padding: '3px', borderRadius: '8px' }}>
+            {(
+              [
+                ['customers', 'حسب العميل'],
+                ['reps', 'حسب المندوب'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => {
+                  setMode(key);
+                  setPage(1);
+                }}
+                style={{
+                  height: '28px',
+                  padding: '0 12px',
+                  borderRadius: '6px',
+                  border: mode === key ? '1px solid #170e5e' : '1px solid transparent',
+                  background: mode === key ? '#170e5e' : 'transparent',
+                  color: mode === key ? '#ffffff' : '#475569',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  transition: 'none',
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ position: 'relative', width: '230px', maxWidth: '100%' }}>
+            <SearchIcon
+              size={14}
+              style={{
+                position: 'absolute',
+                right: '10px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#94a3b8',
+                pointerEvents: 'none',
+              }}
+            />
+            <input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="ابحث باسم العميل أو المندوب"
+              style={{
+                width: '100%',
+                height: '34px',
+                padding: '0 30px 0 10px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                fontSize: '12.5px',
+                boxSizing: 'border-box',
+              }}
+            />
+          </div>
+        </div>
       </div>
 
       {isLoading ? (
-        <div
-          style={{
-            padding: "32px",
-            textAlign: "center",
-            color: "#64748b",
-            fontWeight: 700,
-          }}
-        >
+        <div style={{ padding: '36px', textAlign: 'center', color: '#64748b', fontWeight: 700 }}>
           جاري تحميل المديونيات...
         </div>
-      ) : mode === "customers" ? (
-        indebtedCustomers.length === 0 ? (
-          <div
-            style={{ padding: "32px", textAlign: "center", color: "#94a3b8" }}
-          >
-            لا توجد مديونيات على العملاء
-          </div>
-        ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(260px, 100%), 1fr))", gap: "10px", alignItems: "start" }}>
-            {indebtedCustomers.map((c) => {
-              const expanded = expandedCustomerId === c.customerId;
-              return (
-                <div
-                  key={c.customerId}
-                  style={{
-                    border: "1px solid #e2e8f0",
-                    borderRadius: "10px",
-                    overflow: "hidden",
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedCustomerId(expanded ? null : c.customerId)
-                    }
-                    style={{
-                      width: "100%",
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: "10px",
-                      flexWrap: "wrap",
-                      boxSizing: "border-box",
-                      padding: "10px 14px",
-                      background: "#f8fafc",
-                      border: "none",
-                      cursor: "pointer",
-                      fontSize: "13px",
-                    }}
-                  >
-                    <span style={{ fontWeight: 800, color: "#0f172a", minWidth: 0, overflowWrap: "anywhere", textAlign: "start" }}>
-                      {c.customerName}
-                      <span
-                        style={{
-                          color: "#64748b",
-                          fontWeight: 600,
-                          fontSize: "11px",
-                        }}
-                      >
-                        {" "}
-                        ({c.customerCode}) • {c.repBalances.length} مندوب
-                      </span>
-                    </span>
-                    <span
-                      style={{
-                        fontWeight: 800,
-                        color:
-                          Number(c.balance || 0) > 0 ? "#b91c1c" : "#15803d",
-                      }}
-                    >
-                      إجمالي: {money(Number(c.balance || 0))} <CurrencySymbol />{" "}
-                      {expanded ? "▲" : "▼"}
-                    </span>
-                  </button>
-                  {expanded && (
-                    <div style={{ display: "flex", flexDirection: "column" }}>
-                      {c.repBalances.map((rb) => (
-                        <div
-                          key={`${c.customerId}-${rb.repId}`}
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            gap: "10px",
-                            padding: "8px 14px",
-                            borderTop: "1px solid #f1f5f9",
-                            fontSize: "12.5px",
-                          }}
-                        >
-                          <span>
-                            <strong style={{ color: "#0f172a" }}>
-                              {rb.repName}
-                            </strong>
-                            <span
-                              style={{
-                                display: "block",
-                                fontSize: "10.5px",
-                                color: "#64748b",
-                              }}
-                            >
-                              آخر بيع:{" "}
-                              {rb.lastSaleAt
-                                ? formatVanDateTime(rb.lastSaleAt)
-                                : "—"}{" "}
-                              • آخر تحصيل:{" "}
-                              {rb.lastCollectionAt
-                                ? formatVanDateTime(rb.lastCollectionAt)
-                                : "—"}
-                            </span>
-                          </span>
-                          <span style={{ minWidth: 110 }}>
-                            <strong style={{ color: "#be123c", whiteSpace: "nowrap", display: "block", textAlign: "end" }}>
-                              {money(Number(rb.balance || 0))} <CurrencySymbol />
-                            </strong>
-                            <span style={{ display: "block", height: 6, background: "#fee2e2", borderRadius: 3, marginTop: 3 }}>
-                              <span style={{ display: "block", height: 6, borderRadius: 3, background: "#be123c", width: `${Math.min(100, Math.abs(Number(c.balance || 0)) > 0 ? (Math.abs(Number(rb.balance || 0)) / Math.abs(Number(c.balance || 0))) * 100 : 0)}%` }} />
-                            </span>
-                          </span>
-                        </div>
-                      ))}
-                      {Number(c.unassignedBalance || 0) !== 0 && (
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            padding: "8px 14px",
-                            borderTop: "1px solid #f1f5f9",
-                            fontSize: "12.5px",
-                            color: "#92400e",
-                          }}
-                        >
-                          <span>غير موزعة على مندوب (رصيد افتتاحي/قديم)</span>
-                          <strong>
-                            {money(Number(c.unassignedBalance || 0))}{" "}
-                            <CurrencySymbol />
-                          </strong>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )
-      ) : reps.length === 0 ? (
-        <div style={{ padding: "32px", textAlign: "center", color: "#94a3b8" }}>
-          لا توجد مديونيات على المناديب
+      ) : totalRows === 0 ? (
+        <div style={{ padding: '36px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
+          {mode === 'customers' ? 'لا توجد مديونيات على العملاء' : 'لا توجد مديونيات على المناديب'}
         </div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(260px, 100%), 1fr))", gap: "10px", alignItems: "start" }}>
-          {reps.map((r) => {
-            const expanded = expandedRepId === r.repId;
-            return (
-              <div
-                key={r.repId}
-                style={{
-                  border: "1px solid #e2e8f0",
-                  borderRadius: "10px",
-                  overflow: "hidden",
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setExpandedRepId(expanded ? null : r.repId)}
-                  style={{
-                    width: "100%",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: "10px",
-                    padding: "10px 14px",
-                    background: "#f8fafc",
-                    border: "none",
-                    cursor: "pointer",
-                    fontSize: "13px",
-                  }}
-                >
-                  <span style={{ fontWeight: 800, color: "#0f172a", minWidth: 0, overflowWrap: "anywhere", textAlign: "start" }}>
-                    {r.repName}
-                    <span
-                      style={{
-                        color: "#64748b",
-                        fontWeight: 600,
-                        fontSize: "11px",
-                      }}
-                    >
-                      {" "}
-                      • {r.customers.length} عميل مديون
-                    </span>
-                  </span>
-                  <span style={{ fontWeight: 800, color: "#b91c1c" }}>
-                    إجمالي مديونيته: {money(r.totalDebt)} <CurrencySymbol />{" "}
-                    {expanded ? "▲" : "▼"}
-                  </span>
-                </button>
-                {expanded && (
-                  <div
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns:
-                        "repeat(auto-fill, minmax(min(220px, 100%), 1fr))",
-                      gap: "8px",
-                      padding: "12px 14px",
-                    }}
-                  >
-                    {r.customers.map((c) => (
-                      <div
-                        key={`${r.repId}-${c.customerId}`}
-                        style={{
-                          border: "1px solid #fecdd3",
-                          background: "#fff1f2",
-                          borderRadius: "10px",
-                          padding: "10px 12px",
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontWeight: 800,
-                            fontSize: "12.5px",
-                            color: "#0f172a",
-                          }}
-                        >
-                          {c.customerName}
-                          <span
-                            style={{
-                              color: "#64748b",
-                              fontWeight: 600,
-                              fontSize: "10.5px",
-                            }}
-                          >
-                            {" "}
-                            ({c.customerCode})
-                          </span>
-                        </div>
-                        <div
-                          style={{
-                            fontWeight: 900,
-                            fontSize: "15px",
-                            color: "#be123c",
-                            margin: "4px 0",
-                          }}
-                        >
-                          {money(c.balance)} <CurrencySymbol />
-                        </div>
-                        <div style={{ fontSize: "10.5px", color: "#64748b" }}>
-                          آخر بيع:{" "}
-                          {c.lastSaleAt ? formatVanDateTime(c.lastSaleAt) : "—"}
-                          <br />
-                          آخر تحصيل:{" "}
-                          {c.lastCollectionAt
-                            ? formatVanDateTime(c.lastCollectionAt)
-                            : "—"}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
+        <div style={{ overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: '10px' }}>
+          {mode === 'customers' ? (
+            <DebtCustomersTable
+              rows={indebtedCustomers.slice(startIdx, startIdx + PAGE_SIZE)}
+              expandedCustomerId={expandedCustomerId}
+              onToggleExpand={(id) => setExpandedCustomerId((prev) => (prev === id ? null : id))}
+            />
+          ) : (
+            <DebtRepsTable
+              rows={reps.slice(startIdx, startIdx + PAGE_SIZE)}
+              expandedRepId={expandedRepId}
+              onToggleExpand={(id) => setExpandedRepId((prev) => (prev === id ? null : id))}
+            />
+          )}
         </div>
       )}
+
+      <VanPaginationBar
+        page={safePage}
+        totalPages={totalPages}
+        totalItems={totalRows}
+        pageSize={PAGE_SIZE}
+        itemLabel={mode === 'customers' ? 'عميل' : 'مندوب'}
+        onPageChange={setPage}
+      />
     </div>
   );
 }

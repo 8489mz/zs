@@ -10,6 +10,7 @@ import { StandardDialog, StandardDialogFooter } from '@/shared/components/Standa
 import { useIsMobile } from '@/shared/hooks/use-is-mobile';
 import type { StockTransfer } from '@/types/domain';
 import { resolveCountBadge } from '@/shared/utils/count-badge';
+import { getTransferStatusMeta } from '../../lib/transfer-status';
 
 interface TransferMonitorCardProps {
   isLoading: boolean;
@@ -59,7 +60,7 @@ function TransferDetailContent({
   isMobileModal?: boolean;
 }) {
   const { t } = useTranslation();
-  const statusLabel = selectedTransfer.status === 'received' ? 'مستلم' : selectedTransfer.status === 'sent' ? 'مرسل / قيد الاستلام' : selectedTransfer.status === 'cancelled' ? 'ملغي' : (selectedTransfer.status || '—');
+  const statusMeta = getTransferStatusMeta(selectedTransfer.status);
   const isCancelled = Boolean(selectedTransfer.cancelledAt || selectedTransfer.status === 'cancelled');
 
   return (
@@ -87,11 +88,12 @@ function TransferDetailContent({
           borderRadius: '6px',
           fontSize: '11.5px',
           fontWeight: 700,
-          background: selectedTransfer.status === 'received' ? '#dcfce7' : isCancelled ? '#fee2e2' : '#eff6ff',
-          color: selectedTransfer.status === 'received' ? '#166534' : isCancelled ? '#991b1b' : '#1d4ed8',
-          border: `1px solid ${selectedTransfer.status === 'received' ? '#86efac' : isCancelled ? '#fca5a5' : '#bfdbfe'}`,
+          background: statusMeta.bg,
+          color: statusMeta.color,
+          border: `1px solid ${statusMeta.border}`,
+          whiteSpace: 'nowrap',
         }}>
-          {statusLabel}
+          {statusMeta.label}
         </span>
       </div>
 
@@ -374,7 +376,26 @@ export function TransferMonitorCard({
                 {
                   key: 'status',
                   header: t('inventory.sections.transfer_monitor_card.s44', "الحالة"),
-                  cell: (transfer) => <span className="nav-pill">{transfer.status || '—'}</span>,
+                  cell: (transfer) => {
+                    const meta = getTransferStatusMeta(transfer.status);
+                    return (
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          padding: '2px 9px',
+                          borderRadius: '999px',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          background: meta.bg,
+                          color: meta.color,
+                          border: `1px solid ${meta.border}`,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {meta.label}
+                      </span>
+                    );
+                  },
                 },
                 {
                   key: 'qty',

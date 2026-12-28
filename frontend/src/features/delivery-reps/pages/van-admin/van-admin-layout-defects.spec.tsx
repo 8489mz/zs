@@ -42,9 +42,11 @@ describe('van admin layout defects (tabs truncation, route badge stacking, clipp
     // Active group (trips) tabs are visible without any click.
     expect(screen.getByText('رحلات التوزيع')).toBeTruthy();
     expect(screen.getByText('أذونات التحميل')).toBeTruthy();
+    expect(screen.getByText('مخزن السيارة والجرد')).toBeTruthy();
+    expect(screen.getByText('مناقلات سيارات الفان')).toBeTruthy();
 
     const buttons = Array.from(container.querySelectorAll('button'));
-    expect(buttons.length).toBe(9); // 6 groups + 3 active-group tabs (presales locked)
+    expect(buttons.length).toBe(10); // 6 groups + 4 active-group tabs (presales locked)
     for (const btn of buttons) {
       expect(btn.style.fontWeight).toBe('600');
       expect(btn.style.textOverflow).not.toBe('ellipsis');
