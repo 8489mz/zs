@@ -311,6 +311,38 @@ async function main(): Promise<void> {
       .where('id', '=', 55)
       .execute();
 
+    // Two dispatched permits containing the item: LIFO allocation
+    // must hit the LATEST permit (11) before the older one (10).
+    await anyDb
+      .insertInto('van_load_requisitions')
+      .values([
+        {
+          id: 10,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          doc_no: 'REQ-OLD',
+          rep_id: REP,
+          source_warehouse_id: WH,
+          status: 'dispatched',
+          requested_items: JSON.stringify([{ productId: P1, qty: 6 }]),
+          approved_items: JSON.stringify([{ productId: P1, qty: 6 }]),
+          trip_id: 55,
+        },
+        {
+          id: 11,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          doc_no: 'REQ-NEW',
+          rep_id: REP,
+          source_warehouse_id: WH,
+          status: 'dispatched',
+          requested_items: JSON.stringify([{ productId: P1, qty: 4 }]),
+          approved_items: JSON.stringify([{ productId: P1, qty: 4 }]),
+          trip_id: 55,
+        },
+      ])
+      .execute();
+
     // Wrong supervisor password: refused, nothing moves.
     await expectCode(
       service.returnVehicleStock(
@@ -359,6 +391,11 @@ async function main(): Promise<void> {
       adminAuth,
     );
     assert.equal(res.ok, true);
+    assert.deepEqual(
+      res.allocations,
+      [{ requisitionId: 11, docNo: 'REQ-NEW', productId: P1, qty: 4 }],
+      'LIFO: latest permit first',
+    );
     assert.match(res.docNo, /^VLR-/);
     assert.equal(await locationQty(anyDb, VAN), 6);
     assert.equal(await locationQty(anyDb, WH), 94);
@@ -420,7 +457,7 @@ async function main(): Promise<void> {
         loaded_amount: 0,
       })
       .execute();
-    const midTrip = await service.returnVehicleStock(
+    const midTrip: any = await service.returnVehicleStock(
       TENANT,
       ACCOUNT,
       REP,
@@ -433,6 +470,11 @@ async function main(): Promise<void> {
       adminAuth,
     );
     assert.equal(midTrip.ok, true);
+    assert.deepEqual(
+      midTrip.allocations,
+      [{ requisitionId: 10, docNo: 'REQ-OLD', productId: P1, qty: 1 }],
+      'LIFO: spills to older permit',
+    );
     assert.equal(await locationQty(anyDb, VAN), 5);
 
     // Not in vehicle at all: clear named refusal, nothing moves.

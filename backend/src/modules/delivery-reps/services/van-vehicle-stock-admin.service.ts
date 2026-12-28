@@ -16,6 +16,7 @@ import {
   tenantBaseCurrency,
 } from './van-common.util';
 import { moveVanInventoryBatches, moveVanPharmacyBatchesHelper } from './van-inventory-batches.helper';
+import { allocateVehicleReturnToPermits, allocationMarkers } from './van-load-return-allocation.helper';
 
 /**
  * INV-VAN-SUPERVISOR-VEHICLE-STOCK (owner 2026-12-27): everything
@@ -306,6 +307,7 @@ export class VanVehicleStockAdminService {
         prepared.push({ productId: line.productId, productName: String(prod.name || ''), qty: line.qty, unitCost });
       }
 
+      const allocations = await allocateVehicleReturnToPermits(trxAny, tenantId, repId, prepared);
       const note =
         `إرجاع بضاعة سيارة ${rep.name || repId}${rep.vehicle_plate ? ` (${rep.vehicle_plate})` : ''} إلى ${warehouse.name || warehouseId} بطلب المشرف من صفحة مخزن السيارة` +
         (marker ? ` ${marker}` : '');
@@ -360,7 +362,7 @@ export class VanVehicleStockAdminService {
           accountId,
           userId: auth.userId ?? null,
           movementType: 'van_unload_out',
-          note: `إرجاع بضاعة السيارة للمخزن بطلب المشرف (${docNo})`,
+          note: `إرجاع بضاعة السيارة للمخزن بطلب المشرف (${docNo}) ${allocationMarkers(allocations, line.productId)}`.trim(),
           referenceType: 'transfer',
           referenceId: transferId,
           skipGlobalUpdate: false,
@@ -446,7 +448,7 @@ export class VanVehicleStockAdminService {
         );
       }
 
-      return { ok: true, docNo, transferId, returnedItems: prepared.length, totalCost };
+      return { ok: true, docNo, transferId, returnedItems: prepared.length, totalCost, allocations };
     });
   }
 }

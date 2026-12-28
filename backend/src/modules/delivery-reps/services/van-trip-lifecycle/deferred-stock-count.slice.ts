@@ -4,6 +4,7 @@ import { AccountingPostingService, tenantBaseCurrency, currencyMoneyDigits, roun
 import type { VanTripLifecycleDeps } from './van-trip-types';
 import { resolveSettlementBranchId } from './settlement-helpers.service';
 import { auditSettleStockCounts } from './van-stock-count-ceiling.slice';
+import { allocateVehicleReturnToPermits, allocationMarkers } from '../van-load-return-allocation.helper';
 
 /**
  * INV-VAN-DEFERRED-STOCK-COUNT (client order 2026-12-26): morning
@@ -357,6 +358,12 @@ export async function resolveDeferredStockCount(
         if (qty > 0) returnMap.set(Number(r.productId), qty);
       }
     }
+    const allocations = await allocateVehicleReturnToPermits(
+      trxAny,
+      tenantId,
+      Number(repId),
+      [...returnMap.entries()].map(([productId, qty]) => ({ productId, qty })),
+    );
     let returnedCost = 0;
     let returnedItems = 0;
     for (const item of [...snapshot].sort((a, b) => a.productId - b.productId)) {
@@ -372,7 +379,7 @@ export async function resolveDeferredStockCount(
         accountId,
         userId: payload.actorUserId || null,
         movementType: 'van_unload_out',
-        note: `إرجاع للمستودع بعد الجرد المؤجل - رحلة #${trip.id}`,
+        note: `إرجاع للمستودع بعد الجرد المؤجل - رحلة #${trip.id} ${allocationMarkers(allocations, item.productId)}`.trim(),
         referenceType: 'van_sales_trip',
         referenceId: Number(trip.id),
         skipGlobalUpdate: false,

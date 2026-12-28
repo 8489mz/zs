@@ -139,28 +139,6 @@ export function useRequisitionMutations({
     },
   });
 
-  // Return one dispatched item to the warehouse (linked reversal
-  // document; the permit itself is never edited).
-  const returnItemMutation = useMutation({
-    mutationFn: (payload: { productId: number; qty: number; supervisorPassword: string }) =>
-      vanSalesApi.returnLoadItem(selectedReq!.id, payload),
-    onSuccess: (data) => {
-      toast.success(
-        `تم إرجاع ${data.returnedQty} للمخزن بمستند إرجاع ${data.documents.map((d) => d.docNo).join('، ')}`,
-      );
-      queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions'] });
-      queryClient.invalidateQueries({ queryKey: ['van-admin-load-requisitions-all-stats'] });
-      queryClient.invalidateQueries({ queryKey: ['van-sales-admin-trips'] });
-      if (selectedReq?.tripId) {
-        queryClient.invalidateQueries({ queryKey: ['van-trip-admin-details', selectedReq.tripId] });
-      }
-      setSelectedReq(null);
-    },
-    onError: (err: any) => {
-      toast.error(err?.message || 'فشل إرجاع الصنف للمخزن');
-    },
-  });
-
   const handleDeleteRequisition = async (req: VanLoadRequisitionRecord) => {
     const ok = await systemConfirm({
       title: 'حذف إذن التحميل',
@@ -260,7 +238,6 @@ export function useRequisitionMutations({
     dispatchMutation,
     rejectMutation,
     deleteMutation,
-    returnItemMutation,
     handleDeleteRequisition,
     handleDispatch,
     handleSaveReviewedItems,

@@ -68,7 +68,6 @@ const SUPERVISOR_METHODS = [
   'reviewRequisition',
   'dispatchRequisition',
   'rejectRequisition',
-  'returnLoadItem',
   'deleteRequisition',
   'listRepTargets',
   'setRepTarget',
