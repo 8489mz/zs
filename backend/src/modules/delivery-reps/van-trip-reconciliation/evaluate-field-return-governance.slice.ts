@@ -45,7 +45,7 @@ export interface FieldReturnEvaluationParams {
   repId: number;
   customerId: number;
   items: FieldReturnEvaluationItem[];
-  refundMethod?: 'credit' | 'cash';
+  refundMethod?: 'credit' | 'cash' | 'account';
   tripCashCollected?: number;
   // If linked return:
   linkedSale?: FieldReturnOriginalSale | null;

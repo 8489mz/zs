@@ -16,6 +16,11 @@ const SALE_MOVEMENT_TYPES = [
   'sale_cancel',
   'sale_return',
   'van_sale_return',
+  // Provisional return enters stock at submit and approval moves no
+  // stock again, so the signed pair below is the return leg (the
+  // reversal nets a rejected return back to zero).
+  'van_sale_return_provisional',
+  'van_sale_return_provisional_reversal',
   'sale_edit',
   'sale_edit_reversal',
 ];

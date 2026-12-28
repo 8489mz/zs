@@ -84,7 +84,7 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
   // enables; picking an invoice never chooses either for them.
   const [returnReason, setReturnReason] = useState<string>('');
   const [returnNotes, setReturnNotes] = useState<string>('');
-  const [refundMethod, setRefundMethod] = useState<'credit' | 'cash' | ''>('');
+  const [refundMethod, setRefundMethod] = useState<'credit' | 'cash' | 'account' | ''>('');
   const [returnCart, setReturnCart] = useState<Array<{
     productId: number;
     productName: string;

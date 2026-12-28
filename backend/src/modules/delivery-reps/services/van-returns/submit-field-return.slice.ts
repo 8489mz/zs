@@ -7,7 +7,7 @@ import {
   roundMoney,
   type MoneyDigits,
 } from '../../../accounting/accounting-door';
-import { generateDailySequenceNumber, resolveRepLinkedUserId } from '../van-common.util';
+import { generateDailySequenceNumber, moveVanStock, resolveRepLinkedUserId } from '../van-common.util';
 import { offlineSaleTimestamps } from '../../../cash-drawer/helpers/cash-drawer.helper';
 import { validateVanOfflineCreatedAt } from '../../van-offline-timestamps.helper';
 import { VanFraudRadarService } from '../van-fraud-radar.service';
@@ -20,6 +20,7 @@ import {
   tripAvailableCash,
 } from './refund-legs-cluster.slice';
 import { findFieldReturnByClientTxId } from '../van-client-tx-idempotency.helper';
+import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 export type SubmitFieldReturnBoundDeps = {
   computeAlreadyReturnedQtyBySaleItem(tenantId: string, saleIds: number[]): Promise<Map<number, number>>;
@@ -42,7 +43,7 @@ export type SubmitFieldReturnBoundDeps = {
   ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining: number }>;
   assertRefundMethodCoveredByLegs(
     legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
-    refundMethod: 'credit' | 'cash',
+    refundMethod: 'credit' | 'cash' | 'account',
     totalAmount: number,
     moneyDigits: MoneyDigits,
   ): void;
@@ -90,7 +91,7 @@ export class SubmitFieldReturnSlice {
 
   private assertRefundMethodCoveredByLegs(
     legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
-    refundMethod: 'credit' | 'cash',
+    refundMethod: 'credit' | 'cash' | 'account',
     totalAmount: number,
     moneyDigits: MoneyDigits,
   ): void {
@@ -111,7 +112,7 @@ export class SubmitFieldReturnSlice {
       saleId?: number | null;
       returnReason?:
         'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
-      refundMethod?: 'credit' | 'cash';
+      refundMethod?: 'credit' | 'cash' | 'account';
       items: {
         productId: number;
         qty: number;
@@ -431,7 +432,7 @@ export class SubmitFieldReturnSlice {
           attemptedAmount: totalAmount,
         });
         throw new AppError(
-          `الصافي المتاح بعهدة المندوب بالرحلة بعد خصم مصروفات الرحلة (${currentTripCash} ج.م) لا يكفي لصرف مرتجع نقدي فوري بقيمة (${totalAmount} ج.م)`,
+          `الكاش اللي معاك دلوقتي ${currentTripCash} ج.م، وقيمة المرتجع ${totalAmount} ج.م — مش هينفع تدفع كاش. اختار «رصيد في حساب العميل» وهيتسجل له رصيد بعد موافقة المشرف`,
           'INSUFFICIENT_REP_CASH_FOR_REFUND',
           400,
         );
@@ -502,7 +503,7 @@ export class SubmitFieldReturnSlice {
         );
         if (totalAmount > custody.available + 1 / 10 ** moneyDigits) {
           throw new AppError(
-            `الصافي المتاح بعهدة المندوب بالرحلة بعد خصم مصروفات الرحلة (${custody.available} ج.م) لا يكفي لصرف مرتجع نقدي فوري بقيمة (${totalAmount} ج.م)`,
+            `الكاش اللي معاك دلوقتي ${custody.available} ج.م، وقيمة المرتجع ${totalAmount} ج.م — مش هينفع تدفع كاش. اختار «رصيد في حساب العميل» وهيتسجل له رصيد بعد موافقة المشرف`,
             'INSUFFICIENT_REP_CASH_FOR_REFUND',
             400,
           );
@@ -543,6 +544,41 @@ export class SubmitFieldReturnSlice {
         .execute();
 
       const returnId = Number(inserted.id);
+      // INV-VAN-RETURN-PROVISIONAL-STOCK: the goods are physically
+      // in the vehicle, so a non-damaged return enters sellable van
+      // stock immediately (provisional movement, no GL/customer
+      // settlement until supervisor approval). Approval sees the
+      // provisional movement and does not move stock twice;
+      // rejection reverses it, or refuses if already resold.
+      if (!isDamagedReturnReason(payload.returnReason)) {
+        const saleItemIds = (payload.items || []).map((i: any) => Number(i.saleItemId)).filter((n: number) => n > 0);
+        const multBySaleItem = new Map<number, number>();
+        if (saleItemIds.length > 0) {
+          const lines = await trxAny
+            .selectFrom('sale_items')
+            .select(['id', 'unit_multiplier'])
+            .where('id', 'in', saleItemIds)
+            .where('tenant_id', '=', tenantId)
+            .execute();
+          for (const l of lines) multBySaleItem.set(Number(l.id), Number(l.unit_multiplier || 1));
+        }
+        for (const item of payload.items || []) {
+          const mult = multBySaleItem.get(Number(item.saleItemId)) || Number(item.unitMultiplier || 1);
+          await moveVanStock(trx, {
+            productId: Number(item.productId),
+            delta: exactBaseQty(Number(item.qty || 0), mult > 0 ? mult : 1),
+            locationId: Number(trip.van_location_id),
+            tenantId,
+            accountId,
+            movementType: 'van_sale_return_provisional',
+            note: 'مرتجع ميداني بانتظار اعتماد المشرف — بضاعة في العربية قابلة للبيع',
+            referenceType: 'van_field_return',
+            referenceId: returnId,
+            skipGlobalUpdate: false,
+            unitCost: 0,
+          });
+        }
+      }
       const docNo = await generateDailySequenceNumber(trxAny, this.db, 'van_field_returns', 'doc_no', 'VRET', tenantId);
       await trxAny
         .updateTable('van_field_returns')

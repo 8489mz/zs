@@ -52,6 +52,10 @@ const globalMovements = new Set([
   'transfer_transit_loss',
   'van_sale',
   'van_sale_return',
+  // Provisional field-return stock moves the global pool at submit
+  // (skipGlobalUpdate=false); its rejection reversal moves it back.
+  'van_sale_return_provisional',
+  'van_sale_return_provisional_reversal',
   'van_stock_shortage',
   'van_stock_overage',
   'van_swap_out',

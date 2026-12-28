@@ -105,7 +105,7 @@ export interface VanActiveTripResponse {
     docNo: string;
     totalAmount: number;
     returnReason: string;
-    refundMethod?: 'credit' | 'cash';
+    refundMethod?: 'credit' | 'cash' | 'account';
     status: string;
     createdAt: string;
     customerName?: string;
@@ -218,6 +218,9 @@ export interface VanFieldReturnRecord {
   saleDocNo?: string;
   status: 'pending_approval' | 'approved' | 'rejected';
   returnReason?: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
+  refundMethod?: 'credit' | 'cash' | 'account';
+  customerBalance?: number;
+  customerStoreCredit?: number;
   totalAmount: number;
   items: Array<{ productId: number; productName?: string; qty: number; unitPrice: number; saleItemId?: number }>;
   notes?: string;

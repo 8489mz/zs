@@ -194,6 +194,38 @@ export class SettlementHelpersService {
         }
       }
     }
+    // INV-VAN-DAILY-DUE-LATE-DISCOUNT: a late discount's cash part
+    // already left the rep's custody (cash_collected was reduced),
+    // so the per-day due must subtract it from its sale's day —
+    // otherwise dues (105+200) exceed expected cash (255) by the
+    // discount (50) and settlement invents a surplus.
+    // Probe first: a missing table in a lean schema must not abort
+    // the settlement transaction (a caught query error still leaves
+    // Postgres in aborted-transaction state).
+    let lateDiscountTableExists = false;
+    try {
+      const lateDiscountTable = await sql<{ reg: string | null }>`
+        SELECT to_regclass('public.van_late_discounts')::text AS reg
+      `.execute(queryable);
+      lateDiscountTableExists = Boolean(lateDiscountTable.rows[0]?.reg);
+    } catch {
+      // Recording-mock queryables cannot execute raw sql; on real
+      // Postgres to_regclass never errors, it returns null.
+      lateDiscountTableExists = false;
+    }
+    const lateDiscountRows = lateDiscountTableExists
+      ? await queryable
+          .selectFrom('van_late_discounts')
+          .select(['sale_id', sql<number>`cast(coalesce(sum(cash_amount), 0) as numeric)`.as('cashAmount')])
+          .where('tenant_id', '=', tenantId)
+          .where('van_trip_id', '=', tripId)
+          .groupBy('sale_id')
+          .execute()
+      : [];
+    const lateDiscountCashBySale = new Map<number, number>();
+    for (const r of lateDiscountRows as Array<{ sale_id: unknown; cashAmount: unknown }>) {
+      lateDiscountCashBySale.set(Number(r.sale_id), Number(r.cashAmount || 0));
+    }
     const ordinaryCustodyRefunds = await loadOrdinaryCustodyRefundRows(queryable, tenantId, { tripId }, bookDigits);
     const [payments, refunds, expenses] = await Promise.all([
       queryable
@@ -240,15 +272,18 @@ export class SettlementHelpersService {
         kind: 'sale',
         id: sid,
         createdAt: s.created_at as Date | string,
-        cashAmount: cashPortionOfSale(
-          {
-            paymentType: String(s.payment_type || ''),
-            paymentChannel: String(s.payment_channel || ''),
-            total: Number(s.total || 0),
-            creditOwed: creditOwedBySale.get(sid) || 0,
-            cashPaymentsTotal: cashPaymentsBySale.has(sid) ? cashPaymentsBySale.get(sid)! : null,
-          },
-          bookDigits,
+        cashAmount: Math.max(
+          0,
+          cashPortionOfSale(
+            {
+              paymentType: String(s.payment_type || ''),
+              paymentChannel: String(s.payment_channel || ''),
+              total: Number(s.total || 0),
+              creditOwed: creditOwedBySale.get(sid) || 0,
+              cashPaymentsTotal: cashPaymentsBySale.has(sid) ? cashPaymentsBySale.get(sid)! : null,
+            },
+            bookDigits,
+          ) - (lateDiscountCashBySale.get(sid) || 0),
         ),
       });
     }

@@ -42,7 +42,7 @@ export type ApproveFieldReturnBoundDeps = {
   ): Promise<{ paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining: number }>;
   assertRefundMethodCoveredByLegs(
     legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
-    refundMethod: 'credit' | 'cash',
+    refundMethod: 'credit' | 'cash' | 'account',
     totalAmount: number,
     moneyDigits: MoneyDigits,
   ): void;
@@ -82,7 +82,7 @@ export class ApproveFieldReturnSlice {
 
   private assertRefundMethodCoveredByLegs(
     legs: { paymentMethod: string; cashRemaining: number; creditRemaining: number; totalRemaining?: number },
-    refundMethod: 'credit' | 'cash',
+    refundMethod: 'credit' | 'cash' | 'account',
     totalAmount: number,
     moneyDigits: MoneyDigits,
   ): void {
@@ -164,7 +164,10 @@ export class ApproveFieldReturnSlice {
       // back into sellable van stock.
       const isDamaged = isDamagedReturnReason(ret.return_reason);
       const branchId = trip.vanBranchId ? Number(trip.vanBranchId) : null;
-      const refundMethod: 'credit' | 'cash' = ret.refund_method === 'cash' ? 'cash' : 'credit';
+      const refundMethod: 'credit' | 'cash' | 'account' =
+        ret.refund_method === 'cash' ? 'cash' : ret.refund_method === 'account' ? 'account' : 'credit';
+      let accountDebtPart = 0;
+      let accountStoreCreditPart = 0;
 
       if (refundMethod === 'cash') {
         // INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: a cash
@@ -398,6 +401,20 @@ export class ApproveFieldReturnSlice {
       // both pass the floor against the same balance. Fail closed,
       // never silently clamp: the request stays pending_approval for
       // a human to settle the remainder.
+      if (refundMethod === 'account') {
+        // INV-VAN-RETURN-ACCOUNT-CREDIT: debt first, remainder to
+        // store credit — balance never goes below zero.
+        const custRow = await trxAny
+          .selectFrom('customers')
+          .select(['balance', 'store_credit_balance'])
+          .where('id', '=', ret.customer_id)
+          .where('tenant_id', '=', tenantId)
+          .forUpdate()
+          .executeTakeFirst();
+        const balanceBefore = Math.max(0, Number(custRow?.balance || 0));
+        accountDebtPart = roundMoney(Math.min(totalAmount, balanceBefore), moneyDigits);
+        accountStoreCreditPart = roundMoney(totalAmount - accountDebtPart, moneyDigits);
+      }
       if (refundMethod === 'credit') {
         const tolerance = 1 / 10 ** moneyDigits;
         const custRow = await trxAny
@@ -495,6 +512,16 @@ export class ApproveFieldReturnSlice {
           resolvedLineByItem.set(item, matched);
         }
       }
+      // Provisional movements already added this return's goods to
+      // stock at submit. Their per-product totals let the WAC
+      // re-blend below use the CURRENT global quantity at approval
+      // (stock may have been sold/replenished since submit) while
+      // still blending item-by-item like sequential stock moves.
+      // Loaded lazily inside the item loop, after the first product
+      // lock — provenance/custody re-validation above must stay the
+      // first thing approval touches.
+      let provisionalTotalByProduct: Map<number, number> | null = null;
+      const provisionalProcessedByProduct = new Map<number, number>();
       const negativeStockVariances: Array<{
         productId: number;
         cogsVariance: number;
@@ -529,7 +556,7 @@ export class ApproveFieldReturnSlice {
         // CANONICAL LOCK ORDER: Lock products first!
         const prod = await trxAny
           .selectFrom('products')
-          .select(['cost_price'])
+          .select(['cost_price', 'stock_qty'])
           .where('id', '=', pid)
           .where('tenant_id', '=', tenantId)
           .forUpdate()
@@ -541,20 +568,54 @@ export class ApproveFieldReturnSlice {
           ? Number((Number(eligibleFrozenLine.cost_price) / unitMultiplier).toFixed(6))
           : currentProductCost;
 
-        const moveResult = await moveVanStock(trx, {
-          productId: pid,
-          delta: pieceQty,
-          locationId: targetLocationId,
-          tenantId,
-          accountId,
-          userId: approvedByUserId,
-          movementType: 'van_sale_return',
-          note: `مرتجع عميل معتمد (${ret.doc_no}) - سبب: ${ret.return_reason}`,
-          referenceType: 'van_field_return',
-          referenceId: returnId,
-          skipGlobalUpdate: false,
-          unitCost: frozenBaseUnitCost,
-        });
+        if (!provisionalTotalByProduct) {
+          const provisionalRows: Array<{ product_id: unknown; qty: unknown }> = await trxAny
+            .selectFrom('stock_movements')
+            .select(['product_id', 'qty'])
+            .where('tenant_id', '=', tenantId)
+            .where('reference_type', '=', 'van_field_return')
+            .where('reference_id', '=', returnId)
+            .where('movement_type', '=', 'van_sale_return_provisional')
+            .execute();
+          provisionalTotalByProduct = new Map<number, number>();
+          for (const row of provisionalRows) {
+            const key = Number(row.product_id);
+            provisionalTotalByProduct.set(key, (provisionalTotalByProduct.get(key) || 0) + Number(row.qty || 0));
+          }
+        }
+        const provisionalTotal = provisionalTotalByProduct.get(pid) || 0;
+        const hasProvisional = provisionalTotal > 0;
+        if (hasProvisional) {
+          provisionalProcessedByProduct.set(pid, (provisionalProcessedByProduct.get(pid) || 0) + pieceQty);
+        }
+        // Approval-time global qty: current products.stock_qty (read
+        // under the product lock above), minus this return's
+        // provisional qty not yet blended — never the submit-time
+        // movement after_qty, which is stale if stock moved since.
+        const provisionalGlobalAfter = hasProvisional
+          ? Number(
+              (
+                Number(prod?.stock_qty || 0) -
+                (provisionalTotal - (provisionalProcessedByProduct.get(pid) || 0))
+              ).toFixed(3),
+            )
+          : 0;
+        const moveResult = hasProvisional
+          ? { scopeBefore: 0, scopeAfter: 0, globalBefore: 0, globalAfter: provisionalGlobalAfter }
+          : await moveVanStock(trx, {
+              productId: pid,
+              delta: pieceQty,
+              locationId: targetLocationId,
+              tenantId,
+              accountId,
+              userId: approvedByUserId,
+              movementType: 'van_sale_return',
+              note: `مرتجع عميل معتمد (${ret.doc_no}) - سبب: ${ret.return_reason}`,
+              referenceType: 'van_field_return',
+              referenceId: returnId,
+              skipGlobalUpdate: false,
+              unitCost: frozenBaseUnitCost,
+            });
 
         // Re-blend WAC ONLY when GL 1140 will be debited at the frozen sale
         // cost (allItemsEligibleForFrozenCost — damaged quarantine
@@ -616,7 +677,49 @@ export class ApproveFieldReturnSlice {
         });
       }
 
-      if (refundMethod === 'credit') {
+      if (refundMethod === 'account') {
+        if (accountDebtPart > 0) {
+          await applyCustomerSubledgerEntry(trx, {
+            customerId: Number(ret.customer_id),
+            entryType: 'return',
+            amount: -accountDebtPart,
+            note: `مرتجع بضاعة ميداني معتمد (#${ret.doc_no}) - خصم من مديونية العميل`,
+            referenceType: 'van_field_return',
+            referenceId: returnId,
+            vanTripId: ret.trip_id,
+            tenantId,
+            accountId,
+            createdBy: approvedByUserId,
+          });
+        }
+        if (accountStoreCreditPart > 0) {
+          await trxAny
+            .updateTable('customers')
+            .set({ store_credit_balance: sql`COALESCE(store_credit_balance, 0) + ${accountStoreCreditPart}` })
+            .where('id', '=', ret.customer_id)
+            .where('tenant_id', '=', tenantId)
+            .execute();
+          const custAfter = await trxAny
+            .selectFrom('customers')
+            .select(['balance'])
+            .where('id', '=', ret.customer_id)
+            .where('tenant_id', '=', tenantId)
+            .executeTakeFirst();
+          await recordCustomerLedgerEntry(trx, {
+            customerId: Number(ret.customer_id),
+            entryType: 'return',
+            amount: 0,
+            balanceAfter: Number(custAfter?.balance || 0),
+            note: `مرتجع بضاعة ميداني معتمد (#${ret.doc_no}) - رصيد في حساب العميل ${accountStoreCreditPart} ج.م`,
+            referenceType: 'van_field_return',
+            referenceId: returnId,
+            vanTripId: ret.trip_id,
+            tenantId,
+            accountId,
+            createdBy: approvedByUserId,
+          });
+        }
+      } else if (refundMethod === 'credit') {
         await applyCustomerSubledgerEntry(trx, {
           customerId: Number(ret.customer_id),
           entryType: 'return',
@@ -711,6 +814,8 @@ export class ApproveFieldReturnSlice {
           customerId: Number(ret.customer_id),
           totalAmount,
           refundMethod,
+          accountDebtPart,
+          accountStoreCreditPart,
           items: itemsWithCost,
           // INV-VAN-FIELD-RETURN-COGS-RESIDUAL-MIRROR: the sale link,
           // per-item sale-line link, and damaged flag decide whether

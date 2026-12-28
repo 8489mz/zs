@@ -216,7 +216,9 @@ export class PostVanFieldReturnSlice {
     params: {
       customerId: number;
       totalAmount: number;
-      refundMethod?: 'credit' | 'cash';
+      refundMethod?: 'credit' | 'cash' | 'account';
+      accountDebtPart?: number;
+      accountStoreCreditPart?: number;
       items: {
         productId: number;
         qty: number;
@@ -279,16 +281,22 @@ export class PostVanFieldReturnSlice {
           400,
         );
       }
-      if ((salePayment === 'credit' && wantsCash) || (salePayment === 'cash' && !wantsCash)) {
+      if (
+        params.refundMethod !== 'account' &&
+        ((salePayment === 'credit' && wantsCash) || (salePayment === 'cash' && !wantsCash))
+      ) {
         throw new AppError(
           `طريقة رد المرتجع #${returnId} (${wantsCash ? 'نقدي' : 'كائتمان'}) لا تطابق طريقة دفع الفاتورة الأصلية (${salePayment})`,
           'REFUND_METHOD_MISMATCH',
           400,
         );
       }
-      if (salePayment === 'card' || salePayment === 'instapay' || salePayment === 'vodafone_cash') {
+      if (
+        params.refundMethod !== 'account' &&
+        (salePayment === 'card' || salePayment === 'instapay' || salePayment === 'vodafone_cash')
+      ) {
         throw new AppError(
-          `لا يمكن رد مرتجع #${returnId} على فاتورة مسددة (${salePayment}) نقداً أو كائتمان من عهدة المندوب — المبلغ مستقر في البنك ويتطلب عكساً بنكياً`,
+          `الفاتورة مسددة (${salePayment})، فمش هينفع الرد كاش أو خصم من الحساب — اختار «رصيد في حساب العميل»`,
           'REFUND_METHOD_MISMATCH',
           400,
         );
@@ -347,30 +355,59 @@ export class PostVanFieldReturnSlice {
         locationId,
       });
     }
-    lines.push(
-      isCashRefund
-        ? {
-            accountId: receivableAccountId,
-            description: `تخفيض عهدة نقدية مندوب - مرتجع ميداني مسدد نقداً #${returnId}`,
-            debit: 0,
-            credit: amount,
-            partnerType: 'none',
-            partnerId: null,
-            branchId,
-            locationId,
-            controlAccountCustody: true,
-          }
-        : {
-            accountId: receivableAccountId,
-            description: `تخفيض مديونية عميل - مرتجع ميداني #${returnId}`,
-            debit: 0,
-            credit: amount,
-            partnerType: 'customer',
-            partnerId: params.customerId,
-            branchId,
-            locationId,
-          },
-    );
+    if (params.refundMethod === 'account') {
+      const debtPart = toBookMoney(Math.min(amount, Math.max(0, Number(params.accountDebtPart || 0))));
+      const storeCreditPart = toBookMoney(amount - debtPart);
+      if (debtPart > 0) {
+        lines.push({
+          accountId: receivableAccountId,
+          description: `تخفيض مديونية عميل - مرتجع ميداني #${returnId}`,
+          debit: 0,
+          credit: debtPart,
+          partnerType: 'customer',
+          partnerId: params.customerId,
+          branchId,
+          locationId,
+        });
+      }
+      if (storeCreditPart > 0) {
+        const storeCreditAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '2150');
+        lines.push({
+          accountId: storeCreditAccountId,
+          description: `رصيد في حساب العميل - مرتجع ميداني #${returnId}`,
+          debit: 0,
+          credit: storeCreditPart,
+          partnerType: 'customer',
+          partnerId: params.customerId,
+          branchId,
+          locationId,
+        });
+      }
+    } else
+      lines.push(
+        isCashRefund
+          ? {
+              accountId: receivableAccountId,
+              description: `تخفيض عهدة نقدية مندوب - مرتجع ميداني مسدد نقداً #${returnId}`,
+              debit: 0,
+              credit: amount,
+              partnerType: 'none',
+              partnerId: null,
+              branchId,
+              locationId,
+              controlAccountCustody: true,
+            }
+          : {
+              accountId: receivableAccountId,
+              description: `تخفيض مديونية عميل - مرتجع ميداني #${returnId}`,
+              debit: 0,
+              credit: amount,
+              partnerType: 'customer',
+              partnerId: params.customerId,
+              branchId,
+              locationId,
+            },
+      );
 
     // INV-VAN-FIELD-RETURN-COGS-RESIDUAL-MIRROR: linked returns reverse
     // COGS on the shared residual basis at frozen sale-line costs; every

@@ -433,7 +433,9 @@ export class VanAndDeliveryPostingService {
     params: {
       customerId: number;
       totalAmount: number;
-      refundMethod?: 'credit' | 'cash';
+      refundMethod?: 'credit' | 'cash' | 'account';
+      accountDebtPart?: number;
+      accountStoreCreditPart?: number;
       items: {
         productId: number;
         qty: number;

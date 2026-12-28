@@ -544,8 +544,8 @@ export class SubmitFieldReturnDto {
   returnReason?: 'damaged' | 'expired' | 'manufacturing_defect' | 'stagnant' | 'order_mismatch' | 'customer_request';
 
   @IsOptional()
-  @IsIn(['credit', 'cash'])
-  refundMethod?: 'credit' | 'cash';
+  @IsIn(['credit', 'cash', 'account'])
+  refundMethod?: 'credit' | 'cash' | 'account';
 
   @IsArray()
   @ArrayMinSize(1)

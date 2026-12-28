@@ -6,7 +6,7 @@ import { CustomSelect } from '@/shared/ui/custom-select';
 import { VanCustomerSelect } from '../van-customer-select';
 import type { CustomerEligibleSale, CustomerEligibleSaleItem } from '../../api/van-sales.api';
 import {RETURN_REASONS, type CustomerOption} from './van-collection-types';
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 
 export interface CollectionReturnFormProps {
   customers: CustomerOption[];
@@ -20,7 +20,7 @@ export interface CollectionReturnFormProps {
   eligibleSalesError?: boolean;
   onRetryEligibleSales?: () => void;
   isSubmittingReturn: boolean;
-  refundMethod: 'credit' | 'cash' | '';
+  refundMethod: 'credit' | 'cash' | 'account' | '';
   returnCart: Array<{
     productId: number;
     productName: string;
@@ -36,7 +36,7 @@ export interface CollectionReturnFormProps {
   returnReason: string;
   selectedSale: CustomerEligibleSale | undefined;
   selectedSaleId: number | '';
-  setRefundMethod: Dispatch<SetStateAction<'credit' | 'cash' | ''>>;
+  setRefundMethod: Dispatch<SetStateAction<'credit' | 'cash' | 'account' | ''>>;
   setReturnCart: Dispatch<SetStateAction<Array<{
     productId: number;
     productName: string;
@@ -80,6 +80,7 @@ export function CollectionReturnForm({
   totalReturnAmount,
 }: CollectionReturnFormProps) {
   const { t } = useTranslation();
+  const [confirmAccountCredit, setConfirmAccountCredit] = useState(false);
   return (
     <>
       <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: '#0f172a', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
@@ -365,7 +366,35 @@ export function CollectionReturnForm({
             </div>
           </button>
         </div>
+        <button
+          type="button"
+          onClick={() => setConfirmAccountCredit(true)}
+          style={{
+            width: '100%', padding: '8px 8px', marginBottom: '10px', borderRadius: '8px',
+            border: refundMethod === 'account' ? '2px solid #059669' : '1px solid #cbd5e1',
+            backgroundColor: refundMethod === 'account' ? '#ecfdf5' : '#ffffff',
+            color: refundMethod === 'account' ? '#065f46' : '#475569', cursor: 'pointer', textAlign: 'center',
+          }}
+        >
+          <div style={{ fontWeight: 800, fontSize: '11.5px' }}>رصيد في حساب العميل</div>
+          <div style={{ fontSize: '9.5px', color: '#64748b', marginTop: '2px' }}>يخصم من مديونيته والباقي رصيد له — بموافقة المشرف</div>
+        </button>
       </div>
+
+      {confirmAccountCredit && (
+        <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15,23,42,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', zIndex: 60 }}>
+          <div style={{ backgroundColor: '#ffffff', borderRadius: '14px', padding: '18px', maxWidth: '360px', width: '100%' }}>
+            <div style={{ fontWeight: 900, fontSize: '15px', color: '#0f172a', marginBottom: '8px' }}>تأكيد رصيد العميل</div>
+            <p style={{ fontSize: '13px', color: '#334155', lineHeight: 1.8, margin: '0 0 14px' }}>
+              هيتسجل للعميل رصيد بقيمة {totalReturnAmount.toFixed(2)} ج.م بعد موافقة المشرف: هيخصم من مديونيته الأول، والباقي يبقى رصيد له. العميل موافق على كده؟
+            </p>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button type="button" onClick={() => { setRefundMethod('account'); setConfirmAccountCredit(false); }} style={{ flex: 1, padding: '10px', borderRadius: '8px', border: 'none', backgroundColor: '#059669', color: '#ffffff', fontWeight: 800, cursor: 'pointer' }}>أيوه، العميل موافق</button>
+              <button type="button" onClick={() => setConfirmAccountCredit(false)} style={{ flex: 1, padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#334155', fontWeight: 800, cursor: 'pointer' }}>إلغاء</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 6. Return Reason Selection */}
       <div>

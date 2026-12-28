@@ -240,8 +240,8 @@ async function main(): Promise<void> {
       .executeTakeFirstOrThrow();
     assert.equal(
       Number(productBeforeApproval.stock_qty),
-      94,
-      '100 - 6 sold; the pending return has not touched stock yet',
+      98,
+      '100 - 6 sold + 4 provisional return units already sellable in the van before approval',
     );
 
     // --- 4. Approve the pending return: stock/ledger/journal all land together -----------------
@@ -260,7 +260,11 @@ async function main(): Promise<void> {
       .select(['stock_qty'])
       .where('id', '=', product.id)
       .executeTakeFirstOrThrow();
-    assert.equal(Number(productAfterApproval.stock_qty), 98, '94 + 4 returned units back in stock');
+    assert.equal(
+      Number(productAfterApproval.stock_qty),
+      98,
+      'approval settles money only; provisional stock is not moved twice',
+    );
 
     const journal = await db
       .selectFrom('journal_entries')
