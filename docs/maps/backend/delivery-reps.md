@@ -21,7 +21,7 @@
 
 ## Kysely / SQL Table Footprint
 - **Writes (42):** `sales`[FIN], `audit_logs`, `customer_payments`, `customers`, `delivery_rep_targets`, `delivery_representatives`, `expenses`, `fleet_fuel_logs`, `fleet_oil_changes`, `fleet_vehicle_drivers`, `fleet_vehicles`, `fmcg_promotions`, `hr_employee_adjustments`, `hr_employees`, `online_orders`, `sale_inventory_batch_allocations`, `sale_items`, `sale_payments`, `sale_pharmacy_batch_allocations`, `sales_order_items` *(+22 more)*
-- **Reads (68):** `cashier_shifts`[FIN], `customer_ledger`[FIN], `journal_entries`[FIN], `journal_entry_lines`[FIN], `sales`[FIN], `treasury_transactions`[FIN], `audit_logs`, `branches`, `customer_payments`, `customers`, `delivery_rep_targets`, `delivery_representatives`, `expenses`, `fleet_fuel_logs`, `fleet_oil_changes`, `fleet_vehicle_drivers`, `fleet_vehicles`, `fmcg_promotions`, `hr_employee_adjustments`, `hr_employees`, `hr_holidays`, `hr_payroll_runs`, `inventory_batches`, `online_orders` *(+44 more)*
+- **Reads (69):** `cashier_shifts`[FIN], `customer_ledger`[FIN], `journal_entries`[FIN], `journal_entry_lines`[FIN], `sales`[FIN], `treasury_transactions`[FIN], `audit_logs`, `branches`, `customer_payments`, `customers`, `delivery_rep_targets`, `delivery_representatives`, `expenses`, `fleet_fuel_logs`, `fleet_oil_changes`, `fleet_vehicle_drivers`, `fleet_vehicles`, `fmcg_promotions`, `hr_employee_adjustments`, `hr_employees`, `hr_holidays`, `hr_payroll_runs`, `inventory_batches`, `online_orders` *(+45 more)*
 
 ## Module Neighbors
 - **Outbound (5):** `accounting` (66), `cash-drawer` (6), `reports` (2), `sales` (12), `settings` (2)
