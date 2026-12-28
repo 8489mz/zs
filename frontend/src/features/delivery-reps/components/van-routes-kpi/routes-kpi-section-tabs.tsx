@@ -1,125 +1,109 @@
 import { useTranslation } from 'react-i18next';
 import type { Dispatch, SetStateAction } from 'react';
-import type { InterVanTransferRecord, SupervisorCustomerRouteItem } from '../../api/van-sales.api';
-import { TruckIcon, MapPinIcon, SlidersIcon } from '@/shared/components/icons/AppIcons';
+import type { SupervisorCustomerRouteItem } from '../../api/van-sales.api';
+import { MapPinIcon, SlidersIcon, CreditCardIcon } from '@/shared/components/icons/AppIcons';
+
+export type RoutesKpiSectionKey = 'visits' | 'scheduling' | 'debt' | 'transfers';
 
 export interface RoutesKpiSectionTabsProps {
-  activeSection: 'transfers' | 'visits' | 'scheduling' | 'debt';
-  setActiveSection: Dispatch<SetStateAction<'transfers' | 'visits' | 'scheduling' | 'debt'>>;
-  transfers: InterVanTransferRecord[];
-  fieldVisits: any[];
+  activeSection: RoutesKpiSectionKey;
+  setActiveSection: Dispatch<SetStateAction<RoutesKpiSectionKey>>;
+  fieldVisits: unknown[];
   customerRoutes: SupervisorCustomerRouteItem[];
 }
 
 export function RoutesKpiSectionTabs({
   activeSection,
   setActiveSection,
-  transfers,
   fieldVisits,
   customerRoutes,
 }: RoutesKpiSectionTabsProps) {
   const { t: __t } = useTranslation();
+
+  const items: Array<{
+    key: Exclude<RoutesKpiSectionKey, 'transfers'>;
+    label: string;
+    count?: number;
+    icon: React.ReactNode;
+  }> = [
+    {
+      key: 'visits',
+      label: __t('delivery_reps.van_routes_kpi_admin_tab.s29_clean', 'سجل الزيارات وأسباب الرفض'),
+      count: fieldVisits.length,
+      icon: <MapPinIcon size={14} />,
+    },
+    {
+      key: 'scheduling',
+      label: __t('delivery_reps.van_routes_kpi_admin_tab.s30_clean', 'تخصيص خطوط السير والمناديب'),
+      count: customerRoutes.length,
+      icon: <SlidersIcon size={14} />,
+    },
+    {
+      key: 'debt',
+      label: 'مديونية العملاء على المناديب',
+      icon: <CreditCardIcon size={14} />,
+    },
+  ];
+
   return (
     <div
       style={{
         display: 'flex',
-        gap: '8px',
-        background: '#ffffff',
-        padding: '6px',
-        borderRadius: '10px',
-        border: '1px solid #e2e8f0',
+        alignItems: 'center',
+        gap: '4px',
+        borderBottom: '2px solid #e2e8f0',
+        paddingBottom: '0',
+        overflowX: 'auto',
       }}
     >
-      <button
-        type="button"
-        onClick={() => setActiveSection('transfers')}
-        style={{
-          flex: 1,
-          padding: '8px 12px',
-          borderRadius: '6px',
-          border: 'none',
-          fontSize: '12.5px',
-          fontWeight: 600,
-          cursor: 'pointer',
-          background: activeSection === 'transfers' ? '#170e5e' : 'transparent',
-          color: activeSection === 'transfers' ? '#ffffff' : '#475569',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-        }}
-      >
-        <TruckIcon size={14} />
-        {__t('delivery_reps.van_routes_kpi_admin_tab.s28', __t('delivery_reps.van_routes_kpi_admin_tab.s28', "شريط مناقلات سيارات الشارع ("))}{transfers.length})
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setActiveSection('visits')}
-        style={{
-          flex: 1,
-          padding: '8px 12px',
-          borderRadius: '6px',
-          border: 'none',
-          fontSize: '12.5px',
-          fontWeight: 600,
-          cursor: 'pointer',
-          background: activeSection === 'visits' ? '#170e5e' : 'transparent',
-          color: activeSection === 'visits' ? '#ffffff' : '#475569',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-        }}
-      >
-        <MapPinIcon size={14} />
-        {__t('delivery_reps.van_routes_kpi_admin_tab.s29', __t('delivery_reps.van_routes_kpi_admin_tab.s29', "سجل الزيارات وأسباب الرفض ("))}{fieldVisits.length})
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setActiveSection('scheduling')}
-        style={{
-          flex: 1,
-          padding: '8px 12px',
-          borderRadius: '6px',
-          border: 'none',
-          fontSize: '12.5px',
-          fontWeight: 600,
-          cursor: 'pointer',
-          background: activeSection === 'scheduling' ? '#170e5e' : 'transparent',
-          color: activeSection === 'scheduling' ? '#ffffff' : '#475569',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-        }}
-      >
-        <SlidersIcon size={14} />
-        {__t('delivery_reps.van_routes_kpi_admin_tab.s30', __t('delivery_reps.van_routes_kpi_admin_tab.s30', "تخصيص خطوط السير والمناديب ("))}{customerRoutes.length})
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setActiveSection('debt')}
-        style={{
-          flex: 1,
-          padding: '8px 12px',
-          borderRadius: '6px',
-          border: 'none',
-          fontSize: '12.5px',
-          fontWeight: 600,
-          cursor: 'pointer',
-          background: activeSection === 'debt' ? '#170e5e' : 'transparent',
-          color: activeSection === 'debt' ? '#ffffff' : '#475569',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '6px',
-        }}
-      >
-        مديونية العملاء على المناديب
-      </button>
+      {items.map((item) => {
+        const active = activeSection === item.key;
+        return (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => setActiveSection(item.key)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '9px 16px',
+              marginBottom: '-2px',
+              border: 'none',
+              borderBottom: active ? '2px solid #170e5e' : '2px solid transparent',
+              background: active ? '#f8fafc' : 'transparent',
+              borderRadius: '8px 8px 0 0',
+              fontSize: '13px',
+              fontWeight: 600,
+              color: active ? '#170e5e' : '#64748b',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              transition: 'none',
+              boxSizing: 'border-box',
+            }}
+          >
+            <span style={{ display: 'inline-flex', color: active ? '#170e5e' : '#94a3b8' }}>
+              {item.icon}
+            </span>
+            <span>{item.label}</span>
+            {item.count !== undefined && (
+              <span
+                className="van-hub-num"
+                style={{
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  padding: '1px 7px',
+                  borderRadius: '999px',
+                  background: active ? '#eef2ff' : '#f1f5f9',
+                  color: active ? '#170e5e' : '#475569',
+                }}
+              >
+                {item.count}
+              </span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }
