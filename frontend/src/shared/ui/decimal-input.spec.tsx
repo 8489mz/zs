@@ -68,7 +68,7 @@ describe("DecimalInput (INV-VAN-DECIMAL-INPUT-DRAFT)", () => {
     ["0.5", "0.5"],
     [".5", "0.5", ".5"],
     ["٢٫٥", "2.5"],
-  ])("typing %s char by char yields %s", (typed, expected, shown) => {
+  ])("typing %s char by char yields %s", (typed: string, expected: string, shown?: string) => {
     render(<NumberHarness />);
     const input = screen.getByLabelText("amount") as HTMLInputElement;
     fireEvent.focus(input);
