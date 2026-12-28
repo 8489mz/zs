@@ -122,7 +122,31 @@ describe('VehicleStockPanel', () => {
     expect(screen.queryByLabelText('يرجع صنف أ')).toBeNull();
     fireEvent.click(screen.getByText('إرجاع الكل للمخزن'));
     expect((screen.getByLabelText('يرجع صنف أ') as HTMLInputElement).value).toBe('10');
+    // No open trip: no offline-sync warning.
+    expect(screen.queryByText(/مزامنة كل معاملات الأوفلاين/)).toBeNull();
     fireEvent.click(screen.getByText('إبقاء الكل في العربية'));
     expect(screen.queryByLabelText('يرجع صنف أ')).toBeNull();
+  });
+
+  it('warns about offline sync before return-all while a trip is open', async () => {
+    mockList.mockResolvedValue([
+      {
+        ...deferredVehicle,
+        pendingDeferredCount: null,
+        openTrip: { tripId: 56, openedAt: '2026-12-28T08:00:00.000Z' },
+      },
+    ]);
+    mockReturn.mockResolvedValue({ ok: true, docNo: 'VLR-261228-0001', returnedItems: 1 });
+    renderPanel();
+
+    expect(await screen.findByText(/رحلة مفتوحة #56/)).toBeTruthy();
+    // Warning appears when return-all is chosen, before confirming.
+    expect(screen.queryByText(/مزامنة كل معاملات الأوفلاين/)).toBeNull();
+    fireEvent.click(screen.getByText('إرجاع الكل للمخزن'));
+    expect(screen.getByText(/مزامنة كل معاملات الأوفلاين/)).toBeTruthy();
+    expect(screen.getByText(/لسه ما اتزامنش مش ظاهر/)).toBeTruthy();
+    // Return-part is not return-all: warning goes away.
+    fireEvent.click(screen.getByText('إرجاع أصناف مختارة'));
+    expect(screen.queryByText(/مزامنة كل معاملات الأوفلاين/)).toBeNull();
   });
 });

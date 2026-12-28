@@ -386,11 +386,19 @@ export class ReturnVehicleStockDto {
   @Min(1)
   warehouseId!: number;
 
+  // returnAll: the server reads the vehicle's CURRENT stock inside
+  // the return transaction; the screen sends no quantities, so a
+  // sale/load while the screen was open cannot stale the return.
+  @IsOptional()
+  @IsBoolean()
+  returnAll?: boolean;
+
+  @ValidateIf((o) => o.returnAll !== true)
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => VehicleStockReturnItemDto)
-  items!: VehicleStockReturnItemDto[];
+  items?: VehicleStockReturnItemDto[];
 
   @IsString()
   @IsNotEmpty()

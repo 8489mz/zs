@@ -133,7 +133,10 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
       toast.error(`كمية إرجاع «${invalid.productName}» مش صح — اكتب رقم صفر أو أكبر`);
       return;
     }
-    const over = selected.items.find((i) => Number(returnQty[i.productId] || 0) > i.qty);
+    const over =
+      action === 'return_all'
+        ? undefined
+        : selected.items.find((i) => Number(returnQty[i.productId] || 0) > i.qty);
     if (over) {
       toast.error(
         over.qty > 0
@@ -142,7 +145,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
       );
       return;
     }
-    if (items.length === 0) {
+    if (action !== 'return_all' && items.length === 0) {
       toast.error('اكتب كمية الإرجاع جنب صنف واحد على الأقل، أو دوس «إرجاع الكل»');
       return;
     }
@@ -161,11 +164,18 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
     try {
       const res = await vanSalesApi.returnVehicleStock(selected.repId, {
         warehouseId,
-        items,
+        // إرجاع الكل: السيرفر يقرأ بضاعة العربية الحالية لحظة
+        // التنفيذ، مش الكميات اللي الشاشة شافتها.
+        ...(action === 'return_all' ? { returnAll: true } : { items }),
         supervisorPassword: password,
         clientTxId: clientTxIdRef.current,
       });
       toast.success(`تم إرجاع البضاعة للمخزن بمستند ${res.docNo}`);
+      for (const w of res.batchWarnings || []) {
+        toast.error(
+          `تنبيه تشغيلات: «${w.productName}» رجع ${w.qty} لكن التشغيلات اللي اتحركت ${w.batchMovedQty} بس — راجع التشغيلات المنتهية أو الناقصة`,
+        );
+      }
       setReturnQty({});
       setPassword('');
       clientTxIdRef.current = '';
@@ -255,6 +265,7 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
                 }}
               >
                 {v.repName}
+                {v.repActive === false ? ' (مندوب موقوف)' : ''}
                 {v.vehiclePlate ? ` — عربية ${v.vehiclePlate}` : ''}
               </div>
               <div style={{ fontSize: '12px', color: '#475569', marginTop: '2px' }}>
@@ -548,6 +559,26 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
             </>
           ) : (
             <>
+              {action === 'return_all' && selected.openTrip && selected.items.length > 0 && (
+                <p
+                  role="alert"
+                  style={{
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    color: '#92400e',
+                    background: '#fffbeb',
+                    border: '1px solid #fcd34d',
+                    borderRadius: '9px',
+                    padding: '9px 11px',
+                    lineHeight: 1.7,
+                    margin: '0 0 10px',
+                  }}
+                >
+                  تنبيه: الرحلة مفتوحة والمندوب في الشارع — قبل إرجاع الكل تأكد أن جهاز المندوب متصل بالإنترنت وتمت
+                  مزامنة كل معاملات الأوفلاين، لأن أي بيع أو مرتجع لسه ما اتزامنش مش ظاهر في بضاعة العربية هنا،
+                  والإرجاع هيفرّغ رصيد العربية الدفتري كله للمخزن.
+                </p>
+              )}
               {selected.items.length === 0 ? (
                 <p style={{ fontSize: '12.5px', color: '#64748b', margin: 0 }}>
                   العربية فاضية — مفيش بضاعة فيها دلوقتي.
