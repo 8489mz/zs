@@ -1,27 +1,17 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034
-# Deploy classification + fast paths (DEPLOY-14). Sourced by
-# oracle-remote.sh after the source reset; runs at stage 3a
-# while the previous build still serves. frontend-only swaps
-# frontend/dist only (no write-block, no pm2). restart
-# preflights beside the live build, then write-block + drain
-# + swap both + reload, database untouched. maintenance is
-# the existing flow from stage 3b (pending migrations, nginx
-# apply, fast-path off, or ANY doubt). Classification is a
-# read-only gate: any doubt classifies maintenance with the
-# reason printed; it never fails the deploy at this stage.
+# Deploy classification + fast paths (DEPLOY-14), stage 3a,
+# previous build serving. frontend-only: frontend swap only;
+# restart: preflight + block + drain + swap + reload, DB
+# untouched; any doubt = maintenance, reason printed.
 
 ZS_DEPLOY_PATH=""
 ZS_DEPLOY_REASON=""
 ZS_PENDING_MIGRATIONS=""
 zs_classify_gate() {
-  # Read-only DB gate. Prints the migration list plus a final
-  # __ZS_KYSELY_COUNT__=<n> line on stdout; reason on stderr.
-  # Exit 0 = list+count read, 3 = gate condition missing,
-  # 4 = list/count unreadable. Credentials are parsed with
-  # dotenv (migrator.env first, then backend/.env - the same
-  # priority as ensure-db-roles.sh) inside this subshell and
-  # are never printed.
+  # Read-only DB gate: migration list + __ZS_KYSELY_COUNT__ on
+  # stdout, reason on stderr; exit 3 = gate missing, 4 =
+  # unreadable. Credentials parsed in-subshell, never printed.
   local marker="${ZS_REQUIRE_DB_ROLES_FILE:-/etc/zsystems/require-db-roles}"
   if [ ! -f "$marker" ] || ! grep -q '^verified ' "$marker" 2>/dev/null; then
     echo "db-roles verified marker missing" >&2
@@ -107,6 +97,21 @@ zs_classify_deploy() {
   fi
   echo "deploy-path: $ZS_DEPLOY_PATH ($ZS_DEPLOY_REASON)"
 }
+zs_package_json_same_sans_scripts() {
+  # package.json prev vs DEPLOY_SHA as JSON minus scripts only:
+  # a test-script line must not restart the backend. Any other
+  # diff or corrupt/unreadable JSON returns non-zero (restart).
+  ZS_PREV_SHA="$1" ZS_TARGET_DIR="$TARGET_DIR" DEPLOY_SHA="$DEPLOY_SHA" node <<'NODE'
+const { execFileSync } = require('child_process');
+const load = (sha) => {
+  const pkg = JSON.parse(execFileSync('git', ['-C', process.env.ZS_TARGET_DIR, 'show', sha + ':backend/package.json'], { encoding: 'utf8' }));
+  delete pkg.scripts;
+  return JSON.stringify(pkg);
+};
+try { process.exit(load(process.env.ZS_PREV_SHA) === load(process.env.DEPLOY_SHA) ? 0 : 1); }
+catch (e) { process.exit(2); }
+NODE
+}
 zs_classify_fast() {
   local gate_out gate_rc applied pending kysely
   gate_out="$(zs_classify_gate 2>/tmp/zs-classify-gate.$$.log)"
@@ -159,8 +164,8 @@ zs_classify_fast() {
     ZS_DEPLOY_REASON="previous sha unknown to git"
     return 0
   fi
-  git_out="$(git -C "$TARGET_DIR" diff --name-only "$prev_sha" "$DEPLOY_SHA" -- releases/ backend/package.json backend/package-lock.json 2>/dev/null || echo __git_error__)"
-  if [ -n "$git_out" ]; then
+  git_out="$(git -C "$TARGET_DIR" diff --name-only "$prev_sha" "$DEPLOY_SHA" -- releases/ backend/package-lock.json 2>/dev/null || echo __git_error__)"
+  if [ -n "$git_out" ] || ! zs_package_json_same_sans_scripts "$prev_sha"; then
     ZS_DEPLOY_PATH="restart"
     ZS_DEPLOY_REASON="releases/ or backend package files changed"
     echo "first differing tracked files:"
@@ -208,9 +213,8 @@ zs_run_frontend_only() {
   return 0
 }
 zs_preflight_new_build() {
-  # Preflight the staged build on loopback beside the live
-  # build. Both gates inline only, never exported: schedulers
-  # off, boot writers off. Failure = exit with no change.
+  # Preflight staged build on loopback beside live; both gates
+  # inline only, never exported. Failure = no change.
   clear_stale_preflight_port || return 1
   if [ ! -d "$TARGET_DIR/backend/node_modules" ]; then
     echo "::error::production node_modules missing - refusing to preflight" >&2
@@ -239,12 +243,9 @@ zs_preflight_new_build() {
   return 0
 }
 zs_run_restart() {
-  # Preflight, then write-block + drain + swap both + reload.
-  # The block stays on through the restart: the frontend only
-  # retries writes on 503 maintenance, not on 502. Health
-  # failure or TERM after the swap rolls back through the
-  # exit trap (MAINTENANCE_ACTIVE=1, MIGRATIONS_STARTED=0, so
-  # the trap swaps both folders back and never touches the DB).
+  # Preflight, write-block + drain + swap both + reload; block
+  # held through restart (frontend retries 503, not 502).
+  # Failure/TERM after swap: trap rolls back, DB untouched.
   zs_preflight_new_build || return 1
     zs_retain_assets "$TARGET_DIR/frontend/dist" "$STAGE_DIR/frontend/dist" || return 1
   zs_restore_apk "$STAGE_DIR/frontend/dist"
@@ -282,8 +283,7 @@ zs_run_restart() {
   return 0
 }
 zs_deploy_dispatch() {
-  # Returns 0 = fast path completed, 2 = continue maintenance,
-  # 1 = abort the deploy.
+  # Returns 0 = fast path done, 2 = maintenance, 1 = abort.
   zs_classify_deploy
   case "$ZS_DEPLOY_PATH" in
     frontend-only)
