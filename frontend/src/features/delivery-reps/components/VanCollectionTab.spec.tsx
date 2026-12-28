@@ -224,7 +224,7 @@ const creditSale: any = {
 async function pickSale(docNo: string) {
   const picker = await screen.findByPlaceholderText('اختر الفاتورة الأصلية');
   fireEvent.click(picker);
-  const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith(`فاتورة #${docNo}`));
+  const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith(`فاتورة ${docNo}`));
   fireEvent.click(option);
 }
 
@@ -308,7 +308,7 @@ describe('VanCollectionTab unlinked return picker removed (P1 #7)', () => {
     expect(screen.queryByText('أو إرجاع بدون فاتورة — من بضاعة السيارة:')).toBeNull();
     const picker = await screen.findByPlaceholderText('اختر الفاتورة الأصلية');
     fireEvent.click(picker);
-    const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith('فاتورة #VAN-261113-0002'));
+    const option = await screen.findByText((_, el) => el?.tagName === 'SPAN' && (el.textContent || '').startsWith('فاتورة VAN-261113-0002'));
     fireEvent.click(option);
     expect(await screen.findByText(/بنود الفاتورة الأصلية #/)).toBeTruthy();
     expect(screen.getByText('صنف اختبار جملة أ')).toBeTruthy();

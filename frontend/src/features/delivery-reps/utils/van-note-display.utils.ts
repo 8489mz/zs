@@ -13,11 +13,10 @@ export function stripInternalTxTag(note: string | null | undefined): string {
   if (!note) return "";
   const cleaned = note
     .replace(/\s*\[tx:[^\]]*\]/g, "")
-    // Internal collection codes/notes are not rep-facing.
+    // Internal collection codes are not rep-facing; the note text stays.
+    .replace(/\s*\(#COL-[A-Z0-9-]+\)/g, "")
     .replace(/\bCOL-[A-Z0-9-]+\b/g, "")
-    .replace(/^\s*(تحصيل ميداني|سند تحصيل|تحصيل نقدي)[^:：-]*[:：-]?\s*/u, "")
     .replace(/\s{2,}/g, " ")
-    .replace(/^[#\-–—:：\s]+|[#\-–—:：\s]+$/g, "")
     .trim();
   return cleaned;
 }
