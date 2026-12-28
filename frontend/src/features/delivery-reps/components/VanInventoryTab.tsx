@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
 import { VanStockItem } from '../api/van-sales.api';
 import { ShoppingCartIcon, PlusIcon, PackageIcon, SearchIcon } from '@/shared/components/icons/AppIcons';
-import { VanQtyStepper } from './van-sale/van-qty-stepper';
+import { VanQtyStepper, focusVanQtyInputInRow } from './van-sale/van-qty-stepper';
 
 interface CartItemSummary {
   productId: number;
@@ -238,7 +238,16 @@ export const VanInventoryTab: React.FC<VanInventoryTabProps> = ({
           return (
             <div
               key={item.productId}
-              onClick={inCartQty > 0 ? () => setEditingQtyId(item.productId) : undefined}
+              onClick={
+                inCartQty > 0
+                  ? (e) => {
+                      // Focus inside the tap itself: iOS only opens
+                      // the keyboard for a synchronous focus.
+                      focusVanQtyInputInRow(e.currentTarget);
+                      setEditingQtyId(item.productId);
+                    }
+                  : undefined
+              }
               style={{
                 cursor: inCartQty > 0 ? 'pointer' : undefined,
                 backgroundColor: '#ffffff',
