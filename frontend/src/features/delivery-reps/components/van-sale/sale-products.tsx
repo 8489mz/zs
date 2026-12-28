@@ -354,7 +354,6 @@ export function SaleProducts({
                             step="0.5"
                             value={c.lineDiscount || 0}
                             emptyWhenZero
-                            showErrorMessage={false}
                             placeholder="0"
                             onValueChange={(val) => onLineDiscountChange(c.productId, val)}
                             style={{ width: '52px', height: '24px', padding: '1px 4px', fontSize: '11px', fontWeight: 700, textAlign: 'center', border: '1px solid #cbd5e1', borderRadius: '5px', backgroundColor: '#ffffff', boxSizing: 'border-box' }}

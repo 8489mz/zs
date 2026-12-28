@@ -10,6 +10,7 @@ describe("normalizeArabicDigits", () => {
     expect(normalizeArabicDigits("١٢٫٥")).toBe("12.5");
     expect(normalizeArabicDigits("١٬٢٥٠")).toBe("1250");
     expect(normalizeArabicDigits("12,5")).toBe("12,5");
+    expect(normalizeArabicDigits("١٬٢٥٠", { preserveThousandsSeparator: true })).toBe("1٬250");
   });
 });
 

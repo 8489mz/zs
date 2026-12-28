@@ -80,11 +80,29 @@ describe("van decimal inputs (INV-VAN-DECIMAL-INPUT-DRAFT)", () => {
     expect(screen.getByTestId("discount").textContent).toBe("12.75");
   });
 
-  it("paid cash refuses 1,250 instead of reading it as 1", () => {
+  it("paid cash retains 1,250 visible invalid instead of reading it as 1", () => {
     render(<CheckoutHarness />);
     const input = screen.getByLabelText("المستلم كاش") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "1,250" } });
-    expect(screen.getByTestId("cash").textContent).toBe("");
+    expect(input.value).toBe("1,250");
+    expect(screen.getByTestId("cash").textContent).toBe("1,250");
+    expect(screen.getByRole("alert").textContent).toContain("من غير فاصلة");
+  });
+
+  it("cash discount .5 equals 0.5", () => {
+    render(<CheckoutHarness />);
+    const input = screen.getByLabelText("خصم نقدي") as HTMLInputElement;
+    fireEvent.focus(input);
+    typeCharByChar(input, ".5");
+    expect(screen.getByTestId("discount").textContent).toBe("0.5");
+  });
+
+  it("cash discount 1,250 retained visible invalid, not guessed", () => {
+    render(<CheckoutHarness />);
+    const input = screen.getByLabelText("خصم نقدي") as HTMLInputElement;
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "1,250" } });
+    expect(input.value).toBe("1,250");
     expect(screen.getByRole("alert").textContent).toContain("من غير فاصلة");
   });
 

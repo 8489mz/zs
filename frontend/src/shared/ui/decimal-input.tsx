@@ -16,14 +16,23 @@ export type DecimalParseResult =
   | { ok: false; value: null; error: string };
 
 /**
+ * Convert Arabic-Indic digits and the Arabic decimal separator, but preserve
+ * every comma form ( , ، ٬ ) so it can be shown back as invalid instead of
+ * being silently stripped/guessed.
+ */
+export function normalizeDecimalDraft(raw: string): string {
+  return normalizeArabicDigits(raw, { preserveThousandsSeparator: true });
+}
+
+/**
  * Strict decimal parser for money/quantity drafts. A comma is never guessed
  * as either a thousands separator or a decimal separator: "1,250" is invalid
  * instead of silently becoming 1 (parseFloat) or 0 (Number(...) || 0).
- * Arabic-Indic digits and the Arabic decimal separator are converted first.
+ * ".5" is 0.5. A lone "." is an intermediate typing state, value null.
  */
 export function parseDecimalInput(raw: string): DecimalParseResult {
-  const text = normalizeArabicDigits(raw).trim();
-  if (text === "") return { ok: true, value: null };
+  const text = normalizeDecimalDraft(raw).trim();
+  if (text === "" || text === ".") return { ok: true, value: null };
   if (!/^\d+(?:\.\d*)?$|^\.\d+$/.test(text)) {
     return { ok: false, value: null, error: DECIMAL_INPUT_ERROR };
   }
@@ -35,10 +44,10 @@ export function parseDecimalInput(raw: string): DecimalParseResult {
 }
 
 export function isValidDecimalDraft(raw: string, allowDecimal = true): boolean {
-  const text = normalizeArabicDigits(raw).trim();
+  const text = normalizeDecimalDraft(raw).trim();
   if (text === "") return true;
   return allowDecimal
-    ? /^\d+(?:\.\d*)?$|^\.\d+$/.test(text)
+    ? /^\d+(?:\.\d*)?$|^\.\d*$/.test(text)
     : /^\d+$/.test(text);
 }
 
@@ -50,12 +59,9 @@ type BaseProps = Omit<
   errorStyle?: CSSProperties;
   wrapperStyle?: CSSProperties;
   showErrorMessage?: boolean;
+  /** Fires when validity flips, so the parent can block confirm. */
+  onValidityChange?: (valid: boolean) => void;
 };
-
-function useInvalidDraft() {
-  const [error, setError] = useState<string | null>(null);
-  return { error, setError };
-}
 
 function InvalidMessage({
   error,
@@ -89,10 +95,9 @@ export type DecimalTextInputProps = BaseProps & {
 };
 
 /**
- * String-state decimal input. The draft is preserved exactly while typing
- * (including a trailing dot), Arabic digits are converted, and an invalid
- * character/comma is refused with a visible message instead of reaching a
- * lossy parse at confirm time.
+ * String-state decimal input. The typed draft is retained exactly as typed
+ * (including an invalid comma) with a visible error; the raw draft reaches
+ * the parent so its strict parse blocks confirm instead of guessing.
  */
 export const DecimalTextInput = forwardRef<
   HTMLInputElement,
@@ -106,33 +111,60 @@ export const DecimalTextInput = forwardRef<
     errorStyle,
     wrapperStyle,
     style,
-    onFocus,
+    onValidityChange,
     ...props
   },
   ref,
 ) {
-  const { error, setError } = useInvalidDraft();
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState<string | null>(null);
+  const lastEmitted = useRef(value);
+  const focused = useRef(false);
+
+  useEffect(() => {
+    onValidityChange?.(!error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error]);
+
+  useEffect(() => {
+    if (value !== lastEmitted.current && !(focused.current && error)) {
+      lastEmitted.current = value;
+      setDraft(value);
+      setError(
+        isValidDecimalDraft(value, allowDecimal) ? null : DECIMAL_INPUT_ERROR,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, allowDecimal]);
+
   return (
     <span style={{ display: "contents", ...wrapperStyle }}>
       <input
         {...props}
         ref={ref}
         type="text"
+        data-decimal-input="true"
         inputMode={allowDecimal ? "decimal" : "numeric"}
-        value={value}
+        value={draft}
         aria-invalid={error ? true : undefined}
         title={error ?? props.title}
         onFocus={(e) => {
-          setError(null);
-          onFocus?.(e);
+          focused.current = true;
+          props.onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          focused.current = false;
+          props.onBlur?.(e);
         }}
         onChange={(e) => {
-          const next = normalizeArabicDigits(e.target.value);
-          if (!isValidDecimalDraft(next, allowDecimal)) {
-            setError(DECIMAL_INPUT_ERROR);
-            return;
-          }
-          setError(null);
+          const next = normalizeDecimalDraft(e.target.value);
+          setDraft(next);
+          setError(
+            isValidDecimalDraft(next, allowDecimal)
+              ? null
+              : DECIMAL_INPUT_ERROR,
+          );
+          lastEmitted.current = next;
           onValueChange(next);
         }}
         style={
@@ -156,8 +188,11 @@ export type DecimalInputProps = BaseProps & {
 /**
  * Number-state decimal input. Keeping the typed draft locally is the fix for
  * "2.5" becoming 25: rendering Number("2.") back as 2 used to erase the dot
- * before the next keystroke. External changes (preset chips, reset, clamp)
- * still sync in when they differ from the last value this input emitted.
+ * before the next keystroke. An invalid draft (comma) is retained visible
+ * with an error and emits NaN, so totals/confirm cannot silently reuse the
+ * previous value. External preset/reset/clamp changes sync in when they
+ * differ from the last emitted value and the field is not holding an
+ * invalid draft under focus.
  */
 export const DecimalInput = forwardRef<HTMLInputElement, DecimalInputProps>(
   function DecimalInput(
@@ -170,8 +205,7 @@ export const DecimalInput = forwardRef<HTMLInputElement, DecimalInputProps>(
       errorStyle,
       wrapperStyle,
       style,
-      onFocus,
-      onBlur,
+      onValidityChange,
       ...props
     },
     ref,
@@ -179,16 +213,22 @@ export const DecimalInput = forwardRef<HTMLInputElement, DecimalInputProps>(
     const format = (v: number) =>
       !Number.isFinite(v) || (emptyWhenZero && v === 0) ? "" : String(v);
     const [draft, setDraft] = useState(() => format(value));
+    const [error, setError] = useState<string | null>(null);
     const lastEmitted = useRef(value);
     const focused = useRef(false);
-    const { error, setError } = useInvalidDraft();
 
     useEffect(() => {
-      if (value !== lastEmitted.current) {
+      onValidityChange?.(!error);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [error]);
+
+    useEffect(() => {
+      if (!Object.is(value, lastEmitted.current)) {
+        if (focused.current && error) return;
         lastEmitted.current = value;
         setDraft(format(value));
         setError(null);
-      } else if (!focused.current) {
+      } else if (!focused.current && !error) {
         setDraft(format(value));
       }
       // format is derived from props; value is the sync trigger.
@@ -201,30 +241,33 @@ export const DecimalInput = forwardRef<HTMLInputElement, DecimalInputProps>(
           {...props}
           ref={ref}
           type="text"
+          data-decimal-input="true"
           inputMode={allowDecimal ? "decimal" : "numeric"}
           value={draft}
           aria-invalid={error ? true : undefined}
           title={error ?? props.title}
           onFocus={(e) => {
             focused.current = true;
-            setError(null);
-            onFocus?.(e);
+            props.onFocus?.(e);
           }}
           onBlur={(e) => {
             focused.current = false;
-            setDraft(format(value));
-            onBlur?.(e);
+            if (!error) setDraft(format(value));
+            props.onBlur?.(e);
           }}
           onChange={(e) => {
-            const next = normalizeArabicDigits(e.target.value);
+            const next = normalizeDecimalDraft(e.target.value);
+            setDraft(next);
             if (!isValidDecimalDraft(next, allowDecimal)) {
               setError(DECIMAL_INPUT_ERROR);
+              lastEmitted.current = NaN;
+              onValueChange(NaN);
               return;
             }
             setError(null);
-            setDraft(next);
             const parsed = parseDecimalInput(next);
-            const emitted = parsed.ok && parsed.value != null ? parsed.value : 0;
+            const emitted =
+              parsed.ok && parsed.value != null ? parsed.value : 0;
             lastEmitted.current = emitted;
             onValueChange(emitted);
           }}

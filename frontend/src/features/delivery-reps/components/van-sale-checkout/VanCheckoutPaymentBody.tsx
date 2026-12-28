@@ -251,7 +251,6 @@ export function VanCheckoutPaymentBody({
                     max={cartTotal}
                     value={cashDiscountAmount}
                     emptyWhenZero
-                    showErrorMessage={false}
                     onValueChange={(rawVal) => {
                       const val = Math.max(0, Math.min(cartTotal, rawVal));
                       setCashDiscountAmount(val);

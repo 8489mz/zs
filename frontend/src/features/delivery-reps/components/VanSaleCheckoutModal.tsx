@@ -1,4 +1,4 @@
-import { parseDecimalInput } from '@/shared/ui/decimal-input';
+import { DECIMAL_INPUT_ERROR, parseDecimalInput } from '@/shared/ui/decimal-input';
 import { useTranslation } from 'react-i18next';
 import { storeVanGps } from '@/features/delivery-reps/utils/van-gps-cache';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -500,8 +500,19 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     reader.readAsDataURL(file);
   };
 
+  const hasInvalidDecimal =
+    !parseDecimalInput(cashInput).ok ||
+    !Number.isFinite(cashDiscountAmount) ||
+    (saleCart || []).some(
+      (c) => c.lineDiscount != null && !Number.isFinite(c.lineDiscount),
+    );
+
   const handleConfirm = () => {
     if (isSubmitting) return;
+    if (hasInvalidDecimal) {
+      setValidationError(DECIMAL_INPUT_ERROR);
+      return;
+    }
     setValidationError('');
 
     // INV-VAN-ZERO-TOTAL-SALE-BLOCK: a 0-total sale — every line
@@ -649,7 +660,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
             type="button"
             variant="primary"
             onClick={handleConfirm}
-            disabled={isSubmitting}
+            disabled={isSubmitting || hasInvalidDecimal}
             style={{
               flex: 1,
               height: '38px',
