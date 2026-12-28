@@ -6,7 +6,7 @@ import { runWithoutTenantScope } from '../../core/tenant/tenant-scope.storage';
 import { AppError } from '../../common/errors/app-error';
 import { AuthCacheService } from '../../core/auth/services/auth-cache.service';
 import { assertPortalTenantAllowed, assertTenantFeature } from '../../core/auth/utils/portal-tenant-status';
-import { deductibleApprovedLeaveDays, type ApprovedLeaveDeductionRow } from './engines/leave-balance.engine';
+import { computeEmployeeLeaveBalances } from './employee-portal-leave-balances.helper';
 import {
   calculateLoanInstallmentSchedule,
   addLoanInstallmentMonths,
@@ -20,7 +20,9 @@ import { RequestAdvanceDto } from './dto/employee-portal-write.dto';
 import { createPasswordRecord, verifyPassword } from '../../core/auth/utils/password-hasher';
 import {
   PORTAL_TOKEN_KINDS,
+  PORTAL_TOKEN_PIN_VERSION_CLAIM,
   PORTAL_TOKEN_TTL_MS,
+  portalTokenPinVersion,
   signPortalToken,
   verifyPortalToken,
   type PortalTokenErrorSpec,
@@ -44,6 +46,7 @@ export interface PortalEmployeeUser {
   status: string;
   tenantId: string;
   accountId: string;
+  pinVersion?: number;
 }
 @Injectable()
 export class EmployeePortalService {
@@ -66,6 +69,7 @@ export class EmployeePortalService {
         accountId: user.accountId,
         branchId: user.branchId,
         role: 'employee',
+        [PORTAL_TOKEN_PIN_VERSION_CLAIM]: Number(user.pinVersion || 0),
       },
       PORTAL_TOKEN_TTL_MS,
       PORTAL_TOKEN_KINDS.employee,
@@ -89,13 +93,30 @@ export class EmployeePortalService {
 
     const employee = await this.anyDb
       .selectFrom('hr_employees')
-      .select(['id', 'status', 'tenant_id', 'account_id', 'pin_hash', 'pin_salt'])
+      .select([
+        'id',
+        'status',
+        'tenant_id',
+        'account_id',
+        'pin_hash',
+        'pin_salt',
+        sql<string | null>`to_jsonb(hr_employees)->>'pin_version'`.as('pin_version'),
+      ])
       .where('id', '=', employeeId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
 
     if (!employee || employee.status !== 'active') {
       throw new AppError('تم إيقاف حساب الموظف. يرجى مراجعة إدارة الموارد البشرية', 'EMPLOYEE_INACTIVE', 401);
+    }
+    // INV-EMPLOYEE-PIN-SESSION-INVALIDATION: same PIN, same rule
+    // as mobile punch — an admin PIN reset kills portal sessions.
+    if (portalTokenPinVersion(payload as Record<string, unknown>) < Number(employee.pin_version || 0)) {
+      throw new AppError(
+        'تم تغيير رمز الدخول — يرجى تسجيل الدخول بالرمز الجديد',
+        'PIN_CHANGED_SESSION_INVALIDATED',
+        401,
+      );
     }
 
     // INV-PORTAL-TENANT-STATUS-ENFORCED: the token is stateless, so
@@ -223,6 +244,7 @@ export class EmployeePortalService {
         'e.last_name',
         'e.pin_hash',
         'e.pin_salt',
+        sql<string | null>`to_jsonb(e)->>'pin_version'`.as('pin_version'),
         'e.hire_date',
         'e.status',
         'e.tenant_id',
@@ -359,6 +381,7 @@ export class EmployeePortalService {
       status: matched.status,
       tenantId: matched.tenant_id,
       accountId: matched.account_id,
+      pinVersion: Number(matched.pin_version || 0),
     };
 
     // INV-PORTAL-TENANT-STATUS-ENFORCED: no fresh login for a
@@ -436,98 +459,21 @@ export class EmployeePortalService {
     }
 
     const record = await createPasswordRecord(newPin);
-    await this.anyDb
+    const updated = await this.anyDb
       .updateTable('hr_employees')
-      .set({ pin_hash: record.hash, pin_salt: record.salt })
+      .set({
+        pin_hash: record.hash,
+        pin_salt: record.salt,
+        pin_version: sql`COALESCE(pin_version, 0) + 1`,
+      })
       .where('id', '=', user.employeeId)
       .where('tenant_id', '=', user.tenantId)
-      .execute();
+      .returning(sql<number>`pin_version`.as('pin_version'))
+      .executeTakeFirst();
 
     const { mustChangePin: _ignored, ...employeeUser } = user;
+    employeeUser.pinVersion = Number(updated?.pin_version || Number(user.pinVersion || 0) + 1);
     return { token: this.generateToken(employeeUser), employee: employeeUser, mustChangePin: false };
-  }
-
-  /**
-   * رصيد الإجازات المتاح للموظف.
-   *
-   * كان هذا يُقرأ من جدول `hr_leave_balances` — وهو جدول **غير موجود في أي هجرة**،
-   * فكانت لوحة البوابة و شاشة الإجازات تنهار بالكامل وقت التشغيل، والخطأ مخفي خلف
-   * `this.db as any`. المصدر الحقيقي هو `hr_employees.annual_leave_balance`
-   * (هجرة `2030000000006-hr-leave-balances`) مع `used_annual_leaves` المحدث ذرياً عند الاعتماد والإلغاء.
-   */
-  private async computeLeaveBalances(
-    employeeId: number,
-    tenantId: string,
-  ): Promise<
-    Array<{
-      leave_type_id: number | null;
-      leave_type_name: string;
-      total_days: number;
-      used_days: number;
-      remaining_days: number;
-    }>
-  > {
-    const employee = await this.anyDb
-      .selectFrom('hr_employees')
-      .select(['annual_leave_balance', 'used_annual_leaves'])
-      .where('id', '=', employeeId)
-      .where('tenant_id', '=', tenantId)
-      .executeTakeFirst();
-
-    const annualType = await this.anyDb
-      .selectFrom('hr_leave_types')
-      .select(['id', 'name'])
-      .where('tenant_id', '=', tenantId)
-      .where(sql`LOWER(COALESCE(code, ''))`, '=', 'annual')
-      .executeTakeFirst();
-
-    // HR approval/cancellation atomically updates this counter, but
-    // approvals posted before the forward deduction existed never
-    // moved it — so the read reconciles the stored counter against
-    // the approved requests under the ONE shared rule
-    // (leave-balance.engine), taking the MAX. Summing every approved
-    // request would count sick/unpaid leave as annual leave; the
-    // shared rule filters to deductible requests only, so this agrees
-    // with the balance enforcement used by the HR approval endpoint.
-    // INV-LEAVE-BALANCE-NOT-DEDUCTING.
-    const approvedRows = await this.anyDb
-      .selectFrom('hr_leave_requests as req')
-      .leftJoin('hr_leave_types as t', (join: any) =>
-        join.onRef('t.id', '=', 'req.leave_type_id').onRef('t.tenant_id', '=', 'req.tenant_id'),
-      )
-      .select([
-        'req.days_count',
-        'req.leave_type_id',
-        'req.leave_type',
-        't.code as leave_type_code',
-        't.name as leave_type_name',
-        't.deducts_from_balance',
-      ])
-      .where('req.employee_id', '=', employeeId)
-      .where('req.tenant_id', '=', tenantId)
-      .where('req.status', '=', 'approved')
-      .execute();
-    const deductibleRows: ApprovedLeaveDeductionRow[] = (approvedRows as Array<Record<string, unknown>>).map((row) => ({
-      daysCount: Number((row as { days_count?: unknown }).days_count || 0),
-      leaveTypeId: (row as { leave_type_id?: number | null }).leave_type_id ?? null,
-      leaveTypeCode: (row as { leave_type_code?: string | null }).leave_type_code ?? null,
-      leaveTypeName: (row as { leave_type_name?: string | null }).leave_type_name ?? null,
-      leaveTypeText: (row as { leave_type?: string | null }).leave_type ?? null,
-      deductsFromBalance: (row as { deducts_from_balance?: boolean | null }).deducts_from_balance ?? null,
-    }));
-    const deductibleDays = deductibleApprovedLeaveDays(deductibleRows);
-    const totalDays = Math.max(0, Number(employee?.annual_leave_balance ?? 0));
-    const usedDays = Math.max(0, Number(employee?.used_annual_leaves || 0), deductibleDays);
-
-    return [
-      {
-        leave_type_id: annualType?.id != null ? Number(annualType.id) : null,
-        leave_type_name: annualType?.name || 'إجازة سنوية',
-        total_days: totalDays,
-        used_days: usedDays,
-        remaining_days: Math.max(0, totalDays - usedDays),
-      },
-    ];
   }
 
   /**
@@ -601,7 +547,7 @@ export class EmployeePortalService {
     }
 
     // 5. Leave balances
-    const leaveBalances = await this.computeLeaveBalances(employeeId, tenantId);
+    const leaveBalances = await computeEmployeeLeaveBalances(this.anyDb, employeeId, tenantId);
 
     // 6. Latest payslip
     const latestPayslip = await this.anyDb
@@ -801,7 +747,7 @@ export class EmployeePortalService {
       .where('tenant_id', '=', tenantId)
       .execute();
 
-    const balances = await this.computeLeaveBalances(employeeId, tenantId);
+    const balances = await computeEmployeeLeaveBalances(this.anyDb, employeeId, tenantId);
 
     const requests = await this.anyDb
       .selectFrom('hr_leave_requests as req')

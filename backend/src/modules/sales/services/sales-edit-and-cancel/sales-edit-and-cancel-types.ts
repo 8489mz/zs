@@ -14,6 +14,7 @@ import { PlanFeatureService } from '../../../../core/auth/services/plan-feature.
 import { OwnerAlertPort } from '../../../../common/utils/owner-alert.port';
 import { CashDrawerService } from '../../../cash-drawer/cash-drawer.service';
 import { calculateRemainingDebt, roundSaleResidual } from '../../helpers/sales-write.helper';
+import { fetchLateDiscountTotals } from '../../../../common/utils/van-late-discount.helper';
 
 /*
  * Sale edit + cancel (slice 3 of the sales-write split).
@@ -88,6 +89,32 @@ export function assertVanTripNotSettled(state: VanTripLockState | null): void {
     throw new AppError(
       'لا يمكن تعديل أو إلغاء فاتورة رحلة فان تمت تصفيتها؛ استخدم مرتجعاً أو تسوية محاسبية',
       'VAN_TRIP_SETTLED_INVOICE_LOCKED',
+      409,
+    );
+  }
+}
+
+/**
+ * INV-VAN-LATE-DISCOUNT-CANCEL-ADJUST-LOCK: a supervisor late
+ * discount already moved trip counters, custody GL and the customer
+ * subledger under its own document; cancelling or re-legging the
+ * sale at gross would drive counters negative (1000 cash, 400 late
+ * discount, cancel -> -400) and orphan that journal. Refuse and
+ * point at the return path, which caps net of the discount.
+ */
+export async function assertSaleHasNoVanLateDiscount(
+  trx: any,
+  tenantId: string,
+  saleId: number,
+  action: 'cancel' | 'adjust',
+): Promise<void> {
+  const late = await fetchLateDiscountTotals(trx, tenantId, saleId);
+  if (late.amount > 0) {
+    throw new AppError(
+      action === 'cancel'
+        ? `لا يمكن إلغاء فاتورة عليها خصم لاحق معتمد (${late.amount})؛ الخصم حرّك العهدة والقيود بمستند مستقل — استخدم مرتجعاً بالمتبقي (يُحسب صافي الخصم) أو تسوية محاسبية`
+        : `لا يمكن تعديل دفعات فاتورة عليها خصم لاحق معتمد (${late.amount})؛ استخدم مرتجعاً بالمتبقي (يُحسب صافي الخصم) أو تسوية محاسبية`,
+      action === 'cancel' ? 'SALE_CANCEL_HAS_LATE_DISCOUNT' : 'SALE_EDIT_HAS_LATE_DISCOUNT',
       409,
     );
   }

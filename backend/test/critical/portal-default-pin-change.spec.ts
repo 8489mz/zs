@@ -53,12 +53,12 @@ async function main(): Promise<void> {
   const anyDb = db as any;
   try {
     await pg.exec(`
-      CREATE TABLE tenants (id text PRIMARY KEY, slug text, custom_domain text, business_name text, status text, trial_ends_at timestamptz);
+      CREATE TABLE tenants (id text PRIMARY KEY, slug text, custom_domain text, business_name text, status text, trial_ends_at timestamptz, plan_id text, extra_features jsonb, activity_type text);
       CREATE TABLE tenant_subscriptions (id bigserial PRIMARY KEY, tenant_id text, status text, created_at timestamptz DEFAULT NOW(), ends_at timestamptz, grace_ends_at timestamptz, updated_at timestamptz DEFAULT NOW());
       CREATE TABLE branches (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE hr_departments (id bigint PRIMARY KEY, tenant_id text, name text);
       CREATE TABLE hr_positions (id bigint PRIMARY KEY, tenant_id text, name text);
-      CREATE TABLE hr_employees (id bigint PRIMARY KEY, tenant_id text, account_id text, employee_no text, display_name text, first_name text, last_name text, pin_hash text, pin_salt text, hire_date date, status text, branch_id bigint, department_id bigint, position_id bigint);
+      CREATE TABLE hr_employees (id bigint PRIMARY KEY, tenant_id text, account_id text, employee_no text, display_name text, first_name text, last_name text, pin_hash text, pin_salt text, pin_version integer DEFAULT 0, hire_date date, status text, branch_id bigint, department_id bigint, position_id bigint);
       CREATE TABLE hr_employee_contacts (id bigserial PRIMARY KEY, tenant_id text, employee_id bigint, value text, contact_type text);
     `);
 
@@ -66,7 +66,14 @@ async function main(): Promise<void> {
     const future = new Date(now.getTime() + 30 * 24 * 3600 * 1000).toISOString();
     await anyDb
       .insertInto('tenants')
-      .values({ id: 't1', slug: 't1', business_name: 'Test Co', status: 'active', trial_ends_at: null })
+      .values({
+        id: 't1',
+        slug: 't1',
+        business_name: 'Test Co',
+        status: 'active',
+        trial_ends_at: null,
+        extra_features: JSON.stringify(['hr']),
+      })
       .execute();
     await anyDb
       .insertInto('tenant_subscriptions')

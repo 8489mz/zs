@@ -16,10 +16,16 @@ import { restoreReturnedInventoryBatches, restoreReturnedPharmacyBatchesVan } fr
 import {
   aggregateFieldReturnLines,
   computeEffectiveSaleLineNetUnit,
+  fetchLateDiscountTotals,
   isDamagedReturnReason,
   requireDamagedLocationId,
   tripAvailableCash,
 } from './refund-legs-cluster.slice';
+import {
+  computeFieldReturnExactTotal,
+  fetchPriorReturnedGoods,
+  isReturnPriceAboveNet,
+} from './field-return-exact-value.helper';
 import { exactBaseQty, roundBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 export type ApproveFieldReturnBoundDeps = {
@@ -158,7 +164,7 @@ export class ApproveFieldReturnSlice {
       if (!trip) throw new AppError('رحلة التوزيع المربوطة بالمرتجع غير صالحة', 'INVALID_TRIP', 400);
 
       const items = typeof ret.items_json === 'string' ? JSON.parse(ret.items_json) : ret.items_json || [];
-      const totalAmount = Number(ret.total_amount || 0);
+      let totalAmount = Number(ret.total_amount || 0);
       // P0-06: manufacturing_defect is quarantined exactly like
       // damaged/expired — it was previously excluded here and fell
       // back into sellable van stock.
@@ -249,7 +255,11 @@ export class ApproveFieldReturnSlice {
             's.total',
             's.paid_amount',
             's.store_credit_used',
+            sql<number | null>`cast(to_jsonb(s)->>'delivery_fee' as numeric)`.as('delivery_fee'),
+            sql<number | null>`cast(to_jsonb(s)->>'service_charge' as numeric)`.as('service_charge'),
+            sql<number | null>`cast(to_jsonb(s)->>'tip_amount' as numeric)`.as('tip_amount'),
             sql<number | null>`coalesce(s.delivery_rep_id, vt.rep_id)`.as('resolved_rep_id'),
+            sql<string | null>`to_jsonb(s)->>'transfer_review_status'`.as('transfer_review_status'),
           ])
           .where('s.id', '=', ret.sale_id)
           .where('s.tenant_id', '=', tenantId)
@@ -341,10 +351,12 @@ export class ApproveFieldReturnSlice {
         // guards (or tampered after submit) cannot approve past
         // the sold quantity or restock a different product.
         const aggregated = aggregateFieldReturnLines(returnItems, linkedSaleLines);
+        const lateDiscount = await fetchLateDiscountTotals(trxAny, tenantId, Number(ret.sale_id));
+        const saleForNetUnit = { ...sale, lateDiscountAmount: lateDiscount.amount };
         for (const item of returnItems) {
           const line = aggregated.lineByItem.get(item);
-          const netUnit = computeEffectiveSaleLineNetUnit(line, sale, linkedSaleLines, moneyDigits);
-          if (Number(item.unitPrice) > netUnit + 0.05) {
+          const netUnit = computeEffectiveSaleLineNetUnit(line, saleForNetUnit, linkedSaleLines, moneyDigits);
+          if (isReturnPriceAboveNet(Number(item.unitPrice), netUnit, moneyDigits)) {
             throw new AppError(
               `سعر المرتجع (${item.unitPrice}) يتجاوز السعر الصافي بعد الخصم بالفاتورة الأصلية (${netUnit})`,
               'RETURN_PRICE_EXCEEDS_NET',
@@ -365,6 +377,39 @@ export class ApproveFieldReturnSlice {
             );
           }
         }
+        // INV-VAN-RETURN-ROUNDING-EXACT-REMAINDER: approval
+        // re-derives the exact line values the same way submit
+        // records them, so a pending row recorded by an older
+        // screen at rounded-unit x qty (100.03 on a 100 invoice)
+        // approves at the exact 100 instead of dying against the
+        // leg cap. Only rounding differences move: the price cap
+        // above already refused any price above net beyond
+        // rounding, a materially lower agreed amount is respected,
+        // and an unadjusted total keeps the recorded amount.
+        {
+          const priorGoods = await fetchPriorReturnedGoods(trxAny, tenantId, Number(ret.sale_id), returnId);
+          const exact = computeFieldReturnExactTotal({
+            items: returnItems,
+            lineByItem: aggregated.lineByItem,
+            qtyBySaleItemId: aggregated.qtyBySaleItemId,
+            saleLines: linkedSaleLines,
+            saleForNetUnit,
+            priorQtyBySaleItem: alreadyReturnedBySaleItem,
+            priorGoodsAmount: priorGoods.amount,
+            priorGoodsDocs: priorGoods.docs,
+            lateAmount: lateDiscount.amount,
+            moneyDigits,
+          });
+          if (exact.adjusted && exact.total !== totalAmount) {
+            totalAmount = exact.total;
+            await trxAny
+              .updateTable('van_field_returns')
+              .set({ total_amount: totalAmount, updated_at: sql`NOW()` })
+              .where('id', '=', returnId)
+              .where('tenant_id', '=', tenantId)
+              .execute();
+          }
+        }
         // INV-VAN-RETURN-METHOD-MATCH: the refund method must match
         // the original sale's payment legs (the provenance re-check
         // above re-reads the sale inside this transaction, so the
@@ -377,6 +422,23 @@ export class ApproveFieldReturnSlice {
           priorReturns,
         });
         this.assertRefundMethodCoveredByLegs(legs, refundMethod, totalAmount, moneyDigits);
+        // INV-VAN-RETURN-ACCOUNT-UNREVIEWED-TRANSFER: an account
+        // return on an InstaPay/card sale grants debt relief /
+        // store credit — real money — while the transfer that paid
+        // for the goods is still pending_review (not yet matched
+        // to the bank statement). Approving before confirmation
+        // lets a never-arrived transfer become spendable credit
+        // with the goods back in the van. The return stays
+        // pending_approval; confirm the transfer in transfer
+        // review first, then approve. Submit is not blocked: the
+        // goods are physically back and must be recorded.
+        if (refundMethod === 'account' && String(sale.transfer_review_status || '') === 'pending_review') {
+          throw new AppError(
+            'تحويل الفاتورة دي (إنستاباي/بطاقة) لسه ما اتراجعش واتأكد وصوله في البنك — أكّد التحويل من مراجعة التحويلات الأول، وبعدين اعتمد المرتجع عشان الرصيد ما يتسجلش على فلوس ما وصلتش',
+            'RETURN_TRANSFER_NOT_REVIEWED',
+            409,
+          );
+        }
       } else {
         // INV-VAN-RETURN-UNLINKED-UI-REMOVED: a field return without
         // its original sale is refused at approval, with the same
@@ -585,8 +647,58 @@ export class ApproveFieldReturnSlice {
         }
         const provisionalTotal = provisionalTotalByProduct.get(pid) || 0;
         const hasProvisional = provisionalTotal > 0;
+        const firstItemForProduct = !provisionalProcessedByProduct.has(pid);
         if (hasProvisional) {
           provisionalProcessedByProduct.set(pid, (provisionalProcessedByProduct.get(pid) || 0) + pieceQty);
+        }
+        // INV-VAN-RETURN-SERVER-MULTIPLIER (approve qty check): the
+        // provisional qty recorded at submit must equal the approved
+        // qty converted with the DB sale line's multiplier. A return
+        // recorded before that rule (client multiplier 1 on a
+        // 12-piece carton) left 1 piece in stock for a 12-piece
+        // approval — approval tops up / reverses the difference
+        // once per product instead of silently approving against
+        // the wrong stock. An excess already resold fails closed.
+        let provisionalCorrection: { globalAfter: number } | null = null;
+        if (hasProvisional && firstItemForProduct && !isDamaged) {
+          let expectedPieces = 0;
+          for (const other of sortedReturnItems) {
+            const otherQty = Number(other.qty || 0);
+            if (!(otherQty > 0)) continue;
+            const otherLine =
+              other.saleItemId != null
+                ? linkedSaleLines.find((sl: any) => Number(sl.id) === Number(other.saleItemId))
+                : linkedSaleLines.find((sl: any) => Number(sl.product_id) === Number(other.productId));
+            if (!otherLine || Number(otherLine.product_id) !== pid) continue;
+            const otherRawMult = Number(otherLine.unit_multiplier ?? 1);
+            const otherMult = Number.isFinite(otherRawMult) && otherRawMult > 0 ? otherRawMult : 1;
+            expectedPieces += exactBaseQty(otherQty, otherMult);
+          }
+          const delta = Number((expectedPieces - provisionalTotal).toFixed(3));
+          if (Math.abs(delta) > 0.0005) {
+            try {
+              provisionalCorrection = await moveVanStock(trx, {
+                productId: pid,
+                delta,
+                locationId: targetLocationId,
+                tenantId,
+                accountId,
+                userId: approvedByUserId,
+                movementType: 'van_sale_return_provisional_correction',
+                note: `تصحيح كمية مرتجع مؤقت عند الاعتماد (${ret.doc_no}) — المتوقع ${expectedPieces} قطعة بمعامل سطر الفاتورة، المسجل مؤقتاً ${provisionalTotal}`,
+                referenceType: 'van_field_return',
+                referenceId: returnId,
+                skipGlobalUpdate: false,
+                unitCost: frozenBaseUnitCost,
+              });
+            } catch {
+              throw new AppError(
+                `كمية المرتجع المؤقتة المسجلة (${provisionalTotal} قطعة) لا تطابق كمية الاعتماد بمعامل سطر الفاتورة (${expectedPieces} قطعة) والفرق مش متاح في العربية — راجع مخزون العربية قبل الاعتماد`,
+                'RETURN_PROVISIONAL_QTY_MISMATCH',
+                409,
+              );
+            }
+          }
         }
         // Approval-time global qty: current products.stock_qty (read
         // under the product lock above), minus this return's
@@ -601,7 +713,12 @@ export class ApproveFieldReturnSlice {
             )
           : 0;
         const moveResult = hasProvisional
-          ? { scopeBefore: 0, scopeAfter: 0, globalBefore: 0, globalAfter: provisionalGlobalAfter }
+          ? {
+              scopeBefore: 0,
+              scopeAfter: 0,
+              globalBefore: 0,
+              globalAfter: provisionalCorrection ? provisionalCorrection.globalAfter : provisionalGlobalAfter,
+            }
           : await moveVanStock(trx, {
               productId: pid,
               delta: pieceQty,

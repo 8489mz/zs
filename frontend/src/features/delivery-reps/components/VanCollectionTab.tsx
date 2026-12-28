@@ -18,6 +18,7 @@ import { CollectionActiveBox, type VanCollectionPaymentMethod } from './van-coll
 import { CollectionCustomersGrid } from './van-collection/collection-customers-grid';
 import { CollectionReturnResult } from './van-collection/collection-return-result';
 import { CollectionReturnForm } from './van-collection/collection-return-form';
+import { returnCartTotal } from './van-collection/return-cart-total';
 
 
 interface VanCollectionTabProps {
@@ -95,6 +96,11 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
     // INV-VAN-FIELD-RETURN-CARTON-QTY: the sale unit the qty is in.
     unitMultiplier?: number;
     unitName?: string;
+    // INV-VAN-RETURN-ROUNDING-EXACT-REMAINDER: exact net line basis
+    // for the form total (never rounded-unit x qty).
+    soldQty?: number;
+    alreadyReturnedQty?: number;
+    netLineTotal?: number;
   }>>([]);
   const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
   const [returnResult, setReturnResult] = useState<{ docNo: string; total: number } | null>(null);
@@ -192,6 +198,9 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
           saleItemId: item.saleItemId,
           unitMultiplier: item.unitMultiplier ?? 1,
           unitName: item.unitName ?? 'قطعة',
+          soldQty: item.soldQty,
+          alreadyReturnedQty: item.alreadyReturnedQty,
+          netLineTotal: item.netLineTotal,
         },
       ]);
     }
@@ -208,7 +217,8 @@ export const VanCollectionTab: React.FC<VanCollectionTabProps> = ({
     setReturnCart(updated);
   };
 
-  const totalReturnAmount = returnCart.reduce((sum, it) => sum + it.qty * it.unitPrice, 0);
+  // Exact server amount, not rounded-unit x qty (see return-cart-total).
+  const totalReturnAmount = returnCartTotal(returnCart, selectedSale ?? null);
 
   const handleSubmitReturn = async () => {
     if (!returnCustomerId) {

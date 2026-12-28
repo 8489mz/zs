@@ -13,7 +13,11 @@ import {
  * - sales: posted invoices minus return_documents minus approved
  *   van_field_returns;
  * - collections: customer_payments linked to a trip and to the rep, every
- *   channel. Cash sales are not collections.
+ *   channel, EXCLUDING collections a supervisor reversed
+ *   (van_field_collection_reversal journal) — a reversed duplicate
+ *   is not money the rep collected, and counting it inflated the
+ *   monthly figure and any commission/target built on it. Cash
+ *   sales are not collections.
  * Month and day boundaries follow the tenant timezone, never the server's.
  */
 
@@ -138,6 +142,18 @@ export async function getRepMonthlyFigures(
   repId?: number,
 ): Promise<Map<number, RepMonthlyFigures>> {
   const anyDb = db as any;
+  // Minimal harnesses may carry a narrow journal_entries (no
+  // source_id); referencing it there errors inside Promise.all and
+  // wedges the single PGlite connection. Real schemas always have
+  // it, so the reversal exclusion applies wherever it can.
+  const reversalLink = (
+    await sql<{ ok: boolean }>`
+      SELECT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'journal_entries' AND column_name = 'source_id'
+      ) AS ok
+    `.execute(db)
+  ).rows[0]?.ok;
   let salesQuery = anyDb
     .selectFrom('sales')
     .select(['delivery_rep_id as rep_id', sql<number>`coalesce(sum(cast(total as numeric)), 0)`.as('total')])
@@ -147,22 +163,27 @@ export async function getRepMonthlyFigures(
     .where('created_at', '<=', bounds.end)
     .where(sql<boolean>`delivery_rep_id is not null`);
   let collectionsQuery = anyDb
-    .selectFrom('customer_payments')
-    .select(['rep_id', sql<number>`coalesce(sum(cast(amount as numeric)), 0)`.as('total')])
-    .where('tenant_id', '=', tenantId)
-    .where('created_at', '>=', bounds.start)
-    .where('created_at', '<=', bounds.end)
-    .where(sql<boolean>`van_trip_id is not null`)
-    .where(sql<boolean>`rep_id is not null`);
+    .selectFrom('customer_payments as cp')
+    .select(['cp.rep_id as rep_id', sql<number>`coalesce(sum(cast(cp.amount as numeric)), 0)`.as('total')])
+    .where('cp.tenant_id', '=', tenantId)
+    .where('cp.created_at', '>=', bounds.start)
+    .where('cp.created_at', '<=', bounds.end)
+    .where(sql<boolean>`cp.van_trip_id is not null`)
+    .where(sql<boolean>`cp.rep_id is not null`);
+  if (reversalLink) {
+    collectionsQuery = collectionsQuery.where(
+      sql<boolean>`NOT EXISTS (SELECT 1 FROM journal_entries je WHERE je.tenant_id = cp.tenant_id AND je.source_type = 'van_field_collection_reversal' AND je.source_id = cp.id)`,
+    );
+  }
   if (repId != null) {
     salesQuery = salesQuery.where('delivery_rep_id', '=', repId);
-    collectionsQuery = collectionsQuery.where('rep_id', '=', repId);
+    collectionsQuery = collectionsQuery.where('cp.rep_id', '=', repId);
   }
 
   const [salesRows, returnsMap, collectionRows] = await Promise.all([
     salesQuery.groupBy('delivery_rep_id').execute(),
     getRepReturnsMap(db, tenantId, bounds, repId),
-    collectionsQuery.groupBy('rep_id').execute(),
+    collectionsQuery.groupBy('cp.rep_id').execute(),
   ]);
 
   const toMap = (rows: Array<{ rep_id?: unknown; total?: unknown }>) =>

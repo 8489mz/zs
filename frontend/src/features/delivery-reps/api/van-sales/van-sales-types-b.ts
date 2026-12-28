@@ -185,6 +185,11 @@ export interface CustomerEligibleSaleItem {
   remainingReturnableQty: number;
   unitPrice: number;
   netUnitPrice: number;
+  // INV-VAN-ELIGIBLE-SALES-NET-PRICE-PARITY: exact net value of the
+  // whole line (net of invoice + late discounts and fees), so the
+  // form total for a full-qty return is exact, never rounded-unit
+  // x qty.
+  netLineTotal?: number;
   // INV-VAN-FIELD-RETURN-CARTON-QTY: the sale unit the qty is in —
   // without it a carton return posts its raw qty as pieces.
   unitMultiplier?: number;
@@ -203,6 +208,12 @@ export interface CustomerEligibleSale {
   paymentType?: string;
   paidAmount?: number;
   remainingAmount?: number;
+  // Aggregated supervisor late discount on this invoice and the
+  // exact amount still returnable (goods cap minus prior returns,
+  // rounding-adjusted the same way the server adjusts a closing
+  // return).
+  lateDiscountAmount?: number;
+  remainingReturnableAmount?: number;
   items: CustomerEligibleSaleItem[];
 }
 

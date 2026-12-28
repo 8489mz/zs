@@ -15,10 +15,16 @@ import { AuditService, AUDIT_EVENT_CODES } from '../../../../core/audit/audit.se
 import {
   aggregateFieldReturnLines,
   computeEffectiveSaleLineNetUnit,
+  fetchLateDiscountTotals,
   isDamagedReturnReason,
   requireDamagedLocationId,
   tripAvailableCash,
 } from './refund-legs-cluster.slice';
+import {
+  computeFieldReturnExactTotal,
+  fetchPriorReturnedGoods,
+  isReturnPriceAboveNet,
+} from './field-return-exact-value.helper';
 import { findFieldReturnByClientTxId } from '../van-client-tx-idempotency.helper';
 import { exactBaseQty, roundBaseQty } from '../../../../common/utils/unit-base-qty.util';
 import { restoreReturnedInventoryBatches, restoreReturnedPharmacyBatchesVan } from '../van-inventory-batches.helper';
@@ -196,13 +202,27 @@ export class SubmitFieldReturnSlice {
 
     const trip = await this.anyDb
       .selectFrom('van_sales_trips')
-      .select(['id', 'status', 'van_location_id', 'cash_collected'])
+      .select(['id', 'status', 'settlement_status', 'van_location_id', 'cash_collected'])
       .where('id', '=', payload.tripId)
       .where('tenant_id', '=', tenantId)
       .where('rep_id', '=', repId)
       .executeTakeFirst();
     if (!trip || trip.status !== 'open') {
       throw new AppError('رحلة التوزيع المحددة مغلقة أو غير صالحة', 'INVALID_TRIP', 400);
+    }
+    // INV-VAN-RETURN-SUBMITTED-TRIP: once the rep submitted his
+    // settlement declaration the trip figures are frozen for
+    // supervisor review — a NEW return would move provisional
+    // stock and reserve a refund under figures already declared.
+    // The clientTxId replay above runs first, so a retry of a
+    // return recorded before submission still confirms the
+    // original instead of refusing it.
+    if (String(trip.settlement_status || '') === 'submitted_by_rep') {
+      throw new AppError(
+        'الرحلة اتقدمت للتصفية ولسه بانتظار اعتماد المشرف — مش هينفع تسجيل مرتجع جديد عليها دلوقتي، استنى اعتماد التصفية أو كلّم المشرف',
+        'TRIP_SUBMITTED_FOR_SETTLEMENT',
+        409,
+      );
     }
 
     const cust = await this.anyDb
@@ -242,6 +262,11 @@ export class SubmitFieldReturnSlice {
         's.total',
         's.paid_amount',
         's.store_credit_used',
+        // Fee/tip ride to_jsonb (minimal schemas read null) so the
+        // net-price basis matches eligible sales exactly.
+        sql<number | null>`cast(to_jsonb(s)->>'delivery_fee' as numeric)`.as('delivery_fee'),
+        sql<number | null>`cast(to_jsonb(s)->>'service_charge' as numeric)`.as('service_charge'),
+        sql<number | null>`cast(to_jsonb(s)->>'tip_amount' as numeric)`.as('tip_amount'),
         sql<number | null>`coalesce(s.delivery_rep_id, vt.rep_id)`.as('resolved_rep_id'),
       ])
       .where('s.id', '=', payload.saleId)
@@ -332,10 +357,12 @@ export class SubmitFieldReturnSlice {
       }
       throw err;
     }
+    const lateDiscount = await fetchLateDiscountTotals(this.anyDb, tenantId, Number(payload.saleId));
+    const saleForNetUnit = { ...sale, lateDiscountAmount: lateDiscount.amount };
     for (const item of payload.items) {
       const line = aggregated.lineByItem.get(item);
-      const netUnit = computeEffectiveSaleLineNetUnit(line, sale, saleLines, moneyDigits);
-      if (Number(item.unitPrice) > netUnit + 0.05) {
+      const netUnit = computeEffectiveSaleLineNetUnit(line, saleForNetUnit, saleLines, moneyDigits);
+      if (isReturnPriceAboveNet(Number(item.unitPrice), netUnit, moneyDigits)) {
         await this.fraudRadar?.recordSuspicionEvent({
           tenantId,
           accountId,
@@ -387,6 +414,30 @@ export class SubmitFieldReturnSlice {
           400,
         );
       }
+    }
+
+    // INV-VAN-RETURN-ROUNDING-EXACT-REMAINDER: the recorded total
+    // is computed by the server from each exact net line and the
+    // cumulative quantity, never rounded-unit x qty (7 x 14.29 =
+    // 100.03 against a 100 invoice died REFUND_METHOD_MISMATCH;
+    // 3 x 6.67 = 20.01 against a 20 net). Only a rounding
+    // difference is replaced — a materially lower agreed price is
+    // respected — and a return closing the invoice takes the exact
+    // remainder. The leg check below still bounds the final total.
+    {
+      const priorGoods = await fetchPriorReturnedGoods(this.anyDb, tenantId, Number(payload.saleId));
+      totalAmount = computeFieldReturnExactTotal({
+        items: payload.items,
+        lineByItem: aggregated.lineByItem,
+        qtyBySaleItemId: aggregated.qtyBySaleItemId,
+        saleLines,
+        saleForNetUnit,
+        priorQtyBySaleItem: alreadyReturnedBySaleItem,
+        priorGoodsAmount: priorGoods.amount,
+        priorGoodsDocs: priorGoods.docs,
+        lateAmount: lateDiscount.amount,
+        moneyDigits,
+      }).total;
     }
 
     // P0-06: a damaged / expired / manufacturing-defect return must
@@ -475,7 +526,7 @@ export class SubmitFieldReturnSlice {
       // even if the trip has since closed.
       const lockedTripRow = await trxAny
         .selectFrom('van_sales_trips')
-        .select(['id', 'status', 'cash_collected'])
+        .select(['id', 'status', 'settlement_status', 'cash_collected'])
         .where('id', '=', payload.tripId)
         .where('tenant_id', '=', tenantId)
         .forUpdate()
@@ -493,6 +544,13 @@ export class SubmitFieldReturnSlice {
       }
       if (!lockedTripRow || lockedTripRow.status !== 'open') {
         throw new AppError('رحلة التوزيع المحددة مغلقة أو غير صالحة', 'INVALID_TRIP', 400);
+      }
+      if (String(lockedTripRow.settlement_status || '') === 'submitted_by_rep') {
+        throw new AppError(
+          'الرحلة اتقدمت للتصفية ولسه بانتظار اعتماد المشرف — مش هينفع تسجيل مرتجع جديد عليها دلوقتي، استنى اعتماد التصفية أو كلّم المشرف',
+          'TRIP_SUBMITTED_FOR_SETTLEMENT',
+          409,
+        );
       }
       if ((payload.refundMethod || 'credit') === 'cash') {
         const custody = await tripAvailableCash(
@@ -552,19 +610,15 @@ export class SubmitFieldReturnSlice {
       // provisional movement and does not move stock twice;
       // rejection reverses it, or refuses if already resold.
       if (!isDamagedReturnReason(payload.returnReason)) {
-        const saleItemIds = (payload.items || []).map((i: any) => Number(i.saleItemId)).filter((n: number) => n > 0);
-        const multBySaleItem = new Map<number, number>();
-        if (saleItemIds.length > 0) {
-          const lines = await trxAny
-            .selectFrom('sale_items')
-            .select(['id', 'unit_multiplier'])
-            .where('id', 'in', saleItemIds)
-            .where('tenant_id', '=', tenantId)
-            .execute();
-          for (const l of lines) multBySaleItem.set(Number(l.id), Number(l.unit_multiplier || 1));
-        }
         for (const item of payload.items || []) {
-          const mult = multBySaleItem.get(Number(item.saleItemId)) || Number(item.unitMultiplier || 1);
+          // INV-VAN-RETURN-SERVER-MULTIPLIER: the provisional piece
+          // qty converts with the matched DB sale line's own
+          // multiplier — the client-sent unitMultiplier is display
+          // only and is never trusted, with or without saleItemId
+          // (aggregateFieldReturnLines already resolved the line).
+          const matchedLine = aggregated.lineByItem.get(item);
+          const rawMult = Number(matchedLine?.unit_multiplier ?? 1);
+          const mult = Number.isFinite(rawMult) && rawMult > 0 ? rawMult : 1;
           await moveVanStock(trx, {
             productId: Number(item.productId),
             delta: exactBaseQty(Number(item.qty || 0), mult > 0 ? mult : 1),

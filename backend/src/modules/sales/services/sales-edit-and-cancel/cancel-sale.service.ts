@@ -22,6 +22,7 @@ import { type Kysely, sql } from '../../../../database/kysely';
 import {
   type SalesEditAndCancelDeps,
   applyTripCounterDelta,
+  assertSaleHasNoVanLateDiscount,
   assertVanTripNotSettled,
   lockVanTripRow,
   resolveSalePriorCustomerDebtAndRepCash,
@@ -234,6 +235,8 @@ export class CancelSaleService {
           409,
         );
       }
+
+      await assertSaleHasNoVanLateDiscount(trx, scope.tenantId, saleId, 'cancel');
 
       // Kitchen consumption is irreversible once preparation starts. Reversing the
       // original sale journal would re-credit consumed ingredient inventory and

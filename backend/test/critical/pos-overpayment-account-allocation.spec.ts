@@ -1221,6 +1221,16 @@ async function main(): Promise<void> {
       assert.equal(Number(snapshot.priorBalance), 500, 'adjust snapshot prior preserved');
       assert.equal(Number(snapshot.paidNow), 1000, 'adjust snapshot paid refreshed');
       assert.equal(Number(snapshot.endingBalance), 1500, 'adjust snapshot ending refreshed');
+      // INV-SALE-EDIT-APPROVER-AUDIT: payment-edit audit names the
+      // approving manager; the PIN itself never logs.
+      const payAudit = await anyDb
+        .selectFrom('audit_logs')
+        .select(['details'])
+        .where('action', '=', 'تعديل دفعات فاتورة بيع')
+        .execute();
+      assert.equal(payAudit.length, 1, 'one payment-edit audit row');
+      assert.match(String(payAudit[0].details), /باعتماد المشرف/, 'approver named in payment audit');
+      assert.ok(!String(payAudit[0].details).includes(MANAGER_PIN), 'manager PIN never in audit');
 
       const sale2 = await createAndGetId(service, payload, adminAuth);
       await service.cancelSale(sale2, 'إلغاء بطلب العميل', MANAGER_PIN, adminAuth);

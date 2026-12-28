@@ -671,6 +671,49 @@ async function main(): Promise<void> {
     console.log('  open other-cashier shift still blocks the edit passed');
   }
 
+  // 4. Claude PR94: cancel / payment-adjust of a sale carrying a
+  // supervisor late discount refuse (gross cancel drove counters
+  // negative); updateSale already refuses the open trip.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedVanTrip(db, 'open');
+      const saleId = await seedVanSale(db);
+      await pg.exec(
+        `CREATE TABLE van_late_discounts (id bigserial PRIMARY KEY, tenant_id text, sale_id bigint, amount numeric, cash_amount numeric, credit_amount numeric, electronic_amount numeric)`,
+      );
+      await sql`INSERT INTO van_late_discounts (tenant_id, sale_id, amount, cash_amount, credit_amount, electronic_amount) VALUES ('t1', ${saleId}, 400, 400, 0, 0)`.execute(
+        db,
+      );
+      await sql`UPDATE van_sales_trips SET sales_amount = 300, cash_collected = 300 WHERE id = 11`.execute(db);
+      const { sales } = buildServices(db);
+      await expectCodeAndStatus(
+        sales.cancelSale(saleId, 'إلغاء', MANAGER_PIN, adminAuth),
+        'SALE_CANCEL_HAS_LATE_DISCOUNT',
+        409,
+      );
+      await expectCodeAndStatus(
+        sales.adjustSalePayments(
+          saleId,
+          { payments: [{ paymentChannel: 'cash', amount: 300 }], reason: 'تصحيح', managerPin: MANAGER_PIN } as never,
+          adminAuth,
+        ),
+        'SALE_EDIT_HAS_LATE_DISCOUNT',
+        409,
+      );
+      const sale = await readSale(db, saleId);
+      assert.equal(sale.status, 'posted', 'refused cancel leaves sale posted');
+      const trip = await readTrip(db);
+      assert.equal(Number(trip.sales_amount), 300, 'counters stay net, never negative');
+      assert.equal(Number(trip.cash_collected), 300);
+      assert.equal(await countRows(db, 'journal_entries'), 0, 'no reversal journal on refusal');
+    } finally {
+      await db.destroy();
+    }
+    console.log('  late-discount cancel/adjust refused passed');
+  }
+
   console.log('sale-edit-van-trip-open: OK');
 }
 

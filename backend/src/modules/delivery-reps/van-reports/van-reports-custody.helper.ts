@@ -41,6 +41,7 @@ const RETURNED_TYPES = new Set([
   'sale_return',
   'van_sale_return_provisional',
   'van_sale_return_provisional_reversal',
+  'van_sale_return_provisional_correction',
 ]);
 const SWAP_OUT_TYPES = new Set(['van_swap_out']);
 const UNLOADED_TYPES = new Set(['van_unload_out', 'van_transfer_out']);

@@ -125,7 +125,8 @@ export function VanFieldReturnsAdminTab() {
     if (!rejectModalReturn) return;
     rejectMutation.mutate({
       id: rejectModalReturn.id,
-      reason: rejectReasonInput.trim() || 'تم الرفض بواسطة الإدارة',
+      // Real reason required server-side; no generic default.
+      reason: rejectReasonInput.trim(),
       tripId: rejectModalReturn.tripId,
     });
   };
@@ -529,7 +530,7 @@ export function VanFieldReturnsAdminTab() {
               </Button>
               <Button
                 variant="danger"
-                disabled={rejectMutation.isPending}
+                disabled={rejectMutation.isPending || rejectReasonInput.trim().length < 3}
                 onClick={confirmReject}
                 style={{ backgroundColor: '#dc2626', color: '#ffffff' }}
               >

@@ -388,3 +388,5 @@
 
 - Employee financial fields (base salary, commission, insurance, bank account) require the explicit payroll-management permission on create/edit; salary/bank/national-id are hidden on single-employee fetch as on the list for non-holders; user/department/branch/warehouse/job references must belong to the same tenant. Quick cash wage payout shares the payroll coordination lock with row lock and explicit status condition against double payment; advance-cap override needs finance/HR permission and an attempt-limited, locking manager PIN (sales permission cannot override).
 - Evidence: `prompt1-hr-employees-advances.spec.ts` (local targeted run 2026-12-22 passed; commit/CI recorded by integrator).
+
+- **Employee PIN audit + session invalidation (2026-12-28):** setting an employee PIN writes an audit row naming actor and employee (never the PIN) in the same transaction and bumps `hr_employees.pin_version` (migration 0393); every PIN write path bumps it, and mobile-punch + employee-portal tokens issued under an older PIN are refused immediately instead of living to 30-day expiry. Evidence: `backend/test/critical/van-item4-money-pin.spec.ts`.
