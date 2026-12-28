@@ -29,8 +29,12 @@ import { AccountingPostingService, AccountingTenantFoundationService, roundMoney
  * a pending OR approved field return on the invoice refuses (a
  * pending return already reserves its refund and its goods sit
  * provisional in the van — granting a discount under it paid out
- * 140 on a 100 invoice; decide the return first), and only an
- * open unsubmitted trip grants: after
+ * 140 on a 100 invoice; decide the return first), an office
+ * return document (return_documents, generic /returns) on the
+ * invoice also refuses — it already moved the money, so a late
+ * discount after it double-relieves the same invoice (cash 1000,
+ * office return 1000, late 400) — and only an open unsubmitted
+ * trip grants: after
  * settlement custody already cleared and any shortage sits in the
  * rep ledger, where the waiver path is the correction. A retry
  * with the same clientTxId returns the first document.
@@ -140,6 +144,29 @@ export class VanLateDiscountService {
             ? `الفاتورة دي عليها مرتجع لسه بانتظار الاعتماد (${blockingReturn.doc_no || `#${blockingReturn.id}`}) — اعتمد المرتجع أو ارفضه الأول، وبعدين ادّي الخصم اللاحق على المتبقي`
             : 'الفاتورة دي عليها مرتجع معتمد حرّك فلوس وبضاعة؛ الخصم اللاحق عليها يتم بتسوية محاسبية من الإدارة، مش من هنا',
           pending ? 'SALE_HAS_PENDING_RETURN' : 'SALE_HAS_APPROVED_RETURN',
+          409,
+        );
+      }
+
+      // INV-VAN-LATE-DISCOUNT-OFFICE-RETURN-BLOCK (Claude PR94
+      // remaining item 1): the generic /returns path writes
+      // return_documents, not van_field_returns — checking only
+      // field returns let an office-returned invoice take a late
+      // discount on money already refunded. Same tenant + same
+      // invoice, sale returns only; correction is an accounting
+      // settlement, exactly like an approved field return.
+      const officeReturn = await trxAny
+        .selectFrom('return_documents')
+        .select(['id', 'doc_no', 'total'])
+        .where('tenant_id', '=', tenantId)
+        .where('return_type', '=', 'sale')
+        .where('invoice_id', '=', saleId)
+        .orderBy('id', 'asc')
+        .executeTakeFirst();
+      if (officeReturn) {
+        throw new AppError(
+          `الفاتورة دي عليها مرتجع مسجل من الإدارة (${officeReturn.doc_no || `#${officeReturn.id}`} بقيمة ${Number(officeReturn.total || 0)}) حرّك فلوس وبضاعة؛ الخصم اللاحق عليها يتم بتسوية محاسبية من الإدارة، مش من هنا`,
+          'SALE_HAS_OFFICE_RETURN',
           409,
         );
       }
@@ -396,6 +423,9 @@ export class VanLateDiscountService {
       .where(sql<boolean>`COALESCE(vt.settlement_status, '') NOT IN ('settled', 'submitted_by_rep')`)
       .where(
         sql<boolean>`NOT EXISTS (SELECT 1 FROM van_field_returns fr WHERE fr.tenant_id = s.tenant_id AND fr.sale_id = s.id AND fr.status IN ('pending_approval', 'approved'))`,
+      )
+      .where(
+        sql<boolean>`NOT EXISTS (SELECT 1 FROM return_documents rd WHERE rd.tenant_id = s.tenant_id AND rd.return_type = 'sale' AND rd.invoice_id = s.id)`,
       )
       .orderBy('s.created_at', 'desc')
       .limit(50)

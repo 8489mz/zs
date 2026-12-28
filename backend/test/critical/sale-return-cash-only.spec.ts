@@ -1017,6 +1017,107 @@ async function main(): Promise<void> {
     }
   }
 
+  // Cases 22-24 (Claude PR94 remaining item 3, office rounding):
+  // three separate 1x10 lines, late discount 10 => net goods 20.
+  // Each line scales to 6.67; together they read 20.01 against a
+  // 20 cap. The return that closes the invoice takes the exact
+  // remainder, and preview equals execution — in one document and
+  // sequentially.
+  const seedThreeLinesLate = async (db: Kysely<Database>): Promise<void> => {
+    await seedBase(db);
+    await sql`INSERT INTO sales (id, tenant_id, account_id, doc_no, customer_id, status, total, paid_amount, store_credit_used, discount, tax_amount, subtotal, prices_include_tax, payment_type, payment_channel, branch_id, location_id, tip_amount, delivery_fee, service_charge) VALUES (1,'t1','a1','S-1',25,'posted',30,30,0,0,0,30,false,'cash','cash',1,1,0,0,0)`.execute(
+      db,
+    );
+    for (const lineId of [10, 11, 12]) {
+      await sql`INSERT INTO sale_items (id, tenant_id, account_id, sale_id, product_id, product_name, qty, unit_price, line_total, net_unit_price, net_line_total, allocated_discount, allocated_tax, cost_price, unit_multiplier) VALUES (${lineId},'t1','a1',1,10,'Widget',1,10,10,10,10,0,0,0,1)`.execute(
+        db,
+      );
+    }
+    await sql`INSERT INTO sale_payments (tenant_id, account_id, sale_id, payment_channel, amount) VALUES ('t1','a1',1,'cash',30)`.execute(
+      db,
+    );
+    await seedLateDiscount(db, 10, 10, 0, 0);
+  };
+  const threeLinePayload = (lineIds: number[]): Record<string, unknown> => ({
+    type: 'sale',
+    invoiceId: 1,
+    items: lineIds.map((saleItemId) => ({ productId: 10, productName: 'Widget', qty: 1, saleItemId, serials: [] })),
+    settlementMode: 'refund',
+    refundMethod: 'cash',
+    note: 'spec return',
+  });
+  // 22: all three lines in one document: preview 20, execution 20.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedThreeLinesLate(db);
+      const returns = makeServices(db);
+      const preview: any = await returns.previewReturnRelief(threeLinePayload([10, 11, 12]) as never, ADMIN);
+      assert.equal(preview.goodsTotal, 20, 'preview closing total is the exact remainder, not 20.01');
+      const result: any = await returns.createReturn(threeLinePayload([10, 11, 12]) as never, ADMIN);
+      assert.equal(result.refundTotal, 20, 'execution equals preview at exactly 20');
+      const doc = await returnDoc(db, 1);
+      assert.equal(Number(doc.total), 20);
+      const items = await (db as any).selectFrom('return_items').select(['line_total']).execute();
+      assert.equal(
+        items.reduce((sum: number, row: any) => sum + Number(row.line_total), 0),
+        20,
+        'stored return lines sum to the exact remainder',
+      );
+    } finally {
+      await db.destroy();
+    }
+  }
+  // 23: sequential: 6.67 + 6.67, then the closing line previews and
+  // executes at the exact remainder 6.66 (total 20).
+  {
+    const { db } = await makeDb();
+    try {
+      await seedThreeLinesLate(db);
+      const returns = makeServices(db);
+      for (const lineId of [10, 11]) {
+        const preview: any = await returns.previewReturnRelief(threeLinePayload([lineId]) as never, ADMIN);
+        assert.equal(preview.goodsTotal, 6.67);
+        const result: any = await returns.createReturn(threeLinePayload([lineId]) as never, ADMIN);
+        assert.equal(result.refundTotal, 6.67);
+      }
+      const closingPreview: any = await returns.previewReturnRelief(threeLinePayload([12]) as never, ADMIN);
+      assert.equal(closingPreview.goodsTotal, 6.66, 'closing preview takes the exact remainder');
+      const closing: any = await returns.createReturn(threeLinePayload([12]) as never, ADMIN);
+      assert.equal(closing.refundTotal, 6.66, 'closing execution equals preview');
+    } finally {
+      await db.destroy();
+    }
+  }
+  // 24: legacy tax-exclusive line, net_line_total NULL: goods 100 +
+  // tax 14 = total 114, late discount 14 => net owed 100. The net
+  // factor must be computed AFTER the legacy backfill (net 100 +
+  // allocated tax 14), so preview is 100 and execution accepts 100
+  // instead of pricing 114 against the 100 cap.
+  {
+    const { db } = await makeDb();
+    try {
+      await seedBase(db);
+      await sql`INSERT INTO sales (id, tenant_id, account_id, doc_no, customer_id, status, total, paid_amount, store_credit_used, discount, tax_amount, subtotal, prices_include_tax, payment_type, payment_channel, branch_id, location_id, tip_amount, delivery_fee, service_charge) VALUES (1,'t1','a1','S-1',25,'posted',114,114,0,0,14,100,false,'cash','cash',1,1,0,0,0)`.execute(
+        db,
+      );
+      await sql`INSERT INTO sale_items (id, tenant_id, account_id, sale_id, product_id, product_name, qty, unit_price, line_total, net_unit_price, net_line_total, allocated_discount, allocated_tax, cost_price, unit_multiplier) VALUES (10,'t1','a1',1,10,'Widget',1,100,100,NULL,NULL,0,NULL,0,1)`.execute(
+        db,
+      );
+      await sql`INSERT INTO sale_payments (tenant_id, account_id, sale_id, payment_channel, amount) VALUES ('t1','a1',1,'cash',114)`.execute(
+        db,
+      );
+      await seedLateDiscount(db, 14, 14, 0, 0);
+      const returns = makeServices(db);
+      const preview: any = await returns.previewReturnRelief(supervisorReturnPayload('refund') as never, ADMIN);
+      assert.equal(preview.goodsTotal, 100, 'legacy preview nets the late discount after allocation');
+      const result: any = await returns.createReturn(supervisorReturnPayload('refund') as never, ADMIN);
+      assert.equal(result.refundTotal, 100, 'legacy execution accepts exactly 100');
+    } finally {
+      await db.destroy();
+    }
+  }
+
   console.log('Sale-return cash-only tests passed');
 }
 

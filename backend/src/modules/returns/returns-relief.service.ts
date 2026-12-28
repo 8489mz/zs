@@ -18,10 +18,16 @@ import {
   type ConditionalDiscountForfeitBreakdown,
   type ConditionalDiscountForfeitResult,
 } from './engines/conditional-header-discount-return.engine';
-import { allocateInvoiceDiscount, deriveInvoiceLevelDiscount } from '../sales/engines/invoice-discount.engine';
+import {
+  allocateInvoiceDiscount,
+  allocateLegacySaleLines,
+  deriveInvoiceLevelDiscount,
+} from '../sales/engines/invoice-discount.engine';
 import { type ReturnInputItem } from './returns.types';
 import {
+  adjustClosingReturnLinesIfClosing,
   assertNoForfeitWithLateDiscount,
+  attributeFieldReturnAmounts,
   fetchLateDiscountTotals,
   lateDiscountNetFactor,
 } from '../../common/utils/van-late-discount.helper';
@@ -233,6 +239,25 @@ export class ReturnsReliefService {
       .where(this.tenantPredicate(auth))
       .orderBy('id', 'asc')
       .execute();
+    // INV-VAN-RETURN-ROUNDING-EXACT-REMAINDER: legacy lines get
+    // the same in-memory allocation execution backfills on disk,
+    // BEFORE the net factor — a tax-exclusive legacy line (goods
+    // 100 + tax 14, net_line_total NULL, late 14) previews at the
+    // exact 100 execution accepts, never 114.
+    if (lateDiscount.amount > 0 && saleItems.some((line) => line.net_line_total == null)) {
+      const allocations = allocateLegacySaleLines(sale, saleItems, moneyDigits);
+      for (let index = 0; index < saleItems.length; index += 1) {
+        const line = saleItems[index];
+        if (line.net_line_total != null) continue;
+        const allocation = allocations[index];
+        Object.assign(line, {
+          net_unit_price: allocation.netUnitPrice,
+          net_line_total: allocation.netLineTotal,
+          allocated_discount: allocation.allocatedDiscount,
+          allocated_tax: allocation.allocatedTax,
+        });
+      }
+    }
     const returnNetFactor = lateDiscountNetFactor({ sale, lines: saleItems, lateAmount: lateDiscount.amount });
     const returnedRows = await this.db
       .selectFrom('return_items as ri')
@@ -261,6 +286,49 @@ export class ReturnsReliefService {
       returnedAmountByLine.set(Number(r.sale_item_id), Number(r.total_amount || 0));
       returnedTaxByLine.set(Number(r.sale_item_id), Number(r.total_tax || 0));
     }
+    // Prior returned goods (office document totals + field
+    // pending/approved) and prior field qty/amount/tax per line —
+    // the same history execution reads, so a sequential or mixed
+    // closing preview equals execution.
+    let priorGoodsTotal = 0;
+    let priorGoodsDocs = 0;
+    const priorOfficeRows = await this.db
+      .selectFrom('return_documents')
+      .select(['total'])
+      .where('return_type', '=', 'sale')
+      .where('invoice_id', '=', Number(payload.invoiceId))
+      .where(this.tenantPredicate(auth))
+      .execute();
+    for (const row of priorOfficeRows) {
+      priorGoodsTotal += Number(row.total || 0);
+      priorGoodsDocs += 1;
+    }
+    const fieldReg = await sql<{
+      tbl: string | null;
+    }>`select to_regclass('public.van_field_returns')::text as tbl`.execute(this.db);
+    if (fieldReg.rows?.[0]?.tbl) {
+      const priorFieldRows = await (this.db as any)
+        .selectFrom('van_field_returns')
+        .select(['items_json', 'total_amount'])
+        .where('sale_id', '=', Number(payload.invoiceId))
+        .where('tenant_id', '=', scope.tenantId)
+        .where(sql<boolean>`status in ('approved', 'pending_approval')`)
+        .execute();
+      for (const vr of priorFieldRows || []) {
+        const parsed = typeof vr.items_json === 'string' ? JSON.parse(vr.items_json) : vr.items_json || [];
+        const vrAmt = Number(vr.total_amount || 0);
+        for (const [sid, entry] of attributeFieldReturnAmounts(parsed, vrAmt, saleItems)) {
+          returnedQtyByLine.set(sid, (returnedQtyByLine.get(sid) || 0) + entry.qty);
+          returnedAmountByLine.set(sid, (returnedAmountByLine.get(sid) || 0) + entry.amount);
+          returnedTaxByLine.set(sid, (returnedTaxByLine.get(sid) || 0) + entry.tax);
+        }
+        if (vrAmt > 0) {
+          priorGoodsTotal += vrAmt;
+          priorGoodsDocs += 1;
+        }
+      }
+    }
+    const requestedQtyByLine = new Map<number, number>();
     const normalizedLines: Array<{
       productId: number;
       productName: string;
@@ -280,6 +348,7 @@ export class ReturnsReliefService {
         : matchingLines[0];
       if (!saleItem) throw new AppError('Return item not found', 'NOT_FOUND', 404);
       const saleLineId = Number(saleItem.id);
+      requestedQtyByLine.set(saleLineId, (requestedQtyByLine.get(saleLineId) || 0) + Number(requestItem.qty || 0));
       const product = await this.db
         .selectFrom('products')
         .select(['id', 'stock_qty'])
@@ -303,6 +372,20 @@ export class ReturnsReliefService {
         saleItemId: saleLineId,
       });
     }
+    // INV-VAN-RETURN-ROUNDING-EXACT-REMAINDER: same closing
+    // adjustment execution runs — preview equals execution.
+    adjustClosingReturnLinesIfClosing({
+      lines: normalizedLines,
+      saleItems,
+      returnedQtyByLine,
+      requestedQtyByLine,
+      sale,
+      lateAmount: lateDiscount.amount,
+      priorGoodsTotal,
+      priorGoodsDocs,
+      round: (value: number) => roundBookMoney(value, moneyDigits),
+      moneyDigits,
+    });
     const originalGoodsTotal = calculateReturnDocumentTotal(normalizedLines, moneyDigits);
     let goodsTotal = originalGoodsTotal;
     // INV-RETURN-CONDITIONAL-DISCOUNT-FORFEIT: the dialog shows BOTH

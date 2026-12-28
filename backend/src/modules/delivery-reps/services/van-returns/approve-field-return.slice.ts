@@ -21,6 +21,11 @@ import {
   requireDamagedLocationId,
   tripAvailableCash,
 } from './refund-legs-cluster.slice';
+import {
+  computeFieldReturnExactTotal,
+  fetchPriorReturnedGoods,
+  isReturnPriceAboveNet,
+} from './field-return-exact-value.helper';
 import { exactBaseQty, roundBaseQty } from '../../../../common/utils/unit-base-qty.util';
 
 export type ApproveFieldReturnBoundDeps = {
@@ -159,7 +164,7 @@ export class ApproveFieldReturnSlice {
       if (!trip) throw new AppError('رحلة التوزيع المربوطة بالمرتجع غير صالحة', 'INVALID_TRIP', 400);
 
       const items = typeof ret.items_json === 'string' ? JSON.parse(ret.items_json) : ret.items_json || [];
-      const totalAmount = Number(ret.total_amount || 0);
+      let totalAmount = Number(ret.total_amount || 0);
       // P0-06: manufacturing_defect is quarantined exactly like
       // damaged/expired — it was previously excluded here and fell
       // back into sellable van stock.
@@ -250,6 +255,9 @@ export class ApproveFieldReturnSlice {
             's.total',
             's.paid_amount',
             's.store_credit_used',
+            sql<number | null>`cast(to_jsonb(s)->>'delivery_fee' as numeric)`.as('delivery_fee'),
+            sql<number | null>`cast(to_jsonb(s)->>'service_charge' as numeric)`.as('service_charge'),
+            sql<number | null>`cast(to_jsonb(s)->>'tip_amount' as numeric)`.as('tip_amount'),
             sql<number | null>`coalesce(s.delivery_rep_id, vt.rep_id)`.as('resolved_rep_id'),
             sql<string | null>`to_jsonb(s)->>'transfer_review_status'`.as('transfer_review_status'),
           ])
@@ -348,7 +356,7 @@ export class ApproveFieldReturnSlice {
         for (const item of returnItems) {
           const line = aggregated.lineByItem.get(item);
           const netUnit = computeEffectiveSaleLineNetUnit(line, saleForNetUnit, linkedSaleLines, moneyDigits);
-          if (Number(item.unitPrice) > netUnit + 0.05) {
+          if (isReturnPriceAboveNet(Number(item.unitPrice), netUnit, moneyDigits)) {
             throw new AppError(
               `سعر المرتجع (${item.unitPrice}) يتجاوز السعر الصافي بعد الخصم بالفاتورة الأصلية (${netUnit})`,
               'RETURN_PRICE_EXCEEDS_NET',
@@ -367,6 +375,39 @@ export class ApproveFieldReturnSlice {
               'RETURN_QTY_EXCEEDS_SOLD',
               400,
             );
+          }
+        }
+        // INV-VAN-RETURN-ROUNDING-EXACT-REMAINDER: approval
+        // re-derives the exact line values the same way submit
+        // records them, so a pending row recorded by an older
+        // screen at rounded-unit x qty (100.03 on a 100 invoice)
+        // approves at the exact 100 instead of dying against the
+        // leg cap. Only rounding differences move: the price cap
+        // above already refused any price above net beyond
+        // rounding, a materially lower agreed amount is respected,
+        // and an unadjusted total keeps the recorded amount.
+        {
+          const priorGoods = await fetchPriorReturnedGoods(trxAny, tenantId, Number(ret.sale_id), returnId);
+          const exact = computeFieldReturnExactTotal({
+            items: returnItems,
+            lineByItem: aggregated.lineByItem,
+            qtyBySaleItemId: aggregated.qtyBySaleItemId,
+            saleLines: linkedSaleLines,
+            saleForNetUnit,
+            priorQtyBySaleItem: alreadyReturnedBySaleItem,
+            priorGoodsAmount: priorGoods.amount,
+            priorGoodsDocs: priorGoods.docs,
+            lateAmount: lateDiscount.amount,
+            moneyDigits,
+          });
+          if (exact.adjusted && exact.total !== totalAmount) {
+            totalAmount = exact.total;
+            await trxAny
+              .updateTable('van_field_returns')
+              .set({ total_amount: totalAmount, updated_at: sql`NOW()` })
+              .where('id', '=', returnId)
+              .where('tenant_id', '=', tenantId)
+              .execute();
           }
         }
         // INV-VAN-RETURN-METHOD-MATCH: the refund method must match

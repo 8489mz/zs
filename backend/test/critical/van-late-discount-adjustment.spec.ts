@@ -85,6 +85,7 @@ async function makeDb(): Promise<Kysely<Database>> {
     CREATE TABLE van_field_returns (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, trip_id bigint, rep_id bigint, customer_id bigint, sale_id bigint, status text, return_reason text, refund_method text, total_amount numeric, items_json text, notes text, approved_by bigint, approved_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE van_late_discounts (id bigserial PRIMARY KEY, tenant_id text NOT NULL, account_id text, sale_id bigint NOT NULL, van_trip_id bigint NOT NULL, rep_id bigint, customer_id bigint, amount numeric NOT NULL, cash_amount numeric NOT NULL DEFAULT 0, credit_amount numeric NOT NULL DEFAULT 0, electronic_amount numeric NOT NULL DEFAULT 0, reason text NOT NULL, approved_by bigint, journal_entry_id bigint, client_tx_id text, created_at timestamptz DEFAULT NOW());
     CREATE UNIQUE INDEX uq_van_late_discounts_client_tx ON van_late_discounts(tenant_id, client_tx_id) WHERE client_tx_id IS NOT NULL;
+    CREATE TABLE return_documents (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, return_type text, invoice_id bigint, settlement_mode text, refund_method text, total numeric, created_at timestamptz DEFAULT NOW());
     CREATE TABLE audit_logs (id bigserial PRIMARY KEY, tenant_id text, account_id text, action text, details text, event_code text, target_tenant_id text, created_by bigint, impersonated_by bigint, created_at timestamptz DEFAULT NOW());
   `);
   return db;
@@ -505,6 +506,108 @@ async function main(): Promise<void> {
       adminAuth,
     );
     assert.equal(afterReject.amount, 10, 'grant succeeds once the return is decided');
+
+    // Claude PR94 remaining item 1: an OFFICE return (return_documents,
+    // generic /returns) already moved the money — a late discount after
+    // it double-relieves the same invoice (cash 1000, office return
+    // 1000, late 400). Grant refuses, the invoice leaves the
+    // discountable list, and trip counters do not move. A return
+    // document in ANOTHER tenant on the same invoice id does not block.
+    const officeSale = await anyDb
+      .insertInto('sales')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        doc_no: 'VAN-261228-1000',
+        customer_id: CUSTOMER,
+        customer_name: 'ماركت النور',
+        payment_type: 'cash',
+        payment_channel: 'cash',
+        subtotal: 1000,
+        total: 1000,
+        status: 'completed',
+        branch_id: 1,
+        location_id: VAN,
+        sale_origin: 'van_sale',
+        van_trip_id: 55,
+      })
+      .returning(['id'])
+      .executeTakeFirstOrThrow();
+    const officeSaleId = Number(officeSale.id);
+    await anyDb
+      .insertInto('return_documents')
+      .values({
+        tenant_id: 'other-tenant',
+        account_id: ACCOUNT,
+        doc_no: 'ZR-OTHER',
+        return_type: 'sale',
+        invoice_id: officeSaleId,
+        settlement_mode: 'refund',
+        refund_method: 'cash',
+        total: 1000,
+      })
+      .execute();
+    assert.ok(
+      (await service.listDiscountableInvoices(TENANT)).some((row: any) => Number(row.id) === officeSaleId),
+      'another tenant return document does not hide the invoice',
+    );
+    await anyDb
+      .insertInto('return_documents')
+      .values({
+        tenant_id: TENANT,
+        account_id: ACCOUNT,
+        doc_no: 'ZR-OFFICE-1000',
+        return_type: 'sale',
+        invoice_id: officeSaleId,
+        settlement_mode: 'refund',
+        refund_method: 'cash',
+        total: 1000,
+      })
+      .execute();
+    assert.ok(
+      !(await service.listDiscountableInvoices(TENANT)).some((row: any) => Number(row.id) === officeSaleId),
+      'office-returned invoice leaves the discountable list',
+    );
+    const countersBeforeOfficeBlock = await anyDb
+      .selectFrom('van_sales_trips')
+      .select(['sales_amount', 'cash_collected', 'credit_sales'])
+      .where('id', '=', 55)
+      .executeTakeFirst();
+    await expectCode(
+      service.grantLateDiscount(
+        TENANT,
+        ACCOUNT,
+        officeSaleId,
+        { amount: 400, supervisorPassword: 'supervisor-pass-1', reason: 'خصم بعد مرتجع مكتب' },
+        adminAuth,
+      ),
+      'SALE_HAS_OFFICE_RETURN',
+      'office return blocks late discount',
+    );
+    const countersAfterOfficeBlock = await anyDb
+      .selectFrom('van_sales_trips')
+      .select(['sales_amount', 'cash_collected', 'credit_sales'])
+      .where('id', '=', 55)
+      .executeTakeFirst();
+    assert.deepEqual(
+      {
+        sales: Number(countersAfterOfficeBlock.sales_amount),
+        cash: Number(countersAfterOfficeBlock.cash_collected),
+        credit: Number(countersAfterOfficeBlock.credit_sales),
+      },
+      {
+        sales: Number(countersBeforeOfficeBlock.sales_amount),
+        cash: Number(countersBeforeOfficeBlock.cash_collected),
+        credit: Number(countersBeforeOfficeBlock.credit_sales),
+      },
+      'refused grant moves no trip counter',
+    );
+    const officeLateRows = await anyDb
+      .selectFrom('van_late_discounts')
+      .select(['id'])
+      .where('sale_id', '=', officeSaleId)
+      .execute();
+    assert.equal(officeLateRows.length, 0, 'refused grant writes no late-discount document');
 
     // Settled trip: refused, correction is an accounting settlement.
     await anyDb

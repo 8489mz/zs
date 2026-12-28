@@ -5,6 +5,7 @@ import { ComputeAlreadyReturnedQtyBySaleItemSlice } from './compute-already-retu
 import { exactBaseQty } from '../../../../common/utils/unit-base-qty.util';
 import { vanTierBasePrice } from '../van-field-sales/van-line-unit-price.helper';
 import { fetchLateDiscountTotals, type LateDiscountTotals } from '../../../../common/utils/van-late-discount.helper';
+import { effectiveSaleLineNetTotal } from './field-return-exact-value.helper';
 
 export { fetchLateDiscountTotals, type LateDiscountTotals };
 
@@ -44,32 +45,7 @@ export function computeEffectiveSaleLineNetUnit(
 ): number {
   const soldQty = Number(line.qty ?? 0);
   if (!(soldQty > 0)) return 0;
-
-  const baseFor = (row: {
-    line_total?: unknown;
-    lineTotal?: unknown;
-    net_line_total?: unknown;
-    allocated_tax?: unknown;
-  }) =>
-    row.net_line_total != null
-      ? Number(row.net_line_total || 0) + Number(row.allocated_tax || 0)
-      : Number(row.line_total ?? row.lineTotal ?? 0);
-
-  const lineBase = baseFor(line);
-  const sumBase = allSaleLines.reduce((sum, entry) => sum + baseFor(entry), 0);
-  const goodsSaleTotal =
-    Number(sale.total || 0) -
-    Number(sale.delivery_fee || 0) -
-    Number(sale.service_charge || 0) -
-    Number(sale.tip_amount || 0) -
-    Number(sale.lateDiscountAmount || 0);
-
-  const effectiveLineTotal =
-    goodsSaleTotal > 0 && sumBase > 0 && Math.abs(goodsSaleTotal - sumBase) > 0.005
-      ? lineBase * (goodsSaleTotal / sumBase)
-      : lineBase;
-
-  return roundMoney(Math.max(0, effectiveLineTotal) / soldQty, moneyDigits);
+  return roundMoney(effectiveSaleLineNetTotal(line, sale, allSaleLines) / soldQty, moneyDigits);
 }
 
 /**

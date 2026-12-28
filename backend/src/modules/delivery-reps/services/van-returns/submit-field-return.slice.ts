@@ -20,6 +20,11 @@ import {
   requireDamagedLocationId,
   tripAvailableCash,
 } from './refund-legs-cluster.slice';
+import {
+  computeFieldReturnExactTotal,
+  fetchPriorReturnedGoods,
+  isReturnPriceAboveNet,
+} from './field-return-exact-value.helper';
 import { findFieldReturnByClientTxId } from '../van-client-tx-idempotency.helper';
 import { exactBaseQty, roundBaseQty } from '../../../../common/utils/unit-base-qty.util';
 import { restoreReturnedInventoryBatches, restoreReturnedPharmacyBatchesVan } from '../van-inventory-batches.helper';
@@ -257,6 +262,11 @@ export class SubmitFieldReturnSlice {
         's.total',
         's.paid_amount',
         's.store_credit_used',
+        // Fee/tip ride to_jsonb (minimal schemas read null) so the
+        // net-price basis matches eligible sales exactly.
+        sql<number | null>`cast(to_jsonb(s)->>'delivery_fee' as numeric)`.as('delivery_fee'),
+        sql<number | null>`cast(to_jsonb(s)->>'service_charge' as numeric)`.as('service_charge'),
+        sql<number | null>`cast(to_jsonb(s)->>'tip_amount' as numeric)`.as('tip_amount'),
         sql<number | null>`coalesce(s.delivery_rep_id, vt.rep_id)`.as('resolved_rep_id'),
       ])
       .where('s.id', '=', payload.saleId)
@@ -352,7 +362,7 @@ export class SubmitFieldReturnSlice {
     for (const item of payload.items) {
       const line = aggregated.lineByItem.get(item);
       const netUnit = computeEffectiveSaleLineNetUnit(line, saleForNetUnit, saleLines, moneyDigits);
-      if (Number(item.unitPrice) > netUnit + 0.05) {
+      if (isReturnPriceAboveNet(Number(item.unitPrice), netUnit, moneyDigits)) {
         await this.fraudRadar?.recordSuspicionEvent({
           tenantId,
           accountId,
@@ -404,6 +414,30 @@ export class SubmitFieldReturnSlice {
           400,
         );
       }
+    }
+
+    // INV-VAN-RETURN-ROUNDING-EXACT-REMAINDER: the recorded total
+    // is computed by the server from each exact net line and the
+    // cumulative quantity, never rounded-unit x qty (7 x 14.29 =
+    // 100.03 against a 100 invoice died REFUND_METHOD_MISMATCH;
+    // 3 x 6.67 = 20.01 against a 20 net). Only a rounding
+    // difference is replaced — a materially lower agreed price is
+    // respected — and a return closing the invoice takes the exact
+    // remainder. The leg check below still bounds the final total.
+    {
+      const priorGoods = await fetchPriorReturnedGoods(this.anyDb, tenantId, Number(payload.saleId));
+      totalAmount = computeFieldReturnExactTotal({
+        items: payload.items,
+        lineByItem: aggregated.lineByItem,
+        qtyBySaleItemId: aggregated.qtyBySaleItemId,
+        saleLines,
+        saleForNetUnit,
+        priorQtyBySaleItem: alreadyReturnedBySaleItem,
+        priorGoodsAmount: priorGoods.amount,
+        priorGoodsDocs: priorGoods.docs,
+        lateAmount: lateDiscount.amount,
+        moneyDigits,
+      }).total;
     }
 
     // P0-06: a damaged / expired / manufacturing-defect return must

@@ -1638,6 +1638,239 @@ async function main(): Promise<void> {
     }
   }
 
+  // Case 23 (Claude PR94 remaining item 2): the eligible-sales screen
+  // price must be the price submit accepts. 2x50 cash, late discount
+  // 40 => net unit 30, exact net line 60. Feeding the returned price
+  // straight into submitFieldReturn is accepted at exactly 60.
+  {
+    const { db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'cash', total: 100, qty: 2, unitPrice: 50 } });
+      await (db as any)
+        .insertInto('van_late_discounts')
+        .values({
+          tenant_id: 't1',
+          account_id: 'a1',
+          sale_id: 1,
+          van_trip_id: 1,
+          rep_id: 7,
+          customer_id: 5,
+          amount: 40,
+          cash_amount: 40,
+          credit_amount: 0,
+          electronic_amount: 0,
+          reason: 'خصم متأخر',
+          approved_by: 1,
+        })
+        .execute();
+      const eligible: any[] = await returns.getCustomerEligibleSales('t1', 5, 7);
+      assert.equal(eligible.length, 1);
+      assert.equal(eligible[0].lateDiscountAmount, 40, 'eligible sale carries the aggregated late discount');
+      assert.equal(eligible[0].items[0].netUnitPrice, 30, 'screen net unit is net of the late discount');
+      assert.equal(eligible[0].items[0].netLineTotal, 60, 'screen exact net line total');
+      assert.equal(eligible[0].remainingReturnableAmount, 60, 'screen exact remaining returnable amount');
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'cash',
+        items: [{ productId: 100, qty: 2, unitPrice: eligible[0].items[0].netUnitPrice, saleItemId: 10 }],
+      });
+      assert.equal(submitted.totalAmount, 60, 'price returned by eligible sales is accepted at exactly 60');
+      await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
+      assert.equal(await returnStatus(db, submitted.returnId), 'approved');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 24 (Claude PR94 remaining item 3, field rounding): 7x15 with
+  // a 5 invoice discount totals 100; the screen unit rounds to 14.29
+  // and 7 x 14.29 = 100.03 used to die REFUND_METHOD_MISMATCH against
+  // the 100 cash leg. The server computes the line value from the
+  // exact net line + cumulative qty: exactly 100, submit + approve.
+  {
+    const { db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'cash', total: 100, qty: 7, unitPrice: 15 } });
+      await (db as any).updateTable('sales').set({ discount: 5 }).where('id', '=', 1).execute();
+      const eligible: any[] = await returns.getCustomerEligibleSales('t1', 5, 7);
+      assert.equal(eligible[0].items[0].netUnitPrice, 14.29, 'screen unit is the rounded net unit');
+      assert.equal(eligible[0].items[0].netLineTotal, 100, 'screen exact net line is the invoice total');
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'cash',
+        items: [{ productId: 100, qty: 7, unitPrice: 14.29, saleItemId: 10 }],
+      });
+      assert.equal(submitted.totalAmount, 100, 'full qty is the exact net line, not 100.03');
+      await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
+      assert.equal((await tripRow(db)).cashCollected, 900, 'trip cash falls by exactly 100');
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 25 (field rounding): 3x10 with a 10 discount totals 20; the
+  // screen unit 6.67 x 3 = 20.01. Accepted at exactly 20.
+  {
+    const { db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'cash', total: 20, qty: 3, unitPrice: 10 } });
+      await (db as any).updateTable('sales').set({ discount: 10 }).where('id', '=', 1).execute();
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'cash',
+        items: [{ productId: 100, qty: 3, unitPrice: 6.67, saleItemId: 10 }],
+      });
+      assert.equal(submitted.totalAmount, 20, 'exactly 20, not 20.01');
+      await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
+      assert.equal((await tripRow(db)).cashCollected, 980);
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 26 (field rounding, sequential + multi-line closing): one
+  // line 3x10, late discount 10 (net 20), returned one by one at the
+  // screen unit 6.67 — cumulative values 6.67 + 6.66 + 6.67 = 20.
+  // Then three separate 1x10 lines with the same late discount
+  // returned together close the invoice at exactly 20, not 20.01.
+  {
+    const { db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'cash', total: 30, qty: 3, unitPrice: 10 } });
+      await (db as any)
+        .insertInto('van_late_discounts')
+        .values({
+          tenant_id: 't1',
+          account_id: 'a1',
+          sale_id: 1,
+          van_trip_id: 1,
+          rep_id: 7,
+          customer_id: 5,
+          amount: 10,
+          cash_amount: 10,
+          credit_amount: 0,
+          electronic_amount: 0,
+          reason: 'خصم متأخر',
+          approved_by: 1,
+        })
+        .execute();
+      const totals: number[] = [];
+      for (let i = 0; i < 3; i += 1) {
+        const submitted = await submitReturn(returns, {
+          refundMethod: 'cash',
+          items: [{ productId: 100, qty: 1, unitPrice: 6.67, saleItemId: 10 }],
+        });
+        totals.push(submitted.totalAmount);
+        await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
+      }
+      assert.deepEqual(totals, [6.67, 6.66, 6.67], 'cumulative rounding allocates the cent to the middle return');
+      assert.equal((await tripRow(db)).cashCollected, 980, 'sequential returns pay exactly 20 in total');
+    } finally {
+      await db.destroy();
+    }
+  }
+  {
+    const { db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'cash', total: 30, qty: 3, unitPrice: 10 } });
+      await (db as any)
+        .updateTable('sale_items')
+        .set({ qty: 1, line_total: 10, net_line_total: 10 })
+        .where('id', '=', 10)
+        .execute();
+      for (const lineId of [11, 12]) {
+        await (db as any)
+          .insertInto('sale_items')
+          .values({
+            id: lineId,
+            sale_id: 1,
+            tenant_id: 't1',
+            product_id: 100,
+            product_name: 'Widget',
+            qty: 1,
+            line_total: 10,
+            net_line_total: 10,
+            cost_price: 6,
+            unit_multiplier: 1,
+            modifiers: JSON.stringify([]),
+          })
+          .execute();
+      }
+      await (db as any)
+        .insertInto('van_late_discounts')
+        .values({
+          tenant_id: 't1',
+          account_id: 'a1',
+          sale_id: 1,
+          van_trip_id: 1,
+          rep_id: 7,
+          customer_id: 5,
+          amount: 10,
+          cash_amount: 10,
+          credit_amount: 0,
+          electronic_amount: 0,
+          reason: 'خصم متأخر',
+          approved_by: 1,
+        })
+        .execute();
+      const submitted = await submitReturn(returns, {
+        refundMethod: 'cash',
+        items: [10, 11, 12].map((saleItemId) => ({ productId: 100, qty: 1, unitPrice: 6.67, saleItemId })),
+      });
+      assert.equal(submitted.totalAmount, 20, 'closing multi-line return takes the exact remainder');
+      await returns.approveFieldReturn('t1', 'a1', submitted.returnId, 1);
+      assert.equal((await tripRow(db)).cashCollected, 980);
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  // Case 27 (rounding only, cap not widened): a unit price above the
+  // rounded net unit by more than rounding (30.04 vs net 30) is
+  // rejected, and a materially lower agreed price is respected as sent.
+  {
+    const { db } = await makeDb();
+    try {
+      const { returns } = makeServices(db);
+      await seedWorld(db, { sale: { paymentMethod: 'cash', total: 100, qty: 2, unitPrice: 50 } });
+      await (db as any)
+        .insertInto('van_late_discounts')
+        .values({
+          tenant_id: 't1',
+          account_id: 'a1',
+          sale_id: 1,
+          van_trip_id: 1,
+          rep_id: 7,
+          customer_id: 5,
+          amount: 40,
+          cash_amount: 40,
+          credit_amount: 0,
+          electronic_amount: 0,
+          reason: 'خصم متأخر',
+          approved_by: 1,
+        })
+        .execute();
+      await assert.rejects(
+        () =>
+          submitReturn(returns, {
+            refundMethod: 'cash',
+            items: [{ productId: 100, qty: 1, unitPrice: 30.04, saleItemId: 10 }],
+          }),
+        (e: any) => e.code === 'RETURN_PRICE_EXCEEDS_NET',
+        'price above net beyond rounding is rejected',
+      );
+      const lower = await submitReturn(returns, {
+        refundMethod: 'cash',
+        items: [{ productId: 100, qty: 1, unitPrice: 25, saleItemId: 10 }],
+      });
+      assert.equal(lower.totalAmount, 25, 'materially lower agreed price is not raised to net');
+    } finally {
+      await db.destroy();
+    }
+  }
+
   console.log('Van field-return refund-method match tests passed');
 }
 
