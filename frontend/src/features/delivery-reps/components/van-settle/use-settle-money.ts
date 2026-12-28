@@ -2,6 +2,32 @@ import { parseDecimalInput } from '@/shared/ui/decimal-input';
 import { useMemo } from 'react';
 import type { VanSettleTabProps } from './van-settle-types';
 
+/**
+ * Expected cash to remit at settlement. The server's expectedCashToRemit
+ * is already net; otherwise trip cashCollected is gross custody cash, so
+ * trip expenses the rep already paid out of it must come off — counted
+ * 900 against collected 1000 with 100 expenses is a match, not a
+ * 100 shortage. Falls back to the locally computed net when the trip
+ * row carries no collected figure.
+ */
+export function expectedSettleCash(input: {
+  expectedCashToRemit?: number | null;
+  cashCollected?: number | null;
+  totalTripExpenses: number;
+  netExpectedCash: number;
+}): number {
+  const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+  if (input.expectedCashToRemit != null) {
+    return round2(Math.max(0, Number(input.expectedCashToRemit) || 0));
+  }
+  if (input.cashCollected != null) {
+    return round2(
+      Math.max(0, (Number(input.cashCollected) || 0) - input.totalTripExpenses),
+    );
+  }
+  return round2(input.netExpectedCash);
+}
+
 export function useSettleMoney({
   tripData,
   sales = [],
@@ -65,7 +91,14 @@ export function useSettleMoney({
     ? safeExpenses.reduce((s: number, e: any) => s + Number(e.amount || 0), 0)
     : Number((tripData as any)?.tripExpenses || 0);
   const netExpectedCash = Math.max(0, (cashSales + collectionsTotal - cashRefunds) - totalTripExpenses);
-  const cashCollected = Number((tripData as any)?.expectedCashToRemit ?? tripData?.cashCollected ?? netExpectedCash);
+  // Named cashCollected for its consumers (ledger/match/variance), but
+  // this is the EXPECTED remit figure: gross collected minus expenses.
+  const cashCollected = expectedSettleCash({
+    expectedCashToRemit: (tripData as any)?.expectedCashToRemit,
+    cashCollected: tripData?.cashCollected,
+    totalTripExpenses,
+    netExpectedCash,
+  });
   const instapaySales = Number((tripData as any)?.totalInstapaySales ?? 0);
   const instapayCollections = Number((tripData as any)?.totalInstapayCollections ?? 0);
   const totalInstapay = instapaySales + instapayCollections;

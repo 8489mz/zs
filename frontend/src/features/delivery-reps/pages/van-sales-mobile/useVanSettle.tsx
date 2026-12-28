@@ -22,6 +22,7 @@ import { VanTripPackagingModal } from '@/features/delivery-reps/components/VanTr
 import { VanSettlementReceiptData } from '@/features/delivery-reps/utils/van-settlement-receipt.utils';
 import { DriverPortalUser } from '@/shared/api/delivery-reps.api';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
+import { expectedSettleCash } from '@/features/delivery-reps/components/van-settle/use-settle-money';
 
 // Settlement is online-only: a network failure must read as a plain
 // Arabic instruction, never the raw browser "Failed to fetch".
@@ -249,7 +250,12 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                     deferStockCount?: boolean,
                   ) => {
             const isBlind = data?.isBlindCash ?? data?.isBlindSettlement ?? false;
-                    const expectedToRemit = Number((data.trip as any)?.expectedCashToRemit ?? data.trip?.cashCollected ?? 0);
+                    const expectedToRemit = expectedSettleCash({
+                      expectedCashToRemit: (data.trip as any)?.expectedCashToRemit,
+                      cashCollected: data.trip?.cashCollected,
+                      totalTripExpenses: tripExpensesList.reduce((sum, e) => sum + Number(e.amount || 0), 0),
+                      netExpectedCash: 0,
+                    });
                     const finalCountedCash = isBlind ? countedCash : (countedCash === '' ? (expectedToRemit === 0 ? '0' : '') : countedCash);
                     if (finalCountedCash === '') {
                       showAlert('error', __t('delivery_reps.van_sales_mobile_page.s179', __t('delivery_reps.van_sales_mobile_page.s179', "يرجى جرد وإدخال النقدية الفعلية الموجودة معك للتوريد")));
