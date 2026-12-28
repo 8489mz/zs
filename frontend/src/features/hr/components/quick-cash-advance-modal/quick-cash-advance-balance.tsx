@@ -72,8 +72,12 @@ export function QuickCashAdvanceBalance({ isBalanceError, balanceData, balanceEr
               {employeeId
                 ? balanceData
                   ? balanceData.employee.compensationType === 'hourly'
-                    ? `أجر الساعة: ${money(balanceData.employee.hourlyRate)} ج.م/س`
-                    : `الراتب الأساسي: ${money(balanceData.employee.baseSalary)} ج.م`
+                    ? balanceData.employee.hourlyRate != null
+                      ? `أجر الساعة: ${money(balanceData.employee.hourlyRate)} ج.م/س`
+                      : 'أجر بالساعة'
+                    : balanceData.employee.baseSalary != null
+                      ? `الراتب الأساسي: ${money(balanceData.employee.baseSalary)} ج.م`
+                      : 'راتب تعاقدي'
                   : selectedEmployee?.hourlyRate
                     ? `أجر الساعة: ${money(selectedEmployee.hourlyRate)} ج.م/س`
                     : selectedEmployee?.compensationType === 'hourly'

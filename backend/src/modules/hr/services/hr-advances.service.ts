@@ -30,6 +30,7 @@ import {
   monthRange,
   tenantCurrencyCode,
   canOverrideAdvanceCap,
+  canViewSalary,
 } from '../hr-helpers';
 
 /**
@@ -512,6 +513,19 @@ export class HrAdvancesService {
       minorUnits: bookDigits,
       directAdvanceCashCap: resolveDirectAdvanceCashCap(payrollPolicies, contract?.currency || tenantCurrency),
     });
+
+    // The preview stays open to the daily advance workflow
+    // (cashDrawer/sales), but salary figures follow the same
+    // canViewSalary rule as the employee list/profile masking.
+    // Accrued/available amounts stay: the advance decision needs
+    // them; the contract salary and hourly rate do not.
+    if (!canViewSalary(auth)) {
+      delete result.employee.baseSalary;
+      delete result.employee.hourlyRate;
+      delete result.accrual.baseSalary;
+      delete result.accrual.hourlyRate;
+      result.accrual.calculationText = 'تم احتساب الاستحقاق حتى اليوم';
+    }
 
     return result;
   }

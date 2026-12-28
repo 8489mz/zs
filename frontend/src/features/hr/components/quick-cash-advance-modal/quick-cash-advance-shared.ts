@@ -5,8 +5,9 @@ export interface WithdrawalBalanceResponse {
     displayName: string;
     compensationType: 'hourly' | 'monthly';
     payFrequency: 'daily' | 'weekly' | 'biweekly' | 'monthly';
-    hourlyRate: number;
-    baseSalary: number;
+    // Omitted by the server without salary-view entitlement.
+    hourlyRate?: number;
+    baseSalary?: number;
   };
   cycle: {
     cycleStart: string;
@@ -26,8 +27,8 @@ export interface WithdrawalBalanceResponse {
   accrual: {
     workedHours: number;
     completedDays: number;
-    hourlyRate: number;
-    baseSalary: number;
+    hourlyRate?: number;
+    baseSalary?: number;
     accruedEarnings: number;
     calculationText: string;
     source: 'payroll_item' | 'attendance_records' | 'contract_prorated';

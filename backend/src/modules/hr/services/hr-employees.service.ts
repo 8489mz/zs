@@ -30,6 +30,7 @@ import {
   hasHrPermission,
   canViewSalary,
   canViewEmployeeBankDetails,
+  assertCanSetEmployeePin,
   normalizeTimeOnly,
   type CompensationType,
   type OvertimePolicy,
@@ -745,6 +746,7 @@ export class HrEmployeesService {
     const cleanPhone = String(payload.mobile || payload.phone || '').trim();
     const cleanPin = String(payload.pinCode || '').trim();
     if (cleanPin) {
+      assertCanSetEmployeePin(auth);
       assertSecurePasscode(cleanPin, { phone: cleanPhone });
     }
     // الرمز يُجزَّأ قبل أي كتابة — لا يُخزَّن نصاً صريحاً إطلاقاً (البند O20)
@@ -983,6 +985,9 @@ export class HrEmployeesService {
     auth: AuthContext,
   ): Promise<Record<string, unknown>> {
     const { tenantId, accountId } = requireTenantScope(auth);
+    // PIN + login phone are the employee credential pair: same gate
+    // as the mobile-punch PIN write, on top of the route permission.
+    assertCanSetEmployeePin(auth);
     const cleanPin = String(payload.pinCode || '').trim();
     const cleanPhone = String(payload.phone || '').trim();
     // Hash BEFORE entering the DB transaction, so a slow password hash doesn't

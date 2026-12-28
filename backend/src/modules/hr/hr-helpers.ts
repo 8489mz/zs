@@ -164,6 +164,32 @@ export function canViewSalary(auth: AuthContext): boolean {
   );
 }
 
+/**
+ * Employee portal/punch PIN writes are credential administration:
+ * a tenant admin/super_admin by role, or an explicit employee-files
+ * holder (hrEmployees), or '*'. Attendance permission alone never
+ * sets another employee's PIN; the employee's own change flow keeps
+ * requiring the current PIN (employee-portal pin/change).
+ */
+export function canSetEmployeePin(auth: AuthContext): boolean {
+  return (
+    auth.role === 'admin' ||
+    auth.role === 'super_admin' ||
+    auth.permissions.includes('*') ||
+    auth.permissions.includes('hrEmployees')
+  );
+}
+
+export function assertCanSetEmployeePin(auth: AuthContext): void {
+  if (!canSetEmployeePin(auth)) {
+    throw new AppError(
+      'تعيين رمز دخول الموظف يتطلب صلاحية ملفات الموظفين (hrEmployees) أو الإدارة',
+      'HR_EMPLOYEE_PIN_FORBIDDEN',
+      403,
+    );
+  }
+}
+
 export function hasHrPermission(auth: AuthContext, permission: string): boolean {
   return auth.role === 'super_admin' || auth.permissions.includes('*') || auth.permissions.includes(permission);
 }

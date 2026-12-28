@@ -25,6 +25,7 @@
   - تشديد `GET /api/hr/reports/summary` (`hr.controller.ts` + `hr-reports.service.ts`) وتصفية الأقسام المالية (الرواتب والسلف) في الاستجابة حسب الصلاحيات، وتشديد تعديلات الأقسام والمسميات والوظائف والعطلات الرسمية من `'hr'` العامة إلى صلاحيات الإدارة المعنية.
   - حجب الحقول الشخصية والمالية الحساسة (`nationalId`, `hourlyRate`, `insuranceSalary`, `commission*`, `bank*`) في `HrEmployeesService.listEmployees` لمن يملك `hrAttendance` فقط دون `hrEmployees` / `canViewSalary`.
 - **التحقق:** اختبارات الوحدة المستهدفة `frontend/src/app/router/access.spec.ts` و`frontend/src/features/hr/components/HrSectionNav.spec.tsx`.
+- **تشديد صلاحيات نقاط النهاية (2026-12-28):** كتابة رمز دخول الموظف (مسار الحضور بالموبايل وبيانات اعتماد الموظف، بما فيها رمز داخل حمولة حفظ الموظف) تتطلب دور إدارة أو صلاحية `hrEmployees` فوق صلاحية المسار، وتغيير الموظف لرمزه بنفسه يبقى مشروطاً بالرمز الحالي. معاينة رصيد المسحوبات تحجب `baseSalary`/`hourlyRate` ورقم الراتب داخل نص الاحتساب عمّن لا يملك صلاحية عرض الراتب، مع بقاء مبالغ الاستحقاق والمتاح مقروءة لعملية الصرف اليومية. التحقق: `backend/test/critical/endpoint-authorization-hardening.spec.ts` (PGlite، خدمات حقيقية).
 
 ### قدرة: منظومة صرف المسحوبات النقدية من الراتب وسلف الكاشير السريعة (Quick Cash Advance & Earned Salary Withdrawal Engine) — 25 أكتوبر 2026
 - **المحرك الحسابي للاستحقاق اللحظي (`employee-withdrawal-balance.engine.ts`):**
