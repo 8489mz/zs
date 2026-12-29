@@ -256,7 +256,12 @@ export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: stri
     try {
       await http('/api/local-updates/apply', {
         method: 'POST',
-        body: JSON.stringify({ version, patchUrl, changelog, passcode: passcode || onlineUpdatePasscode }),
+        body: JSON.stringify({
+          version,
+          patchUrl,
+          changelog,
+          passcode: passcode !== undefined ? passcode : onlineUpdatePasscode,
+        }),
         timeoutMs: 5 * 60 * 1000,
       });
       setProgressInfo(
@@ -332,6 +337,8 @@ export function SystemUpdatesSection({ deploymentMode }: { deploymentMode?: stri
         copiedReleaseVersion={copiedReleaseVersion}
         currentVersion={currentVersion}
         canApplyUpdates={canApplyUpdates}
+        onlineUpdatePasscode={onlineUpdatePasscode}
+        setOnlineUpdatePasscode={setOnlineUpdatePasscode}
         handleApplyOnlineUpdate={handleApplyOnlineUpdate}
       />
 
