@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { purchaseDiscountAmount } from './hooks/use-purchase-order-money';
 import { defaultPurchaseUnit } from './hooks/use-purchase-order-lines';
+import { freshRequiredDateKey, isPastDateKey } from './newPurchaseOrder.helpers';
 import type { ProductOption } from './newPurchaseOrder.types';
 
 // INV-PURCHASE-UNIT-BONUS-DISCOUNT
@@ -24,4 +25,16 @@ describe('purchase unit + bonus + percent discount', () => {
     expect(unit.name).toBe('كرتونة');
     expect(unit.multiplier).toBe(12);
   });
+
+  // INV-PURCHASE-CONFIRM-STALE-DRAFT: live draft restored 29 Dec with
+  // requiredDate 26 Oct — confirm saved nothing. A past requested date
+  // renews to the default; today/future stay untouched.
+  it('stale draft requiredDate renews, fresh dates stay', () => {
+    expect(isPastDateKey('2026-10-26', '2026-12-29')).toBe(true);
+    expect(freshRequiredDateKey('2026-10-26', '2026-12-29', '2027-01-03')).toBe('2027-01-03');
+    expect(freshRequiredDateKey('2026-12-29', '2026-12-29', '2027-01-03')).toBe('2026-12-29');
+    expect(freshRequiredDateKey('2027-01-10', '2026-12-29', '2027-01-03')).toBe('2027-01-10');
+    expect(freshRequiredDateKey('', '2026-12-29', '2027-01-03')).toBe('2027-01-03');
+  });
+
 });

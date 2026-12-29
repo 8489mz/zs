@@ -203,6 +203,12 @@ export function usePurchaseOrderSubmit({
       let errorMsg = t('please_complete_data');
       if (validation.errors.supplier) {
         errorMsg = validation.errors.supplier;
+      } else if (validation.errors.requiredDate) {
+        errorMsg = validation.errors.requiredDate;
+      } else if (validation.errors.date) {
+        errorMsg = validation.errors.date;
+      } else if (validation.errors.currency) {
+        errorMsg = validation.errors.currency;
       } else {
         for (const rowId in validation.errors.rows) {
           const rowErr = validation.errors.rows[rowId];

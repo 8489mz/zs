@@ -10,6 +10,7 @@ export interface PurchaseDraftItem {
   total: number;
   unitName: string;
   unitMultiplier: number;
+  bonusQty?: number;
   locationId?: string | number;
   categoryId?: string | number;
 }
@@ -115,6 +116,9 @@ export function buildPurchasePayload(
       cost: Number(item.cost),
       unitName: item.unitName,
       unitMultiplier: Number(item.unitMultiplier || 1),
+      // INV-PURCHASE-CONFIRM-STALE-DRAFT: bonus must reach the server —
+      // it was dropped here, so a bonus line saved without its bonus.
+      bonusQty: Number(item.bonusQty || 0) > 0 ? Number(item.bonusQty) : undefined,
       locationId: item.locationId ? Number(item.locationId) : undefined,
       categoryId: item.categoryId ? Number(item.categoryId) : undefined
     }))
@@ -131,7 +135,7 @@ export function buildPurchaseUpdatePayload(purchase: Purchase, payload: {
   note: string;
   editReason: string;
   managerPin: string;
-  items: Array<{ productId: string; qty: number; cost: number; unitName: string; unitMultiplier: number; locationId?: string | number; categoryId?: string | number }>;
+  items: Array<{ productId: string; qty: number; cost: number; unitName: string; unitMultiplier: number; bonusQty?: number; locationId?: string | number; categoryId?: string | number }>;
 }, digits: MoneyDigits) {
   const discount = roundMoneyValue(Math.max(0, payload.discount || 0), digits);
   const taxRate = Number(purchase.taxRate || 0);
@@ -153,6 +157,9 @@ export function buildPurchaseUpdatePayload(purchase: Purchase, payload: {
       cost: Number(item.cost),
       unitName: item.unitName,
       unitMultiplier: Number(item.unitMultiplier || 1),
+      // INV-PURCHASE-CONFIRM-STALE-DRAFT: bonus must reach the server —
+      // it was dropped here, so a bonus line saved without its bonus.
+      bonusQty: Number(item.bonusQty || 0) > 0 ? Number(item.bonusQty) : undefined,
       locationId: item.locationId ? Number(item.locationId) : undefined,
       categoryId: item.categoryId ? Number(item.categoryId) : undefined
     }))
