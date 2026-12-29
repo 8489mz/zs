@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect } from 'react';
 import { StandardDialog, StandardDialogFooter } from '@/shared/components/StandardDialog';
-import { goodsReceiptsApi, type ThreeWayMatchResult } from '../api/goods-receipts.api';
+import { extractThreeWayMatchResult, goodsReceiptsApi, type ThreeWayMatchResult } from '../api/goods-receipts.api';
 import { toast } from '@/shared/components/system-alert';
 import { formatCurrency } from '@/lib/format';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
@@ -24,7 +24,7 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
   const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState(true);
   const [matchData, setMatchData] = useState<ThreeWayMatchResult | null>(null);
-  const [managerOverride, setManagerOverride] = useState(false);
+  const [allowOverride, setAllowOverride] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const idempotency = useStableIdempotencyKey();
@@ -32,7 +32,7 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
   useEffect(() => {
     if (open && purchaseId) {
       setIsLoading(true);
-      setManagerOverride(false);
+      setAllowOverride(false);
       setOverrideReason('');
       goodsReceiptsApi
         .verifyThreeWayMatch(purchaseId)
@@ -40,7 +40,12 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
           setMatchData(data);
         })
         .catch((err) => {
-          toast.error(err?.message || 'فشل تحميل بيانات المطابقة الثلاثية');
+          const refused = extractThreeWayMatchResult(err);
+          if (refused) {
+            setMatchData(refused);
+          } else {
+            toast.error(err?.message || 'فشل تحميل بيانات المطابقة الثلاثية');
+          }
         })
         .finally(() => {
           setIsLoading(false);
@@ -53,19 +58,20 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
   const handleConfirmMatch = async () => {
     try {
       setIsSubmitting(true);
-      if (matchData?.matchResult?.requiresApproval && !managerOverride) {
+      if (matchData && !matchData.isValidForPosting && matchData.blockingCodes?.includes('PRICE_TOLERANCE_EXCEEDED') && !allowOverride) {
         toast.warning('يتطلب هذا الفحص اعتماد المدير المالي لتجاوز التسامح السعري.');
         setIsSubmitting(false);
         return;
       }
-      if (managerOverride && !overrideReason.trim()) {
+      if (allowOverride && !overrideReason.trim()) {
         toast.warning('يرجى كتابة سبب ومبرر اعتماد التجاوز.');
         setIsSubmitting(false);
         return;
       }
 
       const body = {
-        managerOverride,
+        allowOverride,
+        overrideScope: 'price_only' as const,
         overrideReason: overrideReason.trim() || undefined,
       };
       await idempotency.run((key) => goodsReceiptsApi.verifyThreeWayMatch(purchaseId, body, key), {
@@ -83,8 +89,8 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
     }
   };
 
-  const result = matchData?.matchResult;
-  const isMatched = result?.matched;
+  const result = matchData;
+  const isMatched = result?.isValidForPosting;
   const isToleranceExceeded = result?.overallStatus === 'tolerance_exceeded';
 
   return (
@@ -102,7 +108,7 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
           submitLabel={
             isSubmitting
               ? t('purchases.three_way_match_modal.s2', "جاري التحقق...")
-              : isMatched || (managerOverride && overrideReason.trim())
+              : isMatched || (allowOverride && overrideReason.trim())
               ? t('purchases.three_way_match_modal.s3', "تأكيد واعتماد المطابقة الثلاثية")
               : t('purchases.three_way_match_modal.s4', "إغلاق ومراجعة الفروقات")
           }
@@ -215,7 +221,7 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
                 >
                   <tr>
                     <th style={{ padding: '8px 10px' }}>{t('purchases.three_way_match_modal.s13', "الصنف")}</th>
-                    <th style={{ padding: '8px 10px', textAlign: 'center' }}>{t('purchases.three_way_match_modal.s14', "مطلوب PO")}</th>
+                    <th style={{ padding: '8px 10px', textAlign: 'center' }}>{t('purchases.three_way_match_modal.s14', "إجمالي مفوتر")}</th>
                     <th style={{ padding: '8px 10px', textAlign: 'center' }}>{t('purchases.three_way_match_modal.s15', "مقبول GRN")}</th>
                     <th style={{ padding: '8px 10px', textAlign: 'center' }}>{t('purchases.three_way_match_modal.s16', "مفوتر Invoice")}</th>
                     <th style={{ padding: '8px 10px', textAlign: 'center' }}>{t('purchases.three_way_match_modal.s17', "سعر PO")}</th>
@@ -234,29 +240,29 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
                       }}
                     >
                       <td style={{ padding: '8px 10px', fontWeight: 600, color: '#0f172a' }}>
-                        {line.productName || `الصنف #${line.productId}`}
+                        {`الصنف #${line.productId}`}
                       </td>
                       <td style={{ padding: '8px 10px', textAlign: 'center', color: '#475569' }}>
-                        {line.orderedQty}
+                        {line.cumulativeInvoicedQty}
                       </td>
                       <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 700, color: '#166534' }}>
-                        {line.grnAcceptedQty}
+                        {line.acceptedGrnQty}
                       </td>
                       <td
                         style={{
                           padding: '8px 10px',
                           textAlign: 'center',
                           fontWeight: 700,
-                          color: line.invoicedQty > line.grnAcceptedQty ? '#dc2626' : '#0f172a',
+                          color: line.cumulativeInvoicedQty > line.acceptedGrnQty ? '#dc2626' : '#0f172a',
                         }}
                       >
                         {line.invoicedQty}
                       </td>
                       <td style={{ padding: '8px 10px', textAlign: 'center', color: '#475569' }}>
-                        {formatCurrency(line.poUnitPrice)}
+                        {formatCurrency(line.poUnitCost)}
                       </td>
                       <td style={{ padding: '8px 10px', textAlign: 'center', fontWeight: 600 }}>
-                        {formatCurrency(line.invoicedUnitPrice)}
+                        {formatCurrency(line.invoicedUnitCost)}
                       </td>
                       <td
                         style={{
@@ -264,14 +270,14 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
                           textAlign: 'center',
                           fontWeight: 700,
                           color:
-                            line.priceVarianceAmount === 0
+                            line.linePpv === 0
                               ? '#64748b'
-                              : line.priceVarianceAmount > 0
+                              : line.linePpv > 0
                               ? '#dc2626'
                               : '#166534',
                         }}
                       >
-                        {line.priceVariancePercent !== 0 ? `${line.priceVariancePercent > 0 ? '+' : ''}${line.priceVariancePercent}% (${formatCurrency(line.priceVarianceAmount)})` : '0.00%'}
+                        {line.priceDeltaPct !== 0 ? `${line.priceDeltaPct > 0 ? '+' : ''}${line.priceDeltaPct}% (${formatCurrency(line.linePpv)})` : '0.00%'}
                       </td>
                       <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                         <span
@@ -329,34 +335,34 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
               >
                 <div style={{ backgroundColor: '#ffffff', padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
                   <span style={{ color: '#64748b', display: 'block', fontSize: '10.5px' }}>{t('purchases.three_way_match_modal.s25', "تسوية وسيط التوريد (GRNI)")}</span>
-                  <strong style={{ color: '#0369a1' }}>Dr. {formatCurrency(result.financialSummary.totalGrniAmount)}</strong>
+                  <strong style={{ color: '#0369a1' }}>Dr. {formatCurrency(result.totalGrniClearing)}</strong>
                 </div>
                 <div style={{ backgroundColor: '#ffffff', padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
                   <span style={{ color: '#64748b', display: 'block', fontSize: '10.5px' }}>{t('purchases.three_way_match_modal.s26', "فروق أسعار الشراء (PPV)")}</span>
-                  <strong style={{ color: result.financialSummary.totalPpvVariance >= 0 ? '#b91c1c' : '#166534' }}>
-                    {result.financialSummary.totalPpvVariance >= 0 ? 'Dr. ' : 'Cr. '}
-                    {formatCurrency(Math.abs(result.financialSummary.totalPpvVariance))}
+                  <strong style={{ color: result.totalPpv >= 0 ? '#b91c1c' : '#166534' }}>
+                    {result.totalPpv >= 0 ? 'Dr. ' : 'Cr. '}
+                    {formatCurrency(Math.abs(result.totalPpv))}
                   </strong>
                 </div>
                 <div style={{ backgroundColor: '#ffffff', padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
                   <span style={{ color: '#64748b', display: 'block', fontSize: '10.5px' }}>{t('purchases.three_way_match_modal.s27', "ضريبة القيمة المضافة (VAT)")}</span>
-                  <strong style={{ color: '#475569' }}>Dr. {formatCurrency(result.financialSummary.totalVatAmount)}</strong>
+                  <strong style={{ color: '#475569' }}>Dr. {formatCurrency(result.totalVat)}</strong>
                 </div>
                 <div style={{ backgroundColor: '#ffffff', padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
                   <span style={{ color: '#64748b', display: 'block', fontSize: '10.5px' }}>{t('purchases.three_way_match_modal.s28', "استحقاق الموردين (AP)")}</span>
-                  <strong style={{ color: '#166534' }}>Cr. {formatCurrency(result.financialSummary.totalApAmount)}</strong>
+                  <strong style={{ color: '#166534' }}>Cr. {formatCurrency(result.totalAccountsPayable)}</strong>
                 </div>
                 <div style={{ backgroundColor: '#ffffff', padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
                   <span style={{ color: '#64748b', display: 'block', fontSize: '10.5px' }}>{t('purchases.three_way_match_modal.s29', "الفارق المحاسبي (Discrepancy)")}</span>
-                  <strong style={{ color: result.financialSummary.discrepancy === 0 ? '#166534' : '#dc2626' }}>
-                    {formatCurrency(result.financialSummary.discrepancy)} {t('purchases.three_way_match_modal.s30', "ج.م")}
+                  <strong style={{ color: result.reconciliationDiscrepancy === 0 ? '#166534' : '#dc2626' }}>
+                    {formatCurrency(result.reconciliationDiscrepancy)} {t('purchases.three_way_match_modal.s30', "ج.م")}
                   </strong>
                 </div>
               </div>
             </div>
 
             {/* Manager Override Section if needed */}
-            {(isToleranceExceeded || result.requiresApproval) && (
+            {(isToleranceExceeded || result.blockingCodes?.includes('PRICE_TOLERANCE_EXCEEDED')) && (
               <div
                 style={{
                   backgroundColor: '#fffbeb',
@@ -381,13 +387,13 @@ export const ThreeWayMatchModal: React.FC<ThreeWayMatchModalProps> = ({
                 >
                   <input
                     type="checkbox"
-                    checked={managerOverride}
-                    onChange={(e) => setManagerOverride(e.target.checked)}
+                    checked={allowOverride}
+                    onChange={(e) => setAllowOverride(e.target.checked)}
                     style={{ width: '16px', height: '16px', cursor: 'pointer' }}
                   />
                   <span>{t('purchases.three_way_match_modal.s31', "اعتماد استثنائي بصلاحية المدير المالي لتجاوز نسبة التسامح السعري")}</span>
                 </label>
-                {managerOverride && (
+                {allowOverride && (
                   <input
                     type="text"
                     placeholder={t('purchases.three_way_match_modal.s32', "اكتب سبب ومبرر اعتماد التجاوز السعري (إلزامي)...")}

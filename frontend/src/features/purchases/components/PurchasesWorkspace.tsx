@@ -13,6 +13,7 @@ import { printPurchaseDocument } from '@/features/purchases/lib/purchases-worksp
 import { PurchasesNavTabs } from '@/features/purchases/components/PurchasesNavTabs';
 import { useTranslation } from 'react-i18next';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { toast } from '@/shared/components/system-alert';
 
 export function PurchasesWorkspace() {
   const { t: __t } = useTranslation();
@@ -103,7 +104,12 @@ export function PurchasesWorkspace() {
 
       <ActionConfirmDialog open={Boolean(controller.purchaseToCancel)} title={__t('purchases.purchases_workspace.s1', "تأكيد إلغاء فاتورة الشراء")} description={controller.cancelDescription} confirmLabel={__t('purchases.purchases_workspace.s2', "نعم، إلغاء الفاتورة")} managerPinRequired managerPinLabel={__t('purchases.purchases_workspace.s7', "رمز اعتماد المدير أو كلمة مرور المدير")} managerPinPlaceholder={__t('purchases.purchases_workspace.s8', "أدخل رمز اعتماد المدير أو كلمة مرور المدير")} managerPinHint={__t('purchases.purchases_workspace.s3', "هذه العملية تحتاج اعتماد المدير: أدخل رمز اعتماد المدير أو كلمة مرور حساب مدير.")} reasonRequired reasonLabel={__t('purchases.purchases_workspace.s4', "سبب إلغاء فاتورة الشراء")} reasonHint={__t('purchases.purchases_workspace.s5', "اكتب سببًا واضحًا حتى يبقى محفوظًا في السجل ويرجع له المدير لاحقًا.")} reasonPlaceholder={__t('purchases.purchases_workspace.s6', "مثال: تم إدخال الفاتورة مرتين أو إلغاء الاستلام")} isBusy={controller.cancelMutation.isPending} onCancel={() => controller.setPurchaseToCancel(null)} onConfirm={async ({ managerPin, reason }) => {
         if (!controller.purchaseToCancel) return;
-        await controller.cancelMutation.mutateAsync({ purchaseId: controller.purchaseToCancel.id, reason, managerPin });
+        try {
+          await controller.cancelMutation.mutateAsync({ purchaseId: controller.purchaseToCancel.id, reason, managerPin });
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : 'تعذر إلغاء الفاتورة');
+          return;
+        }
         controller.setSelectedPurchaseId(controller.purchaseToCancel.id);
         controller.setPurchaseToCancel(null);
       }} />

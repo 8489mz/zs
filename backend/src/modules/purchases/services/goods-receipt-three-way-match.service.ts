@@ -330,6 +330,9 @@ export class GoodsReceiptThreeWayMatchService {
         message: 'لم تجتز الفاتورة المطابقة الثلاثية.',
         blockingCodes: matchResult.blockingCodes,
         blockingReasons: matchResult.blockingReasons,
+        // The modal renders the refused match and offers the manager
+        // override from it; without the result it was a dead end.
+        matchResult,
       });
     }
     return matchResult;

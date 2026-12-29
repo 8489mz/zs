@@ -16,5 +16,5 @@
 - **Outbound (2):** `accounts` (1), `products` (3)
 - **Inbound (1):** `reports` (1)
 
-## Linked Feature Tests (6)
-- `__tests__/NewPurchaseOrderPage.idempotency.test.tsx`, `__tests__/SmartReorderPage.spec.tsx`, `__tests__/contracts.test.ts`, `components/new-purchase-order/purchase-product-type.spec.ts`, `components/new-purchase-order/purchase-unit-bonus.spec.ts`, `components/purchase-detail-card.spec.tsx`
+## Linked Feature Tests (7)
+- `__tests__/NewPurchaseOrderPage.idempotency.test.tsx`, `__tests__/SmartReorderPage.spec.tsx`, `__tests__/contracts.test.ts`, `api/goods-receipts.api.spec.ts`, `components/new-purchase-order/purchase-product-type.spec.ts`, `components/new-purchase-order/purchase-unit-bonus.spec.ts`, `components/purchase-detail-card.spec.tsx`
