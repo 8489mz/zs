@@ -58,6 +58,8 @@ const KNOWN_SYSTEM_GLOBAL_TABLES = new Set([
   'plans',
   'saas_client_diagnostics',
   'saas_plans',
+  'system_error_issues',
+  'system_error_receipts',
   'tenants',
 ]);
 

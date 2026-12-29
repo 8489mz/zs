@@ -6813,7 +6813,51 @@ export interface OwnerAlertOutboxTable {
   created_at: Generated<Date>;
 }
 
+export interface SystemErrorIssuesTable {
+  id: Generated<number>;
+  fingerprint: string;
+  source: string;
+  channel_label: string;
+  category: string;
+  severity: string;
+  status: string;
+  title: string;
+  error_code: string | null;
+  sample_message: string;
+  sample_stack: string | null;
+  sample_context_json: unknown | null;
+  route: string | null;
+  first_build_id: string | null;
+  last_build_id: string | null;
+  first_seen_at: Generated<Date>;
+  last_seen_at: Generated<Date>;
+  occurrence_count: number;
+  affected_tenants_json: unknown;
+  affected_tenants_count: number;
+  last_tenant_id: string | null;
+  last_tenant_name: string | null;
+  last_activity_type: string | null;
+  last_user_summary: string | null;
+  last_request_id: string | null;
+  last_notified_at: Date | null;
+  last_escalated_at: Date | null;
+  suppressed_since_notify: number;
+  pending_notify: boolean;
+  notify_attempts: number;
+  last_notify_error: string | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface SystemErrorReceiptsTable {
+  event_id: string;
+  machine_id: string;
+  received_at: Generated<Date>;
+}
+
 export interface Database {
+  system_error_issues: SystemErrorIssuesTable;
+  system_error_receipts: SystemErrorReceiptsTable;
   owner_alert_settings: OwnerAlertSettingsTable;
   owner_alert_recipients: OwnerAlertRecipientsTable;
   owner_alert_outbox: OwnerAlertOutboxTable;

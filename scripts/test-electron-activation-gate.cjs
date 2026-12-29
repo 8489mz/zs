@@ -167,3 +167,139 @@ test('Electron pre-boot gate blocks fresh/enforced installs, hands off legacy DB
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+test('Dual-mirror license persistence survives Windows ProgramData wipe, auto-heals missing mirrors, rejects foreign copies, and keeps runtime/data empty for initdb', async () => {
+  const ks = await loadKeystore();
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zs-dual-mirror-test-'));
+  const keyFile = path.join(tempDir, 'key.enc.zskey');
+  const pubTs = path.join(tempDir, 'pub.ts');
+  const pubCjs = path.join(tempDir, 'pub.cjs');
+  const installRuntimeDir = path.join(tempDir, 'D_ZSystems', 'runtime');
+  const installDataDir = path.join(installRuntimeDir, 'data');
+  const installLicenseDir = path.join(installRuntimeDir, 'license');
+  const programDataDir = path.join(tempDir, 'C_ProgramData');
+  const appDataDir = path.join(tempDir, 'C_AppData');
+  const homeDir = path.join(tempDir, 'C_Home');
+
+  fs.mkdirSync(installDataDir, { recursive: true });
+  fs.mkdirSync(programDataDir, { recursive: true });
+  fs.mkdirSync(appDataDir, { recursive: true });
+  fs.mkdirSync(homeDir, { recursive: true });
+
+  const installLicPath = path.join(installLicenseDir, 'license.zslic');
+  const programDataLicPath = path.join(programDataDir, 'ZSystems', 'license.zslic');
+  const licenseOptions = {
+    platform: 'win32',
+    installLicenseDir,
+    programDataDir,
+    appDataDir,
+    homeDir,
+  };
+
+  const prevLic = process.env.ZS_LICENSE_FILE;
+  const prevDir = process.env.ZS_LICENSE_DIR;
+  const prevPub = process.env.ACTIVATION_PUBLIC_KEY;
+  const prevEnf = process.env.ACTIVATION_ENFORCED;
+
+  try {
+    delete process.env.ZS_LICENSE_FILE;
+    delete process.env.ZS_LICENSE_DIR;
+    const created = ks.generateEncryptedKeypair({
+      privateOut: keyFile,
+      passphrase: 'StrongOwnerPassword!2026',
+      publicKeyFile: pubTs,
+      electronPublicKeyFile: pubCjs,
+      repoRoot: ROOT,
+    });
+    const { privateKey } = ks.decryptKeystoreFile(keyFile, 'StrongOwnerPassword!2026');
+    process.env.ACTIVATION_PUBLIC_KEY = created.publicPem;
+    process.env.ACTIVATION_ENFORCED = 'true';
+
+    const fp = activationGate.getMachineFingerprint();
+    const decoded = ks.decodeDeviceRequestCode(fp.requestCode);
+    const { activationCode } = ks.signDesktopLicense({
+      privateKey,
+      requestCode: decoded && decoded.presentCount >= 2 ? fp.requestCode : undefined,
+      machineId: fp.machineId,
+      customerName: 'عميل المرآة المزدوجة',
+      expiresAt: null,
+    });
+
+    // 1) Activating writes BOTH runtime/license/license.zslic AND ProgramData\ZSystems\license.zslic
+    // while leaving runtime/data 100% empty so PostgreSQL initdb never fails on first boot.
+    const actRes = activationGate.activateInElectronGate(activationCode, { isPackaged: false, licenseOptions });
+    assert.equal(actRes.ok, true);
+    assert.equal(fs.existsSync(installLicPath), true, 'install mirror must be created on activation');
+    assert.equal(fs.existsSync(programDataLicPath), true, 'ProgramData mirror must be created on activation');
+    assert.deepEqual(fs.readdirSync(installDataDir), [], 'runtime/data must remain empty before initdb');
+
+    // 2) Simulate Windows reinstall wiping C:\ProgramData\ZSystems\license.zslic:
+    // Gate unlocks from D:\ZSystems\runtime\license\license.zslic AND auto-heals ProgramData!
+    fs.rmSync(programDataLicPath, { force: true });
+    assert.equal(fs.existsSync(programDataLicPath), false);
+    const afterWinReinstall = activationGate.evaluatePreBootGate({
+      postgresDataDir: installDataDir,
+      isPackaged: false,
+      runtimeMode: 'standalone',
+      licenseOptions,
+    });
+    assert.equal(afterWinReinstall.allowed, true);
+    assert.equal(afterWinReinstall.mode, 'licensed');
+    assert.equal(fs.existsSync(programDataLicPath), true, 'ProgramData mirror must self-heal after Windows reinstall');
+
+    // 3) Simulate legacy upgraded customer (only ProgramData exists, runtime/license missing):
+    // Gate unlocks from ProgramData AND auto-heals D:\ZSystems\runtime\license\license.zslic!
+    fs.rmSync(installLicPath, { force: true });
+    assert.equal(fs.existsSync(installLicPath), false);
+    const afterUpgrade = activationGate.evaluatePreBootGate({
+      postgresDataDir: installDataDir,
+      isPackaged: false,
+      runtimeMode: 'standalone',
+      licenseOptions,
+    });
+    assert.equal(afterUpgrade.allowed, true);
+    assert.equal(afterUpgrade.mode, 'licensed');
+    assert.equal(fs.existsSync(installLicPath), true, 'install mirror must self-heal from ProgramData on upgrade');
+
+    // 4) Corrupted install mirror falls back to valid ProgramData mirror AND repairs install mirror.
+    fs.writeFileSync(installLicPath, '{"activationCode":"corrupted.invalidtoken0000000000000000"}', 'utf8');
+    const afterCorruption = activationGate.evaluatePreBootGate({
+      postgresDataDir: installDataDir,
+      isPackaged: false,
+      runtimeMode: 'standalone',
+      licenseOptions,
+    });
+    assert.equal(afterCorruption.allowed, true);
+    assert.equal(afterCorruption.mode, 'licensed');
+    assert.ok(fs.readFileSync(installLicPath, 'utf8').includes(activationCode), 'corrupted install mirror must be healed');
+
+    // 5) Anti-piracy check: foreign machine license inside install folder (and no valid ProgramData) MUST be rejected.
+    fs.rmSync(programDataLicPath, { force: true });
+    const { activationCode: foreignCode } = ks.signDesktopLicense({
+      privateKey,
+      machineId: 'FFFF-EEEE-DDDD-CCCC-BBBB-AAAA',
+      customerName: 'جهاز آخر',
+      expiresAt: null,
+    });
+    fs.writeFileSync(installLicPath, JSON.stringify({ activationCode: foreignCode }), 'utf8');
+    const copiedToAnotherPc = activationGate.evaluatePreBootGate({
+      postgresDataDir: installDataDir,
+      isPackaged: false,
+      runtimeMode: 'standalone',
+      licenseOptions,
+    });
+    assert.equal(copiedToAnotherPc.allowed, false, 'copied install folder with foreign license must remain blocked');
+    assert.equal(copiedToAnotherPc.mode, 'activation_required');
+    assert.equal(fs.existsSync(programDataLicPath), false, 'unverified foreign license must NEVER heal ProgramData');
+  } finally {
+    if (prevLic === undefined) delete process.env.ZS_LICENSE_FILE;
+    else process.env.ZS_LICENSE_FILE = prevLic;
+    if (prevDir === undefined) delete process.env.ZS_LICENSE_DIR;
+    else process.env.ZS_LICENSE_DIR = prevDir;
+    if (prevPub === undefined) delete process.env.ACTIVATION_PUBLIC_KEY;
+    else process.env.ACTIVATION_PUBLIC_KEY = prevPub;
+    if (prevEnf === undefined) delete process.env.ACTIVATION_ENFORCED;
+    else process.env.ACTIVATION_ENFORCED = prevEnf;
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});

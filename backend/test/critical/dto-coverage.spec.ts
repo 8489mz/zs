@@ -209,7 +209,7 @@ const CONVERTIBLE_COUNT = 0;
 
 /** The 15 pinned exclusions (paths relative to backend/, line = @Body() line). */
 const PINNED_EXCLUSIONS: Array<{ file: string; line: number }> = [
-  { file: 'src/core/logging/logs.controller.ts', line: 17 },
+  { file: 'src/core/logging/logs.controller.ts', line: 182 },
   { file: 'src/modules/hr/controllers/biometric-attendance.controller.ts', line: 202 },
   { file: 'src/modules/hr/controllers/biometric-attendance.controller.ts', line: 242 },
   { file: 'src/modules/hr/controllers/biometric-attendance.controller.ts', line: 277 },

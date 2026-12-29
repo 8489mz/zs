@@ -13,6 +13,13 @@ import { Database } from '../../src/database/database.types';
 import { ActivationService } from '../../src/modules/activation/activation.service';
 import { DesktopActivationGuard } from '../../src/modules/activation/desktop-activation.guard';
 import {
+  healPersistedLicenseMirrors,
+  readPersistedLicenseCandidates,
+  readPersistedMonotonicMs,
+  writePersistedLicenseCode,
+  writePersistedMonotonicIso,
+} from '../../src/modules/activation/utils/license-file-store';
+import {
   componentHashesPresent,
   countMatchingComponents,
   decodeDeviceRequestCode,
@@ -350,6 +357,50 @@ async function runBehavioralScenarios(): Promise<void> {
     const rolledBackTimed = await svc.getStatus();
     assert.equal(rolledBackTimed.clockRolledBack, true, 'time-limited license must detect >24h clock rollback');
     assert.equal(rolledBackTimed.activated, false, 'time-limited license must block on >24h clock rollback');
+
+    // E) Dual-mirror license-file-store (install runtime/license + ProgramData):
+    const mirrorRoot = mkdtempSync(join(tmpdir(), 'zs-be-dual-mirror-'));
+    const prevLicForMirror = process.env.ZS_LICENSE_FILE;
+    delete process.env.ZS_LICENSE_FILE;
+    try {
+      const mirrorOpts = {
+        platform: 'win32' as NodeJS.Platform,
+        installLicenseDir: join(mirrorRoot, 'D_ZSystems', 'runtime', 'license'),
+        programDataDir: join(mirrorRoot, 'C_ProgramData'),
+        appDataDir: join(mirrorRoot, 'C_AppData'),
+        homeDir: join(mirrorRoot, 'C_Home'),
+      };
+      const installLicFile = join(mirrorOpts.installLicenseDir, 'license.zslic');
+      const programDataLicFile = join(mirrorOpts.programDataDir, 'ZSystems', 'license.zslic');
+
+      const saved = writePersistedLicenseCode(perpetualCode, mirrorOpts);
+      assert.ok(saved, 'dual-mirror write must succeed');
+      assert.equal(existsSync(installLicFile), true, 'backend must write install-local license mirror');
+      assert.equal(existsSync(programDataLicFile), true, 'backend must write ProgramData license mirror');
+
+      // Wipe ProgramData (Windows reinstall) -> candidates still find install mirror -> heal restores ProgramData!
+      rmSync(programDataLicFile, { force: true });
+      const candidates = readPersistedLicenseCandidates(mirrorOpts);
+      assert.equal(candidates.length, 1);
+      assert.equal(candidates[0].code, perpetualCode);
+      const healed = healPersistedLicenseMirrors(perpetualCode, mirrorOpts);
+      assert.equal(healed.length, 1);
+      assert.equal(existsSync(programDataLicFile), true, 'healPersistedLicenseMirrors must restore ProgramData');
+
+      // Monotonic timestamp mirrors to both dirs and reads highest across surviving mirrors.
+      const futureIso = '2026-12-29T12:00:00.000Z';
+      writePersistedMonotonicIso(futureIso, mirrorOpts);
+      rmSync(join(mirrorOpts.programDataDir, 'ZSystems', 'monotonic.json'), { force: true });
+      assert.equal(
+        readPersistedMonotonicMs(mirrorOpts),
+        Date.parse(futureIso),
+        'monotonic clock must survive ProgramData wipe via install-local mirror',
+      );
+    } finally {
+      if (prevLicForMirror === undefined) delete process.env.ZS_LICENSE_FILE;
+      else process.env.ZS_LICENSE_FILE = prevLicForMirror;
+      rmSync(mirrorRoot, { recursive: true, force: true });
+    }
   } finally {
     if (prevLicenseFile === undefined) delete process.env.ZS_LICENSE_FILE;
     else process.env.ZS_LICENSE_FILE = prevLicenseFile;

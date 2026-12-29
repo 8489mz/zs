@@ -3,6 +3,10 @@ import type { Request, Response } from 'express';
 import { mapToHttpException } from '../mappers/error.mapper';
 import { escapeHtml } from '../utils/escape-html';
 import { TelegramAlertsService } from '../../core/alerts/telegram-alerts.service';
+import { SystemErrorIncidentService } from '../../core/alerts/system-error-incident.service';
+import { classifyBackendException } from '../../core/alerts/system-error-classifier.engine';
+import { appendDesktopTelemetrySpool } from '../../core/alerts/desktop-telemetry-spool';
+import { isDesktopRuntimeMode } from '../../config/app-mode';
 import { LoggerService } from '../../core/logging/logger.service';
 import * as Sentry from '@sentry/node';
 import { safeFetch } from '../utils/safe-fetch.util';
@@ -13,9 +17,27 @@ interface ThrottleEntry {
 }
 
 type RequestWithOptionalIdentity = Request & {
-  authContext?: { tenantId?: unknown };
-  driver?: { tenantId?: unknown };
+  authContext?: {
+    tenantId?: unknown;
+    userId?: unknown;
+    username?: unknown;
+    role?: unknown;
+    activityType?: unknown;
+    impersonatedBy?: unknown;
+  };
+  driver?: {
+    tenantId?: unknown;
+    id?: unknown;
+    name?: unknown;
+    username?: unknown;
+  };
 };
+
+interface ExtractedIdentity {
+  tenantId?: string;
+  activityType?: string;
+  userSummary?: string;
+}
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -27,20 +49,53 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     private readonly logger: LoggerService,
     @Optional() private readonly telegramAlerts?: TelegramAlertsService,
     @Optional() private readonly nowFn?: () => number,
+    @Optional() private readonly incidentService?: SystemErrorIncidentService,
   ) {}
+
+  private extractNestedPgMeta(
+    exception: unknown,
+    depth = 0,
+  ): {
+    code?: string;
+    constraint?: string;
+    table?: string;
+    column?: string;
+  } {
+    if (!exception || typeof exception !== 'object' || depth > 4) return {};
+    const candidate = exception as Record<string, unknown>;
+    const hasPgField =
+      typeof candidate.code === 'string' ||
+      typeof candidate.constraint === 'string' ||
+      typeof candidate.table === 'string' ||
+      typeof candidate.column === 'string';
+    if (hasPgField) {
+      return {
+        code: typeof candidate.code === 'string' ? candidate.code : undefined,
+        constraint: typeof candidate.constraint === 'string' ? candidate.constraint : undefined,
+        table: typeof candidate.table === 'string' ? candidate.table : undefined,
+        column: typeof candidate.column === 'string' ? candidate.column : undefined,
+      };
+    }
+    for (const next of [candidate.cause, candidate.originalError, candidate.error]) {
+      const nested = this.extractNestedPgMeta(next, depth + 1);
+      if (nested.code || nested.constraint || nested.table || nested.column) return nested;
+    }
+    return {};
+  }
 
   private sanitizeError(exception: unknown): Record<string, unknown> {
     const candidate = (exception ?? {}) as Record<string, unknown>;
     const stack = typeof candidate.stack === 'string' ? candidate.stack : '';
     const stackFirstLine = stack ? stack.split('\n')[0]?.trim() : undefined;
+    const pgMeta = this.extractNestedPgMeta(exception);
 
     return {
       name: typeof candidate.name === 'string' ? candidate.name : 'Error',
       message: typeof candidate.message === 'string' ? candidate.message : 'Unknown error',
-      code: typeof candidate.code === 'string' ? candidate.code : undefined,
-      constraint: typeof candidate.constraint === 'string' ? candidate.constraint : undefined,
-      table: typeof candidate.table === 'string' ? candidate.table : undefined,
-      column: typeof candidate.column === 'string' ? candidate.column : undefined,
+      code: pgMeta.code,
+      constraint: pgMeta.constraint,
+      table: pgMeta.table,
+      column: pgMeta.column,
       stackFirstLine,
       stack: stack || undefined,
     };
@@ -72,17 +127,50 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       .slice(0, maxLen);
   }
 
-  private extractTenantId(request: Request): string | undefined {
+  private extractIdentity(request: Request): ExtractedIdentity {
     const typed = request as RequestWithOptionalIdentity;
-    const authTenant = typed.authContext?.tenantId;
-    if (typeof authTenant === 'string' && authTenant.trim().length > 0) {
-      return authTenant.trim();
+    if (typed.authContext) {
+      const tenantId =
+        typeof typed.authContext.tenantId === 'string' && typed.authContext.tenantId.trim().length > 0
+          ? typed.authContext.tenantId.trim()
+          : undefined;
+      const activityType =
+        typeof typed.authContext.activityType === 'string' && typed.authContext.activityType.trim().length > 0
+          ? typed.authContext.activityType.trim()
+          : undefined;
+      const username = typeof typed.authContext.username === 'string' ? typed.authContext.username.trim() : '';
+      const role = typeof typed.authContext.role === 'string' ? typed.authContext.role.trim() : '';
+      const userId = typed.authContext.userId != null ? String(typed.authContext.userId) : '';
+      const imp =
+        typed.authContext.impersonatedBy != null ? ` [impersonatedBy:#${typed.authContext.impersonatedBy}]` : '';
+      const userParts = [username || (userId ? `#${userId}` : ''), role ? `(${role})` : ''].filter(Boolean).join(' ');
+      return {
+        tenantId,
+        activityType,
+        userSummary: userParts ? `${userParts}${imp}` : undefined,
+      };
     }
-    const driverTenant = typed.driver?.tenantId;
-    if (typeof driverTenant === 'string' && driverTenant.trim().length > 0) {
-      return driverTenant.trim();
+
+    if (typed.driver) {
+      const tenantId =
+        typeof typed.driver.tenantId === 'string' && typed.driver.tenantId.trim().length > 0
+          ? typed.driver.tenantId.trim()
+          : undefined;
+      const name =
+        typeof typed.driver.name === 'string' && typed.driver.name.trim()
+          ? typed.driver.name.trim()
+          : typeof typed.driver.username === 'string' && typed.driver.username.trim()
+            ? typed.driver.username.trim()
+            : typed.driver.id != null
+              ? `rep#${typed.driver.id}`
+              : '';
+      return {
+        tenantId,
+        userSummary: name ? `${name} (مندوب/فان)` : undefined,
+      };
     }
-    return undefined;
+
+    return {};
   }
 
   private pruneThrottleMap(now: number): void {
@@ -102,7 +190,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
   }
 
-  private notifyTelegramServerError(
+  private notifyTelegramServerErrorFallback(
     request: Request,
     safePath: string,
     status: number,
@@ -127,7 +215,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       this.pruneThrottleMap(now);
       this.telegramThrottle.set(signature, { lastSentAt: now, suppressedCount: 0 });
 
-      const tenantId = this.extractTenantId(request);
+      const identity = this.extractIdentity(request);
       const cleanPath = this.sanitizeAlertText(safePath || '/', 200);
       const cleanMessage = this.sanitizeAlertText(String(sanitizedError.message || 'Unknown error'), 240);
       const cleanRequestId =
@@ -137,8 +225,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
       const title = `Server Error ${status} (${escapeHtml(method)} ${escapeHtml(normalizedPath)})`;
       const lines = [`المسار: <code>${escapeHtml(method)} ${escapeHtml(cleanPath)}</code>`, `الحالة: <b>${status}</b>`];
-      if (tenantId) {
-        lines.push(`المنشأة: <code>${escapeHtml(tenantId)}</code>`);
+      if (identity.tenantId) {
+        lines.push(`المنشأة: <code>${escapeHtml(identity.tenantId)}</code>`);
+      }
+      if (identity.userSummary) {
+        lines.push(`المستخدم: <code>${escapeHtml(identity.userSummary)}</code>`);
       }
       lines.push(`الخطأ: <code>${escapeHtml(errorName)}: ${escapeHtml(cleanMessage)}</code>`);
       if (suppressedCount > 0) {
@@ -151,7 +242,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         status,
         errorName: escapeHtml(errorName),
       };
-      if (tenantId) metadata.tenantId = escapeHtml(tenantId);
+      if (identity.tenantId) metadata.tenantId = escapeHtml(identity.tenantId);
+      if (identity.userSummary) metadata.user = escapeHtml(identity.userSummary);
       if (cleanRequestId) metadata.requestId = escapeHtml(cleanRequestId);
       if (suppressedCount > 0) metadata.suppressedCount = suppressedCount;
 
@@ -173,6 +265,13 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const requestId = request.headers['x-request-id'] ?? null;
     const sanitizedError = this.sanitizeError(exception);
     const safePath = this.sanitizeUrl(request.url);
+    const bodyRecord =
+      body && typeof body === 'object' ? (body as { message?: unknown; code?: unknown; error?: unknown }) : null;
+    const mappedCode = typeof bodyRecord?.code === 'string' ? bodyRecord.code : undefined;
+    const mappedMessage = typeof bodyRecord?.message === 'string' ? bodyRecord.message : undefined;
+    const isMaintenancePayload =
+      status === 503 && (bodyRecord?.error === 'maintenance' || bodyRecord?.code === 'maintenance');
+    const identity = this.extractIdentity(request);
 
     if (status >= 500) {
       console.error(
@@ -230,8 +329,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
           // non-blocking
         }
       }
-
-      this.notifyTelegramServerError(request, safePath, status, requestId, sanitizedError);
     } else {
       this.logger.warn(exception instanceof Error ? exception.message : 'Client error', {
         method: request.method,
@@ -242,17 +339,82 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       });
     }
 
+    // Silent telemetry dispatch (Cloud SaaS -> IncidentService; Electron Desktop -> local NDJSON spool).
+    try {
+      const desktopMode = isDesktopRuntimeMode(process.env.APP_MODE);
+      if (desktopMode) {
+        const decision = classifyBackendException({
+          status,
+          code: mappedCode,
+          message: mappedMessage,
+          rawErrorName: String(sanitizedError.name || 'Error'),
+          rawErrorMessage: String(sanitizedError.message || ''),
+          pgCode: typeof sanitizedError.code === 'string' ? sanitizedError.code : undefined,
+          pgTable: typeof sanitizedError.table === 'string' ? sanitizedError.table : undefined,
+          pgColumn: typeof sanitizedError.column === 'string' ? sanitizedError.column : undefined,
+          pgConstraint: typeof sanitizedError.constraint === 'string' ? sanitizedError.constraint : undefined,
+          method: request.method,
+          path: safePath,
+          isMaintenancePayload,
+        });
+        if (decision.report) {
+          appendDesktopTelemetrySpool({
+            source: 'electron_backend',
+            type: decision.category,
+            message: String(sanitizedError.message || mappedMessage || 'Desktop backend error'),
+            stack: typeof sanitizedError.stack === 'string' ? sanitizedError.stack : undefined,
+            route: safePath,
+            method: request.method,
+            code: mappedCode,
+            status,
+            pgCode: typeof sanitizedError.code === 'string' ? sanitizedError.code : undefined,
+            pgTable: typeof sanitizedError.table === 'string' ? sanitizedError.table : undefined,
+            pgColumn: typeof sanitizedError.column === 'string' ? sanitizedError.column : undefined,
+            pgConstraint: typeof sanitizedError.constraint === 'string' ? sanitizedError.constraint : undefined,
+            userSummary: identity.userSummary,
+            activityType: identity.activityType,
+            requestId: typeof requestId === 'string' ? requestId : undefined,
+          });
+        }
+      } else if (this.incidentService) {
+        void this.incidentService
+          .recordBackendError({
+            status,
+            code: mappedCode,
+            message: mappedMessage || String(sanitizedError.message || 'Server error'),
+            rawErrorName: String(sanitizedError.name || 'Error'),
+            rawErrorMessage: String(sanitizedError.message || ''),
+            stack: typeof sanitizedError.stack === 'string' ? sanitizedError.stack : undefined,
+            pgCode: typeof sanitizedError.code === 'string' ? sanitizedError.code : undefined,
+            pgTable: typeof sanitizedError.table === 'string' ? sanitizedError.table : undefined,
+            pgColumn: typeof sanitizedError.column === 'string' ? sanitizedError.column : undefined,
+            pgConstraint: typeof sanitizedError.constraint === 'string' ? sanitizedError.constraint : undefined,
+            method: request.method,
+            path: safePath,
+            isMaintenancePayload,
+            tenantId: identity.tenantId,
+            activityType: identity.activityType,
+            userSummary: identity.userSummary,
+            requestId: typeof requestId === 'string' ? requestId : undefined,
+          })
+          .catch(() => undefined);
+      } else if (status >= 500) {
+        this.notifyTelegramServerErrorFallback(request, safePath, status, requestId, sanitizedError);
+      }
+    } catch {
+      // telemetry must never interfere with HTTP error response
+    }
+
     /* INV-VAN-FIELD-RETURN-POST-SETTLEMENT-APPROVAL: the wire
      * payload carries message + code at the top level as well as
      * nested under `error`, so every error resolver — including a
      * stale tab whose resolver reads only payload.message/code —
      * names the specific refusal instead of the generic sentence
      * (live bafc4d22 follow-up: box still generic). */
-    const bodyRecord = body && typeof body === 'object' ? (body as { message?: unknown; code?: unknown }) : null;
     response.status(status).json({
       statusCode: status,
-      message: typeof bodyRecord?.message === 'string' ? bodyRecord.message : undefined,
-      code: typeof bodyRecord?.code === 'string' ? bodyRecord.code : undefined,
+      message: mappedMessage,
+      code: mappedCode,
       error: body,
       timestamp: new Date().toISOString(),
       path: request.url,

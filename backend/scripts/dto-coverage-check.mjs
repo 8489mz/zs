@@ -116,7 +116,7 @@ const PINNED_COUNT = 15;
 const PINNED_EXCLUSIONS = [
   {
     file: 'src/core/logging/logs.controller.ts',
-    line: 17,
+    line: 182,
     bucket: 'unknown',
     reason: 'POST frontend-error: free-form error sink',
   },

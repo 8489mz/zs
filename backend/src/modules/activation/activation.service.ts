@@ -24,7 +24,8 @@ import {
   type MachineComponentHashes,
 } from './utils/machine-fingerprint';
 import {
-  readPersistedLicenseCode,
+  healPersistedLicenseMirrors,
+  readPersistedLicenseCandidates,
   readPersistedMonotonicMs,
   writePersistedLicenseCode,
   writePersistedMonotonicIso,
@@ -160,8 +161,10 @@ export class ActivationService implements OnModuleInit {
     return !this.isCloudSaasMode && this.activationEnforced;
   }
 
+  private licenseMirrorsHealed = false;
+
   private isMachineLicenseStoreEnabled(): boolean {
-    if (String(process.env.ZS_LICENSE_FILE || '').trim()) return true;
+    if (String(process.env.ZS_LICENSE_FILE || process.env.ZS_LICENSE_DIR || '').trim()) return true;
     return process.env.NODE_ENV !== 'test' && !process.env.VITEST;
   }
 
@@ -324,22 +327,32 @@ export class ActivationService implements OnModuleInit {
   private async readActivationRecord(): Promise<ActivationRecord | null> {
     const dbRecord = this.parseActivationRecord(await this.getSetting('activation.license'));
     if (dbRecord && dbRecord.payloadBase64) {
+      if (
+        !this.licenseMirrorsHealed &&
+        dbRecord.signature &&
+        this.isMachineLicenseStoreEnabled() &&
+        this.verifyStoredRecord(dbRecord, Date.now())
+      ) {
+        this.licenseMirrorsHealed = true;
+        healPersistedLicenseMirrors(`${dbRecord.payloadBase64}.${dbRecord.signature}`);
+      }
       return dbRecord;
     }
     if (!this.isMachineLicenseStoreEnabled()) {
       return dbRecord;
     }
-    const persistedCode = readPersistedLicenseCode();
-    if (!persistedCode) {
-      return dbRecord;
+    for (const candidate of readPersistedLicenseCandidates()) {
+      try {
+        const verified = this.verifyCode(candidate.code);
+        await this.setSetting('activation.license', JSON.stringify(verified)).catch(() => undefined);
+        healPersistedLicenseMirrors(candidate.code);
+        this.licenseMirrorsHealed = true;
+        return verified;
+      } catch {
+        // Try next surviving license mirror (e.g., if one copy is stale or corrupted).
+      }
     }
-    try {
-      const verified = this.verifyCode(persistedCode);
-      await this.setSetting('activation.license', JSON.stringify(verified)).catch(() => undefined);
-      return verified;
-    } catch {
-      return dbRecord;
-    }
+    return dbRecord;
   }
 
   private resolvePublicKey(): string {

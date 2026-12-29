@@ -2,6 +2,7 @@ import React from 'react';
 import i18n from '@/lib/i18n';
 import { FormSection } from '@/shared/components/form-section';
 import { Button } from '@/shared/ui/button';
+import { reportFrontendError } from '@/lib/frontend-error-report';
 
 type Props = {
   sectionKey: string;
@@ -22,6 +23,13 @@ export class SettingsSectionErrorBoundary extends React.Component<Props, State> 
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.error('[SettingsSectionErrorBoundary] Error in section:', this.props.sectionKey, error, errorInfo);
+    reportFrontendError({
+      message: error.message,
+      stack: error.stack,
+      componentStack: errorInfo.componentStack ?? undefined,
+      type: 'settings-section-error-boundary',
+      route: `/settings/${this.props.sectionKey || 'unknown'}`,
+    });
   }
 
   componentDidUpdate(prevProps: Props) {

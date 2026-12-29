@@ -6,6 +6,7 @@ import { Database } from '../../database/database.types';
 import { AuthContext } from '../auth/interfaces/auth-context.interface';
 import { requireTenantScope } from '../auth/utils/tenant-boundary';
 import { safeFetch } from '../../common/utils/safe-fetch.util';
+import { escapeHtml } from '../../common/utils/escape-html';
 
 export interface TelegramAlertSettings {
   enabled: boolean;
@@ -132,6 +133,17 @@ export class TelegramAlertsService {
   }
 
   /**
+   * إرسال رسالة HTML منسقة مسبقاً (مستخدمة لتذاكر أخطاء النظام الصامتة).
+   */
+  async sendRawHtmlMessage(html: string): Promise<{ ok: boolean; message?: string }> {
+    const safeHtml = String(html || '')
+      .trim()
+      .slice(0, 4000);
+    if (!safeHtml) return { ok: false, message: 'رسالة فارغة' };
+    return this.sendMessage(safeHtml);
+  }
+
+  /**
    * إرسال تنبيه عطل أو حادث طارئ
    */
   async sendIncidentAlert(
@@ -146,15 +158,16 @@ export class TelegramAlertsService {
 
     let metaText = '';
     if (metadata) {
-      metaText = `\n\n<b>التفاصيل التقنية:</b>\n<code>${JSON.stringify(metadata, null, 2).slice(0, 800)}</code>`;
+      const escapedMeta = escapeHtml(JSON.stringify(metadata, null, 2).slice(0, 800));
+      metaText = `\n\n<b>التفاصيل التقنية:</b>\n<code>${escapedMeta}</code>`;
     }
 
     const text = `
 ${icon} <b>تنبيه نظام Z-Systems [${severity.toUpperCase()}]</b>
 ━━━━━━━━━━━━━━━━━
 <b>العنوان:</b> ${title}
-<b>السيرفر:</b> ${host}
-<b>الوقت:</b> ${serverTime}
+<b>السيرفر:</b> ${escapeHtml(host)}
+<b>الوقت:</b> ${escapeHtml(serverTime)}
 <b>الرسالة:</b>
 ${message}${metaText}
 ━━━━━━━━━━━━━━━━━

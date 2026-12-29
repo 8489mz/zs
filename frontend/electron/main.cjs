@@ -22,6 +22,7 @@ if (!gotTheLock) {
 
 const RuntimeConfig = require('./runtime-config.cjs');
 const { SeasonalThemeStore } = require('./seasonal-theme-store.cjs');
+const { DesktopErrorTelemetry, isReportablePrintCodeBug } = require('./desktop-error-telemetry.cjs');
 const { loadOrCreateSecrets } = require('./install-secrets.cjs');
 const { appWebPreferences, guardAppWindow } = require('./window-security.cjs');
 const {
@@ -136,6 +137,52 @@ for (const level of ['log', 'warn', 'error']) {
 function logRenderer(msg) {
   appendDesktopLog('renderer.log', msg);
 }
+
+function getInstallLicenseDir() {
+  const explicitDir = String(process.env.ZS_LICENSE_DIR || '').trim();
+  if (explicitDir) return explicitDir;
+  if (app.isPackaged) {
+    // Dedicated runtime/license folder on the install drive (e.g. D:\ZSystems\runtime\license)
+    // so license.zslic survives Windows reinstalls while keeping runtime/data empty for initdb.
+    return path.join(path.dirname(process.execPath), 'runtime', 'license');
+  }
+  return null;
+}
+
+activationGate.setInstallLicenseDir(getInstallLicenseDir());
+
+const desktopTelemetry = new DesktopErrorTelemetry({
+  getLogsDir,
+  getAppVersion: getAppDisplayVersion,
+  readLicenseCode: () => activationGate.readPersistedLicenseCode(),
+  getRuntimeConfig: () => currentConfig || { runtimeMode: 'standalone', serverUrl: null, port: 3001 },
+});
+
+// Capture fatal Main Process errors silently into the local NDJSON queue.
+process.on('uncaughtException', (error) => {
+  console.error('[ELECTRON] uncaughtException:', error);
+  desktopTelemetry.record({
+    source: 'electron_main',
+    type: 'uncaughtException',
+    code: (error && error.code) || (error && error.name) || 'UNCAUGHT_EXCEPTION',
+    message: (error && error.message) || String(error),
+    stack: error && error.stack,
+    route: 'electron:main',
+  });
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[ELECTRON] unhandledRejection:', reason);
+  const err = reason instanceof Error ? reason : new Error(String(reason || 'Unhandled rejection'));
+  desktopTelemetry.record({
+    source: 'electron_main',
+    type: 'unhandledRejection',
+    code: (err && err.code) || (err && err.name) || 'UNHANDLED_REJECTION',
+    message: err.message,
+    stack: err.stack,
+    route: 'electron:main',
+  });
+});
 
 function cleanupDesktopLogs() {
   try {
@@ -442,10 +489,28 @@ const createMainWindow = (customLoadHandler, autoLoad = true) => {
 
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
     logRenderer(`[FAIL-LOAD] code=${errorCode} (${errorDescription}) URL=${validatedURL}`);
+    if (errorCode !== -3) {
+      desktopTelemetry.record({
+        source: 'electron_renderer',
+        type: 'did-fail-load',
+        code: `ERR_${errorCode}`,
+        route: String(validatedURL || '/').slice(0, 180),
+        message: `code=${errorCode} (${errorDescription})`,
+      });
+    }
   });
 
   mainWindow.webContents.on('render-process-gone', (event, details) => {
     logRenderer(`[PROCESS GONE] reason=${details.reason}, exitCode=${details.exitCode}`);
+    if (details && details.reason !== 'clean-exit') {
+      desktopTelemetry.record({
+        source: 'electron_renderer',
+        type: 'render-process-gone',
+        code: String(details.reason || 'RENDER_GONE'),
+        route: 'electron:renderer',
+        message: `reason=${details.reason}, exitCode=${details.exitCode}`,
+      });
+    }
   });
 
   mainWindow.webContents.on('console-message', (event, level, message, line, sourceId) => {
@@ -484,6 +549,15 @@ app.whenReady().then(async () => {
   seasonalThemeStore = new SeasonalThemeStore(app.getPath('userData'));
   currentConfig = runtimeConfigInstance.getConfig();
   cleanupDesktopLogs();
+  desktopTelemetry.recordUpdaterFailureIfPending();
+  desktopTelemetry.startBackgroundFlusher({
+    getFetchFn: () => {
+      const { net: electronNet } = require('electron');
+      return electronNet && typeof electronNet.fetch === 'function'
+        ? electronNet.fetch.bind(electronNet)
+        : undefined;
+    },
+  });
 
   // Ensure port 3001 isn't locked by an orphan process from a previous crash/abrupt close
   if (currentConfig.runtimeMode !== 'lan_client') {
@@ -789,6 +863,14 @@ app.whenReady().then(async () => {
       updateLoadingProgress(55, 'تم تشغيل قاعدة البيانات • جاري تشغيل السيرفر الداخلي...');
     } catch (err) {
       console.error('Failed to start Postgres runtime:', err);
+      desktopTelemetry.record({
+        source: 'electron_db',
+        type: 'postgres-startup-failed',
+        code: (err && err.code) || 'PG_START_FAILED',
+        route: 'electron:postgres',
+        message: String((err && err.message) || err),
+        stack: err && err.stack,
+      });
       updateLoadingProgress(100, 'تعذر تشغيل قاعدة البيانات المحلية', 'error');
       dialog.showErrorBox('قاعدة البيانات المحلية لم تبدأ',
         'تعذر تشغيل قاعدة البيانات. لن يتم فتح البرنامج حتى لا يتم تسجيل بيانات بشكل خاطئ.\n' + String(err.message || err));
@@ -855,6 +937,7 @@ app.whenReady().then(async () => {
     ...pgManager.getEnvironmentVariables(),
     Z_DATA_DIR: dataDir,
     ZS_LOGS_DIR: getLogsDir(),
+    ...(getInstallLicenseDir() ? { ZS_LICENSE_DIR: getInstallLicenseDir() } : {}),
     PG_DUMP_PATH: path.join(pgManager.postgresBinDir, 'pg_dump.exe'),
     PORTABLE_MODE: 'false',
     IS_ELECTRON: 'true',
@@ -956,6 +1039,14 @@ app.whenReady().then(async () => {
       console.error('Backend process error:', err);
       writeBackendLog(`\n--- Backend process error: ${errText} ---\n`);
       lastBackendError = (lastBackendError + '\n' + String(err && err.message ? err.message : err)).slice(-500);
+      desktopTelemetry.record({
+        source: 'electron_backend',
+        type: 'backend-process-error',
+        code: (err && err.code) || 'BACKEND_PROC_ERROR',
+        route: 'electron:backend',
+        message: String((err && err.message) || err),
+        stack: err && err.stack,
+      });
     });
 
     backendProcess.on('message', (msg) => {
@@ -984,6 +1075,13 @@ app.whenReady().then(async () => {
       } else if (code !== 0 && !isQuitting) {
         console.error(`[ELECTRON] Backend crashed with code ${code} and signal ${signal}`);
         writeBackendLog(`\n--- Backend crashed with code ${code} (signal=${signal}) ---\n`);
+        desktopTelemetry.record({
+          source: 'electron_backend',
+          type: 'backend-unexpected-exit',
+          code: `EXIT_${code ?? 'NULL'}`,
+          route: 'electron:backend',
+          message: `Backend crashed (code=${code}, signal=${signal}): ${startupFailureMessage || lastBackendError.trim() || 'no stderr'}`,
+        });
         const now = Date.now();
         while (backendRestartTimes.length && now - backendRestartTimes[0] > 5 * 60 * 1000) backendRestartTimes.shift();
         if (isBackendReady && backendRestartTimes.length < 3) {
@@ -1021,6 +1119,7 @@ app.whenReady().then(async () => {
     if (cleanShutdownPromise) return cleanShutdownPromise;
     isQuitting = true;
     cleanShutdownPromise = (async () => {
+      try { desktopTelemetry.stop(); } catch {}
       try { shutdownThermalSpooler(); } catch {}
       try { silentPrinter.dispose(); } catch {}
       // Destroy all renderer windows so Chromium child processes release file handles before update swap.
@@ -1120,7 +1219,31 @@ app.whenReady().then(async () => {
     }
   });
 
-  ipcMain.handle('print-html-silent', (_event, options = {}) => silentPrinter.print(options));
+  ipcMain.handle('print-html-silent', (_event, options = {}) => Promise.resolve().then(() => silentPrinter.print(options)).then((res) => {
+    if (res && res.ok === false && isReportablePrintCodeBug(res.error)) {
+      desktopTelemetry.record({
+        source: 'electron_print_code',
+        type: 'silent-print-code-bug',
+        code: 'PRINT_CODE_ERROR',
+        route: 'electron:print-html-silent',
+        message: String(res.error),
+      });
+    }
+    return res;
+  }).catch((err) => {
+    const msg = String((err && err.message) || err);
+    if (isReportablePrintCodeBug(msg)) {
+      desktopTelemetry.record({
+        source: 'electron_print_code',
+        type: 'silent-print-exception',
+        code: (err && err.name) || 'PRINT_EXCEPTION',
+        route: 'electron:print-html-silent',
+        message: msg,
+        stack: err && err.stack,
+      });
+    }
+    return { ok: false, error: msg };
+  }));
 
   // Handle IPC for Cash Drawer Kick
   ipcMain.handle('kick-cash-drawer', async (e, { deviceName } = {}) => {
@@ -1327,6 +1450,13 @@ app.whenReady().then(async () => {
   // Error screens must still be displayed; failed standalone startup must not load the POS.
   isBackendReady = true;
   if (!backendReady && currentConfig.runtimeMode !== 'lan_client' && currentConfig.runtimeMode !== 'invalid') {
+    desktopTelemetry.record({
+      source: 'electron_backend',
+      type: 'backend-readiness-timeout',
+      code: 'BACKEND_BOOT_TIMEOUT',
+      route: 'electron:boot',
+      message: startupFailureMessage || lastBackendError.trim() || `Backend failed readiness check (stdout=${backendStdoutBytes}B, stderr=${backendStderrBytes}B)`,
+    });
     updateLoadingProgress(100, 'فشل تشغيل السيرفر الداخلي', 'error');
     const detailLines = [
       'لم يتم التأكد من جاهزية السيرفر المحلي وقاعدة البيانات. أعد تشغيل البرنامج وافحص backend.log.'

@@ -8,6 +8,7 @@ const PUBLIC_ACTIVATION_ALLOWLIST: readonly RegExp[] = [
   /^\/api\/(?:v1\/)?health(?:\/|$)/i,
   /^\/health(?:\/|$)/i,
   /^\/api\/(?:v1\/)?updates\/version(?:\/|$)/i,
+  /^\/api\/(?:v1\/)?logs\/(?:frontend-error|desktop-lan-relay)(?:\/|$)/i,
 ];
 
 /**
