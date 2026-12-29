@@ -291,6 +291,10 @@ export default function VanSalesAdminManagementPage() {
             setActiveTab('requisitions');
             setSearchParams({ tab: 'requisitions' });
           }}
+          onReviewPendingApprovals={(target) => {
+            setActiveTab(target);
+            setSearchParams({ tab: target });
+          }}
         />
       )}
       {activeTab === 'van_transfers' && <VanTransfersAdminTab />}

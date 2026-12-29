@@ -17,7 +17,10 @@ import {
 } from './van-common.util';
 import { moveVanInventoryBatches, moveVanPharmacyBatchesHelper } from './van-inventory-batches.helper';
 import { allocateVehicleReturnToPermits, allocationMarkers } from './van-load-return-allocation.helper';
-import { assertNoPendingRepApprovals } from './van-trip-lifecycle/assert-no-pending-trip-approvals.slice';
+import {
+  assertNoPendingRepApprovals,
+  countPendingRepApprovals,
+} from './van-trip-lifecycle/assert-no-pending-trip-approvals.slice';
 
 /**
  * INV-VAN-SUPERVISOR-VEHICLE-STOCK (owner 2026-12-27): everything
@@ -145,6 +148,12 @@ export class VanVehicleStockAdminService {
       ]);
       const items = allNonZeroItems.filter((i) => Number(i.qty || 0) > 0);
       const pendingDeferred = pendingDeferredTrips[0] || null;
+      const pendingCounts = await countPendingRepApprovals(
+        this.anyDb,
+        tenantId,
+        repId,
+        openTrip ? Number(openTrip.id) : null,
+      );
       // Cumulative parity with resolveDeferredStockCount: expected is the
       // union of every unresolved trip's snapshot + current non-zero stock
       // on the vehicle, priced at current live qty (0 if sold out).
@@ -190,6 +199,10 @@ export class VanVehicleStockAdminService {
         openTrip: openTrip
           ? { tripId: Number(openTrip.id), openedAt: openTrip.opened_at ? String(openTrip.opened_at) : null }
           : null,
+        pendingApprovals: {
+          returns: pendingCounts.pendingReturns,
+          swaps: pendingCounts.pendingSwaps,
+        },
         pendingDeferredCount: pendingDeferred
           ? {
               tripId: Number(pendingDeferred.id),
@@ -306,7 +319,7 @@ export class VanVehicleStockAdminService {
       // confirmation (or returning the shift to the rep).
       if (openTrip && openTrip.settlement_status === 'submitted_by_rep') {
         throw new AppError(
-          'المندوب قدّم تصفية الرحلة ولسه المشرف ما استلمش — إرجاع البضاعة للمخزن يستنى تأكيد الاستلام أو رجوع الوردية للمندوب، عشان أرقام التصفية المعروضة ما تتغيرش',
+          'الرحلة قيد مراجعة التصفية حالياً — يرجى تأكيد الاستلام أو إعادة الوردية للمندوب قبل إرجاع بضاعة السيارة.',
           'VAN_SETTLEMENT_SUBMITTED_RETURN_LOCKED',
           409,
         );
@@ -324,7 +337,7 @@ export class VanVehicleStockAdminService {
         .catch(() => null);
       if (pendingDeferred) {
         throw new AppError(
-          'فيه جرد صباحي معلّق على العربية دي — اعمل الجرد الأول واختار إرجاع الكل أو جزء منه من نفس الشاشة',
+          'يوجد جرد صباحي معلّق على هذه السيارة — يرجى إنهاء الجرد أولاً وتحديد مصير البضاعة من نفس الشاشة.',
           'VAN_DEFERRED_COUNT_PENDING',
           409,
         );
@@ -363,7 +376,7 @@ export class VanVehicleStockAdminService {
           .execute();
         lines = current.map((r: any) => ({ productId: Number(r.product_id), qty: 0 }));
         if (lines.length === 0) {
-          throw new AppError('العربية فاضية دلوقتي — مفيش بضاعة ترجع للمخزن', 'VAN_VEHICLE_EMPTY', 409);
+          throw new AppError('السيارة فارغة حالياً — لا توجد بضاعة لإرجاعها إلى المخزن.', 'VAN_VEHICLE_EMPTY', 409);
         }
       }
       const moneyDigits = currencyMoneyDigits(await tenantBaseCurrency(trx, tenantId));
@@ -406,7 +419,7 @@ export class VanVehicleStockAdminService {
           .map((line) => ({ productId: line.productId, qty: stockByProductId.get(line.productId) || 0 }))
           .filter((line) => line.qty > 0);
         if (lines.length === 0) {
-          throw new AppError('العربية فاضية دلوقتي — مفيش بضاعة ترجع للمخزن', 'VAN_VEHICLE_EMPTY', 409);
+          throw new AppError('السيارة فارغة حالياً — لا توجد بضاعة لإرجاعها إلى المخزن.', 'VAN_VEHICLE_EMPTY', 409);
         }
       }
       let totalCost = 0;
@@ -418,8 +431,8 @@ export class VanVehicleStockAdminService {
         if (line.qty > onVanQty) {
           throw new AppError(
             onVanQty > 0
-              ? `لا يمكن إرجاع ${line.qty} من "${prod.name || line.productId}" لأن الموجود على العربية ${onVanQty} بس`
-              : `الصنف "${prod.name || line.productId}" مش موجود في العربية أصلاً — ما ينفعش يرجع منها للمخزن`,
+              ? `تعذر إرجاع ${line.qty} من «${prod.name || line.productId}» — الرصيد المتاح على السيارة هو ${onVanQty} فقط.`
+              : `الصنف «${prod.name || line.productId}» غير متوفر في رصيد السيارة ولا يمكن إرجاعه إلى المخزن.`,
             onVanQty > 0 ? 'RETURN_QTY_EXCEEDS_VAN_STOCK' : 'ITEM_NOT_IN_VEHICLE',
             400,
           );

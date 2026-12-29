@@ -606,6 +606,9 @@ async function main(): Promise<void> {
       'VAN_PENDING_APPROVALS_RETURN_LOCKED',
       'pending field return blocks vehicle return',
     );
+    const listedWithPending = await service.listVehicleStock(TENANT);
+    const pendingVehicle = listedWithPending.vehicles.find((v) => v.repId === REP);
+    assert.deepEqual(pendingVehicle?.pendingApprovals, { returns: 1, swaps: 0 });
     assert.equal(await locationQty(anyDb, VAN), 5);
     await anyDb.updateTable('van_field_returns').set({ status: 'rejected' }).where('id', '=', 1).execute();
     await anyDb

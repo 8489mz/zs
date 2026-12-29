@@ -11,8 +11,23 @@ import { useVehicleStockController } from './vehicle-stock/useVehicleStockContro
  * count resolution, and partial/full return to warehouse inside
  * إدارة الفان ← التشغيل اليومي ← مخزن السيارة والجرد.
  */
-export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) => void }) {
+export function VehicleStockPanel({
+  onLoadMore,
+  onReviewPendingApprovals,
+}: {
+  onLoadMore: (repId: number) => void;
+  onReviewPendingApprovals?: (target: 'returns' | 'damaged_swaps') => void;
+}) {
   const ctrl = useVehicleStockController();
+  const pendingReturnsCount = ctrl.selected?.pendingApprovals?.returns ?? 0;
+  const pendingSwapsCount = ctrl.selected?.pendingApprovals?.swaps ?? 0;
+  const pendingApprovalsTotal = pendingReturnsCount + pendingSwapsCount;
+  const pendingApprovalsLabel = [
+    pendingReturnsCount > 0 ? `${pendingReturnsCount} مرتجع ميداني` : null,
+    pendingSwapsCount > 0 ? `${pendingSwapsCount} استبدال تالف` : null,
+  ]
+    .filter(Boolean)
+    .join(' و');
 
   if (ctrl.isLoading) {
     return <div style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>جاري تحميل مخازن السيارات...</div>;
@@ -56,6 +71,53 @@ export function VehicleStockPanel({ onLoadMore }: { onLoadMore: (repId: number) 
 
       {ctrl.selected && (
         <>
+          {pendingApprovalsTotal > 0 && (
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '10px',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#991b1b',
+                fontSize: '12.5px',
+                fontWeight: 700,
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <AlertTriangleIcon size={16} color="#dc2626" style={{ flexShrink: 0 }} />
+                <span>
+                  يوجد {pendingApprovalsLabel} بانتظار الاعتماد على هذا المندوب — يرجى مراجعتها أولاً قبل إرجاع بضاعة السيارة إلى المخزن.
+                </span>
+              </span>
+              {onReviewPendingApprovals && (
+                <button
+                  type="button"
+                  onClick={() => onReviewPendingApprovals(pendingReturnsCount > 0 ? 'returns' : 'damaged_swaps')}
+                  style={{
+                    height: '32px',
+                    padding: '0 13px',
+                    borderRadius: '8px',
+                    border: '1px solid #b91c1c',
+                    background: '#ffffff',
+                    color: '#991b1b',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  مراجعة المرتجعات والتالف ({pendingApprovalsTotal})
+                </button>
+              )}
+            </div>
+          )}
+
           {ctrl.deferred && (
             <div
               role="alert"

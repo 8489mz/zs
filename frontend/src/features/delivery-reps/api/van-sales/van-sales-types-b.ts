@@ -475,6 +475,7 @@ export interface VanVehicleStockRecord {
   vanLocationId: number | null;
   vanLocationName: string | null;
   openTrip: { tripId: number; openedAt: string | null } | null;
+  pendingApprovals?: { returns: number; swaps: number };
   pendingDeferredCount: {
     tripId: number;
     deferredAt: string | null;
