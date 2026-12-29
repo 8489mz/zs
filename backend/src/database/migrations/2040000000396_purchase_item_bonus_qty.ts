@@ -1,7 +1,7 @@
 import { sql, type Kysely } from 'kysely';
 
 /**
- * 0395 — INV-PURCHASE-UNIT-BONUS-DISCOUNT.
+ * 0396 — INV-PURCHASE-UNIT-BONUS-DISCOUNT.
  *
  * A purchase line can carry a free bonus quantity in the same
  * purchase unit (buy 10 cartons, 1 carton free). The bonus enters

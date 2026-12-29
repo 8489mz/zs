@@ -1001,6 +1001,43 @@ export interface VanRepFinancialSettlementTable {
   payroll_run_id?: number | null;
   /** INV-VAN-DAILY-SPLIT-SETTLEMENT: tenant-local day this settlement row belongs to (YYYY-MM-DD). */
   business_day?: ColumnType<string | null, string | null | undefined, string | null | undefined>;
+  waiver_reason_code?: string | null;
+  waiver_evidence_url?: string | null;
+  resolved_transfer_amount?: number;
+  under_review_at?: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
+  under_review_notes?: string | null;
+  waiver_reversed_at?: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
+  created_at: ColumnType<Date, string | undefined, never>;
+  updated_at: ColumnType<Date, string | Date | undefined, string | Date | undefined>;
+}
+
+export interface VanShortageResolutionTable {
+  id: Generated<number>;
+  tenant_id: ColumnType<string, string | undefined, string | undefined>;
+  account_id: ColumnType<string | null, string | null | undefined, string | null | undefined>;
+  settlement_item_id: number;
+  trip_id: number | null;
+  rep_id: number;
+  resolution_kind: string;
+  amount: number;
+  transfer_channel: string | null;
+  transfer_reference: string | null;
+  normalized_transfer_ref: string | null;
+  transfer_date: ColumnType<Date | null, string | Date | null | undefined, string | Date | null | undefined>;
+  target_account_id: number | null;
+  linked_customer_payment_id: number | null;
+  linked_sale_id: number | null;
+  linked_customer_id: number | null;
+  evidence_url: string | null;
+  evidence_sha256: string | null;
+  evidence_mime_type: string | null;
+  evidence_filename: string | null;
+  reason: string;
+  status: string;
+  waiver_reversal_journal_entry_id: number | null;
+  settlement_journal_entry_id: number | null;
+  created_by: number | null;
+  approved_by: number | null;
   created_at: ColumnType<Date, string | undefined, never>;
   updated_at: ColumnType<Date, string | Date | undefined, string | Date | undefined>;
 }
@@ -2887,6 +2924,7 @@ export interface Database {
   delivery_rep_targets: DeliveryRepTargetTable;
   van_load_requisitions: VanLoadRequisitionTable;
   van_rep_financial_settlements: VanRepFinancialSettlementTable;
+  van_shortage_resolutions: VanShortageResolutionTable;
   settlement_allocations: SettlementAllocationTable;
   updated_by: number | null;
   created_at: ColumnType<Date, string | undefined, never>;

@@ -13,6 +13,7 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { JournalEntriesQueryDto } from '../dto/accounting.dto';
 import { resolveBusinessDateKey, nextAccountingDay } from '../engines/accounting-date.engine';
 import { accountingDateKey } from '../accounting-tax-lock';
+import { resolveJournalSourceLink } from '../engines/account-ledger.engine';
 
 /**
  * AccountingJournalsReadService — slice S1 of the accounting split.
@@ -147,6 +148,51 @@ export class AccountingJournalsReadService {
     }
   }
 
+  private async resolveUserNames(
+    tenantId: string,
+    rawIds: Array<number | string | null | undefined>,
+  ): Promise<Map<number, string>> {
+    const ids = Array.from(
+      new Set(rawIds.map((v) => Number(v || 0)).filter((id) => Number.isSafeInteger(id) && id > 0)),
+    );
+    const out = new Map<number, string>();
+    if (ids.length === 0) return out;
+    try {
+      const rows: any[] = await (this.db as any)
+        .selectFrom('users')
+        .select(['id', sql<string | null>`coalesce(to_jsonb(users)->>'display_name', users.username)`.as('label')])
+        .where('tenant_id', '=', tenantId)
+        .where('id', 'in', ids)
+        .execute();
+      for (const u of rows) {
+        if (u.label) out.set(Number(u.id), String(u.label));
+      }
+    } catch {
+      // Minimal-schema specs may omit the users table or display_name column.
+    }
+    return out;
+  }
+
+  private async resolveJournalTotalDebits(tenantId: string, journalIds: number[]): Promise<Map<number, number>> {
+    const out = new Map<number, number>();
+    if (journalIds.length === 0) return out;
+    try {
+      const rows = await this.db
+        .selectFrom('journal_entry_lines')
+        .select(['journal_entry_id', sql<number>`coalesce(sum(debit), 0)`.as('total_debit')])
+        .where('tenant_id', '=', tenantId)
+        .where('journal_entry_id', 'in', journalIds)
+        .groupBy('journal_entry_id')
+        .execute();
+      for (const r of rows) {
+        out.set(Number(r.journal_entry_id), Number(r.total_debit || 0));
+      }
+    } catch {
+      // Minimal-schema specs may omit journal_entry_lines.debit.
+    }
+    return out;
+  }
+
   async listJournalEntries(filters: JournalEntriesQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     this.assertAccountingAccess(auth);
     const { tenantId } = requireTenantScope(auth);
@@ -170,15 +216,19 @@ export class AccountingJournalsReadService {
         ? new Date(tenantDayEndInstant(filters.dateTo, tenantTimezone).getTime() + 1)
         : nextAccountingDay(new Date(filters.dateTo));
 
-    let countQuery = this.db.selectFrom('journal_entries').where(this.tenantPredicate(auth));
+    let countQuery = this.db.selectFrom('journal_entries as je').where(this.tenantPredicate(auth, 'je'));
+    const resTableCheck = await sql<{ exists: boolean }>`
+      SELECT to_regclass('van_shortage_resolutions') IS NOT NULL AS exists
+    `.execute(this.db);
+    const hasResolutionsTable = resTableCheck.rows[0]?.exists === true;
+    const resolutionSubquery = hasResolutionsTable
+      ? sql<number | null>`(select vsr.settlement_item_id from van_shortage_resolutions vsr
+           where je.source_type in ('rep_shortage_waiver_reversal', 'rep_shortage_transfer_settlement')
+             and vsr.id = je.source_id and vsr.tenant_id = ${tenantId} limit 1)`
+      : sql<number | null>`NULL`;
+
     let rowsQuery = this.db
       .selectFrom('journal_entries as je')
-      .leftJoin('users as creator', (join) =>
-        join.onRef('creator.id', '=', 'je.created_by').onRef('creator.tenant_id', '=', 'je.tenant_id'),
-      )
-      .leftJoin('users as poster', (join) =>
-        join.onRef('poster.id', '=', 'je.posted_by').onRef('poster.tenant_id', '=', 'je.tenant_id'),
-      )
       .select([
         'je.id',
         'je.entry_no',
@@ -194,8 +244,9 @@ export class AccountingJournalsReadService {
         'je.posted_at',
         'je.cancelled_at',
         'je.created_at',
-        'creator.username as created_by_name',
-        'poster.username as posted_by_name',
+        sql<number | null>`NULLIF(to_jsonb(je)->>'reversed_by_entry_id', '')::bigint`.as('reversed_by_entry_id'),
+        sql<number | null>`NULLIF(to_jsonb(je)->>'reversal_of_entry_id', '')::bigint`.as('reversal_of_entry_id'),
+        resolutionSubquery.as('resolution_settlement_item_id'),
         // Round 10 A13 rep attribution: the rep behind a van/delivery
         // entry, resolved from the line partner where one is stamped
         // and otherwise from the source document that carries the rep
@@ -209,7 +260,7 @@ export class AccountingJournalsReadService {
             where l.journal_entry_id = je.id and l.tenant_id = je.tenant_id and l.tenant_id = ${tenantId} and l.partner_type = 'rep' limit 1),
           (select coalesce(dr.full_name, dr.name) from customer_payments cp
              join delivery_representatives dr on dr.id = cp.rep_id and dr.tenant_id = cp.tenant_id
-            where je.source_type = 'van_field_collection' and cp.id = je.source_id and cp.tenant_id = je.tenant_id and cp.tenant_id = ${tenantId} limit 1),
+            where je.source_type in ('van_field_collection', 'van_field_collection_reversal') and cp.id = je.source_id and cp.tenant_id = je.tenant_id and cp.tenant_id = ${tenantId} limit 1),
           (select coalesce(dr.full_name, dr.name) from van_sales_trips vt
              join delivery_representatives dr on dr.id = vt.rep_id and dr.tenant_id = vt.tenant_id
             where je.source_type in ('van_trip_settlement', 'van_load_transfer', 'van_unload_transfer')
@@ -222,7 +273,7 @@ export class AccountingJournalsReadService {
             where je.source_type = 'van_damaged_swap' and vds.id = je.source_id and vds.tenant_id = je.tenant_id and vds.tenant_id = ${tenantId} limit 1),
           (select coalesce(dr.full_name, dr.name) from van_rep_financial_settlements vrs
              join delivery_representatives dr on dr.id = vrs.rep_id and dr.tenant_id = vrs.tenant_id
-            where je.source_type in ('rep_shortage_cash_collection', 'rep_shortage_waiver')
+            where je.source_type in ('rep_shortage_cash_collection', 'rep_shortage_waiver', 'rep_expense_reimbursement_payout')
               and vrs.id = je.source_id and vrs.tenant_id = je.tenant_id and vrs.tenant_id = ${tenantId} limit 1),
           (select coalesce(dr.full_name, dr.name) from sales s
              join delivery_representatives dr on dr.id = s.delivery_rep_id and dr.tenant_id = s.tenant_id
@@ -236,21 +287,148 @@ export class AccountingJournalsReadService {
       ] as any)
       .where(this.tenantPredicate(auth, 'je'));
 
+    const applyFilter = (predicate: any) => {
+      countQuery = countQuery.where(predicate);
+      rowsQuery = rowsQuery.where(predicate);
+    };
+
     if (dateFrom) {
-      countQuery = countQuery.where('entry_date', '>=', dateFrom);
+      countQuery = countQuery.where('je.entry_date', '>=', dateFrom);
       rowsQuery = rowsQuery.where('je.entry_date', '>=', dateFrom);
     }
     if (dateToExclusive) {
-      countQuery = countQuery.where('entry_date', '<', dateToExclusive);
+      countQuery = countQuery.where('je.entry_date', '<', dateToExclusive);
       rowsQuery = rowsQuery.where('je.entry_date', '<', dateToExclusive);
     }
     if (filters.status) {
-      countQuery = countQuery.where('status', '=', filters.status);
+      countQuery = countQuery.where('je.status', '=', filters.status);
       rowsQuery = rowsQuery.where('je.status', '=', filters.status);
     }
     if (filters.sourceType) {
-      countQuery = countQuery.where('source_type', '=', filters.sourceType.trim());
+      countQuery = countQuery.where('je.source_type', '=', filters.sourceType.trim());
       rowsQuery = rowsQuery.where('je.source_type', '=', filters.sourceType.trim());
+    }
+    if (filters.createdBy && Number(filters.createdBy) > 0) {
+      const uid = Number(filters.createdBy);
+      applyFilter(sql<boolean>`(je.created_by = ${uid} OR je.posted_by = ${uid})`);
+    }
+    if (filters.accountId && Number(filters.accountId) > 0) {
+      const accId = Number(filters.accountId);
+      applyFilter(
+        sql<boolean>`EXISTS (
+          SELECT 1 FROM journal_entry_lines l
+          WHERE l.journal_entry_id = je.id AND l.tenant_id = ${tenantId} AND l.account_id = ${accId}
+        )`,
+      );
+    }
+    if (filters.customerId && Number(filters.customerId) > 0) {
+      const custId = Number(filters.customerId);
+      applyFilter(
+        sql<boolean>`EXISTS (
+          SELECT 1 FROM journal_entry_lines l
+          WHERE l.journal_entry_id = je.id AND l.tenant_id = ${tenantId}
+            AND l.partner_type = 'customer' AND l.partner_id = ${custId}
+        )`,
+      );
+    }
+    if (filters.amountMin !== undefined && Number.isFinite(Number(filters.amountMin))) {
+      const minVal = Number(filters.amountMin);
+      applyFilter(
+        sql<boolean>`EXISTS (
+          SELECT 1 FROM journal_entry_lines l
+          WHERE l.journal_entry_id = je.id AND l.tenant_id = ${tenantId}
+            AND GREATEST(COALESCE(l.debit, 0), COALESCE(l.credit, 0)) >= ${minVal}
+        )`,
+      );
+    }
+    if (filters.amountMax !== undefined && Number.isFinite(Number(filters.amountMax))) {
+      const maxVal = Number(filters.amountMax);
+      applyFilter(
+        sql<boolean>`EXISTS (
+          SELECT 1 FROM journal_entry_lines l
+          WHERE l.journal_entry_id = je.id AND l.tenant_id = ${tenantId}
+            AND GREATEST(COALESCE(l.debit, 0), COALESCE(l.credit, 0)) <= ${maxVal}
+            AND GREATEST(COALESCE(l.debit, 0), COALESCE(l.credit, 0)) > 0
+        )`,
+      );
+    }
+    if (filters.tripId && Number(filters.tripId) > 0) {
+      const tid = Number(filters.tripId);
+      applyFilter(
+        sql<boolean>`(
+          (je.source_type IN ('van_trip_settlement', 'van_load_transfer', 'van_unload_transfer') AND je.source_id = ${tid})
+          OR (je.source_type IN ('rep_shortage_waiver', 'rep_shortage_cash_collection', 'rep_expense_reimbursement_payout')
+              AND EXISTS (SELECT 1 FROM van_rep_financial_settlements vrs WHERE vrs.id = je.source_id AND vrs.tenant_id = ${tenantId} AND vrs.trip_id = ${tid}))
+          OR (je.source_type IN ('van_field_collection', 'van_field_collection_reversal')
+              AND EXISTS (SELECT 1 FROM customer_payments cp WHERE cp.id = je.source_id AND cp.tenant_id = ${tenantId} AND cp.van_trip_id = ${tid}))
+          OR (je.source_type IN ('sale', 'sale_edit', 'sale_reversal')
+              AND EXISTS (SELECT 1 FROM sales s WHERE s.id = je.source_id AND s.tenant_id = ${tenantId} AND s.van_trip_id = ${tid}))
+        )`,
+      );
+    }
+    if (filters.repId && Number(filters.repId) > 0) {
+      const rid = Number(filters.repId);
+      applyFilter(
+        sql<boolean>`(
+          EXISTS (SELECT 1 FROM journal_entry_lines l WHERE l.journal_entry_id = je.id AND l.tenant_id = ${tenantId} AND l.partner_type = 'rep' AND l.partner_id = ${rid})
+          OR (je.source_type IN ('van_trip_settlement', 'van_load_transfer', 'van_unload_transfer')
+              AND EXISTS (SELECT 1 FROM van_sales_trips vt WHERE vt.id = je.source_id AND vt.tenant_id = ${tenantId} AND vt.rep_id = ${rid}))
+          OR (je.source_type IN ('rep_shortage_waiver', 'rep_shortage_cash_collection', 'rep_expense_reimbursement_payout')
+              AND EXISTS (SELECT 1 FROM van_rep_financial_settlements vrs WHERE vrs.id = je.source_id AND vrs.tenant_id = ${tenantId} AND vrs.rep_id = ${rid}))
+          OR (je.source_type IN ('van_field_collection', 'van_field_collection_reversal')
+              AND EXISTS (SELECT 1 FROM customer_payments cp WHERE cp.id = je.source_id AND cp.tenant_id = ${tenantId} AND cp.rep_id = ${rid}))
+          OR (je.source_type IN ('delivery_rep_settlement', 'delivery_rep_prepaid_variance')
+              AND EXISTS (SELECT 1 FROM sales s WHERE s.id = je.source_id AND s.tenant_id = ${tenantId} AND s.delivery_rep_id = ${rid}))
+        )`,
+      );
+    }
+    if (filters.reversalState && filters.reversalState !== 'all') {
+      if (filters.reversalState === 'reversed') {
+        applyFilter(sql<boolean>`je.reversed_by_entry_id IS NOT NULL`);
+      } else if (filters.reversalState === 'reversal') {
+        applyFilter(sql<boolean>`je.reversal_of_entry_id IS NOT NULL`);
+      } else if (filters.reversalState === 'active') {
+        applyFilter(sql<boolean>`je.reversed_by_entry_id IS NULL AND je.reversal_of_entry_id IS NULL`);
+      }
+    }
+    const qRaw = typeof filters.q === 'string' ? filters.q.trim() : '';
+    if (qRaw) {
+      const pattern = `%${qRaw}%`;
+      const normalizedNum = qRaw.replace(/,/g, '');
+      const isNumeric = /^\d+(?:\.\d{1,3})?$/.test(normalizedNum);
+      if (isNumeric) {
+        const numVal = Number(normalizedNum);
+        applyFilter(
+          sql<boolean>`(
+            je.entry_no ILIKE ${pattern}
+            OR COALESCE(je.description, '') ILIKE ${pattern}
+            OR EXISTS (
+              SELECT 1 FROM journal_entry_lines l
+              LEFT JOIN accounting_accounts a ON a.id = l.account_id AND a.tenant_id = l.tenant_id
+              WHERE l.journal_entry_id = je.id AND l.tenant_id = ${tenantId}
+                AND (
+                  ABS(COALESCE(l.debit, 0) - ${numVal}) < 0.005
+                  OR ABS(COALESCE(l.credit, 0) - ${numVal}) < 0.005
+                  OR a.code = ${normalizedNum}
+                )
+            )
+            OR ABS(COALESCE((SELECT SUM(l2.debit) FROM journal_entry_lines l2 WHERE l2.journal_entry_id = je.id AND l2.tenant_id = ${tenantId}), 0) - ${numVal}) < 0.005
+          )`,
+        );
+      } else {
+        applyFilter(
+          sql<boolean>`(
+            je.entry_no ILIKE ${pattern}
+            OR COALESCE(je.description, '') ILIKE ${pattern}
+            OR EXISTS (
+              SELECT 1 FROM journal_entry_lines l
+              LEFT JOIN accounting_accounts a ON a.id = l.account_id AND a.tenant_id = l.tenant_id
+              WHERE l.journal_entry_id = je.id AND l.tenant_id = ${tenantId}
+                AND (COALESCE(l.description, '') ILIKE ${pattern} OR a.code ILIKE ${pattern} OR a.name_ar ILIKE ${pattern})
+            )
+          )`,
+        );
+      }
     }
 
     // List order is document order (entry_no), never the row identity or
@@ -281,6 +459,16 @@ export class AccountingJournalsReadService {
       .execute();
 
     const nextCursor = rows.length === pageSize ? rows[rows.length - 1].entry_no : null;
+    const [actorNames, totalDebits] = await Promise.all([
+      this.resolveUserNames(
+        tenantId,
+        rows.flatMap((r) => [r.created_by, r.posted_by]),
+      ),
+      this.resolveJournalTotalDebits(
+        tenantId,
+        rows.map((r) => Number(r.id)).filter((id) => id > 0),
+      ),
+    ]);
 
     return {
       entries: rows.map((row) => ({
@@ -290,15 +478,23 @@ export class AccountingJournalsReadService {
         description: row.description || '',
         sourceType: row.source_type || 'manual',
         sourceId: row.source_id ? String(row.source_id) : '',
+        sourceLink: resolveJournalSourceLink(row.source_type, row.source_id, {
+          resolutionSettlementItemId: row.resolution_settlement_item_id
+            ? Number(row.resolution_settlement_item_id)
+            : null,
+        }),
         status: row.status,
+        totalDebit: totalDebits.get(Number(row.id)) ?? 0,
+        reversedByEntryId: row.reversed_by_entry_id ? String(row.reversed_by_entry_id) : null,
+        reversalOfEntryId: row.reversal_of_entry_id ? String(row.reversal_of_entry_id) : null,
         branchId: row.branch_id ? String(row.branch_id) : '',
         locationId: row.location_id ? String(row.location_id) : '',
         createdBy: row.created_by ? String(row.created_by) : '',
-        createdByName: row.created_by_name || '',
+        createdByName: actorNames.get(Number(row.created_by || 0)) || '',
         repName: (row as any).rep_name || '',
         costCenterName: (row as any).cost_center_name || '',
         postedBy: row.posted_by ? String(row.posted_by) : '',
-        postedByName: row.posted_by_name || '',
+        postedByName: actorNames.get(Number(row.posted_by || 0)) || '',
         postedAt: row.posted_at,
         cancelledAt: row.cancelled_at,
       })),
@@ -319,13 +515,34 @@ export class AccountingJournalsReadService {
     this.assertAccountingAccess(auth);
     const { tenantId } = requireTenantScope(auth);
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
-    const entry = await this.db
-      .selectFrom('journal_entries')
+    const entry: any = await this.db
+      .selectFrom('journal_entries as je')
       .selectAll()
-      .where('id', '=', id)
-      .where(this.tenantPredicate(auth))
+      .where('je.id', '=', id)
+      .where(this.tenantPredicate(auth, 'je'))
       .executeTakeFirst();
     if (!entry) throw new NotFoundException('Journal entry not found');
+    const entryActors = await this.resolveUserNames(tenantId, [entry.created_by, entry.posted_by, entry.cancelled_by]);
+
+    let resolutionSettlementItemId: number | null = null;
+    if (
+      (entry.source_type === 'rep_shortage_waiver_reversal' ||
+        entry.source_type === 'rep_shortage_transfer_settlement') &&
+      Number(entry.source_id || 0) > 0
+    ) {
+      const resCheck = await sql<{ exists: boolean }>`
+        SELECT to_regclass('van_shortage_resolutions') IS NOT NULL AS exists
+      `.execute(this.db);
+      if (resCheck.rows[0]?.exists === true) {
+        const resRow = await (this.db as any)
+          .selectFrom('van_shortage_resolutions')
+          .select(['settlement_item_id'])
+          .where('id', '=', Number(entry.source_id))
+          .where('tenant_id', '=', tenantId)
+          .executeTakeFirst();
+        if (resRow?.settlement_item_id) resolutionSettlementItemId = Number(resRow.settlement_item_id);
+      }
+    }
 
     const lines = await (this.db as any)
       .selectFrom('journal_entry_lines as l')
@@ -376,6 +593,9 @@ export class AccountingJournalsReadService {
         description: entry.description || '',
         sourceType: entry.source_type || 'manual',
         sourceId: entry.source_id ? String(entry.source_id) : '',
+        sourceLink: resolveJournalSourceLink(entry.source_type, entry.source_id, {
+          resolutionSettlementItemId,
+        }),
         status: entry.status,
         canReverse:
           entry.status === 'posted' &&
@@ -388,9 +608,12 @@ export class AccountingJournalsReadService {
         branchId: entry.branch_id ? String(entry.branch_id) : '',
         locationId: entry.location_id ? String(entry.location_id) : '',
         createdBy: entry.created_by ? String(entry.created_by) : '',
+        createdByName: entryActors.get(Number(entry.created_by || 0)) || '',
         postedBy: entry.posted_by ? String(entry.posted_by) : '',
+        postedByName: entryActors.get(Number(entry.posted_by || 0)) || '',
         postedAt: entry.posted_at,
         cancelledBy: entry.cancelled_by ? String(entry.cancelled_by) : '',
+        cancelledByName: entry.cancelled_by_name || '',
         cancelledAt: entry.cancelled_at,
         cancelReason: entry.cancel_reason || '',
         lines: lines.map((line: any) => ({

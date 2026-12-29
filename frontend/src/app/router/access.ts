@@ -107,6 +107,8 @@ export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   '/van-sales/admin': 'deliveryRepsAdmin',
   'van-sales/management': 'deliveryRepsAdmin',
   '/van-sales/management': 'deliveryRepsAdmin',
+  'delivery-reps/shortages/:id': ['deliveryRepsAdmin', 'accounting'],
+  '/delivery-reps/shortages/:id': ['deliveryRepsAdmin', 'accounting'],
   'inventory/van-sales': 'deliveryRepsAdmin',
   '/inventory/van-sales': 'deliveryRepsAdmin',
   // Van reports V1: the read-only distribution report is the ONE
@@ -372,6 +374,7 @@ export const routePermissionMap: Record<string, RoutePermissionRequirement> = {
   'hr/mobile-punch': HR_HUB_PERMISSIONS,
   'accounting/bank-reconciliation': 'accounting',
   'accounting/trial-balance': 'accounting',
+  'accounting/ledger/:accountId': 'accounting',
   'accounting/collections': 'accounting',
   'finance/collections': 'accounting',
   'accounting/fiscal-years': 'accounting',

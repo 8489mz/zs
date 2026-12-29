@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Inject,
   Param,
   ParseIntPipe,
   Patch,
@@ -24,6 +25,13 @@ import {
 import { VanRoutesService } from './services/van-routes.service';
 import { VanFieldExecutionService } from './services/van-field-execution.service';
 import { VanTransferReviewService } from './services/van-transfer-review.service';
+import { VanShortageCaseService } from './services/van-rep-financial-ledger/van-shortage-case.service';
+import { VanShortageCorrectionService } from './services/van-rep-financial-ledger/van-shortage-correction.service';
+import { RequireIdempotencyKey } from '../../core/idempotency/require-idempotency-key.decorator';
+import { OwnerAlertPort } from '../../common/utils/owner-alert.port';
+import { KYSELY_DB } from '../../database/database.constants';
+import type { Kysely } from '../../database/kysely';
+import type { Database } from '../../database/database.types';
 import { VanLoadReversalService } from './services/van-load-reversal.service';
 import { VanPaymentReversalService } from './services/van-payment-reversal.service';
 import { VanLateDiscountService } from './services/van-late-discount.service';
@@ -44,8 +52,10 @@ import { ConsolidatePreSalesOrdersDto, ConvertPreSalesOrderDto } from './dto/van
 import { ResolveDeferredStockCountDto } from './dto/van-driver-orders.dto';
 import {
   AddRepBonusOrCommissionDto,
+  CorrectShortageAsTransferDto,
   LinkRepToEmployeeDto,
   AutoCreateEmployeeDto,
+  MarkShortageUnderReviewDto,
   OptimizeSupervisorRouteDto,
   PushRepShortagesToPayrollDto,
   SettleRepFinancialItemDto,
@@ -94,6 +104,10 @@ export class VanSalesAdminController {
     @Optional() private readonly vanPaymentReversalService?: VanPaymentReversalService,
     @Optional() private readonly vanLateDiscountService?: VanLateDiscountService,
     @Optional() private readonly vanVehicleStockAdminService?: VanVehicleStockAdminService,
+    @Optional() private readonly vanShortageCaseService?: VanShortageCaseService,
+    @Optional() private readonly vanShortageCorrectionService?: VanShortageCorrectionService,
+    @Optional() private readonly ownerAlerts?: OwnerAlertPort,
+    @Optional() @Inject(KYSELY_DB) private readonly db?: Kysely<Database>,
   ) {
     this.adminPreSalesTrips = new VanSalesAdminPreSalesTripsSlice(this.vanSalesService, this.vanPreSalesService);
     this.adminFleet = new VanSalesAdminFleetSlice(this.vanSalesService);
@@ -724,6 +738,69 @@ export class VanSalesAdminController {
     return this.adminPromotionsLedger.getRepFinancialLedger(req, repId, status, dateFrom, dateTo);
   }
 
+  @Get('financial-ledger/waivers-audit')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  async getWaiversAuditReport(
+    @Req() req: RequestWithAuth,
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('repId') repId?: string,
+    @Query('onlySoloOverride') onlySoloOverride?: string,
+  ) {
+    const { tenantId } = requireTenantScope(req.authContext!);
+    return this.vanShortageCaseService!.getWaiversAuditReport(tenantId, {
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+      repId: repId ? Number(repId) : undefined,
+      onlySoloOverride: onlySoloOverride === 'true',
+    });
+  }
+
+  @Get('financial-ledger/:id/case')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  async getShortageCase(
+    @Req() req: RequestWithAuth,
+    @Param('id', ParseIntPipe) id: number,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const auth = req.authContext!;
+    const { tenantId } = requireTenantScope(auth);
+    const includeAccounting =
+      auth.role === 'super_admin' || auth.role === 'admin' || auth.permissions.includes('accounting');
+    return this.vanShortageCaseService!.getShortageCase(tenantId, id, {
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+      includeAccounting,
+    });
+  }
+
+  @Post('financial-ledger/:id/correct-as-transfer')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  @UseInterceptors(IdempotencyInterceptor)
+  @RequireIdempotencyKey()
+  async correctShortageAsTransfer(
+    @Req() req: RequestWithAuth,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: CorrectShortageAsTransferDto,
+  ) {
+    const auth = req.authContext!;
+    const { tenantId, accountId } = requireTenantScope(auth);
+    return this.vanShortageCorrectionService!.correctShortageAsTransfer(tenantId, accountId, id, body, auth);
+  }
+
+  @Post('financial-ledger/:id/mark-under-review')
+  @RequireAnyPermission('deliveryRepsAdmin', 'accounting')
+  async markShortageUnderReview(
+    @Req() req: RequestWithAuth,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: MarkShortageUnderReviewDto,
+  ) {
+    const auth = req.authContext!;
+    const { tenantId, accountId } = requireTenantScope(auth);
+    return this.vanShortageCorrectionService!.markShortageUnderReview(tenantId, accountId, id, body, auth);
+  }
+
   @Post('financial-ledger/:id/settle')
   @RequirePermissions('deliveryRepsAdmin')
   @UseInterceptors(IdempotencyInterceptor)
@@ -732,7 +809,50 @@ export class VanSalesAdminController {
     @Param('id', ParseIntPipe) id: number,
     @Body() body: SettleRepFinancialItemDto,
   ) {
-    return this.adminPromotionsLedger.settleRepFinancialItem(req, id, body);
+    const result: any = await this.adminPromotionsLedger.settleRepFinancialItem(req, id, body);
+    // Instant Owner Radar alert on high-value waivers, solo-admin overrides, or shared-PIN trips.
+    if (body.method === 'waiver' && result?.status === 'waived' && this.ownerAlerts && this.db) {
+      const { tenantId, accountId } = requireTenantScope(req.authContext!);
+      const waiverAmount = Number(result.waiverAmount || 0);
+      const shouldAlert =
+        Boolean(result.soloOverrideUsed) || Boolean(result.settledWithSharedPin) || waiverAmount >= 500;
+      if (shouldAlert) {
+        const repId = Number(result.repId || 0);
+        const repRow = repId
+          ? await (this.db as any)
+              .selectFrom('delivery_representatives')
+              .select(['name'])
+              .where('id', '=', repId)
+              .where('tenant_id', '=', tenantId)
+              .executeTakeFirst()
+              .catch(() => null)
+          : null;
+        const repName = String(repRow?.name || (repId ? `مندوب #${repId}` : 'مندوب توزيع'));
+        await this.ownerAlerts
+          .enqueueVanRadar(this.db, {
+            tenantId,
+            accountId,
+            eventCode: result.soloOverrideUsed
+              ? 'REP_WAIVER_SOLO_ADMIN_OVERRIDE'
+              : result.settledWithSharedPin
+                ? 'REP_WAIVER_SHARED_PIN_TRIP'
+                : 'REP_WAIVER_HIGH_VALUE',
+            repId,
+            repName,
+            titleAr: result.soloOverrideUsed
+              ? 'إعفاء عجز مندوب باعتماد منفرد'
+              : result.settledWithSharedPin
+                ? 'إعفاء عجز لرحلة مصفّاة برمز مشترك'
+                : 'إعفاء عجز مندوب بمبلغ كبير',
+            detailsAr: `تم إعفاء بند العجز #${id}${result.tripId ? ` (رحلة #${result.tripId})` : ''} للمندوب ${repName} بمبلغ ${waiverAmount} بواسطة ${req.authContext?.username || 'المشرف'}. السبب: ${body.reason || body.notes || '-'}`,
+            amountInvolved: waiverAmount,
+            wasBlocked: false,
+            severity: result.soloOverrideUsed || waiverAmount >= 2000 ? 'critical' : 'high',
+          })
+          .catch(() => undefined);
+      }
+    }
+    return result;
   }
 
   @Post('financial-ledger/push-to-payroll')

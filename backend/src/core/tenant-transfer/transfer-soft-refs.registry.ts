@@ -102,6 +102,8 @@ export const JOURNAL_SOURCE_TYPE_MAP: Record<string, PolymorphicTargetSpec> = {
   van_damaged_swap: { targetTable: 'van_damaged_swaps' },
   rep_shortage_cash_collection: { targetTable: 'van_rep_financial_settlements' },
   rep_shortage_waiver: { targetTable: 'van_rep_financial_settlements' },
+  rep_shortage_waiver_reversal: { targetTable: 'van_shortage_resolutions' },
+  rep_shortage_transfer_settlement: { targetTable: 'van_shortage_resolutions' },
 
   // Maintenance & Pharmacy
   maintenance_advance: { targetTable: 'maintenance_tickets' },

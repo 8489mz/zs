@@ -16,6 +16,7 @@ import { LedgerSettleModal } from './van-financial-ledger/ledger-settle-modal';
 import { LedgerAddBonusModal } from './van-financial-ledger/ledger-add-bonus-modal';
 import { LedgerPushPayrollModal } from './van-financial-ledger/ledger-push-payroll-modal';
 import { LedgerLinkRepModal } from './van-financial-ledger/ledger-link-rep-modal';
+import { WaiversAuditModal } from './van-financial-ledger/WaiversAuditModal';
 
 export function VanFinancialLedgerAdminTab() {
   const queryClient = useQueryClient();
@@ -44,6 +45,7 @@ export function VanFinancialLedgerAdminTab() {
   const [bonusNotes, setBonusNotes] = useState('');
 
   const [isPushPayrollOpen, setIsPushPayrollOpen] = useState(false);
+  const [isWaiversAuditOpen, setIsWaiversAuditOpen] = useState(false);
   const [payrollTargetMonth, setPayrollTargetMonth] = useState(
     () => todayLocalDateKey().slice(0, 7)
   );
@@ -236,6 +238,26 @@ export function VanFinancialLedgerAdminTab() {
       {/* 1. Enterprise Financial KPI Cards */}
       <LedgerKpiCards summary={summary} isUnknown={isLoading || isError} />
 
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <button
+          type="button"
+          onClick={() => setIsWaiversAuditOpen(true)}
+          style={{
+            height: '32px',
+            padding: '0 12px',
+            borderRadius: '8px',
+            border: '1px solid #c7d2fe',
+            backgroundColor: '#eef2ff',
+            color: '#170e5e',
+            fontSize: '12px',
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          تقرير الرقابة على الإعفاءات والتصحيحات
+        </button>
+      </div>
+
       {/* 2. Control Toolbar & Filters */}
       <LedgerFilterBar
         allReps={allReps}
@@ -334,6 +356,9 @@ export function VanFinancialLedgerAdminTab() {
         setLinkingRep={setLinkingRep}
         setSelectedCandidateEmployeeId={setSelectedCandidateEmployeeId}
       />
+
+      {/* MODAL 5: Waivers & Corrections Audit Report */}
+      <WaiversAuditModal open={isWaiversAuditOpen} onClose={() => setIsWaiversAuditOpen(false)} />
     </div>
   );
 }

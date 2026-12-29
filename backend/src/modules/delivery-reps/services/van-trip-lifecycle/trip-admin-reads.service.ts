@@ -722,6 +722,10 @@ export class TripAdminReadsService {
         sql<string>`coalesce(c.name, 'عميل')`.as('customerName'),
         'c.metadata as customerMetadata',
         'cp.note',
+        sql<string>`coalesce(cp.payment_channel, 'cash')`.as('paymentChannel'),
+        sql<string | null>`to_jsonb(cp)->>'transfer_reference'`.as('transferReference'),
+        sql<string | null>`to_jsonb(cp)->>'transfer_review_status'`.as('transferReviewStatus'),
+        sql<string | null>`to_jsonb(cp)->>'transfer_reviewed_at'`.as('transferReviewedAt'),
         sql<number | null>`to_jsonb(cp)->>'gps_lat'`.as('gpsLat'),
         sql<number | null>`to_jsonb(cp)->>'gps_lng'`.as('gpsLng'),
       ])

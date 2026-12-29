@@ -146,12 +146,20 @@ async function main(): Promise<void> {
     console.log('1. deliveryRepsAdmin registered (SUPER_ADMIN_PERMISSIONS + Arabic label), passed');
   }
 
-  // 2. The full 78-route admin table: 76 supervisor-only (incl. the
-  // deferred-stock-count supervisor count and the 3 vehicle-stock
-  // routes), transfer-review
-  // pair supervisor-or-accounting, payroll push keeps its HR gate.
+  const SUPERVISOR_OR_ACCOUNTING = new Set([
+    'listPendingTransferReviews',
+    'confirmTransferReview',
+    'getWaiversAuditReport',
+    'getShortageCase',
+    'correctShortageAsTransfer',
+    'markShortageUnderReview',
+  ]);
+
+  // 2. The full 82-route admin table: 75 supervisor-only, 6 supervisor-or-accounting
+  // (transfer-review pair + shortage traceability/transfer-correction/waivers-audit),
+  // and payroll push keeps its HR gate.
   {
-    assert.equal(handlerMethods.length, 78, `expected 78 admin routes, found ${handlerMethods.length}`);
+    assert.equal(handlerMethods.length, 82, `expected 82 admin routes, found ${handlerMethods.length}`);
     assert.equal(
       Reflect.getMetadata(REQUIRED_FEATURE_KEY, VanSalesAdminController),
       'deliveryReps',
@@ -159,11 +167,11 @@ async function main(): Promise<void> {
     );
     for (const method of handlerMethods) {
       if (method === 'pushRepShortagesToPayroll') continue;
-      if (method === 'listPendingTransferReviews' || method === 'confirmTransferReview') {
+      if (SUPERVISOR_OR_ACCOUNTING.has(method)) {
         assert.deepEqual(
           Reflect.getMetadata(REQUIRED_ANY_PERMISSIONS_KEY, proto[method]) || [],
           ['deliveryRepsAdmin', 'accounting'],
-          `${method} must require supervisor-or-accounting (transfer-under-review queue)`,
+          `${method} must require supervisor-or-accounting`,
         );
         assert.equal(
           Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, proto[method]),
@@ -229,11 +237,11 @@ async function main(): Promise<void> {
     });
     for (const method of handlerMethods) {
       if (method === 'pushRepShortagesToPayroll') continue;
-      if (method === 'listPendingTransferReviews' || method === 'confirmTransferReview') {
+      if (SUPERVISOR_OR_ACCOUNTING.has(method)) {
         assert.deepEqual(
           Reflect.getMetadata(REQUIRED_ANY_PERMISSIONS_KEY, proto[method]) || [],
           ['deliveryRepsAdmin', 'accounting'],
-          `${method} must require supervisor-or-accounting (transfer-under-review queue)`,
+          `${method} must require supervisor-or-accounting`,
         );
         assert.equal(
           Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, proto[method]),

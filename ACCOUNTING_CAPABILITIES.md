@@ -12,6 +12,17 @@
 
 ## التحديثات الحالية
 
+<a id="cap-account-ledger-drilldown-and-journal-search-2026-12-29"></a>
+### دفتر حركات الحساب (Drill-Down)، بحث القيود اليومية، وتفصيل حساب 7200 (2026-12-29)
+* **السلوك والضوابط:**
+  1. **دفتر حركات الحساب (`GET /api/accounting/accounts/:id/ledger` و`/accounting/ledger/:accountId`):** صفحة كشف حساب واحدة موحدة تحسب رصيد أول الفترة، إجمالي المدين والدائن، والرصيد الجاري التراكمي بدقة عملة المنشأة وتوقيتها مع توزيع حسب مصدر الحركة، ومعاينة فورية للقيد الكامل بكل سطوره وأسماء المنفذين والمعتمدين وشارات العكس وروابط المصدر المباشرة (`resolveJournalSourceLink`).
+  2. **النقر المباشر من القوائم والتقارير المالية:** أصبحت أكواد وأسماء وأرصدة الحسابات قابلة للنقر لفتح دفتر حركات الحساب بنفس الفترة في `TrialBalancePage`، و`AccountingAccountsPage`، و`BalanceSheetPage`، و`AccountingFinancialSummaryPage` (مع إضافة `accountId` لصفوف `getFinancialSummary`).
+  3. **تفصيل سطري لمصادر حساب الخسائر (`7200` / `7220`) في ميزان المراجعة:** يعرض `TrialBalanceService` و`buildTrialBalance` تفصيل رصيد `7200`/`7220` حسب `source_type` (مثل `إعفاء عجز مندوب`) تحت اسم الحساب مباشرة دون ترحيل بيانات تاريخية، مع دعم حساب `7220 - خسائر إعفاء عجز المناديب` وحساب `3150 - جاري الشريك / مسحوبات المالك` وحساب `1125 - محافظ إلكترونية وتحويلات إنستاباي` في `journal-posting-core.service.ts`.
+  4. **بحث وفلترة القيود اليومية من السيرفر (`GET /api/accounting/journal-entries`):** دعم `q` (بحث ذكي برقم القيد أو الوصف أو كود الحساب أو المبلغ)، `accountId`، `amountMin`/`amountMax`، `repId`، `tripId`، `customerId`، `createdBy`، و`reversalState` عبر `EXISTS` بدون تكرار الصفوف، مع إظهار إجمالي القيود الحقيقي `totalItems` وأسماء المنفذين وروابط المصادر في `AccountingJournalEntriesPage`.
+* **القيود المعلنة:** القيود اليدوية أو التاريخية التي لا تحمل `source_id` تُعرض صراحة بدون اختراع روابط مصدر؛ والتحقق الشامل عبر `ci-fast` / `ci-full` مؤجل حتى الدفع إلى GitHub.
+* **مصادر التنفيذ والاختبار:** `backend/src/modules/accounting/{engines/account-ledger.engine.ts,engines/account-ledger.engine.spec.ts,services/account-ledger.service.ts,services/accounting-journals-read.service.ts,services/trial-balance.service.ts,engines/trial-balance.engine.ts,services/accounting-reports.service.ts,dto/accounting.dto.ts,accounting.controller.ts,accounting.module.ts}` و`frontend/src/features/accounting/{pages/AccountLedgerPage.tsx,hooks/useAccountLedger.ts,pages/TrialBalancePage.tsx,pages/AccountingAccountsPage.tsx,pages/BalanceSheetPage.tsx,pages/AccountingFinancialSummaryPage.tsx,pages/AccountingJournalEntriesPage.tsx,api/accounting.api.ts,routes.tsx}`.
+* **مجالات مرتبطة:** ملف تتبع العجز ومسار التصحيح كتحويل وحوكمة الإعفاء موثّقة في ملفها المالك [VANS_CAPABILITIES.md](VANS_CAPABILITIES.md#cap-van-shortage-case-and-transfer-correction-2026-12-29).
+
 <a id="cap-core-hardening-package4"></a>
 ### الحزمة 4 لتحصين القلب المحاسبي والمخزني: عزل المنشآت، حماية التقارير، الرصيد التشغيلي، ومطابقة كل مخزن (15 December 2026)
 * **حالة القدرة:** منفذة ومحققة فعلياً على PGlite عبر `backend/test/critical/core-hardening-package4.spec.ts` و`accounting-integrity-4b1.spec.ts` و`sale-edit-remediation.spec.ts` و`sale-edit-remediation-wiring.spec.ts` و`branch-sellable-locations.spec.ts` و`van-pre-sales-customer-attribution.spec.ts` و`storefront-order-entitlement.spec.ts` و`storefront-stock-reaper.spec.ts` وحراس المعمارية (`module-boundary`, `file-size-cap-guard`, `financial-tables-writes`, `project-maps`, `phase1-final-s9-test-file-wiring`).

@@ -1,5 +1,12 @@
 import { http } from '@/lib/http';
 import { buildIdempotencyHeaders } from '@/lib/idempotency';
+import {
+  fetchAccountLedger,
+  type JournalEntryDetail,
+  type JournalEntryListItem,
+} from './account-ledger.api';
+
+export * from './account-ledger.api';
 
 export type AccountingAccount = {
   id: string;
@@ -43,52 +50,8 @@ export function isCashBankAccount(
   return a?.flags?.isCashBank === true;
 }
 
-export type JournalEntryListItem = {
-  id: string;
-  entryNo: string;
-  entryDate: string;
-  description: string;
-  sourceType: string;
-  sourceId: string;
-  status: 'draft' | 'posted' | 'cancelled' | string;
-  repName?: string;
-  costCenterName?: string;
-};
-
-export type JournalEntryLine = {
-  id: string;
-  accountId: string;
-  accountCode?: string;
-  accountNameAr?: string;
-  accountNameEn?: string;
-  costCenterId?: number | null;
-  costCenterCode?: string | null;
-  costCenterName?: string | null;
-  description: string;
-  debit: number;
-  credit: number;
-};
-
-export type JournalEntryDetail = {
-  canReverse?: boolean;
-  reversedByEntryId?: string | null;
-  reversalOfEntryId?: string | null;
-  id: string;
-  entryNo: string;
-  entryDate: string;
-  description: string;
-  sourceType: string;
-  sourceId: string;
-  status: 'draft' | 'posted' | 'cancelled' | string;
-  lines: JournalEntryLine[];
-  totals?: {
-    debit: number;
-    credit: number;
-    balanced?: boolean;
-  };
-};
-
 export type FinancialSummaryBreakdownRow = {
+  accountId?: string;
   accountCode: string;
   accountNameAr: string;
   amount: number;
@@ -254,6 +217,7 @@ export type CreateManualJournalEntryPayload = {
 
 export const accountingApi = {
   accounts: () => http<{ accounts: AccountingAccount[] }>('/api/accounting/accounts'),
+  accountLedger: fetchAccountLedger,
   createAccount: (body: Partial<AccountingAccount>) => http<{ ok: boolean; accountId: string }>('/api/accounting/accounts', { method: 'POST', body: JSON.stringify(body) }),
   updateAccount: (id: string, body: Partial<AccountingAccount>) => http<{ ok: boolean }>(`/api/accounting/accounts/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteAccount: (id: string) => http<{ ok: boolean }>(`/api/accounting/accounts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -560,6 +524,8 @@ export interface TrialBalanceRow {
   // 1130 only: customer debt vs cash in rep custody, reconciling to
   // the row total (computed by the backend, display-only here).
   receivableSplit?: { customer: number; custody: number; total: number };
+  // 7200 / 7220 read-side source breakdown so owners immediately see what caused the balance.
+  sourceBreakdown?: Array<{ sourceType: string; net: number; count: number }>;
 }
 
 export interface TrialBalanceReportData {

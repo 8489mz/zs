@@ -182,6 +182,18 @@ site(
     'insertPostedJournal',
   ),
 );
+// Governed shortage transfer settlement: when debiting a cash/bank account, the treasury row matches its journal.
+site(
+  'accounting/services/van-and-delivery-posting/post-rep-shortage-transfer-correction.slice.ts',
+  'ensureTreasuryRow',
+  RECORD,
+  1,
+  here(
+    'accounting/services/van-and-delivery-posting/post-rep-shortage-transfer-correction.slice.ts',
+    'postRepShortageTransferSettlement',
+    'postDomainJournal',
+  ),
+);
 paired(`${VAN}/van-targets.service.ts`, 'settleRepCommission', RECORD, 1, 'postExpense');
 site(
   `${VAN}/van-trip-lifecycle/settle-trip.service.ts`,

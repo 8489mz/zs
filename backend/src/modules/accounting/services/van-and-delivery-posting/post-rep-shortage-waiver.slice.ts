@@ -57,6 +57,7 @@ export class PostRepShortageWaiverSlice {
     params: {
       amount: number;
       entryType?: 'cash_shortage' | 'stock_shortage' | 'expense_reimbursement_due';
+      expenseAccountCode?: '7200' | '7220';
       branchId: number | null;
       locationId: number | null;
       repId?: number | null;
@@ -74,10 +75,11 @@ export class PostRepShortageWaiverSlice {
     }
     const entryType = params.entryType ?? 'stock_shortage';
     const isReimbursement = entryType === 'expense_reimbursement_due';
+    const lossAccountCode = params.expenseAccountCode === '7220' ? '7220' : '7200';
     const expenseAccountId = await this.resolveSystemAccountByCode(
       queryable,
       scope.tenantId,
-      isReimbursement ? '6400' : '7200',
+      isReimbursement ? '6400' : lossAccountCode,
     );
     const custodyAccountId = await this.resolveSystemAccountByCode(queryable, scope.tenantId, '1160');
     const existing = await queryable

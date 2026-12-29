@@ -7,7 +7,11 @@ import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { getTenantTimezone, tenantDayEndInstant, todayTenantDate } from '../../../common/utils/tenant-timezone.util';
 import { tenantBaseCurrency } from '../accounting-currency';
 import { currencyMoneyDigits } from '../engines/money-minor-units.engine';
-import { buildTrialBalance, TrialBalanceReportData } from '../engines/trial-balance.engine';
+import {
+  buildTrialBalance,
+  TrialBalanceReportData,
+  type AccountSourceBreakdownInput,
+} from '../engines/trial-balance.engine';
 
 /* Trial balance service (INV-TRIAL-BALANCE-PAGE): one dedicated read of the
  * posted general ledger, per account, as of a date. Same source and same
@@ -104,6 +108,51 @@ export class TrialBalanceService {
       };
     }
 
+    // Read-side source breakdown on adjustment-loss accounts (7200 / 7220) so
+    // owners immediately see whether the balance came from a rep shortage waiver,
+    // van stock shortage, FX revaluation, or manual entry without leaving Trial Balance.
+    const lossBreakdownAccountIds = accounts
+      .filter((acc) => String(acc.code) === '7200' || String(acc.code) === '7220')
+      .map((acc) => Number(acc.id));
+    const sourceBreakdownInputs: AccountSourceBreakdownInput[] = [];
+    if (lossBreakdownAccountIds.length > 0) {
+      let bdQuery = this.db
+        .selectFrom('journal_entry_lines as jel')
+        .innerJoin('journal_entries as je', (join: any) =>
+          join.onRef('je.id', '=', 'jel.journal_entry_id').onRef('je.tenant_id', '=', 'jel.tenant_id'),
+        )
+        .select([
+          'jel.account_id',
+          sql<string>`COALESCE(je.source_type, 'manual')`.as('source_type'),
+          sql<number>`COALESCE(SUM(jel.debit - jel.credit), 0)`.as('net'),
+          sql<number>`COUNT(*)`.as('count'),
+        ])
+        .where('je.tenant_id', '=', tenantId)
+        .where('jel.tenant_id', '=', tenantId)
+        .where('je.status', '=', 'posted')
+        .where('je.entry_date', '<', targetExclusive)
+        .where('jel.account_id', 'in', lossBreakdownAccountIds)
+        .groupBy(['jel.account_id', 'je.source_type']);
+      if (params.branchId) {
+        bdQuery = bdQuery.where('jel.branch_id', '=', params.branchId);
+      }
+      const bdRows = await bdQuery.execute();
+      const byAcc = new Map<number, Array<{ sourceType: string; net: number; count: number }>>();
+      for (const r of bdRows) {
+        const aid = Number(r.account_id);
+        const list = byAcc.get(aid) || [];
+        list.push({
+          sourceType: String(r.source_type || 'manual'),
+          net: Number(r.net || 0),
+          count: Number(r.count || 0),
+        });
+        byAcc.set(aid, list);
+      }
+      for (const [aid, items] of byAcc.entries()) {
+        sourceBreakdownInputs.push({ accountId: aid, items });
+      }
+    }
+
     return buildTrialBalance(
       asOfDay,
       accounts.map((acc) => ({
@@ -120,6 +169,7 @@ export class TrialBalanceService {
       })),
       digits,
       receivableSplitInput,
+      sourceBreakdownInputs,
     );
   }
 }
