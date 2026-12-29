@@ -509,7 +509,7 @@ describe('VanSalesMobilePage collection amount must be positive (R10-P0-3)', () 
   it('(6) amount -100 -> retained visible invalid at the input, proof disabled, recordCollection never called', async () => {
     await openCollectionWithCustomer();
     fireEvent.change(amountInput(), { target: { value: '-100' } });
-    expect(screen.getByRole('alert').textContent).toContain('من غير فاصلة');
+    expect(screen.getByRole('alert').textContent).toContain('دون فاصلة');
     expect((amountInput() as HTMLInputElement).value).toBe('-100');
     expect(proofButton()).toBeDisabled();
     fireEvent.click(proofButton());

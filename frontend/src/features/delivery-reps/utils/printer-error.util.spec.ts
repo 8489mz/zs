@@ -20,7 +20,7 @@ describe('INV-VAN-PRINTER-ERROR-ARABIC', () => {
   });
 
   it('never surfaces unknown English', () => {
-    expect(mapPrinterError('weird failure 42')).toBe('تعذرت الطباعة، جرّب تاني');
+    expect(mapPrinterError('weird failure 42')).toBe('تعذرت الطباعة، يرجى إعادة المحاولة');
   });
 
   it('passes Arabic through', () => {

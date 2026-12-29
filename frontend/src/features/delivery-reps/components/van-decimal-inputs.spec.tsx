@@ -86,7 +86,7 @@ describe("van decimal inputs (INV-VAN-DECIMAL-INPUT-DRAFT)", () => {
     fireEvent.change(input, { target: { value: "1,250" } });
     expect(input.value).toBe("1,250");
     expect(screen.getByTestId("cash").textContent).toBe("1,250");
-    expect(screen.getByRole("alert").textContent).toContain("من غير فاصلة");
+    expect(screen.getByRole("alert").textContent).toContain("دون فاصلة");
   });
 
   it("cash discount .5 equals 0.5", () => {
@@ -103,7 +103,7 @@ describe("van decimal inputs (INV-VAN-DECIMAL-INPUT-DRAFT)", () => {
     fireEvent.focus(input);
     fireEvent.change(input, { target: { value: "1,250" } });
     expect(input.value).toBe("1,250");
-    expect(screen.getByRole("alert").textContent).toContain("من غير فاصلة");
+    expect(screen.getByRole("alert").textContent).toContain("دون فاصلة");
   });
 
   it("load weight 2.5 stays 2.5, not 25", () => {
