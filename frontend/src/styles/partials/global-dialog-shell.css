@@ -451,6 +451,19 @@ body.dialog-shell-open .pos-body {
   text-align: center;
 }
 
+/* Van typed-qty stepper (INV-VAN-TYPED-QTY): same dialog width:100%
+   trap stretched the 58px qty box across the picker row and squeezed
+   the product name (owner screenshot 2026-12-29). Keep it number-sized
+   in dialogs and anywhere else the stepper renders. */
+input.van-qty-input {
+  width: 58px !important;
+  min-width: 58px !important;
+  max-width: 58px !important;
+  flex: 0 0 58px !important;
+  padding: 1px 4px !important;
+  text-align: center;
+}
+
 .dialog-description {
   line-height: 1.8;
 }

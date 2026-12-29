@@ -53,6 +53,9 @@ describe("VanQtyStepper typed quantity", () => {
     renderStepper(1);
     const input = screen.getByLabelText("كمية الصنف") as HTMLInputElement;
     expect(input.tagName).toBe("INPUT");
+    // van-qty-input class carries the CSS exemption from the dialog
+    // width:100% !important rule that stretched the box (2026-12-29).
+    expect(input.classList.contains("van-qty-input")).toBe(true);
     expect(input.inputMode).toBe("decimal");
     expect(input.value).toBe("1");
     expect(document.activeElement).not.toBe(input);
