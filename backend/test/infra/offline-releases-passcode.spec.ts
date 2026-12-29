@@ -23,6 +23,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { freshPGlite } from '../helpers/pglite-clone';
 import { Kysely } from 'kysely';
+import { translateErrorMessageFromCode } from '../../src/common/errors/error-translations';
 import { PGliteDialect } from 'kysely-pglite-dialect';
 import { Database } from '../../src/database/database.types';
 import {
@@ -393,6 +394,30 @@ async function main() {
     } finally {
       await new Promise<void>((resolve) => stubServer.close(() => resolve()));
     }
+
+    // 9. Error translator preserves specific Arabic messages for UPDATE_*_INVALID codes
+    // instead of replacing them with generic 'البيانات المدخلة غير صحيحة.'.
+    const registryTranslated = translateErrorMessageFromCode(
+      'UPDATE_REGISTRY_INVALID',
+      'Registry release has no valid SHA-256 pin',
+      400,
+    );
+    assert.notEqual(registryTranslated, 'البيانات المدخلة غير صحيحة.');
+    assert.ok(
+      registryTranslated.includes('سجل التحديثات'),
+      `expected specific Arabic message, got: ${registryTranslated}`,
+    );
+
+    const passcodeTranslated = translateErrorMessageFromCode(
+      'UPDATE_PASSCODE_INVALID',
+      'Passcode verification failed',
+      400,
+    );
+    assert.notEqual(passcodeTranslated, 'البيانات المدخلة غير صحيحة.');
+    assert.ok(
+      passcodeTranslated.includes('كود تفعيل التحديث'),
+      `expected specific Arabic message, got: ${passcodeTranslated}`,
+    );
 
     process.stdout.write('offline-releases-passcode.spec: ok\n');
   } finally {

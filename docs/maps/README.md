@@ -83,7 +83,7 @@
 | [`saas-admin`](frontend/saas-admin.md) | DAG | 31 | 4 | 1 | 4 | saas-admin, tenant-subscription |
 | [`sales`](frontend/sales.md) | DAG | 74 | 20 | 9 | 15 | sales |
 | [`services`](frontend/services.md) | DAG | 12 | 1 | 1 | 0 | services |
-| [`settings`](frontend/settings.md) | DAG | 196 | 7 | 6 | 29 | settings, tenant-subscription |
+| [`settings`](frontend/settings.md) | DAG | 196 | 7 | 6 | 30 | settings, tenant-subscription |
 | [`storefront`](frontend/storefront.md) | DAG | 135 | 15 | 4 | 8 | bosta, gcc-shipping, storefront |
 | [`suppliers`](frontend/suppliers.md) | DAG | 22 | 3 | 4 | 4 | partners |
 | [`tax-integration`](frontend/tax-integration.md) | DAG | 3 | 0 | 0 | 0 | tax-integration |

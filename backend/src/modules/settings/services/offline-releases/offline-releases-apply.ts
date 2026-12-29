@@ -77,12 +77,13 @@ function recordPreflightFailure(
 ): BadRequestException {
   const now = new Date().toISOString();
   const logPath = appendUpdaterLog(portableRoot, params.stage, 'ERROR', params.technicalError, params.errorCode);
-  const errorMessageAr =
-    params.messageOverride ||
-    mapUpdaterErrorToArabic(params.errorCode, params.stage, {
-      technicalError: params.technicalError,
-      requiresElevation: params.requiresElevation,
-    });
+  const hasArabicOverride = Boolean(params.messageOverride && /[\u0600-\u06FF]/.test(params.messageOverride));
+  const errorMessageAr = hasArabicOverride
+    ? params.messageOverride!
+    : mapUpdaterErrorToArabic(params.errorCode, params.stage, {
+        technicalError: params.technicalError,
+        requiresElevation: params.requiresElevation,
+      });
   const record: UpdaterStatusRecord = {
     runId: params.runId,
     fromVersion: params.fromVersion,

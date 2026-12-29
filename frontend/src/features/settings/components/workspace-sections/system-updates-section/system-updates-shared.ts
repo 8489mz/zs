@@ -159,10 +159,20 @@ export function parseUpdateApiError(
 ): UpdateFailureDetails {
   const e = err as {
     message?: string;
+    code?: string;
+    details?: Record<string, unknown>;
     data?: Record<string, unknown>;
     response?: { data?: Record<string, unknown> };
   } | null;
-  const payload = (e?.data ?? e?.response?.data ?? {}) as Record<string, unknown>;
+  const outer = (
+    (e?.details && typeof e.details === 'object' ? e.details : null) ??
+    (e?.data && typeof e.data === 'object' ? e.data : null) ??
+    (e?.response?.data && typeof e.response.data === 'object' ? e.response.data : null) ??
+    {}
+  ) as Record<string, unknown>;
+  const inner =
+    outer.error && typeof outer.error === 'object' ? (outer.error as Record<string, unknown>) : {};
+  const payload: Record<string, unknown> = { ...outer, ...inner };
   const stage: UpdateStage = isUpdateStage(payload.stage) ? payload.stage : fallbackStage;
   const stageMeta = UPDATE_STAGES_META[stage];
   const rawMessage =
@@ -174,11 +184,15 @@ export function parseUpdateApiError(
     (typeof payload.technicalDetails === 'string' && payload.technicalDetails.trim()) ||
     (typeof payload.technicalError === 'string' && payload.technicalError.trim()) ||
     (typeof payload.message === 'string' && payload.message !== rawMessage ? payload.message : undefined);
+  const errorCode =
+    (typeof payload.code === 'string' && payload.code.trim()) ||
+    (typeof e?.code === 'string' && e.code.trim()) ||
+    undefined;
 
   return {
     stage,
     stageLabelAr: (typeof payload.stageLabelAr === 'string' && payload.stageLabelAr) || stageMeta.shortLabelAr,
-    errorCode: typeof payload.code === 'string' ? payload.code : undefined,
+    errorCode,
     errorMessageAr: rawMessage,
     technicalError,
     requiresElevation: Boolean(payload.requiresElevation),

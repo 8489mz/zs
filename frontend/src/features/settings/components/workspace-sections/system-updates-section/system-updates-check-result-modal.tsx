@@ -150,38 +150,54 @@ export function SystemUpdatesCheckResultModal({ updateCheckResult, setUpdateChec
                     </div>
                   )}
 
-                  {/* Passcode Input */}
-                  <div style={{ marginBottom: '16px' }}>
-                    <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                      {t('settings.workspace_sections.system_updates_section.s71', "كود تفعيل التحديث المعتمد:")}
-                    </label>
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      data-lpignore="true"
-                      data-1p-ignore="true"
-                      data-form-type="other"
-                      style={{
-                        width: '100%',
-                        height: '44px',
-                        background: '#f8fafc',
-                        border: '1.5px solid #cbd5e1',
-                        borderRadius: '10px',
-                        color: '#0f172a',
-                        padding: '0 14px',
-                        fontSize: '14.5px',
-                        fontFamily: 'monospace',
-                        fontWeight: 700,
-                        direction: 'ltr',
-                        textAlign: 'center',
-                        outline: 'none',
-                        boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.05)'
-                      }}
-                      placeholder="ZS-UPD-XXXX-XXXX"
-                      value={onlineUpdatePasscode}
-                      onChange={(e) => setOnlineUpdatePasscode(e.target.value)}
-                    />
-                  </div>
+                  {/* Passcode Input (only when release requiresPasscode !== false) */}
+                  {updateCheckResult.data?.requiresPasscode !== false ? (
+                    <div style={{ marginBottom: '16px' }}>
+                      <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+                        {t('settings.workspace_sections.system_updates_section.s71', "كود تفعيل التحديث المعتمد:")}
+                      </label>
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        data-lpignore="true"
+                        data-1p-ignore="true"
+                        data-form-type="other"
+                        style={{
+                          width: '100%',
+                          height: '44px',
+                          background: '#f8fafc',
+                          border: '1.5px solid #cbd5e1',
+                          borderRadius: '10px',
+                          color: '#0f172a',
+                          padding: '0 14px',
+                          fontSize: '14.5px',
+                          fontFamily: 'monospace',
+                          fontWeight: 700,
+                          direction: 'ltr',
+                          textAlign: 'center',
+                          outline: 'none',
+                          boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.05)',
+                          boxSizing: 'border-box',
+                        }}
+                        placeholder="ZS-UPD-XXXX-XXXX"
+                        value={onlineUpdatePasscode}
+                        onChange={(e) => setOnlineUpdatePasscode(e.target.value)}
+                      />
+                    </div>
+                  ) : (
+                    <div style={{
+                      padding: '10px 14px',
+                      background: '#eef2ff',
+                      borderRadius: '10px',
+                      border: '1px solid #c7d2fe',
+                      fontSize: '12.5px',
+                      color: '#1e1b4b',
+                      fontWeight: 700,
+                      marginBottom: '16px',
+                    }}>
+                      تحديث مجاني لإصلاح الأعطال — لا يتطلب كود تفعيل، اضغط «تطبيق الترقية الآن» للبدء فوراً.
+                    </div>
+                  )}
 
                   {/* Security Notice */}
                   <div style={{
@@ -220,7 +236,7 @@ export function SystemUpdatesCheckResultModal({ updateCheckResult, setUpdateChec
                             updateCheckResult.data.latestVersion,
                             updateCheckResult.data.patchUrl,
                             updateCheckResult.data.changelog ?? undefined,
-                            onlineUpdatePasscode
+                            updateCheckResult.data?.requiresPasscode !== false ? onlineUpdatePasscode : ''
                           );
                         }
                       }}
