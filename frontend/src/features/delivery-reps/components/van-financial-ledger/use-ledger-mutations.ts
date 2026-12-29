@@ -48,17 +48,33 @@ export function useLedgerMutations(args: {
       method,
       notes,
       reason,
+      waiverReasonCode,
+      evidenceUrl,
+      soloOverrideAcknowledged,
     }: {
       id: number;
       method: 'cash' | 'waiver';
       notes?: string;
       reason?: string;
+      waiverReasonCode?: string;
+      evidenceUrl?: string;
+      soloOverrideAcknowledged?: boolean;
     }) =>
       idempotency.run(
-        (key) => vanSalesApi.settleRepFinancialItem(id, { method, notes, reason }, key),
+        (key) =>
+          vanSalesApi.settleRepFinancialItem(
+            id,
+            { method, notes, reason, waiverReasonCode, evidenceUrl, soloOverrideAcknowledged },
+            key,
+          ),
         {
           scope: `van-ledger:settle:${id}`,
-          fingerprint: JSON.stringify({ method, notes: notes || '', reason: reason || '' }),
+          fingerprint: JSON.stringify({
+            method,
+            notes: notes || '',
+            reason: reason || '',
+            waiverReasonCode: waiverReasonCode || '',
+          }),
         },
       ),
     onSuccess: (res) => {

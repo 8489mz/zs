@@ -13,6 +13,44 @@ import {
   Min,
 } from 'class-validator';
 
+export class AccountLedgerQueryDto {
+  @IsOptional()
+  @IsDateString()
+  dateFrom?: string;
+
+  @IsOptional()
+  @IsDateString()
+  dateTo?: string;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  branchId?: number;
+
+  @IsOptional()
+  @IsString()
+  sourceType?: string;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(10000)
+  page?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(200)
+  pageSize?: number;
+}
+
 export class JournalEntriesQueryDto {
   @IsOptional()
   @IsDateString()
@@ -29,6 +67,56 @@ export class JournalEntriesQueryDto {
   @IsOptional()
   @IsString()
   sourceType?: string;
+
+  @IsOptional()
+  @IsString()
+  q?: string;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  accountId?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  amountMin?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  amountMax?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  repId?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  tripId?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  customerId?: number;
+
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  createdBy?: number;
+
+  @IsOptional()
+  @IsIn(['all', 'active', 'reversed', 'reversal'])
+  reversalState?: 'all' | 'active' | 'reversed' | 'reversal';
 
   @Type(() => Number)
   @IsOptional()

@@ -128,7 +128,14 @@ export const vanVisitsLedgerApi = {
 
   settleRepFinancialItem: async (
     id: number,
-    payload: { method: 'cash' | 'waiver'; notes?: string; reason?: string },
+    payload: {
+      method: 'cash' | 'waiver';
+      notes?: string;
+      reason?: string;
+      waiverReasonCode?: string;
+      evidenceUrl?: string;
+      soloOverrideAcknowledged?: boolean;
+    },
     idempotencyKey?: string,
   ): Promise<{ ok: boolean; id: number; status: string; receiptVoucherNo?: string }> => {
     return http(`/api/van-sales/admin/financial-ledger/${id}/settle`, {
@@ -136,6 +143,71 @@ export const vanVisitsLedgerApi = {
       body: JSON.stringify(payload),
       headers: buildIdempotencyHeaders(idempotencyKey),
     });
+  },
+
+  getShortageCase: async (
+    id: number,
+    params?: { page?: number; pageSize?: number },
+  ): Promise<any> => {
+    const q = new URLSearchParams();
+    if (params?.page) q.set('page', String(params.page));
+    if (params?.pageSize) q.set('pageSize', String(params.pageSize));
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return http(`/api/van-sales/admin/financial-ledger/${id}/case${qs}`);
+  },
+
+  correctShortageAsTransfer: async (
+    id: number,
+    payload: {
+      amount: number;
+      transferChannel: 'instapay' | 'wallet' | 'bank_transfer' | 'owner_personal' | 'clearing';
+      transferReference: string;
+      transferDate?: string;
+      targetAccountId?: number;
+      linkedCustomerPaymentId?: number;
+      linkedSaleId?: number;
+      linkedCustomerId?: number;
+      evidenceUrl?: string;
+      evidenceBase64?: string;
+      evidenceFilename?: string;
+      evidenceMimeType?: string;
+      evidenceSha256?: string;
+      allowDuplicateEvidenceWithReason?: boolean;
+      priorYearCreditAccountCode?: '7100' | '3200';
+      reason: string;
+    },
+    idempotencyKey?: string,
+  ): Promise<any> => {
+    return http(`/api/van-sales/admin/financial-ledger/${id}/correct-as-transfer`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: buildIdempotencyHeaders(idempotencyKey),
+    });
+  },
+
+  markShortageUnderReview: async (
+    id: number,
+    payload: { notes: string },
+  ): Promise<{ ok: boolean; id: number; status: string; notes: string }> => {
+    return http(`/api/van-sales/admin/financial-ledger/${id}/mark-under-review`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getWaiversAuditReport: async (params?: {
+    dateFrom?: string;
+    dateTo?: string;
+    repId?: number;
+    onlySoloOverride?: boolean;
+  }): Promise<any> => {
+    const q = new URLSearchParams();
+    if (params?.dateFrom) q.set('dateFrom', params.dateFrom);
+    if (params?.dateTo) q.set('dateTo', params.dateTo);
+    if (params?.repId) q.set('repId', String(params.repId));
+    if (params?.onlySoloOverride) q.set('onlySoloOverride', 'true');
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return http(`/api/van-sales/admin/financial-ledger/waivers-audit${qs}`);
   },
 
   pushRepShortagesToPayroll: async (payload: {

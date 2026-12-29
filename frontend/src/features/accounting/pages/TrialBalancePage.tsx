@@ -12,6 +12,7 @@ import { Button } from '@/shared/ui/button';
 import { formatCurrency } from '@/lib/format';
 import { CheckIcon, XIcon, DownloadIcon, PrinterIcon } from '@/shared/components/icons/AppIcons';
 import { PageHeader } from '@/shared/components/page-header';
+import { labelInternalCode } from '@/shared/lib/internal-code-labels';
 import { useTrialBalance, type TrialBalanceReportData } from '../hooks/useTrialBalance';
 
 /* Local calendar date (never UTC toISOString: near midnight in UTC+2 the
@@ -209,11 +210,38 @@ export function TrialBalancePage() {
                     <tbody>
                       {report.rows.map((row) => {
                         const rowName = isEn ? (row.nameEn || translateUiText(row.nameAr) || row.nameAr) : row.nameAr;
+                        const openLedger = () =>
+                          navigate(`/accounting/ledger/${encodeURIComponent(String(row.id))}?dateTo=${encodeURIComponent(asOfDate)}`);
                         return (
-                          <tr key={row.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                            <td style={{ padding: '8px 4px', color: '#64748b', width: '80px' }}>{row.code}</td>
+                          <tr
+                            key={row.id}
+                            onClick={openLedger}
+                            title={isEn ? 'Click to view account movements' : 'اضغط لفتح كشف حركات الحساب'}
+                            style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer' }}
+                          >
+                            <td style={{ padding: '8px 4px', color: '#170e5e', fontWeight: 700, fontFamily: 'monospace', width: '80px' }}>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openLedger();
+                                }}
+                                style={{ border: 'none', background: 'none', padding: 0, color: '#170e5e', fontWeight: 800, fontFamily: 'monospace', cursor: 'pointer', textDecoration: 'underline' }}
+                              >
+                                {row.code}
+                              </button>
+                            </td>
                             <td style={{ padding: '8px 4px', fontWeight: 600, color: '#1e293b' }}>
-                              {rowName}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openLedger();
+                                }}
+                                style={{ border: 'none', background: 'none', padding: 0, color: '#1e293b', fontWeight: 600, cursor: 'pointer', textAlign: 'right' }}
+                              >
+                                {rowName}
+                              </button>
                               {row.receivableSplit && (
                                 <div style={{ fontSize: '0.75rem', fontWeight: 500, color: '#64748b', marginTop: '2px' }}>
                                   {isEn ? 'Customer debt' : 'ديون عملاء'}: {formatCurrency(row.receivableSplit.customer)}
@@ -221,11 +249,36 @@ export function TrialBalancePage() {
                                   {isEn ? 'Rep custody cash' : 'عهدة نقدية لدى المندوب'}: {formatCurrency(row.receivableSplit.custody)}
                                 </div>
                               )}
+                              {row.sourceBreakdown && row.sourceBreakdown.length > 0 && (
+                                <div style={{ fontSize: '0.74rem', fontWeight: 500, color: '#475569', marginTop: '3px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                  {row.sourceBreakdown.map((item) => (
+                                    <span
+                                      key={item.sourceType}
+                                      style={{
+                                        backgroundColor: '#f8fafc',
+                                        border: '1px solid #e2e8f0',
+                                        borderRadius: '5px',
+                                        padding: '1px 6px',
+                                        color: '#334155',
+                                      }}
+                                    >
+                                      {labelInternalCode(item.sourceType, isEn)}: {formatCurrency(item.net)}
+                                      {item.count === 1
+                                        ? isEn
+                                          ? ' (1 entry)'
+                                          : ' (حركة واحدة)'
+                                        : isEn
+                                          ? ` (${item.count} entries)`
+                                          : ` (${item.count} حركات)`}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                             </td>
-                            <td style={{ padding: '8px 4px', textAlign: 'left', fontWeight: 700, color: '#0f172a' }}>
+                            <td style={{ padding: '8px 4px', textAlign: 'left', fontWeight: 700, color: row.debit > 0 ? '#170e5e' : '#0f172a' }}>
                               {formatCurrency(row.debit)}
                             </td>
-                            <td style={{ padding: '8px 4px', textAlign: 'left', fontWeight: 700, color: '#0f172a' }}>
+                            <td style={{ padding: '8px 4px', textAlign: 'left', fontWeight: 700, color: row.credit > 0 ? '#170e5e' : '#0f172a' }}>
                               {formatCurrency(row.credit)}
                             </td>
                           </tr>

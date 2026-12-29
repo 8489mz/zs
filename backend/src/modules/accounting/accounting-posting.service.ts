@@ -28,6 +28,7 @@ import { SalesAndReturnsPostingService } from './services/sales-returns-posting.
 import { PurchasesAndTreasuryPostingService } from './services/purchases-treasury-posting.service';
 import { HrPayrollPostingService } from './services/hr-payroll-posting.service';
 import { VanAndDeliveryPostingService } from './services/van-and-delivery-posting.service';
+import type { RepShortageTransferSettlementParams, RepShortageWaiverReversalParams } from './services/van-and-delivery-posting/post-rep-shortage-transfer-correction.slice';
 import { InventoryManufacturingCashPostingService } from './services/inventory-manufacturing-cash-posting.service';
 
 export type DbOrTx = Kysely<Database> | Transaction<Database>;
@@ -680,21 +681,14 @@ export class AccountingPostingService {
     return this.vanAndDeliveryPosting.postRepShortageCashCollection(queryable, settlementItemId, params, auth);
   }
 
-  async postRepShortageWaiver(
-    queryable: DbOrTx,
-    settlementItemId: number,
-    params: {
-      amount: number;
-      entryType?: 'cash_shortage' | 'stock_shortage' | 'expense_reimbursement_due';
-      branchId: number | null;
-      locationId: number | null;
-      repId?: number | null;
-      repName?: string | null;
-      costCenterId?: number | null;
-    },
-    auth: AuthContext,
-  ): Promise<number> {
+  async postRepShortageWaiver(queryable: DbOrTx, settlementItemId: number, params: { amount: number; entryType?: 'cash_shortage' | 'stock_shortage' | 'expense_reimbursement_due'; expenseAccountCode?: '7200' | '7220'; branchId: number | null; locationId: number | null; repId?: number | null; repName?: string | null; costCenterId?: number | null }, auth: AuthContext): Promise<number> {
     return this.vanAndDeliveryPosting.postRepShortageWaiver(queryable, settlementItemId, params, auth);
+  }
+  async postRepShortageWaiverReversal(queryable: DbOrTx, resolutionId: number, params: RepShortageWaiverReversalParams, auth: AuthContext): Promise<{ journalEntryId: number; creditAccountCode: string; isPriorFiscalYearClosed: boolean }> {
+    return this.vanAndDeliveryPosting.postRepShortageWaiverReversal(queryable, resolutionId, params, auth);
+  }
+  async postRepShortageTransferSettlement(queryable: DbOrTx, resolutionId: number, params: RepShortageTransferSettlementParams, auth: AuthContext): Promise<{ journalEntryId: number; targetAccountId: number; targetAccountCode: string; wroteTreasuryRow: boolean }> {
+    return this.vanAndDeliveryPosting.postRepShortageTransferSettlement(queryable, resolutionId, params, auth);
   }
 
   async postRepExpenseReimbursementPayout(

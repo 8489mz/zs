@@ -8,7 +8,7 @@
 
 | Module | Tier | SCC | Files | Routes | Tables W/R | FE Counterparts |
 | --- | --- | --- | ---: | ---: | --- | --- |
-| [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 135 | 95 | 30/81 | accounting |
+| [`accounting`](backend/accounting.md) | Core (Tier 1) | DAG | 138 | 96 | 30/82 | accounting |
 | [`activation`](backend/activation.md) | Core (Tier 1) | DAG | 12 | 5 | 6/2 | activation |
 | [`addons`](backend/addons.md) | Secondary | DAG | 5 | 10 | 4/5 | pos, products |
 | [`ai-copilot`](backend/ai-copilot.md) | Secondary | DAG | 15 | 13 | 5/17 | ai-copilot |
@@ -18,7 +18,7 @@
 | [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 27 | 21 | 7/24 | products |
 | [`contracting`](backend/contracting.md) | Tier-2 Quarantine | DAG | 55 | 148 | 48/51 | contracting |
 | [`crm`](backend/crm.md) | Secondary | DAG | 4 | 9 | 3/4 | crm |
-| [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 196 | 157 | 42/69 | delivery-reps |
+| [`delivery-reps`](backend/delivery-reps.md) | Primary (Tier 1) | DAG | 200 | 161 | 43/71 | delivery-reps |
 | [`gcc-shipping`](backend/gcc-shipping.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
 | [`hr`](backend/hr.md) | Tier-2 Quarantine | DAG | 52 | 136 | 28/35 | hr |
 | [`import-sales`](backend/import-sales.md) | Primary (Tier 1) | DAG | 45 | 89 | 42/54 | import-sales |
@@ -50,7 +50,7 @@
 
 | Feature | SCC | Files | Pages | APIs | Specs | BE Counterparts |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
-| [`accounting`](frontend/accounting.md) | DAG | 71 | 20 | 5 | 6 | accounting |
+| [`accounting`](frontend/accounting.md) | DAG | 74 | 21 | 6 | 6 | accounting |
 | [`accounts`](frontend/accounts.md) | DAG | 35 | 1 | 3 | 6 | partners |
 | [`activation`](frontend/activation.md) | DAG | 22 | 4 | 1 | 3 | activation |
 | [`ai-copilot`](frontend/ai-copilot.md) | DAG | 9 | 0 | 0 | 0 | ai-copilot |
@@ -63,7 +63,7 @@
 | [`crm`](frontend/crm.md) | DAG | 10 | 1 | 1 | 1 | crm |
 | [`customers`](frontend/customers.md) | DAG | 24 | 2 | 2 | 5 | partners |
 | [`dashboard`](frontend/dashboard.md) | DAG | 28 | 4 | 3 | 5 | reports |
-| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 306 | 19 | 17 | 85 | delivery-reps |
+| [`delivery-reps`](frontend/delivery-reps.md) | DAG | 310 | 20 | 17 | 85 | delivery-reps |
 | [`hr`](frontend/hr.md) | DAG | 148 | 52 | 7 | 8 | hr |
 | [`import-sales`](frontend/import-sales.md) | DAG | 68 | 2 | 12 | 14 | import-sales |
 | [`inventory`](frontend/inventory.md) | DAG | 99 | 12 | 7 | 15 | inventory |

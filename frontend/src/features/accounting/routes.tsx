@@ -20,6 +20,10 @@ export const accountingRouteModule: FeatureRouteModule = {
       element: createLazyRoute(() => import('@/features/accounting/pages/AccountingAccountsPage').then((module) => ({ default: withAccountingGate(module.AccountingAccountsPage) }))),
     },
     {
+      path: 'accounting/ledger/:accountId',
+      element: createLazyRoute(() => import('@/features/accounting/pages/AccountLedgerPage').then((module) => ({ default: withAccountingGate(module.AccountLedgerPage) }))),
+    },
+    {
       path: 'accounting/journal-entries',
       element: createLazyRoute(() => import('@/features/accounting/pages/AccountingJournalEntriesPage').then((module) => ({ default: withAccountingGate(module.AccountingJournalEntriesPage) }))),
     },

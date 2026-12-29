@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { stripInternalTxTag } from '../../utils/van-note-display.utils';
 import type { Dispatch, SetStateAction } from 'react';
 import { CurrencySymbol } from '@/shared/ui/currency-symbol';
@@ -46,6 +47,7 @@ export function LedgerTable({
 }: LedgerTableProps) {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
+  const navigate = useNavigate();
   return (
     <div
       style={{
@@ -308,64 +310,61 @@ export function LedgerTable({
 
                     {/* Actions */}
                     <td style={{ padding: '8px 8px', textAlign: 'center' }}>
-                      {isPending ? (
-                        <div style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
+                      <div style={{ display: 'inline-flex', gap: '4px', alignItems: 'center', flexWrap: 'nowrap' }}>
+                        {isShortage && (
                           <button
                             type="button"
-                            onClick={() => {
-                              setSettleModalItem(it);
-                              setSettleMethod('cash');
-                              setSettleNotes('');
-                            }}
+                            onClick={() => navigate(`/delivery-reps/shortages/${it.id}`)}
                             style={{
                               height: '26px',
                               padding: '0 8px',
                               borderRadius: '6px',
-                              border: '1px solid #bbf7d0',
-                              backgroundColor: '#ffffff',
-                              color: '#15803d',
+                              border: '1px solid #c7d2fe',
+                              backgroundColor: '#eef2ff',
+                              color: '#170e5e',
                               fontSize: '10.5px',
                               fontWeight: 700,
                               cursor: 'pointer',
                               whiteSpace: 'nowrap',
-                              boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
                             }}
-                            title={t('delivery_reps.van_financial_ledger_admin_tab.s62', "تسجيل سداد نقدي بالخزينة وإصدار سند قبض")}
+                            title="فتح ملف تتبع العجز والقيود والتصحيح"
                           >
-                            {t('delivery_reps.van_financial_ledger_admin_tab.s63', "سداد كاش")}
+                            ملف العجز
                           </button>
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSettleModalItem(it);
-                              setSettleMethod('waiver');
-                              setSettleNotes('');
-                            }}
-                            style={{
-                              height: '26px',
-                              padding: '0 8px',
-                              borderRadius: '6px',
-                              border: '1px solid #e2e8f0',
-                              backgroundColor: '#ffffff',
-                              color: '#475569',
-                              fontSize: '10.5px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              whiteSpace: 'nowrap',
-                              boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-                            }}
-                            title={t('delivery_reps.van_financial_ledger_admin_tab.s64', "إعفاء وتسوية إدارية")}
-                          >
-                            {t('delivery_reps.van_financial_ledger_admin_tab.s65', "إعفاء")}
-                          </button>
-
-                          {isShortage && (
+                        )}
+                        {isPending || it.status === 'under_review' ? (
+                          <>
                             <button
                               type="button"
                               onClick={() => {
-                                setSelectedIds([it.id]);
-                                setIsPushPayrollOpen(true);
+                                setSettleModalItem(it);
+                                setSettleMethod('cash');
+                                setSettleNotes('');
+                              }}
+                              style={{
+                                height: '26px',
+                                padding: '0 8px',
+                                borderRadius: '6px',
+                                border: '1px solid #bbf7d0',
+                                backgroundColor: '#ffffff',
+                                color: '#15803d',
+                                fontSize: '10.5px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                                boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+                              }}
+                              title={t('delivery_reps.van_financial_ledger_admin_tab.s62', "تسجيل سداد نقدي بالخزينة وإصدار سند قبض")}
+                            >
+                              {t('delivery_reps.van_financial_ledger_admin_tab.s63', "سداد كاش")}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSettleModalItem(it);
+                                setSettleMethod('waiver');
+                                setSettleNotes('');
                               }}
                               style={{
                                 height: '26px',
@@ -373,25 +372,51 @@ export function LedgerTable({
                                 borderRadius: '6px',
                                 border: '1px solid #e2e8f0',
                                 backgroundColor: '#ffffff',
-                                color: '#170e5e',
+                                color: '#475569',
                                 fontSize: '10.5px',
                                 fontWeight: 700,
                                 cursor: 'pointer',
                                 whiteSpace: 'nowrap',
                                 boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
                               }}
-                              title={t('delivery_reps.van_financial_ledger_admin_tab.s66', "ترحيل كاستقطاع لمسير الرواتب")}
+                              title={t('delivery_reps.van_financial_ledger_admin_tab.s64', "إعفاء وتسوية إدارية")}
                             >
-                              {t('delivery_reps.van_financial_ledger_admin_tab.s67', "للمرتبات ↗")}
+                              {t('delivery_reps.van_financial_ledger_admin_tab.s65', "إعفاء")}
                             </button>
-                          )}
-                        </div>
-                      ) : (
-                        <span style={{ fontSize: '11px', color: '#166534', fontWeight: 700 }}>
-                          <CheckIcon size={12} color="#166534" style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: '2px' }} />
-                          {t('delivery_reps.van_financial_ledger_admin_tab.s68', "تم الإقفال")}
-                        </span>
-                      )}
+
+                            {isShortage && isPending && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedIds([it.id]);
+                                  setIsPushPayrollOpen(true);
+                                }}
+                                style={{
+                                  height: '26px',
+                                  padding: '0 8px',
+                                  borderRadius: '6px',
+                                  border: '1px solid #e2e8f0',
+                                  backgroundColor: '#ffffff',
+                                  color: '#170e5e',
+                                  fontSize: '10.5px',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  whiteSpace: 'nowrap',
+                                  boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+                                }}
+                                title={t('delivery_reps.van_financial_ledger_admin_tab.s66', "ترحيل كاستقطاع لمسير الرواتب")}
+                              >
+                                {t('delivery_reps.van_financial_ledger_admin_tab.s67', "للمرتبات")}
+                              </button>
+                            )}
+                          </>
+                        ) : !isShortage ? (
+                          <span style={{ fontSize: '11px', color: '#166534', fontWeight: 700 }}>
+                            <CheckIcon size={12} color="#166534" style={{ display: 'inline', verticalAlign: 'middle', marginInlineEnd: '2px' }} />
+                            {t('delivery_reps.van_financial_ledger_admin_tab.s68', "تم الإقفال")}
+                          </span>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 );

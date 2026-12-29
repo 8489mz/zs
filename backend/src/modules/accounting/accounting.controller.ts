@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Optional,
   Param,
   ParseIntPipe,
   Patch,
@@ -25,6 +26,7 @@ import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AccountingService } from './accounting.service';
 import {
   CashMovementQueryDto,
+  AccountLedgerQueryDto,
   FinancialSummaryQueryDto,
   InventoryValueQueryDto,
   JournalEntriesQueryDto,
@@ -44,6 +46,7 @@ import {
 
 import { BalanceSheetService } from './services/balance-sheet.service';
 import { TrialBalanceService } from './services/trial-balance.service';
+import { AccountLedgerService } from './services/account-ledger.service';
 import { CashFlowService } from './services/cash-flow.service';
 import { AgedDebtsService } from './services/aged-debts.service';
 import {
@@ -105,6 +108,7 @@ export class AccountingController {
     private readonly forexRevaluation: ForexRevaluationService,
     private readonly saleEditRemediation: SaleEditRemediationService,
     private readonly accountingIntegrity: AccountingIntegrityService,
+    @Optional() private readonly accountLedgerService?: AccountLedgerService,
   ) {}
 
   // Self-reconciliation health check (Priority 4B-1): read-only snapshot
@@ -136,6 +140,15 @@ export class AccountingController {
   @Post('accounts')
   createAccount(@Body() dto: CreateAccountDto, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
     return this.accountingService.createAccount(dto, req.authContext!);
+  }
+
+  @Get('accounts/:id/ledger')
+  getAccountLedger(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: AccountLedgerQueryDto,
+    @Req() req: RequestWithAuth,
+  ) {
+    return this.accountLedgerService!.getAccountLedger(id, query, req.authContext!);
   }
 
   @Put('accounts/:id')

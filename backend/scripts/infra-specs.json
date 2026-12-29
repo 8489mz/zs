@@ -45,6 +45,8 @@
     "test/infra/location-stock-ledger.spec.ts",
     "test/infra/shift-sold-items.helper.spec.ts",
     "test/infra/settings-import-3-units.spec.ts",
-    "test/critical/system-error-telemetry.spec.ts"
+    "test/critical/system-error-telemetry.spec.ts",
+    "src/modules/accounting/engines/account-ledger.engine.spec.ts",
+    "src/modules/delivery-reps/engines/van-shortage-correction.engine.spec.ts"
   ]
 }

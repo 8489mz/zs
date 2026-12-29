@@ -280,10 +280,10 @@ export function BalanceSheetPage() {
             {/* Column 1: Assets (الأصول) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               {/* Current Assets */}
-              <SectionCard section={report.assets.currentAssets} hasCompare={effectiveCompareDate !== undefined} />
+              <SectionCard section={report.assets.currentAssets} hasCompare={effectiveCompareDate !== undefined} asOfDate={asOfDate} onOpenAccount={(id) => navigate(`/accounting/ledger/${id}?dateTo=${encodeURIComponent(asOfDate)}`)} />
 
               {/* Non-Current Assets */}
-              <SectionCard section={report.assets.nonCurrentAssets} hasCompare={effectiveCompareDate !== undefined} />
+              <SectionCard section={report.assets.nonCurrentAssets} hasCompare={effectiveCompareDate !== undefined} asOfDate={asOfDate} onOpenAccount={(id) => navigate(`/accounting/ledger/${id}?dateTo=${encodeURIComponent(asOfDate)}`)} />
 
               {/* Total Assets Summary Box */}
               <Card
@@ -315,10 +315,10 @@ export function BalanceSheetPage() {
             {/* Column 2: Liabilities & Equity (الخصوم وحقوق الملكية) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               {/* Current Liabilities */}
-              <SectionCard section={report.liabilities.currentLiabilities} hasCompare={effectiveCompareDate !== undefined} />
+              <SectionCard section={report.liabilities.currentLiabilities} hasCompare={effectiveCompareDate !== undefined} asOfDate={asOfDate} onOpenAccount={(id) => navigate(`/accounting/ledger/${id}?dateTo=${encodeURIComponent(asOfDate)}`)} />
 
               {/* Non-Current Liabilities */}
-              <SectionCard section={report.liabilities.nonCurrentLiabilities} hasCompare={effectiveCompareDate !== undefined} />
+              <SectionCard section={report.liabilities.nonCurrentLiabilities} hasCompare={effectiveCompareDate !== undefined} asOfDate={asOfDate} onOpenAccount={(id) => navigate(`/accounting/ledger/${id}?dateTo=${encodeURIComponent(asOfDate)}`)} />
 
               {/* Equity Section with Current Period Net Profit */}
               <Card style={{ padding: '0', backgroundColor: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', overflow: 'hidden' }}>
@@ -331,10 +331,15 @@ export function BalanceSheetPage() {
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
                     <tbody>
                       {report.equity.section.accounts.map((acc) => (
-                        <tr key={acc.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '8px 4px', color: '#64748b', width: '80px' }}>{acc.code}</td>
+                        <tr
+                          key={acc.id}
+                          onClick={() => navigate(`/accounting/ledger/${acc.id}?dateTo=${encodeURIComponent(asOfDate)}`)}
+                          title={isEn ? 'Open account movements' : 'اضغط لفتح كشف حركات الحساب'}
+                          style={{ borderBottom: '1px solid #f1f5f9', cursor: 'pointer' }}
+                        >
+                          <td style={{ padding: '8px 4px', color: '#170e5e', fontWeight: 700, fontFamily: 'monospace', width: '80px', textDecoration: 'underline' }}>{acc.code}</td>
                           <td style={{ padding: '8px 4px', fontWeight: 600, color: '#1e293b' }}>{isEn ? (acc.nameEn || translateUiText(acc.nameAr) || acc.nameAr) : acc.nameAr}</td>
-                          <td style={{ padding: '8px 4px', textAlign: 'left', fontWeight: 700, color: '#0f172a' }}>
+                          <td style={{ padding: '8px 4px', textAlign: 'left', fontWeight: 700, color: '#170e5e' }}>
                             {formatCurrency(acc.amount)}
                           </td>
                           {effectiveCompareDate && (
@@ -404,7 +409,16 @@ export function BalanceSheetPage() {
   );
 }
 
-function SectionCard({ section, hasCompare }: { section: BalanceSheetSection; hasCompare: boolean }) {
+function SectionCard({
+  section,
+  hasCompare,
+  onOpenAccount,
+}: {
+  section: BalanceSheetSection;
+  hasCompare: boolean;
+  asOfDate?: string;
+  onOpenAccount?: (accountId: number) => void;
+}) {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
   const title = isEn ? (section.titleEn || translateUiText(section.titleAr) || section.titleAr) : section.titleAr;
@@ -428,10 +442,15 @@ function SectionCard({ section, hasCompare }: { section: BalanceSheetSection; ha
               {section.accounts.map((acc) => {
                 const accName = isEn ? (acc.nameEn || translateUiText(acc.nameAr) || acc.nameAr) : acc.nameAr;
                 return (
-                  <tr key={acc.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '8px 4px', color: '#64748b', width: '80px' }}>{acc.code}</td>
+                  <tr
+                    key={acc.id}
+                    onClick={() => onOpenAccount?.(acc.id)}
+                    title={isEn ? 'Open account movements' : 'اضغط لفتح كشف حركات الحساب'}
+                    style={{ borderBottom: '1px solid #f1f5f9', cursor: onOpenAccount ? 'pointer' : 'default' }}
+                  >
+                    <td style={{ padding: '8px 4px', color: '#170e5e', fontWeight: 700, fontFamily: 'monospace', width: '80px', textDecoration: onOpenAccount ? 'underline' : 'none' }}>{acc.code}</td>
                     <td style={{ padding: '8px 4px', fontWeight: 600, color: '#1e293b' }}>{accName}</td>
-                    <td style={{ padding: '8px 4px', textAlign: isEn ? 'right' : 'left', fontWeight: 700, color: acc.amount < 0 ? '#dc2626' : '#0f172a' }}>
+                    <td style={{ padding: '8px 4px', textAlign: isEn ? 'right' : 'left', fontWeight: 700, color: acc.amount < 0 ? '#dc2626' : '#170e5e' }}>
                       {formatCurrency(acc.amount)}
                     </td>
                     {hasCompare && (

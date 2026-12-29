@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { DataTable } from '@/shared/components/data-table';
 import { PageHeader } from '@/shared/components/page-header';
@@ -74,20 +75,105 @@ function mapSourceLabel(sourceType: string, isEn?: boolean) {
 export function AccountingJournalEntriesPage() {
   const { t, i18n } = useTranslation();
   const isEn = i18n.language === 'en';
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
-  const [shouldAutoScrollToDetails, setShouldAutoScrollToDetails] = useState(false);
+  const [qInput, setQInput] = useState(() => searchParams.get('q') || '');
+  const [appliedQ, setAppliedQ] = useState(() => searchParams.get('q') || '');
+  const [accountId, setAccountId] = useState(() => searchParams.get('accountId') || '');
+  const [sourceType, setSourceType] = useState(() => searchParams.get('sourceType') || '');
+  const [status, setStatus] = useState(() => searchParams.get('status') || '');
+  const [dateFrom, setDateFrom] = useState(() => searchParams.get('dateFrom') || '');
+  const [dateTo, setDateTo] = useState(() => searchParams.get('dateTo') || '');
+  const [amountMin, setAmountMin] = useState(() => searchParams.get('amountMin') || '');
+  const [amountMax, setAmountMax] = useState(() => searchParams.get('amountMax') || '');
+  const [tripId, setTripId] = useState(() => searchParams.get('tripId') || '');
+  const [reversalState, setReversalState] = useState(() => searchParams.get('reversalState') || 'all');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(
+    () => Boolean(searchParams.get('amountMin') || searchParams.get('amountMax') || searchParams.get('tripId') || (searchParams.get('reversalState') && searchParams.get('reversalState') !== 'all')),
+  );
+  const [selectedEntryId, setSelectedEntryId] = useState<string | null>(() => searchParams.get('entryId') || null);
+  const [shouldAutoScrollToDetails, setShouldAutoScrollToDetails] = useState(() => Boolean(searchParams.get('entryId')));
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const detailsRef = useRef<HTMLDivElement | null>(null);
 
   const { data: settings } = useSettingsQuery();
   const tenantTimezone = settings?.timezone || 'Africa/Cairo';
 
-  const query = useQuery({
-    queryKey: ['accounting', 'journal-entries', page, pageSize],
-    queryFn: () => accountingApi.journalEntries({ page, pageSize }),
+  const accountsQuery = useQuery({
+    queryKey: ['accounting', 'accounts'],
+    queryFn: () => accountingApi.accounts(),
+    staleTime: 60_000,
   });
+  const accountOptions = accountsQuery.data?.accounts || [];
+
+  const query = useQuery({
+    queryKey: [
+      'accounting',
+      'journal-entries',
+      page,
+      pageSize,
+      appliedQ,
+      accountId,
+      sourceType,
+      status,
+      dateFrom,
+      dateTo,
+      amountMin,
+      amountMax,
+      tripId,
+      reversalState,
+    ],
+    queryFn: () =>
+      accountingApi.journalEntries({
+        page,
+        pageSize,
+        q: appliedQ || undefined,
+        accountId: accountId ? Number(accountId) : undefined,
+        sourceType: sourceType || undefined,
+        status: status || undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        amountMin: amountMin !== '' ? Number(amountMin) : undefined,
+        amountMax: amountMax !== '' ? Number(amountMax) : undefined,
+        tripId: tripId ? Number(tripId) : undefined,
+        reversalState: reversalState && reversalState !== 'all' ? reversalState : undefined,
+      }),
+  });
+
+  const applySearchFilters = () => {
+    setAppliedQ(qInput.trim());
+    setPage(1);
+    const next = new URLSearchParams();
+    if (qInput.trim()) next.set('q', qInput.trim());
+    if (accountId) next.set('accountId', accountId);
+    if (sourceType) next.set('sourceType', sourceType);
+    if (status) next.set('status', status);
+    if (dateFrom) next.set('dateFrom', dateFrom);
+    if (dateTo) next.set('dateTo', dateTo);
+    if (amountMin) next.set('amountMin', amountMin);
+    if (amountMax) next.set('amountMax', amountMax);
+    if (tripId) next.set('tripId', tripId);
+    if (reversalState && reversalState !== 'all') next.set('reversalState', reversalState);
+    setSearchParams(next, { replace: true });
+  };
+
+  const resetSearchFilters = () => {
+    setQInput('');
+    setAppliedQ('');
+    setAccountId('');
+    setSourceType('');
+    setStatus('');
+    setDateFrom('');
+    setDateTo('');
+    setAmountMin('');
+    setAmountMax('');
+    setTripId('');
+    setReversalState('all');
+    setPage(1);
+    setSearchParams({}, { replace: true });
+  };
 
   const detailQuery = useQuery({
     queryKey: ['accounting', 'journal-entry', selectedEntryId],
@@ -171,11 +257,250 @@ export function AccountingJournalEntriesPage() {
           </Button>
         }
       />
+      <FormSection title={isEn ? 'Search & Filter Journal Entries' : 'بحث وفلترة القيود اليومية'}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+            gap: '10px',
+            alignItems: 'end',
+          }}
+        >
+          <div style={{ gridColumn: 'span 2' }}>
+            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+              {isEn ? 'Smart Search (Entry #, Account, Description, Exact Amount)' : 'بحث ذكي (رقم القيد، الوصف، كود الحساب، أو المبلغ مثل 10465)'}
+            </label>
+            <input
+              type="text"
+              value={qInput}
+              onChange={(e) => setQInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') applySearchFilters();
+              }}
+              placeholder={isEn ? 'e.g. 10465, 7200, JE-00000301, Peter...' : 'مثال: 10465 أو 7200 أو JE-00000301 أو بيتر...'}
+              style={{ width: '100%', height: '36px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0 10px', fontSize: '0.82rem', boxSizing: 'border-box' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+              {isEn ? 'Account' : 'الحساب'}
+            </label>
+            <select
+              value={accountId}
+              onChange={(e) => {
+                setAccountId(e.target.value);
+                setPage(1);
+              }}
+              style={{ width: '100%', height: '36px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0 8px', fontSize: '0.8rem', backgroundColor: '#ffffff' }}
+            >
+              <option value="">{isEn ? 'All Accounts' : 'كافة الحسابات'}</option>
+              {accountOptions.map((acc) => (
+                <option key={acc.id} value={acc.id}>
+                  {acc.code} - {isEn && acc.nameEn ? acc.nameEn : acc.nameAr}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+              {isEn ? 'Source' : 'مصدر القيد'}
+            </label>
+            <select
+              value={sourceType}
+              onChange={(e) => {
+                setSourceType(e.target.value);
+                setPage(1);
+              }}
+              style={{ width: '100%', height: '36px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0 8px', fontSize: '0.8rem', backgroundColor: '#ffffff' }}
+            >
+              <option value="">{isEn ? 'All Sources' : 'كافة المصادر'}</option>
+              <option value="van_trip_settlement">{labelInternalCode('van_trip_settlement', isEn)}</option>
+              <option value="rep_shortage_waiver">{labelInternalCode('rep_shortage_waiver', isEn)}</option>
+              <option value="rep_shortage_waiver_reversal">{labelInternalCode('rep_shortage_waiver_reversal', isEn)}</option>
+              <option value="rep_shortage_transfer_settlement">{labelInternalCode('rep_shortage_transfer_settlement', isEn)}</option>
+              <option value="rep_shortage_cash_collection">{labelInternalCode('rep_shortage_cash_collection', isEn)}</option>
+              <option value="van_field_collection">{labelInternalCode('van_field_collection', isEn)}</option>
+              <option value="sale">{labelInternalCode('sale', isEn)}</option>
+              <option value="purchase">{labelInternalCode('purchase', isEn)}</option>
+              <option value="customer_payment">{labelInternalCode('customer_payment', isEn)}</option>
+              <option value="supplier_payment">{labelInternalCode('supplier_payment', isEn)}</option>
+              <option value="expense">{labelInternalCode('expense', isEn)}</option>
+              <option value="inventory_adjustment">{labelInternalCode('inventory_adjustment', isEn)}</option>
+              <option value="manual">{labelInternalCode('manual', isEn)}</option>
+            </select>
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+              {isEn ? 'From Date' : 'من تاريخ'}
+            </label>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setPage(1);
+              }}
+              style={{ width: '100%', height: '36px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0 8px', fontSize: '0.8rem', boxSizing: 'border-box' }}
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+              {isEn ? 'To Date' : 'إلى تاريخ'}
+            </label>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setPage(1);
+              }}
+              style={{ width: '100%', height: '36px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0 8px', fontSize: '0.8rem', boxSizing: 'border-box' }}
+            />
+          </div>
+        </div>
+
+        {showAdvancedFilters && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+              gap: '10px',
+              marginTop: '10px',
+              paddingTop: '10px',
+              borderTop: '1px dashed #e2e8f0',
+            }}
+          >
+            <div>
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+                {isEn ? 'Status' : 'الحالة'}
+              </label>
+              <select
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  setPage(1);
+                }}
+                style={{ width: '100%', height: '34px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0 8px', fontSize: '0.8rem', backgroundColor: '#ffffff' }}
+              >
+                <option value="">{isEn ? 'All' : 'الكل'}</option>
+                <option value="posted">{isEn ? 'Posted' : 'مرحّل'}</option>
+                <option value="draft">{isEn ? 'Draft' : 'مسودة'}</option>
+                <option value="cancelled">{isEn ? 'Cancelled' : 'ملغي'}</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+                {isEn ? 'Reversal State' : 'حالة العكس'}
+              </label>
+              <select
+                value={reversalState}
+                onChange={(e) => {
+                  setReversalState(e.target.value);
+                  setPage(1);
+                }}
+                style={{ width: '100%', height: '34px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0 8px', fontSize: '0.8rem', backgroundColor: '#ffffff' }}
+              >
+                <option value="all">{isEn ? 'All' : 'الكل'}</option>
+                <option value="active">{isEn ? 'Active (Not Reversed)' : 'ساري (غير معكوس)'}</option>
+                <option value="reversed">{isEn ? 'Reversed Entries' : 'قيود تم عكسها'}</option>
+                <option value="reversal">{isEn ? 'Correction / Reversal Entries' : 'قيود عكس وتصحيح'}</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+                {isEn ? 'Min Amount' : 'المبلغ من'}
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={amountMin}
+                onChange={(e) => {
+                  setAmountMin(e.target.value);
+                  setPage(1);
+                }}
+                style={{ width: '100%', height: '34px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0 8px', fontSize: '0.8rem', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+                {isEn ? 'Max Amount' : 'المبلغ إلى'}
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={amountMax}
+                onChange={(e) => {
+                  setAmountMax(e.target.value);
+                  setPage(1);
+                }}
+                style={{ width: '100%', height: '34px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0 8px', fontSize: '0.8rem', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+                {isEn ? 'Van Trip #' : 'رقم رحلة الفان'}
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={tripId}
+                onChange={(e) => {
+                  setTripId(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="21"
+                style={{ width: '100%', height: '34px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0 8px', fontSize: '0.8rem', boxSizing: 'border-box' }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={applySearchFilters}
+            style={{ backgroundColor: '#170e5e', borderColor: '#170e5e', height: '34px', fontWeight: 700 }}
+          >
+            {isEn ? 'Search' : 'بحث'}
+          </Button>
+          <Button type="button" variant="secondary" onClick={resetSearchFilters} style={{ height: '34px' }}>
+            {isEn ? 'Reset' : 'إعادة ضبط'}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setShowAdvancedFilters((prev) => !prev)}
+            style={{ height: '34px' }}
+          >
+            {showAdvancedFilters
+              ? isEn
+                ? 'Hide Advanced Filters'
+                : 'إخفاء الفلاتر المتقدمة'
+              : isEn
+                ? 'Advanced Filters'
+                : 'فلاتر متقدمة'}
+          </Button>
+          {accountId && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => navigate(`/accounting/ledger/${encodeURIComponent(accountId)}`)}
+              style={{ height: '34px', color: '#170e5e', fontWeight: 700 }}
+            >
+              {isEn ? 'Open Account Ledger' : 'فتح كشف حركات الحساب المحدد'}
+            </Button>
+          )}
+        </div>
+      </FormSection>
+
       <section className="document-prototype-section">
         <div className="section-header-compact-row">
           <h3 className="document-prototype-section-title">{t('accounting.accounting_journal_entries_page.s4', "سجل القيود المسجلة")}</h3>
           <div className="section-header-actions-group">
-            <span className="nav-pill" style={{ fontSize: '11px', padding: '2px 8px' }}>{t('accounting.accounting_journal_entries_page.s5', "إجمالي القيود:")} {rows.length}</span>
+            <span className="nav-pill" style={{ fontSize: '11px', padding: '2px 8px' }}>{t('accounting.accounting_journal_entries_page.s5', "إجمالي القيود:")} {totalItems}</span>
           </div>
         </div>
         <QueryFeedback
@@ -235,9 +560,45 @@ export function AccountingJournalEntriesPage() {
               {
                 id: 'source',
                 header: t('accounting.accounting_journal_entries_page.s12', "المصدر"),
-                render: (row) => mapSourceLabel(row.sourceType || '', isEn),
+                render: (row) => (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <span>{mapSourceLabel(row.sourceType || '', isEn)}</span>
+                    {row.sourceLink?.route && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(row.sourceLink!.route!);
+                        }}
+                        style={{
+                          border: 'none',
+                          background: 'none',
+                          padding: 0,
+                          color: '#170e5e',
+                          textDecoration: 'underline',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          textAlign: 'right',
+                        }}
+                      >
+                        {isEn ? row.sourceLink.labelEn : row.sourceLink.labelAr}
+                      </button>
+                    )}
+                  </div>
+                ),
                 sortable: true,
                 sortValue: (row) => mapSourceLabel(row.sourceType || '', isEn),
+              },
+              {
+                id: 'amount',
+                header: isEn ? 'Amount' : 'المبلغ',
+                align: 'end',
+                render: (row) => (
+                  <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#0f172a' }}>
+                    {formatCurrency(Number(row.totalDebit || 0))}
+                  </span>
+                ),
               },
               {
                 id: 'description',
@@ -252,7 +613,21 @@ export function AccountingJournalEntriesPage() {
               {
                 id: 'status',
                 header: t('accounting.accounting_journal_entries_page.s14', "الحالة"),
-                render: (row) => mapStatusLabel(row.status || '', isEn),
+                render: (row) => (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <span>{mapStatusLabel(row.status || '', isEn)}</span>
+                    {row.reversedByEntryId && (
+                      <span style={{ fontSize: '0.68rem', color: '#92400e', backgroundColor: '#fef3c7', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>
+                        {isEn ? 'Reversed' : 'تم عكسه'}
+                      </span>
+                    )}
+                    {row.reversalOfEntryId && (
+                      <span style={{ fontSize: '0.68rem', color: '#075985', backgroundColor: '#e0f2fe', padding: '1px 5px', borderRadius: '4px', fontWeight: 700 }}>
+                        {isEn ? 'Reversal' : 'قيد عكس'}
+                      </span>
+                    )}
+                  </div>
+                ),
                 sortable: true,
                 sortValue: (row) => mapStatusLabel(row.status || '', isEn),
               },
@@ -286,6 +661,16 @@ export function AccountingJournalEntriesPage() {
               >
                 {t('accounting.accounting_journal_entries_page.s17', "العودة للقيود اليومية")}
               </Button>
+              {detailEntry?.sourceLink?.route && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  style={{ backgroundColor: '#170e5e', borderColor: '#170e5e', fontWeight: 700 }}
+                  onClick={() => navigate(detailEntry.sourceLink!.route!)}
+                >
+                  {isEn ? `Open ${detailEntry.sourceLink.labelEn}` : `فتح ${detailEntry.sourceLink.labelAr}`}
+                </Button>
+              )}
               {detailEntry?.canReverse && (
                 <Button
                   type="button"
@@ -324,9 +709,30 @@ export function AccountingJournalEntriesPage() {
                     <div><strong>{t('accounting.accounting_journal_entries_page.s24', "المصدر:")}</strong> {mapSourceLabel(detailEntry.sourceType || '', isEn)}</div>
                     <div><strong>{t('accounting.accounting_journal_entries_page.s25', "الحالة:")}</strong> {mapStatusLabel(detailEntry.status || '', isEn)}</div>
                     <div><strong>{t('accounting.accounting_journal_entries_page.s26', "الوصف:")}</strong> {(isEn ? translateUiText(detailEntry.description || '') || detailEntry.description : detailEntry.description) || '-'}</div>
+                    <div><strong>{isEn ? 'Created / Posted By:' : 'المنفّذ / المعتمد:'}</strong> {detailEntry.postedByName || detailEntry.createdByName || '-'}</div>
                     <div><strong>{t('accounting.accounting_journal_entries_page.s27', "إجمالي المدين:")}</strong> {formatCurrency(Number(detailEntry.totals?.debit || 0))}</div>
                     <div><strong>{t('accounting.accounting_journal_entries_page.s28', "إجمالي الدائن:")}</strong> {formatCurrency(Number(detailEntry.totals?.credit || 0))}</div>
                   </div>
+                  {(detailEntry.reversedByEntryId || detailEntry.reversalOfEntryId) && (
+                    <div style={{ padding: '8px 12px', borderRadius: '8px', backgroundColor: detailEntry.reversedByEntryId ? '#fef3c7' : '#e0f2fe', color: detailEntry.reversedByEntryId ? '#92400e' : '#075985', fontSize: '0.8rem', fontWeight: 700, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span>
+                        {detailEntry.reversedByEntryId
+                          ? isEn
+                            ? `This entry was reversed by entry #${detailEntry.reversedByEntryId}`
+                            : `تم عكس هذا القيد بقيد لاحق #${detailEntry.reversedByEntryId}`
+                          : isEn
+                            ? `Reversal / correction of entry #${detailEntry.reversalOfEntryId}`
+                            : `قيد عكس / تصحيح للقيد #${detailEntry.reversalOfEntryId}`}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => handleSelectEntry(String(detailEntry.reversedByEntryId || detailEntry.reversalOfEntryId))}
+                      >
+                        {isEn ? 'View Linked Entry' : 'عرض القيد المرتبط'}
+                      </Button>
+                    </div>
+                  )}
 
                   <FormSection title={t('accounting.accounting_journal_entries_page.s29', "سطور القيد")}>
                     {detailEntry.lines?.length ? (
@@ -337,14 +743,31 @@ export function AccountingJournalEntriesPage() {
                           {
                             id: 'account',
                             header: t('accounting.accounting_journal_entries_page.s30', "الحساب"),
-                            render: (row) => [
-                              row.accountCode,
-                              isEn && row.accountNameEn
-                                ? row.accountNameEn
-                                : isEn
-                                  ? translateUiText(row.accountNameAr || '') || row.accountNameAr
-                                  : row.accountNameAr || row.accountNameEn || row.accountId,
-                            ].filter(Boolean).join(' - '),
+                            render: (row) => (
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/accounting/ledger/${encodeURIComponent(row.accountId)}`)}
+                                style={{
+                                  border: 'none',
+                                  background: 'none',
+                                  padding: 0,
+                                  color: '#170e5e',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  textDecoration: 'underline',
+                                  textAlign: 'right',
+                                }}
+                              >
+                                {[
+                                  row.accountCode,
+                                  isEn && row.accountNameEn
+                                    ? row.accountNameEn
+                                    : isEn
+                                      ? translateUiText(row.accountNameAr || '') || row.accountNameAr
+                                      : row.accountNameAr || row.accountNameEn || row.accountId,
+                                ].filter(Boolean).join(' - ')}
+                              </button>
+                            ),
                           },
                           {
                             id: 'costCenter',

@@ -73,7 +73,91 @@ export class SettleRepFinancialItemDto {
 
   @IsOptional()
   @IsString()
+  waiverReasonCode?: string;
+
+  @IsOptional()
+  @IsString()
+  evidenceUrl?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  soloOverrideAcknowledged?: boolean;
+
+  @IsOptional()
+  @IsString()
   supervisorPin?: string;
+}
+
+export class CorrectShortageAsTransferDto {
+  @IsNumber()
+  @IsPositive()
+  amount!: number;
+
+  @IsIn(['instapay', 'wallet', 'bank_transfer', 'owner_personal', 'clearing'])
+  transferChannel!: 'instapay' | 'wallet' | 'bank_transfer' | 'owner_personal' | 'clearing';
+
+  @IsString()
+  transferReference!: string;
+
+  @IsOptional()
+  @IsString()
+  transferDate?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  targetAccountId?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  linkedCustomerPaymentId?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  linkedSaleId?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  linkedCustomerId?: number;
+
+  @IsOptional()
+  @IsString()
+  evidenceUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  evidenceBase64?: string;
+
+  @IsOptional()
+  @IsString()
+  evidenceFilename?: string;
+
+  @IsOptional()
+  @IsString()
+  evidenceMimeType?: string;
+
+  @IsOptional()
+  @IsString()
+  evidenceSha256?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  allowDuplicateEvidenceWithReason?: boolean;
+
+  @IsOptional()
+  @IsIn(['7100', '3200'])
+  priorYearCreditAccountCode?: '7100' | '3200';
+
+  @IsString()
+  reason!: string;
+}
+
+export class MarkShortageUnderReviewDto {
+  @IsString()
+  notes!: string;
 }
 
 export class PushRepShortagesToPayrollDto {

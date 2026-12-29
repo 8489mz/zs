@@ -256,9 +256,24 @@ export function AccountingAccountsPage() {
                 id: 'code',
                 header: t('accounting.accounting_accounts_page.s15', "كود الحساب"),
                 render: (row) => (
-                  <span style={{ fontWeight: 800, color: '#170e5e', fontFamily: 'monospace', fontSize: '0.84rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/accounting/ledger/${encodeURIComponent(row.id)}`)}
+                    title={isEn ? 'Open Account Movements' : 'فتح كشف حركات الحساب'}
+                    style={{
+                      border: 'none',
+                      background: 'none',
+                      padding: 0,
+                      fontWeight: 800,
+                      color: '#170e5e',
+                      fontFamily: 'monospace',
+                      fontSize: '0.84rem',
+                      cursor: 'pointer',
+                      textDecoration: 'underline',
+                    }}
+                  >
                     {row.code}
-                  </span>
+                  </button>
                 ),
                 sortable: true,
                 sortValue: (row) => Number(row.code || 0),
@@ -297,7 +312,22 @@ export function AccountingAccountsPage() {
                           }}
                         />
                       ) : null}
-                      <span>{displayedName}</span>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/accounting/ledger/${encodeURIComponent(row.id)}`)}
+                        style={{
+                          border: 'none',
+                          background: 'none',
+                          padding: 0,
+                          color: 'inherit',
+                          fontWeight: 'inherit',
+                          fontSize: 'inherit',
+                          cursor: 'pointer',
+                          textAlign: 'right',
+                        }}
+                      >
+                        {displayedName}
+                      </button>
                     </span>
                   );
                 },
@@ -357,9 +387,24 @@ export function AccountingAccountsPage() {
                 id: 'balance',
                 header: t('accounting.accounting_accounts_page.s27', "الرصيد"),
                 render: (row) => (
-                  <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a', fontFamily: 'monospace' }}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/accounting/ledger/${encodeURIComponent(row.id)}`)}
+                    title={isEn ? 'Open Account Movements' : 'عرض حركات الحساب'}
+                    style={{
+                      border: 'none',
+                      background: 'none',
+                      padding: 0,
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      color: Number(row.balance || 0) !== 0 ? '#170e5e' : '#0f172a',
+                      fontFamily: 'monospace',
+                      cursor: 'pointer',
+                      textDecoration: Number(row.balance || 0) !== 0 ? 'underline' : 'none',
+                    }}
+                  >
                     {formatCurrency(Number(row.balance || 0))}
-                  </span>
+                  </button>
                 ),
                 sortable: true,
                 sortValue: (row) => Number(row.balance || 0),
@@ -401,6 +446,14 @@ export function AccountingAccountsPage() {
                 header: '',
                 render: (row) => (
                   <div style={{ display: 'flex', gap: 5, justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => navigate(`/accounting/ledger/${encodeURIComponent(row.id)}`)}
+                      style={{ padding: '3px 8px', fontSize: '0.72rem', fontWeight: 700, borderRadius: '6px', height: '26px', color: '#170e5e' }}
+                    >
+                      {isEn ? 'Ledger' : 'الحركات'}
+                    </button>
                     <button 
                       type="button" 
                       className="btn btn-secondary" 
