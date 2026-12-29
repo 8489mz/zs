@@ -182,12 +182,14 @@ export function ReportsTabs({ meta, query, timezone, activeTab, onTabChange, onF
                 padding: '0 14px',
                 borderRadius: '8px',
                 fontSize: '12.5px',
-                fontWeight: 700,
+                fontWeight: 600,
                 border: active ? '1px solid #170e5e' : '1px solid #e2e8f0',
                 background: active ? '#170e5e' : '#f8fafc',
                 color: active ? '#ffffff' : '#334155',
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
+                transition: 'none',
+                boxSizing: 'border-box',
               }}
             >
               {t(`delivery_reps.van_reports.tab_${option.value}`, option.label)}

@@ -20,13 +20,14 @@ const chipStyle = (active: boolean): React.CSSProperties => ({
   padding: '0 12px',
   borderRadius: '8px',
   fontSize: '12px',
-  fontWeight: 700,
+  fontWeight: 600,
   border: active ? '1px solid #170e5e' : '1px solid #e2e8f0',
   background: active ? '#170e5e' : '#f8fafc',
   color: active ? '#ffffff' : '#334155',
   cursor: 'pointer',
   whiteSpace: 'nowrap',
   boxSizing: 'border-box',
+  transition: 'none',
 });
 
 const fieldLabel: React.CSSProperties = {
@@ -75,49 +76,62 @@ export function ReportsFilters({ meta, query, onChange, rangeFrom, rangeTo, unli
         minWidth: 0,
       }}
     >
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-        {PRESET_OPTIONS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            style={chipStyle(query.preset === option.value)}
-            onClick={() => onChange({ ...query, preset: option.value as VanReportPreset })}
-          >
-            {t(`delivery_reps.van_reports.preset_${option.value}`, option.label)}
-          </button>
-        ))}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+          {PRESET_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              style={chipStyle(query.preset === option.value)}
+              onClick={() => onChange({ ...query, preset: option.value as VanReportPreset })}
+            >
+              {t(`delivery_reps.van_reports.preset_${option.value}`, option.label)}
+            </button>
+          ))}
+        </div>
         {rangeFrom && rangeTo && (
-          <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
+          <span
+            className="van-hub-num"
+            style={{
+              fontSize: '12px',
+              color: '#475569',
+              fontWeight: 600,
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '8px',
+              padding: '4px 10px',
+              whiteSpace: 'nowrap',
+            }}
+          >
             {t('delivery_reps.van_reports.range_label', 'الفترة')}: {formatDayKey(rangeFrom, isEn)} — {formatDayKey(rangeTo, isEn)}
           </span>
         )}
       </div>
 
-      {query.preset === 'custom' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
-          <div>
-            <label style={fieldLabel}>{t('delivery_reps.van_reports.from_date', 'من تاريخ')}</label>
-            <input
-              type="date"
-              style={dateInput}
-              value={query.fromDate || ''}
-              onChange={(event) => onChange({ ...query, fromDate: event.target.value || undefined })}
-            />
-          </div>
-          <div>
-            <label style={fieldLabel}>{t('delivery_reps.van_reports.to_date', 'إلى تاريخ')}</label>
-            <input
-              type="date"
-              style={dateInput}
-              value={query.toDate || ''}
-              onChange={(event) => onChange({ ...query, toDate: event.target.value || undefined })}
-            />
-          </div>
-        </div>
-      )}
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', alignItems: 'end' }}>
-        <div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-end' }}>
+        {query.preset === 'custom' && (
+          <>
+            <div style={{ width: '165px', flex: '0 1 165px' }}>
+              <label style={fieldLabel}>{t('delivery_reps.van_reports.from_date', 'من تاريخ')}</label>
+              <input
+                type="date"
+                style={dateInput}
+                value={query.fromDate || ''}
+                onChange={(event) => onChange({ ...query, fromDate: event.target.value || undefined })}
+              />
+            </div>
+            <div style={{ width: '165px', flex: '0 1 165px' }}>
+              <label style={fieldLabel}>{t('delivery_reps.van_reports.to_date', 'إلى تاريخ')}</label>
+              <input
+                type="date"
+                style={dateInput}
+                value={query.toDate || ''}
+                onChange={(event) => onChange({ ...query, toDate: event.target.value || undefined })}
+              />
+            </div>
+          </>
+        )}
+        <div style={{ width: '220px', flex: '0 1 220px', minWidth: '170px' }}>
           <label style={fieldLabel}>{t('delivery_reps.van_reports.rep', 'المندوب')}</label>
           <CustomSelect
             value={query.repId ? String(query.repId) : ''}
@@ -126,7 +140,7 @@ export function ReportsFilters({ meta, query, onChange, rangeFrom, rangeTo, unli
           />
         </div>
         {meta?.showWarehouseFilter && (
-          <div>
+          <div style={{ width: '210px', flex: '0 1 210px', minWidth: '170px' }}>
             <label style={fieldLabel}>{t('delivery_reps.van_reports.warehouse', 'المخزن')}</label>
             <CustomSelect
               value={query.warehouseId ? String(query.warehouseId) : ''}
@@ -137,7 +151,15 @@ export function ReportsFilters({ meta, query, onChange, rangeFrom, rangeTo, unli
         )}
         <button
           type="button"
-          style={{ ...chipStyle(showExtra || extraActive), height: '36px', display: 'inline-flex', alignItems: 'center', gap: '6px', justifyContent: 'center' }}
+          style={{
+            ...chipStyle(showExtra || extraActive),
+            height: '36px',
+            padding: '0 14px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            justifyContent: 'center',
+          }}
           onClick={() => setShowExtra((open) => !open)}
         >
           <FilterIcon size={14} />
@@ -148,16 +170,16 @@ export function ReportsFilters({ meta, query, onChange, rangeFrom, rangeTo, unli
       </div>
 
       {showExtra && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
-          <div>
-            <label style={fieldLabel}>{t('delivery_reps.van_reports.vehicle', 'العربية')}</label>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', paddingTop: '6px', borderTop: '1px solid #f1f5f9' }}>
+          <div style={{ width: '210px', flex: '0 1 210px', minWidth: '170px' }}>
+            <label style={fieldLabel}>{t('delivery_reps.van_reports.vehicle', 'السيارة')}</label>
             <CustomSelect
               value={query.vehicleId ? String(query.vehicleId) : ''}
               onChange={(value) => onChange({ ...query, vehicleId: value ? Number(value) : undefined })}
-              options={namedOptions(meta?.vehicles, t('delivery_reps.van_reports.all_vehicles', 'كل العربيات'))}
+              options={namedOptions(meta?.vehicles, t('delivery_reps.van_reports.all_vehicles', 'كل السيارات'))}
             />
           </div>
-          <div>
+          <div style={{ width: '210px', flex: '0 1 210px', minWidth: '170px' }}>
             <label style={fieldLabel}>{t('delivery_reps.van_reports.branch', 'الفرع')}</label>
             <CustomSelect
               value={query.branchId ? String(query.branchId) : ''}

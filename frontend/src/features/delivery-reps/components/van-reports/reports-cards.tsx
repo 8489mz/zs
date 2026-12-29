@@ -60,56 +60,91 @@ function Detail({ children, color }: { children: ReactNode; color?: string }) {
 
 export function ExceptionsStrip({ exceptions }: { exceptions: VanReportExceptions }) {
   const { t } = useTranslation();
-  const chips: Array<{ key: string; icon: ReactNode; title: string; value: string; detail: string; tone: string; bg: string }> = [
+  const chips: Array<{
+    key: string;
+    icon: ReactNode;
+    title: string;
+    value: string;
+    detail: string;
+    active: boolean;
+    tone: string;
+    bg: string;
+    border: string;
+  }> = [
     {
       key: 'unsettled',
-      icon: <TruckIcon size={15} />,
+      icon: <TruckIcon size={14} />,
       title: t('delivery_reps.van_reports.ex_unsettled', 'رحلات غير مسوّاة'),
       value: String(exceptions.unsettledTrips.total),
       detail: `${t('delivery_reps.van_reports.ex_submitted', 'قيد التسوية')}: ${exceptions.unsettledTrips.submitted} • ${t('delivery_reps.van_reports.ex_running_today', 'جارية اليوم')}: ${exceptions.unsettledTrips.runningToday} • ${t('delivery_reps.van_reports.ex_overdue', 'متأخرة')}: ${exceptions.unsettledTrips.overdue}`,
-      tone: exceptions.unsettledTrips.overdue > 0 ? '#b91c1c' : '#92400e',
-      bg: exceptions.unsettledTrips.overdue > 0 ? '#fef2f2' : '#fffbeb',
+      active: exceptions.unsettledTrips.total > 0,
+      tone: exceptions.unsettledTrips.overdue > 0 ? '#b91c1c' : exceptions.unsettledTrips.total > 0 ? '#92400e' : '#475569',
+      bg: exceptions.unsettledTrips.overdue > 0 ? '#fef2f2' : exceptions.unsettledTrips.total > 0 ? '#fffbeb' : '#f8fafc',
+      border: exceptions.unsettledTrips.overdue > 0 ? '#fecaca' : exceptions.unsettledTrips.total > 0 ? '#fde68a' : '#e2e8f0',
     },
     {
       key: 'pending-returns',
-      icon: <FileTextIcon size={15} />,
+      icon: <FileTextIcon size={14} />,
       title: t('delivery_reps.van_reports.ex_pending_returns', 'مرتجعات قيد الاعتماد'),
-      value: `${exceptions.pendingReturns.count} — ${money(exceptions.pendingReturns.amount)}`,
+      value: `${exceptions.pendingReturns.count} (${money(exceptions.pendingReturns.amount)})`,
       detail: t('delivery_reps.van_reports.ex_pending_returns_hint', 'لا تدخل في صافي البيع قبل اعتمادها'),
-      tone: '#92400e',
-      bg: '#fffbeb',
+      active: exceptions.pendingReturns.count > 0,
+      tone: exceptions.pendingReturns.count > 0 ? '#92400e' : '#475569',
+      bg: exceptions.pendingReturns.count > 0 ? '#fffbeb' : '#f8fafc',
+      border: exceptions.pendingReturns.count > 0 ? '#fde68a' : '#e2e8f0',
     },
     {
       key: 'shortage',
-      icon: <AlertTriangleIcon size={15} />,
+      icon: <AlertTriangleIcon size={14} />,
       title: t('delivery_reps.van_reports.ex_shortage', 'عجز قائم على المناديب'),
-      value: `${exceptions.outstandingShortage.repCount} ${t('delivery_reps.van_reports.rep_unit', 'مندوب')} — ${money(exceptions.outstandingShortage.amount)}`,
+      value: `${exceptions.outstandingShortage.repCount} ${t('delivery_reps.van_reports.rep_unit', 'مندوب')} (${money(exceptions.outstandingShortage.amount)})`,
       detail: `${t('delivery_reps.van_reports.ex_pushed_payroll', 'محوّل للرواتب')}: ${exceptions.outstandingShortage.pushedToPayrollCount}`,
-      tone: '#b91c1c',
-      bg: '#fef2f2',
+      active: exceptions.outstandingShortage.amount > 0,
+      tone: exceptions.outstandingShortage.amount > 0 ? '#b91c1c' : '#475569',
+      bg: exceptions.outstandingShortage.amount > 0 ? '#fef2f2' : '#f8fafc',
+      border: exceptions.outstandingShortage.amount > 0 ? '#fecaca' : '#e2e8f0',
     },
   ];
   if (exceptions.inactiveRepsToday) {
     chips.push({
       key: 'inactive',
-      icon: <UsersIcon size={15} />,
+      icon: <UsersIcon size={14} />,
       title: t('delivery_reps.van_reports.ex_inactive_today', 'مناديب بلا نشاط اليوم'),
       value: String(exceptions.inactiveRepsToday.count),
       detail: exceptions.inactiveRepsToday.repNames.join('، ') || '—',
+      active: exceptions.inactiveRepsToday.count > 0,
       tone: '#475569',
       bg: '#f8fafc',
+      border: '#e2e8f0',
     });
   }
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
       {chips.map((chip) => (
-        <div key={chip.key} style={{ ...cardStyle, background: chip.bg, padding: '10px 12px' }}>
-          <span style={{ ...cardTitle, color: chip.tone }}>
-            {chip.icon}
-            {chip.title}
-          </span>
-          <span style={{ ...cardValue, fontSize: '17px', color: chip.tone }}>{chip.value}</span>
+        <div
+          key={chip.key}
+          style={{
+            background: chip.bg,
+            border: `1px solid ${chip.border}`,
+            borderRadius: '10px',
+            padding: '8px 11px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '3px',
+            minWidth: 0,
+            boxSizing: 'border-box',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <span style={{ ...cardTitle, fontSize: '11.5px', color: chip.tone }}>
+              {chip.icon}
+              {chip.title}
+            </span>
+            <span className="van-hub-num" style={{ fontSize: '13.5px', fontWeight: 800, color: chip.tone, whiteSpace: 'nowrap' }}>
+              {chip.value}
+            </span>
+          </div>
           <Detail>{chip.detail}</Detail>
         </div>
       ))}
@@ -206,7 +241,7 @@ export function ReportsCards({ cards }: { cards: VanReportCards }) {
         </Detail>
         {handover.expenseReimbursementDue > 0 && (
           <Detail color="#92400e">
-            {t('delivery_reps.van_reports.reimbursement_due', 'مستحق للمندوب (مصروفات من جيبه)')}: {money(handover.expenseReimbursementDue)}
+            {t('delivery_reps.van_reports.reimbursement_due', 'مستحق للمندوب (مصروفات مسددة منه)')}: {money(handover.expenseReimbursementDue)}
           </Detail>
         )}
         <Detail>
