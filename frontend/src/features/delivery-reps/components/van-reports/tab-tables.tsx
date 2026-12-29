@@ -32,15 +32,23 @@ const th: React.CSSProperties = {
 export const td: React.CSSProperties = {
   fontSize: '12px',
   color: '#0f172a',
-  padding: '7px 6px',
+  padding: '8px 7px',
   borderBottom: '1px solid #f1f5f9',
   verticalAlign: 'top',
+  whiteSpace: 'normal',
   wordBreak: 'break-word',
   overflowWrap: 'anywhere',
   lineHeight: 1.45,
 };
 
-export const sub: React.CSSProperties = { display: 'block', fontSize: '11px', color: '#64748b', marginTop: '2px' };
+export const sub: React.CSSProperties = {
+  display: 'block',
+  fontSize: '11px',
+  color: '#64748b',
+  marginTop: '2px',
+  whiteSpace: 'normal',
+  overflowWrap: 'anywhere',
+};
 
 export function SimpleTable({
   columns,

@@ -182,6 +182,7 @@ describe('van reports refresh after admin settlement', () => {
       expect(source).not.toContain("overflowX: 'auto'");
       expect(source).not.toMatch(/minWidth: '\d+px'/);
       expect(source).toContain("overflowWrap: 'anywhere'");
+      expect(source).toMatch(/td:\s*React\.CSSProperties\s*=\s*\{[\s\S]*whiteSpace:\s*'normal'/);
     }
   });
 });

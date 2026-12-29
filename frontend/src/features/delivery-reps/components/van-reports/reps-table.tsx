@@ -27,39 +27,62 @@ const td: React.CSSProperties = {
   padding: '9px 7px',
   borderBottom: '1px solid #f1f5f9',
   verticalAlign: 'top',
+  whiteSpace: 'normal',
   wordBreak: 'break-word',
   overflowWrap: 'anywhere',
   lineHeight: 1.45,
 };
 
-const sub: React.CSSProperties = { display: 'block', fontSize: '11px', color: '#64748b', marginTop: '2px', lineHeight: 1.55 };
+const sub: React.CSSProperties = {
+  display: 'block',
+  fontSize: '11px',
+  color: '#64748b',
+  marginTop: '2px',
+  lineHeight: 1.5,
+  whiteSpace: 'normal',
+  overflowWrap: 'anywhere',
+};
+
+function Num({ value }: { value: string }) {
+  return (
+    <bdi dir="ltr" style={{ unicodeBidi: 'isolate', display: 'inline-block' }}>
+      {value}
+    </bdi>
+  );
+}
 
 function RepCells({ row, isTotal }: { row: VanReportRepRow; isTotal?: boolean }) {
   const { t } = useTranslation();
   return (
     <>
       <td style={td}>
-        <strong>{money(row.netSalesInclTax)}</strong>
+        <strong>
+          <Num value={money(row.netSalesInclTax)} />
+        </strong>
         <span style={sub}>
-          {t('delivery_reps.van_reports.before_tax', 'قبل الضريبة')} {money(row.netBeforeTax)} •{' '}
-          {t('delivery_reps.van_reports.tax', 'الضريبة')} {money(row.taxAmount)} • {row.invoiceCount}{' '}
+          {t('delivery_reps.van_reports.before_tax', 'قبل الضريبة')} <Num value={money(row.netBeforeTax)} />
+        </span>
+        <span style={sub}>
+          {t('delivery_reps.van_reports.tax', 'الضريبة')} <Num value={money(row.taxAmount)} /> • {row.invoiceCount}{' '}
           {t('delivery_reps.van_reports.invoice_unit', 'فاتورة')}
         </span>
         {row.unverifiedSplitAmount > 0 && (
           <span style={{ ...sub, color: '#92400e', fontWeight: 700 }}>
-            {t('delivery_reps.van_reports.unverified_split', 'تقسيمة دفع غير مثبتة')}: {money(row.unverifiedSplitAmount)}
+            {t('delivery_reps.van_reports.unverified_split', 'تقسيمة دفع غير مثبتة')}: <Num value={money(row.unverifiedSplitAmount)} />
           </span>
         )}
       </td>
       <td style={td}>
-        {t('delivery_reps.van_reports.cash', 'نقدي')} {money(row.cashSales)}
+        {t('delivery_reps.van_reports.cash', 'نقدي')} <Num value={money(row.cashSales)} />
         <span style={sub}>
-          {t('delivery_reps.van_reports.credit', 'آجل')} {money(row.creditSales)} •{' '}
-          {t('delivery_reps.van_reports.electronic', 'إلكتروني')} {money(row.electronicSales)}
+          {t('delivery_reps.van_reports.credit', 'آجل')} <Num value={money(row.creditSales)} />
+        </span>
+        <span style={sub}>
+          {t('delivery_reps.van_reports.electronic', 'إلكتروني')} <Num value={money(row.electronicSales)} />
         </span>
       </td>
       <td style={td}>
-        {money(row.approvedReturns)} <span style={{ color: '#64748b' }}>({ratePct(row.returnsPct)})</span>
+        <Num value={money(row.approvedReturns)} /> <span style={{ color: '#64748b' }}>({ratePct(row.returnsPct)})</span>
         {row.pendingReturnsCount > 0 && (
           <span style={{ ...sub, color: '#92400e', fontWeight: 700 }}>
             {t('delivery_reps.van_reports.pending_count', 'قيد الاعتماد')}: {row.pendingReturnsCount}
@@ -67,39 +90,47 @@ function RepCells({ row, isTotal }: { row: VanReportRepRow; isTotal?: boolean })
         )}
       </td>
       <td style={td}>
-        {money(row.creditCollections)}
+        <Num value={money(row.creditCollections)} />
         <span style={sub}>
-          {t('delivery_reps.van_reports.cash', 'نقدي')} {money(row.creditCollectionsCash)} /{' '}
-          {t('delivery_reps.van_reports.electronic', 'إلكتروني')} {money(row.creditCollectionsElectronic)}
+          {t('delivery_reps.van_reports.cash', 'نقدي')} <Num value={money(row.creditCollectionsCash)} /> /{' '}
+          {t('delivery_reps.van_reports.electronic', 'إلكتروني')} <Num value={money(row.creditCollectionsElectronic)} />
         </span>
         <span style={{ ...sub, color: row.netCreditMovement > 0 ? '#b91c1c' : '#15803d', fontWeight: 700 }}>
-          {t('delivery_reps.van_reports.net_credit_movement', 'صافي حركة الآجل')}: {money(row.netCreditMovement)}
+          {t('delivery_reps.van_reports.net_credit_movement', 'صافي حركة الآجل')}: <Num value={money(row.netCreditMovement)} />
         </span>
         {row.swapPriceDiff !== 0 && (
           <span style={sub}>
-            {t('delivery_reps.van_reports.swap_price_diff', 'فرق سعر الاستبدال')}: {money(row.swapPriceDiff)}
+            {t('delivery_reps.van_reports.swap_price_diff', 'فرق سعر الاستبدال')}: <Num value={money(row.swapPriceDiff)} />
           </span>
         )}
       </td>
       <td style={td}>
-        <strong>{money(row.expectedCashToHandOver)}</strong>
+        <strong>
+          <Num value={money(row.expectedCashToHandOver)} />
+        </strong>
         <span style={sub}>
-          {t('delivery_reps.van_reports.expenses', 'المصروفات')} {money(row.expenses)}
-          {row.expenseReimbursementDue > 0 &&
-            ` • ${t('delivery_reps.van_reports.reimbursement_due_short', 'مستحق للمندوب')} ${money(row.expenseReimbursementDue)}`}
+          {t('delivery_reps.van_reports.expenses', 'المصروفات')} <Num value={money(row.expenses)} />
+          {row.expenseReimbursementDue > 0 && (
+            <>
+              {' • '}
+              {t('delivery_reps.van_reports.reimbursement_due_short', 'مستحق للمندوب')} <Num value={money(row.expenseReimbursementDue)} />
+            </>
+          )}
         </span>
         {!isTotal && !row.hasSettledTrip && (
           <span style={sub}>{t('delivery_reps.van_reports.no_settled_trip', 'لا رحلة مسوّاة في الفترة')}</span>
         )}
       </td>
       <td style={td}>
-        <span style={{ color: '#b91c1c', fontWeight: 700 }}>{money(row.shortage)}</span>
+        <span style={{ color: '#b91c1c', fontWeight: 700 }}>
+          <Num value={money(row.shortage)} />
+        </span>
         <span style={{ ...sub, color: '#15803d', fontWeight: 700 }}>
-          {t('delivery_reps.van_reports.overage', 'الزيادة')}: {money(row.overage)}
+          {t('delivery_reps.van_reports.overage', 'الزيادة')}: <Num value={money(row.overage)} />
         </span>
       </td>
       <td style={td}>
-        {row.visits.total}
+        <strong>{row.visits.total}</strong>
         <span style={sub}>
           {t('delivery_reps.van_reports.visit_sale', 'بيع')} {row.visits.sale} •{' '}
           {t('delivery_reps.van_reports.visit_collection', 'تحصيل فقط')} {row.visits.collectionOnly} •{' '}
@@ -107,7 +138,7 @@ function RepCells({ row, isTotal }: { row: VanReportRepRow; isTotal?: boolean })
         </span>
         <span style={sub}>
           {t('delivery_reps.van_reports.sale_rate', 'نسبة البيع')} {ratePct(row.visits.saleRate)} •{' '}
-          {t('delivery_reps.van_reports.productive_rate', 'النسبة المنتجة')} {ratePct(row.visits.productiveRate)}
+          {t('delivery_reps.van_reports.productive_rate', 'المنتجة')} {ratePct(row.visits.productiveRate)}
         </span>
       </td>
     </>
@@ -137,14 +168,14 @@ export function RepsTable({ reps, totals, selectedRepId, onSelectRep }: RepsTabl
       </div>
       <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
         <colgroup>
-          <col style={{ width: '13%' }} />
-          <col style={{ width: '15%' }} />
-          <col style={{ width: '13%' }} />
-          <col style={{ width: '10%' }} />
-          <col style={{ width: '14%' }} />
-          <col style={{ width: '13%' }} />
-          <col style={{ width: '10%' }} />
           <col style={{ width: '12%' }} />
+          <col style={{ width: '15%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: '10%' }} />
+          <col style={{ width: '15%' }} />
+          <col style={{ width: '12%' }} />
+          <col style={{ width: '9%' }} />
+          <col style={{ width: '15%' }} />
         </colgroup>
         <thead>
           <tr>
