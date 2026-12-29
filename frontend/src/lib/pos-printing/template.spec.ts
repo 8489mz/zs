@@ -4,7 +4,7 @@ vi.mock('@/lib/browser', () => ({
   escapeHtml: (str: string) => str,
 }));
 
-import { formatReceiptQuantity, buildReceiptDocument } from './template';
+import { formatReceiptQuantity, buildReceiptDocument, getInvoiceStyles } from './template';
 
 describe('Receipt Printing formatReceiptQuantity', () => {
   const englishSettings = { printNumberFormat: 'english' as const };
@@ -157,9 +157,11 @@ describe('Receipt Printing Payment QR Section', () => {
     expect(doc.html).toContain('item-modifiers');
   });
   it('keeps every invoice table header white on the black header bar (INV-INVOICE-PRINT-HEADER-WHITE)', () => {
-    const doc = buildReceiptDocument({ ...baseOptions });
-    expect(doc.html).toMatch(/\.invoice-items-table th \{[^}]*background: #000;[^}]*color: #fff;/);
-    expect(doc.html).not.toMatch(/\.invoice-items-table \.(?:index|name|unit|qty|price|total)-th \{[^}]*color: #000;/);
+    for (const compact of [false, true]) {
+      const styles = getInvoiceStyles(compact);
+      expect(styles).toMatch(/\.invoice-items-table th \{[^}]*background: #000;[^}]*color: #fff;/);
+      expect(styles).not.toMatch(/\.invoice-items-table \.(?:index|name|unit|qty|price|total)-th \{[^}]*color: #000;/);
+    }
   });
   it('should render the duplicate-copy banner when isReprint is true', () => {
     const doc = buildReceiptDocument({ ...baseOptions, isReprint: true });
