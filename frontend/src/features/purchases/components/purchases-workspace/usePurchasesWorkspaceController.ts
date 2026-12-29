@@ -19,12 +19,13 @@ export function usePurchasesWorkspaceController() {
   const [selectedPurchaseId, setSelectedPurchaseId] = useState('');
   const [purchaseToCancel, setPurchaseToCancel] = useState<Purchase | null>(null);
   const [purchaseToEdit, setPurchaseToEdit] = useState<Purchase | null>(null);
+  const [purchaseToAmend, setPurchaseToAmend] = useState<Purchase | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [repricingInsights, setRepricingInsights] = useState<PurchaseRepricingInsights | null>(null);
 
   const purchasesQuery = usePurchasesPage({ page, pageSize, search, filter: viewFilter });
-  const { cancelMutation, updateMutation } = usePurchaseActions((result) => setRepricingInsights(result.repricingInsights || null));
+  const { cancelMutation, updateMutation, amendMutation } = usePurchaseActions((result) => setRepricingInsights(result.repricingInsights || null));
   const canPrint = useHasAnyPermission('canPrint');
   const canEditInvoices = useHasAnyPermission('canEditInvoices');
   const canManageSuppliers = useHasAnyPermission('suppliers');
@@ -79,6 +80,7 @@ export function usePurchasesWorkspaceController() {
     setSelectedPurchaseId,
     setPurchaseToCancel,
     setPurchaseToEdit,
+    setPurchaseToAmend,
   });
 
   return {
@@ -92,6 +94,8 @@ export function usePurchasesWorkspaceController() {
     setPurchaseToCancel,
     purchaseToEdit,
     setPurchaseToEdit,
+    purchaseToAmend,
+    setPurchaseToAmend,
     page,
     setPage,
     pageSize,
@@ -104,6 +108,7 @@ export function usePurchasesWorkspaceController() {
     summary,
     cancelMutation,
     updateMutation,
+    amendMutation,
     selectedPurchase,
     activeFilterLabel,
     totalItems,

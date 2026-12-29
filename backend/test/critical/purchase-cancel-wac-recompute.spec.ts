@@ -602,8 +602,10 @@ async function main(): Promise<void> {
       resolve(__dirname, '../../src/modules/purchases/services/purchases-write-cancel.service.ts'),
       'utf8',
     );
-    const cancelStart = cancelSource.indexOf('async cancelPurchase(');
-    assert.ok(cancelStart > 0, 'cancelPurchase exists');
+    // INV-PURCHASE-CANCEL-AMEND extracted the body into the shared
+    // transaction core; the recompute pin follows it there.
+    const cancelStart = cancelSource.indexOf('async cancelPurchaseInTransaction(');
+    assert.ok(cancelStart > 0, 'cancelPurchaseInTransaction exists');
     const cancelEnd = cancelSource.indexOf('\n  async ', cancelStart + 1);
     const cancelBody = cancelSource.slice(cancelStart, cancelEnd === -1 ? undefined : cancelEnd);
     // The call is wrapped across lines by Prettier (args one per line);

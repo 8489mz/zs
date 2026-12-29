@@ -40,6 +40,19 @@ export interface PurchaseMutationResult {
   repricingInsights?: PurchaseRepricingInsights | null;
 }
 
+/* INV-PURCHASE-CANCEL-AMEND: cancel + reissue of a posted purchase. */
+export interface PurchaseAmendResult extends PurchaseMutationResult {
+  purchaseId?: number;
+  cancelledPurchaseId?: number;
+  amendedFromPurchaseId?: number;
+}
+
+export interface PurchaseAmendEligibility {
+  amendable: boolean;
+  blockedCode: string | null;
+  blockedReason: string | null;
+}
+
 export interface PurchasesListSummary {
   totalItems: number;
   totalAmount: number;
@@ -111,6 +124,18 @@ export const purchasesApi = {
     return { purchase: response as Purchase, repricingInsights: null } satisfies PurchaseMutationResult;
   },
   cancel: async (purchaseId: string, reason: string, managerPin: string) => unwrapEntity<Purchase>(await http<Purchase | PurchaseMutationEnvelope>(`/api/purchases/${purchaseId}/cancel`, { method: 'POST', body: JSON.stringify({ reason, managerPin }) }), 'purchase'),
+  amend: async (
+    purchaseId: string,
+    payload: { reason: string; managerPin: string; replacement: Record<string, unknown> },
+    idempotencyKey: string,
+  ) =>
+    http<PurchaseAmendResult>(`/api/purchases/${purchaseId}/amend`, {
+      method: 'POST',
+      headers: { 'x-idempotency-key': idempotencyKey },
+      body: JSON.stringify(payload),
+    }),
+  amendEligibility: async (purchaseId: string) =>
+    http<PurchaseAmendEligibility>(`/api/purchases/${purchaseId}/amend-eligibility`),
   update: async (purchaseId: string, payload: unknown) => {
     const response = await http<Purchase | PurchaseMutationResult>(`/api/purchases/${purchaseId}`, { method: 'PUT', body: JSON.stringify(payload) });
     if (response && typeof response === 'object' && 'purchase' in response) return response as PurchaseMutationResult;

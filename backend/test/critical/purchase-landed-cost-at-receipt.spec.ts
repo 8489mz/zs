@@ -668,11 +668,17 @@ async function main(): Promise<void> {
     );
     assert.ok(createBody.includes("insertInto('purchase_landed_costs')"), 'create must store the freight breakdown');
     assert.ok(createBody.includes('landed_cost_applied_at'), 'create must stamp the header like the post-posting step');
-    const validateStart = createSource.indexOf('private validateAtReceiptLandedCosts(');
+    // The validator/allocator live in their own helper (file-size cap);
+    // createPurchase above still calls both.
+    const helperSource = readFileSync(
+      resolve(__dirname, '../../src/modules/purchases/helpers/purchase-landed-cost-at-receipt.helper.ts'),
+      'utf8',
+    );
+    const validateStart = helperSource.indexOf('export function validateAtReceiptLandedCosts(');
     assert.ok(validateStart > 0, 'the at-receipt validator exists');
-    const validateBody = createSource.slice(
+    const validateBody = helperSource.slice(
       validateStart,
-      createSource.indexOf('\n  private allocateAtReceiptLandedCosts(', validateStart),
+      helperSource.indexOf('\nexport function allocateAtReceiptLandedCosts(', validateStart),
     );
     assert.ok(
       validateBody.includes('PURCHASE_LANDED_COST_VENDOR_MISMATCH'),

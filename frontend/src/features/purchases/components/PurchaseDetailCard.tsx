@@ -14,6 +14,7 @@ import { sharedProductsApi } from '@/shared/api/products';
 import { queryKeys } from '@/app/query-keys';
 import type { BarcodePrintItem } from '@/lib/barcode-labels';
 import { PurchaseLandedCostsModal } from './PurchaseLandedCostsModal';
+import { purchasesApi } from '@/features/purchases/api/purchases.api';
 import { GoodsReceiptModal } from './GoodsReceiptModal';
 import { ThreeWayMatchModal } from './ThreeWayMatchModal';
 
@@ -27,12 +28,15 @@ interface PurchaseDetailCardProps {
   purchase?: Purchase;
   isLoading?: boolean;
   onEdit?: () => void;
+  /* INV-PURCHASE-CANCEL-AMEND: posted invoices correct via cancel +
+   * reissue, not in-place edit. */
+  onAmend?: () => void;
   onCancel?: () => void;
   onPrint?: () => void;
   onRefresh?: () => void;
 }
 
-export function PurchaseDetailCard({ purchase, isLoading = false, onEdit, onCancel, onPrint, onRefresh }: PurchaseDetailCardProps) {
+export function PurchaseDetailCard({ purchase, isLoading = false, onEdit, onAmend, onCancel, onPrint, onRefresh }: PurchaseDetailCardProps) {
   const { t } = useTranslation();
   const [showReceiveModal, setShowReceiveModal] = useState(false);
   const [showThreeWayMatchModal, setShowThreeWayMatchModal] = useState(false);
@@ -45,6 +49,17 @@ export function PurchaseDetailCard({ purchase, isLoading = false, onEdit, onCanc
     enabled: showBarcodeModal,
     staleTime: 60_000,
   });
+
+  const isPostedPurchase = purchase?.status === 'posted' && purchase?.lifecycleStatus !== 'grn_bill' && purchase?.lifecycleStatus !== 'purchase_order';
+  const amendEligibilityQuery = useQuery({
+    queryKey: ['purchase-amend-eligibility', purchase?.id],
+    queryFn: () => purchasesApi.amendEligibility(String(purchase?.id)),
+    enabled: Boolean(purchase?.id && isPostedPurchase && onAmend),
+    staleTime: 30_000,
+  });
+  const amendBlockedReason = amendEligibilityQuery.data && !amendEligibilityQuery.data.amendable
+    ? amendEligibilityQuery.data.blockedReason
+    : null;
 
   const barcodeItems: BarcodePrintItem[] = useMemo(() => {
     if (!purchase?.items) return [];
@@ -244,10 +259,46 @@ export function PurchaseDetailCard({ purchase, isLoading = false, onEdit, onCanc
             <span>{t('purchases.purchase_detail_card.s17', "طباعة باركود البنود (")}{(purchase.items || []).length})</span>
           </Button>
           {onPrint ? <Button variant="secondary" style={{ ...actionControlWrap, fontSize: '12.5px', padding: '7px 8px', justifyContent: 'center' }} onClick={onPrint}>{t('purchases.purchase_detail_card.s18', "طباعة الفاتورة")}</Button> : null}
-          {onEdit ? <Button variant="secondary" style={{ ...actionControlWrap, fontSize: '12.5px', padding: '7px 8px', justifyContent: 'center' }} onClick={onEdit}>{t('purchases.purchase_detail_card.s19', "تعديل الفاتورة")}</Button> : null}
+          {isPostedPurchase && onAmend ? (
+            <Button
+              variant="secondary"
+              style={{ ...actionControlWrap, fontSize: '12.5px', padding: '7px 8px', justifyContent: 'center' }}
+              onClick={onAmend}
+              disabled={Boolean(amendBlockedReason) || amendEligibilityQuery.isLoading}
+            >
+              تصحيح (إلغاء وإعادة إصدار)
+            </Button>
+          ) : onEdit ? <Button variant="secondary" style={{ ...actionControlWrap, fontSize: '12.5px', padding: '7px 8px', justifyContent: 'center' }} onClick={onEdit}>{t('purchases.purchase_detail_card.s19', "تعديل الفاتورة")}</Button> : null}
           {onCancel ? <Button variant="danger" style={{ ...actionControlWrap, fontSize: '12.5px', padding: '7px 8px', justifyContent: 'center' }} onClick={onCancel}>{t('purchases.purchase_detail_card.s20', "إلغاء الفاتورة")}</Button> : null}
         </div>
       )}
+
+      {isPostedPurchase && onAmend && amendBlockedReason ? (
+        <div
+          role="alert"
+          style={{
+            background: '#fef3c7',
+            border: '1px solid #f59e0b',
+            borderRadius: '10px',
+            padding: '10px 14px',
+            marginBottom: '14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '8px',
+          }}
+        >
+          <span style={{ fontSize: '12.5px', fontWeight: 700, color: '#92400e' }}>{amendBlockedReason}</span>
+          <Link
+            className="button button-secondary"
+            to={`/purchase-returns?invoiceId=${encodeURIComponent(purchase.id)}`}
+            style={{ fontSize: '12.5px', padding: '6px 10px', fontWeight: 800, display: 'inline-flex', alignItems: 'center' }}
+          >
+            عمل مرتجع مشتريات
+          </Link>
+        </div>
+      ) : null}
 
       {/* 3. Stats Grid */}
       <div className="stats-grid compact-grid invoice-detail-summary-grid">

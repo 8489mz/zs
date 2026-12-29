@@ -16,8 +16,9 @@ export function usePurchasesWorkspaceActions(params: {
   setSelectedPurchaseId: (value: string) => void;
   setPurchaseToCancel: (value: Purchase | null) => void;
   setPurchaseToEdit: (value: Purchase | null) => void;
+  setPurchaseToAmend?: (value: Purchase | null) => void;
 }) {
-  const { search, viewFilter, totalItems, summary, topSuppliers, setPage, setPageSize, setSearch, setViewFilter, setSelectedPurchaseId, setPurchaseToCancel, setPurchaseToEdit } = params;
+  const { search, viewFilter, totalItems, summary, topSuppliers, setPage, setPageSize, setSearch, setViewFilter, setSelectedPurchaseId, setPurchaseToCancel, setPurchaseToEdit, setPurchaseToAmend } = params;
 
   async function exportPurchasesCsv() {
     const result = await purchasesApi.listAll({ search, filter: viewFilter });
@@ -45,6 +46,7 @@ export function usePurchasesWorkspaceActions(params: {
     setSelectedPurchaseId('');
     setPurchaseToCancel(null);
     setPurchaseToEdit(null);
+    setPurchaseToAmend?.(null);
   }
 
   async function copyPurchasesSummary() {

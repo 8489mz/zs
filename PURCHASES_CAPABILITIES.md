@@ -196,7 +196,12 @@
 - Supplier invoice number uniqueness is unified across stocked purchases and non-stock supplier bills (purchase create/edit, GRN bill, supplier-bill create), existing normalization only (no leading-zero stripping), cancelled purchases excluded, bills keep no-status-exclusion, exact refusal not overridable. Evidence: `backend/test/critical/van-critical-p1-supplier-advance-cross-invoice.spec.ts` (written, not run locally).
 ### 2026-12-24 — مصدر نقدية فاتورة الشراء (`INV-DRAWER-DOCUMENT-CASH-LINK`)
 - الشراء النقدي يُدفع من درج وردية المستخدم أو من الخزينة الرئيسية (`cashSource`)، ويُحفظ في `purchases.cash_source`. الخزينة الرئيسية ممنوعة على الكاشير، والكاشير لا يشتري نقداً بلا وردية مفتوحة ورصيد كافٍ.
-- الإلغاء يعيد النقدية إلى الوردية الأصلية إن كانت مفتوحة، وإلا إلى وردية المنفّذ. شاشة `/purchases/new` تعرض اختيار المصدر، وفاتورة الدرج تُسجَّل على فرع الوردية وموقعها. Evidence: `backend/test/critical/purchase-cash-source-drawer.spec.ts`.
+- الإلغاء يعيد النقدية إلى الوردية الأصلية وهي مفتوحة؛ وإن كانت مقفولة يُرفض الإلغاء/التصحيح ويُوجَّه لمرتجع مشتريات أو مستند تصحيح في الوردية الحالية (`INV-PURCHASE-CANCEL-AMEND`). شاشة `/purchases/new` تعرض اختيار المصدر، وفاتورة الدرج تُسجَّل على فرع الوردية وموقعها. Evidence: `backend/test/critical/purchase-cash-source-drawer.spec.ts`.
 ### 2026-12-25 — حدود الاستلام وعزل المواقع (`INV-GRN-RECEIVABLE-LINES`)
 - إذن الاستلام المخزني يرفض الخدمات والأصناف المتتبعة بالسيريال وبنود أمر الشراء ذات معامل وحدة غير 1. استلام مسودة الشراء يرفض أصناف الأدوية لعدم وجود تشغيلة وصلاحية فيه.
 - الفرع والمخزن المرسلان في فاتورة الشراء وسداد المورد والأقساط يُتحقق من ملكيتهما للمستأجر. سداد المورد من الخزينة الرئيسية يُسجَّل في حركة الخزينة على 1111 مثل القيد. لا يوجد اختبار مخصص بعد.
+
+### 2026-12-29 — تصحيح فاتورة مشتريات مرحلة (`INV-PURCHASE-CANCEL-AMEND`)
+- الفاتورة المرحلة تُصحَّح بالإلغاء وإعادة الإصدار في عملية واحدة (`POST /api/purchases/:id/amend`): قيد عكسي للقديمة وفاتورة جديدة برقم جديد مرتبطة بها (`amended_from_purchase_id`، هجرة 0397)، وفشل الإصدار يرجع بالإلغاء كله. سبب التصحيح إلزامي وباب المدير نفسه بتاع الإلغاء، ومفتاح منع تكرار خاص بالتصحيح.
+- يُرفض التصحيح (والإلغاء) مقدماً لو الفاتورة اتستهلكت: مرتجعات، مصاريف محملة، سداد مسدد، وردية الدفع مقفولة، حركة بيع/تحويل على أصنافها، جرد معتمد بعدها، أو فترة محاسبية مقفولة — والرفض بالعربي بيقول البديل (مرتجع مشتريات/إشعار تسوية). `GET /api/purchases/:id/amend-eligibility` بيرجع السبب لشاشة التفاصيل اللي بتعرض زر «تصحيح (إلغاء وإعادة إصدار)» معطلاً مع السبب ورابط «عمل مرتجع مشتريات».
+- Evidence: `backend/test/critical/purchase-cancel-amend.spec.ts`, `frontend/src/features/purchases/components/purchase-detail-card.spec.tsx`.

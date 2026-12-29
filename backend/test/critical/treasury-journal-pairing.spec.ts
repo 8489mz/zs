@@ -114,8 +114,8 @@ for (const method of ['createPlan', 'payInstallment']) {
 }
 
 // ── purchases and returns ───────────────────────────────────────────
-paired(`${PUR}/purchases-write-cancel.service.ts`, 'cancelPurchase', ADD, 1, 'reversePurchaseJournal');
-paired(`${PUR}/purchases-write-create.service.ts`, 'createPurchase', ADD, 1, 'postPurchase');
+paired(`${PUR}/purchases-write-cancel.service.ts`, 'cancelPurchaseInTransaction', ADD, 1, 'reversePurchaseJournal');
+paired(`${PUR}/purchases-write-create.service.ts`, 'createPurchaseInTransaction', ADD, 1, 'postPurchase');
 paired(`${PUR}/purchases-write-customer-payments.service.ts`, 'createCustomerPayment', ADD, 1, 'postCustomerPayment');
 paired(`${PUR}/purchases-write-receive-goods.service.ts`, 'receivePurchaseGoods', ADD, 1, 'postPurchase');
 paired(`${PUR}/purchases-write-supplier-payments.service.ts`, 'createSupplierPayment', ADD, 1, 'postSupplierPayment');

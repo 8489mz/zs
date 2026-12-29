@@ -8,13 +8,13 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 
 | Table | Business Writer Modules | Business Write Sites (Files) | Admin/Demo Write Sites | Business Reader Modules | Business Read Sites (Files) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 45 (25) |
+| `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 46 (26) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 26 (23) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
 | `sales` | 7 | 32 (22) | 6 | 20 | 239 (122) |
-| `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 71 (38) |
-| `journal_entries` | 1 | 16 (6) | 1 | 16 | 224 (88) |
-| `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 91 (41) |
+| `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 72 (39) |
+| `journal_entries` | 1 | 16 (6) | 1 | 16 | 225 (89) |
+| `journal_entry_lines` | 1 | 5 (3) | 1 | 10 | 92 (42) |
 
 ## `treasury_transactions`
 
@@ -56,6 +56,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/maintenance` | `backend/src/modules/maintenance/maintenance/ticket-listing.slice.ts` | 1 | select |
 | `modules/maintenance` | `backend/src/modules/maintenance/maintenance/update-ticket-status.slice.ts` | 3 | select |
 | `modules/pharmacy` | `backend/src/modules/pharmacy/pharmacy/prescriptions.slice.ts` | 1 | select |
+| `modules/purchases` | `backend/src/modules/purchases/helpers/purchase-cancel-amend-guards.helper.ts` | 1 | raw-sql |
 | `modules/purchases` | `backend/src/modules/purchases/helpers/purchase-drawer-cash.helper.ts` | 1 | raw-sql |
 | `modules/reports` | `backend/src/modules/reports/helpers/reports-summary.helper.ts` | 1 | select |
 | `modules/reports` | `backend/src/modules/reports/reports.service.ts` | 1 | select |
@@ -353,6 +354,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/delivery-reps` | `backend/src/modules/delivery-reps/services/van-trip-lifecycle/trip-admin-reads.service.ts` | 1 | select |
 | `modules/hr` | `backend/src/modules/hr/services/hr-advances.service.ts` | 1 | raw-sql |
 | `modules/hr` | `backend/src/modules/hr/services/hr-payroll-posting.service.ts` | 4 | raw-sql |
+| `modules/purchases` | `backend/src/modules/purchases/helpers/purchase-cancel-amend-guards.helper.ts` | 1 | select |
 | `modules/purchases` | `backend/src/modules/purchases/helpers/purchase-drawer-cash.helper.ts` | 1 | select |
 | `modules/purchases` | `backend/src/modules/purchases/services/purchases-write-customer-payments.service.ts` | 1 | select |
 | `modules/purchases` | `backend/src/modules/purchases/services/purchases-write-supplier-payments.service.ts` | 1 | select |
@@ -485,6 +487,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-invoicing.service.ts` | 5 | select, join |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-job-close.service.ts` | 1 | select |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-jobs-core.service.ts` | 2 | select |
+| `modules/purchases` | `backend/src/modules/purchases/helpers/purchase-cancel-amend-guards.helper.ts` | 1 | select |
 | `modules/purchases` | `backend/src/modules/purchases/services/purchases-query.service.ts` | 2 | select |
 | `modules/returns` | `backend/src/modules/returns/returns-reads.service.ts` | 1 | select |
 | `modules/sales` | `backend/src/modules/sales/services/restaurant-fnb/restaurant-fnb-manager-comp.ts` | 2 | select |
@@ -503,7 +506,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 ## `journal_entry_lines`
 
 - **Business writer modules (1):** `modules/accounting`
-- **Business reader modules (9):** `common/utils`, `modules/accounting`, `modules/cash-drawer`, `modules/contracting`, `modules/delivery-reps`, `modules/import-sales`, `modules/inventory`, `modules/maritime-freight`, `modules/treasury`
+- **Business reader modules (10):** `common/utils`, `modules/accounting`, `modules/cash-drawer`, `modules/contracting`, `modules/delivery-reps`, `modules/import-sales`, `modules/inventory`, `modules/maritime-freight`, `modules/purchases`, `modules/treasury`
 
 ### Business Writers
 
@@ -563,4 +566,5 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-invoicing.service.ts` | 3 | select, join |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-job-close.service.ts` | 1 | join |
 | `modules/maritime-freight` | `backend/src/modules/maritime-freight/maritime-freight-jobs-core.service.ts` | 2 | join |
+| `modules/purchases` | `backend/src/modules/purchases/helpers/purchase-cancel-amend-guards.helper.ts` | 1 | select |
 | `modules/treasury` | `backend/src/modules/treasury/treasury.service.ts` | 1 | raw-sql |

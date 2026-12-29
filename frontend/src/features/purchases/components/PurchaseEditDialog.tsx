@@ -23,11 +23,16 @@ interface PurchaseEditDialogProps {
   purchase?: Purchase;
   isBusy?: boolean;
   errorMessage?: string;
+  /* INV-PURCHASE-CANCEL-AMEND: 'amend' reuses this dialog to correct a
+   * POSTED invoice — saving cancels the original (mirror journal) and
+   * reissues a new invoice with the edited lines. */
+  mode?: 'edit' | 'amend';
   onCancel: () => void;
-  onSave: (payload: { paymentType: string; discount: number; note: string; editReason: string; managerPin: string; items: Array<{ productId: string; qty: number; bonusQty?: number; cost: number; unitName: string; unitMultiplier: number }> }) => Promise<void> | void;
+  onSave: (payload: { paymentType: string; discount: number; note: string; editReason: string; managerPin: string; items: Array<{ productId: string; qty: number; bonusQty?: number; cost: number; unitName: string; unitMultiplier: number; locationId?: string; categoryId?: string; batchNumber?: string }> }) => Promise<void> | void;
 }
 
-export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessage = '', onCancel, onSave }: PurchaseEditDialogProps) {
+export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessage = '', mode = 'edit', onCancel, onSave }: PurchaseEditDialogProps) {
+  const isAmend = mode === 'amend';
   const { t } = useTranslation();
   const { user } = useAuthStore();
   const isAdmin = isAdminUser(user);
@@ -35,11 +40,27 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
   const [paymentType, setPaymentType] = useState('cash');
   const [discount, setDiscount] = useState(0);
   const [note, setNote] = useState('');
-  const [items, setItems] = useState<Array<{ productId: string; name: string; qty: number; bonusQty: number; cost: number; unitName: string; unitMultiplier: number }>>([]);
+  const [items, setItems] = useState<Array<{ productId: string; name: string; qty: number; bonusQty: number; cost: number; unitName: string; unitMultiplier: number; locationId?: string; categoryId?: string; batchNumber?: string }>>([]);
   const [editReason, setEditReason] = useState('');
   const [managerPin, setManagerPin] = useState('');
   const [localError, setLocalError] = useState('');
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+
+  // Stored line cost/total are NET of the invoice discount (the
+  // discount is allocated into effectiveUnitCost at posting), while
+  // this dialog edits the gross paid price plus the header discount.
+  // Seeding the stored net cost would subtract the discount twice on
+  // save — scale back to gross by the invoice's own subtotal ratio
+  // (allocation is proportional to gross, so this inverts it).
+  const grossCostFactor = (source?: Purchase) => {
+    const subTotal = Number(source?.subTotal || 0);
+    const headerDiscount = Number(source?.discount || 0);
+    return headerDiscount > 0 && subTotal > headerDiscount ? subTotal / (subTotal - headerDiscount) : 1;
+  };
+  const seedItemCost = (source: Purchase, item: Purchase['items'][number]) =>
+    (Number(item.bonusQty || 0) > 0 && Number(item.qty || 0) > 0
+      ? Number(item.total || 0) / Number(item.qty)
+      : Number(item.cost || 0)) * grossCostFactor(source);
 
   useEffect(() => {
     if (!open || !purchase) return;
@@ -51,12 +72,12 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
       name: item.name,
       qty: Number(item.qty || 0),
       bonusQty: Number(item.bonusQty || 0),
-      // Stored cost spreads over qty+bonus; resubmit the paid unit price.
-      cost: Number(item.bonusQty || 0) > 0 && Number(item.qty || 0) > 0
-        ? Number(item.total || 0) / Number(item.qty)
-        : Number(item.cost || 0),
+      cost: seedItemCost(purchase, item),
       unitName: item.unitName || 'قطعة',
-      unitMultiplier: Number(item.unitMultiplier || 1)
+      unitMultiplier: Number(item.unitMultiplier || 1),
+      locationId: item.locationId || '',
+      categoryId: item.categoryId || '',
+      batchNumber: item.batchNumber || ''
     })));
     setEditReason('');
     setManagerPin('');
@@ -67,11 +88,12 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
     productId: String(item.productId),
     qty: Number(item.qty || 0),
     bonusQty: Number(item.bonusQty || 0),
-    cost: Number(item.bonusQty || 0) > 0 && Number(item.qty || 0) > 0
-      ? Number(item.total || 0) / Number(item.qty)
-      : Number(item.cost || 0),
+    cost: purchase ? seedItemCost(purchase, item) : Number(item.cost || 0),
     unitName: item.unitName || 'قطعة',
-    unitMultiplier: Number(item.unitMultiplier || 1)
+    unitMultiplier: Number(item.unitMultiplier || 1),
+    locationId: item.locationId || '',
+    categoryId: item.categoryId || '',
+    batchNumber: item.batchNumber || ''
   })), [purchase]);
   const normalizedItems = useMemo(() => items.map((item) => ({
     productId: item.productId,
@@ -79,7 +101,10 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
     bonusQty: Number(item.bonusQty || 0),
     cost: Number(item.cost || 0),
     unitName: item.unitName,
-    unitMultiplier: item.unitMultiplier
+    unitMultiplier: item.unitMultiplier,
+    locationId: item.locationId || '',
+    categoryId: item.categoryId || '',
+    batchNumber: item.batchNumber || ''
   })), [items]);
   const isDirty = useMemo(() => {
     if (!purchase) return false;
@@ -134,12 +159,12 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
       name: item.name,
       qty: Number(item.qty || 0),
       bonusQty: Number(item.bonusQty || 0),
-      // Stored cost spreads over qty+bonus; resubmit the paid unit price.
-      cost: Number(item.bonusQty || 0) > 0 && Number(item.qty || 0) > 0
-        ? Number(item.total || 0) / Number(item.qty)
-        : Number(item.cost || 0),
+      cost: seedItemCost(purchase, item),
       unitName: item.unitName || 'قطعة',
-      unitMultiplier: Number(item.unitMultiplier || 1)
+      unitMultiplier: Number(item.unitMultiplier || 1),
+      locationId: item.locationId || '',
+      categoryId: item.categoryId || '',
+      batchNumber: item.batchNumber || ''
     })));
     setEditReason('');
     setManagerPin('');
@@ -160,7 +185,7 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
       return;
     }
     if (!String(editReason || '').trim()) {
-      setLocalError('سبب التعديل يجب أن يكون واضحًا');
+      setLocalError(isAmend ? 'سبب التصحيح يجب أن يكون واضحًا' : 'سبب التعديل يجب أن يكون واضحًا');
       return;
     }
     if (!isAdmin && !String(managerPin || '').trim()) {
@@ -180,7 +205,7 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
     } catch (err) {
       // A business refusal (e.g. posted invoice) is shown in the
       // dialog, never left as an unhandled rejection / system alert.
-      setLocalError(err instanceof Error ? err.message : 'تعذر حفظ التعديل');
+      setLocalError(err instanceof Error ? err.message : isAmend ? 'تعذر تصحيح الفاتورة' : 'تعذر حفظ التعديل');
     }
   };
 
@@ -191,15 +216,15 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
       <StandardDialog
         open={open}
         onClose={handleCancel}
-        title={`تعديل فاتورة مشتريات ${purchase.docNo || purchase.id}`}
-        subtitle={t('purchases.purchase_edit_dialog.s0', "تعديل بيانات وأصناف فاتورة الشراء مع توثيق سبب التعديل")}
+        title={isAmend ? `تصحيح فاتورة مشتريات ${purchase.docNo || purchase.id}` : `تعديل فاتورة مشتريات ${purchase.docNo || purchase.id}`}
+        subtitle={isAmend ? 'سيتم إلغاء الفاتورة الحالية بقيد عكسي وإصدار فاتورة جديدة برقم جديد بالأصناف المعدلة' : t('purchases.purchase_edit_dialog.s0', "تعديل بيانات وأصناف فاتورة الشراء مع توثيق سبب التعديل")}
         maxWidth="980px"
         footerActions={
           <StandardDialogFooter
             onCancel={handleCancel}
             cancelLabel={t('purchases.purchase_edit_dialog.s1', "إغلاق")}
             onSubmit={handleSaveClick}
-            submitLabel={isBusy ? t('purchases.purchase_edit_dialog.s2', "جارٍ حفظ التعديل...") : t('purchases.purchase_edit_dialog.s3', "حفظ التعديل")}
+            submitLabel={isBusy ? (isAmend ? 'جارٍ تصحيح الفاتورة...' : t('purchases.purchase_edit_dialog.s2', "جارٍ حفظ التعديل...")) : isAmend ? 'تصحيح وإصدار فاتورة جديدة' : t('purchases.purchase_edit_dialog.s3', "حفظ التعديل")}
             isSubmitting={isBusy}
             extraActions={
               <Button variant="secondary" onClick={handleReset} disabled={isBusy || !isDirty}>
@@ -222,7 +247,7 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
           </Field>
           <Field label={t('purchases.purchase_edit_dialog.s8', "خصم الفاتورة")}><input inputMode="decimal" type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(Number(e.target.value || 0))} disabled={isBusy} /></Field>
           <div style={{ gridColumn: '1 / -1' }}><Field label={t('purchases.purchase_edit_dialog.s9', "ملاحظات")}><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} disabled={isBusy} /></Field></div>
-          <div style={{ gridColumn: '1 / -1' }}><Field label={t('purchases.purchase_edit_dialog.s10', "سبب التعديل")}><textarea rows={2} value={editReason} onChange={(e) => setEditReason(e.target.value)} disabled={isBusy} placeholder={t('purchases.purchase_edit_dialog.s11', "مثال: تعديل التكلفة بعد مراجعة فاتورة المورد")} /></Field></div>
+          <div style={{ gridColumn: '1 / -1' }}><Field label={isAmend ? 'سبب التصحيح' : t('purchases.purchase_edit_dialog.s10', "سبب التعديل")}><textarea rows={2} value={editReason} onChange={(e) => setEditReason(e.target.value)} disabled={isBusy} placeholder={t('purchases.purchase_edit_dialog.s11', "مثال: تعديل التكلفة بعد مراجعة فاتورة المورد")} /></Field></div>
           {!isAdmin && <Field label={t('purchases.purchase_edit_dialog.s12', "رمز اعتماد المدير أو كلمة مرور المدير")}><input type="password" inputMode="numeric" value={managerPin} onChange={(e) => setManagerPin(e.target.value)} disabled={isBusy} placeholder={t('purchases.purchase_edit_dialog.s13', "أدخل رمز اعتماد المدير أو كلمة مرور المدير")} autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoCorrect="off" autoCapitalize="off" spellCheck={false} /></Field>}
         </div>
 

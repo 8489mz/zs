@@ -69,6 +69,14 @@ export class PurchasesQueryService {
         'p.project_id',
         'p.import_project_id',
         'p.terms_template',
+        // INV-PURCHASE-CANCEL-AMEND: the amend dialog rebuilds the
+        // replacement from the original, so the detail/list payload
+        // carries the supplier invoice number, cash source and the
+        // amended-from link. to_jsonb keeps pre-migration hand-DDL
+        // schemas readable.
+        sql<string | null>`to_jsonb(p)->>'supplier_invoice_no'`.as('supplier_invoice_no'),
+        sql<string | null>`to_jsonb(p)->>'cash_source'`.as('cash_source'),
+        sql<string | null>`to_jsonb(p)->>'amended_from_purchase_id'`.as('amended_from_purchase_id'),
       ])
       .where(this.tenantPredicate(auth, 'p'))
       .orderBy('p.id', 'desc')
@@ -90,6 +98,10 @@ export class PurchasesQueryService {
             'line_total',
             'unit_name',
             'unit_multiplier',
+            sql<string | null>`to_jsonb(purchase_items)->>'bonus_qty'`.as('bonus_qty'),
+            sql<string | null>`to_jsonb(purchase_items)->>'location_id'`.as('location_id'),
+            sql<string | null>`to_jsonb(purchase_items)->>'category_id'`.as('category_id'),
+            sql<string | null>`to_jsonb(purchase_items)->>'batch_number'`.as('batch_number'),
           ])
           .where('purchase_id', 'in', purchaseIds)
           .where(this.tenantPredicate(auth))
@@ -165,6 +177,14 @@ export class PurchasesQueryService {
         'p.project_id',
         'p.import_project_id',
         'p.terms_template',
+        // INV-PURCHASE-CANCEL-AMEND: the amend dialog rebuilds the
+        // replacement from the original, so the detail/list payload
+        // carries the supplier invoice number, cash source and the
+        // amended-from link. to_jsonb keeps pre-migration hand-DDL
+        // schemas readable.
+        sql<string | null>`to_jsonb(p)->>'supplier_invoice_no'`.as('supplier_invoice_no'),
+        sql<string | null>`to_jsonb(p)->>'cash_source'`.as('cash_source'),
+        sql<string | null>`to_jsonb(p)->>'amended_from_purchase_id'`.as('amended_from_purchase_id'),
         sql<number>`COUNT(*) OVER()`.as('total_count'),
         sql<number>`COALESCE(SUM(p.total) OVER(), 0)`.as('agg_total_amount'),
         sql<number>`COALESCE(SUM(CASE WHEN p.payment_type = 'cash' THEN p.total ELSE 0 END) OVER(), 0)`.as(
@@ -234,6 +254,10 @@ export class PurchasesQueryService {
               'line_total',
               'unit_name',
               'unit_multiplier',
+              sql<string | null>`to_jsonb(purchase_items)->>'bonus_qty'`.as('bonus_qty'),
+              sql<string | null>`to_jsonb(purchase_items)->>'location_id'`.as('location_id'),
+              sql<string | null>`to_jsonb(purchase_items)->>'category_id'`.as('category_id'),
+              sql<string | null>`to_jsonb(purchase_items)->>'batch_number'`.as('batch_number'),
             ])
             .where('purchase_id', 'in', pagedIds)
             .where(this.tenantPredicate(auth))
@@ -317,6 +341,14 @@ export class PurchasesQueryService {
         'p.project_id',
         'p.import_project_id',
         'p.terms_template',
+        // INV-PURCHASE-CANCEL-AMEND: the amend dialog rebuilds the
+        // replacement from the original, so the detail/list payload
+        // carries the supplier invoice number, cash source and the
+        // amended-from link. to_jsonb keeps pre-migration hand-DDL
+        // schemas readable.
+        sql<string | null>`to_jsonb(p)->>'supplier_invoice_no'`.as('supplier_invoice_no'),
+        sql<string | null>`to_jsonb(p)->>'cash_source'`.as('cash_source'),
+        sql<string | null>`to_jsonb(p)->>'amended_from_purchase_id'`.as('amended_from_purchase_id'),
       ])
       .where('p.id', '=', id)
       .where(this.tenantPredicate(auth, 'p'))
@@ -338,6 +370,10 @@ export class PurchasesQueryService {
           'line_total',
           'unit_name',
           'unit_multiplier',
+          sql<string | null>`to_jsonb(purchase_items)->>'bonus_qty'`.as('bonus_qty'),
+          sql<string | null>`to_jsonb(purchase_items)->>'location_id'`.as('location_id'),
+          sql<string | null>`to_jsonb(purchase_items)->>'category_id'`.as('category_id'),
+          sql<string | null>`to_jsonb(purchase_items)->>'batch_number'`.as('batch_number'),
         ])
         .where('purchase_id', '=', id)
         .where(this.tenantPredicate(auth))

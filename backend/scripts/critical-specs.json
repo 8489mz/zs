@@ -772,6 +772,7 @@
     "test/critical/van-clock-skew.spec.ts",
     "test/critical/endpoint-authorization-hardening.spec.ts",
     "test/critical/sale-cancel-password.spec.ts",
-    "test/critical/pos-overpayment-account-allocation.spec.ts"
+    "test/critical/pos-overpayment-account-allocation.spec.ts",
+    "test/critical/purchase-cancel-amend.spec.ts"
   ]
 }

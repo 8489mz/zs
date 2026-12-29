@@ -318,6 +318,7 @@ export const SOFT_COLUMN_CATALOG: Record<string, SoftColumnClassification> = {
   'purchase_three_way_matches.grn_id': { mode: 'remap', targetTable: 'goods_receipt_notes' },
   'purchase_three_way_matches.ppv_journal_entry_id': { mode: 'remap', targetTable: 'journal_entries' },
   'purchases.grn_id': { mode: 'remap', targetTable: 'goods_receipt_notes' },
+  'purchases.amended_from_purchase_id': { mode: 'remap', targetTable: 'purchases' },
   'quality_control_points.product_id': { mode: 'remap', targetTable: 'products' },
   'quality_inspections.point_id': {
     mode: 'exempt',

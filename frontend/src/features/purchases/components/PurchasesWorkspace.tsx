@@ -70,7 +70,8 @@ export function PurchasesWorkspace() {
           <PurchaseDetailCard
             purchase={selectedPurchase || undefined}
             onPrint={controller.canPrint && selectedPurchase ? () => printPurchaseDocument(selectedPurchase, settingsQuery.data) : undefined}
-            onEdit={canEditSelectedPurchase && selectedPurchase ? () => controller.setPurchaseToEdit(selectedPurchase) : undefined}
+            onEdit={canEditSelectedPurchase && selectedPurchase && selectedPurchase.status !== 'posted' ? () => controller.setPurchaseToEdit(selectedPurchase) : undefined}
+            onAmend={canEditSelectedPurchase && selectedPurchase && selectedPurchase.status === 'posted' ? () => controller.setPurchaseToAmend(selectedPurchase) : undefined}
             onCancel={canEditSelectedPurchase && selectedPurchase ? () => controller.setPurchaseToCancel(selectedPurchase) : undefined}
             onRefresh={() => { controller.purchasesQuery.purchasesQuery.refetch(); controller.setSelectedPurchaseId(''); }}
           />
@@ -93,6 +94,22 @@ export function PurchasesWorkspace() {
           await controller.updateMutation.mutateAsync({ purchase: controller.purchaseToEdit, payload });
           controller.setSelectedPurchaseId(controller.purchaseToEdit.id);
           controller.setPurchaseToEdit(null);
+        }}
+      />
+
+      <PurchaseEditDialog
+        mode="amend"
+        open={Boolean(controller.purchaseToAmend)}
+        purchase={controller.purchaseToAmend || undefined}
+        isBusy={controller.amendMutation.isPending}
+        errorMessage={controller.amendMutation.isError ? (controller.amendMutation.error instanceof Error ? controller.amendMutation.error.message : 'تعذر تصحيح الفاتورة') : ''}
+        onCancel={() => { controller.setPurchaseToAmend(null); controller.amendMutation.reset(); }}
+        onSave={async (payload) => {
+          if (!controller.purchaseToAmend) return;
+          const result = await controller.amendMutation.mutateAsync({ purchase: controller.purchaseToAmend, payload });
+          toast.success(`تم تصحيح الفاتورة وإصدار فاتورة جديدة ${result.purchase?.docNo || result.purchaseId || ''}`);
+          controller.setPurchaseToAmend(null);
+          if (result.purchase?.id) controller.setSelectedPurchaseId(String(result.purchase.id));
         }}
       />
 

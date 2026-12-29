@@ -53,7 +53,7 @@ function main(): void {
     'P3b installment moves purchase paid_amount',
   );
   has(
-    '../../src/modules/purchases/services/purchases-write-cancel.service.ts',
+    '../../src/modules/purchases/helpers/purchase-cancel-amend-guards.helper.ts',
     'assertPurchaseHasNoSettledAllocations',
     'P3 cancel block',
   );

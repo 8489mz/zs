@@ -436,7 +436,11 @@ const CONTROLLERS = [
 // POST /api/van-sales/admin/financial-ledger/:id/correct-as-transfer,
 // POST /api/van-sales/admin/financial-ledger/:id/mark-under-review
 // (+ automatic /api/v1/... twins); additions only, zero routes removed/renamed — 1792 legacy routes.
-const LEGACY_SHA256 = 'aee9505ee833888f39eaaf2be033f7e10f26eabf62f2aecfec48bf54f689f463';
+// RE-PIN (purchase cancel & amend, 2026-12-29): added 2 dual-served
+// routes — POST /api/purchases/:id/amend and
+// GET /api/purchases/:id/amend-eligibility (+ automatic /api/v1/...
+// twins); additions only, zero routes removed/renamed — 1794 legacy routes.
+const LEGACY_SHA256 = '89aeaa1db7465de78362f49bb2598751953708d58dc6879defbfe57b91793143';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [
@@ -663,7 +667,7 @@ async function main(): Promise<void> {
     assert.equal(specs.length, chain.length);
     assert.deepEqual(chain, specs);
     assert.ok(specs.includes('test/critical/api-versioning.spec.ts'));
-    assert.equal(specs[specs.length - 1], 'test/critical/pos-overpayment-account-allocation.spec.ts');
+    assert.equal(specs[specs.length - 1], 'test/critical/purchase-cancel-amend.spec.ts');
     console.log('  evidence spec wired into both critical lists (identical order), passed');
   }
 

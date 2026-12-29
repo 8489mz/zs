@@ -28,6 +28,8 @@ import { PurchasesWriteSupplierPaymentsService } from './purchases-write-supplie
 import { PurchasesWriteCancelService } from './purchases-write-cancel.service';
 import { PurchasesWriteUpdateService } from './purchases-write-update.service';
 import { PurchasesWriteCreateService } from './purchases-write-create.service';
+import { PurchasesWriteAmendService } from './purchases-write-amend.service';
+import { AmendPurchaseDto } from '../dto/amend-purchase.dto';
 import { PurchasesWriteSharedHelpersService } from './purchases-write-shared-helpers.service';
 import { IdempotencyService } from '../../../core/idempotency/idempotency.service';
 import { PurchasesWriteRepricingService } from './purchases-write-repricing.service';
@@ -57,6 +59,8 @@ export class PurchasesWriteService {
   private readonly updateService: PurchasesWriteUpdateService;
 
   private readonly createService: PurchasesWriteCreateService;
+
+  private readonly amendService: PurchasesWriteAmendService;
 
   private readonly sharedHelpersService: PurchasesWriteSharedHelpersService;
 
@@ -108,6 +112,18 @@ export class PurchasesWriteService {
       audit: this.audit,
       financeService: this.financeService,
       accountingPosting: this.accountingPosting,
+      assertManagerApprovalForPurchaseChange: this.assertManagerApprovalForPurchaseChange.bind(this),
+      buildPurchaseMutationResponse: this.buildPurchaseMutationResponse.bind(this),
+    });
+    this.amendService = new PurchasesWriteAmendService({
+      db: this.db,
+      tx: this.tx,
+      audit: this.audit,
+      idempotency: this.idempotency,
+      cancelService: this.cancelService,
+      createService: this.createService,
+      assertPeriodOpen: (queryable, periodParams) =>
+        this.accountingPosting.assertOriginalDocumentPeriodOpen(queryable, periodParams),
       assertManagerApprovalForPurchaseChange: this.assertManagerApprovalForPurchaseChange.bind(this),
       buildPurchaseMutationResponse: this.buildPurchaseMutationResponse.bind(this),
     });
@@ -193,6 +209,22 @@ export class PurchasesWriteService {
     managerPin?: string,
   ): Promise<Record<string, unknown>> {
     return this.cancelService.cancelPurchase(purchaseId, reason, auth, managerPin);
+  }
+
+  async amendPurchase(
+    purchaseId: number,
+    body: AmendPurchaseDto,
+    auth: AuthContext,
+    idempotencyKey: string,
+  ): Promise<Record<string, unknown>> {
+    return this.amendService.amendPurchase(purchaseId, body, auth, idempotencyKey);
+  }
+
+  async getPurchaseAmendEligibility(
+    purchaseId: number,
+    auth: AuthContext,
+  ): Promise<{ amendable: boolean; blockedCode: string | null; blockedReason: string | null }> {
+    return this.amendService.getAmendEligibility(purchaseId, auth);
   }
 
   async createSupplierPayment(
