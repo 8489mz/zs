@@ -10,6 +10,9 @@ import { SubmitButton } from '@/shared/components/submit-button';
 import { PrinterIcon } from '@/shared/components/icons/AppIcons';
 import { formatCurrency } from '@/lib/format';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
+import { useAuthStore } from '@/stores/auth-store';
+import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { resolvePartnerVerticalGates } from '@/shared/verticals/vertical-scope';
 import { useCustomerProfile } from '@/features/customers/constants/customer-profiles';
 import { CustomerReceiptVoucherModal, type CustomerReceiptData } from './CustomerReceiptVoucherModal';
 import { maritimeApi } from '@/features/maritime-freight/api/maritime-freight.api';
@@ -41,6 +44,9 @@ import {
 
 export function CustomerPaymentForm({ customers, activeCustomerId, disabled = false }: { customers: Customer[]; activeCustomerId: string; disabled?: boolean }) {
   const { t } = useTranslation();
+  const tenant = useAuthStore((s) => s.tenant);
+  const settingsQuery = useSettingsQuery();
+  const verticalGates = resolvePartnerVerticalGates(tenant, settingsQuery.data);
   const profile = useCustomerProfile();
   const [lastReceipt, setLastReceipt] = useState<CustomerReceiptData | null>(null);
   const [voucherOpen, setVoucherOpen] = useState(false);
@@ -57,7 +63,7 @@ export function CustomerPaymentForm({ customers, activeCustomerId, disabled = fa
   const [customerJobs, setCustomerJobs] = useState<any[]>([]);
 
   useEffect(() => {
-    if (!watchedCustomerId) {
+    if (!watchedCustomerId || !verticalGates.showMaritimeFields) {
       setCustomerJobs([]);
       return;
     }
@@ -73,7 +79,7 @@ export function CustomerPaymentForm({ customers, activeCustomerId, disabled = fa
     return () => {
       isMounted = false;
     };
-  }, [watchedCustomerId]);
+  }, [watchedCustomerId, verticalGates.showMaritimeFields]);
 
   useEffect(() => {
     if (activeCustomerId) {
@@ -296,14 +302,26 @@ export function CustomerPaymentForm({ customers, activeCustomerId, disabled = fa
         )}
 
         <Field
-          label={t('accounts.payment_forms.s6', "البيان / رقم الشيك أو الحوالة أو البوليصة أو المشروع")}
+          label={
+            verticalGates.showMaritimeFields
+              ? 'البيان / رقم الشيك أو الحوالة أو البوليصة'
+              : verticalGates.showContractingFields
+                ? 'البيان / رقم الشيك أو الحوالة أو المستخلص أو المشروع'
+                : t('accounts.payment_forms.s6', 'البيان / رقم الشيك أو الحوالة أو المرجع')
+          }
           className="field-full-span"
         >
           <input
             type="text"
             {...form.register('note')}
             disabled={mutation.isPending || disabled}
-            placeholder={t('accounts.payment_forms.s7', "مثال: دفعة مقدمة لشحنة بوليصة رقم... أو تحويل بنكي على حساب...")}
+            placeholder={
+              verticalGates.showMaritimeFields
+                ? 'مثال: دفعة مقدمة لشحنة بوليصة رقم... أو تحويل بنكي على حساب...'
+                : verticalGates.showContractingFields
+                  ? 'مثال: دفعة على حساب مستخلص مشروع... أو تحويل بنكي على حساب...'
+                  : t('accounts.payment_forms.s7', 'مثال: سداد فاتورة رقم... أو دفعة نقدية / تحويل بنكي...')
+            }
           />
         </Field>
 
@@ -321,15 +339,7 @@ export function CustomerPaymentForm({ customers, activeCustomerId, disabled = fa
           successText={t('accounts.payment_forms.s10', "تم حفظ سند القبض المالي بنجاح.")}
         />
 
-        <div style={{ gridColumn: '1 / -1', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <SubmitButton
-            type="submit"
-            variant="success"
-            isPending={mutation.isPending}
-            disabled={disabled}
-            idleText={t('accounts.payment_forms.s11', "حفظ وتسجيل سند القبض")}
-            pendingText={t('accounts.payment_forms.s12', "جارٍ الحفظ...")}
-          />
+        <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', gap: '10px', alignItems: 'center', flexWrap: 'wrap', paddingTop: '4px' }}>
           {lastReceipt && (
             <Button
               type="button"
@@ -348,6 +358,15 @@ export function CustomerPaymentForm({ customers, activeCustomerId, disabled = fa
               <span>{t('accounts.payment_forms.s13', "معاينة وطباعة سند القبض (")}{lastReceipt.docNo || 'REC'})</span>
             </Button>
           )}
+          <SubmitButton
+            type="submit"
+            variant="primary"
+            isPending={mutation.isPending}
+            disabled={disabled}
+            idleText={t('accounts.payment_forms.s11', "حفظ وتسجيل سند القبض")}
+            pendingText={t('accounts.payment_forms.s12', "جارٍ الحفظ...")}
+            style={{ minHeight: '36px', padding: '0 22px', fontWeight: 700 }}
+          />
         </div>
       </form>
 
@@ -558,11 +577,11 @@ export function SupplierPaymentForm({ suppliers, activeSupplierId, disabled = fa
           </div>
         ) : null}
       </Field>
-      <Field label={t('accounts.payment_forms.s16', "البيان / ملاحظات السداد")}><input type="text" {...form.register('note')} disabled={mutation.isPending || disabled} placeholder={t('accounts.payment_forms.s17', "تفاصيل الدفع أو رقم الحوالة...")} /></Field>
+      <Field label={t('accounts.payment_forms.s16', "البيان / ملاحظات السداد")} className="field-full-span"><input type="text" {...form.register('note')} disabled={mutation.isPending || disabled} placeholder={t('accounts.payment_forms.s17', "تفاصيل الدفع أو رقم الحوالة...")} /></Field>
       {disabled ? <div className="muted small" style={{ gridColumn: '1 / -1' }}>{t('accounts.payment_forms.s18', "هذا الحساب يملك متابعة كشوف الحساب فقط بدون تسجيل سندات صرف جديدة.")}</div> : null}
       <MutationFeedback isError={mutation.isError} isSuccess={mutation.isSuccess} error={mutation.error} errorFallback={t('accounts.payment_forms.s19', "تعذر حفظ الدفع")} successText={t('accounts.payment_forms.s20', "تم حفظ الدفع بنجاح.")} />
-      <div style={{ gridColumn: '1 / -1' }}>
-        <SubmitButton type="submit" variant="primary" isPending={mutation.isPending} disabled={disabled || drawerGuard.blocked} idleText={watchedIsAdvance ? t('accounts.payment_forms.s35', "حفظ سند الدفعة المقدمة") : t('accounts.payment_forms.s21', "حفظ سند الصرف للمورد")} pendingText={t('accounts.payment_forms.s22', "جارٍ الحفظ...")} />
+      <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-end', paddingTop: '4px' }}>
+        <SubmitButton type="submit" variant="primary" isPending={mutation.isPending} disabled={disabled || drawerGuard.blocked} idleText={watchedIsAdvance ? t('accounts.payment_forms.s35', "حفظ سند الدفعة المقدمة") : t('accounts.payment_forms.s21', "حفظ سند الصرف للمورد")} pendingText={t('accounts.payment_forms.s22', "جارٍ الحفظ...")} style={{ minHeight: '36px', padding: '0 22px', fontWeight: 700 }} />
       </div>
     </form>
   );

@@ -9,12 +9,13 @@
  * name the actual problem instead of a generic error, and while the
  * fetch is pending no (wrong) value may be shown.
  */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, it, vi } from 'vitest';
 import { CustomerEditorCard } from './CustomerEditorCard';
 import { customerFormSchema } from '@/features/customers/schemas/customer.schema';
 import { createTestQueryClient } from '@/test/test-query-client';
+import { useAuthStore } from '@/stores/auth-store';
 import type { Customer } from '@/types/domain';
 
 const { mockBalances, mockMutate, mockSetRouteSchedule, captured } = vi.hoisted(() => ({
@@ -76,10 +77,11 @@ describe('CustomerEditorCard ledger current balance', () => {
 
     const { container } = renderCard();
 
-    await screen.findByText(/1,250\.00/);
-    const ledgerLine = screen.getByTestId('ledger-current-balance');
-    expect(ledgerLine.textContent).toContain('1,250.00');
-    expect(ledgerLine.textContent).toContain('الرصيد الدفتري الحالي');
+    await waitFor(() => {
+      const ledgerLine = screen.getByTestId('ledger-current-balance');
+      expect(ledgerLine.textContent).toContain('1,250.00');
+      expect(ledgerLine.textContent).toContain('الرصيد الدفتري الحالي');
+    });
 
     const openingInput = container.querySelector('input[type="number"][disabled]') as HTMLInputElement | null;
     expect(openingInput).not.toBeNull();
@@ -119,6 +121,11 @@ describe('CustomerEditorCard ledger current balance', () => {
  * (CUSTOMER_BALANCE_EDIT_FORBIDDEN) and carries no Min(0) on it — so
  * the edit form must accept whatever the book already holds. */
 describe('CustomerEditorCard negative stored balance (F14)', () => {
+  afterEach(() => {
+    cleanup();
+    useAuthStore.setState({ tenant: null });
+  });
+
   const overCollectedCustomer: Customer = {
     ...storedZeroCustomer,
     id: '1057',
@@ -136,10 +143,54 @@ describe('CustomerEditorCard negative stored balance (F14)', () => {
     expect(openingInput).toBeDisabled();
     expect(container.querySelector('input[type="number"][disabled]')).not.toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /حفظ تعديلات المحل/ }));
+    fireEvent.click(screen.getByRole('button', { name: /حفظ التعديل|حفظ تعديلات المحل/ }));
 
     await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
     expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({ balance: -50 }));
+  });
+
+  it('isolates maritime FreightPortalPinCard and distribution tab on non-maritime / non-distribution tenants', async () => {
+    mockBalances.mockResolvedValue([{ ...storedZeroCustomer, balance: 0 }]);
+    useAuthStore.setState({
+      tenant: {
+        id: 't-retail',
+        accountId: 'a-retail',
+        slug: 'retail-shop',
+        businessName: 'متجر تجزئة',
+        activityType: 'retail_general',
+        status: 'active',
+        isTrial: false,
+        trialEndsAt: null,
+        trialDaysRemaining: null,
+        features: ['pos', 'sales', 'customers'],
+      },
+    });
+
+    renderCard(storedZeroCustomer);
+    expect(screen.queryByRole('tab', { name: 'بوابة الشحن' })).toBeNull();
+    expect(screen.queryByText('رمز دخول بوابة الشحن للعميل')).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'التوزيع وخط السير' })).toBeNull();
+
+    cleanup();
+    useAuthStore.setState({
+      tenant: {
+        id: 't-maritime',
+        accountId: 'a-maritime',
+        slug: 'sea-freight',
+        businessName: 'شركة الشحن البحري',
+        activityType: 'maritime_freight',
+        status: 'active',
+        isTrial: false,
+        trialEndsAt: null,
+        trialDaysRemaining: null,
+        features: ['maritime_freight', 'customers'],
+      },
+    });
+    renderCard(storedZeroCustomer);
+    const freightTab = screen.getByRole('tab', { name: 'بوابة الشحن' });
+    expect(freightTab).toBeTruthy();
+    fireEvent.click(freightTab);
+    expect(await screen.findByText('رمز دخول بوابة الشحن للعميل')).toBeTruthy();
   });
 
   it('still refuses a negative opening balance typed on the create form', () => {

@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import {Fragment, type Dispatch, type SetStateAction} from 'react';
+import { Fragment, type Dispatch, type SetStateAction } from 'react';
+import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { formatCurrency, formatDateOnly } from '@/lib/format';
-import {FILTER_OPTIONS, type ScheduleFilter} from './supplier-schedule-types';
+import { FILTER_OPTIONS, type ScheduleFilter } from './supplier-schedule-types';
 import { formatDateTime, statusClass, statusLabel } from './supplier-schedule-helpers';
 import { Button } from '@/shared/ui/button';
 import { CustomSelect } from '@/shared/ui/custom-select';
@@ -84,44 +85,192 @@ export function SupplierScheduleTab({
   unscheduledBalance,
 }: SupplierScheduleTabProps) {
   const { t } = useTranslation();
+  const currencySymbol = getGlobalCurrencySymbol();
+  const effectiveScheduleAmount = Number(scheduleAmount || unscheduledBalance || 0);
+  const parsedCount = Math.max(1, Number(installmentCount || 1));
+  const parsedInterval = Math.max(1, Number(intervalDays || 1));
+  const estimatedPerInstallment = mode === 'count' && effectiveScheduleAmount > 0
+    ? effectiveScheduleAmount / parsedCount
+    : Number(installmentAmount || 0);
+  const estimatedCount = mode === 'amount' && estimatedPerInstallment > 0 && effectiveScheduleAmount > 0
+    ? Math.ceil(effectiveScheduleAmount / estimatedPerInstallment)
+    : parsedCount;
+
   return (
-    <div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
       {nextDue ? (
-        <div className="supplier-schedule-next-payment">
+        <div className="supplier-schedule-next-payment" style={{ marginTop: 0 }}>
           <div>
             <span>{t('accounts.supplier_balance_schedule_card.s53', "الدفعة القادمة إلى")} {supplierName}</span>
             <strong>{formatCurrency(nextDue.remainingAmount || nextDue.amount)}</strong>
             <small>{t('accounts.supplier_balance_schedule_card.s54', "تستحق في")} {formatDateOnly(nextDue.dueDate)}</small>
           </div>
-          <Button type="button" variant="secondary" disabled={disabled || settleMutation.isPending} onClick={() => openPaymentDialog(nextDue)}>{t('accounts.supplier_balance_schedule_card.s55', "تسجيل دفع")}</Button>
+          <Button type="button" variant="primary" disabled={disabled || settleMutation.isPending} onClick={() => openPaymentDialog(nextDue)}>
+            {t('accounts.supplier_balance_schedule_card.s55', "تسجيل دفع")}
+          </Button>
         </div>
       ) : null}
 
       {canSchedule && (!rows.length || showAppendForm) ? (
-        <div className="form-grid" style={{ marginTop: 12 }}>
-          <Field label={t('accounts.supplier_balance_schedule_card.s56', "المبلغ المراد جدولته")}>
-            <input inputMode="decimal" type="number" min="1" max={unscheduledBalance} step="0.01" value={scheduleAmount} onChange={(event) => setScheduleAmount(event.target.value)} placeholder={String(unscheduledBalance || '')} />
-          </Field>
-          <Field label={t('accounts.supplier_balance_schedule_card.s57', "طريقة التقسيم")}>
-            <CustomSelect
-              value={mode}
-              onChange={(val) => setMode(val as 'count' | 'amount')}
-              options={[
-                { value: 'count', label: t('accounts.supplier_balance_schedule_card.s58', "حسب عدد الدفعات") },
-                { value: 'amount', label: t('accounts.supplier_balance_schedule_card.s59', "حسب مبلغ الدفعة") },
-              ]}
-            />
-          </Field>
-          {mode === 'count' ? (
-            <Field label={t('accounts.supplier_balance_schedule_card.s60', "عدد الدفعات")}><input inputMode="decimal" type="number" min="1" value={installmentCount} onChange={(event) => setInstallmentCount(event.target.value)} /></Field>
-          ) : (
-            <Field label={t('accounts.supplier_balance_schedule_card.s61', "مبلغ كل دفعة")}><input inputMode="decimal" type="number" min="1" step="0.01" value={installmentAmount} onChange={(event) => setInstallmentAmount(event.target.value)} /></Field>
+        <div
+          style={{
+            padding: '12px 14px',
+            borderRadius: '10px',
+            border: '1px solid #e2e8f0',
+            background: '#f8fafc',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+              <span style={{ width: '3px', height: '14px', borderRadius: '2px', background: '#170e5e', display: 'inline-block' }} />
+              <strong style={{ fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
+                {rows.length ? 'إضافة دفعات للرصيد المتبقي' : 'إعداد جدول سداد المستحقات'}
+              </strong>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span
+                style={{
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  color: '#170e5e',
+                  background: '#eef2ff',
+                  border: '1px solid #c7d2fe',
+                  padding: '2px 9px',
+                  borderRadius: '999px',
+                }}
+              >
+                المتاح للجدولة: {formatCurrency(unscheduledBalance)}
+              </span>
+              {rows.length > 0 && showAppendForm && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setShowAppendForm(false)}
+                  style={{ minHeight: '28px', height: '28px', padding: '0 10px', fontSize: '11.5px' }}
+                >
+                  إغلاق النموذج
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="supplier-modal-fields-3col">
+            <Field label={`${t('accounts.supplier_balance_schedule_card.s56', "المبلغ المراد جدولته")} (${currencySymbol})`}>
+              <input
+                inputMode="decimal"
+                type="number"
+                min="1"
+                max={unscheduledBalance}
+                step="0.01"
+                value={scheduleAmount}
+                onChange={(event) => setScheduleAmount(event.target.value)}
+                placeholder={String(unscheduledBalance || '')}
+              />
+            </Field>
+            <Field label={t('accounts.supplier_balance_schedule_card.s57', "طريقة التقسيم")}>
+              <CustomSelect
+                value={mode}
+                onChange={(val) => setMode(val as 'count' | 'amount')}
+                options={[
+                  { value: 'count', label: t('accounts.supplier_balance_schedule_card.s58', "حسب عدد الدفعات") },
+                  { value: 'amount', label: t('accounts.supplier_balance_schedule_card.s59', "حسب مبلغ الدفعة") },
+                ]}
+              />
+            </Field>
+            {mode === 'count' ? (
+              <Field label={t('accounts.supplier_balance_schedule_card.s60', "عدد الدفعات")}>
+                <input
+                  inputMode="decimal"
+                  type="number"
+                  min="1"
+                  value={installmentCount}
+                  onChange={(event) => setInstallmentCount(event.target.value)}
+                />
+              </Field>
+            ) : (
+              <Field label={`${t('accounts.supplier_balance_schedule_card.s61', "مبلغ كل دفعة")} (${currencySymbol})`}>
+                <input
+                  inputMode="decimal"
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  value={installmentAmount}
+                  onChange={(event) => setInstallmentAmount(event.target.value)}
+                />
+              </Field>
+            )}
+
+            <Field label={t('accounts.supplier_balance_schedule_card.s62', "تاريخ أول دفعة")}>
+              <input type="date" value={firstDueDate} onChange={(event) => setFirstDueDate(event.target.value)} />
+            </Field>
+            <Field label={t('accounts.supplier_balance_schedule_card.s63', "تكرار الاستحقاق (كل كم يوم)")}>
+              <input
+                inputMode="decimal"
+                type="number"
+                min="1"
+                value={intervalDays}
+                onChange={(event) => setIntervalDays(event.target.value)}
+              />
+            </Field>
+            <Field label={`${t('accounts.supplier_balance_schedule_card.s64', "تقريب الدفعات لأقرب")} (${currencySymbol})`}>
+              <input
+                inputMode="decimal"
+                type="number"
+                min="1"
+                value={roundingStep}
+                onChange={(event) => setRoundingStep(event.target.value)}
+              />
+            </Field>
+
+            <Field label={t('accounts.supplier_balance_schedule_card.s65', "ملاحظة")} className="supplier-modal-span-2">
+              <input
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder={t('accounts.supplier_balance_schedule_card.s66', "مثال: اتفاق سداد رصيد المورد")}
+              />
+            </Field>
+            <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => createMutation.mutate()}
+                disabled={createMutation.isPending}
+                style={{ width: '100%', height: '34px', minHeight: '34px', fontSize: '12.5px', fontWeight: 700 }}
+              >
+                {createMutation.isPending ? 'جاري الجدولة...' : t('accounts.supplier_balance_schedule_card.s68', "جدولة المستحقات")}
+              </Button>
+            </div>
+          </div>
+
+          {effectiveScheduleAmount > 0 && estimatedCount > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '8px',
+                flexWrap: 'wrap',
+                padding: '6px 10px',
+                borderRadius: '8px',
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                fontSize: '11.5px',
+                color: '#475569',
+              }}
+            >
+              <span>
+                معاينة الجدولة: تقسيم <strong style={{ color: '#0f172a' }}>{formatCurrency(effectiveScheduleAmount)}</strong> على{' '}
+                <strong style={{ color: '#170e5e' }}>{estimatedCount}</strong> دفعات
+                {estimatedPerInstallment > 0 ? <> (حوالي <strong style={{ color: '#0f172a' }}>{formatCurrency(estimatedPerInstallment)}</strong> للدفعة)</> : null}
+              </span>
+              <span>
+                كل <strong>{parsedInterval}</strong> يوم — بدءاً من <strong>{formatDateOnly(firstDueDate)}</strong>
+              </span>
+            </div>
           )}
-          <Field label={t('accounts.supplier_balance_schedule_card.s62', "تاريخ أول دفعة")}><input type="date" value={firstDueDate} onChange={(event) => setFirstDueDate(event.target.value)} /></Field>
-          <Field label={t('accounts.supplier_balance_schedule_card.s63', "تكرار الاستحقاق كل كام يوم")}><input inputMode="decimal" type="number" min="1" value={intervalDays} onChange={(event) => setIntervalDays(event.target.value)} /></Field>
-          <Field label={t('accounts.supplier_balance_schedule_card.s64', "تقريب الدفعات لأقرب")}><input inputMode="decimal" type="number" min="1" value={roundingStep} onChange={(event) => setRoundingStep(event.target.value)} /></Field>
-          <Field label={t('accounts.supplier_balance_schedule_card.s65', "ملاحظة")}><input value={note} onChange={(event) => setNote(event.target.value)} placeholder={t('accounts.supplier_balance_schedule_card.s66', "مثال: اتفاق سداد رصيد المورد")} /></Field>
-          <div className="field"><span>{t('accounts.supplier_balance_schedule_card.s67', "إنشاء الجدول")}</span><Button type="button" onClick={() => createMutation.mutate()} disabled={createMutation.isPending}>{t('accounts.supplier_balance_schedule_card.s68', "جدولة المستحقات")}</Button></div>
         </div>
       ) : null}
 

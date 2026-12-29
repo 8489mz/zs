@@ -61,7 +61,7 @@
 | [`cash-drawer`](frontend/cash-drawer.md) | DAG | 25 | 1 | 1 | 5 | cash-drawer |
 | [`contracting`](frontend/contracting.md) | DAG | 148 | 35 | 1 | 2 | contracting |
 | [`crm`](frontend/crm.md) | DAG | 10 | 1 | 1 | 1 | crm |
-| [`customers`](frontend/customers.md) | DAG | 24 | 2 | 2 | 5 | partners |
+| [`customers`](frontend/customers.md) | DAG | 25 | 2 | 2 | 5 | partners |
 | [`dashboard`](frontend/dashboard.md) | DAG | 28 | 4 | 3 | 5 | reports |
 | [`delivery-reps`](frontend/delivery-reps.md) | DAG | 310 | 20 | 17 | 85 | delivery-reps |
 | [`hr`](frontend/hr.md) | DAG | 148 | 52 | 7 | 8 | hr |

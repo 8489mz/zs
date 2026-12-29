@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/app/query-keys';
 import { FormSection } from '@/shared/components/form-section';
 import { Button } from '@/shared/ui/button';
+import { CustomSelect } from '@/shared/ui/custom-select';
 import { Field } from '@/shared/ui/field';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
@@ -183,9 +184,10 @@ type LedgerFilter = 'all' | 'sales' | 'payments';
 interface CustomerBalanceInvoicesCardProps {
   customer: Customer | null;
   disabled?: boolean;
+  embedded?: boolean;
 }
 
-export function CustomerBalanceInvoicesCard({ customer, disabled = false }: CustomerBalanceInvoicesCardProps) {
+export function CustomerBalanceInvoicesCard({ customer, disabled = false, embedded = false }: CustomerBalanceInvoicesCardProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { data: settings } = useSettingsQuery();
@@ -308,293 +310,327 @@ export function CustomerBalanceInvoicesCard({ customer, disabled = false }: Cust
     );
   }
 
-  return (
-    <div className="customer-balance-invoices-card">
-      <FormSection
-        title={`حساب وفواتير العميل: ${customerName}`}
-        description={t('accounts.customer_balance_invoices_card.s17', "استعرض فواتير العميل السابقة واضغط على أي فاتورة لعرض الأصناف المشتراة أو تحصيل المديونية.")}
-        actions={
-          <div className="actions compact-actions">
-            <span className="nav-pill" style={{ background: customerBalance > 0 ? '#fef2f2' : '#f0fdf4', color: customerBalance > 0 ? '#dc2626' : '#16a34a', fontWeight: 700 }}>
-              {t('accounts.customer_balance_invoices_card.s18', "المديونية:")} {formatCurrency(customerBalance)}
-            </span>
-          </div>
-        }
+  const innerContent = (
+    <>
+      {/* Top Summary Stats */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+          gap: '8px',
+          marginBottom: '12px',
+        }}
       >
-        {/* Top Summary Stats */}
-        <div className="stats-grid compact-grid" style={{ marginBottom: '14px' }}>
-          <div className="stat-card">
-            <span>{t('accounts.customer_balance_invoices_card.s19', "رصيد العميل المستحق")}</span>
-            <strong style={{ color: customerBalance > 0 ? '#dc2626' : '#16a34a' }}>
-              {formatCurrency(customerBalance)}
+        <div style={{ padding: '8px 10px', borderRadius: '10px', border: '1px solid #e2e8f0', background: customerBalance > 0 ? '#fef2f2' : '#f0fdf4' }}>
+          <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginBottom: '2px' }}>
+            {t('accounts.customer_balance_invoices_card.s19', "رصيد العميل المستحق")}
+          </span>
+          <strong style={{ fontSize: '14.5px', fontWeight: 800, color: customerBalance > 0 ? '#dc2626' : '#16a34a', fontVariantNumeric: 'tabular-nums' }}>
+            {formatCurrency(customerBalance)}
+          </strong>
+        </div>
+        <div style={{ padding: '8px 10px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
+          <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginBottom: '2px' }}>
+            {t('accounts.customer_balance_invoices_card.s20', "عدد الحركات المسجلة")}
+          </span>
+          <strong style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a' }}>
+            {entries.length} {t('accounts.customer_balance_invoices_card.s21', "حركات")}
+          </strong>
+        </div>
+        {customer.phone ? (
+          <div style={{ padding: '8px 10px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
+            <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginBottom: '2px' }}>
+              {t('accounts.customer_balance_invoices_card.s22', "رقم الهاتف")}
+            </span>
+            <strong style={{ fontSize: '13.5px', fontWeight: 700, color: '#0f172a' }}>{customer.phone}</strong>
+          </div>
+        ) : null}
+        {Number(customer.creditLimit || (customer as any).credit_limit || 0) > 0 ? (
+          <div style={{ padding: '8px 10px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
+            <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginBottom: '2px' }}>
+              {t('accounts.customer_balance_invoices_card.s23', "الحد الائتماني المسموح")}
+            </span>
+            <strong style={{ fontSize: '14.5px', fontWeight: 800, color: '#170e5e' }}>
+              {formatCurrency(Number(customer.creditLimit || (customer as any).credit_limit))}
             </strong>
           </div>
-          <div className="stat-card">
-            <span>{t('accounts.customer_balance_invoices_card.s20', "عدد الحركات المسجلة")}</span>
-            <strong>{entries.length} {t('accounts.customer_balance_invoices_card.s21', "حركات")}</strong>
+        ) : null}
+      </div>
+
+      {/* Ledger & Invoices Section */}
+      <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px', marginBottom: '12px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={{ width: '3px', height: '14px', borderRadius: '2px', background: '#170e5e', display: 'inline-block' }} />
+            <strong style={{ fontSize: '0.9rem', color: '#1e293b', fontWeight: 800 }}>{t('accounts.customer_balance_invoices_card.s24', "سجل الفواتير والمعاملات")}</strong>
+            {ledgerQuery.isLoading ? <span style={{ fontSize: '0.78rem', color: '#64748b' }}>{t('accounts.customer_balance_invoices_card.s25', "(جاري التحميل...)")}</span> : null}
           </div>
-          {customer.phone ? (
-            <div className="stat-card">
-              <span>{t('accounts.customer_balance_invoices_card.s22', "رقم الهاتف")}</span>
-              <strong style={{ fontSize: '0.9rem' }}>{customer.phone}</strong>
-            </div>
-          ) : null}
-          {Number(customer.creditLimit || (customer as any).credit_limit || 0) > 0 ? (
-            <div className="stat-card">
-              <span>{t('accounts.customer_balance_invoices_card.s23', "الحد الائتماني المسموح")}</span>
-              <strong>{formatCurrency(Number(customer.creditLimit || (customer as any).credit_limit))}</strong>
-            </div>
-          ) : null}
+          <div className="actions compact-actions">
+            <Button
+              type="button"
+              variant={filter === 'all' ? 'primary' : 'secondary'}
+              onClick={() => setFilter('all')}
+            >
+              {t('accounts.customer_balance_invoices_card.s26', "الكل (")}{entries.length})
+            </Button>
+            <Button
+              type="button"
+              variant={filter === 'sales' ? 'primary' : 'secondary'}
+              onClick={() => setFilter('sales')}
+            >
+              {t('accounts.customer_balance_invoices_card.s27', "فواتير البيع")}
+            </Button>
+            <Button
+              type="button"
+              variant={filter === 'payments' ? 'primary' : 'secondary'}
+              onClick={() => setFilter('payments')}
+            >
+              {t('accounts.customer_balance_invoices_card.s28', "سندات التحصيل")}
+            </Button>
+          </div>
         </div>
 
-        {/* Ledger & Invoices Section */}
-        <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px', marginBottom: '16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <strong style={{ fontSize: '0.92rem', color: '#1e293b' }}>{t('accounts.customer_balance_invoices_card.s24', "سجل الفواتير والمعاملات")}</strong>
-              {ledgerQuery.isLoading ? <span style={{ fontSize: '0.78rem', color: '#64748b' }}>{t('accounts.customer_balance_invoices_card.s25', "(جاري التحميل...)")}</span> : null}
-            </div>
-            <div className="actions compact-actions">
-              <Button
-                type="button"
-                variant={filter === 'all' ? 'primary' : 'secondary'}
-                onClick={() => setFilter('all')}
-              >
-                {t('accounts.customer_balance_invoices_card.s26', "الكل (")}{entries.length})
-              </Button>
-              <Button
-                type="button"
-                variant={filter === 'sales' ? 'primary' : 'secondary'}
-                onClick={() => setFilter('sales')}
-              >
-                {t('accounts.customer_balance_invoices_card.s27', "فواتير البيع")}
-              </Button>
-              <Button
-                type="button"
-                variant={filter === 'payments' ? 'primary' : 'secondary'}
-                onClick={() => setFilter('payments')}
-              >
-                {t('accounts.customer_balance_invoices_card.s28', "سندات التحصيل")}
-              </Button>
-            </div>
+        {filteredEntries.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '20px 12px', color: '#64748b', fontSize: '0.85rem' }}>
+            {ledgerQuery.isLoading ? t('accounts.customer_balance_invoices_card.s29', "جاري تحميل كشف الحساب...") : t('accounts.customer_balance_invoices_card.s30', "لا توجد حركات مسجلة لهذا العميل في هذه التصفية.")}
           </div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+              <thead>
+                <tr style={{ background: '#f8fafc', color: '#475569', borderBottom: '2px solid #e2e8f0', textAlign: 'right' }}>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>{t('accounts.customer_balance_invoices_card.s31', "التاريخ")}</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>{t('accounts.customer_balance_invoices_card.s32', "نوع الحركة / البيان")}</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>{t('accounts.customer_balance_invoices_card.s33', "مدين (فاتورة)")}</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>{t('accounts.customer_balance_invoices_card.s34', "دائن (مسدد)")}</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>{t('accounts.customer_balance_invoices_card.s35', "الرصيد بعد الحركة")}</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>{t('accounts.customer_balance_invoices_card.s36', "الأصناف")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredEntries.map((entry: any, index) => {
+                  const saleId = extractSaleId(entry);
+                  const isExpanded = Boolean(saleId && expandedSaleIds[saleId]);
+                  const amt = Number(entry.amount ?? (Number(entry.debit || 0) > 0 ? entry.debit : -Number(entry.credit || 0)));
+                  const debit = amt > 0 ? amt : Number(entry.debit || 0);
+                  const credit = amt < 0 ? Math.abs(amt) : Number(entry.credit || 0);
+                  const balanceAfter = entry.balanceAfter != null ? Number(entry.balanceAfter) : (entry.balance_after != null ? Number(entry.balance_after) : null);
+                  const dateValue = entry.createdAt || entry.created_at || entry.date;
+                  const isSale = Boolean(saleId) || debit > 0 || String(entry.note || '').includes(t('accounts.customer_balance_invoices_card.s37', "فاتورة"));
 
-          {filteredEntries.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '24px 12px', color: '#64748b', fontSize: '0.85rem' }}>
-              {ledgerQuery.isLoading ? t('accounts.customer_balance_invoices_card.s29', "جاري تحميل كشف الحساب...") : t('accounts.customer_balance_invoices_card.s30', "لا توجد حركات مسجلة لهذا العميل في هذه التصفية.")}
-            </div>
-          ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
-                <thead>
-                  <tr style={{ background: '#f8fafc', color: '#475569', borderBottom: '2px solid #e2e8f0', textAlign: 'right' }}>
-                    <th style={{ padding: '8px 10px', fontWeight: 600 }}>{t('accounts.customer_balance_invoices_card.s31', "التاريخ")}</th>
-                    <th style={{ padding: '8px 10px', fontWeight: 600 }}>{t('accounts.customer_balance_invoices_card.s32', "نوع الحركة / البيان")}</th>
-                    <th style={{ padding: '8px 10px', fontWeight: 600 }}>{t('accounts.customer_balance_invoices_card.s33', "مدين (فاتورة)")}</th>
-                    <th style={{ padding: '8px 10px', fontWeight: 600 }}>{t('accounts.customer_balance_invoices_card.s34', "دائن (مسدد)")}</th>
-                    <th style={{ padding: '8px 10px', fontWeight: 600 }}>{t('accounts.customer_balance_invoices_card.s35', "الرصيد بعد الحركة")}</th>
-                    <th style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'center' }}>{t('accounts.customer_balance_invoices_card.s36', "الأصناف")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredEntries.map((entry: any, index) => {
-                    const saleId = extractSaleId(entry);
-                    const isExpanded = Boolean(saleId && expandedSaleIds[saleId]);
-                    const amt = Number(entry.amount ?? (Number(entry.debit || 0) > 0 ? entry.debit : -Number(entry.credit || 0)));
-                    const debit = amt > 0 ? amt : Number(entry.debit || 0);
-                    const credit = amt < 0 ? Math.abs(amt) : Number(entry.credit || 0);
-                    const balanceAfter = entry.balanceAfter != null ? Number(entry.balanceAfter) : (entry.balance_after != null ? Number(entry.balance_after) : null);
-                    const dateValue = entry.createdAt || entry.created_at || entry.date;
-                    const isSale = Boolean(saleId) || debit > 0 || String(entry.note || '').includes(t('accounts.customer_balance_invoices_card.s37', "فاتورة"));
-
-                    return (
-                      <Fragment key={entry.id || entry.doc_no || index}>
-                        <tr
-                          style={{
-                            borderBottom: isExpanded ? 'none' : '1px solid #f1f5f9',
-                            background: isExpanded ? '#f8fafc' : (index % 2 === 0 ? '#ffffff' : '#fafafa'),
-                            cursor: saleId ? 'pointer' : 'default',
-                          }}
-                          onClick={() => {
-                            if (saleId) toggleSaleDetails(saleId);
-                          }}
-                        >
-                          <td style={{ padding: '8px 10px', color: '#64748b', whiteSpace: 'nowrap' }}>
-                            {formatLedgerDate(dateValue)}
-                          </td>
-                          <td style={{ padding: '8px 10px', fontWeight: 600, color: '#1e293b' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <span>{entry.note || entry.doc_no || (isSale ? t('accounts.customer_balance_invoices_card.s38', "فاتورة بيع") : t('accounts.customer_balance_invoices_card.s39', "سداد/تحصيل"))}</span>
-                              {saleId ? (
-                                <span style={{ fontSize: '0.72rem', background: '#eff6ff', color: '#2563eb', padding: '1px 5px', borderRadius: '4px' }}>
-                                  #{saleId}
-                                </span>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td style={{ padding: '8px 10px', fontWeight: 700, color: debit > 0 ? '#dc2626' : '#94a3b8' }}>
-                            {debit > 0 ? formatCurrency(debit) : '—'}
-                          </td>
-                          <td style={{ padding: '8px 10px', fontWeight: 700, color: credit > 0 ? '#16a34a' : '#94a3b8' }}>
-                            {credit > 0 ? formatCurrency(credit) : '—'}
-                          </td>
-                          <td style={{ padding: '8px 10px', fontWeight: 700, color: '#0f172a' }}>
-                            {balanceAfter != null ? formatCurrency(balanceAfter) : '—'}
-                          </td>
-                          <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                  return (
+                    <Fragment key={entry.id || entry.doc_no || index}>
+                      <tr
+                        style={{
+                          borderBottom: isExpanded ? 'none' : '1px solid #f1f5f9',
+                          background: isExpanded ? '#f8fafc' : (index % 2 === 0 ? '#ffffff' : '#fafafa'),
+                          cursor: saleId ? 'pointer' : 'default',
+                        }}
+                        onClick={() => {
+                          if (saleId) toggleSaleDetails(saleId);
+                        }}
+                      >
+                        <td style={{ padding: '8px 10px', color: '#64748b', whiteSpace: 'nowrap' }}>
+                          {formatLedgerDate(dateValue)}
+                        </td>
+                        <td style={{ padding: '8px 10px', fontWeight: 600, color: '#1e293b' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span>{entry.note || entry.doc_no || (isSale ? t('accounts.customer_balance_invoices_card.s38', "فاتورة بيع") : t('accounts.customer_balance_invoices_card.s39', "سداد/تحصيل"))}</span>
                             {saleId ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleSaleDetails(saleId);
-                                }}
-                                style={{
-                                  background: isExpanded ? '#1e293b' : '#ffffff',
-                                  color: isExpanded ? '#ffffff' : '#1e293b',
-                                  border: '1px solid #cbd5e1',
-                                  borderRadius: '4px',
-                                  padding: '3px 8px',
-                                  fontSize: '0.75rem',
-                                  fontWeight: 600,
-                                  cursor: 'pointer',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                }}
-                              >
-                                <EyeIcon size={13} />
-                                {isExpanded ? t('accounts.customer_balance_invoices_card.s40', "إخفاء") : t('accounts.customer_balance_invoices_card.s41', "عرض الأصناف")}
-                                {isExpanded ? <ChevronUpIcon size={12} /> : <ChevronDownIcon size={12} />}
-                              </button>
-                            ) : (
-                              <span style={{ color: '#cbd5e1' }}>—</span>
-                            )}
+                              <span style={{ fontSize: '0.72rem', background: '#eff6ff', color: '#2563eb', padding: '1px 5px', borderRadius: '4px' }}>
+                                #{saleId}
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td style={{ padding: '8px 10px', fontWeight: 700, color: debit > 0 ? '#dc2626' : '#94a3b8' }}>
+                          {debit > 0 ? formatCurrency(debit) : '—'}
+                        </td>
+                        <td style={{ padding: '8px 10px', fontWeight: 700, color: credit > 0 ? '#16a34a' : '#94a3b8' }}>
+                          {credit > 0 ? formatCurrency(credit) : '—'}
+                        </td>
+                        <td style={{ padding: '8px 10px', fontWeight: 700, color: '#0f172a' }}>
+                          {balanceAfter != null ? formatCurrency(balanceAfter) : '—'}
+                        </td>
+                        <td style={{ padding: '8px 10px', textAlign: 'center' }}>
+                          {saleId ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleSaleDetails(saleId);
+                              }}
+                              style={{
+                                background: isExpanded ? '#1e293b' : '#ffffff',
+                                color: isExpanded ? '#ffffff' : '#1e293b',
+                                border: '1px solid #cbd5e1',
+                                borderRadius: '4px',
+                                padding: '3px 8px',
+                                fontSize: '0.75rem',
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                              }}
+                            >
+                              <EyeIcon size={13} />
+                              {isExpanded ? t('accounts.customer_balance_invoices_card.s40', "إخفاء") : t('accounts.customer_balance_invoices_card.s41', "عرض الأصناف")}
+                              {isExpanded ? <ChevronUpIcon size={12} /> : <ChevronDownIcon size={12} />}
+                            </button>
+                          ) : (
+                            <span style={{ color: '#cbd5e1' }}>—</span>
+                          )}
+                        </td>
+                      </tr>
+
+                      {isExpanded && saleId ? (
+                        <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                          <td colSpan={6} style={{ padding: '0 10px 10px' }}>
+                            <InvoiceItemsExpandable
+                              saleId={saleId}
+                              onSelectAmount={handleSelectInvoiceAmount}
+                            />
                           </td>
                         </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
-                        {isExpanded && saleId ? (
-                          <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                            <td colSpan={6} style={{ padding: '0 10px 10px' }}>
-                              <InvoiceItemsExpandable
-                                saleId={saleId}
-                                onSelectAmount={handleSelectInvoiceAmount}
-                              />
-                            </td>
-                          </tr>
-                        ) : null}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        {/* Collection & Payment Form Section */}
-        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '16px' }}>
-          <strong style={{ display: 'block', marginBottom: '10px', fontSize: '0.94rem', color: '#0f172a' }}>
+      {/* Collection & Payment Form Section */}
+      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '10px' }}>
+          <span style={{ width: '3px', height: '14px', borderRadius: '2px', background: '#170e5e', display: 'inline-block' }} />
+          <strong style={{ fontSize: '0.9rem', color: '#0f172a', fontWeight: 800 }}>
             {t('accounts.customer_balance_invoices_card.s42', "تسجيل تحصيل واستلام نقدية من")} {customerName}
           </strong>
-
-          <div className="form-grid">
-            <Field label={`المبلغ المحصل (${getGlobalCurrencySymbol()})`}>
-              <input inputMode="decimal"
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={paymentAmount}
-                onChange={(event) => setPaymentAmount(event.target.value)}
-                placeholder={`مثال: ${customerBalance > 0 ? customerBalance : '0.00'}`}
-                disabled={paymentMutation.isPending || disabled}
-              />
-              <div className="customer-quick-amount-shortcuts" style={{ marginTop: '6px' }}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setPaymentAmount(String(customerBalance > 0 ? customerBalance : ''))}
-                  disabled={paymentMutation.isPending || disabled || customerBalance <= 0}
-                >
-                  {t('accounts.customer_balance_invoices_card.s43', "تحصيل كامل الرصيد المستحق (")}{formatCurrency(customerBalance)})
-                </Button>
-              </div>
-            </Field>
-
-            <Field label="وسيلة التحصيل">
-              <select value={paymentChannel} onChange={e => setPaymentChannel(e.target.value as typeof paymentChannel)} disabled={paymentMutation.isPending || disabled}>
-                <option value="cash">نقدي (درج الكاشير)</option>
-                <option value="bank">تحويل بنكي</option>
-                <option value="card">بطاقة</option>
-                <option value="wallet">محفظة إلكترونية</option>
-                <option value="instapay">إنستاباي</option>
-              </select>
-            </Field>
-            {paymentChannel === 'instapay' && (
-              <Field label={t('accounts.customer_balance_invoices_card.s49', "رقم حساب إنستاباي (IPA)")}>
-                <input
-                  type="text"
-                  value={paymentInstapayAddress}
-                  onChange={(event) => setPaymentInstapayAddress(event.target.value)}
-                  placeholder={t('accounts.customer_balance_invoices_card.s50', "مثال: name@instapay")}
-                  disabled={paymentMutation.isPending || disabled}
-                />
-              </Field>
-            )}
-            {paymentChannel !== 'cash' && (
-              <Field label="رقم العملية / المرجع البنكي *">
-                <input
-                  type="text"
-                  value={paymentTransferReference}
-                  onChange={(event) => setPaymentTransferReference(event.target.value)}
-                  placeholder="رقم مرجع التحويل أو آخر 6 أرقام من الإشعار (3 أحرف على الأقل)"
-                  disabled={paymentMutation.isPending || disabled}
-                />
-              </Field>
-            )}
-            <Field label={t('accounts.customer_balance_invoices_card.s44', "ملاحظات التحصيل (اختياري)")}>
-              <textarea
-                rows={2}
-                value={paymentNote}
-                onChange={(event) => setPaymentNote(event.target.value)}
-                placeholder={t('accounts.customer_balance_invoices_card.s45', "مثال: تحصيل نقدي في الخزينة / سداد فاتورة محددة")}
-                disabled={paymentMutation.isPending || disabled}
-              />
-            </Field>
-          </div>
-
-          <div className="actions compact-actions supplier-payment-dialog-actions" style={{ marginTop: '12px' }}>
-            <Button
-              type="button"
-              onClick={() => paymentMutation.mutate()}
-              disabled={paymentMutation.isPending || !(Number(paymentAmount) > 0) || disabled}
-            >
-              {paymentMutation.isPending ? t('accounts.customer_balance_invoices_card.s46', "جاري تسجيل التحصيل...") : t('accounts.customer_balance_invoices_card.s47', "تأكيد تحصيل المبلغ من العميل")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setPaymentAmount('');
-                setPaymentNote('');
-                setPaymentInstapayAddress('');
-                setPaymentTransferReference('');
-              }}
-              disabled={paymentMutation.isPending}
-            >
-              {t('accounts.customer_balance_invoices_card.s48', "إعادة ضبط")}
-            </Button>
-          </div>
-
-          <MutationFeedback
-            isError={paymentMutation.isError}
-            isSuccess={false}
-            error={paymentMutation.error}
-            errorFallback={t('accounts.customer_balance_invoices_card.s49', "تعذر تسجيل تحصيل العميل")}
-            successText=""
-          />
         </div>
-      </FormSection>
+
+        <div className="form-grid">
+          <Field label={`المبلغ المحصل (${getGlobalCurrencySymbol()})`}>
+            <input
+              inputMode="decimal"
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={paymentAmount}
+              onChange={(event) => setPaymentAmount(event.target.value)}
+              placeholder={`مثال: ${customerBalance > 0 ? customerBalance : '0.00'}`}
+              disabled={paymentMutation.isPending || disabled}
+            />
+            <div className="customer-quick-amount-shortcuts" style={{ marginTop: '6px' }}>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setPaymentAmount(String(customerBalance > 0 ? customerBalance : ''))}
+                disabled={paymentMutation.isPending || disabled || customerBalance <= 0}
+              >
+                {t('accounts.customer_balance_invoices_card.s43', "تحصيل كامل الرصيد المستحق (")}{formatCurrency(customerBalance)})
+              </Button>
+            </div>
+          </Field>
+
+          <Field label="وسيلة التحصيل">
+            <CustomSelect
+              value={paymentChannel}
+              onChange={(val) => setPaymentChannel(val as typeof paymentChannel)}
+              disabled={paymentMutation.isPending || disabled}
+              searchable={false}
+              options={[
+                { value: 'cash', label: 'نقدي (درج الكاشير)' },
+                { value: 'bank', label: 'تحويل بنكي' },
+                { value: 'card', label: 'بطاقة' },
+                { value: 'wallet', label: 'محفظة إلكترونية' },
+                { value: 'instapay', label: 'إنستاباي' },
+              ]}
+            />
+          </Field>
+          {paymentChannel === 'instapay' && (
+            <Field label={t('accounts.customer_balance_invoices_card.s49', "رقم حساب إنستاباي (IPA)")} className="field-full-span">
+              <input
+                type="text"
+                value={paymentInstapayAddress}
+                onChange={(event) => setPaymentInstapayAddress(event.target.value)}
+                placeholder={t('accounts.customer_balance_invoices_card.s50', "مثال: name@instapay")}
+                disabled={paymentMutation.isPending || disabled}
+              />
+            </Field>
+          )}
+          {paymentChannel !== 'cash' && (
+            <Field label="رقم العملية / المرجع البنكي *" className="field-full-span">
+              <input
+                type="text"
+                value={paymentTransferReference}
+                onChange={(event) => setPaymentTransferReference(event.target.value)}
+                placeholder="رقم مرجع التحويل أو آخر 6 أرقام من الإشعار (3 أحرف على الأقل)"
+                disabled={paymentMutation.isPending || disabled}
+              />
+            </Field>
+          )}
+          <Field label={t('accounts.customer_balance_invoices_card.s44', "ملاحظات التحصيل (اختياري)")} className="field-full-span">
+            <input
+              type="text"
+              value={paymentNote}
+              onChange={(event) => setPaymentNote(event.target.value)}
+              placeholder={t('accounts.customer_balance_invoices_card.s45', "مثال: تحصيل نقدي في الخزينة / سداد فاتورة محددة")}
+              disabled={paymentMutation.isPending || disabled}
+            />
+          </Field>
+        </div>
+
+        <div className="actions compact-actions supplier-payment-dialog-actions" style={{ marginTop: '12px', justifyContent: 'flex-end' }}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setPaymentAmount('');
+              setPaymentNote('');
+              setPaymentInstapayAddress('');
+              setPaymentTransferReference('');
+            }}
+            disabled={paymentMutation.isPending}
+          >
+            {t('accounts.customer_balance_invoices_card.s48', "إعادة ضبط")}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => paymentMutation.mutate()}
+            disabled={paymentMutation.isPending || !(Number(paymentAmount) > 0) || disabled}
+          >
+            {paymentMutation.isPending ? t('accounts.customer_balance_invoices_card.s46', "جاري تسجيل التحصيل...") : t('accounts.customer_balance_invoices_card.s47', "تأكيد تحصيل المبلغ من العميل")}
+          </Button>
+        </div>
+
+        <MutationFeedback
+          isError={paymentMutation.isError}
+          isSuccess={false}
+          error={paymentMutation.error}
+          errorFallback={t('accounts.customer_balance_invoices_card.s49', "تعذر تسجيل تحصيل العميل")}
+          successText=""
+        />
+      </div>
+    </>
+  );
+
+  return (
+    <div className="customer-balance-invoices-card">
+      {embedded ? (
+        innerContent
+      ) : (
+        <FormSection
+          title={`حساب وفواتير العميل: ${customerName}`}
+          description={t('accounts.customer_balance_invoices_card.s17', "استعرض فواتير العميل السابقة واضغط على أي فاتورة لعرض الأصناف المشتراة أو تحصيل المديونية.")}
+        >
+          {innerContent}
+        </FormSection>
+      )}
 
       {/* Success Dialog Modal */}
       {successReceipt ? (

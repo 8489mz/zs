@@ -13,6 +13,8 @@ import { useMutationFeedbackReset } from '@/shared/hooks/use-mutation-feedback-r
 import { useCreateCustomerMutation } from '@/features/customers/hooks/useCreateCustomerMutation';
 import { customerFormSchema, type CustomerFormInput, type CustomerFormOutput } from '@/features/customers/schemas/customer.schema';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useAuthStore } from '@/stores/auth-store';
+import { resolvePartnerVerticalGates } from '@/shared/verticals/vertical-scope';
 import { useCustomerProfile } from '@/features/customers/constants/customer-profiles';
 import { deliveryRepsApi } from '@/shared/api/delivery-reps.api';
 import { toast } from '@/shared/components/system-alert';
@@ -61,13 +63,17 @@ export function hasRouteScheduleToApply(values: {
 
 export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const { t: __t } = useTranslation();
+  const tenant = useAuthStore((s) => s.tenant);
   const profile = useCustomerProfile();
   const settingsQuery = useSettingsQuery();
-  const importModuleEnabled = settingsQuery.data?.importModuleEnabled === true;
+  const verticalGates = resolvePartnerVerticalGates(tenant, settingsQuery.data);
+  const importModuleEnabled = verticalGates.showImportFields;
+  const showDistributionSection = profile.id === 'distribution' || verticalGates.showDistributionFields;
   const repsQuery = useQuery({
     queryKey: ['delivery-reps'],
     queryFn: deliveryRepsApi.list,
     staleTime: 60000,
+    enabled: showDistributionSection,
   });
   // INV-VAN-PRICE-LIST-WIRING: the lists offered for assignment.
   const priceListsQuery = useQuery({
@@ -232,7 +238,7 @@ export function CustomerForm({ onSuccess }: { onSuccess?: () => void } = {}) {
         <input type="checkbox" {...form.register('creditUnlimited')} disabled={mutation.isPending} />
       </Field>
 
-      {profile.id === 'distribution' && (
+      {showDistributionSection && (
         <fieldset style={{ padding: '12px 16px', border: '1px solid #bfdbfe', borderRadius: '10px', background: '#eff6ff', gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <legend style={{ padding: '0 8px', fontWeight: 800, color: '#1e40af', fontSize: '0.84rem' }}>{__t('customers.customer_form.s2', "بيانات التوزيع وخطوط السير (Distribution & Route)")}</legend>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>

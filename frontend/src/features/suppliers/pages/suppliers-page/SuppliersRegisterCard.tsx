@@ -6,9 +6,44 @@ import { SearchToolbar } from '@/shared/components/search-toolbar';
 import { QueryFeedback } from '@/shared/components/query-feedback';
 import { formatCurrency } from '@/lib/format';
 import type { Supplier } from '@/types/domain';
+import type { SupplierEditorTab } from '@/features/suppliers/components/SupplierEditorCard';
 
-export function SuppliersRegisterCard(props: { search: string; setSearch: (value: string) => void; filterMode: "all" | "debt" | "withNotes"; setFilterMode: (value: "all" | "debt" | "withNotes") => void; setPage: (value: number) => void; copySuppliersSummary: () => Promise<void> | void; printSuppliersRegister: () => void; rows: Supplier[]; canPrint: boolean; summary?: { totalSuppliers?: number } | null; selectedSupplier: Supplier | null; totalBalance: number; selectedIds: string[]; setSelectedIds: (value: string[]) => void; setBulkDeleteOpen: (value: boolean) => void; canDelete: boolean; suppliersQuery: { isLoading: boolean; isError: boolean; error: unknown }; page: number; pageSize: number; setPageSize: (value: number) => void; setSelectedSupplier: (supplier: Supplier | null) => void; setSupplierToDelete: (supplier: Supplier | null) => void; onOpenCreate?: () => void; onOpenStatement?: (supplier: Supplier) => void; }) {
+export function SuppliersRegisterCard(props: {
+  search: string;
+  setSearch: (value: string) => void;
+  filterMode: 'all' | 'debt' | 'withNotes';
+  setFilterMode: (value: 'all' | 'debt' | 'withNotes') => void;
+  setPage: (value: number) => void;
+  copySuppliersSummary: () => Promise<void> | void;
+  printSuppliersRegister: () => void;
+  rows: Supplier[];
+  canPrint: boolean;
+  summary?: { totalSuppliers?: number } | null;
+  selectedSupplier: Supplier | null;
+  totalBalance: number;
+  selectedIds: string[];
+  setSelectedIds: (value: string[]) => void;
+  setBulkDeleteOpen: (value: boolean) => void;
+  canDelete: boolean;
+  suppliersQuery: { isLoading: boolean; isError: boolean; error: unknown };
+  page: number;
+  pageSize: number;
+  setPageSize: (value: number) => void;
+  setSelectedSupplier: (supplier: Supplier | null) => void;
+  setSupplierToDelete: (supplier: Supplier | null) => void;
+  onOpenCreate?: () => void;
+  onOpenStatement?: (supplier: Supplier) => void;
+  onOpenSupplier?: (supplier: Supplier, tab?: SupplierEditorTab) => void;
+}) {
   const { t } = useTranslation();
+  const openSupplier = (supplier: Supplier, tab: SupplierEditorTab = 'details') => {
+    if (props.onOpenSupplier) {
+      props.onOpenSupplier(supplier, tab);
+    } else {
+      props.setSelectedSupplier(supplier);
+    }
+  };
+
   return (
     <section className="document-prototype-section">
       <div className="section-header-compact-row">
@@ -19,7 +54,7 @@ export function SuppliersRegisterCard(props: { search: string; setSearch: (value
         </div>
       </div>
       <p className="muted small section-header-subtitle">
-        {t('suppliers.suppliers_page.suppliers_register_card.s3', "فلترة سريعة مع ملخصات وإمكانية التعديل والإضافة المباشرة.")}
+        {t('suppliers.suppliers_page.suppliers_register_card.s3', "فلترة سريعة مع ملخصات وإمكانية جدولة المستحقات والسداد والتعديل المباشر.")}
       </p>
       <SearchToolbar
         search={props.search}
@@ -46,7 +81,102 @@ export function SuppliersRegisterCard(props: { search: string; setSearch: (value
       </SearchToolbar>
       {props.selectedIds.length ? <div className="bulk-toolbar"><div className="bulk-toolbar-meta"><strong>{t('suppliers.suppliers_page.suppliers_register_card.s17', "تحديد نشط:")} {props.selectedIds.length}</strong><span className="muted small">{t('suppliers.suppliers_page.suppliers_register_card.s18', "يمكنك حذف الموردين المحددين دفعة واحدة أو مسح التحديد الحالي.")}</span></div><div className="actions compact-actions"><Button variant="secondary" onClick={() => props.setSelectedIds([])}>{t('suppliers.suppliers_page.suppliers_register_card.s19', "مسح التحديد")}</Button><Button variant="danger" onClick={() => props.setBulkDeleteOpen(true)} disabled={!props.canDelete}>{t('suppliers.suppliers_page.suppliers_register_card.s20', "حذف المحدد")}</Button></div></div> : null}
       <QueryFeedback isLoading={props.suppliersQuery.isLoading} isError={props.suppliersQuery.isError} error={props.suppliersQuery.error} isEmpty={!props.rows.length} loadingText={t('suppliers.suppliers_page.suppliers_register_card.s21', "جاري تحميل الموردين...")} errorTitle={t('suppliers.suppliers_page.suppliers_register_card.s22', "تعذر تحميل الموردين")} emptyTitle={t('suppliers.suppliers_page.suppliers_register_card.s23', "لا توجد نتائج مطابقة")} emptyHint={t('suppliers.suppliers_page.suppliers_register_card.s24', "غيّر البحث أو أضف موردًا جديدًا.")}>
-        <DataTable rows={props.rows as Supplier[]} rowKey={(supplier) => String(supplier.id)} onRowClick={(supplier) => props.setSelectedSupplier(supplier)} rowClassName={(supplier) => props.selectedSupplier?.id === supplier.id ? 'table-row-selected' : undefined} rowTitle={(supplier) => `عرض وتعديل: ${supplier.name}`} selection={{ selectedKeys: props.selectedIds, onChange: props.setSelectedIds, checkboxLabel: (supplier) => `تحديد المورد ${supplier.name}` }} pagination={{ page: props.page, pageSize: props.pageSize, totalItems: props.summary?.totalSuppliers || props.rows.length, onPageChange: props.setPage, onPageSizeChange: (nextPageSize) => { props.setPageSize(nextPageSize); props.setPage(1); }, itemLabel: t('suppliers.suppliers_page.suppliers_register_card.s25', "مورد") }} columns={[{ key: 'name', header: t('suppliers.suppliers_page.suppliers_register_card.s26', "المورد"), cell: (supplier) => <div><strong>{supplier.name}</strong><div className="muted small">{supplier.phone || t('suppliers.suppliers_page.suppliers_register_card.s27', "بدون هاتف")} · {supplier.address || t('suppliers.suppliers_page.suppliers_register_card.s28', "بدون عنوان")}</div></div> }, { key: 'balance', header: t('suppliers.suppliers_page.suppliers_register_card.s29', "الرصيد"), cell: (supplier) => formatCurrency(supplier.balance || 0) }, { key: 'notes', header: t('suppliers.suppliers_page.suppliers_register_card.s30', "ملاحظات"), cell: (supplier) => supplier.notes || '—' }, { key: 'actions', header: t('suppliers.suppliers_page.suppliers_register_card.s31', "إجراءات"), cell: (supplier) => <div className="actions" style={{ flexWrap: 'nowrap' }}><Button variant="secondary" onClick={(event) => { event.stopPropagation(); props.setSelectedSupplier(supplier); }}>{t('suppliers.suppliers_page.suppliers_register_card.s32', "تعديل")}</Button>{props.onOpenStatement ? <Button variant="secondary" onClick={(event) => { event.stopPropagation(); props.onOpenStatement?.(supplier); }}>{t('suppliers.suppliers_page.suppliers_register_card.statement', "كشف حساب")}</Button> : null}<Link className="button button-secondary" to={`/accounts?supplierId=${encodeURIComponent(supplier.id)}`} onClick={(event) => { event.stopPropagation(); }}>{t('suppliers.suppliers_page.suppliers_register_card.pay_supplier_link', "دفع لمورد")}</Link><Button variant="danger" onClick={(event) => { event.stopPropagation(); props.setSupplierToDelete(supplier); }} disabled={!props.canDelete}>{t('suppliers.suppliers_page.suppliers_register_card.s33', "حذف")}</Button></div> }]} />
+        <DataTable
+          rows={props.rows as Supplier[]}
+          rowKey={(supplier) => String(supplier.id)}
+          onRowClick={(supplier) => openSupplier(supplier, 'details')}
+          rowClassName={(supplier) => props.selectedSupplier?.id === supplier.id ? 'table-row-selected' : undefined}
+          rowTitle={(supplier) => `عرض وتعديل: ${supplier.name}`}
+          selection={{ selectedKeys: props.selectedIds, onChange: props.setSelectedIds, checkboxLabel: (supplier) => `تحديد المورد ${supplier.name}` }}
+          pagination={{ page: props.page, pageSize: props.pageSize, totalItems: props.summary?.totalSuppliers || props.rows.length, onPageChange: props.setPage, onPageSizeChange: (nextPageSize) => { props.setPageSize(nextPageSize); props.setPage(1); }, itemLabel: t('suppliers.suppliers_page.suppliers_register_card.s25', "مورد") }}
+          columns={[
+            {
+              key: 'name',
+              header: t('suppliers.suppliers_page.suppliers_register_card.s26', "المورد"),
+              cell: (supplier) => (
+                <div>
+                  <strong>{supplier.name}</strong>
+                  <div className="muted small">
+                    {supplier.phone || t('suppliers.suppliers_page.suppliers_register_card.s27', "بدون هاتف")} · {supplier.address || t('suppliers.suppliers_page.suppliers_register_card.s28', "بدون عنوان")}
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'balance',
+              header: t('suppliers.suppliers_page.suppliers_register_card.s29', "الرصيد"),
+              cell: (supplier) => {
+                const bal = Number(supplier.balance || 0);
+                return (
+                  <strong style={{ color: bal > 0 ? '#dc2626' : '#0f172a' }}>
+                    {formatCurrency(bal)}
+                  </strong>
+                );
+              },
+            },
+            {
+              key: 'notes',
+              header: t('suppliers.suppliers_page.suppliers_register_card.s30', "ملاحظات"),
+              cell: (supplier) => supplier.notes || '—',
+            },
+            {
+              key: 'actions',
+              header: t('suppliers.suppliers_page.suppliers_register_card.s31', "إجراءات"),
+              cell: (supplier) => (
+                <div className="actions" style={{ flexWrap: 'nowrap' }}>
+                  <Button
+                    variant="primary"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openSupplier(supplier, 'schedule');
+                    }}
+                  >
+                    {t('suppliers.suppliers_page.suppliers_register_card.schedule_payouts', "سداد وجدولة")}
+                  </Button>
+                  {props.onOpenStatement ? (
+                    <Button
+                      variant="secondary"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        props.onOpenStatement?.(supplier);
+                      }}
+                    >
+                      {t('suppliers.suppliers_page.suppliers_register_card.statement', "كشف حساب")}
+                    </Button>
+                  ) : null}
+                  <Link
+                    className="button button-secondary"
+                    to={`/accounts?supplierId=${encodeURIComponent(supplier.id)}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                    }}
+                  >
+                    {t('suppliers.suppliers_page.suppliers_register_card.pay_supplier_link', "حساب المورد")}
+                  </Link>
+                  <Button
+                    variant="secondary"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openSupplier(supplier, 'details');
+                    }}
+                  >
+                    {t('suppliers.suppliers_page.suppliers_register_card.s32', "تعديل")}
+                  </Button>
+                  <Button
+                    variant="danger"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      props.setSupplierToDelete(supplier);
+                    }}
+                    disabled={!props.canDelete}
+                  >
+                    {t('suppliers.suppliers_page.suppliers_register_card.s33', "حذف")}
+                  </Button>
+                </div>
+              ),
+            },
+          ]}
+        />
       </QueryFeedback>
     </section>
   );

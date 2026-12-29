@@ -1,58 +1,23 @@
 import { useTranslation } from 'react-i18next';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/app/query-keys';
 import { Button } from '@/shared/ui/button';
-import { Field } from '@/shared/ui/field';
+import { StandardDialog } from '@/shared/components/StandardDialog';
 import { accountsApi } from '@/features/accounts/api/accounts.api';
 import { formatCurrency } from '@/lib/format';
 import { SupplierBalanceScheduleCard } from '@/features/accounts/components/SupplierBalanceScheduleCard';
 import { CustomerBalanceInvoicesCard } from '@/features/accounts/components/CustomerBalanceInvoicesCard';
+import {
+  QUICK_PARTY_DIALOG_EVENT,
+  type QuickPartyDialogRequest,
+} from '@/shared/lib/quick-party-dialog';
 import type { Customer, Supplier } from '@/types/domain';
-import { XIcon, ClockIcon } from '@/shared/components/icons/AppIcons';
-import { DialogShell } from '@/shared/components/dialog-shell';
+import { XIcon, ClockIcon, SearchIcon, UsersIcon, ClipboardIcon } from '@/shared/components/icons/AppIcons';
 
-function BuildingOfficeIcon({ size = 16, style }: { size?: number; style?: React.CSSProperties }) {
+function PhoneIcon({ size = 12 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={style}>
-      <rect x="4" y="2" width="16" height="20" rx="2" ry="2" />
-      <path d="M9 22v-4h6v4" />
-      <path d="M8 6h.01" />
-      <path d="M16 6h.01" />
-      <path d="M12 6h.01" />
-      <path d="M12 10h.01" />
-      <path d="M12 14h.01" />
-      <path d="M16 10h.01" />
-      <path d="M16 14h.01" />
-      <path d="M8 10h.01" />
-      <path d="M8 14h.01" />
-    </svg>
-  );
-}
-
-function UsersIcon({ size = 16, style }: { size?: number; style?: React.CSSProperties }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={style}>
-      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-    </svg>
-  );
-}
-
-function MagnifyingGlassIcon({ size = 16, style }: { size?: number; style?: React.CSSProperties }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={style}>
-      <circle cx="11" cy="11" r="8" />
-      <line x1="21" y1="21" x2="16.65" y2="16.65" />
-    </svg>
-  );
-}
-
-function PhoneIcon({ size = 13, style }: { size?: number; style?: React.CSSProperties }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={style}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
       <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
     </svg>
   );
@@ -60,11 +25,32 @@ function PhoneIcon({ size = 13, style }: { size?: number; style?: React.CSSPrope
 
 type QuickPartyTab = 'suppliers' | 'customers';
 
+function resolvePartyTabStyle(active: boolean): CSSProperties {
+  return {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '7px',
+    height: '36px',
+    padding: '0 13px',
+    borderRadius: '8px',
+    border: active ? '1px solid #170e5e' : '1px solid #e2e8f0',
+    background: active ? '#170e5e' : '#ffffff',
+    color: active ? '#ffffff' : '#334155',
+    fontSize: '12.5px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+    transition: 'none',
+    boxSizing: 'border-box',
+  };
+}
+
 export function SupplierQuickPaymentDialog() {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<QuickPartyTab>('suppliers');
-  
+  const [supplierSubTab, setSupplierSubTab] = useState<'invoices' | 'schedule'>('invoices');
+
   // Supplier state
   const [selectedSupplierId, setSelectedSupplierId] = useState('');
   const [supplierSearchText, setSupplierSearchText] = useState('');
@@ -92,8 +78,14 @@ export function SupplierQuickPaymentDialog() {
   const suppliers = useMemo(() => suppliersQuery.data || [], [suppliersQuery.data]);
   const customers = useMemo(() => customersQuery.data || [], [customersQuery.data]);
 
-  const selectedSupplier = useMemo(() => suppliers.find((supplier) => String(supplier.id) === selectedSupplierId) || null, [suppliers, selectedSupplierId]);
-  const selectedCustomer = useMemo(() => customers.find((customer) => String(customer.id) === selectedCustomerId) || null, [customers, selectedCustomerId]);
+  const selectedSupplier = useMemo(
+    () => suppliers.find((supplier) => String(supplier.id) === selectedSupplierId) || null,
+    [suppliers, selectedSupplierId],
+  );
+  const selectedCustomer = useMemo(
+    () => customers.find((customer) => String(customer.id) === selectedCustomerId) || null,
+    [customers, selectedCustomerId],
+  );
 
   const filteredSuppliers = useMemo(() => {
     const query = supplierSearchText.trim().toLowerCase();
@@ -183,6 +175,31 @@ export function SupplierQuickPaymentDialog() {
     }
   }, [selectedCustomer]);
 
+  // Listen to explicit programmatic open requests from Suppliers, Customers, and Accounts screens
+  useEffect(() => {
+    function handleOpenEvent(event: Event) {
+      const detail = (event as CustomEvent<QuickPartyDialogRequest>).detail;
+      if (!detail) return;
+      setActiveTab(detail.tab);
+      if (detail.tab === 'suppliers') {
+        setSupplierSubTab(detail.supplierSubTab || 'schedule');
+        if (detail.partyId) {
+          setSelectedSupplierId(String(detail.partyId));
+          setIsSupplierDropdownOpen(false);
+        }
+      } else if (detail.tab === 'customers') {
+        if (detail.partyId) {
+          setSelectedCustomerId(String(detail.partyId));
+          setIsCustomerDropdownOpen(false);
+        }
+      }
+      setIsOpen(true);
+    }
+
+    window.addEventListener(QUICK_PARTY_DIALOG_EVENT, handleOpenEvent);
+    return () => window.removeEventListener(QUICK_PARTY_DIALOG_EVENT, handleOpenEvent);
+  }, []);
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (isOpen && (event.key === 'Escape' || event.key === 'Esc')) {
@@ -218,6 +235,7 @@ export function SupplierQuickPaymentDialog() {
         event.preventDefault();
         if (!isOpen) {
           setActiveTab('suppliers');
+          setSupplierSubTab('schedule');
           setIsOpen(true);
         } else if (activeTab !== 'suppliers') {
           setActiveTab('suppliers');
@@ -253,423 +271,322 @@ export function SupplierQuickPaymentDialog() {
 
   if (!isOpen) return null;
 
+  const activePartyTitle = activeTab === 'suppliers'
+    ? (selectedSupplier ? `مستحقات وحساب المورد: ${selectedSupplier.name}` : t('accounts.supplier_quick_payment_dialog.s1', "نافذة التحصيل والدفع السريع"))
+    : (selectedCustomer ? `حساب وفواتير العميل: ${selectedCustomer.name}` : t('accounts.supplier_quick_payment_dialog.s1', "نافذة التحصيل والدفع السريع"));
+
+  const activePartySubtitle = activeTab === 'suppliers'
+    ? t('accounts.supplier_quick_payment_dialog.s2', "سداد وجدولة مستحقات الموردين ومتابعة فواتير المشتريات الفورية.")
+    : t('accounts.supplier_quick_payment_dialog.s3', "استقبال وتحصيل مديونيات العملاء ومتابعة الفواتير مع إرسال الإيصال.");
+
+  const currentSearchText = activeTab === 'suppliers' ? supplierSearchText : customerSearchText;
+  const currentSelectedId = activeTab === 'suppliers' ? selectedSupplierId : selectedCustomerId;
+  const currentDropdownOpen = activeTab === 'suppliers' ? isSupplierDropdownOpen : isCustomerDropdownOpen;
+  const currentTopParties = activeTab === 'suppliers' ? topSuppliers : topCustomers;
+
   return (
-    <DialogShell
+    <StandardDialog
       open={isOpen}
       onClose={closeDialog}
-      width="min(1060px, calc(100vw - 32px))"
-      maxHeight="min(92vh, 860px)"
-      shellClassName="supplier-quick-payment-shell"
+      compact
+      title={activePartyTitle}
+      subtitle={activePartySubtitle}
+      width="min(1140px, 96vw)"
+      height="min(88vh, 760px)"
       ariaLabel={t('accounts.supplier_quick_payment_dialog.s0', "التحصيل والدفع السريع")}
+      footer={
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '10px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+            الاختصارات: <strong style={{ color: '#334155', fontFamily: 'monospace' }}>Ctrl+Alt+D</strong> للموردين · <strong style={{ color: '#334155', fontFamily: 'monospace' }}>Ctrl+Alt+C</strong> للعملاء
+          </span>
+          <Button type="button" variant="secondary" onClick={closeDialog}>
+            {t('accounts.supplier_quick_payment_dialog.s28', "إغلاق النافذة")}
+          </Button>
+        </div>
+      }
     >
-      <div className="supplier-quick-payment-content" style={{ padding: '22px 24px' }}>
-          <div className="quick-payment-dialog-header">
-            <div className="quick-payment-header-content">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                <span style={{ width: '3px', height: '16px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
-                <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>{t('accounts.supplier_quick_payment_dialog.s1', "نافذة التحصيل والدفع السريع")}</h3>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', height: '100%', minHeight: 0, overflow: 'hidden' }}>
+        {/* Pinned Compact Control Strip: Party Switcher + Searchable Input + Wrapping Top-Debtor Chips */}
+        <div
+          style={{
+            flexShrink: 0,
+            padding: '10px 12px',
+            borderRadius: '10px',
+            border: '1px solid #e2e8f0',
+            background: '#f8fafc',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {/* Party Switcher */}
+            <div role="tablist" aria-label={t('accounts.supplier_quick_payment_dialog.s5', "نوع الطرف")} style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'suppliers'}
+                style={resolvePartyTabStyle(activeTab === 'suppliers')}
+                onClick={() => setActiveTab('suppliers')}
+              >
+                <ClipboardIcon size={14} />
+                <span>{t('accounts.supplier_quick_payment_dialog.s6', "الموردون (سداد وجدولة)")}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'customers'}
+                style={resolvePartyTabStyle(activeTab === 'customers')}
+                onClick={() => setActiveTab('customers')}
+              >
+                <UsersIcon size={14} />
+                <span>{t('accounts.supplier_quick_payment_dialog.s7', "العملاء (استقبال وتحصيل)")}</span>
+              </button>
+            </div>
+
+            {/* Searchable Party Input */}
+            <div className="quick-searchable-combobox" style={{ flex: 1, minWidth: '240px' }}>
+              <div className="quick-searchable-input-wrapper">
+                <span className="quick-searchable-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                  <SearchIcon size={15} />
+                </span>
+                <input
+                  type="text"
+                  className="quick-searchable-input"
+                  style={{ height: '36px', fontSize: '13px' }}
+                  value={currentSearchText}
+                  onChange={(e) => {
+                    if (activeTab === 'suppliers') {
+                      setSupplierSearchText(e.target.value);
+                      setIsSupplierDropdownOpen(true);
+                      setSupplierFocusedIndex(-1);
+                      if (selectedSupplierId && e.target.value !== selectedSupplier?.name) {
+                        setSelectedSupplierId('');
+                      }
+                    } else {
+                      setCustomerSearchText(e.target.value);
+                      setIsCustomerDropdownOpen(true);
+                      setCustomerFocusedIndex(-1);
+                      if (selectedCustomerId && e.target.value !== selectedCustomer?.name) {
+                        setSelectedCustomerId('');
+                      }
+                    }
+                  }}
+                  onFocus={(e) => {
+                    e.target.select();
+                    if (activeTab === 'suppliers') setIsSupplierDropdownOpen(true);
+                    else setIsCustomerDropdownOpen(true);
+                  }}
+                  onKeyDown={(e) => {
+                    const list = activeTab === 'suppliers' ? filteredSuppliers : filteredCustomers;
+                    const focused = activeTab === 'suppliers' ? supplierFocusedIndex : customerFocusedIndex;
+                    if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      if (activeTab === 'suppliers') {
+                        setIsSupplierDropdownOpen(true);
+                        setSupplierFocusedIndex((prev) => (prev < list.length - 1 ? prev + 1 : 0));
+                      } else {
+                        setIsCustomerDropdownOpen(true);
+                        setCustomerFocusedIndex((prev) => (prev < list.length - 1 ? prev + 1 : 0));
+                      }
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      if (activeTab === 'suppliers') {
+                        setIsSupplierDropdownOpen(true);
+                        setSupplierFocusedIndex((prev) => (prev > 0 ? prev - 1 : list.length - 1));
+                      } else {
+                        setIsCustomerDropdownOpen(true);
+                        setCustomerFocusedIndex((prev) => (prev > 0 ? prev - 1 : list.length - 1));
+                      }
+                    } else if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (currentDropdownOpen && focused >= 0 && list[focused]) {
+                        if (activeTab === 'suppliers') handleSelectSupplier(list[focused] as Supplier);
+                        else handleSelectCustomer(list[focused] as Customer);
+                      } else if (list.length === 1) {
+                        if (activeTab === 'suppliers') handleSelectSupplier(list[0] as Supplier);
+                        else handleSelectCustomer(list[0] as Customer);
+                      }
+                    } else if (e.key === 'Escape') {
+                      if (activeTab === 'suppliers') setIsSupplierDropdownOpen(false);
+                      else setIsCustomerDropdownOpen(false);
+                    }
+                  }}
+                  placeholder={
+                    activeTab === 'suppliers'
+                      ? t('accounts.supplier_quick_payment_dialog.s9', "ابحث عن المورد بالاسم أو رقم الهاتف...")
+                      : t('accounts.supplier_quick_payment_dialog.s19', "ابحث عن العميل بالاسم أو رقم الهاتف...")
+                  }
+                />
+                {currentSearchText || currentSelectedId ? (
+                  <button
+                    type="button"
+                    className="quick-searchable-clear"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (activeTab === 'suppliers') handleClearSupplier();
+                      else handleClearCustomer();
+                    }}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (activeTab === 'suppliers') handleClearSupplier();
+                      else handleClearCustomer();
+                    }}
+                    title="إلغاء الاختيار ومسح البحث"
+                    aria-label={t('accounts.supplier_quick_payment_dialog.s11', "مسح البحث")}
+                  >
+                    <XIcon size={12} />
+                  </button>
+                ) : null}
               </div>
-              <p className="muted">
+
+              {currentDropdownOpen ? (
+                <div className="quick-searchable-dropdown">
+                  {activeTab === 'suppliers' ? (
+                    filteredSuppliers.length > 0 ? (
+                      filteredSuppliers.map((supplier: Supplier, index: number) => (
+                        <button
+                          key={supplier.id}
+                          type="button"
+                          className={`quick-searchable-item ${index === supplierFocusedIndex ? 'quick-searchable-item--active' : ''} ${String(supplier.id) === selectedSupplierId ? 'quick-searchable-item--selected' : ''}`}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handleSelectSupplier(supplier);
+                          }}
+                          onClick={() => handleSelectSupplier(supplier)}
+                        >
+                          <div className="quick-searchable-item-info">
+                            <span className="quick-searchable-item-name">{supplier.name}</span>
+                            {supplier.phone ? (
+                              <span className="quick-searchable-item-phone" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <PhoneIcon size={12} /> {supplier.phone}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="quick-searchable-item-balance">
+                            {formatCurrency(Number(supplier.balance || 0))}
+                          </span>
+                        </button>
+                      ))
+                    ) : (
+                      <div className="quick-searchable-empty">
+                        {t('accounts.supplier_quick_payment_dialog.s12', "لا يوجد مورد مطابق لـ \"")}{supplierSearchText}"
+                      </div>
+                    )
+                  ) : filteredCustomers.length > 0 ? (
+                    filteredCustomers.map((customer: Customer, index: number) => (
+                      <button
+                        key={customer.id}
+                        type="button"
+                        className={`quick-searchable-item ${index === customerFocusedIndex ? 'quick-searchable-item--active' : ''} ${String(customer.id) === selectedCustomerId ? 'quick-searchable-item--selected' : ''}`}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleSelectCustomer(customer);
+                        }}
+                        onClick={() => handleSelectCustomer(customer)}
+                      >
+                        <div className="quick-searchable-item-info">
+                          <span className="quick-searchable-item-name">{customer.name}</span>
+                          {customer.phone ? (
+                            <span className="quick-searchable-item-phone" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <PhoneIcon size={12} /> {customer.phone}
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="quick-searchable-item-balance quick-searchable-item-balance--customer">
+                          {formatCurrency(Number(customer.balance || 0))}
+                        </span>
+                      </button>
+                    ))
+                  ) : (
+                    <div className="quick-searchable-empty">
+                      {t('accounts.supplier_quick_payment_dialog.s22', "لا يوجد عميل مطابق لـ \"")}{customerSearchText}"
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Wrapping Quick-Select Top Debtors Chips (zero horizontal clipping!) */}
+          {currentTopParties.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', paddingTop: '6px', borderTop: '1px dashed #cbd5e1' }}>
+              <span className="quick-debtors-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <ClockIcon size={13} style={{ color: '#d97706' }} />
                 {activeTab === 'suppliers'
-                  ? t('accounts.supplier_quick_payment_dialog.s2', "سداد وجدولة مستحقات الموردين ومتابعة كشف الحساب الفوري.")
-                  : t('accounts.supplier_quick_payment_dialog.s3', "استقبال وتحصيل مديونيات العملاء مع إرسال إيصال السداد.")}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="supplier-payment-dialog-close"
-              onClick={closeDialog}
-              aria-label={t('accounts.supplier_quick_payment_dialog.s4', "إغلاق النافذة")}
-            >
-              <XIcon size={16} />
-            </button>
-          </div>
-
-          <div className="quick-party-tabs-segment" role="tablist" aria-label={t('accounts.supplier_quick_payment_dialog.s5', "نوع الطرف")}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'suppliers'}
-              className={`quick-party-tab ${activeTab === 'suppliers' ? 'quick-party-tab--suppliers-active' : ''}`}
-              onClick={() => setActiveTab('suppliers')}
-            >
-              <span className="quick-party-tab-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
-                <BuildingOfficeIcon size={18} />
+                  ? t('accounts.supplier_quick_payment_dialog.s15', "اختيار سريع للموردين الأكثر مديونية:")
+                  : t('accounts.supplier_quick_payment_dialog.s25', "اختيار سريع للعملاء الأكثر مديونية:")}
               </span>
-              <span className="quick-party-tab-title">{t('accounts.supplier_quick_payment_dialog.s6', "الموردون (سداد وجدولة)")}</span>
-              <span className="quick-party-tab-kbd">Ctrl+Alt+D</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'customers'}
-              className={`quick-party-tab ${activeTab === 'customers' ? 'quick-party-tab--customers-active' : ''}`}
-              onClick={() => setActiveTab('customers')}
-            >
-              <span className="quick-party-tab-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
-                <UsersIcon size={18} />
-              </span>
-              <span className="quick-party-tab-title">{t('accounts.supplier_quick_payment_dialog.s7', "العملاء (استقبال وتحصيل)")}</span>
-              <span className="quick-party-tab-kbd">Ctrl+Alt+C</span>
-            </button>
-          </div>
-
-          {activeTab === 'suppliers' ? (
-            <div>
-              <div className="quick-selector-card">
-                <div className="supplier-quick-payment-grid">
-                  <Field label={t('accounts.supplier_quick_payment_dialog.s8', "ابحث عن المورد (بالاسم أو برقم الهاتف)")}>
-                    <div className="quick-searchable-combobox">
-                      <div className="quick-searchable-input-wrapper">
-                        <span className="quick-searchable-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
-                          <MagnifyingGlassIcon size={16} />
-                        </span>
-                        <input
-                          type="text"
-                          className="quick-searchable-input"
-                          value={supplierSearchText}
-                          onChange={(e) => {
-                            setSupplierSearchText(e.target.value);
-                            setIsSupplierDropdownOpen(true);
-                            setSupplierFocusedIndex(-1);
-                            if (selectedSupplierId && e.target.value !== selectedSupplier?.name) {
-                              setSelectedSupplierId('');
-                            }
-                          }}
-                          onFocus={(e) => {
-                            e.target.select();
-                            setIsSupplierDropdownOpen(true);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'ArrowDown') {
-                              e.preventDefault();
-                              setIsSupplierDropdownOpen(true);
-                              setSupplierFocusedIndex((prev) => (prev < filteredSuppliers.length - 1 ? prev + 1 : 0));
-                            } else if (e.key === 'ArrowUp') {
-                              e.preventDefault();
-                              setIsSupplierDropdownOpen(true);
-                              setSupplierFocusedIndex((prev) => (prev > 0 ? prev - 1 : filteredSuppliers.length - 1));
-                            } else if (e.key === 'Enter') {
-                              e.preventDefault();
-                              if (isSupplierDropdownOpen && supplierFocusedIndex >= 0 && filteredSuppliers[supplierFocusedIndex]) {
-                                handleSelectSupplier(filteredSuppliers[supplierFocusedIndex]);
-                              } else if (filteredSuppliers.length === 1) {
-                                handleSelectSupplier(filteredSuppliers[0]);
-                              }
-                            } else if (e.key === 'Escape') {
-                              setIsSupplierDropdownOpen(false);
-                            }
-                          }}
-                          placeholder={t('accounts.supplier_quick_payment_dialog.s9', "اكتب اسم المورد أو رقم الهاتف للبحث السريع...")}
-                        />
-                        {supplierSearchText || selectedSupplierId ? (
-                          <button
-                            type="button"
-                            className="quick-searchable-clear"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              handleClearSupplier();
-                            }}
-                            title={t('accounts.supplier_quick_payment_dialog.s10', "إلغاء اختيار المورد ومسح البحث")}
-                            aria-label={t('accounts.supplier_quick_payment_dialog.s11', "مسح البحث")}
-                          >
-                            <XIcon size={12} />
-                          </button>
-                        ) : null}
-                      </div>
-
-                      {isSupplierDropdownOpen ? (
-                        <div className="quick-searchable-dropdown">
-                          {filteredSuppliers.length > 0 ? (
-                            filteredSuppliers.map((supplier: Supplier, index: number) => (
-                              <button
-                                key={supplier.id}
-                                type="button"
-                                className={`quick-searchable-item ${index === supplierFocusedIndex ? 'quick-searchable-item--active' : ''} ${String(supplier.id) === selectedSupplierId ? 'quick-searchable-item--selected' : ''}`}
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  handleSelectSupplier(supplier);
-                                }}
-                                onClick={() => handleSelectSupplier(supplier)}
-                              >
-                                <div className="quick-searchable-item-info">
-                                  <span className="quick-searchable-item-name">{supplier.name}</span>
-                                  {supplier.phone ? (
-                                    <span className="quick-searchable-item-phone" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                      <PhoneIcon size={12} /> {supplier.phone}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <span className="quick-searchable-item-balance">
-                                  {formatCurrency(Number(supplier.balance || 0))}
-                                </span>
-                              </button>
-                            ))
-                          ) : (
-                            <div className="quick-searchable-empty">
-                              {t('accounts.supplier_quick_payment_dialog.s12', "لا يوجد مورد مطابق لـ \"")}{supplierSearchText}"
-                            </div>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  </Field>
-                  {selectedSupplier ? (
-                    <div className="supplier-quick-payment-summary" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                      <div>
-                        <span>{t('accounts.supplier_quick_payment_dialog.s13', "رصيد المورد الحالي (")}{selectedSupplier.name})</span>
-                        <strong>{formatCurrency(Number(selectedSupplier.balance || 0))}</strong>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleClearSupplier}
-                        style={{
-                          background: '#ffffff',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          padding: '4px 10px',
-                          fontSize: '0.78rem',
-                          fontWeight: 700,
-                          color: '#dc2626',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <XIcon size={12} />
-                        <span>{t('accounts.supplier_quick_payment_dialog.s14', "ترك المورد")}</span>
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-
-                {topSuppliers.length > 0 ? (
-                  <div className="quick-debtors-preview">
-                    <span className="quick-debtors-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <ClockIcon size={14} style={{ color: '#d97706' }} /> {t('accounts.supplier_quick_payment_dialog.s15', "اختيار سريع للموردين الأكثر مديونية:")}
-                    </span>
-                    <div className="quick-debtors-chips">
-                      {topSuppliers.map((s: Supplier) => {
-                        const isSelected = selectedSupplierId === String(s.id);
-                        return (
-                          <button
-                            key={s.id}
-                            type="button"
-                            className={`quick-debtor-chip ${isSelected ? 'quick-debtor-chip--active' : ''}`}
-                            onClick={() => handleSelectSupplier(s)}
-                          >
-                            <strong>{s.name}</strong>
-                            <span>{formatCurrency(Number(s.balance || 0))}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-
-              {selectedSupplier ? (
-                <div className="supplier-quick-payment-embedded-card">
-                  <SupplierBalanceScheduleCard supplier={selectedSupplier} />
-                </div>
-              ) : (
-                <div className="quick-empty-guide">
-                  <div className="quick-empty-icon" style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(23, 12, 92, 0.08)', color: 'var(--primary, #170c5c)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
-                    <BuildingOfficeIcon size={28} />
-                  </div>
-                  <div className="quick-empty-title">{t('accounts.supplier_quick_payment_dialog.s16', "اختر مورداً لبدء المتابعة")}</div>
-                  <div className="quick-empty-hint">
-                    {t('accounts.supplier_quick_payment_dialog.s17', "يمكنك كتابة اسم المورد أو رقم هاتفه في مربع البحث بالأعلى، أو الضغط على أحد أزرار الاختيار السريع لعرض تفاصيل الجدولة وتسديد الأقساط.")}
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div>
-              <div className="quick-selector-card">
-                <div className="supplier-quick-payment-grid">
-                  <Field label={t('accounts.supplier_quick_payment_dialog.s18', "ابحث عن العميل (بالاسم أو برقم الهاتف)")}>
-                    <div className="quick-searchable-combobox">
-                      <div className="quick-searchable-input-wrapper">
-                        <span className="quick-searchable-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
-                          <MagnifyingGlassIcon size={16} />
-                        </span>
-                        <input
-                          type="text"
-                          className="quick-searchable-input"
-                          value={customerSearchText}
-                          onChange={(e) => {
-                            setCustomerSearchText(e.target.value);
-                            setIsCustomerDropdownOpen(true);
-                            setCustomerFocusedIndex(-1);
-                            if (selectedCustomerId && e.target.value !== selectedCustomer?.name) {
-                              setSelectedCustomerId('');
-                            }
-                          }}
-                          onFocus={(e) => {
-                            e.target.select();
-                            setIsCustomerDropdownOpen(true);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'ArrowDown') {
-                              e.preventDefault();
-                              setIsCustomerDropdownOpen(true);
-                              setCustomerFocusedIndex((prev) => (prev < filteredCustomers.length - 1 ? prev + 1 : 0));
-                            } else if (e.key === 'ArrowUp') {
-                              e.preventDefault();
-                              setIsCustomerDropdownOpen(true);
-                              setCustomerFocusedIndex((prev) => (prev > 0 ? prev - 1 : filteredCustomers.length - 1));
-                            } else if (e.key === 'Enter') {
-                              e.preventDefault();
-                              if (isCustomerDropdownOpen && customerFocusedIndex >= 0 && filteredCustomers[customerFocusedIndex]) {
-                                handleSelectCustomer(filteredCustomers[customerFocusedIndex]);
-                              } else if (filteredCustomers.length === 1) {
-                                handleSelectCustomer(filteredCustomers[0]);
-                              }
-                            } else if (e.key === 'Escape') {
-                              setIsCustomerDropdownOpen(false);
-                            }
-                          }}
-                          placeholder={t('accounts.supplier_quick_payment_dialog.s19', "اكتب اسم العميل أو رقم الهاتف للبحث السريع...")}
-                          disabled={false}
-                        />
-                        {customerSearchText || selectedCustomerId ? (
-                          <button
-                            type="button"
-                            className="quick-searchable-clear"
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              handleClearCustomer();
-                            }}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              handleClearCustomer();
-                            }}
-                            title={t('accounts.supplier_quick_payment_dialog.s20', "إلغاء اختيار العميل ومسح البحث")}
-                            aria-label={t('accounts.supplier_quick_payment_dialog.s21', "مسح البحث")}
-                          >
-                            <XIcon size={12} />
-                          </button>
-                        ) : null}
-                      </div>
-
-                      {isCustomerDropdownOpen ? (
-                        <div className="quick-searchable-dropdown">
-                          {filteredCustomers.length > 0 ? (
-                            filteredCustomers.map((customer: Customer, index: number) => (
-                              <button
-                                key={customer.id}
-                                type="button"
-                                className={`quick-searchable-item ${index === customerFocusedIndex ? 'quick-searchable-item--active' : ''} ${String(customer.id) === selectedCustomerId ? 'quick-searchable-item--selected' : ''}`}
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  handleSelectCustomer(customer);
-                                }}
-                                onClick={() => handleSelectCustomer(customer)}
-                              >
-                                <div className="quick-searchable-item-info">
-                                  <span className="quick-searchable-item-name">{customer.name}</span>
-                                  {customer.phone ? (
-                                    <span className="quick-searchable-item-phone" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                      <PhoneIcon size={12} /> {customer.phone}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <span className="quick-searchable-item-balance quick-searchable-item-balance--customer">
-                                  {formatCurrency(Number(customer.balance || 0))}
-                                </span>
-                              </button>
-                            ))
-                          ) : (
-                            <div className="quick-searchable-empty">
-                              {t('accounts.supplier_quick_payment_dialog.s22', "لا يوجد عميل مطابق لـ \"")}{customerSearchText}"
-                            </div>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  </Field>
-                  {selectedCustomer ? (
-                    <div className="supplier-quick-payment-summary" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                      <div>
-                        <span>{t('accounts.supplier_quick_payment_dialog.s23', "رصيد العميل المستحق (")}{selectedCustomer.name})</span>
-                        <strong>{formatCurrency(Number(selectedCustomer.balance || 0))}</strong>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleClearCustomer}
-                        style={{
-                          background: '#ffffff',
-                          border: '1px solid #cbd5e1',
-                          borderRadius: '6px',
-                          padding: '4px 10px',
-                          fontSize: '0.78rem',
-                          fontWeight: 700,
-                          color: '#dc2626',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <XIcon size={12} />
-                        <span>{t('accounts.supplier_quick_payment_dialog.s24', "ترك العميل")}</span>
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-
-                {topCustomers.length > 0 ? (
-                  <div className="quick-debtors-preview">
-                    <span className="quick-debtors-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <ClockIcon size={14} style={{ color: '#d97706' }} /> {t('accounts.supplier_quick_payment_dialog.s25', "اختيار سريع للعملاء الأكثر مديونية:")}
-                    </span>
-                    <div className="quick-debtors-chips">
-                      {topCustomers.map((c: Customer) => {
-                        const isSelected = selectedCustomerId === String(c.id);
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            className={`quick-debtor-chip quick-debtor-chip--customer ${isSelected ? 'quick-debtor-chip--customer-active' : ''}`}
-                            onClick={() => handleSelectCustomer(c)}
-                          >
-                            <strong>{c.name}</strong>
-                            <span>{formatCurrency(Number(c.balance || 0))}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-
-              {selectedCustomer ? (
-                <div className="supplier-quick-payment-embedded-card">
-                  <CustomerBalanceInvoicesCard customer={selectedCustomer} />
-                </div>
-              ) : (
-                <div className="quick-empty-guide">
-                  <div className="quick-empty-icon" style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(23, 12, 92, 0.08)', color: 'var(--primary, #170c5c)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
-                    <UsersIcon size={28} />
-                  </div>
-                  <div className="quick-empty-title">{t('accounts.supplier_quick_payment_dialog.s26', "اختر عميلاً لعرض فواتيره وتسجيل التحصيل")}</div>
-                  <div className="quick-empty-hint">
-                    {t('accounts.supplier_quick_payment_dialog.s27', "يمكنك اختيار العميل من القائمة بالأعلى أو الضغط على أحد أزرار الاختيار السريع لعرض كشف حسابه وفواتيره السابقة وتفاصيل الأصناف وسداد المديونية.")}
-                  </div>
-                </div>
-              )}
+              {currentTopParties.map((party) => {
+                const isSelected = currentSelectedId === String(party.id);
+                const chipClass = activeTab === 'suppliers'
+                  ? `quick-debtor-chip ${isSelected ? 'quick-debtor-chip--active' : ''}`
+                  : `quick-debtor-chip quick-debtor-chip--customer ${isSelected ? 'quick-debtor-chip--customer-active' : ''}`;
+                return (
+                  <button
+                    key={party.id}
+                    type="button"
+                    className={chipClass}
+                    onClick={() => {
+                      if (activeTab === 'suppliers') handleSelectSupplier(party as Supplier);
+                      else handleSelectCustomer(party as Customer);
+                    }}
+                  >
+                    <strong>{party.name}</strong>
+                    <span>{formatCurrency(Number(party.balance || 0))}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
-
-          <div className="actions compact-actions supplier-payment-dialog-actions" style={{ justifyContent: 'flex-end', marginTop: 20 }}>
-            <Button type="button" variant="secondary" onClick={closeDialog}>{t('accounts.supplier_quick_payment_dialog.s28', "إغلاق النافذة")}</Button>
-          </div>
         </div>
-    </DialogShell>
+
+        {/* Scrollable Workspace Body (never scrolls the header, tabs, or close button out of view) */}
+        <div
+          className="thin-scrollbar"
+          style={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            paddingInlineEnd: '2px',
+          }}
+        >
+          {activeTab === 'suppliers' ? (
+            selectedSupplier ? (
+              <SupplierBalanceScheduleCard
+                supplier={selectedSupplier}
+                defaultSubTab={supplierSubTab}
+                embedded
+              />
+            ) : (
+              <div className="quick-empty-guide" style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box' }}>
+                <div className="quick-empty-icon" style={{ width: '52px', height: '52px', borderRadius: '50%', background: 'rgba(23, 12, 92, 0.08)', color: 'var(--primary, #170c5c)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 10px' }}>
+                  <ClipboardIcon size={24} />
+                </div>
+                <div className="quick-empty-title">{t('accounts.supplier_quick_payment_dialog.s16', "اختر مورداً لبدء المتابعة")}</div>
+                <div className="quick-empty-hint">
+                  {t('accounts.supplier_quick_payment_dialog.s17', "اكتب اسم المورد أو رقم هاتفه في مربع البحث بالأعلى، أو اضغط على أحد أزرار الاختيار السريع لعرض تفاصيل الجدولة وتسديد الأقساط.")}
+                </div>
+              </div>
+            )
+          ) : selectedCustomer ? (
+            <CustomerBalanceInvoicesCard customer={selectedCustomer} embedded />
+          ) : (
+            <div className="quick-empty-guide" style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', boxSizing: 'border-box' }}>
+              <div className="quick-empty-icon" style={{ width: '52px', height: '52px', borderRadius: '50%', background: 'rgba(23, 12, 92, 0.08)', color: 'var(--primary, #170c5c)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 10px' }}>
+                <UsersIcon size={24} />
+              </div>
+              <div className="quick-empty-title">{t('accounts.supplier_quick_payment_dialog.s26', "اختر عميلاً لعرض فواتيره وتسجيل التحصيل")}</div>
+              <div className="quick-empty-hint">
+                {t('accounts.supplier_quick_payment_dialog.s27', "اختر العميل من القائمة بالأعلى أو اضغط على أحد أزرار الاختيار السريع لعرض كشف حسابه وفواتيره السابقة وتسجيل التحصيل.")}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </StandardDialog>
   );
 }

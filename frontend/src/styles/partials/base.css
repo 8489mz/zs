@@ -494,6 +494,7 @@ textarea { min-height: 88px; resize: vertical; }
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
+.form-grid .field-full-span,
 .form-grid .field:last-of-type,
 .form-grid .error-box,
 .form-grid .success-box,

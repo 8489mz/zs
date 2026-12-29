@@ -6,7 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { Field } from '@/shared/ui/field';
 import { CustomSelect } from '@/shared/ui/custom-select';
 import { formatCurrency } from '@/lib/format';
-import { getGlobalCurrencySymbol } from '@/lib/currencies';
+import { getGlobalCurrencySymbol, getGlobalSystemCurrency } from '@/lib/currencies';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
 import { SubmitButton } from '@/shared/components/submit-button';
 import { DraftStateNotice } from '@/shared/components/draft-state-notice';
@@ -16,13 +16,16 @@ import { useUpdateSupplierMutation } from '@/features/suppliers/hooks/useSupplie
 import { supplierFormSchema, type SupplierFormInput, type SupplierFormOutput } from '@/features/suppliers/schemas/supplier.schema';
 import type { Supplier } from '@/types/domain';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
-import { SupplierPaymentForm } from '@/features/accounts';
+import { useAuthStore } from '@/stores/auth-store';
+import { resolvePartnerVerticalGates } from '@/shared/verticals/vertical-scope';
+import { SupplierAdvancesCard, SupplierBalanceScheduleCard, SupplierPaymentForm } from '@/features/accounts';
 import { SupplierBillForm } from '@/features/suppliers/components/SupplierBillForm';
 import { SupplierBillsList } from '@/features/suppliers/components/SupplierBillsList';
 import { SupplierStatementTab } from '@/features/suppliers/components/SupplierStatementTab';
 import { resolveEffectiveSupplierPosition } from '@/features/suppliers/lib/supplier-statement-print';
 import {
-  DollarSignIcon,
+  CalendarIcon,
+  CreditCardIcon,
   FileTextIcon,
   ReceiptIcon,
   RotateCcwIcon,
@@ -30,11 +33,11 @@ import {
   UserIcon,
 } from '@/shared/components/icons/AppIcons';
 
-type SupplierTab = 'details' | 'bills' | 'statement';
+export type SupplierEditorTab = 'details' | 'schedule' | 'bills' | 'statement';
 
 interface SupplierEditorCardProps {
   supplier?: Supplier;
-  initialTab?: SupplierTab;
+  initialTab?: SupplierEditorTab;
   onSaved?: () => void;
   canDelete?: boolean;
   onRequestDelete?: () => void;
@@ -46,7 +49,7 @@ function resolveTabButtonStyle(active: boolean): CSSProperties {
     alignItems: 'center',
     gap: '6px',
     height: '34px',
-    padding: '0 13px',
+    padding: '0 12px',
     borderRadius: '8px',
     border: active ? '1px solid #170e5e' : '1px solid #e2e8f0',
     background: active ? '#170e5e' : '#ffffff',
@@ -61,19 +64,34 @@ function resolveTabButtonStyle(active: boolean): CSSProperties {
 }
 
 /* INV-SUPPLIER-PAGE-BILL-STATEMENT: structured enterprise supplier card
- * hosting all three workflows (details / non-stock bills / statement)
- * inside a compact scroll-free viewport + pay/advance triggers. */
-export function SupplierEditorCard({ supplier, initialTab = 'details', onSaved, canDelete = false, onRequestDelete }: SupplierEditorCardProps) {
+ * hosting all four unified workflows (details / schedule & payouts /
+ * non-stock bills / statement) inside a compact scroll-free viewport
+ * with pinned footer actions and strict vertical isolation. */
+export function SupplierEditorCard({
+  supplier,
+  initialTab = 'details',
+  onSaved,
+  canDelete = false,
+  onRequestDelete,
+}: SupplierEditorCardProps) {
   const { t } = useTranslation();
+  const tenant = useAuthStore((s) => s.tenant);
   const settingsQuery = useSettingsQuery();
-  const importModuleEnabled = settingsQuery.data?.importModuleEnabled === true;
-  const [tab, setTab] = useState<SupplierTab>(initialTab);
+  const verticalGates = resolvePartnerVerticalGates(tenant, settingsQuery.data);
+  const importModuleEnabled = verticalGates.showImportFields;
+  const [tab, setTab] = useState<SupplierEditorTab>(initialTab);
   const [paymentMode, setPaymentMode] = useState<'pay' | 'advance' | null>(null);
   const [openAdvanceBalance, setOpenAdvanceBalance] = useState(0);
 
   useEffect(() => {
     setOpenAdvanceBalance(0);
   }, [supplier?.id]);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab, supplier?.id]);
+
+  const defaultCurrency = importModuleEnabled ? 'USD' : getGlobalSystemCurrency();
 
   const form = useForm<SupplierFormInput, undefined, SupplierFormOutput>({
     resolver: zodResolver(supplierFormSchema),
@@ -83,7 +101,7 @@ export function SupplierEditorCard({ supplier, initialTab = 'details', onSaved, 
       address: '',
       balance: 0,
       notes: '',
-      metadata: { currency: 'USD', supplierType: 'factory', instapayAddress: '' },
+      metadata: { instapayAddress: '' },
       supplierType: 'supplier',
       overdraftLimit: null,
     },
@@ -95,21 +113,28 @@ export function SupplierEditorCard({ supplier, initialTab = 'details', onSaved, 
   );
 
   useEffect(() => {
+    const existingMeta = (supplier?.metadata || {}) as Record<string, unknown>;
     form.reset({
       name: supplier?.name || '',
       phone: supplier?.phone || '',
       address: supplier?.address || '',
       balance: Number(supplier?.balance || 0),
       notes: supplier?.notes || '',
-      metadata: {
-        currency: String(supplier?.metadata?.currency || 'USD'),
-        supplierType: String(supplier?.metadata?.supplierType || 'factory'),
-        instapayAddress: String(supplier?.metadata?.instapayAddress || ''),
-      },
+      metadata: importModuleEnabled
+        ? {
+            ...existingMeta,
+            currency: String(existingMeta.currency || defaultCurrency),
+            supplierType: String(existingMeta.supplierType || 'factory'),
+            instapayAddress: String(existingMeta.instapayAddress || ''),
+          }
+        : {
+            ...existingMeta,
+            instapayAddress: String(existingMeta.instapayAddress || ''),
+          },
       supplierType: supplier?.supplierType === 'freelancer' ? 'freelancer' : 'supplier',
       overdraftLimit: supplier?.overdraftLimit ?? null,
     });
-  }, [supplier, form]);
+  }, [supplier, form, importModuleEnabled, defaultCurrency]);
 
   const mutation = useUpdateSupplierMutation(supplier ? String(supplier.id) : undefined, onSaved);
 
@@ -128,8 +153,8 @@ export function SupplierEditorCard({ supplier, initialTab = 'details', onSaved, 
     : `${effectivePosition.label}: ${formatCurrency(effectivePosition.absAmount)}`;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      {/* Unified Header Bar: Tabs (RTL Start) + Operational Quick Strip (RTL End) */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      {/* Unified Header Bar: Tabs (RTL Start) + Calm Operational Strip (RTL End) */}
       <div
         style={{
           display: 'flex',
@@ -153,6 +178,16 @@ export function SupplierEditorCard({ supplier, initialTab = 'details', onSaved, 
           >
             <UserIcon size={14} />
             <span>{t('suppliers.modal.tab_details', 'البيانات الأساسية')}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'schedule'}
+            style={resolveTabButtonStyle(tab === 'schedule')}
+            onClick={() => setTab('schedule')}
+          >
+            <CalendarIcon size={14} />
+            <span>{t('suppliers.modal.tab_schedule', 'السداد والجدولة')}</span>
           </button>
           <button
             type="button"
@@ -198,208 +233,161 @@ export function SupplierEditorCard({ supplier, initialTab = 'details', onSaved, 
             onClick={() => setPaymentMode('pay')}
             style={{ minHeight: '34px', height: '34px', padding: '0 12px', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
           >
-            <DollarSignIcon size={13} />
+            <CreditCardIcon size={13} />
             <span>{t('suppliers.modal.action_pay', 'دفع')}</span>
           </Button>
           <Button
             type="button"
             variant="secondary"
             onClick={() => setPaymentMode('advance')}
+            title="تسجيل دفعة مقدمة / سحبة على الحساب"
             style={{ minHeight: '34px', height: '34px', padding: '0 12px', fontSize: '12px', fontWeight: 700 }}
           >
-            {t('suppliers.modal.action_advance', 'سحبة')}
+            {t('suppliers.modal.action_advance', 'دفعة مقدمة')}
           </Button>
-          {onRequestDelete && (
-            <Button
-              type="button"
-              variant="danger"
-              onClick={onRequestDelete}
-              disabled={!canDelete}
-              style={{ minHeight: '34px', height: '34px', padding: '0 10px', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-            >
-              <TrashIcon size={13} />
-              <span>{t('suppliers.modal.action_delete', 'حذف المورد')}</span>
-            </Button>
-          )}
         </div>
       </div>
 
-      {/* Fixed-Height Tab Body Pane — spacious enough for Tab 1 with zero scrollbar */}
+      {/* Fixed-Height Tab Body Pane — prevents vertical ballooning across all 4 tabs */}
       <div
-        className="thin-scrollbar"
         style={{
-          height: 'min(480px, 68vh)',
+          height: 'min(490px, 66vh)',
           minHeight: '420px',
-          overflowY: 'auto',
-          overflowX: 'hidden',
-          paddingInlineEnd: '2px',
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
           boxSizing: 'border-box',
         }}
       >
-        {/* Tab 1: Structured Details Form */}
+        {/* Tab 1: Structured Details Form with Pinned Footer */}
         <form
           onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
           style={{
             display: tab === 'details' ? 'flex' : 'none',
             flexDirection: 'column',
             gap: '8px',
-            minHeight: '100%',
+            height: '100%',
+            minHeight: 0,
           }}
         >
-          {/* Card 1: Basic Identity & Contact */}
-          <div className="supplier-modal-section-card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '6px' }}>
-              <span style={{ width: '3px', height: '13px', borderRadius: '2px', background: '#170e5e', display: 'inline-block' }} />
-              <strong style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>بيانات الهوية والتواصل</strong>
-            </div>
-            <div className="supplier-modal-fields-3col">
-              <Field
-                label="اسم المورد *"
-                error={form.formState.errors.name?.message}
-                className="supplier-modal-span-2"
-              >
-                <input
-                  {...form.register('name')}
-                  disabled={mutation.isPending}
-                />
-              </Field>
-              <Field
-                label="رقم الهاتف"
-                error={form.formState.errors.phone?.message}
-              >
-                <input
-                  {...form.register('phone')}
-                  disabled={mutation.isPending}
-                />
-              </Field>
-              <Field
-                label="العنوان / المقر"
-                error={form.formState.errors.address?.message}
-                className="supplier-modal-span-2"
-              >
-                <input
-                  {...form.register('address')}
-                  disabled={mutation.isPending}
-                />
-              </Field>
-              <Field label="حساب إنستاباي (IPA)">
-                <input
-                  {...form.register('metadata.instapayAddress')}
-                  disabled={mutation.isPending}
-                  dir="ltr"
-                />
-              </Field>
-            </div>
-          </div>
-
-          {/* Card 2: Financial & Overdraft Controls */}
-          <div className="supplier-modal-section-card supplier-modal-section-card--subtle">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '6px' }}>
-              <span style={{ width: '3px', height: '13px', borderRadius: '2px', background: '#170e5e', display: 'inline-block' }} />
-              <strong style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>الإعدادات المالية والائتمانية</strong>
-            </div>
-            <div className="supplier-modal-fields-3col">
-              <Field label="نوع المورد">
-                <Controller
-                  name="supplierType"
-                  control={form.control}
-                  render={({ field }) => (
-                    <CustomSelect
-                      value={field.value || 'supplier'}
-                      onChange={(value) => field.onChange(value as 'supplier' | 'freelancer')}
-                      options={[
-                        { value: 'supplier', label: 'عادي (مورد بضاعة وخدمات)' },
-                        { value: 'freelancer', label: 'فري لانس / مستقل' },
-                      ]}
-                      disabled={mutation.isPending}
-                    />
-                  )}
-                />
-              </Field>
-              <Field
-                label={`الرصيد المسجل (${getGlobalCurrencySymbol()})`}
-                error={form.formState.errors.balance?.message}
-              >
-                <input inputMode="decimal"
-                  type="number"
-                  step="0.01"
-                  {...form.register('balance')}
-                  readOnly
-                  style={{ background: '#e2e8f0', color: '#334155', cursor: 'not-allowed', fontWeight: 700 }}
-                />
-              </Field>
-              <Field
-                label={`حد السحب على المكشوف (${getGlobalCurrencySymbol()})`}
-                error={form.formState.errors.overdraftLimit?.message}
-              >
-                <Controller
-                  name="overdraftLimit"
-                  control={form.control}
-                  render={({ field }) => (
-                    <input inputMode="decimal"
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      className="no-spin-arrows"
-                      value={field.value ?? ''}
-                      onChange={(event) => {
-                        const raw = event.target.value;
-                        field.onChange(raw === '' ? null : Number(raw));
-                      }}
-                      placeholder="فارغ = لا دفعات مقدمة"
-                      disabled={mutation.isPending}
-                    />
-                  )}
-                />
-              </Field>
-            </div>
-          </div>
-
-          {importModuleEnabled && (
-            <div className="supplier-modal-section-card supplier-modal-section-card--subtle">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '6px' }}>
+          <div
+            className="thin-scrollbar"
+            style={{
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
+              overflowX: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+              paddingInlineEnd: '2px',
+            }}
+          >
+            {/* Card 1: Basic Identity & Contact (Balanced 2-col Grid) */}
+            <div className="supplier-modal-section-card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '8px' }}>
                 <span style={{ width: '3px', height: '13px', borderRadius: '2px', background: '#170e5e', display: 'inline-block' }} />
-                <strong style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>إعدادات الاستيراد والشحن الدولي</strong>
+                <strong style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>بيانات الهوية والتواصل</strong>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 10px' }}>
-                <Field label="العملة الافتراضية">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 12px' }}>
+                <Field
+                  label="اسم المورد *"
+                  error={form.formState.errors.name?.message}
+                >
+                  <input
+                    {...form.register('name')}
+                    disabled={mutation.isPending}
+                    style={{ height: '35px', fontSize: '13px' }}
+                  />
+                </Field>
+                <Field
+                  label="رقم الهاتف"
+                  error={form.formState.errors.phone?.message}
+                >
+                  <input
+                    {...form.register('phone')}
+                    disabled={mutation.isPending}
+                    style={{ height: '35px', fontSize: '13px' }}
+                  />
+                </Field>
+                <Field
+                  label="العنوان / المقر"
+                  error={form.formState.errors.address?.message}
+                >
+                  <input
+                    {...form.register('address')}
+                    disabled={mutation.isPending}
+                    style={{ height: '35px', fontSize: '13px' }}
+                  />
+                </Field>
+                <Field label="حساب إنستاباي (IPA)">
+                  <input
+                    {...form.register('metadata.instapayAddress')}
+                    disabled={mutation.isPending}
+                    dir="ltr"
+                    style={{ height: '35px', fontSize: '13px' }}
+                  />
+                </Field>
+              </div>
+            </div>
+
+            {/* Card 2: Financial & Overdraft Controls */}
+            <div className="supplier-modal-section-card supplier-modal-section-card--subtle">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '8px' }}>
+                <span style={{ width: '3px', height: '13px', borderRadius: '2px', background: '#170e5e', display: 'inline-block' }} />
+                <strong style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>الإعدادات المالية والائتمانية</strong>
+              </div>
+              <div className="supplier-modal-fields-3col">
+                <Field label="نوع المورد">
                   <Controller
-                    name="metadata.currency"
+                    name="supplierType"
                     control={form.control}
                     render={({ field }) => (
                       <CustomSelect
-                        value={field.value || 'USD'}
-                        onChange={field.onChange}
+                        value={field.value || 'supplier'}
+                        onChange={(value) => field.onChange(value as 'supplier' | 'freelancer')}
                         options={[
-                          { value: 'USD', label: 'دولار أمريكي (USD)' },
-                          { value: 'EUR', label: 'يورو (EUR)' },
-                          { value: 'RMB', label: 'يوان صيني (RMB)' },
-                          { value: 'GBP', label: 'جنيه استرليني (GBP)' },
-                          { value: 'SAR', label: 'ريال سعودي (SAR)' },
-                          { value: 'AED', label: 'درهم إماراتي (AED)' },
-                          { value: 'EGP', label: 'جنيه مصري (EGP)' },
+                          { value: 'supplier', label: 'عادي (مورد بضاعة وخدمات)' },
+                          { value: 'freelancer', label: 'فري لانس / مستقل' },
                         ]}
-                        placeholder="اختر العملة"
                         disabled={mutation.isPending}
                       />
                     )}
                   />
                 </Field>
-                <Field label="تصنيف المورد الدولي">
+                <Field
+                  label={`الرصيد المسجل (${getGlobalCurrencySymbol()})`}
+                  error={form.formState.errors.balance?.message}
+                >
+                  <input
+                    inputMode="decimal"
+                    type="number"
+                    step="0.01"
+                    {...form.register('balance')}
+                    readOnly
+                    style={{ background: '#e2e8f0', color: '#334155', cursor: 'not-allowed', fontWeight: 700 }}
+                  />
+                </Field>
+                <Field
+                  label={`حد السحب على المكشوف (${getGlobalCurrencySymbol()})`}
+                  error={form.formState.errors.overdraftLimit?.message}
+                >
                   <Controller
-                    name="metadata.supplierType"
+                    name="overdraftLimit"
                     control={form.control}
                     render={({ field }) => (
-                      <CustomSelect
-                        value={field.value || 'factory'}
-                        onChange={field.onChange}
-                        options={[
-                          { value: 'factory', label: 'مصنع / مورد رئيسي (Factory)' },
-                          { value: 'shipping', label: 'وكيل شحن دولي (Freight)' },
-                          { value: 'customs', label: 'مخلص جمركي (Broker)' },
-                          { value: 'local', label: 'تخليص ونقل داخلي (Local)' },
-                        ]}
-                        placeholder="اختر التصنيف"
+                      <input
+                        inputMode="decimal"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="no-spin-arrows"
+                        value={field.value ?? ''}
+                        onChange={(event) => {
+                          const raw = event.target.value;
+                          field.onChange(raw === '' ? null : Number(raw));
+                        }}
+                        placeholder="فارغ = لا دفعات مقدمة"
                         disabled={mutation.isPending}
                       />
                     )}
@@ -407,77 +395,165 @@ export function SupplierEditorCard({ supplier, initialTab = 'details', onSaved, 
                 </Field>
               </div>
             </div>
-          )}
 
-          {/* Card 3: Compact Notes */}
-          <div className="supplier-modal-section-card">
-            <Field label="ملاحظات إضافية" error={form.formState.errors.notes?.message}>
-              <input
-                type="text"
-                {...form.register('notes')}
-                disabled={mutation.isPending}
-                style={{ height: '34px', fontSize: '12.5px' }}
-              />
-            </Field>
+            {importModuleEnabled && (
+              <div className="supplier-modal-section-card supplier-modal-section-card--subtle">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '8px' }}>
+                  <span style={{ width: '3px', height: '13px', borderRadius: '2px', background: '#170e5e', display: 'inline-block' }} />
+                  <strong style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>إعدادات الاستيراد والشحن الدولي</strong>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 12px' }}>
+                  <Field label="العملة الافتراضية">
+                    <Controller
+                      name="metadata.currency"
+                      control={form.control}
+                      render={({ field }) => (
+                        <CustomSelect
+                          value={field.value || 'USD'}
+                          onChange={field.onChange}
+                          options={[
+                            { value: 'USD', label: 'دولار أمريكي (USD)' },
+                            { value: 'EUR', label: 'يورو (EUR)' },
+                            { value: 'RMB', label: 'يوان صيني (RMB)' },
+                            { value: 'GBP', label: 'جنيه استرليني (GBP)' },
+                            { value: 'SAR', label: 'ريال سعودي (SAR)' },
+                            { value: 'AED', label: 'درهم إماراتي (AED)' },
+                            { value: 'EGP', label: 'جنيه مصري (EGP)' },
+                          ]}
+                          placeholder="اختر العملة"
+                          disabled={mutation.isPending}
+                        />
+                      )}
+                    />
+                  </Field>
+                  <Field label="تصنيف المورد الدولي">
+                    <Controller
+                      name="metadata.supplierType"
+                      control={form.control}
+                      render={({ field }) => (
+                        <CustomSelect
+                          value={field.value || 'factory'}
+                          onChange={field.onChange}
+                          options={[
+                            { value: 'factory', label: 'مصنع / مورد رئيسي (Factory)' },
+                            { value: 'shipping', label: 'وكيل شحن دولي (Freight)' },
+                            { value: 'customs', label: 'مخلص جمركي (Broker)' },
+                            { value: 'local', label: 'تخليص ونقل داخلي (Local)' },
+                          ]}
+                          placeholder="اختر التصنيف"
+                          disabled={mutation.isPending}
+                        />
+                      )}
+                    />
+                  </Field>
+                </div>
+              </div>
+            )}
+
+            {/* Card 3: Compact Notes */}
+            <div className="supplier-modal-section-card">
+              <Field label="ملاحظات إضافية" error={form.formState.errors.notes?.message}>
+                <input
+                  type="text"
+                  {...form.register('notes')}
+                  disabled={mutation.isPending}
+                  style={{ height: '35px', fontSize: '12.5px' }}
+                />
+              </Field>
+            </div>
+
+            <DraftStateNotice visible={form.formState.isDirty} />
+            <MutationFeedback
+              isError={mutation.isError}
+              error={mutation.error}
+              errorFallback="تعذر تحديث بيانات المورد"
+              isSuccess={mutation.isSuccess}
+              successText="تم تحديث بيانات المورد بنجاح."
+            />
           </div>
 
-          <DraftStateNotice visible={form.formState.isDirty} />
-          <MutationFeedback
-            isError={mutation.isError}
-            error={mutation.error}
-            errorFallback="تعذر تحديث بيانات المورد"
-            isSuccess={mutation.isSuccess}
-            successText="تم تحديث بيانات المورد بنجاح."
-          />
-
+          {/* Pinned Footer — always visible with zero clipping */}
           <div
             style={{
+              flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: '8px',
-              paddingTop: '8px',
+              paddingTop: '10px',
               borderTop: '1px solid #e2e8f0',
-              marginTop: 'auto',
+              background: '#ffffff',
             }}
           >
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={!form.formState.isDirty || mutation.isPending}
-              onClick={() => form.reset()}
-              style={{ minHeight: '34px', height: '34px', fontSize: '12.5px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-            >
-              <RotateCcwIcon size={13} />
-              <span>إعادة القيم</span>
-            </Button>
-            <SubmitButton
-              isPending={mutation.isPending}
-              isSuccess={mutation.isSuccess}
-              pendingText="جاري التحديث..."
-              idleText="حفظ التعديل"
-              style={{ minHeight: '34px', height: '34px', padding: '0 20px', fontSize: '13px', fontWeight: 700 }}
-            />
+            <div>
+              {onRequestDelete && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  onClick={onRequestDelete}
+                  disabled={!canDelete}
+                  style={{ minHeight: '34px', height: '34px', padding: '0 12px', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                >
+                  <TrashIcon size={13} />
+                  <span>{t('suppliers.modal.action_delete', 'حذف المورد')}</span>
+                </Button>
+              )}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={!form.formState.isDirty || mutation.isPending}
+                onClick={() => form.reset()}
+                style={{ minHeight: '34px', height: '34px', fontSize: '12.5px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              >
+                <RotateCcwIcon size={13} />
+                <span>إعادة القيم</span>
+              </Button>
+              <SubmitButton
+                isPending={mutation.isPending}
+                isSuccess={mutation.isSuccess}
+                pendingText="جاري التحديث..."
+                idleText="حفظ التعديل"
+                style={{ minHeight: '34px', height: '34px', padding: '0 20px', fontSize: '13px', fontWeight: 700 }}
+              />
+            </div>
           </div>
         </form>
 
-        {/* Tab 2: Non-Stock Bills (side-by-side balanced workspace) */}
-        {tab === 'bills' && (
-          <div className="supplier-bills-split">
-            <SupplierBillForm
+        {/* Tab 2: Unified Payouts, Installment Scheduling & Open Advances */}
+        {tab === 'schedule' && (
+          <div className="thin-scrollbar" style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px', paddingInlineEnd: '2px' }}>
+            <SupplierBalanceScheduleCard supplier={supplier} defaultSubTab="schedule" embedded />
+            <SupplierAdvancesCard
               supplierId={String(supplier.id)}
-              supplierType={supplier.supplierType === 'freelancer' ? 'freelancer' : 'supplier'}
+              supplierName={supplier.name}
+              supplierBalance={liveBalance}
             />
-            <SupplierBillsList supplierId={String(supplier.id)} />
           </div>
         )}
 
-        {/* Tab 3: Supplier Statement */}
+        {/* Tab 3: Non-Stock Bills (side-by-side balanced workspace) */}
+        {tab === 'bills' && (
+          <div className="thin-scrollbar" style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingInlineEnd: '2px' }}>
+            <div className="supplier-bills-split">
+              <SupplierBillForm
+                supplierId={String(supplier.id)}
+                supplierType={supplier.supplierType === 'freelancer' ? 'freelancer' : 'supplier'}
+              />
+              <SupplierBillsList supplierId={String(supplier.id)} />
+            </div>
+          </div>
+        )}
+
+        {/* Tab 4: Supplier Statement */}
         {tab === 'statement' && (
-          <SupplierStatementTab
-            supplier={supplier}
-            onOpenAdvanceLoaded={setOpenAdvanceBalance}
-          />
+          <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+            <SupplierStatementTab
+              supplier={supplier}
+              onOpenAdvanceLoaded={setOpenAdvanceBalance}
+            />
+          </div>
         )}
       </div>
 
@@ -487,7 +563,7 @@ export function SupplierEditorCard({ supplier, initialTab = 'details', onSaved, 
         onClose={() => setPaymentMode(null)}
         compact
         title={paymentMode === 'advance'
-          ? `سحبة / دفعة مقدمة — ${supplier.name}`
+          ? `دفعة مقدمة / سحبة — ${supplier.name}`
           : `دفع للمورد — ${supplier.name}`}
         width="min(560px, 94vw)"
         minHeight="auto"

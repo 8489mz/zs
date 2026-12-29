@@ -7,6 +7,10 @@ import { ActionConfirmDialog } from '@/shared/components/action-confirm-dialog';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { StatsGrid } from '@/shared/components/stats-grid';
 import { formatCurrency } from '@/lib/format';
+import { openQuickPartyDialog } from '@/shared/lib/quick-party-dialog';
+import { useAuthStore } from '@/stores/auth-store';
+import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { resolvePartnerVerticalGates } from '@/shared/verticals/vertical-scope';
 import { CustomerForm } from '@/features/customers/components/CustomerForm';
 import { CustomerEditorCard } from '@/features/customers/components/CustomerEditorCard';
 import { CustomersRegisterCard } from '@/features/customers/pages/customers-page/CustomersRegisterCard';
@@ -20,6 +24,9 @@ import { resolveCountBadge } from '@/shared/utils/count-badge';
 export function CustomersPage() {
   const { t, i18n } = useTranslation();
   const __t = t;
+  const tenant = useAuthStore((s) => s.tenant);
+  const settingsQuery = useSettingsQuery();
+  const verticalGates = resolvePartnerVerticalGates(tenant, settingsQuery.data);
   const profile = useCustomerProfile();
   const controller = useCustomersPageController();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -45,11 +52,20 @@ export function CustomersPage() {
           actions={
             <div className="actions compact-actions">
               <Button variant="primary" onClick={() => setIsCreateOpen(true)}>{profile.addBtnText}</Button>
-              <Link to="/crm">
-                <Button variant="secondary" style={{ fontWeight: 600 }}>{t('customers.crm_pipeline', 'مسار الصفقات (CRM)')}</Button>
-              </Link>
+              <Button
+                variant="secondary"
+                onClick={() => openQuickPartyDialog({ tab: 'customers' })}
+                title="فتح نافذة التحصيل السريع للعملاء (Ctrl+Alt+C)"
+              >
+                {t('customers.quick_collect_btn', 'التحصيل السريع')}
+              </Button>
+              {verticalGates.showCrmLink && (
+                <Link to="/crm">
+                  <Button variant="secondary" style={{ fontWeight: 600 }}>{t('customers.crm_pipeline', 'مسار الصفقات (CRM)')}</Button>
+                </Link>
+              )}
               {profile.showMarketingCampaign && (
-                <Button variant="secondary" onClick={() => setIsMarketingOpen(true)} style={{ color: '#166534', borderColor: '#bbf7d0', background: '#f0fdf4', fontWeight: 800 }}>{t('customers.whatsapp_campaign', 'حملة واتساب')}</Button>
+                <Button variant="secondary" onClick={() => setIsMarketingOpen(true)} style={{ color: '#166534', borderColor: '#bbf7d0', background: '#f0fdf4', fontWeight: 700 }}>{t('customers.whatsapp_campaign', 'حملة واتساب')}</Button>
               )}
               <Button variant="secondary" onClick={controller.resetCustomersView}>{t('common.reset', 'إعادة ضبط')}</Button>
               <Button variant="secondary" onClick={controller.exportCustomersCsv} disabled={!controller.summary?.totalCustomers}>{t('common.export', 'تصدير')}</Button>
@@ -66,22 +82,24 @@ export function CustomersPage() {
         <StandardDialog
           open={isCreateOpen}
           onClose={() => setIsCreateOpen(false)}
+          compact
           title={profile.modalAddTitle}
           subtitle={profile.modalAddSubtitle}
-          width="min(680px, 95vw)"
+          width="min(780px, 95vw)"
           minHeight="auto"
         >
           <CustomerForm onSuccess={() => setIsCreateOpen(false)} />
         </StandardDialog>
 
-        {/* Modal for Editing Customer */}
+        {/* Modal for Editing Customer (Harmonized with Supplier Profile Modal) */}
         <StandardDialog
           open={Boolean(controller.selectedCustomer)}
           onClose={() => controller.setSelectedCustomer(null)}
-          title={controller.selectedCustomer ? `${isEn ? 'Edit:' : 'تعديل:'} ${controller.selectedCustomer.name}` : ''}
+          compact
+          title={controller.selectedCustomer ? `${isEn ? 'Customer Profile:' : 'ملف العميل:'} ${controller.selectedCustomer.name}` : ''}
           subtitle={profile.modalEditSubtitle}
-          width="min(900px, 96vw)"
-          minHeight="auto"
+          width="min(1080px, 96vw)"
+          minHeight="min(580px, 88vh)"
         >
           <CustomerEditorCard
             customer={controller.selectedCustomer || undefined}

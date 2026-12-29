@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { PageHeader } from '@/shared/components/page-header';
 import { FilterChipGroup } from '@/shared/components/filter-chip-group';
 import { Button } from '@/shared/ui/button';
+import { openQuickPartyDialog } from '@/shared/lib/quick-party-dialog';
 import { CustomerPaymentForm, SupplierPaymentForm } from '@/features/accounts/components/PaymentForms';
 import { LedgerPanel } from '@/features/accounts/components/LedgerPanel';
 import { AccountsPartyCard } from '@/features/accounts/components/AccountsPartyCard';
@@ -38,9 +39,25 @@ export function AccountsWorkspace() {
     <div className="page-stack page-shell accounts-workspace accounts-workspace--compact" dir="rtl">
       <main className="document-prototype-column" style={{ paddingBottom: '100px' }}>
       <PageHeader
-        title={t('accounts.accounts_workspace.s0', "الحسابات")}
-        description={t('accounts.accounts_workspace.s1', "ابدأ بالكشف المطلوب ثم سجل التحصيل أو الدفع من نفس الشاشة بدون ازدحام.")}
+        title={t('accounts.accounts_workspace.s0', "حسابات العملاء والموردين")}
+        description={t('accounts.accounts_workspace.s1', "استعرض كشف الحساب وسجّل سندات القبض أو الصرف وجدولة المستحقات من شاشة موحدة.")}
         badge={<span className="nav-pill">{t('accounts.accounts_workspace.s2', "متابعة مالية")}</span>}
+        actions={(
+          <div className="actions compact-actions">
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => openQuickPartyDialog({
+                tab: isCustomerMode ? 'customers' : 'suppliers',
+                partyId: isCustomerMode ? (controller.selectedCustomerId || undefined) : (controller.selectedSupplierId || undefined),
+                supplierSubTab: isCustomerMode ? undefined : 'schedule',
+              })}
+              title="فتح نافذة التحصيل والدفع السريع (Ctrl+Alt+D للموردين / Ctrl+Alt+C للعملاء)"
+            >
+              {isCustomerMode ? 'تحصيل سريع (Ctrl+Alt+C)' : 'دفع وجدولة سريعة (Ctrl+Alt+D)'}
+            </Button>
+          </div>
+        )}
       />
 
       <div className="stats-grid compact-grid accounts-stats-grid">
