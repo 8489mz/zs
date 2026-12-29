@@ -89,7 +89,7 @@ describe('VanGpsMandatoryModal steps', () => {
     );
     expect(screen.getByText(/افتح الموقع في Safari/)).toBeTruthy();
     expect(screen.getByText(/خدمات الموقع/)).toBeTruthy();
-    expect(screen.getByText(/امسح الاختصار/)).toBeTruthy();
+    expect(screen.getByText(/احذف الاختصار/)).toBeTruthy();
     expect(screen.queryByText(/شريط الإشعارات/)).toBeNull();
   });
 

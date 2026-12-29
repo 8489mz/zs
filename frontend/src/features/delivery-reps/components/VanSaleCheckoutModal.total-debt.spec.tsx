@@ -47,7 +47,7 @@ describe('van customer cross-rep debt privacy before confirmation', () => {
     expect(screen.getByText(/المتاح من السقف/)).toBeTruthy();
 
     fireEvent.click(screen.getByText('آجل (بالكامل)'));
-    expect(screen.getByText(/العميل عدى سقف الائتمان — البيع الآجل مقفول/)).toBeTruthy();
+    expect(screen.getByText(/تجاوز العميل حد الائتمان المسموح/)).toBeTruthy();
     // Own-share after-balance: 0 + 50, never the hidden total + 50.
     expect(screen.queryByText(/150\.00/)).toBeNull();
     expect(screen.getAllByText(/50\.00/).length).toBeGreaterThan(0);
@@ -60,7 +60,7 @@ describe('van customer cross-rep debt privacy before confirmation', () => {
     render(<VanSaleCheckoutModal {...baseProps} customer={{ id: 9, name: 'محل', ...customer }} />);
     expect(screen.getByText(/ائتمان غير محدود/)).toBeTruthy();
     fireEvent.click(screen.getByText('آجل (بالكامل)'));
-    expect(screen.queryByText(/العميل عدى سقف الائتمان — البيع الآجل مقفول/)).toBeNull();
+    expect(screen.queryByText(/تجاوز العميل حد الائتمان المسموح/)).toBeNull();
   });
 
   it('limit 0 without the flag is no credit', () => {
