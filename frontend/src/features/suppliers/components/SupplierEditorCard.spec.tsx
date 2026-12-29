@@ -104,12 +104,12 @@ const SUPPLIER: Supplier = {
   metadata: { instapayAddress: 'bigcola@instapay' },
 };
 
-function renderEditor(supplier: Supplier = SUPPLIER, onRequestDelete = vi.fn()) {
+function renderEditor(supplier: Supplier = SUPPLIER, onRequestDelete = vi.fn(), initialTab?: 'details' | 'bills' | 'statement') {
   const queryClient = createTestQueryClient();
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
-        <SupplierEditorCard supplier={supplier} canDelete onRequestDelete={onRequestDelete} />
+        <SupplierEditorCard supplier={supplier} initialTab={initialTab} canDelete onRequestDelete={onRequestDelete} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -350,5 +350,10 @@ describe('SupplierEditorCard & SupplierStatementTab', () => {
     expect(a4Html).toContain('دفعات مقدمة مفتوحة (لك)');
     expect(a4Html).toContain('لك عند المورد (دفعة مقدمة)');
     expect(a4Html).toContain('500.00');
+  });
+  it('opens directly on the statement tab when initialTab is statement (row كشف حساب button)', async () => {
+    renderEditor(SUPPLIER, vi.fn(), 'statement');
+    expect(await screen.findByText('فاتورة شراء PUR-260910-0001')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'كشف الحساب' }).getAttribute('aria-selected')).toBe('true');
   });
 });

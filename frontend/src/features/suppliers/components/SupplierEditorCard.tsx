@@ -34,6 +34,7 @@ type SupplierTab = 'details' | 'bills' | 'statement';
 
 interface SupplierEditorCardProps {
   supplier?: Supplier;
+  initialTab?: SupplierTab;
   onSaved?: () => void;
   canDelete?: boolean;
   onRequestDelete?: () => void;
@@ -62,11 +63,11 @@ function resolveTabButtonStyle(active: boolean): CSSProperties {
 /* INV-SUPPLIER-PAGE-BILL-STATEMENT: structured enterprise supplier card
  * hosting all three workflows (details / non-stock bills / statement)
  * inside a compact scroll-free viewport + pay/advance triggers. */
-export function SupplierEditorCard({ supplier, onSaved, canDelete = false, onRequestDelete }: SupplierEditorCardProps) {
+export function SupplierEditorCard({ supplier, initialTab = 'details', onSaved, canDelete = false, onRequestDelete }: SupplierEditorCardProps) {
   const { t } = useTranslation();
   const settingsQuery = useSettingsQuery();
   const importModuleEnabled = settingsQuery.data?.importModuleEnabled === true;
-  const [tab, setTab] = useState<SupplierTab>('details');
+  const [tab, setTab] = useState<SupplierTab>(initialTab);
   const [paymentMode, setPaymentMode] = useState<'pay' | 'advance' | null>(null);
   const [openAdvanceBalance, setOpenAdvanceBalance] = useState(0);
 
