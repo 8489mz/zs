@@ -42,7 +42,7 @@
 
 <a id="offline-desktop-files"></a>
 ### أماكن الملفات
-- بجوار البرنامج: `runtime/data` (القاعدة و`uploads` و`secrets.json`)، `runtime/backups`، `runtime/logs` (ويشمل طابور التنبيه الصامت `telemetry-queue.ndjson`).
+- بجوار البرنامج: `runtime/data` (القاعدة و`uploads` و`secrets.json` — يبقى فارغاً قبل `initdb`)، `runtime/license` (المرآة المحلية لملف الترخيص `license.zslic` وساعة `monotonic.json`)، `runtime/backups`، `runtime/logs` (ويشمل طابور التنبيه الصامت `telemetry-queue.ndjson`).
 
 <a id="offline-desktop-telemetry"></a>
 ### التبليغ الصامت لأعطال إلكترون
@@ -50,7 +50,9 @@
 
 <a id="offline-desktop-licensing"></a>
 ### الترخيص والتفعيل
-- انظر [الهوية والأمان وعزل الشركات](PLATFORM_CAPABILITIES.md) وموديول `activation`.
+- **حفظ مرآوي مزدوج (`Dual Mirror`) لملف الترخيص `license.zslic` و`monotonic.json`:** يُحفظ الكود الموقّع (`Ed25519`/`RSA-SHA256`) في `runtime/license/license.zslic` بجوار البرنامج (على قرص التثبيت مثل `D:`) وبالتوازي في `C:\ProgramData\ZSystems\license.zslic` (`frontend/electron/activation-gate.cjs` + `frontend/electron/main.cjs` + `backend/src/modules/activation/utils/license-file-store.ts` + `activation.service.ts`).
+- **البقاء بعد إعادة تثبيت Windows بدون إتاحة النسخ لجهاز آخر:** التحقق المربوط بـ 2 من 3 مكونات هاردوير (`MachineGuid` / `boardBios` / `disk`) يسمح باستمرار التفعيل من `runtime/license/license.zslic` بعد فورمات `C:` وترميم `ProgramData` تلقائياً عند الإقلاع، بينما يُرفض أي مجلد منسوخ لجهاز آخر (0 من 3) دون ترميم.
+- بقية سياسات التفعيل والهوية في [الهوية والأمان وعزل الشركات](PLATFORM_CAPABILITIES.md) وموديول `activation`.
 
 <a id="offline-desktop-printing"></a>
 ### الطباعة
@@ -69,5 +71,5 @@
 
 ## التحقق
 
-- `desktop-mode-isolation-guard` · `desktop-cloud-leak-guard` · `desktop-migration-upgrade-guard` · `desktop-migration-upgrade-data` · `desktop-migration-backup-safety` · `electron-secrets-window` · `backup-interrupted-leftovers` · `electron-print-outcome` · `kitchen-printer-send` (في `backend/test/critical/`).
+- `desktop-mode-isolation-guard` · `desktop-cloud-leak-guard` · `desktop-migration-upgrade-guard` · `desktop-migration-upgrade-data` · `desktop-migration-backup-safety` · `electron-secrets-window` · `backup-interrupted-leftovers` · `electron-print-outcome` · `kitchen-printer-send` · `desktop-licensing-hardening` (في `backend/test/critical/`) · `scripts/test-electron-activation-gate.cjs` (3/3 نجاح محلي في 2026-12-29).
 - لم يُشغّل تطبيق Electron ولا بناء إنتاجي في هذه الجولة.

@@ -242,23 +242,71 @@ function countMatchingComponents(expected, live) {
   return matches;
 }
 
-function resolveLicenseFilePaths() {
-  const explicit = String(process.env.ZS_LICENSE_FILE || '').trim();
-  if (explicit) return [explicit];
-  if (process.platform === 'win32') {
-    return [
-      process.env.PROGRAMDATA ? path.join(process.env.PROGRAMDATA, 'ZSystems', 'license.zslic') : '',
-      process.env.APPDATA ? path.join(process.env.APPDATA, 'ZSystems', 'license.zslic') : '',
-      path.join(os.homedir(), '.zsystems', 'license.zslic'),
-    ].filter(Boolean);
+let configuredInstallLicenseDir = null;
+
+function setInstallLicenseDir(dirPath) {
+  const clean = String(dirPath || '').trim();
+  configuredInstallLicenseDir = clean ? path.resolve(clean) : null;
+}
+
+function resolveInstallLicenseDir(options = {}) {
+  const candidate =
+    (options && options.installLicenseDir) ||
+    String(process.env.ZS_LICENSE_DIR || '').trim() ||
+    configuredInstallLicenseDir ||
+    '';
+  return candidate ? path.resolve(String(candidate).trim()) : null;
+}
+
+function resolveLicenseTargets(options = {}) {
+  const explicit = String((options && options.explicitFile) || process.env.ZS_LICENSE_FILE || '').trim();
+  if (explicit) {
+    const resolved = path.resolve(explicit);
+    return { explicit: true, installPath: null, systemPaths: [resolved], allPaths: [resolved] };
   }
-  return [path.join(os.homedir(), '.zsystems', 'license.zslic')];
+  const platform = (options && options.platform) || process.platform;
+  const installDir = resolveInstallLicenseDir(options);
+  const installPath = installDir ? path.join(installDir, 'license.zslic') : null;
+  const homeDir = (options && options.homeDir) || os.homedir();
+  let systemPaths = [];
+  if (platform === 'win32') {
+    const programData =
+      options && Object.prototype.hasOwnProperty.call(options, 'programDataDir')
+        ? options.programDataDir
+        : process.env.PROGRAMDATA;
+    const appData =
+      options && Object.prototype.hasOwnProperty.call(options, 'appDataDir')
+        ? options.appDataDir
+        : process.env.APPDATA;
+    systemPaths = [
+      programData ? path.join(programData, 'ZSystems', 'license.zslic') : '',
+      appData ? path.join(appData, 'ZSystems', 'license.zslic') : '',
+      homeDir ? path.join(homeDir, '.zsystems', 'license.zslic') : '',
+    ].filter(Boolean);
+  } else {
+    systemPaths = [homeDir ? path.join(homeDir, '.zsystems', 'license.zslic') : ''].filter(Boolean);
+  }
+  const seen = new Set();
+  const dedupeKey = (p) => (platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+  const allPaths = [];
+  for (const p of [installPath, ...systemPaths]) {
+    if (!p) continue;
+    const key = dedupeKey(p);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    allPaths.push(p);
+  }
+  return { explicit: false, installPath, systemPaths, allPaths };
+}
+
+function resolveLicenseFilePaths(options = {}) {
+  return resolveLicenseTargets(options).allPaths;
 }
 
 function atomicWriteJson(targetPath, data) {
   try {
     fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-    const tmp = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
+    const tmp = `${targetPath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
     fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
     fs.renameSync(tmp, targetPath);
     return true;
@@ -267,38 +315,92 @@ function atomicWriteJson(targetPath, data) {
   }
 }
 
-function readPersistedLicenseCode() {
-  for (const filePath of resolveLicenseFilePaths()) {
-    try {
-      if (!fs.existsSync(filePath)) continue;
-      const raw = fs.readFileSync(filePath, 'utf8').trim();
-      if (!raw) continue;
-      if (raw.startsWith('{')) {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed.activationCode === 'string' && parsed.activationCode.trim()) {
-          return parsed.activationCode.trim();
-        }
-      } else if (SIGNED_CODE_REGEX.test(raw)) {
-        return raw;
+function readLicenseCodeFromFile(filePath) {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8').trim();
+    if (!raw) return null;
+    if (raw.startsWith('{')) {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.activationCode === 'string' && parsed.activationCode.trim()) {
+        return parsed.activationCode.trim();
       }
-    } catch {}
-  }
+    } else if (SIGNED_CODE_REGEX.test(raw)) {
+      return raw;
+    }
+  } catch {}
   return null;
 }
 
-function writePersistedLicenseCode(activationCode) {
+function readPersistedLicenseCandidates(options = {}) {
+  const candidates = [];
+  for (const filePath of resolveLicenseFilePaths(options)) {
+    const code = readLicenseCodeFromFile(filePath);
+    if (code) candidates.push({ filePath, code });
+  }
+  return candidates;
+}
+
+function readPersistedLicenseCode(options = {}) {
+  const first = readPersistedLicenseCandidates(options)[0];
+  return first ? first.code : null;
+}
+
+function writePersistedLicenseCode(activationCode, options = {}) {
   const trimmed = String(activationCode || '').trim();
   if (!trimmed) return null;
   const payload = { activationCode: trimmed, activatedAt: new Date().toISOString() };
-  for (const filePath of resolveLicenseFilePaths()) {
-    if (atomicWriteJson(filePath, payload)) return filePath;
+  const targets = resolveLicenseTargets(options);
+  if (targets.explicit) {
+    return atomicWriteJson(targets.systemPaths[0], payload) ? targets.systemPaths[0] : null;
   }
-  return null;
+  const written = [];
+  // Mirror 1: install-local runtime/license/license.zslic (survives Windows C: format)
+  if (targets.installPath && atomicWriteJson(targets.installPath, payload)) {
+    written.push(targets.installPath);
+  }
+  // Mirror 2: machine-wide ProgramData (falls back to AppData/home only if ProgramData fails)
+  for (const sysPath of targets.systemPaths) {
+    if (targets.installPath && path.resolve(sysPath).toLowerCase() === path.resolve(targets.installPath).toLowerCase()) {
+      continue;
+    }
+    if (atomicWriteJson(sysPath, payload)) {
+      written.push(sysPath);
+      break;
+    }
+  }
+  return written[0] || null;
 }
 
-function readMonotonicMs() {
+function healPersistedLicenseMirrors(verifiedCode, options = {}) {
+  const trimmed = String(verifiedCode || '').trim();
+  if (!trimmed) return [];
+  const targets = resolveLicenseTargets(options);
+  if (targets.explicit) return [];
+  const payload = { activationCode: trimmed, activatedAt: new Date().toISOString() };
+  const healed = [];
+  if (targets.installPath && readLicenseCodeFromFile(targets.installPath) !== trimmed) {
+    if (atomicWriteJson(targets.installPath, payload)) healed.push(targets.installPath);
+  }
+  const primarySys = targets.systemPaths[0];
+  if (primarySys && readLicenseCodeFromFile(primarySys) !== trimmed) {
+    for (const sysPath of targets.systemPaths) {
+      if (targets.installPath && path.resolve(sysPath).toLowerCase() === path.resolve(targets.installPath).toLowerCase()) {
+        continue;
+      }
+      if (readLicenseCodeFromFile(sysPath) === trimmed) break;
+      if (atomicWriteJson(sysPath, payload)) {
+        healed.push(sysPath);
+        break;
+      }
+    }
+  }
+  return healed;
+}
+
+function readMonotonicMs(options = {}) {
   let highest = 0;
-  for (const filePath of resolveLicenseFilePaths()) {
+  for (const filePath of resolveLicenseFilePaths(options)) {
     const monoPath = path.join(path.dirname(filePath), 'monotonic.json');
     try {
       if (!fs.existsSync(monoPath)) continue;
@@ -382,7 +484,7 @@ function verifyActivationCode(activationCode, options = {}) {
       return { ok: false, error: 'تاريخ انتهاء الترخيص غير صالح.' };
     }
     const nowMs = Date.now();
-    const monotonicMs = readMonotonicMs();
+    const monotonicMs = readMonotonicMs(options.licenseOptions);
     if (monotonicMs > 0 && nowMs < monotonicMs - CLOCK_ROLLBACK_TOLERANCE_MS) {
       return { ok: false, error: 'تاريخ ساعة الجهاز متأخر عن آخر تشغيل. يرجى ضبط التاريخ والوقت الصحيحين ثم المحاولة.' };
     }
@@ -399,7 +501,7 @@ function verifyActivationCode(activationCode, options = {}) {
   };
 }
 
-function evaluatePreBootGate({ postgresDataDir, isPackaged, runtimeMode }) {
+function evaluatePreBootGate({ postgresDataDir, isPackaged, runtimeMode, licenseOptions }) {
   if (runtimeMode === 'lan_client' || runtimeMode === 'invalid') {
     return { allowed: true, legacyPreEnforcementDb: false, mode: 'bypass' };
   }
@@ -409,10 +511,14 @@ function evaluatePreBootGate({ postgresDataDir, isPackaged, runtimeMode }) {
   }
 
   const machine = getMachineFingerprint();
-  const persistedCode = readPersistedLicenseCode();
-  if (persistedCode) {
-    const verified = verifyActivationCode(persistedCode, { isPackaged });
+  for (const candidate of readPersistedLicenseCandidates(licenseOptions)) {
+    const verified = verifyActivationCode(candidate.code, { isPackaged, licenseOptions });
     if (verified.ok) {
+      // Self-heal any missing/stale mirror (e.g. ProgramData wiped on Windows reinstall,
+      // or runtime/license/license.zslic missing on an upgraded legacy install).
+      try {
+        healPersistedLicenseMirrors(candidate.code, licenseOptions);
+      } catch {}
       return {
         allowed: true,
         legacyPreEnforcementDb: false,
@@ -453,7 +559,7 @@ function activateInElectronGate(activationCode, options = {}) {
   if (!verified.ok) {
     return { ok: false, error: verified.error };
   }
-  const savedPath = writePersistedLicenseCode(String(activationCode).trim());
+  const savedPath = writePersistedLicenseCode(String(activationCode).trim(), options.licenseOptions);
   if (!savedPath) {
     return { ok: false, error: 'تعذر حفظ ملف الترخيص على الجهاز. تأكد من صلاحيات الكتابة ثم أعد المحاولة.' };
   }
@@ -474,8 +580,12 @@ module.exports = {
   getMachineFingerprint,
   componentHashesPresent,
   countMatchingComponents,
+  setInstallLicenseDir,
+  resolveLicenseFilePaths,
+  readPersistedLicenseCandidates,
   readPersistedLicenseCode,
   writePersistedLicenseCode,
+  healPersistedLicenseMirrors,
   verifyActivationCode,
   evaluatePreBootGate,
   activateInElectronGate,

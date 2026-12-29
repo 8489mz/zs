@@ -138,6 +138,19 @@ function logRenderer(msg) {
   appendDesktopLog('renderer.log', msg);
 }
 
+function getInstallLicenseDir() {
+  const explicitDir = String(process.env.ZS_LICENSE_DIR || '').trim();
+  if (explicitDir) return explicitDir;
+  if (app.isPackaged) {
+    // Dedicated runtime/license folder on the install drive (e.g. D:\ZSystems\runtime\license)
+    // so license.zslic survives Windows reinstalls while keeping runtime/data empty for initdb.
+    return path.join(path.dirname(process.execPath), 'runtime', 'license');
+  }
+  return null;
+}
+
+activationGate.setInstallLicenseDir(getInstallLicenseDir());
+
 const desktopTelemetry = new DesktopErrorTelemetry({
   getLogsDir,
   getAppVersion: getAppDisplayVersion,
@@ -924,6 +937,7 @@ app.whenReady().then(async () => {
     ...pgManager.getEnvironmentVariables(),
     Z_DATA_DIR: dataDir,
     ZS_LOGS_DIR: getLogsDir(),
+    ...(getInstallLicenseDir() ? { ZS_LICENSE_DIR: getInstallLicenseDir() } : {}),
     PG_DUMP_PATH: path.join(pgManager.postgresBinDir, 'pg_dump.exe'),
     PORTABLE_MODE: 'false',
     IS_ELECTRON: 'true',
@@ -1205,34 +1219,31 @@ app.whenReady().then(async () => {
     }
   });
 
-  ipcMain.handle('print-html-silent', async (_event, options = {}) => {
-    try {
-      const res = await silentPrinter.print(options);
-      if (res && res.ok === false && isReportablePrintCodeBug(res.error)) {
-        desktopTelemetry.record({
-          source: 'electron_print_code',
-          type: 'silent-print-code-bug',
-          code: 'PRINT_CODE_ERROR',
-          route: 'electron:print-html-silent',
-          message: String(res.error),
-        });
-      }
-      return res;
-    } catch (err) {
-      const msg = String((err && err.message) || err);
-      if (isReportablePrintCodeBug(msg)) {
-        desktopTelemetry.record({
-          source: 'electron_print_code',
-          type: 'silent-print-exception',
-          code: (err && err.name) || 'PRINT_EXCEPTION',
-          route: 'electron:print-html-silent',
-          message: msg,
-          stack: err && err.stack,
-        });
-      }
-      return { ok: false, error: msg };
+  ipcMain.handle('print-html-silent', (_event, options = {}) => Promise.resolve().then(() => silentPrinter.print(options)).then((res) => {
+    if (res && res.ok === false && isReportablePrintCodeBug(res.error)) {
+      desktopTelemetry.record({
+        source: 'electron_print_code',
+        type: 'silent-print-code-bug',
+        code: 'PRINT_CODE_ERROR',
+        route: 'electron:print-html-silent',
+        message: String(res.error),
+      });
     }
-  });
+    return res;
+  }).catch((err) => {
+    const msg = String((err && err.message) || err);
+    if (isReportablePrintCodeBug(msg)) {
+      desktopTelemetry.record({
+        source: 'electron_print_code',
+        type: 'silent-print-exception',
+        code: (err && err.name) || 'PRINT_EXCEPTION',
+        route: 'electron:print-html-silent',
+        message: msg,
+        stack: err && err.stack,
+      });
+    }
+    return { ok: false, error: msg };
+  }));
 
   // Handle IPC for Cash Drawer Kick
   ipcMain.handle('kick-cash-drawer', async (e, { deviceName } = {}) => {
