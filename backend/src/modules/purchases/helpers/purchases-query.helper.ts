@@ -16,6 +16,7 @@ export function mapPurchaseRows(
       productId: item.product_id ? String(item.product_id) : '',
       name: item.product_name || '',
       qty: Number(item.qty || 0),
+      bonusQty: Number(item.bonus_qty || 0),
       receivedQty: Number(item.received_qty || 0),
       cost: Number(item.unit_cost || 0),
       total: Number(item.line_total || 0),

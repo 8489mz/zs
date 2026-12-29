@@ -55,7 +55,7 @@ export function useNewPurchaseOrderController() {
   const {addLine, handleBarcodeScanAction, addServiceLine, removeLine, updateLine, createEntityId,
     handleSupplierSelect, handleContactSelect, handleAddressSelect, handleWarehouseSelect,
     handleCategorySelect, searchCategory, handleCostCenterSelect, handleProjectSelect,
-    fetchProductOptions, handleProductSelect, addProductAsLine, incrementProductByBarcode} = s5;
+    fetchProductOptions, handleProductSelect, addProductAsLine, incrementProductByBarcode, handleUnitSelect} = s5;
   const s6 = usePurchaseOrderQuickCreate({markDocumentDirty, createEntityId, handleSupplierSelect,
     handleContactSelect, handleAddressSelect, handleCostCenterSelect, handleProjectSelect,
     handleProductSelect, addProductAsLine, incrementProductByBarcode, suppliers, setSuppliers,
@@ -76,7 +76,7 @@ export function useNewPurchaseOrderController() {
     setInlineMessage, computeHasMeaningfulData, t, saveDraftToStorage, setValidationErrors,
     validateBeforeConfirm, focusFirstInvalidField, suppliers, supplier, contactsList, contact,
     addressesList, shippingAddress, costCenters, costCenter, projects, project, products,
-    warehouses, paymentType, cashPayout, discount, rawBranches, rawLocations, notes, requiredDate, currency,
+    warehouses, paymentType, cashPayout, discount, discountAmount: s4.discountAmount, rawBranches, rawLocations, notes, requiredDate, currency,
     company, termsTemplate, lines, setIsPolling, taxRate, attachments, idempotencyKeyRef,
     currentPayloadRef, createMutation, setIsUploading});
   const {handleResetDraft, handleSaveDraft, handleConfirmInvoice, handleFileUpload,
@@ -185,6 +185,7 @@ export function useNewPurchaseOrderController() {
     handleCostCenterSelect,
     handleProjectSelect,
     handleProductSelect,
+    handleUnitSelect,
     addProductAsLine,
     updateLine,
     addLine,

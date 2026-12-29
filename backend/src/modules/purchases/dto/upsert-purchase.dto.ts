@@ -42,6 +42,14 @@ class PurchaseItemDto {
   @Min(0.000001)
   unitMultiplier?: number;
 
+  // INV-PURCHASE-UNIT-BONUS-DISCOUNT: free quantity in the same purchase
+  // unit; enters stock, paid value spreads over qty + bonusQty.
+  @Type(() => Number)
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  bonusQty?: number;
+
   @Type(() => Number)
   @IsOptional()
   @IsNumber()

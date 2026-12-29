@@ -24,6 +24,7 @@ export type NormalizedPurchaseItem = {
   productId: number;
   name: string;
   qty: number;
+  bonusQty: number;
   cost: number;
   oldCostPrice: number;
   unitName: string;
@@ -72,6 +73,7 @@ export function buildNormalizedPurchaseItem(
   }
 
   const qty = Number(item.qty || 0);
+  const bonusQty = Number((item as any).bonusQty || 0);
   const cost = Number(item.cost || 0);
   const unitMultiplier = item.unitMultiplier == null ? 1 : Number(item.unitMultiplier);
   if (
@@ -80,7 +82,9 @@ export function buildNormalizedPurchaseItem(
     !Number.isFinite(qty) ||
     qty <= 0 ||
     !Number.isFinite(cost) ||
-    cost < 0
+    cost < 0 ||
+    !Number.isFinite(bonusQty) ||
+    bonusQty < 0
   ) {
     throw new AppError('Invalid purchase quantity, multiplier or cost', 'INVALID_PURCHASE_ITEM', 400);
   }
@@ -89,6 +93,7 @@ export function buildNormalizedPurchaseItem(
     productId: Number(item.productId || product.id || 0),
     name: productName,
     qty,
+    bonusQty,
     cost,
     oldCostPrice: Number((product as any).cost_price || 0),
     unitName: String(item.unitName || 'قطعة').trim() || 'قطعة',
@@ -122,7 +127,7 @@ export function allocatePurchaseInvoiceDiscount(
       ...item,
       allocatedDiscount: 0,
       effectiveLineTotal: roundCurrency(item.total, digits),
-      effectiveUnitCost: item.qty > 0 ? Number((roundCurrency(item.total, digits) / item.qty).toFixed(6)) : 0,
+      effectiveUnitCost: (item.qty + (item.bonusQty || 0)) > 0 ? Number((roundCurrency(item.total, digits) / (item.qty + (item.bonusQty || 0))).toFixed(6)) : 0,
     }));
   }
 
@@ -132,7 +137,7 @@ export function allocatePurchaseInvoiceDiscount(
       ...item,
       allocatedDiscount: 0,
       effectiveLineTotal: roundCurrency(item.total, digits),
-      effectiveUnitCost: item.qty > 0 ? Number((roundCurrency(item.total, digits) / item.qty).toFixed(6)) : 0,
+      effectiveUnitCost: (item.qty + (item.bonusQty || 0)) > 0 ? Number((roundCurrency(item.total, digits) / (item.qty + (item.bonusQty || 0))).toFixed(6)) : 0,
     }));
   }
 
@@ -146,7 +151,7 @@ export function allocatePurchaseInvoiceDiscount(
       ...item,
       allocatedDiscount: 0,
       effectiveLineTotal: roundCurrency(item.total, digits),
-      effectiveUnitCost: item.qty > 0 ? Number((roundCurrency(item.total, digits) / item.qty).toFixed(6)) : 0,
+      effectiveUnitCost: (item.qty + (item.bonusQty || 0)) > 0 ? Number((roundCurrency(item.total, digits) / (item.qty + (item.bonusQty || 0))).toFixed(6)) : 0,
     }));
   }
 
@@ -194,7 +199,7 @@ export function allocatePurchaseInvoiceDiscount(
       ...item,
       allocatedDiscount,
       effectiveLineTotal,
-      effectiveUnitCost: item.qty > 0 ? Number((effectiveLineTotal / item.qty).toFixed(6)) : 0,
+      effectiveUnitCost: (item.qty + (item.bonusQty || 0)) > 0 ? Number((effectiveLineTotal / (item.qty + (item.bonusQty || 0))).toFixed(6)) : 0,
     };
   });
 }

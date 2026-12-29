@@ -95,6 +95,7 @@ export function NewPurchaseOrderPage() {
           onRemoveLine={ctrl.removeLine}
           onUpdateLine={ctrl.updateLine}
           onProductSelect={ctrl.handleProductSelect}
+          onUnitSelect={ctrl.handleUnitSelect}
           onCategorySelect={ctrl.handleCategorySelect}
           onWarehouseSelect={ctrl.handleWarehouseSelect}
           onBarcodeScanAction={ctrl.handleBarcodeScanAction}

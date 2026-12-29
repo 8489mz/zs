@@ -24,7 +24,7 @@ interface PurchaseEditDialogProps {
   isBusy?: boolean;
   errorMessage?: string;
   onCancel: () => void;
-  onSave: (payload: { paymentType: string; discount: number; note: string; editReason: string; managerPin: string; items: Array<{ productId: string; qty: number; cost: number; unitName: string; unitMultiplier: number }> }) => Promise<void> | void;
+  onSave: (payload: { paymentType: string; discount: number; note: string; editReason: string; managerPin: string; items: Array<{ productId: string; qty: number; bonusQty?: number; cost: number; unitName: string; unitMultiplier: number }> }) => Promise<void> | void;
 }
 
 export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessage = '', onCancel, onSave }: PurchaseEditDialogProps) {
@@ -35,7 +35,7 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
   const [paymentType, setPaymentType] = useState('cash');
   const [discount, setDiscount] = useState(0);
   const [note, setNote] = useState('');
-  const [items, setItems] = useState<Array<{ productId: string; name: string; qty: number; cost: number; unitName: string; unitMultiplier: number }>>([]);
+  const [items, setItems] = useState<Array<{ productId: string; name: string; qty: number; bonusQty: number; cost: number; unitName: string; unitMultiplier: number }>>([]);
   const [editReason, setEditReason] = useState('');
   const [managerPin, setManagerPin] = useState('');
   const [localError, setLocalError] = useState('');
@@ -50,7 +50,11 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
       productId: String(item.productId),
       name: item.name,
       qty: Number(item.qty || 0),
-      cost: Number(item.cost || 0),
+      bonusQty: Number((item as any).bonusQty || 0),
+      // Stored cost spreads over qty+bonus; resubmit the paid unit price.
+      cost: Number((item as any).bonusQty || 0) > 0 && Number(item.qty || 0) > 0
+        ? Number(item.total || 0) / Number(item.qty)
+        : Number(item.cost || 0),
       unitName: item.unitName || 'قطعة',
       unitMultiplier: Number(item.unitMultiplier || 1)
     })));
@@ -62,14 +66,20 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
   const baselineItems = useMemo(() => (purchase?.items || []).map((item) => ({
     productId: String(item.productId),
     qty: Number(item.qty || 0),
-    cost: Number(item.cost || 0),
+    bonusQty: Number((item as any).bonusQty || 0),
+    cost: Number((item as any).bonusQty || 0) > 0 && Number(item.qty || 0) > 0
+      ? Number(item.total || 0) / Number(item.qty)
+      : Number(item.cost || 0),
     unitName: item.unitName || 'قطعة',
     unitMultiplier: Number(item.unitMultiplier || 1)
   })), [purchase]);
   const normalizedItems = useMemo(() => items.map((item) => ({
     productId: item.productId,
     qty: Number(item.qty || 0),
-    cost: Number(item.cost || 0),
+    bonusQty: Number((item as any).bonusQty || 0),
+    cost: Number((item as any).bonusQty || 0) > 0 && Number(item.qty || 0) > 0
+      ? Number(item.total || 0) / Number(item.qty)
+      : Number(item.cost || 0),
     unitName: item.unitName,
     unitMultiplier: item.unitMultiplier
   })), [items]);
@@ -125,7 +135,11 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
       productId: String(item.productId),
       name: item.name,
       qty: Number(item.qty || 0),
-      cost: Number(item.cost || 0),
+      bonusQty: Number((item as any).bonusQty || 0),
+      // Stored cost spreads over qty+bonus; resubmit the paid unit price.
+      cost: Number((item as any).bonusQty || 0) > 0 && Number(item.qty || 0) > 0
+        ? Number(item.total || 0) / Number(item.qty)
+        : Number(item.cost || 0),
       unitName: item.unitName || 'قطعة',
       unitMultiplier: Number(item.unitMultiplier || 1)
     })));
