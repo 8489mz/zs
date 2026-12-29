@@ -1,7 +1,7 @@
 {
   "name": "zs-main",
   "private": true,
-  "version": "1.1.46",
+  "version": "1.1.47",
   "main": "backend/dist/main.js",
   "scripts": {
     "guards": "npm run guards:backend && npm run guards:frontend",
@@ -50,6 +50,7 @@
     "maps:check": "node ./scripts/generate-project-maps.mjs --check",
     "activation:keygen": "node ./tools/activation-studio/keygen.mjs",
     "activation:studio": "node ./tools/activation-studio/server.mjs",
+    "activation:portable-html": "node ./tools/activation-studio/build-portable-html.mjs",
     "pack:context": "node ./scripts/pack-context.mjs",
     "db:impact:update": "node ./scripts/generate-db-table-impact.mjs --write",
     "pre-push": "node ./scripts/pre-push.mjs",
