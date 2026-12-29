@@ -378,7 +378,12 @@ export class VanAndDeliveryPostingService {
       costCenterId?: number | null;
     },
     auth: AuthContext,
-  ): Promise<{ journalEntryId: number; targetAccountId: number; targetAccountCode: string; wroteTreasuryRow: boolean }> {
+  ): Promise<{
+    journalEntryId: number;
+    targetAccountId: number;
+    targetAccountCode: string;
+    wroteTreasuryRow: boolean;
+  }> {
     return this.postRepShortageTransferCorrectionSlice.postRepShortageTransferSettlement(
       queryable,
       resolutionId,

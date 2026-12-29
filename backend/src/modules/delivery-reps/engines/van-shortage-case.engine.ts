@@ -131,7 +131,10 @@ export function buildShortageGovernanceFlags(input: {
     });
   }
 
-  if (String(input.tripNotes || '').includes('shared_manager_pin') || String(input.tripNotes || '').includes('برمز المدير المشترك')) {
+  if (
+    String(input.tripNotes || '').includes('shared_manager_pin') ||
+    String(input.tripNotes || '').includes('برمز المدير المشترك')
+  ) {
     flags.push({
       code: 'SHARED_PIN_SETTLEMENT',
       severity: 'warning',
@@ -148,13 +151,16 @@ export function buildShortageGovernanceFlags(input: {
       severity: 'warning',
       titleAr: 'لا يوجد دليل أو إثبات تحويل مرفق بالإعفاء',
       titleEn: 'No evidence or transfer proof attached to waiver',
-      detailsAr: 'الإعفاء مسجّل كخسارة دفترياً فقط بدون مرفق إثبات تحويل. لو ثبت وصول تحويل فعلي استخدم مسار تصحيح التحويل.',
+      detailsAr:
+        'الإعفاء مسجّل كخسارة دفترياً فقط بدون مرفق إثبات تحويل. لو ثبت وصول تحويل فعلي استخدم مسار تصحيح التحويل.',
       detailsEn: 'Waiver is currently recorded as a book loss with no transfer proof attached.',
     });
   }
 
   if (input.status === 'waived') {
-    const cleanReason = String(input.itemNotes || '').split('—')[0].trim();
+    const cleanReason = String(input.itemNotes || '')
+      .split('—')[0]
+      .trim();
     const minLen = input.waiverReasonMinLength ?? 8;
     if (cleanReason.length < minLen) {
       flags.push({
@@ -185,7 +191,8 @@ export function buildShortageGovernanceFlags(input: {
       severity: 'info',
       titleAr: 'بند تاريخي بدون قيد تصفية رحلة مرتبط',
       titleEn: 'Historical item without a linked trip settlement journal',
-      detailsAr: 'لم يتم العثور على قيد تصفية رحلة مرحّل مرتبط مباشرة بهذا البند — قد يكون بنداً تاريخياً سابقاً للربط المحاسبي.',
+      detailsAr:
+        'لم يتم العثور على قيد تصفية رحلة مرحّل مرتبط مباشرة بهذا البند — قد يكون بنداً تاريخياً سابقاً للربط المحاسبي.',
       detailsEn: 'No posted trip settlement journal was found linked directly to this item.',
     });
   }
@@ -197,7 +204,8 @@ export function buildShortageGovernanceFlags(input: {
       titleAr: 'تم عكس الإعفاء وتصحيح العجز بمسار رسمي',
       titleEn: 'Waiver was reversed and corrected formally',
       detailsAr: 'القيد القديم محفوظ في السجل التاريخي بالكامل وتم عكس أثره المحاسبي بقيد تصحيح جديد.',
-      detailsEn: 'Original entries remain preserved and their financial effect has been reversed via a correction entry.',
+      detailsEn:
+        'Original entries remain preserved and their financial effect has been reversed via a correction entry.',
     });
   }
 

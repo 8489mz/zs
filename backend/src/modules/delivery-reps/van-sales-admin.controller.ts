@@ -811,12 +811,7 @@ export class VanSalesAdminController {
   ) {
     const result: any = await this.adminPromotionsLedger.settleRepFinancialItem(req, id, body);
     // Instant Owner Radar alert on high-value waivers, solo-admin overrides, or shared-PIN trips.
-    if (
-      body.method === 'waiver' &&
-      result?.status === 'waived' &&
-      this.ownerAlerts &&
-      this.db
-    ) {
+    if (body.method === 'waiver' && result?.status === 'waived' && this.ownerAlerts && this.db) {
       const { tenantId, accountId } = requireTenantScope(req.authContext!);
       const waiverAmount = Number(result.waiverAmount || 0);
       const shouldAlert =

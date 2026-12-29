@@ -5,10 +5,7 @@ import {
   resolveWaiverReversalCreditAccount,
   validateTransferCorrectionInputs,
 } from './van-shortage-correction.engine';
-import {
-  buildShortageCashEquation,
-  buildShortageGovernanceFlags,
-} from './van-shortage-case.engine';
+import { buildShortageCashEquation, buildShortageGovernanceFlags } from './van-shortage-case.engine';
 
 describe('Van Shortage Traceability & Governed Transfer Correction Engines', () => {
   it('normalizes Arabic-Indic digits, spaces, dashes, and casing so duplicate transfer references collide', () => {

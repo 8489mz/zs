@@ -6,10 +6,7 @@ import { AppError } from '../../../../common/errors/app-error';
 import { getTenantTimezone, normalizePgDateOnly } from '../../../../common/utils/tenant-timezone.util';
 import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from './settle-rep-financial-item.slice';
 import { loadTripTransferReviewTotals } from '../van-transfer-review.service';
-import {
-  buildShortageCashEquation,
-  buildShortageGovernanceFlags,
-} from '../../engines/van-shortage-case.engine';
+import { buildShortageCashEquation, buildShortageGovernanceFlags } from '../../engines/van-shortage-case.engine';
 
 @Injectable()
 export class VanShortageCaseService {
@@ -387,11 +384,11 @@ export class VanShortageCaseService {
       .where((eb: any) => {
         const clauses: any[] = [
           eb.and([
-            eb(
-              'je.source_type',
-              'in',
-              ['rep_shortage_waiver', 'rep_shortage_cash_collection', 'rep_expense_reimbursement_payout'],
-            ),
+            eb('je.source_type', 'in', [
+              'rep_shortage_waiver',
+              'rep_shortage_cash_collection',
+              'rep_expense_reimbursement_payout',
+            ]),
             eb('je.source_id', '=', settlementItemId),
           ]),
         ];
@@ -515,9 +512,7 @@ export class VanShortageCaseService {
     // Related audit logs (best-effort scoped lookup).
     const auditLogs = await this.anyDb
       .selectFrom('audit_logs as al')
-      .leftJoin('users as u', (j: any) =>
-        j.onRef('u.id', '=', 'al.user_id').onRef('u.tenant_id', '=', 'al.tenant_id'),
-      )
+      .leftJoin('users as u', (j: any) => j.onRef('u.id', '=', 'al.user_id').onRef('u.tenant_id', '=', 'al.tenant_id'))
       .select([
         'al.id',
         'al.action',
@@ -680,9 +675,7 @@ export class VanShortageCaseService {
           ? 0
           : r(Math.max(0, itemAmount - resolvedTransferTotal));
     const correctableTransferRemaining =
-      itemRow.status === 'settled'
-        ? 0
-        : r(Math.max(0, itemAmount - resolvedTransferTotal));
+      itemRow.status === 'settled' ? 0 : r(Math.max(0, itemAmount - resolvedTransferTotal));
 
     const governanceFlags = buildShortageGovernanceFlags({
       status: String(itemRow.status || 'pending'),
@@ -860,8 +853,8 @@ export class VanShortageCaseService {
       .leftJoin('users as approver', (j: any) =>
         j.onRef('approver.id', '=', 'fs.settled_by').onRef('approver.tenant_id', '=', 'fs.tenant_id'),
       )
-      .leftJoin('users as tripSettler', (j: any) =>
-        j.onRef('tripSettler.id', '=', 'vt.settled_by').onRef('tripSettler.tenant_id', '=', 'vt.tenant_id'),
+      .leftJoin('users as trip_settler', (j: any) =>
+        j.onRef('trip_settler.id', '=', 'vt.settled_by').onRef('trip_settler.tenant_id', '=', 'vt.tenant_id'),
       )
       .select([
         'fs.id',
@@ -875,7 +868,9 @@ export class VanShortageCaseService {
         'fs.settled_by as approverId',
         sql<string | null>`coalesce(to_jsonb(approver)->>'display_name', approver.username)`.as('approverName'),
         'vt.settled_by as tripSettlerId',
-        sql<string | null>`coalesce(to_jsonb(tripSettler)->>'display_name', tripSettler.username)`.as('tripSettlerName'),
+        sql<string | null>`coalesce(to_jsonb(trip_settler)->>'display_name', trip_settler.username)`.as(
+          'tripSettlerName',
+        ),
         'fs.notes',
         sql<string | null>`to_jsonb(fs)->>'waiver_reason_code'`.as('waiverReasonCode'),
         sql<string | null>`to_jsonb(fs)->>'waiver_evidence_url'`.as('waiverEvidenceUrl'),
@@ -931,9 +926,13 @@ export class VanShortageCaseService {
       summary: {
         totalCount: mapped.length,
         activeWaivedCount: mapped.filter((x: any) => x.status === 'waived').length,
-        activeWaivedTotal: r(mapped.filter((x: any) => x.status === 'waived').reduce((s: number, x: any) => s + x.amount, 0)),
+        activeWaivedTotal: r(
+          mapped.filter((x: any) => x.status === 'waived').reduce((s: number, x: any) => s + x.amount, 0),
+        ),
         soloOverrideCount: mapped.filter((x: any) => x.isSoloOverride).length,
-        soloOverrideTotal: r(mapped.filter((x: any) => x.isSoloOverride).reduce((s: number, x: any) => s + x.amount, 0)),
+        soloOverrideTotal: r(
+          mapped.filter((x: any) => x.isSoloOverride).reduce((s: number, x: any) => s + x.amount, 0),
+        ),
         withoutEvidenceCount: mapped.filter((x: any) => x.status === 'waived' && !x.hasEvidence).length,
         reversedOrCorrectedCount: mapped.filter((x: any) => x.wasReversed).length,
       },

@@ -104,10 +104,7 @@ export function resolveJournalSourceLink(
 
   // Shortage-resolution journals point source_id to van_shortage_resolutions.id,
   // while the unified Shortage Case page is addressed by settlement_item_id.
-  if (
-    sourceType === 'rep_shortage_waiver_reversal' ||
-    sourceType === 'rep_shortage_transfer_settlement'
-  ) {
+  if (sourceType === 'rep_shortage_waiver_reversal' || sourceType === 'rep_shortage_transfer_settlement') {
     const caseId =
       extra?.resolutionSettlementItemId && extra.resolutionSettlementItemId > 0
         ? Number(extra.resolutionSettlementItemId)
@@ -232,11 +229,7 @@ export function resolveJournalSourceLink(
     }
   }
 
-  if (
-    sourceType === 'inventory_adjustment' ||
-    sourceType === 'damaged_stock' ||
-    sourceType === 'stock_count'
-  ) {
+  if (sourceType === 'inventory_adjustment' || sourceType === 'damaged_stock' || sourceType === 'stock_count') {
     if (sourceId) {
       return {
         kind: 'inventory',
@@ -302,14 +295,17 @@ export function buildAccountLedgerRows(
     const credit = roundMoney(Number(line.credit || 0), digits);
     running = roundMoney(running + signedAccountDelta(normalBalance, debit, credit, digits), digits);
     const sourceIdNum = line.sourceId != null && Number(line.sourceId) > 0 ? Number(line.sourceId) : null;
-    const reversedBy = line.reversedByEntryId != null && Number(line.reversedByEntryId) > 0 ? Number(line.reversedByEntryId) : null;
-    const reversalOf = line.reversalOfEntryId != null && Number(line.reversalOfEntryId) > 0 ? Number(line.reversalOfEntryId) : null;
+    const reversedBy =
+      line.reversedByEntryId != null && Number(line.reversedByEntryId) > 0 ? Number(line.reversedByEntryId) : null;
+    const reversalOf =
+      line.reversalOfEntryId != null && Number(line.reversalOfEntryId) > 0 ? Number(line.reversalOfEntryId) : null;
     return {
       lineId: String(line.lineId),
       journalEntryId: String(line.journalEntryId),
       entryNo: String(line.entryNo || ''),
       entryDate: line.entryDate instanceof Date ? line.entryDate.toISOString() : String(line.entryDate || ''),
-      postedAt: line.postedAt instanceof Date ? line.postedAt.toISOString() : line.postedAt ? String(line.postedAt) : null,
+      postedAt:
+        line.postedAt instanceof Date ? line.postedAt.toISOString() : line.postedAt ? String(line.postedAt) : null,
       description: String(line.description || ''),
       lineDescription: String(line.lineDescription || ''),
       sourceType: String(line.sourceType || 'manual'),

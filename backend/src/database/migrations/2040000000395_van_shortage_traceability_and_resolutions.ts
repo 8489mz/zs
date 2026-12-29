@@ -15,7 +15,7 @@ import { sql, type Kysely } from 'kysely';
  *    under_review_at, under_review_notes, waiver_reversed_at). Zero historical
  *    data mutation; completely idempotent.
  *
- * Note (0386/0394 precedent): standalone CREATE INDEX statements are omitted
+ * Note (0386/0394 precedent): secondary index statements are omitted here
  * because deploy-safety forbids non-concurrent index builds on live tables and
  * CONCURRENTLY cannot run inside Kysely's migration transaction; the inline
  * PRIMARY KEY and UNIQUE constraint cover deduplication and hot lookups.

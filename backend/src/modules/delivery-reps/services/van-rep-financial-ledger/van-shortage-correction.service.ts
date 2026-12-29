@@ -193,7 +193,11 @@ export class VanShortageCorrectionService {
         );
       }
       if (currentStatus === 'settled_by_transfer') {
-        throw new AppError('تم تصحيح وإقفال هذا العجز كتحويل إلكتروني بالكامل مسبقاً.', 'ALREADY_CORRECTED_AS_TRANSFER', 409);
+        throw new AppError(
+          'تم تصحيح وإقفال هذا العجز كتحويل إلكتروني بالكامل مسبقاً.',
+          'ALREADY_CORRECTED_AS_TRANSFER',
+          409,
+        );
       }
 
       // 2. Compute already-resolved transfer total and validate inputs via pure engine.
@@ -361,11 +365,7 @@ export class VanShortageCorrectionService {
         }
         const ch = String(sale.payment_channel || sale.payment_type || 'cash').toLowerCase();
         if (!['cash', 'split', 'mixed'].includes(ch) || sale.transfer_review_status) {
-          throw new AppError(
-            'الفاتورة المرتبطة مسجلة بالفعل كتحويل إلكتروني وليس كاش.',
-            'LINKED_SALE_NOT_CASH',
-            422,
-          );
+          throw new AppError('الفاتورة المرتبطة مسجلة بالفعل كتحويل إلكتروني وليس كاش.', 'LINKED_SALE_NOT_CASH', 422);
         }
         const usedOnSaleRow = await trxAny
           .selectFrom('van_shortage_resolutions')

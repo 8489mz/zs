@@ -198,7 +198,12 @@ export class PostRepShortageTransferCorrectionSlice {
     resolutionId: number,
     params: RepShortageTransferSettlementParams,
     auth: AuthContext,
-  ): Promise<{ journalEntryId: number; targetAccountId: number; targetAccountCode: string; wroteTreasuryRow: boolean }> {
+  ): Promise<{
+    journalEntryId: number;
+    targetAccountId: number;
+    targetAccountCode: string;
+    wroteTreasuryRow: boolean;
+  }> {
     const scope = requireTenantScope(auth);
     await this.bound.ensureTenantFoundation(queryable, auth);
     const bookDigits: MoneyDigits = currencyMoneyDigits(await tenantBaseCurrency(queryable, scope.tenantId));
@@ -221,7 +226,11 @@ export class PostRepShortageTransferCorrectionSlice {
         .where('tenant_id', '=', scope.tenantId)
         .executeTakeFirst();
       if (!chosen || !chosen.is_active) {
-        throw new AppError('الحساب المحاسبي المختار لاستلام التحويل غير صالح أو غير نشط', 'INVALID_TARGET_ACCOUNT', 400);
+        throw new AppError(
+          'الحساب المحاسبي المختار لاستلام التحويل غير صالح أو غير نشط',
+          'INVALID_TARGET_ACCOUNT',
+          400,
+        );
       }
       resolvedTargetAccountId = Number(chosen.id);
     } else if (params.transferChannel === 'owner_personal') {
@@ -277,11 +286,7 @@ export class PostRepShortageTransferCorrectionSlice {
       if (existingRow.rows[0]) return true;
 
       const channel: TreasuryPaymentChannel =
-        params.transferChannel === 'instapay'
-          ? 'instapay'
-          : params.transferChannel === 'wallet'
-            ? 'wallet'
-            : 'bank';
+        params.transferChannel === 'instapay' ? 'instapay' : params.transferChannel === 'wallet' ? 'wallet' : 'bank';
 
       await recordTreasuryTransaction(queryable as TreasuryTransactionExecutor, {
         tenantId: scope.tenantId,

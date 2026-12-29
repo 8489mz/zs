@@ -68,7 +68,8 @@ export function ShortageTransferCorrectionModal({
   const [errorMsg, setErrorMsg] = useState('');
   const idempotency = useStableIdempotencyKey();
 
-  const numericAmount = parseDecimalInput(amount);
+  const parsedAmount = parseDecimalInput(amount);
+  const numericAmount = parsedAmount.ok && parsedAmount.value !== null ? parsedAmount.value : 0;
 
   const debitAccountPreview = useMemo(() => {
     if (transferChannel === 'owner_personal') return '3150 - جاري الشريك / حساب شخصي للمالك (لا يمس كشف حساب البنك)';
@@ -246,7 +247,11 @@ export function ShortageTransferCorrectionModal({
               </label>
               <select
                 value={transferChannel}
-                onChange={(e) => setTransferChannel(e.target.value as any)}
+                onChange={(e) =>
+                  setTransferChannel(
+                    e.target.value as 'instapay' | 'wallet' | 'bank_transfer' | 'owner_personal' | 'clearing',
+                  )
+                }
                 style={{ width: '100%', height: '34px', border: '1px solid #cbd5e1', borderRadius: '7px', padding: '0 10px', fontSize: '12.5px', backgroundColor: '#ffffff' }}
               >
                 <option value="instapay">إنستاباي — حساب الشركة (1120)</option>

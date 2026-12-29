@@ -146,7 +146,8 @@ export function validateTransferCorrectionInputs(
     return {
       valid: false,
       errorCode: 'TRANSFER_REFERENCE_REQUIRED',
-      errorMessageAr: 'مرجع التحويل (رقم العملية البنكية أو إنستاباي/المحفظة) إلزامي لمنع التكرار (3 أحرف/أرقام على الأقل).',
+      errorMessageAr:
+        'مرجع التحويل (رقم العملية البنكية أو إنستاباي/المحفظة) إلزامي لمنع التكرار (3 أحرف/أرقام على الأقل).',
       amount,
       remainingAfter: remainingBefore,
       normalizedRef,

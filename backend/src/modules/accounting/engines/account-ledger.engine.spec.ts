@@ -1,10 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  buildAccountLedgerRows,
-  resolveJournalSourceLink,
-  signedAccountDelta,
-} from './account-ledger.engine';
+import { buildAccountLedgerRows, resolveJournalSourceLink, signedAccountDelta } from './account-ledger.engine';
 import { buildTrialBalance } from './trial-balance.engine';
 
 describe('Account Ledger & Trial Balance Breakdown Engine (Production Code)', () => {

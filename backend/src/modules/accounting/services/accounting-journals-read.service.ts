@@ -160,10 +160,7 @@ export class AccountingJournalsReadService {
     try {
       const rows: any[] = await (this.db as any)
         .selectFrom('users')
-        .select([
-          'id',
-          sql<string | null>`coalesce(to_jsonb(users)->>'display_name', users.username)`.as('label'),
-        ])
+        .select(['id', sql<string | null>`coalesce(to_jsonb(users)->>'display_name', users.username)`.as('label')])
         .where('tenant_id', '=', tenantId)
         .where('id', 'in', ids)
         .execute();
@@ -172,6 +169,26 @@ export class AccountingJournalsReadService {
       }
     } catch {
       // Minimal-schema specs may omit the users table or display_name column.
+    }
+    return out;
+  }
+
+  private async resolveJournalTotalDebits(tenantId: string, journalIds: number[]): Promise<Map<number, number>> {
+    const out = new Map<number, number>();
+    if (journalIds.length === 0) return out;
+    try {
+      const rows = await this.db
+        .selectFrom('journal_entry_lines')
+        .select(['journal_entry_id', sql<number>`coalesce(sum(debit), 0)`.as('total_debit')])
+        .where('tenant_id', '=', tenantId)
+        .where('journal_entry_id', 'in', journalIds)
+        .groupBy('journal_entry_id')
+        .execute();
+      for (const r of rows) {
+        out.set(Number(r.journal_entry_id), Number(r.total_debit || 0));
+      }
+    } catch {
+      // Minimal-schema specs may omit journal_entry_lines.debit.
     }
     return out;
   }
@@ -227,11 +244,8 @@ export class AccountingJournalsReadService {
         'je.posted_at',
         'je.cancelled_at',
         'je.created_at',
-        'je.reversed_by_entry_id',
-        'je.reversal_of_entry_id',
-        sql<number>`coalesce((select sum(l.debit) from journal_entry_lines l where l.journal_entry_id = je.id and l.tenant_id = ${tenantId}), 0)`.as(
-          'total_debit',
-        ),
+        sql<number | null>`NULLIF(to_jsonb(je)->>'reversed_by_entry_id', '')::bigint`.as('reversed_by_entry_id'),
+        sql<number | null>`NULLIF(to_jsonb(je)->>'reversal_of_entry_id', '')::bigint`.as('reversal_of_entry_id'),
         resolutionSubquery.as('resolution_settlement_item_id'),
         // Round 10 A13 rep attribution: the rep behind a van/delivery
         // entry, resolved from the line partner where one is stamped
@@ -445,10 +459,16 @@ export class AccountingJournalsReadService {
       .execute();
 
     const nextCursor = rows.length === pageSize ? rows[rows.length - 1].entry_no : null;
-    const actorNames = await this.resolveUserNames(
-      tenantId,
-      rows.flatMap((r) => [r.created_by, r.posted_by]),
-    );
+    const [actorNames, totalDebits] = await Promise.all([
+      this.resolveUserNames(
+        tenantId,
+        rows.flatMap((r) => [r.created_by, r.posted_by]),
+      ),
+      this.resolveJournalTotalDebits(
+        tenantId,
+        rows.map((r) => Number(r.id)).filter((id) => id > 0),
+      ),
+    ]);
 
     return {
       entries: rows.map((row) => ({
@@ -459,10 +479,12 @@ export class AccountingJournalsReadService {
         sourceType: row.source_type || 'manual',
         sourceId: row.source_id ? String(row.source_id) : '',
         sourceLink: resolveJournalSourceLink(row.source_type, row.source_id, {
-          resolutionSettlementItemId: row.resolution_settlement_item_id ? Number(row.resolution_settlement_item_id) : null,
+          resolutionSettlementItemId: row.resolution_settlement_item_id
+            ? Number(row.resolution_settlement_item_id)
+            : null,
         }),
         status: row.status,
-        totalDebit: Number(row.total_debit || 0),
+        totalDebit: totalDebits.get(Number(row.id)) ?? 0,
         reversedByEntryId: row.reversed_by_entry_id ? String(row.reversed_by_entry_id) : null,
         reversalOfEntryId: row.reversal_of_entry_id ? String(row.reversal_of_entry_id) : null,
         branchId: row.branch_id ? String(row.branch_id) : '',

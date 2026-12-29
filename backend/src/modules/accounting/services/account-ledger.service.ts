@@ -56,6 +56,10 @@ export interface AccountLedgerResponse {
 export class AccountLedgerService {
   constructor(@Inject(KYSELY_DB) private readonly db: Kysely<Database>) {}
 
+  private get anyDb(): Kysely<Record<string, any>> {
+    return this.db as unknown as Kysely<Record<string, any>>;
+  }
+
   async getAccountLedger(
     accountId: number,
     filters: AccountLedgerQueryDto,
@@ -70,16 +74,7 @@ export class AccountLedgerService {
 
     const account = await this.db
       .selectFrom('accounting_accounts')
-      .select([
-        'id',
-        'code',
-        'name_ar',
-        'name_en',
-        'account_type',
-        'account_group',
-        'normal_balance',
-        'is_active',
-      ])
+      .select(['id', 'code', 'name_ar', 'name_en', 'account_type', 'account_group', 'normal_balance', 'is_active'])
       .where('id', '=', accountId)
       .where('tenant_id', '=', tenantId)
       .executeTakeFirst();
@@ -266,7 +261,7 @@ export class AccountLedgerService {
       : sql<number | null>`NULL`;
 
     const rawRows: any[] = await applyPeriodFilters(
-      (this.db as any)
+      this.anyDb
         .selectFrom('journal_entry_lines as l')
         .innerJoin('journal_entries as je', (join: any) =>
           join.onRef('je.id', '=', 'l.journal_entry_id').onRef('je.tenant_id', '=', 'l.tenant_id'),
@@ -312,12 +307,9 @@ export class AccountLedgerService {
     const actorNames = new Map<number, string>();
     if (actorIds.length > 0) {
       try {
-        const userRows: any[] = await (this.db as any)
+        const userRows: any[] = await this.anyDb
           .selectFrom('users')
-          .select([
-            'id',
-            sql<string | null>`coalesce(to_jsonb(users)->>'display_name', users.username)`.as('label'),
-          ])
+          .select(['id', sql<string | null>`coalesce(to_jsonb(users)->>'display_name', users.username)`.as('label')])
           .where('tenant_id', '=', tenantId)
           .where('id', 'in', actorIds)
           .execute();
@@ -333,7 +325,7 @@ export class AccountLedgerService {
     const repByJeId = new Map<number, string>();
     if (jeIds.length > 0) {
       try {
-        const lineReps: any[] = await (this.db as any)
+        const lineReps: any[] = await this.anyDb
           .selectFrom('journal_entry_lines as rl')
           .innerJoin('delivery_representatives as dr', (join: any) =>
             join.onRef('dr.id', '=', 'rl.partner_id').onRef('dr.tenant_id', '=', 'rl.tenant_id'),
@@ -361,7 +353,9 @@ export class AccountLedgerService {
             .filter(
               (r) =>
                 !repByJeId.has(Number(r.journal_entry_id)) &&
-                ['van_trip_settlement', 'van_load_transfer', 'van_unload_transfer'].includes(String(r.source_type || '')) &&
+                ['van_trip_settlement', 'van_load_transfer', 'van_unload_transfer'].includes(
+                  String(r.source_type || ''),
+                ) &&
                 Number(r.source_id || 0) > 0,
             )
             .map((r) => Number(r.source_id)),
@@ -369,7 +363,7 @@ export class AccountLedgerService {
       );
       if (tripSourceIds.length > 0) {
         try {
-          const tripReps: any[] = await (this.db as any)
+          const tripReps: any[] = await this.anyDb
             .selectFrom('van_sales_trips as vt')
             .innerJoin('delivery_representatives as dr', (join: any) =>
               join.onRef('dr.id', '=', 'vt.rep_id').onRef('dr.tenant_id', '=', 'vt.tenant_id'),
@@ -378,10 +372,15 @@ export class AccountLedgerService {
             .where('vt.tenant_id', '=', tenantId)
             .where('vt.id', 'in', tripSourceIds)
             .execute();
-          const byTrip = new Map<number, string>(tripReps.filter((x) => x.rep_name).map((x) => [Number(x.id), String(x.rep_name)]));
+          const byTrip = new Map<number, string>(
+            tripReps.filter((x) => x.rep_name).map((x) => [Number(x.id), String(x.rep_name)]),
+          );
           for (const r of rawRows) {
             const name = byTrip.get(Number(r.source_id || 0));
-            if (name && ['van_trip_settlement', 'van_load_transfer', 'van_unload_transfer'].includes(String(r.source_type || ''))) {
+            if (
+              name &&
+              ['van_trip_settlement', 'van_load_transfer', 'van_unload_transfer'].includes(String(r.source_type || ''))
+            ) {
               repByJeId.set(Number(r.journal_entry_id), name);
             }
           }
@@ -397,7 +396,9 @@ export class AccountLedgerService {
               if (repByJeId.has(Number(r.journal_entry_id))) return false;
               const st = String(r.source_type || '');
               return (
-                ['rep_shortage_cash_collection', 'rep_shortage_waiver', 'rep_expense_reimbursement_payout'].includes(st) ||
+                ['rep_shortage_cash_collection', 'rep_shortage_waiver', 'rep_expense_reimbursement_payout'].includes(
+                  st,
+                ) ||
                 (['rep_shortage_waiver_reversal', 'rep_shortage_transfer_settlement'].includes(st) &&
                   Number(r.resolution_settlement_item_id || 0) > 0)
               );
@@ -412,7 +413,7 @@ export class AccountLedgerService {
       );
       if (itemSourceIds.length > 0) {
         try {
-          const itemReps: any[] = await (this.db as any)
+          const itemReps: any[] = await this.anyDb
             .selectFrom('van_rep_financial_settlements as vrs')
             .innerJoin('delivery_representatives as dr', (join: any) =>
               join.onRef('dr.id', '=', 'vrs.rep_id').onRef('dr.tenant_id', '=', 'vrs.tenant_id'),
@@ -421,7 +422,9 @@ export class AccountLedgerService {
             .where('vrs.tenant_id', '=', tenantId)
             .where('vrs.id', 'in', itemSourceIds)
             .execute();
-          const byItem = new Map<number, string>(itemReps.filter((x) => x.rep_name).map((x) => [Number(x.id), String(x.rep_name)]));
+          const byItem = new Map<number, string>(
+            itemReps.filter((x) => x.rep_name).map((x) => [Number(x.id), String(x.rep_name)]),
+          );
           for (const r of rawRows) {
             const st = String(r.source_type || '');
             const lookupId = ['rep_shortage_waiver_reversal', 'rep_shortage_transfer_settlement'].includes(st)
