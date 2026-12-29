@@ -541,7 +541,6 @@ export interface MaintenanceTicketPartTable {
   product_id: number;
   product_name: string;
   qty: number;
-  bonus_qty?: ColumnType<number, number | undefined, number | undefined>;
   unit_cost: number;
   unit_price: number;
   location_id: number | null;
@@ -1782,6 +1781,7 @@ export interface PurchaseItemTable {
   product_id: number | null;
   product_name: string;
   qty: number;
+  bonus_qty?: ColumnType<number, number | undefined, number | undefined>;
   unit_cost: number;
   line_total: number;
   unit_name: string;

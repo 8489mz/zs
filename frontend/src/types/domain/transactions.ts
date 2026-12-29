@@ -68,6 +68,7 @@ export interface PurchaseItem {
   productId: string;
   name: string;
   qty: number;
+  bonusQty?: number;
   cost: number;
   total: number;
   unitName: string;

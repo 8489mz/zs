@@ -11,8 +11,8 @@ import {
 describe('purchase unit + bonus + discount cost', () => {
   it('spreads net paid value over paid + bonus quantity', () => {
     const item = buildNormalizedPurchaseItem(
-      { productId: 1, qty: 10, bonusQty: 1, cost: 540, unitName: 'كرتونة', unitMultiplier: 12 } as any,
-      { id: 1, name: 'فول سوداني' } as any,
+      { productId: 1, qty: 10, bonusQty: 1, cost: 540, unitName: 'كرتونة', unitMultiplier: 12 } as never,
+      { id: 1, name: 'فول سوداني' } as never,
     );
     expect(item.total).toBe(5400);
     const [allocated] = allocatePurchaseInvoiceDiscount([item], 540);
@@ -25,8 +25,8 @@ describe('purchase unit + bonus + discount cost', () => {
 
   it('no bonus keeps the old cost exactly', () => {
     const item = buildNormalizedPurchaseItem(
-      { productId: 1, qty: 10, cost: 540, unitName: 'كرتونة', unitMultiplier: 12 } as any,
-      { id: 1, name: 'فول سوداني' } as any,
+      { productId: 1, qty: 10, cost: 540, unitName: 'كرتونة', unitMultiplier: 12 } as never,
+      { id: 1, name: 'فول سوداني' } as never,
     );
     const [allocated] = allocatePurchaseInvoiceDiscount([item], 0);
     expect(allocated.effectiveUnitCost).toBe(540);
@@ -36,8 +36,8 @@ describe('purchase unit + bonus + discount cost', () => {
   it('rejects a negative bonus', () => {
     expect(() =>
       buildNormalizedPurchaseItem(
-        { productId: 1, qty: 10, bonusQty: -1, cost: 540 } as any,
-        { id: 1, name: 'x' } as any,
+        { productId: 1, qty: 10, bonusQty: -1, cost: 540 } as never,
+        { id: 1, name: 'x' } as never,
       ),
     ).toThrow();
   });

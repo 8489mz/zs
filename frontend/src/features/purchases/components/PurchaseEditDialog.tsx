@@ -50,9 +50,9 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
       productId: String(item.productId),
       name: item.name,
       qty: Number(item.qty || 0),
-      bonusQty: Number((item as any).bonusQty || 0),
+      bonusQty: Number(item.bonusQty || 0),
       // Stored cost spreads over qty+bonus; resubmit the paid unit price.
-      cost: Number((item as any).bonusQty || 0) > 0 && Number(item.qty || 0) > 0
+      cost: Number(item.bonusQty || 0) > 0 && Number(item.qty || 0) > 0
         ? Number(item.total || 0) / Number(item.qty)
         : Number(item.cost || 0),
       unitName: item.unitName || 'قطعة',
@@ -66,8 +66,8 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
   const baselineItems = useMemo(() => (purchase?.items || []).map((item) => ({
     productId: String(item.productId),
     qty: Number(item.qty || 0),
-    bonusQty: Number((item as any).bonusQty || 0),
-    cost: Number((item as any).bonusQty || 0) > 0 && Number(item.qty || 0) > 0
+    bonusQty: Number(item.bonusQty || 0),
+    cost: Number(item.bonusQty || 0) > 0 && Number(item.qty || 0) > 0
       ? Number(item.total || 0) / Number(item.qty)
       : Number(item.cost || 0),
     unitName: item.unitName || 'قطعة',
@@ -76,10 +76,8 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
   const normalizedItems = useMemo(() => items.map((item) => ({
     productId: item.productId,
     qty: Number(item.qty || 0),
-    bonusQty: Number((item as any).bonusQty || 0),
-    cost: Number((item as any).bonusQty || 0) > 0 && Number(item.qty || 0) > 0
-      ? Number(item.total || 0) / Number(item.qty)
-      : Number(item.cost || 0),
+    bonusQty: Number(item.bonusQty || 0),
+    cost: Number(item.cost || 0),
     unitName: item.unitName,
     unitMultiplier: item.unitMultiplier
   })), [items]);
@@ -135,9 +133,9 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
       productId: String(item.productId),
       name: item.name,
       qty: Number(item.qty || 0),
-      bonusQty: Number((item as any).bonusQty || 0),
+      bonusQty: Number(item.bonusQty || 0),
       // Stored cost spreads over qty+bonus; resubmit the paid unit price.
-      cost: Number((item as any).bonusQty || 0) > 0 && Number(item.qty || 0) > 0
+      cost: Number(item.bonusQty || 0) > 0 && Number(item.qty || 0) > 0
         ? Number(item.total || 0) / Number(item.qty)
         : Number(item.cost || 0),
       unitName: item.unitName || 'قطعة',

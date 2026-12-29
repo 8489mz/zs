@@ -246,7 +246,7 @@ export class PurchasesWriteUpdateService {
           accountId: scope.accountId,
         });
         const { removedQty: removeQty, beforeQty } = calculatePurchaseStockDecrease(
-          Number(item.qty || 0) + Number((item as any).bonus_qty || 0),
+          Number(item.qty || 0) + Number(item.bonus_qty || 0),
           item.unit_multiplier,
           availableQty,
         );
@@ -270,7 +270,7 @@ export class PurchasesWriteUpdateService {
           accountId: scope.accountId,
         });
         const { removedQty: removeQty, afterQty } = calculatePurchaseStockDecrease(
-          Number(item.qty || 0) + Number((item as any).bonus_qty || 0),
+          Number(item.qty || 0) + Number(item.bonus_qty || 0),
           item.unit_multiplier,
           availableQty,
         );

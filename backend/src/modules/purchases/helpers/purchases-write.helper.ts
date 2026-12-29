@@ -73,7 +73,7 @@ export function buildNormalizedPurchaseItem(
   }
 
   const qty = Number(item.qty || 0);
-  const bonusQty = Number((item as any).bonusQty || 0);
+  const bonusQty = Number(item.bonusQty || 0);
   const cost = Number(item.cost || 0);
   const unitMultiplier = item.unitMultiplier == null ? 1 : Number(item.unitMultiplier);
   if (
@@ -127,7 +127,10 @@ export function allocatePurchaseInvoiceDiscount(
       ...item,
       allocatedDiscount: 0,
       effectiveLineTotal: roundCurrency(item.total, digits),
-      effectiveUnitCost: (item.qty + (item.bonusQty || 0)) > 0 ? Number((roundCurrency(item.total, digits) / (item.qty + (item.bonusQty || 0))).toFixed(6)) : 0,
+      effectiveUnitCost:
+        item.qty + (item.bonusQty || 0) > 0
+          ? Number((roundCurrency(item.total, digits) / (item.qty + (item.bonusQty || 0))).toFixed(6))
+          : 0,
     }));
   }
 
@@ -137,7 +140,10 @@ export function allocatePurchaseInvoiceDiscount(
       ...item,
       allocatedDiscount: 0,
       effectiveLineTotal: roundCurrency(item.total, digits),
-      effectiveUnitCost: (item.qty + (item.bonusQty || 0)) > 0 ? Number((roundCurrency(item.total, digits) / (item.qty + (item.bonusQty || 0))).toFixed(6)) : 0,
+      effectiveUnitCost:
+        item.qty + (item.bonusQty || 0) > 0
+          ? Number((roundCurrency(item.total, digits) / (item.qty + (item.bonusQty || 0))).toFixed(6))
+          : 0,
     }));
   }
 
@@ -151,7 +157,10 @@ export function allocatePurchaseInvoiceDiscount(
       ...item,
       allocatedDiscount: 0,
       effectiveLineTotal: roundCurrency(item.total, digits),
-      effectiveUnitCost: (item.qty + (item.bonusQty || 0)) > 0 ? Number((roundCurrency(item.total, digits) / (item.qty + (item.bonusQty || 0))).toFixed(6)) : 0,
+      effectiveUnitCost:
+        item.qty + (item.bonusQty || 0) > 0
+          ? Number((roundCurrency(item.total, digits) / (item.qty + (item.bonusQty || 0))).toFixed(6))
+          : 0,
     }));
   }
 
@@ -199,7 +208,10 @@ export function allocatePurchaseInvoiceDiscount(
       ...item,
       allocatedDiscount,
       effectiveLineTotal,
-      effectiveUnitCost: (item.qty + (item.bonusQty || 0)) > 0 ? Number((effectiveLineTotal / (item.qty + (item.bonusQty || 0))).toFixed(6)) : 0,
+      effectiveUnitCost:
+        item.qty + (item.bonusQty || 0) > 0
+          ? Number((effectiveLineTotal / (item.qty + (item.bonusQty || 0))).toFixed(6))
+          : 0,
     };
   });
 }

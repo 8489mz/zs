@@ -136,7 +136,6 @@ export function usePurchaseOrderSubmit({
   warehouses,
   paymentType,
   cashPayout,
-  discount,
   discountAmount,
   rawBranches,
   rawLocations,

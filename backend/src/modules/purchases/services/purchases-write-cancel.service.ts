@@ -231,7 +231,7 @@ export class PurchasesWriteCancelService {
           removedQty: removeQty,
           beforeQty,
           afterQty,
-        } = calculatePurchaseStockDecrease(Number(item.qty || 0) + Number((item as any).bonus_qty || 0), item.unit_multiplier, availableQty);
+        } = calculatePurchaseStockDecrease(Number(item.qty || 0) + Number(item.bonus_qty || 0), item.unit_multiplier, availableQty);
         if (beforeQty < removeQty)
           throw new AppError(
             `Cannot cancel purchase because stock would go negative for product #${item.product_id}`,

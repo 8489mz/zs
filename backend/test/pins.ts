@@ -17,7 +17,7 @@
  * moves the reality (new invariant entry / boundary change).
  */
 
-export const GUARD_TAIL_INV = 'INV-VAN-TYPED-QTY';
+export const GUARD_TAIL_INV = 'INV-PURCHASE-UNIT-BONUS-DISCOUNT';
 
 export const PINNED_BACKEND_TOTAL = 700;
 export const PINNED_FRONTEND_TOTAL = 101;
@@ -32,5 +32,5 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * tail (last) migration name equal these literals. Adding a migration
  * = bump both here in the same package.
  */
-export const MIGRATION_COUNT = 493;
+export const MIGRATION_COUNT = 494;
 export const MIGRATION_TAIL = '2040000000394_system_error_issues';
