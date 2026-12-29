@@ -146,6 +146,7 @@ export function VanQtyStepper({
         </button>
         <DecimalTextInput
           ref={inputRef}
+          className="van-qty-input"
           data-van-qty-input="true"
           aria-label={ariaLabel}
           title="اضغط لكتابة الكمية"
