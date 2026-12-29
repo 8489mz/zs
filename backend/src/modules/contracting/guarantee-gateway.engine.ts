@@ -79,7 +79,7 @@ export function assertAdvancePaymentGate(input: AdvancePaymentGateInput): Advanc
 
   if (matchingGuarantees.length === 0) {
     throw new BadRequestException(
-      'بوابة الاعتماد الرقابية G1: محظور صرف الدفعة المقدمة قطيعاً لعدم وجود خطاب ضمان دفعة مقدمة سارٍ (Advance Payment Guarantee) مسجل للمقاول/المشروع',
+      'بوابة الاعتماد الرقابية G1: لا يمكن صرف الدفعة المقدمة لعدم وجود خطاب ضمان دفعة مقدمة سارٍ مسجل للمقاول أو المشروع.',
     );
   }
 
@@ -105,11 +105,11 @@ export function assertAdvancePaymentGate(input: AdvancePaymentGateInput): Advanc
       const maxAvailable = Math.max(...sorted.map((g) => Number(g.amount)));
       if (priorDisbursed > 0) {
         throw new BadRequestException(
-          `بوابة الاعتماد الرقابية G1 (المعيار التراكمي G1-C): قيمة خطاب الضمان المتوفر (${maxAvailable.toLocaleString('en-US')} ج.م) غير كافية لتغطية إجمالي الدفعات المقدمة التراكمية (${totalCumulativeExposure.toLocaleString('en-US')} ج.م: منصرف سابق ${priorDisbursed.toLocaleString('en-US')} ج.م + دفعة حالية مطلوبة ${requestedDisbursementAmount.toLocaleString('en-US')} ج.م)`,
+          `بوابة الاعتماد الرقابية G1 (G1-C): قيمة خطاب الضمان (${maxAvailable.toLocaleString('en-US')} ج.م) غير كافية لتغطية إجمالي الدفعات المقدمة (${totalCumulativeExposure.toLocaleString('en-US')} ج.م: منصرف سابق ${priorDisbursed.toLocaleString('en-US')} + دفعة حالية ${requestedDisbursementAmount.toLocaleString('en-US')} ج.م).`,
         );
       } else {
         throw new BadRequestException(
-          `بوابة الاعتماد الرقابية G1: قيمة خطاب الضمان المتوفر (${maxAvailable.toLocaleString('en-US')} ج.م) غير كافية لتغطية الدفعة المقدمة المطلوبة (${requestedDisbursementAmount.toLocaleString('en-US')} ج.م)`,
+          `بوابة الاعتماد الرقابية G1: قيمة خطاب الضمان (${maxAvailable.toLocaleString('en-US')} ج.م) غير كافية لتغطية الدفعة المقدمة المطلوبة (${requestedDisbursementAmount.toLocaleString('en-US')} ج.م).`,
         );
       }
     }
@@ -117,7 +117,7 @@ export function assertAdvancePaymentGate(input: AdvancePaymentGateInput): Advanc
     const anyUnexpired = sorted.find((g) => g.expiry_date >= disbursementDate);
     if (!anyUnexpired) {
       throw new BadRequestException(
-        `بوابة الاعتماد الرقابية G1: خطاب ضمان الدفعة المقدمة رقم (${sorted[0].guarantee_number}) منتهي الصلاحية بتاريخ (${sorted[0].expiry_date}) قبل تاريخ الصرف (${disbursementDate})`,
+        `بوابة الاعتماد الرقابية G1: خطاب ضمان الدفعة المقدمة رقم (${sorted[0].guarantee_number}) انتهت صلاحيته بتاريخ (${sorted[0].expiry_date}) قبل تاريخ الصرف (${disbursementDate}).`,
       );
     }
 

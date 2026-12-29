@@ -608,7 +608,7 @@ export function ClientQuotationModal({
       open={isOpen}
       onClose={onClose}
       title={t('contracting.client_quotation_modal.s0', "عرض سعر مالي رسمي للمالك والضرائب والتأمينات")}
-      subtitle={t('contracting.client_quotation_modal.s1', "احتساب القيمة المضافة، وتأمينات المقاولة الاجتماعية، ومصاريف الإشراف مع تصدير إكسيل مسعر وطباعة PDF رسمية")}
+      subtitle={t('contracting.client_quotation_modal.s1', "احتساب ضريبة القيمة المضافة والتأمينات ومصاريف الإشراف، مع التصدير إلى Excel وطباعة PDF.")}
       width="min(1150px, 96vw)"
       minHeight="min(640px, 88vh)"
       footerActions={

@@ -93,7 +93,7 @@ export function CashFlowStatementPage() {
       <main className="document-prototype-column" style={{ paddingBottom: '32px' }}>
         <PageHeader
           title={t('accounting.cash_flow_statement_page.s0', "قائمة التدفقات النقدية المعيارية")}
-          description={t('accounting.cash_flow_statement_page.s1', "Statement of Cash Flows (IAS 7) — تصنيف حركة السيولة النقدية ومطابقتها التلقائية مع واقع الخزائن والبنوك.")}
+          description={t('accounting.cash_flow_statement_page.s1', "تصنيف التدفقات النقدية (IAS 7) ومطابقتها التلقائية مع أرصدة الخزائن والبنوك.")}
           badge={
             report ? (
               <span className="nav-pill">

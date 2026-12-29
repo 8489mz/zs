@@ -268,12 +268,12 @@ export default function ShipmentDetailsPage() {
       ];
       const unattributed = missingPayeeComponents.find((c) => c.amount > 0 && !c.payeeId && !effectiveReason);
       if (unattributed) {
-        toast.error(`لا يمكن ترحيل بند التكلفة (${unattributed.label}) بلا مورد محدد: حدد مورد البند أو سجل سبب عدم قابلية التخصيص قبل تأكيد الوصول. [IMPORT_COMPONENT_PAYEE_REQUIRED]`);
+        toast.error(`لا يمكن ترحيل بند التكلفة (${unattributed.label}) دون تحديد المورد أو تسجيل سبب عدم التخصيص.`);
         return;
       }
       const confirmed = await systemConfirm({
         title: 'تأكيد وصول الحاوية وترحيل المخزون واليومية العامة',
-        message: 'تنبيه محاسبي ومخزني: تغيير الحالة إلى (تم الوصول Arrived) سيقوم بإدخال الأصناف فوراً إلى رصيد المخزن المحدد، حساب متوسط التكلفة المرجح، إنشاء سند استلام نهائي، وإثبات قيد التكلفة المحملة في اليومية العامة. لا يمكن تعديل الكميات بعد الترحيل إلا بتسوية جردية معتمدة. هل ترغب في المتابعة؟',
+        message: 'تغيير الحالة إلى «تم الوصول» سيُدخل الأصناف للمخزن، ويحسب متوسط التكلفة، ويُنشئ سند استلام وقيد يومية نهائياً. لا يمكن تعديل الكميات لاحقاً إلا بتسوية جردية معتمدة، هل تريد المتابعة؟',
         variant: 'danger',
       });
       if (!confirmed) return;
@@ -338,7 +338,7 @@ export default function ShipmentDetailsPage() {
     }
     const confirmed = await systemConfirm({
       title: 'تأكيد عكس سند الاستلام المرحل',
-      message: 'سيتم استعادة المخزون ومتوسط التكلفة والباتشات، وعكس قيد اليومية الأصلي بقيد عكسي مرتبط، ولا يمكن التراجع عن العكس إلا بسند استلام جديد. هل ترغب في المتابعة؟',
+      message: 'سيتم عكس سند الاستلام واستعادة أرصدة المخزون والدفعات وإصدار قيد عكسي مرتبط؛ ولا يمكن التراجع إلا بسند جديد. هل تريد المتابعة؟',
       variant: 'danger',
     });
     if (!confirmed) return;

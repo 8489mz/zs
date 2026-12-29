@@ -90,7 +90,7 @@ export function CreateSalesOrderPageBasicInfo({ t, handleFileUpload, attachments
           <input
             className="purchase-prototype-field-input"
             type="text"
-            placeholder={t('sales.create_sales_order_page.s15', "ابحث عن رقم تليفون أو أدخله...")}
+            placeholder={t('sales.create_sales_order_page.s15', "ابحث برقم الهاتف أو أدخله...")}
             value={customerPhone}
             onChange={(e) => setCustomerPhone(e.target.value)}
           />

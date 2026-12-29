@@ -125,7 +125,7 @@ export function useRequisitionSubmit({
     if (!pendingRequisition) return;
     const confirmed = await systemConfirm({
       title: 'إلغاء طلب إذن التحميل المعلق',
-      message: `هل أنت متأكد من إلغاء طلب إذن التحميل #${pendingRequisition.docNo}؟ سيتم إلغاؤه من لوحة المشرف واسترجاع الأصناف بالسلة لتتمكن من تعديل كمياتها وإعادة الإرسال.`,
+      message: `تأكيد إلغاء طلب إذن التحميل #${pendingRequisition.docNo}؟ ستُستعاد الأصناف إلى السلة لتعديلها وإعادة الإرسال.`,
       confirmText: 'نعم، إلغاء واسترجاع الأصناف',
       cancelText: 'تراجع',
     });
@@ -283,7 +283,7 @@ export function useRequisitionSubmit({
     if (dispatchImmediately) {
       const ok = await systemConfirm({
         title: 'اعتماد وصرف وتحميل السيارة فوراً',
-        message: `هل تود صرف هذه الأصناف (${distinctItemsCount} صنف بإجمالي ${totalUnitsCount} وحدة) من المستودع وتحميل سيارة المندوب "${driverName}" وبدء رحلة التوزيع فوراً؟`,
+        message: `تأكيد صرف ${distinctItemsCount} صنف (${totalUnitsCount} وحدة) لتحميل سيارة "${driverName}" وبدء الرحلة فوراً؟`,
         confirmText: 'صرف وتحميل السيارة وبدء الرحلة',
         cancelText: 'إلغاء',
         variant: 'primary',

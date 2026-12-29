@@ -393,7 +393,7 @@ export const PosCartItemRow = memo(function PosCartItemRow({
         {isWeightedQtyLocked ? (
           <div
             className="pos-cart-qty-locked-badge"
-            title={t('pos.scale_weight_locked_hint', 'وزن مقفول من استيكر الميزان — لتغيير الوزن احذف السطر وأعد مسح الاستيكر الجديد')}
+            title={t('pos.scale_weight_locked_hint', 'الوزن مقفل من ملصق الميزان — لتعديله احذف السطر وأعد مسح الملصق الجديد')}
             style={{
               display: 'inline-flex',
               alignItems: 'center',

@@ -336,7 +336,7 @@ export function createPosWorkspaceAsyncActions(
       const endingBalance = roundMoneyValue(priorBalance + remainingToDebt, bookDigits);
       const confirmed = await systemConfirm({
         title: 'تأكيد الدفع الجزئي',
-        message: `قيمة الفاتورة: ${total} — المدفوع الآن: ${effectivePaidAmount} — المتبقي على حساب العميل: ${remainingToDebt} — الحساب السابق عليه: ${priorBalance} — المتبقي عليه بعد الفاتورة: ${endingBalance}. هل تؤكد ترحيل المتبقي على حساب العميل؟`,
+        message: `قيمة الفاتورة: ${total} | المدفوع: ${effectivePaidAmount} | المتبقي على حساب العميل: ${remainingToDebt} | الرصيد السابق: ${priorBalance} | الرصيد الجديد: ${endingBalance}. هل تؤكد ترحيل المتبقي على حساب العميل؟`,
         confirmText: 'تأكيد وترحيل المتبقي',
         cancelText: 'إلغاء',
       });

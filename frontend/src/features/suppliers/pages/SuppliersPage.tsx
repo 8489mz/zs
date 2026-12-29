@@ -78,7 +78,7 @@ export function SuppliersPage() {
         <ActionConfirmDialog
           open={Boolean(controller.supplierToDelete)}
           title={__t('suppliers.suppliers_page.s2', "تأكيد حذف المورد")}
-          description={controller.supplierToDelete ? `سيتم حذف المورد ${controller.supplierToDelete.name}. إذا كان المورد مستخدمًا داخل أصناف فعالة فسيمنع الخادم الحذف، وسيظهر السبب مباشرة.` : ''}
+          description={controller.supplierToDelete ? `سيتم حذف المورد "${controller.supplierToDelete.name}". إذا كان مرتبطاً بأصناف نشطة فسيُرفض الحذف مع توضيح السبب.` : ''}
           confirmLabel={__t('suppliers.suppliers_page.s3', "نعم، حذف المورد")}
           isBusy={controller.deleteMutation.isPending}
           onCancel={() => controller.setSupplierToDelete(null)}
@@ -95,7 +95,7 @@ export function SuppliersPage() {
         <ActionConfirmDialog
           open={controller.bulkDeleteOpen}
           title={__t('suppliers.suppliers_page.s4', "تأكيد حذف الموردين المحددين")}
-          description={controller.selectedSuppliers.length ? `سيتم محاولة حذف ${controller.selectedSuppliers.length} موردًا دفعة واحدة. أي مورد مستخدم داخل أصناف أو حركات قائمة سيرفضه الخادم وسيظهر السبب بعد المحاولة.` : __t('suppliers.suppliers_page.s5', "لا يوجد موردون محددون.")}
+          description={controller.selectedSuppliers.length ? `سيتم حذف ${controller.selectedSuppliers.length} موردين. أي مورد مرتبط بأصناف أو حركات قائمة سيُستثنى مع عرض السبب.` : __t('suppliers.suppliers_page.s5', "لا يوجد موردون محددون.")}
           confirmLabel={__t('suppliers.suppliers_page.s6', "نعم، حذف المحدد")}
           isBusy={controller.bulkDeleteMutation.isPending}
           onCancel={() => controller.setBulkDeleteOpen(false)}

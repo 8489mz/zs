@@ -61,7 +61,7 @@ export default function ManufacturingSettingsPage() {
       ]}
       title={t('manufacturing.manufacturing_settings_page.s2', "إعدادات التصنيع")}
     >
-        <FormSection title={t('manufacturing.manufacturing_settings_page.s3', "المخازن الافتراضية للتصنيع")} description={t('manufacturing.manufacturing_settings_page.s4', "اختر المخزن الافتراضي الذي ستتم عليه عمليات التصنيع وصرف المواد الخام بشكل آلي ما لم يتم تحديد مخزن آخر في أمر الإنتاج.")}>
+        <FormSection title={t('manufacturing.manufacturing_settings_page.s3', "المخازن الافتراضية للتصنيع")} description={t('manufacturing.manufacturing_settings_page.s4', "حدد المخزن الافتراضي لعمليات التصنيع وصرف المواد الخام تلقائياً ما لم يُحدد مخزن آخر بأمر الإنتاج.")}>
           <div style={{ maxWidth: '400px', marginBottom: '24px' }}>
             <SearchableCombobox
               label={t('manufacturing.manufacturing_settings_page.s5', "المخزن الافتراضي لصالة الإنتاج")}

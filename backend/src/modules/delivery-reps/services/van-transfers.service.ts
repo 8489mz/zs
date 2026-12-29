@@ -105,7 +105,7 @@ export class VanTransfersService {
           trip.settlement_status === 'submitted_by_rep')
       ) {
         throw new AppError(
-          `لا يمكن التحويل بين السيارتين لأن رحلة ${sideLabel} #${Number(trip.id)} تمت تصفيتها أو تقديمها للتصفية (${trip.settlement_status || trip.status})`,
+          `لا يمكن التحويل بين السيارتين لأن رحلة ${sideLabel} #${Number(trip.id)} ${trip.settlement_status === 'submitted_by_rep' ? 'مقدّمة للتصفية' : 'تمت تصفيتها أو إغلاقها'}.`,
           'VAN_TRIP_SETTLED_TRANSFER_LOCKED',
           409,
         );

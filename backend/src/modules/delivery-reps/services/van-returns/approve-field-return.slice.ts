@@ -693,7 +693,7 @@ export class ApproveFieldReturnSlice {
               });
             } catch {
               throw new AppError(
-                `كمية المرتجع المؤقتة المسجلة (${provisionalTotal} قطعة) لا تطابق كمية الاعتماد بمعامل سطر الفاتورة (${expectedPieces} قطعة) والفرق مش متاح في العربية — راجع مخزون العربية قبل الاعتماد`,
+                `كمية المرتجع المؤقتة المسجلة (${provisionalTotal} قطعة) لا تطابق الكمية المعتمدة حسب وحدة الفاتورة (${expectedPieces} قطعة)، والفرق غير متوفر بمخزون السيارة؛ يرجى مراجعة مخزون السيارة قبل الاعتماد.`,
                 'RETURN_PROVISIONAL_QTY_MISMATCH',
                 409,
               );

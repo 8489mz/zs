@@ -737,7 +737,7 @@ export class RefundLegsClusterSlice {
     if (refundMethod === 'account') {
       if (legs.totalRemaining != null && amount > roundMoney(legs.totalRemaining, moneyDigits) + tolerance) {
         throw new AppError(
-          `قيمة المرتجع (${amount} ج.م) أكبر من المتبقي القابل للرد من الفاتورة (${roundMoney(legs.totalRemaining, moneyDigits)} ج.م) بعد المرتجعات السابقة — قلّل الكمية أو راجع الفاتورة الأصلية`,
+          `قيمة المرتجع (${amount} ج.م) تتجاوز المتبقي القابل للرد من الفاتورة (${roundMoney(legs.totalRemaining, moneyDigits)} ج.م) بعد المرتجعات السابقة؛ يرجى تخفيض الكمية أو مراجعة الفاتورة الأصلية.`,
           'REFUND_EXCEEDS_INVOICE_NET',
           400,
         );

@@ -87,7 +87,7 @@ export function VanRoutesKpiAdminTab() {
 
       if (res && res.stats) {
         toast.success(
-          `تم ترتيب خط «${routeFilter}» جغرافياً بنجاح! توفير ${res.stats.savedDistanceKm} كم (${res.stats.savingsPercent}%) وتحديث تسلسل ${res.persistedCount || res.orderedStops.length} عميل.`,
+          `تم تحسين خط «${routeFilter}» بتوفير ${res.stats.savedDistanceKm} كم (${res.stats.savingsPercent}%) وتحديث تسلسل ${res.persistedCount || res.orderedStops.length} عميل.`,
         );
         refetchCustomerRoutes();
       }

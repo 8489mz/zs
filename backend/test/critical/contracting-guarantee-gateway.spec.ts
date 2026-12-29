@@ -93,7 +93,7 @@ function runGuaranteeGatewayTestSuite() {
     }
 
     assert.notStrictEqual(thrownError, null, 'يجب حظر الصرف عند انتهاء تاريخ سريان الضمان');
-    assert.match(thrownError.message, /منتهي الصلاحية/);
+    assert.match(thrownError.message, /انتهت صلاحيته/);
     console.log('[PASS] اختبار 3: حظر صرف الدفعة المقدمة عند انتهاء سريان خطاب الضمان (نجاح)');
   }
 

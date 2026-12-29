@@ -219,7 +219,7 @@ export function CustomerPaymentForm({ customers, activeCustomerId, disabled = fa
                     },
                     ...customerJobs.map((j) => ({
                       value: String(j.id),
-                      label: `عملية #${j.job_number} (${j.pol_name} ➔ ${j.pod_name}) — المستحق: ${formatCurrency(j.unpaid)}`,
+                      label: `عملية #${j.job_number} (${j.pol_name} إلى ${j.pod_name}) — المستحق: ${formatCurrency(j.unpaid)}`,
                     })),
                   ]}
                   placeholder={t('accounts.payment_forms.s5', "اختر الشحنة لتسديدها مباشرة أو اتركها على الحساب...")}

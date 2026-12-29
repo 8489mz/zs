@@ -338,7 +338,7 @@ export function SaleProducts({
                         }}
                         title={t('delivery_reps.van_sale_tab.s38', "تحديد الصنف كبونص عيني ترويجي مجاني")}
                       >
-                        {c.isBonus ? t('delivery_reps.van_sale_tab.s39', "✓ بونص") : t('delivery_reps.van_sale_tab.s40', "+ بونص")}
+                        {c.isBonus ? t('delivery_reps.van_sale_tab.s39', "بونص") : t('delivery_reps.van_sale_tab.s40', "+ بونص")}
                       </button>
                     )}
 

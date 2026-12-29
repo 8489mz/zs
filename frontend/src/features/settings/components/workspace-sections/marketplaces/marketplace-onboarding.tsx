@@ -374,7 +374,7 @@ export const MarketplaceOnboardingTab: React.FC<MarketplaceOnboardingTabProps> =
                               padding: '2px 6px',
                             }}
                           >
-                            {item.key === 'letter_of_auth' ? t('settings.workspace_sections.settings_marketplaces_section.s84', "استعراض وطباعة الخطاب ➔") : t('settings.workspace_sections.settings_marketplaces_section.s85', "تحديث البيان ➔")}
+                            {item.key === 'letter_of_auth' ? t('settings.workspace_sections.settings_marketplaces_section.s84', "استعراض وطباعة الخطاب") : t('settings.workspace_sections.settings_marketplaces_section.s85', "تحديث البيان")}
                           </button>
                         </div>
                       </div>

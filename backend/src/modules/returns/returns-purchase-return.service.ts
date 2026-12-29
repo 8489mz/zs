@@ -422,7 +422,7 @@ export class ReturnsPurchaseReturnService {
         );
         if (withSource.length > 1 || (!withSource.length && candidates.length > 1)) {
           throw new AppError(
-            `تشغيلة ${sourceBatchNumber} موجودة في سجلّي التشغيلات معاً؛ يلزم مصالحة قبل المرتجع (batch ${sourceBatchNumber} exists in both batch ledgers)`,
+            `التشغيلة ${sourceBatchNumber} مسجلة في أكثر من سجل تشغيلات؛ يرجى مراجعة ومصالحة رصيد التشغيلة قبل إتمام المرتجع.`,
             'PURCHASE_RETURN_BATCH_RECONCILIATION_REQUIRED',
             409,
           );
@@ -433,7 +433,7 @@ export class ReturnsPurchaseReturnService {
         const sourceAvailable = sourceLots.reduce((max, lot) => Math.max(max, lot.quantity), 0);
         if (!sourceLots.length || sourceAvailable + 0.000001 < preparedLine.stockDelta) {
           throw new AppError(
-            `تشغيلة الشراء ${sourceBatchNumber} غير موجودة بالمخزن الأصلي أو كميتها ناقصة (المتبقي ${sourceAvailable} من ${preparedLine.stockDelta})؛ يلزم مصالحة قبل المرتجع (batch ${sourceBatchNumber} missing or already consumed)`,
+            `تشغيلة الشراء ${sourceBatchNumber} غير متوفرة بالكمية الكافية في المخزن الأصلي (المتبقي ${sourceAvailable} من ${preparedLine.stockDelta})؛ يرجى مراجعة ومصالحة رصيد التشغيلة قبل إتمام المرتجع.`,
             'PURCHASE_RETURN_BATCH_RECONCILIATION_REQUIRED',
             409,
           );

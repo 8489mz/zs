@@ -106,7 +106,7 @@ export function VanFieldReturnsAdminTab() {
   const handleApprove = async (ret: VanFieldReturnRecord) => {
     const ok = await systemConfirm({
       title: 'اعتماد إذن المرتجع الميداني',
-      message: `تأكيد اعتماد المرتجع ${ret.docNo} للعميل «${ret.customerName}»: الرصيد الحالي ${Number(ret.customerBalance || 0).toFixed(2)} ${getGlobalCurrencySymbol()}، قيمة المرتجع ${ret.totalAmount.toFixed(2)}، ${ret.refundMethod === 'cash' ? 'تبقى المديونية دون تغيير ويُرد المبلغ نقداً من عهدة السيارة' : `يصبح الرصيد المستحق ${Math.max(0, Number(ret.customerBalance || 0) - ret.totalAmount).toFixed(2)}${ret.totalAmount > Number(ret.customerBalance || 0) ? ` مع رصيد دائن للعميل بقيمة ${(ret.totalAmount - Number(ret.customerBalance || 0)).toFixed(2)}` : ''}`}.`,
+      message: `اعتماد المرتجع ${ret.docNo} للعميل «${ret.customerName}» بقيمة ${ret.totalAmount.toFixed(2)} ${getGlobalCurrencySymbol()} (الرصيد الحالي ${Number(ret.customerBalance || 0).toFixed(2)}): ${ret.refundMethod === 'cash' ? 'تبقى المديونية كما هي ويُرد المبلغ نقداً من عهدة السيارة' : `يصبح الرصيد ${Math.max(0, Number(ret.customerBalance || 0) - ret.totalAmount).toFixed(2)}${ret.totalAmount > Number(ret.customerBalance || 0) ? ` مع رصيد دائن ${(ret.totalAmount - Number(ret.customerBalance || 0)).toFixed(2)}` : ''}`}.`,
       confirmText: 'اعتماد وقبول المرتجع',
       cancelText: 'إلغاء',
       variant: 'primary',

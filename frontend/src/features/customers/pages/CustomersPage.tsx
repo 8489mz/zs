@@ -98,7 +98,7 @@ export function CustomersPage() {
         <ActionConfirmDialog
           open={Boolean(controller.customerToDelete)}
           title={__t('customers.customers_page.s3', "تأكيد حذف العميل")}
-          description={controller.customerToDelete ? `سيتم حذف العميل ${controller.customerToDelete.name}. إذا كان مرتبطًا بحركات بيع أو تحصيل فسيرفض الخادم الحذف مع إظهار السبب.` : ''}
+          description={controller.customerToDelete ? `سيتم حذف العميل "${controller.customerToDelete.name}". لن يُحذف العميل إذا كان مرتبطاً بحركات بيع أو تحصيل.` : ''}
           confirmLabel={__t('customers.customers_page.s4', "نعم، حذف العميل")}
           isBusy={controller.deleteMutation.isPending}
           onCancel={() => controller.setCustomerToDelete(null)}
@@ -115,7 +115,7 @@ export function CustomersPage() {
         <ActionConfirmDialog
           open={controller.bulkDeleteOpen}
           title={__t('customers.customers_page.s5', "تأكيد حذف العملاء المحددين")}
-          description={controller.selectedCustomers.length ? `سيتم محاولة حذف ${controller.selectedCustomers.length} عميلًا دفعة واحدة. أي عميل مرتبط بحركات قائمة سيرفضه الخادم وسيظهر السبب بعد المحاولة.` : __t('customers.customers_page.s6', "لا يوجد عملاء محددون.")}
+          description={controller.selectedCustomers.length ? `سيتم حذف ${controller.selectedCustomers.length} عملاء محددين؛ سيتم تخطي أي عميل مرتبط بحركات قائمة وعرض السبب.` : __t('customers.customers_page.s6', "لا يوجد عملاء محددون.")}
           confirmLabel={__t('customers.customers_page.s7', "نعم، حذف المحدد")}
           isBusy={controller.bulkDeleteMutation.isPending}
           onCancel={() => controller.setBulkDeleteOpen(false)}

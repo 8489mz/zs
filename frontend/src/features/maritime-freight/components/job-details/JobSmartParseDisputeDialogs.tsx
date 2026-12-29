@@ -96,7 +96,7 @@ export function JobSmartParseDisputeDialogs({
     if (!overrideInvoice || !job) return;
 
     if (user?.id && overrideInvoice.createdBy && String(user.id) === String(overrideInvoice.createdBy)) {
-      toast.error('لا يمكنك اعتماد التجاوز المالي بنفسك (يجب أن يعتمد الفاتورة مسؤول مالي آخر تطبيقاً لمبدأ فصل المهام Maker-Checker)');
+      toast.error('لا يمكنك اعتماد التجاوز المالي بنفسك؛ يتطلب الأمر موافقة مسؤول مالي آخر تطبيقاً لمبدأ فصل المهام.');
       return;
     }
 
@@ -125,7 +125,7 @@ export function JobSmartParseDisputeDialogs({
 
   const handleParseBookingEmail = async () => {
     if (!smartParseText.trim()) {
-      toast.warning('يرجى لصق نص إيميل أو تأكيد الحجز أولاً');
+      toast.warning('يرجى لصق نص رسالة تأكيد الحجز أولاً.');
       return;
     }
     try {
@@ -213,18 +213,18 @@ export function JobSmartParseDisputeDialogs({
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }} dir="rtl">
             <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '0.78rem', color: '#334155', lineHeight: 1.6 }}>
-              {t('maritime_freight.job_details_modal.s325', "انسخ نص إيميل تأكيد الحجز (Booking Confirmation) المستلم من الخط الملاحي أو الوكيل والصقه في الحقل أدناه. سيقوم الذكاء الاصطناعي ومحلل النصوص باستخراج رقم الحجز، اسم السفينة، رقم الرحلة، تواريخ ETD / ETA، موعد Cut-off، ورقم البوليصة والحاويات تمهيداً لمراجعتها واعتمادها بنقرة واحدة.")}
+              {t('maritime_freight.job_details_modal.s325', "الصق نص رسالة تأكيد الحجز (Booking Confirmation) المستلمة من الخط الملاحي لاستخراج رقم الحجز والسفينة والرحلة وتواريخ ETD/ETA والحاويات تلقائياً.")}
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
-                {t('maritime_freight.job_details_modal.s326', "نص تأكيد الحجز أو محتوى الإيميل الملاحي *")}
+                {t('maritime_freight.job_details_modal.s326', "نص تأكيد الحجز أو البريد الإلكتروني الملاحي *")}
               </label>
               <textarea
                 rows={6}
                 value={smartParseText}
                 onChange={(e) => setSmartParseText(e.target.value)}
-                placeholder={t('maritime_freight.job_details_modal.s327', "الصق نص إيميل تأكيد الحجز هنا (مثال: Booking Confirmation: MSK12345678, Vessel: MAERSK MC-KINNEY MOLLER, Voyage: 2401E, ETD: 2026-09-20, ETA: 2026-10-05, Port Cut-off: 2026-09-18, Containers: MSKU1234567, MSKU7654321)...")}
+                placeholder={t('maritime_freight.job_details_modal.s327', "الصق نص رسالة تأكيد الحجز هنا (رقم الحجز، السفينة، الرحلة، ETD/ETA، أرقام الحاويات)...")}
                 style={{
                   width: '100%',
                   borderRadius: '8px',

@@ -49,7 +49,7 @@ export class OfflineReleasesSimulate {
 
     const intermediate = allApproved.filter((r) => compareSemver(r.version, fromVer) > 0);
     const cumulativeChangelog = intermediate
-      .map((r) => `### 📦 الإصدار ${r.version}\n${r.changelog || 'تحسينات شاملة.'}`)
+      .map((r) => `### الإصدار ${r.version}\n${r.changelog || 'تحسينات شاملة.'}`)
       .join('\n\n---\n\n');
 
     return {
@@ -75,27 +75,27 @@ export class OfflineReleasesSimulate {
         },
         {
           step: 3,
-          title: 'فحص الحزمة وتطابق الـ SHA256 Checksums',
+          title: 'فحص سلامة الحزمة وبصمة التحقق (SHA-256)',
           status: 'completed',
-          message: 'جميع الملفات والـ Hash سليمة 100% ولا توجد أي ملفات تالفة أو محقونة.',
+          message: 'جميع ملفات التحديث سليمة ومطابقة لبصمة التحقق بالكامل.',
         },
         {
           step: 4,
-          title: 'تطبيق ملفات الباك إند والفرونت إند',
+          title: 'تطبيق ملفات النظام والواجهة',
           status: 'completed',
-          message: `تم استبدال مجلدات dist بالكامل للإصدار ${targetVer} بنجاح.`,
+          message: `تم تحديث ملفات التشغيل للإصدار ${targetVer} بنجاح.`,
         },
         {
           step: 5,
-          title: 'تشغيل ترقيات قاعدة البيانات (Kysely Migrations)',
+          title: 'ترقية هيكل قاعدة البيانات',
           status: 'completed',
-          message: 'تم فحص وتطبيق كافة المايجريشنز التراكمية على قاعدة البيانات المحلية بنجاح.',
+          message: 'تم فحص وتطبيق كافة تحديثات قاعدة البيانات المحلية بنجاح.',
         },
         {
           step: 6,
-          title: 'تحديث علامة الإصدار (.app_version)',
+          title: 'تحديث رقم الإصدار المثبّت',
           status: 'completed',
-          message: `تم تحديث ملف الإصدار إلى: ${targetVer}.`,
+          message: `تم تحديث رقم الإصدار إلى: ${targetVer}.`,
         },
         {
           step: 7,

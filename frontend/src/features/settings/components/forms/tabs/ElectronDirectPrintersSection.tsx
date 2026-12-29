@@ -51,7 +51,7 @@ export function ElectronDirectPrintersSection({
       title={t('settings.forms.tabs.printing_settings_tab.s187', 'الطابعات المباشرة (نسخة الإلكترون)')}
       description={t(
         'settings.forms.tabs.printing_settings_tab.s188',
-        'اختر طابعات ويندوز المتصلة بالجهاز للطباعة المباشرة وتذكّرها تلقائياً بدون نافذة تأكيد في كل مرة (اختياري).',
+        'حدد طابعات النظام المتصلة للطباعة المباشرة تلقائياً دون نافذة تأكيد في كل مرة (اختياري).',
       )}
     >
       <div className="document-prototype-grid compact-grid-2">

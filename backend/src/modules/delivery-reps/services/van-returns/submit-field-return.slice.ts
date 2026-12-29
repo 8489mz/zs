@@ -374,7 +374,7 @@ export class SubmitFieldReturnSlice {
           wasBlocked: true,
           severity: 'critical',
           titleAr: 'تلاعب بتضخيم سعر المرتجع فوق السعر الصافي للبيع',
-          detailsAr: `حاول المندوب رد الصنف "${line.product_name || item.productId}" بسعر (${item.unitPrice} ج.م) أعلى من سعر بيعه الصافي بعد الخصم (${netUnit} ج.م) لتضخيم رصيد العميل أو سحب كاش إضافي.`,
+          detailsAr: `حاول المندوب رد الصنف "${line.product_name || item.productId}" بسعر (${item.unitPrice} ج.م) أعلى من سعر بيعه الصافي بعد الخصم (${netUnit} ج.م) لتضخيم رصيد العميل أو سحب نقدية إضافية.`,
           attemptedAmount: totalAmount,
           referenceType: 'sale',
           referenceId: Number(payload.saleId),
@@ -547,7 +547,7 @@ export class SubmitFieldReturnSlice {
       }
       if (String(lockedTripRow.settlement_status || '') === 'submitted_by_rep') {
         throw new AppError(
-          'الرحلة اتقدمت للتصفية ولسه بانتظار اعتماد المشرف — مش هينفع تسجيل مرتجع جديد عليها دلوقتي، استنى اعتماد التصفية أو كلّم المشرف',
+          'تم تقديم الرحلة للتصفية وهي بانتظار اعتماد المشرف؛ لا يمكن تسجيل مرتجع جديد عليها حالياً. يرجى انتظار اعتماد التصفية أو التواصل مع المشرف.',
           'TRIP_SUBMITTED_FOR_SETTLEMENT',
           409,
         );
@@ -626,7 +626,7 @@ export class SubmitFieldReturnSlice {
             tenantId,
             accountId,
             movementType: 'van_sale_return_provisional',
-            note: 'مرتجع ميداني بانتظار اعتماد المشرف — بضاعة في العربية قابلة للبيع',
+            note: 'مرتجع ميداني بانتظار اعتماد المشرف — بضاعة بالسيارة قابلة للبيع',
             referenceType: 'van_field_return',
             referenceId: returnId,
             skipGlobalUpdate: false,

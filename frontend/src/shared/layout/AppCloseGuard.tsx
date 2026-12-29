@@ -44,7 +44,7 @@ export function AppCloseGuard() {
     <ActionConfirmDialog
       open={isOpen}
       title={t('shared.layout.app_close_guard.s0', "تأكيد إغلاق المنظومة")}
-      description={t('shared.layout.app_close_guard.s1', "هل أنت متأكد من رغبتك في إغلاق البرنامج ومغادرة الجلسة؟ قد تفقد أي بيانات أو فواتير قيد التعديل لم تقم بحفظها.")}
+      description={t('shared.layout.app_close_guard.s1', "تأكيد إغلاق المنظومة؟ قد تُفقد البيانات أو الفواتير غير المحفوظة.")}
       confirmLabel={t('shared.layout.app_close_guard.s2', "إغلاق البرنامج ومغادرة")}
       cancelLabel={t('shared.layout.app_close_guard.s3', "البقاء في البرنامج")}
       confirmVariant="danger"

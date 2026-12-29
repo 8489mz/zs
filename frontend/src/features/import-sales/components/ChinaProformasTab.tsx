@@ -108,7 +108,7 @@ export function ChinaProformasTab() {
       // never generate a PO, so warn now instead of at PO time.
       const unlinkedPulled = items.filter((it: any) => !it.productId).length;
       if (unlinkedPulled > 0) {
-        toast.warning(`(${unlinkedPulled}) من الأصناف المسحوبة غير مربوطة بصنف حقيقي — اربطها من قائمة الأصناف في كل بند قبل الحفظ، فأمر الشراء لن يصدر من بند غير مربوط.`);
+        toast.warning(`يوجد (${unlinkedPulled}) أصناف غير مرتبطة بدليل الأصناف — يرجى ربطها قبل الحفظ لإمكانية إصدار أمر الشراء.`);
       }
     } else {
       setPiItems([
@@ -413,7 +413,7 @@ export function ChinaProformasTab() {
         open={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
         title="تسجيل فاتورة مبدئية جديدة (New Proforma Invoice)"
-        subtitle="تثبيت بيانات الفاتورة المبدئية PI وبنود الأصناف وشروط التعاقد تمهيداً لإصدار أمر الشراء وتحويل الدفعة المقدمة"
+        subtitle="تثبيت بيانات الفاتورة المبدئية (PI) والأصناف وشروط التعاقد تمهيداً لإصدار أمر الشراء."
         width="1020px"
         compact
       >

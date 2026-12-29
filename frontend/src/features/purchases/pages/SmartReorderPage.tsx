@@ -233,7 +233,7 @@ export function SmartReorderPage() {
           title={t('purchases.smart_reorder_page.s0', 'مركز الإمداد وإعادة الطلب الذكي')}
           description={t(
             'purchases.smart_reorder_page.s1',
-            'توجيه السحب الداخلي من المخازن للمحل (كشوف التحميل + Smart Co-Load) وتوليد مسودات أوامر الشراء للموردين بنفس معادلات رادار المالك.',
+            'إدارة التحويلات الداخلية من المخازن للفروع وتوليد مسودات أوامر الشراء للموردين تلقائياً.',
           )}
           badge={
             <span className="nav-pill">

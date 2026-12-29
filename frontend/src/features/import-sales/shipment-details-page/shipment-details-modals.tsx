@@ -258,7 +258,7 @@ export function ShipmentDetailsModals({
                   {
                     onSuccess: (res: any) => {
                       const summary = lateExpenseAllocationSummary(res);
-                      toast.success(`تم تسجيل المصروف المتأخر بنجاح (مُرسمل للمخزون: ${formatCurrency(summary.capitalizedToInventoryEgp)} | محمل على COGS: ${formatCurrency(summary.expensedToCogsEgp)})`);
+                      toast.success(`تم تسجيل المصروف المتأخر (مُرسمل للمخزون: ${formatCurrency(summary.capitalizedToInventoryEgp)} | محمّل على التكلفة: ${formatCurrency(summary.expensedToCogsEgp)}).`);
                       setIsLateExpenseOpen(false);
                       setLateAmountEgp('');
                       setLateDescription('');

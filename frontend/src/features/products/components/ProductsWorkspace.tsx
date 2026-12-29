@@ -58,7 +58,7 @@ export function ProductsWorkspace() {
       <main className="document-prototype-column" style={{ paddingBottom: '100px', maxWidth: '1280px' }}>
         <PageHeader
           title={t('products.title', 'المنتجات')}
-          description={clothingEnabled ? t('products.clothing_description', 'العروض والباركود والملصقات صارت مباشرة داخل سطر المنتج نفسه، مع دعم خصائص الملابس من نفس شاشة المنتجات.') : t('products.description', 'العروض والباركود والملصقات صارت مباشرة داخل سطر المنتج نفسه. لا حاجة للنزول إلى جزء سفلي حتى تعمل الأدوات الأساسية.')}
+          description={clothingEnabled ? t('products.clothing_description', 'إدارة الأصناف والعروض والباركود وخصائص الملابس من شاشة واحدة.') : t('products.description', 'إدارة الأصناف والعروض والباركود وطباعة الملصقات من شاشة واحدة.')}
           badge={<span className="nav-pill">{controller.summary?.totalProducts || 0} {t('products.items_count', 'منتج')}</span>}
           actions={(
             <div className="actions compact-actions page-header-actions">
@@ -238,7 +238,7 @@ export function ProductsWorkspace() {
         <ActionConfirmDialog
           open={Boolean(controller.productToDelete)}
           title={__t('products.products_workspace.s1', "تأكيد حذف الصنف")}
-          description={controller.productToDelete ? `سيتم حذف الصنف ${controller.productToDelete.name}. لو كنت تريد تعديل الكمية فقط فاستخدم تبويب المخزون بدل حذف master data.` : ''}
+          description={controller.productToDelete ? `سيتم حذف الصنف "${controller.productToDelete.name}". لتعديل الكمية فقط استخدم شاشة المخزون بدلاً من حذف بطاقة الصنف.` : ''}
           confirmLabel={__t('products.products_workspace.s2', "نعم، حذف الصنف")}
           isBusy={controller.deleteMutation.isPending}
           onCancel={() => controller.setProductToDelete(null)}
@@ -266,7 +266,7 @@ export function ProductsWorkspace() {
         <ActionConfirmDialog
           open={controller.bulkDeleteOpen}
           title={__t('products.products_workspace.s3', "تأكيد حذف الأصناف المحددة")}
-          description={controller.selectedIds.length ? `سيتم محاولة حذف ${controller.selectedIds.length} صنفًا دفعة واحدة. أي صنف مرتبط بحركات بيع أو شراء أو مخزون سيرفضه الخادم وسيظهر السبب بعد المحاولة.` : __t('products.products_workspace.s4', "لا يوجد أصناف محددة.")}
+          description={controller.selectedIds.length ? `سيتم حذف ${controller.selectedIds.length} أصناف محددة؛ سيتم تخطي أي صنف مرتبط بحركات قائمة وعرض السبب.` : __t('products.products_workspace.s4', "لا يوجد أصناف محددة.")}
           confirmLabel={__t('products.products_workspace.s5', "نعم، حذف المحدد")}
           isBusy={controller.bulkDeleteMutation.isPending}
           onCancel={() => controller.setBulkDeleteOpen(false)}

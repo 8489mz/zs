@@ -113,7 +113,7 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps, 
       vanSalesApi.consolidateAdminPreSalesOrdersToRequisition(payload),
     onSuccess: (res) => {
       toast.success(
-        `تم تجميع ${res.consolidatedOrdersCount} طلبيات وتوليد إذن تحميل للسيارة رقم #${res.requisitionDocNo} (${res.totalDistinctItems} أصناف) بنجاح!`,
+        `تم تجميع ${res.consolidatedOrdersCount} طلبيات وإصدار إذن التحميل #${res.requisitionDocNo} (${res.totalDistinctItems} صنف).`,
       );
       setSelectedOrderIds([]);
       setShowConsolidateDialog(false);
@@ -144,7 +144,7 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps, 
     if (approveMutation.isPending || rejectMutation.isPending) return;
     const confirmed = await systemConfirm({
       title: 'اعتماد طلبية المندوب',
-      message: `هل تود بالتأكيد اعتماد الطلبية رقم #${order.orderNumber} للعميل "${order.customerName || 'عميل'}" بقيمة إجمالية ${Number(order.totalAmount).toFixed(2)}؟`,
+      message: `تأكيد اعتماد الطلبية #${order.orderNumber} للعميل "${order.customerName || 'عميل'}" بقيمة ${Number(order.totalAmount).toFixed(2)}؟`,
       confirmText: 'نعم، اعتمد الطلبية',
       cancelText: 'تراجع',
     });
@@ -156,7 +156,7 @@ export const VanPreSalesAdminTab: React.FC<VanPreSalesAdminTabProps> = ({ reps, 
   const handleConvertInvoice = async (order: PreSalesOrderRecord) => {
     const confirmed = await systemConfirm({
       title: 'تحويل الطلبية إلى فاتورة بيع جملة',
-      message: `سيتم إصدار فاتورة بيع جملة رسمية للعميل "${order.customerName || 'عميل'}" من الطلبية المعتمدة #${order.orderNumber} بقيمة ${Number(order.totalAmount).toFixed(2)} (${order.paymentTerms === 'cash' ? 'نقدي' : 'آجل'}) وصرف الأصناف المحجوزة من المخزن مباشرة. هل تود المتابعة؟`,
+      message: `إصدار فاتورة جملة للعميل "${order.customerName || 'عميل'}" من الطلبية #${order.orderNumber} بقيمة ${Number(order.totalAmount).toFixed(2)} (${order.paymentTerms === 'cash' ? 'نقدي' : 'آجل'}) وصرف الأصناف المحجوزة؟`,
       confirmText: 'نعم، أصدر فاتورة الجملة',
       cancelText: 'تراجع',
     });

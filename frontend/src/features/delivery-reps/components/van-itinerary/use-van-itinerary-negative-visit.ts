@@ -78,7 +78,7 @@ export function useVanItineraryNegativeVisit({ tripId, activeVisit, onEndVisit, 
 
       if (res.consecutiveNegativeAlert) {
         toast.warning(
-          `تنبيه: تكررت الزيارة السلبية للمرة الثالثة على التوالي للمحل (${activeCustomer.customerName}) - تم إشعار الإدارة تلقائياً`,
+          `تنبيه: تكررت الزيارة السلبية 3 مرات متتالية للمحل (${activeCustomer.customerName}) وتم إشعار الإدارة تلقائياً.`,
         );
       } else {
         toast.success(`تم تسجيل الزيارة السلبية للمحل: ${activeCustomer.customerName}`);

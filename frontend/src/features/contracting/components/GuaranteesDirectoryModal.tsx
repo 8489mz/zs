@@ -218,7 +218,7 @@ export function GuaranteesDirectoryModal({
       open={open}
       onClose={onClose}
       title={t('contracting.guarantees_directory_modal.s15', "سجل خطابات الضمان البنكية والبوابة الرقابية G1")}
-      subtitle={`المشروع: ${projectName || projectId} | إدارة خطابات الدفعة المقدمة وحسن التنفيذ والمحتجزات والتنبيهات المبكرة`}
+      subtitle={`المشروع: ${projectName || projectId} | إدارة خطابات الضمان والمحتجزات والتنبيهات المبكرة`}
       maxWidth="1180px"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minHeight: '520px' }} dir="rtl">

@@ -353,7 +353,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                     style={fieldControlStyle}
                   />
                   <small style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '4px', display: 'block' }}>
-                    {t('settings.forms.tabs.sales_inventory_settings_tab.s144', "أي كاشير، حتى بدون صلاحية خصم، يقدر يخصم لحد المبلغ ده من غير رمز مدير (تقريب الفكة، مثال: 232 تبقى 230).")}
+                    {t('settings.forms.tabs.sales_inventory_settings_tab.s144', "يُسمح لأي كاشير بتطبيق خصم حتى هذا الحد دون رمز اعتماد المدير (مثل تقريب المبلغ من 232 إلى 230).")}
                   </small>
                 </div>
 
@@ -372,7 +372,7 @@ export function SalesInventoryRules({ form, disabled, settings, isRestaurantVert
                     style={fieldControlStyle}
                   />
                   <small style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '4px', display: 'block' }}>
-                    {t('settings.forms.tabs.sales_inventory_settings_tab.s147', "المرتجع النقدي الأصغر من المبلغ ده يتم من غير رمز مدير؛ الأكبر أو المساوي له يتطلب رمز اعتماد المدير أو كلمة مرور المدير.")}
+                    {t('settings.forms.tabs.sales_inventory_settings_tab.s147', "المرتجع النقدي الأقل من هذا الحد يتم دون اعتماد، وما يساويه أو يتجاوزه يتطلب رمز أو كلمة مرور المدير.")}
                   </small>
                 </div>
 

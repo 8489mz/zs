@@ -477,7 +477,7 @@ export class SettleTripService {
       if (stockAuditResult?.hasUncountedItems) {
         const names = stockAuditResult.uncountedItems.map((u) => `${u.productName} (#${u.productId})`).join('، ');
         throw new AppError(
-          `لا يمكن تصفية الرحلة قبل اكتمال الجرد: الأصناف التالية لم تُعدّ بعد — ${names}. أعدّ كل صنف في السيارة (أو أكّد كميته بعد الفحص الفعلي) ثم أعد التصفية.`,
+          `لا يمكن تصفية الرحلة قبل اكتمال الجرد؛ الأصناف التالية لم تُجرد بعد: ${names}. يرجى جردها وتأكيد كمياتها الفعلية ثم إعادة التصفية.`,
           'VAN_STOCK_AUDIT_INCOMPLETE',
           422,
         );

@@ -99,7 +99,7 @@ describe("DecimalInput (INV-VAN-DECIMAL-INPUT-DRAFT)", () => {
       fireEvent.change(input, { target: { value: typed } });
       expect(input.value).toContain(typed.includes("،") ? "،" : typed.includes("٬") ? "٬" : ",");
       expect(input.getAttribute("aria-invalid")).toBe("true");
-      expect(screen.getByRole("alert").textContent).toContain("من غير فاصلة");
+      expect(screen.getByRole("alert").textContent).toContain("دون فاصلة");
       expect(screen.getByText("confirm")).toBeDisabled();
       fireEvent.blur(input);
       expect(input.value).not.toBe("");

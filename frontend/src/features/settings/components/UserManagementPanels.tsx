@@ -158,7 +158,7 @@ export function UserManagementListPanel({
             cell: (user) => (
               <div>
                 <div className="muted small">{t('settings.user_management_panels.s5', "آخر دخول:")} {formatDateTime(user.lastLoginAt)}</div>
-                <div className="muted small">{t('settings.user_management_panels.s6', "محاولات فاشلة:")} {user.failedLoginCount || 0}{user.lockedUntil ? ` · مقفول حتى ${formatDateTime(user.lockedUntil)}` : ''}</div>
+                <div className="muted small">{t('settings.user_management_panels.s6', "محاولات فاشلة:")} {user.failedLoginCount || 0}{user.lockedUntil ? ` · مقفل حتى ${formatDateTime(user.lockedUntil)}` : ''}</div>
               </div>
             )
           },

@@ -124,7 +124,7 @@ function formatWarehouseTripBlock(trip: WarehouseTripPlan, maxItemsPerSection = 
   }
 
   if (trip.coLoadItems.length > 0) {
-    lines.push('🟡 <b>بالمرة من نفس المخزن (Co-Load — يكفي 2–3 أيام):</b>');
+    lines.push('🟡 <b>أصناف إضافية من نفس المخزن (تكفي 2–3 أيام):</b>');
     trip.coLoadItems.slice(0, maxItemsPerSection).forEach((item, idx) => {
       const runway = formatRunway(item.shopDaysOfCover, item.shopHoursOfCover);
       const coverTag = item.coversDays !== null ? ` (تغطي ${item.coversDays} يوم)` : '';

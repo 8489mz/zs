@@ -223,7 +223,7 @@ export function LoadRequisitionHeader({
                   </span>
                 </div>
                 <div style={{ fontSize: '11.5px', color: '#78350f', marginTop: '3px' }}>
-                  {t('delivery_reps.driver_new_load_requisition_view.s41', "المستودع:")} <strong>{pendingRequisition.sourceWarehouseName || t('delivery_reps.driver_new_load_requisition_view.s42', "المستودع الرئيسي")}</strong> {t('delivery_reps.driver_new_load_requisition_view.s43', "| الأصناف:")} <strong>{pendingRequisition.requestedItems?.length || 0} {t('delivery_reps.driver_new_load_requisition_view.s44', "صنف")}</strong>{t('delivery_reps.driver_new_load_requisition_view.s45', ". تقدر تعمل طلب جديد لعميل تاني من غير إلغاء ده، أو تلغيه لو عايز تعدل أصنافه.")}
+                  {t('delivery_reps.driver_new_load_requisition_view.s41', "المستودع:")} <strong>{pendingRequisition.sourceWarehouseName || t('delivery_reps.driver_new_load_requisition_view.s42', "المستودع الرئيسي")}</strong> {t('delivery_reps.driver_new_load_requisition_view.s43', "| الأصناف:")} <strong>{pendingRequisition.requestedItems?.length || 0} {t('delivery_reps.driver_new_load_requisition_view.s44', "صنف")}</strong>{t('delivery_reps.driver_new_load_requisition_view.s45', ". يمكنك إنشاء طلب جديد لعميل آخر دون إلغاء هذا الطلب، أو إلغاؤه لتعديل أصنافه.")}
                 </div>
               </div>
             </div>

@@ -324,7 +324,7 @@ export function MobileHubPage() {
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0' }}>
             <span style={{ fontSize: '11.5px', color: '#64748b' }}>{t('dashboard.mobile_hub_page.s12', "قاعدة البيانات المحلية:")}</span>
-            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#16a34a' }}>{t('dashboard.mobile_hub_page.s13', "IndexedDB Offline Cache جاهزة")}</span>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#16a34a' }}>{t('dashboard.mobile_hub_page.s13', "الذاكرة المحلية للعمل دون اتصال جاهزة")}</span>
           </div>
         </div>
       </main>

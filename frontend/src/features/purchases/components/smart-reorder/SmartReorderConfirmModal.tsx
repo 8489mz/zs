@@ -35,7 +35,7 @@ export function SmartReorderConfirmModal({
       open={open}
       onClose={onClose}
       title={t('purchases.smart_reorder.smart_reorder_confirm_modal.s0', "تأكيد توليد مسودات أوامر الشراء")}
-      subtitle={t('purchases.smart_reorder.smart_reorder_confirm_modal.s1', "سيتم إنشاء أوامر شراء مسودة (Draft POs) مجمعة تلقائياً في سجل المشتريات دون التأثير على رصيد المخزون حتى يتم الاستلام الفعلي.")}
+      subtitle={t('purchases.smart_reorder.smart_reorder_confirm_modal.s1', "سيتم إنشاء مسودات أوامر شراء مجمعة دون التأثير على رصيد المخزون حتى الاستلام الفعلي.")}
       maxWidth="560px"
       footerActions={
         <StandardDialogFooter

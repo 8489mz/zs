@@ -296,7 +296,7 @@ export function HrAssetsPage() {
               {(activeTab === 'cash' ? [
                 { label: t('hr.hr_assets_page.s40', "الإجمالي"), value: summary.total, onClick: () => setFilter('all'), isAlert: false, active: statusFilter === 'all' },
                 { label: t('hr.hr_assets_page.s41', "مفتوحة"), value: summary.assigned, onClick: () => setFilter('assigned'), isAlert: false, active: statusFilter === 'assigned' },
-                { label: t('hr.hr_assets_page.s42', "مقفولة / مسواة"), value: summary.returned, onClick: () => setFilter('returned'), isAlert: false, active: statusFilter === 'returned' },
+                { label: t('hr.hr_assets_page.s42', "مغلقة / مسوّاة"), value: summary.returned, onClick: () => setFilter('returned'), isAlert: false, active: statusFilter === 'returned' },
                 { label: t('hr.hr_assets_page.s43', "تحتاج مراجعة"), value: summary.needsReview, onClick: () => setFilter('needs_review'), isAlert: summary.needsReview > 0, active: statusFilter === 'needs_review' },
                 { label: t('hr.hr_assets_page.s44', "إجمالي المبالغ"), value: money(summary.cashTotalAmount), onClick: () => {}, isAlert: false, active: false },
                 { label: t('hr.hr_assets_page.s45', "مبالغ مفتوحة"), value: money(summary.cashOpenAmount), onClick: () => {}, isAlert: false, active: false },

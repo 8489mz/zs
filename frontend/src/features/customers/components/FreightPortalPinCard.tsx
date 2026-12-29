@@ -104,10 +104,10 @@ export function FreightPortalPinCard({ customerId }: { customerId: string }) {
               __t(
                 `customers.freight_portal_pin_card.${CLIENT_ERROR_TEXT[code]}`,
                 code === 'PIN_REQUIRED'
-                  ? 'اكتب الرمز الجديد.'
+                  ? 'أدخل الرمز الجديد.'
                   : code === 'PIN_TOO_SHORT'
-                    ? 'الرمز لازم يكون 4 خانات على الأقل.'
-                    : 'تأكيد الرمز مش مطابق للرمز الجديد.',
+                    ? 'يجب أن يتكون الرمز من 4 خانات على الأقل.'
+                    : 'تأكيد الرمز غير مطابق للرمز الجديد.',
               ),
             )
             .join(' ')}

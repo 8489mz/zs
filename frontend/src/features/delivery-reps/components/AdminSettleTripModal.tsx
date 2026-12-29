@@ -292,7 +292,7 @@ export function AdminSettleTripModal({ tripId, onClose, onSettled }: AdminSettle
     if (stockSummary.overageItems.length > 0) {
       const confirmed = await systemConfirm({
         title: 'تأكيد زيادة جرد السيارة',
-        message: `العدّ يظهر وحدات زائدة عن الدفتري في ${stockSummary.overageItems.length} صنف — ستُسجَّل كزيادة مخزنية (مخزون / إيراد زيادة جرد). أكّد أنك فحصت العدّ الفعلي قبل التصفية.`,
+        message: `يوجد زيادة عن الرصيد الدفتري في ${stockSummary.overageItems.length} صنف وستُقيَّد كزيادة جرد. يرجى تأكيد مراجعة العدّ الفعلي قبل التسوية.`,
         impactItems: stockSummary.overageItems.map(
           (it) => `${it.productName}: دفتري ${it.systemQty} — معدود ${it.countedQty} (+${it.countedQty - it.systemQty})`,
         ),

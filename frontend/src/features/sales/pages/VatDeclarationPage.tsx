@@ -123,7 +123,7 @@ export function VatDeclarationPage() {
       <main className="document-prototype-column" style={{ paddingBottom: '32px' }}>
         <PageHeader
           title={t('sales.vat_declaration_page.s0', "الإقرار الضريبي الرسمي (VAT Declaration)")}
-          description={t('sales.vat_declaration_page.s1', "توليد واحتساب أوعية وضريبة القيمة المضافة مطابقة لـ نموذج 10 المصري وهيئة الزكاة والضريبة والجمارك ZATCA.")}
+          description={t('sales.vat_declaration_page.s1', "احتساب أوعية ضريبة القيمة المضافة وفق نموذج 10 المصري وهيئة الزكاة والضريبة (ZATCA).")}
           badge={<span className="nav-pill">{country === 'EG' ? t('sales.vat_declaration_page.s2', "مصر نموذج 10") : t('sales.vat_declaration_page.s3', "السعودية ZATCA")}</span>}
           actions={
             <div className="actions compact-actions">

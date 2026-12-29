@@ -6,7 +6,7 @@
  * Already-Arabic messages pass through unchanged.
  */
 export const PRINTER_NOT_CONNECTED_MESSAGE =
-  'الطابعة مش متصلة، تأكد إن البلوتوث مفتوح والطابعة شغالة';
+  'الطابعة غير متصلة، تأكد من تفعيل البلوتوث وتشغيل الطابعة';
 
 const CONNECTION_PATTERNS =
   /broken pipe|socket|bluetooth|gatt|not connected|connection|connect|disconnected|unreachable|refused|reset by peer|econn|epipe|printer-not-connected|native-bridge-absent|bad-bridge-response|networkerror|notfounderror|securityerror|invalidstateerror/i;
@@ -21,5 +21,5 @@ export function mapPrinterError(raw: unknown): string {
   if (!message.trim()) return PRINTER_NOT_CONNECTED_MESSAGE;
   if (/[\u0600-\u06FF]/.test(message)) return message;
   if (CONNECTION_PATTERNS.test(message)) return PRINTER_NOT_CONNECTED_MESSAGE;
-  return 'تعذرت الطباعة، جرّب تاني';
+  return 'تعذرت الطباعة، يرجى إعادة المحاولة';
 }

@@ -573,7 +573,7 @@ export function SalesInventoryTerminals({ form, disabled, testingTerminalId, ter
       {/* ===== ماكينات نقاط البيع والدفع البنكي الذكية (Smart POS Terminals) ===== */}
         <FormSection
           title={t('settings.forms.tabs.sales_inventory_settings_tab.s194', "ماكينات نقاط البيع والدفع البنكي الذكية (Smart POS Terminals)")}
-          description={t('settings.forms.tabs.sales_inventory_settings_tab.s195', "الربط الشبكي المباشر مع ماكينات الدفع الإلكتروني البنكية (Geidea, Fawry / PAX, Paymob, Network International) لتمرير مبالغ الفواتير آلياً وقراءة نجاح السحب دون إدخال يدوي. يمكنك ربط عدة ماكينات دفع في نفس الوقت وتعيين الماكينة الافتراضية للكاشير.")}
+          description={t('settings.forms.tabs.sales_inventory_settings_tab.s195', "الربط المباشر مع ماكينات الدفع البنكية (Geidea, Fawry/PAX, Paymob, Network) لإرسال مبالغ الفواتير تلقائياً وإدارة الماكينة الافتراضية للكاشير.")}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {/* Top Control Bar: Master Toggle + Add Button + Terminal Count */}

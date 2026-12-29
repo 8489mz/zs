@@ -112,7 +112,7 @@ export function SettingsLanModesSection() {
       </FormSection>
 
       {mode === 'standalone' && (
-        <FormSection title={t('settings.workspace_sections.settings_lan_modes_section.s7', "التحويل إلى جهاز رئيسي")} description={t('settings.workspace_sections.settings_lan_modes_section.s8', "ستظل بيانات هذا الجهاز كما هي، وسيصبح مصدر البيانات لباقي الأجهزة. يجب أن يظل الجهاز يعمل أثناء استخدام الأجهزة الأخرى.")}>
+        <FormSection title={t('settings.workspace_sections.settings_lan_modes_section.s7', "التحويل إلى جهاز رئيسي")} description={t('settings.workspace_sections.settings_lan_modes_section.s8', "تبقى بيانات هذا الجهاز كما هي ويصبح المصدر الرئيسي لباقي الأجهزة، ويلزم بقاؤه قيد التشغيل أثناء العمل.")}>
           <Button onClick={() => void handleSwitchToServer()}>{t('settings.workspace_sections.settings_lan_modes_section.s9', "تحويل إلى جهاز رئيسي")}</Button>
         </FormSection>
       )}

@@ -24,7 +24,7 @@ export function SalesInventoryZpay({ form, disabled }: SalesInventoryZpayProps) 
       {/* ===== منظومة المدفوعات والـ QR الذكي (Z-Pay Smart Payment Hub) ===== */}
         <FormSection
           title={t('settings.forms.tabs.sales_inventory_settings_tab.s174', "منظومة المدفوعات والـ QR الذكي (Z-Pay Smart Payment Hub)")}
-          description={t('settings.forms.tabs.sales_inventory_settings_tab.s175', "إعدادات استقبال المدفوعات الفورية عبر إنستاباي (InstaPay Dynamic QR) والمحافظ الإلكترونية (فودافون كاش وميزة) وروابط البطاقات مباشرة على ماكينات Sunmi وشاشات الكاشير.")}
+          description={t('settings.forms.tabs.sales_inventory_settings_tab.s175', "استقبال المدفوعات الفورية عبر إنستاباي والمحافظ الإلكترونية وروابط البطاقات على شاشات الكاشير وماكينات Sunmi.")}
         >
           <div
             style={{

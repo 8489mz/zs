@@ -80,7 +80,7 @@ export function SalesReportSection({
     <div className="page-stack">
       <QueryCard
         title={t('reports.sections.sales_report_section.s0', "مؤشرات البيع")}
-        description={t('reports.sections.sales_report_section.s1', "تركيز مباشر على أرقام المبيعات ضمن النطاق الحالي مع الاحتفاظ بتفاصيل التشغيل مثل عدد الفواتير وأعلى الأصناف.")}
+        description={t('reports.sections.sales_report_section.s1', "ملخص المبيعات ضمن النطاق المحدد مع عدد الفواتير وأعلى الأصناف مبيعاً.")}
         actions={(
           <div className="actions compact-actions">
             {/* F13 (trial problem 18): discounted-invoices-only filter.

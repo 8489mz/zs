@@ -135,7 +135,7 @@ export function TradeInPage() {
         <main className="document-prototype-column" style={{ paddingBottom: '80px', maxWidth: '1280px', margin: '0 auto', width: '100%' }}>
           <PageHeader
             title={__t('tradein.trade_in_page.s1', "شراء واستبدال الأجهزة (شراء من الأفراد)")}
-            description={__t('tradein.trade_in_page.s2', "تسجيل شراء أجهزة جديدة، كسر زيرو، مستعملة، أو قطع غيار من العملاء، إدراجها بالمخزن، وطباعة إقرار التنازل الأمني.")}
+            description={__t('tradein.trade_in_page.s2', "تسجيل شراء الأجهزة الجديدة أو شبه الجديدة أو المستعملة وقطع الغيار من العملاء، وإدراجها بالمخزن مع إقرار التنازل.")}
             badge={<span className="nav-pill" style={{ background: '#f8fafc', color: '#475569', border: '1px solid #e2e8f0' }}>{totalItems} {__t('tradein.trade_in_page.s3', "عملية شراء/استبدال")}</span>}
             actions={
               <div className="actions compact-actions" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>

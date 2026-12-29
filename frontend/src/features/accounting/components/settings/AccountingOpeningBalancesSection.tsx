@@ -43,7 +43,7 @@ export function AccountingOpeningBalancesSection({
   const { t } = useTranslation();
   return (
     <>
-      <FormSection title={t('accounting.settings.accounting_opening_balances_section.s0', "الأرصدة الافتتاحية")} description={t('accounting.settings.accounting_opening_balances_section.s1', "استخدم هذه الصفحة لتسجيل أرصدة بداية استخدام النظام. يتم ترحيل الأرصدة الافتتاحية مرة واحدة فقط لكل منشأة.")}>
+      <FormSection title={t('accounting.settings.accounting_opening_balances_section.s0', "الأرصدة الافتتاحية")} description={t('accounting.settings.accounting_opening_balances_section.s1', "تسجيل أرصدة بداية استخدام النظام وترحيلها مرة واحدة فقط لكل منشأة.")}>
         <div className="page-stack">
           <p className="muted">
             {t('accounting.settings.accounting_opening_balances_section.s2', "هذا القيد يثبت رصيد الخزنة والبنك فقط. أرصدة العملاء والموردين والمخزون تُرحّل من مستنداتها عند إنشائها.")}

@@ -609,7 +609,7 @@ export class EscPosPrinterUtil {
       throw new Error('المتصفح أو الجهاز الحالي لا يدعم تقنية Web Bluetooth. يرجى تفعيل البلوتوث واستخدام متصفح Chrome/Edge.');
     }
     if (webBluetoothPrintInFlight) {
-      return { ok: false, message: 'الطباعة شغالة بالفعل، استنى لما تخلص' };
+      return { ok: false, message: 'توجد عملية طباعة قيد التنفيذ بالفعل، يُرجى الانتظار حتى اكتمالها' };
     }
     webBluetoothPrintInFlight = true;
     const guard: WebBluetoothPrintGuard = { hiddenMidPrint: false, writeStarted: false, abortPendingWrite: null };
@@ -721,7 +721,7 @@ export class EscPosPrinterUtil {
           const server: any = await withTimeout(
             device.gatt.connect(),
             5000,
-            'انتهت مهلة الاتصال بالطابعة (5 ثواني) — تأكد إنها شغالة وقريبة',
+            'انتهت مهلة الاتصال بالطابعة (5 ثوانٍ) — تأكد من تشغيلها وقربها',
           );
           // Dynamic discovery with known-printer-service priority & short-circuit:
           // inspect known printer service UUIDs first and stop as soon as a known
@@ -810,7 +810,7 @@ export class EscPosPrinterUtil {
             : WEB_BLUETOOTH_WITHOUT_RESPONSE_TIMEOUT_MS;
           try {
             await Promise.race([
-              withTimeout(write, timeoutMs, 'انتهت مهلة إرسال البيانات للطابعة — جرّب تاني'),
+              withTimeout(write, timeoutMs, 'انتهت مهلة إرسال البيانات للطابعة — يُرجى إعادة المحاولة'),
               new Promise<never>((_resolve, reject) => {
                 guard.abortPendingWrite = () =>
                   reject(new WebBluetoothPrintInterruptedError(WEB_BLUETOOTH_PRINT_INTERRUPTED_MESSAGE));
@@ -876,7 +876,7 @@ export class EscPosPrinterUtil {
       webBluetoothSessionDevice = device;
       webBluetoothLastPrintClean = true;
       saveWebBluetoothPrinter(device);
-      return { ok: true, message: 'تم الإرسال للطابعة ✓' };
+      return { ok: true, message: 'تم الإرسال للطابعة بنجاح' };
     };
 
     if (options.forcePicker) {

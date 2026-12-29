@@ -211,7 +211,7 @@ export function PosComboMealModal({
       onClose={onClose}
       onBack={onBack}
       title={t('pos.pos_workspace.pos_combo_meal_modal.s0', "معالج وجبات الكومبو السريعة (Combo Meal Builder)")}
-      subtitle={t('pos.pos_workspace.pos_combo_meal_modal.s1', "بناء وجبة متكاملة خطوة بخطوة: الصنف الرئيسي ➔ الطبق الجانبي ➔ المشروب")}
+      subtitle={t('pos.pos_workspace.pos_combo_meal_modal.s1', "إعداد الوجبة خطوة بخطوة: الصنف الرئيسي ثم الطبق الجانبي ثم المشروب")}
       icon={<LayersIcon size={18} color="#170e5e" />}
       footerNote={t('pos.pos_workspace.pos_combo_meal_modal.s2', "تُجمع بنود الوجبة في صنف واحد موحد بالسلة مع تفاصيل المكونات والإضافات للطلب والمطبخ")}
       scrollableBody={false}

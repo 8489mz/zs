@@ -142,7 +142,7 @@ export function PosCartMetaForm(props: Pick<PosCartPanelProps,
         list.push({
           id: String(customer.id),
           name: customer.name,
-          phone: customer.phone || 'بدون رقم تليفون',
+          phone: customer.phone || 'بدون رقم هاتف',
         });
       }
     }

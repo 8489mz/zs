@@ -164,7 +164,7 @@ export class UpdateSaleService {
       // correction is by return only, in both trip states.
       if (tripId && tripOpen) {
         throw new AppError(
-          'لا يمكن تعديل فاتورة تخص وردية مقفولة أو وردية كاشير آخر؛ استخدم مستند مرتجع أو تسوية',
+          'لا يمكن تعديل فاتورة تخص وردية مغلقة أو وردية كاشير آخر؛ يرجى استخدام مستند مرتجع أو تسوية.',
           'SALE_EDIT_VAN_TRIP_OPEN',
           422,
         );
@@ -198,7 +198,7 @@ export class UpdateSaleService {
       }
       if (originalShift && !postCloseEdit && Number(originalShift.opened_by) !== auth.userId) {
         throw new AppError(
-          'لا يمكن تعديل فاتورة تخص وردية مقفولة أو وردية كاشير آخر؛ استخدم مستند مرتجع أو تسوية',
+          'لا يمكن تعديل فاتورة تخص وردية مغلقة أو وردية كاشير آخر؛ يرجى استخدام مستند مرتجع أو تسوية.',
           'SALE_EDIT_ORIGINAL_SHIFT_LOCKED', 422,
         );
       }

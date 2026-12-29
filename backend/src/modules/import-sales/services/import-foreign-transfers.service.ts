@@ -346,7 +346,7 @@ export class ImportForeignTransfersService {
 
       if (existingPayment) {
         throw new ConflictException(
-          `تم تنفيذ هذا الطلب مسبقاً برقم (${existingPayment.doc_no})؛ تم منع إعادة التنفيذ بواسطة مفتاح عدم التكرار (Idempotency Key).`,
+          `تم تنفيذ هذا الطلب مسبقاً برقم (${existingPayment.doc_no})؛ تم منع إعادة التنفيذ بواسطة مفتاح عدم التكرار.`,
         );
       }
 

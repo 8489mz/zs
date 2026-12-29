@@ -88,7 +88,7 @@ export function VanPrintingSettingsSection({ form, disabled, settings, rawActivi
   return (
     <FormSection
       title={t('settings.forms.tabs.printing_settings_tab.van_print_title', "إعدادات طباعة مندوب الفان")}
-      description={t('settings.forms.tabs.printing_settings_tab.van_print_desc', "البيانات اللي تظهر في فاتورة المندوب وسندات التحصيل والتسوية. كلها شغالة افتراضياً، وشيل العلامة يخفي البند من طباعة المندوب بس من غير ما يأثر على فاتورة الكاشير.")}
+      description={t('settings.forms.tabs.printing_settings_tab.van_print_desc', "تحديد البيانات الظاهرة في فواتير وسندات المندوب؛ إلغاء التحديد يُخفي البند من طباعة المندوب دون التأثير على فاتورة الكاشير.")}
     >
       <div className="settings-print-options-grid" style={checkboxGridStyle}>
         <label className="settings-print-option" style={checkboxStyle}>

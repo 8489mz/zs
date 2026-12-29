@@ -237,7 +237,7 @@ export function InlandTruckingTab() {
               <th style={{ padding: '10px 14px', fontWeight: 700, color: '#475569' }}>{__t('maritime_freight.inland_trucking_tab.s19', "رقم الحاوية")}</th>
               <th style={{ padding: '10px 14px', fontWeight: 700, color: '#475569' }}>{__t('maritime_freight.inland_trucking_tab.s20', "شركة النقل / السائق")}</th>
               <th style={{ padding: '10px 14px', fontWeight: 700, color: '#475569' }}>{__t('maritime_freight.inland_trucking_tab.s21', "لوحة الشاحنة")}</th>
-              <th style={{ padding: '10px 14px', fontWeight: 700, color: '#475569' }}>{__t('maritime_freight.inland_trucking_tab.s22', "محطة القيام ➔ جهة التسليم")}</th>
+              <th style={{ padding: '10px 14px', fontWeight: 700, color: '#475569' }}>{__t('maritime_freight.inland_trucking_tab.s22', "محطة القيام — جهة التسليم")}</th>
               <th style={{ padding: '10px 14px', fontWeight: 700, color: '#475569' }}>{__t('maritime_freight.inland_trucking_tab.s23', "التكلفة / الإيراد")}</th>
               <th style={{ padding: '10px 14px', fontWeight: 700, color: '#475569' }}>{__t('maritime_freight.inland_trucking_tab.s24', "الحالة")}</th>
               <th style={{ padding: '10px 14px', fontWeight: 700, color: '#475569', textAlign: 'center' }}>{__t('maritime_freight.inland_trucking_tab.s25', "الإجراءات")}</th>

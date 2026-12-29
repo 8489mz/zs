@@ -168,13 +168,13 @@ export function useWaiterStation() {
 
     const handleOnline = () => {
       setIsOnline(true);
-      toast.info('تم استعادة الاتصال بالشبكة! جاري مزامنة طلبات الويتر...');
+      toast.info('تمت استعادة الاتصال بالشبكة؛ جاري مزامنة طلبات الصالة...');
       void syncOfflineQueue();
     };
 
     const handleOffline = () => {
       setIsOnline(false);
-      toast.warning('تم فقدان الاتصال بالشبكة. محطة الويتر تعمل الآن في وضع عدم الاتصال (Offline Mode).');
+      toast.warning('انقطع الاتصال بالشبكة؛ تعمل محطة الصالة الآن في وضع عدم الاتصال.');
     };
 
     window.addEventListener('online', handleOnline);

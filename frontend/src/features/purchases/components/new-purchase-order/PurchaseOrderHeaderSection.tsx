@@ -212,8 +212,8 @@ export function PurchaseOrderHeaderSection(props: HeaderSectionProps) {
             error={props.validationErrors.supplier}
           />
           <SearchableCombobox
-            label={t('phone_number') || __t('purchases.new_purchase_order.purchase_order_header_section.s6', "رقم التليفون")}
-            placeholder={__t('purchases.new_purchase_order.purchase_order_header_section.s7', "ابحث عن رقم تليفون...")}
+            label={t('phone_number') || __t('purchases.new_purchase_order.purchase_order_header_section.s6', "رقم الهاتف")}
+            placeholder={__t('purchases.new_purchase_order.purchase_order_header_section.s7', "ابحث عن رقم هاتف...")}
             value={props.contact}
             onChange={(value) => {
               props.markDocumentDirty();

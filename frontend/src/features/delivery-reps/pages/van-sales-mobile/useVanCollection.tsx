@@ -140,11 +140,11 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
     onSuccess: (res: any) => {
       vanOfflineDb.getPendingCount().then(setPendingSyncCount);
       if (res?.isOffline) {
-        toast.success(`تم حفظ التحصيل أوفلاين #${res.receiptNo} بمبلغ ${formatCurrency(res.amount)} ${getGlobalCurrencySymbol()} وسيتم ترحيله آلياً.`);
+        toast.success(`تم حفظ التحصيل محلياً #${res.receiptNo} بمبلغ ${formatCurrency(res.amount)} ${getGlobalCurrencySymbol()} وسيُرحَّل تلقائياً عند الاتصال.`);
       } else {
         const nb = Number(res.newBalance || 0);
         showAlert('success', nb < 0
-          ? `تم تسجيل دفعة مقدمة ${formatCurrency(res.amount)} ${getGlobalCurrencySymbol()} من "${res.customerName}" — العميل بقى له ${formatCurrency(Math.abs(nb))} ${getGlobalCurrencySymbol()}`
+          ? `تم تسجيل دفعة مقدمة ${formatCurrency(res.amount)} ${getGlobalCurrencySymbol()} من "${res.customerName}" — الرصيد الدائن للعميل: ${formatCurrency(Math.abs(nb))} ${getGlobalCurrencySymbol()}`
           : `تم تسجيل تحصيل ${formatCurrency(res.amount)} ${getGlobalCurrencySymbol()} من "${res.customerName}"، الرصيد المتبقي: ${formatCurrency(nb)} ${getGlobalCurrencySymbol()}`);
       }
 
@@ -238,7 +238,7 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
       } else if (gpsResult.missingReason === 'timeout') {
         gpsFailure = 'انتهت مهلة التقاط الموقع الجغرافي. تأكد من تفعيل الـ GPS بالهاتف ثم أعد المحاولة.';
       } else {
-        gpsFailure = 'خدمة تحديد المواقع (GPS) مقفولة أو يتعذر التقاط الإحداثيات.';
+        gpsFailure = 'خدمة تحديد المواقع (GPS) مغلقة أو يتعذر التقاط الإحداثيات.';
       }
     }
     if (finalGpsLat == null || finalGpsLng == null) {
@@ -274,10 +274,10 @@ export function useVanCollection({ session, queryClient, setPendingSyncCount, sh
       // flag. Declining records nothing.
       if (err?.code === 'VAN_DUPLICATE_COLLECTION_TODAY') {
         const confirmed = await systemConfirm({
-          title: 'تحصيل مكرر النهاردة؟',
-          message: err?.message || 'اتسجل تحصيل بنفس المبلغ من نفس العميل النهاردة.',
-          confirmText: 'أيوه، دفعة تانية — سجلها',
-          cancelText: 'لا، تراجع',
+          title: 'تحصيل مكرر اليوم؟',
+          message: err?.message || 'تم تسجيل تحصيل بنفس المبلغ من هذا العميل اليوم.',
+          confirmText: 'نعم، دفعة إضافية — تسجيل',
+          cancelText: 'إلغاء',
         });
         if (confirmed) {
           try {

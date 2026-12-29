@@ -131,7 +131,7 @@ export async function reversePurchaseTrackedStock(
     }
     if (candidates.length > 1) {
       throw new AppError(
-        `تشغيلة ${batchNo} موجودة في سجلّي التشغيلات معاً؛ يلزم مصالحة قبل الإلغاء (batch ${batchNo} exists in both batch ledgers)`,
+        `التشغيلة ${batchNo} مسجلة في أكثر من سجل مخزني؛ يرجى إجراء تسوية قبل إلغاء الفاتورة.`,
         'PURCHASE_CANCEL_BATCH_RECONCILIATION_REQUIRED',
         409,
       );
@@ -143,7 +143,7 @@ export async function reversePurchaseTrackedStock(
       lots[0].quantity + 1e-7 < line.quantity
     ) {
       throw new AppError(
-        `تشغيلة الشراء ${batchNo} غير موجودة بالمخزن الأصلي أو كميتها ناقصة (المتبقي ${lots[0]?.quantity ?? 0} من ${line.quantity})؛ يلزم مصالحة قبل الإلغاء (batch ${batchNo} missing or already consumed)`,
+        `تشغيلة الشراء ${batchNo} غير متوفرة بالمخزن الأصلي أو تم استهلاك جزء منها (المتبقي ${lots[0]?.quantity ?? 0} من ${line.quantity})؛ يرجى التسوية قبل الإلغاء.`,
         'PURCHASE_CANCEL_BATCH_RECONCILIATION_REQUIRED',
         409,
       );

@@ -93,9 +93,9 @@ export function createPosWorkspaceActions(params: PosWorkspaceActionParams): Pos
 
   function getWeightedLockMessage(item: PosItem): string {
     if (isScaleStickerLine(item)) {
-      return 'وزن استيكر الميزان مقفول منعاً للأخطاء والتلاعب — احذف السطر وأعد مسح الاستيكر الجديد.';
+      return 'وزن ملصق الميزان مقفل منعاً للأخطاء — احذف السطر وأعد مسح الملصق الجديد.';
     }
-    return 'تعديل وزن الصنف الموزون يدوياً مقفول (درع منع السرقة). أعد وزن الصنف على الميزان.';
+    return 'تعديل وزن الصنف الموزون يدوياً مقفل للرقابة. يُرجى إعادة وزنه على الميزان.';
   }
 
   function toSnapshotItem(item: PosItem, overrideQty?: number, previousQty?: number) {

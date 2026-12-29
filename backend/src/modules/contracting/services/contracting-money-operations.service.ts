@@ -419,7 +419,7 @@ export class ContractingMoneyOperationsService {
 
     if (activeCustody) {
       throw new BadRequestException(
-        `لا يمكن صرف عهدة نقدية جديدة للمهندس/المشرف (${dto.custodianName}) لوجود عهدة نشطة سابقة برقم (${activeCustody.disbursement_number}) بمبلغ متبقي (${activeCustody.remaining_balance} ر.س) لم يتم تسويتها وإغلاقها بعد.`,
+        `لا يمكن صرف عهدة نقدية جديدة لـ (${dto.custodianName}) لوجود عهدة نشطة رقم (${activeCustody.disbursement_number}) برصيد متبقٍ (${activeCustody.remaining_balance} ر.س) لم تُسوَّ بعد.`,
       );
     }
 

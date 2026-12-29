@@ -256,7 +256,7 @@ export function PosInstantExchangeDialog({ open, onClose, pos }: {
       open={open}
       onClose={handleDialogClose}
       title={t('pos.pos_workspace.pos_instant_exchange_dialog.s1', 'استبدال فوري')}
-      subtitle={t('pos.pos_workspace.pos_instant_exchange_dialog.s2', 'البضاعة الجديدة من سلة الكاشير، والمرتجع من فاتورة العميل الأصلية. يُحسب الصافي عند الاعتماد على السيرفر.')}
+      subtitle={t('pos.pos_workspace.pos_instant_exchange_dialog.s2', 'تُختار الأصناف الجديدة من السلة والمرتجعة من الفاتورة الأصلية، ويُحسب الصافي عند الاعتماد.')}
       width="min(1020px, 95vw)"
       height="min(600px, calc(100vh - 24px))"
       compact

@@ -143,13 +143,13 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
     if (res.lat != null && res.lng != null) {
       return { latitude: res.lat, longitude: res.lng };
     }
-    let msg = 'خدمة تحديد المواقع (GPS) مقفولة أو يتعذر التقاط الإحداثيات.';
+    let msg = 'خدمة تحديد المواقع (GPS) مغلقة أو يتعذر التقاط الإحداثيات.';
     if (res.missingReason === 'denied') {
       msg = 'تم رفض إذن الوصول للموقع الجغرافي. يرجى تفعيل إذن الموقع للتطبيق أو المتصفح.';
     } else if (res.missingReason === 'unavailable') {
       msg = 'خدمة الـ GPS غير مفعّلة في الهاتف أو يتعذر استقبال إشارة الأقمار الصناعية.';
     } else if (res.missingReason === 'timeout') {
-      msg = 'لم يصل موقع الجهاز خلال المهلة. لو خدمة الموقع مفتوحة، قف عند باب المحل أو في مكان مكشوف نصف دقيقة ثم أعد المحاولة.';
+      msg = 'انتهت مهلة تحديد الموقع. تأكد من تفعيل خدمة الموقع والوقوف في مكان مكشوف ثم أعد المحاولة.';
     }
     throw Object.assign(new Error(msg), { gpsReason: res.missingReason });
   };
@@ -244,7 +244,7 @@ export function useVanVisit({ session, data, switchCart }: UseVanVisitDeps) {
       const cartCount = switchCart?.current?.getItemCount() ?? 0;
       const confirmed = await systemConfirm({
         title: __t('delivery_reps.van_sales_mobile_page.s197', __t('delivery_reps.van_sales_mobile_page.s197', "تبديل العميل أثناء زيارة جارية")),
-        message: `أنت الآن في زيارة "${activeVisit.customerName}" (المدة المنقضية: ${formatDuration(visitDurationSecs)}). بدء زيارة "${customerName}" سيُنهي زيارة "${activeVisit.customerName}" أولاً${cartCount > 0 ? ` ويمسح السلة الحالية (${cartCount} ${cartCount === 1 ? 'صنف' : 'أصناف'})` : ' ويمسح السلة الحالية'} — لا يمكن فوترة أصناف العميل الأول للعميل الثاني.`,
+        message: `زيارة "${activeVisit.customerName}" جارية (${formatDuration(visitDurationSecs)}). بدء زيارة "${customerName}" سيُنهيها${cartCount > 0 ? ` ويُفرغ السلة الحالية (${cartCount} ${cartCount === 1 ? 'صنف' : 'أصناف'})` : ' ويُفرغ السلة الحالية'}. هل تريد المتابعة؟`,
         confirmText: __t('delivery_reps.van_sales_mobile_page.s198', __t('delivery_reps.van_sales_mobile_page.s198', "إنهاء الزيارة وبدء زيارة جديدة")),
         cancelText: __t('delivery_reps.van_sales_mobile_page.s199', __t('delivery_reps.van_sales_mobile_page.s199', "البقاء في الزيارة الحالية")),
       });

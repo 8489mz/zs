@@ -88,7 +88,7 @@ export function MaritimeContainersTab({
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
           <span style={{ padding: '2px 8px', borderRadius: '10px', background: '#f1f5f9', color: '#475569', fontSize: '0.72rem', fontWeight: 700, width: 'fit-content' }}>
-            {t('maritime_freight.maritime_containers_tab.s0', "تم الإرجاع بنجاح ✓")}
+            {t('maritime_freight.maritime_containers_tab.s0', "تم الإرجاع بنجاح")}
           </span>
           <span style={{ fontSize: '0.68rem', color: '#64748b' }}>
             {t('maritime_freight.maritime_containers_tab.s1', "أرجع في:")} {container.empty_returned_at.split('T')[0]}

@@ -589,7 +589,7 @@ export class MobileAttendanceService {
           type: 'check_in',
           time: formatTimeInTimezone(now, tenantTimezone),
           distanceMeters,
-          message: 'تم تسجيل حضورك بنجاح داخل نطاق الفرع ✓',
+          message: 'تم تسجيل حضورك بنجاح داخل نطاق الفرع.',
         };
       } else {
         // check_out
@@ -623,7 +623,7 @@ export class MobileAttendanceService {
           type: 'check_out',
           time: formatTimeInTimezone(now, tenantTimezone),
           distanceMeters,
-          message: 'تم تسجيل انصرافك بنجاح. يوم سعيد! ✓',
+          message: 'تم تسجيل انصرافك بنجاح.',
         };
       }
     });

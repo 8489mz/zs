@@ -118,7 +118,8 @@ export class TableReservationsService {
     const clash = await query.executeTakeFirst();
     if (clash) {
       throw new ConflictException(
-        `TABLE_ALREADY_RESERVED: الطاولة ${opts.tableNumber} محجوزة بالفعل في هذا التوقيت (${opts.reservationTime.toISOString()}).`,
+        `الطاولة ${opts.tableNumber} محجوزة بالفعل في هذا التوقيت (${opts.reservationTime.toISOString()}).`,
+        'TABLE_ALREADY_RESERVED',
       );
     }
   }

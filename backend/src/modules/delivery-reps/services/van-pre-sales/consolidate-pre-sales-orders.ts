@@ -171,7 +171,7 @@ export class ConsolidatePreSalesOrdersSlice {
         const reservedWh = Number(ord.warehouse_location_id || 0);
         if (reservedWh > 0 && payloadSourceId > 0 && payloadSourceId !== reservedWh) {
           throw new AppError(
-            `طلب الحجز ${ord.order_number} محجوز من مستودع رقم #${reservedWh}، ولا يمكن تحميله من مستودع آخر (#${payloadSourceId}) لأن الحجز قائم في مستودعه`,
+            `طلب الحجز ${ord.order_number} محجوز من المستودع رقم #${reservedWh} ولا يمكن تحميله من المستودع #${payloadSourceId}؛ يرجى التحميل من المستودع المحجوز منه.`,
             'ORDER_SOURCE_WAREHOUSE_MISMATCH',
             400,
           );

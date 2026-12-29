@@ -201,7 +201,7 @@ export function WithholdingTaxPage() {
       <main className="document-prototype-column" style={{ paddingBottom: '100px', maxWidth: '1280px', margin: '0 auto', width: '100%' }}>
         <PageHeader
           title={__t('accounting.withholding_tax_page.s0', "ضريبة الخصم والإضافة ونموذج 41 ضرائب")}
-          description={__t('accounting.withholding_tax_page.s1', "إعداد واستخراج إقرار نموذج 41 الربع سنوي المعتمد لمصلحة الضرائب المصرية (ETA) وتصدير شيت البوابة الرسمية.")}
+          description={__t('accounting.withholding_tax_page.s1', "إعداد إقرار نموذج 41 ربع السنوي لمصلحة الضرائب المصرية (ETA) وتصدير ملف البوابة الرسمية.")}
           badge={<span className="nav-pill">{reportData?.total_count || 0} {__t('accounting.withholding_tax_page.s2', "معاملة")}</span>}
           actions={(
             <div className="actions compact-actions page-header-actions">

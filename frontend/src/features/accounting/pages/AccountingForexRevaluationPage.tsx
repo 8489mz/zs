@@ -181,7 +181,7 @@ export const AccountingForexRevaluationPage: React.FC = () => {
     >
       <PageHeader
         title={t('accounting.accounting_forex_revaluation_page.s0', "إعادة تقييم العملات الأجنبية وفروق الصرف (FX Revaluation - IAS 21)")}
-        description={t('accounting.accounting_forex_revaluation_page.s1', "حساب أرباح وخسائر فروق أسعار الصرف غير المحققة وإثبات القيود المحاسبية الآلية في نهاية الفترات المالية.")}
+        description={t('accounting.accounting_forex_revaluation_page.s1', "احتساب فروق أسعار الصرف غير المحققة وإثبات قيودها الآلية في نهاية الفترات المالية.")}
       />
 
       <StatsGrid items={stats} />

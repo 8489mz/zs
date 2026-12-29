@@ -76,7 +76,7 @@ export function MaintenanceCreateTicketModal({
     const advancePayment = Number(formData.advancePayment || 0);
     if (advancePayment > expectedCost) {
       toast.error(
-        `العربون (${advancePayment.toFixed(2)}) أكبر من التكلفة التقديرية (${expectedCost.toFixed(2)}) — خفّض العربون أو ارفع التكلفة التقديرية قبل الحفظ`,
+        `العربون (${advancePayment.toFixed(2)}) يتجاوز التكلفة التقديرية (${expectedCost.toFixed(2)})؛ يرجى تعديل القيمة قبل الحفظ.`,
       );
       return;
     }

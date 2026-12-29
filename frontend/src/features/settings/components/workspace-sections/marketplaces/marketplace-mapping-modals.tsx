@@ -546,7 +546,7 @@ export const BulkMappingImportModal: React.FC<BulkMappingImportModalProps> = ({ 
                 setBulkImportText(e.target.value);
                 setBulkImportResult(null);
               }}
-              placeholder={`انسخ والصق الأعمدة هنا من الإكسيل مباشرة، أو بصيغة CSV:\n622123456789,amazon,B08N5WRWNW,كابل شحن,299,285\n622987654321,noon,N45678901A,سماعة بلوتوث,450,420`}
+              placeholder={`الصق الصفوف من Excel أو بصيغة CSV:\n622123456789,amazon,B08N5WRWNW,كابل شحن,299,285\n622987654321,noon,N45678901A,سماعة بلوتوث,450,420`}
               style={{
                 width: '100%',
                 padding: '10px 14px',

@@ -469,7 +469,7 @@ export function PhotoOptimizerModal({ showPhotoOptimizerModal, setShowPhotoOptim
                   fontWeight: 700,
                 }}
               >
-                {imageMetrics.isZoomable ? t('settings.workspace_sections.settings_marketplaces_section.s736', "✓ دقة فائقة تفعل التكبير (Zoom Ready)") : t('settings.workspace_sections.settings_marketplaces_section.s737', "⚠ أقل من 1000px (ستتم مضاعفة الدقة)")}
+                {imageMetrics.isZoomable ? t('settings.workspace_sections.settings_marketplaces_section.s736', "دقة عالية تدعم التكبير") : t('settings.workspace_sections.settings_marketplaces_section.s737', "أقل من 1000px (ستتم مضاعفة الدقة)")}
               </span>
               <span
                 style={{

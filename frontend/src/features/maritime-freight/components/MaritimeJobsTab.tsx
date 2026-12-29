@@ -368,9 +368,9 @@ export function MaritimeJobsTab({
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                       }}
-                      title={`${job.pol_name || job.pol_code} ➔ ${job.pod_name || job.pod_code} (${job.direction === 'import' ? t('maritime_freight.maritime_jobs_tab.s28', "وارد") : job.direction === 'export' ? t('maritime_freight.maritime_jobs_tab.s29', "صادر") : t('maritime_freight.maritime_jobs_tab.s30', "ترانزيت")})`}
+                      title={`${job.pol_name || job.pol_code} إلى ${job.pod_name || job.pod_code} (${job.direction === 'import' ? t('maritime_freight.maritime_jobs_tab.s28', "وارد") : job.direction === 'export' ? t('maritime_freight.maritime_jobs_tab.s29', "صادر") : t('maritime_freight.maritime_jobs_tab.s30', "ترانزيت")})`}
                     >
-                      {job.pol_code} ➔ {job.pod_code}{' '}
+                      {job.pol_code} — {job.pod_code}{' '}
                       <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>
                         ({job.direction === 'import' ? t('maritime_freight.maritime_jobs_tab.s31', "وارد") : job.direction === 'export' ? t('maritime_freight.maritime_jobs_tab.s32', "صادر") : t('maritime_freight.maritime_jobs_tab.s33', "ترانزيت")})
                       </span>

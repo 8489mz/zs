@@ -951,7 +951,7 @@ export class ImportShipmentsService {
         for (const column of flooredBuckets) {
           const folded = Number(foldedSums.find((row) => row.cost_bucket === column)?.folded_total || 0);
           if (Number((payload)[column]) < folded - 0.001) {
-            throw new BadRequestException(`لا يمكن تخفيض بند التكلفة (${column}) دون إجمالي مصروفات المخلص المرسملة فيه (${folded.toFixed(2)} ج.م). [IMPORT_BROKER_CAPITALIZATION_FLOOR]`);
+            throw new BadRequestException(`لا يمكن تخفيض بند التكلفة (${column === 'customs_cost_egp' ? 'الجمارك والتخليص' : column === 'actual_demurrage_fees' ? 'غرامات التأخير والأرضيات' : 'النقل الداخلي'}) دون إجمالي مصروفات المخلص المرسملة فيه (${folded.toFixed(2)} ج.م). [IMPORT_BROKER_CAPITALIZATION_FLOOR]`);
           }
         }
       }

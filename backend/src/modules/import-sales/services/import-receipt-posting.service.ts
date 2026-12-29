@@ -205,7 +205,7 @@ export class ImportReceiptPostingService {
     const goodsValue = roundMoney(items.reduce((sum, item) => sum + Number(item.quantity) * Number(item.factory_unit_price_usd || 0) * arrivalRateForSplit, 0), digits);
     const overheadResidual = roundMoney(totalCreditPayable - goodsValue, digits);
     if (overheadResidual < -0.5) {
-      throw new BadRequestException('تعذر تقسيم قيد الاستلام على بنود التكلفة: قيمة البضاعة المحسوبة بسعر الوصول تتجاوز إجمالي التكلفة المحملة؛ راجع سعر الصرف وبنود الشحنة قبل الترحيل. [IMPORT_RECEIPT_COMPONENT_SPLIT_MISMATCH]');
+      throw new BadRequestException('تعذر توزيع قيد الاستلام: قيمة البضاعة بسعر الوصول تتجاوز إجمالي التكلفة المحملة؛ يرجى مراجعة سعر الصرف وبنود الشحنة قبل الترحيل. [IMPORT_RECEIPT_COMPONENT_SPLIT_MISMATCH]');
     }
     const foldedByBucket = new Map<string, number>();
     for (const row of foldedRows) {

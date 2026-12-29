@@ -118,7 +118,7 @@ export function EmployeeCreatePage() {
     if (nationalId && !/^\d{6,20}$/.test(nationalId)) { fail('رقم الهوية أو الإقامة يجب أن يكون من 6 إلى 20 رقمًا.', 'employee-national-id'); return; }
     if (Number.isNaN(baseSalary)) { fail('الراتب الأساسي يجب أن يكون رقمًا صحيحًا.', 'employee-base-salary'); return; }
     if (draft.compensationType === 'hourly' && !(hourlyRate > 0)) { fail('أجر الساعة مطلوب للموظف بالأجر بالساعة.', 'employee-hourly-rate'); return; }
-    if (draft.compensationType === 'monthly' && !(baseSalary > 0)) { fail('لازم تسجل الراتب الشهري قبل إضافة الموظف علشان كشف المرتبات ما يطلعش صفر.', 'employee-base-salary'); return; }
+    if (draft.compensationType === 'monthly' && !(baseSalary > 0)) { fail('يرجى إدخال الراتب الشهري قبل حفظ الموظف لضمان احتساب كشف المرتبات بشكل صحيح.', 'employee-base-salary'); return; }
     if ((draft.compensationType === 'monthly' || contractType) && !currencyCode) {
       fail('حدد العملة في إعدادات المنشأة قبل إنشاء العقد.');
       return;

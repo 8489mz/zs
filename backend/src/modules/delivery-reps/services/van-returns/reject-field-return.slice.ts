@@ -116,7 +116,7 @@ export class RejectFieldReturnSlice {
         }
         if (remaining > 0.0005) {
           throw new AppError(
-            `يتعذر رفض المرتجع لتصرّف جزء من بضاعته المؤقتة: المطلوب ${needed} قطعة (بالسيارة ${inVan}، بالمخزن ${movedToWarehouse}، تم التصرف في ${remaining}) — يرجى اعتماد المرتجع لتسوية حساب العميل بشكل سليم.`,
+            `يتعذر رفض المرتجع بعد التصرف في جزء من بضاعته المؤقتة: المطلوب ${needed} قطعة (بالسيارة ${inVan}، بالمخزن ${movedToWarehouse}، متصرف فيه ${remaining})؛ يرجى اعتماد المرتجع لتسوية حساب العميل.`,
             'RETURN_PROVISIONAL_ALREADY_SOLD',
             409,
           );

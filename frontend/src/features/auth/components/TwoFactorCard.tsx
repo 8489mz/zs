@@ -92,7 +92,7 @@ export function TwoFactorCard() {
             </div>
           ) : (
             <div style={noticeStyle('info')}>
-              {t('auth.two_factor_card.s2', "خطوة تانية بعد كلمة المرور: رمز متغيّر كل 30 ثانية من تطبيق على هاتفك. كلمة مرور مسروقة وحدها\n              تبقى غير كافية للدخول.")}
+              {t('auth.two_factor_card.s2', "طبقة أمان إضافية بعد كلمة المرور عبر رمز متغيّر كل 30 ثانية من تطبيق المصادقة على هاتفك.")}
             </div>
           )}
           <div>
@@ -106,9 +106,9 @@ export function TwoFactorCard() {
       {stage === 'enrolling' && setup ? (
         <>
           <div style={noticeStyle('info')}>
-            <div style={{ marginBottom: 8 }}>{t('auth.two_factor_card.s5', "1. افتح تطبيق مصادقة (Google Authenticator أو Authy أو مدير كلمات المرور عندك).")}</div>
+            <div style={{ marginBottom: 8 }}>{t('auth.two_factor_card.s5', "1. افتح تطبيق المصادقة (Google Authenticator أو Authy أو مدير كلمات المرور لديك).")}</div>
             <div style={{ marginBottom: 8 }}>
-              {t('auth.two_factor_card.s6', "2. من الهاتف اضغط")} <a href={setup.otpauthUri} style={{ color: '#170c5c', fontWeight: 700 }}>{t('auth.two_factor_card.s7', "هذا الرابط")}</a> {t('auth.two_factor_card.s8', "ليُضاف الحساب تلقائياً،\n              أو أضِفه يدوياً بالمفتاح التالي:")}
+              {t('auth.two_factor_card.s6', "2. من الهاتف اضغط")} <a href={setup.otpauthUri} style={{ color: '#170c5c', fontWeight: 700 }}>{t('auth.two_factor_card.s7', "هذا الرابط")}</a> {t('auth.two_factor_card.s8', "ليُضاف الحساب تلقائياً، أو أضِفه يدوياً بالمفتاح التالي:")}
             </div>
             <div
               dir="ltr"
@@ -212,7 +212,7 @@ export function TwoFactorCard() {
             </span>
             <div style={{ marginTop: 4, fontWeight: 600 }}>
               {t('auth.two_factor_card.s20', "رموز الاسترداد المتبقية:")} {status?.recoveryCodesRemaining ?? 0}
-              {(status?.recoveryCodesRemaining ?? 0) <= 2 ? t('auth.two_factor_card.s21', " — جدّدها قبل ما تخلص.") : ''}
+              {(status?.recoveryCodesRemaining ?? 0) <= 2 ? t('auth.two_factor_card.s21', " — يُنصح بتجديدها قبل نفادها.") : ''}
             </div>
           </div>
 

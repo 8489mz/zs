@@ -184,7 +184,7 @@ function PosCheckoutDialogContent({ open, pos, selectedCustomerName, onClose, on
   const handleDialogClose = useCallback(async () => {
     if (createSalePendingRef.current) return;
     if (pos.terminalPaymentDetails?.authCode || pos.terminalPaymentDetails?.rrn) {
-      toast.warning(`يوجد خصم معتمد من ماكينة الدفع (${pos.terminalPaymentDetails.authCode || pos.terminalPaymentDetails.rrn}). لا يمكن إلغاء الفاتورة قبل تسجيلها أو تسوية الدفع مع مزود الخدمة.`);
+      toast.warning(`يوجد خصم معتمد من جهاز الدفع (${pos.terminalPaymentDetails.authCode || pos.terminalPaymentDetails.rrn}). يجب تسجيل الفاتورة أو تسوية الدفع قبل الإلغاء.`);
       return;
     }
     clearInlineManagerApproval();

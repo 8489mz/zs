@@ -9,7 +9,7 @@ import {
 import { normalizeArabicDigits } from "@/shared/utils/arabic-digits";
 
 export const DECIMAL_INPUT_ERROR =
-  "اكتب الرقم بأرقام ونقطة عشرية فقط، من غير فاصلة أو علامة سالب. مثال: 1250.50";
+  "يرجى إدخال أرقام ونقطة عشرية فقط دون فاصلة أو إشارة سالب (مثال: 1250.50).";
 
 export type DecimalParseResult =
   | { ok: true; value: number | null }

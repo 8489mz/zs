@@ -408,7 +408,7 @@ export class SettingsImportProducts {
       warnings: [
         ...(result.stockQtyIgnoredOnUpdate > 0
           ? [
-              `تم إهمال stockQty لعدد ${result.stockQtyIgnoredOnUpdate} من الأصناف الموجودة مسبقًا. استخدم إدخال الرصيد الأولي أو تعديل المخزون بدلًا من هذا.`,
+              `تم تجاهل كمية المخزون لعدد ${result.stockQtyIgnoredOnUpdate} من الأصناف المسجلة مسبقاً. يرجى استخدام شاشة الرصيد الافتتاحي أو تسوية المخزون لتعديل الكميات.`,
             ]
           : []),
         ...result.updateWarnings,

@@ -28,7 +28,7 @@ export function SalesInventoryPosCustom({ form, disabled }: SalesInventoryPosCus
       {/* ===== تخصيص واجهة الكاشير والشاشات المتنقلة ===== */}
         <FormSection
           title={t('settings.forms.tabs.sales_inventory_settings_tab.pos_customization_section_title', "تخصيص واجهة الكاشير والشاشات المتنقلة")}
-          description={t('settings.forms.tabs.sales_inventory_settings_tab.pos_customization_section_desc', "التحكم في إظهار أو إخفاء عناصر واجهة الكاشير (شريط البحث، مبدل السعر، شريط الأقسام، الفلاتر السريعة) وتخصيص نمط وشبكة العرض لأجهزة الكاشير المحمولة والموبايل.")}
+          description={t('settings.forms.tabs.sales_inventory_settings_tab.pos_customization_section_desc', "تخصيص عناصر واجهة نقطة البيع ونمط عرض المنتجات بما يلائم الأجهزة المكتبية والمحمولة.")}
         >
           <div className="settings-two-col-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px' }}>
             {/* Card 1: Default POS Product Card Layout */}

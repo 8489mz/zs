@@ -266,7 +266,7 @@ export const SettleTab: React.FC<SettleTabProps> = ({
                       ? perDayDue.map((d) => parseDecimalInput(perDayCash[d.businessDay] ?? String(d.due)))
                       : [];
                     if (!parsedFinalCash.ok || parsedFinalCash.value == null || parsedPerDayCash.some((p) => !p.ok || p.value == null)) {
-                      showAlert('error', 'اكتب الكاش المعدود بأرقام ونقطة عشرية فقط، من غير فاصلة. مثال: 1250.50');
+                      showAlert('error', 'أدخل النقدية المعدودة بأرقام ونقطة عشرية فقط دون فواصل (مثال: 1250.50).');
                       return;
                     }
 

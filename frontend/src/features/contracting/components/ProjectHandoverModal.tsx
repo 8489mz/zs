@@ -343,7 +343,7 @@ export function ProjectHandoverModal({
                 <Field label={__t('contracting.project_handover_modal.s23', "نص تقرير لجنة الاستلام وتوصيات الإشراف")}>
                   <textarea
                     rows={3}
-                    placeholder={__t('contracting.project_handover_modal.s24', "اجتمعت اللجنة وقامت بالمعاينة الميدانية وتبين اكتمال الأعمال ومطابقتها للمواصفات الفنية والرسومات التنفيذية مع التعهد بإصلاح الملاحظات المرفقة خلال 14 يوماً...")}
+                    placeholder={__t('contracting.project_handover_modal.s24', "أكملت اللجنة المعاينة الميدانية وتبين مطابقة الأعمال للمواصفات الفنية مع التعهد بإصلاح الملاحظات خلال 14 يوماً...")}
                     value={committeeReport}
                     onChange={(e) => setCommitteeReport(e.target.value)}
                     style={{ width: '100%', borderRadius: '6px', border: '1px solid #cbd5e1', padding: '8px 10px', fontSize: '0.8125rem', resize: 'vertical' }}
@@ -355,7 +355,7 @@ export function ProjectHandoverModal({
                 <Field label={__t('contracting.project_handover_modal.s25', "ملاحظات وشروط إضافية")}>
                   <input
                     type="text"
-                    placeholder={__t('contracting.project_handover_modal.s26', "أي شروط أو ملحوظات ملحقة بمحضر الاستلام...")}
+                    placeholder={__t('contracting.project_handover_modal.s26', "أي شروط أو ملاحظات ملحقة بمحضر الاستلام...")}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     style={{ width: '100%', height: '33px', borderRadius: '6px', border: '1px solid #cbd5e1', padding: '0 10px', fontSize: '0.8125rem' }}

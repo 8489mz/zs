@@ -191,7 +191,7 @@ export function FieldIndirectCostModal({
 
     const confirmed = await systemConfirm({
       title: 'تأكيد اعتماد دورة توزيع المصاريف غير المباشرة',
-      message: `هل أنت متأكد من اعتماد دفعة التوزيع بمبلغ إجمالي ${formatCurrency(previewSummary.totalAllocated)}؟ سيتم ترحيل التكاليف رسمياً وتحديث التكلفة الفعلية لبنود المقايسة.`,
+      message: `هل تريد اعتماد دفعة التوزيع بإجمالي ${formatCurrency(previewSummary.totalAllocated)}؟ سيتم ترحيل التكاليف وتحديث التكلفة الفعلية لبنود المقايسة.`,
       confirmText: 'نعم، اعتماد وترحيل التكاليف',
       cancelText: 'إلغاء',
     });

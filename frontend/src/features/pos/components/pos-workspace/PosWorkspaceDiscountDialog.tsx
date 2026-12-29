@@ -20,12 +20,12 @@ export function PosWorkspaceDiscountDialog({
     <ActionConfirmDialog
       open={open}
       title={t('pos.pos_workspace.pos_workspace_discount_dialog.s0', "اعتماد خصم الفاتورة")}
-      description={t('pos.pos_workspace.pos_workspace_discount_dialog.s1', "أدخل رمز المدير أو كلمة مرور حساب المدير لفتح الخصم لهذه الفاتورة فقط. سيتم قفل الخصم تلقائيًا مع أي فاتورة جديدة.")}
+      description={t('pos.pos_workspace.pos_workspace_discount_dialog.s1', "أدخل رمز المدير أو كلمة مروره لفتح الخصم لهذه الفاتورة فقط؛ ويُقفل تلقائياً مع الفاتورة التالية.")}
       confirmLabel={t('pos.pos_workspace.pos_workspace_discount_dialog.s2', "اعتماد الخصم")}
       confirmVariant="primary"
       managerPinRequired
       managerPinLabel={t('pos.pos_workspace.pos_workspace_discount_dialog.s3', "رمز المدير أو كلمة المرور")}
-      managerPinHint={t('pos.pos_workspace.pos_workspace_discount_dialog.s4', "سيتم إخفاء القيمة أثناء الكتابة، ولن يظل الاعتماد مفتوحًا إلا للفواتير الحالية فقط.")}
+      managerPinHint={t('pos.pos_workspace.pos_workspace_discount_dialog.s4', "تُخفى القيمة أثناء الإدخال، ويسري الاعتماد لهذه الفاتورة فقط.")}
       isBusy={Boolean(pos.discountAuthorizationMutation.isPending)}
       onCancel={() => {
         pos.setDiscountApprovalSecret('');

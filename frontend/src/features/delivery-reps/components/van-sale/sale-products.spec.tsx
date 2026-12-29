@@ -81,7 +81,7 @@ describe("SaleProducts bonus button", () => {
   it("no promotion -> no bonus button on any line", () => {
     renderProducts(null);
     expect(screen.queryByText("+ بونص")).toBeNull();
-    expect(screen.queryByText("✓ بونص")).toBeNull();
+    expect(screen.queryByText("بونص")).toBeNull();
   });
 
   it("empty promotion evaluation -> no bonus button", () => {
@@ -178,6 +178,6 @@ describe("SaleProducts bonus button", () => {
 
   it("a line already marked bonus keeps its toggle so it can be unmarked", () => {
     renderProducts(null, [{ ...cart[0], isBonus: true, unitPrice: 0 }]);
-    expect(screen.getByText("✓ بونص")).toBeTruthy();
+    expect(screen.getByText("بونص")).toBeTruthy();
   });
 });

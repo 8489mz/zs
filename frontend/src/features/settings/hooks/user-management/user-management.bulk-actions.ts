@@ -27,7 +27,7 @@ export async function runUserBulkAction({
 
   if (bulkAction === 'unlock') {
     const lockedUsers = selectedUsers.filter((user) => Boolean(user.lockedUntil));
-    if (!lockedUsers.length) throw new Error('لا توجد حسابات مقفولة ضمن التحديد الحالي');
+    if (!lockedUsers.length) throw new Error('لا توجد حسابات مقفلة ضمن التحديد الحالي.');
     for (const user of lockedUsers) await settingsApi.unlockUser(String(user.id));
     setStatusMessage(`تم فتح قفل ${lockedUsers.length} مستخدم/مستخدمين.`);
     return true;

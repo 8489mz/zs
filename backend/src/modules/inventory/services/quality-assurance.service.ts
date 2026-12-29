@@ -412,7 +412,7 @@ export class QualityAssuranceService {
         throw new NotFoundException(`مكان الحجر رقم ${quarantineLocationId} غير موجود؛ تعذر إفراج الكمية المحجوزة.`);
       if (String(quarantineLocation.location_type || '') !== 'quarantine') {
         throw new BadRequestException(
-          `مكان مصدر سطر الحجر رقم ${line.id} ليس مخزن حجر صحي (النوع: ${quarantineLocation.location_type})؛ أوقف الإفراج قبل نقل مخزون عادي باسم الحجر.`,
+          `موقع مصدر سطر الحجر رقم ${line.id} ليس مخزن حجر صحي؛ تم إيقاف الإفراج لحماية المخزون.`,
         );
       }
       const targetLocation = await trx
@@ -430,7 +430,7 @@ export class QualityAssuranceService {
         ['damaged', 'in_transit', 'quarantine', 'van_stock'].includes(String(targetLocation.location_type || ''))
       ) {
         throw new BadRequestException(
-          `مخزن الاستلام المستهدف رقم ${targetLocationId} غير نشط أو غير قابل للبيع (النوع: ${targetLocation.location_type})؛ لا يمكن إفراج الكمية المحجوزة إليه.`,
+          `مخزن الاستلام المستهدف رقم ${targetLocationId} غير نشط أو غير مخصص للبيع؛ لا يمكن إفراج الكمية المحجوزة إليه.`,
         );
       }
       if (targetLocationId === quarantineLocationId) {

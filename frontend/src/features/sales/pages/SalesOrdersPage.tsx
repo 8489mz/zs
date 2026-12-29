@@ -115,7 +115,7 @@ export function SalesOrdersPage() {
       <main className="document-prototype-column" style={{ paddingBottom: '100px', maxWidth: '1280px', margin: '0 auto', width: '100%' }}>
         <PageHeader
           title={t('sales.sales_orders_page.s0', "أوامر البيع وحجز المخزون")}
-          description={t('sales.sales_orders_page.s1', "إدارة وتأكيد أوامر البيع التجارية وحجز الكميات مؤقتاً في المستودع ومنع البيع المزدوج قبل إصدار الفاتورة النهائية.")}
+          description={t('sales.sales_orders_page.s1', "إدارة أوامر البيع وحجز الكميات بالمستودع قبل إصدار الفاتورة النهائية.")}
           badge={<span className="nav-pill">{summary.all} {t('sales.sales_orders_page.s2', "أمر بيع")}</span>}
           actions={
             <div className="actions compact-actions page-header-actions">

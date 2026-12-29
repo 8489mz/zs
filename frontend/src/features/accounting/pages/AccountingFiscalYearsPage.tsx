@@ -86,7 +86,7 @@ export function AccountingFiscalYearsPage() {
       {/* Header */}
       <PageHeader
         title={t('accounting.accounting_fiscal_years_page.s0', "إقفال السنوات المالية وترحيل الأرباح")}
-        description={t('accounting.accounting_fiscal_years_page.s1', "إدارة الفترات والدورات المحاسبية السنوية، التدقيق المالي الآلي، تصفير حسابات النتيجة، وترحيل الأرباح المحتجزة مع تأمين وتجميد الفترات السابقة")}
+        description={t('accounting.accounting_fiscal_years_page.s1', "إدارة السنوات المالية، تصفير حسابات النتيجة، وترحيل الأرباح المحتجزة مع تجميد الفترات السابقة.")}
         actions={
           <div style={{ display: 'flex', gap: '8px' }}>
             <Button

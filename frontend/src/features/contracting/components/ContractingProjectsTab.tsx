@@ -137,7 +137,7 @@ export function ContractingProjectsTab({
   const handleCreateRevision = async (prj: ContractingProject) => {
     const confirmed = await systemConfirm({
       title: 'إنشاء مراجعة تفاوضية جديدة للعطاء',
-      message: `هل أنت متأكد من إنشاء مراجعة تفاوضية جديدة للعطاء [${prj.code}] "${prj.name}"؟ سيتم نسخ بنود المقايسة وتوليد كود مراجعة جديد مع تجميد النسخة الحالية كمرجع تاريخي.`,
+      message: `هل تريد إنشاء مراجعة جديدة للعطاء [${prj.code}] "${prj.name}"؟ سيتم نسخ بنود المقايسة وتجميد النسخة الحالية كمرجع تاريخي.`,
       confirmText: 'نعم، أنشئ مراجعة جديدة',
       variant: 'primary',
     });

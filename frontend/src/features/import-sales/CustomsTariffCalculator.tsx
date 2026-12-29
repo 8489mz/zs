@@ -153,7 +153,7 @@ export default function CustomsTariffCalculator() {
       <main className="document-prototype-column" style={{ paddingBottom: '80px', maxWidth: '1280px', margin: '0 auto', width: '100%' }}>
         <PageHeader
           title="الامتثال الجمركي المصري وحاسبة الرسوم"
-          description="احتساب التعريفة الجمركية وضريبة القيمة المضافة وجهات الرقابة (GOEIC/NTRA) ومتابعة منظومة التسجيل المسبق للشحنات ACI."
+          description="احتساب الرسوم الجمركية وضريبة القيمة المضافة وجهات الرقابة، ومتابعة منظومة ACI للشحنات."
           actions={
             <div className="actions compact-actions" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <Button

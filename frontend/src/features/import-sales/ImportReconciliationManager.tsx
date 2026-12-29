@@ -97,7 +97,7 @@ export default function ImportReconciliationManager() {
       <main className="document-prototype-column" style={{ paddingBottom: '80px', maxWidth: '1280px', margin: '0 auto', width: '100%' }}>
         <PageHeader
           title="مركز مطابقة الاستيراد وتسوية الفروقات (Audit & Reconciliation)"
-          description="الفحص الآلي الذكي لاكتشاف تسريب التكاليف، العهد الجمركية العالقة، وتأمينات الخطوط الملاحية غير المستردة."
+          description="الفحص الآلي لاكتشاف فروقات التكاليف، العُهد الجمركية العالقة، وتأمينات الحاويات غير المستردة."
           actions={
             <div className="actions compact-actions" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <Button
