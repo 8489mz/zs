@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Field } from '@/shared/ui/field';
+import { CustomSelect } from '@/shared/ui/custom-select';
 import { DataTable } from '@/shared/ui/data-table';
 import { Button } from '@/shared/ui/button';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -212,19 +213,67 @@ export function LedgerPanel({
     setSelectedDocument((current) => current?.key === document.key ? null : document);
   }
 
+  const partySelectOptions = useMemo(() => ([
+    { value: '', label: emptyLabel },
+    ...options.map((option) => {
+      const bal = Number((option as { balance?: number | string }).balance || 0);
+      const hint = bal !== 0 ? ` (${formatCurrency(bal)})` : '';
+      return {
+        value: String(option.id),
+        label: `${option.name}${hint}`,
+      };
+    }),
+  ]), [options, emptyLabel]);
+
+  const topBalanceOptions = useMemo(
+    () =>
+      [...options]
+        .filter((option) => Number((option as { balance?: number | string }).balance || 0) > 0)
+        .sort((a, b) => Number((b as { balance?: number | string }).balance || 0) - Number((a as { balance?: number | string }).balance || 0))
+        .slice(0, 5),
+    [options],
+  );
+
   return (
     <div className="accounts-ledger-inner-content">
       <div className="inline-create-grid">
         <Field label={emptyLabel}>
-          <select value={value} onChange={(event) => onChange(event.target.value)}>
-            <option value="">{emptyLabel}</option>
-            {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
-          </select>
+          <CustomSelect
+            value={value}
+            onChange={onChange}
+            options={partySelectOptions}
+            placeholder={emptyLabel}
+          />
         </Field>
         <Field label={t('accounts.ledger_panel.s0', "بحث داخل الكشف")}>
           <input value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder={t('accounts.ledger_panel.s1', "رقم مستند أو ملاحظة")} disabled={!value} />
         </Field>
       </div>
+      {topBalanceOptions.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+          <span className="quick-debtors-label">
+            {ledgerKind === 'supplier' ? 'الأكثر استحقاقاً:' : 'الأعلى رصيداً:'}
+          </span>
+          {topBalanceOptions.map((option) => {
+            const isSelected = String(option.id) === String(value);
+            const bal = Number((option as { balance?: number | string }).balance || 0);
+            const chipClass = ledgerKind === 'customer'
+              ? `quick-debtor-chip quick-debtor-chip--customer ${isSelected ? 'quick-debtor-chip--customer-active' : ''}`
+              : `quick-debtor-chip ${isSelected ? 'quick-debtor-chip--active' : ''}`;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                className={chipClass}
+                onClick={() => onChange(String(option.id))}
+              >
+                <strong>{option.name}</strong>
+                <span>{formatCurrency(bal)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {selectedOption ? (
         <div className="stats-grid compact-grid">
           <div className="stat-card"><span>{t('accounts.ledger_panel.s2', "الاسم")}</span><strong>{selectedOption.name}</strong></div>
@@ -314,19 +363,21 @@ export function LedgerPanel({
           itemLabel: t('accounts.ledger_panel.s19', "قيد")
         } : undefined}
       />
-      <div className="page-stack" style={{ marginTop: 12 }}>
-        <AccountsInvoiceDetailCard
-          selectedLabel={selectedDocument?.label || ''}
-          documentType={selectedDocument?.type || null}
-          isLoading={saleDetailQuery.isLoading || purchaseDetailQuery.isLoading || supplierPaymentDetailQuery.isLoading || customerPaymentDetailQuery.isLoading || returnDetailQuery.isLoading}
-          error={saleDetailQuery.error || purchaseDetailQuery.error || supplierPaymentDetailQuery.error || customerPaymentDetailQuery.error || returnDetailQuery.error}
-          sale={saleDetailQuery.data || null}
-          purchase={purchaseDetailQuery.data || null}
-          supplierPayment={supplierPaymentDetailQuery.data || null}
-          customerPayment={customerPaymentDetailQuery.data || null}
-          returnDocument={returnDetailQuery.data || null}
-        />
-      </div>
+      {(entries.length > 0 || Boolean(selectedDocument)) && (
+        <div className="page-stack" style={{ marginTop: 12 }}>
+          <AccountsInvoiceDetailCard
+            selectedLabel={selectedDocument?.label || ''}
+            documentType={selectedDocument?.type || null}
+            isLoading={saleDetailQuery.isLoading || purchaseDetailQuery.isLoading || supplierPaymentDetailQuery.isLoading || customerPaymentDetailQuery.isLoading || returnDetailQuery.isLoading}
+            error={saleDetailQuery.error || purchaseDetailQuery.error || supplierPaymentDetailQuery.error || customerPaymentDetailQuery.error || returnDetailQuery.error}
+            sale={saleDetailQuery.data || null}
+            purchase={purchaseDetailQuery.data || null}
+            supplierPayment={supplierPaymentDetailQuery.data || null}
+            customerPayment={customerPaymentDetailQuery.data || null}
+            returnDocument={returnDetailQuery.data || null}
+          />
+        </div>
+      )}
     </div>
   );
 }

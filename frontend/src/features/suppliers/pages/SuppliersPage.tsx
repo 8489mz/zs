@@ -6,17 +6,24 @@ import { ActionConfirmDialog } from '@/shared/components/action-confirm-dialog';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { StatsGrid } from '@/shared/components/stats-grid';
 import { formatCurrency } from '@/lib/format';
+import { openQuickPartyDialog } from '@/shared/lib/quick-party-dialog';
 import { SupplierForm } from '@/features/suppliers/components/SupplierForm';
-import { SupplierEditorCard } from '@/features/suppliers/components/SupplierEditorCard';
+import { SupplierEditorCard, type SupplierEditorTab } from '@/features/suppliers/components/SupplierEditorCard';
 import { SuppliersRegisterCard } from '@/features/suppliers/pages/suppliers-page/SuppliersRegisterCard';
 import { useSuppliersPageController } from '@/features/suppliers/pages/suppliers-page/useSuppliersPageController';
+import type { Supplier } from '@/types/domain';
 
 export function SuppliersPage() {
   const { t: __t } = useTranslation();
   const { t } = useTranslation();
   const controller = useSuppliersPageController();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [editorInitialTab, setEditorInitialTab] = useState<'details' | 'statement'>('details');
+  const [supplierModalTab, setSupplierModalTab] = useState<SupplierEditorTab>('details');
+
+  function openSupplierModal(supplier: Supplier, tab: SupplierEditorTab = 'details') {
+    setSupplierModalTab(tab);
+    controller.setSelectedSupplier(supplier);
+  }
 
   const stats = [
     { key: 'suppliers', label: t('suppliers.count', 'عدد الموردين'), value: controller.summary?.totalSuppliers || 0 },
@@ -30,11 +37,18 @@ export function SuppliersPage() {
       <main className="document-prototype-column" style={{ paddingBottom: '32px' }}>
         <PageHeader
           title={t('sidebar.suppliers', 'الموردون')}
-          description={t('suppliers_page.description', 'إدارة سجل الموردين، كشوف الحسابات والأرصدة مع إمكانية البحث والإضافة السريعة.')}
+          description={t('suppliers_page.description', 'إدارة سجل الموردين، جدولة المستحقات والدفعات، وكشوف الحسابات والأرصدة من شاشة واحدة.')}
           badge={<span className="nav-pill">{controller.summary?.totalSuppliers || 0} {t('suppliers_page.supplier_unit', 'مورد')}</span>}
           actions={
             <div className="actions compact-actions">
               <Button variant="primary" onClick={() => setIsCreateOpen(true)}>{t('suppliers.new_supplier', '+ مورد جديد')}</Button>
+              <Button
+                variant="secondary"
+                onClick={() => openQuickPartyDialog({ tab: 'suppliers', supplierSubTab: 'schedule' })}
+                title="فتح نافذة السداد والجدولة السريعة (Ctrl+Alt+D)"
+              >
+                {t('suppliers.quick_schedule_btn', 'الدفع والجدولة السريعة')}
+              </Button>
               <Button variant="secondary" onClick={controller.resetSuppliersView}>{t('common.reset', 'إعادة ضبط')}</Button>
               <Button variant="secondary" onClick={controller.exportSuppliersCsv} disabled={!controller.summary?.totalSuppliers}>{t('common.export', 'تصدير')}</Button>
               <Button variant="secondary" onClick={() => void controller.copySuppliersSummary()} disabled={!controller.summary?.totalSuppliers}>{t('common.copy', 'نسخ')}</Button>
@@ -44,34 +58,44 @@ export function SuppliersPage() {
         />
         <StatsGrid items={stats} />
 
-        <SuppliersRegisterCard {...controller} setSelectedSupplier={(supplier) => { setEditorInitialTab('details'); controller.setSelectedSupplier(supplier); }} onOpenStatement={(supplier) => { setEditorInitialTab('statement'); controller.setSelectedSupplier(supplier); }} onOpenCreate={() => setIsCreateOpen(true)} />
+        <SuppliersRegisterCard
+          {...controller}
+          setSelectedSupplier={(supplier) => {
+            setSupplierModalTab('details');
+            controller.setSelectedSupplier(supplier);
+          }}
+          onOpenStatement={(supplier) => openSupplierModal(supplier, 'statement')}
+          onOpenSupplier={openSupplierModal}
+          onOpenCreate={() => setIsCreateOpen(true)}
+        />
 
         {/* Modal for Creating Supplier */}
         <StandardDialog
           open={isCreateOpen}
           onClose={() => setIsCreateOpen(false)}
+          compact
           title={t('suppliers_page.add_new_title', 'إضافة مورد جديد')}
           subtitle={t('suppliers_page.add_new_sub', 'تسجيل بيانات المورد وتفاصيل الحساب والرصيد الافتتاحي في النظام')}
-          width="min(680px, 95vw)"
+          width="min(760px, 95vw)"
           minHeight="auto"
         >
           <SupplierForm onSuccess={() => setIsCreateOpen(false)} />
         </StandardDialog>
 
-        {/* Modal for Editing Supplier */}
+        {/* Modal for Editing & Scheduling Supplier */}
         <StandardDialog
           open={Boolean(controller.selectedSupplier)}
           onClose={() => controller.setSelectedSupplier(null)}
           compact
           title={controller.selectedSupplier ? `ملف المورد: ${controller.selectedSupplier.name}` : ''}
-          subtitle={__t('suppliers.modal.edit_subtitle', "إدارة البيانات الأساسية، فواتير الخدمات، وكشف الحساب والمدفوعات")}
-          width="min(1080px, 96vw)"
-          minHeight="min(620px, 90vh)"
+          subtitle={__t('suppliers.modal.edit_subtitle', "إدارة البيانات الأساسية، السداد وجدولة المستحقات، فواتير الخدمات، وكشف الحساب")}
+          width="min(1120px, 96vw)"
+          minHeight="min(620px, 88vh)"
         >
           <SupplierEditorCard
-            key={`${controller.selectedSupplier?.id || 'none'}-${editorInitialTab}`}
-            initialTab={editorInitialTab}
+            key={`${controller.selectedSupplier?.id || 'none'}-${supplierModalTab}`}
             supplier={controller.selectedSupplier || undefined}
+            initialTab={supplierModalTab}
             onSaved={() => controller.setSelectedSupplier(null)}
             canDelete={controller.canDelete}
             onRequestDelete={() => controller.selectedSupplier && controller.setSupplierToDelete(controller.selectedSupplier)}

@@ -174,7 +174,7 @@ export function CustomerReceiptVoucherModal({
 
           {receipt.note && (
             <div style={{ backgroundColor: '#f8fafc', padding: '10px 14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <span style={{ color: '#64748b', display: 'block', fontSize: '11px', marginBottom: '2px' }}>{t('accounts.customer_receipt_voucher_modal.s14', "البيان / تفاصيل الشحنة والملاحظات:")}</span>
+              <span style={{ color: '#64748b', display: 'block', fontSize: '11px', marginBottom: '2px' }}>{t('accounts.customer_receipt_voucher_modal.s14', "البيان والملاحظات:")}</span>
               <span style={{ color: '#1e293b', fontWeight: 600 }}>{receipt.note}</span>
             </div>
           )}

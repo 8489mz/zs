@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery } from '@tanstack/react-query';
@@ -16,6 +16,10 @@ import { customerFormSchema, type CustomerFormInput, type CustomerFormOutput } f
 import { z } from 'zod';
 import type { Customer } from '@/types/domain';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useAuthStore } from '@/stores/auth-store';
+import { resolvePartnerVerticalGates } from '@/shared/verticals/vertical-scope';
+import { openQuickPartyDialog } from '@/shared/lib/quick-party-dialog';
+import { formatCurrency } from '@/lib/format';
 import { useCustomerProfile } from '@/features/customers/constants/customer-profiles';
 import { deliveryRepsApi, type DeliveryRep } from '@/shared/api/delivery-reps.api';
 import { toast } from '@/shared/components/system-alert';
@@ -23,29 +27,59 @@ import { hasRouteScheduleToApply } from './CustomerForm';
 import { priceListsApi } from '@/features/sales';
 import { customersApi } from '@/shared/api/customers.api';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
-import { CustomerVisitDaysPicker } from './CustomerVisitDaysPicker';
-import { CustomerDistributionFields } from './CustomerDistributionFields';
+import { CustomerDistributionScheduleTab, type CustomerRepScheduleItem } from './CustomerDistributionScheduleTab';
 import { FreightPortalPinCard } from './FreightPortalPinCard';
 import {
   UsersIcon,
   MapPinIcon,
   CreditCardIcon,
-  CalendarIcon,
   TrashIcon,
-  CheckCircleIcon,
-  SlidersIcon,
+  RotateCcwIcon,
+  LockIcon,
 } from '@/shared/components/icons/AppIcons';
+
+type CustomerEditorTab = 'details' | 'distribution' | 'freight';
+
+function resolveCustomerTabStyle(active: boolean): CSSProperties {
+  return {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    height: '34px',
+    padding: '0 12px',
+    borderRadius: '8px',
+    border: active ? '1px solid #170e5e' : '1px solid #e2e8f0',
+    background: active ? '#170e5e' : '#ffffff',
+    color: active ? '#ffffff' : '#334155',
+    fontSize: '12.5px',
+    fontWeight: 600,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+    transition: 'none',
+    boxSizing: 'border-box',
+  };
+}
+
+function hasStoredDistributionMetadata(meta: Record<string, any> | undefined): boolean {
+  if (!meta) return false;
+  return Boolean(
+    meta.route ||
+      meta.district ||
+      meta.customer_code ||
+      meta.location_url ||
+      meta.visit_day ||
+      (Array.isArray(meta.visit_days) && meta.visit_days.length > 0) ||
+      meta.assigned_rep_id ||
+      (Array.isArray(meta.assigned_rep_ids) && meta.assigned_rep_ids.length > 0),
+  );
+}
 export interface CustomerEditorCardProps {
   customer?: Customer;
   onSaved?: () => void;
   onDeleteCustomer?: () => void;
   deleteLabel?: string;
 }
-interface RepScheduleItem {
-  repId: number;
-  repName: string;
-  days: string[];
-}
+type RepScheduleItem = CustomerRepScheduleItem;
 
 // INV-CUSTOMER-EDIT-ROUTE-PERSISTS (round 4, package 1): the
 // Distribution values staged here at submit time for the post-save
@@ -83,14 +117,27 @@ export function CustomerEditorCard({
   deleteLabel,
 }: CustomerEditorCardProps) {
   const { t: __t } = useTranslation();
+  const tenant = useAuthStore((s) => s.tenant);
   const profile = useCustomerProfile();
   const settingsQuery = useSettingsQuery();
-  const importModuleEnabled = settingsQuery.data?.importModuleEnabled === true;
+  const verticalGates = resolvePartnerVerticalGates(tenant, settingsQuery.data);
+  const importModuleEnabled = verticalGates.showImportFields;
+  const showMaritimeFields = verticalGates.showMaritimeFields;
+  const showDistributionSection =
+    profile.id === 'distribution' ||
+    verticalGates.showDistributionFields ||
+    hasStoredDistributionMetadata(customer?.metadata as Record<string, any> | undefined);
+  const [activeTab, setActiveTab] = useState<CustomerEditorTab>('details');
+
+  useEffect(() => {
+    setActiveTab('details');
+  }, [customer?.id]);
 
   const repsQuery = useQuery({
     queryKey: ['delivery-reps'],
     queryFn: deliveryRepsApi.list,
     staleTime: 60000,
+    enabled: showDistributionSection,
   });
   const allReps: DeliveryRep[] = useMemo(() => ((repsQuery.data as any) || []) as DeliveryRep[], [repsQuery.data]);
 
@@ -326,618 +373,479 @@ export function CustomerEditorCard({
     return <div className="muted">{__t('customers.customer_editor_card.s0', "اختر عميلًا من الجدول لعرض نموذج التعديل.")}</div>;
   }
 
+  const displayBalance = ledgerBalance ?? Number(customer.balance || 0);
+  const balanceBadge = ledgerBalanceQuery.isPending
+    ? { bg: '#f8fafc', border: '#e2e8f0', color: '#64748b', text: 'الرصيد: —' }
+    : displayBalance > 0
+      ? { bg: '#fef2f2', border: '#fecaca', color: '#b91c1c', text: `مديونية: ${formatCurrency(displayBalance)}` }
+      : displayBalance < 0
+        ? { bg: '#f0f9ff', border: '#bae6fd', color: '#0369a1', text: `رصيد دائن: ${formatCurrency(Math.abs(displayBalance))}` }
+        : { bg: '#f0fdf4', border: '#bbf7d0', color: '#15803d', text: `الرصيد: ${formatCurrency(0)}` };
+
   return (
-    <>
-    <form
-      onSubmit={form.handleSubmit(onSubmit)}
-      style={{ display: 'flex', flexDirection: 'column', gap: '14px', width: '100%' }}
-      dir="rtl"
-    >
-      <DraftStateNotice
-        visible={form.formState.isDirty && !mutation.isPending}
-        title={__t('customers.customer_editor_card.s1', "تعديلات الحساب الحالية غير محفوظة")}
-        hint={__t('customers.customer_editor_card.s2', "احفظ التغييرات أو أعد تعيين القيم قبل الانتقال إلى حساب آخر.")}
-      />
-
-      {/* SECTION 1: بيانات المحل الأساسية والاتصال */}
-      <div
-        style={{
-          backgroundColor: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: '12px',
-          padding: '14px 16px',
-          boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-          <span style={{ width: '3px', height: '14px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
-          <UsersIcon size={15} color="#170e5e" />
-          <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-            {__t('customers.customer_editor_card.s3', "بيانات المحل والاتصال")}
-          </h4>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
-          <div style={{ gridColumn: 'span 2' }}>
-            <Field label={profile.nameLabel} error={form.formState.errors.name?.message}>
-              <input
-                {...form.register('name')}
-                disabled={mutation.isPending}
-                placeholder={profile.namePlaceholder}
-                style={{ height: '36px', fontSize: '13px', fontWeight: 700 }}
-              />
-            </Field>
-          </div>
-
-          <Field label={profile.typeLabel}>
-            <Controller
-              name="type"
-              control={form.control}
-              render={({ field }) => (
-                <CustomSelect
-                  value={field.value}
-                  onChange={field.onChange}
-                  disabled={mutation.isPending}
-                  options={profile.types.map((t) => ({ value: t.value, label: t.label }))}
-                  style={{ height: '36px', fontSize: '12.5px' }}
-                />
-              )}
-            />
-          </Field>
-
-          {/* INV-VAN-PRICE-LIST-WIRING: assign the customer to a price
-              list. The sale paths resolve this assignment server-side;
-              an inactive list may be assigned and resolves as "no list"
-              until reactivated. */}
-          <Field label={__t('customers.customer_editor_card.s47', "قائمة الأسعار")}>
-            <Controller
-              name="priceListId"
-              control={form.control}
-              render={({ field }) => (
-                <CustomSelect
-                  value={field.value ?? ''}
-                  onChange={(v) => field.onChange(v === '' ? null : Number(v))}
-                  disabled={mutation.isPending}
-                  options={[
-                    { value: '', label: __t('customers.customer_editor_card.s48', "بدون قائمة (السعر الأساسي)") },
-                    ...(priceListsQuery.data || []).map((l) => ({
-                      value: String(l.id),
-                      label: l.is_active ? l.name : `${l.name} (${__t('customers.customer_editor_card.s49', "غير مفعّلة")})`,
-                    })),
-                  ]}
-                  style={{ height: '36px', fontSize: '12.5px' }}
-                />
-              )}
-            />
-          </Field>
-
-          <Field label={profile.phoneLabel} error={form.formState.errors.phone?.message}>
-            <input
-              type="tel"
-              {...form.register('phone')}
-              disabled={mutation.isPending}
-              placeholder={profile.phonePlaceholder}
-              style={{ height: '36px', fontSize: '13px' }}
-            />
-          </Field>
-
-          <div style={{ gridColumn: 'span 2' }}>
-            <Field label={profile.addressLabel}>
-              <input
-                {...form.register('address')}
-                disabled={mutation.isPending}
-                placeholder={profile.addressPlaceholder}
-                style={{ height: '36px', fontSize: '13px' }}
-              />
-            </Field>
-          </div>
-        </div>
-      </div>
-
-      {/* SECTION 2: السياسة المالية والائتمان */}
-      <div
-        style={{
-          backgroundColor: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: '12px',
-          padding: '14px 16px',
-          boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-          <span style={{ width: '3px', height: '14px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
-          <CreditCardIcon size={15} color="#170e5e" />
-          <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-            {__t('customers.customer_editor_card.s4', "السياسة المالية وحدود الائتمان")}
-          </h4>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-          <Field
-            label={`${profile.balanceLabel} (${getGlobalCurrencySymbol()})`}
-            hint={__t('customers.customer_editor_card.s5', "الرصيد الدفتري الحالي")}
-            error={form.formState.errors.balance?.message}
-          >
-            <input inputMode="decimal"
-              type="number"
-              step="0.01"
-              {...form.register('balance')}
-              disabled={true}
-              style={{ height: '36px', fontSize: '13px', fontWeight: 800, backgroundColor: '#f8fafc', color: Number(customer.balance || 0) > 0 ? '#b91c1c' : '#0f172a' }}
-            />
-            <div
-              data-testid="ledger-current-balance"
-              style={{ marginTop: '6px', fontSize: '12px', fontWeight: 700, color: '#0f172a', lineHeight: 1.5 }}
-            >
-              {ledgerBalanceQuery.isPending ? (
-                <span style={{ color: '#64748b' }}>
-                  {__t('customers.customer_editor_card.s43', "جارٍ تحميل الرصيد الدفتري الحالي…")}
-                </span>
-              ) : ledgerBalanceQuery.isError ? (
-                <span style={{ color: '#b91c1c' }}>
-                  {__t('customers.customer_editor_card.s44', "تعذّر تحميل الرصيد الدفتري الحالي من كشف الحساب — أعد فتح البطاقة وحاول مجددًا.")}
-                </span>
-              ) : (
-                <span>
-                  {__t('customers.customer_editor_card.s45', "الرصيد الدفتري الحالي:")}{' '}
-                  {ledgerBalance === null
-                    ? '—'
-                    : `${ledgerBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${getGlobalCurrencySymbol()}`}
-                </span>
-              )}
-            </div>
-          </Field>
-
-          <Field
-            label={`${profile.creditLimitLabel} (${getGlobalCurrencySymbol()})`}
-            hint={profile.creditLimitHint}
-            error={form.formState.errors.creditLimit?.message}
-          >
-            <input inputMode="decimal"
-              type="number"
-              step="0.01"
-              {...form.register('creditLimit')}
-              disabled={mutation.isPending}
-              placeholder="0.00"
-              style={{ height: '36px', fontSize: '13px', fontWeight: 700 }}
-            />
-          </Field>
-          <Field label={__t('customers.customer_editor_card.s60', "ائتمان غير محدود (بدون سقف)")} hint={__t('customers.customer_editor_card.s61', "بدون تفعيلها: سقف صفر يعني لا ائتمان")}><input type="checkbox" {...form.register('creditUnlimited')} disabled={mutation.isPending} /></Field>
-        </div>
-
-        {/* Rep Isolated Balances Breakdown */}
-        {(customer.repBalances && customer.repBalances.length > 0) || (customer.unassignedBalance ?? 0) > 0 ? (
-          <div
-            style={{
-              marginTop: '10px',
-              padding: '10px 12px',
-              borderRadius: '8px',
-              backgroundColor: '#fff7ed',
-              border: '1px solid #fed7aa',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '6px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
-              <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#9a3412' }}>
-                {__t('customers.customer_editor_card.s6', "مديونية المحل لكل مندوب (نظام عزل الحسابات المستقلة):")}
-              </span>
-              <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#dc2626' }}>
-                {__t('customers.customer_editor_card.s7', "الإجمالي:")} {Number(customer.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} {getGlobalCurrencySymbol()}
-              </span>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              {(customer.repBalances || []).map((rb) => (
-                <div
-                  key={rb.repId}
-                  style={{
-                    backgroundColor: '#ffffff',
-                    border: '1px solid #fed7aa',
-                    borderRadius: '6px',
-                    padding: '3px 8px',
-                    fontSize: '11px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                  }}
-                >
-                  <span style={{ fontWeight: 700, color: '#1e293b' }}>{rb.repName}:</span>
-                  <span style={{ fontWeight: 800, color: rb.balance > 0 ? '#b91c1c' : '#15803d' }}>
-                    {rb.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })} {getGlobalCurrencySymbol()}
-                  </span>
-                </div>
-              ))}
-              {/* INV-CUSTOMER-REP-BALANCES-UNASSIGNED: the legacy opening
-                  balance no rep owns — without this chip the breakdown
-                  shows 570 attributed of a 645 total with 75 invisible. */}
-              {(customer.unassignedBalance ?? 0) > 0 && (
-                <div
-                  style={{
-                    backgroundColor: '#f8fafc',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '6px',
-                    padding: '3px 8px',
-                    fontSize: '11px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                  }}
-                >
-                  <span style={{ fontWeight: 700, color: '#475569' }}>{__t('customers.customer_editor_card.s46', "مباشر/إدارة:")}</span>
-                  <span style={{ fontWeight: 800, color: '#475569' }}>
-                    {(customer.unassignedBalance || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} {getGlobalCurrencySymbol()}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      {/* SECTION 3: التوزيع الميداني وجدول خط السير والمناديب */}
-      <div
-        style={{
-          backgroundColor: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: '12px',
-          padding: '14px 16px',
-          boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-          <span style={{ width: '3px', height: '14px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
-          <MapPinIcon size={15} color="#170e5e" />
-          <h4 style={{ margin: 0, fontSize: '13px', fontWeight: 800, color: '#0f172a' }}>
-            {__t('customers.customer_editor_card.s8', "بيانات التوزيع الميداني وخط السير وتعيين المناديب")}
-          </h4>
-        </div>
-
-        <CustomerDistributionFields form={form} disabled={mutation.isPending} />
-
-        {/* MULTI-REP ASSIGNMENT SECTION */}
-        <div
-          style={{
-            marginTop: '14px',
-            padding: '12px 14px',
-            backgroundColor: '#f8fafc',
-            border: '1px solid #e2e8f0',
-            borderRadius: '10px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <UsersIcon size={14} color="#170e5e" />
-              <label style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a', margin: 0 }}>
-                {__t('customers.customer_editor_card.s20', "المناديب المسؤولون عن هذا المحل (تخصيص متعدد)")}
-              </label>
-            </div>
-            <span style={{ fontSize: '11px', color: '#64748b' }}>
-              {selectedRepIds.length === 0
-                ? __t('customers.customer_editor_card.s21', "مشترك (يظهر لأي مندوب في الخط العام)")
-                : `تم تخصيص ${selectedRepIds.length} مناديب لهذا المحل`}
-            </span>
-          </div>
-
-          {/* Rep selection pills */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-            {allReps.length === 0 ? (
-              <span style={{ fontSize: '11.5px', color: '#94a3b8' }}>{__t('customers.customer_editor_card.s22', "لا يوجد مناديب مسجلين بالنظام حالياً.")}</span>
-            ) : (
-              allReps.map((rep) => {
-                const isSelected = selectedRepIds.includes(rep.id);
-                return (
-                  <button
-                    key={rep.id}
-                    type="button"
-                    onClick={() => toggleRepSelection(rep.id)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      padding: '5px 10px',
-                      borderRadius: '8px',
-                      border: '1px solid ' + (isSelected ? '#170e5e' : '#cbd5e1'),
-                      backgroundColor: isSelected ? '#170e5e' : '#ffffff',
-                      color: isSelected ? '#ffffff' : '#1e293b',
-                      fontSize: '11.5px',
-                      fontWeight: isSelected ? 800 : 600,
-                      cursor: 'pointer',
-                      transition: 'none',
-                    }}
-                  >
-                    {isSelected && <CheckCircleIcon size={13} color="#ffffff" />}
-                    <span>{rep.name}</span>
-                    {rep.vehicle_plate && (
-                      <span
-                        style={{
-                          fontSize: '10px',
-                          color: isSelected ? '#c7d2fe' : '#64748b',
-                          fontFamily: 'monospace',
-                        }}
-                      >
-                        ({rep.vehicle_plate})
-                      </span>
-                    )}
-                  </button>
-                );
-              })
-            )}
-          </div>
-
-          {/* Switch to enable Rep-Specific Schedules when multiple reps selected */}
-          {selectedRepIds.length > 1 && (
-            <div
-              style={{
-                marginTop: '6px',
-                paddingTop: '8px',
-                borderTop: '1px dashed #cbd5e1',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '8px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <SlidersIcon size={13} color="#170e5e" />
-                <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#170e5e' }}>
-                  {__t('customers.customer_editor_card.s23', "تخصيص جدول زيارات مستقل لكل مندوب")}
-                </span>
-                <span style={{ fontSize: '10.5px', color: '#64748b' }}>
-                  {__t('customers.customer_editor_card.s24', "(مثلاً: مندوب يزوره الأحد ومندوب آخر يزوره الخميس)")}
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={() => setUseRepSpecificSchedules(false)}
-                  style={{
-                    padding: '3px 9px',
-                    borderRadius: '6px',
-                    border: '1px solid ' + (!useRepSpecificSchedules ? '#170e5e' : '#cbd5e1'),
-                    backgroundColor: !useRepSpecificSchedules ? '#e0e7ff' : '#ffffff',
-                    color: !useRepSpecificSchedules ? '#170e5e' : '#475569',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {__t('customers.customer_editor_card.s25', "جدول موحد للجميع")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUseRepSpecificSchedules(true);
-                    // Ensure schedules exist for all selected reps
-                    setRepSchedulesState((old) => {
-                      const existingMap = new Map(old.map((s) => [s.repId, s]));
-                      const currentGeneral = form.getValues('metadata.visit_days') || [];
-                      return selectedRepIds.map((id) => {
-                        const existing = existingMap.get(id);
-                        if (existing) return existing;
-                        const repObj = allReps.find((r) => r.id === id);
-                        return {
-                          repId: id,
-                          repName: repObj?.name || `مندوب #${id}`,
-                          days: [...currentGeneral],
-                        };
-                      });
-                    });
-                  }}
-                  style={{
-                    padding: '3px 9px',
-                    borderRadius: '6px',
-                    border: '1px solid ' + (useRepSpecificSchedules ? '#170e5e' : '#cbd5e1'),
-                    backgroundColor: useRepSpecificSchedules ? '#170e5e' : '#ffffff',
-                    color: useRepSpecificSchedules ? '#ffffff' : '#475569',
-                    fontSize: '11px',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {__t('customers.customer_editor_card.s26', "تخصيص أيام لكل مندوب")}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* SCHEDULE PICKER SECTION */}
-        <div style={{ marginTop: '12px' }}>
-          {useRepSpecificSchedules && selectedRepIds.length > 1 ? (
-            /* REP-SPECIFIC SCHEDULES LIST */
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <CalendarIcon size={14} color="#170e5e" />
-                <span style={{ fontSize: '12px', fontWeight: 800, color: '#0f172a' }}>
-                  {__t('customers.customer_editor_card.s27', "أيام الزيارة الأسبوعية المحددة لكل مندوب:")}
-                </span>
-              </div>
-
-              {selectedRepIds.map((rId) => {
-                const repObj = allReps.find((r) => r.id === rId);
-                const schedule = repSchedulesState.find((s) => s.repId === rId);
-                const assignedDays = schedule?.days || [];
-
-                return (
-                  <div
-                    key={rId}
-                    style={{
-                      backgroundColor: '#f8fafc',
-                      border: '1px solid #e2e8f0',
-                      borderRadius: '10px',
-                      padding: '10px 12px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '6px',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <span style={{ fontSize: '12px', fontWeight: 800, color: '#170e5e' }}>
-                        {__t('customers.customer_editor_card.s28', "المندوب:")} {repObj?.name || `مندوب #${rId}`}
-                        {repObj?.vehicle_plate ? ` (${repObj.vehicle_plate})` : ''}
-                      </span>
-                      <span style={{ fontSize: '11px', color: '#64748b' }}>
-                        {assignedDays.length === 0
-                          ? __t('customers.customer_editor_card.s29', "متاح للمندوب يومياً طوال الأسبوع")
-                          : `محدد للمندوب في: ${assignedDays.join(__t('customers.customer_editor_card.s30', " ، "))}`}
-                      </span>
-                    </div>
-
-                    <CustomerVisitDaysPicker
-                      value={assignedDays}
-                      singleValue={assignedDays[0]}
-                      disabled={mutation.isPending}
-                      onChange={(days) => handleRepDaysChange(rId, days)}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            /* GENERAL UNIFIED SCHEDULE */
-            <div>
-              <Field
-                label={__t('customers.customer_editor_card.s31', "أيام الزيارة الأسبوعية المجدولة للمحل")}
-                hint={__t('customers.customer_editor_card.s32', "حدد الأيام التي يظهر فيها هذا المحل في خط سير المندوب")}
-              >
-                <Controller
-                  name="metadata.visit_days"
-                  control={form.control}
-                  render={({ field }) => (
-                    <CustomerVisitDaysPicker
-                      value={field.value}
-                      singleValue={form.watch('metadata.visit_day')}
-                      disabled={mutation.isPending}
-                      onChange={(days, primaryDay) => {
-                        field.onChange(days);
-                        form.setValue('metadata.visit_day', primaryDay, { shouldDirty: true });
-                      }}
-                    />
-                  )}
-                />
-              </Field>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {importModuleEnabled && (
-        <fieldset
-          style={{
-            padding: '12px 16px',
-            border: '1px solid #e2e8f0',
-            borderRadius: '12px',
-            background: '#ffffff',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-          }}
-        >
-          <legend style={{ padding: '0 8px', fontWeight: 800, color: '#170e5e', fontSize: '12.5px' }}>
-            {__t('customers.customer_editor_card.s33', "إعدادات الاستيراد")}
-          </legend>
-          <div>
-            <Field label={__t('customers.customer_editor_card.s34', "عملة الحساب")}>
-              <Controller
-                name="metadata.currency"
-                control={form.control}
-                render={({ field }) => (
-                  <CustomSelect
-                    value={field.value}
-                    onChange={field.onChange}
-                    disabled={mutation.isPending}
-                    options={[
-                      { value: 'EGP', label: __t('customers.customer_editor_card.s35', "جنيه مصري") },
-                      { value: 'USD', label: __t('customers.customer_editor_card.s36', "دولار أمريكي") },
-                    ]}
-                  />
-                )}
-              />
-            </Field>
-          </div>
-        </fieldset>
-      )}
-
-      <MutationFeedback
-        isError={mutation.isError}
-        isSuccess={mutation.isSuccess}
-        error={mutation.error}
-        errorFallback={__t('customers.customer_editor_card.s37', "تعذر تحديث البيانات")}
-        successText={__t('customers.customer_editor_card.s38', "تم حفظ وتحديث بيانات المحل وخط السير بنجاح.")}
-      />
-
-      {/* FOOTER ACTIONS BAR */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%' }} dir="rtl">
+      {/* Unified Header Bar (Harmonized 1-to-1 with SupplierEditorCard) */}
       <div
         style={{
           display: 'flex',
-          justifyContent: 'space-between',
           alignItems: 'center',
-          marginTop: '10px',
-          paddingTop: '12px',
-          borderTop: '1px solid #e2e8f0',
+          justifyContent: 'space-between',
+          gap: '8px',
           flexWrap: 'wrap',
-          gap: '10px',
+          padding: '7px 10px',
+          borderRadius: '10px',
+          border: '1px solid #e2e8f0',
+          background: '#f8fafc',
         }}
       >
-        {/* Right action in RTL: Delete Button (if provided) */}
-        <div>
-          {onDeleteCustomer && (
-            <Button
+        <div role="tablist" aria-label="أقسام بطاقة العميل" style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'details'}
+            style={resolveCustomerTabStyle(activeTab === 'details')}
+            onClick={() => setActiveTab('details')}
+          >
+            <UsersIcon size={14} />
+            <span>البيانات الأساسية والائتمان</span>
+          </button>
+          {showDistributionSection && (
+            <button
               type="button"
-              variant="danger"
-              onClick={onDeleteCustomer}
-              disabled={mutation.isPending}
-              style={{
-                fontSize: '11.5px',
-                padding: '6px 14px',
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-              }}
+              role="tab"
+              aria-selected={activeTab === 'distribution'}
+              style={resolveCustomerTabStyle(activeTab === 'distribution')}
+              onClick={() => setActiveTab('distribution')}
             >
-              <TrashIcon size={13} />
-              <span>{deleteLabel || __t('customers.customer_editor_card.s39', "حذف هذا العميل")}</span>
-            </Button>
+              <MapPinIcon size={14} />
+              <span>التوزيع وخط السير</span>
+            </button>
+          )}
+          {showMaritimeFields && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'freight'}
+              style={resolveCustomerTabStyle(activeTab === 'freight')}
+              onClick={() => setActiveTab('freight')}
+            >
+              <LockIcon size={14} />
+              <span>بوابة الشحن</span>
+            </button>
           )}
         </div>
 
-        {/* Left actions in RTL: Reset & Submit Buttons */}
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          <span
+            style={{
+              padding: '4px 10px',
+              borderRadius: '999px',
+              background: balanceBadge.bg,
+              border: `1px solid ${balanceBadge.border}`,
+              color: balanceBadge.color,
+              fontSize: '11.5px',
+              fontWeight: 700,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {balanceBadge.text}
+          </span>
           <Button
             type="button"
-            variant="secondary"
-            onClick={() => form.reset()}
-            disabled={mutation.isPending}
-            style={{ minHeight: '36px', padding: '0 16px', fontSize: '12px', fontWeight: 700 }}
+            variant="primary"
+            onClick={() => openQuickPartyDialog({ tab: 'customers', partyId: String(customer.id) })}
+            style={{ minHeight: '34px', height: '34px', padding: '0 12px', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
           >
-            {__t('customers.customer_editor_card.s40', "إعادة القيم")}
+            <CreditCardIcon size={13} />
+            <span>تحصيل سريع</span>
           </Button>
-
-          <SubmitButton
-            type="submit"
-            isPending={mutation.isPending}
-            idleText={__t('customers.customer_editor_card.s41', "حفظ تعديلات المحل وخط السير")}
-            pendingText={__t('customers.customer_editor_card.s42', "جارٍ الحفظ والتحديث...")}
-            style={{
-              minHeight: '36px',
-              padding: '0 24px',
-              fontSize: '12.5px',
-              fontWeight: 800,
-              backgroundColor: '#170e5e',
-              color: '#ffffff',
-            }}
-          />
         </div>
       </div>
-    </form>
-    <FreightPortalPinCard customerId={String(customer.id)} />
-    </>
+
+      {/* Fixed-Height Tab Pane with Pinned Footer */}
+      <form
+        onSubmit={form.handleSubmit(onSubmit)}
+        style={{
+          display: activeTab === 'freight' ? 'none' : 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+          height: 'min(480px, 65vh)',
+          minHeight: '410px',
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          className="thin-scrollbar"
+          style={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+            paddingInlineEnd: '2px',
+          }}
+        >
+          <DraftStateNotice
+            visible={form.formState.isDirty && !mutation.isPending}
+            title={__t('customers.customer_editor_card.s1', "تعديلات الحساب الحالية غير محفوظة")}
+            hint={__t('customers.customer_editor_card.s2', "احفظ التغييرات أو أعد تعيين القيم قبل الانتقال إلى حساب آخر.")}
+          />
+
+          {/* TAB 1: Basic Identity + Financial & Credit Limits */}
+          <div style={{ display: activeTab === 'details' ? 'flex' : 'none', flexDirection: 'column', gap: '10px' }}>
+            <div className="supplier-modal-section-card">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '8px' }}>
+                <span style={{ width: '3px', height: '13px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
+                <strong style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>
+                  {profile.id === 'distribution' ? __t('customers.customer_editor_card.s3', "بيانات المحل والاتصال") : 'بيانات الهوية والتواصل'}
+                </strong>
+              </div>
+
+              <div className="supplier-modal-fields-3col">
+                <Field label={profile.nameLabel} error={form.formState.errors.name?.message} className="supplier-modal-span-2">
+                  <input
+                    {...form.register('name')}
+                    disabled={mutation.isPending}
+                    placeholder={profile.namePlaceholder}
+                    style={{ height: '35px', fontSize: '13px', fontWeight: 700 }}
+                  />
+                </Field>
+                <Field label={profile.phoneLabel} error={form.formState.errors.phone?.message}>
+                  <input
+                    type="tel"
+                    {...form.register('phone')}
+                    disabled={mutation.isPending}
+                    placeholder={profile.phonePlaceholder}
+                    style={{ height: '35px', fontSize: '13px' }}
+                  />
+                </Field>
+                <Field label={profile.typeLabel}>
+                  <Controller
+                    name="type"
+                    control={form.control}
+                    render={({ field }) => (
+                      <CustomSelect
+                        value={field.value}
+                        onChange={field.onChange}
+                        disabled={mutation.isPending}
+                        options={profile.types.map((t) => ({ value: t.value, label: t.label }))}
+                        style={{ height: '35px', fontSize: '12.5px' }}
+                      />
+                    )}
+                  />
+                </Field>
+                <Field label={__t('customers.customer_editor_card.s47', "قائمة الأسعار")}>
+                  <Controller
+                    name="priceListId"
+                    control={form.control}
+                    render={({ field }) => (
+                      <CustomSelect
+                        value={field.value ?? ''}
+                        onChange={(v) => field.onChange(v === '' ? null : Number(v))}
+                        disabled={mutation.isPending}
+                        options={[
+                          { value: '', label: __t('customers.customer_editor_card.s48', "بدون قائمة (السعر الأساسي)") },
+                          ...(priceListsQuery.data || []).map((l) => ({
+                            value: String(l.id),
+                            label: l.is_active ? l.name : `${l.name} (${__t('customers.customer_editor_card.s49', "غير مفعّلة")})`,
+                          })),
+                        ]}
+                        style={{ height: '35px', fontSize: '12.5px' }}
+                      />
+                    )}
+                  />
+                </Field>
+                <Field label={profile.addressLabel}>
+                  <input
+                    {...form.register('address')}
+                    disabled={mutation.isPending}
+                    placeholder={profile.addressPlaceholder}
+                    style={{ height: '35px', fontSize: '13px' }}
+                  />
+                </Field>
+              </div>
+            </div>
+
+            <div className="supplier-modal-section-card supplier-modal-section-card--subtle">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '8px' }}>
+                <span style={{ width: '3px', height: '13px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
+                <strong style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>
+                  {__t('customers.customer_editor_card.s4', "السياسة المالية وحدود الائتمان")}
+                </strong>
+              </div>
+
+              <div className="supplier-modal-fields-3col">
+                <Field
+                  label={`${profile.balanceLabel} (${getGlobalCurrencySymbol()})`}
+                  hint={__t('customers.customer_editor_card.s5', "الرصيد الدفتري الحالي")}
+                  error={form.formState.errors.balance?.message}
+                >
+                  <input
+                    inputMode="decimal"
+                    type="number"
+                    step="0.01"
+                    {...form.register('balance')}
+                    disabled={true}
+                    style={{ height: '35px', fontSize: '13px', fontWeight: 800, backgroundColor: '#e2e8f0', color: Number(customer.balance || 0) > 0 ? '#b91c1c' : '#0f172a' }}
+                  />
+                  <div
+                    data-testid="ledger-current-balance"
+                    style={{ marginTop: '4px', fontSize: '11.5px', fontWeight: 700, color: '#0f172a', lineHeight: 1.4 }}
+                  >
+                    {ledgerBalanceQuery.isPending ? (
+                      <span style={{ color: '#64748b' }}>
+                        {__t('customers.customer_editor_card.s43', "جارٍ تحميل الرصيد الدفتري الحالي…")}
+                      </span>
+                    ) : ledgerBalanceQuery.isError ? (
+                      <span style={{ color: '#b91c1c' }}>
+                        {__t('customers.customer_editor_card.s44', "تعذّر تحميل الرصيد الدفتري الحالي من كشف الحساب — أعد فتح البطاقة وحاول مجددًا.")}
+                      </span>
+                    ) : (
+                      <span>
+                        {__t('customers.customer_editor_card.s45', "الرصيد الدفتري الحالي:")}{' '}
+                        {ledgerBalance === null
+                          ? '—'
+                          : `${ledgerBalance.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${getGlobalCurrencySymbol()}`}
+                      </span>
+                    )}
+                  </div>
+                </Field>
+
+                <Field
+                  label={`${profile.creditLimitLabel} (${getGlobalCurrencySymbol()})`}
+                  hint={profile.creditLimitHint}
+                  error={form.formState.errors.creditLimit?.message}
+                >
+                  <input
+                    inputMode="decimal"
+                    type="number"
+                    step="0.01"
+                    {...form.register('creditLimit')}
+                    disabled={mutation.isPending}
+                    placeholder="0.00"
+                    style={{ height: '35px', fontSize: '13px', fontWeight: 700 }}
+                  />
+                </Field>
+
+                <Field label={__t('customers.customer_editor_card.s60', "ائتمان غير محدود (بدون سقف)")} hint={__t('customers.customer_editor_card.s61', "بدون تفعيلها: سقف صفر يعني لا ائتمان")}>
+                  <div style={{ display: 'flex', alignItems: 'center', height: '35px' }}>
+                    <input type="checkbox" {...form.register('creditUnlimited')} disabled={mutation.isPending} style={{ width: '18px', height: '18px', accentColor: '#170e5e' }} />
+                  </div>
+                </Field>
+              </div>
+
+              {(customer.repBalances && customer.repBalances.length > 0) || (customer.unassignedBalance ?? 0) > 0 ? (
+                <div
+                  style={{
+                    marginTop: '10px',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    backgroundColor: '#fff7ed',
+                    border: '1px solid #fed7aa',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+                    <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#9a3412' }}>
+                      {__t('customers.customer_editor_card.s6', "مديونية المحل لكل مندوب (نظام عزل الحسابات المستقلة):")}
+                    </span>
+                    <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#dc2626' }}>
+                      {__t('customers.customer_editor_card.s7', "الإجمالي:")} {Number(customer.balance || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} {getGlobalCurrencySymbol()}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {(customer.repBalances || []).map((rb) => (
+                      <div
+                        key={rb.repId}
+                        style={{
+                          backgroundColor: '#ffffff',
+                          border: '1px solid #fed7aa',
+                          borderRadius: '6px',
+                          padding: '3px 8px',
+                          fontSize: '11px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                        }}
+                      >
+                        <span style={{ fontWeight: 700, color: '#1e293b' }}>{rb.repName}:</span>
+                        <span style={{ fontWeight: 800, color: rb.balance > 0 ? '#b91c1c' : '#15803d' }}>
+                          {rb.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })} {getGlobalCurrencySymbol()}
+                        </span>
+                      </div>
+                    ))}
+                    {(customer.unassignedBalance ?? 0) > 0 && (
+                      <div
+                        style={{
+                          backgroundColor: '#f8fafc',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '6px',
+                          padding: '3px 8px',
+                          fontSize: '11px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                        }}
+                      >
+                        <span style={{ fontWeight: 700, color: '#475569' }}>{__t('customers.customer_editor_card.s46', "مباشر/إدارة:")}</span>
+                        <span style={{ fontWeight: 800, color: '#475569' }}>
+                          {(customer.unassignedBalance || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} {getGlobalCurrencySymbol()}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            {importModuleEnabled && (
+              <div className="supplier-modal-section-card supplier-modal-section-card--subtle">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '8px' }}>
+                  <span style={{ width: '3px', height: '13px', backgroundColor: '#170e5e', borderRadius: '2px', display: 'inline-block' }} />
+                  <strong style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>
+                    {__t('customers.customer_editor_card.s33', "إعدادات الاستيراد")}
+                  </strong>
+                </div>
+                <Field label={__t('customers.customer_editor_card.s34', "عملة الحساب")}>
+                  <Controller
+                    name="metadata.currency"
+                    control={form.control}
+                    render={({ field }) => (
+                      <CustomSelect
+                        value={field.value}
+                        onChange={field.onChange}
+                        disabled={mutation.isPending}
+                        options={[
+                          { value: 'EGP', label: __t('customers.customer_editor_card.s35', "جنيه مصري") },
+                          { value: 'USD', label: __t('customers.customer_editor_card.s36', "دولار أمريكي") },
+                        ]}
+                      />
+                    )}
+                  />
+                </Field>
+              </div>
+            )}
+          </div>
+
+          {/* TAB 2: Distribution & Route Schedule (strictly gated; kept mounted when active for form state) */}
+          {showDistributionSection && (
+            <CustomerDistributionScheduleTab
+              visible={activeTab === 'distribution'}
+              form={form}
+              disabled={mutation.isPending}
+              allReps={allReps}
+              selectedRepIds={selectedRepIds}
+              useRepSpecificSchedules={useRepSpecificSchedules}
+              repSchedulesState={repSchedulesState}
+              onToggleRep={toggleRepSelection}
+              onSetUseRepSpecificSchedules={setUseRepSpecificSchedules}
+              onInitRepSpecificSchedules={() => {
+                setUseRepSpecificSchedules(true);
+                setRepSchedulesState((old) => {
+                  const existingMap = new Map(old.map((s) => [s.repId, s]));
+                  const currentGeneral = form.getValues('metadata.visit_days') || [];
+                  return selectedRepIds.map((id) => {
+                    const existing = existingMap.get(id);
+                    if (existing) return existing;
+                    const repObj = allReps.find((r) => r.id === id);
+                    return {
+                      repId: id,
+                      repName: repObj?.name || `مندوب #${id}`,
+                      days: [...currentGeneral],
+                    };
+                  });
+                });
+              }}
+              onRepDaysChange={handleRepDaysChange}
+            />
+          )}
+
+          <MutationFeedback
+            isError={mutation.isError}
+            isSuccess={mutation.isSuccess}
+            error={mutation.error}
+            errorFallback={__t('customers.customer_editor_card.s37', "تعذر تحديث البيانات")}
+            successText={showDistributionSection ? __t('customers.customer_editor_card.s38', "تم حفظ وتحديث بيانات المحل وخط السير بنجاح.") : 'تم حفظ وتحديث بيانات الحساب بنجاح.'}
+          />
+        </div>
+
+        {/* Pinned Footer Bar — matches SupplierEditorCard 1-to-1 */}
+        <div
+          style={{
+            flexShrink: 0,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            paddingTop: '10px',
+            borderTop: '1px solid #e2e8f0',
+            background: '#ffffff',
+            flexWrap: 'wrap',
+            gap: '8px',
+          }}
+        >
+          <div>
+            {onDeleteCustomer && (
+              <Button
+                type="button"
+                variant="danger"
+                onClick={onDeleteCustomer}
+                disabled={mutation.isPending}
+                style={{
+                  minHeight: '34px',
+                  height: '34px',
+                  fontSize: '12px',
+                  padding: '0 12px',
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                <TrashIcon size={13} />
+                <span>{deleteLabel || __t('customers.customer_editor_card.s39', "حذف هذا العميل")}</span>
+              </Button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => form.reset()}
+              disabled={mutation.isPending}
+              style={{ minHeight: '34px', height: '34px', padding: '0 14px', fontSize: '12.5px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            >
+              <RotateCcwIcon size={13} />
+              <span>{__t('customers.customer_editor_card.s40', "إعادة القيم")}</span>
+            </Button>
+
+            <SubmitButton
+              type="submit"
+              isPending={mutation.isPending}
+              idleText={showDistributionSection ? __t('customers.customer_editor_card.s41', "حفظ تعديلات المحل وخط السير") : profile.submitEditText}
+              pendingText={__t('customers.customer_editor_card.s42', "جارٍ الحفظ والتحديث...")}
+              style={{
+                minHeight: '34px',
+                height: '34px',
+                padding: '0 20px',
+                fontSize: '13px',
+                fontWeight: 700,
+              }}
+            />
+          </div>
+        </div>
+      </form>
+
+      {/* TAB 3: Freight Portal PIN — strictly gated to Maritime Freight vertical */}
+      {showMaritimeFields && activeTab === 'freight' && (
+        <div style={{ height: 'min(480px, 65vh)', minHeight: '410px', overflowY: 'auto' }}>
+          <FreightPortalPinCard customerId={String(customer.id)} />
+        </div>
+      )}
+    </div>
   );
 }

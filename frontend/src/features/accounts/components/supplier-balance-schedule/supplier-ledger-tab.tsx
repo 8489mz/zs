@@ -3,6 +3,7 @@ import { Fragment, type Dispatch, type SetStateAction } from 'react';
 import { getGlobalCurrencySymbol } from '@/lib/currencies';
 import { formatCurrency } from '@/lib/format';
 import { Button } from '@/shared/ui/button';
+import { CustomSelect } from '@/shared/ui/custom-select';
 import { Field } from '@/shared/ui/field';
 import { MutationFeedback } from '@/shared/components/mutation-feedback';
 import {
@@ -240,10 +241,13 @@ export function SupplierLedgerTab({
       </div>
 
       {/* Direct Payment Panel */}
-      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '16px' }}>
-        <strong style={{ display: 'block', marginBottom: '10px', fontSize: '0.94rem', color: '#0f172a' }}>
-          {t('accounts.supplier_balance_schedule_card.s45', "تسجيل صرف وسداد مستحقات للمورد")} {supplierName}
-        </strong>
+      <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '10px' }}>
+          <span style={{ width: '3px', height: '14px', borderRadius: '2px', background: '#170e5e', display: 'inline-block' }} />
+          <strong style={{ fontSize: '0.9rem', color: '#0f172a', fontWeight: 800 }}>
+            {t('accounts.supplier_balance_schedule_card.s45', "تسجيل صرف وسداد مستحقات للمورد")} {supplierName}
+          </strong>
+        </div>
 
         <div className="form-grid">
           <Field label={`المبلغ المدفوع للمورد (${getGlobalCurrencySymbol()})`}>
@@ -269,17 +273,24 @@ export function SupplierLedgerTab({
           </Field>
 
           <Field label="وسيلة السداد">
-            <select value={directPaymentChannel} onChange={e => setDirectPaymentChannel(e.target.value as typeof directPaymentChannel)} disabled={directPaymentMutation.isPending || disabled}>
-              <option value="cash">نقدي</option>
-              <option value="bank">تحويل بنكي</option>
-              <option value="card">بطاقة</option>
-              <option value="wallet">محفظة إلكترونية</option>
-              <option value="instapay">إنستاباي</option>
-            </select>
+            <CustomSelect
+              value={directPaymentChannel}
+              onChange={(val) => setDirectPaymentChannel(val as typeof directPaymentChannel)}
+              disabled={directPaymentMutation.isPending || disabled}
+              searchable={false}
+              options={[
+                { value: 'cash', label: 'نقدي' },
+                { value: 'bank', label: 'تحويل بنكي' },
+                { value: 'card', label: 'بطاقة' },
+                { value: 'wallet', label: 'محفظة إلكترونية' },
+                { value: 'instapay', label: 'إنستاباي' },
+              ]}
+            />
           </Field>
           {directPaymentChannel === 'cash' && (
             <Field
               label="مصدر النقدية"
+              className="field-full-span"
               hint={
                 directPaymentCashSource === 'main_treasury'
                   ? 'يُخصم من الخزينة الرئيسية ولا يؤثر على درج وردية الكاشير'
@@ -288,17 +299,13 @@ export function SupplierLedgerTab({
                     : undefined
               }
             >
-              <select
+              <CustomSelect
                 value={directPaymentCashSource}
-                onChange={(e) => setDirectPaymentCashSource(e.target.value as SupplierCashSource)}
+                onChange={(val) => setDirectPaymentCashSource(val as SupplierCashSource)}
                 disabled={directPaymentMutation.isPending || disabled}
-              >
-                {cashSourceOptions.map((opt) => (
-                  <option key={opt.value} value={opt.value} disabled={opt.disabled}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+                searchable={false}
+                options={cashSourceOptions.map((opt) => ({ value: opt.value, label: opt.label, disabled: opt.disabled }))}
+              />
             </Field>
           )}
           <SupplierCashSourceAlert
@@ -309,7 +316,7 @@ export function SupplierLedgerTab({
             disabled={directPaymentMutation.isPending || disabled}
           />
           {directPaymentChannel === 'instapay' && (
-            <Field label={t('accounts.supplier_balance_schedule_card.s113', "رقم حساب إنستاباي (IPA)")}>
+            <Field label={t('accounts.supplier_balance_schedule_card.s113', "رقم حساب إنستاباي (IPA)")} className="field-full-span">
               <input
                 type="text"
                 value={directPaymentInstapayAddress}
@@ -319,9 +326,9 @@ export function SupplierLedgerTab({
               />
             </Field>
           )}
-          <Field label={t('accounts.supplier_balance_schedule_card.s47', "ملاحظات الصرف (اختياري)")}>
-            <textarea
-              rows={2}
+          <Field label={t('accounts.supplier_balance_schedule_card.s47', "ملاحظات الصرف (اختياري)")} className="field-full-span">
+            <input
+              type="text"
               value={directPaymentNote}
               onChange={(event) => setDirectPaymentNote(event.target.value)}
               placeholder={t('accounts.supplier_balance_schedule_card.s48', "مثال: تم التسليم نقداً لمندوب المورد / سداد فاتورة مشتريات محددة")}
@@ -330,14 +337,7 @@ export function SupplierLedgerTab({
           </Field>
         </div>
 
-        <div className="actions compact-actions supplier-payment-dialog-actions" style={{ marginTop: '12px' }}>
-          <Button
-            type="button"
-            onClick={() => directPaymentMutation.mutate()}
-            disabled={directPaymentMutation.isPending || !(parsedAmount > 0) || disabled || drawerGuard.blocked}
-          >
-            {directPaymentMutation.isPending ? t('accounts.supplier_balance_schedule_card.s49', "جاري تسجيل الدفع...") : t('accounts.supplier_balance_schedule_card.s50', "تأكيد صرف المبلغ للمورد")}
-          </Button>
+        <div className="actions compact-actions supplier-payment-dialog-actions" style={{ marginTop: '12px', justifyContent: 'flex-end' }}>
           <Button
             type="button"
             variant="secondary"
@@ -349,6 +349,14 @@ export function SupplierLedgerTab({
             disabled={directPaymentMutation.isPending}
           >
             {t('accounts.supplier_balance_schedule_card.s51', "إعادة ضبط")}
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            onClick={() => directPaymentMutation.mutate()}
+            disabled={directPaymentMutation.isPending || !(parsedAmount > 0) || disabled || drawerGuard.blocked}
+          >
+            {directPaymentMutation.isPending ? t('accounts.supplier_balance_schedule_card.s49', "جاري تسجيل الدفع...") : t('accounts.supplier_balance_schedule_card.s50', "تأكيد صرف المبلغ للمورد")}
           </Button>
         </div>
 

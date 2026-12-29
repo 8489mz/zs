@@ -6,7 +6,7 @@
 - **BE Counterparts:** [partners](../backend/partners.md)
 
 ## Key Files & Public Door
-- **Public `index.ts` (4):** `AccountsPage`, `SupplierPaymentForm`, `accountsRouteModule`, `formatLedgerEntryType`
+- **Public `index.ts` (6):** `AccountsPage`, `SupplierAdvancesCard`, `SupplierBalanceScheduleCard`, `SupplierPaymentForm`, `accountsRouteModule`, `formatLedgerEntryType`
 - **Pages (1):** `pages/AccountsPage.tsx`
 - **API Clients (3):** `api/accounts.api.ts`, `api/contracts.ts`, `api/supplier-balance-schedule.api.ts`
 - **Top Hooks (4):** `hooks/useAccountingMutations.ts`, `hooks/useAccountsPage.ts`, `hooks/useAccountsRouteState.ts`, `hooks/useAccountsWorkspaceController.ts`

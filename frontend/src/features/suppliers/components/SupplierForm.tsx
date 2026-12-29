@@ -13,26 +13,33 @@ import { useMutationFeedbackReset } from '@/shared/hooks/use-mutation-feedback-r
 import { useCreateSupplierMutation } from '@/features/suppliers/hooks/useCreateSupplierMutation';
 import { supplierFormSchema, type SupplierFormInput, type SupplierFormOutput } from '@/features/suppliers/schemas/supplier.schema';
 import { useSettingsQuery } from '@/shared/hooks/use-catalog-queries';
+import { useAuthStore } from '@/stores/auth-store';
+import { resolvePartnerVerticalGates } from '@/shared/verticals/vertical-scope';
 
-const DEFAULT_VALUES = {
+const BASE_DEFAULT_VALUES = {
   name: '',
   phone: '',
   address: '',
   balance: 0,
   notes: '',
-  metadata: { currency: 'USD', supplierType: 'factory', instapayAddress: '' },
+  metadata: { instapayAddress: '' } as Record<string, any>,
   supplierType: 'supplier' as const,
   overdraftLimit: null as number | null,
 };
 
 export function SupplierForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const { t } = useTranslation();
+  const tenant = useAuthStore((s) => s.tenant);
   const settingsQuery = useSettingsQuery();
-  const importModuleEnabled = settingsQuery.data?.importModuleEnabled === true;
+  const importModuleEnabled = resolvePartnerVerticalGates(tenant, settingsQuery.data).showImportFields;
+
+  const defaultValues = importModuleEnabled
+    ? { ...BASE_DEFAULT_VALUES, metadata: { currency: 'USD', supplierType: 'factory', instapayAddress: '' } }
+    : BASE_DEFAULT_VALUES;
 
   const form = useForm<SupplierFormInput, undefined, SupplierFormOutput>({
     resolver: zodResolver(supplierFormSchema),
-    defaultValues: DEFAULT_VALUES,
+    defaultValues,
   });
 
   useUnsavedChangesGuard(
@@ -41,7 +48,7 @@ export function SupplierForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   );
 
   const mutation = useCreateSupplierMutation(() => {
-    form.reset(DEFAULT_VALUES);
+    form.reset(defaultValues);
     onSuccess?.();
   });
 
@@ -50,7 +57,17 @@ export function SupplierForm({ onSuccess }: { onSuccess?: () => void } = {}) {
 
   return (
     <form
-      onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
+      onSubmit={form.handleSubmit((values) => {
+        const sanitized = importModuleEnabled
+          ? values
+          : {
+              ...values,
+              metadata: {
+                instapayAddress: String(values.metadata?.instapayAddress || ''),
+              },
+            };
+        mutation.mutate(sanitized);
+      })}
       style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}
     >
       <div className="supplier-modal-section-card">
@@ -58,31 +75,32 @@ export function SupplierForm({ onSuccess }: { onSuccess?: () => void } = {}) {
           <span style={{ width: '3px', height: '13px', borderRadius: '2px', background: '#170e5e', display: 'inline-block' }} />
           <strong style={{ fontSize: '12.5px', fontWeight: 800, color: '#0f172a' }}>بيانات الهوية والتواصل</strong>
         </div>
-        <div className="supplier-modal-fields-3col">
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 12px' }}>
           <Field
             label="اسم المورد *"
             error={form.formState.errors.name?.message}
-            className="supplier-modal-span-2"
           >
             <input
               {...form.register('name')}
               disabled={mutation.isPending}
+              style={{ height: '35px', fontSize: '13px' }}
             />
           </Field>
           <Field label="رقم الهاتف" error={form.formState.errors.phone?.message}>
             <input
               {...form.register('phone')}
               disabled={mutation.isPending}
+              style={{ height: '35px', fontSize: '13px' }}
             />
           </Field>
           <Field
             label="العنوان / المقر"
             error={form.formState.errors.address?.message}
-            className="supplier-modal-span-2"
           >
             <input
               {...form.register('address')}
               disabled={mutation.isPending}
+              style={{ height: '35px', fontSize: '13px' }}
             />
           </Field>
           <Field label="حساب إنستاباي (IPA)">
@@ -90,6 +108,7 @@ export function SupplierForm({ onSuccess }: { onSuccess?: () => void } = {}) {
               {...form.register('metadata.instapayAddress')}
               disabled={mutation.isPending}
               dir="ltr"
+              style={{ height: '35px', fontSize: '13px' }}
             />
           </Field>
         </div>
@@ -241,7 +260,7 @@ export function SupplierForm({ onSuccess }: { onSuccess?: () => void } = {}) {
           borderTop: '1px solid #e2e8f0',
         }}
       >
-        <FormResetButton onReset={() => form.reset(DEFAULT_VALUES)} disabled={!form.formState.isDirty || mutation.isPending} />
+        <FormResetButton onReset={() => form.reset(defaultValues)} disabled={!form.formState.isDirty || mutation.isPending} />
         <SubmitButton
           isPending={mutation.isPending}
           isSuccess={mutation.isSuccess}

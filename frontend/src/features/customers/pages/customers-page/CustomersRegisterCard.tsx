@@ -4,6 +4,7 @@ import { Button } from '@/shared/ui/button';
 import { SearchToolbar } from '@/shared/components/search-toolbar';
 import { QueryFeedback } from '@/shared/components/query-feedback';
 import { formatCurrency } from '@/lib/format';
+import { openQuickPartyDialog } from '@/shared/lib/quick-party-dialog';
 import { useTranslation } from 'react-i18next';
 import { useCustomerProfile } from '@/features/customers/constants/customer-profiles';
 import type { Customer } from '@/types/domain';
@@ -178,6 +179,18 @@ export function CustomersRegisterCard(props: CustomersRegisterCardProps) {
       header: i18n.language === 'en' ? 'Actions' : 'إجراءات',
       cell: (customer: Customer) => (
         <div className="actions" style={{ flexWrap: 'nowrap' }}>
+          <Button
+            variant="primary"
+            onClick={(event) => {
+              event.stopPropagation();
+              openQuickPartyDialog({ tab: 'customers', partyId: String(customer.id) });
+            }}
+          >
+            {i18n.language === 'en' ? 'Collect' : __t('customers.customers_page.customers_register_card.quick_collect', "تحصيل")}
+          </Button>
+          <Link className="button button-secondary" to={`/accounts?customerId=${encodeURIComponent(customer.id)}`} onClick={(event) => { event.stopPropagation(); }}>
+            {i18n.language === 'en' ? 'Statement' : __t('customers.customers_page.customers_register_card.statement_link', "كشف الحساب")}
+          </Link>
           {profile.showLoyalty && (
             <Button
               variant="secondary"
@@ -187,9 +200,6 @@ export function CustomersRegisterCard(props: CustomersRegisterCardProps) {
               {i18n.language === 'en' ? 'Loyalty' : __t('customers.customers_page.customers_register_card.s6', "نقاط الولاء")}
             </Button>
           )}
-          <Link className="button button-secondary" to={`/accounts?customerId=${encodeURIComponent(customer.id)}`} onClick={(event) => { event.stopPropagation(); }}>
-            {i18n.language === 'en' ? 'Statement' : __t('customers.customers_page.customers_register_card.statement_link', "كشف الحساب")}
-          </Link>
           <Button variant="secondary" onClick={(event) => { event.stopPropagation(); props.setSelectedCustomer(customer); }}>
             {t('common.edit', 'تعديل')}
           </Button>

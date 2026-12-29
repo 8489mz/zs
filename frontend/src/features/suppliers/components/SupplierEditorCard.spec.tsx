@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { createTestQueryClient } from '@/test/test-query-client';
+import { useAuthStore } from '@/stores/auth-store';
 import { SupplierEditorCard } from './SupplierEditorCard';
 import type { Supplier } from '@/types/domain';
 
@@ -15,6 +16,7 @@ const {
   printSmallReceiptDocumentMock,
   html2canvasMock,
   pdfSaveMock,
+  settingsMock,
 } = vi.hoisted(() => ({
   listAllLedgerMock: vi.fn(),
   accountsListMock: vi.fn(),
@@ -24,6 +26,15 @@ const {
   printSmallReceiptDocumentMock: vi.fn(),
   html2canvasMock: vi.fn(),
   pdfSaveMock: vi.fn(),
+  settingsMock: {
+    storeName: 'شركة النخبة للتجارة',
+    phone: '01000000000',
+    address: 'القاهرة',
+    receiptWidthMm: 80,
+    invoiceFooter: 'شكراً لتعاملكم معنا',
+    importModuleEnabled: false,
+    businessIndustry: 'retail_general',
+  },
 }));
 
 vi.mock('react-i18next', async (importOriginal) => {
@@ -63,14 +74,7 @@ vi.mock('@/features/suppliers/api/supplier-bills.api', async (importOriginal) =>
 
 vi.mock('@/shared/hooks/use-catalog-queries', () => ({
   useSettingsQuery: () => ({
-    data: {
-      storeName: 'شركة النخبة للتجارة',
-      phone: '01000000000',
-      address: 'القاهرة',
-      receiptWidthMm: 80,
-      invoiceFooter: 'شكراً لتعاملكم معنا',
-      importModuleEnabled: false,
-    },
+    data: settingsMock,
   }),
 }));
 
@@ -104,7 +108,7 @@ const SUPPLIER: Supplier = {
   metadata: { instapayAddress: 'bigcola@instapay' },
 };
 
-function renderEditor(supplier: Supplier = SUPPLIER, onRequestDelete = vi.fn(), initialTab?: 'details' | 'bills' | 'statement') {
+function renderEditor(supplier: Supplier = SUPPLIER, onRequestDelete = vi.fn(), initialTab?: 'details' | 'schedule' | 'bills' | 'statement') {
   const queryClient = createTestQueryClient();
   return render(
     <QueryClientProvider client={queryClient}>
@@ -118,6 +122,9 @@ function renderEditor(supplier: Supplier = SUPPLIER, onRequestDelete = vi.fn(), 
 describe('SupplierEditorCard & SupplierStatementTab', () => {
   afterEach(() => {
     cleanup();
+    useAuthStore.setState({ tenant: null });
+    settingsMock.importModuleEnabled = false;
+    settingsMock.businessIndustry = 'retail_general';
     vi.restoreAllMocks();
   });
 
@@ -231,10 +238,12 @@ describe('SupplierEditorCard & SupplierStatementTab', () => {
     renderEditor(SUPPLIER, onRequestDelete);
 
     const detailsTab = screen.getByRole('tab', { name: 'البيانات الأساسية' });
+    const scheduleTab = screen.getByRole('tab', { name: 'السداد والجدولة' });
     const billsTab = screen.getByRole('tab', { name: 'فواتير بدون مخزون' });
     const statementTab = screen.getByRole('tab', { name: 'كشف الحساب' });
 
     expect(detailsTab.style.fontWeight).toBe('600');
+    expect(scheduleTab.style.fontWeight).toBe('600');
     expect(billsTab.style.fontWeight).toBe('600');
     expect(statementTab.style.fontWeight).toBe('600');
     expect(screen.getByRole('button', { name: 'حفظ التعديل' })).toBeTruthy();
@@ -351,9 +360,50 @@ describe('SupplierEditorCard & SupplierStatementTab', () => {
     expect(a4Html).toContain('لك عند المورد (دفعة مقدمة)');
     expect(a4Html).toContain('500.00');
   });
+
   it('opens directly on the statement tab when initialTab is statement (row كشف حساب button)', async () => {
     renderEditor(SUPPLIER, vi.fn(), 'statement');
     expect(await screen.findByText('فاتورة شراء PUR-260910-0001')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'كشف الحساب' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('hides import/international settings on wholesale_van even if stale importModuleEnabled=true, and shows them on import_export', () => {
+    settingsMock.importModuleEnabled = true;
+    settingsMock.businessIndustry = 'wholesale_van';
+    useAuthStore.setState({
+      tenant: {
+        id: 't-van',
+        accountId: 'a-van',
+        slug: 'van-demo',
+        businessName: 'فان تجريبي',
+        activityType: 'wholesale_van',
+        status: 'active',
+        isTrial: true,
+        trialEndsAt: null,
+        trialDaysRemaining: 87,
+        features: ['deliveryReps', 'sales', 'purchases', 'suppliers', 'customers'],
+      },
+    });
+    renderEditor(SUPPLIER);
+    expect(screen.queryByText('إعدادات الاستيراد والشحن الدولي')).toBeNull();
+
+    cleanup();
+    settingsMock.businessIndustry = 'import_export';
+    useAuthStore.setState({
+      tenant: {
+        id: 't-imp',
+        accountId: 'a-imp',
+        slug: 'import-co',
+        businessName: 'شركة الاستيراد',
+        activityType: 'import_export',
+        status: 'active',
+        isTrial: false,
+        trialEndsAt: null,
+        trialDaysRemaining: null,
+        features: ['import', 'purchases', 'suppliers', 'customers'],
+      },
+    });
+    renderEditor(SUPPLIER);
+    expect(screen.getByText('إعدادات الاستيراد والشحن الدولي')).toBeTruthy();
   });
 });

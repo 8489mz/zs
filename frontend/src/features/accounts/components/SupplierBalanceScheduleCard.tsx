@@ -5,7 +5,6 @@ import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/app/query-keys';
 import { FormSection } from '@/shared/components/form-section';
-import { Button } from '@/shared/ui/button';
 import { ClipboardIcon, CalendarIcon } from '@/shared/components/icons/AppIcons';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { accountsApi } from '@/features/accounts/api/accounts.api';
@@ -36,16 +35,27 @@ import { SupplierDirectSuccessModal } from './supplier-balance-schedule/supplier
 interface SupplierBalanceScheduleCardProps {
   supplier: Supplier | null;
   disabled?: boolean;
+  defaultSubTab?: SupplierSubTab;
+  embedded?: boolean;
 }
 
-export function SupplierBalanceScheduleCard({ supplier, disabled = false }: SupplierBalanceScheduleCardProps) {
+export function SupplierBalanceScheduleCard({
+  supplier,
+  disabled = false,
+  defaultSubTab = 'invoices',
+  embedded = false,
+}: SupplierBalanceScheduleCardProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const supplierId = String(supplier?.id || '');
   const supplierName = String(supplier?.name || 'المورد');
   const supplierBalance = Number(supplier?.balance || 0);
 
-  const [activeSubTab, setActiveSubTab] = useState<SupplierSubTab>('invoices');
+  const [activeSubTab, setActiveSubTab] = useState<SupplierSubTab>(defaultSubTab);
+
+  useEffect(() => {
+    setActiveSubTab(defaultSubTab);
+  }, [defaultSubTab, supplierId]);
 
   // Ledger & Invoices state
   const [ledgerFilter, setLedgerFilter] = useState<LedgerFilter>('all');
@@ -300,183 +310,255 @@ export function SupplierBalanceScheduleCard({ supplier, disabled = false }: Supp
     );
   }
 
+  const innerContent = (
+    <>
+      {/* Top Summary Stats */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+          gap: '8px',
+          marginBottom: '12px',
+        }}
+      >
+        <div style={{ padding: '8px 10px', borderRadius: '10px', border: '1px solid #e2e8f0', background: supplierBalance > 0 ? '#fef2f2' : '#f0fdf4' }}>
+          <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginBottom: '2px' }}>
+            {t('accounts.supplier_balance_schedule_card.s21', "رصيد المورد المستحق")}
+          </span>
+          <strong style={{ fontSize: '14.5px', fontWeight: 800, color: supplierBalance > 0 ? '#dc2626' : '#16a34a', fontVariantNumeric: 'tabular-nums' }}>
+            {formatCurrency(supplierBalance)}
+          </strong>
+        </div>
+        <div style={{ padding: '8px 10px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
+          <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginBottom: '2px' }}>
+            {t('accounts.supplier_balance_schedule_card.s22', "إجمالي المجدول")}
+          </span>
+          <strong style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f172a', fontVariantNumeric: 'tabular-nums' }}>
+            {formatCurrency(summary.total)}
+          </strong>
+        </div>
+        <div style={{ padding: '8px 10px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
+          <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginBottom: '2px' }}>
+            {t('accounts.supplier_balance_schedule_card.s23', "مدفوع من الجدول")}
+          </span>
+          <strong style={{ fontSize: '14.5px', fontWeight: 800, color: '#0f766e', fontVariantNumeric: 'tabular-nums' }}>
+            {formatCurrency(summary.paid)}
+          </strong>
+        </div>
+        <div style={{ padding: '8px 10px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
+          <span style={{ display: 'block', fontSize: '11px', color: '#64748b', marginBottom: '2px' }}>
+            {t('accounts.supplier_balance_schedule_card.s24', "متبقي مجدول")}
+          </span>
+          <strong style={{ fontSize: '14.5px', fontWeight: 800, color: '#170e5e', fontVariantNumeric: 'tabular-nums' }}>
+            {formatCurrency(summary.remaining)}
+          </strong>
+        </div>
+      </div>
+
+      {/* Sub-Tabs Switcher (aligned to RTL start, uniform font-weight 600, 0ms switch) */}
+      <div
+        role="tablist"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'flex-start',
+          gap: '8px',
+          marginBottom: '12px',
+          paddingBottom: '10px',
+          borderBottom: '1px solid #e2e8f0',
+          flexWrap: 'wrap',
+        }}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'invoices'}
+          onClick={() => setActiveSubTab('invoices')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            height: '34px',
+            padding: '0 13px',
+            borderRadius: '8px',
+            border: activeSubTab === 'invoices' ? '1px solid #170e5e' : '1px solid #e2e8f0',
+            background: activeSubTab === 'invoices' ? '#170e5e' : '#ffffff',
+            color: activeSubTab === 'invoices' ? '#ffffff' : '#334155',
+            fontSize: '12.5px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            transition: 'none',
+            boxSizing: 'border-box',
+          }}
+        >
+          <ClipboardIcon size={15} />
+          <span>{t('accounts.supplier_balance_schedule_card.s25', "فواتير المشتريات والمعاملات (")}{ledgerEntries.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'schedule'}
+          onClick={() => setActiveSubTab('schedule')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            height: '34px',
+            padding: '0 13px',
+            borderRadius: '8px',
+            border: activeSubTab === 'schedule' ? '1px solid #170e5e' : '1px solid #e2e8f0',
+            background: activeSubTab === 'schedule' ? '#170e5e' : '#ffffff',
+            color: activeSubTab === 'schedule' ? '#ffffff' : '#334155',
+            fontSize: '12.5px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            transition: 'none',
+            boxSizing: 'border-box',
+          }}
+        >
+          <CalendarIcon size={15} />
+          <span>{t('accounts.supplier_balance_schedule_card.s26', "جدول الأقساط والدفعات (")}{rows.length})</span>
+        </button>
+      </div>
+
+      {/* SUB-TAB 1: Invoices & Ledger View */}
+      {activeSubTab === 'invoices' ? (
+        <SupplierLedgerTab
+          directPaymentAmount={directPaymentAmount}
+          directPaymentCashSource={directPaymentCashSource}
+          directPaymentChannel={directPaymentChannel}
+          directPaymentInstapayAddress={directPaymentInstapayAddress}
+          directPaymentMutation={directPaymentMutation}
+          directPaymentNote={directPaymentNote}
+          disabled={disabled}
+          drawerAvailableCash={ownOpenDrawer.availableCash}
+          drawerCanShowBalance={ownOpenDrawer.canShowBalance}
+          drawerHasOpenShift={ownOpenDrawer.hasOpenShift}
+          drawerIsLoading={ownOpenDrawer.isLoading}
+          drawerShiftDocNo={ownOpenDrawer.shiftDocNo}
+          expandedPurchaseIds={expandedPurchaseIds}
+          filteredLedgerEntries={filteredLedgerEntries}
+          handleSelectInvoiceAmount={handleSelectInvoiceAmount}
+          ledgerEntries={ledgerEntries}
+          ledgerFilter={ledgerFilter}
+          ledgerQuery={ledgerQuery}
+          setDirectPaymentAmount={setDirectPaymentAmount}
+          setDirectPaymentCashSource={(next) => {
+            setDirectCashSourceTouched(true);
+            setDirectPaymentCashSource(next);
+          }}
+          setDirectPaymentChannel={setDirectPaymentChannel}
+          setDirectPaymentInstapayAddress={setDirectPaymentInstapayAddress}
+          setDirectPaymentNote={setDirectPaymentNote}
+          setLedgerFilter={setLedgerFilter}
+          supplierBalance={supplierBalance}
+          supplierName={supplierName}
+          togglePurchaseDetails={togglePurchaseDetails}
+        />
+      ) : (
+        /* SUB-TAB 2: Schedule View */
+        <SupplierScheduleTab
+          canSchedule={canSchedule}
+          createMutation={createMutation}
+          disabled={disabled}
+          expandedRows={expandedRows}
+          filterCounts={filterCounts}
+          filteredRows={filteredRows}
+          firstDueDate={firstDueDate}
+          installmentAmount={installmentAmount}
+          installmentCount={installmentCount}
+          intervalDays={intervalDays}
+          mode={mode}
+          nextDue={nextDue}
+          note={note}
+          openPaymentDialog={openPaymentDialog}
+          roundingStep={roundingStep}
+          rows={rows}
+          scheduleAmount={scheduleAmount}
+          scheduleFilter={scheduleFilter}
+          setFirstDueDate={setFirstDueDate}
+          setInstallmentAmount={setInstallmentAmount}
+          setInstallmentCount={setInstallmentCount}
+          setIntervalDays={setIntervalDays}
+          setMode={setMode}
+          setNote={setNote}
+          setRoundingStep={setRoundingStep}
+          setScheduleAmount={setScheduleAmount}
+          setScheduleFilter={setScheduleFilter}
+          setShowAppendForm={setShowAppendForm}
+          settleMutation={settleMutation}
+          showAppendForm={showAppendForm}
+          supplierBalance={supplierBalance}
+          supplierName={supplierName}
+          toggleRow={toggleRow}
+          unscheduledBalance={unscheduledBalance}
+        />
+      )}
+
+      {/* Schedule Installment Payment Modal */}
+      {paymentTarget ? (
+        <SupplierPaymentModal
+          drawerAvailableCash={ownOpenDrawer.availableCash}
+          drawerCanShowBalance={ownOpenDrawer.canShowBalance}
+          drawerHasOpenShift={ownOpenDrawer.hasOpenShift}
+          drawerIsLoading={ownOpenDrawer.isLoading}
+          drawerShiftDocNo={ownOpenDrawer.shiftDocNo}
+          paymentAmount={paymentAmount}
+          paymentNote={paymentNote}
+          paymentTarget={paymentTarget}
+          schedulePaymentCashSource={schedulePaymentCashSource}
+          schedulePaymentChannel={schedulePaymentChannel}
+          schedulePaymentInstapayAddress={schedulePaymentInstapayAddress}
+          setPaymentAmount={setPaymentAmount}
+          setPaymentNote={setPaymentNote}
+          setPaymentTarget={setPaymentTarget}
+          setSchedulePaymentCashSource={(next) => {
+            setScheduleCashSourceTouched(true);
+            setSchedulePaymentCashSource(next);
+          }}
+          setSchedulePaymentChannel={setSchedulePaymentChannel}
+          setSchedulePaymentInstapayAddress={setSchedulePaymentInstapayAddress}
+          settleMutation={settleMutation}
+          supplierName={supplierName}
+        />
+      ) : null}
+
+      {/* Schedule Installment Success WhatsApp Receipt */}
+      {successReceipt ? (
+        <SupplierSuccessReceiptModal
+          successReceipt={successReceipt}
+          setSuccessReceipt={setSuccessReceipt}
+          supplier={supplier}
+          supplierName={supplierName}
+        />
+      ) : null}
+
+      {/* Direct Supplier Payment Success WhatsApp Receipt */}
+      {directSuccessReceipt ? (
+        <SupplierDirectSuccessModal
+          directSuccessReceipt={directSuccessReceipt}
+          setDirectSuccessReceipt={setDirectSuccessReceipt}
+          supplier={supplier}
+          supplierName={supplierName}
+        />
+      ) : null}
+    </>
+  );
+
   return (
     <div className="supplier-balance-schedule-card">
-      <FormSection
-        title={`مستحقات وحساب المورد: ${supplierName}`}
-        description={t('accounts.supplier_balance_schedule_card.s19', "استعرض فواتير المشتريات وتفاصيل الأصناف وسداد المستحقات أو قسّم المديونية لدفعات مجدولة.")}
-        actions={
-          <div className="actions compact-actions">
-            <span className="nav-pill" style={{ background: supplierBalance > 0 ? '#fef2f2' : '#f0fdf4', color: supplierBalance > 0 ? '#dc2626' : '#16a34a', fontWeight: 700 }}>
-              {t('accounts.supplier_balance_schedule_card.s20', "المستحق:")} {formatCurrency(supplierBalance)}
-            </span>
-          </div>
-        }
-      >
-        {/* Top Summary Stats */}
-        <div className="stats-grid compact-grid" style={{ marginBottom: '14px' }}>
-          <div className="stat-card">
-            <span>{t('accounts.supplier_balance_schedule_card.s21', "رصيد المورد المستحق")}</span>
-            <strong style={{ color: supplierBalance > 0 ? '#dc2626' : '#16a34a' }}>
-              {formatCurrency(supplierBalance)}
-            </strong>
-          </div>
-          <div className="stat-card">
-            <span>{t('accounts.supplier_balance_schedule_card.s22', "إجمالي المجدول")}</span>
-            <strong>{formatCurrency(summary.total)}</strong>
-          </div>
-          <div className="stat-card">
-            <span>{t('accounts.supplier_balance_schedule_card.s23', "مدفوع من الجدول")}</span>
-            <strong>{formatCurrency(summary.paid)}</strong>
-          </div>
-          <div className="stat-card">
-            <span>{t('accounts.supplier_balance_schedule_card.s24', "متبقي مجدول")}</span>
-            <strong>{formatCurrency(summary.remaining)}</strong>
-          </div>
-        </div>
-
-        {/* Sub-Tabs Switcher */}
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px' }}>
-          <Button
-            type="button"
-            variant={activeSubTab === 'invoices' ? 'primary' : 'secondary'}
-            onClick={() => setActiveSubTab('invoices')}
-            style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            <ClipboardIcon size={16} /> {t('accounts.supplier_balance_schedule_card.s25', "فواتير المشتريات والمعاملات (")}{ledgerEntries.length})
-          </Button>
-          <Button
-            type="button"
-            variant={activeSubTab === 'schedule' ? 'primary' : 'secondary'}
-            onClick={() => setActiveSubTab('schedule')}
-            style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            <CalendarIcon size={16} /> {t('accounts.supplier_balance_schedule_card.s26', "جدول الأقساط والدفعات (")}{rows.length})
-          </Button>
-        </div>
-
-        {/* SUB-TAB 1: Invoices & Ledger View */}
-        {activeSubTab === 'invoices' ? (
-          <SupplierLedgerTab
-            directPaymentAmount={directPaymentAmount}
-            directPaymentCashSource={directPaymentCashSource}
-            directPaymentChannel={directPaymentChannel}
-            directPaymentInstapayAddress={directPaymentInstapayAddress}
-            directPaymentMutation={directPaymentMutation}
-            directPaymentNote={directPaymentNote}
-            disabled={disabled}
-            drawerAvailableCash={ownOpenDrawer.availableCash}
-            drawerCanShowBalance={ownOpenDrawer.canShowBalance}
-            drawerHasOpenShift={ownOpenDrawer.hasOpenShift}
-            drawerIsLoading={ownOpenDrawer.isLoading}
-            drawerShiftDocNo={ownOpenDrawer.shiftDocNo}
-            expandedPurchaseIds={expandedPurchaseIds}
-            filteredLedgerEntries={filteredLedgerEntries}
-            handleSelectInvoiceAmount={handleSelectInvoiceAmount}
-            ledgerEntries={ledgerEntries}
-            ledgerFilter={ledgerFilter}
-            ledgerQuery={ledgerQuery}
-            setDirectPaymentAmount={setDirectPaymentAmount}
-            setDirectPaymentCashSource={(next) => {
-              setDirectCashSourceTouched(true);
-              setDirectPaymentCashSource(next);
-            }}
-            setDirectPaymentChannel={setDirectPaymentChannel}
-            setDirectPaymentInstapayAddress={setDirectPaymentInstapayAddress}
-            setDirectPaymentNote={setDirectPaymentNote}
-            setLedgerFilter={setLedgerFilter}
-            supplierBalance={supplierBalance}
-            supplierName={supplierName}
-            togglePurchaseDetails={togglePurchaseDetails}
-          />
-        ) : (
-          /* SUB-TAB 2: Schedule View */
-          <SupplierScheduleTab
-            canSchedule={canSchedule}
-            createMutation={createMutation}
-            disabled={disabled}
-            expandedRows={expandedRows}
-            filterCounts={filterCounts}
-            filteredRows={filteredRows}
-            firstDueDate={firstDueDate}
-            installmentAmount={installmentAmount}
-            installmentCount={installmentCount}
-            intervalDays={intervalDays}
-            mode={mode}
-            nextDue={nextDue}
-            note={note}
-            openPaymentDialog={openPaymentDialog}
-            roundingStep={roundingStep}
-            rows={rows}
-            scheduleAmount={scheduleAmount}
-            scheduleFilter={scheduleFilter}
-            setFirstDueDate={setFirstDueDate}
-            setInstallmentAmount={setInstallmentAmount}
-            setInstallmentCount={setInstallmentCount}
-            setIntervalDays={setIntervalDays}
-            setMode={setMode}
-            setNote={setNote}
-            setRoundingStep={setRoundingStep}
-            setScheduleAmount={setScheduleAmount}
-            setScheduleFilter={setScheduleFilter}
-            setShowAppendForm={setShowAppendForm}
-            settleMutation={settleMutation}
-            showAppendForm={showAppendForm}
-            supplierBalance={supplierBalance}
-            supplierName={supplierName}
-            toggleRow={toggleRow}
-            unscheduledBalance={unscheduledBalance}
-          />
-        )}
-
-        {/* Schedule Installment Payment Modal */}
-        {paymentTarget ? (
-          <SupplierPaymentModal
-            drawerAvailableCash={ownOpenDrawer.availableCash}
-            drawerCanShowBalance={ownOpenDrawer.canShowBalance}
-            drawerHasOpenShift={ownOpenDrawer.hasOpenShift}
-            drawerIsLoading={ownOpenDrawer.isLoading}
-            drawerShiftDocNo={ownOpenDrawer.shiftDocNo}
-            paymentAmount={paymentAmount}
-            paymentNote={paymentNote}
-            paymentTarget={paymentTarget}
-            schedulePaymentCashSource={schedulePaymentCashSource}
-            schedulePaymentChannel={schedulePaymentChannel}
-            schedulePaymentInstapayAddress={schedulePaymentInstapayAddress}
-            setPaymentAmount={setPaymentAmount}
-            setPaymentNote={setPaymentNote}
-            setPaymentTarget={setPaymentTarget}
-            setSchedulePaymentCashSource={(next) => {
-              setScheduleCashSourceTouched(true);
-              setSchedulePaymentCashSource(next);
-            }}
-            setSchedulePaymentChannel={setSchedulePaymentChannel}
-            setSchedulePaymentInstapayAddress={setSchedulePaymentInstapayAddress}
-            settleMutation={settleMutation}
-            supplierName={supplierName}
-          />
-        ) : null}
-
-        {/* Schedule Installment Success WhatsApp Receipt */}
-        {successReceipt ? (
-          <SupplierSuccessReceiptModal
-            successReceipt={successReceipt}
-            setSuccessReceipt={setSuccessReceipt}
-            supplier={supplier}
-            supplierName={supplierName}
-          />
-        ) : null}
-
-        {/* Direct Supplier Payment Success WhatsApp Receipt */}
-        {directSuccessReceipt ? (
-          <SupplierDirectSuccessModal
-            directSuccessReceipt={directSuccessReceipt}
-            setDirectSuccessReceipt={setDirectSuccessReceipt}
-            supplier={supplier}
-            supplierName={supplierName}
-          />
-        ) : null}
-      </FormSection>
+      {embedded ? (
+        innerContent
+      ) : (
+        <FormSection
+          title={`مستحقات وحساب المورد: ${supplierName}`}
+          description={t('accounts.supplier_balance_schedule_card.s19', "استعرض فواتير المشتريات وتفاصيل الأصناف وسداد المستحقات أو قسّم المديونية لدفعات مجدولة.")}
+        >
+          {innerContent}
+        </FormSection>
+      )}
     </div>
   );
 }
