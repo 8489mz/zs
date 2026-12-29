@@ -1,3 +1,5 @@
+export type ProductUnitOption = { name: string; multiplier: number; isBaseUnit?: boolean; isPurchaseUnit?: boolean };
+
 export type PrototypeLine = {
   id: number;
   productId: string | null;
@@ -11,6 +13,10 @@ export type PrototypeLine = {
   isService?: boolean;
   trackSerials?: boolean;
   serials?: string[];
+  unitName?: string;
+  unitMultiplier?: number;
+  bonusQty?: number;
+  units?: ProductUnitOption[];
 };
 
 export type SupplierOption = {
@@ -58,6 +64,7 @@ export type ProductOption = {
   costPrice?: number;
   trackSerials?: boolean;
   baseUnitName?: string;
+  units?: ProductUnitOption[];
 };
 
 export type CategoryOption = {

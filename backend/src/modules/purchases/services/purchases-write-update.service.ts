@@ -246,7 +246,7 @@ export class PurchasesWriteUpdateService {
           accountId: scope.accountId,
         });
         const { removedQty: removeQty, beforeQty } = calculatePurchaseStockDecrease(
-          item.qty,
+          Number(item.qty || 0) + Number(item.bonus_qty || 0),
           item.unit_multiplier,
           availableQty,
         );
@@ -270,7 +270,7 @@ export class PurchasesWriteUpdateService {
           accountId: scope.accountId,
         });
         const { removedQty: removeQty, afterQty } = calculatePurchaseStockDecrease(
-          item.qty,
+          Number(item.qty || 0) + Number(item.bonus_qty || 0),
           item.unit_multiplier,
           availableQty,
         );
@@ -490,6 +490,7 @@ export class PurchasesWriteUpdateService {
             product_id: normalizedItem.productId,
             product_name: normalizedItem.name,
             qty: normalizedItem.qty,
+            ...(normalizedItem.bonusQty > 0 ? { bonus_qty: normalizedItem.bonusQty } : {}),
             unit_cost: repricedCost,
             line_total: normalizedItem.effectiveLineTotal,
             unit_name: normalizedItem.unitName,
@@ -509,7 +510,7 @@ export class PurchasesWriteUpdateService {
         // edit-apply either — only its purchase_items row above is written.
         if (!normalizedItem.isService) {
           const { increasedQty: increaseQty } = calculatePurchaseStockIncrease(
-            normalizedItem.qty,
+            normalizedItem.qty + (normalizedItem.bonusQty || 0),
             normalizedItem.unitMultiplier,
             0,
           );

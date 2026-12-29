@@ -22,6 +22,7 @@ assert.deepEqual(normalized, {
   productId: 9,
   name: 'Coffee',
   qty: 2,
+  bonusQty: 0,
   cost: 7.5,
   oldCostPrice: 0,
   unitName: 'علبة',
@@ -85,3 +86,21 @@ const filAllocation = allocatePurchaseInvoiceDiscount([kwdFirst, kwdSecond], 0.0
 assert.equal(Number(filAllocation.reduce((sum, item) => sum + item.allocatedDiscount, 0).toFixed(3)), 0.001);
 assert.equal(Number(filAllocation.reduce((sum, item) => sum + item.effectiveLineTotal, 0).toFixed(3)), 0.002);
 assert.equal(calculatePurchaseSubtotal([kwdFirst, kwdSecond]), 0, 'two-cent default remains unchanged');
+
+// INV-PURCHASE-UNIT-BONUS-DISCOUNT: 10 cartons x12 at 540, bonus 1 carton,
+// invoice discount 540. Stock +132 boxes; net 4860 spreads over 132.
+const bonusItem = buildNormalizedPurchaseItem(
+  { productId: 11, qty: 10, bonusQty: 1, cost: 540, unitName: 'كرتونة', unitMultiplier: 12 } as never,
+  { id: 11, name: 'فول سوداني' },
+);
+assert.equal(bonusItem.total, 5400);
+const [bonusAllocated] = allocatePurchaseInvoiceDiscount([bonusItem], 540);
+assert.equal(bonusAllocated.effectiveLineTotal, 4860);
+assert.ok(Math.abs(bonusAllocated.effectiveUnitCost / 12 - 4860 / 132) < 0.000001);
+assert.equal(
+  calculatePurchaseStockIncrease(bonusItem.qty + bonusItem.bonusQty, bonusItem.unitMultiplier, 0).increasedQty,
+  132,
+);
+assert.throws(() =>
+  buildNormalizedPurchaseItem({ productId: 11, qty: 10, bonusQty: -1, cost: 540 } as never, { id: 11, name: 'x' }),
+);

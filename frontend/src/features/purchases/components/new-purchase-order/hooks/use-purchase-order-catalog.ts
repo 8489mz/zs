@@ -99,7 +99,8 @@ export function usePurchaseOrderCatalog({
           defaultLocationName: p.defaultLocationName || loc?.name,
           activeLocationIds: Array.isArray(p.activeLocationIds) ? p.activeLocationIds.map(String) : [],
           costPrice: p.costPrice,
-          baseUnitName: baseUnitName(p.units)
+          baseUnitName: baseUnitName(p.units),
+          units: Array.isArray(p.units) ? p.units.map((u: any) => ({ name: u.name, multiplier: Number(u.multiplier || 1), isBaseUnit: Boolean(u.isBaseUnit), isPurchaseUnit: Boolean(u.isPurchaseUnit) })) : []
         };
       }));
     }

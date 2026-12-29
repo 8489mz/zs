@@ -607,6 +607,7 @@ export class PurchasesWriteCreateService {
           // freight, by value unless another basis was chosen. Zero for
           // service lines and for invoices without freight.
           const allocatedFreight = landedBySortedIndex.get(sortedIndex) || 0;
+          const receivedQty = item.qty + (item.bonusQty || 0);
           const insertedItem = await trx
             .insertInto('purchase_items')
             .values({
@@ -614,13 +615,14 @@ export class PurchasesWriteCreateService {
               product_id: item.productId,
               product_name: item.name,
               qty: item.qty,
+              ...(item.bonusQty > 0 ? { bonus_qty: item.bonusQty } : {}),
               unit_cost: item.effectiveUnitCost,
               line_total: item.effectiveLineTotal,
               unit_name: item.unitName,
               unit_multiplier: item.unitMultiplier,
               category_id: item.categoryId ?? null,
               location_id: item.locationId ?? null,
-              received_qty: payload.lifecycleStatus === 'purchase_order' ? 0 : item.qty,
+              received_qty: payload.lifecycleStatus === 'purchase_order' ? 0 : receivedQty,
               serials: itemSerials.length > 0 ? JSON.stringify(itemSerials) : '[]',
               batch_number: item.batchNumber || null,
               tenant_id: scope.tenantId,
@@ -631,9 +633,7 @@ export class PurchasesWriteCreateService {
               ...(atReceiptLanded
                 ? {
                     allocated_landed_cost: allocatedFreight,
-                    landed_unit_cost: Number(
-                      (netPurchaseUnitCost + (item.qty > 0 ? allocatedFreight / item.qty : 0)).toFixed(6),
-                    ),
+                    landed_unit_cost: Number((netPurchaseUnitCost + allocatedFreight / receivedQty).toFixed(6)),
                   }
                 : {}),
             })
@@ -649,7 +649,7 @@ export class PurchasesWriteCreateService {
               accountId: scope.accountId,
               productId: item.productId,
               trackSerials: Boolean(item.trackSerials),
-              baseQty: calculatePurchaseStockIncrease(item.qty, item.unitMultiplier, 0).increasedQty,
+              baseQty: calculatePurchaseStockIncrease(receivedQty, item.unitMultiplier, 0).increasedQty,
               rawSerials: itemSerials,
               seenAcrossReceipt: seenCreateSerials,
               branchId: branchId || null,
@@ -664,7 +664,7 @@ export class PurchasesWriteCreateService {
           // all — no receipt, no WAC blend, no stock movement, no pharmacy
           // batch. Its amount is expensed by postPurchase instead.
           if (!isPurchaseOrderOnly && !item.isService) {
-            const { increasedQty } = calculatePurchaseStockIncrease(item.qty, item.unitMultiplier, 0);
+            const { increasedQty } = calculatePurchaseStockIncrease(receivedQty, item.unitMultiplier, 0);
             // Inventory cost is per base stock unit, not per purchased carton.
             const baseUnitCost = netPurchaseUnitCost / item.unitMultiplier;
             // INV-LANDED-COST-ALLOCATION: freight carried on the invoice

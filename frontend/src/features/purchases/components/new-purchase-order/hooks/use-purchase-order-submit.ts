@@ -79,6 +79,7 @@ export interface UsePurchaseOrderSubmitArgs {
   paymentType: 'cash' | 'credit';
   cashPayout: CashPayoutSourceState;
   discount: number;
+  discountAmount: number;
   rawBranches: NonNullable<ReturnType<typeof usePurchaseComposerCatalog>['branchesQuery']['data']>;
   rawLocations: NonNullable<ReturnType<typeof usePurchaseComposerCatalog>['locationsQuery']['data']>;
   notes: string;
@@ -135,7 +136,7 @@ export function usePurchaseOrderSubmit({
   warehouses,
   paymentType,
   cashPayout,
-  discount,
+  discountAmount,
   rawBranches,
   rawLocations,
   notes,
@@ -257,7 +258,8 @@ export function usePurchaseOrderSubmit({
       supplierId,
       paymentType,
       cashSource: paymentType === 'cash' ? cashPayout.submittedCashSource : undefined,
-      discount: discount || 0,
+      // INV-PURCHASE-UNIT-BONUS-DISCOUNT: send the money amount, never raw percent.
+      discount: discountAmount || 0,
       // INV-LANDED-COST-ALLOCATION: this screen has no freight input, so
       // freight is 0 and no landedCosts key is sent (see buildPurchasePayload).
       freight: 0,
@@ -283,9 +285,9 @@ export function usePurchaseOrderSubmit({
         qty: lineQty,
         cost: lineCost,
         total: lineQty * lineCost,
-        // The quantity is counted in the base unit.
-        unitName: products.find((product) => product.id === line.productId)?.baseUnitName ?? '',
-        unitMultiplier: 1,
+        unitName: line.unitName || products.find((product) => product.id === line.productId)?.baseUnitName || '',
+        unitMultiplier: Number(line.unitMultiplier || 1),
+        bonusQty: Number(line.bonusQty || 0) > 0 ? Number(line.bonusQty) : undefined,
         locationId: line.warehouseId,
         categoryId: line.categoryId,
         serials: line.serials && line.serials.length > 0 ? line.serials : undefined,

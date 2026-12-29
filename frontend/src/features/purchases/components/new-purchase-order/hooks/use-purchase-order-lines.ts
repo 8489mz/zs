@@ -22,6 +22,25 @@ import type {
   WarehouseOption,
 } from '../newPurchaseOrder.types';
 
+// INV-PURCHASE-UNIT-BONUS-DISCOUNT: a purchase line counts in the product's
+// default purchase unit (كرتونة ×12), not the base unit; the dropdown offers
+// every stored unit with its factor.
+export function defaultPurchaseUnit(option: ProductOption) {
+  const units = option.units?.length ? option.units : [{ name: option.baseUnitName || 'قطعة', multiplier: 1, isBaseUnit: true, isPurchaseUnit: true }];
+  return units.find((u) => u.isPurchaseUnit) || units.find((u) => u.isBaseUnit) || units[0];
+}
+function lineUnitFields(option: ProductOption) {
+  const unit = defaultPurchaseUnit(option);
+  const baseCost = Number(option.costPrice ?? option.price ?? 0);
+  return {
+    units: option.units?.length ? option.units : [unit],
+    unitName: unit.name,
+    unitMultiplier: Number(unit.multiplier || 1),
+    bonusQty: 0,
+    unitPrice: Number.isFinite(baseCost) && baseCost >= 0 ? Math.round(baseCost * Number(unit.multiplier || 1) * 100) / 100 : 0,
+  };
+}
+
 export type OpenQuickCreateFn = (
   kind: Exclude<QuickCreateState, null>['kind'],
   query: string,
@@ -208,7 +227,9 @@ export function usePurchaseOrderLines({
           defaultLocationName: p.defaultLocationName || loc?.name,
           activeLocationIds: Array.isArray(p.activeLocationIds) ? p.activeLocationIds.map(String) : [],
           costPrice: p.costPrice,
-          trackSerials: Boolean(p.trackSerials)
+          trackSerials: Boolean(p.trackSerials),
+          baseUnitName: p.units?.find((u: any) => u.isBaseUnit)?.name,
+          units: Array.isArray(p.units) ? p.units.map((u: any) => ({ name: u.name, multiplier: Number(u.multiplier || 1), isBaseUnit: Boolean(u.isBaseUnit), isPurchaseUnit: Boolean(u.isPurchaseUnit) })) : []
         };
       }) as ProductOption[];
 
@@ -252,15 +273,12 @@ export function usePurchaseOrderLines({
           return line;
         }
 
-        const priceCandidate = Number(option.price ?? (option as any).costPrice ?? 0);
-        const validUnitPrice = Number.isFinite(priceCandidate) && priceCandidate >= 0 ? priceCandidate : 0;
-
         const newLine = {
           ...line,
+          ...lineUnitFields(option),
           productId: option.id,
           itemName: option.name,
           qty: line.qty > 0 ? line.qty : 1,
-          unitPrice: validUnitPrice,
           warehouse: suggestedLocation.warehouse,
           warehouseId: suggestedLocation.warehouseId,
           category,
@@ -296,15 +314,12 @@ export function usePurchaseOrderLines({
       rawSettings?.currentLocationId
     );
 
-    const priceCandidate = Number(option.price ?? (option as any).costPrice ?? 0);
-    const validUnitPrice = Number.isFinite(priceCandidate) && priceCandidate >= 0 ? priceCandidate : 0;
-
     const newLine: PrototypeLine = {
+      ...lineUnitFields(option),
       id: newLineId,
       productId: option.id,
       itemName: option.name,
       qty: 1,
-      unitPrice: validUnitPrice,
       warehouse: suggestedLocation.warehouse,
       warehouseId: suggestedLocation.warehouseId,
       category,
@@ -361,17 +376,14 @@ export function usePurchaseOrderLines({
       if (existing) {
         return current.map((line) => (line.id === existing.id ? { ...line, qty: line.qty + 1 } : line));
       }
-      const priceCandidate = Number(matchedProduct.price ?? (matchedProduct as any).costPrice ?? 0);
-      const validUnitPrice = Number.isFinite(priceCandidate) && priceCandidate >= 0 ? priceCandidate : 0;
-
       return [
         ...current,
         {
+          ...lineUnitFields(matchedProduct),
           id: Date.now(),
           productId: matchedProduct.id,
           itemName: matchedProduct.name,
           qty: 1,
-          unitPrice: validUnitPrice,
           warehouseId: suggestedLocation.warehouseId,
           warehouse: suggestedLocation.warehouse,
           categoryId: matchedProduct.categoryId,
@@ -382,7 +394,21 @@ export function usePurchaseOrderLines({
     });
     setBarcodeScanOpen(false);
   };
+  const handleUnitSelect = (lineId: number, unitName: string) => {
+    markDocumentDirty();
+    setLines((current) => current.map((line) => {
+      if (line.id !== lineId) return line;
+      const unit = (line.units || []).find((u) => u.name === unitName);
+      if (!unit) return line;
+      const oldMult = Number(line.unitMultiplier || 1);
+      const newMult = Number(unit.multiplier || 1);
+      // Keep the same base-unit cost when switching unit.
+      const unitPrice = oldMult > 0 ? Math.round((line.unitPrice / oldMult) * newMult * 100) / 100 : line.unitPrice;
+      return { ...line, unitName: unit.name, unitMultiplier: newMult, unitPrice };
+    }));
+  };
   return {
+    handleUnitSelect,
     addLine,
     addProductLine,
     handleBarcodeScanAction,

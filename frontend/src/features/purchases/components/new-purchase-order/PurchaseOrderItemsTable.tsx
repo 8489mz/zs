@@ -32,6 +32,7 @@ interface ItemsTableProps {
   onRemoveLine: (id: number) => void;
   onUpdateLine: (id: number, key: keyof PrototypeLine, value: any) => void;
   onProductSelect: (lineId: number, product: ProductOption) => void;
+  onUnitSelect?: (lineId: number, unitName: string) => void;
   onCategorySelect: (lineId: number, category: CategoryOption) => void;
   onWarehouseSelect: (lineId: number, warehouse: WarehouseOption) => void;
   onBarcodeScanAction: () => void;
@@ -171,10 +172,12 @@ export function PurchaseOrderItemsTable(props: ItemsTableProps) {
           <table className="document-line-items-table">
             <thead>
               <tr>
-                <th className="purchase-prototype-table-head purchase-prototype-table-head-product" style={{ width: '35%', textAlign: 'right' }}>{t('item_label')}</th>
+                <th className="purchase-prototype-table-head purchase-prototype-table-head-product" style={{ width: '27%', textAlign: 'right' }}>{t('item_label')}</th>
                 <th className="purchase-prototype-table-head purchase-prototype-table-head-category" style={{ width: '15%', textAlign: 'center' }}>{__t('purchases.new_purchase_order.purchase_order_items_table.s11', "القسم")}</th>
                 <th className="purchase-prototype-table-head purchase-prototype-table-head-warehouse" style={{ width: '15%', textAlign: 'center' }}>{__t('purchases.new_purchase_order.purchase_order_items_table.s12', "المخزن")}</th>
-                <th className="purchase-prototype-table-head purchase-prototype-table-head-qty" style={{ width: '10%', textAlign: 'center' }}>{t('quantity')}</th>
+                <th className="purchase-prototype-table-head" style={{ width: '11%', textAlign: 'center' }}>الوحدة</th>
+                <th className="purchase-prototype-table-head purchase-prototype-table-head-qty" style={{ width: '9%', textAlign: 'center' }}>{t('quantity')}</th>
+                <th className="purchase-prototype-table-head" style={{ width: '8%', textAlign: 'center' }}>بونص</th>
                 <th className="purchase-prototype-table-head purchase-prototype-table-head-price" style={{ width: '10%', textAlign: 'center' }}>{t('price_title')}</th>
                 <th className="purchase-prototype-table-head purchase-prototype-table-head-amount" style={{ width: '10%', textAlign: 'center' }}>{t('total_amount')}</th>
                 <th className="purchase-prototype-table-head purchase-prototype-table-head-actions" style={{ width: '5%', textAlign: 'center' }}></th>
@@ -321,6 +324,18 @@ export function PurchaseOrderItemsTable(props: ItemsTableProps) {
                         />
                       )}
                     </td>
+                    <td className="purchase-prototype-table-cell" style={{ textAlign: 'center' }}>
+                      {line.isService || !line.units?.length ? (
+                        <input className="purchase-prototype-table-input purchase-prototype-table-input-readonly" value={line.unitName || ''} disabled readOnly style={{ textAlign: 'center' }} />
+                      ) : (
+                        <select className="purchase-prototype-table-input" aria-label="وحدة الشراء" value={line.unitName || ''} style={{ textAlign: 'center', fontWeight: 600 }}
+                          onChange={(event) => props.onUnitSelect?.(line.id, event.target.value)}>
+                          {line.units.map((unit) => (
+                            <option key={unit.name} value={unit.name}>{unit.name}{Number(unit.multiplier) !== 1 ? ` ×${unit.multiplier}` : ''}</option>
+                          ))}
+                        </select>
+                      )}
+                    </td>
                     <td className="purchase-prototype-table-cell purchase-prototype-table-cell-qty" style={{ textAlign: 'center' }}>
                       <input inputMode="decimal"
                         className="purchase-prototype-table-input"
@@ -338,6 +353,12 @@ export function PurchaseOrderItemsTable(props: ItemsTableProps) {
                           props.onUpdateLine(line.id, 'qty', Number.isFinite(parsed) ? parsed : 0);
                         }}
                       />
+                    </td>
+                    <td className="purchase-prototype-table-cell" style={{ textAlign: 'center' }}>
+                      <input inputMode="decimal" className="purchase-prototype-table-input" type="number" min="0" step="1"
+                        aria-label="كمية البونص" value={line.bonusQty || 0} disabled={line.isService}
+                        style={{ textAlign: 'center', fontWeight: 600 }}
+                        onChange={(event) => { props.markDocumentDirty(); const parsed = parseLocalizedNumber(event.target.value); props.onUpdateLine(line.id, 'bonusQty', Number.isFinite(parsed) && parsed > 0 ? parsed : 0); }} />
                     </td>
                     <td className="purchase-prototype-table-cell purchase-prototype-table-cell-price" style={{ textAlign: 'center' }}>
                       <input inputMode="decimal"
@@ -579,6 +600,27 @@ export function PurchaseOrderItemsTable(props: ItemsTableProps) {
                       }}
                       style={{ height: '38px', minHeight: '38px', fontSize: '15px', fontWeight: 700, textAlign: 'center', boxSizing: 'border-box' }}
                     />
+                  </Field>
+                </div>
+              </div>
+              <div className="item-card-row">
+                <div className="item-card-field">
+                  <Field label="الوحدة">
+                    <select className="purchase-prototype-field-input" aria-label="وحدة الشراء" value={line.unitName || ''} disabled={line.isService || !line.units?.length}
+                      onChange={(event) => props.onUnitSelect?.(line.id, event.target.value)}
+                      style={{ height: '38px', fontSize: '15px', fontWeight: 700, textAlign: 'center' }}>
+                      {(line.units?.length ? line.units : [{ name: line.unitName || '', multiplier: 1 }]).map((unit) => (
+                        <option key={unit.name} value={unit.name}>{unit.name}{Number(unit.multiplier) !== 1 ? ` ×${unit.multiplier}` : ''}</option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                <div className="item-card-field">
+                  <Field label="بونص">
+                    <input inputMode="decimal" className="purchase-prototype-field-input" type="number" min="0" step="1" aria-label="كمية البونص"
+                      value={line.bonusQty || 0} disabled={line.isService}
+                      onChange={(event) => { props.markDocumentDirty(); const parsed = parseLocalizedNumber(event.target.value); props.onUpdateLine(line.id, 'bonusQty', Number.isFinite(parsed) && parsed > 0 ? parsed : 0); }}
+                      style={{ height: '38px', fontSize: '15px', fontWeight: 700, textAlign: 'center' }} />
                   </Field>
                 </div>
               </div>
