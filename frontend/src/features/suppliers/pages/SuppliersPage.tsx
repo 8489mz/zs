@@ -16,6 +16,7 @@ export function SuppliersPage() {
   const { t } = useTranslation();
   const controller = useSuppliersPageController();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editorInitialTab, setEditorInitialTab] = useState<'details' | 'statement'>('details');
 
   const stats = [
     { key: 'suppliers', label: t('suppliers.count', 'عدد الموردين'), value: controller.summary?.totalSuppliers || 0 },
@@ -43,7 +44,7 @@ export function SuppliersPage() {
         />
         <StatsGrid items={stats} />
 
-        <SuppliersRegisterCard {...controller} onOpenCreate={() => setIsCreateOpen(true)} />
+        <SuppliersRegisterCard {...controller} setSelectedSupplier={(supplier) => { setEditorInitialTab('details'); controller.setSelectedSupplier(supplier); }} onOpenStatement={(supplier) => { setEditorInitialTab('statement'); controller.setSelectedSupplier(supplier); }} onOpenCreate={() => setIsCreateOpen(true)} />
 
         {/* Modal for Creating Supplier */}
         <StandardDialog
@@ -68,6 +69,8 @@ export function SuppliersPage() {
           minHeight="min(620px, 90vh)"
         >
           <SupplierEditorCard
+            key={`${controller.selectedSupplier?.id || 'none'}-${editorInitialTab}`}
+            initialTab={editorInitialTab}
             supplier={controller.selectedSupplier || undefined}
             onSaved={() => controller.setSelectedSupplier(null)}
             canDelete={controller.canDelete}

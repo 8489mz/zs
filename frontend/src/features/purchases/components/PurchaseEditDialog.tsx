@@ -151,7 +151,7 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
       setLocalError('يجب أن تحتوي الفاتورة على صنف واحد على الأقل');
       return;
     }
-    if (normalizedItems.some((item) => item.qty <= 0 || item.cost < 0)) {
+    if (normalizedItems.some((item) => item.qty <= 0 || item.bonusQty < 0 || item.cost < 0)) {
       setLocalError('راجع الكميات والتكلفة داخل الفاتورة');
       return;
     }
@@ -223,7 +223,7 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
         <div className="table-wrap" style={{ marginTop: 12 }}>
           <table>
             <thead>
-              <tr><th>{t('purchases.purchase_edit_dialog.s14', "الصنف")}</th><th>{t('purchases.purchase_edit_dialog.s15', "الوحدة")}</th><th>{t('purchases.purchase_edit_dialog.s16', "الكمية")}</th><th>{t('purchases.purchase_edit_dialog.s17', "التكلفة")}</th><th>{t('purchases.purchase_edit_dialog.s18', "الإجمالي")}</th></tr>
+              <tr><th>{t('purchases.purchase_edit_dialog.s14', "الصنف")}</th><th>{t('purchases.purchase_edit_dialog.s15', "الوحدة")}</th><th>{t('purchases.purchase_edit_dialog.s16', "الكمية")}</th><th>{t('purchases.purchase_edit_dialog.bonus', "بونص")}</th><th>{t('purchases.purchase_edit_dialog.s17', "التكلفة")}</th><th>{t('purchases.purchase_edit_dialog.s18', "الإجمالي")}</th></tr>
             </thead>
             <tbody>
               {items.map((item, index) => (
@@ -231,6 +231,7 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
                   <td>{item.name}</td>
                   <td>{item.unitName}</td>
                   <td><input inputMode="decimal" type="number" min="0.001" step="0.001" value={item.qty} onChange={(e) => setItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, qty: Number(e.target.value || 0) } : entry))} disabled={isBusy} /></td>
+                  <td><input aria-label={`بونص ${item.name}`} inputMode="decimal" type="number" min="0" step="0.001" value={item.bonusQty} onChange={(e) => setItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, bonusQty: Number(e.target.value || 0) } : entry))} disabled={isBusy} /></td>
                   <td><input inputMode="decimal" type="number" min="0" step="0.01" value={item.cost} onChange={(e) => setItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, cost: Number(e.target.value || 0) } : entry))} disabled={isBusy} /></td>
                   <td>{formatCurrency(Number((item.qty * item.cost).toFixed(2)))}</td>
                 </tr>
