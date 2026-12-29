@@ -17,7 +17,7 @@ describe('three-way match api contract', () => {
       overrideReason: 'فرق سعر معتمد',
       tolerancePercentage: 2,
     });
-    const [, init] = httpMock.mock.calls.at(-1) as unknown as [string, { body: string }];
+    const [, init] = httpMock.mock.calls[httpMock.mock.calls.length - 1] as unknown as [string, { body: string }];
     const body = JSON.parse(init.body);
     expect(body).toEqual({
       allowOverride: true,
