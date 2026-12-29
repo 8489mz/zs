@@ -39,7 +39,8 @@ const fieldLabel: React.CSSProperties = {
 };
 
 const dateInput: React.CSSProperties = {
-  height: '36px',
+  height: '40px',
+  minHeight: '40px',
   padding: '0 10px',
   borderRadius: '8px',
   border: '1px solid #cbd5e1',
@@ -49,6 +50,8 @@ const dateInput: React.CSSProperties = {
   boxSizing: 'border-box',
   width: '100%',
 };
+
+const selectStyle: React.CSSProperties = { height: '40px' };
 
 export function ReportsFilters({ meta, query, onChange, rangeFrom, rangeTo, unlinkedCount, posOnTripCount }: ReportsFiltersProps) {
   const { t, i18n } = useTranslation();
@@ -134,6 +137,7 @@ export function ReportsFilters({ meta, query, onChange, rangeFrom, rangeTo, unli
         <div style={{ width: '220px', flex: '0 1 220px', minWidth: '170px' }}>
           <label style={fieldLabel}>{t('delivery_reps.van_reports.rep', 'المندوب')}</label>
           <CustomSelect
+            style={selectStyle}
             value={query.repId ? String(query.repId) : ''}
             onChange={(value) => onChange({ ...query, repId: value ? Number(value) : undefined })}
             options={namedOptions(meta?.reps, t('delivery_reps.van_reports.all_reps', 'كل المناديب'))}
@@ -143,6 +147,7 @@ export function ReportsFilters({ meta, query, onChange, rangeFrom, rangeTo, unli
           <div style={{ width: '210px', flex: '0 1 210px', minWidth: '170px' }}>
             <label style={fieldLabel}>{t('delivery_reps.van_reports.warehouse', 'المخزن')}</label>
             <CustomSelect
+              style={selectStyle}
               value={query.warehouseId ? String(query.warehouseId) : ''}
               onChange={(value) => onChange({ ...query, warehouseId: value ? Number(value) : undefined })}
               options={namedOptions(meta.warehouses, t('delivery_reps.van_reports.all_warehouses', 'كل المخازن'))}
@@ -153,12 +158,14 @@ export function ReportsFilters({ meta, query, onChange, rangeFrom, rangeTo, unli
           type="button"
           style={{
             ...chipStyle(showExtra || extraActive),
-            height: '36px',
+            height: '40px',
+            minHeight: '40px',
             padding: '0 14px',
             display: 'inline-flex',
             alignItems: 'center',
             gap: '6px',
             justifyContent: 'center',
+            flexShrink: 0,
           }}
           onClick={() => setShowExtra((open) => !open)}
         >
@@ -174,6 +181,7 @@ export function ReportsFilters({ meta, query, onChange, rangeFrom, rangeTo, unli
           <div style={{ width: '210px', flex: '0 1 210px', minWidth: '170px' }}>
             <label style={fieldLabel}>{t('delivery_reps.van_reports.vehicle', 'السيارة')}</label>
             <CustomSelect
+              style={selectStyle}
               value={query.vehicleId ? String(query.vehicleId) : ''}
               onChange={(value) => onChange({ ...query, vehicleId: value ? Number(value) : undefined })}
               options={namedOptions(meta?.vehicles, t('delivery_reps.van_reports.all_vehicles', 'كل السيارات'))}
@@ -182,6 +190,7 @@ export function ReportsFilters({ meta, query, onChange, rangeFrom, rangeTo, unli
           <div style={{ width: '210px', flex: '0 1 210px', minWidth: '170px' }}>
             <label style={fieldLabel}>{t('delivery_reps.van_reports.branch', 'الفرع')}</label>
             <CustomSelect
+              style={selectStyle}
               value={query.branchId ? String(query.branchId) : ''}
               onChange={(value) => onChange({ ...query, branchId: value ? Number(value) : undefined })}
               options={namedOptions(meta?.branches, t('delivery_reps.van_reports.all_branches', 'كل الفروع'))}

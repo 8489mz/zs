@@ -58,6 +58,14 @@ function Detail({ children, color }: { children: ReactNode; color?: string }) {
   return <span style={{ ...detailLine, ...(color ? { color, fontWeight: 700 } : {}) }}>{children}</span>;
 }
 
+function Num({ value }: { value: string }) {
+  return (
+    <bdi dir="ltr" style={{ unicodeBidi: 'isolate', display: 'inline-block' }}>
+      {value}
+    </bdi>
+  );
+}
+
 export function ExceptionsStrip({ exceptions }: { exceptions: VanReportExceptions }) {
   const { t } = useTranslation();
   const chips: Array<{
@@ -167,23 +175,23 @@ export function ReportsCards({ cards }: { cards: VanReportCards }) {
           <BarChartIcon size={15} color="#170e5e" />
           {t('delivery_reps.van_reports.card_net_sales', 'صافي البيع شامل الضريبة')}
         </span>
-        <span style={cardValue}>{money(cards.netSales.netSalesInclTax)}</span>
+        <span style={cardValue}>
+          <Num value={money(cards.netSales.netSalesInclTax)} />
+        </span>
         <Detail>
-          {t('delivery_reps.van_reports.before_tax', 'قبل الضريبة')}: {money(cards.netSales.netBeforeTax)}
+          {t('delivery_reps.van_reports.before_tax', 'قبل الضريبة')}: <Num value={money(cards.netSales.netBeforeTax)} /> •{' '}
+          {t('delivery_reps.van_reports.tax', 'الضريبة')}: <Num value={money(cards.netSales.taxAmount)} />
         </Detail>
         <Detail>
-          {t('delivery_reps.van_reports.tax', 'الضريبة')}: {money(cards.netSales.taxAmount)}
+          {t('delivery_reps.van_reports.gross', 'إجمالي البيع')}: <Num value={money(cards.netSales.grossSales)} />
         </Detail>
         <Detail>
-          {t('delivery_reps.van_reports.gross', 'إجمالي البيع')}: {money(cards.netSales.grossSales)}
-        </Detail>
-        <Detail>
-          {t('delivery_reps.van_reports.approved_returns', 'مرتجع معتمد')}: {money(cards.netSales.approvedReturns)} •{' '}
+          {t('delivery_reps.van_reports.approved_returns', 'مرتجع معتمد')}: <Num value={money(cards.netSales.approvedReturns)} /> •{' '}
           {cards.netSales.invoiceCount} {t('delivery_reps.van_reports.invoice_unit', 'فاتورة')}
         </Detail>
         {cards.netSales.unverifiedSplitAmount > 0 && (
           <Detail color="#92400e">
-            {t('delivery_reps.van_reports.unverified_split', 'تقسيمة دفع غير مثبتة')}: {money(cards.netSales.unverifiedSplitAmount)}
+            {t('delivery_reps.van_reports.unverified_split', 'تقسيمة دفع غير مثبتة')}: <Num value={money(cards.netSales.unverifiedSplitAmount)} />
           </Detail>
         )}
       </div>
@@ -194,17 +202,17 @@ export function ReportsCards({ cards }: { cards: VanReportCards }) {
           {t('delivery_reps.van_reports.card_payment_mix', 'كاش مقابل آجل')}
         </span>
         <span style={cardValue}>
-          {money(mix.cashSales)} <span style={{ fontSize: '13px', color: '#64748b' }}>({pct(mix.cashSales, mixTotal)})</span>
+          <Num value={money(mix.cashSales)} /> <span style={{ fontSize: '13px', color: '#64748b' }}>({pct(mix.cashSales, mixTotal)})</span>
         </span>
         <Detail>
-          {t('delivery_reps.van_reports.credit_sales', 'بيع آجل')}: {money(mix.creditSales)} ({pct(mix.creditSales, mixTotal)})
+          {t('delivery_reps.van_reports.credit_sales', 'بيع آجل')}: <Num value={money(mix.creditSales)} /> ({pct(mix.creditSales, mixTotal)})
         </Detail>
         <Detail>
-          {t('delivery_reps.van_reports.electronic_sales', 'بيع إلكتروني')}: {money(mix.electronicSales)} ({pct(mix.electronicSales, mixTotal)})
+          {t('delivery_reps.van_reports.electronic_sales', 'بيع إلكتروني')}: <Num value={money(mix.electronicSales)} /> ({pct(mix.electronicSales, mixTotal)})
         </Detail>
         {mix.unverifiedSplitAmount > 0 && (
           <Detail color="#92400e">
-            {t('delivery_reps.van_reports.unverified_split', 'تقسيمة دفع غير مثبتة')}: {money(mix.unverifiedSplitAmount)}
+            {t('delivery_reps.van_reports.unverified_split', 'تقسيمة دفع غير مثبتة')}: <Num value={money(mix.unverifiedSplitAmount)} />
           </Detail>
         )}
       </div>
@@ -214,49 +222,55 @@ export function ReportsCards({ cards }: { cards: VanReportCards }) {
           <CheckCircleIcon size={15} color="#170e5e" />
           {t('delivery_reps.van_reports.card_receipts', 'إجمالي المقبوضات')}
         </span>
-        <span style={cardValue}>{money(receipts.total)}</span>
+        <span style={cardValue}>
+          <Num value={money(receipts.total)} />
+        </span>
         <Detail>
-          {t('delivery_reps.van_reports.cash_in_hand', 'نقدي في اليد')}: {money(receipts.cashInHand)} •{' '}
-          {t('delivery_reps.van_reports.electronic', 'إلكتروني')}: {money(receipts.electronic)}
+          {t('delivery_reps.van_reports.cash_in_hand', 'نقدي في اليد')}: <Num value={money(receipts.cashInHand)} /> •{' '}
+          {t('delivery_reps.van_reports.electronic', 'إلكتروني')}: <Num value={money(receipts.electronic)} />
         </Detail>
         <Detail>
-          {t('delivery_reps.van_reports.from_cash_sales', 'من بيع نقدي')}: {money(receipts.cashSales)} •{' '}
-          {t('delivery_reps.van_reports.from_electronic_sales', 'من بيع إلكتروني')}: {money(receipts.electronicSales)}
+          {t('delivery_reps.van_reports.from_cash_sales', 'من بيع نقدي')}: <Num value={money(receipts.cashSales)} /> •{' '}
+          {t('delivery_reps.van_reports.from_electronic_sales', 'من بيع إلكتروني')}: <Num value={money(receipts.electronicSales)} />
         </Detail>
         <Detail>
-          {t('delivery_reps.van_reports.credit_collections', 'تحصيل آجل')}: {money(receipts.creditCollectionsCash + receipts.creditCollectionsElectronic)}{' '}
-          ({t('delivery_reps.van_reports.cash', 'نقدي')} {money(receipts.creditCollectionsCash)} /{' '}
-          {t('delivery_reps.van_reports.electronic', 'إلكتروني')} {money(receipts.creditCollectionsElectronic)})
+          {t('delivery_reps.van_reports.credit_collections', 'تحصيل آجل')}: <Num value={money(receipts.creditCollectionsCash + receipts.creditCollectionsElectronic)} />{' '}
+          ({t('delivery_reps.van_reports.cash', 'نقدي')} <Num value={money(receipts.creditCollectionsCash)} /> /{' '}
+          {t('delivery_reps.van_reports.electronic', 'إلكتروني')} <Num value={money(receipts.creditCollectionsElectronic)} />)
         </Detail>
       </div>
 
-      <div style={cardStyle}>
+      <div
+        style={cardStyle}
+        title={t('delivery_reps.van_reports.handover_note', 'من عدّاد الرحلات، وقد يختلف عن حركة مستندات الفترة في الرحلات الممتدة')}
+      >
         <span style={cardTitle}>
           <ClockIcon size={15} color="#170e5e" />
-          {t('delivery_reps.van_reports.card_handover', 'الكاش المتوقع تسليمه من رحلات الفترة')}
+          {t('delivery_reps.van_reports.card_handover_short', 'الكاش المتوقع تسليمه')}
         </span>
-        <span style={cardValue}>{money(handover.expectedCashToHandOver)}</span>
+        <span style={cardValue}>
+          <Num value={money(handover.expectedCashToHandOver)} />
+        </span>
         <Detail>
-          {t('delivery_reps.van_reports.handover_note', 'من عدّاد الرحلات، وقد يختلف عن حركة مستندات الفترة في الرحلات الممتدة')}
+          {t('delivery_reps.van_reports.expenses', 'المصروفات')}: <Num value={money(handover.expenses)} />
         </Detail>
         {handover.expenseReimbursementDue > 0 && (
           <Detail color="#92400e">
-            {t('delivery_reps.van_reports.reimbursement_due', 'مستحق للمندوب (مصروفات مسددة منه)')}: {money(handover.expenseReimbursementDue)}
+            {t('delivery_reps.van_reports.reimbursement_due', 'مستحق للمندوب (مصروفات مسددة منه)')}: <Num value={money(handover.expenseReimbursementDue)} />
           </Detail>
         )}
         <Detail>
-          {t('delivery_reps.van_reports.expenses', 'المصروفات')}: {money(handover.expenses)}
-        </Detail>
-        <Detail>
           <span style={{ color: '#b91c1c', fontWeight: 700 }}>
-            {t('delivery_reps.van_reports.shortage', 'العجز')}: {money(handover.shortage)}
+            {t('delivery_reps.van_reports.shortage', 'العجز')}: <Num value={money(handover.shortage)} />
           </span>{' '}
           •{' '}
           <span style={{ color: '#15803d', fontWeight: 700 }}>
-            {t('delivery_reps.van_reports.overage', 'الزيادة')}: {money(handover.overage)}
-          </span>{' '}
-          {t('delivery_reps.van_reports.settled_trips_by_business_day', '(لرحلات الفترة المسوّاة — بيوم الشغل)')}
+            {t('delivery_reps.van_reports.overage', 'الزيادة')}: <Num value={money(handover.overage)} />
+          </span>
         </Detail>
+        <span style={{ ...detailLine, fontSize: '10.5px', color: '#94a3b8' }}>
+          {t('delivery_reps.van_reports.settled_trips_by_business_day', '(لرحلات الفترة المسوّاة — بيوم الشغل)')}
+        </span>
       </div>
 
       <div style={cardStyle}>

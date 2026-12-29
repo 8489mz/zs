@@ -30,7 +30,8 @@ const fieldLabel: React.CSSProperties = {
 };
 
 const searchInput: React.CSSProperties = {
-  height: '36px',
+  height: '40px',
+  minHeight: '40px',
   padding: '0 10px',
   borderRadius: '8px',
   border: '1px solid #cbd5e1',
@@ -40,6 +41,8 @@ const searchInput: React.CSSProperties = {
   boxSizing: 'border-box',
   width: '100%',
 };
+
+const selectStyle: React.CSSProperties = { height: '40px' };
 
 export interface TabInnerFiltersProps {
   meta: VanReportFiltersMeta | undefined;
@@ -84,11 +87,12 @@ export function TabInnerFilters({ meta, activeTab, filters, onChange: setFilter 
             >
               {t('delivery_reps.van_reports.col_route', 'خط السير')}
             </label>
-            <CustomSelect value={filters.route} onChange={(value) => setFilter({ route: value })} options={routeOptions} />
+            <CustomSelect style={selectStyle} value={filters.route} onChange={(value) => setFilter({ route: value })} options={routeOptions} />
           </div>
           <div style={{ width: '180px', flex: '0 1 180px', minWidth: '150px' }}>
             <label style={fieldLabel}>{t('delivery_reps.van_reports.col_payment_type', 'نوع الدفع')}</label>
             <CustomSelect
+              style={selectStyle}
               value={filters.paymentType}
               onChange={(value) => setFilter({ paymentType: value })}
               options={labelOptions(PAYMENT_TYPE_LABELS, t('delivery_reps.van_reports.all_payment_types', 'كل أنواع الدفع'))}
@@ -100,6 +104,7 @@ export function TabInnerFilters({ meta, activeTab, filters, onChange: setFilter 
         <div style={{ width: '190px', flex: '0 1 190px', minWidth: '160px' }}>
           <label style={fieldLabel}>{t('delivery_reps.van_reports.col_channel', 'قناة الدفع')}</label>
           <CustomSelect
+            style={selectStyle}
             value={filters.paymentChannel}
             onChange={(value) => setFilter({ paymentChannel: value })}
             options={labelOptions(PAYMENT_CHANNEL_LABELS, t('delivery_reps.van_reports.all_channels', 'كل القنوات'))}
@@ -111,6 +116,7 @@ export function TabInnerFilters({ meta, activeTab, filters, onChange: setFilter 
           <div style={{ width: '175px', flex: '0 1 175px', minWidth: '150px' }}>
             <label style={fieldLabel}>{t('delivery_reps.van_reports.col_status', 'الحالة')}</label>
             <CustomSelect
+              style={selectStyle}
               value={filters.status}
               onChange={(value) => setFilter({ status: value })}
               options={labelOptions(RETURN_STATUS_LABELS, t('delivery_reps.van_reports.all_statuses', 'كل الحالات'))}
@@ -119,6 +125,7 @@ export function TabInnerFilters({ meta, activeTab, filters, onChange: setFilter 
           <div style={{ width: '185px', flex: '0 1 185px', minWidth: '155px' }}>
             <label style={fieldLabel}>{t('delivery_reps.van_reports.col_refund_method', 'طريقة الرد')}</label>
             <CustomSelect
+              style={selectStyle}
               value={filters.refundMethod}
               onChange={(value) => setFilter({ refundMethod: value })}
               options={labelOptions(REFUND_METHOD_LABELS, t('delivery_reps.van_reports.all_refund_methods', 'كل طرق الرد'))}
@@ -127,6 +134,7 @@ export function TabInnerFilters({ meta, activeTab, filters, onChange: setFilter 
           <div style={{ width: '185px', flex: '0 1 185px', minWidth: '155px' }}>
             <label style={fieldLabel}>{t('delivery_reps.van_reports.col_reason', 'السبب')}</label>
             <CustomSelect
+              style={selectStyle}
               value={filters.reason}
               onChange={(value) => setFilter({ reason: value })}
               options={labelOptions(RETURN_REASON_LABELS, t('delivery_reps.van_reports.all_reasons', 'كل الأسباب'))}
@@ -138,11 +146,12 @@ export function TabInnerFilters({ meta, activeTab, filters, onChange: setFilter 
         <>
           <div style={{ width: '190px', flex: '0 1 190px', minWidth: '160px' }}>
             <label style={fieldLabel}>{t('delivery_reps.van_reports.col_route', 'خط السير')}</label>
-            <CustomSelect value={filters.route} onChange={(value) => setFilter({ route: value })} options={routeOptions} />
+            <CustomSelect style={selectStyle} value={filters.route} onChange={(value) => setFilter({ route: value })} options={routeOptions} />
           </div>
           <div style={{ width: '180px', flex: '0 1 180px', minWidth: '150px' }}>
             <label style={fieldLabel}>{t('delivery_reps.van_reports.col_result', 'النتيجة')}</label>
             <CustomSelect
+              style={selectStyle}
               value={filters.result}
               onChange={(value) => setFilter({ result: value })}
               options={labelOptions(VISIT_RESULT_LABELS, t('delivery_reps.van_reports.all_results', 'كل النتائج'))}
