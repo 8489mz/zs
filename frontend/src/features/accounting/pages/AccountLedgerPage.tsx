@@ -12,8 +12,12 @@ import { DownloadIcon, PrinterIcon, ArrowRightIcon } from '@/shared/components/i
 import { formatCurrency, formatTenantDateKey } from '@/lib/format';
 import { labelInternalCode } from '@/shared/lib/internal-code-labels';
 import { translateUiText } from '@/lib/auto-translator';
-import { useAccountLedger, useJournalEntryPreview } from '../hooks/useAccountLedger';
-import type { AccountLedgerEntryRow, JournalEntryLine } from '../api/accounting.api';
+import {
+  useAccountLedger,
+  useJournalEntryPreview,
+  type AccountLedgerEntryRow,
+  type JournalEntryLine,
+} from '../hooks/useAccountLedger';
 
 function formatDateTimeInTz(value: string | null | undefined, tz: string, isEn: boolean): string {
   if (!value) return '-';

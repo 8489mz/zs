@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   accountingApi,
+  type AccountLedgerEntryRow,
   type AccountLedgerQueryParams,
   type AccountLedgerResponse,
+  type JournalEntryLine,
 } from '../api/accounting.api';
 
-export type { AccountLedgerQueryParams, AccountLedgerResponse };
+export type { AccountLedgerEntryRow, AccountLedgerQueryParams, AccountLedgerResponse, JournalEntryLine };
 
 export function useAccountLedger(accountId: string | undefined, params: AccountLedgerQueryParams) {
   return useQuery({
