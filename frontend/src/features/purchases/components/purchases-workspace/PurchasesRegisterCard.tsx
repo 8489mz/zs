@@ -29,6 +29,7 @@ interface Props {
   canEditInvoices: boolean;
   canPrint: boolean;
   setPurchaseToEdit: (value: Purchase | null) => void;
+  setPurchaseToAmend: (value: Purchase | null) => void;
   setPurchaseToCancel: (value: Purchase | null) => void;
   pagination: { page?: number; totalPages?: number; pageSize?: number } | null | undefined;
   page: number;
@@ -95,6 +96,7 @@ export function PurchasesRegisterCard(props: Props) {
           selectedId={props.selectedPurchaseId}
           onSelect={(purchase) => props.setSelectedPurchaseId(purchase.id)}
           onEdit={props.canEditInvoices ? (purchase) => { props.setSelectedPurchaseId(purchase.id); props.setPurchaseToEdit(purchase); } : undefined}
+          onAmend={props.canEditInvoices ? (purchase) => { props.setSelectedPurchaseId(purchase.id); props.setPurchaseToAmend(purchase); } : undefined}
           onCancel={props.canEditInvoices ? (purchase) => props.setPurchaseToCancel(purchase) : undefined}
           onPrint={props.canPrint ? undefined : undefined}
         />

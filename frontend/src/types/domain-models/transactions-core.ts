@@ -143,6 +143,9 @@ export interface PurchaseItem {
   unitMultiplier: number;
   receivedQty?: number;
   purchaseOrderItemId?: string | number | null;
+  locationId?: string;
+  categoryId?: string;
+  batchNumber?: string;
 }
 
 export interface Purchase {
@@ -151,6 +154,9 @@ export interface Purchase {
   supplierId: string;
   supplierName: string;
   paymentType: string;
+  cashSource?: string;
+  supplierInvoiceNo?: string;
+  amendedFromPurchaseId?: string;
   subTotal: number;
   discount: number;
   taxRate: number;

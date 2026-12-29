@@ -17,6 +17,19 @@ vi.mock('./PurchasePaymentScheduleCard', () => ({
   PurchasePaymentScheduleCard: () => null,
 }));
 
+/* INV-PURCHASE-CANCEL-AMEND: eligibility is fetched for posted
+ * invoices; tests flip this mock between amendable and blocked. */
+const amendEligibilityMock = vi.fn(async () => ({
+  amendable: true,
+  blockedCode: null as string | null,
+  blockedReason: null as string | null,
+}));
+vi.mock('@/features/purchases/api/purchases.api', () => ({
+  purchasesApi: {
+    amendEligibility: (...args: unknown[]) => amendEligibilityMock(...(args as [])),
+  },
+}));
+
 const basePurchase: Purchase = {
   id: '1',
   docNo: 'PO-261106-0001',
@@ -47,7 +60,7 @@ const renderCard = (purchase: Purchase) => {
   return render(
     <MemoryRouter>
       <QueryClientProvider client={queryClient}>
-        <PurchaseDetailCard purchase={purchase} onPrint={vi.fn()} onEdit={vi.fn()} onCancel={vi.fn()} />
+        <PurchaseDetailCard purchase={purchase} onPrint={vi.fn()} onEdit={vi.fn()} onAmend={vi.fn()} onCancel={vi.fn()} />
       </QueryClientProvider>
     </MemoryRouter>,
   );
@@ -90,8 +103,25 @@ describe('Purchase dialog buttons', () => {
     expect(screen.getByText('دفع لمورد')).toBeTruthy();
     expect(screen.getByText(/طباعة باركود البنود/)).toBeTruthy();
     expect(screen.getByText('طباعة الفاتورة')).toBeTruthy();
-    expect(screen.getByText('تعديل الفاتورة')).toBeTruthy();
+    // Posted invoices correct via cancel + reissue, not in-place edit.
+    expect(await screen.findByText('تصحيح (إلغاء وإعادة إصدار)')).toBeTruthy();
+    expect(screen.queryByText('تعديل الفاتورة')).toBeNull();
     expect(screen.getByText('إلغاء الفاتورة')).toBeTruthy();
     expect(assertBarWraps(container)).toBe(7);
+  });
+
+  it('blocked posted invoice disables amend and shows the reason with a purchase-return link', async () => {
+    amendEligibilityMock.mockResolvedValueOnce({
+      amendable: false,
+      blockedCode: 'PURCHASE_AMEND_HAS_PAYMENT',
+      blockedReason: 'لا يمكن التصحيح لوجود سداد على الفاتورة؛ فك ربط السداد أولاً أو اعمل مرتجع مشتريات',
+    });
+    renderCard({ ...basePurchase, status: 'posted' });
+
+    expect(await screen.findByText(/لا يمكن التصحيح لوجود سداد على الفاتورة/)).toBeTruthy();
+    const amendButton = screen.getByText('تصحيح (إلغاء وإعادة إصدار)').closest('button');
+    expect(amendButton?.disabled).toBe(true);
+    const returnLink = screen.getByText('عمل مرتجع مشتريات').closest('a');
+    expect(returnLink?.getAttribute('href')).toBe('/purchase-returns?invoiceId=1');
   });
 });

@@ -66,6 +66,11 @@ export async function upsertInventoryBatchFromReceipt(
       expiry_date: expiryDate || null,
       unit_cost: params.unitCost,
       status: 'active',
+      // INV-PURCHASE-CANCEL-AMEND: a lot emptied by cancelling its
+      // invoice and refilled by the reissued one must carry the NEW
+      // receipt note, or cancelling the replacement later fails the
+      // batch-provenance check against the old invoice number.
+      ...(Number(existing.quantity) === 0 ? { notes: params.notes, supplier_name: params.supplierName } : {}),
       updated_at: sql`NOW()`,
     });
   } else {

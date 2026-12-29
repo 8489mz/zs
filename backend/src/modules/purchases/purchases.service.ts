@@ -6,6 +6,7 @@ import {
   CreateSupplierPaymentDto,
 } from './dto/create-party-payment.dto';
 import { UpsertPurchaseDto } from './dto/upsert-purchase.dto';
+import { AmendPurchaseDto } from './dto/amend-purchase.dto';
 import { PurchasesQueryService } from './services/purchases-query.service';
 import { PurchasesWriteService } from './services/purchases-write.service';
 import { PurchasesReorderService, GenerateDraftOrdersDto } from './services/purchases-reorder.service';
@@ -48,6 +49,19 @@ export class PurchasesService {
 
   cancelPurchase(id: number, reason: string, auth: AuthContext, managerPin?: string): Promise<Record<string, unknown>> {
     return this.writeService.cancelPurchase(id, reason, auth, managerPin);
+  }
+
+  amendPurchase(
+    id: number,
+    body: AmendPurchaseDto,
+    auth: AuthContext,
+    idempotencyKey: string,
+  ): Promise<Record<string, unknown>> {
+    return this.writeService.amendPurchase(id, body, auth, idempotencyKey);
+  }
+
+  getPurchaseAmendEligibility(id: number, auth: AuthContext): Promise<Record<string, unknown>> {
+    return this.writeService.getPurchaseAmendEligibility(id, auth) as Promise<Record<string, unknown>>;
   }
 
   listSupplierPayments(auth: AuthContext, query?: Record<string, unknown>): Promise<Record<string, unknown>> {

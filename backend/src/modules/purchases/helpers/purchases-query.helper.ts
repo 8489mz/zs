@@ -22,6 +22,9 @@ export function mapPurchaseRows(
       total: Number(item.line_total || 0),
       unitName: item.unit_name || 'قطعة',
       unitMultiplier: Number(item.unit_multiplier || 1),
+      locationId: item.location_id ? String(item.location_id) : '',
+      categoryId: item.category_id ? String(item.category_id) : '',
+      batchNumber: item.batch_number || '',
     });
   }
 
@@ -44,6 +47,9 @@ export function mapPurchaseRows(
     supplierId: entry.supplier_id ? String(entry.supplier_id) : '',
     supplierName: entry.supplier_name || '',
     paymentType: entry.payment_type || 'cash',
+    cashSource: entry.cash_source || '',
+    supplierInvoiceNo: entry.supplier_invoice_no || '',
+    amendedFromPurchaseId: entry.amended_from_purchase_id ? String(entry.amended_from_purchase_id) : '',
     subTotal: Number(entry.subtotal || 0),
     discount: Number(entry.discount || 0),
     taxRate: Number(entry.tax_rate || 0),

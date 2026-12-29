@@ -55,6 +55,7 @@ import { SupplierPaymentSchedulesService } from './services/supplier-payment-sch
 import { MarginProtectionService, ApplyRepricingPayloadDto } from './services/margin-protection.service';
 import { GenerateDraftOrdersDto } from './services/purchases-reorder.service';
 import { CancelPurchaseDto } from './dto/cancel-purchase.dto';
+import { AmendPurchaseDto } from './dto/amend-purchase.dto';
 import { ReceivePurchaseGoodsDto } from './dto/receive-purchase-goods.dto';
 import { PurchaseLandedCostsService } from './services/purchase-landed-costs.service';
 import { ApplyPurchaseLandedCostsDto } from './dto/purchase-landed-cost.dto';
@@ -170,6 +171,31 @@ export class PurchasesController {
       req.authContext!,
       String(body?.managerPin || ''),
     );
+  }
+
+  // INV-PURCHASE-CANCEL-AMEND: correcting a posted purchase is cancel +
+  // reissue in one transaction. Service-keyed like createPurchase (the
+  // single reservation point is the amend service), so the assert
+  // enforces the key and there is deliberately no interceptor.
+  @Post(['purchases/:id/amend', 'v1/purchases/:id/amend'])
+  @RequirePermissions('canEditInvoices')
+  @RequireIdempotencyKey()
+  amendPurchase(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: AmendPurchaseDto,
+    @Req() req: RequestWithAuth,
+    @Headers('x-idempotency-key') idempotencyKey?: string,
+  ): Promise<Record<string, unknown>> {
+    return this.purchasesService.amendPurchase(id, body, req.authContext!, assertIdempotencyKeyPresent(idempotencyKey));
+  }
+
+  @Get(['purchases/:id/amend-eligibility', 'v1/purchases/:id/amend-eligibility'])
+  @RequirePermissions('purchases')
+  getPurchaseAmendEligibility(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: RequestWithAuth,
+  ): Promise<Record<string, unknown>> {
+    return this.purchasesService.getPurchaseAmendEligibility(id, req.authContext!);
   }
 
   @Post(['purchases/:id/receive-goods', 'v1/purchases/:id/receive-goods'])

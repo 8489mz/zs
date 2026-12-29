@@ -9,21 +9,22 @@ interface PurchasesTableProps {
   selectedId?: string;
   onSelect?: (purchase: Purchase) => void;
   onEdit?: (purchase: Purchase) => void;
+  onAmend?: (purchase: Purchase) => void;
   onCancel?: (purchase: Purchase) => void;
   onPrint?: (purchase: Purchase) => void;
 }
 
-export function PurchasesTable({ rows, selectedId, onSelect, onEdit, onCancel, onPrint }: PurchasesTableProps) {
+export function PurchasesTable({ rows, selectedId, onSelect, onEdit, onAmend, onCancel, onPrint }: PurchasesTableProps) {
   const { t } = useTranslation();
   const columns = getPurchaseColumns();
-  if (onSelect || onEdit || onCancel || onPrint) {
+  if (onSelect || onEdit || onAmend || onCancel || onPrint) {
     columns.push({
       key: 'actions',
       header: 'إجراءات',
       cell: (purchase: Purchase) => (
         <div className="actions compact-actions purchases-table-actions" style={{ flexWrap: 'nowrap' }}>
           {onSelect ? <Button variant={selectedId === purchase.id ? 'primary' : 'secondary'} onClick={() => onSelect(purchase)}>{t('purchases.purchases_table.s0', "تفاصيل")}</Button> : null}
-          {onEdit && purchase.status !== 'cancelled' ? <Button variant="secondary" onClick={() => onEdit(purchase)}>{t('purchases.purchases_table.s1', "تعديل")}</Button> : null}
+          {purchase.status === 'posted' && onAmend ? <Button variant="secondary" onClick={() => onAmend(purchase)}>تصحيح</Button> : onEdit && purchase.status !== 'cancelled' ? <Button variant="secondary" onClick={() => onEdit(purchase)}>{t('purchases.purchases_table.s1', "تعديل")}</Button> : null}
           {onCancel && purchase.status !== 'cancelled' ? <Button variant="danger" onClick={() => onCancel(purchase)}>{t('purchases.purchases_table.s2', "إلغاء")}</Button> : null}
           {onPrint ? <Button variant="secondary" onClick={() => onPrint(purchase)}>{t('purchases.purchases_table.s3', "طباعة")}</Button> : null}
         </div>

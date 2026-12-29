@@ -1799,6 +1799,8 @@ export interface PurchaseTable {
   grn_id?: number | null;
   three_way_match_status?: string;
   supplier_invoice_no?: string | null;
+  /** INV-PURCHASE-CANCEL-AMEND (0397): the cancelled original this invoice reissues. */
+  amended_from_purchase_id?: ColumnType<number | null, number | null | undefined, number | null | undefined>;
   duplicate_override_reason?: string | null;
   duplicate_overridden_by?: number | null;
   tenant_id: ColumnType<string, string | undefined, string | undefined>;

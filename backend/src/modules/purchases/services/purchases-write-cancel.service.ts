@@ -7,7 +7,7 @@
  * facade. No logger.
  */
 import { Injectable } from '@nestjs/common';
-import { Kysely, sql } from '../../../database/kysely';
+import { Kysely, sql, type Transaction } from '../../../database/kysely';
 import { Database } from '../../../database/database.types';
 import { TransactionHelper } from '../../../database/helpers/transaction.helper';
 import { AuditService } from '../../../core/audit/audit.service';
@@ -18,7 +18,7 @@ import { AppError } from '../../../common/errors/app-error';
 import { requireTenantScope } from '../../../core/auth/utils/tenant-boundary';
 import { resolvePurchaseCashRestore } from '../helpers/purchase-drawer-cash.helper';
 import { reversePurchaseTrackedStock } from '../helpers/purchase-cancellation-trace.helper';
-import { assertPurchaseHasNoSettledAllocations } from '../helpers/supplier-payment-allocation.helper';
+import { assertPurchaseCancelAmendAllowed } from '../helpers/purchase-cancel-amend-guards.helper';
 import { buildPurchaseReferenceNote, calculatePurchaseStockDecrease } from '../helpers/purchases-write.helper';
 import { purchaseReceiptBaseUnitCost } from '../engines/purchase-receipt-cost.engine';
 import { revalueStockReturn } from '../../accounting/inventory-valuation';
@@ -73,19 +73,43 @@ export class PurchasesWriteCancelService {
     auth: AuthContext,
     managerPin?: string,
   ): Promise<Record<string, unknown>> {
-    const scope = requireTenantScope(auth);
+    requireTenantScope(auth);
     await this.assertManagerApprovalForPurchaseChange(String(managerPin || '').trim(), auth);
     await this.tx.runInTransaction(this.db, async (trx) => {
+      await this.cancelPurchaseInTransaction(trx, purchaseId, reason, auth);
+    });
+
+    return this.buildPurchaseMutationResponse(purchaseId, auth);
+  }
+
+  /*
+   * INV-PURCHASE-CANCEL-AMEND: the cancel body as a transaction core,
+   * shared verbatim by cancelPurchase (own transaction) and amend
+   * (cancel + reissue in ONE transaction — a create failure rolls the
+   * cancellation back). The manager door stays with the caller, checked
+   * once. `skipAudit` lets amend write its single combined audit row.
+   */
+  async cancelPurchaseInTransaction(
+    trx: Transaction<Database>,
+    purchaseId: number,
+    reason: string,
+    auth: AuthContext,
+    opts: { skipAudit?: boolean; guardMode?: 'cancel' | 'amend' } = {},
+  ): Promise<void> {
+    const scope = requireTenantScope(auth);
+    {
       // The audit row is part of the same transaction on both the draft
       // and posted paths: an audit failure rolls the cancellation back
       // instead of reporting an error for a cancellation that committed.
       const writeAudit = () =>
-        this.audit.logWithExecutor(
-          trx,
-          'إلغاء فاتورة شراء',
-          `تم إلغاء فاتورة شراء #${purchaseId} بواسطة ${auth.username}`,
-          auth,
-        );
+        opts.skipAudit
+          ? Promise.resolve()
+          : this.audit.logWithExecutor(
+              trx,
+              'إلغاء فاتورة شراء',
+              `تم إلغاء فاتورة شراء #${purchaseId} بواسطة ${auth.username}`,
+              auth,
+            );
       const purchase = await trx
         .selectFrom('purchases')
         .selectAll()
@@ -121,53 +145,24 @@ export class PurchasesWriteCancelService {
         );
 
       // Cancellation reverses the *entire* invoice. Once its cost is capitalised,
-      // some debt is settled, or any line has been returned, that reversal would
-      // double-reverse stock or supplier balances. Require adjustment documents.
-      const existingReturn = await trx
-        .selectFrom('return_documents')
-        .select('id')
-        .where('return_type', '=', 'purchase')
-        .where('invoice_id', '=', purchaseId)
-        .where('tenant_id', '=', scope.tenantId)
-        .limit(1)
-        .executeTakeFirst();
-      if (existingReturn)
-        throw new AppError(
-          'لا يمكن إلغاء فاتورة مشتريات لها مرتجعات؛ استخدم تسوية محاسبية',
-          'PURCHASE_CANCEL_HAS_RETURNS',
-          422,
-        );
-      if (purchase.landed_cost_applied_at || Number(purchase.landed_cost_total || 0) > 0) {
-        throw new AppError(
-          'لا يمكن إلغاء فاتورة مشتريات عليها مصاريف شراء محملة؛ يلزم مستند تصحيح',
-          'PURCHASE_CANCEL_HAS_LANDED_COST',
-          422,
-        );
-      }
-      if (purchase.payment_type === 'credit' && Number(purchase.paid_amount || 0) > 0.001) {
-        throw new AppError(
-          'لا يمكن إلغاء فاتورة مشتريات آجل مسددة جزئياً أو كلياً؛ يلزم مستند تصحيح',
-          'PURCHASE_CANCEL_PARTIALLY_PAID',
-          422,
-        );
-      }
-      await assertPurchaseHasNoSettledAllocations(trx, scope.tenantId, Number(purchase.id));
+      // some debt is settled, goods were sold/transferred, a stock count was
+      // posted, the paying shift closed, or the original period locked, that
+      // reversal would double-reverse stock or supplier balances. The shared
+      // upfront assessment (INV-PURCHASE-CANCEL-AMEND) refuses before any
+      // mutation and names the adjustment-document way out.
+      await assertPurchaseCancelAmendAllowed(trx, {
+        tenantId: scope.tenantId,
+        purchase: purchase as unknown as Record<string, unknown>,
+        mode: opts.guardMode ?? 'cancel',
+        assertPeriodOpen: (queryable, periodParams) =>
+          this.accountingPosting.assertOriginalDocumentPeriodOpen(queryable, periodParams),
+      });
       const scheduledSettlements = await trx
         .selectFrom('supplier_payment_schedules')
-        .select([
-          sql<number>`coalesce(sum(paid_amount), 0)`.as('paid'),
-          sql<number>`count(*) filter (where status <> 'cancelled')`.as('active_count'),
-        ])
+        .select(sql<number>`count(*) filter (where status <> 'cancelled')`.as('active_count'))
         .where('purchase_id', '=', purchaseId)
         .where('tenant_id', '=', scope.tenantId)
         .executeTakeFirst();
-      if (Number(scheduledSettlements?.paid || 0) > 0.001) {
-        throw new AppError(
-          'فاتورة الشراء عليها أقساط مورد مسددة؛ لا يمكن عكسها بإلغاء مباشر',
-          'PURCHASE_CANCEL_SCHEDULE_HAS_PAYMENTS',
-          422,
-        );
-      }
       // Unpaid installment schedules are commitments, not financial entries.
       // Retire them atomically with the purchase to avoid ghost due payments.
       if (Number(scheduledSettlements?.active_count || 0) > 0) {
@@ -413,8 +408,6 @@ export class PurchasesWriteCancelService {
           500,
         );
       await writeAudit();
-    });
-
-    return this.buildPurchaseMutationResponse(purchaseId, auth);
+    }
   }
 }
