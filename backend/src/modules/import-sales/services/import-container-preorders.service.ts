@@ -110,7 +110,7 @@ export class ImportContainerPreordersService {
       Number(existing.deposit_amount_egp) === Number(dto.depositAmountEgp || 0);
     if (samePayload) return existing;
     throw new ConflictException(
-      'يوجد حجز بضاعة عايمة مسجل بنفس مفتاح عدم التكرار لكن ببيانات مختلفة؛ راجع الحجوزات المسجلة قبل إعادة الإرسال. [IMPORT_CONTAINER_PREORDER_DUPLICATE_KEY]',
+      'يوجد حجز بضاعة عائمة مسجل بنفس مفتاح عدم التكرار ولكن ببيانات مختلفة؛ يرجى مراجعة الحجوزات المسجلة قبل إعادة الإرسال. [IMPORT_CONTAINER_PREORDER_DUPLICATE_KEY]',
     );
   }
 
@@ -154,7 +154,7 @@ export class ImportContainerPreordersService {
         // Existing reservations stay convertible to a sale through
         // convertPreorderToSale, which is the post-arrival path.
         if (shipment.status === 'Arrived') {
-          throw new BadRequestException('وصلت الحاوية وتم استلامها؛ لا يمكن تسجيل حجز بضاعة عايمة جديد بعد الوصول.');
+          throw new BadRequestException('وصلت الحاوية وتم استلامها؛ لا يمكن تسجيل حجز بضاعة عائمة جديد بعد الوصول.');
         }
         const receiptRow = await trx
           .selectFrom('import_inventory_receipts')
@@ -164,7 +164,7 @@ export class ImportContainerPreordersService {
           .executeTakeFirst();
         if (receiptRow) {
           throw new BadRequestException(
-            'تم ترحيل استلام الحاوية للمخزون؛ لا يمكن تسجيل حجز بضاعة عايمة جديد بعد الاستلام.',
+            'تم ترحيل استلام الحاوية للمخزون؛ لا يمكن تسجيل حجز بضاعة عائمة جديد بعد الاستلام.',
           );
         }
 

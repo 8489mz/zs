@@ -357,10 +357,10 @@ export class MaritimeMailService {
 
         await transporter.verify();
         results.smtpOk = true;
-        results.smtpMessage = 'تم التحقق من خادم الإرسال (SMTP) والاتصال بنجاح ✓';
+        results.smtpMessage = 'تم التحقق من خادم الإرسال (SMTP) والاتصال بنجاح.';
       } catch (err: any) {
         results.smtpOk = false;
-        results.smtpMessage = `فشل اتصال SMTP: ${err?.message || 'تعذر الاتصال بالسيرفر'}`;
+        results.smtpMessage = `فشل اتصال SMTP: ${err?.message || 'تعذر الاتصال بالخادم'}`;
       }
     }
 
@@ -415,7 +415,7 @@ export class MaritimeMailService {
               clearTimeout(timeout);
               socket.write(`A02 LOGOUT\r\n`);
               socket.end();
-              resolve({ ok: true, message: 'تم الاتصال وتسجيل الدخول بخادم الاستقبال (IMAP) بنجاح ✓' });
+              resolve({ ok: true, message: 'تم الاتصال وتسجيل الدخول بخادم الاستقبال (IMAP) بنجاح.' });
             }
           } else if (buffer.includes('A01 NO') || buffer.includes('A01 BAD')) {
             if (!resolved) {
@@ -766,7 +766,7 @@ export class MaritimeMailService {
             resolve({
               scanned: msgIds.length,
               imported: importedCount,
-              summary: `تم فحص ${msgIds.length} رسالة بريدية في صندوق الوارد، وتم استخراج وقيد ${importedCount} عرض سعر جديد آلياً بنجاح ✓`,
+              summary: `تم فحص ${msgIds.length} رسالة بريدية في صندوق الوارد، وتم استخراج وقيد ${importedCount} عرض سعر جديد آلياً بنجاح.`,
             });
           }
         }
@@ -776,7 +776,12 @@ export class MaritimeMailService {
         if (!resolved) {
           resolved = true;
           clearTimeout(timeout);
-          resolve({ scanned: 0, imported: 0, summary: `خطأ اتصال بسيرفر البريد: ${err.message}`, error: err.message });
+          resolve({
+            scanned: 0,
+            imported: 0,
+            summary: `خطأ في الاتصال بخادم البريد: ${err.message}`,
+            error: err.message,
+          });
         }
       });
     });

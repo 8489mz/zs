@@ -58,7 +58,7 @@ export class GccShippingController {
   @RequireAnyPermission('sales', 'deliveryReps', 'canManageSettings')
   async printAwb(@Param('trackingNumber') trackingNumber: string, @Req() req: RequestWithAuth, @Res() res: Response) {
     const awb = await this.gccShippingService.getAwbPrintData(trackingNumber, req.authContext!);
-    const carrierName = awb.carrier === 'aramex' ? 'ARAMEX EXPRESS 🔴' : 'SMSA EXPRESS 🟡';
+    const carrierName = awb.carrier === 'aramex' ? 'ARAMEX EXPRESS' : 'SMSA EXPRESS';
     const isCod = awb.codAmount > 0;
 
     const html = `
@@ -92,7 +92,7 @@ export class GccShippingController {
 <body>
   <div class="no-print" style="text-align: center; margin-bottom: 15px;">
     <button onclick="window.print()" style="background: #170e5e; color: #fff; border: none; padding: 10px 24px; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 14px;">
-      🖨️ طباعة ملصق الشحن (4x6 Thermal)
+      طباعة ملصق الشحن (4x6 Thermal)
     </button>
   </div>
 
@@ -112,13 +112,13 @@ export class GccShippingController {
         <span style="color: #64748b; font-size: 10px;">المرسل (Shipper / Hub):</span>
         <strong>${escapeHtml(awb.shipper.name)}</strong>
         <div>${escapeHtml(awb.shipper.city)} - ${escapeHtml(awb.shipper.address)}</div>
-        <div dir="ltr" style="text-align: right; margin-top: 2px;">📞 ${escapeHtml(awb.shipper.phone)}</div>
+        <div dir="ltr" style="text-align: right; margin-top: 2px;">${escapeHtml(awb.shipper.phone)}</div>
       </div>
       <div class="box-cell">
         <span style="color: #64748b; font-size: 10px;">المستلم (Consignee):</span>
         <strong>${escapeHtml(awb.receiver.name)}</strong>
         <div>${escapeHtml(awb.receiver.city)} - ${escapeHtml(awb.receiver.address)}</div>
-        <div dir="ltr" style="text-align: right; margin-top: 2px;">📞 ${escapeHtml(awb.receiver.phone)}</div>
+        <div dir="ltr" style="text-align: right; margin-top: 2px;">${escapeHtml(awb.receiver.phone)}</div>
       </div>
     </div>
 
@@ -130,7 +130,7 @@ export class GccShippingController {
 
     <div class="cod-banner">
       <div style="font-size: 11px; font-weight: 700;">
-        ${isCod ? '⚠️ مطلوب تحصيل عند الاستلام (COD AMOUNT)' : '✅ مدفوع إلكترونياً مسبقاً (PREPAID - DO NOT COLLECT)'}
+        ${isCod ? 'مطلوب تحصيل عند الاستلام (COD AMOUNT)' : 'مدفوع إلكترونياً مسبقاً (PREPAID - DO NOT COLLECT)'}
       </div>
       <div class="cod-amount">
         ${escapeHtml(isCod ? `${awb.codAmount} ${awb.currency}` : '0.00 ' + awb.currency)}

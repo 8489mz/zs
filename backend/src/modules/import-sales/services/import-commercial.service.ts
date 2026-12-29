@@ -673,7 +673,7 @@ export class ImportCommercialService {
       const exchangeRate = (pi.currency || 'USD').toUpperCase() === 'EGP' ? 1 : Number(pi.exchange_rate_contract);
       if (!Number.isFinite(exchangeRate) || exchangeRate <= 0) {
         throw new BadRequestException(
-          `لا يمكن إصدار أمر شراء من الفاتورة المبدئية ${pi.pi_number} بلا سعر صرف تعاقدي صالح؛ حدد سعر الصرف التعاقدي (${pi.currency || 'USD'}) على الفاتورة المبدئية قبل التحويل. [IMPORT_EXCHANGE_RATE_REQUIRED]`,
+          `لا يمكن إصدار أمر شراء من الفاتورة المبدئية ${pi.pi_number} بدون سعر صرف تعاقدي صالح؛ يرجى تحديد سعر صرف (${pi.currency || 'USD'}) أولاً. [IMPORT_EXCHANGE_RATE_REQUIRED]`,
         );
       }
       const supplier = await trx
@@ -730,7 +730,7 @@ export class ImportCommercialService {
         // total feeds the later paid-amount checks; overwriting it here
         // would launder the discrepancy into the payment chain.
         throw new BadRequestException(
-          `إجمالي بنود الفاتورة المبدئية ${pi.pi_number} (${foreignTotal}) لا يطابق إجمالي الفاتورة (${pi.total_amount_foreign})؛ صحح الفاتورة المبدئية قبل إصدار أمر الشراء. [IMPORT_PROFORMA_TOTAL_MISMATCH]`,
+          `إجمالي بنود الفاتورة المبدئية ${pi.pi_number} (${foreignTotal}) لا يطابق إجمالي الفاتورة (${pi.total_amount_foreign})؛ يرجى تصحيحها قبل إصدار أمر الشراء. [IMPORT_PROFORMA_TOTAL_MISMATCH]`,
         );
       }
       const subtotal = Number(lines.reduce((sum, item) => sum + item.total, 0).toFixed(3));

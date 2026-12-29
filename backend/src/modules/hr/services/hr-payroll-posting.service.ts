@@ -384,7 +384,7 @@ export class HrPayrollPostingService {
       `.execute(trx);
       if (duplicatePay.rows.length) {
         throw new AppError(
-          `الموظف/الموظفون ${duplicatePay.rows.map((r) => r.display_name).join('، ')} مدرجون في مسير متداخل؛ امنع صرف نفس الأيام مرتين`,
+          `الموظفون (${duplicatePay.rows.map((r) => r.display_name).join('، ')}) مدرجون في مسير رواتب متداخل؛ لا يمكن صرف نفس الفترة مرتين.`,
           'HR_PAYROLL_EMPLOYEE_PERIOD_COLLISION',
           409,
         );
@@ -457,7 +457,7 @@ export class HrPayrollPostingService {
       `.execute(trx);
       if (invalidHourlyPunch.rows.length) {
         throw new AppError(
-          `يوجد دوام ساعات غير مكتمل أو غير صالح للموظفين: ${invalidHourlyPunch.rows.map((r) => r.display_name).join('، ')}؛ صحح الحضور قبل اعتماد المرتبات`,
+          `توجد سجلات حضور بالساعة غير مكتملة للموظفين: ${invalidHourlyPunch.rows.map((r) => r.display_name).join('، ')}؛ يرجى تصحيحها قبل اعتماد المسير.`,
           'HR_PAYROLL_HOURLY_PUNCH_UNRESOLVED',
           409,
         );
@@ -534,7 +534,7 @@ export class HrPayrollPostingService {
       if (untrackedDeferred.rows.length) {
         const row = untrackedDeferred.rows[0];
         throw new AppError(
-          `الموظف #${row.employee_id} عليه استقطاعات مؤجلة بقيمة ${row.amount} لا توجد آلية آمنة لترحيلها تلقائيًا؛ يلزم تسوية معتمدة قبل اعتماد المسير`,
+          `توجد استقطاعات مؤجلة على الموظف #${row.employee_id} بقيمة ${row.amount}؛ يرجى تسويتها واعتمادها قبل اعتماد المسير.`,
           'HR_PAYROLL_UNTRACKED_CARRIED_FORWARD',
           409,
         );

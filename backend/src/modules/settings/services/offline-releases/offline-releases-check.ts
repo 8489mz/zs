@@ -190,7 +190,7 @@ export class OfflineReleasesCheck {
     const cumulativeChangelog = intermediate
       .map((r) => {
         const dateStr = r.promoted_at ? new Date(r.promoted_at).toLocaleDateString('ar-EG') : '';
-        return `### 📦 الإصدار ${r.version} ${dateStr ? `(${dateStr})` : ''}\n${r.changelog || 'تحسينات عامة على أداء واستقرار النظام.'}`;
+        return `### الإصدار ${r.version} ${dateStr ? `(${dateStr})` : ''}\n${r.changelog || 'تحسينات عامة على أداء واستقرار النظام.'}`;
       })
       .join('\n\n---\n\n');
 

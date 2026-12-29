@@ -115,7 +115,7 @@ export class ImportForm4GatesSlice {
     });
     if (decision.required && !decision.satisfied) {
       throw new BadRequestException(
-        `لا يمكن نقل الحاوية (${shipment.container_number}) إلى التخليص الجمركي أو الوصول بلا نموذج 4: شحنة ممولة عبر القنوات البنكية بقيمة ${shipmentUsdValue.toFixed(2)} دولار تتجاوز حد ${FORM4_REQUIRED_THRESHOLD_USD} دولار. سجل رقم نموذج 4 على الشحنة أو على الحوالة الممولة أولاً. [IMPORT_FORM4_REQUIRED]`,
+        `لا يمكن نقل الحاوية (${shipment.container_number}) للتخليص الجمركي أو الوصول بدون نموذج 4؛ قيمة الشحنة الممولة بنكياً (${shipmentUsdValue.toFixed(2)} دولار) تتجاوز الحد المسموح (${FORM4_REQUIRED_THRESHOLD_USD} دولار). يرجى تسجيل رقم نموذج 4 أولاً. [IMPORT_FORM4_REQUIRED]`,
       );
     }
   }

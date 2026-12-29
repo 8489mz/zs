@@ -489,7 +489,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
     }
     if (envelope.meta.tenantId !== scope.tenantId) {
       throw new AppError(
-        `النسخة الاحتياطية مأخوذة من منشأة أخرى (${envelope.meta.tenantId})، ولا يمكن استرجاعها فوق هذه المنشأة (${scope.tenantId}). لمنع تداخل البيانات`,
+        `النسخة الاحتياطية تخص منشأة أخرى (${envelope.meta.tenantId}) ولا يمكن استرجاعها على هذه المنشأة (${scope.tenantId}) منعاً لتداخل البيانات.`,
         'TENANT_MISMATCH',
         400,
       );
@@ -850,7 +850,7 @@ export class SettingsBackupService implements OnModuleInit, OnModuleDestroy {
       });
     } catch (error: any) {
       throw new AppError(
-        `فشل الاستعادة: ${error.message} - ${error.detail || ''} - Table: ${error.table || ''} - Constraint: ${error.constraint || ''}`,
+        `تعذر إكمال استرجاع النسخة الاحتياطية: ${error.message}${error.detail ? ` — ${error.detail}` : ''}`,
         'RESTORE_ERROR',
         400
       );

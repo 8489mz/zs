@@ -706,7 +706,7 @@ export class ImportProjectsPartnersService {
 
     if (!approvalRequestId) {
       throw new BadRequestException(
-        'صرف أرباح الشركاء يخضع لحوكمة Maker-Checker الإلزامية ويتطلب معرّف موافقة معتمد (approvalRequestId).',
+        'صرف أرباح الشركاء يخضع لحوكمة الاعتماد الثنائي (Maker-Checker) ويتطلب طلب موافقة معتمداً.',
       );
     }
 

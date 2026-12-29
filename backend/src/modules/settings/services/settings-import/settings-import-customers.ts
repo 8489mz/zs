@@ -241,7 +241,7 @@ export class SettingsImportCustomers {
               : payload.credit_limit;
         if (!existing && openingBalance > 0 && effectiveCreditLimit < openingBalance) {
           warnings.push(
-            `الصف ${rowIndex + 2} (${name}): الحد الائتماني ${effectiveCreditLimit} أقل من الدين الافتتاحي ${openingBalance} — أول بيع آجل هيتوقف لحد ما الحد يترفع أو الدين ينزل.`,
+            `الصف ${rowIndex + 2} (${name}): الحد الائتماني (${effectiveCreditLimit}) أقل من الدين الافتتاحي (${openingBalance})؛ سيتوقف البيع الآجل حتى يتم رفع الحد الائتماني أو سداد جزء من المديونية.`,
           );
         }
 
@@ -424,7 +424,7 @@ export class SettingsImportCustomers {
           // say it was ignored, with row + amount, never drop it.
           if (Math.abs(openingBalance) > 0.0001) {
             warnings.push(
-              `الصف ${rowIndex + 2} (${name}): العميل موجود مسبقًا، فتم تجاهل الرصيد الافتتاحي ${openingBalance} ولم يتغير رصيده الحالي. لو ده محل مشترك بين مندوبين، الدين الإجمالي يتدخل مرة واحدة بس في صف واحد.`,
+              `الصف ${rowIndex + 2} (${name}): العميل مسجل مسبقاً، فتم تجاهل الرصيد الافتتاحي (${openingBalance}) دون تعديل رصيده الحالي. في حال اشتراك أكثر من مندوب في نفس العميل، يُدخل الرصيد الافتتاحي مرة واحدة فقط في صف واحد.`,
             );
           }
           if (!metaPayload.customer_code && !metaPayload.code) {

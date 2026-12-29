@@ -23,8 +23,8 @@ import { parseTenantExtraFeaturesList } from '../settings-module-entitlement.eng
  */
 
 export const ACTIVITY_SWITCH_LOCKED_MESSAGE =
-  'تغيير نشاط المنشأة مقفول بعد وجود بيانات حقيقية (أصناف أو مبيعات أو قيود محاسبية مرحّلة). ' +
-  'لو النشاط المسجل غلط، تواصل مع إدارة المنصة وهي تغيّره من عندها — بياناتك الحالية مش هتتأثر.';
+  'يتعذر تغيير نشاط المنشأة بعد تسجيل بيانات فعلية (أصناف أو مبيعات أو قيود محاسبية مرحّلة). ' +
+  'في حال تسجيل النشاط بشكل غير صحيح، يرجى التواصل مع إدارة المنصة لتعديله دون التأثير على بياناتك الحالية.';
 
 export interface ActivitySwitchEligibility {
   allowed: boolean;

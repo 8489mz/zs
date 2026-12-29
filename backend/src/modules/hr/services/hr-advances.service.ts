@@ -584,7 +584,7 @@ export class HrAdvancesService {
       // guessing oracle either.
       if (!canOverrideAdvanceCap(auth)) {
         throw new AppError(
-          'تجاوز سقف السلفة أو الصرف المبكر يحتاج صلاحية مالية أو موارد بشرية (السلف والقروض أو إدارة الرواتب أو الخزينة)؛ صلاحية المبيعات أو وردية الكاشير لا تكفي',
+          'تجاوز سقف السلفة أو الصرف المبكر يتطلب صلاحية مالية أو موارد بشرية؛ صلاحية المبيعات أو الكاشير غير كافية.',
           'HR_ADVANCE_OVERRIDE_PERMISSION_REQUIRED',
           403,
         );
@@ -603,20 +603,20 @@ export class HrAdvancesService {
         if (!enteredPassword) {
           if (isEarlyWagePayout) {
             throw new AppError(
-              `موعد استحقاق الراتب الدوري لم يحن بعد (القادم: ${withdrawalBalance.schedule?.nextPayoutDate})؛ يلزم إدخال رمز أو كلمة مرور المدير للاعتماد كـ تسوية مبكرة`,
+              `لم يحن موعد استحقاق الراتب بعد (الموعد القادم: ${withdrawalBalance.schedule?.nextPayoutDate})؛ يرجى إدخال رمز المدير لاعتماد التسوية المبكرة.`,
               'HR_EARLY_PAYOUT_REQUIRES_MANAGER_APPROVAL',
               403,
             );
           }
           if (isAdvanceOverDirectCap && !isOverdraft) {
             throw new AppError(
-              `قيمة السلفة (${amount} ${withdrawalBalance.currencyLabel}) تتجاوز الحد الأقصى للصرف المباشر للكاشير (${withdrawalBalance.maxDirectAdvance} ${withdrawalBalance.currencyLabel} - 50% من الرصيد)؛ يلزم إدخال رمز أو كلمة مرور المدير للاعتماد الاستثنائي`,
+              `قيمة السلفة (${amount} ${withdrawalBalance.currencyLabel}) تتجاوز حد الصرف المباشر (${withdrawalBalance.maxDirectAdvance} ${withdrawalBalance.currencyLabel})؛ يرجى إدخال رمز المدير للاعتماد الاستثنائي.`,
               'HR_ADVANCE_OVER_DIRECT_CAP_REQUIRES_MANAGER_APPROVAL',
               403,
             );
           }
           throw new AppError(
-            `المبلغ المطلوب (${amount} ${withdrawalBalance.currencyLabel}) يتجاوز الرصيد المستحق للموظف (${withdrawalBalance.netAvailableBalance} ${withdrawalBalance.currencyLabel})؛ يلزم إدخال رمز أو كلمة مرور المدير لاعتماد سلفة على المكشوف`,
+            `المبلغ المطلوب (${amount} ${withdrawalBalance.currencyLabel}) يتجاوز الرصيد المستحق (${withdrawalBalance.netAvailableBalance} ${withdrawalBalance.currencyLabel})؛ يرجى إدخال رمز المدير لاعتماد السلفة على المكشوف.`,
             'HR_ADVANCE_MANAGER_APPROVAL_REQUIRED',
             403,
           );
