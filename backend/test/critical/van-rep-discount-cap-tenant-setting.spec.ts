@@ -588,8 +588,8 @@ async function main(): Promise<void> {
       }
       assert.ok(thrown, 'a 6% line without PIN must throw');
       assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
-      assert.match(String((thrown as any).message), /كود المشرف/);
-      assert.match(String((thrown as any).message), /تقلّل الخصم/);
+      assert.match(String((thrown as any).message), /رمز المشرف/);
+      assert.match(String((thrown as any).message), /تخفيض الخصم/);
       assert.equal(await salesCount(db), 0);
       assert.equal(await vanStockQty(db, 101), 10);
       assert.equal(await stockMovementsCount(db), 0);
@@ -684,8 +684,8 @@ async function main(): Promise<void> {
       }
       assert.ok(thrown, 'an over-cap sale with a wrong PIN must fail');
       assert.equal(errorCode(thrown), 'LINE_DISCOUNT_ABOVE_LIMIT');
-      assert.match(String((thrown as any).message), /كود المشرف/);
-      assert.match(String((thrown as any).message), /تقلّل الخصم/);
+      assert.match(String((thrown as any).message), /رمز المشرف/);
+      assert.match(String((thrown as any).message), /تخفيض الخصم/);
       assert.equal(await salesCount(db), 0);
       console.log('5. PIN stays hashed + wrong PIN blocks passed');
     } finally {
@@ -1035,8 +1035,8 @@ async function main(): Promise<void> {
       }
       assert.ok(thrown, 'a 3% discount on a 2%-margin item must stop without PIN');
       assert.equal(errorCode(thrown), 'DISCOUNT_ABOVE_ITEM_LIMIT');
-      assert.match(String((thrown as any).message), /كود المشرف/);
-      assert.match(String((thrown as any).message), /تقلّل الخصم/);
+      assert.match(String((thrown as any).message), /رمز المشرف/);
+      assert.match(String((thrown as any).message), /تخفيض الخصم/);
       assert.ok(!String((thrown as any).message).includes('98'), 'the message must never reveal cost or margin');
       assert.equal(await salesCount(db), 0);
       const withPin = await service.executeFieldSale(1, TENANT, ACCOUNT, {

@@ -14,7 +14,7 @@ const th: React.CSSProperties = {
   fontWeight: 700,
   color: '#475569',
   textAlign: 'start',
-  padding: '7px 6px',
+  padding: '9px 7px',
   borderBottom: '1px solid #e2e8f0',
   background: '#f8fafc',
   whiteSpace: 'normal',
@@ -24,7 +24,7 @@ const th: React.CSSProperties = {
 const td: React.CSSProperties = {
   fontSize: '12px',
   color: '#0f172a',
-  padding: '7px 6px',
+  padding: '9px 7px',
   borderBottom: '1px solid #f1f5f9',
   verticalAlign: 'top',
   wordBreak: 'break-word',

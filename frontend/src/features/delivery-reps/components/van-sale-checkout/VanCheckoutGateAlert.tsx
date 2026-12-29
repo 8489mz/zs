@@ -46,23 +46,23 @@ export function VanCheckoutGateAlert({
   if (isDiscountAboveCap) {
     lines.push(
       aboveCapLine
-        ? `الخصم على الصنف "${aboveCapLine.name}" (${aboveCapLine.percent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent}%) — السقف على كل صنف لوحده وعلى إجمالي الفاتورة${aboveCapLine.maxAllowedAmount != null ? `، وأقصى خصم مسموح على الصنف ده ${aboveCapLine.maxAllowedAmount.toFixed(2)} ج.م` : ''}. يا تقلّل الخصم لحد الحد ده، يا تدخّل كود المشرف، أو المشرف يرفع سقف الخصم من الإعدادات.`
-        : `الخصم (${(combinedDiscountPercent ?? 0).toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent}%)${combinedMaxAllowedAmount != null ? ` — أقصى خصم مسموح على الفاتورة دي ${combinedMaxAllowedAmount.toFixed(2)} ج.م` : ''}. يا تقلّل الخصم لحد الحد ده، يا تدخّل كود المشرف، أو المشرف يرفع سقف الخصم من الإعدادات.`,
+        ? `تجاوز الخصم على الصنف «${aboveCapLine.name}» (${aboveCapLine.percent.toFixed(2)}%) الحد المسموح للمندوب (${discountCapPercent}%)${aboveCapLine.maxAllowedAmount != null ? ` — الحد الأقصى للصنف ${aboveCapLine.maxAllowedAmount.toFixed(2)} ج.م` : ''}. يرجى تخفيض الخصم أو إدخال رمز المشرف أو رفع سقف الخصم من الإعدادات.`
+        : `تجاوز الخصم (${(combinedDiscountPercent ?? 0).toFixed(2)}%) الحد المسموح للمندوب (${discountCapPercent}%)${combinedMaxAllowedAmount != null ? ` — الحد الأقصى للفاتورة ${combinedMaxAllowedAmount.toFixed(2)} ج.م` : ''}. يرجى تخفيض الخصم أو إدخال رمز المشرف أو رفع سقف الخصم من الإعدادات.`,
     );
   }
   if (isDiscountBelowItemLimit) {
     lines.push(
-      'الخصم عدى الحد المسموح لصنف في الفاتورة — يا تدخّل كود المشرف يا تقلّل الخصم عشان الفاتورة تعدي.',
+      'تجاوز الخصم الحد المسموح لأحد أصناف الفاتورة — يرجى إدخال رمز المشرف أو تخفيض الخصم.',
     );
   }
   if (isCreditExceeded) {
-    lines.push('العميل عدى سقف الائتمان — البيع الآجل مقفول. ارجع للشركة أو حصّل منه الأول، أو بيع نقدي.');
+    lines.push('تجاوز العميل حد الائتمان المسموح — البيع الآجل غير متاح حالياً، يرجى التحصيل أولاً أو البيع نقداً.');
   }
   if (hasBonusItems && !hasActiveBogoPromotion) {
-    lines.push('البونص المجاني مسموح بس ضمن عرض BOGO مفعّل من الإدارة.');
+    lines.push('البونص المجاني متاح فقط ضمن عروض BOGO المفعلة من الإدارة.');
   }
   if (isGeofenceWarning) {
-    lines.push(`تحذير: موقعك يبعد (${geofenceDistance}م) عن دكان العميل — البيع هيتم والمسافة هتتسجل.`);
+    lines.push(`تنبيه: موقعك الحالي يبعد (${geofenceDistance} م) عن موقع العميل — سيستمر البيع مع تسجيل المسافة.`);
   }
   if (lines.length === 0) return null;
 

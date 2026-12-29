@@ -51,9 +51,9 @@ export function SalesInventoryVanSettings({ form, disabled, showVanSettings }: S
         {showVanSettings && (
           <>
             {([
-              { key: 'vanBlindCountMode', label: 'حجب كمية الجرد', hint: 'اختياري، مقفول افتراضياً: أسماء الأصناف بس من غير الكمية المتوقعة، والعدّاد يبدأ من صفر والمندوب يزوّد. الفرق للمدير بس.' },
-              { key: 'vanBlindCashMode', label: 'حجب كاش اليومية', hint: 'اختياري، مقفول افتراضياً: خانة فاضية المندوب يكتب المعدود، والإجمالي المتوقع والفرق للمدير بس. سجل اليوم يفضل باين.' },
-              { key: 'vanShowRepTargets', label: 'إظهار هدف المندوب الشهري', hint: 'مفعل افتراضياً: المندوب يشوف شريط تقدم هدف البيع وهدف التحصيل اللي المشرف حطه.' },
+              { key: 'vanBlindCountMode', label: 'حجب كمية الجرد', hint: 'اختياري (مغلق افتراضياً): يعرض أسماء الأصناف دون الكمية المتوقعة ويبدأ العدّ من صفر، ويظهر الفرق للمشرف فقط.' },
+              { key: 'vanBlindCashMode', label: 'حجب كاش اليومية', hint: 'اختياري (مغلق افتراضياً): يدخل المندوب النقدية المعدودة دون إظهار المتوقع، ويظهر الفرق للمشرف فقط مع بقاء سجل اليوم ظاهراً.' },
+              { key: 'vanShowRepTargets', label: 'إظهار هدف المندوب الشهري', hint: 'مفعل افتراضياً: يعرض شريط تقدم هدف البيع والتحصيل المعتمد للمندوب.' },
             ] as const).map((card) => (
               <div key={card.key} style={{ ...premiumCardStyle, cursor: 'default' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0 }}>

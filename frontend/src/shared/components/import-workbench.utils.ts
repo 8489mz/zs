@@ -164,11 +164,11 @@ export function groupImportWarnings(warnings: string[]): ImportWarningGroup[] {
   for (const warning of warnings) {
     let label: string;
     if (warning.includes('الرصيد الافتتاحي') && warning.includes('موجود مسبق')) {
-      label = 'رصيد افتتاحي اتجاهل لعملاء/موردين موجودين أصلاً (رصيدهم الحالي ما اتغيرش)';
+      label = 'تم تجاهل الرصيد الافتتاحي لعملاء/موردين مسجلين مسبقاً (لم يتغير رصيدهم الحالي)';
     } else if (warning.includes('خط سير مشترك')) {
-      label = 'خط سير مشترك اتسجل في الخطين';
+      label = 'تم تسجيل خط سير مشترك في الخطين';
     } else if (warning.includes('خط السير في الشيت')) {
-      label = 'خط سير الشيت اتعتمد بدل المسجل (ربط المناديب محفوظ)';
+      label = 'تم اعتماد خط السير من الملف بدلاً من المسجل (مع حفظ ربط المناديب)';
     } else {
       label = warning
         .replace(/^الصف \d+ \([^)]*\):\s*/, '')
@@ -207,7 +207,7 @@ export function summarizeImportResult(result: unknown, rowCount: number, fileNam
   const groupText = warningGroups.map((group) => `${group.label}: ${group.count}`).join(' · ');
   return {
     kind: 'success',
-    text: `${baseText} وفيه ${warnings.length} ملحوظة (الاستيراد نجح، دي مش أخطاء): ${groupText}.`,
+    text: `${baseText} وتوجد ${warnings.length} ملاحظة (اكتمل الاستيراد بنجاح دون أخطاء): ${groupText}.`,
     warnings,
     warningGroups,
   };

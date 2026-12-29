@@ -74,7 +74,7 @@ describe('LoginPage — الخطوة الثانية (MFA)', () => {
     await submitPassword();
 
     expect(await screen.findByLabelText('رمز التحقق')).toBeInTheDocument();
-    expect(screen.getByText(/عليه تحقق بخطوتين/)).toBeInTheDocument();
+    expect(screen.getByText(/مفعّل عليه التحقق بخطوتين/)).toBeInTheDocument();
     expect(meMock).not.toHaveBeenCalled();
     expect(useAuthStore.getState().user).toBeFalsy();
     expect(screen.queryByText('داخل النظام')).not.toBeInTheDocument();

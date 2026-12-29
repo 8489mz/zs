@@ -661,8 +661,8 @@ async function main(): Promise<void> {
 
     // Pending return: submit and settle both refuse, nothing moves.
     const journalsBefore = await journalCount(db);
-    await expectPendingGate(submit, '1 مرتجع ميداني و0 استبدال تالف');
-    await expectPendingGate(settle, '1 مرتجع ميداني و0 استبدال تالف');
+    await expectPendingGate(submit, '1 مرتجع ميداني');
+    await expectPendingGate(settle, '1 مرتجع ميداني');
     assert.equal((await tripRow(db, 11)).status, 'open');
     assert.equal((await tripRow(db, 11)).settlement_status, 'open', 'refused submit does not flip the trip');
     assert.equal(await qtyAt(db, 10), 4, 'van stock untouched');
@@ -694,8 +694,8 @@ async function main(): Promise<void> {
         status: 'pending_approval',
       })
       .execute();
-    await expectPendingGate(submit, '0 مرتجع ميداني و1 استبدال تالف');
-    await expectPendingGate(settle, '0 مرتجع ميداني و1 استبدال تالف');
+    await expectPendingGate(submit, '1 استبدال تالف');
+    await expectPendingGate(settle, '1 استبدال تالف');
     assert.equal((await tripRow(db, 11)).status, 'open');
     assert.equal(await qtyAt(db, 10), 5, 'van stock untouched by the swap refusal');
     console.log('  pending swap blocks submit and settle passed');

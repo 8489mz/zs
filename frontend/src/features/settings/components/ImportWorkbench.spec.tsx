@@ -130,7 +130,7 @@ describe('ImportWorkbench', () => {
     });
 
     expect(await screen.findByText(/تمت العملية بنجاح/)).toBeInTheDocument();
-    expect(screen.getByText(/2 ملحوظة \(الاستيراد نجح، دي مش أخطاء\)/)).toBeInTheDocument();
+    expect(screen.getByText(/2 ملاحظة \(اكتمل الاستيراد بنجاح دون أخطاء\)/)).toBeInTheDocument();
     const detailsToggle = screen.getByText(/عرض تفاصيل الملحوظات \(2\)/);
     const details = detailsToggle.closest('details');
     expect(details).not.toHaveAttribute('open');

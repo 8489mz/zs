@@ -76,9 +76,9 @@ describe("van-clock", () => {
   });
 
   it("warning text tells the rep to fix the phone clock, with direction and minutes", () => {
-    expect(clockSkewWarningAr(-120)).toContain("ضبط ساعة التليفون");
-    expect(clockSkewWarningAr(-120)).toContain("متأخرة 120 دقيقة");
-    expect(clockSkewWarningAr(30)).toContain("متقدمة 30 دقيقة");
+    expect(clockSkewWarningAr(-120)).toContain("تفعيل التوقيت التلقائي");
+    expect(clockSkewWarningAr(-120)).toContain("متأخرة بمقدار 120 دقيقة");
+    expect(clockSkewWarningAr(30)).toContain("متقدمة بمقدار 30 دقيقة");
   });
 
   it("tenantTodayKey is the company day, corrected for device skew", () => {

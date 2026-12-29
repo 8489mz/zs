@@ -107,7 +107,7 @@ export function isClockSkewWarning(
 export function clockSkewWarningAr(skewMinutes: number): string {
   const abs = Math.abs(Math.round(skewMinutes));
   const direction = skewMinutes > 0 ? "متقدمة" : "متأخرة";
-  return `ساعة التليفون مش مضبوطة (${direction} ${abs} دقيقة عن وقت الشركة). ضبط ساعة التليفون على التوقيت التلقائي من إعدادات التليفون عشان الرحلات والفواتير تتسجل بالوقت الصح.`;
+  return `توقيت الجهاز غير متطابق (${direction} بمقدار ${abs} دقيقة عن توقيت الشركة). يرجى تفعيل التوقيت التلقائي من إعدادات الجهاز لضمان دقة تسجيل الرحلات والفواتير.`;
 }
 
 /**

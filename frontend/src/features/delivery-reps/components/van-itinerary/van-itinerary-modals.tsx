@@ -91,7 +91,7 @@ export const VanItineraryNegativeModal: React.FC<VanItineraryNegativeModalProps>
               >
                 {[
                   { value: 'shop_closed', label: t('delivery_reps.van_itinerary_tab.s123', "المحل مغلق") },
-                  { value: 'no_cash', label: t('delivery_reps.van_itinerary_tab.s124', "مفيش نقدية / رفض الدفع") },
+                  { value: 'no_cash', label: t('delivery_reps.van_itinerary_tab.s124', "لا تتوفر سيولة / رفض الدفع") },
                   { value: 'sufficient_stock', label: t('delivery_reps.van_itinerary_tab.s125', "لديه بضاعة كافية") },
                   { value: 'item_unavailable', label: t('delivery_reps.van_itinerary_tab.s126', "الصنف غير متوفر بالسيارة") },
                   { value: 'postponed', label: t('delivery_reps.van_itinerary_tab.s127', "تأجيل الزيارة لموعد لاحق") },

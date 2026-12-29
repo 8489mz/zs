@@ -80,11 +80,31 @@ async function countPendingApprovals(
   };
 }
 
+function formatPendingApprovalsLabel(pendingReturns: number, pendingSwaps: number): string {
+  const parts: string[] = [];
+  if (pendingReturns > 0) parts.push(`${pendingReturns} مرتجع ميداني`);
+  if (pendingSwaps > 0) parts.push(`${pendingSwaps} استبدال تالف`);
+  return parts.join(' و');
+}
+
+export async function countPendingRepApprovals(
+  trxAny: any,
+  tenantId: string,
+  repId: number,
+  openTripId?: number | null,
+): Promise<{ pendingReturns: number; pendingSwaps: number }> {
+  return countPendingApprovals(trxAny, tenantId, {
+    repId,
+    tripId: openTripId ?? null,
+  });
+}
+
 export async function assertNoPendingTripApprovals(trxAny: any, tenantId: string, tripId: number): Promise<void> {
   const { pendingReturns, pendingSwaps } = await countPendingApprovals(trxAny, tenantId, { tripId });
   if (pendingReturns > 0 || pendingSwaps > 0) {
+    const label = formatPendingApprovalsLabel(pendingReturns, pendingSwaps);
     throw new AppError(
-      `لا يمكن تصفية الرحلة الآن: يوجد ${pendingReturns} مرتجع ميداني و${pendingSwaps} استبدال تالف بانتظار اعتماد المشرف. يجب على المشرف اعتمادها أو رفضها أولاً ثم إعادة التصفية.`,
+      `يتعذر تصفية الرحلة حالياً: يوجد ${label} بانتظار الاعتماد. يرجى مراجعتها أولاً من تبويب «المرتجعات والتالف».`,
       'TRIP_HAS_PENDING_APPROVALS',
       409,
     );
@@ -97,13 +117,11 @@ export async function assertNoPendingRepApprovals(
   repId: number,
   openTripId?: number | null,
 ): Promise<void> {
-  const { pendingReturns, pendingSwaps } = await countPendingApprovals(trxAny, tenantId, {
-    repId,
-    tripId: openTripId ?? null,
-  });
+  const { pendingReturns, pendingSwaps } = await countPendingRepApprovals(trxAny, tenantId, repId, openTripId);
   if (pendingReturns > 0 || pendingSwaps > 0) {
+    const label = formatPendingApprovalsLabel(pendingReturns, pendingSwaps);
     throw new AppError(
-      `لا يمكن إرجاع بضاعة العربية للمخزن الآن: يوجد ${pendingReturns} مرتجع ميداني و${pendingSwaps} استبدال تالف بانتظار اعتماد المشرف. يجب على المشرف اعتمادها أو رفضها أولاً ثم إعادة الإرجاع، عشان اعتمادها بعد تفريغ العربية ما يحرّكش بضاعة وفلوس على رصيد اتقفل خلاص.`,
+      `يتعذر إرجاع بضاعة السيارة حالياً: يوجد ${label} بانتظار الاعتماد. يرجى مراجعتها أولاً من تبويب «المرتجعات والتالف».`,
       'VAN_PENDING_APPROVALS_RETURN_LOCKED',
       409,
     );

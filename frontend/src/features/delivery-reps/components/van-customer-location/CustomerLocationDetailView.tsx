@@ -129,7 +129,7 @@ export function CustomerLocationDetailView({
             </div>
           ) : (
             <div style={{ marginTop: '4px', fontSize: '12px', color: '#92400e', fontWeight: 600 }}>
-              لسه مفيش مكان مؤكد لهذا العميل — التعلم بيحتاج نقاط متكررة من أيام مختلفة
+              لا يوجد موقع مؤكد لهذا العميل بعد — يتطلب التثبيت عدة زيارات متطابقة عبر أيام مختلفة.
             </div>
           )}
           <div style={{ marginTop: '3px', fontSize: '11.5px', color: '#64748b' }}>
@@ -229,7 +229,7 @@ export function CustomerLocationDetailView({
       {/* Observations Grouped by Day */}
       {groupedByDay.length === 0 ? (
         <div style={{ padding: '24px', textAlign: 'center', color: '#64748b', fontSize: '12.5px' }}>
-          مفيش نقاط مطابقة للفلترة
+          لا توجد نقاط رصد مطابقة للفلاتر المحددة.
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>

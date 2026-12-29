@@ -23,8 +23,8 @@ export function routeOptimizeTargets<T extends { visitStatus: string }>(filtered
 export function routeOptimizeBlockMessage(filtered: { visitStatus: string }[]): string | null {
   const pending = routeOptimizeTargets(filtered).length;
   if (pending >= 2) return null;
-  if (pending === 1) return 'باقي عميل واحد بس لسه ما اتزار، مفيش ترتيب يتحسّن';
-  return 'مفيش عملاء لسه ما اتزاروش، خط السير خلص';
+  if (pending === 1) return 'يتبقى عميل واحد فقط غير مزار — لا يتطلب خط السير إعادة ترتيب.';
+  return 'تمت زيارة جميع عملاء خط السير بالكامل.';
 }
 
 export function useVanItineraryOptimize({ filtered, setCustomCustomerOrder, onRefreshItinerary }: UseVanItineraryOptimizeParams) {

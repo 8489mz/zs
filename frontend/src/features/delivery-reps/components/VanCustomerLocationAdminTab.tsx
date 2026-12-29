@@ -64,11 +64,10 @@ export function VanCustomerLocationAdminTab() {
     >
       <div>
         <h3 style={{ margin: '0 0 4px', fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
-          مكان العميل المتعلم من GPS
+          مواقع العملاء المتعلمة عبر GPS
         </h3>
         <p style={{ color: '#64748b', fontSize: '12.5px', margin: 0 }}>
-          ابحث باسم العميل لعرض مكانه المؤكد وكل نقاط الزيارات والبيع المسجلة، وتصفيره لو اتعلم غلط. النقاط لحظات
-          زيارة وبيع فقط — مفيش تتبع مباشر مستمر للمندوب.
+          ابحث باسم العميل لعرض موقعه المؤكد وسجل نقاط الزيارات والبيع، مع إمكانية إعادة التعيين عند الحاجة. تُسجَّل النقاط عند الزيارة والبيع فقط — لا يوجد تتبع مباشر مستمر للمندوب.
         </p>
       </div>
 
@@ -120,8 +119,8 @@ export function VanCustomerLocationAdminTab() {
             {(
               [
                 ['all', 'الكل', counts.all],
-                ['learned', 'مكان متعلم', counts.learned],
-                ['pending', 'لسه بيتعلم', counts.pending],
+                ['learned', 'موقع مؤكد', counts.learned],
+                ['pending', 'قيد التعلّم', counts.pending],
               ] as const
             ).map(([v, label, count]) => {
               const active = gpsFilter === v;
@@ -202,7 +201,7 @@ export function VanCustomerLocationAdminTab() {
               </div>
             ) : filteredCustomers.length === 0 ? (
               <div style={{ padding: '40px', textAlign: 'center', color: '#64748b', fontSize: '13px' }}>
-                مفيش عميل مطابق للبحث أو الفلتر
+                لا يوجد عملاء مطابقون للبحث أو الفلتر المحدد.
               </div>
             ) : (
               <table style={{ width: '100%', minWidth: 680, borderCollapse: 'collapse', textAlign: 'right', fontSize: '12.5px' }}>
@@ -271,7 +270,7 @@ export function VanCustomerLocationAdminTab() {
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              {c.gpsLocationSource === 'manual' ? 'موقع محدد ✓' : 'مكان متعلم ✓'}
+                              {c.gpsLocationSource === 'manual' ? 'موقع محدد' : 'موقع مؤكد'}
                             </span>
                           ) : (
                             <span
@@ -287,7 +286,7 @@ export function VanCustomerLocationAdminTab() {
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              {obsCount > 0 ? `لسه بيتعلم (${obsCount} نقطة)` : 'لسه بيتعلم'}
+                              {obsCount > 0 ? `قيد التعلّم (${obsCount} نقطة)` : 'قيد التعلّم'}
                             </span>
                           )}
                         </td>

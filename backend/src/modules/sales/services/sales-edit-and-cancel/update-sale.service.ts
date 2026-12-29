@@ -803,7 +803,7 @@ export class UpdateSaleService {
         : (isPartialCredit ? resolvePostedSalePaymentChannel('credit', payments) : String((sale).payment_channel || 'cash'));
       if (effectivePaidAmount > collectibleTotal + paymentTolerance) {
         throw new AppError(
-          `المبلغ المسدد المسجل (${effectivePaidAmount}) يتجاوز إجمالي الفاتورة الجديد (${collectibleTotal}) — خفّض الدفعات من تعديل الدفعات (payment-adjustment) أولاً ثم أعد التعديل`,
+          `المبلغ المسدد (${effectivePaidAmount}) يتجاوز إجمالي الفاتورة الجديد (${collectibleTotal}) — يرجى تخفيض الدفعات من «تعديل الدفعات» أولاً ثم إعادة التعديل.`,
           'SALE_EDIT_OVERPAID_LEGS',
           422,
         );

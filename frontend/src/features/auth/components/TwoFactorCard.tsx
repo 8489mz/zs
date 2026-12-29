@@ -171,7 +171,7 @@ export function TwoFactorCard() {
       {stage === 'showing-codes' ? (
         <>
           <div style={noticeStyle('warn')}>
-            <strong>{t('auth.two_factor_card.s15', "احفظ رموز الاسترداد دلوقتي.")}</strong> {t('auth.two_factor_card.s16', "دي طريقتك الوحيدة للدخول لو ضاع الهاتف، وكل رمز يعمل\n            مرة واحدة. **لن تُعرض مرة أخرى** — مخزَّنة عندنا مجزَّأة فقط.")}
+            <strong>{t('auth.two_factor_card.s15', "احفظ رموز الاسترداد الآن.")}</strong> {t('auth.two_factor_card.s16', "هذه وسيلتك الوحيدة للدخول في حال فقدان الهاتف، وكل رمز يُستخدم مرة واحدة فقط ولن يُعرض مرة أخرى.")}
           </div>
           <div
             dir="ltr"

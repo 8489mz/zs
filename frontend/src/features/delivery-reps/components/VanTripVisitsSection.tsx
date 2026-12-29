@@ -140,8 +140,8 @@ export const VanTripVisitsSection: React.FC<{
                     }
                   : v.gpsReason === 'shop_unmapped'
                     ? {
-                        text: 'يتعلم الموقع',
-                        title: 'GPS المندوب مسجل — موقع المحل لسه بيتعلم',
+                        text: 'قيد التعلّم',
+                        title: 'تم تسجيل GPS المندوب — موقع المحل قيد التعلّم',
                         bg: '#fef3c7',
                         color: '#92400e',
                         border: '#fcd34d',
@@ -222,7 +222,7 @@ export const VanTripVisitsSection: React.FC<{
                       وصول {formatVanTime(v.checkInAt, vanTimezone)}
                       {v.checkOutAt
                         ? ` — مغادرة ${formatVanTime(v.checkOutAt, vanTimezone)}`
-                        : ' — لسه عند المحل'}
+                        : ' — متواجد لدى العميل حالياً'}
                       {' • '}المدة{' '}
                       {formatVisitDurationAr(v.dwellTimeSeconds, v.dwellKnown !== false, v.isStillOpen)}
                     </div>

@@ -102,7 +102,7 @@ export class VanLateDiscountService {
         throw new AppError('فاتورة الفان غير موجودة', 'SALE_NOT_FOUND', 404);
       }
       if (String(sale.status || '') === 'cancelled') {
-        throw new AppError('الفاتورة دي ملغية — الخصم اللاحق ما ينفعش على فاتورة ملغية', 'SALE_CANCELLED', 409);
+        throw new AppError('لا يمكن تطبيق خصم لاحق على فاتورة ملغاة.', 'SALE_CANCELLED', 409);
       }
       const total = Number(sale.total || 0);
       if (!(total > 0)) {
@@ -123,7 +123,7 @@ export class VanLateDiscountService {
         trip.settlement_status === 'submitted_by_rep'
       ) {
         throw new AppError(
-          'رحلة الفاتورة اتقفلت أو اتقدمت للتصفية؛ الخصم اللاحق بعد التصفية يتم بتسوية محاسبية أو إعفاء عجز المندوب من الإدارة، مش من هنا',
+          'تم إغلاق رحلة الفاتورة أو تقديمها للتصفية — يُعالج الخصم اللاحق بعد التصفية عبر تسوية محاسبية من الإدارة.',
           'TRIP_ALREADY_SETTLED',
           409,
         );
@@ -141,8 +141,8 @@ export class VanLateDiscountService {
         const pending = String(blockingReturn.status) === 'pending_approval';
         throw new AppError(
           pending
-            ? `الفاتورة دي عليها مرتجع لسه بانتظار الاعتماد (${blockingReturn.doc_no || `#${blockingReturn.id}`}) — اعتمد المرتجع أو ارفضه الأول، وبعدين ادّي الخصم اللاحق على المتبقي`
-            : 'الفاتورة دي عليها مرتجع معتمد حرّك فلوس وبضاعة؛ الخصم اللاحق عليها يتم بتسوية محاسبية من الإدارة، مش من هنا',
+            ? `يوجد مرتجع بانتظار الاعتماد على هذه الفاتورة (${blockingReturn.doc_no || `#${blockingReturn.id}`}) — يرجى اعتماده أو رفضه أولاً قبل تطبيق الخصم اللاحق.`
+            : 'يوجد مرتجع معتمد على هذه الفاتورة — يُعالج الخصم اللاحق عليها عبر تسوية محاسبية من الإدارة.',
           pending ? 'SALE_HAS_PENDING_RETURN' : 'SALE_HAS_APPROVED_RETURN',
           409,
         );

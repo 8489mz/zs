@@ -296,7 +296,7 @@ export class PostVanFieldReturnSlice {
         (salePayment === 'card' || salePayment === 'instapay' || salePayment === 'vodafone_cash')
       ) {
         throw new AppError(
-          `الفاتورة مسددة (${salePayment})، فمش هينفع الرد كاش أو خصم من الحساب — اختار «رصيد في حساب العميل»`,
+          `الفاتورة مسددة (${salePayment}) — يرجى اختيار «رصيد في حساب العميل» كطريقة للرد.`,
           'REFUND_METHOD_MISMATCH',
           400,
         );

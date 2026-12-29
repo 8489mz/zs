@@ -58,13 +58,17 @@ const deferredVehicle = {
   totalRetailValue: 200,
 };
 
-function renderPanel(onLoadMore = vi.fn()) {
+function renderPanel(onLoadMore = vi.fn(), onReviewPendingApprovals = vi.fn()) {
   mockWarehouses.mockResolvedValue([{ id: 4, name: 'المخزن الرئيسي', code: 'WH', locationType: 'branch_stock' }]);
   return {
     onLoadMore,
+    onReviewPendingApprovals,
     ...render(
       <QueryClientProvider client={createTestQueryClient()}>
-        <VehicleStockPanel onLoadMore={onLoadMore} />
+        <VehicleStockPanel
+          onLoadMore={onLoadMore}
+          onReviewPendingApprovals={onReviewPendingApprovals}
+        />
       </QueryClientProvider>,
     ),
   };
@@ -142,7 +146,7 @@ describe('VehicleStockPanel', () => {
     expect(await screen.findByText('تأكيد إرجاع كامل البضاعة للمخزن')).toBeTruthy();
     expect((screen.getByLabelText('يرجع صنف أ') as HTMLInputElement).value).toBe('10');
     // No open trip: no offline-sync warning.
-    expect(screen.queryByText(/مزامنة كل معاملات الأوفلاين/)).toBeNull();
+    expect(screen.queryByText(/مزامنة كافة معاملات الأوفلاين/)).toBeNull();
 
     fireEvent.change(screen.getByLabelText(/كلمة مرور المشرف/), { target: { value: 'secret123' } });
     fireEvent.click(screen.getByRole('button', { name: 'تأكيد التنفيذ' }));
@@ -176,16 +180,32 @@ describe('VehicleStockPanel', () => {
     expect(await screen.findByText(/رحلة مفتوحة #56/)).toBeTruthy();
     expect(screen.getByText(/مندوب موقوف/)).toBeTruthy();
     // Warning appears when return-all confirmation opens, before confirming.
-    expect(screen.queryByText(/مزامنة كل معاملات الأوفلاين/)).toBeNull();
+    expect(screen.queryByText(/مزامنة كافة معاملات الأوفلاين/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'إرجاع الكل للمخزن' }));
-    expect(await screen.findByText(/مزامنة كل معاملات الأوفلاين/)).toBeTruthy();
-    expect(screen.getByText(/لسه ما اتزامنش مش ظاهر/)).toBeTruthy();
+    expect(await screen.findByText(/مزامنة كافة معاملات الأوفلاين/)).toBeTruthy();
+    expect(screen.getByText(/غير متزامنة لن تظهر/)).toBeTruthy();
 
     // Cancel and choose partial return instead: warning goes away.
     fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
     fireEvent.click(screen.getByRole('button', { name: 'إرجاع محدد للمخزن' }));
     expect(await screen.findByText('تأكيد إرجاع أصناف محددة للمخزن')).toBeTruthy();
-    expect(screen.queryByText(/مزامنة كل معاملات الأوفلاين/)).toBeNull();
+    expect(screen.queryByText(/مزامنة كافة معاملات الأوفلاين/)).toBeNull();
+  });
+
+  it('shows proactive pending approvals alert banner with direct navigation button', async () => {
+    mockList.mockResolvedValue([
+      {
+        ...deferredVehicle,
+        pendingDeferredCount: null,
+        pendingApprovals: { returns: 2, swaps: 0 },
+      },
+    ]);
+    const { onReviewPendingApprovals } = renderPanel();
+
+    expect(await screen.findByText(/يوجد 2 مرتجع ميداني بانتظار الاعتماد/)).toBeTruthy();
+    expect(screen.queryByText(/0 استبدال/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /مراجعة المرتجعات والتالف \(2\)/ }));
+    expect(onReviewPendingApprovals).toHaveBeenCalledWith('returns');
   });
 
   it('merges live items cumulatively during deferred count, warns on openTrip return-all, and displays 0 when counted 0', async () => {
@@ -227,7 +247,7 @@ describe('VehicleStockPanel', () => {
 
     // Confirmation dialog warns about openTrip offline sync AND displays 0 قطعة (not book qty 13)
     expect(await screen.findByText('تأكيد إرجاع كامل البضاعة للمخزن')).toBeTruthy();
-    expect(screen.getByText(/مزامنة كل معاملات الأوفلاين/)).toBeTruthy();
+    expect(screen.getByText(/مزامنة كافة معاملات الأوفلاين/)).toBeTruthy();
     expect(screen.getAllByText(/0 قطعة/).length).toBeGreaterThanOrEqual(2);
 
     fireEvent.click(screen.getByRole('button', { name: 'تأكيد الجرد والتنفيذ' }));

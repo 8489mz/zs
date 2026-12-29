@@ -865,10 +865,10 @@ export function formatVanSaleShareMessage(
         const bal = Number(String(row.rightValue).match(/-?[0-9]+(?:\.[0-9]+)?/)?.[0] || 0);
         const wording =
           bal > 0
-            ? `*اللي عليه دلوقتي: ${bal.toFixed(2)} ${currency}*`
+            ? `*الرصيد المستحق عليه: ${bal.toFixed(2)} ${currency}*`
             : bal < 0
-              ? `*اللي له دلوقتي: ${Math.abs(bal).toFixed(2)} ${currency}*`
-              : '*حسابه خالص، ما عليهوش حاجة*';
+              ? `*الرصيد الدائن له: ${Math.abs(bal).toFixed(2)} ${currency}*`
+              : '*الرصيد مسوّى بالكامل (0.00)*';
         lines.push(`${row.leftLabel}: ${row.leftValue} ${currency}`, wording);
       } else {
         lines.push(

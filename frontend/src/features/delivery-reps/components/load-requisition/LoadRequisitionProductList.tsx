@@ -111,8 +111,8 @@ export function LoadRequisitionProductList({
     <div
       style={{
         display: 'grid',
-        gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(360px, 1fr))',
-        gap: '8px',
+        gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(340px, 1fr))',
+        gap: '10px',
       }}
     >
       {items.map((prod) => {
@@ -145,31 +145,33 @@ export function LoadRequisitionProductList({
           <div
             key={prod.id}
             style={{
-              border: `1px solid ${totalChosen > 0 ? '#c7d2fe' : '#e2e8f0'}`,
-              borderRadius: '9px',
-              padding: '8px 10px',
-              backgroundColor: totalChosen > 0 ? '#f5f3ff' : isOutOfStock ? '#f8fafc' : '#ffffff',
-              opacity: isOutOfStock && totalChosen === 0 ? 0.65 : 1,
+              border: `1px solid ${totalChosen > 0 ? '#a5b4fc' : '#e2e8f0'}`,
+              borderRadius: '11px',
+              padding: '11px 13px',
+              backgroundColor: totalChosen > 0 ? '#f8faff' : isOutOfStock ? '#f8fafc' : '#ffffff',
+              opacity: isOutOfStock && totalChosen === 0 ? 0.68 : 1,
               display: 'flex',
               flexDirection: 'column',
-              gap: '5px',
-              boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+              justifyContent: 'space-between',
+              gap: '8px',
+              boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
               transition: 'border-color 0.15s ease',
             }}
           >
-            {/* Row 1: Name & Badges */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
-              <span style={{ fontWeight: 800, fontSize: '12.5px', color: '#0f172a', lineHeight: 1.3 }}>
+            {/* Row 1: Prominent Product Name + Subtle Category/Supplier Pill */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+              <span style={{ fontWeight: 800, fontSize: '14px', color: '#0f172a', lineHeight: 1.35 }}>
                 {prod.name}
               </span>
               <span
                 style={{
                   fontSize: '10px',
-                  fontWeight: 700,
-                  backgroundColor: '#eef2ff',
-                  color: '#3730a3',
-                  padding: '1px 6px',
-                  borderRadius: '4px',
+                  fontWeight: 600,
+                  backgroundColor: '#f8fafc',
+                  color: '#64748b',
+                  border: '1px solid #e2e8f0',
+                  padding: '2px 7px',
+                  borderRadius: '999px',
                   whiteSpace: 'nowrap',
                   flexShrink: 0,
                 }}
@@ -178,37 +180,39 @@ export function LoadRequisitionProductList({
               </span>
             </div>
 
-            {/* Row 2: Price, FEFO Expiry & Warehouse Stock */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', flexWrap: 'wrap', gap: '4px' }}>
+            {/* Row 2: Prominent Price, FEFO Expiry & Clear Warehouse Stock */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                <span style={{ color: '#170e5e', fontWeight: 800 }}>
-                  {t('delivery_reps.driver_new_load_requisition_view.s12', "سعر:")} {prod.retailPrice.toFixed(2)} <CurrencySymbol />
+                <span className="van-hub-num" style={{ color: '#170e5e', fontWeight: 800, fontSize: '14px' }}>
+                  {prod.retailPrice.toFixed(2)} <CurrencySymbol />
                 </span>
                 {prod.expiryStatus === 'expired' && (
-                  <span style={{ fontSize: '9.5px', backgroundColor: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', padding: '1px 5px', borderRadius: '4px', fontWeight: 800 }}>
+                  <span style={{ fontSize: '10px', backgroundColor: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca', padding: '1px 6px', borderRadius: '5px', fontWeight: 700 }}>
                     {t('delivery_reps.driver_new_load_requisition_view.s13', "منتهي الصلاحية (")}{prod.earliestExpiryDate})
                   </span>
                 )}
                 {prod.expiryStatus === 'near_expiry' && (
-                  <span style={{ fontSize: '9.5px', backgroundColor: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', padding: '1px 5px', borderRadius: '4px', fontWeight: 800 }}>
-                    {t('delivery_reps.driver_new_load_requisition_view.s14', "FEFO قريب الانتهاء (")}{prod.daysToExpiry} {t('delivery_reps.driver_new_load_requisition_view.s15', "يوم)")}
+                  <span style={{ fontSize: '10px', backgroundColor: '#fef3c7', color: '#b45309', border: '1px solid #fde68a', padding: '1px 6px', borderRadius: '5px', fontWeight: 700 }}>
+                    {t('delivery_reps.driver_new_load_requisition_view.s14', "قريب الانتهاء (")}{prod.daysToExpiry} {t('delivery_reps.driver_new_load_requisition_view.s15', "يوم)")}
                   </span>
                 )}
                 {prod.expiryStatus === 'valid' && prod.earliestExpiryDate && (
-                  <span style={{ fontSize: '9.5px', backgroundColor: '#f1f5f9', color: '#475569', padding: '1px 5px', borderRadius: '4px', fontWeight: 600 }}>
+                  <span style={{ fontSize: '10px', backgroundColor: '#f1f5f9', color: '#475569', padding: '1px 6px', borderRadius: '5px', fontWeight: 600 }}>
                     {t('delivery_reps.driver_new_load_requisition_view.s16', "صلاحية:")} {prod.earliestExpiryDate}
                   </span>
                 )}
               </div>
 
               <span
+                className="van-hub-num"
                 style={{
+                  fontSize: '12px',
                   fontWeight: 700,
                   color: !isOutOfStock ? '#15803d' : '#dc2626',
-                  backgroundColor: !isOutOfStock ? '#ecfdf5' : '#fef2f2',
+                  backgroundColor: !isOutOfStock ? '#f0fdf4' : '#fef2f2',
                   border: `1px solid ${!isOutOfStock ? '#bbf7d0' : '#fecaca'}`,
-                  padding: '1px 6px',
-                  borderRadius: '5px',
+                  padding: '2px 8px',
+                  borderRadius: '6px',
                   whiteSpace: 'nowrap',
                 }}
               >
@@ -273,30 +277,31 @@ export function LoadRequisitionProductList({
               </div>
             )}
 
-            {/* Row 3: Action / Steppers */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginTop: '2px', borderTop: '1px solid #f1f5f9', paddingTop: '4px' }}>
+            {/* Row 3: Action / Steppers (Uniform compact buttons — never stretched full-width) */}
+            <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', marginTop: '2px', borderTop: '1px solid #f1f5f9', paddingTop: '7px' }}>
               {totalChosen === 0 ? (
                 secondaryUnit ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', width: '100%' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', width: '100%' }}>
                     <button
                       type="button"
                       onClick={() => addOneUnit(primaryUnit)}
                       disabled={isOutOfStock}
                       style={{
-                        flex: 1,
+                        minWidth: '94px',
                         backgroundColor: !isOutOfStock ? '#170e5e' : '#f1f5f9',
                         color: !isOutOfStock ? '#ffffff' : '#94a3b8',
                         border: 'none',
-                        borderRadius: '6px',
-                        padding: '5px 8px',
-                        fontSize: '11px',
-                        fontWeight: 800,
+                        borderRadius: '7px',
+                        padding: '0 12px',
+                        fontSize: '12px',
+                        fontWeight: 700,
                         cursor: !isOutOfStock ? 'pointer' : 'not-allowed',
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: '4px',
-                        height: '28px',
+                        height: '30px',
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       <PlusIcon size={12} />
@@ -307,23 +312,24 @@ export function LoadRequisitionProductList({
                       onClick={() => addOneUnit(secondaryUnit)}
                       disabled={isOutOfStock}
                       style={{
-                        backgroundColor: '#f8fafc',
-                        color: '#334155',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '6px',
-                        padding: '5px 8px',
-                        fontSize: '11px',
+                        minWidth: '94px',
+                        backgroundColor: '#eef2ff',
+                        color: !isOutOfStock ? '#170e5e' : '#94a3b8',
+                        border: '1px solid #c7d2fe',
+                        borderRadius: '7px',
+                        padding: '0 11px',
+                        fontSize: '11.5px',
                         fontWeight: 700,
                         cursor: !isOutOfStock ? 'pointer' : 'not-allowed',
                         display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: '3px',
-                        height: '28px',
+                        gap: '4px',
+                        height: '30px',
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      <PlusIcon size={11} color="#64748b" />
+                      <PlusIcon size={11} color="#170e5e" />
                       <span>{loadUnitAddLabel(secondaryUnit)}</span>
                     </button>
                   </div>
@@ -333,20 +339,21 @@ export function LoadRequisitionProductList({
                     onClick={() => handleCatalogAdd(prod)}
                     disabled={isOutOfStock}
                     style={{
+                      minWidth: '94px',
                       backgroundColor: !isOutOfStock ? '#170e5e' : '#f1f5f9',
                       color: !isOutOfStock ? '#ffffff' : '#94a3b8',
                       border: 'none',
-                      borderRadius: '6px',
-                      padding: '5px 12px',
-                      fontSize: '11.5px',
-                      fontWeight: 800,
+                      borderRadius: '7px',
+                      padding: '0 12px',
+                      fontSize: '12px',
+                      fontWeight: 700,
                       cursor: !isOutOfStock ? 'pointer' : 'not-allowed',
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: '4px',
-                      height: '28px',
-                      width: '100%',
+                      height: '30px',
+                      whiteSpace: 'nowrap',
                     }}
                   >
                     <PlusIcon size={12} />

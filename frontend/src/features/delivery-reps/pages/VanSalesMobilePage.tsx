@@ -250,15 +250,15 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
           });
         }
         if (!lines.length) {
-          showAlert('error', 'أصناف الطلب المحمل مش موجودة في عربية الرحلة الحالية');
+          showAlert('error', 'أصناف الطلب المحدد غير متوفرة في رصيد سيارة الرحلة الحالية.');
           return;
         }
         setSelectedCustomerId(customerId);
         setCart(priceOrderLinesRef.current(lines, customerId));
         setActiveTab('sale');
-        showAlert('success', 'اتفتح طلب العميل المحمل — عدّل الأصناف وبعدين اصدر الفاتورة واطبعها');
+        showAlert('success', 'تم فتح طلب العميل المحمل — يمكنك مراجعة الأصناف ثم إصدار الفاتورة وطباعتها.');
       } catch {
-        showAlert('error', 'ما قدرناش نفتح طلب العميل المحمل، جرّب تاني');
+        showAlert('error', 'تعذر فتح طلب العميل المحمل — يرجى المحاولة مرة أخرى.');
       }
     };
     window.addEventListener('van-open-customer-preorder', onOpenPreorder);

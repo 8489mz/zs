@@ -60,102 +60,105 @@ export function TabInnerFilters({ meta, activeTab, filters, onChange: setFilter 
   ];
 
   return (
-<div
-  className="van-reports-no-print"
-  style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px', marginBottom: '12px' }}
->
-  {(activeTab === 'sales' || activeTab === 'collections' || activeTab === 'returns') && (
-    <div>
-      <label style={fieldLabel}>{t('delivery_reps.van_reports.search_customer', 'بحث بالعميل')}</label>
-      <input
-        style={searchInput}
-        value={filters.search}
-        onChange={(event) => setFilter({ search: event.target.value })}
-        placeholder={t('delivery_reps.van_reports.search_customer_placeholder', 'اسم العميل...')}
-      />
+    <div
+      className="van-reports-no-print"
+      style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-end', marginBottom: '12px' }}
+    >
+      {(activeTab === 'sales' || activeTab === 'collections' || activeTab === 'returns') && (
+        <div style={{ width: '220px', flex: '0 1 220px', minWidth: '170px' }}>
+          <label style={fieldLabel}>{t('delivery_reps.van_reports.search_customer', 'بحث بالعميل')}</label>
+          <input
+            style={searchInput}
+            value={filters.search}
+            onChange={(event) => setFilter({ search: event.target.value })}
+            placeholder={t('delivery_reps.van_reports.search_customer_placeholder', 'اسم العميل...')}
+          />
+        </div>
+      )}
+      {activeTab === 'sales' && (
+        <>
+          <div style={{ width: '190px', flex: '0 1 190px', minWidth: '160px' }}>
+            <label
+              style={fieldLabel}
+              title={t('delivery_reps.van_reports.route_current_hint', 'حسب خط السير الحالي للعميل')}
+            >
+              {t('delivery_reps.van_reports.col_route', 'خط السير')}
+            </label>
+            <CustomSelect value={filters.route} onChange={(value) => setFilter({ route: value })} options={routeOptions} />
+          </div>
+          <div style={{ width: '180px', flex: '0 1 180px', minWidth: '150px' }}>
+            <label style={fieldLabel}>{t('delivery_reps.van_reports.col_payment_type', 'نوع الدفع')}</label>
+            <CustomSelect
+              value={filters.paymentType}
+              onChange={(value) => setFilter({ paymentType: value })}
+              options={labelOptions(PAYMENT_TYPE_LABELS, t('delivery_reps.van_reports.all_payment_types', 'كل أنواع الدفع'))}
+            />
+          </div>
+        </>
+      )}
+      {activeTab === 'collections' && (
+        <div style={{ width: '190px', flex: '0 1 190px', minWidth: '160px' }}>
+          <label style={fieldLabel}>{t('delivery_reps.van_reports.col_channel', 'قناة الدفع')}</label>
+          <CustomSelect
+            value={filters.paymentChannel}
+            onChange={(value) => setFilter({ paymentChannel: value })}
+            options={labelOptions(PAYMENT_CHANNEL_LABELS, t('delivery_reps.van_reports.all_channels', 'كل القنوات'))}
+          />
+        </div>
+      )}
+      {activeTab === 'returns' && (
+        <>
+          <div style={{ width: '175px', flex: '0 1 175px', minWidth: '150px' }}>
+            <label style={fieldLabel}>{t('delivery_reps.van_reports.col_status', 'الحالة')}</label>
+            <CustomSelect
+              value={filters.status}
+              onChange={(value) => setFilter({ status: value })}
+              options={labelOptions(RETURN_STATUS_LABELS, t('delivery_reps.van_reports.all_statuses', 'كل الحالات'))}
+            />
+          </div>
+          <div style={{ width: '185px', flex: '0 1 185px', minWidth: '155px' }}>
+            <label style={fieldLabel}>{t('delivery_reps.van_reports.col_refund_method', 'طريقة الرد')}</label>
+            <CustomSelect
+              value={filters.refundMethod}
+              onChange={(value) => setFilter({ refundMethod: value })}
+              options={labelOptions(REFUND_METHOD_LABELS, t('delivery_reps.van_reports.all_refund_methods', 'كل طرق الرد'))}
+            />
+          </div>
+          <div style={{ width: '185px', flex: '0 1 185px', minWidth: '155px' }}>
+            <label style={fieldLabel}>{t('delivery_reps.van_reports.col_reason', 'السبب')}</label>
+            <CustomSelect
+              value={filters.reason}
+              onChange={(value) => setFilter({ reason: value })}
+              options={labelOptions(RETURN_REASON_LABELS, t('delivery_reps.van_reports.all_reasons', 'كل الأسباب'))}
+            />
+          </div>
+        </>
+      )}
+      {activeTab === 'visits' && (
+        <>
+          <div style={{ width: '190px', flex: '0 1 190px', minWidth: '160px' }}>
+            <label style={fieldLabel}>{t('delivery_reps.van_reports.col_route', 'خط السير')}</label>
+            <CustomSelect value={filters.route} onChange={(value) => setFilter({ route: value })} options={routeOptions} />
+          </div>
+          <div style={{ width: '180px', flex: '0 1 180px', minWidth: '150px' }}>
+            <label style={fieldLabel}>{t('delivery_reps.van_reports.col_result', 'النتيجة')}</label>
+            <CustomSelect
+              value={filters.result}
+              onChange={(value) => setFilter({ result: value })}
+              options={labelOptions(VISIT_RESULT_LABELS, t('delivery_reps.van_reports.all_results', 'كل النتائج'))}
+            />
+          </div>
+          <div style={{ width: '210px', flex: '0 1 210px', minWidth: '170px' }}>
+            <label style={fieldLabel}>{t('delivery_reps.van_reports.col_reason', 'السبب')}</label>
+            <input
+              style={searchInput}
+              value={filters.reason}
+              onChange={(event) => setFilter({ reason: event.target.value })}
+              placeholder={t('delivery_reps.van_reports.reason_placeholder', 'سبب الزيارة السلبية...')}
+            />
+          </div>
+        </>
+      )}
     </div>
-  )}
-  {activeTab === 'sales' && (
-    <>
-      <div>
-        <label style={fieldLabel}>
-          {t('delivery_reps.van_reports.col_route', 'خط السير')} ({t('delivery_reps.van_reports.route_current_hint', 'حسب خط السير الحالي للعميل')})
-        </label>
-        <CustomSelect value={filters.route} onChange={(value) => setFilter({ route: value })} options={routeOptions} />
-      </div>
-      <div>
-        <label style={fieldLabel}>{t('delivery_reps.van_reports.col_payment_type', 'نوع الدفع')}</label>
-        <CustomSelect
-          value={filters.paymentType}
-          onChange={(value) => setFilter({ paymentType: value })}
-          options={labelOptions(PAYMENT_TYPE_LABELS, t('delivery_reps.van_reports.all_payment_types', 'كل أنواع الدفع'))}
-        />
-      </div>
-    </>
-  )}
-  {activeTab === 'collections' && (
-    <div>
-      <label style={fieldLabel}>{t('delivery_reps.van_reports.col_channel', 'قناة الدفع')}</label>
-      <CustomSelect
-        value={filters.paymentChannel}
-        onChange={(value) => setFilter({ paymentChannel: value })}
-        options={labelOptions(PAYMENT_CHANNEL_LABELS, t('delivery_reps.van_reports.all_channels', 'كل القنوات'))}
-      />
-    </div>
-  )}
-  {activeTab === 'returns' && (
-    <>
-      <div>
-        <label style={fieldLabel}>{t('delivery_reps.van_reports.col_status', 'الحالة')}</label>
-        <CustomSelect
-          value={filters.status}
-          onChange={(value) => setFilter({ status: value })}
-          options={labelOptions(RETURN_STATUS_LABELS, t('delivery_reps.van_reports.all_statuses', 'كل الحالات'))}
-        />
-      </div>
-      <div>
-        <label style={fieldLabel}>{t('delivery_reps.van_reports.col_refund_method', 'طريقة الرد')}</label>
-        <CustomSelect
-          value={filters.refundMethod}
-          onChange={(value) => setFilter({ refundMethod: value })}
-          options={labelOptions(REFUND_METHOD_LABELS, t('delivery_reps.van_reports.all_refund_methods', 'كل طرق الرد'))}
-        />
-      </div>
-      <div>
-        <label style={fieldLabel}>{t('delivery_reps.van_reports.col_reason', 'السبب')}</label>
-        <CustomSelect
-          value={filters.reason}
-          onChange={(value) => setFilter({ reason: value })}
-          options={labelOptions(RETURN_REASON_LABELS, t('delivery_reps.van_reports.all_reasons', 'كل الأسباب'))}
-        />
-      </div>
-    </>
-  )}
-  {activeTab === 'visits' && (
-    <>
-      <div>
-        <label style={fieldLabel}>{t('delivery_reps.van_reports.col_route', 'خط السير')}</label>
-        <CustomSelect value={filters.route} onChange={(value) => setFilter({ route: value })} options={routeOptions} />
-      </div>
-      <div>
-        <label style={fieldLabel}>{t('delivery_reps.van_reports.col_result', 'النتيجة')}</label>
-        <CustomSelect
-          value={filters.result}
-          onChange={(value) => setFilter({ result: value })}
-          options={labelOptions(VISIT_RESULT_LABELS, t('delivery_reps.van_reports.all_results', 'كل النتائج'))}
-        />
-      </div>
-      <div>
-        <label style={fieldLabel}>{t('delivery_reps.van_reports.col_reason', 'السبب')}</label>
-        <input
-          style={searchInput}
-          value={filters.reason}
-          onChange={(event) => setFilter({ reason: event.target.value })}
-          placeholder={t('delivery_reps.van_reports.reason_placeholder', 'سبب الزيارة السلبية...')}
-        />
-      </div>
-    </>
-  )}
-</div>
   );
 }

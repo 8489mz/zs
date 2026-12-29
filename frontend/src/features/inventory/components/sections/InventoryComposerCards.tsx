@@ -241,8 +241,8 @@ export function StockCountComposerCard({
     if (isStockCountDirty(items)) {
       const confirmed = await systemConfirm({
         title: 'تغيير طريقة الجرد',
-        message: 'عندك كميات معدودة لسه ما اتحفظتش، وتغيير طريقة الجرد هيمسحها. تكمل؟',
-        confirmText: 'نعم، تغيير ومسح',
+        message: 'توجد كميات معدودة غير محفوظة، وسيؤدي تغيير طريقة الجرد إلى مسحها. هل ترغب في المتابعة؟',
+        confirmText: 'تغيير ومسح',
         cancelText: 'إلغاء',
         variant: 'danger',
       });

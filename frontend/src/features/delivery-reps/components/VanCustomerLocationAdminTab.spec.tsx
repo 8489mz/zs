@@ -15,7 +15,7 @@ describe('VanCustomerLocationAdminTab', () => {
       </QueryClientProvider>,
     );
     expect(screen.getByPlaceholderText(/ابحث باسم العميل/)).toBeInTheDocument();
-    expect(screen.getByText(/مفيش تتبع مباشر مستمر/)).toBeInTheDocument();
+    expect(screen.getByText(/لا يوجد تتبع مباشر مستمر/)).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('رقم العميل')).not.toBeInTheDocument();
   });
 });

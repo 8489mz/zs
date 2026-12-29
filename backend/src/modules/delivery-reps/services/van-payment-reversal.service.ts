@@ -88,7 +88,7 @@ export class VanPaymentReversalService {
         .where('tenant_id', '=', tenantId)
         .executeTakeFirst();
       if (priorReversal) {
-        throw new AppError('الدفعة دي اتعكست قبل كده — العكس المكرر ممنوع', 'PAYMENT_ALREADY_REVERSED', 409);
+        throw new AppError('تم عكس هذه الدفعة مسبقاً ولا يمكن تكرار العكس.', 'PAYMENT_ALREADY_REVERSED', 409);
       }
 
       const trip = await trxAny
@@ -105,7 +105,7 @@ export class VanPaymentReversalService {
         trip.settlement_status === 'submitted_by_rep'
       ) {
         throw new AppError(
-          'رحلة الدفعة اتقفلت أو اتقدمت للتصفية؛ عكس الدفعة بعد التصفية يتم بتسوية محاسبية من الإدارة، مش من هنا',
+          'تم إغلاق رحلة الدفعة أو تقديمها للتصفية — يتم عكس الدفعة بعد التصفية عبر تسوية محاسبية من الإدارة.',
           'TRIP_ALREADY_SETTLED',
           409,
         );
@@ -185,7 +185,7 @@ export class VanPaymentReversalService {
         auth,
       );
       if (!journal.posted) {
-        throw new AppError('الدفعة دي اتعكست قبل كده — العكس المكرر ممنوع', 'PAYMENT_ALREADY_REVERSED', 409);
+        throw new AppError('تم عكس هذه الدفعة مسبقاً ولا يمكن تكرار العكس.', 'PAYMENT_ALREADY_REVERSED', 409);
       }
 
       if (this.audit && typeof this.audit.logWithExecutor === 'function') {
