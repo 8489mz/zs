@@ -35,7 +35,7 @@ if (typeof Element !== 'undefined' && !Element.prototype.scrollIntoView) {
 }
 
 const SALARY_ZERO_MESSAGE =
-  'لازم تسجل الراتب الشهري قبل إضافة الموظف علشان كشف المرتبات ما يطلعش صفر.';
+  'يرجى إدخال الراتب الشهري قبل حفظ الموظف لضمان احتساب كشف المرتبات بشكل صحيح.';
 
 const hrMocks = vi.hoisted(() => ({
   workspace: vi.fn(),

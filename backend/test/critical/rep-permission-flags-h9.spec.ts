@@ -462,8 +462,8 @@ async function main(): Promise<void> {
       err &&
       err.code === 'LIMIT_EXCEEDED' &&
       err.statusCode === 422 &&
-      String(err.message || '').includes('عدى سقف الائتمان') &&
-      String(err.message || '').includes('ارجع للشركة');
+      String(err.message || '').includes('سقف الائتمان') &&
+      String(err.message || '').includes('الإدارة');
     const customerBalance = async (id: number): Promise<number> => {
       const row = await anyDb
         .selectFrom('customers')
@@ -774,8 +774,7 @@ async function main(): Promise<void> {
         cashDiscountAmount: 10,
         items: [{ productId: 101, qty: 1 }],
       }),
-      (err: any) =>
-        err.code === 'REP_DISCOUNT_NOT_ALLOWED' && String(err.message || '').includes('can_give_invoice_discount'),
+      (err: any) => err.code === 'REP_DISCOUNT_NOT_ALLOWED' && String(err.message || '').includes('إجمالي الفاتورة'),
     );
 
     console.log('rep permission flags H9 checks passed (20 cases)');
