@@ -354,6 +354,6 @@ describe('SupplierEditorCard & SupplierStatementTab', () => {
   it('opens directly on the statement tab when initialTab is statement (row كشف حساب button)', async () => {
     renderEditor(SUPPLIER, vi.fn(), 'statement');
     expect(await screen.findByText('فاتورة شراء PUR-260910-0001')).toBeTruthy();
-    expect(screen.queryByLabelText('اسم المورد *')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'كشف الحساب' }).getAttribute('aria-selected')).toBe('true');
   });
 });
