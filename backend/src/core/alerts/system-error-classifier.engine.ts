@@ -211,7 +211,8 @@ export function formatActivityLabelAr(activityType?: string | null): string {
 
 export function sanitizeTelemetryText(raw: unknown, maxLen = 320): string {
   return String(raw ?? '')
-    .replace(/\u0000/g, '')
+    .split('\0')
+    .join('')
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]')
     .replace(/\b\d{8,10}:[A-Za-z0-9_-]{30,}\b/g, '[REDACTED_BOT_TOKEN]')
     .replace(/postgres(?:ql)?:\/\/[^\s"'<>]+/gi, 'postgresql://[REDACTED]')

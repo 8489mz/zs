@@ -26,6 +26,7 @@ import {
 } from '../alerts/system-error-classifier.engine';
 import { verifyDesktopLicenseHeader } from '../alerts/desktop-telemetry-auth.engine';
 import { appendDesktopTelemetrySpool } from '../alerts/desktop-telemetry-spool';
+import { DesktopTelemetryBatchDto } from './dto/desktop-telemetry.dto';
 
 const MAX_FRONTEND_ERROR_BYTES = 10 * 1024;
 const MAX_DESKTOP_TELEMETRY_BYTES = 32 * 1024;
@@ -293,7 +294,7 @@ export class LogsController {
    */
   @Post('desktop-errors')
   async ingestDesktopErrors(
-    @Body() payload: unknown,
+    @Body() payload: DesktopTelemetryBatchDto,
     @Req() req: MinimalReq,
   ): Promise<{ ok: true; acceptedIds: string[]; acceptedCount: number; skippedCount: number }> {
     const desktopMode = isDesktopRuntimeMode(this.configService?.get<string>('APP_MODE') || process.env.APP_MODE);
@@ -395,7 +396,7 @@ export class LogsController {
    */
   @Post('desktop-lan-relay')
   async relayLanDesktopErrors(
-    @Body() payload: unknown,
+    @Body() payload: DesktopTelemetryBatchDto,
     @Req() req: MinimalReq,
   ): Promise<{ ok: true; acceptedIds: string[] }> {
     const desktopMode = isDesktopRuntimeMode(this.configService?.get<string>('APP_MODE') || process.env.APP_MODE);

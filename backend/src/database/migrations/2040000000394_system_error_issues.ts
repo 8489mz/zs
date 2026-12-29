@@ -9,6 +9,11 @@ import { sql, type Kysely } from 'kysely';
  * pending retry state when Telegram is temporarily unreachable.
  *
  * `system_error_receipts` deduplicates Electron offline queue replays by eventId.
+ *
+ * Note (0386 precedent): secondary CREATE INDEX statements are omitted here
+ * because deploy-safety forbids non-concurrent index builds and CONCURRENTLY
+ * cannot run inside Kysely's migration transaction; inline PRIMARY KEY and
+ * UNIQUE (`fingerprint`, `event_id`) indexes cover all hot lookups.
  */
 export async function up(db: Kysely<any>): Promise<void> {
   await sql`
@@ -50,38 +55,11 @@ export async function up(db: Kysely<any>): Promise<void> {
   `.execute(db);
 
   await sql`
-    CREATE INDEX IF NOT EXISTS idx_system_error_issues_status_last_seen
-      ON system_error_issues (status, last_seen_at DESC)
-  `.execute(db);
-
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_system_error_issues_pending_notify
-      ON system_error_issues (last_seen_at ASC)
-      WHERE pending_notify = TRUE
-  `.execute(db);
-
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_system_error_issues_suppressed
-      ON system_error_issues (last_seen_at DESC)
-      WHERE suppressed_since_notify > 0
-  `.execute(db);
-
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_system_error_issues_last_seen
-      ON system_error_issues (last_seen_at)
-  `.execute(db);
-
-  await sql`
     CREATE TABLE IF NOT EXISTS system_error_receipts (
       event_id VARCHAR(80) PRIMARY KEY,
       machine_id VARCHAR(80) NOT NULL,
       received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
-  `.execute(db);
-
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_system_error_receipts_received_at
-      ON system_error_receipts (received_at)
   `.execute(db);
 }
 
