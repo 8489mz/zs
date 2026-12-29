@@ -15,6 +15,7 @@ export const CLOUD_ONLY_SCHEDULERS = [
   'storefront-reservation-scheduler',
   'maritime-automation-scheduler',
   'telegram-alerts',
+  'system-error-digest-worker',
 ] as const;
 
 export type CloudOnlyScheduler = (typeof CLOUD_ONLY_SCHEDULERS)[number];

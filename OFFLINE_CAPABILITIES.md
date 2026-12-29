@@ -42,7 +42,11 @@
 
 <a id="offline-desktop-files"></a>
 ### أماكن الملفات
-- بجوار البرنامج: `runtime/data` (القاعدة و`uploads` و`secrets.json`)، `runtime/backups`، `runtime/logs`.
+- بجوار البرنامج: `runtime/data` (القاعدة و`uploads` و`secrets.json`)، `runtime/backups`، `runtime/logs` (ويشمل طابور التنبيه الصامت `telemetry-queue.ndjson`).
+
+<a id="offline-desktop-telemetry"></a>
+### التبليغ الصامت لأعطال إلكترون
+- طابور NDJSON محلي صامت (`frontend/electron/desktop-error-telemetry.cjs`) يلتقط أعطال العملية الرئيسية والواجهة والباك المحلي وPostgreSQL وفشل التحديث وأعطال كود الطباعة (مع استبعاد أعطال الطابعات والهاردوير) ويرفعها للسحابة بتوقيع `Ed25519` (`X-ZS-License`) عند توفر الإنترنت، بينما تمر أجهزة `lan_client` عبر `lan_server`. التفاصيل الكاملة والأدلة في المالك المعتمد: [التشغيل والنشر والأداء والنسخ الاحتياطي](RUNTIME_CAPABILITIES.md#runtime-silent-system-error-telemetry).
 
 <a id="offline-desktop-licensing"></a>
 ### الترخيص والتفعيل

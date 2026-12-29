@@ -21,6 +21,8 @@ import { ResponseMetadataInterceptor } from './common/interceptors/response-meta
 import { requestValidationPipe } from './common/pipes/request-validation.pipe';
 import { buildCorsOriginCallback } from './common/utils/cors-options.util';
 import { TelegramAlertsService } from './core/alerts/telegram-alerts.service';
+import { SystemErrorIncidentService } from './core/alerts/system-error-incident.service';
+import { appendDesktopTelemetrySpool } from './core/alerts/desktop-telemetry-spool';
 import { LoggerService } from './core/logging/logger.service';
 import { isDesktopRuntimeMode } from './config/app-mode';
 import { reportDesktopStartupFailure } from './database/desktop-upgrade-errors';
@@ -184,12 +186,61 @@ async function bootstrap(): Promise<void> {
 
   app.useGlobalPipes(requestValidationPipe);
   let telegramAlerts: TelegramAlertsService | undefined;
+  let incidentService: SystemErrorIncidentService | undefined;
   try {
     telegramAlerts = app.get(TelegramAlertsService, { strict: false });
   } catch {
     telegramAlerts = undefined;
   }
-  app.useGlobalFilters(new GlobalExceptionFilter(logger, telegramAlerts));
+  try {
+    incidentService = app.get(SystemErrorIncidentService, { strict: false });
+  } catch {
+    incidentService = undefined;
+  }
+  app.useGlobalFilters(new GlobalExceptionFilter(logger, telegramAlerts, undefined, incidentService));
+
+  // Global process-level safety nets for errors outside HTTP requests (cron/async crashes).
+  const isDesktop = isDesktopRuntimeMode(configService.get<string>('app.mode'));
+  let processFatalHandled = false;
+  process.on('unhandledRejection', (reason: unknown) => {
+    logger.error('Unhandled Promise Rejection in backend process', reason instanceof Error ? reason : String(reason));
+    if (isDesktop) {
+      const err = reason instanceof Error ? reason : new Error(String(reason ?? 'Unhandled rejection'));
+      appendDesktopTelemetrySpool({
+        source: 'electron_backend',
+        type: 'unhandledRejection',
+        message: err.message,
+        stack: err.stack,
+        route: 'process:unhandledRejection',
+      });
+    } else if (incidentService) {
+      void incidentService.recordProcessError('unhandledRejection', reason).catch(() => undefined);
+    }
+  });
+  process.on('uncaughtException', (error: Error) => {
+    logger.error('Uncaught Exception in backend process', error);
+    if (processFatalHandled) return;
+    processFatalHandled = true;
+    if (isDesktop) {
+      appendDesktopTelemetrySpool({
+        source: 'electron_backend',
+        type: 'uncaughtException',
+        message: error?.message || String(error),
+        stack: error?.stack,
+        route: 'process:uncaughtException',
+      });
+      process.exit(1);
+    } else if (incidentService) {
+      void Promise.race([
+        incidentService.recordProcessError('uncaughtException', error).catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, 2500)),
+      ]).finally(() => {
+        process.exit(1);
+      });
+    } else {
+      process.exit(1);
+    }
+  });
   // PERF-1 (ARCHITECTURE_INVARIANTS.md §2.6): no global ClassSerializerInterceptor. Every response
   // here is a plain Kysely row/object (no @Exclude/@Expose on any response class), so it only deep-
   // copied each payload through class-transformer — measured ~100ms of blocked event loop per

@@ -4,6 +4,7 @@ import { ConfigAccessModule } from './config/config-access.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './core/health/health.module';
 import { LoggingModule } from './core/logging/logging.module';
+import { SystemAlertsModule } from './core/alerts/system-alerts.module';
 import { AuthFoundationModule } from './core/auth/auth.module';
 import { AuditModule } from './core/audit/audit.module';
 import { IdempotencyModule } from './core/idempotency/idempotency.module';
@@ -60,6 +61,7 @@ import { OwnerAlertsModule } from './core/owner-alerts/owner-alerts.module';
     ConfigAccessModule,
     LoggingModule,
     DatabaseModule,
+    SystemAlertsModule,
     AuthFoundationModule,
     AuditModule,
     IdempotencyModule,

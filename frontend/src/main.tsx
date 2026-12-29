@@ -10,14 +10,30 @@ import { initErrorTracking } from '@/lib/error-tracking';
 initErrorTracking();
 
 import { reportFrontendError } from '@/lib/frontend-error-report';
+import { recordRouteBreadcrumb } from '@/lib/error-breadcrumbs';
 import { isElectronOrSelfContainedDesktop } from '@/lib/runtime-environment';
 import { readBuildId } from '@/lib/build-id';
 
 const reportGlobalError = (error: any, type: string) => {
+  const apiStatus =
+    typeof error?.status === 'number' && Number.isFinite(error.status)
+      ? error.status
+      : typeof error?.response?.status === 'number' && Number.isFinite(error.response.status)
+        ? error.response.status
+        : undefined;
+  const apiCode =
+    typeof error?.code === 'string'
+      ? error.code
+      : typeof error?.response?.data?.code === 'string'
+        ? error.response.data.code
+        : undefined;
+
   reportFrontendError({
     message: error?.message || String(error),
     stack: error?.stack,
     type,
+    apiStatus,
+    apiCode,
   });
 };
 
@@ -28,6 +44,12 @@ window.addEventListener('error', (event) => {
 window.addEventListener('unhandledrejection', (event) => {
   reportGlobalError(event.reason || { message: 'Unhandled Rejection' }, 'unhandledrejection');
 });
+
+if (typeof window !== 'undefined') {
+  recordRouteBreadcrumb(window.location.href);
+  window.addEventListener('popstate', () => recordRouteBreadcrumb(window.location.href));
+  window.addEventListener('hashchange', () => recordRouteBreadcrumb(window.location.href));
+}
 
 import { ActivationGuard } from '@/shared/components/ActivationGuard';
 import { SilentErrorBoundary } from '@/core/components/SilentErrorBoundary';

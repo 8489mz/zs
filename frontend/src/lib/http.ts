@@ -1,4 +1,5 @@
 import { getFriendlyApiErrorMessage } from '@/lib/api-error-message';
+import { recordApiBreadcrumb } from '@/lib/error-breadcrumbs';
 import {
   APP_NETWORK_STATE_EVENT,
   markNetworkFailure,
@@ -400,6 +401,7 @@ export async function http<T>(path: string, init?: HttpRequestInit): Promise<T> 
       } else {
         markNetworkSuccess('http_response');
       }
+      recordApiBreadcrumb(method, path, response.status);
 
       if (response.status === 204) {
         return null as T;
