@@ -169,12 +169,12 @@ export function RepsTable({ reps, totals, selectedRepId, onSelectRep }: RepsTabl
       <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
         <colgroup>
           <col style={{ width: '12%' }} />
-          <col style={{ width: '15%' }} />
+          <col style={{ width: '14%' }} />
           <col style={{ width: '12%' }} />
           <col style={{ width: '10%' }} />
           <col style={{ width: '15%' }} />
           <col style={{ width: '12%' }} />
-          <col style={{ width: '9%' }} />
+          <col style={{ width: '10%' }} />
           <col style={{ width: '15%' }} />
         </colgroup>
         <thead>
