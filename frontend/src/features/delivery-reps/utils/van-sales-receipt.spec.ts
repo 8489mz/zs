@@ -202,7 +202,7 @@ describe('Van Sales Receipt Utilities', () => {
     // so the message shows previous / current invoice / paid / current balance.
     // Compressed pairs: previous+current invoice, paid+current balance.
     expect(message).toContain('رصيد سابق: 1200.00 | فاتورة حالية: 350.00 ج.م');
-    expect(message).toContain('اللي عليه دلوقتي: 1550.00');
+    expect(message).toContain('الرصيد المستحق عليه: 1550.00');
   });
 
   it('derives the balance block from the pre-sale customer balance (INV-INVOICE-PARITY-BALANCE-BLOCK-1)', () => {
@@ -316,12 +316,12 @@ describe('Van Sales Receipt Utilities', () => {
     expect(synced).not.toContain('حالة المزامنة');
     expect(synced).toContain('بير مجدي، شارع السوق');
     expect(synced).not.toContain('عنوان العميل');
-    expect(synced).toContain('اللي عليه دلوقتي: 550.00');
+    expect(synced).toContain('الرصيد المستحق عليه: 550.00');
     const inCredit = formatVanSaleShareMessage(
       { ...sampleReceipt, customerTotalBalance: -1000, paidAmount: 450 },
       'ج.م',
     );
-    expect(inCredit).toContain('اللي له دلوقتي: 1000.00');
+    expect(inCredit).toContain('الرصيد الدائن له: 1000.00');
     const pending = formatVanSaleShareMessage(
       { ...sampleReceipt, saleId: -1730000000000, isOffline: true },
       'ج.م',

@@ -434,7 +434,7 @@ export class ApproveFieldReturnSlice {
         // goods are physically back and must be recorded.
         if (refundMethod === 'account' && String(sale.transfer_review_status || '') === 'pending_review') {
           throw new AppError(
-            'تحويل الفاتورة دي (إنستاباي/بطاقة) لسه ما اتراجعش واتأكد وصوله في البنك — أكّد التحويل من مراجعة التحويلات الأول، وبعدين اعتمد المرتجع عشان الرصيد ما يتسجلش على فلوس ما وصلتش',
+            'التحويل الإلكتروني المرتبط بهذه الفاتورة لم يُؤكَّد وصوله بعد — يرجى تأكيده من شاشة مراجعة التحويلات أولاً ثم اعتماد المرتجع.',
             'RETURN_TRANSFER_NOT_REVIEWED',
             409,
           );

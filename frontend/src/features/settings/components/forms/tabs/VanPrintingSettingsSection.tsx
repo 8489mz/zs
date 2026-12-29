@@ -166,7 +166,7 @@ export function VanPrintingSettingsSection({ form, disabled, settings, rawActivi
             </div>
           </div>
           <small style={{ fontSize: '0.72rem', color: '#64748b', display: 'block' }}>
-            {t('settings.forms.tabs.printing_settings_tab.van_print_transfer_help', "اكتب أرقامك واحفظ، وهتطبع في آخر فاتورة المندوب. سيب الخانة فاضية لو مش عايز الرقم يطبع.")}
+            {t('settings.forms.tabs.printing_settings_tab.van_print_transfer_help', "أدخل أرقام التحويل واحفظ الإعدادات لتظهر أسفل فاتورة المندوب، أو اترك الحقل فارغاً لإخفائه.")}
           </small>
         </div>
       )}

@@ -288,7 +288,7 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t, isB
                         <div style={{ width: '44px', textAlign: 'center', flexShrink: 0, order: 1 }}>
                           {isBlindCount ? (
                             <span style={{ fontSize: '10px', fontWeight: 800, color: hasEntered ? '#15803d' : '#94a3b8' }}>
-                              {hasEntered ? 'اتعدّ' : 'لسه'}
+                              {hasEntered ? 'تم العدّ' : 'قيد العدّ'}
                             </span>
                           ) : isImplausible ? (
                             <span style={{ fontSize: '10px', fontWeight: 800, color: '#ffffff', backgroundColor: '#dc2626', padding: '1px 4px', borderRadius: '4px', display: 'block' }}>
@@ -307,7 +307,7 @@ export const StockAudit: React.FC<StockAuditProps> = ({ audit, inventory, t, isB
                               {t('delivery_reps.van_settle_tab.s48', "مطابق")}
                             </span>
                           ) : (
-                            <span style={{ fontSize: '10px', color: '#94a3b8' }}>لسه</span>
+                            <span style={{ fontSize: '10px', color: '#94a3b8' }}>قيد العدّ</span>
                           )}
                         </div>
                       </div>

@@ -127,7 +127,7 @@ export function VanReversalsAdminTab() {
       });
     },
     onSuccess: (res) => {
-      toast.success(`اتعكست الدفعة ${res.receiptNo} ورجعت مديونية العميل`);
+      toast.success(`تم عكس الدفعة ${res.receiptNo} وإعادة المبلغ إلى رصيد العميل.`);
       setReversing(null);
       setReason("");
       setPassword("");
@@ -157,7 +157,7 @@ export function VanReversalsAdminTab() {
     },
     onSuccess: (res) => {
       toast.success(
-        `اتمنح خصم لاحق ${res.amount} على الفاتورة ${res.docNo} — الكاش المتوقع من المندوب قل بنفس القيمة`,
+        `تم منح خصم لاحق بقيمة ${res.amount} على الفاتورة ${res.docNo} وتخفيض النقدية المتوقعة بنفس القيمة.`,
       );
       setDiscounting(null);
       setDiscountAmount("");
@@ -322,8 +322,7 @@ export function VanReversalsAdminTab() {
           العمليات العكسية
         </div>
         <div style={{ fontSize: "12.5px", color: "#64748b", marginTop: "3px" }}>
-          ثلاث حاجات منفصلة: سجل اللي اتعمل خلاص، ومنح خصم لاحق، وعكس دفعة
-          تحصيل. الأصل ما بيتمسحش أبداً.
+          سجل موحد لمتابعة العمليات العكسية ومنح الخصم اللاحق وعكس دفعات التحصيل دون حذف أي مستند أصلي.
         </div>
       </div>
 
@@ -331,7 +330,7 @@ export function VanReversalsAdminTab() {
         {sectionHead(
           "١",
           "سجل العمليات العكسية",
-          "فواتير ملغية ومرتجعات معتمدة ودفعات معكوسة وخصومات لاحقة — بالتاريخ والساعة والمندوب والعميل ومين عملها وسببها. للمراجعة بس، مفيش إجراء من هنا.",
+          "سجل موحد للفواتير الملغاة والمرتجعات المعتمدة والدفعات المعكوسة والخصومات اللاحقة بالتاريخ والمنفّذ والسبب (للمراجعة فقط).",
           items.length,
           "#170e5e",
         )}
@@ -514,7 +513,7 @@ export function VanReversalsAdminTab() {
                 </tr>
               ))}
               {items.length === 0 &&
-                emptyRow(8, "مفيش عمليات عكسية مطابقة للفلاتر")}
+                emptyRow(8, "لا توجد عمليات عكسية مطابقة للفلاتر")}
             </tbody>
           </table>
         </div>
@@ -529,7 +528,7 @@ export function VanReversalsAdminTab() {
             }}
           >
             <strong style={{ color: "#334155" }}>
-              عمليات عكسية الشهر ده لكل مندوب:
+              العمليات العكسية هذا الشهر لكل مندوب:
             </strong>
             {monthlyCounts.map((row) => (
               <span
@@ -553,7 +552,7 @@ export function VanReversalsAdminTab() {
         {sectionHead(
           "٢",
           "خصم لاحق على فاتورة — رحلات مفتوحة",
-          "المندوب اتفق على خصم ومعرفش يعمله فطلّع الفاتورة بسعرها وحصّل أقل؟ امنح الخصم من هنا بكلمة مرور المشرف وسبب إجباري قبل قفل اليومية — الفاتورة ما بتتعدلش، والكاش المتوقع بيقل بقيمة الخصم فالدرج ما يعجزش.",
+          "لمنح خصم متفق عليه بعد إصدار الفاتورة وقبل إغلاق اليومية بكلمة مرور المشرف وسبب إلزامي — يُسجل كمستند مستقل دون تعديل الفاتورة ويُخصم من النقدية المتوقعة.",
           invoices.length,
           "#15803d",
         )}
@@ -615,7 +614,7 @@ export function VanReversalsAdminTab() {
                 </tr>
               ))}
               {invoices.length === 0 &&
-                emptyRow(8, "مفيش فواتير على رحلات مفتوحة")}
+                emptyRow(8, "لا توجد فواتير على رحلات مفتوحة")}
             </tbody>
           </table>
         </div>
@@ -625,7 +624,7 @@ export function VanReversalsAdminTab() {
         {sectionHead(
           "٣",
           "عكس دفعة تحصيل — رحلات مفتوحة",
-          "دفعة اتسجلت مرتين أو بالغلط؟ اعكسها من هنا بكلمة مرور المشرف وسبب إجباري — مديونية العميل بترجع، والأصل ما بيتمسحش.",
+          "لعكس دفعة تحصيل مسجلة بالخطأ بكلمة مرور المشرف وسبب إلزامي — يعيد المبلغ لرصيد العميل دون حذف المستند الأصلي.",
           collections.length,
           "#b91c1c",
         )}
@@ -673,7 +672,7 @@ export function VanReversalsAdminTab() {
                 </tr>
               ))}
               {collections.length === 0 &&
-                emptyRow(6, "مفيش تحصيلات على رحلات مفتوحة")}
+                emptyRow(6, "لا توجد تحصيلات على رحلات مفتوحة")}
             </tbody>
           </table>
         </div>
@@ -690,7 +689,7 @@ export function VanReversalsAdminTab() {
             <div style={{ fontSize: "13px" }}>
               إيصال {reversing.receiptNo} — {reversing.amount.toFixed(2)}{" "}
               {getGlobalCurrencySymbol()} من {reversing.customerName} (المندوب{" "}
-              {reversing.repName}). مديونية العميل هترجع زي ما كانت.
+              {reversing.repName}). ستُعاد مديونية العميل إلى ما كانت عليه قبل الدفعة.
             </div>
             <label style={{ fontSize: "12px", fontWeight: 700 }}>
               سبب العكس (إجباري)
@@ -698,7 +697,7 @@ export function VanReversalsAdminTab() {
                 aria-label="سبب العكس"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="مثال: اتسجلت مرتين بالغلط"
+                placeholder="مثال: تسجيل دفعة مكررة بالخطأ"
                 style={{ ...inputStyle, width: "100%", marginTop: "4px" }}
               />
             </label>
@@ -748,8 +747,7 @@ export function VanReversalsAdminTab() {
                 discounting.paymentType}
               ) للعميل {discounting.customerName} (المندوب {discounting.repName}
               ). المتبقي القابل للخصم {discounting.remaining.toFixed(2)}{" "}
-              {getGlobalCurrencySymbol()}. الفاتورة ما هتتعدلش؛ الخصم هيتسجل
-              مستند لوحده والكاش المتوقع من المندوب هيقل بقيمته.
+              {getGlobalCurrencySymbol()}. يُسجل الخصم كمستند مستقل دون تعديل الفاتورة ويُخصم من النقدية المتوقعة.
             </div>
             <label style={{ fontSize: "12px", fontWeight: 700 }}>
               قيمة الخصم اللاحق (إجباري)
@@ -770,7 +768,7 @@ export function VanReversalsAdminTab() {
                 aria-label="سبب الخصم اللاحق"
                 value={discountReason}
                 onChange={(e) => setDiscountReason(e.target.value)}
-                placeholder="مثال: خصم متفق عليه والمندوب معرفش يعمله عشان سقف الخصم"
+                placeholder="مثال: خصم متفق عليه تجاوز سقف المندوب"
                 style={{ ...inputStyle, width: "100%", marginTop: "4px" }}
               />
             </label>

@@ -96,9 +96,9 @@ export function AdminSettingsDialog({
         dir="rtl"
       >
         {([
-          { key: 'blindCount', label: 'حجب كمية الجرد', hint: 'اختياري، مقفول افتراضياً: أسماء الأصناف بس، العدّاد من صفر، الفرق للمدير.', checked: blindCountDraft, onChange: setBlindCountDraft },
-          { key: 'blindCash', label: 'حجب كاش اليومية', hint: 'اختياري، مقفول افتراضياً: خانة فاضية، المتوقع والفرق للمدير، سجل اليوم باين.', checked: blindCashDraft, onChange: setBlindCashDraft },
-          { key: 'showTargets', label: 'إظهار هدف المندوب الشهري', hint: 'مفعل افتراضياً: شريط تقدم هدف البيع والتحصيل عند المندوب.', checked: showTargetsDraft, onChange: setShowTargetsDraft },
+          { key: 'blindCount', label: 'حجب كمية الجرد', hint: 'اختياري (مغلق افتراضياً): يعرض أسماء الأصناف فقط ويبدأ العدّ من صفر، ويظهر الفرق للمشرف فقط.', checked: blindCountDraft, onChange: setBlindCountDraft },
+          { key: 'blindCash', label: 'حجب كاش اليومية', hint: 'اختياري (مغلق افتراضياً): يدخل المندوب النقدية المعدودة دون إظهار المتوقع، ويظهر الفرق للمشرف فقط مع بقاء سجل اليوم ظاهراً.', checked: blindCashDraft, onChange: setBlindCashDraft },
+          { key: 'showTargets', label: 'إظهار هدف المندوب الشهري', hint: 'مفعل افتراضياً: يعرض شريط تقدم هدف البيع والتحصيل لدى المندوب.', checked: showTargetsDraft, onChange: setShowTargetsDraft },
         ]).map((toggle) => (
           <div key={toggle.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 14px', borderRadius: '10px', border: '1px solid #e2e8f0', backgroundColor: '#f8fafc', gap: '12px' }}>
             <div style={{ flex: 1 }}>

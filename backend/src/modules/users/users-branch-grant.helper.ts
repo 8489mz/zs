@@ -56,7 +56,7 @@ export async function assertBranchGrantWithinActorScope(
     const outside = requested.find((branchId) => !actorBranchIds.has(branchId));
     if (outside !== undefined) {
       throw new AppError(
-        `لا يمكنك منح الفرع رقم #${outside} لأن حسابك لا يملك هذا الفرع أصلاً`,
+        `لا يمكنك منح صلاحية الفرع #${outside} لعدم شموله ضمن نطاق فروع حسابك.`,
         'GRANT_BRANCH_EXCEEDS_ACTOR',
         403,
       );

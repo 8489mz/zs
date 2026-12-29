@@ -219,7 +219,7 @@ export class SubmitFieldReturnSlice {
     // original instead of refusing it.
     if (String(trip.settlement_status || '') === 'submitted_by_rep') {
       throw new AppError(
-        'الرحلة اتقدمت للتصفية ولسه بانتظار اعتماد المشرف — مش هينفع تسجيل مرتجع جديد عليها دلوقتي، استنى اعتماد التصفية أو كلّم المشرف',
+        'الرحلة قيد مراجعة التصفية حالياً ولا يمكن تسجيل مرتجع جديد عليها قبل انتهاء المراجعة.',
         'TRIP_SUBMITTED_FOR_SETTLEMENT',
         409,
       );
@@ -484,7 +484,7 @@ export class SubmitFieldReturnSlice {
           attemptedAmount: totalAmount,
         });
         throw new AppError(
-          `الكاش اللي معاك دلوقتي ${currentTripCash} ج.م، وقيمة المرتجع ${totalAmount} ج.م — مش هينفع تدفع كاش. اختار «رصيد في حساب العميل» وهيتسجل له رصيد بعد موافقة المشرف`,
+          `النقدية المتاحة بالرحلة (${currentTripCash} ج.م) أقل من قيمة المرتجع (${totalAmount} ج.م) — يرجى اختيار «رصيد في حساب العميل».`,
           'INSUFFICIENT_REP_CASH_FOR_REFUND',
           400,
         );
@@ -562,7 +562,7 @@ export class SubmitFieldReturnSlice {
         );
         if (totalAmount > custody.available + 1 / 10 ** moneyDigits) {
           throw new AppError(
-            `الكاش اللي معاك دلوقتي ${custody.available} ج.م، وقيمة المرتجع ${totalAmount} ج.م — مش هينفع تدفع كاش. اختار «رصيد في حساب العميل» وهيتسجل له رصيد بعد موافقة المشرف`,
+            `النقدية المتاحة بالرحلة (${custody.available} ج.م) أقل من قيمة المرتجع (${totalAmount} ج.م) — يرجى اختيار «رصيد في حساب العميل».`,
             'INSUFFICIENT_REP_CASH_FOR_REFUND',
             400,
           );

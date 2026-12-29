@@ -37,7 +37,7 @@ export class RejectFieldReturnSlice {
     const reason = String(rejectionReason || '').trim();
     if (reason.length < 3) {
       throw new AppError(
-        'سبب رفض المرتجع إجباري — اكتب السبب الحقيقي للرفض عشان يظهر للمندوب، مش سبب عام',
+        'سبب رفض المرتجع مطلوب — يرجى إدخال سبب واضح ليظهر للمندوب.',
         'RETURN_REJECTION_REASON_REQUIRED',
         400,
       );
@@ -116,7 +116,7 @@ export class RejectFieldReturnSlice {
         }
         if (remaining > 0.0005) {
           throw new AppError(
-            `مش هينفع رفض المرتجع ده: البضاعة المؤقتة ${needed} قطعة، الموجود منها في العربية ${inVan} واللي اتنقل للمخزن ${movedToWarehouse}، والناقص ${remaining} قطعة اتباع أو اتصرف خلاص — اعتمد المرتجع عشان حساب العميل يتسوى صح`,
+            `يتعذر رفض المرتجع لتصرّف جزء من بضاعته المؤقتة: المطلوب ${needed} قطعة (بالسيارة ${inVan}، بالمخزن ${movedToWarehouse}، تم التصرف في ${remaining}) — يرجى اعتماد المرتجع لتسوية حساب العميل بشكل سليم.`,
             'RETURN_PROVISIONAL_ALREADY_SOLD',
             409,
           );
@@ -130,8 +130,8 @@ export class RejectFieldReturnSlice {
             accountId: scope.accountId,
             movementType: 'van_sale_return_provisional_reversal',
             note: segment.fromWarehouse
-              ? 'رفض مرتجع ميداني — إخراج البضاعة المؤقتة من المخزن اللي اتنقلت له من العربية'
-              : 'رفض مرتجع ميداني — إخراج البضاعة المؤقتة من مخزون العربية',
+              ? 'رفض مرتجع ميداني — إخراج البضاعة المؤقتة من المخزن المنقولة إليه'
+              : 'رفض مرتجع ميداني — إخراج البضاعة المؤقتة من مخزون السيارة',
             referenceType: 'van_field_return',
             referenceId: returnId,
             skipGlobalUpdate: false,

@@ -538,7 +538,7 @@ export async function evaluateFakeCustomerSignals(
     if (!consistent) {
       signals.push({
         signal: 'sales_without_consistent_location',
-        detailsAr: `العميل "${customer.name}" له ${saleCount} فواتير بيع ميداني ولسه مالوش موقع محل ثابت متأكد من GPS (${observations.length} نقطة مرشحة غير متسقة).`,
+        detailsAr: `العميل «${customer.name}» لديه ${saleCount} فواتير بيع ميداني دون موقع محل مؤكد عبر GPS (${observations.length} رصد غير متطابق).`,
         metadata: { saleCount, observationCount: observations.length },
       });
     }
@@ -663,12 +663,12 @@ export async function recordLocationClusterAlertIfConfirmed(
       eventCode: 'VAN_SUSPICION_LOCATION_CLUSTER',
       severity: 'medium',
       wasBlocked: false,
-      titleAr: 'تجمع مواقع عملاء متأكدة في نفس النقطة لمراجعة الإدارة',
-      detailsAr: `تأكد موقع العميل "${params.customerName || clustered.find((c) => c.customerId === params.customerId)?.customerName || params.customerId}" بالـ GPS، وبقى فيه ${clustered.length} عملاء مختلفين مواقعهم المتأكدة جوه ${VAN_LOCATION_CLUSTER_RADIUS_METERS} متر من نفس النقطة (${clustered
-        .map((c) => `"${c.customerName}"`)
+      titleAr: 'تجمع مواقع عملاء مؤكدة في نفس النقطة للمراجعة',
+      detailsAr: `تأكد موقع العميل «${params.customerName || clustered.find((c) => c.customerId === params.customerId)?.customerName || params.customerId}» عبر GPS، ليصبح هناك ${clustered.length} عملاء مواقعهم المؤكدة ضمن نطاق ${VAN_LOCATION_CLUSTER_RADIUS_METERS} متر (${clustered
+        .map((c) => `«${c.customerName}»`)
         .join(
           '، ',
-        )}). ده ممكن يكون محلات حقيقية متجاورة أو عملاء وهميين من نفس مكان القعدة — التنبيه للمراجعة بس، ومفيش حاجة اتمنعت.`,
+        )}). قد يشير ذلك إلى محلات متجاورة أو تسجيلات من نفس الموقع — التنبيه للمراجعة فقط ولم يتم حظر أي عملية.`,
       metadata: {
         clusterRadiusMeters: VAN_LOCATION_CLUSTER_RADIUS_METERS,
         clusteredCustomerIds: clustered.map((c) => c.customerId),

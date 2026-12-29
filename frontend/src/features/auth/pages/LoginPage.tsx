@@ -193,7 +193,7 @@ export function LoginPage() {
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitMfaCode(mfaCode); } }}
               >
                 <p className="auth-note" style={{ marginTop: 0 }}>
-                  {__t('auth.login_page.s5', "الحساب")} <strong dir="ltr">{mfaChallenge.username}</strong> {__t('auth.login_page.s6', "عليه تحقق بخطوتين. افتح تطبيق المصادقة واكتب الرمز الحالي.")}
+                  {__t('auth.login_page.s5', "الحساب")} <strong dir="ltr">{mfaChallenge.username}</strong> {__t('auth.login_page.s6', "مفعّل عليه التحقق بخطوتين. افتح تطبيق المصادقة وأدخل الرمز الحالي.")}
                 </p>
 
                 <div className="login-field-group">

@@ -103,7 +103,7 @@ export class VanSmartDiscountGate {
       'محاولة خصم على سطر فوق سقف خصم المناديب',
       `حاول المندوب منح خصم على الصنف "${args.productName}" بقيمة ${ctx.toBookMoney(args.discountAmount)} ج.م (${args.lineDiscountPercent}%) متجاوزاً سقف خصم المناديب (${args.discountCapPercent}%) بدون كود مشرف صحيح.`,
       ctx.toBookMoney(args.discountAmount),
-      `الخصم على الصنف "${args.productName}" (${args.lineDiscountPercent}%) عدى الحد المسموح للمندوب (${args.discountCapPercent}%). يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي`,
+      `الخصم على الصنف «${args.productName}» (${args.lineDiscountPercent}%) يتجاوز الحد المسموح للمندوب (${args.discountCapPercent}%). يرجى إدخال رمز المشرف أو تخفيض الخصم ضمن الحد المسموح.`,
       'LINE_DISCOUNT_ABOVE_LIMIT',
     );
   }
@@ -140,7 +140,7 @@ export class VanSmartDiscountGate {
       'محاولة خصم ينزّل بصافي سطر تحت تكلفته',
       `حاول المندوب منح خصم على الصنف "${args.productName}" بقيمة ${args.repLineDiscount} ج.م ينزّل بصافي السطر تحت تكلفته المجمدة بدون كود مشرف صحيح.`,
       args.repLineDiscount,
-      `الخصم على الصنف "${args.productName}" عدى الحد المسموح للصنف ده. يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم عشان الفاتورة تعدي`,
+      `الخصم على الصنف «${args.productName}» يتجاوز الحد المسموح لهذا الصنف. يرجى إدخال رمز المشرف أو تخفيض الخصم.`,
       'DISCOUNT_ABOVE_ITEM_LIMIT',
     );
   }
@@ -162,7 +162,7 @@ export class VanSmartDiscountGate {
       'محاولة خصم إجمالي فوق سقف خصم المناديب',
       `حاول المندوب منح خصم إجمالي بقيمة ${args.combinedDiscount} ج.م (${args.combinedDiscountPercent}%) — خصم السطور ${args.repLineDiscountTotal} ج.م + خصم فاتورة ${args.invoiceCashDiscount} ج.م — متجاوزاً سقف خصم المناديب (${args.discountCapPercent}%) بدون كود مشرف صحيح.`,
       args.combinedDiscount,
-      `الخصم الإجمالي على الفاتورة (${args.combinedDiscountPercent}%) عدى الحد المسموح للمندوب (${args.discountCapPercent}%). يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم لحد الحد المسموح عشان الفاتورة تعدي`,
+      `الخصم الإجمالي على الفاتورة (${args.combinedDiscountPercent}%) يتجاوز الحد المسموح للمندوب (${args.discountCapPercent}%). يرجى إدخال رمز المشرف أو تخفيض الخصم ضمن الحد المسموح.`,
       'DISCOUNT_ABOVE_LIMIT',
     );
   }
@@ -198,7 +198,7 @@ export class VanSmartDiscountGate {
       'محاولة خصم فاتورة ينزّل بصافي سطر تحت تكلفته',
       `حاول المندوب منح خصم فاتورة بقيمة ${args.invoiceCashDiscount} ج.م ينزّل بصافي سطر الصنف "${args.productName}" تحت تكلفته المجمدة بدون كود مشرف صحيح.`,
       args.invoiceCashDiscount,
-      `الخصم على الصنف "${args.productName}" عدى الحد المسموح للصنف ده. يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم عشان الفاتورة تعدي`,
+      `الخصم على الصنف «${args.productName}» يتجاوز الحد المسموح لهذا الصنف. يرجى إدخال رمز المشرف أو تخفيض الخصم.`,
       'DISCOUNT_ABOVE_ITEM_LIMIT',
     );
   }

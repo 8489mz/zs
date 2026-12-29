@@ -18,7 +18,7 @@ export function useStockCountLeaveProtection(enabled: boolean, dirty: boolean) {
     confirmingRef.current = true;
     void systemConfirm({
       title: 'ترك شاشة الجرد',
-      message: 'عندك كميات معدودة لسه ما اتحفظتش. لو خرجت دلوقتي هتفضل محفوظة وترجع تلاقيها لما ترجع لشاشة الجرد. تخرج؟',
+      message: 'توجد كميات معدودة غير محفوظة. ستبقى محفوظة محلياً عند الخروج لتجدها عند عودتك لشاشة الجرد. هل ترغب في الخروج؟',
       confirmText: 'نعم، خروج',
       cancelText: 'البقاء في الجرد',
       variant: 'warning',
@@ -44,7 +44,7 @@ export async function confirmLeaveStockCount(dirty: boolean): Promise<boolean> {
   if (!dirty) return true;
   return systemConfirm({
     title: 'ترك شاشة الجرد',
-    message: 'عندك كميات معدودة لسه ما اتحفظتش. لو خرجت دلوقتي هتفضل محفوظة وترجع تلاقيها لما ترجع لشاشة الجرد. تخرج؟',
+    message: 'توجد كميات معدودة غير محفوظة. ستبقى محفوظة محلياً عند الخروج لتجدها عند عودتك لشاشة الجرد. هل ترغب في الخروج؟',
     confirmText: 'نعم، خروج',
     cancelText: 'البقاء في الجرد',
     variant: 'warning',

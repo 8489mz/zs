@@ -451,8 +451,8 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
 
   const discountCapMessage = discountCapBreach
     ? discountCapBreach.kind === 'line'
-      ? `الخصم على الصنف "${discountCapBreach.name}" (${discountCapBreach.percent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent ?? 5}%) — السقف على كل صنف لوحده وعلى إجمالي الفاتورة، وأقصى خصم مسموح على الصنف ده ${discountCapBreach.maxAllowedAmount.toFixed(2)} ج.م. يا تقلّل الخصم لحد الحد ده، يا تدخّل كود المشرف (تاخده منه بالتليفون)، أو المشرف يرفع سقف الخصم من الإعدادات.`
-      : `الخصم (${combinedDiscountPercent.toFixed(2)}%) عدى الحد المسموح للمندوب (${discountCapPercent ?? 5}%) — أقصى خصم مسموح على الفاتورة دي ${discountCapBreach.maxAllowedAmount.toFixed(2)} ج.م. يا تقلّل الخصم لحد الحد ده، يا تدخّل كود المشرف (تاخده منه بالتليفون)، أو المشرف يرفع سقف الخصم من الإعدادات.`
+      ? `تجاوز الخصم على الصنف «${discountCapBreach.name}» (${discountCapBreach.percent.toFixed(2)}%) الحد المسموح للمندوب (${discountCapPercent ?? 5}%) — الحد الأقصى للصنف ${discountCapBreach.maxAllowedAmount.toFixed(2)} ج.م. يرجى تخفيض الخصم أو إدخال رمز المشرف (PIN).`
+      : `تجاوز الخصم (${combinedDiscountPercent.toFixed(2)}%) الحد المسموح للمندوب (${discountCapPercent ?? 5}%) — الحد الأقصى للفاتورة ${discountCapBreach.maxAllowedAmount.toFixed(2)} ج.م. يرجى تخفيض الخصم أو إدخال رمز المشرف (PIN).`
     : '';
 
   // Smart-discount cost floor preview: a rep discount (line +
@@ -561,7 +561,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
     // geofence warns and logs. Transfer reference is OPTIONAL
     // (owner decision 2026-12-24) — card/wallet never block on it.
     if (isCreditExceeded) {
-      setValidationError('العميل عدى سقف الائتمان، فالبيع الآجل مقفول. ارجع للشركة أو حصّل منه الأول، أو بيع نقدي. رفع السقف من إعدادات الشركة.');
+      setValidationError('تجاوز العميل حد الائتمان المسموح — البيع الآجل غير متاح حالياً، يرجى التحصيل أولاً أو البيع نقداً.');
       return;
     }
 
@@ -569,13 +569,13 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
       setValidationError(
         isDiscountAboveCap
           ? discountCapMessage
-          : 'الخصم عدى الحد المسموح لصنف في الفاتورة. يا تدخّل كود المشرف (تاخده منه بالتليفون) يا تقلّل الخصم عشان الفاتورة تعدي.',
+          : 'تجاوز الخصم الحد المسموح لأحد أصناف الفاتورة — يرجى إدخال رمز المشرف (PIN) أو تخفيض الخصم.',
       );
       return;
     }
 
     if (hasBonusItems && !hasActiveBogoPromotion) {
-      setValidationError('البونص المجاني مسموح بس ضمن عرض BOGO مفعّل من الإدارة. شيل أصناف البونص أو فعّل العرض من الإدارة.');
+      setValidationError('البونص المجاني متاح فقط ضمن عروض BOGO المفعلة من الإدارة — يرجى إزالة أصناف البونص أو تفعيل العرض.');
       return;
     }
 
@@ -802,7 +802,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
               htmlFor="van-supervisor-pin"
               style={{ color: '#c2410c', fontWeight: 800, fontSize: '12px' }}
             >
-              كود المشرف (PIN) — كلّم المشرف وخد الكود منه بالتليفون، أو قلّل الخصم
+              رمز المشرف (PIN) — أدخل الرمز المعتمد من المشرف أو خفّض الخصم
             </label>
             <input
               id="van-supervisor-pin"
@@ -826,7 +826,7 @@ export const VanSaleCheckoutModal: React.FC<VanSaleCheckoutModalProps> = ({
                 letterSpacing: '2px',
               }} data-lpignore="true" data-1p-ignore="true" data-form-type="other" />
             <span style={{ color: '#9a3412', fontSize: '11px', fontWeight: 600 }}>
-              الكود بيتحقق منه على السيرفر ومش بيتحفظ على الجهاز — اعتماد الخصم فوق الحد محتاج إنترنت، ولو مفيش اتصال قلّل الخصم.
+              يتم التحقق من الرمز عبر الخادم ولا يُحفظ على الجهاز — يتطلب اعتماد الخصم الإضافي اتصالاً بالإنترنت.
             </span>
           </div>
         )}

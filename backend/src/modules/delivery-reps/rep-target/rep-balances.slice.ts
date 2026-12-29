@@ -162,8 +162,8 @@ export function validateIsolatedRepCollection(params: {
       errorCode: 'REP_ISOLATED_BALANCE_EXCEEDED',
       errorMessage:
         companyPreviousBalance <= 0
-          ? `العميل له رصيد دائن عند الشركة بيغطي مديونيتك معه (${repPreviousBalance} ج.م) — ما تحصلش كاش تاني، الرصيد الدائن هيتخصم من فواتيره الجاية.`
-          : `العميل له رصيد دائن عند الشركة بيقلل اللي تقدر تحصله كاش دلوقتي — التحصيل ما يزيدش عن المستحق فعلاً عشان ما يتحصلش مرتين.`,
+          ? `للعميل رصيد دائن يغطي مديونيته الحالية (${repPreviousBalance} ج.م) — لا يلزم تحصيل نقدي، وسيُخصم الرصيد الدائن من فواتيره القادمة.`
+          : `للعميل رصيد دائن يُخصم من مستحقاته — يجب ألا يتجاوز التحصيل النقدي صافي الرصيد المستحق الفعلي.`,
       repPreviousBalance,
       repNewBalance: repPreviousBalance,
       companyPreviousBalance,

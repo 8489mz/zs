@@ -263,8 +263,8 @@ describe('import workbench chunking', () => {
     const summary = summarizeImportResult({ inserted: 2, updated: 214, warnings }, 216, 'عملاء.xlsx');
     expect(summary.kind).toBe('success');
     expect(summary.text).toContain('تمت العملية بنجاح (إضافة 2، تحديث 214)');
-    expect(summary.text).toContain('3 ملحوظة (الاستيراد نجح، دي مش أخطاء)');
-    expect(summary.text).toContain('رصيد افتتاحي اتجاهل');
+    expect(summary.text).toContain('3 ملاحظة (اكتمل الاستيراد بنجاح دون أخطاء)');
+    expect(summary.text).toContain('تم تجاهل الرصيد الافتتاحي');
     expect(summary.text).toContain(': 2');
     expect(summary.text).not.toContain('محمصه فرح');
     expect(summary.warnings).toEqual(warnings);

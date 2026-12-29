@@ -99,7 +99,7 @@ export function useVanItineraryNegativeVisit({ tripId, activeVisit, onEndVisit, 
   const getReasonLabel = (reason?: string) => {
     switch (reason) {
       case 'no_cash':
-        return 'مفيش نقدية / رفض الدفع';
+        return 'لا تتوفر سيولة / رفض الدفع';
       case 'shop_closed':
         return 'المحل مغلق';
       case 'sufficient_stock':

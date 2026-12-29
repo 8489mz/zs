@@ -746,7 +746,7 @@ export class RefundLegsClusterSlice {
     }
     if (legs.paymentMethod === 'card' || legs.paymentMethod === 'instapay' || legs.paymentMethod === 'vodafone_cash') {
       throw new AppError(
-        `الفاتورة دي مسددة (${saleLabel})، فمش هينفع الرد كاش أو خصم من الحساب — اختار «رصيد في حساب العميل» وهيتسجل له رصيد بعد موافقة المشرف`,
+        `الفاتورة مسددة (${saleLabel}) ولا يتاح الرد النقدي أو الخصم من الحساب — يرجى اختيار «رصيد في حساب العميل».`,
         'REFUND_METHOD_MISMATCH',
         400,
       );
@@ -754,14 +754,14 @@ export class RefundLegsClusterSlice {
     if (refundMethod === 'cash') {
       if (amount > cashRemaining + tolerance) {
         throw new AppError(
-          `مش هينفع الرد كاش: قيمة المرتجع ${amount} ج.م، والمسدد كاش المتبقي من الفاتورة ${cashRemaining} ج.م بس (الفاتورة ${saleLabel}، المتبقي آجل ${creditRemaining} ج.م) — اختار «رصيد في حساب العميل» أو قلّل المرتجع`,
+          `يتعذر الرد النقدي: قيمة المرتجع (${amount} ج.م) تتجاوز المسدد نقداً المتبقي (${cashRemaining} ج.م) — اختر «رصيد في حساب العميل» أو خفّض قيمة المرتجع.`,
           'REFUND_METHOD_MISMATCH',
           400,
         );
       }
     } else if (amount > creditRemaining + tolerance) {
       throw new AppError(
-        `مش هينفع خصم من الحساب: قيمة المرتجع ${amount} ج.م، والمتبقي آجل من الفاتورة ${creditRemaining} ج.م بس (الفاتورة ${saleLabel}، المسدد كاش ${cashRemaining} ج.م) — اختار «رصيد في حساب العميل» وهيبقى له رصيد بعد موافقة المشرف، أو اختار الدفع كاش`,
+        `يتعذر الخصم من الحساب: قيمة المرتجع (${amount} ج.م) تتجاوز المتبقي الآجل (${creditRemaining} ج.م) — اختر «رصيد في حساب العميل» أو الرد النقدي.`,
         'REFUND_METHOD_MISMATCH',
         400,
       );

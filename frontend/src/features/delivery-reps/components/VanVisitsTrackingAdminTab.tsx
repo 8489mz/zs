@@ -461,11 +461,11 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                               their own badge; a null distance never renders as 0م. */}
                           {v.gpsReason === 'rep_gps_missing' ? (
                             <span style={{ backgroundColor: '#fef2f2', color: '#991b1b', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
-                              بدون GPS من التليفون{v.gpsMissingReason ? ` (${formatGpsMissingReasonAr(v.gpsMissingReason)})` : ''}
+                              بدون GPS من الجهاز{v.gpsMissingReason ? ` (${formatGpsMissingReasonAr(v.gpsMissingReason)})` : ''}
                             </span>
                           ) : v.isUnmappedCustomer ? (
                             <span style={{ backgroundColor: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
-                              GPS المندوب مسجل — موقع المحل لسه بيتعلم
+                              تم تسجيل GPS المندوب — موقع المحل قيد التعلّم
                             </span>
                           ) : v.isGeofenceValid ? (
                             <span style={{ backgroundColor: '#ecfdf5', color: '#065f46', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>

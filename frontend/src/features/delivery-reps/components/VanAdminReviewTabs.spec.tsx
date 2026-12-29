@@ -48,11 +48,12 @@ describe('van admin review tabs', () => {
 
   it('distinguishes confirmed learned locations from pending learning and formats observation timestamps without seconds', async () => {
     const { container } = wrap(<VanCustomerLocationAdminTab />);
-    expect(await screen.findByText(/مكان متعلم ✓/)).toBeTruthy();
-    expect(screen.getByText(/لسه بيتعلم \(2 نقطة\)/)).toBeTruthy();
+    expect(await screen.findByText(/ماركت السلام/)).toBeTruthy();
+    expect(screen.getAllByText(/موقع مؤكد/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/قيد التعلّم \(2 نقطة\)/)).toBeTruthy();
 
     // Filtering by learned shows only confirmed customers.
-    fireEvent.click(screen.getByRole('button', { name: 'مكان متعلم' }));
+    fireEvent.click(screen.getByRole('button', { name: 'موقع مؤكد' }));
     expect(screen.queryByText(/بقالة النور/)).toBeNull();
     expect(screen.getByText(/ماركت السلام/)).toBeTruthy();
 

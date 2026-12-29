@@ -104,7 +104,7 @@ export function ProductsWorkspace() {
           <FormSection title={t('products.empty_title', 'ابدأ بإضافة أول صنف')} actions={<span className="nav-pill">{t('products.empty_step', 'خطوة البداية')}</span>}>
             <div className="page-stack">
               <div className="muted">
-                {t('products.empty_desc', 'لسه ما فيش أصناف مضافة. ابدأ بإضافة أول صنف للنشاط، وبعدها السجل والعروض والباركود والملصقات هتبقى متاحة مباشرة من كل سطر.')}
+                {t('products.empty_desc', 'لا توجد أصناف مضافة حتى الآن. ابدأ بإضافة أول صنف لتفعيل السجل والعروض والباركود والملصقات مباشرة من كل سطر.')}
               </div>
               <div className="actions compact-actions">
                 <Button onClick={() => navigate('/products/new')}>{defaultProductKind === 'fashion' ? t('products.add_first_model', 'إضافة أول موديل الآن') : t('products.add_first_product', 'إضافة أول صنف الآن')}</Button>

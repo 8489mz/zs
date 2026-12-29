@@ -192,12 +192,12 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     // 10% line discount against a 5% cap (owner decision
     // 2026-12-24): two options — supervisor code by phone, or
     // reduce the discount.
-    expect(screen.getByText(/عدى الحد المسموح/)).toBeTruthy();
+    expect(screen.getByText(/تجاوز الخصم/)).toBeTruthy();
     expect(screen.getByPlaceholderText(/PIN/)).toBeTruthy();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/تاخده منه بالتليفون/)).toBeTruthy();
-    expect(screen.getAllByText(/تقلّل الخصم لحد الحد ده/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/رمز المشرف \(PIN\)/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/تخفيض الخصم/).length).toBeGreaterThan(0);
   });
 
   it('INV-VAN-DISCOUNT-CAP-MESSAGE-NAMES-LINE: combined 4.57% under the cap but one line at 10% names that line, never claims 4.57% exceeded 5%', () => {
@@ -223,12 +223,12 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
     // Max allowed discount on that line in EGP (5% of 1000) and
     // the three ways out: reduce, supervisor PIN, or supervisor
     // raises the cap in settings.
-    expect(screen.getByText(/أقصى خصم مسموح على الصنف ده 50\.00 ج\.م/)).toBeTruthy();
-    expect(screen.getByText(/يرفع سقف الخصم/)).toBeTruthy();
-    expect(screen.queryByText(/\(4\.57%\) عدى الحد/)).toBeNull();
+    expect(screen.getByText(/الحد الأقصى للصنف 50\.00 ج\.م/)).toBeTruthy();
+    expect(screen.getByText(/رفع سقف الخصم/)).toBeTruthy();
+    expect(screen.queryByText(/\(4\.57%\)/)).toBeNull();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.queryByText(/\(4\.57%\) عدى الحد/)).toBeNull();
+    expect(screen.queryByText(/\(4\.57%\)/)).toBeNull();
   });
 
   it('smart discount: entering the supervisor code confirms and passes supervisorOverridePin', () => {
@@ -253,7 +253,7 @@ describe('VanSaleCheckoutModal WhatsApp share default (P11)', () => {
       cart: [{ productId: 1, name: 'سكر', qty: 10, unitPrice: 100, lineDiscount: 30, costPrice: 98 }],
       discountCapPercent: 5,
     });
-    expect(screen.getByText(/الحد المسموح لصنف/)).toBeTruthy();
+    expect(screen.getByText(/الحد المسموح لأحد أصناف الفاتورة/)).toBeTruthy();
     expect(screen.queryByText(/98/)).toBeNull();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
@@ -297,7 +297,7 @@ describe('VanSaleCheckoutModal bonus BOGO gate (INV-VAN-BONUS-PRICE-RESTORE, P1 
     expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/شيل أصناف البونص/)).toBeTruthy();
+    expect(screen.getByText(/إزالة أصناف البونص/)).toBeTruthy();
   });
 
   it('case 2: a bonus line with an active BOGO confirms', () => {
@@ -323,7 +323,7 @@ describe('VanSaleCheckoutModal bonus BOGO gate (INV-VAN-BONUS-PRICE-RESTORE, P1 
     });
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/شيل أصناف البونص/)).toBeTruthy();
+    expect(screen.getByText(/إزالة أصناف البونص/)).toBeTruthy();
   });
 });
 
@@ -432,7 +432,7 @@ describe('VanSaleCheckoutModal no supervisor PIN in selling (owner decision 2026
     expect(screen.queryByPlaceholderText(/PIN/)).toBeNull();
     fireEvent.click(screen.getByText(CONFIRM_LABEL));
     expect(onConfirmCheckout).not.toHaveBeenCalled();
-    expect(screen.getByText(/رفع السقف من إعدادات الشركة/)).toBeTruthy();
+    expect(screen.getAllByText(/تجاوز العميل حد الائتمان المسموح/).length).toBeGreaterThan(0);
   });
 
   it('geofence: credit sale far from a known customer location warns but confirms', async () => {
@@ -457,7 +457,7 @@ describe('VanSaleCheckoutModal no supervisor PIN in selling (owner decision 2026
         },
       });
       fireEvent.click(screen.getByText('آجل (بالكامل)'));
-      expect(await screen.findByText(/تحذير: موقعك يبعد/)).toBeTruthy();
+      expect(await screen.findByText(/تنبيه: موقعك الحالي يبعد/)).toBeTruthy();
       fireEvent.click(screen.getByText(CONFIRM_LABEL));
       expect(onConfirmCheckout).toHaveBeenCalledTimes(1);
       expect(onConfirmCheckout.mock.calls[0][0].geofenceWarning).toMatch(/خارج نطاق موقع العميل/);
