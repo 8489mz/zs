@@ -43,6 +43,82 @@ export function isCashBankAccount(
   return a?.flags?.isCashBank === true;
 }
 
+export type JournalSourceLink = {
+  kind: string;
+  labelAr: string;
+  labelEn: string;
+  route: string | null;
+  entityId: number | null;
+  isHistoricalUnlinked: boolean;
+};
+
+export type AccountLedgerQueryParams = {
+  dateFrom?: string;
+  dateTo?: string;
+  branchId?: number;
+  sourceType?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+export type AccountLedgerEntryRow = {
+  lineId: string;
+  journalEntryId: string;
+  entryNo: string;
+  entryDate: string;
+  postedAt: string | null;
+  description: string;
+  lineDescription: string;
+  sourceType: string;
+  sourceId: string;
+  sourceLink: JournalSourceLink;
+  debit: number;
+  credit: number;
+  runningBalance: number;
+  repName: string;
+  costCenterName: string;
+  createdByName: string;
+  postedByName: string;
+  reversedByEntryId: string | null;
+  reversalOfEntryId: string | null;
+  isReversed: boolean;
+  isReversal: boolean;
+};
+
+export type AccountLedgerResponse = {
+  account: {
+    id: string;
+    code: string;
+    nameAr: string;
+    nameEn: string;
+    accountType: string;
+    accountGroup: string;
+    normalBalance: string;
+    isActive: boolean;
+  };
+  period: {
+    dateFrom: string | null;
+    dateTo: string | null;
+    timezone: string;
+  };
+  summary: {
+    openingBalance: number;
+    periodDebit: number;
+    periodCredit: number;
+    closingBalance: number;
+    totalItems: number;
+    sourceBreakdown: Array<{ sourceType: string; debit: number; credit: number; net: number; count: number }>;
+  };
+  entries: AccountLedgerEntryRow[];
+  pagination: {
+    page: number;
+    pageSize: number;
+    totalItems: number;
+    totalPages: number;
+  };
+};
+
 export type JournalEntryListItem = {
   id: string;
   entryNo: string;
@@ -50,7 +126,13 @@ export type JournalEntryListItem = {
   description: string;
   sourceType: string;
   sourceId: string;
+  sourceLink?: JournalSourceLink;
   status: 'draft' | 'posted' | 'cancelled' | string;
+  totalDebit?: number;
+  reversedByEntryId?: string | null;
+  reversalOfEntryId?: string | null;
+  createdByName?: string;
+  postedByName?: string;
   repName?: string;
   costCenterName?: string;
 };
@@ -79,7 +161,11 @@ export type JournalEntryDetail = {
   description: string;
   sourceType: string;
   sourceId: string;
+  sourceLink?: JournalSourceLink;
   status: 'draft' | 'posted' | 'cancelled' | string;
+  createdByName?: string;
+  postedByName?: string;
+  cancelledByName?: string;
   lines: JournalEntryLine[];
   totals?: {
     debit: number;
@@ -89,6 +175,7 @@ export type JournalEntryDetail = {
 };
 
 export type FinancialSummaryBreakdownRow = {
+  accountId?: string;
   accountCode: string;
   accountNameAr: string;
   amount: number;
@@ -254,6 +341,17 @@ export type CreateManualJournalEntryPayload = {
 
 export const accountingApi = {
   accounts: () => http<{ accounts: AccountingAccount[] }>('/api/accounting/accounts'),
+  accountLedger: (accountId: string, query?: AccountLedgerQueryParams) => {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(query || {})) {
+      if (value === undefined || value === null || String(value).trim() === '') continue;
+      search.set(key, String(value));
+    }
+    const suffix = search.toString();
+    return http<AccountLedgerResponse>(
+      `/api/accounting/accounts/${encodeURIComponent(accountId)}/ledger${suffix ? `?${suffix}` : ''}`,
+    );
+  },
   createAccount: (body: Partial<AccountingAccount>) => http<{ ok: boolean; accountId: string }>('/api/accounting/accounts', { method: 'POST', body: JSON.stringify(body) }),
   updateAccount: (id: string, body: Partial<AccountingAccount>) => http<{ ok: boolean }>(`/api/accounting/accounts/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteAccount: (id: string) => http<{ ok: boolean }>(`/api/accounting/accounts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -560,6 +658,8 @@ export interface TrialBalanceRow {
   // 1130 only: customer debt vs cash in rep custody, reconciling to
   // the row total (computed by the backend, display-only here).
   receivableSplit?: { customer: number; custody: number; total: number };
+  // 7200 / 7220 read-side source breakdown so owners immediately see what caused the balance.
+  sourceBreakdown?: Array<{ sourceType: string; net: number; count: number }>;
 }
 
 export interface TrialBalanceReportData {

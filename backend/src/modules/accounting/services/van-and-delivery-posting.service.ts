@@ -16,6 +16,7 @@ import { PostDeliveryRepSettlementSlice } from './van-and-delivery-posting/post-
 import { PostDeliveryRepPrepaidVarianceSlice } from './van-and-delivery-posting/post-delivery-rep-prepaid-variance.slice';
 import { PostRepShortageCashCollectionSlice } from './van-and-delivery-posting/post-rep-shortage-cash-collection.slice';
 import { PostRepShortageWaiverSlice } from './van-and-delivery-posting/post-rep-shortage-waiver.slice';
+import { PostRepShortageTransferCorrectionSlice } from './van-and-delivery-posting/post-rep-shortage-transfer-correction.slice';
 import { PostRepExpenseReimbursementSlice } from './van-and-delivery-posting/post-rep-expense-reimbursement.slice';
 import { PostVanTripSettlementSlice } from './van-and-delivery-posting/post-van-trip-settlement.slice';
 import { PostVanStockTransferSlice } from './van-and-delivery-posting/post-van-stock-transfer.slice';
@@ -126,6 +127,20 @@ export class VanAndDeliveryPostingService {
       toMoney: (value, digits) => this.toMoney(value, digits),
       resolveSystemAccountByCode: (queryable, tenantId, code) =>
         this.resolveSystemAccountByCode(queryable, tenantId, code),
+      postDomainJournal: (queryable, params) => this.postDomainJournal(queryable, params),
+    }));
+  }
+
+  private postRepShortageTransferCorrectionSliceInstance?: PostRepShortageTransferCorrectionSlice;
+  private get postRepShortageTransferCorrectionSlice(): PostRepShortageTransferCorrectionSlice {
+    return (this.postRepShortageTransferCorrectionSliceInstance ??= new PostRepShortageTransferCorrectionSlice({
+      ensureTenantFoundation: (queryable, auth) => this.ensureTenantFoundation(queryable, auth),
+      toMoney: (value, digits) => this.toMoney(value, digits),
+      resolveSystemAccountByCode: (queryable, tenantId, code) =>
+        this.resolveSystemAccountByCode(queryable, tenantId, code),
+      resolveAccountWithFallback: (queryable, tenantId, configuredId, fallbackCode) =>
+        this.resolveAccountWithFallback(queryable, tenantId, configuredId, fallbackCode),
+      getTenantAccountingSettings: (queryable, tenantId) => this.getTenantAccountingSettings(queryable, tenantId),
       postDomainJournal: (queryable, params) => this.postDomainJournal(queryable, params),
     }));
   }
@@ -308,6 +323,7 @@ export class VanAndDeliveryPostingService {
     params: {
       amount: number;
       entryType?: 'cash_shortage' | 'stock_shortage' | 'expense_reimbursement_due';
+      expenseAccountCode?: '7200' | '7220';
       branchId: number | null;
       locationId: number | null;
       repId?: number | null;
@@ -317,6 +333,58 @@ export class VanAndDeliveryPostingService {
     auth: AuthContext,
   ): Promise<number> {
     return this.postRepShortageWaiverSlice.postRepShortageWaiver(queryable, settlementItemId, params, auth);
+  }
+
+  async postRepShortageWaiverReversal(
+    queryable: DbOrTx,
+    resolutionId: number,
+    params: {
+      settlementItemId: number;
+      originalWaiverJournalId: number;
+      amount: number;
+      priorYearCreditAccountCode?: '7100' | '3200' | null;
+      reason: string;
+      branchId: number | null;
+      locationId: number | null;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
+    },
+    auth: AuthContext,
+  ): Promise<{ journalEntryId: number; creditAccountCode: string; isPriorFiscalYearClosed: boolean }> {
+    return this.postRepShortageTransferCorrectionSlice.postRepShortageWaiverReversal(
+      queryable,
+      resolutionId,
+      params,
+      auth,
+    );
+  }
+
+  async postRepShortageTransferSettlement(
+    queryable: DbOrTx,
+    resolutionId: number,
+    params: {
+      settlementItemId: number;
+      tripId?: number | null;
+      amount: number;
+      transferChannel: 'instapay' | 'wallet' | 'bank_transfer' | 'owner_personal' | 'clearing';
+      transferReference: string;
+      targetAccountId?: number | null;
+      reason: string;
+      branchId: number | null;
+      locationId: number | null;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
+    },
+    auth: AuthContext,
+  ): Promise<{ journalEntryId: number; targetAccountId: number; targetAccountCode: string; wroteTreasuryRow: boolean }> {
+    return this.postRepShortageTransferCorrectionSlice.postRepShortageTransferSettlement(
+      queryable,
+      resolutionId,
+      params,
+      auth,
+    );
   }
 
   async postRepExpenseReimbursementPayout(

@@ -15,6 +15,7 @@ import { AccountingService } from './accounting.service';
 import { AccountingTenantFoundationService } from './accounting-tenant-foundation.service';
 import { BalanceSheetService } from './services/balance-sheet.service';
 import { TrialBalanceService } from './services/trial-balance.service';
+import { AccountLedgerService } from './services/account-ledger.service';
 import { CashFlowService } from './services/cash-flow.service';
 import { AgedDebtsService } from './services/aged-debts.service';
 import { PdcChequesService } from './services/pdc-cheques.service';
@@ -47,6 +48,7 @@ import { ArCollectionsService } from './services/ar-collections.service';
     { provide: TenantAccountingFoundationPort, useExisting: AccountingTenantFoundationService },
     BalanceSheetService,
     TrialBalanceService,
+    AccountLedgerService,
     CashFlowService,
     AgedDebtsService,
     PdcChequesService,
@@ -72,6 +74,7 @@ import { ArCollectionsService } from './services/ar-collections.service';
     TenantAccountingFoundationPort,
     BalanceSheetService,
     TrialBalanceService,
+    AccountLedgerService,
     CashFlowService,
     AgedDebtsService,
     PdcChequesService,

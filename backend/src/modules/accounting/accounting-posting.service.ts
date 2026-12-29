@@ -686,6 +686,7 @@ export class AccountingPostingService {
     params: {
       amount: number;
       entryType?: 'cash_shortage' | 'stock_shortage' | 'expense_reimbursement_due';
+      expenseAccountCode?: '7200' | '7220';
       branchId: number | null;
       locationId: number | null;
       repId?: number | null;
@@ -695,6 +696,48 @@ export class AccountingPostingService {
     auth: AuthContext,
   ): Promise<number> {
     return this.vanAndDeliveryPosting.postRepShortageWaiver(queryable, settlementItemId, params, auth);
+  }
+
+  async postRepShortageWaiverReversal(
+    queryable: DbOrTx,
+    resolutionId: number,
+    params: {
+      settlementItemId: number;
+      originalWaiverJournalId: number;
+      amount: number;
+      priorYearCreditAccountCode?: '7100' | '3200' | null;
+      reason: string;
+      branchId: number | null;
+      locationId: number | null;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
+    },
+    auth: AuthContext,
+  ): Promise<{ journalEntryId: number; creditAccountCode: string; isPriorFiscalYearClosed: boolean }> {
+    return this.vanAndDeliveryPosting.postRepShortageWaiverReversal(queryable, resolutionId, params, auth);
+  }
+
+  async postRepShortageTransferSettlement(
+    queryable: DbOrTx,
+    resolutionId: number,
+    params: {
+      settlementItemId: number;
+      tripId?: number | null;
+      amount: number;
+      transferChannel: 'instapay' | 'wallet' | 'bank_transfer' | 'owner_personal' | 'clearing';
+      transferReference: string;
+      targetAccountId?: number | null;
+      reason: string;
+      branchId: number | null;
+      locationId: number | null;
+      repId?: number | null;
+      repName?: string | null;
+      costCenterId?: number | null;
+    },
+    auth: AuthContext,
+  ): Promise<{ journalEntryId: number; targetAccountId: number; targetAccountCode: string; wroteTreasuryRow: boolean }> {
+    return this.vanAndDeliveryPosting.postRepShortageTransferSettlement(queryable, resolutionId, params, auth);
   }
 
   async postRepExpenseReimbursementPayout(

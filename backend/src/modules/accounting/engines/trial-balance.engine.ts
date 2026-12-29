@@ -33,6 +33,17 @@ export interface ReceivableSplitInput {
   customer: number;
 }
 
+export interface AccountSourceBreakdownItem {
+  sourceType: string;
+  net: number;
+  count: number;
+}
+
+export interface AccountSourceBreakdownInput {
+  accountId: number;
+  items: AccountSourceBreakdownItem[];
+}
+
 export interface TrialBalanceRow {
   id: number;
   code: string;
@@ -47,6 +58,8 @@ export interface TrialBalanceRow {
   credit: number;
   /** 1130 only: customer legs vs rep-custody legs vs row total. */
   receivableSplit?: { customer: number; custody: number; total: number };
+  /** 7200 / 7220 read-side breakdown by source_type so users immediately see what formed the loss balance. */
+  sourceBreakdown?: AccountSourceBreakdownItem[];
 }
 
 export interface TrialBalanceReportData {
@@ -72,6 +85,7 @@ export function buildTrialBalance(
   sums: TrialBalanceSumsInput[],
   digits: MoneyDigits = 2,
   receivableSplitInput?: ReceivableSplitInput,
+  sourceBreakdownInputs?: AccountSourceBreakdownInput[],
 ): TrialBalanceReportData {
   const sumsByAccountId = new Map<number, { debit: number; credit: number }>();
   for (const row of sums) {
@@ -79,6 +93,20 @@ export function buildTrialBalance(
       debit: toMoney(row.totalDebit, digits),
       credit: toMoney(row.totalCredit, digits),
     });
+  }
+  const breakdownByAccountId = new Map<number, AccountSourceBreakdownItem[]>();
+  for (const entry of sourceBreakdownInputs || []) {
+    const cleaned = (entry.items || [])
+      .map((item) => ({
+        sourceType: String(item.sourceType || 'manual'),
+        net: toMoney(item.net, digits),
+        count: Math.max(0, Number(item.count || 0)),
+      }))
+      .filter((item) => Math.abs(item.net) > 0 && item.count > 0)
+      .sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
+    if (cleaned.length > 0) {
+      breakdownByAccountId.set(Number(entry.accountId), cleaned);
+    }
   }
 
   const rows: TrialBalanceRow[] = [...accounts]
@@ -108,6 +136,10 @@ export function buildTrialBalance(
       ) {
         const customer = toMoney(receivableSplitInput.customer, digits);
         row.receivableSplit = { customer, custody: toMoney(net - customer, digits), total: net };
+      }
+      const breakdown = breakdownByAccountId.get(Number(acc.id));
+      if (breakdown && Math.abs(net) > 0) {
+        row.sourceBreakdown = breakdown;
       }
       return row;
     });

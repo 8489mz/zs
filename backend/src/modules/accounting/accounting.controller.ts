@@ -25,6 +25,7 @@ import { requireTenantScope } from '../../core/auth/utils/tenant-boundary';
 import { AccountingService } from './accounting.service';
 import {
   CashMovementQueryDto,
+  AccountLedgerQueryDto,
   FinancialSummaryQueryDto,
   InventoryValueQueryDto,
   JournalEntriesQueryDto,
@@ -44,6 +45,7 @@ import {
 
 import { BalanceSheetService } from './services/balance-sheet.service';
 import { TrialBalanceService } from './services/trial-balance.service';
+import { AccountLedgerService } from './services/account-ledger.service';
 import { CashFlowService } from './services/cash-flow.service';
 import { AgedDebtsService } from './services/aged-debts.service';
 import {
@@ -94,6 +96,7 @@ export class AccountingController {
     private readonly accountingService: AccountingService,
     private readonly balanceSheetService: BalanceSheetService,
     private readonly trialBalanceService: TrialBalanceService,
+    private readonly accountLedgerService: AccountLedgerService,
     private readonly cashFlowService: CashFlowService,
     private readonly agedDebtsService: AgedDebtsService,
     private readonly pdcChequesService: PdcChequesService,
@@ -136,6 +139,15 @@ export class AccountingController {
   @Post('accounts')
   createAccount(@Body() dto: CreateAccountDto, @Req() req: RequestWithAuth): Promise<Record<string, unknown>> {
     return this.accountingService.createAccount(dto, req.authContext!);
+  }
+
+  @Get('accounts/:id/ledger')
+  getAccountLedger(
+    @Param('id', ParseIntPipe) id: number,
+    @Query() query: AccountLedgerQueryDto,
+    @Req() req: RequestWithAuth,
+  ) {
+    return this.accountLedgerService.getAccountLedger(id, query, req.authContext!);
   }
 
   @Put('accounts/:id')

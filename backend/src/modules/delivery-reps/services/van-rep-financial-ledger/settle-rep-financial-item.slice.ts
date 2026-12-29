@@ -20,10 +20,10 @@ export type SettleRepFinancialItemBoundDeps = {
     tenantId: string,
     accountId: string,
     item: { rep_id?: number | null; trip_id?: number | null; amount?: number | string | null },
-    payload: { reason?: string; notes?: string; supervisorPin?: string },
+    payload: { reason?: string; notes?: string; waiverReasonCode?: string; supervisorPin?: string },
     actorUserId: number | null,
     auth: AuthContext,
-  ): Promise<{ soloOverrideUsed: boolean; waiverAmount: number }>;
+  ): Promise<{ soloOverrideUsed: boolean; settledWithSharedPin: boolean; waiverAmount: number }>;
   assertRepStockShortageCustodyLeg(
     trx: any,
     tenantId: string,
@@ -93,10 +93,10 @@ export class SettleRepFinancialItemSlice {
     tenantId: string,
     accountId: string,
     item: { rep_id?: number | null; trip_id?: number | null; amount?: number | string | null },
-    payload: { reason?: string; notes?: string; supervisorPin?: string },
+    payload: { reason?: string; notes?: string; waiverReasonCode?: string; supervisorPin?: string },
     actorUserId: number | null,
     auth: AuthContext,
-  ): Promise<{ soloOverrideUsed: boolean; waiverAmount: number }> {
+  ): Promise<{ soloOverrideUsed: boolean; settledWithSharedPin: boolean; waiverAmount: number }> {
     return this.bound.assertRepWaiverApproval(trxAny, tenantId, accountId, item, payload, actorUserId, auth);
   }
 
@@ -224,6 +224,9 @@ export class SettleRepFinancialItemSlice {
       method: 'cash' | 'waiver';
       notes?: string;
       reason?: string;
+      waiverReasonCode?: string;
+      evidenceUrl?: string;
+      soloOverrideAcknowledged?: boolean;
       supervisorPin?: string;
     },
     authContext: AuthContext,
@@ -248,7 +251,7 @@ export class SettleRepFinancialItemSlice {
           throw new AppError('بند التسوية غير موجود', 'SETTLEMENT_NOT_FOUND', 404);
         }
 
-        if (item.status !== 'pending') {
+        if (item.status !== 'pending' && item.status !== 'under_review') {
           throw new AppError('تمت تسوية هذا البند أو إعفاؤه مسبقاً', 'ALREADY_SETTLED', 400);
         }
 
@@ -277,6 +280,9 @@ export class SettleRepFinancialItemSlice {
             `${item.notes ? item.notes + ' | ' : ''}${waiverReason}` +
             (waiverGate.soloOverrideUsed
               ? ` — اعتماد منفرد بقرار إداري — سوّى ${authContext.username} الرحلة واعتمد إعفاء عجز ${waiverGate.waiverAmount} بنفسه`
+              : '') +
+            (waiverGate.settledWithSharedPin
+              ? ` — تنبيه رقابي: تصفية الرحلة الأصلية تمت برمز المدير المشترك (لا مشرف فردي مسجّل على التصفية)`
               : '');
           // INV-VAN-REP-SHORTAGE-WAIVER-REVERSAL + P1-34: a pending
           // shortage charged to the rep at trip settlement (stock:
@@ -354,12 +360,22 @@ export class SettleRepFinancialItemSlice {
                     waiverBranchId = waiverVanLocRow?.branch_id ? Number(waiverVanLocRow.branch_id) : null;
                   }
                 }
+                const dedicatedAcctSetting = await trxAny
+                  .selectFrom('settings')
+                  .select(['value'])
+                  .where('tenant_id', '=', tenantId)
+                  .where('key', '=', 'van_waiver_use_dedicated_account')
+                  .executeTakeFirst()
+                  .catch(() => null);
+                const useDedicated7220 = String(dedicatedAcctSetting?.value || '').toLowerCase() === 'true';
+
                 journalEntryId = await this.accountingPosting.postRepShortageWaiver(
                   trx,
                   id,
                   {
                     amount: waiverAmount,
                     entryType: waiverEntryType,
+                    expenseAccountCode: useDedicated7220 ? '7220' : '7200',
                     branchId: waiverBranchId,
                     locationId: waiverLocationId,
                     repId: item.rep_id ? Number(item.rep_id) : null,
@@ -369,6 +385,15 @@ export class SettleRepFinancialItemSlice {
               }
             }
           }
+          const govColsCheck = await sql<{ exists: boolean }>`
+            SELECT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_name = 'van_rep_financial_settlements'
+                AND column_name = 'waiver_reason_code'
+            ) AS exists
+          `.execute(trxAny);
+          const hasGovCols = govColsCheck.rows[0]?.exists === true;
+
           const waived = await trxAny
             .updateTable('van_rep_financial_settlements')
             .set({
@@ -378,11 +403,17 @@ export class SettleRepFinancialItemSlice {
               settled_by: actorUserId,
               receipt_voucher_no: null,
               notes: waiverNotes + waiverRecordOnlyMarker,
+              ...(hasGovCols
+                ? {
+                    waiver_reason_code: payload.waiverReasonCode?.trim() || null,
+                    waiver_evidence_url: payload.evidenceUrl?.trim() || null,
+                  }
+                : {}),
               updated_at: sql`NOW()`,
             })
             .where('id', '=', id)
             .where('tenant_id', '=', tenantId)
-            .where('status', '=', 'pending')
+            .where('status', 'in', ['pending', 'under_review'])
             .returning('id')
             .execute();
           if (waived.length !== 1) {
@@ -400,12 +431,26 @@ export class SettleRepFinancialItemSlice {
               { eventCode: 'REP_WAIVER_SOLO_ADMIN_OVERRIDE' },
             );
           }
+          if (waiverGate.settledWithSharedPin) {
+            await this.audit.logWithExecutor(
+              trxAny,
+              'إعفاء عجز لرحلة مصفّاة برمز مدير مشترك',
+              `اعتمد ${authContext.username} إعفاء عجز #${id} بمبلغ ${waiverGate.waiverAmount} لرحلة #${item.trip_id || '-'} تم تصفيتها برمز المدير المشترك (settled_by=NULL)`,
+              authContext,
+              { eventCode: 'REP_WAIVER_SHARED_PIN_TRIP' },
+            );
+          }
           return {
             ok: true,
             id,
             status: 'waived',
             receiptVoucherNo: null,
             journalEntryId,
+            soloOverrideUsed: waiverGate.soloOverrideUsed,
+            settledWithSharedPin: waiverGate.settledWithSharedPin,
+            waiverAmount: waiverGate.waiverAmount,
+            repId: item.rep_id ? Number(item.rep_id) : null,
+            tripId: item.trip_id ? Number(item.trip_id) : null,
           };
         }
 
@@ -529,7 +574,7 @@ export class SettleRepFinancialItemSlice {
           })
           .where('id', '=', id)
           .where('tenant_id', '=', tenantId)
-          .where('status', '=', 'pending')
+          .where('status', 'in', ['pending', 'under_review'])
           .returning('id')
           .execute();
         if (settled.length !== 1) {

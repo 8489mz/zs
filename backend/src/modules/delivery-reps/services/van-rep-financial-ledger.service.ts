@@ -122,6 +122,9 @@ export class VanRepFinancialLedgerService {
       method: 'cash' | 'waiver';
       notes?: string;
       reason?: string;
+      waiverReasonCode?: string;
+      evidenceUrl?: string;
+      soloOverrideAcknowledged?: boolean;
       supervisorPin?: string;
     },
     authContext: AuthContext,

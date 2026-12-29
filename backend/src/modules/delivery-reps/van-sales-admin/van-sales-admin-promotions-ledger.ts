@@ -123,7 +123,15 @@ export class VanSalesAdminPromotionsLedgerSlice {
   async settleRepFinancialItem(
     req: RequestWithAuth,
     id: number,
-    body: { method: 'cash' | 'waiver'; notes?: string; reason?: string; supervisorPin?: string },
+    body: {
+      method: 'cash' | 'waiver';
+      notes?: string;
+      reason?: string;
+      waiverReasonCode?: string;
+      evidenceUrl?: string;
+      soloOverrideAcknowledged?: boolean;
+      supervisorPin?: string;
+    },
   ) {
     const { tenantId, accountId } = requireTenantScope(req.authContext!);
     return this.vanSalesService.settleRepFinancialItem(tenantId, accountId, id, body, req.authContext!);

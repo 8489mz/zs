@@ -107,6 +107,7 @@ export class AccountingReportsService {
         join.onRef('a.id', '=', 'l.account_id').onRef('a.tenant_id', '=', 'l.tenant_id'),
       )
       .select([
+        'a.id as account_id',
         'a.code as account_code',
         'a.name_ar as account_name_ar',
         'a.account_type as account_type',
@@ -136,6 +137,7 @@ export class AccountingReportsService {
 
     const rows = await query
       .groupBy([
+        'a.id',
         'a.code',
         'a.name_ar',
         'a.account_type',
@@ -162,11 +164,21 @@ export class AccountingReportsService {
     let cashDebits = 0;
     let cashCredits = 0;
 
-    const revenueBreakdown = new Map<string, { accountCode: string; accountNameAr: string; amount: number }>();
-    const expenseBreakdown = new Map<string, { accountCode: string; accountNameAr: string; amount: number }>();
-    const cashBreakdown = new Map<string, { accountCode: string; accountNameAr: string; amount: number }>();
+    const revenueBreakdown = new Map<
+      string,
+      { accountId: string; accountCode: string; accountNameAr: string; amount: number }
+    >();
+    const expenseBreakdown = new Map<
+      string,
+      { accountId: string; accountCode: string; accountNameAr: string; amount: number }
+    >();
+    const cashBreakdown = new Map<
+      string,
+      { accountId: string; accountCode: string; accountNameAr: string; amount: number }
+    >();
 
     for (const row of rows) {
+      const accountId = String(row.account_id || '');
       const code = String(row.account_code || '');
       const accountNameAr = String(row.account_name_ar || '');
       const accountType = String(row.account_type || '');
@@ -185,7 +197,7 @@ export class AccountingReportsService {
           } else {
             grossSales = this.toMoney(grossSales + revenueMovement, digits);
           }
-          const current = revenueBreakdown.get(code) || { accountCode: code, accountNameAr, amount: 0 };
+          const current = revenueBreakdown.get(code) || { accountId, accountCode: code, accountNameAr, amount: 0 };
           current.amount = this.toMoney(current.amount + revenueMovement, digits);
           revenueBreakdown.set(code, current);
         }
@@ -211,7 +223,7 @@ export class AccountingReportsService {
         accountGroup !== 'cogs';
       if (isOperatingExpense) {
         operatingExpenses = this.toMoney(operatingExpenses + expenseMovement, digits);
-        const current = expenseBreakdown.get(code) || { accountCode: code, accountNameAr, amount: 0 };
+        const current = expenseBreakdown.get(code) || { accountId, accountCode: code, accountNameAr, amount: 0 };
         current.amount = this.toMoney(current.amount + expenseMovement, digits);
         expenseBreakdown.set(code, current);
       }
@@ -220,7 +232,7 @@ export class AccountingReportsService {
         cashDebits = this.toMoney(cashDebits + Math.max(0, debit), digits);
         cashCredits = this.toMoney(cashCredits + Math.max(0, credit), digits);
         const movement = this.toMoney(debit - credit, digits);
-        const current = cashBreakdown.get(code) || { accountCode: code, accountNameAr, amount: 0 };
+        const current = cashBreakdown.get(code) || { accountId, accountCode: code, accountNameAr, amount: 0 };
         current.amount = this.toMoney(current.amount + movement, digits);
         cashBreakdown.set(code, current);
 
@@ -245,8 +257,9 @@ export class AccountingReportsService {
     // This is period movement only (not an opening/closing balance).
     const netCashMovement = this.toMoney(cashDebits - cashCredits, digits);
 
-    const asArray = (map: Map<string, { accountCode: string; accountNameAr: string; amount: number }>) =>
-      Array.from(map.values()).sort((a, b) => Number(a.accountCode || 0) - Number(b.accountCode || 0));
+    const asArray = (
+      map: Map<string, { accountId: string; accountCode: string; accountNameAr: string; amount: number }>,
+    ) => Array.from(map.values()).sort((a, b) => Number(a.accountCode || 0) - Number(b.accountCode || 0));
 
     return {
       period: this.mapPeriod(filters.date_from, filters.date_to),

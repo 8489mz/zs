@@ -25,6 +25,12 @@ export const getStatusBadge = (status: string, _method?: string | null, voucher?
   switch (status) {
     case 'pending':
       return { label: isEn ? 'Pending & Unsettled' : 'معلق وغير مسدد', bg: '#fef2f2', color: '#991b1b', border: '#fecaca' };
+    case 'under_review':
+      return { label: isEn ? 'Under Review' : 'معلق للمراجعة', bg: '#fffbeb', color: '#92400e', border: '#fde68a' };
+    case 'partially_resolved':
+      return { label: isEn ? 'Partially Corrected' : 'مُصحّح جزئياً', bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' };
+    case 'settled_by_transfer':
+      return { label: isEn ? 'Corrected: Verified Transfer' : 'مُصحّح كتحويل مُثبت', bg: '#f0fdf4', color: '#166534', border: '#bbf7d0' };
     case 'settled':
       return {
         label: voucher ? (isEn ? `Cash Payment (#${voucher})` : `سداد نقدي (#${voucher})`) : (isEn ? 'Settled in Safe' : 'تم السداد بالخزينة'),

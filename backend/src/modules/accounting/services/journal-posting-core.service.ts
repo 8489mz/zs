@@ -682,7 +682,8 @@ export class JournalPostingCoreService {
       '1165': 'asset', '1185': 'asset', '2160': 'liability', '2155': 'liability', '7170': 'revenue', '7270': 'expense',
       '5190': 'expense', '5300': 'expense', '6900': 'expense', '6950': 'expense', '3200': 'equity',
       '1150': 'asset', '2150': 'liability', '4300': 'contra_revenue', '4400': 'contra_revenue',
-      '7110': 'revenue', '7210': 'expense', '7290': 'expense',
+      '7110': 'revenue', '7210': 'expense', '7220': 'expense', '7290': 'expense',
+      '1125': 'asset', '3150': 'equity',
       // R4-A (INV-REST-SALE-MONEY-TRUTH): tips collected are a
       // liability and freelance-courier fees are a payable, never
       // revenue — so both codes are dedicated liabilities.
@@ -721,6 +722,9 @@ export class JournalPostingCoreService {
         '2120': { name_ar: 'ضريبة مبيعات مستحقة', name_en: 'Sales VAT Payable', type: 'liability', group: 'tax', balance: 'credit' },
         '7100': { name_ar: 'إيرادات أخرى', name_en: 'Other Income', type: 'revenue', group: 'income', balance: 'credit' },
         '7200': { name_ar: 'خسائر أو فروق تسوية', name_en: 'Adjustment Losses', type: 'expense', group: 'operating_expenses', balance: 'debit' },
+        '7220': { name_ar: 'خسائر إعفاء عجز المناديب', name_en: 'Rep Shortage Waiver Losses', type: 'expense', group: 'operating_expenses', balance: 'debit' },
+        '1125': { name_ar: 'محافظ إلكترونية وتحويلات إنستاباي', name_en: 'Electronic Wallets & InstaPay', type: 'asset', group: 'cash_bank', balance: 'debit' },
+        '3150': { name_ar: 'جاري الشريك / مسحوبات المالك', name_en: 'Owner Current Account / Drawings', type: 'equity', group: 'equity', balance: 'debit' },
         '6200': { name_ar: 'الرواتب والأجور ومكافأة نهاية الخدمة', name_en: 'Salaries, Wages & EOS', type: 'expense', group: 'operating_expenses', balance: 'debit' },
         '6210': { name_ar: 'تأمينات اجتماعية - حصة صاحب العمل', name_en: 'Employer Social Insurance Expense', type: 'expense', group: 'operating_expenses', balance: 'debit' },
         '2140': { name_ar: 'رواتب ومستحقات مستحقة الدفع', name_en: 'Payroll & Settlements Payable', type: 'liability', group: 'current_liabilities', balance: 'credit' },

@@ -8,6 +8,7 @@ const DeliveryDriverMobilePage = lazy(() =>
 const VanSalesMobilePage = lazy(() => import('./pages/VanSalesMobilePage'));
 const VanSalesAdminManagementPage = lazy(() => import('./pages/VanSalesAdminManagementPage'));
 const VanReportsPage = lazy(() => import('./pages/van-reports/VanReportsPage'));
+const VanShortageCasePage = lazy(() => import('./pages/VanShortageCasePage'));
 
 export const deliveryRepsRoutes: FeatureRouteModule = {
   routes: [
@@ -42,6 +43,10 @@ export const deliveryRepsRoutes: FeatureRouteModule = {
     {
       path: 'inventory/van-sales/reports',
       element: <VanReportsPage />,
+    },
+    {
+      path: 'delivery-reps/shortages/:id',
+      element: <VanShortageCasePage />,
     },
   ],
   navigation: [
