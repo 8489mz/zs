@@ -197,17 +197,17 @@ export function getInvoiceStyles(compact = false) {
       padding-inline-start: ${compact ? '4px' : '6px'};
     }
     .invoice-items-table .index-cell,
-    .invoice-items-table .index-th { width: 5%; text-align: center; vertical-align: middle; color: #000; }
+    .invoice-items-table .index-th { width: 5%; text-align: center; vertical-align: middle; }
     .invoice-items-table .name-cell,
-    .invoice-items-table .name-th { width: ${compact ? '46%' : '42%'}; font-weight: 700; color: #000; }
+    .invoice-items-table .name-th { width: ${compact ? '46%' : '42%'}; font-weight: 700; }
     .invoice-items-table .unit-cell,
-    .invoice-items-table .unit-th { width: 12%; text-align: center; vertical-align: middle; color: #000; }
+    .invoice-items-table .unit-th { width: 12%; text-align: center; vertical-align: middle; }
     .invoice-items-table .qty-cell,
-    .invoice-items-table .qty-th { width: ${compact ? '12%' : '10%'}; text-align: center; vertical-align: middle; font-weight: 700; color: #000; }
+    .invoice-items-table .qty-th { width: ${compact ? '12%' : '10%'}; text-align: center; vertical-align: middle; font-weight: 700; }
     .invoice-items-table .price-cell,
-    .invoice-items-table .price-th { width: ${compact ? '18%' : '14%'}; text-align: center; vertical-align: middle; color: #000; }
+    .invoice-items-table .price-th { width: ${compact ? '18%' : '14%'}; text-align: center; vertical-align: middle; }
     .invoice-items-table .total-cell,
-    .invoice-items-table .total-th { width: ${compact ? '24%' : '17%'}; text-align: center; vertical-align: middle; font-weight: 800; color: #000; }
+    .invoice-items-table .total-th { width: ${compact ? '24%' : '17%'}; text-align: center; vertical-align: middle; font-weight: 800; }
     .invoice-totals-card {
       border-top: 1px dashed #000;
       margin-top: ${compact ? '2px' : '4px'};
