@@ -428,7 +428,7 @@ export class OwnerAlertWebhookService {
 
     if (parsed.kind === 'locked_pref') {
       await this.telegramClient
-        .answerCallbackQuery(cbId, 'تنبيه التخريب الصامت مقفول أمنياً ولا يمكن تعطيله أبداً.')
+        .answerCallbackQuery(cbId, 'تنبيه التخريب الصامت محمي أمنياً ولا يمكن تعطيله.')
         .catch(() => undefined);
       return { ok: true, action: 'callback_locked_pref' };
     }
@@ -485,7 +485,7 @@ export class OwnerAlertWebhookService {
     if (!toggled.ok) {
       const msg =
         toggled.reason === 'locked'
-          ? 'تنبيه التخريب الصامت مقفول أمنياً ولا يمكن تعطيله أبداً.'
+          ? 'تنبيه التخريب الصامت محمي أمنياً ولا يمكن تعطيله.'
           : toggled.reason === 'role_forbidden'
             ? 'هذا التنبيه غير متاح لصلاحية حسابك المربوط.'
             : 'نوع تنبيه غير معروف.';

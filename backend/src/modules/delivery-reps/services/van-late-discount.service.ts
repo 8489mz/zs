@@ -165,7 +165,7 @@ export class VanLateDiscountService {
         .executeTakeFirst();
       if (officeReturn) {
         throw new AppError(
-          `الفاتورة دي عليها مرتجع مسجل من الإدارة (${officeReturn.doc_no || `#${officeReturn.id}`} بقيمة ${Number(officeReturn.total || 0)}) حرّك فلوس وبضاعة؛ الخصم اللاحق عليها يتم بتسوية محاسبية من الإدارة، مش من هنا`,
+          `ترتبط هذه الفاتورة بمرتجع مسجل من الإدارة (${officeReturn.doc_no || `#${officeReturn.id}`} بقيمة ${Number(officeReturn.total || 0)})؛ يتم تنفيذ أي خصم لاحق عليها عبر تسوية محاسبية من الإدارة.`,
           'SALE_HAS_OFFICE_RETURN',
           409,
         );
@@ -186,7 +186,7 @@ export class VanLateDiscountService {
       const remaining = roundMoney(total - priorAmount, 3);
       if (amount > remaining + 0.0005) {
         throw new AppError(
-          `الخصم المطلوب (${amount}) أكبر من المتبقي القابل للخصم على الفاتورة (${remaining} من إجمالي ${total}) — قلّل الخصم لحد المتبقي`,
+          `الخصم المطلوب (${amount}) يتجاوز المتبقي القابل للخصم على الفاتورة (${remaining} من إجمالي ${total})؛ يرجى تخفيض قيمة الخصم.`,
           'LATE_DISCOUNT_EXCEEDS_INVOICE',
           409,
         );
@@ -229,7 +229,7 @@ export class VanLateDiscountService {
       const electronicAmount = Math.min(amount - cashAmount - creditAmount, electronicRoom);
       if (Math.abs(cashAmount + creditAmount + electronicAmount - amount) > 0.0005) {
         throw new AppError(
-          'الخصم المطلوب أكبر من أجزاء الفاتورة القابلة للخصم — راجع الفاتورة وقلّل الخصم',
+          'الخصم المطلوب يتجاوز القيمة القابلة للخصم على الفاتورة؛ يرجى مراجعة الفاتورة وتخفيض الخصم.',
           'LATE_DISCOUNT_EXCEEDS_INVOICE',
           409,
         );
@@ -238,7 +238,7 @@ export class VanLateDiscountService {
       const customerId = sale.customer_id ? Number(sale.customer_id) : null;
       if ((creditAmount > 0 || electronicAmount > 0) && !customerId) {
         throw new AppError(
-          'الفاتورة دي من غير عميل مسجل، والخصم على جزئها الآجل/الإلكتروني لازم عميل يترحل لحسابه — سجّل العميل على الفاتورة الأول',
+          'لا تحتوي هذه الفاتورة على عميل مسجل، ويتطلب الخصم على الجزء الآجل أو الإلكتروني ربطها بحساب عميل؛ يرجى تحديد العميل أولاً.',
           'LATE_DISCOUNT_CUSTOMER_REQUIRED',
           409,
         );

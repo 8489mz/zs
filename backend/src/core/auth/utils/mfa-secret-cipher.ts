@@ -53,7 +53,7 @@ export function resolveMfaEncryptionKey(env: NodeJS.ProcessEnv = process.env): B
   }
 
   throw new AppError(
-    'إعداد الأمان غير مكتمل على الخادم (SESSION_SECRET / MFA_ENCRYPTION_KEY غير مضبوط). تم إيقاف المصادقة الثنائية حتى يتم ضبطه.',
+    'إعدادات التشفير غير مكتملة على الخادم، وتم إيقاف المصادقة الثنائية مؤقتاً؛ يرجى التواصل مع مدير النظام لإكمال الإعداد.',
     'MFA_ENCRYPTION_KEY_MISSING',
     500,
   );

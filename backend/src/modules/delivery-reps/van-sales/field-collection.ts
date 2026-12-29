@@ -278,7 +278,7 @@ export class FieldCollectionService {
             ? formatTenantTime24(timezone, new Date(duplicate.created_at)).slice(0, 5)
             : null;
           throw new AppError(
-            `اتسجل تحصيل بنفس المبلغ (${amount}) من نفس العميل النهاردة${at ? ` الساعة ${at}` : ''}${receiptNo ? ` بإيصال ${receiptNo}` : ''}. لو دي دفعة تانية حقيقية، أكد التسجيل.`,
+            `تم تسجيل تحصيل بالمبلغ نفسه (${amount}) لهذا العميل اليوم${at ? ` الساعة ${at}` : ''}${receiptNo ? ` بموجب إيصال ${receiptNo}` : ''}. إذا كانت هذه دفعة إضافية مستقلة، يرجى تأكيد التسجيل.`,
             'VAN_DUPLICATE_COLLECTION_TODAY',
             409,
           );

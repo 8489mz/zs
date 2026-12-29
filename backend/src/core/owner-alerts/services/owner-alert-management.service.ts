@@ -640,11 +640,7 @@ export class OwnerAlertManagementService {
       const targetRole = normalizeRecipientRole(target.recipient_role);
       const { prefs, rejected } = sanitizePrefsPayload(payload?.notificationPrefs, targetRole);
       if (rejected.some((k) => isLockedAlertType(k))) {
-        throw new AppError(
-          'تنبيه التخريب الصامت (security_tamper) مقفول أمنياً ولا يمكن تعطيله أبداً.',
-          'SECURITY_TAMPER_LOCKED',
-          400,
-        );
+        throw new AppError('تنبيه التخريب الصامت محمي أمنياً ولا يمكن تعطيله.', 'SECURITY_TAMPER_LOCKED', 400);
       }
 
       const beforePrefs = normalizePrefs(target.notification_prefs);

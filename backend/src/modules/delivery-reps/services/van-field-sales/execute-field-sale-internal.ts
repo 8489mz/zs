@@ -553,7 +553,7 @@ export class ExecuteFieldSaleInternalSlice {
             : null;
         if (listVerdict?.needsManagerPin) {
           throw new AppError(
-            `قائمة الأسعار المطبقة على الصنف "${prod.name || pid}" تمنح خصماً (${toBookMoney(listVerdict.discountPercent)}%)${listVerdict.belowFloor ? ' وتسعّر تحت حد البيع الأدنى' : ''} فوق سقف خصم قوائم الأسعار — البيع مقفول لحد ما الإدارة تصلح القائمة`,
+            `قائمة الأسعار المطبقة على الصنف "${prod.name || pid}" تتجاوز سقف الخصم المسموح (${toBookMoney(listVerdict.discountPercent)}%)${listVerdict.belowFloor ? ' وتقل عن الحد الأدنى للبيع' : ''}؛ يرجى مراجعة القائمة وتصحيحها من الإدارة.`,
             'PRICE_LIST_DISCOUNT_ABOVE_CAP',
             403,
           );
@@ -651,7 +651,7 @@ export class ExecuteFieldSaleInternalSlice {
                 attemptedAmount: attemptedDiff,
               });
               throw new AppError(
-                `سعر البيع المحدد للصنف "${prod.name || pid}" (${clientPrice} ج.م) أقل من السعر المعتمد (${systemAuthorizedPrice} ج.م). المندوب ما يعدّلش الأسعار — استخدم الخصم ضمن الحد المسموح`,
+                `سعر البيع المدخل للصنف "${prod.name || pid}" (${clientPrice} ج.م) أقل من السعر المعتمد (${systemAuthorizedPrice} ج.م). لا يُسمح للمندوب بتعديل الأسعار؛ يرجى استخدام الخصم ضمن الحد المصرح به.`,
                 'PRICE_BELOW_AUTHORIZED',
                 403,
               );
@@ -860,12 +860,12 @@ export class ExecuteFieldSaleInternalSlice {
             eventCode: 'VAN_SUSPICION_UNAUTHORIZED_CASH_DISCOUNT',
             wasBlocked: true,
             severity: 'high',
-            titleAr: 'محاولة منح خصم نقدي على الفاتورة بدون صلاحية خصم الفاتورة (can_give_invoice_discount مغلقة)',
-            detailsAr: `حاول المندوب منح خصم بقيمة ${invoiceCashDiscount} ج.م على بيع ميداني رغم أن صلاحية خصم الفاتورة (can_give_invoice_discount) مغلقة له (خصم السطور فقط).`,
+            titleAr: 'محاولة منح خصم نقدي على الفاتورة بدون صلاحية خصم الفاتورة',
+            detailsAr: `حاول المندوب منح خصم نقدي بقيمة ${invoiceCashDiscount} ج.م على إجمالي الفاتورة رغم اقتصار صلاحيته على خصم السطور فقط.`,
             attemptedAmount: invoiceCashDiscount,
           });
           throw new AppError(
-            'صلاحية الخصم على الفاتورة (can_give_invoice_discount) مغلقة لهذا المندوب (خصم السطور فقط)، فلا يمكنه منح خصم نقدي على الفاتورة',
+            'غير مصرح لهذا المندوب بمنح خصم على إجمالي الفاتورة؛ صلاحيته مقتصرة على خصم الأصناف فقط.',
             'REP_DISCOUNT_NOT_ALLOWED',
             403,
           );
@@ -989,7 +989,7 @@ export class ExecuteFieldSaleInternalSlice {
         const declaredCash = payload.paidAmount;
         if (declaredCash == null || !Number.isFinite(Number(declaredCash))) {
           throw new AppError(
-            'البيع النقدي الميداني يتطلب إدخال المبلغ النقدي المستلم (paidAmount)',
+            'يتطلب البيع النقدي الميداني إدخال المبلغ النقدي المستلم.',
             'VAN_CASH_PAID_AMOUNT_REQUIRED',
             400,
           );
@@ -1217,11 +1217,11 @@ export class ExecuteFieldSaleInternalSlice {
                 wasBlocked: true,
                 severity: 'high',
                 titleAr: 'محاولة بيع فوق سقف الائتمان بدون صلاحية تجاوز السقف',
-                detailsAr: `حاول المندوب بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" متجاوزاً سقف الائتمان بمقدار ${Number(creditCheck.exceededAmount || 0)} ج.م رغم أن صلاحية البيع فوق السقف (can_sell_over_credit_limit) مغلقة له.`,
+                detailsAr: `حاول المندوب تسجيل بيع آجل بقيمة ${creditOwed} ج.م للعميل "${custRecord.name || customerName}" متجاوزاً سقف الائتمان بمقدار ${Number(creditCheck.exceededAmount || 0)} ج.م دون صلاحية تجاوز سقف الائتمان.`,
                 attemptedAmount: creditOwed,
               });
               throw new AppError(
-                'صلاحية البيع فوق سقف الائتمان (can_sell_over_credit_limit) مغلقة لهذا المندوب، فلا يمكنه البيع فوق سقف ائتمان العميل — ارجع للشركة',
+                'لا يملك المندوب صلاحية البيع فوق سقف الائتمان المعتمد للعميل؛ يرجى مراجعة الإدارة أو المشرف المختص.',
                 'REP_CANNOT_SELL_OVER_CREDIT_LIMIT',
                 403,
               );

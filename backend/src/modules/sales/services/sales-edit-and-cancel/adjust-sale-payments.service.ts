@@ -239,7 +239,7 @@ export class AdjustSalePaymentsService {
       postCloseShiftId = postCloseEdit && originalShift ? Number(originalShift.id) : null;
       if (originalShift && !postCloseEdit && Number(originalShift.opened_by) !== auth.userId) {
         throw new AppError(
-          'لا يمكن تعديل دفعات فاتورة تخص وردية مقفولة أو وردية كاشير آخر؛ استخدم مستند مرتجع أو تسوية',
+          'لا يمكن تعديل دفعات فاتورة تخص وردية مغلقة أو وردية كاشير آخر؛ يرجى استخدام مستند مرتجع أو تسوية.',
           'SALE_EDIT_ORIGINAL_SHIFT_LOCKED',
           422,
         );

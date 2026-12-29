@@ -45,7 +45,7 @@ export async function assertCustomerPhoneIsNotRepPhone(
     .executeTakeFirst();
   if (rep?.phone && phoneIdentifiersMatch(phone, rep.phone)) {
     throw new AppError(
-      'لا يمكن تسجيل رقم تليفون المندوب نفسه كرقم تليفون للعميل — اكتب رقم تليفون المحل الحقيقي',
+      'لا يمكن تسجيل رقم هاتف المندوب كرقم هاتف للعميل؛ يرجى إدخال رقم الهاتف الفعلي للعميل.',
       'CUSTOMER_PHONE_IS_REP_PHONE',
       400,
     );

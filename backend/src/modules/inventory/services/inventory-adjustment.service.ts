@@ -92,7 +92,7 @@ export class InventoryAdjustmentService {
       const branchIds = await this.scopeService.branchScope(auth);
       if (!this.scopeService.branchVisible(auth, branchIds, null)) {
         throw new AppError(
-          'تسوية المخزون بدون تحديد مخزن تكتب في النطاق المركزي وتتطلب صلاحية إدارة مخزون الفروع (canManageBranchStock) مع فرع مسند',
+          'تتطلب تسوية المخزون دون تحديد مخزن صلاحية إدارة مخزون الفروع مع وجود فرع مُسند للمستخدم.',
           'LOCATION_SCOPE_FORBIDDEN',
           403,
         );

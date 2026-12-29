@@ -33,7 +33,7 @@ export function resolveSaleTaxRate(payloadRate: unknown, configuredRate: unknown
   if (Math.abs(payload) <= TAX_RATE_TOLERANCE) return 0;
   if (Math.abs(payload - configured) <= TAX_RATE_TOLERANCE) return configured;
   throw new AppError(
-    `نسبة الضريبة المرسلة (${payload}) لا تطابق نسبة الضريبة المُعدة للمستأجر (${configured}) ولا صفر (معفي)`,
+    `نسبة الضريبة المرسلة (${payload}) لا تطابق نسبة الضريبة المعتمدة للمنشأة (${configured}) أو الإعفاء الضريبي (0).`,
     'SALE_TAX_RATE_MISMATCH',
     400,
   );

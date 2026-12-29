@@ -497,7 +497,7 @@ export async function assertVanLoadBatchCover(
   }
 
   throw new AppError(
-    `رصيد التشغيلات في المستودع المصدر لا يكفي لتحميل الصنف #${input.productId}: المطلوب ${qty}، المتاح بتشغيلات سارية ${moved}، العجز ${shortfall} بلا استلامات مجمعة بدون رقم تشغيلة تغطيه في المصدر`,
+    `رصيد التشغيلات السارية في المستودع المصدر لا يكفي لتحميل الصنف #${input.productId} (المطلوب: ${qty}، المتاح: ${moved}، العجز: ${shortfall}). يرجى مراجعة أرصدة التشغيلات قبل التحميل.`,
     'VAN_LOAD_BATCH_SHORTFALL',
     422,
   );

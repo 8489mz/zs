@@ -138,7 +138,7 @@ export class VanBonusEntitlementGate {
             attemptedAmount: agg.bonusAttemptedValue,
           });
           throw new AppError(
-            `البونص غير مفعّل للصنف "${agg.productName}" من الإدارة — شيل البونص أو فعّله من بيانات الصنف`,
+            `البونص المجاني غير مفعّل للصنف "${agg.productName}"؛ يرجى إزالة البونص أو تفعيله من بيانات الصنف بالإدارة.`,
             'BONUS_NOT_ENABLED_FOR_ITEM',
             403,
           );
@@ -177,13 +177,13 @@ export class VanBonusEntitlementGate {
         });
         if (activeBogoOffers.length === 0) {
           throw new AppError(
-            `البونص المجاني للصنف "${agg.productName}" مسموح بس ضمن عرض BOGO مفعّل من الإدارة — شيل البونص أو فعّل العرض`,
+            `لا يُسمح بالبونص المجاني للصنف "${agg.productName}" إلا ضمن عرض ترويجي (BOGO) مفعّل من الإدارة؛ يرجى إزالة البونص أو تفعيل العرض.`,
             'BONUS_REQUIRES_BOGO_PROMOTION',
             403,
           );
         }
         throw new AppError(
-          `كمية البونص المجاني للصنف "${agg.productName}" (${agg.bonusBaseQty}) تتجاوز المستحق من الكمية المدفوعة (${entitlement}) حسب عرض BOGO؛ خفّض البونص لحد المستحق`,
+          `كمية البونص المجاني للصنف "${agg.productName}" (${agg.bonusBaseQty}) تتجاوز الحد المستحق (${entitlement}) وفق العرض الترويجي؛ يرجى تخفيض كمية البونص.`,
           'BONUS_EXCEEDS_BOGO_ENTITLEMENT',
           403,
         );

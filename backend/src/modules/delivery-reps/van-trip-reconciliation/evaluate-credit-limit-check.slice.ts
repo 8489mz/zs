@@ -87,7 +87,7 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
     return {
       allowed: false,
       reasonCode: 'CUSTOMER_HAS_OVERDUE_INVOICES',
-      errorMessageAr: `يوجد على العميل "${params.customerName}" فواتير متأخرة مستحقة السداد. البيع الآجل مقفول — ارجع للشركة أو حصّل المتأخر الأول، أو بيع نقدي`,
+      errorMessageAr: `توجد على العميل "${params.customerName}" فواتير متأخرة مستحقة السداد، لذا تم إيقاف البيع الآجل. يرجى مراجعة الإدارة أو تحصيل المتأخرات أولاً، أو إتمام البيع نقداً.`,
       currentBalance,
       creditLimit,
       requestedCreditAmount,
@@ -127,7 +127,7 @@ export function evaluateCreditLimitCheck(params: CreditLimitEvaluationParams): C
     return {
       allowed: false,
       reasonCode: 'LIMIT_EXCEEDED',
-      errorMessageAr: `العميل "${params.customerName}" عدى سقف الائتمان (${creditLimit.toFixed(2)}) والمطلوب آجل (${requestedCreditAmount.toFixed(2)}) أكبر من المتاح له. البيع الآجل مقفول — ارجع للشركة أو حصّل منه الأول، أو بيع نقدي. رفع السقف من إعدادات الشركة.`,
+      errorMessageAr: `تجاوز العميل "${params.customerName}" سقف الائتمان المعتمد (${creditLimit.toFixed(2)})، والمبلغ الآجل المطلوب (${requestedCreditAmount.toFixed(2)}) يفوق المتاح. يرجى تحصيل مستحقاته أولاً أو البيع نقداً أو مراجعة الإدارة لرفع السقف.`,
       currentBalance,
       creditLimit,
       requestedCreditAmount,

@@ -69,8 +69,8 @@ export async function checkVanDeviceClock(params: {
         tripId: params.tripId ?? null,
         eventCode: AUDIT_EVENT_CODES.VAN_SUSPICION_DATE_CHANGE_ATTEMPT,
         severity: 'medium',
-        titleAr: 'ساعة تليفون المندوب مش مضبوطة',
-        detailsAr: `ساعة التليفون ${direction} ${Math.abs(skew.clockSkewMinutes)} دقيقة عن وقت السيرفر عند ${params.context === 'login' ? 'تسجيل الدخول' : 'فتح الرحلة'} — تم تنبيه المندوب لضبط ساعة التليفون، والعملية لم تُحظر`,
+        titleAr: 'ساعة جهاز المندوب غير مضبوطة',
+        detailsAr: `ساعة هاتف المندوب ${direction} بمقدار ${Math.abs(skew.clockSkewMinutes)} دقيقة عن توقيت الخادم عند ${params.context === 'login' ? 'تسجيل الدخول' : 'فتح الرحلة'}؛ تم تنبيه المندوب لضبط الساعة دون إيقاف العملية.`,
         wasBlocked: false,
         metadata: {
           context: params.context,

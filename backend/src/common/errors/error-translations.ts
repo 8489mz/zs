@@ -4,7 +4,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   HR_EMPLOYEE_NO_EXISTS: 'رقم الموظف مستخدم بالفعل.',
   HR_EMPLOYEE_NO_INVALID: 'رقم الموظف يجب أن يكون أرقامًا فقط مثل 001.',
   HR_EMPLOYEE_NAME_REQUIRED: 'اسم الموظف مطلوب.',
-  DAMAGE_NOTE_REQUIRED: 'لازم تكتب سبب في خانة الملاحظات.',
+  DAMAGE_NOTE_REQUIRED: 'يرجى كتابة سبب التلف في خانة الملاحظات.',
   LOCATION_BRANCH_MISMATCH: 'الموقع المختار لا يتبع الفرع المحدد.',
   FORBIDDEN: 'غير مسموح بتنفيذ هذه العملية.',
   /* INV-USER-GRANT-NAMES-PERMISSION: the three grant-guard codes had
@@ -81,7 +81,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   SHIFT_OPEN_FAILED: 'تعذر فتح الوردية.',
   MANAGER_PIN_INVALID: 'رمز اعتماد المدير غير صحيح.',
   DRAWER_COUNTERPART_SAME_AS_CASH:
-    'لا يمكن تحويل النقدية إلى حساب الدرج نفسه؛ اختر حساب الخزنة الآمنة (1111) أو البنك.',
+    'لا يمكن التحويل إلى حساب الدرج نفسه؛ يرجى اختيار الخزينة الرئيسية (1111) أو الحساب البنكي.',
   DRAWER_COUNTERPART_REQUIRED: 'اختر الحساب المقابل للتحويل (الخزينة الآمنة أو البنك).',
   MANAGER_PASSWORD_INVALID: 'كلمة مرور المدير غير صحيحة.',
   MANAGER_PASSWORD_REQUIRED: 'كلمة مرور المدير مطلوبة.',
@@ -117,7 +117,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   LOCATION_NAME_REQUIRED: 'اسم الموقع مطلوب.',
   BRANCH_NAME_REQUIRED: 'اسم الفرع مطلوب.',
   INVENTORY_ADJUSTMENT_INVALID: 'بيانات حركة المخزون غير صحيحة.',
-  NO_STOCK: 'لا يوجد مخزون كافي لنقله في الموقع المصدر.',
+  NO_STOCK: 'الرصيد المتاح في مخزن المصدر غير كافٍ لإتمام النقل.',
   INVENTORY_COST_MISSING: 'الصنف ليس له سعر تكلفة مسجل لتوليد القيد المالي.',
   LEDGER_POSTING_MISSING: 'تعذر إنشاء قيد اليومية المالي للعملية.',
   TRANSFER_SERIALS_REQUIRED: 'يرجى تحديد أرقام السيريال المطلوب صرفها.',
@@ -176,7 +176,7 @@ function translateKnownEnglishMessage(message: string): string | null {
     'Invalid username or password': 'اسم المستخدم أو كلمة المرور غير صحيحين.',
     'Current password is incorrect': 'كلمة المرور الحالية غير صحيحة.',
     'Session not found': 'الجلسة غير موجودة.',
-    'Settings payload must be an object': 'بيانات الإعدادات يجب أن تكون كائنًا صحيحًا.',
+    'Settings payload must be an object': 'صيغة بيانات الإعدادات غير صالحة.',
     'Customer already exists': 'يوجد عميل بنفس الاسم بالفعل.',
     'Customer not found': 'العميل غير موجود.',
     'Customer name is required': 'اسم العميل مطلوب.',
@@ -207,7 +207,7 @@ function translateKnownEnglishMessage(message: string): string | null {
     'Only sent transfers can be cancelled': 'يمكن إلغاء أذونات التحويل التي في حالة (تم الإرسال) فقط.',
     'No branch stock location found for destination branch': 'لا يوجد رصيد مخزون مرتبط بفرع الوجهة.',
     'Transfer items require valid product IDs and positive quantities with at most three decimal places':
-      'أصناف التحويل تتطلب معرفات صالحة وكميات موجبة بحد أقصى 3 منازل عشرية.',
+      'يرجى اختيار أصناف صحيحة وإدخال كميات موجبة بحد أقصى 3 خانات عشرية.',
     'Quantity must be strictly positive for add and deduct operations':
       'الكمية يجب أن تكون أكبر من الصفر لعمليات الإضافة والخصم.',
     'Stock count session cannot be recounted': 'جلسة الجرد لا يمكن إعادة جردها في حالتها الحالية.',
