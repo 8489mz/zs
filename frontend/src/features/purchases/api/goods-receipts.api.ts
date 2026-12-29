@@ -71,42 +71,55 @@ export interface CreateGoodsReceiptPayload {
 }
 
 export interface VerifyThreeWayMatchPayload {
-  tolerancePercent?: number;
-  managerOverride?: boolean;
+  tolerancePercentage?: number;
+  isServiceItem?: boolean;
+  serviceCompletionRef?: string;
+  allowOverride?: boolean;
+  overrideScope?: 'price_only' | 'full';
   overrideReason?: string;
 }
 
+/** Mirrors the backend three-way-match engine result exactly. */
 export interface ThreeWayMatchResult {
-  purchaseId: number;
-  docNo: string;
-  status: string;
-  matchResult: {
-    matched: boolean;
-    overallStatus: 'matched' | 'tolerance_exceeded' | 'quantity_mismatch' | 'service_approved';
-    requiresApproval: boolean;
-    isServiceApproved: boolean;
-    lines: Array<{
-      productId: number;
-      productName?: string;
-      orderedQty: number;
-      grnAcceptedQty: number;
-      invoicedQty: number;
-      poUnitPrice: number;
-      invoicedUnitPrice: number;
-      priceVariancePercent: number;
-      priceVarianceAmount: number;
-      lineGrniAmount: number;
-      lineApAmount: number;
-      status: 'matched' | 'tolerance_exceeded' | 'quantity_mismatch' | 'service_approved';
-    }>;
-    financialSummary: {
-      totalGrniAmount: number;
-      totalApAmount: number;
-      totalPpvVariance: number;
-      totalVatAmount: number;
-      discrepancy: number;
-    };
-  };
+  overallStatus: string;
+  isValidForPosting: boolean;
+  totalInvoicedAmount: number;
+  totalGrniClearing: number;
+  totalPpv: number;
+  totalVat: number;
+  totalAccountsPayable: number;
+  reconciliationDiscrepancy: number;
+  tolerancePercentage: number;
+  lines: Array<{
+    productId: number;
+    invoicedQty: number;
+    acceptedGrnQty: number;
+    priorInvoicedQty: number;
+    cumulativeInvoicedQty: number;
+    poUnitCost: number;
+    invoicedUnitCost: number;
+    priceDeltaPct: number;
+    linePpv: number;
+    status: string;
+  }>;
+  blockingReasons: string[];
+  blockingCodes: string[];
+}
+
+/**
+ * A failed match is a 422 refusal carrying the computed result, so the
+ * modal can show the lines and offer the manager override instead of
+ * a dead-end error toast.
+ */
+export function extractThreeWayMatchResult(err: unknown): ThreeWayMatchResult | null {
+  const details = (err as { details?: unknown })?.details as
+    | { error?: { matchResult?: unknown }; matchResult?: unknown }
+    | undefined;
+  const candidate = details?.error?.matchResult ?? details?.matchResult;
+  if (candidate && typeof candidate === 'object' && 'overallStatus' in candidate) {
+    return candidate as ThreeWayMatchResult;
+  }
+  return null;
 }
 
 export const goodsReceiptsApi = {

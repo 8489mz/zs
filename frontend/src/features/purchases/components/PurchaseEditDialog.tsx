@@ -168,14 +168,20 @@ export function PurchaseEditDialog({ open, purchase, isBusy = false, errorMessag
       return;
     }
     setLocalError('');
-    await onSave({
-      paymentType,
-      discount: Number(discount || 0),
-      note,
-      editReason: String(editReason || '').trim(),
-      managerPin: String(managerPin || '').trim(),
-      items: normalizedItems
-    });
+    try {
+      await onSave({
+        paymentType,
+        discount: Number(discount || 0),
+        note,
+        editReason: String(editReason || '').trim(),
+        managerPin: String(managerPin || '').trim(),
+        items: normalizedItems
+      });
+    } catch (err) {
+      // A business refusal (e.g. posted invoice) is shown in the
+      // dialog, never left as an unhandled rejection / system alert.
+      setLocalError(err instanceof Error ? err.message : 'تعذر حفظ التعديل');
+    }
   };
 
   if (!open || !purchase) return null;
