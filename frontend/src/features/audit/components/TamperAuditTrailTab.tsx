@@ -21,23 +21,23 @@ import { TamperAuditDiffModal } from './TamperAuditDiffModal';
 
 const TABLE_OPTIONS = [
   { value: '', label: 'كافة الجداول المالية والمحاسبية' },
-  { value: 'journal_entries', label: 'قيود اليومية (journal_entries)' },
-  { value: 'journal_entry_lines', label: 'أطراف وسطور القيود (journal_entry_lines)' },
-  { value: 'accounting_accounts', label: 'شجرة الحسابات (accounting_accounts)' },
-  { value: 'accounting_settings', label: 'إعدادات الحسابات وتواريخ القفل (accounting_settings)' },
-  { value: 'sales', label: 'فواتير المبيعات (sales)' },
-  { value: 'sale_items', label: 'بنود فواتير المبيعات (sale_items)' },
-  { value: 'purchases', label: 'فواتير المشتريات (purchases)' },
-  { value: 'purchase_items', label: 'بنود فواتير المشتريات (purchase_items)' },
-  { value: 'treasuries', label: 'الخزائن والحسابات البنكية (treasuries)' },
-  { value: 'treasury_transactions', label: 'سندات القبض والصرف (treasury_transactions)' },
+  { value: 'journal_entries', label: 'قيود اليومية' },
+  { value: 'journal_entry_lines', label: 'أطراف وسطور القيود' },
+  { value: 'accounting_accounts', label: 'شجرة الحسابات' },
+  { value: 'accounting_settings', label: 'إعدادات الحسابات وتواريخ الإقفال' },
+  { value: 'sales', label: 'فواتير المبيعات' },
+  { value: 'sale_items', label: 'بنود فواتير المبيعات' },
+  { value: 'purchases', label: 'فواتير المشتريات' },
+  { value: 'purchase_items', label: 'بنود فواتير المشتريات' },
+  { value: 'treasuries', label: 'الخزائن والحسابات البنكية' },
+  { value: 'treasury_transactions', label: 'سندات القبض والصرف' },
 ];
 
 const OP_OPTIONS = [
   { value: '', label: 'كافة العمليات' },
-  { value: 'INSERT', label: 'إضافة (INSERT)' },
-  { value: 'UPDATE', label: 'تعديل (UPDATE)' },
-  { value: 'DELETE', label: 'حذف (DELETE)' },
+  { value: 'INSERT', label: 'إضافة' },
+  { value: 'UPDATE', label: 'تعديل' },
+  { value: 'DELETE', label: 'حذف' },
 ];
 
 export function TamperAuditTrailTab() {
@@ -137,11 +137,11 @@ export function TamperAuditTrailTab() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <LockIcon size={20} color="#170e5e" />
               <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, color: '#0f172a' }}>
-                {t('audit.tamper_audit_trail_tab.s0', "نزاهة السلسلة التشفيرية وسجلات قاعدة البيانات (DB Trigger Audit Engine)")}
+                {t('audit.tamper_audit_trail_tab.s0', "نزاهة السلسلة التشفيرية وسجلات التدقيق")}
               </h3>
             </div>
             <p style={{ margin: 0, fontSize: '13px', color: '#64748b', maxWidth: '780px' }}>
-              {t('audit.tamper_audit_trail_tab.s1', "تسجيل جنائي غير قابل للتلاعب يعمل بقوادح آلية في PostgreSQL وسلاسل تجزئة SHA-256 متسلسلة تضمن رصد أي حركة أو تعديل يتم من داخل السيرفر أو التطبيق بدقة فائقة.")}
+              {t('audit.tamper_audit_trail_tab.s1', "سجل تدقيق غير قابل للتلاعب بسلاسل تجزئة SHA-256 متسلسلة لرصد أي تعديل أو حذف في البيانات المالية بدقة.")}
             </p>
           </div>
 
@@ -195,7 +195,7 @@ export function TamperAuditTrailTab() {
               <div>
                 <span style={{ fontSize: '13.5px', fontWeight: 700, color: verificationResult.isValid ? '#166534' : '#991b1b' }}>
                   {verificationResult.isValid
-                    ? t('audit.tamper_audit_trail_tab.s4', "السلسلة التشفيرية موثقة وسليمة 100% (Cryptographically Intact & Verified)")
+                    ? t('audit.tamper_audit_trail_tab.s4', "السلسلة التشفيرية موثقة وسليمة 100%")
                     : t('audit.tamper_audit_trail_tab.s5', "تحذير جنائي: تم اكتشاف انقطاع أو تلاعب في سلسلة التجزئة التشفيرية!")}
                 </span>
                 {verificationResult.violationReason ? (

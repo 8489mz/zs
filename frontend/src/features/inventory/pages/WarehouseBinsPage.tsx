@@ -224,7 +224,7 @@ export const WarehouseBinsPage: FC = () => {
       <main className="document-prototype-column" style={{ paddingBottom: '100px' }}>
         <PageHeader
           title={t('inventory.warehouse_bins_page.s0', "أماكن التخزين والأرفف (Warehouse Bins & Shelves)")}
-          description={t('inventory.warehouse_bins_page.s1', "إدارة الهيكل التفصيلي للمستودعات (الممرات، الأرفف، الأعين) مع فاحص وجرد الباركود المباشر عبر الماسح اللاسلكي أو الهاتف.")}
+          description={t('inventory.warehouse_bins_page.s1', "تنظيم الممرات والأرفف ومواقع التخزين مع الجرد المباشر بالباركود.")}
           badge={<span className="nav-pill">{t('inventory.warehouse_bins_page.s2', "إدارة المستودعات المتقدمة")}</span>}
           actions={
             <button

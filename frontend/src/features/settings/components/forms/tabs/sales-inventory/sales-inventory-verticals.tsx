@@ -97,7 +97,7 @@ export function ContractingVerticalSection({ form, disabled }: SalesInventoryVer
       {/* ===== مخصص لشركات المقاولات والمشاريع (Contracting Dedicated) ===== */}
         <FormSection
           title={t('settings.forms.tabs.sales_inventory_settings_tab.s41', "ضوابط مشاريع المقاولات والمستخلصات والتسعير (BOQ & IPC Controls)")}
-          description={t('settings.forms.tabs.sales_inventory_settings_tab.s42', "تحديد القواعد المالية والتشغيلية لمشاريع المقاولات، نسب ضمان الأعمال المحتجزة، استقطاع الدفعة المقدمة، وهوامش تسعير العطاءات.")}
+          description={t('settings.forms.tabs.sales_inventory_settings_tab.s42', "ضبط نسب ضمان الأعمال المحتجزة، واستقطاع الدفعة المقدمة، وهوامش تسعير العطاءات لمشاريع المقاولات.")}
         >
           <div className="settings-two-col-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '14px' }}>
             {/* Card 1: Retention Percent */}
@@ -302,7 +302,7 @@ export function MaritimeVerticalSection({ form, disabled }: SalesInventoryVertic
       {/* ===== مخصص لشركات الشحن واللوجستيات (Maritime Dedicated) ===== */}
         <FormSection
           title={t('settings.forms.tabs.sales_inventory_settings_tab.s61', "ضوابط الشحن الدولي والعمليات الملاحية (Maritime Operations)")}
-          description={t('settings.forms.tabs.sales_inventory_settings_tab.s62', "تحديد العملة الافتراضية لفواتير الشحن والنولون، وأيام السماح لغرامات الأرضيات والحاويات (Demurrage & Detention).")}
+          description={t('settings.forms.tabs.sales_inventory_settings_tab.s62', "تحديد العملة الافتراضية لفواتير الشحن وأيام السماح لغرامات الأرضيات وتأخير الحاويات.")}
         >
           <div className="settings-two-col-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '14px' }}>
             <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '12px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>

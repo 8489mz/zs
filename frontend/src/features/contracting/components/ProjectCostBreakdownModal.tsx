@@ -66,7 +66,7 @@ export function ProjectCostBreakdownModal({ open, onClose, project }: ProjectCos
       open={open}
       onClose={onClose}
       title={`تحليل التكاليف الفعلية الخماسية للمشروع - ${project.name}`}
-      subtitle={t('contracting.project_cost_breakdown_modal.s0', "تجميع مسارات التكلفة الفعلية الخمسة (خامات، عمالة، مقاولو باطن، تجهيزات موقع، وعهد نثرية) ومقارنتها بالميزانية")}
+      subtitle={t('contracting.project_cost_breakdown_modal.s0', "تحليل التكاليف الفعلية (خامات، عمالة، مقاولو باطن، تجهيزات، وعُهد) ومقارنتها بالميزانية.")}
       width="min(1040px, 96vw)"
       minHeight="min(560px, 85vh)"
     >

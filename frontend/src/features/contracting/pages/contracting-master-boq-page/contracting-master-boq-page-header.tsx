@@ -19,7 +19,7 @@ export function ContractingMasterBoqPageHeader({ __t, setIsExcelImportModalOpen,
     {/* هيدر الصفحة القياسي المستقل */}
     <PageHeader
       title={__t('contracting.contracting_master_boq_page.s0', "إعدادات وبنك بنود المقاولات العام")}
-      description={__t('contracting.contracting_master_boq_page.s1', "دليل البنود والمقايسات القياسي لكافة التخصصات الإنشائية والكهروميكانيكية وثوابت التسعير للشركة — تسحب منها كافة المشاريع بضغطة زر.")}
+      description={__t('contracting.contracting_master_boq_page.s1', "دليل البنود القياسي وثوابت التسعير للتخصصات الإنشائية والكهروميكانيكية، متاح للاستخدام المباشر في المشاريع.")}
       actions={
         <div className="actions compact-actions" style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
           <button

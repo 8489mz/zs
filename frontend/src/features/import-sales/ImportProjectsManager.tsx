@@ -481,7 +481,7 @@ export default function ImportProjectsManager() {
         qty: Math.max(1, Math.round((Number(it.qty) || 0) * scaleFactor)),
       }))
     );
-    toast.success(`تمت موازنة كميات الأصناف تلقائياً بنسبة وتناسب لتطابق الحمولة القانونية للحاوية (${targetTons} طن) وتفادي غرامات الموازين`);
+    toast.success(`تمت موازنة كميات الأصناف تلقائياً لمطابقة الحمولة القانونية للحاوية (${targetTons} طن).`);
   };
 
   const handleRunFeasibility = async () => {

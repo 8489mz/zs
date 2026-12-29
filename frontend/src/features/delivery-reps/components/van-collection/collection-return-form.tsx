@@ -429,7 +429,7 @@ export function CollectionReturnForm({
       </div>
 
       <div style={{ fontSize: '10.5px', color: '#64748b', lineHeight: 1.4, backgroundColor: '#f8fafc', padding: '6px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-        {t('delivery_reps.van_collection_tab.s77', "تنبيه: البضاعة هتدخل العربية فوراً وتقدر تبيعها، لكن حساب العميل مش هيتسوى إلا بعد اعتماد المشرف.")}
+        {t('delivery_reps.van_collection_tab.s77', "تنبيه: تُضاف البضاعة فوراً إلى رصيد السيارة، ولا يُسوّى حساب العميل إلا بعد اعتماد المشرف.")}
       </div>
 
       <Button

@@ -20,12 +20,12 @@ export function PosWorkspaceWholesaleDialog({
     <ActionConfirmDialog
       open={open}
       title={t('pos.pos_workspace.pos_workspace_wholesale_dialog.s0', "اعتماد البيع بسعر الجملة")}
-      description={t('pos.pos_workspace.pos_workspace_wholesale_dialog.s1', "أدخل رمز المدير أو كلمة مرور حساب المدير أو السوبر أدمن لتفعيل سعر الجملة للكاشير لهذه الفاتورة فقط.")}
+      description={t('pos.pos_workspace.pos_workspace_wholesale_dialog.s1', "أدخل رمز المدير أو كلمة مروره لتفعيل سعر الجملة لهذه الفاتورة فقط.")}
       confirmLabel={t('pos.pos_workspace.pos_workspace_wholesale_dialog.s2', "اعتماد سعر الجملة")}
       confirmVariant="primary"
       managerPinRequired
       managerPinLabel={t('pos.pos_workspace.pos_workspace_wholesale_dialog.s3', "رمز المدير أو كلمة المرور")}
-      managerPinHint={t('pos.pos_workspace.pos_workspace_wholesale_dialog.s4', "سيتم التحقق من PIN المدير أو كلمة مرور حساب الأدمن / السوبر أدمن لتفعيل سعر الجملة.")}
+      managerPinHint={t('pos.pos_workspace.pos_workspace_wholesale_dialog.s4', "يُتحقق من رمز المدير أو كلمة مرور حساب الإدارة لتفعيل سعر الجملة.")}
       isBusy={Boolean(pos.discountAuthorizationMutation.isPending)}
       onCancel={() => {
         pos.setWholesaleApprovalSecret(''); onFocusBarcodeEntry();

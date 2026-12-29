@@ -495,7 +495,7 @@ export function EtaTokenSignerModal({ open, onClose, saleId, docNo }: EtaTokenSi
                 {t('tax_integration.eta_token_signer_modal.s22', "يمكنك التوقيع التلقائي بتشغيل")} <strong>ZS Local ETA Signer</strong> {t('tax_integration.eta_token_signer_modal.s23', "(من المجلد")} <code>tools/zs-eta-signer</code>{t('tax_integration.eta_token_signer_modal.s24', ")، أو استخدام مسار التوقيع اليدوي أدناه.")}
               </p>
               <p style={{ margin: '10px 0 0', fontSize: '0.8125rem', color: '#475569', lineHeight: 1.6 }}>
-                {t('tax_integration.eta_token_signer_modal.s25', "الخطوات اليدوية: ① تحضير الوثيقة ➔ ② نسخ الهاش لبرنامج التوقيع المحلي ➔ ③ لصق التوقيع ➔ ④ ربط بالفاتورة.")}
+                {t('tax_integration.eta_token_signer_modal.s25', "الخطوات اليدوية: 1) تحضير الوثيقة، 2) نسخ البصمة الرقمية لبرنامج التوقيع المحلي، 3) لصق التوقيع، 4) الربط بالفاتورة.")}
               </p>
             </div>
           </div>

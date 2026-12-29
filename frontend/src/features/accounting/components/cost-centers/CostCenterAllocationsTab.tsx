@@ -564,7 +564,7 @@ export const CostCenterAllocationsTab: React.FC<CostCenterAllocationsTabProps> =
             >
               <span>{t('accounting.cost_centers.cost_center_allocations_tab.s21', "إجمالي النسب المئوية:")}</span>
               <span>
-                {currentTotal}% {isValidTotal ? t('accounting.cost_centers.cost_center_allocations_tab.s22', "✓ (متطابق 100%)") : `(مطلوب 100% - الفارق ${100 - currentTotal}%)`}
+                {currentTotal}% {isValidTotal ? t('accounting.cost_centers.cost_center_allocations_tab.s22', "(متطابق 100%)") : `(مطلوب 100% - الفارق ${100 - currentTotal}%)`}
               </span>
             </div>
           </div>

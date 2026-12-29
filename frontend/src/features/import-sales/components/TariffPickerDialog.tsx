@@ -37,7 +37,7 @@ export function TariffPickerDialog({
           isOpen={isTariffPickerOpen}
           onClose={onClose}
           title="مكتبة التعريفة الجمركية المصرية المعتمدة (القرار 218 لسنة 2022 وتعديلاته)"
-          subtitle="اختر البند الجمركي لاستيراد قطع غيار الشاحنات أو البضائع لإدراجه فوراً في دراسة الجدوى وتطبيق نسب الرسوم الدقيقة"
+          subtitle="اختر البند الجمركي لإدراجه في دراسة الجدوى وتطبيق نسب الرسوم المعتمدة."
           width="min(1240px, 96vw)"
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

@@ -200,7 +200,7 @@ function ContractingLayoutContent({ children }: { children?: React.ReactNode }) 
         {/* هيدر الصفحة القياسي الموحد */}
         <PageHeader
           title={t('contracting.contracting_layout.s0', "المقاولات والمشاريع")}
-          description={t('contracting.contracting_layout.s1', "إدارة العقود وجداول الكميات (SOV/BOQ)، الأوامر التغييرية، مستخلصات الدفع (AIA G702/G703)، واليوميات الميدانية.")}
+          description={t('contracting.contracting_layout.s1', "إدارة العقود وجداول الكميات (BOQ)، الأوامر التغييرية، المستخلصات، واليوميات الميدانية.")}
           actions={
             <div className="actions compact-actions" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <button

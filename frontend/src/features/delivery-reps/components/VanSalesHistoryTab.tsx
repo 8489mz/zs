@@ -606,7 +606,7 @@ export const VanSalesHistoryTab: React.FC<VanSalesHistoryTabProps> = ({
             {t('delivery_reps.van_sales_history_tab.load_error', "تعذر جلب سجل الفواتير")}
           </h3>
           <p style={{ fontSize: '11.5px', color: '#64748b', margin: '0 auto 12px', maxWidth: '320px' }}>
-            {t('delivery_reps.van_sales_history_tab.load_error_hint', "الفواتير موجودة، بس الطلب ما وصلش. جرّب تاني.")}
+            {t('delivery_reps.van_sales_history_tab.load_error_hint', "تعذر الوصول إلى البيانات حالياً؛ يرجى إعادة المحاولة.")}
           </p>
           <button
             type="button"

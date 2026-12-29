@@ -470,7 +470,7 @@ export function CreatePurchaseOrderPage() {
               <input
                 className="purchase-prototype-field-input"
                 type="text"
-                placeholder={t('purchases.create_purchase_order_page.s15', "ابحث عن رقم تليفون أو أدخله...")}
+                placeholder={t('purchases.create_purchase_order_page.s15', "ابحث عن رقم هاتف أو أدخله...")}
                 value={supplierPhone}
                 onChange={(e) => setSupplierPhone(e.target.value)}
               />

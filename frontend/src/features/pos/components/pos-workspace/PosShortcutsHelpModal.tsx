@@ -141,7 +141,7 @@ export function PosShortcutsHelpModal({
                 {t('pos.shortcuts_help_title', 'دليل اختصارات المنظومة والكاشير السريعة (F1)')}
               </div>
               <p style={{ margin: '2px 0 0', fontSize: '11.5px', color: '#64748b' }}>
-                {t('pos.shortcuts_help_subtitle', 'تعمل جميع اختصارات Ctrl + Alt باللغتين العربية والإنجليزية لتسريع العمل اليومي دون الحاجة للماوس')}
+                {t('pos.shortcuts_help_subtitle', 'تدعم اختصارات Ctrl + Alt اللغتين العربية والإنجليزية لتسريع العمل دون الحاجة للفأرة.')}
               </p>
             </div>
           </div>

@@ -503,7 +503,7 @@ export function TenderEstimatorModal({
 
     const confirmed = await systemConfirm({
       title: 'اعتماد وترسية العطاء وتحويله لمشروع تنفيذي',
-      message: `هل أنت متأكد من اعتماد العطاء بقيمة إجمالية ${formatCurrency(tenderSummary.totalSellingPrice)} وتوليد المشروع الإنشائي والمقايسة وخطة الاحتياجات آلياً؟`,
+      message: `هل تريد اعتماد العطاء بإجمالي ${formatCurrency(tenderSummary.totalSellingPrice)} وإنشاء المشروع والمقايسة آلياً؟`,
       confirmText: 'نعم، اعتمد وأنشئ المشروع',
       variant: 'primary',
     });
@@ -595,7 +595,7 @@ export function TenderEstimatorModal({
       isOpen={isOpen}
       onClose={onClose}
       title={t('contracting.tender_estimator_modal.s0', "دراسة وتسعير العطاءات والمشروعات المحتملة (Tender & Bid Estimator)")}
-      subtitle={t('contracting.tender_estimator_modal.s1', "حساب الكميات وتفكيك الكود الهندسي القياسي (BOM)، تسعير الخامات والمصنعيات، وهوامش الربح وإصدار عروض الأسعار")}
+      subtitle={t('contracting.tender_estimator_modal.s1', "حصر الكميات وتسعير الخامات والمصنعيات وهوامش الربح وإصدار عروض الأسعار.")}
       width="min(1240px, 98vw)"
       minHeight="min(720px, 94vh)"
       compact={true}

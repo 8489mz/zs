@@ -168,7 +168,7 @@ export function MaintenanceTicketsPage() {
       <main className="document-prototype-column" style={{ paddingBottom: '80px', maxWidth: '1280px', margin: '0 auto', width: '100%' }}>
         <PageHeader
           title={`تذاكر الصيانة وإصلاح ${maintenanceProfile.shortTitle}`}
-          description={`إدارة استلام، فحص، صيانة وتسليم ${maintenanceProfile.shortTitle} مع قطع الغيار والتكاليف المالية المترتبة`}
+          description={`إدارة استلام وفحص وصيانة وتسليم ${maintenanceProfile.shortTitle} مع قطع الغيار والتكاليف.`}
           badge={<span className="nav-pill" style={{ background: '#f8fafc', color: '#475569', border: '1px solid #e2e8f0' }}>{totalItems} {__t('maintenance.maintenance_tickets_page.s0', "تذكرة")}</span>}
           actions={
             <div className="actions compact-actions" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>

@@ -51,7 +51,7 @@ export function ContractingBoqPage() {
     if (!effectiveProjectId) return;
     const confirmed = await systemConfirm({
       title: 'اعتماد وترسية العطاء كمشروع تنفيذي ساري',
-      message: `هل أنت متأكد من اعتماد وترسية عطاء "${effectiveProject?.name}" كمشروع رسمي ساري؟ سيتم تحويل حالة المشروع إلى (Active) واعتماد جدول الكميات للبدء في الأعمال الميدانية والمستخلصات.`,
+      message: `هل تريد ترسية عطاء "${effectiveProject?.name}" كمشروع نشط؟ سيتم اعتماد جدول الكميات وفتح الأعمال الميدانية والمستخلصات.`,
       confirmText: 'نعم، اعتمد ورسِّ العطاء',
       variant: 'primary',
     });

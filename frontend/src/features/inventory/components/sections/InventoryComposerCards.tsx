@@ -406,7 +406,7 @@ export function StockCountComposerCard({
     }
     const confirmed = await systemConfirm({
       title: 'تصفير ما لم يُعد (ملء المتبقي بصفر)',
-      message: `سيتم تعيين الكمية المعدودة (0) لعدد ${uncountedCount} صنف متبقٍ لم يتم عده بعد، مع الإبقاء التام على ما قمت بعده (${countedCount} صنف). هل تريد المتابعة؟`,
+      message: `سيتم تصفير الكمية لـ ${uncountedCount} صنف لم يُعَدّ بعد، مع الإبقاء على الأصناف المعدودة (${countedCount} صنف). هل تريد المتابعة؟`,
       badge: 'تصفير المتبقي',
       confirmText: `تصفير المتبقي (${uncountedCount})`,
       cancelText: 'إلغاء',

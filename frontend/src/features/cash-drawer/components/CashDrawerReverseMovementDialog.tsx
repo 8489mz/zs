@@ -33,7 +33,7 @@ export function CashDrawerReverseMovementDialog({
       open={open && Boolean(item)}
       onClose={isPending ? () => undefined : onClose}
       title="تأكيد عكس حركة درج النقدية"
-      subtitle="يُولّد النظام قيداً عكسياً مرآتياً على نفس الحساب الأصلي دون حذف السجل التاريخي ويُوثّق السبب في سجل التدقيق."
+      subtitle="يُسجّل النظام قيداً عكسياً على نفس الحساب الأصلي دون حذف السجل التاريخي مع توثيق السبب في سجل التدقيق."
       width="min(520px, 94vw)"
       minHeight="auto"
       compact

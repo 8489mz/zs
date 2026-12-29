@@ -76,7 +76,7 @@ export const ApplicantDetailsModal: FC<ApplicantDetailsModalProps> = ({
     }
     const confirmed = await systemConfirm({
       title: 'تحويل المرشح إلى موظف رسمي (Hire to Employee)',
-      message: `هل أنت متأكد من تعيين المرشح "${applicant.full_name}" رسمياً؟ سيتم إنشاء ملف موظف معتمد تلقائياً في دليل الموظفين براتب أساسي قدره ${formatCurrency(salary)} وعقد نشط، وخصم شاغر من الوظيفة.`,
+      message: `هل تريد تعيين "${applicant.full_name}" رسمياً؟ سيتم إنشاء ملف موظف وعقد نشط براتب أساسي ${formatCurrency(salary)} وخصم شاغر من الوظيفة.`,
       confirmText: 'تأكيد التعيين الفوري',
       cancelText: 'إلغاء',
     });

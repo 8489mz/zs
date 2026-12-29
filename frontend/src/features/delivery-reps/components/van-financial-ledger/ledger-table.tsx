@@ -102,7 +102,7 @@ export function LedgerTable({
               cursor: 'pointer',
             }}
           >
-            {t('delivery_reps.van_financial_ledger_admin_tab.s40', "عرض كافة المناديب ✕")}
+            {t('delivery_reps.van_financial_ledger_admin_tab.s40', "عرض كافة المناديب")}
           </button>
         )}
       </div>

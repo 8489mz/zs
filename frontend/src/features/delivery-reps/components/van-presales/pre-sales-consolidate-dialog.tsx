@@ -44,7 +44,7 @@ export function PreSalesConsolidateDialog({
       open={true}
       onClose={() => setShowConsolidateDialog(false)}
       title={t('delivery_reps.van_pre_sales_admin_tab.s71', "تجميع الطلبيات المعتمدة وتوليد إذن تحميل للسيارة")}
-      subtitle={t('delivery_reps.van_pre_sales_admin_tab.s72', "سيتم دمج كميات الأصناف من الطلبيات المختارة في إذن تحميل صباحي موحد وتحرير حجز الطلبيات لصالح السيارة")}
+      subtitle={t('delivery_reps.van_pre_sales_admin_tab.s72', "دمج أصناف الطلبيات المحددة في إذن تحميل موحد ونقل الحجز إلى عهدة السيارة.")}
       badge={t('delivery_reps.van_pre_sales_admin_tab.s73', "تجهيز سيارة التوزيع")}
       width="min(520px, 96vw)"
       footerActions={

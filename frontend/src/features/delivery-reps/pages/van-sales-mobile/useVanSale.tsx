@@ -200,7 +200,7 @@ export function useVanSale({
         if (c.productId === productId) {
           const nextBonus = !c.isBonus;
           if (nextBonus) {
-            showAlert('info', 'تم تحديد الصنف كبونص مجاني. البونص مسموح بس ضمن عرض BOGO مفعّل من الإدارة.');
+            showAlert('info', 'تم تحديد الصنف كبونص مجاني؛ يُسمح بالبونص فقط ضمن عرض BOGO مفعّل من الإدارة.');
           }
           // INV-VAN-BONUS-PRICE-RESTORE: toggle-on stores the charged
           // price and zeroes the line; toggle-off restores exactly
@@ -400,7 +400,7 @@ export function useVanSale({
       vanOfflineDb.getPendingCount().then(setPendingSyncCount);
       const isOff = res?.isOffline;
       if (isOff) {
-        toast.success(`تم حفظ الفاتورة أوفلاين #${res.docNo} بمبلغ ${formatCurrency(res.total)} ${getGlobalCurrencySymbol()} وسيتم ترحيلها آلياً عند عودة الشبكة.`);
+        toast.success(`تم حفظ الفاتورة محلياً #${res.docNo} بمبلغ ${formatCurrency(res.total)} ${getGlobalCurrencySymbol()} وستُرحَّل تلقائياً عند الاتصال.`);
         if (res?.stockWarning) toast.warning(res.stockWarning);
       } else {
         showAlert('success', `تم إصدار الفاتورة #${res.docNo} بمبلغ ${formatCurrency(res.total)} ${getGlobalCurrencySymbol()} بنجاح!`);

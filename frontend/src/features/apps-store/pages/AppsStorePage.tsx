@@ -161,7 +161,7 @@ export function AppsStorePage() {
         );
         if (feedback.enabled) {
           if (feedback.rejectedKeys.includes('posModuleEnabled') && isWarehousingVertical) {
-            toast.error(`تعذّر تفعيل [${appTitle}]: نقاط البيع غير متاحة لمنشآت قطاع المخازن — أغلقها قطاع المنشأة، ولم يؤكد النظام التثبيت.`);
+            toast.error(`تعذّر تفعيل [${appTitle}]: تطبيق نقاط البيع غير متاح لقطاع المخازن.`);
           } else {
             toast.error(`تعذّر تفعيل [${rejectedTitles.join('، ')}]: لم يؤكد النظام التثبيت — تحقق من أن قطاع المنشأة وصلاحياتك تسمح بهذا التطبيق.`);
           }
@@ -263,7 +263,7 @@ export function AppsStorePage() {
     if (updateMutation.isPending) return;
 
     if (!isSuperAdmin) {
-      toast.warning('تفعيل وإيقاف التطبيقات والموديولات مخصص حصرياً لإدارة المنصة (SaaS). يرجى التواصل مع الإدارة لتعديل التطبيقات المفعلة.');
+      toast.warning('تفعيل وإيقاف التطبيقات مخصص حصرياً لإدارة المنصة. يرجى التواصل مع الإدارة لتعديل التطبيقات المفعلة.');
       return;
     }
 
@@ -376,7 +376,7 @@ export function AppsStorePage() {
       >
         <PageHeader
           title={t('apps_store.apps_store_page.s0', "متجر التطبيقات والموديولات (Apps Store)")}
-          description={t('apps_store.apps_store_page.s1', "مركز تطبيقات وإضافات المنظومة الشامل: قم بتثبيت وتفعيل التطبيقات التخصصية لنشاطك، وتخصيص بيئة العمل بمرونة تامة بضغطة زر واحدة.")}
+          description={t('apps_store.apps_store_page.s1', "تثبيت وتفعيل التطبيقات التخصصية لتخصيص بيئة عمل منشأتك بمرونة.")}
           badge={<span className="nav-pill">{activeAppsCount} {t('apps_store.apps_store_page.s2', "من أصل")} {visibleCatalog.length} {t('apps_store.apps_store_page.s3', "تطبيقاً نشطاً")}</span>}
         />
 

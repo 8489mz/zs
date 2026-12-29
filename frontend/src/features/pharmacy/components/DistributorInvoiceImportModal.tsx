@@ -237,7 +237,7 @@ export function DistributorInvoiceImportModal({
           <div style={{ marginTop: '8px', display: 'flex', gap: '8px' }}>
             <textarea
               rows={3}
-              placeholder={t('pharmacy.distributor_invoice_import_modal.s21', "انسخ صفوف جدول الفاتورة من ملف الاكسل والصقها هنا مباشرة (الاسم [Tab] الباركود [Tab] الكمية [Tab] البونص [Tab] سعر الشراء [Tab] سعر الجمهور [Tab] الصلاحية)...")}
+              placeholder={t('pharmacy.distributor_invoice_import_modal.s21', "الصق صفوف الفاتورة من Excel: الاسم [Tab] الباركود [Tab] الكمية [Tab] البونص [Tab] الشراء [Tab] الجمهور [Tab] الصلاحية")}
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
               className="purchase-prototype-field-input"

@@ -211,7 +211,7 @@ export default function ImportApprovalsManager() {
       <main className="document-prototype-column" style={{ paddingBottom: '80px', maxWidth: '1280px', margin: '0 auto', width: '100%' }}>
         <PageHeader
           title="مركز الرقابة الثنائية والموافقات المعتمدة (Maker-Checker)"
-          description="فصل الصلاحيات والتحقق المزدوج للعمليات المالية الحرجة (التحويلات الكبرى، تعديل الشركاء، وإقفال المشاريع)."
+          description="فصل الصلاحيات والتحقق المزدوج للتحويلات الكبرى وتعديل الشركاء وإقفال المشاريع."
           actions={
             <div className="actions compact-actions" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <Button

@@ -49,7 +49,7 @@ export function SalesInventoryLoyalty({ form, disabled, loyaltyBookDigits, loyal
       {/* ===== برنامج نقاط وولاء العملاء ===== */}
         <FormSection
           title={t('settings.forms.tabs.sales_inventory_settings_tab.s212', "برنامج نقاط ومكافآت ولاء العملاء (Customer Loyalty Program)")}
-          description={t('settings.forms.tabs.sales_inventory_settings_tab.s213', "تحفيز العملاء على الشراء المتكرر عبر منحهم نقاطاً مع كل فاتورة، وإمكانية استبدالها برصيد وخصم فوري في الفواتير التالية.")}
+          description={t('settings.forms.tabs.sales_inventory_settings_tab.s213', "منح العملاء نقاط ولاء مع كل فاتورة وإتاحة استبدالها بخصم فوري في الفواتير اللاحقة.")}
         >
           <div className="settings-two-col-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px' }}>
             {/* 1. Toggle Loyalty */}

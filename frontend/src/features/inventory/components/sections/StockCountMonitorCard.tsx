@@ -212,7 +212,7 @@ export function StockCountMonitorCard({
               </div>
             </div>
           )}
-          description="مطابقة الأرصدة الدفترية مع الجرد الفعلي، فحص الفروقات تفصيلياً، واعتماد التسوية المخزنية والمحاسبية."
+          description="مطابقة الأرصدة الدفترية مع الجرد الفعلي ومراجعة الفروقات لاعتماد التسوية."
           actions={(
             <div className="actions compact-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'nowrap' }}>
               {canReviewStock && (selectedSession.status === 'draft' || selectedSession.status === 'posting') && onPostSession ? (

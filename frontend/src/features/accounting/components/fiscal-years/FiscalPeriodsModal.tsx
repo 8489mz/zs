@@ -94,7 +94,7 @@ export function FiscalPeriodsModal({ fiscalYear, onClose, onNotice }: FiscalPeri
       isOpen={true}
       onClose={onClose}
       title={`الفترات المحاسبية الشهرية — ${fiscalYear.name}`}
-      subtitle={`إدارة وإقفال الفترات الشهرية الـ 12 وتجميد القيود المحاسبية لمنع التعديل بأثر رجعي (${fiscalYear.start_date} إلى ${fiscalYear.end_date})`}
+      subtitle={`إقفال الفترات الشهرية وتجميد القيود لمنع التعديل بأثر رجعي (${fiscalYear.start_date} إلى ${fiscalYear.end_date})`}
       width="min(1100px, 96vw)"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', minHeight: '440px', boxSizing: 'border-box' }} dir="rtl">

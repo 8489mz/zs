@@ -75,7 +75,7 @@ export const ArCollectionsPage: FC = () => {
     try {
       const res = await idempotency.run((key) => arCollectionsApi.syncCollections(key), { scope: 'ar-collections:sync' });
       toast.success(
-        `اكتملت المزامنة بنجاح: تم فحص ${res.scannedCustomers} عميل، وتحديث ${res.activeCases} ملف نشط، وحظر ${res.creditBlockedCount} عميل متجاوز.`,
+        `تمت المزامنة: فحص ${res.scannedCustomers} عميل، تحديث ${res.activeCases} ملف نشط، وحظر ${res.creditBlockedCount} عميل متجاوز.`,
       );
       fetchData();
     } catch (err: any) {

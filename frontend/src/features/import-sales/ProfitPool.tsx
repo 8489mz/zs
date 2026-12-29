@@ -408,7 +408,7 @@ function ProjectCloseModal({
       open={open}
       onClose={onClose}
       title={`إقفال مشروع الاستيراد: ${project.projectNo}`}
-      subtitle="إقفال نهائي بعد التحقق من وصول كل الحاويات وترحيل الاستلامات وسداد الفواتير — يتطلب موافقة معتمدة من مدير آخر."
+      subtitle="إقفال نهائي بعد وصول الحاويات وترحيل الاستلامات وسداد الفواتير — يتطلب اعتماداً ثنائياً."
       width="min(520px, 95vw)"
     >
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }} dir="rtl">

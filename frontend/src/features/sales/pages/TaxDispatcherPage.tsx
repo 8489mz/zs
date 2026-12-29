@@ -350,7 +350,7 @@ export function TaxDispatcherPage() {
       <main className="document-prototype-column" style={{ paddingBottom: '100px', maxWidth: '1280px' }}>
         <PageHeader
           title={t('sales.tax_dispatcher_page.s14', "لوحة الإرسال والربط الضريبي والفوترة الإلكترونية (ZATCA / ETA)")}
-          description={t('sales.tax_dispatcher_page.s15', "الربط السحابي المباشر، الإبلاغ والتخليص اللحظي مع هيئة الزكاة والضريبة والجمارك السعودية ومصلحة الضرائب المصرية.")}
+          description={t('sales.tax_dispatcher_page.s15', "الربط والإبلاغ الإلكتروني المباشر مع هيئة الزكاة والضريبة (ZATCA) ومصلحة الضرائب المصرية (ETA).")}
           actions={
             <div className="actions compact-actions">
               {activeTab === 'zatca' && (

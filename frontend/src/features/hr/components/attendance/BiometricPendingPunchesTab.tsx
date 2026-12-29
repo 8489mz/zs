@@ -63,7 +63,7 @@ export function BiometricPendingPunchesTab({
     try {
       const res = await hrApi.createEmployeeFromBiometricPin({ pin });
       toast.success(
-        `تم إنشاء الموظف (${res.displayName}) وترحيل ${res.postedDays} يوم عمل إلى الحضور؛ يمكنك استكمال راتبه من شاشة الموظفين`,
+        `تم إنشاء الموظف (${res.displayName}) وترحيل ${res.postedDays} يوم حضور؛ استكمل الراتب من شاشة الموظفين.`,
       );
       await onRefresh();
       onAttendanceChanged();

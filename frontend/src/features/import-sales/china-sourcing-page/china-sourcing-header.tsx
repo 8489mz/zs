@@ -11,7 +11,7 @@ export function ChinaSourcingHeader({ setIsNewSupplierModalOpen, setIsQcModalOpe
   return (
     <PageHeader
       title="سورسينج الصين وإدارة المصانع وفحص الجودة"
-      description="توثيق حسابات البنوك لمنع الاحتيال، متابعة عروض الأسعار والعينات والفواتير المبدئية، وتقارير فحص الجودة قبل الشحن."
+      description="توثيق حسابات المصانع البنكية، ومتابعة العروض والعينات والفواتير المبدئية وفحص الجودة."
       actions={
         <div className="actions compact-actions" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
           <Button

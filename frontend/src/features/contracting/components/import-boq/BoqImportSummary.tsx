@@ -112,7 +112,7 @@ export function BoqImportSummary({
                   onChange={() => setImportMode('append')}
                   style={{ accentColor: '#170e5e' }}
                 />
-                <span>{t('contracting.import_boq_modal.s24', "➕ إلحاق وإضافة للبنود القائمة (دمج التخصصات)")}</span>
+                <span>{t('contracting.import_boq_modal.s24', "إلحاق بالبنود القائمة (دمج التخصصات)")}</span>
               </label>
 
               <label
@@ -138,7 +138,7 @@ export function BoqImportSummary({
                   onChange={() => setImportMode('replace')}
                   style={{ accentColor: '#b91c1c' }}
                 />
-                <span>{t('contracting.import_boq_modal.s25', "🔄 استبدال وتفريغ البنود السابقة")}</span>
+                <span>{t('contracting.import_boq_modal.s25', "استبدال وتفريغ البنود السابقة")}</span>
               </label>
             </div>
           </div>

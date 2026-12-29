@@ -82,7 +82,7 @@ export const VanFleetTab: React.FC<VanFleetTabProps> = ({
       });
 
       toast.success(
-        `تم تسجيل التفويل بنجاح! التكلفة: ${res.totalCost} | المسافة: ${res.kmSinceLastFuel} كم | معدل الاستهلاك: ${res.consumptionRate} كم/لتر`,
+        `تم تسجيل تزويد الوقود: التكلفة ${res.totalCost} | المسافة ${res.kmSinceLastFuel} كم | الاستهلاك ${res.consumptionRate} كم/لتر.`,
       );
       setOdometer('');
       setLiters('');
@@ -91,7 +91,7 @@ export const VanFleetTab: React.FC<VanFleetTabProps> = ({
       setFuelNotes('');
       onRefreshFuel();
     } catch (err: any) {
-      toast.error(err?.message || 'تعذر تسجيل التفويل');
+      toast.error(err?.message || 'تعذر تسجيل تزويد الوقود');
     } finally {
       setIsSubmitting(false);
     }

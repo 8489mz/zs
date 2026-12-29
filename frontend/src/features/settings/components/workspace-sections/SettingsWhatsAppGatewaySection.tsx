@@ -76,7 +76,7 @@ export function SettingsWhatsAppGatewaySection() {
       }),
     onSuccess: (res) => {
       if (res.success) {
-        setFeedback({ kind: 'success', message: 'وصل الاختبار بنجاح إلى هاتفك! البوابة تعمل وجاهزة.' });
+        setFeedback({ kind: 'success', message: 'تم إرسال رسالة الاختبار إلى هاتفك بنجاح؛ البوابة جاهزة للعمل.' });
       } else {
         setFeedback({ kind: 'error', message: res.message || 'فشل إرسال رسالة الاختبار. تأكد من البيانات والاشتراك.' });
       }

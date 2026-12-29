@@ -233,7 +233,7 @@ export const PurchaseRfqsPage: FC = () => {
       <div className="document-prototype-column" style={{ paddingBottom: '32px' }}>
         <PageHeader
           title={t('purchases.purchase_rfqs_page.s0', "طلبات عروض أسعار الموردين (Vendor RFQs)")}
-          description={t('purchases.purchase_rfqs_page.s1', "دورة استدراج عروض الأسعار من الموردين، المفاضلة التلقائية، واعتماد العرض الفائز بنقرة واحدة لأمر شراء (PO)")}
+          description={t('purchases.purchase_rfqs_page.s1', "استدراج عروض الأسعار من الموردين، والمفاضلة التلقائية، وتحويل العرض الفائز إلى أمر شراء.")}
           badge={<span className="nav-pill">{t('purchases.purchase_rfqs_page.s2', "المشتريات والتوريد")}</span>}
           actions={
             <Button

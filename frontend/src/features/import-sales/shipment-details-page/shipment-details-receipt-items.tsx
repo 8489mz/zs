@@ -40,7 +40,7 @@ export function ShipmentDetailsReceiptItems(props: ShipmentDetailsReceiptItemsPr
     {data.inventory_receipt && (
     <FormSection
       title="تصحيح سند الاستلام المعتمد"
-      description="عكس سند مرحل أو اعتماد سند قديم مجمد — كلاهما يتطلب موافقة Maker-Checker مربوطة بهذه الشحنة وسندها، ولا يتم أي تعديل صامت."
+      description="عكس سند مرحّل أو اعتماد سند مجمد — يتطلب موافقة اعتماد ثنائي مرتبطة بالشحنة ولا يُجرى أي تعديل صامت."
     >
       <div style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         <div style={{ fontSize: '0.84rem', color: '#334155' }}>

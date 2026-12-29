@@ -131,7 +131,7 @@ export function ReorderingRulesPage() {
       if (res.generatedOrdersCount > 0) {
         const orderNums = res.generatedOrders.map((o) => o.order_number).join('، ');
         toast.success(
-          `تم بنجاح فحص ${res.evaluatedRulesCount} قاعدة، ورصد ${res.breachedRulesCount} صنف بحاجة لتوريد، وتوليد ${res.generatedOrdersCount} أمر شراء مسودة برقم: (${orderNums}).`,
+          `تم فحص ${res.evaluatedRulesCount} قاعدة ورصد ${res.breachedRulesCount} صنف دون الحد، وتوليد ${res.generatedOrdersCount} أمر شراء مسودة: (${orderNums}).`,
         );
       } else if (res.breachedRulesCount === 0) {
         toast.info(`فحص مكتمل: كافة الأصناف المستهدفة (${res.evaluatedRulesCount}) عند مستويات رصيد آمنة ومستقرة.`);

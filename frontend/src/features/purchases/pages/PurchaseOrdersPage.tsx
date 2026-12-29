@@ -162,7 +162,7 @@ export function PurchaseOrdersPage() {
       <main className="document-prototype-column" style={{ paddingBottom: '100px', maxWidth: '1280px', margin: '0 auto', width: '100%' }}>
         <PageHeader
           title={t('purchases.purchase_orders_page.s0', "أوامر الشراء (PO)")}
-          description={t('purchases.purchase_orders_page.s1', "دورة المشتريات المعيارية: إصدار أوامر الشراء، الاعتماد، استلام المخزون، والتحويل المباشر لفاتورة مشتريات رسمية.")}
+          description={t('purchases.purchase_orders_page.s1', "إصدار أوامر الشراء، اعتمادها، استلام المخزون، وتحويلها مباشرةً إلى فواتير مشتريات.")}
           badge={<span className="nav-pill">{summary.all} {t('purchases.purchase_orders_page.s2', "أمر")}</span>}
           actions={(
             <div className="actions compact-actions page-header-actions">

@@ -367,7 +367,7 @@ export function FashionGroupEditorCard({ product, categories, suppliers, locatio
         const totalStockToConsolidate = sameColorConsolidatable.reduce((sum, r) => sum + Number(r.stock || 0), 0);
         const confirmConsolidate = await systemConfirm({
           title: 'دمج رصيد المقاسات لنفس الألوان',
-          message: `يوجد ${sameColorConsolidatable.length} مقاساً تم إلغاؤها تحتوي على رصيد مخزني (إجمالي ${totalStockToConsolidate} قطعة).\n\nالنظام يتيح لك دمج كميات هذه المقاسات وإضافتها لرصيد نفس اللون المقابل حصرياً (مثل دمج مقاسات الأبيض في صنف الأبيض المتبقي).\n\n- تأكيد ودمج الرصيد: سيقوم بدمج الكميات في نفس ألوانها فقط.\n- إلغاء: سيبقي عليها في الجدول للمراجعة اليدوية.`,
+          message: `يوجد ${sameColorConsolidatable.length} مقاسات ملغاة برصيد إجمالي ${totalStockToConsolidate} قطعة.\n\nهل تريد دمج أرصدتها في نفس اللون المقابل حصرياً، أم الإبقاء عليها في الجدول للمراجعة اليدوية؟`,
           confirmText: 'تأكيد ودمج الرصيد لنفس اللون',
           cancelText: 'إلغاء ومراجعة يدوية',
         });
@@ -390,7 +390,7 @@ export function FashionGroupEditorCard({ product, categories, suppliers, locatio
         orphanColorRows.forEach((r) => nextRows.push(r));
         const orphanColorsList = orphanColorRows.map((r) => r.color || 'صنف فرعي').join('، ');
         const orphanStock = orphanColorRows.reduce((sum, r) => sum + Number(r.stock || 0), 0);
-        toast.warning(`تم الإبقاء على أصناف الألوان المحذوفة (${orphanColorsList}) في الجدول لوجود رصيد مخزني لها (${orphanStock} قطعة). يُمنع منعاً باتاً نقل رصيد صنف إلى لون آخر.`);
+        toast.warning(`أُبقيت الألوان المحذوفة (${orphanColorsList}) لوجود رصيد بها (${orphanStock} قطعة)؛ لا يجوز نقل الرصيد إلى لون آخر.`);
       } else if (sameColorConsolidatable.length > 0) {
         toast.info(`تم تجهيز دمج المقاسات (${nextRows.length} صنف متبقي). اضغط حفظ المجموعة لاعتماد الحركة المخزنية`);
       }
@@ -547,7 +547,7 @@ export function FashionGroupEditorCard({ product, categories, suppliers, locatio
     if (row?.id && Number(row.stock || 0) > 0) {
       const confirmed = await systemConfirm({
         title: 'تصفير رصيد المقاس وحذفه',
-        message: `الصنف الفرعي (${variantLabel(row)}) لديه رصيد حالي (${row.stock} قطعة).\n\nهل ترغب في تصفير رصيده تلقائياً بحركة تسوية مخزنية رسمية عند حفظ المجموعة واعتماد حذفه؟`,
+        message: `الصنف الفرعي (${variantLabel(row)}) له رصيد حالي (${row.stock} قطعة). هل تريد تصفيره بتسوية مخزنية عند حفظ المجموعة واعتماد حذفه؟`,
         confirmText: 'نعم، صفّر الرصيد واحذف المقاس',
         cancelText: 'إلغاء',
         variant: 'danger',
@@ -610,7 +610,7 @@ export function FashionGroupEditorCard({ product, categories, suppliers, locatio
     if (!hasStock) return;
     const confirmed = await systemConfirm({
       title: 'تصفير أرصدة كافة المقاسات',
-      message: 'هل أنت متأكد من تصفير أرصدة كافة الأصناف الفرعية المعروضة في الجدول إلى (0)؟\n\nسيتم تسجيل حركات تسوية مخزنية رسمية عند الضغط على "حفظ المجموعة".',
+      message: 'تأكيد تصفير أرصدة جميع الأصناف الفرعية في الجدول إلى (0)؟ ستُسجَّل تسوية مخزنية رسمية عند حفظ المجموعة.',
       confirmText: 'نعم، صفّر الأرصدة',
       cancelText: 'تراجع',
       variant: 'warning',

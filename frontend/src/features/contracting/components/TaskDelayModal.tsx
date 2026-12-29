@@ -581,7 +581,7 @@ export function TaskDelayModal({
                         <span>{__t('contracting.task_delay_modal.s32', "من")} {getTaskStart(t) || '-'} {__t('contracting.task_delay_modal.s33', "إلى")} {getTaskEnd(t) || '-'}</span>
                         {isChecked && (
                           <span style={{ marginInlineStart: '6px', fontWeight: 700 }}>
-                            {__t('contracting.task_delay_modal.s34', "➔ ستصبح إلى:")} {addDays(getTaskEnd(t), delayDays)}
+                            {__t('contracting.task_delay_modal.s34', "الموعد الجديد:")} {addDays(getTaskEnd(t), delayDays)}
                           </span>
                         )}
                       </div>

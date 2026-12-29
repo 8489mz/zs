@@ -22,7 +22,7 @@ export function PricingRunsHistorySection({
   return (
     <FormSection
       title={t('pricing_center.pricing_runs_history_section.s0', "سجل موجات التسعير السابقة وإمكانية التراجع (Audit & Rollback)")}
-      description={t('pricing_center.pricing_runs_history_section.s1', "متابعة جميع تعديلات الأسعار المنفذة آلياً، مع إمكانية استرجاع الأسعار القديمة فورياً بضغطة زر واحدة.")}
+      description={t('pricing_center.pricing_runs_history_section.s1', "سجل تعديلات الأسعار المنفذة مع إمكانية التراجع واستعادة الأسعار السابقة فوراً.")}
     >
       <DataTable
         rows={runs}

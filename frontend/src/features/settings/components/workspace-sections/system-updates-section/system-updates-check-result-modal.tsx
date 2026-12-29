@@ -75,7 +75,7 @@ export function SystemUpdatesCheckResultModal({ updateCheckResult, setUpdateChec
               {updateCheckResult.type === 'checking' && (
                 <div style={{ padding: '28px 0', textAlign: 'center' }}>
                   <div style={{ width: '48px', height: '48px', border: '3px solid #e2e8f0', borderTopColor: '#2563eb', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 16px' }} />
-                  <h4 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#0f172a' }}>{t('settings.workspace_sections.system_updates_section.s59', "جارِ الاتصال بسيرفر التحديثات المعتمد...")}</h4>
+                  <h4 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#0f172a' }}>{t('settings.workspace_sections.system_updates_section.s59', "جارٍ الاتصال بخادم التحديثات المعتمد...")}</h4>
                   <p style={{ margin: '6px 0 0', fontSize: '13px', color: '#64748b' }}>{t('settings.workspace_sections.system_updates_section.s60', "يتم فحص وجود ترقيات جديدة وسجلات تغييرات تراكمية.")}</p>
                 </div>
               )}
@@ -85,13 +85,13 @@ export function SystemUpdatesCheckResultModal({ updateCheckResult, setUpdateChec
                   <div style={{ width: '56px', height: '56px', borderRadius: '16px', background: '#ecfdf5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', border: '1px solid #a7f3d0' }}>
                     <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="20 6 9 17 4 12" /></svg>
                   </div>
-                  <h4 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>{t('settings.workspace_sections.system_updates_section.s61', "أنت تعمل على أحدث إصدار معتمد!")}</h4>
+                  <h4 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>{t('settings.workspace_sections.system_updates_section.s61', "النظام يعمل على أحدث إصدار معتمد")}</h4>
                   <p style={{ margin: '8px auto 0', fontSize: '13px', color: '#64748b', lineHeight: 1.6, maxWidth: '380px' }}>
                     {t('settings.workspace_sections.system_updates_section.s62', "نظامك يعمل حالياً بالإصدار المستقر")} <strong>v{currentVersion}</strong>{t('settings.workspace_sections.system_updates_section.s63', "، ولم تصدر أي تحديثات جديدة بعد.")}
                   </p>
                   <div style={{ marginTop: '22px' }}>
                     <Button variant="primary" onClick={() => setUpdateCheckResult(null)} style={{ minWidth: '130px', height: '42px', fontWeight: 800, borderRadius: '10px', background: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%)', border: 'none' }}>
-                      {t('settings.workspace_sections.system_updates_section.s64', "تمام")}
+                      {t('settings.workspace_sections.system_updates_section.s64', "حسناً")}
                     </Button>
                   </div>
                 </div>
@@ -102,7 +102,7 @@ export function SystemUpdatesCheckResultModal({ updateCheckResult, setUpdateChec
                   <div style={{ width: '56px', height: '56px', borderRadius: '16px', background: '#fee2e2', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', border: '1px solid #fecaca' }}>
                     <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
                   </div>
-                  <h4 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#991b1b' }}>{t('settings.workspace_sections.system_updates_section.s65', "تعذر الاتصال بسيرفر التحديثات")}</h4>
+                  <h4 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#991b1b' }}>{t('settings.workspace_sections.system_updates_section.s65', "تعذر الاتصال بخادم التحديثات")}</h4>
                   <p style={{ margin: '8px auto 0', fontSize: '13px', color: '#64748b', lineHeight: 1.6, maxWidth: '380px' }}>
                     {t('settings.workspace_sections.system_updates_section.s66', "يرجى التحقق من اتصال الإنترنت، أو استخدام خاصية التحديث اليدوي من ملف ZIP.")}
                   </p>

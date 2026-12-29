@@ -214,7 +214,7 @@ function MaritimeLayoutContent({ children }: { children?: React.ReactNode }) {
         {/* هيدر الصفحة القياسي الموحد */}
         <PageHeader
           title={t('maritime_freight.maritime_layout.s0', "الشحن واللوجستيات")}
-          description={t('maritime_freight.maritime_layout.s1', "منظومة إدارة الشحن واللوجستيات متعدد الوسائط (بحري / جوي / بري)، دورة الشحن المؤتمتة من استفسار العميل وحتى التسليم والتخليص.")}
+          description={t('maritime_freight.maritime_layout.s1', "إدارة الشحن واللوجستيات متعدد الوسائط (بحري، جوي، بري) من الاستفسار حتى التخليص والتسليم.")}
           actions={
             <div className="actions compact-actions maritime-header-actions" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <button

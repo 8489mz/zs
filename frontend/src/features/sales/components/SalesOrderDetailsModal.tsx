@@ -64,7 +64,7 @@ export const SalesOrderDetailsModal: React.FC<SalesOrderDetailsModalProps> = ({
               if (!firstItem) return;
               const confirmed = await systemConfirm({
                 title: t('sales.sales_order_details_modal.s2', "توليد أمر تشغيل وتصنيع (MTO)"),
-                message: `هل ترغب في توليد أمر تصنيع وتشغيل فوري (MTO) للصنف "${firstItem.product_name || firstItem.productName}" بالكمية المطلوبة (${firstItem.quantity})؟`,
+                message: `تأكيد توليد أمر تصنيع (MTO) للصنف "${firstItem.product_name || firstItem.productName}" بكمية (${firstItem.quantity})؟`,
                 confirmText: t('sales.sales_order_details_modal.s3', "توليد أمر التشغيل"),
                 cancelText: t('sales.sales_order_details_modal.s4', "إلغاء"),
               });

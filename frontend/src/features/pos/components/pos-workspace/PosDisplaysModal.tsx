@@ -509,7 +509,7 @@ export function PosDisplaysModal({ open, onClose, isRestaurantActive }: PosDispl
       title={__t('pos.pos_workspace.pos_displays_modal.s1', __t('pos.pos_workspace.pos_displays_modal.s0', "مركز شاشات العرض ومحطات العمل التفاعلية"))}
       subtitle={__t('pos.pos_workspace.pos_displays_modal.s2', __t('pos.pos_workspace.pos_displays_modal.s1', "إطلاق وتشغيل شاشات العرض الخارجية للعملاء، التلفزيون، المطبخ KDS، ومحطات الخدمة المحمولة"))}
       icon={<MonitorIcon size={18} color="#170e5e" />}
-      footerNote={__t('pos.pos_workspace.pos_displays_modal.s3', __t('pos.pos_workspace.pos_displays_modal.s2', "تعمل الشاشات في نوافذ مستقلة متعددة وتتزامن لحظياً مع نقطة البيع والصالة عبر مسبح أحداث Z-Systems"))}
+      footerNote={__t('pos.pos_workspace.pos_displays_modal.s3', __t('pos.pos_workspace.pos_displays_modal.s2', "تعمل الشاشات في نوافذ مستقلة وتتزامن لحظياً مع نقطة البيع والصالة."))}
       scrollableBody={false}
       bodyStyle={{
         padding: '18px 22px',

@@ -191,7 +191,7 @@ export const PaymentAllocationPage: React.FC = () => {
       <main className="document-prototype-column" style={{ paddingBottom: '100px' }}>
         <PageHeader
           title={t('accounting.payment_allocation_page.s0', "تسوية وتخصيص المدفوعات على الفواتير (Payment Allocation & Reconciliation)")}
-          description={t('accounting.payment_allocation_page.s1', "مطابقة وتوزيع سندات القبض والدفع النقدية والبنكية على الفواتير المفتوحة وفق المعايير المحاسبية المعتمدة (FIFO و IFRS).")}
+          description={t('accounting.payment_allocation_page.s1', "مطابقة وتوزيع سندات القبض والدفع على الفواتير المفتوحة وفق معايير FIFO و IFRS.")}
           badge={<span className="nav-pill">{t('accounting.payment_allocation_page.s2', "المحاسبة والتسويات")}</span>}
         />
 

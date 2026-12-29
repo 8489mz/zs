@@ -30,7 +30,7 @@ export const assetTypeOptions = ['جهاز', 'هاتف', 'حاسوب محمول'
 export const statusOptions: Array<{ value: ReviewStatusFilter; label: string }> = [
   { value: 'needs_review', label: 'تحتاج مراجعة' },
   { value: 'assigned', label: 'مفتوحة / مسلّمة' },
-  { value: 'returned', label: 'مقفولة / مرتجعة' },
+  { value: 'returned', label: 'مغلقة / مرتجعة' },
   { value: 'damaged', label: 'تالفة' },
   { value: 'lost', label: 'مفقودة' },
   { value: 'cancelled', label: 'ملغاة' },
@@ -92,7 +92,7 @@ export function custodyKind(row: HrEmployeeAsset): CustodyTab {
 export function statusLabel(status: unknown, tab: CustodyTab) {
   const value = normalize(status);
   if (value === 'assigned') return tab === 'cash' ? 'مفتوحة' : 'مسلّمة';
-  if (value === 'returned') return tab === 'cash' ? 'مقفولة' : 'مرتجعة';
+  if (value === 'returned') return tab === 'cash' ? 'مغلقة' : 'مرتجعة';
   if (value === 'lost') return 'مفقودة';
   if (value === 'damaged') return 'تالفة';
   if (value === 'cancelled') return 'ملغاة';

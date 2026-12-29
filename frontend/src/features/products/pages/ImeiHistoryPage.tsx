@@ -192,7 +192,7 @@ export function ImeiHistoryPage() {
       <main className="document-prototype-column" style={{ paddingBottom: '80px', maxWidth: '1280px', margin: '0 auto', width: '100%' }}>
         <PageHeader
           title={`سجل وتتبع دورة حياة الأجهزة والسيريالات (${profile.serialLabel})`}
-          description={__t('products.imei_history_page.s0', "استعلام شامل وفحص أمني عن أي سيريال أو باركود: تاريخ الشراء، فواتير البيع والعميل، الضمان، سجل الصيانة، وتجارة المستعمل.")}
+          description={__t('products.imei_history_page.s0', "تتبع دورة حياة السيريال أو الباركود: الشراء، البيع، الضمان، الصيانة، والمستعمل.")}
         />
 
         {/* Big Search Bar - Calm Neutral Styling */}
@@ -207,7 +207,7 @@ export function ImeiHistoryPage() {
                 dir="ltr"
                 autoFocus
                 className="purchase-prototype-field-input"
-                placeholder={`امسح الباركود بالسكانر أو اكتب ${profile.serialLabel}...`}
+                placeholder={`امسح الباركود بالماسح أو أدخل ${profile.serialLabel}...`}
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 style={{ width: '100%', fontSize: '0.95rem', padding: '9px 36px 9px 12px', fontFamily: 'monospace', borderRadius: '8px', border: '1px solid #cbd5e1', outline: 'none', boxSizing: 'border-box' }}

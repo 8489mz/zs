@@ -210,19 +210,19 @@ export const DeliverOrderForm: React.FC<{
 
       {paidInvalid && (
         <span style={{ fontSize: '11.5px', fontWeight: 800, color: '#b91c1c' }}>
-          المدفوع لازم يكون بين صفر وإجمالي المسلم ({deliveredTotal.toFixed(2)})
+          يجب أن يكون المدفوع بين صفر وإجمالي المُسلَّم ({deliveredTotal.toFixed(2)})
         </span>
       )}
       <Button
         onClick={async () => {
           if (paidInvalid) {
-            toast.error('المبلغ المدفوع غير صالح — لازم يكون بين صفر وإجمالي المسلم');
+            toast.error('المبلغ المدفوع غير صالح؛ يجب أن يكون بين صفر وإجمالي المُسلَّم');
             return;
           }
           if (allRejected) {
             const ok = await systemConfirm({
-              title: 'رفض الطلبية بالكامل عند الباب',
-              message: 'كل الأصناف المسلمة صفر — ده تسجيل رفض كامل للطلبية من العميل. أكمل؟',
+              title: 'رفض الطلبية بالكامل عند التسليم',
+              message: 'كمية جميع الأصناف المُسلَّمة صفر، ما يعني رفض العميل للطلبية بالكامل. هل تريد المتابعة؟',
               confirmText: 'نعم، رفض كامل',
               cancelText: 'إلغاء',
               variant: 'danger',

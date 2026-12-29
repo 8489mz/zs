@@ -87,7 +87,7 @@ export function CustomerDistributionFields({
         />
       </Field>
     
-      <Field label="رقم موبايل تاني" hint="رقم إضافي للتواصل مع المحل">
+      <Field label="رقم هاتف إضافي" hint="رقم إضافي للتواصل مع المحل">
         <input
           {...form.register('metadata.phone2')}
           disabled={disabled}

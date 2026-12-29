@@ -97,7 +97,7 @@ export function VanDamagedSwapsAdminTab() {
   const handleApprove = async (swap: VanDamagedSwapRecord) => {
     const ok = await systemConfirm({
       title: 'اعتماد وتنفيذ طلب الاستبدال التالف',
-      message: `هل تود بالتأكيد اعتماد طلب الاستبدال #${swap.id} للمندوب "${swap.repName}" — صرف ${swap.replacementQty} من "${swap.replacementProductName}" مقابل استلام ${swap.damagedQty} تالف من "${swap.damagedProductName}"؟ سيتم صرف البديل من السيارة وتقييد التالف بموقع التالف فور الاعتماد.`,
+      message: `تأكيد اعتماد طلب الاستبدال #${swap.id} للمندوب "${swap.repName}" (صرف ${swap.replacementQty} من "${swap.replacementProductName}" مقابل استلام ${swap.damagedQty} تالف من "${swap.damagedProductName}")؟`,
       confirmText: 'اعتماد وتنفيذ الاستبدال',
       cancelText: 'إلغاء',
       variant: 'primary',

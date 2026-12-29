@@ -168,7 +168,7 @@ export function AccountingSettingsPage() {
       <main className="document-prototype-column" style={{ paddingBottom: '32px' }}>
         <PageHeader
           title={t('accounting.accounting_settings_page.s0', "إعدادات الحسابات والأرصدة الافتتاحية")}
-          description={t('accounting.accounting_settings_page.s1', "إدارة شجرة الحسابات المرتبطة تلقائياً، إدخال الأرصدة الافتتاحية، وتحديد تواريخ إقفال الفترات المالية والضريبية.")}
+          description={t('accounting.accounting_settings_page.s1', "ربط حسابات الشجرة المحاسبية، إدخال الأرصدة الافتتاحية، وتحديد تواريخ إقفال الفترات.")}
         />
 
         <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>

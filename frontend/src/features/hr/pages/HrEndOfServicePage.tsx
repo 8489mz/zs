@@ -221,7 +221,7 @@ export function HrEndOfServicePage() {
       <main className="document-prototype-column" style={{ paddingBottom: '100px' }}>
         <PageHeader
           title={t('hr.hr_end_of_service_page.s0', "مخالصات ومكافأة نهاية الخدمة (End of Service Settlements)")}
-          description={t('hr.hr_end_of_service_page.s1', "احتساب مكافأة نهاية الخدمة وتصفية مستحقات وعهد الموظفين وفق أنظمة العمل وإصدار قيود المحاسبة ونماذج المخالصة الرسمية")}
+          description={t('hr.hr_end_of_service_page.s1', "احتساب مكافأة نهاية الخدمة وتصفية مستحقات وعُهد الموظفين وإصدار قيود ونماذج المخالصة.")}
           badge={<span className="nav-pill">{t('hr.hr_end_of_service_page.s2', "الموارد البشرية")}</span>}
           actions={canCreateSettlement ? (
             <Button

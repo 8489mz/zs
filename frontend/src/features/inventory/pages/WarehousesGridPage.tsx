@@ -122,7 +122,7 @@ export function WarehousesGridPage() {
     if (loc.locationType === 'van_stock') {
       await systemAlert({
         title: 'مستودع سيارة توزيع',
-        message: `المستودع "${loc.name}" مرتبط تشغيلياً بملف مندوب توزيع وأسطول الحركة ومبيعات الفان الميدانية. لحذفه أو إيقافه، يُرجى إدارة المندوب من قسم مناديب التوزيع والأسطول.`,
+        message: `المستودع "${loc.name}" مرتبط بملف مندوب توزيع؛ يُرجى إدارته أو إيقافه من قسم مناديب التوزيع والأسطول.`,
         variant: 'warning',
       });
       return;

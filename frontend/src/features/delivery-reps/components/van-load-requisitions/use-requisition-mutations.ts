@@ -183,7 +183,7 @@ export function useRequisitionMutations({
 
     const ok = await systemConfirm({
       title: 'اعتماد وصرف وتحميل السيارة',
-      message: `هل تود صرف البضاعة (${items.length} صنف بإجمالي ${totalPieces} قطعة) من مستودع "${targetWhName}" وتحميل سيارة المندوب "${req.repName}" وبدء رحلة التوزيع فوراً؟ سيتم خصم الكميات من المستودع وتحويلها لعهدة السيارة.`,
+      message: `تأكيد صرف ${items.length} صنف (${totalPieces} قطعة) من "${targetWhName}" وتحميل سيارة "${req.repName}" لبدء الرحلة فوراً؟`,
       confirmText: 'اعتماد وصرف وتحميل الآن',
       cancelText: 'إلغاء',
       variant: 'primary',

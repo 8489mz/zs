@@ -294,7 +294,7 @@ export function IndustryModeSelectorCard({ settings, canManageSettings }: Indust
   const switchLocked = settings?.activitySwitchAllowed === false;
   const switchLockReason =
     settings?.activitySwitchReason ||
-    'تغيير نشاط المنشأة مقفول بعد وجود بيانات حقيقية — تواصل مع إدارة المنصة لتغييره.';
+    'تغيير نشاط المنشأة مقفل بعد تسجيل بيانات فعلية — يرجى التواصل مع إدارة المنصة.';
 
   const handleSelectMode = async (targetActivityType: string, labelAr: string) => {
     if (switchLocked) {

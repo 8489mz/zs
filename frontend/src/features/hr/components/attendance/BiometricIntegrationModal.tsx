@@ -409,7 +409,7 @@ export function BiometricIntegrationModal({
       width="min(1140px, 96vw)"
       minHeight="min(560px, 88vh)"
       title="مركز ربط أجهزة البصمة الذكي (فلاشة USB / ربط سحابي ADMS / شبكة محلية)"
-      subtitle="قراءة ملفات ZKTeco الخام (.dat / attlog.dat / user.dat) وملفات الإكسيل/CSV بأي ترتيب أعمدة، والربط السحابي."
+      subtitle="قراءة ملفات ZKTeco (.dat / attlog.dat / user.dat) وملفات Excel/CSV والربط السحابي."
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
           <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 500 }}>

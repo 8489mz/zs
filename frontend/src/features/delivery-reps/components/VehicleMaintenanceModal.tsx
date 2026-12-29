@@ -101,7 +101,7 @@ export function VehicleMaintenanceModal({
   const recordFuelMutation = useMutation({
     mutationFn: vanSalesApi.recordAdminFuelLog,
     onSuccess: () => {
-      toast.success('تم تسجيل تفويل الوقود واحتساب معدل الاستهلاك بنجاح');
+      toast.success('تم تسجيل تزويد الوقود واحتساب معدل الاستهلاك بنجاح');
       queryClient.invalidateQueries({ queryKey: ['fleet-fuel-logs', vehicle?.id] });
       queryClient.invalidateQueries({ queryKey: ['fleet-vehicles'] });
       setActiveTab('fuel');
@@ -111,7 +111,7 @@ export function VehicleMaintenanceModal({
       setFuelNotes('');
     },
     onError: (err: any) => {
-      toast.error(err?.message || 'فشل تسجيل تفويل الوقود');
+      toast.error(err?.message || 'فشل تسجيل تزويد الوقود');
     },
   });
 

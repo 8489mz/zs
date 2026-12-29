@@ -156,7 +156,7 @@ export function TenantTransferCard({ canManage }: { canManage: boolean }) {
       setLastReport(report);
       setFeedback({
         kind: 'success',
-        message: `تم استيراد بيانات "${report.sourceTenant.businessName || report.sourceTenant.slug}" (${report.rows} سجل) بنجاح. سيتم إعادة تحميل النظام الآن لتسجيل الدخول بحسابات المنشأة.`,
+        message: `تم استيراد بيانات "${report.sourceTenant.businessName || report.sourceTenant.slug}" (${report.rows} سجل) بنجاح، وستُعاد تهيئة النظام الآن لتسجيل الدخول.`,
       });
       window.setTimeout(() => window.location.reload(), 3500);
     },

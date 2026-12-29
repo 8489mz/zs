@@ -304,7 +304,7 @@ export const VanTransferModal: React.FC<VanTransferModalProps> = ({
                         onClick={() => handleAcceptTransfer(tr.id)}
                         style={{ flex: 1, backgroundColor: '#15803d', color: '#ffffff', fontSize: '12px', fontWeight: 800, height: '32px' }}
                       >
-                        {__t('delivery_reps.van_transfer_modal.s12', __t('delivery_reps.van_transfer_modal.s12', "✓ استلام وتأكيد البضاعة"))}
+                        {__t('delivery_reps.van_transfer_modal.s12', __t('delivery_reps.van_transfer_modal.s12', "استلام وتأكيد البضاعة"))}
                       </Button>
                       <Button
                         variant="secondary"
@@ -487,7 +487,7 @@ export const VanTransferModal: React.FC<VanTransferModalProps> = ({
                 >
                   <div>
                     <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#170e5e' }}>#{tr.transferNo}</span>
-                    <span style={{ color: '#64748b' }}> ({tr.fromRepName} ➔ {tr.toRepName})</span>
+                    <span style={{ color: '#64748b' }}> ({tr.fromRepName} ← {tr.toRepName})</span>
                     <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: '2px' }}>
                       {tr.totalItemsCount} {__t('delivery_reps.van_transfer_modal.s29', __t('delivery_reps.van_transfer_modal.s29', "أصناف | إجمالي الكمية:"))} {tr.totalQty}
                     </div>
@@ -495,11 +495,11 @@ export const VanTransferModal: React.FC<VanTransferModalProps> = ({
 
                   <div>
                     {tr.status === 'accepted' ? (
-                      <span style={{ color: '#16a34a', fontWeight: 800, fontSize: '11px' }}>{__t('delivery_reps.van_transfer_modal.s30', __t('delivery_reps.van_transfer_modal.s30', "✓ تم الاستلام"))}</span>
+                      <span style={{ color: '#16a34a', fontWeight: 800, fontSize: '11px' }}>{__t('delivery_reps.van_transfer_modal.s30', __t('delivery_reps.van_transfer_modal.s30', "تم الاستلام"))}</span>
                     ) : tr.status === 'rejected' ? (
-                      <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '11px' }}>{__t('delivery_reps.van_transfer_modal.s31', __t('delivery_reps.van_transfer_modal.s31', "✕ مرفوض"))}</span>
+                      <span style={{ color: '#dc2626', fontWeight: 800, fontSize: '11px' }}>{__t('delivery_reps.van_transfer_modal.s31', __t('delivery_reps.van_transfer_modal.s31', "مرفوض"))}</span>
                     ) : (
-                      <span style={{ color: '#d97706', fontWeight: 800, fontSize: '11px' }}>{__t('delivery_reps.van_transfer_modal.s32', __t('delivery_reps.van_transfer_modal.s32', "⏳ معلق"))}</span>
+                      <span style={{ color: '#d97706', fontWeight: 800, fontSize: '11px' }}>{__t('delivery_reps.van_transfer_modal.s32', __t('delivery_reps.van_transfer_modal.s32', "معلق"))}</span>
                     )}
                   </div>
                 </div>

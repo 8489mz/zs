@@ -23,7 +23,7 @@ export function CreateQuotationPageHeader(props: CreateQuotationPageHeaderProps)
     {/* Universal Page Header */}
     <PageHeader
       title={t('sales.create_quotation_page.s0', "إنشاء عرض سعر جديد (Quotation)")}
-      description={t('sales.create_quotation_page.s1', "تجهيز وتسعير عروض الأسعار الرسمية للعملاء، حساب الضرائب والخصومات، وتوثيق الشروط التعاقدية وفترة الصلاحية.")}
+      description={t('sales.create_quotation_page.s1', "إعداد وتسعير عروض الأسعار للعملاء مع الضرائب والخصومات وشروط الصلاحية.")}
       badge={
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span className="badge is-draft" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>

@@ -64,7 +64,7 @@ export function ModulesSettingsOwnerActivity({
           <>
             {t(
               "settings.forms.tabs.modules_settings_tab.owner_activity_desc",
-              "إعدادات تشغيلية خاصة بنشاطك تقدر تعدلها بنفسك.",
+              "إعدادات تشغيلية خاصة بنشاطك يمكنك تعديلها مباشرةً.",
             )}
           </>
         }

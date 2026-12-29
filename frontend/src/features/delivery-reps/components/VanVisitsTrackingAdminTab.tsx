@@ -492,12 +492,12 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                         <td style={{ padding: '10px 14px' }}>
                           {v.hasSale ? (
                             <span style={{ backgroundColor: '#dcfce7', color: '#166534', padding: '3px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
-                              {__t('delivery_reps.van_visits_tracking_admin_tab.s30', __t('delivery_reps.van_visits_tracking_admin_tab.s30', "✓ تم البيع بنجاح"))}
+                              {__t('delivery_reps.van_visits_tracking_admin_tab.s30', __t('delivery_reps.van_visits_tracking_admin_tab.s30', "تم البيع"))}
                             </span>
                           ) : (
                             <div>
                               <span style={{ backgroundColor: '#fee2e2', color: '#991b1b', padding: '3px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700 }}>
-                                {__t('delivery_reps.van_visits_tracking_admin_tab.s31', __t('delivery_reps.van_visits_tracking_admin_tab.s31', "✕ زيارة سلبية (لم يشترِ)"))}
+                                {__t('delivery_reps.van_visits_tracking_admin_tab.s31', __t('delivery_reps.van_visits_tracking_admin_tab.s31', "زيارة سلبية (لم يشترِ)"))}
                               </span>
                               {v.noSaleReason && (
                                 <div style={{ fontSize: '10.5px', color: '#b91c1c', marginTop: '3px', fontWeight: 600 }}>
@@ -624,9 +624,9 @@ export const VanVisitsTrackingAdminTab: React.FC = () => {
                       </td>
                       <td style={{ padding: '10px 14px' }}>
                         {s.isPureCompanyProducts ? (
-                          <span style={{ color: '#16a34a', fontWeight: 700, fontSize: '11.5px' }}>{__t('delivery_reps.van_visits_tracking_admin_tab.s53', __t('delivery_reps.van_visits_tracking_admin_tab.s53', "✓ نقية (منتجاتنا فقط)"))}</span>
+                          <span style={{ color: '#16a34a', fontWeight: 700, fontSize: '11.5px' }}>{__t('delivery_reps.van_visits_tracking_admin_tab.s53', __t('delivery_reps.van_visits_tracking_admin_tab.s53', "نقية (منتجاتنا فقط)"))}</span>
                         ) : (
-                          <span style={{ color: '#dc2626', fontWeight: 700, fontSize: '11.5px' }}>{__t('delivery_reps.van_visits_tracking_admin_tab.s54', __t('delivery_reps.van_visits_tracking_admin_tab.s54', "✕ مخالفة (يوجد منافس)"))}</span>
+                          <span style={{ color: '#dc2626', fontWeight: 700, fontSize: '11.5px' }}>{__t('delivery_reps.van_visits_tracking_admin_tab.s54', __t('delivery_reps.van_visits_tracking_admin_tab.s54', "مخالفة (يوجد منافس)"))}</span>
                         )}
                       </td>
                       <td style={{ padding: '10px 14px', color: '#334155' }}>

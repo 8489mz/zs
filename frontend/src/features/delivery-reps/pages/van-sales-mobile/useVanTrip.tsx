@@ -111,7 +111,7 @@ export function useVanTrip({
           const pendingCount = await vanOfflineDb.getPendingCount().catch(() => 0);
           if (pendingCount > 0) {
             toast.warning(
-              `انتهت صلاحية الجلسة — لديك ${pendingCount} عملية معلّقة محفوظة بأمان على الجهاز، سجّل الدخول بالـ PIN لاستكمال المزامنة.`,
+              `انتهت صلاحية الجلسة؛ لديك ${pendingCount} عملية معلّقة محفوظة محلياً، سجّل الدخول برمز PIN لاستكمال المزامنة.`,
             );
           } else {
             toast.info('انتهت صلاحية جلسة المندوب — يرجى تسجيل الدخول مرة أخرى.');

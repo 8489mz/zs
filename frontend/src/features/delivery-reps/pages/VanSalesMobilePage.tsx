@@ -195,14 +195,14 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
           : [...dispatched].sort((a: any, b: any) => Number(b.id) - Number(a.id)).slice(0, 1);
         const items = tagged.flatMap((r: any) => (r.approvedItems?.length ? r.approvedItems : r.requestedItems) || []);
         if (!items.length) {
-          showAlert('error', 'ما لقيناش تحميل محمل للعميل ده على الرحلة الحالية');
+          showAlert('error', 'لا يوجد تحميل مخصص لهذا العميل ضمن الرحلة الحالية.');
           return;
         }
         if (cartRef.current.length > 0) {
           const ok = await systemConfirm({
             title: 'استبدال سلة البيع الحالية',
-            message: `السلة فيها ${cartRef.current.length} صنف. فتح طلب العميل المحمل هيشيلهم ويحط أصناف الطلب مكانهم. أكمل؟`,
-            confirmText: 'استبدل السلة',
+            message: `تحتوي السلة على ${cartRef.current.length} صنف. سيؤدي فتح طلب العميل إلى استبدال أصناف السلة الحالية بأصناف الطلب. هل تريد المتابعة؟`,
+            confirmText: 'استبدال السلة',
             cancelText: 'إلغاء',
           });
           if (!ok) return;

@@ -71,7 +71,7 @@ export function ProductOffersCard({ products, product, onUpdated }: { products: 
       const lossPercent = ((lossPerUnit / costPrice) * 100).toFixed(1);
       const confirmed = await systemConfirm({
         title: 'تنبيه: سعر العرض أقل من سعر التكلفة (بيع بالخسارة)',
-        message: `سعر بيع الصنف بعد هذا العرض (${simulatedPrice.toFixed(2)} ج.م) سيكون أقل من سعر التكلفة (${costPrice.toFixed(2)} ج.م) بنسبة ${lossPercent}% (خسارة ${lossPerUnit.toFixed(2)} ج.م في القطعة).\n\nهل أنت متأكد من رغبتك في اعتماد هذا العرض بالخسارة؟ (سيتم تمرير عمليات البيع في الكاشير مباشرة بهذا السعر دون طلب رمز المدير).`,
+        message: `سعر العرض (${simulatedPrice.toFixed(2)} ج.م) أقل من التكلفة (${costPrice.toFixed(2)} ج.م) بنسبة ${lossPercent}% (خسارة ${lossPerUnit.toFixed(2)} ج.م/قطعة).\n\nهل تؤكد اعتماده؟ سيُطبَّق هذا السعر بالكاشير مباشرة دون طلب رمز المدير.`,
         confirmText: 'نعم، اعتماد العرض بالخسارة',
         cancelText: 'تراجع وتعديل',
         variant: 'danger',

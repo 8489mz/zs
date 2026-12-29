@@ -404,7 +404,7 @@ export function printSupplierStatementReceipt(payload: SupplierStatementPrintPay
   const receiptWidthMm = payload.settings?.receiptWidthMm === 58 ? 58 : 80;
   const html = buildSupplierStatementReceiptHtml(payload);
   printSmallReceiptDocument(html, {
-    title: `ريسيت كشف حساب - ${payload.supplier.name}`,
+    title: `إيصال كشف حساب - ${payload.supplier.name}`,
     widthMm: receiptWidthMm,
     fontSizePx: receiptWidthMm === 58 ? 9.5 : 10.5,
   });

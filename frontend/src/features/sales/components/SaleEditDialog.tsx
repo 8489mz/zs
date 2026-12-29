@@ -236,7 +236,7 @@ export function SaleEditDialog({ open, sale, isBusy = false, errorMessage = '', 
       isOpen={open}
       onClose={handleCancel}
       title={`تعديل الفاتورة: ${sale.docNo || sale.id}`}
-      subtitle={__t('sales.sale_edit_dialog.s0', "تعديل بنود الفاتورة مع التدقيق الإداري والرقابي — الدفعات المسجلة لا تتغير من هنا، وتُعدَّل من قسم تعديل الدفعات أدناه")}
+      subtitle={__t('sales.sale_edit_dialog.s0', "تعديل بنود الفاتورة ضمن سجل التدقيق؛ تُعدَّل الدفعات المسجلة من قسم الدفعات أدناه.")}
       maxWidth="980px"
       zIndex={70}
       footer={modalFooter}

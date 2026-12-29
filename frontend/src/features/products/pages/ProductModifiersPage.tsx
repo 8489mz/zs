@@ -226,7 +226,7 @@ export const ProductModifiersPage: FC = () => {
       <div className="document-prototype-column" style={{ paddingBottom: '32px' }}>
         <PageHeader
           title={t('products.product_modifiers_page.s0', "مجموعات خيارات وإضافات الأصناف (Item Modifiers & Add-ons)")}
-          description={t('products.product_modifiers_page.s1', "إدارة مصفوفة الخيارات والإضافات ودرجات الطهي والوجبات الكومبو المدمجة فورياً مع شاشة الكاشير والمطبخ (KDS) والإيصال الحراري.")}
+          description={t('products.product_modifiers_page.s1', "إدارة الإضافات ودرجات الطهي ووجبات الكومبو المرتبطة بالكاشير والمطبخ (KDS).")}
           badge={<span className="nav-pill">{t('products.product_modifiers_page.s2', "المطاعم ونقاط البيع")}</span>}
           actions={
             <Button

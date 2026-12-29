@@ -242,7 +242,7 @@ export function useVehicleStockController() {
       toast.success(`تم إرجاع البضاعة للمخزن بمستند ${res.docNo}`);
       for (const w of res.batchWarnings || []) {
         toast.error(
-          `تنبيه تشغيلات: تم إرجاع ${w.qty} من «${w.productName}»، بينما الكمية المحولة بالتشغيلات ${w.batchMovedQty} فقط — يرجى مراجعة التشغيلات المنتهية أو الناقصة.`,
+          `تنبيه تشغيلات: أُرجع ${w.qty} من «${w.productName}» وحُوّل بالتشغيلات ${w.batchMovedQty} فقط — يرجى مراجعة التشغيلات.`,
         );
       }
       setReturnQty({});
