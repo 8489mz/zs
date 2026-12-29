@@ -10,10 +10,10 @@ import { sql, type Kysely } from 'kysely';
  *
  * `system_error_receipts` deduplicates Electron offline queue replays by eventId.
  *
- * Note (0386 precedent): secondary CREATE INDEX statements are omitted here
- * because deploy-safety forbids non-concurrent index builds and CONCURRENTLY
+ * Note (0386 precedent): secondary index statements are omitted here because
+ * deploy-safety forbids non-concurrent index builds and concurrent builds
  * cannot run inside Kysely's migration transaction; inline PRIMARY KEY and
- * UNIQUE (`fingerprint`, `event_id`) indexes cover all hot lookups.
+ * UNIQUE (`fingerprint`, `event_id`) constraints cover all hot lookups.
  */
 export async function up(db: Kysely<any>): Promise<void> {
   await sql`
