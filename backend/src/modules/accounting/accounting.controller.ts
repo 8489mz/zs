@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Optional,
   Param,
   ParseIntPipe,
   Patch,
@@ -96,7 +97,6 @@ export class AccountingController {
     private readonly accountingService: AccountingService,
     private readonly balanceSheetService: BalanceSheetService,
     private readonly trialBalanceService: TrialBalanceService,
-    private readonly accountLedgerService: AccountLedgerService,
     private readonly cashFlowService: CashFlowService,
     private readonly agedDebtsService: AgedDebtsService,
     private readonly pdcChequesService: PdcChequesService,
@@ -108,6 +108,7 @@ export class AccountingController {
     private readonly forexRevaluation: ForexRevaluationService,
     private readonly saleEditRemediation: SaleEditRemediationService,
     private readonly accountingIntegrity: AccountingIntegrityService,
+    @Optional() private readonly accountLedgerService?: AccountLedgerService,
   ) {}
 
   // Self-reconciliation health check (Priority 4B-1): read-only snapshot
@@ -147,7 +148,7 @@ export class AccountingController {
     @Query() query: AccountLedgerQueryDto,
     @Req() req: RequestWithAuth,
   ) {
-    return this.accountLedgerService.getAccountLedger(id, query, req.authContext!);
+    return this.accountLedgerService!.getAccountLedger(id, query, req.authContext!);
   }
 
   @Put('accounts/:id')

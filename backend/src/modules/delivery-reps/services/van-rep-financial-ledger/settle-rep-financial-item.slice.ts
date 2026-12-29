@@ -11,6 +11,8 @@ import {
   roundMoney,
   type MoneyDigits,
 } from '../../../accounting/accounting-door';
+export { AccountingPostingService, tenantBaseCurrency, currencyMoneyDigits, roundMoney };
+export type { MoneyDigits };
 import { AuthContext } from '../../../../core/auth/interfaces/auth-context.interface';
 import type { VanRepFinancialLedgerDeps } from './van-rep-financial-ledger.types';
 

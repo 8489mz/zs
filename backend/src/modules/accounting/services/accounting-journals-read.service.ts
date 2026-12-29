@@ -148,6 +148,34 @@ export class AccountingJournalsReadService {
     }
   }
 
+  private async resolveUserNames(
+    tenantId: string,
+    rawIds: Array<number | string | null | undefined>,
+  ): Promise<Map<number, string>> {
+    const ids = Array.from(
+      new Set(rawIds.map((v) => Number(v || 0)).filter((id) => Number.isSafeInteger(id) && id > 0)),
+    );
+    const out = new Map<number, string>();
+    if (ids.length === 0) return out;
+    try {
+      const rows: any[] = await (this.db as any)
+        .selectFrom('users')
+        .select([
+          'id',
+          sql<string | null>`coalesce(to_jsonb(users)->>'display_name', users.username)`.as('label'),
+        ])
+        .where('tenant_id', '=', tenantId)
+        .where('id', 'in', ids)
+        .execute();
+      for (const u of rows) {
+        if (u.label) out.set(Number(u.id), String(u.label));
+      }
+    } catch {
+      // Minimal-schema specs may omit the users table or display_name column.
+    }
+    return out;
+  }
+
   async listJournalEntries(filters: JournalEntriesQueryDto, auth: AuthContext): Promise<Record<string, unknown>> {
     this.assertAccountingAccess(auth);
     const { tenantId } = requireTenantScope(auth);
@@ -184,12 +212,6 @@ export class AccountingJournalsReadService {
 
     let rowsQuery = this.db
       .selectFrom('journal_entries as je')
-      .leftJoin('users as creator', (join) =>
-        join.onRef('creator.id', '=', 'je.created_by').onRef('creator.tenant_id', '=', 'je.tenant_id'),
-      )
-      .leftJoin('users as poster', (join) =>
-        join.onRef('poster.id', '=', 'je.posted_by').onRef('poster.tenant_id', '=', 'je.tenant_id'),
-      )
       .select([
         'je.id',
         'je.entry_no',
@@ -207,8 +229,6 @@ export class AccountingJournalsReadService {
         'je.created_at',
         'je.reversed_by_entry_id',
         'je.reversal_of_entry_id',
-        sql<string | null>`coalesce(creator.display_name, creator.username)`.as('created_by_name'),
-        sql<string | null>`coalesce(poster.display_name, poster.username)`.as('posted_by_name'),
         sql<number>`coalesce((select sum(l.debit) from journal_entry_lines l where l.journal_entry_id = je.id and l.tenant_id = ${tenantId}), 0)`.as(
           'total_debit',
         ),
@@ -425,6 +445,10 @@ export class AccountingJournalsReadService {
       .execute();
 
     const nextCursor = rows.length === pageSize ? rows[rows.length - 1].entry_no : null;
+    const actorNames = await this.resolveUserNames(
+      tenantId,
+      rows.flatMap((r) => [r.created_by, r.posted_by]),
+    );
 
     return {
       entries: rows.map((row) => ({
@@ -444,11 +468,11 @@ export class AccountingJournalsReadService {
         branchId: row.branch_id ? String(row.branch_id) : '',
         locationId: row.location_id ? String(row.location_id) : '',
         createdBy: row.created_by ? String(row.created_by) : '',
-        createdByName: row.created_by_name || '',
+        createdByName: actorNames.get(Number(row.created_by || 0)) || '',
         repName: (row as any).rep_name || '',
         costCenterName: (row as any).cost_center_name || '',
         postedBy: row.posted_by ? String(row.posted_by) : '',
-        postedByName: row.posted_by_name || '',
+        postedByName: actorNames.get(Number(row.posted_by || 0)) || '',
         postedAt: row.posted_at,
         cancelledAt: row.cancelled_at,
       })),
@@ -469,27 +493,14 @@ export class AccountingJournalsReadService {
     this.assertAccountingAccess(auth);
     const { tenantId } = requireTenantScope(auth);
     const digits = currencyMoneyDigits(await tenantBaseCurrency(this.db, tenantId));
-    const entry: any = await (this.db as any)
+    const entry: any = await this.db
       .selectFrom('journal_entries as je')
-      .leftJoin('users as creator', (j: any) =>
-        j.onRef('creator.id', '=', 'je.created_by').onRef('creator.tenant_id', '=', 'je.tenant_id'),
-      )
-      .leftJoin('users as poster', (j: any) =>
-        j.onRef('poster.id', '=', 'je.posted_by').onRef('poster.tenant_id', '=', 'je.tenant_id'),
-      )
-      .leftJoin('users as canceller', (j: any) =>
-        j.onRef('canceller.id', '=', 'je.cancelled_by').onRef('canceller.tenant_id', '=', 'je.tenant_id'),
-      )
-      .selectAll('je')
-      .select([
-        sql<string | null>`coalesce(creator.display_name, creator.username)`.as('created_by_name'),
-        sql<string | null>`coalesce(poster.display_name, poster.username)`.as('posted_by_name'),
-        sql<string | null>`coalesce(canceller.display_name, canceller.username)`.as('cancelled_by_name'),
-      ])
+      .selectAll()
       .where('je.id', '=', id)
       .where(this.tenantPredicate(auth, 'je'))
       .executeTakeFirst();
     if (!entry) throw new NotFoundException('Journal entry not found');
+    const entryActors = await this.resolveUserNames(tenantId, [entry.created_by, entry.posted_by, entry.cancelled_by]);
 
     let resolutionSettlementItemId: number | null = null;
     if (
@@ -575,9 +586,9 @@ export class AccountingJournalsReadService {
         branchId: entry.branch_id ? String(entry.branch_id) : '',
         locationId: entry.location_id ? String(entry.location_id) : '',
         createdBy: entry.created_by ? String(entry.created_by) : '',
-        createdByName: entry.created_by_name || '',
+        createdByName: entryActors.get(Number(entry.created_by || 0)) || '',
         postedBy: entry.posted_by ? String(entry.posted_by) : '',
-        postedByName: entry.posted_by_name || '',
+        postedByName: entryActors.get(Number(entry.posted_by || 0)) || '',
         postedAt: entry.posted_at,
         cancelledBy: entry.cancelled_by ? String(entry.cancelled_by) : '',
         cancelledByName: entry.cancelled_by_name || '',

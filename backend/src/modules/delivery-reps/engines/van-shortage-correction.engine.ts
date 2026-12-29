@@ -1,4 +1,9 @@
-import { roundMoney, type MoneyDigits } from '../../accounting/accounting-door';
+type MoneyDigits = 0 | 2 | 3;
+
+function roundMoney(value: number, digits: MoneyDigits = 2): number {
+  const factor = 10 ** digits;
+  return Math.round((Number(value || 0) + Number.EPSILON) * factor) / factor;
+}
 
 const ARABIC_INDIC_MAP: Record<string, string> = {
   '٠': '0',

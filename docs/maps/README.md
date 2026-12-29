@@ -50,7 +50,7 @@
 
 | Feature | SCC | Files | Pages | APIs | Specs | BE Counterparts |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
-| [`accounting`](frontend/accounting.md) | DAG | 73 | 21 | 5 | 6 | accounting |
+| [`accounting`](frontend/accounting.md) | DAG | 74 | 21 | 6 | 6 | accounting |
 | [`accounts`](frontend/accounts.md) | DAG | 35 | 1 | 3 | 6 | partners |
 | [`activation`](frontend/activation.md) | DAG | 22 | 4 | 1 | 3 | activation |
 | [`ai-copilot`](frontend/ai-copilot.md) | DAG | 9 | 0 | 0 | 0 | ai-copilot |

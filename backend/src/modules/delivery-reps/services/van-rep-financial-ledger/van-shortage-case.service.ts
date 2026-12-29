@@ -4,7 +4,7 @@ import { KYSELY_DB } from '../../../../database/database.constants';
 import { Database } from '../../../../database/database.types';
 import { AppError } from '../../../../common/errors/app-error';
 import { getTenantTimezone, normalizePgDateOnly } from '../../../../common/utils/tenant-timezone.util';
-import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from '../../../accounting/accounting-door';
+import { tenantBaseCurrency, currencyMoneyDigits, roundMoney } from './settle-rep-financial-item.slice';
 import { loadTripTransferReviewTotals } from '../van-transfer-review.service';
 import {
   buildShortageCashEquation,
@@ -454,7 +454,23 @@ export class VanShortageCaseService {
       linesByJe.set(jeId, bucket);
     }
 
-    const journals = journalRows.map((j: any) => {
+    const journals: Array<{
+      id: string;
+      entryNo: string;
+      entryDate: any;
+      postedAt: any;
+      description: string;
+      sourceType: string;
+      sourceId: string;
+      status: string;
+      reversedByEntryId: string | null;
+      reversalOfEntryId: string | null;
+      createdByName: string;
+      postedByName: string;
+      totalDebit: number;
+      totalCredit: number;
+      lines: any[];
+    }> = journalRows.map((j: any) => {
       const lines = linesByJe.get(Number(j.id)) || [];
       return {
         id: String(j.id),
@@ -857,9 +873,9 @@ export class VanShortageCaseService {
         'fs.status',
         'fs.settled_at as settledAt',
         'fs.settled_by as approverId',
-        sql<string | null>`coalesce(approver.display_name, approver.username)`.as('approverName'),
+        sql<string | null>`coalesce(to_jsonb(approver)->>'display_name', approver.username)`.as('approverName'),
         'vt.settled_by as tripSettlerId',
-        sql<string | null>`coalesce(tripSettler.display_name, tripSettler.username)`.as('tripSettlerName'),
+        sql<string | null>`coalesce(to_jsonb(tripSettler)->>'display_name', tripSettler.username)`.as('tripSettlerName'),
         'fs.notes',
         sql<string | null>`to_jsonb(fs)->>'waiver_reason_code'`.as('waiverReasonCode'),
         sql<string | null>`to_jsonb(fs)->>'waiver_evidence_url'`.as('waiverEvidenceUrl'),
@@ -872,7 +888,7 @@ export class VanShortageCaseService {
         eb.or([
           eb('fs.status', '=', 'waived'),
           eb('fs.status', '=', 'settled_by_transfer'),
-          eb(sql<boolean>`to_jsonb(fs)->>'waiver_reversed_at' IS NOT NULL`),
+          sql<boolean>`to_jsonb(fs)->>'waiver_reversed_at' IS NOT NULL`,
         ]),
       );
 

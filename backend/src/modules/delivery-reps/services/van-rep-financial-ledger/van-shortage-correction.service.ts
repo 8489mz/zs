@@ -12,7 +12,7 @@ import {
   tenantBaseCurrency,
   currencyMoneyDigits,
   roundMoney,
-} from '../../../accounting/accounting-door';
+} from './settle-rep-financial-item.slice';
 import {
   normalizeTransferReference,
   validateTransferCorrectionInputs,

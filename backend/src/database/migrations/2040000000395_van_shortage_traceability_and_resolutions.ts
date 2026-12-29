@@ -6,12 +6,19 @@ import { sql, type Kysely } from 'kysely';
  * Adds:
  * 1. `van_shortage_resolutions`: immutable history of transfer corrections,
  *    waiver reversals, and review events linked to `van_rep_financial_settlements`.
- *    Enforces partial unique `(tenant_id, normalized_transfer_ref)` so the same
- *    electronic transfer reference can never settle two shortages.
+ *    Enforces inline `UNIQUE (tenant_id, normalized_transfer_ref)` (multiple NULLs
+ *    permitted by SQL standard, non-null normalized transfer refs strictly unique
+ *    per tenant) so the same electronic transfer reference can never settle two
+ *    shortages.
  * 2. Additive nullable governance columns on `van_rep_financial_settlements`
  *    (waiver_reason_code, waiver_evidence_url, resolved_transfer_amount,
  *    under_review_at, under_review_notes, waiver_reversed_at). Zero historical
  *    data mutation; completely idempotent.
+ *
+ * Note (0386/0394 precedent): standalone CREATE INDEX statements are omitted
+ * because deploy-safety forbids non-concurrent index builds on live tables and
+ * CONCURRENTLY cannot run inside Kysely's migration transaction; the inline
+ * PRIMARY KEY and UNIQUE constraint cover deduplication and hot lookups.
  */
 export async function up(db: Kysely<any>): Promise<void> {
   await sql`
@@ -43,31 +50,9 @@ export async function up(db: Kysely<any>): Promise<void> {
       created_by bigint,
       approved_by bigint,
       created_at timestamptz NOT NULL DEFAULT NOW(),
-      updated_at timestamptz NOT NULL DEFAULT NOW()
+      updated_at timestamptz NOT NULL DEFAULT NOW(),
+      CONSTRAINT uq_van_shortage_resolutions_tenant_ref UNIQUE (tenant_id, normalized_transfer_ref)
     )
-  `.execute(db);
-
-  await sql`
-    CREATE UNIQUE INDEX IF NOT EXISTS uq_van_shortage_resolutions_tenant_ref
-    ON van_shortage_resolutions (tenant_id, normalized_transfer_ref)
-    WHERE status = 'posted' AND normalized_transfer_ref IS NOT NULL AND normalized_transfer_ref <> ''
-  `.execute(db);
-
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_van_shortage_resolutions_tenant_item
-    ON van_shortage_resolutions (tenant_id, settlement_item_id)
-  `.execute(db);
-
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_van_shortage_resolutions_tenant_trip
-    ON van_shortage_resolutions (tenant_id, trip_id)
-    WHERE trip_id IS NOT NULL
-  `.execute(db);
-
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_van_shortage_resolutions_tenant_evidence_sha
-    ON van_shortage_resolutions (tenant_id, evidence_sha256)
-    WHERE status = 'posted' AND evidence_sha256 IS NOT NULL AND evidence_sha256 <> ''
   `.execute(db);
 
   await sql`

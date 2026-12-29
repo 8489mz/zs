@@ -24,7 +24,7 @@
 - **Reads (71):** `cashier_shifts`[FIN], `customer_ledger`[FIN], `journal_entries`[FIN], `journal_entry_lines`[FIN], `sales`[FIN], `treasury_transactions`[FIN], `accounting_accounts`, `audit_logs`, `branches`, `customer_payments`, `customers`, `delivery_rep_targets`, `delivery_representatives`, `expenses`, `fleet_fuel_logs`, `fleet_oil_changes`, `fleet_vehicle_drivers`, `fleet_vehicles`, `fmcg_promotions`, `hr_employee_adjustments`, `hr_employees`, `hr_holidays`, `hr_payroll_runs`, `inventory_batches` *(+47 more)*
 
 ## Module Neighbors
-- **Outbound (5):** `accounting` (70), `cash-drawer` (6), `reports` (2), `sales` (12), `settings` (2)
+- **Outbound (5):** `accounting` (66), `cash-drawer` (6), `reports` (2), `sales` (12), `settings` (2)
 - **Inbound (2):** `partners` (1), `purchases` (1)
 
 ## Linked Critical Tests (201)

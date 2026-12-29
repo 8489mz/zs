@@ -23,6 +23,34 @@ export type PostRepShortageTransferCorrectionBoundDeps = {
   postDomainJournal: VanAndDeliveryPostingDeps['postDomainJournal'];
 };
 
+export type RepShortageWaiverReversalParams = {
+  settlementItemId: number;
+  originalWaiverJournalId: number;
+  amount: number;
+  priorYearCreditAccountCode?: '7100' | '3200' | null;
+  reason: string;
+  branchId: number | null;
+  locationId: number | null;
+  repId?: number | null;
+  repName?: string | null;
+  costCenterId?: number | null;
+};
+
+export type RepShortageTransferSettlementParams = {
+  settlementItemId: number;
+  tripId?: number | null;
+  amount: number;
+  transferChannel: 'instapay' | 'wallet' | 'bank_transfer' | 'owner_personal' | 'clearing';
+  transferReference: string;
+  targetAccountId?: number | null;
+  reason: string;
+  branchId: number | null;
+  locationId: number | null;
+  repId?: number | null;
+  repName?: string | null;
+  costCenterId?: number | null;
+};
+
 export class PostRepShortageTransferCorrectionSlice {
   constructor(private readonly bound: PostRepShortageTransferCorrectionBoundDeps) {}
 
@@ -37,18 +65,7 @@ export class PostRepShortageTransferCorrectionSlice {
   async postRepShortageWaiverReversal(
     queryable: DbOrTx,
     resolutionId: number,
-    params: {
-      settlementItemId: number;
-      originalWaiverJournalId: number;
-      amount: number;
-      priorYearCreditAccountCode?: '7100' | '3200' | null;
-      reason: string;
-      branchId: number | null;
-      locationId: number | null;
-      repId?: number | null;
-      repName?: string | null;
-      costCenterId?: number | null;
-    },
+    params: RepShortageWaiverReversalParams,
     auth: AuthContext,
   ): Promise<{ journalEntryId: number; creditAccountCode: string; isPriorFiscalYearClosed: boolean }> {
     const scope = requireTenantScope(auth);
@@ -179,20 +196,7 @@ export class PostRepShortageTransferCorrectionSlice {
   async postRepShortageTransferSettlement(
     queryable: DbOrTx,
     resolutionId: number,
-    params: {
-      settlementItemId: number;
-      tripId?: number | null;
-      amount: number;
-      transferChannel: 'instapay' | 'wallet' | 'bank_transfer' | 'owner_personal' | 'clearing';
-      transferReference: string;
-      targetAccountId?: number | null;
-      reason: string;
-      branchId: number | null;
-      locationId: number | null;
-      repId?: number | null;
-      repName?: string | null;
-      costCenterId?: number | null;
-    },
+    params: RepShortageTransferSettlementParams,
     auth: AuthContext,
   ): Promise<{ journalEntryId: number; targetAccountId: number; targetAccountCode: string; wroteTreasuryRow: boolean }> {
     const scope = requireTenantScope(auth);

@@ -429,7 +429,14 @@ const CONTROLLERS = [
 // routes on LogsController — POST /api/logs/desktop-errors and
 // POST /api/logs/desktop-lan-relay (+ automatic /api/v1/... twins);
 // additions only, zero routes removed/renamed — 1787 legacy routes.
-const LEGACY_SHA256 = '9b4c5d0f448602587ac613fff69f077759f7977b23c3047ec0d7e94944a4b734';
+// RE-PIN (Account Ledger & Van Shortage Traceability, 2026-12-29): added 5
+// dual-served routes — GET /api/accounting/accounts/:id/ledger,
+// GET /api/van-sales/admin/financial-ledger/waivers-audit,
+// GET /api/van-sales/admin/financial-ledger/:id/case,
+// POST /api/van-sales/admin/financial-ledger/:id/correct-as-transfer,
+// POST /api/van-sales/admin/financial-ledger/:id/mark-under-review
+// (+ automatic /api/v1/... twins); additions only, zero routes removed/renamed — 1792 legacy routes.
+const LEGACY_SHA256 = 'aee9505ee833888f39eaaf2be033f7e10f26eabf62f2aecfec48bf54f689f463';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [

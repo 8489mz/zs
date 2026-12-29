@@ -6,7 +6,7 @@ import { QueryFeedback } from '@/shared/components/query-feedback';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
 import { Card } from '@/shared/ui/card';
-import { ArrowRightIcon, CheckCircleIcon, AlertTriangleIcon, FileTextIcon } from '@/shared/components/icons/AppIcons';
+import { ArrowRightIcon, AlertTriangleIcon, FileTextIcon } from '@/shared/components/icons/AppIcons';
 import { formatCurrency } from '@/lib/format';
 import { labelInternalCode } from '@/shared/lib/internal-code-labels';
 import { toast } from '@/shared/components/system-alert';

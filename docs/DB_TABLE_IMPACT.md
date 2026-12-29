@@ -11,7 +11,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `treasury_transactions` | 1 | 1 (1) | 3 | 12 | 45 (25) |
 | `customer_ledger` | 1 | 1 (1) | 1 | 8 | 26 (23) |
 | `supplier_ledger` | 1 | 1 (1) | 1 | 4 | 8 (5) |
-| `sales` | 7 | 32 (22) | 6 | 20 | 240 (123) |
+| `sales` | 7 | 32 (22) | 6 | 20 | 239 (122) |
 | `cashier_shifts` | 1 | 10 (1) | 4 | 14 | 71 (38) |
 | `journal_entries` | 1 | 16 (6) | 1 | 16 | 224 (88) |
 | `journal_entry_lines` | 1 | 5 (3) | 1 | 9 | 91 (41) |
@@ -194,7 +194,6 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity.ts` | 2 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/remediation/sale-edit-remediation-repair.engine.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/remediation/sale-edit-remediation.engine.ts` | 1 | select |
-| `modules/accounting` | `backend/src/modules/accounting/services/account-ledger.service.ts` | 1 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-journals-read.service.ts` | 3 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/ar-collections.service.ts` | 2 | select, raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/services/journal-posting-core.service.ts` | 1 | select |
@@ -530,7 +529,7 @@ Scope: all non-spec `.ts` files under `backend/src/` excluding `database/migrati
 | `modules/accounting` | `backend/src/modules/accounting/accounting-integrity.ts` | 7 | raw-sql |
 | `modules/accounting` | `backend/src/modules/accounting/partner-subledger.ts` | 1 | select |
 | `modules/accounting` | `backend/src/modules/accounting/remediation/sale-edit-remediation.engine.ts` | 1 | select |
-| `modules/accounting` | `backend/src/modules/accounting/services/account-ledger.service.ts` | 6 | select, raw-sql |
+| `modules/accounting` | `backend/src/modules/accounting/services/account-ledger.service.ts` | 6 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-accounts.service.ts` | 3 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-bank-statements.service.ts` | 4 | select |
 | `modules/accounting` | `backend/src/modules/accounting/services/accounting-cost-centers.service.ts` | 1 | select |

@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { StandardDialog } from '@/shared/components/StandardDialog';
 import { Button } from '@/shared/ui/button';
 import { toast } from '@/shared/components/system-alert';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, todayLocalDateKey } from '@/lib/format';
+import { DecimalTextInput, parseDecimalInput } from '@/shared/ui/decimal-input';
 import { useStableIdempotencyKey } from '@/shared/hooks/use-stable-idempotency-key';
 
 interface ShortageTransferCorrectionModalProps {
@@ -55,7 +56,7 @@ export function ShortageTransferCorrectionModal({
     'instapay' | 'wallet' | 'bank_transfer' | 'owner_personal' | 'clearing'
   >('instapay');
   const [transferReference, setTransferReference] = useState('');
-  const [transferDate, setTransferDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [transferDate, setTransferDate] = useState(() => todayLocalDateKey());
   const [linkedDoc, setLinkedDoc] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
   const [evidenceBase64, setEvidenceBase64] = useState('');
@@ -67,7 +68,7 @@ export function ShortageTransferCorrectionModal({
   const [errorMsg, setErrorMsg] = useState('');
   const idempotency = useStableIdempotencyKey();
 
-  const numericAmount = Number(amount || 0);
+  const numericAmount = parseDecimalInput(amount);
 
   const debitAccountPreview = useMemo(() => {
     if (transferChannel === 'owner_personal') return '3150 - جاري الشريك / حساب شخصي للمالك (لا يمس كشف حساب البنك)';
@@ -218,13 +219,11 @@ export function ShortageTransferCorrectionModal({
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#1e293b', marginBottom: '4px' }}>
                   مبلغ التحويل <span style={{ color: '#dc2626' }}>*</span>
                 </label>
-                <input
-                  type="number"
-                  step="any"
-                  min="0.01"
-                  max={maxAmount}
+                <DecimalTextInput
+                  aria-label="مبلغ التحويل"
+                  step="0.01"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
+                  onValueChange={(next) => setAmount(next)}
                   style={{ width: '100%', height: '34px', border: '1px solid #cbd5e1', borderRadius: '7px', padding: '0 10px', fontSize: '13px', boxSizing: 'border-box' }}
                 />
               </div>
