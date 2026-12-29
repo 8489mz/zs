@@ -2,6 +2,7 @@ import type { CashPayoutSourceState } from '@/shared/hooks/useCashPayoutSource';
 import imageCompression from 'browser-image-compression';
 import type { Dispatch, SetStateAction } from 'react';
 import { purchasesApi } from '@/features/purchases/api/purchases.api';
+import { toast } from '@/shared/components/system-alert';
 import type { useCreatePurchaseMutation } from '@/features/purchases/hooks/useCreatePurchaseMutation';
 import type { usePurchaseComposerCatalog } from '@/features/purchases/hooks/usePurchaseComposerCatalog';
 import type { useTranslation } from '../../../utils/i18n-purchase-prototype';
@@ -195,6 +196,13 @@ export function usePurchaseOrderSubmit({
   };
 
   const handleConfirmInvoice = async () => {
+    // INV-PURCHASE-CONFIRM-STALE-DRAFT: a refused confirm must be seen
+    // wherever the user is on the page — inline message at the top plus
+    // a toast, never inline alone (the required-date refusal was missed).
+    const showConfirmError = (text: string) => {
+      setInlineMessage({ tone: 'error', text });
+      toast.error(text);
+    };
     const validation = validateBeforeConfirm();
     if (!validation.valid) {
       setValidationErrors(validation.errors);
@@ -203,6 +211,12 @@ export function usePurchaseOrderSubmit({
       let errorMsg = t('please_complete_data');
       if (validation.errors.supplier) {
         errorMsg = validation.errors.supplier;
+      } else if (validation.errors.requiredDate) {
+        errorMsg = validation.errors.requiredDate;
+      } else if (validation.errors.date) {
+        errorMsg = validation.errors.date;
+      } else if (validation.errors.currency) {
+        errorMsg = validation.errors.currency;
       } else {
         for (const rowId in validation.errors.rows) {
           const rowErr = validation.errors.rows[rowId];
@@ -222,7 +236,7 @@ export function usePurchaseOrderSubmit({
         }
       }
 
-      setInlineMessage({ tone: 'error', text: errorMsg });
+      showConfirmError(errorMsg);
       focusFirstInvalidField(validation.firstInvalidTarget ?? null);
       return;
     }
@@ -230,18 +244,16 @@ export function usePurchaseOrderSubmit({
     const selectedSupplierObj = suppliers.find(s => s.name === supplier);
     const supplierId = selectedSupplierObj?.id || '';
     if (!supplierId) {
-      setInlineMessage({ tone: 'error', text: 'يرجى اختيار مورد صالح من القائمة.' });
+      showConfirmError('يرجى اختيار مورد صالح من القائمة.');
       return;
     }
 
     if (cashPayout.guard.blocked) {
-      setInlineMessage({
-        tone: 'error',
-        text:
-          cashPayout.guard.reason === 'insufficient_balance'
-            ? 'رصيد درج الكاشير لا يكفي لهذه الفاتورة. قم بتغذية الدرج أو غيّر مصدر النقدية.'
-            : 'لا توجد وردية كاشير مفتوحة باسمك. افتح وردية أو غيّر مصدر النقدية.',
-      });
+      showConfirmError(
+        cashPayout.guard.reason === 'insufficient_balance'
+          ? 'رصيد درج الكاشير لا يكفي لهذه الفاتورة. قم بتغذية الدرج أو غيّر مصدر النقدية.'
+          : 'لا توجد وردية كاشير مفتوحة باسمك. افتح وردية أو غيّر مصدر النقدية.',
+      );
       return;
     }
     // Drawer cash belongs to the shift's own branch: the server refuses a
@@ -319,9 +331,9 @@ export function usePurchaseOrderSubmit({
       const isRecovery = e.message?.includes('Recovery polling');
       
       if (isNetworkOrTimeout || is5xx || isRecovery) {
-         setInlineMessage({ tone: 'error', text: 'تعذر تأكيد نتيجة العملية، يرجى مراجعة صفحة المشتريات للتأكد.' });
+         showConfirmError('تعذر تأكيد نتيجة العملية، يرجى مراجعة صفحة المشتريات للتأكد.');
       } else {
-         setInlineMessage({ tone: 'error', text: e?.message || 'Error saving invoice' });
+         showConfirmError(e?.message || 'تعذر حفظ الفاتورة — راجع البيانات وحاول تاني.');
          idempotencyKeyRef.current = null;
          currentPayloadRef.current = null;
       }

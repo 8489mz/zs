@@ -1,4 +1,6 @@
 import {useRef, useState, type Dispatch, type SetStateAction} from 'react';
+import { addDaysLocalDateKey, todayLocalDateKey } from '@/lib/format';
+import { freshRequiredDateKey } from '../newPurchaseOrder.helpers';
 import {
   type DocumentStatus,
   type InlineMessageTone,
@@ -211,7 +213,9 @@ export function usePurchaseOrderDraft(form: UsePurchaseOrderDraftForm) {
   ) => {
     setSupplier(payload.supplier);
     setDate(payload.date);
-    setRequiredDate(payload.requiredDate);
+    // INV-PURCHASE-CONFIRM-STALE-DRAFT: never restore a past requested
+    // date — the server refuses it and confirm silently saves nothing.
+    setRequiredDate(freshRequiredDateKey(payload.requiredDate, todayLocalDateKey(), addDaysLocalDateKey(5)));
     setCurrency(payload.currency);
     setCompany(payload.company);
     setContact(payload.contact);

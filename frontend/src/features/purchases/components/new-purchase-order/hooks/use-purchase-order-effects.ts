@@ -280,7 +280,10 @@ export function usePurchaseOrderEffects(args: UsePurchaseOrderEffectsArgs) {
   ]);
 
   useEffect(() => {
-    if (!inlineMessage) {
+    // INV-PURCHASE-CONFIRM-STALE-DRAFT: an error stays until the user
+    // fixes something (markDocumentDirty clears it) — auto-clearing in
+    // 3s made a refused confirm look like nothing happened.
+    if (!inlineMessage || inlineMessage.tone === 'error') {
       return;
     }
 

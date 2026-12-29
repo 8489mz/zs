@@ -1,5 +1,5 @@
 import { expect, test, describe } from 'vitest';
-import { buildPurchasePayload, PurchaseDraftItem } from '../contracts';
+import { buildPurchasePayload, buildPurchaseUpdatePayload, PurchaseDraftItem } from '../contracts';
 
 describe('Purchase Contracts - buildPurchasePayload', () => {
   const defaultValues = {
@@ -118,6 +118,29 @@ describe('Purchase Contracts - buildPurchasePayload', () => {
     
     expect(payload.items[0].locationId).toBe(100);
     expect(payload.items[0].categoryId).toBe(200);
+  });
+
+  // INV-PURCHASE-CONFIRM-STALE-DRAFT: bonusQty was dropped while
+  // building the payload, so a bonus line saved without its bonus on
+  // both create and edit.
+  test('should send bonusQty on create and update, omit when zero', () => {
+    const items: PurchaseDraftItem[] = [
+      { productId: '10', name: 'صنف', qty: 10, cost: 540, total: 5400, unitName: 'كرتونة', unitMultiplier: 12, bonusQty: 1 },
+      { productId: '11', name: 'صنف', qty: 2, cost: 50, total: 100, unitName: 'علبة', unitMultiplier: 1, bonusQty: 0 },
+    ];
+    const payload = buildPurchasePayload(defaultValues, items, 0, false, 2);
+    expect(payload.items[0].bonusQty).toBe(1);
+    expect(payload.items[1].bonusQty).toBeUndefined();
+
+    const update = buildPurchaseUpdatePayload(
+      { supplierId: 1, taxRate: 0, pricesIncludeTax: false, branchId: 1, locationId: 1 } as never,
+      {
+        paymentType: 'credit', discount: 0, note: '', editReason: 'تصحيح', managerPin: '',
+        items: [{ productId: '10', qty: 10, cost: 540, unitName: 'كرتونة', unitMultiplier: 12, bonusQty: 2 }],
+      },
+      2,
+    );
+    expect(update.items[0].bonusQty).toBe(2);
   });
 
   // INV-FE2-FRONTEND-BOOK-DIGITS: discount/freight round at the passed

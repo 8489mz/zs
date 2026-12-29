@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { useTranslation } from '../../../utils/i18n-purchase-prototype';
-import { parseLocalizedNumber } from '../newPurchaseOrder.helpers';
+import { addDaysLocalDateKey, todayLocalDateKey } from '@/lib/format';
+import { isPastDateKey, parseLocalizedNumber } from '../newPurchaseOrder.helpers';
 import type {
   ProductOption,
   PrototypeLine,
@@ -142,6 +143,14 @@ export function usePurchaseOrderValidation({
 
     if (!requiredDate.trim()) {
       nextErrors.requiredDate = t('select_required_date_error');
+      addFirstTarget({ kind: 'field', field: 'requiredDate' });
+    } else if (isPastDateKey(requiredDate, todayLocalDateKey())) {
+      // INV-PURCHASE-CONFIRM-STALE-DRAFT: name the real cause and focus
+      // the field instead of a server out-of-range refusal.
+      nextErrors.requiredDate = 'التاريخ المطلوب فات — اختر تاريخاً من النهاردة أو بعده عشان الفاتورة تتحفظ.';
+      addFirstTarget({ kind: 'field', field: 'requiredDate' });
+    } else if (requiredDate.slice(0, 10) > addDaysLocalDateKey(365)) {
+      nextErrors.requiredDate = 'التاريخ المطلوب بعيد زيادة — أقصى تاريخ مسموح سنة من النهاردة.';
       addFirstTarget({ kind: 'field', field: 'requiredDate' });
     }
 

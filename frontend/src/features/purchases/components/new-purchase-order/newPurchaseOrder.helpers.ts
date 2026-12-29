@@ -1,6 +1,17 @@
 import { getGlobalCurrencySymbol, getGlobalSystemCurrency } from '@/lib/currencies';
 import type { SupplierOption, ContactOption, CostCenterOption, ProjectOption } from './newPurchaseOrder.types';
 
+// INV-PURCHASE-CONFIRM-STALE-DRAFT: the requested delivery date the
+// backend accepts is [today, today+365]; a draft restored days later
+// carries a past requiredDate and confirm was refused with a vague
+// out-of-range error that vanished in 3s (live 2026-12-29: draft from
+// 21 Oct, required 26 Oct, confirm on 29 Dec saved nothing).
+export const isPastDateKey = (value: string, todayKey: string) =>
+  /^\d{4}-\d{2}-\d{2}/.test(String(value || '')) && String(value).slice(0, 10) < todayKey;
+
+export const freshRequiredDateKey = (value: string, todayKey: string, fallbackKey: string) =>
+  !String(value || '').trim() || isPastDateKey(value, todayKey) ? fallbackKey : String(value).slice(0, 10);
+
 export const formatMoney = (value: number, lang?: string, currency?: string) => {
   const code = currency || getGlobalSystemCurrency();
   const symbol = lang === 'en' ? code : getGlobalCurrencySymbol();
