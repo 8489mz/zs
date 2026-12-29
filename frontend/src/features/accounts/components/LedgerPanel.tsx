@@ -225,6 +225,15 @@ export function LedgerPanel({
     }),
   ]), [options, emptyLabel]);
 
+  const topBalanceOptions = useMemo(
+    () =>
+      [...options]
+        .filter((option) => Number((option as { balance?: number | string }).balance || 0) > 0)
+        .sort((a, b) => Number((b as { balance?: number | string }).balance || 0) - Number((a as { balance?: number | string }).balance || 0))
+        .slice(0, 5),
+    [options],
+  );
+
   return (
     <div className="accounts-ledger-inner-content">
       <div className="inline-create-grid">
@@ -240,6 +249,31 @@ export function LedgerPanel({
           <input value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder={t('accounts.ledger_panel.s1', "رقم مستند أو ملاحظة")} disabled={!value} />
         </Field>
       </div>
+      {topBalanceOptions.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+          <span className="quick-debtors-label">
+            {ledgerKind === 'supplier' ? 'الأكثر استحقاقاً:' : 'الأعلى رصيداً:'}
+          </span>
+          {topBalanceOptions.map((option) => {
+            const isSelected = String(option.id) === String(value);
+            const bal = Number((option as { balance?: number | string }).balance || 0);
+            const chipClass = ledgerKind === 'customer'
+              ? `quick-debtor-chip quick-debtor-chip--customer ${isSelected ? 'quick-debtor-chip--customer-active' : ''}`
+              : `quick-debtor-chip ${isSelected ? 'quick-debtor-chip--active' : ''}`;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                className={chipClass}
+                onClick={() => onChange(String(option.id))}
+              >
+                <strong>{option.name}</strong>
+                <span>{formatCurrency(bal)}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {selectedOption ? (
         <div className="stats-grid compact-grid">
           <div className="stat-card"><span>{t('accounts.ledger_panel.s2', "الاسم")}</span><strong>{selectedOption.name}</strong></div>

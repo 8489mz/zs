@@ -5,7 +5,6 @@ import { currencyMoneyDigits, roundMoneyValue } from '@/shared/utils/money';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/app/query-keys';
 import { FormSection } from '@/shared/components/form-section';
-import { Button } from '@/shared/ui/button';
 import { ClipboardIcon, CalendarIcon } from '@/shared/components/icons/AppIcons';
 import { EmptyState } from '@/shared/ui/empty-state';
 import { accountsApi } from '@/features/accounts/api/accounts.api';
