@@ -633,7 +633,10 @@ export class PurchasesWriteCreateService {
                 ? {
                     allocated_landed_cost: allocatedFreight,
                     landed_unit_cost: Number(
-                      (netPurchaseUnitCost + ((item.qty + (item.bonusQty || 0)) > 0 ? allocatedFreight / (item.qty + (item.bonusQty || 0)) : 0)).toFixed(6),
+                      (
+                        netPurchaseUnitCost +
+                        (item.qty + (item.bonusQty || 0) > 0 ? allocatedFreight / (item.qty + (item.bonusQty || 0)) : 0)
+                      ).toFixed(6),
                     ),
                   }
                 : {}),
@@ -650,7 +653,8 @@ export class PurchasesWriteCreateService {
               accountId: scope.accountId,
               productId: item.productId,
               trackSerials: Boolean(item.trackSerials),
-              baseQty: calculatePurchaseStockIncrease(item.qty + (item.bonusQty || 0), item.unitMultiplier, 0).increasedQty,
+              baseQty: calculatePurchaseStockIncrease(item.qty + (item.bonusQty || 0), item.unitMultiplier, 0)
+                .increasedQty,
               rawSerials: itemSerials,
               seenAcrossReceipt: seenCreateSerials,
               branchId: branchId || null,
@@ -665,7 +669,11 @@ export class PurchasesWriteCreateService {
           // all — no receipt, no WAC blend, no stock movement, no pharmacy
           // batch. Its amount is expensed by postPurchase instead.
           if (!isPurchaseOrderOnly && !item.isService) {
-            const { increasedQty } = calculatePurchaseStockIncrease(item.qty + (item.bonusQty || 0), item.unitMultiplier, 0);
+            const { increasedQty } = calculatePurchaseStockIncrease(
+              item.qty + (item.bonusQty || 0),
+              item.unitMultiplier,
+              0,
+            );
             // Inventory cost is per base stock unit, not per purchased carton.
             const baseUnitCost = netPurchaseUnitCost / item.unitMultiplier;
             // INV-LANDED-COST-ALLOCATION: freight carried on the invoice
