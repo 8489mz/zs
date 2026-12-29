@@ -33,4 +33,4 @@ export const PINNED_FRONTEND_BIDIRECTIONAL_PAIRS: string[] = [];
  * = bump both here in the same package.
  */
 export const MIGRATION_COUNT = 494;
-export const MIGRATION_TAIL = '2040000000394_system_error_issues';
+export const MIGRATION_TAIL = '2040000000395_purchase_item_bonus_qty';

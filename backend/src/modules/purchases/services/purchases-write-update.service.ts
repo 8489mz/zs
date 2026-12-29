@@ -490,7 +490,7 @@ export class PurchasesWriteUpdateService {
             product_id: normalizedItem.productId,
             product_name: normalizedItem.name,
             qty: normalizedItem.qty,
-            bonus_qty: normalizedItem.bonusQty || 0,
+            ...(normalizedItem.bonusQty > 0 ? { bonus_qty: normalizedItem.bonusQty } : {}),
             unit_cost: repricedCost,
             line_total: normalizedItem.effectiveLineTotal,
             unit_name: normalizedItem.unitName,

@@ -22,6 +22,7 @@ assert.deepEqual(normalized, {
   productId: 9,
   name: 'Coffee',
   qty: 2,
+  bonusQty: 0,
   cost: 7.5,
   oldCostPrice: 0,
   unitName: 'علبة',
