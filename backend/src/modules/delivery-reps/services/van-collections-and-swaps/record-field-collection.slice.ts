@@ -645,7 +645,9 @@ export class RecordFieldCollectionSlice {
         409,
       );
     }
-    const originNote = `تحصيل أوفلاين من رحلة مقفولة #${payload.tripId} رُحّل على الرحلة المفتوحة #${openTrip.id}`;
+    // No '#' before the trip numbers: receipt readers extract
+    // the first #TOKEN from the note as the COL receipt number.
+    const originNote = `تحصيل أوفلاين من رحلة مقفولة رقم ${payload.tripId} رُحّل على الرحلة المفتوحة رقم ${openTrip.id}`;
     return {
       trip: openTrip,
       payload: {

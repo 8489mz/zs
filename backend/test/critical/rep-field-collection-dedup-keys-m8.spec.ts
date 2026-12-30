@@ -789,7 +789,7 @@ async function main(): Promise<void> {
       const payments = await customerPayments(db, 39);
       assert.equal(payments.length, 1, 'one payment row');
       assert.equal(Number(payments[0].van_trip_id), 91, 'posted on the open trip, not the closed one');
-      assert.ok(String(payments[0].note).includes('رحلة مقفولة #90'), 'note names the original closed trip');
+      assert.ok(String(payments[0].note).includes('رحلة مقفولة رقم 90'), 'note names the original closed trip');
       assert.equal(Number((await tripRow(db, 91)).cash_collected), 150, 'cash expected at open-trip settlement');
       clearCollectionCaches();
       const replay = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
