@@ -259,7 +259,7 @@ export async function assertWriteOffApproval(
       const prior = await sql<{ prior_value: string | number | null }>`
         select coalesce(sum(coalesce(total_cost, abs(qty * coalesce(unit_cost, 0)))), 0) as prior_value
         from stock_movements
-        where tenant_id = ${params.tenantId}
+        where stock_movements.tenant_id = ${params.tenantId}
           and created_by = ${userId}
           and qty < 0
           and (
@@ -270,7 +270,7 @@ export async function assertWriteOffApproval(
           and (to_jsonb(stock_movements)->>'approved_by') is null
           and id > coalesce((
             select max(id) from stock_movements
-            where tenant_id = ${params.tenantId}
+            where stock_movements.tenant_id = ${params.tenantId}
               and created_by = ${userId}
               and qty < 0
               and (
