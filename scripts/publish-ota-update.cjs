@@ -191,16 +191,103 @@ async function syncReleaseToSaasAdmin(record, env = process.env) {
   return { synced: true, skipped: false, releaseId, created: !existing, promoted };
 }
 
+function parseSemver(ver) {
+  if (typeof ver !== 'string' || !/^\d+\.\d+\.\d+$/.test(ver.trim())) return null;
+  return ver
+    .trim()
+    .split('.')
+    .map((n) => parseInt(n, 10));
+}
+
+function compareSemver(a, b) {
+  for (let i = 0; i < 3; i += 1) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
+function bumpPatchVersion(ver) {
+  const parts = parseSemver(ver);
+  if (!parts) throw new Error(`Invalid semver version: ${ver}`);
+  return `${parts[0]}.${parts[1]}.${parts[2] + 1}`;
+}
+
+function fetchLatestChannelVersion(updateRepo) {
+  return new Promise((resolve) => {
+    try {
+      const req = https.get(
+        `https://api.github.com/repos/${updateRepo}/releases/latest`,
+        {
+          headers: { 'User-Agent': 'Z-ERP-Release-Sync', Accept: 'application/vnd.github+json' },
+          timeout: 4000,
+        },
+        (res) => {
+          let body = '';
+          res.on('data', (c) => {
+            body += c;
+          });
+          res.on('end', () => {
+            if (res.statusCode !== 200) return resolve(null);
+            try {
+              const tag = String(JSON.parse(body).tag_name || '').replace(/^v/, '').trim();
+              resolve(parseSemver(tag) ? tag : null);
+            } catch {
+              resolve(null);
+            }
+          });
+        },
+      );
+      req.on('error', () => resolve(null));
+      req.on('timeout', () => {
+        req.destroy();
+        resolve(null);
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function pushMainWithRebaseRetry(rootDir) {
+  try {
+    execSync('git push origin main', { stdio: 'inherit', cwd: rootDir });
+  } catch {
+    console.warn('\n[release:patch] Direct push rejected (remote moved ahead) — rebasing and retrying push...');
+    execSync('git pull --rebase --autostash origin main', { stdio: 'inherit', cwd: rootDir });
+    execSync('git push origin main', { stdio: 'inherit', cwd: rootDir });
+  }
+}
+
 async function main() {
   const rootDir = path.join(__dirname, '..');
   const pkgPath = path.join(rootDir, 'package.json');
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const rawArgs = process.argv.slice(2);
-  const version = (rawArgs.find((a) => !a.startsWith('--')) || pkg.version).trim();
+  const explicitVersion = (rawArgs.find((a) => !a.startsWith('--')) || '').trim();
+  const sameVersionFlag = rawArgs.includes('--same-version');
+  const updateRepo = String(process.env.ZS_OFFLINE_UPDATE_REPO || '8489mz/zsupdates').trim() || '8489mz/zsupdates';
+
+  let version = explicitVersion;
+  if (!version) {
+    const localVer = String(pkg.version || '1.0.0').trim();
+    if (sameVersionFlag) {
+      version = localVer;
+    } else {
+      const remoteLatest = await fetchLatestChannelVersion(updateRepo);
+      const candidates = [localVer, remoteLatest].filter((v) => v && parseSemver(v));
+      const highest = candidates.reduce((best, v) =>
+        compareSemver(parseSemver(v), parseSemver(best)) > 0 ? v : best,
+      );
+      // Always bump +1 patch when no explicit version is supplied so existing clients on `highest` see the new OTA release.
+      version = bumpPatchVersion(highest);
+      console.log(`[release:patch] Auto-bumped target version: v${highest} -> v${version}`);
+    }
+  }
   const forwardedFlags = rawArgs.filter((a) => ['--no-passcode', '--free', '--full-installer', '--skip-build'].includes(a));
 
   console.log('========================================================');
   console.log(`[release:patch] Full Automated OTA Release v${version}`);
+  console.log(`[release:patch] Channel Repository: ${updateRepo}`);
   console.log('========================================================\n');
 
   // 1. Build update patch and manifests
@@ -213,7 +300,6 @@ async function main() {
   if (!fs.existsSync(zipPath) || !fs.existsSync(manifestPath)) {
     throw new Error('Missing generated patch ZIP or release manifest');
   }
-  const updateRepo = String(process.env.ZS_OFFLINE_UPDATE_REPO || '8489mx/zsupdates').trim() || '8489mx/zsupdates';
   const zipBytes = fs.readFileSync(zipPath);
   const actualSha = crypto.createHash('sha256').update(zipBytes).digest('hex').toLowerCase();
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
@@ -258,24 +344,31 @@ async function main() {
     }
   }
 
-  // 2. Commit manifests and package.json files
+  // 2. Commit manifests and package.json files ONLY (never sweeping unrelated WIP files)
   console.log('\nCommitting update manifests to Git...');
-  run('git add releases/ package.json frontend/package.json backend/package.json');
+  const releaseFiles = [
+    `releases/manifest-${version}.json`,
+    'releases/manifest-latest.json',
+    'package.json',
+    'frontend/package.json',
+    'backend/package.json',
+  ];
+  run(`git add ${releaseFiles.join(' ')}`);
   try {
-    run(`git commit -m "chore(release): release patch v${version}"`);
+    run(`git commit --only ${releaseFiles.join(' ')} -m "chore(release): release patch v${version}"`);
   } catch {
     console.log('No new files to commit or already committed.');
   }
 
-  // 3. Push to main
+  // 3. Push to main (with automatic rebase retry if remote moved during build)
   console.log('\nPushing updates to GitHub main branch...');
-  run('git push origin main');
+  pushMainWithRebaseRetry(rootDir);
 
-  // 4. Publish Release to GitHub via native uploader (with gh CLI fallback)
+  // 4. Publish Release ZIP + SA4 manifests to GitHub Updates Repo (8489mz/zsupdates)
   if (fs.existsSync(zipPath)) {
-    console.log(`\nUploading patch to GitHub Releases (${updateRepo} v${version})...`);
+    console.log(`\nUploading patch + manifests to GitHub Releases (${updateRepo} v${version})...`);
+    const { uploadReleaseAsset, publishManifestFilesToUpdatesRepo } = require('./upload-github-release.cjs');
     try {
-      const { uploadReleaseAsset } = require('./upload-github-release.cjs');
       await uploadReleaseAsset(version);
     } catch (err) {
       console.warn('Native upload failed, attempting gh CLI fallback...', err.message);
@@ -288,6 +381,7 @@ async function main() {
           throw new Error('Release asset upload failed — manifest was committed but update is NOT published: ' + ghErr.message);
         }
       }
+      await publishManifestFilesToUpdatesRepo(version, { repo: updateRepo, rootDir });
     }
   }
 

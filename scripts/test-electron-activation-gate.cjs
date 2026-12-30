@@ -303,3 +303,122 @@ test('Dual-mirror license persistence survives Windows ProgramData wipe, auto-he
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+test('Portable encrypted single-file HTML keygen works 100% offline without WebCrypto, hides plaintext key, and produces codes accepted by Electron gate', async () => {
+  const vm = require('node:vm');
+  const crypto = require('node:crypto');
+  const builder = await import(pathToFileURL(path.join(ROOT, 'tools/activation-studio/build-portable-html.mjs')).href);
+
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zs-portable-html-test-'));
+  const prevLic = process.env.ZS_LICENSE_FILE;
+  const prevPub = process.env.ACTIVATION_PUBLIC_KEY;
+  const prevEnf = process.env.ACTIVATION_ENFORCED;
+
+  try {
+    const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
+    const privatePem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+    const publicPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
+    const keyFile = path.join(tempDir, 'activation-private.pem');
+    const outHtml = path.join(tempDir, 'Z-Systems-Keygen.html');
+    fs.writeFileSync(keyFile, privatePem, { encoding: 'utf8', mode: 0o600 });
+
+    // 1) Refuses writing inside repo
+    await assert.rejects(
+      () =>
+        builder.writePortableKeygenHtmlFile({
+          keyPath: keyFile,
+          htmlPassphrase: 'MyStrongUSBPassword!2026',
+          outPath: path.join(ROOT, 'Z-Systems-Keygen.html'),
+          repoRoot: ROOT,
+          iterations: 5000,
+        }),
+      /ممنوع حفظ المفتاح الخاص داخل مجلد المشروع/,
+    );
+
+    // 2) Writes encrypted standalone HTML outside repo
+    const written = await builder.writePortableKeygenHtmlFile({
+      keyPath: keyFile,
+      htmlPassphrase: 'MyStrongUSBPassword!2026',
+      outPath: outHtml,
+      repoRoot: ROOT,
+      iterations: 5000,
+    });
+    assert.equal(fs.existsSync(written.outPath), true);
+    const html = fs.readFileSync(written.outPath, 'utf8');
+    assert.ok(!html.includes('BEGIN PRIVATE KEY'), 'HTML must never contain plaintext PEM');
+    const { seed } = builder.extractEd25519RawSeedAndPublic(privateKey);
+    assert.ok(!html.includes(seed.toString('hex')), 'HTML must never contain raw seed hex');
+    assert.ok(!html.includes(seed.toString('base64')), 'HTML must never contain raw seed base64');
+
+    // 3) Execute inline <script> inside strict offline VM (NO require, NO crypto.subtle, NO DOM)
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(scriptMatch, 'standalone HTML must contain inline script');
+    const sandbox = {
+      Uint8Array,
+      Uint32Array,
+      Int32Array,
+      DataView,
+      ArrayBuffer,
+      BigInt,
+      Map,
+      Math,
+      Date,
+      JSON,
+      String,
+      Number,
+      Array,
+      Error,
+      TextEncoder,
+      Promise,
+      setTimeout,
+      clearTimeout,
+      setInterval,
+      clearInterval,
+      globalThis: {},
+    };
+    vm.createContext(sandbox);
+    vm.runInContext(scriptMatch[1], sandbox);
+    const api = sandbox.globalThis.__ZS_PORTABLE_KEYGEN_TEST__;
+    assert.ok(api, 'headless test hook must exist in non-DOM sandbox');
+
+    // 4) Wrong password fails cleanly
+    await assert.rejects(() => api.unlock('WrongPassword123'), /كلمة السر غير صحيحة/);
+
+    // 5) Right password unlocks and signs live ZSR1 request code with Arabic customer name
+    await api.unlock('MyStrongUSBPassword!2026');
+    const fp = activationGate.getMachineFingerprint();
+    const { activationCode, payload } = api.sign({
+      requestCode: fp.requestCode,
+      customerName: 'Ai Kids — فرع المعادي',
+      expiresAt: null,
+      plan: 'pro',
+    });
+    assert.equal(payload.customerName, 'Ai Kids — فرع المعادي');
+    assert.equal(payload.mode, 'desktop');
+
+    // 6) Verify browser-signed activation code directly against Electron production gate!
+    process.env.ZS_LICENSE_FILE = path.join(tempDir, 'license.zslic');
+    process.env.ACTIVATION_PUBLIC_KEY = publicPem;
+    process.env.ACTIVATION_ENFORCED = 'true';
+
+    const verified = activationGate.verifyActivationCode(activationCode, { isPackaged: false });
+    assert.equal(verified.ok, true, `Electron gate must accept HTML-signed code: ${verified.error || ''}`);
+    assert.equal(verified.payload.customerName, 'Ai Kids — فرع المعادي');
+
+    const activated = activationGate.activateInElectronGate(activationCode, { isPackaged: false });
+    assert.equal(activated.ok, true);
+    assert.equal(fs.existsSync(process.env.ZS_LICENSE_FILE), true);
+
+    // 7) Lock wipes in-memory seed and blocks subsequent signing
+    api.lock();
+    assert.throws(() => api.sign({ requestCode: fp.requestCode, customerName: 'x' }), /المولد مقفول/);
+  } finally {
+    if (prevLic === undefined) delete process.env.ZS_LICENSE_FILE;
+    else process.env.ZS_LICENSE_FILE = prevLic;
+    if (prevPub === undefined) delete process.env.ACTIVATION_PUBLIC_KEY;
+    else process.env.ACTIVATION_PUBLIC_KEY = prevPub;
+    if (prevEnf === undefined) delete process.env.ACTIVATION_ENFORCED;
+    else process.env.ACTIVATION_ENFORCED = prevEnf;
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});

@@ -177,12 +177,12 @@ export function OfflineReleasesPage() {
             <input
               value={patchUrl}
               onChange={(e) => setPatchUrl(e.target.value)}
-              placeholder="https://github.com/8489mx/zsupdates/releases/download/v1.1.43/Z-ERP-Patch-v1.1.43.zip"
+              placeholder="https://github.com/8489mz/zsupdates/releases/download/v1.1.48/Z-ERP-Patch-v1.1.48.zip"
               disabled={createMutation.isPending}
               dir="ltr"
             />
             <small className="muted">
-              {t('settings.offline_releases_page.s10', 'رابط مباشر على قناة التحديث المعتمدة (8489mx/zsupdates)')}
+              {t('settings.offline_releases_page.s10', 'رابط مباشر على قناة التحديث المعتمدة (8489mz/zsupdates)')}
             </small>
           </Field>
           <Field label="SHA-256">

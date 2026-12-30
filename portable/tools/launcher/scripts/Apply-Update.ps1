@@ -73,7 +73,7 @@ if ([string]::IsNullOrWhiteSpace($patchUrl)) {
 }
 
 # Registry-only (SA4): approved channel URL + SHA-256 pin required.
-if ($patchUrl -notmatch '^https://github[.]com/8489mx/zsupdates/releases/download/') {
+if ($patchUrl -notmatch '^https://github[.]com/8489mz/zsupdates/releases/download/') {
   Write-UpdateLog 'ERROR: patchUrl is not on the approved update channel. Removing marker.' 'checking' 'ERROR'
   Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
   exit 1

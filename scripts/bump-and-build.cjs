@@ -53,7 +53,7 @@ function readVersion(filePath) {
 }
 
 function fetchLatestReleaseVersion() {
-  const repo = process.env.ZS_OFFLINE_UPDATE_REPO || "8489mx/zsupdates";
+  const repo = process.env.ZS_OFFLINE_UPDATE_REPO || "8489mz/zsupdates";
   return new Promise((resolve) => {
     let settled = false;
     const done = (value) => {
@@ -132,32 +132,30 @@ function updateJsonVersion(filePath, newVersion) {
   fs.writeFileSync(filePath, updated, "utf8");
 }
 
-function writeReleaseManifests(version) {
-  const manifest = {
-    changelog: `• إصدار ${version}: توحيد رقم الإصدار في كل المصادر بعد ترقيته إلى ${version}.`,
-    generatedAt: new Date().toISOString(),
-    patchUrl: `https://github.com/8489mx/zs/releases/download/v${version}/Z-ERP-Patch-v${version}.zip`,
-    requiresPasscode: true,
-    version,
-  };
-  const body = JSON.stringify(manifest, null, 2) + "\n";
-  fs.mkdirSync(path.join(ROOT, "releases"), { recursive: true });
-  fs.writeFileSync(MANIFEST_PATH, body, "utf8");
-  fs.writeFileSync(
-    path.join(ROOT, `releases/manifest-${version}.json`),
-    body,
-    "utf8",
-  );
-  return ["releases/manifest-latest.json", `releases/manifest-${version}.json`];
+function pushMainWithRebaseRetry() {
+  try {
+    execSync("git push origin main", { cwd: ROOT, stdio: "inherit" });
+  } catch {
+    console.warn(
+      "\n[build:new] Direct push rejected (origin/main moved during build) — rebasing and retrying push...",
+    );
+    execSync("git pull --rebase --autostash origin main", {
+      cwd: ROOT,
+      stdio: "inherit",
+    });
+    execSync("git push origin main", { cwd: ROOT, stdio: "inherit" });
+  }
 }
 
 async function main() {
   console.log("====================================================");
-  console.log("🚀 [build:new] Starting Auto-Version Bump & Build...");
+  console.log("[build:new] Starting Auto-Version Bump, EXE Build & OTA Publish...");
   console.log("====================================================\n");
 
   const args = process.argv.slice(2);
   const shouldPush = !args.includes("--no-push");
+  const shouldPublishOta = !args.includes("--no-ota");
+  const requirePasscode = args.includes("--passcode");
   const explicitVersion = args.find((arg) => !arg.startsWith("--")) || null;
 
   const originals = PKG_PATHS.map((filePath) =>
@@ -167,14 +165,14 @@ async function main() {
   let nextVersion;
   try {
     nextVersion = await resolveNextVersion(explicitVersion);
-    console.log(`✨ Bumping to      : v${nextVersion}\n`);
+    console.log(`Bumping to         : v${nextVersion}\n`);
 
     PKG_PATHS.forEach((filePath) => updateJsonVersion(filePath, nextVersion));
-    console.log("✅ Version updated in:");
+    console.log("Version updated in:");
     PKG_REL_PATHS.forEach((rel) => console.log(`   - ${rel}`));
     console.log("");
 
-    console.log("🔨 Starting Electron build process...\n");
+    console.log("Starting Electron build process...\n");
     execSync("npm --prefix frontend run build:exe", {
       cwd: ROOT,
       stdio: "inherit",
@@ -184,17 +182,46 @@ async function main() {
       if (originals[i] !== null)
         fs.writeFileSync(filePath, originals[i], "utf8");
     });
-    console.error("\n❌ [build:new] Failed:", error.message);
-    console.error("↩️  package.json files restored to their original state.");
+    console.error("\n[build:new] Failed:", error.message);
+    console.error("package.json files restored to their original state.");
     process.exit(1);
   }
 
   console.log("\n====================================================");
-  console.log(`🎉 [build:new] Release v${nextVersion} completed successfully!`);
+  console.log(`[build:new] Electron Release v${nextVersion} completed successfully!`);
   console.log(
-    `📁 Output location: release/Z-ERP-Offline-v${nextVersion}-win-x64`,
+    `Output location: release/Z-ERP-Offline-v${nextVersion}-win-x64`,
   );
   console.log("====================================================");
+
+  // Build SA4-verified OTA patch + manifests (reusing the fresh dist folders with --skip-build)
+  // so existing customers on older Electron builds receive this version automatically via OTA too.
+  const manifestRelPaths = [
+    "releases/manifest-latest.json",
+    `releases/manifest-${nextVersion}.json`,
+  ];
+  const patchFlags = ["--skip-build", ...(requirePasscode ? [] : ["--no-passcode"])];
+  console.log(
+    `\n[build:new] Packaging matching OTA patch v${nextVersion} (${requirePasscode ? "passcode-protected" : "free/no-passcode"})...`,
+  );
+  execSync(
+    `node ./scripts/build-update-patch.cjs ${nextVersion} ${patchFlags.join(" ")}`,
+    { cwd: ROOT, stdio: "inherit" },
+  );
+
+  if (shouldPublishOta) {
+    try {
+      const { uploadReleaseAsset } = require("./upload-github-release.cjs");
+      await uploadReleaseAsset(nextVersion);
+    } catch (otaErr) {
+      console.error(
+        `\n[build:new] WARNING: Electron EXE & local patch built, but uploading OTA to 8489mz/zsupdates failed: ${otaErr.message}`,
+      );
+      console.error(
+        `   You can retry OTA upload anytime with: node ./scripts/upload-github-release.cjs ${nextVersion}`,
+      );
+    }
+  }
 
   let branch = "";
   try {
@@ -205,40 +232,39 @@ async function main() {
   } catch {
     branch = "";
   }
-  const manifestRelPaths = writeReleaseManifests(nextVersion);
   if (branch === "main") {
     try {
-      execSync(`git add ${manifestRelPaths.join(" ")}`, {
+      execSync(`git add ${[...PKG_REL_PATHS, ...manifestRelPaths].join(" ")}`, {
         cwd: ROOT,
         stdio: "inherit",
       });
       execSync(
-        `git commit --only ${[...PKG_REL_PATHS, ...manifestRelPaths].join(" ")} -m "chore(release): bump version to v${nextVersion}"`,
+        `git commit --only ${[...PKG_REL_PATHS, ...manifestRelPaths].join(" ")} -m "chore(release): release v${nextVersion}"`,
         { cwd: ROOT, stdio: "inherit" },
       );
       if (shouldPush) {
-        execSync("git push origin main", { cwd: ROOT, stdio: "inherit" });
+        pushMainWithRebaseRetry();
         console.log(
-          `✅ Version v${nextVersion} committed and pushed to origin/main.`,
+          `[build:new] Version v${nextVersion} committed and pushed to origin/main automatically.`,
         );
       } else {
         console.log(
-          `\n📌 Version v${nextVersion} committed locally. Run \`git push origin main\` to save it on GitHub.`,
+          `\nVersion v${nextVersion} committed locally (--no-push). Run \`git push origin main\` to push.`,
         );
       }
     } catch (error) {
       console.error(
-        "\n⚠️  Build succeeded but committing the version failed:",
+        "\n[build:new] Build succeeded but committing/pushing release files failed:",
         error.message,
       );
       console.error(
-        "   Commit package.json, frontend/package.json, backend/package.json manually.",
+        "   Commit & push package.json, frontend/package.json, backend/package.json, and releases/ manually.",
       );
       process.exit(1);
     }
   } else {
     console.log(
-      `\n📌 Branch is "${branch || "unknown"}", not main — version files left uncommitted. ` +
+      `\nBranch is "${branch || "unknown"}", not main — version files left uncommitted. ` +
         "Commit them on main so the version number is not reused.",
     );
   }

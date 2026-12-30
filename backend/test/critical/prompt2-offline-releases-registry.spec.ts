@@ -21,7 +21,7 @@ import { OfflineReleasesAdmin } from '../../src/modules/settings/services/offlin
 import { OfflineReleasesApply } from '../../src/modules/settings/services/offline-releases/offline-releases-apply';
 
 const SHA = 'a'.repeat(64);
-const APPROVED = 'https://github.com/8489mx/zsupdates/releases/download/v9.9.9/Z-ERP-Patch-v9.9.9.zip';
+const APPROVED = 'https://github.com/8489mz/zsupdates/releases/download/v9.9.9/Z-ERP-Patch-v9.9.9.zip';
 
 async function main(): Promise<void> {
   assert.equal(isApprovedPatchUrl(APPROVED), true);
@@ -92,7 +92,7 @@ async function main(): Promise<void> {
       join(__dirname, '..', '..', '..', 'portable', 'tools', 'launcher', 'scripts', script),
       'utf8',
     );
-    assert.match(text, /8489mx\/zsupdates/, script);
+    assert.match(text, /8489mz\/zsupdates/, script);
     assert.doesNotMatch(text, /8489mx\/zs\//, script);
     assert.match(text, /Get-FileHash/, script);
     assert.match(text, /expectedSha256/, script);

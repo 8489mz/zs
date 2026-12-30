@@ -3,7 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execSync } = require('child_process');
 
-const DEFAULT_UPDATE_REPO = '8489mx/zsupdates';
+const DEFAULT_UPDATE_REPO = '8489mz/zsupdates';
 const PASSCODE_BASE32_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PASSCODE_ALGO_SCRYPT_V1 = 'scrypt-v1';
 const SCRYPT_KEYLEN = 32;
