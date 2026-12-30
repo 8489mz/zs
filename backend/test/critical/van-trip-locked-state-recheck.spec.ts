@@ -97,7 +97,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE van_load_requisitions (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, rep_id bigint, source_warehouse_id bigint, status text, requested_items text, approved_items text, notes text, customer_id bigint, rejection_reason text, trip_id bigint, reviewed_by bigint, reviewed_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW());
     CREATE TABLE sales_orders (client_tx_id text, id bigserial PRIMARY KEY, tenant_id text, account_id text, order_number text, order_source text, status text, sale_id bigint, customer_id bigint, customer_name text, customer_phone text, rep_id bigint, branch_id bigint, warehouse_location_id bigint, payment_terms text, discount_amount numeric DEFAULT 0, total_amount numeric DEFAULT 0, notes text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz DEFAULT NOW(), load_requisition_id bigint, assigned_rep_id bigint, delivered_at timestamptz, actual_payment_method text, supervisor_approved_at timestamptz, supervisor_approved_by bigint, supervisor_rejection_reason text, delivery_date timestamptz, customer_address text, tax_amount numeric DEFAULT 0);
     CREATE TABLE sales_order_items (id bigserial PRIMARY KEY, tenant_id text, account_id text, sales_order_id bigint, product_id bigint, quantity numeric, reserved_quantity numeric DEFAULT 0, delivered_quantity numeric DEFAULT 0, unit_price numeric DEFAULT 0, discount numeric DEFAULT 0, unit_name text, rejected_quantity numeric DEFAULT 0);
-    CREATE TABLE sales (transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, id bigint PRIMARY KEY, tenant_id text, account_id text, van_trip_id bigint, status text, total numeric DEFAULT 0, payment_type text, payment_channel text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz, delivery_status text, driver_cash_settled boolean DEFAULT false, settled_at timestamptz, settled_by bigint, delivery_rep_id bigint, doc_no text, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, service_charge numeric DEFAULT 0, tip_amount numeric DEFAULT 0, paid_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, collection_status text, customer_id bigint, branch_id bigint, location_id bigint, created_by bigint, sale_origin text, exchange_return_id bigint, is_credit_overridden boolean DEFAULT false, credit_override_by_user_id bigint, credit_override_reason text, transfer_reference text, transfer_receipt_url text, recipient_name text, recipient_phone text, recipient_role text, recipient_signature text, note text, delivery_gps_lat numeric, delivery_gps_lng numeric, gps_missing_reason text, delivery_proof_photo text, packaging_breakdown text, system_cash_discount_amount numeric, received_at timestamptz, customer_name text, customer_phone text, customer_address text, applied_amount numeric DEFAULT 0, tendered_amount numeric DEFAULT 0, change_amount numeric DEFAULT 0, table_number text, order_type text, guest_count int, zatca_status text, cancel_reason text, cancelled_by bigint, cancelled_at timestamptz, dining_course text, pager_number text, terminal_id text, terminal_auth_code text, terminal_rrn text, card_scheme text, card_last_four text, pos_terminal_code varchar(32), delivery_signature text, delivery_photo_url text, delivery_notes text, dispatched_at timestamptz);
+    CREATE TABLE sales (client_tx_id text, transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, id bigserial PRIMARY KEY, tenant_id text, account_id text, van_trip_id bigint, status text, total numeric DEFAULT 0, payment_type text, payment_channel text, created_at timestamptz DEFAULT NOW(), updated_at timestamptz, delivery_status text, driver_cash_settled boolean DEFAULT false, settled_at timestamptz, settled_by bigint, delivery_rep_id bigint, doc_no text, subtotal numeric DEFAULT 0, discount numeric DEFAULT 0, tax_rate numeric DEFAULT 0, tax_amount numeric DEFAULT 0, delivery_fee numeric DEFAULT 0, delivery_fee_mode text, service_charge numeric DEFAULT 0, tip_amount numeric DEFAULT 0, paid_amount numeric DEFAULT 0, store_credit_used numeric DEFAULT 0, prices_include_tax boolean DEFAULT false, collection_status text, customer_id bigint, branch_id bigint, location_id bigint, created_by bigint, sale_origin text, exchange_return_id bigint, is_credit_overridden boolean DEFAULT false, credit_override_by_user_id bigint, credit_override_reason text, transfer_reference text, transfer_receipt_url text, recipient_name text, recipient_phone text, recipient_role text, recipient_signature text, note text, delivery_gps_lat numeric, delivery_gps_lng numeric, gps_missing_reason text, delivery_proof_photo text, packaging_breakdown text, system_cash_discount_amount numeric, received_at timestamptz, customer_name text, customer_phone text, customer_address text, applied_amount numeric DEFAULT 0, tendered_amount numeric DEFAULT 0, change_amount numeric DEFAULT 0, table_number text, order_type text, guest_count int, zatca_status text, cancel_reason text, cancelled_by bigint, cancelled_at timestamptz, dining_course text, pager_number text, terminal_id text, terminal_auth_code text, terminal_rrn text, card_scheme text, card_last_four text, pos_terminal_code varchar(32), delivery_signature text, delivery_photo_url text, delivery_notes text, dispatched_at timestamptz);
     CREATE TABLE customer_payments (transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, id bigint PRIMARY KEY, tenant_id text, account_id text, van_trip_id bigint, amount numeric DEFAULT 0, payment_channel text, created_at timestamptz DEFAULT NOW(), customer_id bigint, note text, branch_id bigint, location_id bigint, job_id text, created_by bigint, transfer_reference text, instapay_address text, transfer_receipt_url text, rep_id bigint, client_tx_id text, received_at timestamptz, gps_lat numeric, gps_lng numeric);
     CREATE TABLE sale_payments (id bigint PRIMARY KEY, tenant_id text, account_id text, sale_id bigint, amount numeric DEFAULT 0, payment_channel text, created_at timestamptz DEFAULT NOW(), applied_amount numeric, tendered_amount numeric, change_amount numeric, card_rrn text, card_auth_code text, terminal_id text, terminal_auth_code text, terminal_rrn text, card_scheme text, card_last_four text);
     CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, account_id text, trip_id bigint, status text, refund_method text, total_amount numeric DEFAULT 0, created_at timestamptz DEFAULT NOW(), doc_no text, rep_id bigint, customer_id bigint, sale_id bigint, return_reason text, items_json jsonb, notes text, rejection_reason text, approved_by bigint, approved_at timestamptz, received_at timestamptz, updated_at timestamptz DEFAULT NOW());
@@ -354,6 +354,8 @@ function buildVanService(db: any, extra: Record<string, any> = {}): any {
   service.accountingPosting = {
     postVanTripSettlement: async () => 1,
     postVanStockTransfer: async () => 1,
+    postSale: async () => 1,
+    clearPostingFailure: async () => undefined,
   };
   service.recordSuspicionEvent = async () => undefined;
   service.resolveSystemAuthContext = async () => adminAuth;
@@ -433,6 +435,34 @@ async function main(): Promise<void> {
       await db.destroy();
     }
     console.log('  (a2) sale on already-settled trip rejected passed');
+  }
+
+  // (a3) INV-VAN-QUARANTINED-SALE-RESOLUTION: offline sale whose trip
+  // closed before sync retargets to the rep's open trip (same van).
+  {
+    const { db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      await seedRep(db, 4);
+      await seedTrip(db, 11, 4, { status: 'settled', settlement_status: 'settled' });
+      await seedTrip(db, 12, 4);
+      const anyDb = db as any;
+      await anyDb.insertInto('products').values({ id: 1, tenant_id: TENANT, account_id: ACCOUNT, name: 'SKU 1', stock_qty: 50, cost_price: 40, retail_price: 100, wholesale_price: 100, min_selling_price: 0, is_active: true, item_type: 'product', default_location_id: 10 }).execute();
+      await anyDb.insertInto('product_location_stock').values({ tenant_id: TENANT, account_id: ACCOUNT, product_id: 1, branch_id: 1, location_id: 10, qty: 50 }).execute();
+      await anyDb.insertInto('customers').values({ id: 7, tenant_id: TENANT, account_id: ACCOUNT, name: 'Shop 7', balance: 0, credit_limit: 50000, customer_type: 'retail', is_active: true }).execute();
+      const service = buildVanService(db);
+      const res: any = await service.executeFieldSaleInternal(4, TENANT, ACCOUNT, {
+        tripId: 11, customerId: 7, paymentMethod: 'credit',
+        items: [{ productId: 1, qty: 1, unitPrice: 100 }],
+        clientTxId: 'quarantined-sale-1',
+        offlineCreatedAt: new Date(Date.now() - 3600_000).toISOString(),
+      });
+      assert.ok(res, 'offline sale on closed trip posts via retarget');
+      const sales = await anyDb.selectFrom('sales').selectAll().execute();
+      assert.equal(sales.length, 1, 'one sale row');
+      assert.equal(Number(sales[0].van_trip_id), 12, 'posted on open trip, not closed one');
+    } finally { await db.destroy(); }
+    console.log('  (a3) quarantined offline sale retargets to open trip passed');
   }
 
   // (b) Field collection on a trip settled mid-flight: rejected INVALID_TRIP.
