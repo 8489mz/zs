@@ -296,6 +296,17 @@ export class AccountingIntegritySchedulerService implements OnModuleInit, OnModu
 
   /** `treasury_subledger_vs_gl:1120` + drift -500 -> `حساب 1120، انحراف -500`. */
   private summarizeCheckSample(sample: Record<string, unknown>): string | null {
+    // INVENTORY_GL_VALUATION sample shape (2026-12-30 live alert):
+    // stock_value/gl_value only, so the alert was a bare
+    // INVENTORY_GL_VALUATION=1 with no amount to judge by.
+    if (sample.stock_value != null && sample.gl_value != null) {
+      const stock = Number(sample.stock_value);
+      const gl = Number(sample.gl_value);
+      if (Number.isFinite(stock) && Number.isFinite(gl)) {
+        const diff = Math.round((stock - gl) * 100) / 100;
+        return `مخزون ${stock}، دفتري ${gl}، فرق ${diff}`;
+      }
+    }
     const scope = String(sample.scope || '').trim();
     const driftRaw = sample.drift ?? sample.amount ?? sample.difference;
     const drift = driftRaw == null ? null : Number(driftRaw);

@@ -135,7 +135,7 @@ export class RecordFieldCollectionSlice {
       }
     }
 
-    const trip = await this.anyDb
+    let trip = await this.anyDb
       .selectFrom('van_sales_trips as vt')
       .leftJoin('stock_locations as van', (join: any) =>
         join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'),
@@ -146,12 +146,33 @@ export class RecordFieldCollectionSlice {
       .where('vt.rep_id', '=', repId)
       .executeTakeFirst();
 
-    if (!trip || trip.status !== 'open')
-      throw new AppError(
-        'رحلة التوزيع المحددة مغلقة أو تمت تصفيتها، ولا يمكن تسجيل تحصيل جديد عليها',
-        'INVALID_TRIP',
-        400,
-      );
+    if (!trip || trip.status !== 'open') {
+      // INV-VAN-QUARANTINED-COLLECTION-RESOLUTION (2026-12-30 live:
+      // COL-261229-OFF-0021 quarantined forever, alerting twice):
+      // an OFFLINE collection (offlineCreatedAt + clientTxId) whose
+      // trip closed before sync is real money already in the rep's
+      // hand — retrying the closed trip can never succeed. Post it
+      // onto the rep's current (latest) open trip instead, so the
+      // cash is expected at today's settlement, with the original
+      // trip named in the note/audit. Online collections and
+      // keyless payloads keep the hard INVALID_TRIP refusal, and a
+      // same customer+amount+channel collection already recorded
+      // since the offline instant (supervisor entered it manually)
+      // blocks retargeting for manual review instead of doubling.
+      const retargeted =
+        trip && offlineCreatedAt && payload.clientTxId
+          ? await this.retargetOfflineCollectionToOpenTrip(repId, tenantId, payload, offlineCreatedAt)
+          : null;
+      if (!retargeted) {
+        throw new AppError(
+          'رحلة التوزيع المحددة مغلقة أو تمت تصفيتها، ولا يمكن تسجيل تحصيل جديد عليها',
+          'INVALID_TRIP',
+          400,
+        );
+      }
+      payload = retargeted.payload;
+      trip = retargeted.trip;
+    }
 
     const cust = await this.anyDb
       .selectFrom('customers')
@@ -578,6 +599,60 @@ export class RecordFieldCollectionSlice {
       customerName: cust.name,
       previousBalance: repPreviousBalance,
       newBalance: repNewBalance,
+    };
+  }
+
+  private async retargetOfflineCollectionToOpenTrip(
+    repId: number,
+    tenantId: string,
+    payload: {
+      tripId: number;
+      customerId: number;
+      amount: number;
+      paymentMethod?: string;
+      notes?: string;
+      clientTxId?: string;
+    },
+    offlineCreatedAt: Date,
+  ): Promise<{ payload: any; trip: any } | null> {
+    const openTrip = await this.anyDb
+      .selectFrom('van_sales_trips as vt')
+      .leftJoin('stock_locations as van', (join: any) =>
+        join.onRef('van.id', '=', 'vt.van_location_id').onRef('van.tenant_id', '=', 'vt.tenant_id'),
+      )
+      .select(['vt.id', 'vt.status', 'vt.settlement_status', 'vt.van_location_id', 'van.branch_id as vanBranchId'])
+      .where('vt.tenant_id', '=', tenantId)
+      .where('vt.rep_id', '=', repId)
+      .where('vt.status', '=', 'open')
+      .orderBy('vt.id', 'desc')
+      .executeTakeFirst();
+    if (!openTrip) return null;
+    const channel = resolveFieldCollectionChannel(payload.paymentMethod as never);
+    const manualTwin = await this.anyDb
+      .selectFrom('customer_payments')
+      .select(['id', 'note'])
+      .where('tenant_id', '=', tenantId)
+      .where('customer_id', '=', payload.customerId)
+      .where('amount', '=', payload.amount)
+      .where('payment_channel', '=', channel)
+      .where('created_at', '>=', offlineCreatedAt)
+      .where((eb: any) => eb.or([eb('client_tx_id', 'is', null), eb('client_tx_id', '!=', payload.clientTxId)]))
+      .executeTakeFirst();
+    if (manualTwin) {
+      throw new AppError(
+        `يوجد تحصيل مسجل بالفعل لنفس العميل والمبلغ بعد وقت التحصيل الأوفلاين (${manualTwin.note || manualTwin.id}) — راجع الإدارة قبل إعادة المحاولة حتى لا يتكرر التحصيل`,
+        'OFFLINE_COLLECTION_POSSIBLE_DUPLICATE',
+        409,
+      );
+    }
+    const originNote = `تحصيل أوفلاين من رحلة مقفولة #${payload.tripId} رُحّل على الرحلة المفتوحة #${openTrip.id}`;
+    return {
+      trip: openTrip,
+      payload: {
+        ...payload,
+        tripId: Number(openTrip.id),
+        notes: payload.notes ? `${payload.notes} — ${originNote}` : originNote,
+      },
     };
   }
 }

@@ -47,7 +47,9 @@ export function focusVanQtyInputInRow(row: HTMLElement | null) {
   );
   if (!input) return;
   input.focus();
-  input.select();
+  // select() on a blurred input refocuses it on mobile browsers;
+  // only select when focus actually landed (INV-VAN-QTY-FOCUS-NO-LOOP).
+  if (document.activeElement === input) input.select();
 }
 
 const btnStyle = (disabled?: boolean): React.CSSProperties => ({
@@ -158,7 +160,9 @@ export function VanQtyStepper({
             committedRef.current = false;
             setDraft(String(qty));
             setEditing(true);
-            e.currentTarget.select();
+            if (document.activeElement === e.currentTarget) {
+              e.currentTarget.select();
+            }
           }}
           onBlur={commit}
           onKeyDown={(e) => {

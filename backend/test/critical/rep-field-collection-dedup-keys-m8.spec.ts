@@ -731,6 +731,91 @@ async function main(): Promise<void> {
       console.log('  (S8) distinct keys concurrent: two equal collections post twice passed');
     }
 
+    // S9 (INV-VAN-QUARANTINED-COLLECTION-RESOLUTION, 2026-12-30
+    // live COL-261229-OFF-0021): an offline collection whose trip
+    // closed before sync retargets onto the rep's latest open trip
+    // instead of quarantining forever; the same clientTxId retry
+    // replays the one payment, and an online collection on a
+    // closed trip still refuses.
+    {
+      clearCollectionCaches();
+      const anyDb = db as any;
+      await anyDb
+        .insertInto('van_sales_trips')
+        .values([
+          { id: 90, tenant_id: TENANT, account_id: ACCOUNT, rep_id: 1, van_location_id: 20, status: 'closed' },
+          { id: 91, tenant_id: TENANT, account_id: ACCOUNT, rep_id: 1, van_location_id: 20, status: 'open' },
+        ])
+        .execute();
+      await anyDb
+        .insertInto('customers')
+        .values({
+          id: 39,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          name: 'Shop Customer 39',
+          balance: 200,
+          credit_limit: 0,
+          customer_type: 'cash',
+          metadata: '{}',
+          is_active: true,
+        })
+        .execute();
+      await anyDb
+        .insertInto('customer_ledger')
+        .values({
+          customer_id: 39,
+          entry_type: 'sale',
+          amount: 200,
+          balance_after: 200,
+          reference_type: 'sale',
+          reference_id: null,
+          van_trip_id: 90,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+        })
+        .execute();
+      const offlineAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const res = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 90,
+        customerId: 39,
+        amount: 150,
+        paymentMethod: 'cash',
+        clientTxId: 'm8-quarantined-col',
+        offlineCreatedAt: offlineAt,
+      } as never);
+      assert.equal(res.ok, true, 'quarantined offline collection posts');
+      assert.equal(await customerBalance(db, 39), 50, 'customer credited once');
+      const payments = await customerPayments(db, 39);
+      assert.equal(payments.length, 1, 'one payment row');
+      assert.equal(Number(payments[0].van_trip_id), 91, 'posted on the open trip, not the closed one');
+      assert.ok(String(payments[0].note).includes('رحلة مقفولة #90'), 'note names the original closed trip');
+      assert.equal(Number((await tripRow(db, 91)).cash_collected), 150, 'cash expected at open-trip settlement');
+      clearCollectionCaches();
+      const replay = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 90,
+        customerId: 39,
+        amount: 150,
+        paymentMethod: 'cash',
+        clientTxId: 'm8-quarantined-col',
+        offlineCreatedAt: offlineAt,
+      } as never);
+      assert.equal(replay.receiptNo, res.receiptNo, 'retry replays the same receipt');
+      assert.equal((await customerPayments(db, 39)).length, 1, 'retry writes no second payment');
+      await assert.rejects(
+        service.recordFieldCollection(1, TENANT, ACCOUNT, {
+          tripId: 90,
+          customerId: 39,
+          amount: 10,
+          paymentMethod: 'cash',
+          clientTxId: 'm8-online-closed-trip',
+        }),
+        /مغلقة/,
+        'online collection on a closed trip still refuses',
+      );
+      console.log('  (S9) quarantined offline collection retargets to open trip passed');
+    }
+
     // Source pins: the fingerprint carries the channel, the
     // client_tx_id lookup is tenant-scoped, no replay returns 0/0,
     // and the driver controller forwards the verified driver to the

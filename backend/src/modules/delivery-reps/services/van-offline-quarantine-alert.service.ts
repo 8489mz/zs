@@ -24,7 +24,11 @@ const OPERATION_LABELS: Record<ReportOfflineQuarantineDto['operationType'], stri
 
 @Injectable()
 export class VanOfflineQuarantineAlertService {
-  static readonly DEDUP_TTL_MS = 60 * 60 * 1000;
+  // 24h, not 1h: a quarantined item stays quarantined until a human
+  // resolves it, and every retry re-reports it — hourly repeats
+  // (2026-12-29 18:58 + 2026-12-30 04:40, same collection) train
+  // everyone to ignore the alert. Once a day until resolved.
+  static readonly DEDUP_TTL_MS = 24 * 60 * 60 * 1000;
   static readonly MAX_CACHE_ENTRIES = 2000;
 
   private readonly logger = new Logger(VanOfflineQuarantineAlertService.name);
