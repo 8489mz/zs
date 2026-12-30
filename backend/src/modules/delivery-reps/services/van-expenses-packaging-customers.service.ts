@@ -58,7 +58,8 @@ export type VanExpensesPackagingCustomersDeps = {
     supervisorId?: number;
     supervisorName?: string;
     supervisorRole?: string;
-    approvalMode?: 'pin' | 'account';
+    approvalMode?: 'pin' | 'account' | 'otp';
+    otpId?: number;
   }>;
   recordSuspicionEvent: (params: RecordVanSuspicionParams) => Promise<void>;
   assertTripOwnedByRep: (tenantId: string, tripId: number, repId: number) => Promise<void>;

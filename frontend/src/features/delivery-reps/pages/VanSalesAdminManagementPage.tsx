@@ -30,7 +30,7 @@ import { AdminHeader } from './van-admin/admin-header';
 import { AdminNavTabs } from './van-admin/admin-nav-tabs';
 import { AdminDrivers } from './van-admin/admin-drivers';
 import { AdminSettingsDialog } from './van-admin/admin-settings-dialog';
-import { VanDiscountOtpDialog } from './van-admin/VanDiscountOtpDialog';
+import { VanDiscountOtpDialog } from '../components/van-admin/VanDiscountOtpDialog';
 
 
 export default function VanSalesAdminManagementPage() {

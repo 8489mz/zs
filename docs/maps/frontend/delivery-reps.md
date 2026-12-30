@@ -7,10 +7,10 @@
 
 ## Key Files & Public Door
 - **Public `index.ts` (4):** `DriverNewLoadRequisitionPage`, `DriverPortalPage`, `VanSalesMobilePage`, `deliveryRepsRoutes`
-- **Pages (21):** `pages/DeliveryDriverMobilePage.tsx`, `pages/DeliveryRepsPage.tsx`, `pages/DriverNewLoadRequisitionPage.tsx`, `pages/DriverPortalPage.tsx`, `pages/VanSalesAdminManagementPage.tsx`, `pages/VanSalesMobilePage.tsx`, `pages/VanShortageCasePage.tsx`, `pages/van-admin/VanDiscountOtpDialog.tsx`, `pages/van-admin/admin-drivers.tsx`, `pages/van-admin/admin-header.tsx` *(+11 more)*
+- **Pages (20):** `pages/DeliveryDriverMobilePage.tsx`, `pages/DeliveryRepsPage.tsx`, `pages/DriverNewLoadRequisitionPage.tsx`, `pages/DriverPortalPage.tsx`, `pages/VanSalesAdminManagementPage.tsx`, `pages/VanSalesMobilePage.tsx`, `pages/VanShortageCasePage.tsx`, `pages/van-admin/admin-drivers.tsx`, `pages/van-admin/admin-header.tsx`, `pages/van-admin/admin-nav-tabs.tsx` *(+10 more)*
 - **API Clients (17):** `api/delivery-reps.api.ts`, `api/van-reports.api.ts`, `api/van-sales.api.ts`, `api/van-sales/van-receipt-settings-cache.ts`, `api/van-sales/van-sales-admin-ops.ts`, `api/van-sales/van-sales-admin-trips.ts`, `api/van-sales/van-sales-driver-auth.ts`, `api/van-sales/van-sales-driver-core.ts`, `api/van-sales/van-sales-driver-fleet.ts`, `api/van-sales/van-sales-expenses-packaging.ts` *(+7 more)*
 - **Top Hooks (3):** `hooks/useDriverLoadRequisition.ts`, `hooks/useVanSalesAdmin.ts`, `hooks/useVanShortageCase.ts`
-- **Subdirs:** api/ (17), components/ (237), hooks/ (3), offline/ (7), pages/ (26), utils/ (20)
+- **Subdirs:** api/ (17), components/ (238), hooks/ (3), offline/ (7), pages/ (25), utils/ (20)
 
 ## Feature Neighbors
 - **Outbound (4):** `customers` (1), `products` (1), `sales` (2), `settings` (2)

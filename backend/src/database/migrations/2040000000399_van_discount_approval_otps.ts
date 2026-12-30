@@ -34,14 +34,11 @@ export async function up(db: Kysely<Database>): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `.execute(db);
-  await sql`
-    CREATE INDEX IF NOT EXISTS idx_van_discount_otps_active
-      ON van_discount_approval_otps (tenant_id, expires_at DESC)
-      WHERE consumed_at IS NULL AND revoked_at IS NULL
-  `.execute(db);
+  // No separate secondary index here: deploy-safety forbids non-concurrent
+  // index builds (>0373) inside Kysely's transaction (0386/0398 precedent).
+  // The table is bounded to active short-lived OTPs.
 }
 
 export async function down(db: Kysely<Database>): Promise<void> {
-  await sql`DROP INDEX IF EXISTS idx_van_discount_otps_active`.execute(db);
   await sql`DROP TABLE IF EXISTS van_discount_approval_otps`.execute(db);
 }

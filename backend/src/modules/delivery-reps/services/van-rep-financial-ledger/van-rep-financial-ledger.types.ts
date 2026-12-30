@@ -19,6 +19,7 @@ export type VanRepFinancialLedgerDeps = {
     supervisorId?: number;
     supervisorName?: string;
     supervisorRole?: string;
-    approvalMode?: 'pin' | 'account';
+    approvalMode?: 'pin' | 'account' | 'otp';
+    otpId?: number;
   }>;
 };

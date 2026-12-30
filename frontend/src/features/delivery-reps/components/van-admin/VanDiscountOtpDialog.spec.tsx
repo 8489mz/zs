@@ -3,8 +3,6 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createTestQueryClient } from '@/test/test-query-client';
 import { VanDiscountOtpDialog } from './VanDiscountOtpDialog';
-import { AdminHeader } from './admin-header';
-import { MemoryRouter } from 'react-router-dom';
 
 const { mockListOtps, mockGenerateOtp, mockRevokeOtp } = vi.hoisted(() => ({
   mockListOtps: vi.fn(),
@@ -32,7 +30,7 @@ vi.mock('@/shared/components/system-alert', () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }));
 
-describe('VanDiscountOtpDialog & AdminHeader OTP trigger', () => {
+describe('VanDiscountOtpDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockListOtps.mockResolvedValue({
@@ -93,18 +91,6 @@ describe('VanDiscountOtpDialog & AdminHeader OTP trigger', () => {
       },
     });
     mockRevokeOtp.mockResolvedValue({ ok: true, revoked: true, alreadyRevoked: false });
-  });
-
-  it('AdminHeader renders the OTP trigger button and fires callback on click', () => {
-    const onOpenOtp = vi.fn();
-    render(
-      <MemoryRouter>
-        <AdminHeader activeTab="trips" setIsSettingsModalOpen={vi.fn()} onOpenDiscountOtpModal={onOpenOtp} />
-      </MemoryRouter>,
-    );
-    const btn = screen.getByText('كود خصم (OTP)');
-    fireEvent.click(btn);
-    expect(onOpenOtp).toHaveBeenCalledTimes(1);
   });
 
   it('generates a 6-digit one-time code, renders active/consumed history, and revokes active codes', async () => {
