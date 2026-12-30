@@ -28,6 +28,7 @@ import {
   ExecuteSaleDto,
   OpenTripDto,
   RecordCollectionDto,
+  ResolveQuarantinedDuplicateDto,
   SettleTripDriverDto,
   ResolveDeferredStockCountDto,
   SubmitFieldReturnDto,
@@ -234,6 +235,16 @@ export class VanSalesController {
   @Post('collections')
   async recordCollection(@Headers('authorization') authHeader: string, @Body() body: RecordCollectionDto) {
     return this.driverSales.recordCollection(authHeader, body);
+  }
+
+  // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: supervisor-approved
+  // close of a proven-duplicate quarantined offline collection.
+  @Post('collections/resolve-quarantined-duplicate')
+  async resolveQuarantinedDuplicateCollection(
+    @Headers('authorization') authHeader: string,
+    @Body() body: ResolveQuarantinedDuplicateDto,
+  ) {
+    return this.driverSales.resolveQuarantinedDuplicateCollection(authHeader, body);
   }
 
   // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: same URL as before,

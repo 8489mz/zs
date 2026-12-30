@@ -6,6 +6,7 @@ import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 import type { OfflineOutboxItem } from '@/features/delivery-reps/offline/van-offline-outbox';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { vanSyncEngine } from '@/features/delivery-reps/offline/van-sync.engine';
+import { vanSalesApi } from '@/features/delivery-reps/api/van-sales.api';
 
 export function useVanShell() {
   const queryClient = useQueryClient();
@@ -112,6 +113,37 @@ export function useVanShell() {
     }
   }, [queryClient, refreshOutboxState]);
 
+  // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: supervisor-approved
+  // close of a proven-duplicate quarantined collection; the server
+  // re-proves the recorded twin, then the local copy is marked
+  // synced under the recorded receipt so settlement unblocks.
+  const handleResolveQuarantinedDuplicate = useCallback(
+    async (item: OfflineOutboxItem, supervisorPassword: string, reason: string) => {
+      const payload = (item.payload || {}) as Record<string, unknown>;
+      setRetryingTxId(item.clientTxId);
+      try {
+        const res = await vanSalesApi.resolveQuarantinedDuplicateCollection({
+          clientTxId: item.clientTxId,
+          customerId: Number(payload.customerId),
+          amount: Number(payload.amount),
+          paymentMethod: (payload.paymentMethod as never) || 'cash',
+          offlineCreatedAt: String(payload.offlineCreatedAt || item.createdAt),
+          supervisorPassword,
+          reason,
+        });
+        await vanOfflineDb.markSynced(item.clientTxId, res.receiptNo);
+        await refreshOutboxState();
+        queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] });
+        toast.success(`اتقفلت العملية المحجورة — التحصيل مسجل بالفعل بسند ${res.receiptNo}`);
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'تعذر إغلاق العملية المحجورة');
+      } finally {
+        setRetryingTxId(null);
+      }
+    },
+    [queryClient, refreshOutboxState],
+  );
+
   const handleLogout = async () => {
     const confirmed = await systemConfirm({
       title: 'تسجيل الخروج',
@@ -148,6 +180,7 @@ export function useVanShell() {
     failedOutboxItems,
     retryingTxId,
     handleRetryFailedOutboxItem,
+    handleResolveQuarantinedDuplicate,
     isSyncing,
     setIsSyncing,
     handleLogout,

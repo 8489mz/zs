@@ -60,6 +60,41 @@ export class UploadDiagnosticDto {
   logPeriod?: string;
 }
 
+/**
+ * INV-DIAGNOSTICS-500-CLASSIFICATION (2026-12-30, live alert:
+ * 14 "500" errors, samples all RouterExplorer at 12:49:29.500Z):
+ * the old counter matched any line CONTAINING the substring "500"
+ * anywhere — including the .500 milliseconds of the timestamp —
+ * so ordinary startup route logs alerted as server errors, and the
+ * sample dropped the message keeping only the context. A line now
+ * counts only on real evidence: parsed JSON with a 5xx
+ * statusCode/status, or pino level >= 50 (error/fatal) carrying an
+ * error/message; plain text only on an explicit status pattern
+ * ("statusCode": 5xx / HTTP 5xx / 500 Internal Server Error).
+ * The sample keeps time + context + message so the alert is
+ * diagnosable without opening the bundle.
+ */
+export function classifyDiagnosticsLogLine(line: string): { isServerError: boolean; sample: string } {
+  const trimmed = line.trim();
+  if (!trimmed) return { isServerError: false, sample: '' };
+  try {
+    const parsed = JSON.parse(trimmed);
+    const status = Number(parsed.statusCode ?? parsed.status ?? parsed?.res?.statusCode ?? 0);
+    const level = Number(parsed.level ?? 0);
+    const message = String(parsed.msg || parsed.message || parsed?.err?.message || '').trim();
+    const isServerError = (status >= 500 && status < 600) || (level >= 50 && message.length > 0);
+    const context = parsed.context ? String(parsed.context) : '';
+    const label = [context, message].filter(Boolean).join(': ') || 'error';
+    return { isServerError, sample: `${parsed.time || ''} : ${label}`.slice(0, 200) };
+  } catch {
+    const isServerError =
+      /(?:"statusCode"|"status"|statusCode|HTTP\/?[0-9.]*|status)\s*[:= ]\s*5\d\d\b|\b500\s+Internal Server Error\b/.test(
+        trimmed,
+      );
+    return { isServerError, sample: trimmed.slice(0, 150) };
+  }
+}
+
 @Injectable()
 export class SaasDiagnosticsService {
   private readonly logger = new Logger(SaasDiagnosticsService.name);
@@ -133,18 +168,10 @@ export class SaasDiagnosticsService {
           const content = entry.getData().toString('utf8');
           const lines = content.split('\n');
           for (const line of lines) {
-            if (!line.trim()) continue;
-            if (line.includes('500') || line.includes('"level":50')) {
+            const classified = classifyDiagnosticsLogLine(line);
+            if (classified.isServerError) {
               errorCount500++;
-              if (errorSamples.length < 5) {
-                try {
-                  const parsed = JSON.parse(line);
-                  const msg = parsed.context ? JSON.stringify(parsed.context) : parsed.msg || 'error';
-                  errorSamples.push(`${parsed.time || ''} : ${msg}`);
-                } catch {
-                  errorSamples.push(line.slice(0, 150));
-                }
-              }
+              if (errorSamples.length < 5) errorSamples.push(classified.sample);
             }
           }
         }

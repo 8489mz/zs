@@ -144,6 +144,7 @@ export class VanSalesService {
         VanSalesService.inFlightCollectionPromises,
         VanSalesService.recentCollectionsCache,
         () => this.recordFieldCollectionInternal.bind(this),
+        () => this.audit,
       );
     }
     return this.fieldCollectionInstance;
@@ -587,6 +588,15 @@ export class VanSalesService {
     newBalance: number;
   }> {
     return this.fieldCollection.recordFieldCollection(repId, tenantId, accountId, payload);
+  }
+
+  async resolveQuarantinedDuplicateCollection(
+    repId: number,
+    tenantId: string,
+    accountId: string,
+    payload: Parameters<FieldCollectionService['resolveQuarantinedDuplicateCollection']>[3],
+  ) {
+    return this.fieldCollection.resolveQuarantinedDuplicateCollection(repId, tenantId, accountId, payload);
   }
 
   private async recordFieldCollectionInternal(

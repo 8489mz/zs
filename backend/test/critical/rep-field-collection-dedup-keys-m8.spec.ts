@@ -816,6 +816,93 @@ async function main(): Promise<void> {
       console.log('  (S9) quarantined offline collection retargets to open trip passed');
     }
 
+    // S10 (INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION, 2026-12-30
+    // live COL-261229-OFF-0021): a quarantined offline copy whose
+    // collection was already recorded closes with supervisor PIN +
+    // reason, writes no money, and refuses without proof.
+    {
+      const anyDb = db as any;
+      const auditRows: any[] = [];
+      (service as any).audit = {
+        logWithExecutor: async (_ex: any, action: string, details: string, actor: any, options: any) => {
+          auditRows.push({ action, details, actor, options });
+        },
+      };
+      await anyDb
+        .insertInto('customers')
+        .values({
+          id: 40,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          name: 'Shop Customer 40',
+          balance: 350,
+          credit_limit: 0,
+          customer_type: 'cash',
+          metadata: '{}',
+          is_active: true,
+        })
+        .execute();
+      await anyDb
+        .insertInto('customer_payments')
+        .values({
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          customer_id: 40,
+          amount: 650,
+          note: 'سند تحصيل نقدي ميداني بواسطة المندوب (#COL-261229-0021)',
+          payment_channel: 'cash',
+          van_trip_id: 91,
+          rep_id: 1,
+          client_tx_id: null,
+        })
+        .execute();
+      const offlineAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const payload = {
+        clientTxId: 'van_col_quarantined_dup',
+        customerId: 40,
+        amount: 650,
+        paymentMethod: 'cash' as const,
+        offlineCreatedAt: offlineAt,
+        supervisorPassword: SUPERVISOR_PIN,
+        reason: 'مسجل بالفعل بسند COL-261229-0021',
+      };
+      const res = await (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, payload);
+      assert.equal(res.receiptNo, 'COL-261229-0021', 'returns the recorded receipt');
+      assert.equal((await customerPayments(db, 40)).length, 1, 'no new payment written');
+      assert.equal(await customerBalance(db, 40), 350, 'balance untouched');
+      assert.equal(auditRows.length, 1, 'one audit row');
+      assert.ok(
+        String(auditRows[0].options.idempotencyKey).includes('van_col_quarantined_dup'),
+        'audit keyed by clientTxId',
+      );
+      const again = await (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, payload);
+      assert.equal(again.receiptNo, 'COL-261229-0021', 'repeat returns same receipt (idempotent)');
+      assert.equal((await customerPayments(db, 40)).length, 1, 'repeat writes no payment');
+      await assert.rejects(
+        (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, {
+          ...payload,
+          clientTxId: 'van_col_no_proof',
+          amount: 651,
+        }),
+        /لا يوجد تحصيل مسجل/,
+        'no recorded twin: refuses, stays quarantined',
+      );
+      await assert.rejects(
+        (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, {
+          ...payload,
+          supervisorPassword: '9999',
+        }),
+        /رمز المدير|كلمة مرور/,
+        'wrong supervisor secret refuses',
+      );
+      await assert.rejects(
+        (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, { ...payload, reason: '' }),
+        /سبب إغلاق/,
+        'reason is mandatory',
+      );
+      console.log('  (S10) quarantined duplicate resolution passed');
+    }
+
     // Source pins: the fingerprint carries the channel, the
     // client_tx_id lookup is tenant-scoped, no replay returns 0/0,
     // and the driver controller forwards the verified driver to the

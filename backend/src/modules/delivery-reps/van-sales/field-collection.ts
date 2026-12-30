@@ -4,6 +4,8 @@ import { Database } from '../../../database/database.types';
 import { AppError } from '../../../common/errors/app-error';
 import { tenantBaseCurrency, currencyMoneyDigits } from '../../accounting/accounting-door';
 import { fieldCollectionPaymentScope, resolveFieldCollectionChannel } from '../services/van-common.util';
+import { authorizeManagerSecret } from '../../../common/utils/manager-approval';
+import { AUDIT_EVENT_CODES } from '../../../core/audit/audit.service';
 import { VanCollectionsAndSwapsService } from '../services/van-collections-and-swaps.service';
 import {
   getTenantTimezone,
@@ -41,6 +43,9 @@ export class FieldCollectionService {
       previousBalance: number;
       newBalance: number;
     }>,
+    // Lazy audit getter (facade owns AuditService; spec harnesses swap
+    // a capturing stub after construction).
+    private readonly getAudit?: () => any,
   ) {}
 
   private get anyDb(): any {
@@ -310,6 +315,108 @@ export class FieldCollectionService {
       if (txKey) this.inFlightCollectionPromises.delete(txKey);
       if (!txKey) this.inFlightCollectionPromises.delete(fingerprintKey);
     }
+  }
+
+  /**
+   * INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION (2026-12-30, live Emad
+   * COL-261229-OFF-0021 650 EGP): the offline copy of a collection
+   * that was ALREADY recorded (same tenant/customer/amount/channel,
+   * recorded at/after the offline instant, different clientTxId)
+   * can never post — retargeting refuses 409 to stop a double — and
+   * with no close path it blocked settlement forever. This closes
+   * ONLY that proven-duplicate copy: supervisor secret + mandatory
+   * reason, server-side duplicate proof re-checked here (never the
+   * client's word), no payment/journal/balance/trip write at all,
+   * one audit row keyed by clientTxId so a repeat call returns the
+   * same recorded receipt without a second audit row. Without the
+   * proof it refuses and the item stays quarantined.
+   */
+  async resolveQuarantinedDuplicateCollection(
+    repId: number,
+    tenantId: string,
+    accountId: string,
+    payload: {
+      clientTxId: string;
+      customerId: number;
+      amount: number;
+      paymentMethod?: string;
+      offlineCreatedAt: string;
+      supervisorPassword: string;
+      reason: string;
+    },
+  ): Promise<{ ok: true; resolvedDuplicate: true; receiptNo: string; amount: number }> {
+    const reason = String(payload.reason || '').trim();
+    if (reason.length < 3) {
+      throw new AppError(
+        'سبب إغلاق العملية المحجورة إجباري — اكتب سبباً واضحاً قبل التأكيد',
+        'QUARANTINE_RESOLVE_REASON_REQUIRED',
+        400,
+      );
+    }
+    if (!String(payload.supervisorPassword || '').trim()) {
+      throw new AppError(
+        'يرجى إدخال كلمة مرور المشرف لتأكيد إغلاق العملية المحجورة',
+        'SUPERVISOR_PASSWORD_REQUIRED',
+        400,
+      );
+    }
+    const clientTxId = String(payload.clientTxId || '').trim();
+    const amount = Number(payload.amount || 0);
+    const offlineCreatedAt = new Date(String(payload.offlineCreatedAt || ''));
+    if (!clientTxId || !(amount > 0) || Number.isNaN(offlineCreatedAt.getTime())) {
+      throw new AppError(
+        'بيانات العملية المحجورة غير مكتملة — حدّث الصفحة وحاول مرة أخرى',
+        'QUARANTINE_RESOLVE_INVALID',
+        400,
+      );
+    }
+    const authorized = await authorizeManagerSecret(
+      this.anyDb,
+      {
+        userId: 0,
+        sessionId: 'driver-portal',
+        username: `rep-${repId}`,
+        role: 'cashier',
+        permissions: [],
+        tenantId,
+        accountId,
+      } as never,
+      payload.supervisorPassword,
+    );
+    const channel = resolveFieldCollectionChannel(payload.paymentMethod as never);
+    const recorded = await this.anyDb
+      .selectFrom('customer_payments')
+      .select(['id', 'note', 'amount'])
+      .where('tenant_id', '=', tenantId)
+      .where('customer_id', '=', payload.customerId)
+      .where('amount', '=', amount)
+      .where('payment_channel', '=', channel)
+      .where('created_at', '>=', offlineCreatedAt)
+      .where((eb: any) => eb.or([eb('client_tx_id', 'is', null), eb('client_tx_id', '!=', clientTxId)]))
+      .orderBy('id', 'asc')
+      .executeTakeFirst();
+    if (!recorded) {
+      throw new AppError(
+        'لا يوجد تحصيل مسجل بالفعل لنفس العميل والمبلغ بعد وقت التحصيل الأوفلاين — لا يمكن إغلاق العملية، أعد المحاولة لترحيلها أو راجع الإدارة',
+        'QUARANTINE_DUPLICATE_NOT_PROVEN',
+        409,
+      );
+    }
+    const receiptNo = String(recorded.note || '').match(/#([A-Z0-9-]+)/)?.[1] || `COL-${recorded.id}`;
+    const audit = this.getAudit?.();
+    if (audit && typeof audit.logWithExecutor === 'function') {
+      await audit.logWithExecutor(
+        this.anyDb,
+        'إغلاق تحصيل أوفلاين محجور مكرر',
+        `أُغلقت العملية الأوفلاين المحجورة ${clientTxId} للمندوب #${repId} بمبلغ ${amount} من العميل #${payload.customerId} لأنها مسجلة بالفعل بسند ${receiptNo} — لم يُرحَّل أي مبلغ جديد. السبب: ${reason}. الاعتماد: ${authorized.authorizedByName}`,
+        { userId: authorized.authorizedById ?? null, tenantId, accountId },
+        {
+          eventCode: AUDIT_EVENT_CODES.VAN_FIELD_COLLECTION,
+          idempotencyKey: `quarantine-dup-resolve:${tenantId}:${clientTxId}`,
+        },
+      );
+    }
+    return { ok: true, resolvedDuplicate: true, receiptNo, amount };
   }
 
   async recordFieldCollectionInternal(

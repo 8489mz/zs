@@ -202,6 +202,24 @@ export const vanDriverCoreApi = {
     });
   },
 
+  // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: supervisor-approved
+  // close of a proven-duplicate quarantined offline collection.
+  resolveQuarantinedDuplicateCollection: async (payload: {
+    clientTxId: string;
+    customerId: number;
+    amount: number;
+    paymentMethod?: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
+    offlineCreatedAt: string;
+    supervisorPassword: string;
+    reason: string;
+  }): Promise<{ ok: true; resolvedDuplicate: true; receiptNo: string; amount: number }> => {
+    return http('/api/driver-portal/van-sales/collections/resolve-quarantined-duplicate', {
+      method: 'POST',
+      headers: getDriverAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+  },
+
   // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: same URL as before,
   // submit semantics now — the call only records a pending request;
   // nothing leaves the van until a supervisor approves it.

@@ -123,6 +123,27 @@ export class VanSalesDriverSalesSlice {
     return this.vanSalesService.recordFieldCollection(driver.repId, driver.tenantId, driver.accountId, body);
   }
 
+  async resolveQuarantinedDuplicateCollection(
+    authHeader: string,
+    body: {
+      clientTxId: string;
+      customerId: number;
+      amount: number;
+      paymentMethod?: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
+      offlineCreatedAt: string;
+      supervisorPassword: string;
+      reason: string;
+    },
+  ) {
+    const driver = await this.verifyDriver(authHeader);
+    return this.vanSalesService.resolveQuarantinedDuplicateCollection(
+      driver.repId,
+      driver.tenantId,
+      driver.accountId,
+      body,
+    );
+  }
+
   async submitDamagedSwap(
     authHeader: string,
     tripId: number,

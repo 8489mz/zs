@@ -59,6 +59,7 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
     failedOutboxItems,
     retryingTxId,
     handleRetryFailedOutboxItem,
+    handleResolveQuarantinedDuplicate,
     isSyncing,
     setIsSyncing,
     handleLogout,
@@ -560,6 +561,7 @@ function VanSalesMobilePortal({ shell }: { shell: ReturnType<typeof useVanShell>
         isOnline={isOnline}
         retryingTxId={retryingTxId}
         onRetryItem={handleRetryFailedOutboxItem}
+        onResolveDuplicate={handleResolveQuarantinedDuplicate}
       />
 
       {/* Alert Banner */}

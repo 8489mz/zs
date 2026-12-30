@@ -6,7 +6,11 @@ import {
   DIAGNOSTICS_UPLOADS_PER_HOUR,
   DiagnosticsUploadRateLimitGuard,
 } from '../../src/modules/saas-admin/diagnostics-upload-rate-limit.guard';
-import { SaasDiagnosticsService, isZipBuffer } from '../../src/modules/saas-admin/saas-diagnostics.service';
+import {
+  SaasDiagnosticsService,
+  classifyDiagnosticsLogLine,
+  isZipBuffer,
+} from '../../src/modules/saas-admin/saas-diagnostics.service';
 
 // O36 (ARCHITECTURE_INVARIANTS.md §8): the public diagnostics upload could fill the platform disk.
 
@@ -74,9 +78,47 @@ async function testOnlyZipBundlesAreStored(): Promise<void> {
   assert.equal(touchedDb, false, 'a non-zip body is refused before any query or disk write');
 }
 
+async function testServerErrorClassification(): Promise<void> {
+  // INV-DIAGNOSTICS-500-CLASSIFICATION: the live 2026-12-30 alert
+  // counted RouterExplorer startup lines whose TIMESTAMP ended
+  // .500Z as 14 server errors.
+  const startup = classifyDiagnosticsLogLine(
+    JSON.stringify({
+      level: 30,
+      time: '2026-12-30T12:49:29.500Z',
+      context: 'RouterExplorer',
+      msg: 'Mapped {/api/health, GET} route',
+    }),
+  );
+  assert.equal(startup.isServerError, false, 'a .500 timestamp is not a 500 error');
+  const amount = classifyDiagnosticsLogLine(
+    JSON.stringify({ level: 30, time: '2026-12-30T12:49:29.123Z', msg: 'collected 500 EGP' }),
+  );
+  assert.equal(amount.isServerError, false, 'an amount of 500 is not a 500 error');
+  const real = classifyDiagnosticsLogLine(
+    JSON.stringify({
+      level: 50,
+      time: '2026-12-30T12:49:29.500Z',
+      context: 'ExceptionsHandler',
+      statusCode: 500,
+      msg: 'boom',
+    }),
+  );
+  assert.equal(real.isServerError, true, 'a real 5xx counts');
+  assert.ok(
+    real.sample.includes('ExceptionsHandler') && real.sample.includes('boom'),
+    'sample keeps context and message',
+  );
+  const plain = classifyDiagnosticsLogLine('POST /api/x 500 Internal Server Error');
+  assert.equal(plain.isServerError, true, 'plain-text explicit 500 counts');
+  const plainNoise = classifyDiagnosticsLogLine('listening on port 5000');
+  assert.equal(plainNoise.isServerError, false, 'port 5000 is not an error');
+}
+
 (async () => {
   await testGuardRunsBeforeTheUpload();
   await testOnlyZipBundlesAreStored();
+  await testServerErrorClassification();
   console.log('diagnostics-upload-hardening.spec: all checks passed');
 })().catch((err) => {
   console.error(err);

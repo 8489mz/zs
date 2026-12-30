@@ -456,6 +456,41 @@ export class RecordCollectionDto {
   confirmDuplicateCollection?: boolean;
 }
 
+// INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: close a quarantined
+// offline collection ONLY when the server proves the same
+// customer/amount/channel was already recorded after the offline
+// instant; supervisor secret + mandatory reason, no new money.
+export class ResolveQuarantinedDuplicateDto {
+  @IsString()
+  @IsNotEmpty()
+  clientTxId!: string;
+
+  @IsInt()
+  @Min(1)
+  customerId!: number;
+
+  @IsNumber()
+  @IsPositive()
+  amount!: number;
+
+  @IsOptional()
+  @IsIn(['cash', 'instapay', 'vodafone_cash', 'bank_transfer'])
+  paymentMethod?: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
+
+  @IsString()
+  @IsNotEmpty()
+  offlineCreatedAt!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  supervisorPassword!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason!: string;
+}
+
 export class ExecuteDamagedSwapDto {
   // P1-02: the customer and the original sale are REQUIRED — the
   // swap is proven against that invoice before any sound stock is
