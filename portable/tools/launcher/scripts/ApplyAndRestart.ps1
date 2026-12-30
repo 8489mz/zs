@@ -362,7 +362,7 @@ function Expand-ZipSafely {
   param(
     [Parameter(Mandatory = $true)][string]$ArchivePath,
     [Parameter(Mandatory = $true)][string]$DestinationDir,
-    [int]$MaxEntries = 5000,
+    [int]$MaxEntries = 25000,
     [int64]$MaxExpandedBytes = 536870912
   )
   Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -784,16 +784,28 @@ try {
   if (-not $manifest.files -or $manifest.files.Count -lt 3) { throw 'INVALID_ARCHIVE: ZIP manifest contains no file hashes' }
 
   $safeRoot = [System.IO.Path]::GetFullPath($extractDir).TrimEnd('\') + '\'
-  foreach ($f in $manifest.files) {
-    $rel = [string]$f.path
-    if (-not $rel -or $rel -match '(^[\\/]|^[A-Za-z]:|(^|[\\/])[.][.]([\\/]|$))') { throw "ZIP_SLIP: Unsafe archive path: $rel" }
-    $filePath = [System.IO.Path]::GetFullPath((Join-Path $extractDir ($rel -replace '/', '\')))
-    if (-not $filePath.StartsWith($safeRoot, [StringComparison]::OrdinalIgnoreCase)) { throw "ZIP_SLIP: Path traversal: $rel" }
-    if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) { throw "INVALID_ARCHIVE: Missing patch file: $rel" }
-    $expectedFileSha = (([string]$f.sha256).Trim() -replace '^sha256:', '').Trim().ToLowerInvariant()
-    if ((Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash.Trim().ToLowerInvariant() -ne $expectedFileSha) {
-      throw "SHA_MISMATCH: Patch checksum mismatch for $rel"
+  $sha256Algo = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    foreach ($f in $manifest.files) {
+      $rel = [string]$f.path
+      if (-not $rel -or $rel -match '(^[\\/]|^[A-Za-z]:|(^|[\\/])[.][.]([\\/]|$))') { throw "ZIP_SLIP: Unsafe archive path: $rel" }
+      $filePath = [System.IO.Path]::GetFullPath((Join-Path $extractDir ($rel -replace '/', '\')))
+      if (-not $filePath.StartsWith($safeRoot, [StringComparison]::OrdinalIgnoreCase)) { throw "ZIP_SLIP: Path traversal: $rel" }
+      if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) { throw "INVALID_ARCHIVE: Missing patch file: $rel" }
+      $expectedFileSha = (([string]$f.sha256).Trim() -replace '^sha256:', '').Trim().ToLowerInvariant()
+      $stream = [System.IO.File]::OpenRead($filePath)
+      try {
+        $hashBytes = $sha256Algo.ComputeHash($stream)
+      } finally {
+        $stream.Dispose()
+      }
+      $actualFileSha = ([System.BitConverter]::ToString($hashBytes) -replace '-', '').ToLowerInvariant()
+      if ($actualFileSha -ne $expectedFileSha) {
+        throw "SHA_MISMATCH: Patch checksum mismatch for $rel"
+      }
     }
+  } finally {
+    $sha256Algo.Dispose()
   }
   if (-not (Test-Path -LiteralPath (Join-Path $extractDir 'backend\dist\main.js')) -or
       -not (Test-Path -LiteralPath (Join-Path $extractDir 'frontend\dist\index.html')) -or

@@ -3,13 +3,13 @@ import { BadRequestException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
-import { spawn } from 'child_process';
 import AdmZip from 'adm-zip';
 import { isDesktopRuntimeMode } from '../../../../config/app-mode';
 import { getPortableRoot } from './offline-releases-portable-root';
 import { assertTrustedOfflineUpdatePackage, verifyReleasePasscode } from './offline-releases-passcode';
 import { normalizeReleaseSha256, offlineUpdateRepo } from './offline-releases-channel';
 import { resolveActualBackendPort } from './offline-releases-apply';
+import { spawnDetachedApplyScript } from './offline-releases-process-launcher';
 import {
   UPDATE_STAGE_LABELS_AR,
   UPDATE_STAGE_PERCENT,
@@ -305,40 +305,6 @@ export class OfflineReleasesZipVersion {
     if (!fs.existsSync(logsDir)) fs.mkdirSync(logsDir, { recursive: true });
     const spawnLog = path.join(logsDir, 'update-spawn.log');
 
-    // Spawn the detached updater directly. cmd.exe /c start can silently fail
-    // due to quoting of Windows paths and is not a reliable handoff for production.
-    const psCommand = 'powershell.exe';
-    const psArgs = [
-      '-NoProfile',
-      '-NonInteractive',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-WindowStyle',
-      'Hidden',
-      '-File',
-      applyScript,
-      '-PortableRoot',
-      portableRoot,
-    ];
-
-    fs.writeFileSync(
-      spawnLog,
-      JSON.stringify(
-        {
-          runId,
-          scriptPath: applyScript,
-          pendingFilePath: pendingFile,
-          localPatchPath: patchPath,
-          expectedSha256: normalizedExpectedSha,
-          cwd: process.cwd(),
-          command: psCommand + ' ' + psArgs.join(' '),
-        },
-        null,
-        2,
-      ),
-      'utf8',
-    );
-
     writeUpdaterStatus(portableRoot, {
       runId,
       fromVersion,
@@ -369,22 +335,39 @@ export class OfflineReleasesZipVersion {
       `Spawning ApplyAndRestart.ps1 for manual ZIP v${version}`,
     );
 
-    const ps = spawn(psCommand, psArgs, {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-      cwd: portableRoot,
-    });
-    if (!ps.pid) {
-      throw failZip(
-        'stopping_services',
-        'UPDATE_UNKNOWN',
-        'Could not launch the offline updater process',
-        'Could not launch the offline updater process',
-      );
+    let launched: { pid: number; command: string; method: string };
+    try {
+      launched = spawnDetachedApplyScript(applyScript, portableRoot);
+    } catch (error: unknown) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      throw failZip('stopping_services', 'UPDATE_UNKNOWN', errMsg, errMsg);
     }
-    ps.on('error', (error) => console.error('[OfflineUpdate] Updater process launch failed:', error));
-    ps.unref();
+
+    fs.writeFileSync(
+      spawnLog,
+      JSON.stringify(
+        {
+          runId,
+          scriptPath: applyScript,
+          pendingFilePath: pendingFile,
+          localPatchPath: patchPath,
+          expectedSha256: normalizedExpectedSha,
+          cwd: process.cwd(),
+          detachedPid: launched.pid,
+          launchMethod: launched.method,
+          command: launched.command,
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    );
+    appendUpdaterLog(
+      portableRoot,
+      'stopping_services',
+      'INFO',
+      `Detached ApplyAndRestart.ps1 started (pid=${launched.pid}, method=${launched.method}) for manual ZIP v${version}`,
+    );
 
     setTimeout(() => {
       console.log('[OfflineReleasesService] Shutting down before applying verified ZIP...');

@@ -23,6 +23,10 @@ import {
   downloadArchiveWithIntegrity,
   runAtomicOfflineUpdate,
 } from '../../src/modules/settings/services/offline-releases/offline-releases-updater.engine';
+import {
+  buildDetachedPowerShellBootstrapCommand,
+  spawnDetachedApplyScript,
+} from '../../src/modules/settings/services/offline-releases/offline-releases-process-launcher';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 
@@ -765,6 +769,107 @@ async function testManifestPublishingToUpdatesRepo(): Promise<void> {
   }
 }
 
+async function testDetachedApplyScriptLauncherAndArchiveLimit(): Promise<void> {
+  // 1. Bootstrap command must decode to UTF-16LE Start-Process using env vars (no raw path interpolation).
+  const encoded = buildDetachedPowerShellBootstrapCommand();
+  const decoded = Buffer.from(encoded, 'base64').toString('utf16le');
+  assert.ok(decoded.includes('Start-Process'), 'Windows detached launcher must use Start-Process');
+  assert.ok(decoded.includes('ZS_UPDATER_SCRIPT'), 'Bootstrap must pass script path via env var');
+  assert.ok(decoded.includes('ZS_UPDATER_ROOT'), 'Bootstrap must pass root path via env var');
+  assert.ok(decoded.includes('Quote-Arg'), 'Bootstrap must quote path args for spaces/Arabic folders');
+
+  // 2. Regression guard: offline-releases services must never spawn powershell.exe with detached: true
+  // directly (libuv DETACHED_PROCESS causes Windows PowerShell 5.1 ConsoleHost to exit 0 silently).
+  const applySrc = fs.readFileSync(
+    path.join(
+      REPO_ROOT,
+      'backend',
+      'src',
+      'modules',
+      'settings',
+      'services',
+      'offline-releases',
+      'offline-releases-apply.ts',
+    ),
+    'utf8',
+  );
+  const zipSrc = fs.readFileSync(
+    path.join(
+      REPO_ROOT,
+      'backend',
+      'src',
+      'modules',
+      'settings',
+      'services',
+      'offline-releases',
+      'offline-releases-zip-version.ts',
+    ),
+    'utf8',
+  );
+  for (const [label, src] of [
+    ['offline-releases-apply.ts', applySrc],
+    ['offline-releases-zip-version.ts', zipSrc],
+  ]) {
+    assert.ok(src.includes('spawnDetachedApplyScript'), `${label} must use spawnDetachedApplyScript`);
+    assert.equal(
+      /detached\s*:\s*true/.test(src),
+      false,
+      `${label} must not use Node detached:true directly with powershell.exe`,
+    );
+  }
+
+  // 3. ApplyAndRestart.ps1 must keep UTF-8 BOM (for PS 5.1 Arabic strings) and MaxEntries >= 20000.
+  const psPath = path.join(REPO_ROOT, 'portable', 'tools', 'launcher', 'scripts', 'ApplyAndRestart.ps1');
+  const psBytes = fs.readFileSync(psPath);
+  assert.equal(psBytes[0], 0xef, 'ApplyAndRestart.ps1 must preserve UTF-8 BOM');
+  assert.equal(psBytes[1], 0xbb, 'ApplyAndRestart.ps1 must preserve UTF-8 BOM');
+  assert.equal(psBytes[2], 0xbf, 'ApplyAndRestart.ps1 must preserve UTF-8 BOM');
+  const psText = psBytes.toString('utf8');
+  const maxEntriesMatch = psText.match(/\$MaxEntries\s*=\s*(\d+)/);
+  assert.ok(maxEntriesMatch, 'ApplyAndRestart.ps1 must declare $MaxEntries');
+  assert.ok(
+    Number.parseInt(maxEntriesMatch[1], 10) >= 20000,
+    `ApplyAndRestart.ps1 $MaxEntries (${maxEntriesMatch[1]}) must accommodate full patches (>= 20000)`,
+  );
+
+  // 4. On Windows, prove spawnDetachedApplyScript actually enters ApplyAndRestart.ps1 even in a
+  // directory with spaces, parentheses, and Arabic characters.
+  if (process.platform === 'win32') {
+    const baseTmp = fs.mkdtempSync(path.join(os.tmpdir(), 'zs-detached-test-'));
+    const trickyRoot = path.join(baseTmp, 'Z Systems ERP تجريبي (v1)');
+    const scriptsDir = path.join(trickyRoot, 'tools', 'launcher', 'scripts');
+    fs.mkdirSync(scriptsDir, { recursive: true });
+    const copiedPs = path.join(scriptsDir, 'ApplyAndRestart.ps1');
+    fs.copyFileSync(psPath, copiedPs);
+
+    try {
+      const launched = spawnDetachedApplyScript(copiedPs, trickyRoot);
+      assert.equal(launched.method, 'win32-start-process');
+      assert.ok(launched.pid > 0, 'Detached updater must return a valid OS PID');
+
+      const entryLog = path.join(trickyRoot, 'runtime', 'logs', 'ps-entry.log');
+      const updaterLog = path.join(trickyRoot, 'runtime', 'logs', 'updater.log');
+      const deadline = Date.now() + 10_000;
+      while (Date.now() < deadline) {
+        if (fs.existsSync(entryLog) && fs.existsSync(updaterLog)) {
+          const content = fs.readFileSync(updaterLog, 'utf8');
+          if (content.includes('No .update_pending found')) break;
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      assert.equal(fs.existsSync(entryLog), true, 'ApplyAndRestart.ps1 must enter execution and create ps-entry.log');
+      assert.ok(
+        fs.readFileSync(updaterLog, 'utf8').includes('ApplyAndRestart started'),
+        'ApplyAndRestart.ps1 must execute past line 1 and write updater.log',
+      );
+    } finally {
+      // Wait briefly if PowerShell is closing its handle before cleanup.
+      await new Promise((r) => setTimeout(r, 300));
+      fs.rmSync(baseTmp, { recursive: true, force: true });
+    }
+  }
+}
+
 async function main(): Promise<void> {
   await testFullSuccessWithDownloadRetry();
   await testSha256MismatchPreservesOldVersion();
@@ -775,6 +880,7 @@ async function main(): Promise<void> {
   testSa4BuildScriptParityAndPermissions();
   await testManifestPublishingToUpdatesRepo();
   testPowerShellScriptsSyntaxOnWindows();
+  await testDetachedApplyScriptLauncherAndArchiveLimit();
   console.log('offline-releases-updater.spec: ok');
 }
 
