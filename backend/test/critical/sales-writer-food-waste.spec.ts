@@ -228,8 +228,14 @@ async function main(): Promise<void> {
       assert.equal(rows.length, 1, `reconcile must write exactly 1 movement row, got ${rows.length}`);
       assert.equal(rows[0].movement_type, 'damaged');
       assert.equal(Number(rows[0].qty), -2);
-      assert.ok(rows[0].unit_cost !== null && Number(rows[0].unit_cost) === 10, 'reconciled waste stores real unit_cost');
-      assert.ok(rows[0].total_cost !== null && Number(rows[0].total_cost) === 20, 'reconciled waste stores real total_cost');
+      assert.ok(
+        rows[0].unit_cost !== null && Number(rows[0].unit_cost) === 10,
+        'reconciled waste stores real unit_cost',
+      );
+      assert.ok(
+        rows[0].total_cost !== null && Number(rows[0].total_cost) === 20,
+        'reconciled waste stores real total_cost',
+      );
       assert.equal(Number(rows[0].before_qty), 100);
       assert.equal(Number(rows[0].after_qty), 98);
       assert.equal(await locationQtyFor(db, 101), 98, 'reconcile deducts the location stock');
