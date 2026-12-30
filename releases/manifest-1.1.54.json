@@ -1,0 +1,11 @@
+{
+  "version": "1.1.54",
+  "generatedAt": "2026-12-30T12:58:18.516Z",
+  "requiresPasscode": false,
+  "requiresFullInstaller": false,
+  "changelog": "• تحديث الإصدار v1.1.54: تحسينات استقرار وتحصين منظومة التحديثات الأوفلاين وقاعدة البيانات المحلية.",
+  "patchUrl": "https://github.com/8489mz/zsupdates/releases/download/v1.1.54/Z-ERP-Patch-v1.1.54.zip",
+  "sha256": "db86c3264197e007d82ad5c11cdd04e646b792c3c60c9d46f2ac7a401371bff0",
+  "sizeBytes": 14013540,
+  "filesCount": 2614
+}
