@@ -258,6 +258,7 @@ export class RestaurantFoodWasteService {
         reason: `food_waste_${dto.reason}`,
         note: `هدر مطبخ #${log.id}: ${dto.notes || dto.reason}`,
         createdBy: auth.userId ? Number(auth.userId) : 0,
+        unitCost: costPrice,
         approvedBy: wasteApproval.approvedById,
         moneyDigits,
       });
@@ -386,6 +387,7 @@ export class RestaurantFoodWasteService {
         reason: `food_waste_${log.reason}`,
         note: `تسوية هدر مطبخ معلق #${logId}`,
         createdBy: auth.userId ? Number(auth.userId) : 0,
+        unitCost: costPrice,
         approvedBy: wasteApproval.approvedById,
         moneyDigits,
       });

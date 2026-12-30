@@ -18,8 +18,9 @@
  * - Rollback: when the posting stub throws after the row was written in
  *   the same transaction, the log, the row and the deduction all roll
  *   back — zero rows, zero logs, stock still 100.
- * The no-cost rows store unit_cost/total_cost 0/0 (the writer default)
- * instead of the old NULL/NULL; no reader sums these rows' total_cost.
+ * The waste rows store the real unit_cost/total_cost (10/20 here):
+ * since the cumulative write-off gate (2026-12-30) the prior-sum reads
+ * these rows' total_cost, so a zeroed cost would hide sliced waste.
  * The create legs live in sales-writer-create.spec.ts; the cancel/edit
  * legs live in sales-writer-cancel-edit.spec.ts.
  */
@@ -182,12 +183,12 @@ async function main(): Promise<void> {
       assert.equal(rows[0].movement_type, 'damaged');
       assert.equal(Number(rows[0].qty), -2);
       assert.ok(
-        rows[0].unit_cost !== null && Number(rows[0].unit_cost) === 0,
-        'no-cost waste row stores unit_cost 0, not NULL',
+        rows[0].unit_cost !== null && Number(rows[0].unit_cost) === 10,
+        'waste row stores the real unit_cost 10 for the cumulative write-off gate',
       );
       assert.ok(
-        rows[0].total_cost !== null && Number(rows[0].total_cost) === 0,
-        'no-cost waste row stores total_cost 0, not NULL',
+        rows[0].total_cost !== null && Number(rows[0].total_cost) === 20,
+        'waste row stores the real total_cost 20 for the cumulative write-off gate',
       );
       assert.equal(Number(rows[0].before_qty), 100);
       assert.equal(Number(rows[0].after_qty), 98);
@@ -227,8 +228,14 @@ async function main(): Promise<void> {
       assert.equal(rows.length, 1, `reconcile must write exactly 1 movement row, got ${rows.length}`);
       assert.equal(rows[0].movement_type, 'damaged');
       assert.equal(Number(rows[0].qty), -2);
-      assert.ok(rows[0].unit_cost !== null && Number(rows[0].unit_cost) === 0);
-      assert.ok(rows[0].total_cost !== null && Number(rows[0].total_cost) === 0);
+      assert.ok(
+        rows[0].unit_cost !== null && Number(rows[0].unit_cost) === 10,
+        'reconciled waste stores real unit_cost',
+      );
+      assert.ok(
+        rows[0].total_cost !== null && Number(rows[0].total_cost) === 20,
+        'reconciled waste stores real total_cost',
+      );
       assert.equal(Number(rows[0].before_qty), 100);
       assert.equal(Number(rows[0].after_qty), 98);
       assert.equal(await locationQtyFor(db, 101), 98, 'reconcile deducts the location stock');

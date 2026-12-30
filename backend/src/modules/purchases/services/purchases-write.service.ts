@@ -150,6 +150,7 @@ export class PurchasesWriteService {
       financeService: this.financeService,
       accountingPosting: this.accountingPosting,
       cashDrawerService: this.cashDrawerService,
+      audit: this.audit,
     });
   }
 
@@ -256,7 +257,8 @@ export class PurchasesWriteService {
     receivedItems: { itemId: number; receivedQty: number; serials?: any[] }[],
     auth: AuthContext,
     cashSource?: 'cash_drawer' | 'main_treasury',
+    invoiceNumberInput?: { supplierInvoiceNo?: string; confirmedNoSupplierInvoiceNo?: boolean },
   ): Promise<{ purchaseId: number; lifecycleStatus: string; matchedStatus: string }> {
-    return this.receiveService.receivePurchaseGoods(purchaseId, receivedItems, auth, cashSource);
+    return this.receiveService.receivePurchaseGoods(purchaseId, receivedItems, auth, cashSource, invoiceNumberInput);
   }
 }

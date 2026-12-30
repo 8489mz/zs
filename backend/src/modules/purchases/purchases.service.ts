@@ -107,8 +107,9 @@ export class PurchasesService {
     receivedItems: { itemId: number; receivedQty: number; serials?: any[] }[],
     auth: AuthContext,
     cashSource?: 'cash_drawer' | 'main_treasury',
+    invoiceNumberInput?: { supplierInvoiceNo?: string; confirmedNoSupplierInvoiceNo?: boolean },
   ): Promise<Record<string, unknown>> {
-    return this.writeService.receivePurchaseGoods(purchaseId, receivedItems, auth, cashSource);
+    return this.writeService.receivePurchaseGoods(purchaseId, receivedItems, auth, cashSource, invoiceNumberInput);
   }
 
   getReorderSuggestions(query: Record<string, unknown>, auth: AuthContext): Promise<Record<string, unknown>> {

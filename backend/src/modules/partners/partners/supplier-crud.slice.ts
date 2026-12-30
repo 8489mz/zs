@@ -169,12 +169,42 @@ export class SupplierCrudSlice {
     return { supplierType, overdraftLimit };
   }
 
+  /* INV-SUPPLIER-OVERDRAFT-LIMIT-AUTHORITY (2026-12-30): creating a
+   * positive advance facility or RAISING it is an accounting act.
+   * Authority = the 'accounting' permission, super_admin, or '*'.
+   * Deliberately NOT plain 'admin' (the inventory template is
+   * role=admin without accounting/accounts — a stock-keeper must not
+   * open a cash facility) and NOT 'accounts' (that is the payout
+   * permission itself; copying the opening-balance gate below, which
+   * includes accounts, would preserve self-approval: the cashier
+   * template holds suppliers+accounts). Lowering, zeroing, clearing
+   * (null) and re-saving the same value stay free under 'suppliers'
+   * so daily edits never block. */
+  private assertCanRaiseOverdraftLimit(
+    actor: AuthContext,
+    oldLimit: number | null,
+    newLimit: number | null | undefined,
+  ): void {
+    if (newLimit === undefined || newLimit === null) return;
+    if (!(newLimit > (oldLimit ?? 0) + 0.0001)) return;
+    const allowed =
+      actor.role === 'super_admin' || actor.permissions.includes('*') || actor.permissions.includes('accounting');
+    if (!allowed) {
+      throw new AppError(
+        'إنشاء حد دفعات مقدمة للمورد أو رفعه يتطلب صلاحية المحاسبة أو إدارة النظام؛ خفض الحد أو إلغاؤه متاح، واطلب من المحاسب أو المالك رفع الحد',
+        'SUPPLIER_OVERDRAFT_LIMIT_FORBIDDEN',
+        403,
+      );
+    }
+  }
+
   async createSupplier(payload: UpsertSupplierDto, actor: AuthContext): Promise<Record<string, unknown>> {
     const name = String(payload.name || '').trim();
     if (!name) throw new AppError('Supplier name is required', 'SUPPLIER_NAME_REQUIRED', 400);
     if (await this.supplierNameExists(name, actor))
       throw new AppError('Supplier already exists', 'SUPPLIER_EXISTS', 400);
     const { supplierType, overdraftLimit } = await this.validateSupplierTypeAndLimit(payload, actor);
+    this.assertCanRaiseOverdraftLimit(actor, null, overdraftLimit);
     // Prompt 6 [P5]: a non-zero opening balance on a NEW supplier is an
     // accounting act — management/accounting authority required.
     if (Math.abs(Number(payload.balance || 0)) > 0.0001) {
@@ -211,57 +241,78 @@ export class SupplierCrudSlice {
         .executeTakeFirstOrThrow();
 
       await this.addSupplierOpeningBalance(Number(inserted.id), Number(payload.balance || 0), actor, trx);
+      await this.audit.logWithExecutor(
+        trx,
+        'إضافة مورد',
+        `تم إضافة المورد ${name} بواسطة ${actor.username} — حد الدفعات المقدمة: ${overdraftLimit ?? 'بدون حد (لا دفعات مقدمة)'}`,
+        actor,
+      );
       return inserted;
     });
-    await this.audit.log('إضافة مورد', `تم إضافة المورد ${name} بواسطة ${actor.username}`, actor);
 
     const listing = await this.listSuppliers({}, actor);
     return { ok: true, suppliers: listing.suppliers, id: inserted.id, supplier: { id: inserted.id, name } };
   }
 
   async updateSupplier(id: number, payload: UpsertSupplierDto, actor: AuthContext): Promise<Record<string, unknown>> {
-    const existing = await this.db
-      .selectFrom('suppliers')
-      .select(['id', 'balance'])
-      .where('id', '=', id)
-      .where('is_active', '=', true)
-      .where(this.tenantPredicate(actor))
-      .executeTakeFirst();
-
-    if (!existing) throw new AppError('Supplier not found', 'SUPPLIER_NOT_FOUND', 404);
-
     const name = String(payload.name || '').trim();
     if (!name) throw new AppError('Supplier name is required', 'SUPPLIER_NAME_REQUIRED', 400);
     if (await this.supplierNameExists(name, actor, id))
       throw new AppError('Supplier already exists', 'SUPPLIER_EXISTS', 400);
-
-    const requestedBalance = Number(payload.balance ?? existing.balance ?? 0);
-    if (Math.abs(Number(existing.balance || 0) - requestedBalance) > 0.0001) {
-      throw new AppError(
-        'Balance cannot be edited from supplier form; use opening balance/import/reconcile flow',
-        'SUPPLIER_BALANCE_EDIT_FORBIDDEN',
-        400,
-      );
-    }
     const { supplierType, overdraftLimit } = await this.validateSupplierTypeAndLimit(payload, actor);
 
-    await this.db
-      .updateTable('suppliers')
-      .set({
-        name,
-        phone: String(payload.phone || '').trim(),
-        address: String(payload.address || '').trim(),
-        notes: String(payload.notes || '').trim(),
-        metadata: payload.metadata ? JSON.stringify(payload.metadata) : null,
-        ...(supplierType !== undefined ? { supplier_type: supplierType } : {}),
-        ...(overdraftLimit !== undefined ? { overdraft_limit: overdraftLimit } : {}),
-        updated_at: sql`NOW()`,
-      })
-      .where('id', '=', id)
-      .where(this.tenantPredicate(actor))
-      .execute();
+    // Read-compare-write under the supplier row lock in one
+    // transaction: without it a lowering actor who read a stale high
+    // limit could write above the current value (an unauthorised
+    // raise), and the audit old/new pair could lie.
+    await this.db.transaction().execute(async (trx) => {
+      const existing = await trx
+        .selectFrom('suppliers')
+        .select(['id', 'balance', 'overdraft_limit'])
+        .where('id', '=', id)
+        .where('is_active', '=', true)
+        .where(this.tenantPredicate(actor))
+        .forUpdate()
+        .executeTakeFirst();
+      if (!existing) throw new AppError('Supplier not found', 'SUPPLIER_NOT_FOUND', 404);
 
-    await this.audit.log('تعديل مورد', `تم تحديث المورد #${id} بواسطة ${actor.username}`, actor);
+      const requestedBalance = Number(payload.balance ?? existing.balance ?? 0);
+      if (Math.abs(Number(existing.balance || 0) - requestedBalance) > 0.0001) {
+        throw new AppError(
+          'Balance cannot be edited from supplier form; use opening balance/import/reconcile flow',
+          'SUPPLIER_BALANCE_EDIT_FORBIDDEN',
+          400,
+        );
+      }
+      const oldLimit = existing.overdraft_limit == null ? null : Number(existing.overdraft_limit);
+      this.assertCanRaiseOverdraftLimit(actor, oldLimit, overdraftLimit);
+
+      await trx
+        .updateTable('suppliers')
+        .set({
+          name,
+          phone: String(payload.phone || '').trim(),
+          address: String(payload.address || '').trim(),
+          notes: String(payload.notes || '').trim(),
+          metadata: payload.metadata ? JSON.stringify(payload.metadata) : null,
+          ...(supplierType !== undefined ? { supplier_type: supplierType } : {}),
+          ...(overdraftLimit !== undefined ? { overdraft_limit: overdraftLimit } : {}),
+          updated_at: sql`NOW()`,
+        })
+        .where('id', '=', id)
+        .where(this.tenantPredicate(actor))
+        .execute();
+
+      const limitChanged = overdraftLimit !== undefined && overdraftLimit !== oldLimit;
+      await this.audit.logWithExecutor(
+        trx,
+        'تعديل مورد',
+        limitChanged
+          ? `تم تحديث المورد #${id} بواسطة ${actor.username} — حد الدفعات المقدمة: ${oldLimit ?? 'بدون حد'} ← ${overdraftLimit ?? 'بدون حد (لا دفعات مقدمة)'}`
+          : `تم تحديث المورد #${id} بواسطة ${actor.username}`,
+        actor,
+      );
+    });
     const listing = await this.listSuppliers({}, actor);
     return { ok: true, suppliers: listing.suppliers };
   }

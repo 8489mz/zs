@@ -76,6 +76,10 @@ export function SupplierEditorCard({
 }: SupplierEditorCardProps) {
   const { t } = useTranslation();
   const tenant = useAuthStore((s) => s.tenant);
+  const currentUser = useAuthStore((s) => s.user);
+  const canRaiseOverdraftLimit =
+    currentUser?.role === 'super_admin' ||
+    Boolean(currentUser?.permissions?.includes('accounting') || currentUser?.permissions?.includes('*'));
   const settingsQuery = useSettingsQuery();
   const verticalGates = resolvePartnerVerticalGates(tenant, settingsQuery.data);
   const importModuleEnabled = verticalGates.showImportFields;
@@ -371,6 +375,7 @@ export function SupplierEditorCard({
                 <Field
                   label={`حد السحب على المكشوف (${getGlobalCurrencySymbol()})`}
                   error={form.formState.errors.overdraftLimit?.message}
+                  hint={canRaiseOverdraftLimit ? undefined : 'تقدر تخفض الحد أو تلغيه؛ رفعه يحتاج صلاحية المحاسبة أو إدارة النظام'}
                 >
                   <Controller
                     name="overdraftLimit"
@@ -385,7 +390,12 @@ export function SupplierEditorCard({
                         value={field.value ?? ''}
                         onChange={(event) => {
                           const raw = event.target.value;
-                          field.onChange(raw === '' ? null : Number(raw));
+                          const next = raw === '' ? null : Number(raw);
+                          if (!canRaiseOverdraftLimit && next !== null && next > Number(supplier?.overdraftLimit ?? 0)) {
+                            field.onChange(supplier?.overdraftLimit ?? null);
+                            return;
+                          }
+                          field.onChange(next);
                         }}
                         placeholder="فارغ = لا دفعات مقدمة"
                         disabled={mutation.isPending}

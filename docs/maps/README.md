@@ -14,7 +14,7 @@
 | [`ai-copilot`](backend/ai-copilot.md) | Secondary | DAG | 15 | 13 | 5/17 | ai-copilot |
 | [`approvals`](backend/approvals.md) | Primary (Tier 1) | DAG | 4 | 9 | 4/4 | approvals |
 | [`bosta`](backend/bosta.md) | Secondary | DAG | 5 | 6 | 2/2 | storefront |
-| [`cash-drawer`](backend/cash-drawer.md) | Primary (Tier 1) | DAG | 24 | 8 | 0/22 | cash-drawer |
+| [`cash-drawer`](backend/cash-drawer.md) | Primary (Tier 1) | DAG | 25 | 8 | 0/22 | cash-drawer |
 | [`catalog`](backend/catalog.md) | Core (Tier 1) | DAG | 27 | 21 | 7/24 | products |
 | [`contracting`](backend/contracting.md) | Tier-2 Quarantine | DAG | 55 | 148 | 48/51 | contracting |
 | [`crm`](backend/crm.md) | Secondary | DAG | 4 | 9 | 3/4 | crm |
@@ -31,7 +31,7 @@
 | [`pharmacy`](backend/pharmacy.md) | Primary (Tier 1) | DAG | 22 | 19 | 4/11 | pharmacy |
 | [`pricing`](backend/pricing.md) | Primary (Tier 1) | DAG | 4 | 8 | 5/8 | pricing-center |
 | [`public`](backend/public.md) | Secondary | DAG | 5 | 3 | 10/2 | public-trial |
-| [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 70 | 50 | 26/53 | purchases |
+| [`purchases`](backend/purchases.md) | Primary (Tier 1) | DAG | 71 | 50 | 26/53 | purchases |
 | [`reports`](backend/reports.md) | Secondary | DAG | 29 | 26 | 2/34 | dashboard, reports |
 | [`returns`](backend/returns.md) | Primary (Tier 1) | DAG | 23 | 6 | 7/29 | returns |
 | [`saas-admin`](backend/saas-admin.md) | Core (Tier 1) | DAG | 25 | 40 | 16/15 | saas-admin |

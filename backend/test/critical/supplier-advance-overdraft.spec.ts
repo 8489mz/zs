@@ -73,7 +73,31 @@ const ADMIN = {
   sessionId: 'spec',
   username: 'admin',
   role: 'admin',
-  permissions: ['accounts', 'purchases'],
+  permissions: ['accounts', 'purchases', 'suppliers', 'accounting'],
+  tenantId: TENANT,
+  accountId: ACCOUNT,
+} as unknown as AuthContext;
+
+// The default cashier template holds suppliers+accounts (maximal for
+// speed) — exactly the self-approval combination the authority gate
+// must refuse. The inventory template is role=admin with neither
+// accounting nor accounts.
+const CASHIER = {
+  userId: 2,
+  sessionId: 'spec',
+  username: 'cashier-a',
+  role: 'cashier',
+  permissions: ['suppliers', 'accounts'],
+  tenantId: TENANT,
+  accountId: ACCOUNT,
+} as unknown as AuthContext;
+
+const INVENTORY_ADMIN = {
+  userId: 3,
+  sessionId: 'spec',
+  username: 'stock-keeper',
+  role: 'admin',
+  permissions: ['suppliers'],
   tenantId: TENANT,
   accountId: ACCOUNT,
 } as unknown as AuthContext;
@@ -106,7 +130,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
     CREATE TABLE accounting_fiscal_periods (id bigserial PRIMARY KEY, tenant_id text, status text, name text, period_number int, start_date date, end_date date);
     CREATE TABLE journal_entries (id bigserial PRIMARY KEY, tenant_id text, account_id text, entry_no text, dedup_key text, entry_date date, description text, source_type text, source_id bigint, status text, branch_id bigint, location_id bigint, created_by bigint, posted_by bigint, posted_at timestamptz, reversal_of_entry_id bigint, reversed_by_entry_id bigint, cancelled_by bigint, cancelled_at timestamptz, cancel_reason text, cash_flow_category text, updated_at timestamptz);
     CREATE TABLE journal_entry_lines (id bigserial PRIMARY KEY, tenant_id text, journal_entry_id bigint, account_id bigint, cost_center_id bigint, description text, debit numeric, credit numeric, partner_type text, partner_id bigint, branch_id bigint, location_id bigint, is_reconciled boolean DEFAULT false);
-    CREATE TABLE suppliers (id bigint PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric DEFAULT 0, notes text, metadata jsonb, is_active boolean DEFAULT true, updated_at timestamptz, supplier_type text, overdraft_limit numeric);
+    CREATE TABLE suppliers (id bigserial PRIMARY KEY, tenant_id text, account_id text, name text, phone text, address text, balance numeric DEFAULT 0, notes text, metadata jsonb, is_active boolean DEFAULT true, updated_at timestamptz, supplier_type text, overdraft_limit numeric);
     CREATE TABLE supplier_ledger (id bigserial PRIMARY KEY, tenant_id text, account_id text, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, return_document_id bigint, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz DEFAULT NOW());
     CREATE TABLE supplier_payments (id bigserial PRIMARY KEY, tenant_id text, account_id text, doc_no text, supplier_id bigint, amount numeric, is_advance boolean DEFAULT false, applied_amount numeric DEFAULT 0, payment_channel text, instapay_address text, note text, branch_id bigint, location_id bigint, payment_date timestamptz, created_by bigint, created_at timestamptz DEFAULT NOW());
     CREATE TABLE supplier_payment_schedules (id bigserial PRIMARY KEY, tenant_id text, account_id text, supplier_id bigint, purchase_id bigint, installment_no int, due_date text, amount numeric, paid_amount numeric DEFAULT 0, status text, note text, paid_at timestamptz, created_by bigint, updated_by bigint, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
@@ -695,11 +719,116 @@ async function main(): Promise<void> {
     );
   }
 
+  // 6b. Limit authority: creating/raising needs accounting (or
+  // super_admin/'*'); plain admin and the accounts payout permission
+  // do NOT suffice. Lowering/clearing/same-value stay free, and every
+  // change is audited with old/new + actor.
+  {
+    const { pg, db } = await makeDb();
+    try {
+      await seedFoundation(db);
+      const anyDb = db as any;
+      await anyDb
+        .insertInto('suppliers')
+        .values({
+          id: 1,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          name: 'مورد الحد',
+          phone: '020',
+          balance: 0,
+          is_active: true,
+          supplier_type: 'supplier',
+          overdraft_limit: 5000,
+        })
+        .execute();
+      const { partners } = buildServices(db);
+      const storedLimit = async () => {
+        const row = await anyDb
+          .selectFrom('suppliers')
+          .select('overdraft_limit')
+          .where('id', '=', 1)
+          .executeTakeFirstOrThrow();
+        return row.overdraft_limit == null ? null : Number(row.overdraft_limit);
+      };
+      // Cashier (suppliers+accounts) cannot create a positive facility…
+      await expectReject(
+        partners.createSupplier({ name: 'مورد جديد بحد', overdraftLimit: 9000 } as any, CASHIER),
+        'SUPPLIER_OVERDRAFT_LIMIT_FORBIDDEN',
+      );
+      // …nor raise an existing one; the stored value is untouched.
+      await expectReject(
+        partners.updateSupplier(1, { name: 'مورد الحد', overdraftLimit: 9000 } as any, CASHIER),
+        'SUPPLIER_OVERDRAFT_LIMIT_FORBIDDEN',
+      );
+      assert.equal(await storedLimit(), 5000, 'a refused raise leaves the limit unchanged');
+      // Plain admin (inventory template) cannot raise either.
+      await expectReject(
+        partners.updateSupplier(1, { name: 'مورد الحد', overdraftLimit: 6000 } as any, INVENTORY_ADMIN),
+        'SUPPLIER_OVERDRAFT_LIMIT_FORBIDDEN',
+      );
+      // Same value re-save (the edit form always resends it) is free.
+      const same: any = await partners.updateSupplier(
+        1,
+        { name: 'مورد الحد', phone: '021', overdraftLimit: 5000 } as any,
+        CASHIER,
+      );
+      assert.equal(same.ok, true, 're-saving the same limit must not block daily edits');
+      // Lowering and clearing are free for the cashier.
+      const lowered: any = await partners.updateSupplier(
+        1,
+        { name: 'مورد الحد', overdraftLimit: 2000 } as any,
+        CASHIER,
+      );
+      assert.equal(lowered.ok, true);
+      assert.equal(await storedLimit(), 2000);
+      // Accounting raises; audit carries old/new and the actor.
+      const raised: any = await partners.updateSupplier(1, { name: 'مورد الحد', overdraftLimit: 8000 } as any, ADMIN);
+      assert.equal(raised.ok, true);
+      assert.equal(await storedLimit(), 8000);
+      const auditRows = await anyDb
+        .selectFrom('audit_logs')
+        .select(['details', 'created_by'])
+        .where('details', 'like', '%حد الدفعات المقدمة%')
+        .orderBy('id', 'asc')
+        .execute();
+      const details = auditRows.map((r: any) => String(r.details));
+      assert.ok(
+        details.some((d: string) => d.includes('5000') && d.includes('2000')),
+        'lowering audited old/new',
+      );
+      assert.ok(
+        details.some((d: string) => d.includes('2000') && d.includes('8000')),
+        'raising audited old/new',
+      );
+      assert.ok(
+        auditRows.every((r: any) => r.created_by != null),
+        'audit rows carry the actor',
+      );
+      await sql`select setval(pg_get_serial_sequence('suppliers', 'id'), 100)`.execute(db);
+      // Cashier creating a supplier WITHOUT a facility still works.
+      const created: any = await partners.createSupplier(
+        { name: 'مورد بدون حد', overdraftLimit: null } as any,
+        CASHIER,
+      );
+      assert.equal(created.ok, true);
+    } finally {
+      await db.destroy();
+    }
+    console.log(
+      '  overdraft-limit authority (accounting raises, cashier/inventory-admin refused, lower free, audited) passed',
+    );
+  }
+
   // 7. INV id must appear exactly once in ARCHITECTURE_INVARIANTS.md.
   {
     const invariants = readFileSync(resolve(__dirname, '../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
     const hits = invariants.split('\n').filter((line) => line.includes('INV-SUPPLIER-ADVANCE-OVERDRAFT-LIMIT'));
     assert.equal(hits.length, 1, 'exactly one INV-SUPPLIER-ADVANCE-OVERDRAFT-LIMIT line in ARCHITECTURE_INVARIANTS.md');
+    const authorityHits = invariants
+      .split('\n')
+      .filter((line) => line.startsWith('- INV-') && line.split(' ')[1] === 'INV-SUPPLIER-OVERDRAFT-LIMIT-AUTHORITY');
+    assert.equal(authorityHits.length, 1, 'exactly one limit-authority invariant entry');
     console.log('  INV-SUPPLIER-ADVANCE-OVERDRAFT-LIMIT appears exactly once passed');
   }
 }

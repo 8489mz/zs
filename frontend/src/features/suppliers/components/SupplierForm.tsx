@@ -30,6 +30,13 @@ const BASE_DEFAULT_VALUES = {
 export function SupplierForm({ onSuccess }: { onSuccess?: () => void } = {}) {
   const { t } = useTranslation();
   const tenant = useAuthStore((s) => s.tenant);
+  const currentUser = useAuthStore((s) => s.user);
+  // INV-SUPPLIER-OVERDRAFT-LIMIT-AUTHORITY (client mirror): creating a
+  // positive advance limit needs accounting / super_admin; the server
+  // enforces the same and records old/new in audit.
+  const canRaiseOverdraftLimit =
+    currentUser?.role === 'super_admin' ||
+    Boolean(currentUser?.permissions?.includes('accounting') || currentUser?.permissions?.includes('*'));
   const settingsQuery = useSettingsQuery();
   const importModuleEnabled = resolvePartnerVerticalGates(tenant, settingsQuery.data).showImportFields;
 
@@ -152,6 +159,7 @@ export function SupplierForm({ onSuccess }: { onSuccess?: () => void } = {}) {
           <Field
             label={`حد السحب على المكشوف (${getGlobalCurrencySymbol()})`}
             error={form.formState.errors.overdraftLimit?.message}
+            hint={canRaiseOverdraftLimit ? undefined : 'إنشاء حد دفعات مقدمة يحتاج صلاحية المحاسبة أو إدارة النظام'}
           >
             <Controller
               name="overdraftLimit"
@@ -168,7 +176,7 @@ export function SupplierForm({ onSuccess }: { onSuccess?: () => void } = {}) {
                     field.onChange(raw === '' ? null : Number(raw));
                   }}
                   placeholder="فارغ = لا دفعات مقدمة"
-                  disabled={mutation.isPending}
+                  disabled={mutation.isPending || !canRaiseOverdraftLimit}
                 />
               )}
             />

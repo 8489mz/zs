@@ -615,7 +615,10 @@ export class PurchaseOrdersService {
       supplierId: order.supplier_id,
       // Prompt 6 [P2]: receiving location + unit multiplier survive conversion.
       locationId: order.warehouse_id ? Number(order.warehouse_id) : undefined,
-      supplierInvoiceNo: `INV-${order.order_number}`,
+      // No fabricated supplier invoice number: the converted bill is
+      // a credit draft; the real supplier document number is required
+      // at receive-goods before it posts.
+      supplierInvoiceNo: undefined,
       paymentType: 'credit' as const,
       lifecycleStatus: 'purchase_order',
       discount,

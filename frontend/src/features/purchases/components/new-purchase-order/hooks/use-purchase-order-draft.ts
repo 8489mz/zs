@@ -22,6 +22,9 @@ import {
 export interface UsePurchaseOrderDraftForm {
   lines: PrototypeLine[];
   supplier: string;
+  paymentType: 'cash' | 'credit';
+  supplierInvoiceNo: string;
+  confirmedNoSupplierInvoiceNo: boolean;
   date: string;
   requiredDate: string;
   currency: string;
@@ -38,6 +41,9 @@ export interface UsePurchaseOrderDraftForm {
   notes: string;
   isDarkMode: boolean;
   setSupplier: Dispatch<SetStateAction<string>>;
+  setPaymentType: Dispatch<SetStateAction<'cash' | 'credit'>>;
+  setSupplierInvoiceNo: Dispatch<SetStateAction<string>>;
+  setConfirmedNoSupplierInvoiceNo: Dispatch<SetStateAction<boolean>>;
   setDate: Dispatch<SetStateAction<string>>;
   setRequiredDate: Dispatch<SetStateAction<string>>;
   setCurrency: Dispatch<SetStateAction<string>>;
@@ -76,6 +82,9 @@ export function usePurchaseOrderDraft(form: UsePurchaseOrderDraftForm) {
   const {
     lines,
     supplier,
+    paymentType,
+    supplierInvoiceNo,
+    confirmedNoSupplierInvoiceNo,
     date,
     requiredDate,
     currency,
@@ -92,6 +101,9 @@ export function usePurchaseOrderDraft(form: UsePurchaseOrderDraftForm) {
     notes,
     isDarkMode,
     setSupplier,
+    setPaymentType,
+    setSupplierInvoiceNo,
+    setConfirmedNoSupplierInvoiceNo,
     setDate,
     setRequiredDate,
     setCurrency,
@@ -175,6 +187,9 @@ export function usePurchaseOrderDraft(form: UsePurchaseOrderDraftForm) {
     { suppliers, contactsList, addressesList, products, warehouses, costCenters, projects }: DraftCatalog,
   ): PurchasePrototypeDraft => ({
     supplier,
+    paymentType,
+    supplierInvoiceNo,
+    confirmedNoSupplierInvoiceNo,
     date,
     requiredDate,
     currency,
@@ -212,6 +227,9 @@ export function usePurchaseOrderDraft(form: UsePurchaseOrderDraftForm) {
     { setSuppliers, setContactsList, setAddressesList, setProducts, setWarehouses, setCostCenters, setProjects }: DraftCatalogSetters,
   ) => {
     setSupplier(payload.supplier);
+    setPaymentType(payload.paymentType === 'cash' ? 'cash' : 'credit');
+    setSupplierInvoiceNo(payload.supplierInvoiceNo ?? '');
+    setConfirmedNoSupplierInvoiceNo(payload.confirmedNoSupplierInvoiceNo === true);
     setDate(payload.date);
     // INV-PURCHASE-CONFIRM-STALE-DRAFT: never restore a past requested
     // date — the server refuses it and confirm silently saves nothing.
@@ -243,6 +261,7 @@ export function usePurchaseOrderDraft(form: UsePurchaseOrderDraftForm) {
   const computeHasMeaningfulData = () =>
     Boolean(
       supplier.trim() ||
+        supplierInvoiceNo.trim() ||
         date.trim() ||
         requiredDate.trim() ||
         currency.trim() ||

@@ -142,6 +142,7 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint,
       return_document_id bigint, branch_id bigint, location_id bigint, created_by bigint, created_at timestamptz DEFAULT NOW());
     CREATE TABLE suppliers (id bigint, tenant_id text, name text, is_active boolean DEFAULT true, balance numeric DEFAULT 0, updated_at timestamptz);
+    CREATE TABLE supplier_bills (id bigserial PRIMARY KEY, tenant_id text, supplier_id bigint, doc_no text, supplier_invoice_no text, normalized_invoice_number text);
     CREATE TABLE supplier_ledger (id bigserial PRIMARY KEY, tenant_id text, account_id text, supplier_id bigint, entry_type text,
       amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint,
       return_document_id bigint, branch_id bigint, location_id bigint, created_by bigint);
@@ -592,6 +593,8 @@ async function main(): Promise<void> {
           editReason: 'fix price',
           supplierId: 9,
           paymentType: 'credit',
+          supplierInvoiceNo: 'PW-INV-EDIT',
+          confirmedDuplicateWarning: true,
           items: [{ productId: 10, qty: 6, cost: 12, locationId: 1 }],
         } as never,
         auth,
@@ -649,6 +652,7 @@ async function main(): Promise<void> {
             editReason: 'fix price',
             supplierId: 9,
             paymentType: 'credit',
+            supplierInvoiceNo: 'PW-INV-UNKNOWN-PRODUCT',
             items: [{ productId: 999, qty: 6, cost: 12, locationId: 1 }],
           } as never,
           auth,
@@ -791,6 +795,7 @@ async function main(): Promise<void> {
             {
               supplierId: 9,
               paymentType: 'credit',
+              supplierInvoiceNo: 'PW-INV-CREATE',
               discount: 0,
               taxRate: 0,
               locationId: 1,
@@ -829,6 +834,8 @@ async function main(): Promise<void> {
               editReason: 'fix price',
               supplierId: 9,
               paymentType: 'credit',
+              supplierInvoiceNo: 'PW-INV-AUDIT-FAIL',
+              confirmedDuplicateWarning: true,
               items: [{ productId: 10, qty: 6, cost: 12, locationId: 1 }],
             } as never,
             auth,

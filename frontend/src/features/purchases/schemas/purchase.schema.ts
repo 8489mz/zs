@@ -2,7 +2,8 @@ import { z } from 'zod';
 
 export const purchaseHeaderSchema = z.object({
   supplierId: z.string().trim().min(1, 'اختر المورد'),
-  supplierInvoiceNo: z.string().trim().optional(),
+  supplierInvoiceNo: z.string().trim().max(100, 'رقم فاتورة المورد طويل زيادة').optional(),
+  confirmedNoSupplierInvoiceNo: z.boolean().optional(),
   paymentType: z.enum(['cash', 'credit']),
   // Where a cash purchase is paid from; absent = the server decides.
   cashSource: z.enum(['cash_drawer', 'main_treasury']).optional(),
@@ -23,6 +24,16 @@ export const purchaseHeaderSchema = z.object({
   costCenterId: z.string().optional().nullable(),
   projectId: z.string().optional().nullable(),
   termsTemplate: z.string().optional().nullable(),
+}).superRefine((values, ctx) => {
+  // INV-PURCHASE-SUPPLIER-INVOICE-NUMBER-GATE: credit posted purchases
+  // always carry the supplier document number; cash without one needs
+  // the explicit no-invoice confirmation. The server enforces the same.
+  if (values.paymentType === 'credit' && !values.supplierInvoiceNo?.trim()) {
+    ctx.addIssue({ code: 'custom', path: ['supplierInvoiceNo'], message: 'رقم فاتورة المورد إجباري في الشراء الآجل' });
+  }
+  if (values.paymentType === 'cash' && !values.supplierInvoiceNo?.trim() && values.confirmedNoSupplierInvoiceNo !== true) {
+    ctx.addIssue({ code: 'custom', path: ['supplierInvoiceNo'], message: 'أدخل رقم فاتورة المورد أو أكد أن الشراء النقدي بدون فاتورة مورد' });
+  }
 });
 
 export const purchaseLineSchema = z.object({

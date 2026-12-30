@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { getGlobalSystemCurrency } from '@/lib/currencies';
 import { useCashPayoutSource } from '@/shared/hooks/useCashPayoutSource';
 import { usePurchaseOrderFormState } from './hooks/use-purchase-order-form-state';
@@ -15,6 +16,8 @@ export function useNewPurchaseOrderController() {
   const {queryClient, t, language, theme, isDarkMode, activeQuickAction, setActiveQuickAction,
     discountMode, setDiscountMode, customTaxRate, setCustomTaxRate, pendingFocusLineId,
     setPendingFocusLineId, lines, setLines, supplier, setSupplier, paymentType, setPaymentType,
+    supplierInvoiceNo, setSupplierInvoiceNo, confirmedNoSupplierInvoiceNo,
+    setConfirmedNoSupplierInvoiceNo, confirmedDuplicateWarning, setConfirmedDuplicateWarning,
     date, setDate, requiredDate, setRequiredDate, currency, setCurrency, company, setCompany,
     contact, setContact, shippingAddress, setShippingAddress, taxRate, setTaxRate, discount,
     setDiscount, costCenter, setCostCenter, project, setProject, termsTemplate, setTermsTemplate,
@@ -23,9 +26,11 @@ export function useNewPurchaseOrderController() {
     productCreateModalState, setProductCreateModalState, barcodeScanOpen, setBarcodeScanOpen,
     barcodeScanQuery, setBarcodeScanQuery, createdPurchase, setCreatedPurchase, isPolling,
     setIsPolling, idempotencyKeyRef, currentPayloadRef, navigate, catalog, resetFormFields} = s1;
-  const s3 = usePurchaseOrderDraft({lines, supplier, date, requiredDate, currency, company, contact,
+  const s3 = usePurchaseOrderDraft({lines, supplier, paymentType, supplierInvoiceNo,
+    confirmedNoSupplierInvoiceNo, date, requiredDate, currency, company, contact,
     shippingAddress, taxRate, discount, discountMode, customTaxRate, costCenter, project,
-    termsTemplate, notes, isDarkMode, setSupplier, setDate, setRequiredDate, setCurrency,
+    termsTemplate, notes, isDarkMode, setSupplier, setPaymentType, setSupplierInvoiceNo,
+    setConfirmedNoSupplierInvoiceNo, setDate, setRequiredDate, setCurrency,
     setCompany, setContact, setShippingAddress, setTaxRate, setDiscount, setDiscountMode,
     setCustomTaxRate, setCostCenter, setProject, setTermsTemplate, setNotes, setLines});
   const {supplierInputRef, dateInputRef, requiredDateInputRef, currencyInputRef, contactInputRef,
@@ -43,6 +48,20 @@ export function useNewPurchaseOrderController() {
     setContactsList, addressesList, setAddressesList} = s2;
   const s4 = usePurchaseOrderMoney({lines, discountMode, discount, taxRate});
   const {subtotal, tax, total} = s4;
+  // A duplicate-warning confirmation covers only the exact
+  // supplier/number/total it was given for.
+  const duplicateConfirmScopeRef = useRef<string | null>(null);
+  useEffect(() => {
+    const scope = `${supplier}|${supplierInvoiceNo.trim()}|${total}`;
+    if (duplicateConfirmScopeRef.current === null) {
+      duplicateConfirmScopeRef.current = scope;
+      return;
+    }
+    if (duplicateConfirmScopeRef.current !== scope) {
+      duplicateConfirmScopeRef.current = scope;
+      setConfirmedDuplicateWarning(false);
+    }
+  }, [supplier, supplierInvoiceNo, total, setConfirmedDuplicateWarning]);
   // The drawer balance is in the system currency, so a foreign-currency total
   // is not compared with it here (0 skips the check); the server still does.
   const drawerComparableTotal = !currency || currency === getGlobalSystemCurrency() ? total : 0;
@@ -67,23 +86,28 @@ export function useNewPurchaseOrderController() {
     handleProductCreateSuccess, closeProductCreateModal, handleBarcodeScanSubmit, closeQuickCreate} = s6;
   const s7 = usePurchaseOrderValidation({markDocumentDirty, setTaxRate, setCustomTaxRate,
     setActiveQuickAction, customTaxRate, supplierInputRef, dateInputRef, requiredDateInputRef,
-    currencyInputRef, suppliers, supplier, t, date, requiredDate, currency, lines, products});
+    currencyInputRef, suppliers, supplier, paymentType, supplierInvoiceNo,
+    confirmedNoSupplierInvoiceNo, t, date, requiredDate, currency, lines, products});
   const {applyTaxPreset, applyCustomTaxRate, applyDiscount, focusFirstInvalidField,
     validateBeforeConfirm} = s7;
-  const s8 = usePurchaseOrderSubmit({hasLoadedDraftRef, setSupplier, setDate, setRequiredDate,
+  const s8 = usePurchaseOrderSubmit({hasLoadedDraftRef, setSupplier, setPaymentType,
+    setSupplierInvoiceNo, setConfirmedNoSupplierInvoiceNo, setConfirmedDuplicateWarning,
+    setDate, setRequiredDate,
     setCurrency, setCompany, setContact, setShippingAddress, setTaxRate, setDiscount, setCostCenter,
     setProject, setTermsTemplate, setNotes, setLines, setAttachments, setDocumentStatus,
     setInlineMessage, computeHasMeaningfulData, t, saveDraftToStorage, setValidationErrors,
     validateBeforeConfirm, focusFirstInvalidField, suppliers, supplier, contactsList, contact,
     addressesList, shippingAddress, costCenters, costCenter, projects, project, products,
-    warehouses, paymentType, cashPayout, discount, discountAmount: s4.discountAmount, rawBranches, rawLocations, notes, requiredDate, currency,
+    warehouses, paymentType, supplierInvoiceNo, confirmedNoSupplierInvoiceNo,
+    confirmedDuplicateWarning, cashPayout, discount, discountAmount: s4.discountAmount, rawBranches, rawLocations, notes, requiredDate, currency,
     company, termsTemplate, lines, setIsPolling, taxRate, attachments, idempotencyKeyRef,
     currentPayloadRef, createMutation, setIsUploading});
   const {handleResetDraft, handleSaveDraft, handleConfirmInvoice, handleFileUpload,
     handleRemoveAttachment} = s8;
   const s9 = usePurchaseOrderEffects({hasLoadedDraftRef, restoreDraftFromStorage,
     computeHasMeaningfulData, lastSavedSnapshotRef, buildDraftPayload, documentStatus,
-    inlineMessage, setInlineMessage, supplier, date, requiredDate, currency, company, contact,
+    inlineMessage, setInlineMessage, supplier, paymentType, supplierInvoiceNo,
+    confirmedNoSupplierInvoiceNo, date, requiredDate, currency, company, contact,
     shippingAddress, discount, customTaxRate, costCenter, project, termsTemplate, notes, lines,
     taxRate, discountMode, pendingFocusLineId, setPendingFocusLineId, pendingFocusQtyLineId,
     setPendingFocusQtyLineId, t, setCreatedPurchase, resetFormFields, suppliers, contactsList,
@@ -113,6 +137,11 @@ export function useNewPurchaseOrderController() {
     setSupplier,
     paymentType,
     setPaymentType,
+    supplierInvoiceNo,
+    setSupplierInvoiceNo,
+    confirmedNoSupplierInvoiceNo,
+    setConfirmedNoSupplierInvoiceNo,
+    confirmedDuplicateWarning,
     cashPayout,
     date,
     setDate,

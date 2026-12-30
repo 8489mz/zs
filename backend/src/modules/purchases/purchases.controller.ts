@@ -211,6 +211,10 @@ export class PurchasesController {
       body?.receivedItems || [],
       req.authContext!,
       body?.cashSource,
+      {
+        supplierInvoiceNo: body?.supplierInvoiceNo,
+        confirmedNoSupplierInvoiceNo: body?.confirmedNoSupplierInvoiceNo,
+      },
     );
   }
 

@@ -46,6 +46,10 @@ export function NewPurchaseOrderPage() {
           setCurrency={ctrl.setCurrency}
           paymentType={ctrl.paymentType}
           setPaymentType={ctrl.setPaymentType}
+          supplierInvoiceNo={ctrl.supplierInvoiceNo}
+          setSupplierInvoiceNo={ctrl.setSupplierInvoiceNo}
+          confirmedNoSupplierInvoiceNo={ctrl.confirmedNoSupplierInvoiceNo}
+          setConfirmedNoSupplierInvoiceNo={ctrl.setConfirmedNoSupplierInvoiceNo}
           cashPayout={ctrl.cashPayout}
           contact={ctrl.contact}
           setContact={ctrl.setContact}

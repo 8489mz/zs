@@ -43,6 +43,7 @@ import {
 } from '../helpers/purchase-drawer-cash.helper';
 import { assertPurchaseEditKeepsBatchLines } from '../helpers/purchase-batch-edit-guard.helper';
 import { findSupplierInvoiceDuplicate } from '../helpers/supplier-invoice-uniqueness.helper';
+import { assertSupplierInvoiceNumberGate } from '../helpers/supplier-invoice-number-gate.helper';
 import {
   detectDuplicateBills,
   normalizeBillNumber,
@@ -174,6 +175,23 @@ export class PurchasesWriteUpdateService {
       }
       if (purchase.lifecycle_status === 'grn_bill')
         throw new AppError('فاتورة GRN مرحّلة؛ يلزم إشعار دائن محاسبي للتعديل', 'GRNI_BILL_IMMUTABLE', 422);
+
+      // Supplier-invoice-number gate on edit: an omitted field keeps
+      // the stored number (old clients never sent it and every edit
+      // used to clear it); an explicit empty value is a deliberate
+      // clear and gates like create. This legacy edit path only
+      // reaches non-posted rows, but the edited document is a posted
+      // payable in substance, so the posted rule applies.
+      const effectiveSupplierInvoiceNo =
+        payload.supplierInvoiceNo === undefined
+          ? ((purchase as unknown as Record<string, unknown>).supplier_invoice_no as string | null) || undefined
+          : payload.supplierInvoiceNo;
+      assertSupplierInvoiceNumberGate({
+        paymentType: payload.paymentType === 'credit' ? 'credit' : 'cash',
+        lifecycleStatus: 'posted',
+        supplierInvoiceNo: effectiveSupplierInvoiceNo,
+        confirmedNoSupplierInvoiceNo: payload.confirmedNoSupplierInvoiceNo,
+      });
 
       const oldItems = await trx
         .selectFrom('purchase_items')
@@ -628,7 +646,7 @@ export class PurchasesWriteUpdateService {
       const duplicateCheck = detectDuplicateBills(
         {
           supplierId: supplier.id,
-          supplierInvoiceNo: payload.supplierInvoiceNo || null,
+          supplierInvoiceNo: effectiveSupplierInvoiceNo || null,
           total: totals.total,
           date: payload.requiredDate || purchase.created_at,
           excludePurchaseId: purchaseId,
@@ -639,7 +657,7 @@ export class PurchasesWriteUpdateService {
       // Van-critical P1 item 5: exact-number uniqueness is the unified
       // cross-document check (purchases + supplier_bills), excluding the
       // purchase being edited; similarity warnings below stay as they were.
-      const supplierInvoiceNo = normalizeBillNumber(payload.supplierInvoiceNo);
+      const supplierInvoiceNo = normalizeBillNumber(effectiveSupplierInvoiceNo);
       if (
         supplierInvoiceNo &&
         (await findSupplierInvoiceDuplicate(trx, {
@@ -716,7 +734,7 @@ export class PurchasesWriteUpdateService {
           tax_amount: totals.taxAmount,
           prices_include_tax: Boolean(payload.pricesIncludeTax),
           total: totals.total,
-          supplier_invoice_no: normalizeBillNumber(payload.supplierInvoiceNo) || null,
+          supplier_invoice_no: normalizeBillNumber(effectiveSupplierInvoiceNo) || null,
           duplicate_override_reason: payload.allowDuplicateOverride
             ? String(payload.duplicateOverrideReason || '').trim()
             : null,
@@ -742,10 +760,18 @@ export class PurchasesWriteUpdateService {
       // The audit row is part of the same transaction: an audit failure
       // rolls the edit back instead of reporting an error for an edit
       // that already committed.
+      const auditNotes: string[] = [];
+      if (!normalizeBillNumber(effectiveSupplierInvoiceNo) && payload.confirmedNoSupplierInvoiceNo === true) {
+        auditNotes.push('شراء نقدي بدون فاتورة مورد بتأكيد صريح من المستخدم');
+      }
+      if (duplicateCheck.hasSuspiciousDuplicates && payload.confirmedDuplicateWarning === true) {
+        const matches = duplicateCheck.matches.map((m) => `${m.docNo} (${m.reason}، ${m.total})`).join('، ');
+        auditNotes.push(`تأكيد تجاوز تحذير اشتباه تكرار فاتورة المورد: ${matches}`);
+      }
       await this.audit.logWithExecutor(
         trx,
         'تعديل فاتورة شراء',
-        `تم تعديل فاتورة شراء #${purchaseId} بواسطة ${auth.username}. السبب: ${editReason}`,
+        `تم تعديل فاتورة شراء #${purchaseId} بواسطة ${auth.username}. السبب: ${editReason}${auditNotes.length ? ` — ${auditNotes.join('؛ ')}` : ''}`,
         auth,
       );
 

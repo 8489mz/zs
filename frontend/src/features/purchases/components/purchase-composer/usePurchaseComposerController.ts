@@ -17,7 +17,7 @@ import { queryKeys } from '@/app/query-keys';
 import type { PurchaseQuickCreateDraft } from '@/features/purchases/components/purchase-composer/PurchaseQuickCreateDialog';
 import { extractCreatedEntityId } from '@/lib/api/extract-created-entity-id';
 
-const DEFAULT_HEADER_VALUES: PurchaseHeaderInput = { supplierId: '', supplierInvoiceNo: '', paymentType: 'cash', discount: 0, freight: 0, branchId: '', locationId: '', note: '' };
+const DEFAULT_HEADER_VALUES: PurchaseHeaderInput = { supplierId: '', supplierInvoiceNo: '', confirmedNoSupplierInvoiceNo: false, paymentType: 'cash', discount: 0, freight: 0, branchId: '', locationId: '', note: '' };
 const DEFAULT_QUICK_CREATE_DRAFT: PurchaseQuickCreateDraft = {
   name: '',
   barcode: '',
@@ -223,6 +223,13 @@ export function usePurchaseComposerController({
 
   const watchedSupplierId = headerForm.watch('supplierId');
   const watchedInvoiceNo = headerForm.watch('supplierInvoiceNo');
+
+  // A duplicate confirmation covers only the exact supplier/number/total
+  // it was given for; any change needs a fresh confirmation.
+  useEffect(() => {
+    setConfirmedDuplicateWarning(false);
+    setAllowDuplicateOverride(false);
+  }, [watchedSupplierId, watchedInvoiceNo, total]);
 
   useEffect(() => {
     if (!watchedSupplierId) {

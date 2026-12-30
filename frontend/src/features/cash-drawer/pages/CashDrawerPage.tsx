@@ -149,9 +149,10 @@ export function CashDrawerPage() {
 
   // INV-DRAWER-MONEY-IN-NO-PASSWORD: the backend requires an approval
   // secret only for money-OUT movements (cash_out, safe_drop) and for
-  // close, so the PIN is required for those only. Money-IN movements
-  // (cash_in, safe_replenishment) post with no secret — the dialog
-  // hides the PIN field and sends ''.
+  // close, so the PIN is required for those only. safe_replenishment
+  // (safe -> drawer, owner decision 2026-12-30) posts with no secret;
+  // raw cash_in is not offered in this UI and now needs named-manager
+  // approval at the API because it posts revenue.
   const isAdminUser = user?.role === 'admin' || user?.role === 'super_admin';
   const isPinRequired = !isMovement || (isOutboundMovement && !isAdminUser);
 

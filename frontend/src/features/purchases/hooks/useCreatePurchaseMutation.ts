@@ -10,6 +10,7 @@ import { getGlobalSystemCurrency } from '@/lib/currencies';
 interface CreatePurchaseArgs {
   values: PurchaseHeaderOutput & {
     confirmedDuplicateWarning?: boolean;
+    confirmedNoSupplierInvoiceNo?: boolean;
     allowDuplicateOverride?: boolean;
     duplicateOverrideReason?: string;
   };

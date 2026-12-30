@@ -32,7 +32,7 @@ import {
 // identity is what matters — the merge may unify them, it is not required
 // for type-safety.
 type ConfirmFocusTarget =
-  | { kind: 'field'; field: 'supplier' | 'date' | 'requiredDate' | 'currency' }
+  | { kind: 'field'; field: 'supplier' | 'supplierInvoiceNo' | 'date' | 'requiredDate' | 'currency' }
   | { kind: 'line'; lineId: number; field: 'product' | 'qty' | 'price' | 'warehouse' };
 
 type DraftCatalog = Pick<
@@ -43,6 +43,10 @@ type DraftCatalog = Pick<
 export interface UsePurchaseOrderSubmitArgs {
   hasLoadedDraftRef: { current: boolean };
   setSupplier: Dispatch<SetStateAction<string>>;
+  setPaymentType: Dispatch<SetStateAction<'cash' | 'credit'>>;
+  setSupplierInvoiceNo: Dispatch<SetStateAction<string>>;
+  setConfirmedNoSupplierInvoiceNo: Dispatch<SetStateAction<boolean>>;
+  setConfirmedDuplicateWarning: Dispatch<SetStateAction<boolean>>;
   setDate: Dispatch<SetStateAction<string>>;
   setRequiredDate: Dispatch<SetStateAction<string>>;
   setCurrency: Dispatch<SetStateAction<string>>;
@@ -78,6 +82,9 @@ export interface UsePurchaseOrderSubmitArgs {
   products: ProductOption[];
   warehouses: WarehouseOption[];
   paymentType: 'cash' | 'credit';
+  supplierInvoiceNo: string;
+  confirmedNoSupplierInvoiceNo: boolean;
+  confirmedDuplicateWarning: boolean;
   cashPayout: CashPayoutSourceState;
   discount: number;
   discountAmount: number;
@@ -101,6 +108,10 @@ export interface UsePurchaseOrderSubmitArgs {
 export function usePurchaseOrderSubmit({
   hasLoadedDraftRef,
   setSupplier,
+  setPaymentType,
+  setSupplierInvoiceNo,
+  setConfirmedNoSupplierInvoiceNo,
+  setConfirmedDuplicateWarning,
   setDate,
   setRequiredDate,
   setCurrency,
@@ -136,6 +147,9 @@ export function usePurchaseOrderSubmit({
   products,
   warehouses,
   paymentType,
+  supplierInvoiceNo,
+  confirmedNoSupplierInvoiceNo,
+  confirmedDuplicateWarning,
   cashPayout,
   discountAmount,
   rawBranches,
@@ -158,6 +172,10 @@ export function usePurchaseOrderSubmit({
     window.localStorage.removeItem(PURCHASE_DRAFT_STORAGE_KEY);
     hasLoadedDraftRef.current = false;
     setSupplier('');
+    setPaymentType('credit');
+    setSupplierInvoiceNo('');
+    setConfirmedNoSupplierInvoiceNo(false);
+    setConfirmedDuplicateWarning(false);
     setDate(todayLocalDateKey());
     setRequiredDate(addDaysLocalDateKey(5));
     setCurrency('EGP');
@@ -211,6 +229,8 @@ export function usePurchaseOrderSubmit({
       let errorMsg = t('please_complete_data');
       if (validation.errors.supplier) {
         errorMsg = validation.errors.supplier;
+      } else if (validation.errors.supplierInvoiceNo) {
+        errorMsg = validation.errors.supplierInvoiceNo;
       } else if (validation.errors.requiredDate) {
         errorMsg = validation.errors.requiredDate;
       } else if (validation.errors.date) {
@@ -268,6 +288,9 @@ export function usePurchaseOrderSubmit({
 
     const values = {
       supplierId,
+      supplierInvoiceNo: supplierInvoiceNo.trim() || undefined,
+      confirmedNoSupplierInvoiceNo,
+      confirmedDuplicateWarning,
       paymentType,
       cashSource: paymentType === 'cash' ? cashPayout.submittedCashSource : undefined,
       // INV-PURCHASE-UNIT-BONUS-DISCOUNT: send the money amount, never raw percent.
@@ -326,6 +349,21 @@ export function usePurchaseOrderSubmit({
       currentPayloadRef.current = null;
 
     } catch (e: any) {
+      // Real ApiError shape: e.code is the generic 'HTTP_ERROR'; the
+      // server refusal code rides in e.details.code.
+      const errorCode = String(e?.details?.code || e?.response?.data?.code || (e?.code !== 'HTTP_ERROR' ? e?.code : '') || '');
+      if (errorCode === 'SUSPICIOUS_VENDOR_BILL' && !confirmedDuplicateWarning) {
+        // Same supplier + same total recently: show the server reason
+        // and arm the explicit confirmation; pressing confirm again
+        // resubmits with confirmedDuplicateWarning (audited server-side).
+        setConfirmedDuplicateWarning(true);
+        showConfirmError(
+          `${e?.message || 'يوجد اشتباه تكرار لفاتورة هذا المورد بنفس المبلغ.'} لو متأكد إنها فاتورة مختلفة، اضغط «تأكيد الفاتورة» مرة تانية وهيتسجل التأكيد في التدقيق.`,
+        );
+        idempotencyKeyRef.current = null;
+        currentPayloadRef.current = null;
+        return;
+      }
       const isNetworkOrTimeout = e.message?.includes('network') || e.message?.includes('timeout') || e.message?.includes('Network') || e.name === 'TypeError';
       const is5xx = e.response?.status >= 500 && e.response?.status < 600;
       const isRecovery = e.message?.includes('Recovery polling');

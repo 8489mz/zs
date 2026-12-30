@@ -206,7 +206,13 @@ async function main(): Promise<void> {
         })
         .execute();
       const svc = makeWriteService(db);
-      const editPayload = { editReason: 'fix', items: [], supplierId: 9 } as any;
+      const editPayload = {
+        editReason: 'fix',
+        items: [],
+        supplierId: 9,
+        paymentType: 'cash',
+        confirmedNoSupplierInvoiceNo: true,
+      } as any;
 
       await expectCode(svc.updatePurchase(1, editPayload, cashier), 'MANAGER_AUTH_REQUIRED');
       await expectCode(svc.updatePurchase(1, { ...editPayload, managerPin: '0000' }, cashier), 'MANAGER_AUTH_INVALID');

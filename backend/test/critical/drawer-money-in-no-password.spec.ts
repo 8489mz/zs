@@ -4,9 +4,12 @@
  * and is removed for money-IN. cash_out (withdrawal) and safe_drop
  * (transfer to the safe) still demand the cashier's OWN password
  * (manager PIN fallback, INV-DRAWER-DISBURSE-CASHIER-PASSWORD);
- * cash_in (deposit) and safe_replenishment (money back from the
- * safe) post with no secret — cash enters the drawer, so there is
- * no loss to guard. The frontend confirm dialog hides the PIN field
+ * safe_replenishment (money back from the safe) posts with no secret
+ * (owner decision re-confirmed 2026-12-30). Raw cash_in was narrowed
+ * out of that rule on 2026-12-30: it posts revenue (7100), so a
+ * non-manager actor needs a named manager's account password and the
+ * shared PIN / own password do not suffice. The frontend confirm
+ * dialog hides the PIN field
  * for money-IN (CashDrawerPage isPinRequired) and the backend gate
  * in recordCashMovement keys off isCashDrawerOutboundType.
  *
@@ -304,7 +307,7 @@ function buildServices(db: Kysely<Database>): {
     planFeatures as never,
     returnsStub as never,
   );
-  const drawer = new CashDrawerService(db, new TransactionHelper(), posting);
+  const drawer = new CashDrawerService(db, new TransactionHelper(), posting, undefined, audit);
   return { sales, drawer, posting };
 }
 
@@ -315,6 +318,12 @@ async function seedOperatorPassword(db: Kysely<Database>): Promise<void> {
     .updateTable('users')
     .set({ password_hash: record.hash, password_salt: record.salt })
     .where('id', '=', 1)
+    .execute();
+  const cashierRecord = await createPasswordRecord(CASHIER_PASSWORD);
+  await (db as any)
+    .updateTable('users')
+    .set({ password_hash: cashierRecord.hash, password_salt: cashierRecord.salt })
+    .where('id', '=', 2)
     .execute();
 }
 
@@ -349,6 +358,7 @@ async function journalTotals(
 }
 
 const PASSWORD = 'operator-password-1';
+const CASHIER_PASSWORD = 'cashier-password-1';
 
 async function main(): Promise<void> {
   // 1. cash_in with NO secret at all: succeeds, posts Dr 1110 / Cr 7100,
@@ -378,17 +388,18 @@ async function main(): Promise<void> {
       await db.destroy();
       (globalThis as any).gc?.();
     }
-    console.log('  cash_in with no password succeeds passed');
+    console.log('  admin cash_in (role approval) succeeds passed');
   }
 
-  // 2. safe_replenishment with NO secret: succeeds, transfer journal
+  // 2. safe_replenishment by a CASHIER with NO secret: succeeds
+  // (owner decision 2026-12-30, unchanged), transfer journal
   // Dr 1110 / Cr 1120, expected cash rises.
   {
     const { pg, db } = await makeDb();
     try {
       await seedFoundation(db);
       await seedOperatorPassword(db);
-      await seedShift(db, 1, 1);
+      await seedShift(db, 1, 2);
       const { drawer } = buildServices(db);
       await drawer.recordCashMovement(
         1,
@@ -399,7 +410,7 @@ async function main(): Promise<void> {
           requestKey: 'safe-repl-nopw-key-001',
           counterpartAccountId: 1120,
         } as never,
-        adminAuth,
+        cashierAuth,
       );
       const rows = await treasuryRows(db, 1);
       assert.equal(rows.length, 1, 'one treasury row');
@@ -417,7 +428,11 @@ async function main(): Promise<void> {
         [1120, 0, 30],
         'Cr bank counterpart',
       );
-      assert.equal(await drawer.computeShiftExpectedCash(1, adminAuth), 30, 'expected cash reflects the replenishment');
+      assert.equal(
+        await drawer.computeShiftExpectedCash(1, cashierAuth),
+        30,
+        'expected cash reflects the replenishment',
+      );
     } finally {
       await db.destroy();
       (globalThis as any).gc?.();
@@ -425,8 +440,10 @@ async function main(): Promise<void> {
     console.log('  safe_replenishment with no password succeeds passed');
   }
 
-  // 3. The real trial path: a CASHIER (the shift opener, user 2)
-  // records a cash_in with no secret — succeeds.
+  // 3. A CASHIER (the shift opener, user 2) recording raw cash_in:
+  // no secret, own password, and the shared manager PIN are all
+  // refused with no writes; a named admin's account password posts
+  // and is audited with the approver. An omitted type is refused too.
   {
     const { pg, db } = await makeDb();
     try {
@@ -434,20 +451,78 @@ async function main(): Promise<void> {
       await seedOperatorPassword(db);
       await seedShift(db, 1, 2);
       const { drawer } = buildServices(db);
+      await assert.rejects(
+        drawer.recordCashMovement(
+          1,
+          { type: 'cash_in', amount: 50, note: 'توريد كاشير', requestKey: 'cash-in-cashier-key-001' } as never,
+          cashierAuth,
+        ),
+        (err: any) => err && err.code === 'DRAWER_CASH_IN_MANAGER_APPROVAL_REQUIRED',
+      );
+      await assert.rejects(
+        drawer.recordCashMovement(
+          1,
+          {
+            type: 'cash_in',
+            amount: 50,
+            note: 'توريد كاشير',
+            managerPin: CASHIER_PASSWORD,
+            requestKey: 'cash-in-cashier-key-002',
+          } as never,
+          cashierAuth,
+        ),
+        (err: any) => err && err.code === 'DRAWER_CASH_IN_MANAGER_PASSWORD_REQUIRED',
+      );
+      await assert.rejects(
+        drawer.recordCashMovement(
+          1,
+          {
+            type: 'cash_in',
+            amount: 50,
+            note: 'توريد كاشير',
+            managerPin: '1234',
+            requestKey: 'cash-in-cashier-key-003',
+          } as never,
+          cashierAuth,
+        ),
+        (err: any) => err && err.code === 'DRAWER_CASH_IN_MANAGER_PASSWORD_REQUIRED',
+      );
+      await assert.rejects(
+        drawer.recordCashMovement(
+          1,
+          { amount: 50, note: 'بدون نوع', requestKey: 'cash-in-cashier-key-004' } as never,
+          cashierAuth,
+        ),
+        (err: any) => err && err.code === 'DRAWER_MOVEMENT_TYPE_REQUIRED',
+      );
+      assert.equal((await treasuryRows(db, 1)).length, 0, 'refusals write no treasury row');
+      assert.equal((await journalTotals(db)).count, 0, 'refusals write no journal');
       await drawer.recordCashMovement(
         1,
-        { type: 'cash_in', amount: 50, note: 'توريد كاشير', requestKey: 'cash-in-cashier-key-001' } as never,
+        {
+          type: 'cash_in',
+          amount: 50,
+          note: 'توريد كاشير',
+          managerPin: PASSWORD,
+          requestKey: 'cash-in-cashier-key-005',
+        } as never,
         cashierAuth,
       );
       const rows = await treasuryRows(db, 1);
       assert.equal(rows.length, 1, 'one treasury row');
-      assert.equal(Number(rows[0].amount), 50, 'a cashier deposit enters the drawer');
+      assert.equal(Number(rows[0].amount), 50, 'an approved cashier deposit enters the drawer');
       assert.equal(await drawer.computeShiftExpectedCash(1, cashierAuth), 50, 'expected cash reflects the deposit');
+      const auditRes = await sql<any>`select action, details from audit_logs where action like '%داخل نقدي%'`.execute(
+        db,
+      );
+      assert.equal(auditRes.rows.length, 1, 'the approved cash_in is audited');
+      assert.ok(String(auditRes.rows[0].details).includes('admin'), 'audit names the approving manager');
+      assert.ok(String(auditRes.rows[0].details).includes('cashier-a'), 'audit names the actor');
     } finally {
       await db.destroy();
       (globalThis as any).gc?.();
     }
-    console.log('  cashier cash_in with no password succeeds passed');
+    console.log('  cashier cash_in named-manager approval passed');
   }
 
   // 4. cashier cash_out with NO secret: fails CURRENT_USER_PASSWORD_REQUIRED
@@ -616,17 +691,32 @@ async function main(): Promise<void> {
       serviceSource.includes('await this.assertCashDrawerApproval(movementType, secret, auth);'),
       'the gate calls the approval check with the provided secret',
     );
+    const cashInGateSource = readFileSync(
+      resolve(here, '../../src/modules/cash-drawer/helpers/cash-drawer-cash-in-approval.helper.ts'),
+      'utf8',
+    );
+    assert.ok(
+      serviceSource.includes('assertCashInNamedManagerApproval(this.db, auth, payload.managerPin)') &&
+        cashInGateSource.includes('DRAWER_CASH_IN_MANAGER_APPROVAL_REQUIRED'),
+      'raw cash_in requires named-manager approval',
+    );
+    assert.ok(!helperSource.includes("if (!type) return 'cash_in'"), 'an omitted type never defaults to cash_in');
     const invariants = readFileSync(resolve(here, '../../../ARCHITECTURE_INVARIANTS.md'), 'utf8');
     // Line-anchored counts: the entry text itself mentions the #9 id,
     // so a substring split would count the mention as a second entry.
     const invLines = invariants.split('\n').filter((line) => line.startsWith('- INV-'));
     const countId = (id: string): number => invLines.filter((line) => line.split(' ')[1] === id).length;
     assert.equal(countId('INV-DRAWER-MONEY-IN-NO-PASSWORD'), 1, 'the invariant entry must exist exactly once');
+    assert.equal(
+      countId('INV-DRAWER-CASH-IN-NAMED-MANAGER-APPROVAL'),
+      1,
+      'the cash_in narrowing invariant must exist exactly once',
+    );
     assert.equal(countId('INV-DRAWER-DISBURSE-CASHIER-PASSWORD'), 1, 'the #9 invariant must still exist exactly once');
     console.log('  source + invariant pins passed');
   }
 
-  console.log('Drawer money-in no-password tests passed');
+  console.log('Drawer money-in approval tests passed');
 }
 
 main().catch((error) => {

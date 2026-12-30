@@ -124,13 +124,20 @@ export function PurchaseComposer({ products, suppliers, categories, branches, lo
               )}
             />
           </Field>
-          <Field label={t('purchases.purchase_composer.s9', "رقم فاتورة المورد الدفترية")}>
+          <Field label="رقم فاتورة المورد" error={headerForm.formState.errors.supplierInvoiceNo?.message}>
             <input
               type="text"
-              placeholder={t('purchases.purchase_composer.s10', "رقم الفاتورة الورقية من المورد (اختياري)")}
+              maxLength={100}
+              placeholder="رقم الفاتورة الورقية من المورد (إجباري في الآجل)"
               {...headerForm.register('supplierInvoiceNo')}
               disabled={mutation.isPending}
             />
+            {headerForm.watch('paymentType') === 'cash' && !String(headerForm.watch('supplierInvoiceNo') || '').trim() ? (
+              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px', fontSize: '12.5px' }}>
+                <input type="checkbox" {...headerForm.register('confirmedNoSupplierInvoiceNo')} disabled={mutation.isPending} />
+                <span>هذا الشراء النقدي بدون فاتورة مورد</span>
+              </label>
+            ) : null}
           </Field>
           <Field label={t('purchases.purchase_composer.s11', "نوع السداد")}>
             <Controller

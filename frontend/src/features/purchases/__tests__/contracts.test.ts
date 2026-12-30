@@ -1,9 +1,11 @@
 import { expect, test, describe } from 'vitest';
 import { buildPurchasePayload, buildPurchaseUpdatePayload, PurchaseDraftItem } from '../contracts';
+import { purchaseHeaderSchema } from '../schemas/purchase.schema';
 
 describe('Purchase Contracts - buildPurchasePayload', () => {
   const defaultValues = {
     supplierId: '1',
+    supplierInvoiceNo: 'SUP-100',
     paymentType: 'credit' as const,
     branchId: 'br1',
     locationId: 'loc1',
@@ -141,6 +143,39 @@ describe('Purchase Contracts - buildPurchasePayload', () => {
       2,
     );
     expect(update.items[0].bonusQty).toBe(2);
+  });
+
+  test('supplier invoice number + confirmations reach create and update payloads', () => {
+    const items: PurchaseDraftItem[] = [
+      { productId: '10', name: 'صنف', qty: 1, cost: 100, total: 100, unitName: 'Piece', unitMultiplier: 1 },
+    ];
+    const cash = buildPurchasePayload(
+      { ...defaultValues, paymentType: 'cash', supplierInvoiceNo: '', confirmedNoSupplierInvoiceNo: true, confirmedDuplicateWarning: true },
+      items, 0, false, 2,
+    );
+    expect(cash.supplierInvoiceNo).toBeUndefined();
+    expect(cash.confirmedNoSupplierInvoiceNo).toBe(true);
+    expect(cash.confirmedDuplicateWarning).toBe(true);
+
+    const update = buildPurchaseUpdatePayload(
+      { supplierId: 1, supplierInvoiceNo: 'SUP-100', taxRate: 0, pricesIncludeTax: false, branchId: 1, locationId: 1 } as never,
+      {
+        paymentType: 'credit', discount: 0, note: '', editReason: 'تصحيح', managerPin: '',
+        items: [{ productId: '10', qty: 1, cost: 100, unitName: 'Piece', unitMultiplier: 1 }],
+      },
+      2,
+    );
+    expect(update.supplierInvoiceNo).toBe('SUP-100');
+  });
+
+  test('header schema gates credit without a number and unconfirmed cash without one', () => {
+    const base = { supplierId: '1', discount: 0, freight: 0, branchId: '', locationId: '', note: '' };
+    expect(purchaseHeaderSchema.safeParse({ ...base, paymentType: 'credit', supplierInvoiceNo: '' }).success).toBe(false);
+    expect(purchaseHeaderSchema.safeParse({ ...base, paymentType: 'credit', supplierInvoiceNo: 'SUP-1' }).success).toBe(true);
+    expect(purchaseHeaderSchema.safeParse({ ...base, paymentType: 'cash', supplierInvoiceNo: '' }).success).toBe(false);
+    expect(
+      purchaseHeaderSchema.safeParse({ ...base, paymentType: 'cash', supplierInvoiceNo: '', confirmedNoSupplierInvoiceNo: true }).success,
+    ).toBe(true);
   });
 
   // INV-FE2-FRONTEND-BOOK-DIGITS: discount/freight round at the passed

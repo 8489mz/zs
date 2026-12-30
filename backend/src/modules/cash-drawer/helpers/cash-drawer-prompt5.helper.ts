@@ -63,3 +63,68 @@ export async function applyShiftReviewCorrectionIfChanged(
     moneyDigits: params.moneyDigits,
   });
 }
+
+/**
+ * Safe-transfer counterpart validation, fail-fast before the approval
+ * check so a bad counterpart never consumes a password/PIN attempt;
+ * the journal writer re-validates under lock inside the transaction.
+ * The drawer cash account itself can never be the counterpart
+ * (INV-DRAWER-DISBURSE-CASHIER-PASSWORD trial T31): the tenant's
+ * cash_account_id (seeded 1110), with the 1110-row lookup as the same
+ * fallback the journal writer uses.
+ */
+export async function assertDrawerTransferCounterpart(
+  db: Kysely<Database>,
+  tenantId: string,
+  counterpartAccountId: number | null | undefined,
+): Promise<void> {
+  const counterpartId = Number(counterpartAccountId || 0);
+  if (!(counterpartId > 0)) {
+    throw new AppError(
+      'A counterpart cash or bank account is required for a safe transfer',
+      'DRAWER_COUNTERPART_REQUIRED',
+      400,
+    );
+  }
+  const counterpart = await db
+    .selectFrom('accounting_accounts')
+    .select('id')
+    .where('tenant_id', '=', tenantId)
+    .where('id', '=', counterpartId)
+    .where('account_type', '=', 'asset')
+    .where('normal_balance', '=', 'debit')
+    .where('is_cash_bank', '=', true)
+    .where('is_active', '=', true)
+    .executeTakeFirst();
+  if (!counterpart) {
+    throw new AppError(
+      'The counterpart must be an active cash or bank account in this tenant',
+      'TREASURY_ACCOUNT_NOT_FOUND',
+      400,
+    );
+  }
+  const settingsRow = await db
+    .selectFrom('accounting_settings')
+    .select('cash_account_id')
+    .where('tenant_id', '=', tenantId)
+    .executeTakeFirst();
+  let drawerCashAccountId = Number(
+    (settingsRow as { cash_account_id?: number | null } | undefined)?.cash_account_id || 0,
+  );
+  if (!(drawerCashAccountId > 0)) {
+    const cashByCode = await db
+      .selectFrom('accounting_accounts')
+      .select('id')
+      .where('tenant_id', '=', tenantId)
+      .where('code', '=', '1110')
+      .executeTakeFirst();
+    drawerCashAccountId = Number((cashByCode as { id?: number | null } | undefined)?.id || 0);
+  }
+  if (drawerCashAccountId > 0 && counterpartId === drawerCashAccountId) {
+    throw new AppError(
+      'لا يمكن تحويل النقدية إلى حساب الدرج نفسه؛ اختر حساب الخزنة الآمنة (1111) أو البنك',
+      'DRAWER_COUNTERPART_SAME_AS_CASH',
+      400,
+    );
+  }
+}

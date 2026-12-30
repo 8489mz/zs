@@ -3,9 +3,10 @@ import { Kysely, sql } from '../../database/kysely';
 import { AppError } from '../../common/errors/app-error';
 import { assertCashDrawerAmount, assertCashDrawerCountedCash, assertCashDrawerNote, buildCashDrawerShiftDocNo, computeCashDrawerVariance, evaluateShiftOpeningHandover, isCashDrawerOutboundType, isDrawerToDrawerTransferType, normalizeCashDrawerMovementType, normalizeShiftOpenPayload, requiresSecondApproval, toSignedCashDrawerAmount, isCashDrawerTransferType, type BlindCloseChannelReconciliation, type BlindCloseReconciliation, type CashDrawerMovementType, type ShiftHandoverCandidate } from './helpers/cash-drawer.helper';
 import { prepareShiftCloseSafeSweep } from './helpers/cash-drawer-close-sweep.helper'; import { executeCashDrawerMovementReversal } from './helpers/cash-drawer-movement-reversal.helper';
-import { applyShiftReviewCorrectionIfChanged, assertDrawerCounterpartFingerprint } from './helpers/cash-drawer-prompt5.helper';
+import { applyShiftReviewCorrectionIfChanged, assertDrawerCounterpartFingerprint, assertDrawerTransferCounterpart } from './helpers/cash-drawer-prompt5.helper';
 import { executeDrawerToDrawerTransfer } from './helpers/cash-drawer-transfer.helper';
 import { assertCashDrawerSufficientForPayout } from '../../common/utils/cash-drawer-payout.util';
+import { assertCashInNamedManagerApproval, logCashInApprovalAudit } from './helpers/cash-drawer-cash-in-approval.helper';
 import { approveCashierShiftReview, closeCashierShift, insertCashierShift, reopenCashierShiftFromReview, setCashierShiftDocNo, setCashierShiftExpectedCash } from '../../common/utils/cashier-shift-writer';
 import { recordTreasuryTransaction } from '../../common/utils/treasury-transaction-writer';
 import type { ShiftCustomerCollectionsByChannel } from './helpers/shift-customer-collections.helper';
@@ -376,47 +377,7 @@ export class CashDrawerWriteService {
     // password/PIN attempt; the journal writer re-validates under
     // lock inside the transaction before anything is written.
     if (isCashDrawerTransferType(movementType)) {
-      const counterpartId = Number(payload.counterpartAccountId || 0);
-      if (!(counterpartId > 0)) throw new AppError('A counterpart cash or bank account is required for a safe transfer', 'DRAWER_COUNTERPART_REQUIRED', 400);
-      const counterpart = await this.db
-        .selectFrom('accounting_accounts')
-        .select('id')
-        .where('tenant_id', '=', scope.tenantId)
-        .where('id', '=', counterpartId)
-        .where('account_type', '=', 'asset')
-        .where('normal_balance', '=', 'debit')
-        .where('is_cash_bank', '=', true)
-        .where('is_active', '=', true)
-        .executeTakeFirst();
-      if (!counterpart) throw new AppError('The counterpart must be an active cash or bank account in this tenant', 'TREASURY_ACCOUNT_NOT_FOUND', 400);
-      // INV-DRAWER-DISBURSE-CASHIER-PASSWORD (trial T31): the drawer
-      // cash account itself can never be the counterpart — a transfer
-      // from the drawer to itself is not a transfer, and the journal
-      // writer throws DRAWER_COUNTERPART_SAME_AS_CASH for it after
-      // the treasury row is already inserted (whole transaction rolls
-      // back, surfacing as a generic failure). Fail here, before the
-      // approval check and before any write, with the clear code.
-      // The drawer cash account is the tenant's cash_account_id
-      // (seeded 1110); the 1110-row lookup is the same fallback the
-      // journal writer uses.
-      const settingsRow = await this.db
-        .selectFrom('accounting_settings')
-        .select('cash_account_id')
-        .where('tenant_id', '=', scope.tenantId)
-        .executeTakeFirst();
-      let drawerCashAccountId = Number((settingsRow as { cash_account_id?: number | null } | undefined)?.cash_account_id || 0);
-      if (!(drawerCashAccountId > 0)) {
-        const cashByCode = await this.db
-          .selectFrom('accounting_accounts')
-          .select('id')
-          .where('tenant_id', '=', scope.tenantId)
-          .where('code', '=', '1110')
-          .executeTakeFirst();
-        drawerCashAccountId = Number((cashByCode as { id?: number | null } | undefined)?.id || 0);
-      }
-      if (drawerCashAccountId > 0 && counterpartId === drawerCashAccountId) {
-        throw new AppError('لا يمكن تحويل النقدية إلى حساب الدرج نفسه؛ اختر حساب الخزنة الآمنة (1111) أو البنك', 'DRAWER_COUNTERPART_SAME_AS_CASH', 400);
-      }
+      await assertDrawerTransferCounterpart(this.db, scope.tenantId, payload.counterpartAccountId);
     }
     if (isCashDrawerOutboundType(movementType)) {
       const isAdmin = auth.role === 'admin' || auth.role === 'super_admin';
@@ -425,6 +386,9 @@ export class CashDrawerWriteService {
         await this.assertCashDrawerApproval(movementType, secret, auth);
       }
     }
+    // cash_in posts revenue: named-manager approval gate (helper).
+    const cashInApprovedByName =
+      movementType === 'cash_in' ? await assertCashInNamedManagerApproval(this.db, auth, payload.managerPin) : null;
     const signedAmount = toSignedCashDrawerAmount(movementType, amount);
 
     // The drawer movement and the expected_cash recomputation must be atomic and serialized on the
@@ -538,6 +502,9 @@ export class CashDrawerWriteService {
             isCashDrawerTransferType(movementType) ? Number(payload.counterpartAccountId || 0) : null,
           );
         }
+      }
+      if (movementType === 'cash_in') {
+        await logCashInApprovalAudit({ audit: this.audit, trx, amount, shiftLabel: String(shift.doc_no || shift.id), auth, approvedByName: cashInApprovedByName, note });
       }
       return true;
     });

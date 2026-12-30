@@ -25,6 +25,10 @@ import { normalizeReceiptSerials, validateReceiptSerials } from '../helpers/rece
 import { upsertInventoryBatchFromReceipt } from '../helpers/inventory-batch-receipt.helper';
 import type { CashDrawerBalancePort } from '../../../common/utils/cash-drawer-balance.port';
 import type { SupplierCashSource } from '../../../common/utils/cash-drawer-payout.util';
+import { assertSupplierInvoiceNumberGate } from '../helpers/supplier-invoice-number-gate.helper';
+import { assertSupplierInvoiceUnique } from '../helpers/supplier-invoice-uniqueness.helper';
+import { normalizeBillNumber } from '../engines/duplicate-bill-detector.engine';
+import type { AuditService } from '../../../core/audit/audit.service';
 import { prelockPurchaseDrawer, resolvePurchaseCashLeg } from '../helpers/purchase-drawer-cash.helper';
 import {
   assertSerialLocationBalance,
@@ -38,6 +42,7 @@ export interface PurchasesWriteReceiveGoodsDeps {
   financeService: PurchasesFinanceService;
   accountingPosting: AccountingPostingService;
   cashDrawerService?: CashDrawerBalancePort;
+  audit?: AuditService;
 }
 
 @Injectable()
@@ -46,12 +51,14 @@ export class PurchasesWriteReceiveGoodsService {
   private readonly financeService: PurchasesFinanceService;
   private readonly accountingPosting: AccountingPostingService;
   private readonly cashDrawerService?: CashDrawerBalancePort;
+  private readonly audit?: AuditService;
 
   constructor(deps: PurchasesWriteReceiveGoodsDeps) {
     this.db = deps.db;
     this.financeService = deps.financeService;
     this.accountingPosting = deps.accountingPosting;
     this.cashDrawerService = deps.cashDrawerService;
+    this.audit = deps.audit;
   }
 
   async receivePurchaseGoods(
@@ -59,6 +66,7 @@ export class PurchasesWriteReceiveGoodsService {
     receivedItems: { itemId: number; receivedQty: number; serials?: any[] }[],
     auth: AuthContext,
     cashSource?: SupplierCashSource,
+    invoiceNumberInput?: { supplierInvoiceNo?: string; confirmedNoSupplierInvoiceNo?: boolean },
   ): Promise<{ purchaseId: number; lifecycleStatus: string; matchedStatus: string }> {
     const scope = requireTenantScope(auth);
 
@@ -77,6 +85,43 @@ export class PurchasesWriteReceiveGoodsService {
 
       if (purchase.status === 'cancelled') {
         throw new AppError('Cannot receive goods for a cancelled purchase', 'PURCHASE_CANCELLED', 400);
+      }
+
+      // Draft -> posted transition applies the supplier-invoice-number
+      // gate: a credit draft posts only with the supplier document
+      // number (stored, or supplied now at receipt); a cash draft
+      // without one needs the explicit confirmation. Already-posted
+      // purchases receiving remaining goods keep their recorded state.
+      const storedInvoiceNo =
+        ((purchase as unknown as Record<string, unknown>).supplier_invoice_no as string | null) || undefined;
+      const effectiveInvoiceNo =
+        invoiceNumberInput?.supplierInvoiceNo === undefined ? storedInvoiceNo : invoiceNumberInput.supplierInvoiceNo;
+      let cashNoNumberConfirmed = false;
+      if (purchase.status === 'draft') {
+        cashNoNumberConfirmed = assertSupplierInvoiceNumberGate({
+          paymentType: purchase.payment_type === 'credit' ? 'credit' : 'cash',
+          lifecycleStatus: 'posted',
+          supplierInvoiceNo: effectiveInvoiceNo,
+          confirmedNoSupplierInvoiceNo: invoiceNumberInput?.confirmedNoSupplierInvoiceNo,
+        }).cashNoNumberConfirmed;
+        const normalizedEffective = normalizeBillNumber(effectiveInvoiceNo);
+        if (normalizedEffective && normalizedEffective !== normalizeBillNumber(storedInvoiceNo)) {
+          // Number first supplied at receipt: exact-duplicate check
+          // under the supplier row lock, same as create.
+          await trx
+            .selectFrom('suppliers')
+            .select('id')
+            .where('id', '=', Number(purchase.supplier_id))
+            .where(sql<boolean>`tenant_id = ${scope.tenantId}`)
+            .forUpdate()
+            .executeTakeFirst();
+          await assertSupplierInvoiceUnique(trx, {
+            tenantId: scope.tenantId,
+            supplierId: Number(purchase.supplier_id),
+            supplierInvoiceNo: normalizedEffective,
+            excludePurchaseId: purchaseId,
+          });
+        }
       }
       if (purchase.grn_id || purchase.po_id) {
         if (purchase.po_id) {
@@ -450,6 +495,9 @@ export class PurchasesWriteReceiveGoodsService {
         .updateTable('purchases')
         .set({
           ...(cashLeg?.cashSource ? { cash_source: cashLeg.cashSource } : {}),
+          ...(purchase.status === 'draft'
+            ? { supplier_invoice_no: normalizeBillNumber(effectiveInvoiceNo) || null }
+            : {}),
           lifecycle_status: lifecycleStatus,
           matched_status: matchedStatus,
           status: 'posted',
@@ -512,6 +560,14 @@ export class PurchasesWriteReceiveGoodsService {
         );
       }
 
+      if (cashNoNumberConfirmed && this.audit && typeof this.audit.logWithExecutor === 'function') {
+        await this.audit.logWithExecutor(
+          trx,
+          'استلام بضاعة شراء نقدي بدون فاتورة مورد',
+          `تم استلام وترحيل فاتورة شراء نقدية #${purchaseId} بدون رقم فاتورة مورد بتأكيد صريح من ${auth.username}`,
+          auth,
+        );
+      }
       return { purchaseId, lifecycleStatus, matchedStatus };
     });
   }

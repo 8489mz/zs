@@ -52,6 +52,7 @@ export function upsertPurchaseDraftItem(items: PurchaseDraftItem[], incoming: Pu
 export function buildPurchasePayload(
   values: PurchaseHeaderOutput & {
     confirmedDuplicateWarning?: boolean;
+    confirmedNoSupplierInvoiceNo?: boolean;
     allowDuplicateOverride?: boolean;
     duplicateOverrideReason?: string;
   },
@@ -91,6 +92,7 @@ export function buildPurchasePayload(
       : {}),
     supplierInvoiceNo: values.supplierInvoiceNo ? String(values.supplierInvoiceNo).trim() : undefined,
     confirmedDuplicateWarning: Boolean(values.confirmedDuplicateWarning),
+    confirmedNoSupplierInvoiceNo: Boolean(values.confirmedNoSupplierInvoiceNo),
     allowDuplicateOverride: Boolean(values.allowDuplicateOverride),
     duplicateOverrideReason: values.duplicateOverrideReason ? String(values.duplicateOverrideReason).trim() : undefined,
     paymentType: values.paymentType,
@@ -131,6 +133,9 @@ export function buildPurchaseCancelReason(docNo?: string) {
 
 export function buildPurchaseUpdatePayload(purchase: Purchase, payload: {
   paymentType: string;
+  supplierInvoiceNo?: string;
+  confirmedNoSupplierInvoiceNo?: boolean;
+  confirmedDuplicateWarning?: boolean;
   discount: number;
   note: string;
   editReason: string;
@@ -142,6 +147,12 @@ export function buildPurchaseUpdatePayload(purchase: Purchase, payload: {
 
   return {
     supplierId: purchase.supplierId ? Number(purchase.supplierId) : null,
+    // Never drop the supplier document number on edit: an explicit
+    // dialog value wins, otherwise the stored number is resent.
+    supplierInvoiceNo:
+      payload.supplierInvoiceNo !== undefined ? payload.supplierInvoiceNo : purchase.supplierInvoiceNo || undefined,
+    confirmedNoSupplierInvoiceNo: Boolean(payload.confirmedNoSupplierInvoiceNo),
+    confirmedDuplicateWarning: Boolean(payload.confirmedDuplicateWarning),
     paymentType: payload.paymentType === 'credit' ? 'credit' : 'cash',
     discount,
     note: payload.note || '',

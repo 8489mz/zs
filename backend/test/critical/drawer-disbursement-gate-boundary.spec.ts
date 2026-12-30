@@ -704,33 +704,35 @@ async function main(): Promise<void> {
     console.log('  manager PIN still accepted as fallback passed');
   }
 
-  // Part A6: cash_in with the cashier's own password still works —
-  // the deposits pattern the disbursements now share is unchanged.
+  // Part A6: cash_in with the cashier's OWN password is refused —
+  // raw cash_in posts revenue (7100), so it needs a named manager's
+  // account password, never the actor's own (2026-12-30).
   {
     const { pg, db } = await makeDrawerDb();
     try {
       await seedDrawerFoundation(db);
       await seedCashierShift(db, 1);
       const { drawer } = buildDrawerServices(db);
-      await drawer.recordCashMovement(
-        1,
-        {
-          type: 'cash_in',
-          amount: 20,
-          note: 'توريد',
-          managerPin: CASHIER_PASSWORD,
-          requestKey: 'gate-cash-in-00001',
-        } as never,
-        cashierAuth,
+      await assert.rejects(
+        drawer.recordCashMovement(
+          1,
+          {
+            type: 'cash_in',
+            amount: 20,
+            note: 'توريد',
+            managerPin: CASHIER_PASSWORD,
+            requestKey: 'gate-cash-in-00001',
+          } as never,
+          cashierAuth,
+        ),
+        (err: any) => err && err.code === 'DRAWER_CASH_IN_MANAGER_PASSWORD_REQUIRED',
       );
-      const rows = await treasuryRows(db, 1);
-      assert.equal(rows.length, 1, 'one treasury row');
-      assert.equal(Number(rows[0].amount), 20, 'a cash_in enters the drawer');
+      assert.equal((await treasuryRows(db, 1)).length, 0, 'no treasury row is written');
     } finally {
       await db.destroy();
       (globalThis as any).gc?.();
     }
-    console.log('  cash_in with the cashier own password unchanged passed');
+    console.log('  cash_in with the cashier own password refused passed');
   }
 
   // Part A7: admin/super_admin bypasses empty password on outbound drawer movements
