@@ -30,6 +30,7 @@ import { vanBaseTierType, vanOfferLinePrice, vanTierBasePrice, type VanPricingTi
 import { VanOldPriceBook } from './van-old-price.helper';
 import { recordSaleLocationLearning } from '../van-customer-location.helper';
 import { linkOpenVisitToSale, resolveEffectiveSaleGps, resolveOpenVisitForSale, type ResolvedOpenVisit } from './van-visit-sale-link.helper';
+import { retargetOfflineSaleToOpenTrip } from './van-retarget-offline-sale.helper';
 import { assertCustomerPhoneIsNotRepPhone } from '../../../../common/utils/rep-linked-user.util';
 import { findTenantCustomerByPhoneOrName } from '../../../../common/utils/customer-credit-permissions.util';
 import { loadCustomerOverdueFromLedger } from '../../../../common/utils/customer-overdue-ledger.util';
@@ -80,12 +81,17 @@ export class ExecuteFieldSaleInternalSlice {
       .where('vt.rep_id', '=', repId)
       .executeTakeFirst();
 
-    if (!trip || trip.status !== 'open') {
-      throw new AppError('رحلة التوزيع المحددة مغلقة أو غير صالحة', 'INVALID_TRIP', 400);
+    let governingTrip = trip;
+    if (!governingTrip || governingTrip.status !== 'open') {
+      const retargeted = await retargetOfflineSaleToOpenTrip(this.anyDb, {
+        tenantId, repId, trip: governingTrip, payload, offlineCreatedAt,
+      });
+      governingTrip = retargeted.trip;
+      payload = retargeted.payload;
     }
 
-    let vanLocId = Number(trip.van_location_id);
-    let branchId = trip.vanBranchId ? Number(trip.vanBranchId) : null;
+    let vanLocId = Number(governingTrip.van_location_id);
+    let branchId = governingTrip.vanBranchId ? Number(governingTrip.vanBranchId) : null;
 
     let resolvedCustomerId: number | null = payload.customerId ? Number(payload.customerId) : null;
     let customerName = payload.customerName || 'عميل نقدي ميداني';

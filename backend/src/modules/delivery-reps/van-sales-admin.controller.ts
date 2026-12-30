@@ -49,7 +49,7 @@ import { VanSalesAdminTargetsSlice } from './van-sales-admin/van-sales-admin-tar
 import { VanSalesAdminOpsSlice } from './van-sales-admin/van-sales-admin-ops';
 import { VanSalesAdminPromotionsLedgerSlice } from './van-sales-admin/van-sales-admin-promotions-ledger';
 import { ConsolidatePreSalesOrdersDto, ConvertPreSalesOrderDto } from './dto/van-pre-sales.dto';
-import { ResolveDeferredStockCountDto } from './dto/van-driver-orders.dto';
+import { DecideQuarantineResolutionDto, ResolveDeferredStockCountDto } from './dto/van-driver-orders.dto';
 import {
   AddRepBonusOrCommissionDto,
   CorrectShortageAsTransferDto,
@@ -724,6 +724,32 @@ export class VanSalesAdminController {
   @RequirePermissions('deliveryRepsAdmin')
   async getLiveTripBreadcrumbs(@Req() req: RequestWithAuth, @Param('tripId', ParseIntPipe) tripId: number) {
     return this.adminPromotionsLedger.getLiveTripBreadcrumbs(req, tripId);
+  }
+
+  @Get('quarantine-resolutions')
+  @RequirePermissions('deliveryRepsAdmin')
+  async listQuarantineResolutions(@Req() req: RequestWithAuth, @Query('status') status?: string) {
+    const { tenantId } = requireTenantScope(req.authContext!);
+    return this.vanSalesService.listQuarantineResolutions(tenantId, status);
+  }
+
+  @Post('quarantine-resolutions/:id/decide')
+  @RequirePermissions('deliveryRepsAdmin')
+  async decideQuarantineResolution(
+    @Req() req: RequestWithAuth,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: DecideQuarantineResolutionDto,
+  ) {
+    const auth = req.authContext!;
+    const { tenantId, accountId } = requireTenantScope(auth);
+    return this.vanSalesService.decideQuarantineResolution(
+      tenantId,
+      accountId,
+      id,
+      body.decision === 'reject' ? 'reject' : 'confirm',
+      String(body.reason || ''),
+      { userId: auth.userId, username: auth.username },
+    );
   }
 
   @Get('financial-ledger')

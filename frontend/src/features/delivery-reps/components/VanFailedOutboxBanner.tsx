@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { OfflineOutboxItem } from '@/features/delivery-reps/offline/van-offline-outbox';
 import { AlertTriangleIcon, RefreshCwIcon } from '@/shared/components/icons/AppIcons';
 
@@ -8,34 +9,95 @@ const TYPE_LABELS: Record<OfflineOutboxItem['type'], string> = {
   load_requisition: 'إذن تحميل',
 };
 
-function formatItemSummary(item: OfflineOutboxItem): string {
+function formatOfflineWhen(iso?: string): string {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+  try {
+    return dt.toLocaleString('ar-EG-u-nu-latn', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return iso.slice(0, 16).replace('T', ' ');
+  }
+}
+
+function formatItemSummary(
+  item: OfflineOutboxItem,
+  customerNameById?: Map<number, string>,
+): string {
   const payload = (item.payload || {}) as Record<string, unknown>;
   const parts: string[] = [];
-  if (typeof payload.customerName === 'string' && payload.customerName.trim()) {
-    parts.push(payload.customerName.trim());
+  const directName =
+    typeof payload.customerName === 'string' && payload.customerName.trim()
+      ? payload.customerName.trim()
+      : '';
+  const customerIdNum = Number(payload.customerId);
+  const resolvedName =
+    directName ||
+    (Number.isFinite(customerIdNum) && customerIdNum > 0
+      ? customerNameById?.get(customerIdNum) || ''
+      : '');
+  if (resolvedName) {
+    parts.push(`العميل: ${resolvedName}`);
   }
   const amountCandidate = payload.total ?? payload.amount ?? payload.totalAmount ?? payload.paidAmount;
   const amountNum = Number(amountCandidate);
   if (Number.isFinite(amountNum) && amountNum > 0) {
-    parts.push(amountNum.toLocaleString('ar-EG-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    parts.push(
+      `${amountNum.toLocaleString('ar-EG-u-nu-latn', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ج.م`,
+    );
+  }
+  const when = formatOfflineWhen(
+    typeof payload.offlineCreatedAt === 'string' && payload.offlineCreatedAt
+      ? payload.offlineCreatedAt
+      : item.createdAt,
+  );
+  if (when) {
+    parts.push(`وقت الأوفلاين: ${when}`);
   }
   return parts.join(' • ');
 }
 
 export interface VanFailedOutboxBannerProps {
   items: OfflineOutboxItem[];
+  customers?: Array<{ id: number | string; name?: string }>;
   isOnline: boolean;
   retryingTxId: string | null;
   onRetryItem: (clientTxId: string) => void | Promise<void>;
+  // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: rep declaration to close
+  // a proven-duplicate collection or post it as a real second payment.
+  onResolveDuplicate?: (
+    item: OfflineOutboxItem,
+    supervisorPassword: string,
+    reason: string,
+    mode: 'close_duplicate' | 'post_second',
+  ) => void | Promise<void>;
 }
 
 export function VanFailedOutboxBanner({
   items,
+  customers,
   isOnline,
   retryingTxId,
   onRetryItem,
+  onResolveDuplicate,
 }: VanFailedOutboxBannerProps) {
+  const [resolveTxId, setResolveTxId] = useState<string | null>(null);
+  const [resolveReason, setResolveReason] = useState('');
+  const [resolveMode, setResolveMode] = useState<'close_duplicate' | 'post_second'>('close_duplicate');
   if (!items || items.length === 0) return null;
+
+  const customerNameById = new Map<number, string>();
+  for (const cust of customers || []) {
+    const idNum = Number(cust?.id);
+    if (Number.isFinite(idNum) && idNum > 0 && cust?.name) {
+      customerNameById.set(idNum, String(cust.name).trim());
+    }
+  }
 
   return (
     <section
@@ -114,7 +176,7 @@ export function VanFailedOutboxBanner({
       >
         {items.map((item) => {
           const isItemRetrying = retryingTxId === item.clientTxId;
-          const summary = formatItemSummary(item);
+          const summary = formatItemSummary(item, customerNameById);
           const errorText = item.lastError || item.errorMessage || 'تعذر ترحيل العملية إلى الخادم';
           const typeLabel = TYPE_LABELS[item.type] || item.type;
 
@@ -170,6 +232,62 @@ export function VanFailedOutboxBanner({
                 </div>
               </div>
 
+              {onResolveDuplicate &&
+                item.type === 'collection' &&
+                String(errorText).includes('يوجد تحصيل مسجل بالفعل') && (
+                  <button
+                    type="button"
+                    disabled={!isOnline || isItemRetrying}
+                    onClick={() => {
+                      const closing = resolveTxId === item.clientTxId && resolveMode === 'close_duplicate';
+                      setResolveMode('close_duplicate');
+                      setResolveTxId(closing ? null : item.clientTxId);
+                    }}
+                    style={{
+                      backgroundColor: '#ffffff',
+                      color: '#991b1b',
+                      border: '1px solid #dc2626',
+                      borderRadius: '7px',
+                      padding: '6px 12px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: !isOnline || isItemRetrying ? 'not-allowed' : 'pointer',
+                      opacity: !isOnline || isItemRetrying ? 0.6 : 1,
+                      flexShrink: 0,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    دي نفس الدفعة المسجلة (تخطّي للمراجعة)
+                  </button>
+                )}
+              {onResolveDuplicate &&
+                item.type === 'collection' &&
+                String(errorText).includes('يوجد تحصيل مسجل بالفعل') && (
+                  <button
+                    type="button"
+                    disabled={!isOnline || isItemRetrying}
+                    onClick={() => {
+                      const closing = resolveTxId === item.clientTxId && resolveMode === 'post_second';
+                      setResolveMode('post_second');
+                      setResolveTxId(closing ? null : item.clientTxId);
+                    }}
+                    style={{
+                      backgroundColor: '#ffffff',
+                      color: '#170e5e',
+                      border: '1px solid #170e5e',
+                      borderRadius: '7px',
+                      padding: '6px 12px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      cursor: !isOnline || isItemRetrying ? 'not-allowed' : 'pointer',
+                      opacity: !isOnline || isItemRetrying ? 0.6 : 1,
+                      flexShrink: 0,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    لا، دي دفعة تانية حقيقية
+                  </button>
+                )}
               <button
                 type="button"
                 disabled={!isOnline || isItemRetrying}
@@ -198,6 +316,48 @@ export function VanFailedOutboxBanner({
                 />
                 <span>{isItemRetrying ? 'جاري المحاولة...' : 'إعادة المحاولة'}</span>
               </button>
+              {onResolveDuplicate && resolveTxId === item.clientTxId && (
+                <div style={{ flex: '1 1 100%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div style={{ fontSize: '11px', color: '#475569' }}>
+                    {resolveMode === 'close_duplicate'
+                      ? 'هتتقفل فورًا وتروح لمراجعة الإدارة بعدين، والسيرفر هيتأكد إن التحصيل مسجل بالفعل — مش هيترحّل أي مبلغ جديد وتقدر تقفّل ورديتك.'
+                      : 'المبلغ هيترحّل فورًا كدفعة ثانية على الرحلة المفتوحة ويزيد الكاش اللي في عهدتك، والإدارة هتراجع بعدين.'}
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="سبب (اختياري)"
+                    value={resolveReason}
+                    onChange={(e) => setResolveReason(e.target.value)}
+                    style={{ padding: '8px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13px' }}
+                  />
+                  <button
+                    type="button"
+                    disabled={!isOnline || isItemRetrying}
+                    onClick={async () => {
+                      await onResolveDuplicate(item, '', resolveReason.trim(), resolveMode);
+                      setResolveReason('');
+                      setResolveTxId(null);
+                    }}
+                    style={{
+                      backgroundColor: resolveMode === 'close_duplicate' ? '#991b1b' : '#170e5e',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '7px',
+                      padding: '8px 12px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: !isOnline || isItemRetrying ? 'not-allowed' : 'pointer',
+                      opacity: !isOnline || isItemRetrying ? 0.6 : 1,
+                    }}
+                  >
+                    {isItemRetrying
+                      ? 'جاري التنفيذ...'
+                      : resolveMode === 'close_duplicate'
+                        ? 'تأكيد: دي نفس الدفعة المسجلة (تخطّي للمراجعة)'
+                        : 'تأكيد: دي دفعة تانية حقيقية (ترحيلها الآن)'}
+                  </button>
+                </div>
+              )}
             </div>
           );
         })}

@@ -202,6 +202,30 @@ export const vanDriverCoreApi = {
     });
   },
 
+  // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: rep declaration to close
+  // a proven-duplicate quarantined offline collection or post as a second
+  // payment (no supervisor PIN; reviewed by admin post-close).
+  resolveQuarantinedDuplicateCollection: async (payload: {
+    clientTxId: string;
+    customerId: number;
+    amount: number;
+    paymentMethod?: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
+    offlineCreatedAt: string;
+    supervisorPassword?: string;
+    reason?: string;
+    offlineDocNo?: string;
+    tripId?: number;
+    transferReference?: string;
+    mode?: 'close_duplicate' | 'post_second';
+    matchedPaymentId?: number;
+  }): Promise<{ ok: true; resolvedDuplicate: boolean; postedSecond: boolean; receiptNo: string; amount: number }> => {
+    return http('/api/driver-portal/van-sales/collections/resolve-quarantined-duplicate', {
+      method: 'POST',
+      headers: getDriverAuthHeaders(),
+      body: JSON.stringify(payload),
+    });
+  },
+
   // INV-VAN-DAMAGED-SWAP-SUPERVISOR-APPROVAL: same URL as before,
   // submit semantics now — the call only records a pending request;
   // nothing leaves the van until a supervisor approves it.

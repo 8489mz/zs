@@ -62,6 +62,7 @@ import { Database } from '../../src/database/database.types';
 import { VanSalesService } from '../../src/modules/delivery-reps/van-sales.service';
 import { AccountingPostingService } from '../../src/modules/accounting/accounting-posting.service';
 import { hashManagerPin } from '../../src/common/utils/manager-approval';
+import { createPasswordRecord } from '../../src/core/auth/utils/password-hasher';
 
 const TENANT = 't-rep-field-collection-dedup-keys-m8';
 const ACCOUNT = 'a-rep-field-collection-dedup-keys-m8';
@@ -103,6 +104,8 @@ async function makeDb(): Promise<{ pg: PGlite; db: Kysely<Database> }> {
       CREATE TABLE customer_ledger (id bigserial PRIMARY KEY, customer_id bigint, supplier_id bigint, entry_type text, amount numeric, balance_after numeric, note text, reference_type text, reference_id bigint, van_trip_id bigint, gps_lat numeric, gps_lng numeric, tenant_id text, account_id text, created_at timestamptz DEFAULT now());
       CREATE TABLE customer_payments (transfer_review_status text, transfer_reviewed_by bigint, transfer_reviewed_at timestamptz, id bigserial PRIMARY KEY, tenant_id text, account_id text, customer_id bigint, amount numeric, note text, transfer_reference text, transfer_receipt_url text, payment_channel text, van_trip_id bigint, rep_id bigint, client_tx_id text, created_at timestamptz DEFAULT NOW(), received_at timestamptz, gps_lat numeric, gps_lng numeric);
       CREATE TABLE van_field_returns (id bigint PRIMARY KEY, tenant_id text, rep_id bigint);
+      CREATE TABLE van_quarantine_resolutions (id bigserial PRIMARY KEY, tenant_id text, account_id text, client_tx_id text, offline_doc_no text, rep_id bigint, customer_id bigint, amount numeric, payment_channel text, resolution text, matched_payment_id bigint, matched_receipt_no text, reason text, authorized_by_id bigint, authorized_by_name text, status text DEFAULT 'pending_admin_review', reviewed_by_id bigint, reviewed_at timestamptz, review_reason text, created_at timestamptz DEFAULT NOW(), UNIQUE(tenant_id, client_tx_id), UNIQUE(tenant_id, matched_payment_id));
+      CREATE TABLE van_rep_financial_settlements (id bigserial PRIMARY KEY, tenant_id text, account_id text, rep_id bigint, trip_id bigint, entry_type text, amount numeric, status text, notes text, client_tx_id text, created_at timestamptz DEFAULT NOW());
     `);
   return { pg, db };
 }
@@ -814,6 +817,130 @@ async function main(): Promise<void> {
         'online collection on a closed trip still refuses',
       );
       console.log('  (S9) quarantined offline collection retargets to open trip passed');
+    }
+
+    // S10 (INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION, 2026-12-30
+    // live COL-261229-OFF-0021): a quarantined offline copy whose
+    // collection was already recorded closes with supervisor PIN +
+    // reason, writes no money, and refuses without proof.
+    {
+      const anyDb = db as any;
+      const auditRows: any[] = [];
+      (service as any).audit = {
+        logWithExecutor: async (_ex: any, action: string, details: string, actor: any, options: any) => {
+          auditRows.push({ action, details, actor, options });
+        },
+      };
+      await anyDb
+        .insertInto('customers')
+        .values({
+          id: 40,
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          name: 'Shop Customer 40',
+          balance: 350,
+          credit_limit: 0,
+          customer_type: 'cash',
+          metadata: '{}',
+          is_active: true,
+        })
+        .execute();
+      await anyDb
+        .insertInto('customer_payments')
+        .values({
+          tenant_id: TENANT,
+          account_id: ACCOUNT,
+          customer_id: 40,
+          amount: 650,
+          note: 'سند تحصيل نقدي ميداني بواسطة المندوب (#COL-261229-0021)',
+          payment_channel: 'cash',
+          van_trip_id: 91,
+          rep_id: 1,
+          client_tx_id: null,
+        })
+        .execute();
+      const offlineAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const payload = {
+        clientTxId: 'van_col_quarantined_dup',
+        offlineDocNo: 'COL-261229-OFF-0021',
+        tripId: 90,
+        customerId: 40,
+        amount: 650,
+        paymentMethod: 'cash' as const,
+        offlineCreatedAt: offlineAt,
+        reason: 'مسجل بالفعل بسند COL-261229-0021',
+      };
+      const res = await (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, payload);
+      assert.equal(res.receiptNo, 'COL-261229-0021', 'returns the recorded receipt');
+      assert.equal((await customerPayments(db, 40)).length, 1, 'no new payment written');
+      assert.equal(await customerBalance(db, 40), 350, 'balance untouched');
+      assert.equal(auditRows.length, 1, 'one audit row');
+      assert.ok(
+        String(auditRows[0].options.idempotencyKey).includes('van_col_quarantined_dup'),
+        'audit keyed by clientTxId',
+      );
+      const again = await (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, payload);
+      assert.equal(again.receiptNo, 'COL-261229-0021', 'repeat returns same receipt (idempotent)');
+      assert.equal((await customerPayments(db, 40)).length, 1, 'repeat writes no payment');
+      // 1-to-1 lock: a DIFFERENT offline copy cannot close against the SAME already-matched payment.
+      await assert.rejects(
+        (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, {
+          ...payload,
+          clientTxId: 'van_col_quarantined_dup_second_copy',
+          offlineDocNo: 'COL-261229-OFF-0022',
+        }),
+        /لا يوجد تحصيل مسجل/,
+        '1-to-1 lock: one recorded payment cannot close two distinct offline copies',
+      );
+      // Post-close idempotency: retrying recordFieldCollection for an already-closed clientTxId returns ok without 409 or double money.
+      clearCollectionCaches();
+      const postCloseRetry = await service.recordFieldCollection(1, TENANT, ACCOUNT, {
+        tripId: 90,
+        customerId: 40,
+        amount: 650,
+        paymentMethod: 'cash',
+        clientTxId: 'van_col_quarantined_dup',
+        offlineCreatedAt: offlineAt,
+      } as never);
+      assert.equal(postCloseRetry.ok, true, 'post-close retry succeeds idempotently');
+      assert.equal(postCloseRetry.receiptNo, 'COL-261229-0021', 'post-close retry returns the linked receipt');
+      assert.equal((await customerPayments(db, 40)).length, 1, 'post-close retry writes no new payment');
+      await assert.rejects(
+        (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, {
+          ...payload,
+          clientTxId: 'van_col_no_proof',
+          amount: 651,
+        }),
+        /لا يوجد تحصيل مسجل/,
+        'no recorded twin: refuses, stays quarantined',
+      );
+      const resolutions = await anyDb.selectFrom('van_quarantine_resolutions').selectAll().execute();
+      assert.equal(resolutions.length, 1, 'one resolution row');
+      assert.equal(resolutions[0].offline_doc_no, 'COL-261229-OFF-0021', 'offline doc stored');
+      assert.equal(resolutions[0].matched_receipt_no, 'COL-261229-0021', 'matched receipt stored');
+      assert.equal(resolutions[0].status, 'pending_admin_review', 'rep declaration awaits admin review');
+      clearCollectionCaches();
+      const second = await (service as any).resolveQuarantinedDuplicateCollection(1, TENANT, ACCOUNT, {
+        ...payload,
+        clientTxId: 'van_col_second_payment',
+        mode: 'post_second',
+        reason: 'دفعة ثانية حقيقية مؤكدة من العميل',
+      });
+      assert.equal(second.postedSecond, true, 'second payment posted');
+      assert.equal((await customerPayments(db, 40)).length, 2, 'second payment is a real new payment');
+      const pending = await (service as any).listQuarantineResolutions(TENANT);
+      assert.equal(pending.resolutions.length, 2, 'both declarations await admin review');
+      const decided = await (service as any).decideQuarantineResolution(
+        TENANT,
+        ACCOUNT,
+        Number(resolutions[0].id),
+        'reject',
+        'غير مقنع',
+        { userId: 77, username: 'manager77' },
+      );
+      assert.equal(decided.status, 'rejected', 'admin rejects declaration');
+      assert.ok(decided.shortageItemId, 'rejection creates rep shortage claim');
+      console.log('  (S10) quarantined duplicate resolution passed');
     }
 
     // Source pins: the fingerprint carries the channel, the

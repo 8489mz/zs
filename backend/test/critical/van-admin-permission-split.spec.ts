@@ -159,7 +159,7 @@ async function main(): Promise<void> {
   // (transfer-review pair + shortage traceability/transfer-correction/waivers-audit),
   // and payroll push keeps its HR gate.
   {
-    assert.equal(handlerMethods.length, 82, `expected 82 admin routes, found ${handlerMethods.length}`);
+    assert.equal(handlerMethods.length, 84, `expected 84 admin routes, found ${handlerMethods.length}`);
     assert.equal(
       Reflect.getMetadata(REQUIRED_FEATURE_KEY, VanSalesAdminController),
       'deliveryReps',

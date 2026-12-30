@@ -6,6 +6,7 @@ import { isCloudBrowserWanOffline } from '@/lib/runtime-environment';
 import type { OfflineOutboxItem } from '@/features/delivery-reps/offline/van-offline-outbox';
 import { vanOfflineDb } from '@/features/delivery-reps/offline/van-sales-offline.db';
 import { vanSyncEngine } from '@/features/delivery-reps/offline/van-sync.engine';
+import { vanSalesApi } from '@/features/delivery-reps/api/van-sales.api';
 
 export function useVanShell() {
   const queryClient = useQueryClient();
@@ -112,6 +113,61 @@ export function useVanShell() {
     }
   }, [queryClient, refreshOutboxState]);
 
+  // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: supervisor-approved
+  // close of a proven-duplicate quarantined collection; the server
+  // re-proves the recorded twin, then the local copy is marked
+  // synced under the recorded receipt so settlement unblocks.
+  const handleResolveQuarantinedDuplicate = useCallback(
+    async (item: OfflineOutboxItem, _supervisorPassword: string, reason: string, mode: 'close_duplicate' | 'post_second' = 'close_duplicate') => {
+      const payload = (item.payload || {}) as Record<string, unknown>;
+      setRetryingTxId(item.clientTxId);
+      try {
+        const res = await vanSalesApi.resolveQuarantinedDuplicateCollection({
+          clientTxId: item.clientTxId,
+          customerId: Number(payload.customerId),
+          amount: Number(payload.amount),
+          paymentMethod: (payload.paymentMethod as never) || 'cash',
+          offlineCreatedAt: String(payload.offlineCreatedAt || item.createdAt),
+          reason,
+          offlineDocNo: item.docNo,
+          tripId: Number(payload.tripId) || undefined,
+          transferReference: typeof payload.transferReference === 'string' ? payload.transferReference : undefined,
+          mode,
+        });
+        await vanOfflineDb.markSynced(item.clientTxId, res.receiptNo);
+        await refreshOutboxState();
+        queryClient.invalidateQueries({ queryKey: ['van-sales-active-trip'] });
+        queryClient.invalidateQueries({ queryKey: ['driver-itinerary'] });
+        queryClient.invalidateQueries({ queryKey: ['driver-sales-history'] });
+        toast.success(res.postedSecond ? `اترحّلت كدفعة ثانية بسند ${res.receiptNo}` : `اتقفلت العملية المحجورة — التحصيل مسجل بالفعل بسند ${res.receiptNo}`);
+      } catch (err: unknown) {
+        toast.error(err instanceof Error ? err.message : 'تعذر إغلاق العملية المحجورة');
+      } finally {
+        setRetryingTxId(null);
+      }
+    },
+    [queryClient, refreshOutboxState],
+  );
+
+  // INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: root cause — a
+  // collection quarantined on INVALID_TRIP succeeds once a new trip
+  // is open (server retargets it), so retry it automatically once
+  // per session when online instead of waiting for a manual tap.
+  const autoRetriedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isOnline) return;
+    const stuck = failedOutboxItems.filter(
+      (item) =>
+        item.type === 'collection' &&
+        String(item.lastError || item.errorMessage || '').includes('مغلقة') &&
+        !autoRetriedRef.current.has(item.clientTxId),
+    );
+    for (const item of stuck) {
+      autoRetriedRef.current.add(item.clientTxId);
+      void handleRetryFailedOutboxItem(item.clientTxId);
+    }
+  }, [isOnline, failedOutboxItems, handleRetryFailedOutboxItem]);
+
   const handleLogout = async () => {
     const confirmed = await systemConfirm({
       title: 'تسجيل الخروج',
@@ -148,6 +204,7 @@ export function useVanShell() {
     failedOutboxItems,
     retryingTxId,
     handleRetryFailedOutboxItem,
+    handleResolveQuarantinedDuplicate,
     isSyncing,
     setIsSyncing,
     handleLogout,

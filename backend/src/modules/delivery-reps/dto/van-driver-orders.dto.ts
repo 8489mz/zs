@@ -456,6 +456,75 @@ export class RecordCollectionDto {
   confirmDuplicateCollection?: boolean;
 }
 
+// INV-VAN-QUARANTINED-DUPLICATE-RESOLUTION: close a quarantined
+// offline collection ONLY when the server proves the same
+// customer/amount/channel was already recorded after the offline
+// instant; supervisor secret + mandatory reason, no new money.
+export class ResolveQuarantinedDuplicateDto {
+  @IsString()
+  @IsNotEmpty()
+  clientTxId!: string;
+
+  @IsInt()
+  @Min(1)
+  customerId!: number;
+
+  @IsNumber()
+  @IsPositive()
+  amount!: number;
+
+  @IsOptional()
+  @IsIn(['cash', 'instapay', 'vodafone_cash', 'bank_transfer'])
+  paymentMethod?: 'cash' | 'instapay' | 'vodafone_cash' | 'bank_transfer';
+
+  @IsString()
+  @IsNotEmpty()
+  offlineCreatedAt!: string;
+
+  // Owner decision 2026-12-30: no supervisor/PIN before settlement;
+  // the rep declares, admin reviews after. Kept optional for old clients.
+  @IsOptional()
+  @IsString()
+  supervisorPassword?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+
+  @IsOptional()
+  @IsString()
+  offlineDocNo?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  tripId?: number;
+
+  @IsOptional()
+  @IsString()
+  transferReference?: string;
+
+  @IsOptional()
+  @IsIn(['close_duplicate', 'post_second'])
+  mode?: 'close_duplicate' | 'post_second';
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  matchedPaymentId?: number;
+}
+
+export class DecideQuarantineResolutionDto {
+  @IsIn(['confirm', 'reject'])
+  decision!: 'confirm' | 'reject';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+}
+
 export class ExecuteDamagedSwapDto {
   // P1-02: the customer and the original sale are REQUIRED — the
   // swap is proven against that invoice before any sound stock is

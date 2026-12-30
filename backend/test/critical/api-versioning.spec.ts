@@ -440,7 +440,12 @@ const CONTROLLERS = [
 // routes — POST /api/purchases/:id/amend and
 // GET /api/purchases/:id/amend-eligibility (+ automatic /api/v1/...
 // twins); additions only, zero routes removed/renamed — 1794 legacy routes.
-const LEGACY_SHA256 = '89aeaa1db7465de78362f49bb2598751953708d58dc6879defbfe57b91793143';
+// RE-PIN (quarantined duplicate resolution, 2026-12-30): added 3 dual-served
+// routes — POST /api/driver-portal/van-sales/collections/resolve-quarantined-duplicate,
+// GET /api/van-sales/admin/quarantine-resolutions,
+// POST /api/van-sales/admin/quarantine-resolutions/:id/decide
+// (+ automatic /api/v1/... twins); additions only, zero routes removed/renamed — 1797 legacy routes.
+const LEGACY_SHA256 = '98579c265b3280692148ff0dc33340824a8bf577cb9df2e652ce3f54821a9729';
 // The 5 /api/v1/... routes that already existed before D11 (the diagnostics
 // controller's dual array) — they belong to the legacy set AND to the v1 set.
 const PRE_EXISTING_V1 = [
