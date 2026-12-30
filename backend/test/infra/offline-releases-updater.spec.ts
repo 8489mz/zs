@@ -25,6 +25,7 @@ import {
 } from '../../src/modules/settings/services/offline-releases/offline-releases-updater.engine';
 import {
   buildDetachedPowerShellBootstrapCommand,
+  buildSanitizedUpdaterEnv,
   spawnDetachedApplyScript,
 } from '../../src/modules/settings/services/offline-releases/offline-releases-process-launcher';
 
@@ -778,6 +779,28 @@ async function testDetachedApplyScriptLauncherAndArchiveLimit(): Promise<void> {
   assert.ok(decoded.includes('ZS_UPDATER_ROOT'), 'Bootstrap must pass root path via env var');
   assert.ok(decoded.includes('Quote-Arg'), 'Bootstrap must quote path args for spaces/Arabic folders');
 
+  // 1b. Sanitized updater env must strictly strip ELECTRON_RUN_AS_NODE (case-insensitive)
+  // so relaunching ZSystems POS.exe starts the GUI instead of headless Node CLI mode.
+  const sanitizedEnv = buildSanitizedUpdaterEnv(
+    {
+      PATH: '/usr/bin',
+      ELECTRON_RUN_AS_NODE: '1',
+      electron_run_as_node: '1',
+      ELECTRON_NO_ATTACH_CONSOLE: '1',
+      NODE_OPTIONS: '--max-old-space-size=512',
+      NODE_COMPILE_CACHE: '/tmp/cache',
+      KEEP_ME: 'ok',
+    },
+    { ZS_UPDATER_ROOT: '/tmp/app' },
+  );
+  assert.equal(sanitizedEnv.ELECTRON_RUN_AS_NODE, undefined);
+  assert.equal(sanitizedEnv.electron_run_as_node, undefined);
+  assert.equal(sanitizedEnv.ELECTRON_NO_ATTACH_CONSOLE, undefined);
+  assert.equal(sanitizedEnv.NODE_OPTIONS, undefined);
+  assert.equal(sanitizedEnv.NODE_COMPILE_CACHE, undefined);
+  assert.equal(sanitizedEnv.KEEP_ME, 'ok');
+  assert.equal(sanitizedEnv.ZS_UPDATER_ROOT, '/tmp/app');
+
   // 2. Regression guard: offline-releases services must never spawn powershell.exe with detached: true
   // directly (libuv DETACHED_PROCESS causes Windows PowerShell 5.1 ConsoleHost to exit 0 silently).
   const applySrc = fs.readFileSync(
@@ -830,6 +853,14 @@ async function testDetachedApplyScriptLauncherAndArchiveLimit(): Promise<void> {
   assert.ok(
     Number.parseInt(maxEntriesMatch[1], 10) >= 20000,
     `ApplyAndRestart.ps1 $MaxEntries (${maxEntriesMatch[1]}) must accommodate full patches (>= 20000)`,
+  );
+  assert.ok(
+    psText.includes('ELECTRON_RUN_AS_NODE'),
+    'ApplyAndRestart.ps1 must strip ELECTRON_RUN_AS_NODE defensively before relaunching Electron',
+  );
+  assert.ok(
+    psText.includes('Stop-BundledPostgresSafe'),
+    'ApplyAndRestart.ps1 must stop bundled PostgreSQL via Stop-BundledPostgresSafe so missing postmaster.pid never throws under $ErrorActionPreference=Stop',
   );
 
   // 4. On Windows, prove spawnDetachedApplyScript actually enters ApplyAndRestart.ps1 even in a

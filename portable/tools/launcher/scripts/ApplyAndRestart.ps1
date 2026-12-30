@@ -28,6 +28,45 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Strip Electron forked-backend env vars so relaunching ZSystems POS.exe starts the GUI,
+# never headless Node CLI mode (ELECTRON_RUN_AS_NODE=1 causes immediate exit code 0).
+foreach ($envVar in @('ELECTRON_RUN_AS_NODE', 'ELECTRON_NO_ATTACH_CONSOLE', 'NODE_OPTIONS', 'NODE_COMPILE_CACHE')) {
+  Remove-Item -LiteralPath "Env:$envVar" -ErrorAction SilentlyContinue
+}
+
+function Invoke-PgCtlSafe {
+  param(
+    [Parameter(Mandatory = $true)][string]$PgCtlPath,
+    [Parameter(Mandatory = $true)][string]$DataDir,
+    [Parameter(Mandatory = $true)][string[]]$Arguments
+  )
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    & $PgCtlPath -D $DataDir @Arguments 2>&1 | Out-Null
+    return $LASTEXITCODE
+  } catch {
+    return 1
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
+}
+
+function Stop-BundledPostgresSafe {
+  param(
+    [Parameter(Mandatory = $true)][string]$PgCtlPath,
+    [Parameter(Mandatory = $true)][string]$DataDir,
+    [string]$Mode = 'fast',
+    [int]$TimeoutSec = 30
+  )
+  if (-not (Test-Path -LiteralPath $PgCtlPath)) { return $true }
+  if (-not (Test-Path -LiteralPath (Join-Path $DataDir 'postmaster.pid'))) { return $true }
+  $statusCode = Invoke-PgCtlSafe -PgCtlPath $PgCtlPath -DataDir $DataDir -Arguments @('status')
+  if ($statusCode -ne 0) { return $true }
+  $stopCode = Invoke-PgCtlSafe -PgCtlPath $PgCtlPath -DataDir $DataDir -Arguments @('stop', '-m', $Mode, '-w', '-t', "$TimeoutSec")
+  return ($stopCode -eq 0)
+}
+
 # ── Directory & Log setup ─────────────────────────────────────────────────────
 $runtimeRunDir  = Join-Path $PortableRoot 'runtime\run'
 $runtimeLogsDir = Join-Path $PortableRoot 'runtime\logs'
@@ -752,11 +791,9 @@ try {
   if ($isElectronMode) {
     $pgCtl = Join-Path $pathMap.PostgresBinDir 'pg_ctl.exe'
     if ((Test-Path -LiteralPath (Join-Path $pathMap.DataDir 'PG_VERSION')) -and (Test-Path -LiteralPath $pgCtl)) {
-      & $pgCtl -D $pathMap.DataDir status *> $null
-      if ($LASTEXITCODE -eq 0) {
+      if (Test-Path -LiteralPath (Join-Path $pathMap.DataDir 'postmaster.pid')) {
         Write-Log -Msg 'Stopping bundled PostgreSQL cleanly (-m fast -w)...' -Stage 'stopping_services'
-        & $pgCtl -D $pathMap.DataDir stop -m fast -w -t 30 *> $null
-        if ($LASTEXITCODE -ne 0) {
+        if (-not (Stop-BundledPostgresSafe -PgCtlPath $pgCtl -DataDir $pathMap.DataDir -Mode 'fast' -TimeoutSec 30)) {
           throw 'PostgreSQL did not stop cleanly before snapshot'
         }
       }
@@ -854,10 +891,8 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $dataDir 'PG_VERSION')) -or -not (Test-Path -LiteralPath $pgCtl)) {
       throw 'PostgreSQL cluster or pg_ctl missing; cannot safely update'
     }
-    & $pgCtl -D $dataDir status *> $null
-    if ($LASTEXITCODE -eq 0) {
-      & $pgCtl -D $dataDir stop -m fast -w -t 30 *> $null
-      if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL did not stop for snapshot' }
+    if (-not (Stop-BundledPostgresSafe -PgCtlPath $pgCtl -DataDir $dataDir -Mode 'fast' -TimeoutSec 30)) {
+      throw 'PostgreSQL did not stop for snapshot'
     }
     $clusterBackup = Join-Path $backupDir 'postgres-data'
     robocopy $dataDir $clusterBackup /MIR /R:4 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
@@ -1040,13 +1075,17 @@ try {
   } else {
     # Electron runs database migrations on boot (with automatic pre-migration pg_dump).
     # Dynamically re-read .backend_port in case Electron shifted ports (e.g. 3001 -> 3002).
-    Write-Log -Msg 'Starting patched Electron for migration + health verification...' -Stage 'migrating'
+    Write-Log -Msg "Starting patched Electron for migration + health verification ($electronExePath)..." -Stage 'migrating'
     $newProc = Start-Process -FilePath $electronExePath -WorkingDirectory $PortableRoot -WindowStyle Normal -PassThru
+    Write-Log -Msg "Patched Electron launched (PID: $($newProc.Id)). Waiting up to 150s for /health/ready..." -Stage 'migrating'
     $healthy = $false
     $deadline = (Get-Date).AddSeconds(150)
     while ((Get-Date) -lt $deadline) {
       $newProc.Refresh()
-      if ($newProc.HasExited) { break }
+      if ($newProc.HasExited) {
+        Write-Log -Msg "Patched Electron process (PID $($newProc.Id)) exited prematurely with exit code $($newProc.ExitCode)." -Stage 'migrating' -Level 'ERROR'
+        break
+      }
       $livePort = Resolve-DynamicBackendPort -FallbackPort $BackendPort -RunDir $pathMap.RuntimeRunDir -DataDir $pathMap.DataDir
       $portsToCheck = @($livePort)
       if ($BackendPort -and $BackendPort -ne $livePort) { $portsToCheck += $BackendPort }
@@ -1067,10 +1106,14 @@ try {
     if (-not $healthy) {
       Write-Log -Msg 'New Electron release did not become healthy; reverting code and database.' -Stage 'migrating' -Level 'ERROR' -ErrorCode 'UPDATE_MIGRATION_FAILED'
       $newProc.Refresh()
-      if (-not $newProc.HasExited) { taskkill /PID $newProc.Id /T /F *> $null }
+      if (-not $newProc.HasExited) {
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try { taskkill /PID $newProc.Id /T /F 2>&1 | Out-Null } catch {} finally { $ErrorActionPreference = $prevEap }
+      }
       Start-Sleep -Milliseconds 800
       $pgCtl = Join-Path $pathMap.PostgresBinDir 'pg_ctl.exe'
-      & $pgCtl -D $pathMap.DataDir stop -m immediate -w -t 20 *> $null
+      [void](Stop-BundledPostgresSafe -PgCtlPath $pgCtl -DataDir $pathMap.DataDir -Mode 'immediate' -TimeoutSec 20)
       throw 'Electron failed to pass backend and migration readiness'
     }
     Write-Log -Msg "Patched Electron and PostgreSQL migrations passed HTTP readiness on port $BackendPort." -Stage 'migrating'
@@ -1140,7 +1183,7 @@ if (-not $applySuccess) {
         throw 'Cannot restore prior version: PostgreSQL snapshot missing'
       }
       $pgCtl = Join-Path $pathMap.PostgresBinDir 'pg_ctl.exe'
-      & $pgCtl -D $dbData stop -m immediate -w -t 20 *> $null
+      [void](Stop-BundledPostgresSafe -PgCtlPath $pgCtl -DataDir $dbData -Mode 'immediate' -TimeoutSec 20)
       robocopy $clusterBackup $dbData /MIR /R:5 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
       if ($LASTEXITCODE -ge 8) { throw "PostgreSQL rollback failed ($LASTEXITCODE)" }
       $originalPgAuth = Join-Path $backupDir 'postgres-auth.json'
