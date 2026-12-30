@@ -1,11 +1,11 @@
 {
-  "version": "1.1.52",
-  "generatedAt": "2026-12-30T11:38:36.896Z",
+  "version": "1.1.53",
+  "generatedAt": "2026-12-30T12:41:42.298Z",
   "requiresPasscode": false,
   "requiresFullInstaller": false,
-  "changelog": "• تحديث الإصدار v1.1.52: تحسينات استقرار وتحصين منظومة التحديثات الأوفلاين وقاعدة البيانات المحلية.",
-  "patchUrl": "https://github.com/8489mz/zsupdates/releases/download/v1.1.52/Z-ERP-Patch-v1.1.52.zip",
-  "sha256": "e6f7de1191ea6a6efe949224a1d8a0db1af8a412c36843cd34ee23a22aa9e96e",
-  "sizeBytes": 14012935,
+  "changelog": "• تحديث الإصدار v1.1.53: تحسينات استقرار وتحصين منظومة التحديثات الأوفلاين وقاعدة البيانات المحلية.",
+  "patchUrl": "https://github.com/8489mz/zsupdates/releases/download/v1.1.53/Z-ERP-Patch-v1.1.53.zip",
+  "sha256": "950f7cb241dce941aa4c8e2921fa5eb648bff48c95c3d2fe2aecbc71a0c89582",
+  "sizeBytes": 14013558,
   "filesCount": 2614
 }
